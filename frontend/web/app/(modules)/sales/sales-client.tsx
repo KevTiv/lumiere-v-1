@@ -1,12 +1,50 @@
 'use client';
+
+import { createPageContentSection } from '@lumiere/ui/lib/page-composition';
+import type { SaleOrderStateId } from '@lumiere/erp-shared/state-registry';
+import { legacyOrderFilterHref } from './sale-order-navigation';
+import { saleOrderStateChart } from './sale-order-state-chart';
+import { CustomerActivityPanel } from './customer-activity-panel';
+import { customerActivity } from './customer-activity';
+import { useOperationalDay } from '../../../components/operational-followups';
+import { OrderSummaryNotices } from './order-summary-notices';
+import { saleOrderListFieldAliases } from '@lumiere/ui/lib/sales-entity-configs';
+import { ModuleBackfillRecords, useCanReadModuleBackfill } from "../../../components/module-backfill-records"
+import { filterModuleHistoryRows, resolveModuleHistoryFilter } from "@lumiere/ui/lib/module-history-filter"
+import { moduleBackfillEmptyHref, moduleBackfillTabs } from "@/lib/module-backfill-navigation"
+import { ModuleWorkView } from "../../../components/work-board/module-work-view"
+import { moduleWorkBoardTabId } from "@lumiere/ui/lib/module-types"
+import { useCurrencyFormat } from "@lumiere/ui"
+import { resolveRuntimeFormRoleId } from "@lumiere/ui/lib/runtime-form-role"
 import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
+import { moduleQueryState } from "@lumiere/ui/lib/module-data-state"
+import { quotationPricelistSetupHref, usableQuotationPricelists } from "@/lib/first-sale-readiness"
+import { useCompanyHandoff } from "@/lib/use-company-handoff"
+import { useWarehouseChoice } from "@/lib/use-warehouse-choice"
+import { withFormChoiceSetup } from "@lumiere/ui/lib/form-choice-setup"
+import { CompanyModuleInsights } from "../../../components/module-insights"
+import { useQuery } from '@tanstack/react-query';
+import { fetchSaleOrderCustomFields } from '@/lib/sale-order-custom-fields';
+import {
+  companySaleOrderIds,
+  orderCustomColumns,
+  orderCustomPivotGroups,
+  rowsWithOrderCustomFields,
+  salesProjectedCustomFieldTypes,
+} from './sale-order-custom-columns';
 
 import { phCapture } from '@/lib/posthog-browser';
 import { useEffect, useMemo, useState, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import { canUseModuleData, mergeModuleStates, moduleCollection } from '@lumiere/ui/lib/module-data-state';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { listRouteFromQuery, recordHrefWithListRoute } from '@/lib/record-list-route';
+import { toast } from 'sonner';
+import { nullableBigIntU64 } from '@lumiere/erp-shared/form-coercion';
 import { useTranslation } from '@lumiere/i18n';
+import { useErpSession } from '@lumiere/erp-session';
+import { QuotationDocumentDialog } from './quotation-document-dialog';
+import { RecordCreationRecovery } from '../../../components/record-creation-recovery';
 import {
-  ModuleView,
   FormModal,
   CsvImportModal,
   RuntimeFormModal,
@@ -26,16 +64,14 @@ import {
   newReturnOrderForm,
   addSaleOrderLineForm,
   editSaleOrderLineForm,
-  createInvoiceFromSaleOrderForm,
   buildPartialDeliveryForm,
   cancelPickingConfirmForm,
-  editSaleOrderForm,
   InvoiceListView,
   MissingOrganization,
   mergeSelectOptionsForFields,
   mergeFieldDefaultValues,
   saleOrdersTableConfig,
-  saleOrderDetailConfig,
+  saleOrdersWithBoard,
   saleOrderStatusBadges,
   saleOrderLinesTableConfig,
   pricelistsTableConfig,
@@ -52,11 +88,14 @@ import {
   RecordChatterDialog,
   buildModuleTabHref,
   type TimeRangeValue,
-  isTimestampInRange,
+  dashboardActivityRanges,
   percentChange,
-  previousPeriodMs,
-  timeRangeToMs,
+  formNumber,
+  formText,
+  recordOptions,
+  useFormDialog,
 } from '@lumiere/ui';
+import { EntityLabelsProvider, labelsFromOptions } from '@lumiere/ui';
 import type {
   EntityRow,
   EntityViewConfig,
@@ -73,7 +112,6 @@ import {
   toCreateSaleOrderLineParams,
   toUpdateSaleOrderLineParams,
   toCreateCreditNoteFromReturnOrderParams,
-  toCreateInvoiceFromSaleOrderParams,
   toCreateReturnOrderParams,
 } from '@/lib/sales-create-params';
 import { saleOrderPrimaryLabel } from '@lumiere/stdb/read-models';
@@ -95,9 +133,14 @@ import {
   type SaleOrderLinkRow,
 } from '@lumiere/erp-shared/csv-import-bundles';
 import {
-  planPartialDelivery,
+  isSaleOrderSent,
   isSaleOrderConfirmed,
-  withOrderCashSummary,
+  isSaleOrderEditable,
+  isSaleOrderQuotation,
+  isSaleOrderSendable,
+  saleOrderState,
+  planPartialDelivery,
+  withAvailableOrderCashSummary,
   type TransitionNotice,
 } from '@lumiere/erp-workflows';
 import { fetchQueryList } from '@lumiere/query-hooks/http';
@@ -110,7 +153,6 @@ import {
   useCreatePricelist,
   useCreatePricelistItem,
   useCreatePickingBatch,
-  useApplySalePromotion,
   useApplySaleOrderOptions,
   useUpdatePricelist,
   useDeletePricelist,
@@ -144,12 +186,12 @@ import {
   useReverseSaleCommissionSettlement,
   useAccrueSaleCommission,
   useCreateSaleCommissionPlan,
+  useSaleCommissionPlans,
   useCreateSaleCommissionPlanSplit,
   useCreateSaleContract,
   useCreateSaleCpqConstraint,
   useCreateSalesIntegrationIntent,
   useRecordSalesIntegrationResult,
-  useApplyOmnichannelAllocation,
   useScheduleSalesSlaEscalation,
   type SaleOrder,
   type SaleOrderLine,
@@ -167,9 +209,11 @@ import {
 } from '@lumiere/query-hooks/hooks/sales';
 import {
   useAccountMoves,
+  useAccountPayments,
   useAccountJournals,
   useAccountAccounts,
   useAccountPaymentTerms,
+  useAccountTaxes,
   useComputeInvoiceTotals,
   usePartnerCreditControls,
   usePartnerCreditHolds,
@@ -178,41 +222,39 @@ import {
   useStockPickings,
   useStockMoves,
 } from '@lumiere/query-hooks/hooks/inventory';
-import type { Warehouse, StockPicking } from '@lumiere/stdb/types';
+import type { StockPicking } from '@lumiere/stdb/types';
 import { useContacts, useUsers, type Contact } from '@lumiere/query-hooks/hooks/crm';
-import { useWarehouses, useProducts, useUoms, useProductCategories } from '@lumiere/query-hooks/hooks/inventory';
+import { useProducts, useUoms, useProductCategories } from '@lumiere/query-hooks/hooks/inventory';
 import { hasValidOrganizationId, orgBigInts } from '@/lib/org-scoped';
 import { useRuntimeListConfig } from '@lumiere/ui/forms';
-import {
-  customFieldEntriesFromMetadata,
-  findNewestRowByField,
-  findNewestRowByPartnerId,
-  persistCustomFieldsToEav,
-} from '@/lib/persist-record-custom-fields';
+import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import { useDefaultOperatingCompanyBigInt } from '@lumiere/query-hooks/hooks/use-operating-company';
 import { useCurrencies } from '@lumiere/query-hooks/hooks/settings';
+import { currencyCodeMap } from '@lumiere/ui/lib/kpi-tiles';
+import { saleOrderKpiHref, saleOrderKpiSelection, saleOrderKpis } from './sale-order-kpis';
 import { useModuleTab } from '@/hooks/use-module-tab';
+import { recordOptions as linkedRecordOptions, withLinkedPickers } from '@/lib/linked-options';
+import { CommissionPlansTab } from './commission-plans-tab';
 import { useWorkflowSurface } from '@/hooks/use-workflow-surface';
 import { useSaleOrderWorkflow } from '@lumiere/query-hooks/hooks/sales-order-workflow';
 import { useReturnOrderWorkflow } from '@lumiere/query-hooks/hooks/return-order-workflow';
 import { useSaleOrderLineWorkflow } from '@lumiere/query-hooks/hooks/sale-order-line-workflow';
 import { usePickingWorkflow } from '@lumiere/query-hooks/hooks/picking-workflow';
 import { useModuleFilters } from '@/hooks/use-module-filters';
-import { downloadDocumentPdf } from '@lumiere/query-hooks/hooks/templates';
-import { useCreateDocument } from '@lumiere/query-hooks/hooks/documents';
-import { archiveRenderedPdfAsDocument } from '@/lib/archive-document-pdf';
+import { OrderHandoffLinks } from '../../../components/order-handoff-links';
+import { orderHandoffs } from '@lumiere/query-hooks/hooks/order-to-cash';
 import { RecordDocumentAttachments } from '../../../components/record-document-attachments';
 import {
   SalesOpsPanel,
   parseOpsQueueFilter,
   parseCommissionRatePercent,
-  mergeCommissionRateIntoMetadata,
   type SalesOpsQueueId,
 } from './sales-ops-panel';
+import { useInvoiceFormConfig } from './sale-order-dialogs';
+import { saleOrderDetailWithPartners, saleOrderRecordHref } from './sale-order-record';
 import {
   contactRowsToPartnerSelectOptions,
   pricelistRowsToSelectOptions,
-  warehouseRowsToSelectOptions,
   loyaltyProgramRowsToSelectOptions,
   accountJournalRowsToSelectOptions,
   accountAccountRowsToSelectOptions,
@@ -222,23 +264,10 @@ import {
   paymentTermRowsToSelectOptions,
   productCategoryRowsToSelectOptions,
   currencyOptionsFromRows,
+  taxRowsToSelectOptions,
 } from '@/lib/form-lookup';
 import { enumTag } from '@/lib/accounting-post-draft';
-
-function saleOrderState(row: Record<string, unknown>): string {
-  const v = row.state;
-  if (v != null && typeof v === 'object' && 'tag' in v)
-    return String((v as { tag: string }).tag);
-  return String(v ?? '');
-}
-
-function recordTimestampMs(row: Record<string, unknown>): number {
-  const raw = row.writeDate ?? row.write_date ?? row.createDate ?? row.create_date;
-  if (raw == null) return 0;
-  const n = Number(raw);
-  if (!Number.isFinite(n) || n <= 0) return 0;
-  return n > 1e15 ? n / 1000 : n;
-}
+import { saleOrderLineCanBeDeleted } from './sale-order-line-gates';
 
 function deliveryBatchState(row: Record<string, unknown>): string {
   const v = row.state;
@@ -291,7 +320,6 @@ interface SalesClientProps {
   initialLoyaltyPrograms?: PosLoyaltyProgram[];
   initialLoyaltyCards?: PosLoyaltyCard[];
   initialContacts?: Contact[];
-  initialWarehouses?: Warehouse[];
   initialStockPickings?: StockPicking[];
   initialReturnOrders?: ReturnOrder[];
   initialReturnOrderLines?: ReturnOrderLine[];
@@ -305,9 +333,12 @@ type SalesClientLoadedProps = Omit<SalesClientProps, 'organizationId'> & {
 type SalesCsvImportKind = 'order' | 'orderLine';
 
 export function SalesClient(props: SalesClientProps) {
+  const { t } = useTranslation();
+  const switchingCompany = useCompanyHandoff();
   if (!hasValidOrganizationId(props.organizationId)) {
     return <MissingOrganization />;
   }
+  if (switchingCompany) return <p role="status">{t("common.loading")}</p>;
   return <SalesClientLoaded {...props} organizationId={props.organizationId} />;
 }
 
@@ -327,15 +358,6 @@ function returnOrderRowId(row: Record<string, unknown>): string | null {
   return id == null ? null : String(id);
 }
 
-const SALE_ORDER_STATE_COLORS: Record<string, string> = {
-  Draft: '#94a3b8',
-  Sent: '#6366f1',
-  ToApprove: '#f59e0b',
-  Sale: '#22c55e',
-  Done: '#8b5cf6',
-  Cancel: '#ef4444',
-};
-
 function SalesClientLoaded({
   initialOrders,
   initialOrderLines,
@@ -349,7 +371,6 @@ function SalesClientLoaded({
   initialLoyaltyPrograms,
   initialLoyaltyCards,
   initialContacts,
-  initialWarehouses,
   initialStockPickings,
   initialReturnOrders,
   initialReturnOrderLines,
@@ -358,28 +379,53 @@ function SalesClientLoaded({
   useSalesModuleSubscription();
   const { t } = useTranslation();
   const router = useRouter();
-  const { currentUser } = useRBAC();
-  const runtimeRoleId = currentUser?.roles[0];
+  const searchParams = useSearchParams();
+  const ordersHref = buildModuleTabHref('sales', 'orders');
+  const orderQuery = searchParams.toString();
+  useEffect(() => {
+    const destination = legacyOrderFilterHref(orderQuery);
+    if (destination) router.replace(destination, { scroll: false });
+  }, [orderQuery, router]);
+  const ordersReturnHref = listRouteFromQuery(ordersHref, orderQuery);
+  const orderHref = useCallback((order: Parameters<typeof saleOrderRecordHref>[0]) => {
+    const href = saleOrderRecordHref(order);
+    return href && recordHrefWithListRoute(href, ordersReturnHref === ordersHref ? undefined : ordersReturnHref);
+  }, [ordersHref, ordersReturnHref]);
+  const { currentUser, permissionsReady, checkPermission } = useRBAC();
+  const documentSession = useErpSession();
+  const canPreviewQuotation = permissionsReady === true &&
+    currentUser?.id === documentSession.identity && documentSession.activeCompanyReady === true &&
+    documentSession.organizationId === organizationId && typeof documentSession.activeCompanyId === 'number' &&
+    documentSession.companyIds?.includes(documentSession.activeCompanyId) === true &&
+    checkPermission('document_template', 'read').allowed && checkPermission('sale_order', 'read').allowed;
+  const [quotationDocument, setQuotationDocument] = useState<{
+    orderId: string;
+    companyId: number;
+    identity: string;
+  } | null>(null);
+  const runtimeRoleId = resolveRuntimeFormRoleId(currentUser?.roles);
   const { orgId } = orgBigInts(organizationId)
+  const { askForm, cancelForm, formDialog } = useFormDialog();
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n;
 
   const saleOrdersTableRuntime = useRuntimeListConfig({
     base: saleOrdersTableConfig(t, {
       formatSaleOrderDisplayName: saleOrderPrimaryLabel,
+      recordHref: orderHref,
     }).view as EntityTableConfig,
     moduleId: 'sales',
     formId: 'new-sale-order',
     organizationId,
     roleId: runtimeRoleId,
     listViewKey: `list-filters:sales:orders:${organizationId}`,
+    fieldAliases: saleOrderListFieldAliases,
+    projectedCustomFieldTypes: salesProjectedCustomFieldTypes,
   });
   const [quickActionForm, setQuickActionForm] = useState<{
     form: FormConfig;
     action: string;
   } | null>(null);
   const [csvKind, setCsvKind] = useState<SalesCsvImportKind | null>(null);
-  const [invoiceOrderId, setInvoiceOrderId] = useState<bigint | null>(null);
-  const [invoiceOrderError, setInvoiceOrderError] = useState<string | null>(null);
   const [chatterTarget, setChatterTarget] = useState<ChatterTarget | null>(null);
   const [partialDeliveryPicking, setPartialDeliveryPicking] =
     useState<Record<string, unknown> | null>(null);
@@ -387,9 +433,6 @@ function SalesClientLoaded({
   const [cancelPickingTarget, setCancelPickingTarget] =
     useState<Record<string, unknown> | null>(null);
   const [cancelPickingError, setCancelPickingError] = useState<string | null>(null);
-  const [editSaleOrderTarget, setEditSaleOrderTarget] =
-    useState<Record<string, unknown> | null>(null);
-  const [editSaleOrderError, setEditSaleOrderError] = useState<string | null>(null);
   const [selectedReturnOrderId, setSelectedReturnOrderId] = useState<string | null>(null);
   const [dashboardTimeRange, setDashboardTimeRange] = useState<TimeRangeValue>('30d');
   const [creditReturnOrderId, setCreditReturnOrderId] = useState<bigint | null>(null);
@@ -397,61 +440,67 @@ function SalesClientLoaded({
   const [openReturnForm, setOpenReturnForm] = useState(false);
   const [createReturnError, setCreateReturnError] = useState<string | null>(null);
 
-  const { data: orders = [], isLoading: ordersLoading } = useSaleOrders(orgId, initialOrders);
-  const { data: orderLines = [] } = useSaleOrderLines(
-    orgId,
-    initialOrderLines,
-  );
-  const { data: pricelists = [] } = usePricelists(orgId, initialPricelists);
-  const { data: pricelistItems = [] } = usePricelistItems(
-    orgId,
-    initialPricelistItems,
-  );
-  const { data: deliveries = [] } = usePickingBatches(
-    orgId,
-    initialDeliveries,
-  );
-  const { data: deliveryCarriers = [] } = useDeliveryCarriers(
-    orgId,
-    initialDeliveryCarriers,
-  );
-  const { data: deliveryPriceRules = [] } = useDeliveryPriceRules(
-    orgId,
-    initialDeliveryPriceRules,
-  );
-  const { data: shippingMethods = [] } = useShippingMethods(
-    orgId,
-    initialShippingMethods,
-  );
-  const { data: posPaymentMethods = [] } = usePosPaymentMethods(
-    orgId,
-    initialPosPaymentMethods,
-  );
-  const { data: loyaltyPrograms = [] } = usePosLoyaltyPrograms(
-    orgId,
-    initialLoyaltyPrograms,
-  );
-  const { data: loyaltyCards = [] } = usePosLoyaltyCards(orgId, initialLoyaltyCards);
-  const { data: contacts = [] } = useContacts(orgId, initialContacts);
+  const ordersRead = moduleCollection(useSaleOrders(orgId, initialOrders));
+  const orders = ordersRead.rows;
+  const ordersLoading = ordersRead.state.status === 'loading';
+  const orderLinesRead = moduleCollection(useSaleOrderLines(orgId, initialOrderLines));
+  const orderLines = orderLinesRead.rows;
+  const pricelistsQuery = usePricelists(orgId, initialPricelists);
+  const pricelistsRead = moduleCollection(pricelistsQuery);
+  const pricelists = pricelistsRead.rows;
+  const pricelistItemsRead = moduleCollection(usePricelistItems(orgId, initialPricelistItems));
+  const pricelistItems = pricelistItemsRead.rows;
+  const deliveriesRead = moduleCollection(usePickingBatches(orgId, initialDeliveries));
+  const deliveries = deliveriesRead.rows;
+  const deliveryCarriersRead = moduleCollection(useDeliveryCarriers(orgId, initialDeliveryCarriers));
+  const deliveryCarriers = deliveryCarriersRead.rows;
+  const deliveryPriceRulesRead = moduleCollection(useDeliveryPriceRules(orgId, initialDeliveryPriceRules));
+  const deliveryPriceRules = deliveryPriceRulesRead.rows;
+  const shippingMethodsRead = moduleCollection(useShippingMethods(orgId, initialShippingMethods));
+  const shippingMethods = shippingMethodsRead.rows;
+  const posPaymentMethodsRead = moduleCollection(usePosPaymentMethods(orgId, initialPosPaymentMethods));
+  const posPaymentMethods = posPaymentMethodsRead.rows;
+  const loyaltyProgramsRead = moduleCollection(usePosLoyaltyPrograms(orgId, initialLoyaltyPrograms));
+  const loyaltyPrograms = loyaltyProgramsRead.rows;
+  const loyaltyCardsRead = moduleCollection(usePosLoyaltyCards(orgId, initialLoyaltyCards));
+  const loyaltyCards = loyaltyCardsRead.rows;
+  const contactsRead = moduleCollection(useContacts(orgId, initialContacts));
+  const contacts = contactsRead.rows;
   const { data: users = [] } = useUsers(orgId);
-  const { data: warehouses = [] } = useWarehouses(orgId, initialWarehouses);
-  const { data: products = [] } = useProducts(orgId);
+  const { options: warehouseFieldOptions, help: warehouseChoiceHelp, status: warehouseStatus } = useWarehouseChoice(orgId, operatingCompanyId);
+  const productsRead = moduleCollection(useProducts(orgId));
+  const products = productsRead.rows;
   const { data: productCategories = [] } = useProductCategories(orgId);
-  const { data: uoms = [] } = useUoms(orgId);
-  const { data: accountMoves = [] } = useAccountMoves(orgId);
-  const { data: accountJournals = [] } = useAccountJournals(orgId);
-  const { data: accountAccounts = [] } = useAccountAccounts(orgId);
+  const uomsRead = moduleCollection(useUoms(orgId));
+  const uoms = uomsRead.rows;
+  const accountMovesRead = moduleCollection(useAccountMoves(orgId));
+  const accountMoves = accountMovesRead.rows;
+  const { data: accountPayments = [] } = useAccountPayments(orgId);
+  const accountJournalsRead = moduleCollection(useAccountJournals(orgId));
+  const accountJournals = accountJournalsRead.rows;
+  const accountAccountsRead = moduleCollection(useAccountAccounts(orgId));
+  const accountAccounts = accountAccountsRead.rows;
   const { data: paymentTerms = [] } = useAccountPaymentTerms(orgId);
+  const { data: accountTaxes = [] } = useAccountTaxes(orgId);
   const { data: partnerCreditControls = [] } = usePartnerCreditControls(orgId);
-  const { data: partnerCreditHolds = [] } = usePartnerCreditHolds(orgId);
-  const { data: currencies = [] } = useCurrencies();
-  const { data: stockPickings = [] } = useStockPickings(orgId, initialStockPickings);
+  const partnerCreditHoldsRead = moduleCollection(usePartnerCreditHolds(orgId));
+  const partnerCreditHolds = partnerCreditHoldsRead.rows;
+  const currenciesQuery = useCurrencies();
+  const { data: currencies = [] } = currenciesQuery;
+  const stockPickingsRead = moduleCollection(useStockPickings(orgId, initialStockPickings));
+  const stockPickings = stockPickingsRead.rows;
   const { data: stockMoves = [] } = useStockMoves(orgId);
-  const { data: returnOrders = [] } = useReturnOrders(orgId, initialReturnOrders);
-  const { data: returnOrderLines = [] } = useReturnOrderLines(orgId, initialReturnOrderLines);
-  const { data: saleCommissions = [] } = useSaleCommissions(orgId);
-  const { data: saleOrdersToApprove = [] } = useSaleOrdersToApprove(orgId);
-  const { data: saleCommissionsPending = [] } = useSaleCommissionsPending(orgId);
+  const returnOrdersRead = moduleCollection(useReturnOrders(orgId, initialReturnOrders));
+  const returnOrders = returnOrdersRead.rows;
+  const returnOrderLinesRead = moduleCollection(useReturnOrderLines(orgId, initialReturnOrderLines));
+  const returnOrderLines = returnOrderLinesRead.rows;
+  const saleCommissionsRead = moduleCollection(useSaleCommissions(orgId));
+  const saleCommissions = saleCommissionsRead.rows;
+  const { data: saleCommissionPlans = [] } = useSaleCommissionPlans(orgId);
+  const saleOrdersToApproveRead = moduleCollection(useSaleOrdersToApprove(orgId));
+  const saleOrdersToApprove = saleOrdersToApproveRead.rows;
+  const saleCommissionsPendingRead = moduleCollection(useSaleCommissionsPending(orgId));
+  const saleCommissionsPending = saleCommissionsPendingRead.rows;
   const settleSaleCommissions = useSettleSaleCommissions(orgId, operatingCompanyId);
   const cancelSaleCommission = useCancelSaleCommission(orgId, operatingCompanyId);
   const reverseSaleCommissionSettlement = useReverseSaleCommissionSettlement(
@@ -467,7 +516,6 @@ function SalesClientLoaded({
     orgId,
     operatingCompanyId,
   );
-  const createDocument = useCreateDocument(orgId, operatingCompanyId);
   const createSaleContract = useCreateSaleContract(orgId, operatingCompanyId);
   const createSaleCpqConstraint = useCreateSaleCpqConstraint(
     orgId,
@@ -481,36 +529,34 @@ function SalesClientLoaded({
     orgId,
     operatingCompanyId,
   );
-  const applyOmnichannelAllocation = useApplyOmnichannelAllocation(
-    orgId,
-    operatingCompanyId,
-  );
   const scheduleSalesSlaEscalation = useScheduleSalesSlaEscalation(
     orgId,
     operatingCompanyId,
   );
 
+  const label = (key: string, defaultValue: string) => t(`sales.ops.prompt.${key}`, { defaultValue });
+
   const promptCreateCommissionPlan = async () => {
-    const name =
-      window
-        .prompt(
-          t('sales.ops.prompt.commissionPlanName', {
-            defaultValue: 'Commission plan name',
-          }),
-        )
-        ?.trim() ?? '';
-    if (!name) return;
-    const rateRaw =
-      window.prompt(
-        t('sales.ops.prompt.commissionPlanRate', {
-          defaultValue: 'Default rate percent (e.g. 5)',
-        }),
-        '5',
-      ) ?? '';
-    const defaultRatePercent = Number(rateRaw);
-    if (!Number.isFinite(defaultRatePercent)) {
-      throw new Error('Invalid rate percent');
-    }
+    const values = await askForm({
+      title: t('sales.ops.createCommissionPlan', { defaultValue: 'New commission plan' }),
+      fields: [
+        { id: 'name', name: 'name', label: label('commissionPlanName', 'Commission plan name'), type: 'text', required: true },
+        {
+          id: 'rate',
+          name: 'rate',
+          label: label('commissionPlanRate', 'Default rate percent (e.g. 5)'),
+          type: 'number',
+          required: true,
+          min: 0,
+          max: 100,
+          step: 0.01,
+          defaultValue: 5,
+        },
+      ],
+    });
+    const name = formText(values?.name);
+    const defaultRatePercent = formNumber(values?.rate);
+    if (name == null || defaultRatePercent == null) return;
     await createSaleCommissionPlan.mutateAsync({
       companyId: operatingCompanyId,
       name,
@@ -520,31 +566,39 @@ function SalesClientLoaded({
     });
   };
 
+  // The plan is chosen from the readable commission plans (number field -> searchable picker).
   const promptCreateCommissionPlanSplit = async () => {
-    const planId =
-      window
-        .prompt(
-          t('sales.ops.prompt.planId', { defaultValue: 'Commission plan id' }),
-        )
-        ?.trim() ?? '';
-    const partnerId =
-      window
-        .prompt(
-          t('sales.ops.prompt.partnerId', { defaultValue: 'Partner id' }),
-        )
-        ?.trim() ?? '';
-    const shareRaw =
-      window.prompt(
-        t('sales.ops.prompt.sharePercent', {
-          defaultValue: 'Share percent (0–100)',
-        }),
-        '50',
-      ) ?? '';
-    if (!planId || !partnerId) return;
-    const sharePercent = Number(shareRaw);
-    if (!Number.isFinite(sharePercent)) {
-      throw new Error('Invalid share percent');
-    }
+    const values = await askForm({
+      title: t('sales.ops.createCommissionSplit', { defaultValue: 'New commission split' }),
+      fields: withLinkedPickers(
+        {
+          id: 'commission-split-fields',
+          title: '',
+          sections: [{ id: 'main', fields: [
+        { id: 'planId', name: 'planId', label: label('planId', 'Commission plan'), type: 'number', required: true, min: 1 },
+        { id: 'partnerId', name: 'partnerId', label: label('partnerId', 'Partner'), type: 'select', required: true, searchable: true, options: partnerFieldOptions },
+        {
+          id: 'share',
+          name: 'share',
+          label: label('sharePercent', 'Share percent (0–100)'),
+          type: 'number',
+          required: true,
+          min: 0,
+          max: 100,
+          step: 0.01,
+          defaultValue: 50,
+        },
+          ] }],
+        } as FormConfig,
+        {
+          planId: linkedRecordOptions(saleCommissionPlans as Record<string, unknown>[], (row) => row.name ?? row.Name),
+        },
+      ).sections[0].fields,
+    });
+    const planId = formText(values?.planId);
+    const partnerId = formText(values?.partnerId);
+    const sharePercent = formNumber(values?.share);
+    if (planId == null || partnerId == null || sharePercent == null) return;
     await createSaleCommissionPlanSplit.mutateAsync({
       planId: BigInt(planId),
       partnerId: BigInt(partnerId),
@@ -554,21 +608,16 @@ function SalesClientLoaded({
   };
 
   const promptCreateSaleContract = async () => {
-    const name =
-      window
-        .prompt(
-          t('sales.ops.prompt.contractName', {
-            defaultValue: 'Contract name',
-          }),
-        )
-        ?.trim() ?? '';
-    const partnerId =
-      window
-        .prompt(
-          t('sales.ops.prompt.partnerId', { defaultValue: 'Partner id' }),
-        )
-        ?.trim() ?? '';
-    if (!name || !partnerId) return;
+    const values = await askForm({
+      title: t('sales.ops.createContract', { defaultValue: 'New sale contract' }),
+      fields: [
+        { id: 'name', name: 'name', label: label('contractName', 'Contract name'), type: 'text', required: true },
+        { id: 'partnerId', name: 'partnerId', label: label('partnerId', 'Partner'), type: 'select', required: true, searchable: true, options: partnerFieldOptions },
+      ],
+    });
+    const name = formText(values?.name);
+    const partnerId = formText(values?.partnerId);
+    if (name == null || partnerId == null) return;
     await createSaleContract.mutateAsync({
       companyId: operatingCompanyId,
       name,
@@ -581,24 +630,34 @@ function SalesClientLoaded({
   };
 
   const promptCreateCpqConstraint = async () => {
-    const name =
-      window
-        .prompt(
-          t('sales.ops.prompt.cpqName', {
-            defaultValue: 'CPQ constraint name',
-          }),
-        )
-        ?.trim() ?? '';
-    const ruleJson =
-      window
-        .prompt(
-          t('sales.ops.prompt.cpqRuleJson', {
-            defaultValue: 'Rule JSON (e.g. {})',
-          }),
-          '{}',
-        )
-        ?.trim() ?? '';
-    if (!name || !ruleJson) return;
+    const values = await askForm({
+      title: t('sales.ops.createCpqConstraint', { defaultValue: 'New CPQ constraint' }),
+      fields: [
+        { id: 'name', name: 'name', label: label('cpqName', 'CPQ constraint name'), type: 'text', required: true },
+        {
+          id: 'ruleJson',
+          name: 'ruleJson',
+          label: label('cpqRuleJson', 'Rule JSON (e.g. {})'),
+          type: 'textarea',
+          rows: 4,
+          required: true,
+          defaultValue: '{}',
+          validation: {
+            custom: (value) => {
+              try {
+                JSON.parse(String(value ?? ''));
+                return null;
+              } catch {
+                return t('sales.ops.invalidJson', { defaultValue: 'Not valid JSON' });
+              }
+            },
+          },
+        },
+      ],
+    });
+    const name = formText(values?.name);
+    const ruleJson = formText(values?.ruleJson);
+    if (name == null || ruleJson == null) return;
     await createSaleCpqConstraint.mutateAsync({
       companyId: operatingCompanyId,
       name,
@@ -609,42 +668,26 @@ function SalesClientLoaded({
   };
 
   const promptCreateIntegrationIntent = async () => {
-    const provider =
-      window
-        .prompt(
-          t('sales.ops.prompt.intentProvider', {
-            defaultValue: 'Provider (e.g. fiscal, carrier)',
-          }),
-          'fiscal',
-        )
-        ?.trim() ?? '';
-    const intentType =
-      window
-        .prompt(
-          t('sales.ops.prompt.intentType', {
-            defaultValue: 'Intent type (e.g. submit, book)',
-          }),
-          'submit',
-        )
-        ?.trim() ?? '';
-    const orderRaw =
-      window
-        .prompt(
-          t('sales.ops.prompt.intentOrderId', {
-            defaultValue: 'Sale order id (optional)',
-          }),
-        )
-        ?.trim() ?? '';
-    const idempotencyKey =
-      window
-        .prompt(
-          t('sales.ops.prompt.idempotencyKey', {
-            defaultValue: 'Idempotency key',
-          }),
-          `intent-${Date.now()}`,
-        )
-        ?.trim() ?? '';
-    if (!provider || !intentType || !idempotencyKey) return;
+    const orderOptions = [
+      { value: '', label: t('sales.ops.noOrder', { defaultValue: 'No sale order' }) },
+      ...recordOptions(orders as unknown as Record<string, unknown>[], (order) =>
+        saleOrderPrimaryLabel(order as never) || `#${String(order.id)}`,
+      ),
+    ];
+    const values = await askForm({
+      title: t('sales.ops.createIntegrationIntent', { defaultValue: 'New integration intent' }),
+      fields: [
+        { id: 'provider', name: 'provider', label: label('intentProvider', 'Provider (e.g. fiscal, carrier)'), type: 'text', required: true, defaultValue: 'fiscal' },
+        { id: 'intentType', name: 'intentType', label: label('intentType', 'Intent type (e.g. submit, book)'), type: 'text', required: true, defaultValue: 'submit' },
+        { id: 'orderId', name: 'orderId', label: label('intentOrderId', 'Sale order (optional)'), type: 'select', searchable: true, options: orderOptions },
+        { id: 'idempotencyKey', name: 'idempotencyKey', label: label('idempotencyKey', 'Idempotency key'), type: 'text', required: true, defaultValue: `intent-${Date.now()}` },
+      ],
+    });
+    const provider = formText(values?.provider);
+    const intentType = formText(values?.intentType);
+    const idempotencyKey = formText(values?.idempotencyKey);
+    if (provider == null || intentType == null || idempotencyKey == null) return;
+    const orderRaw = formText(values?.orderId);
     await createSalesIntegrationIntent.mutateAsync({
       companyId: operatingCompanyId,
       provider,
@@ -656,38 +699,24 @@ function SalesClientLoaded({
     });
   };
 
+  // Integration intents have no list query yet, so an intent is still identified by its id.
   const promptRecordIntegrationResult = async () => {
-    const intentId =
-      window
-        .prompt(
-          t('sales.ops.prompt.intentId', {
-            defaultValue: 'Integration intent id',
-          }),
-        )
-        ?.trim() ?? '';
-    const status =
-      window
-        .prompt(
-          t('sales.ops.prompt.intentStatus', {
-            defaultValue: 'Status (e.g. succeeded, failed)',
-          }),
-          'succeeded',
-        )
-        ?.trim() ?? '';
-    if (!intentId || !status) return;
-    const externalReference =
-      window
-        .prompt(
-          t('sales.ops.prompt.externalRef', {
-            defaultValue: 'External reference (optional)',
-          }),
-        )
-        ?.trim() || undefined;
+    const values = await askForm({
+      title: t('sales.ops.recordIntegrationResult', { defaultValue: 'Record integration result' }),
+      fields: [
+        { id: 'intentId', name: 'intentId', label: label('intentId', 'Integration intent id'), type: 'number', required: true, min: 1 },
+        { id: 'status', name: 'status', label: label('intentStatus', 'Status (e.g. succeeded, failed)'), type: 'text', required: true, defaultValue: 'succeeded' },
+        { id: 'externalReference', name: 'externalReference', label: label('externalRef', 'External reference (optional)'), type: 'text' },
+      ],
+    });
+    const intentId = formText(values?.intentId);
+    const status = formText(values?.status);
+    if (intentId == null || status == null) return;
     await recordSalesIntegrationResult.mutateAsync({
       intentId,
       params: {
         status,
-        externalReference,
+        externalReference: formText(values?.externalReference),
         lastError: status === 'failed' ? 'recorded via Ops' : undefined,
         metadata: undefined,
       },
@@ -695,20 +724,26 @@ function SalesClientLoaded({
   };
 
   const promptScheduleSlaEscalation = async () => {
-    const delayRaw =
-      window.prompt(
-        t('sales.ops.prompt.slaDelaySecs', {
-          defaultValue: 'Delay seconds (min 60)',
-        }),
-        '300',
-      ) ?? '';
-    const delaySecs = Number(delayRaw);
-    if (!Number.isFinite(delaySecs) || delaySecs <= 0) {
-      throw new Error('Invalid delay');
-    }
+    const values = await askForm({
+      title: t('sales.ops.scheduleSlaEscalation', { defaultValue: 'Schedule SLA escalation' }),
+      fields: [
+        {
+          id: 'delay',
+          name: 'delay',
+          label: label('slaDelaySecs', 'Delay seconds (min 60)'),
+          type: 'number',
+          required: true,
+          min: 60,
+          defaultValue: 300,
+        },
+      ],
+    });
+    const delaySecs = formNumber(values?.delay);
+    if (delaySecs == null) return;
     await scheduleSalesSlaEscalation.mutateAsync({ delaySecs });
   };
 
+  const [savedQuotationNotice, setSavedQuotationNotice] = useState(false);
   const createSaleOrder = useCreateSaleOrder(orgId, operatingCompanyId);
   const createPricelist = useCreatePricelist(orgId);
   const createPricelistItem = useCreatePricelistItem(orgId);
@@ -755,7 +790,6 @@ function SalesClientLoaded({
     },
     workflowCallbacks,
   );
-  const applySalePromotion = useApplySalePromotion(orgId);
   const applySaleOrderOptions = useApplySaleOrderOptions(orgId);
   const updatePricelist = useUpdatePricelist(orgId);
   const deletePricelist = useDeletePricelist(orgId);
@@ -774,6 +808,7 @@ function SalesClientLoaded({
   const createPaymentMethod = useCreatePaymentMethod(orgId, operatingCompanyId);
   const createLoyaltyProgram = useCreateLoyaltyProgram(orgId, operatingCompanyId);
   const createLoyaltyCard = useCreateLoyaltyCard(orgId, operatingCompanyId);
+  const createInvoiceFormConfig = useInvoiceFormConfig(organizationId);
   const returnOrderWorkflow = useReturnOrderWorkflow(
     orgId,
     operatingCompanyId,
@@ -814,17 +849,69 @@ function SalesClientLoaded({
     return csvImportForm(t, t(titleKey[csvKind]));
   }, [csvKind, t]);
 
-  const moduleConfig = useMemo(() => salesModuleConfig(t), [t]);
+  const canReadBackfill = useCanReadModuleBackfill(organizationId);
+  const moduleConfig = useMemo((): ModuleConfig => {
+    const config = salesModuleConfig(t);
+    if (!canReadBackfill) return config;
+    return {
+      ...config,
+      tabs: [...config.tabs, {
+        id: moduleBackfillTabs.sales,
+        label: t('moduleRecords.sales'),
+        type: 'custom',
+        customContent: <ModuleBackfillRecords organizationId={organizationId} module="sales" />,
+      }, {
+        id: moduleBackfillTabs.shop_sales,
+        label: t('moduleRecords.shopSales'),
+        type: 'custom',
+        customContent: <ModuleBackfillRecords organizationId={organizationId} module="shop_sales" />,
+      }],
+    };
+  }, [canReadBackfill, organizationId, t]);
 
-  const salesTabIds = useMemo(() => moduleConfig.tabs.map((tab) => tab.id), [moduleConfig]);
+  const salesTabIds = useMemo(() => {
+    const workTabId = moduleWorkBoardTabId(moduleConfig);
+    return [...moduleConfig.tabs.map((tab) => tab.id), ...(workTabId ? [workTabId] : [])];
+  }, [moduleConfig]);
   const { activeTab, setActiveTab } = useModuleTab(
     moduleConfig.defaultTab ?? 'dashboard',
     salesTabIds,
   );
   const urlFilters = useModuleFilters();
 
+  const orderFieldCompany = permissionsReady === true &&
+    documentSession.identity && currentUser?.id === documentSession.identity &&
+    documentSession.organizationId === organizationId && documentSession.activeCompanyReady &&
+    typeof documentSession.activeCompanyId === 'number' &&
+    documentSession.companyIds?.includes(documentSession.activeCompanyId) &&
+    checkPermission('sale_order', 'read').allowed
+    ? String(documentSession.activeCompanyId)
+    : undefined;
+  const orderFieldIds = useMemo(() =>
+    orderFieldCompany ? companySaleOrderIds(orders as EntityRow[], orderFieldCompany) : [],
+  [orderFieldCompany, orders]);
+  const orderFieldsEnabled = activeTab === 'orders' && orderFieldCompany !== undefined && ordersRead.state.status === 'ready';
+  const orderFieldsQuery = useQuery({
+    queryKey: ['sale-order-custom-fields', organizationId, orderFieldCompany, documentSession.identity, currentUser?.roles, orderFieldIds],
+    queryFn: ({ signal }) => {
+      if (!orderFieldCompany) throw new Error('An active company is required to read order fields');
+      return fetchSaleOrderCustomFields(orderFieldCompany, orderFieldIds, signal);
+    },
+    enabled: orderFieldsEnabled,
+    gcTime: 0,
+    staleTime: 30_000,
+    refetchOnWindowFocus: 'always',
+    retry: false,
+  });
+  const orderFields = orderFieldsEnabled && orderFieldsQuery.isSuccess
+    ? orderFieldsQuery.data
+    : undefined;
+  const orderFieldsState = orderFieldsEnabled
+    ? moduleQueryState({ ...orderFieldsQuery, data: orderFields?.values })
+    : undefined;
+
   const navigateToOrdersByState = useCallback(
-    (state: string) => {
+    (state: SaleOrderStateId) => {
       router.push(buildModuleTabHref('sales', 'orders', { state }));
     },
     [router],
@@ -838,28 +925,41 @@ function SalesClientLoaded({
   );
 
   const partnerFieldOptions = useMemo(() => {
+    if (contactsRead.state.status === "loading" || contactsRead.state.status === "denied" || contactsRead.state.status === "error") {
+      const label = contactsRead.state.status === "loading"
+        ? t("sales.forms.refinement.lookupLoading", { defaultValue: "Loading choices…" })
+        : contactsRead.state.status === "denied"
+          ? t("sales.forms.refinement.lookupDenied", { defaultValue: "You do not have access to these choices." })
+          : t("sales.forms.refinement.lookupFailed", { defaultValue: "Choices could not be loaded. Refresh to try again." });
+      return [{ value: "", label, disabled: true }];
+    }
     const fromApi = contactRowsToPartnerSelectOptions(contacts);
     if (fromApi.length > 0) return fromApi;
     return [
       { value: '', label: t('common.lookup.noPartners'), disabled: true },
     ];
-  }, [contacts, t]);
+  }, [contacts, t, contactsRead.state.status]);
 
   const pricelistFieldOptions = useMemo(() => {
-    const fromApi = pricelistRowsToSelectOptions(pricelists);
+    if (pricelistsRead.state.status === "loading" || pricelistsRead.state.status === "denied" || pricelistsRead.state.status === "error") {
+      const label = pricelistsRead.state.status === "loading"
+        ? t("sales.forms.refinement.lookupLoading", { defaultValue: "Loading choices…" })
+        : pricelistsRead.state.status === "denied"
+          ? t("sales.forms.refinement.lookupDenied", { defaultValue: "You do not have access to these choices." })
+          : t("sales.forms.refinement.lookupFailed", { defaultValue: "Choices could not be loaded. Refresh to try again." });
+      return [{ value: "", label, disabled: true }];
+    }
+    const currencyCodes = currencyCodeMap(currencies)
+    const fromApi = pricelistRowsToSelectOptions(pricelists).map((option) => {
+      const row = pricelists.find((candidate) => String(candidate.id) === option.value)
+      const code = currencyCodes.get(String(row?.currencyId))
+      return { ...option, label: code ? `${option.label} · ${code}` : option.label }
+    });
     if (fromApi.length > 0) return fromApi;
     return [
       { value: '', label: t('common.lookup.noPricelists'), disabled: true },
     ];
-  }, [pricelists, t]);
-
-  const warehouseFieldOptions = useMemo(() => {
-    const fromApi = warehouseRowsToSelectOptions(warehouses);
-    if (fromApi.length > 0) return fromApi;
-    return [
-      { value: '', label: t('common.lookup.noWarehouses'), disabled: true },
-    ];
-  }, [warehouses, t]);
+  }, [pricelists, t, pricelistsRead.state.status, currencies]);
 
   const paymentTermFieldOptions = useMemo(() => {
     const fromApi = paymentTermRowsToSelectOptions(paymentTerms as Record<string, unknown>[]);
@@ -868,22 +968,47 @@ function SalesClientLoaded({
   }, [paymentTerms]);
 
   const productFieldOptions = useMemo(() => {
+    if (productsRead.state.status === "loading" || productsRead.state.status === "denied" || productsRead.state.status === "error") {
+      const label = productsRead.state.status === "loading"
+        ? t("sales.forms.refinement.lookupLoading", { defaultValue: "Loading choices…" })
+        : productsRead.state.status === "denied"
+          ? t("sales.forms.refinement.lookupDenied", { defaultValue: "You do not have access to these choices." })
+          : t("sales.forms.refinement.lookupFailed", { defaultValue: "Choices could not be loaded. Refresh to try again." });
+      return [{ value: "", label, disabled: true }];
+    }
     const fromApi = productRowsToSelectOptions(products);
     if (fromApi.length > 0) return fromApi;
     return [{ value: '', label: t('common.lookup.noProducts'), disabled: true }];
-  }, [products, t]);
+  }, [products, t, productsRead.state.status]);
 
   const uomFieldOptions = useMemo(() => {
+    if (uomsRead.state.status === "loading" || uomsRead.state.status === "denied" || uomsRead.state.status === "error") {
+      const label = uomsRead.state.status === "loading"
+        ? t("sales.forms.refinement.lookupLoading", { defaultValue: "Loading choices…" })
+        : uomsRead.state.status === "denied"
+          ? t("sales.forms.refinement.lookupDenied", { defaultValue: "You do not have access to these choices." })
+          : t("sales.forms.refinement.lookupFailed", { defaultValue: "Choices could not be loaded. Refresh to try again." });
+      return [{ value: "", label, disabled: true }];
+    }
     const fromApi = uomRowsToSelectOptions(uoms);
     if (fromApi.length > 0) return fromApi;
     return [{ value: '', label: t('common.lookup.noUoms'), disabled: true }];
-  }, [uoms, t]);
+  }, [uoms, t, uomsRead.state.status]);
 
   const currencyFieldOptions = useMemo(() => {
     const fromApi = currencyOptionsFromRows(currencies);
     if (fromApi.length > 0) return fromApi;
     return [{ value: '', label: 'No currencies available', disabled: true }];
   }, [currencies, t]);
+
+  const entityLabels = useMemo(
+    () => ({
+      partnerId: labelsFromOptions(partnerFieldOptions),
+      productId: labelsFromOptions(productFieldOptions),
+      currencyId: labelsFromOptions(currencyFieldOptions),
+    }),
+    [partnerFieldOptions, productFieldOptions, currencyFieldOptions],
+  );
 
   const productCategoryFieldOptions = useMemo(() => {
     const fromApi = productCategoryRowsToSelectOptions(productCategories as Record<string, unknown>[]);
@@ -919,8 +1044,12 @@ function SalesClientLoaded({
       mergeSelectOptionsForFields(newDeliveryCarrierForm(t), {
         productId: productFieldOptions,
         currencyId: currencyFieldOptions,
+        priceRuleIds: linkedRecordOptions(
+          deliveryPriceRules,
+          (rule) => `${rule.variable} ${rule.operator} ${rule.maxValue} → ${rule.listPrice}`,
+        ),
       }),
-    [t, productFieldOptions, currencyFieldOptions],
+    [t, productFieldOptions, currencyFieldOptions, deliveryPriceRules],
   );
 
   const shippingMethodFormConfig = useMemo(
@@ -946,14 +1075,13 @@ function SalesClientLoaded({
     () =>
       mergeSelectOptionsForFields(newLoyaltyProgramForm(t), {
         currencyId: currencyFieldOptions,
+        triggerProductIds: productFieldOptions,
       }),
-    [t, currencyFieldOptions],
+    [t, currencyFieldOptions, productFieldOptions],
   );
 
   const draftSaleOrderOptions = useMemo(() => {
-    const draft = (orders as Record<string, unknown>[]).filter(
-      (o) => saleOrderState(o) === 'Draft',
-    );
+    const draft = orders.filter(isSaleOrderSendable);
     const fromApi = saleOrderRowsToSelectOptions(draft);
     if (fromApi.length > 0) return fromApi;
     return [
@@ -966,10 +1094,7 @@ function SalesClientLoaded({
   }, [orders, t]);
 
   const returnSourceSaleOrderOptions = useMemo(() => {
-    const eligible = (orders as Record<string, unknown>[]).filter((o) => {
-      const st = saleOrderState(o);
-      return st === 'Sale' || st === 'Done';
-    });
+    const eligible = orders.filter(isSaleOrderConfirmed);
     const fromApi = saleOrderRowsToSelectOptions(eligible);
     if (fromApi.length > 0) return fromApi;
     return [
@@ -992,20 +1117,23 @@ function SalesClientLoaded({
     [t, partnerFieldOptions, returnSourceSaleOrderOptions, productFieldOptions, uomFieldOptions],
   );
 
+  const saleTaxFieldOptions = useMemo(() => taxRowsToSelectOptions(accountTaxes, 'Sale'), [accountTaxes]);
+
   const addSaleOrderLineFormConfig = useMemo(
     () =>
       mergeSelectOptionsForFields(addSaleOrderLineForm(t), {
         orderId: draftSaleOrderOptions,
         productId: productFieldOptions,
         uomId: uomFieldOptions,
+        taxIds: saleTaxFieldOptions,
       }),
-    [t, draftSaleOrderOptions, productFieldOptions, uomFieldOptions],
+    [t, draftSaleOrderOptions, productFieldOptions, uomFieldOptions, saleTaxFieldOptions],
   );
 
   const editSaleOrderLineOptions = useMemo(() => {
     const draftOrderIds = new Set(
       (orders as Record<string, unknown>[])
-        .filter((o) => saleOrderState(o) === 'Draft' || saleOrderState(o) === 'Sent')
+        .filter(isSaleOrderEditable)
         .map((o) => String(o.id)),
     );
     return (orderLines as Record<string, unknown>[])
@@ -1056,16 +1184,65 @@ function SalesClientLoaded({
     return map;
   }, [users]);
 
-  const saleOrderFormConfig = useMemo(
-    () =>
+  const priceChoicesState = mergeModuleStates([pricelistsRead.state, moduleQueryState(currenciesQuery)]);
+  const quotationPricelists = useMemo(
+    () => priceChoicesState.status === 'ready'
+      ? usableQuotationPricelists(pricelists, currencies, orgId, operatingCompanyId)
+      : [],
+    [priceChoicesState.status, pricelists, currencies, orgId, operatingCompanyId],
+  );
+  const quotationPriceOptions = useMemo(() => {
+    const usableIds = new Set(quotationPricelists.map(row => String(row.id)));
+    const usable = pricelistFieldOptions.filter(option => usableIds.has(option.value));
+    if (usable.length) return usable;
+    const label = priceChoicesState.status === 'loading' ? t('sales.forms.refinement.lookupLoading')
+      : priceChoicesState.status === 'denied' ? t('sales.forms.refinement.lookupDenied')
+        : priceChoicesState.status === 'error' ? t('sales.forms.refinement.lookupFailed')
+          : t('common.lookup.noPricelists');
+    return [{ value: '', label, disabled: true }];
+  }, [priceChoicesState.status, pricelistFieldOptions, quotationPricelists, t]);
+
+  const saleOrderFormConfig = useMemo(() => {
+    const canSetUp = (resource: string, module: string) => permissionsReady === true &&
+      checkPermission(module, 'read').allowed && checkPermission(resource, 'create').allowed;
+    const canCreateCustomer = canSetUp('contact', 'module:crm');
+    const pricelistSetupHref = permissionsReady === true
+      ? quotationPricelistSetupHref(operatingCompanyId, (resource, action) => checkPermission(resource, action).allowed)
+      : null;
+    return withFormChoiceSetup(
       mergeSelectOptionsForFields(newSaleOrderForm(t), {
         partnerId: partnerFieldOptions,
-        pricelistId: pricelistFieldOptions,
+        pricelistId: quotationPriceOptions,
         warehouseId: warehouseFieldOptions,
         paymentTermId: paymentTermFieldOptions,
       }),
-    [t, partnerFieldOptions, pricelistFieldOptions, warehouseFieldOptions, paymentTermFieldOptions],
-  );
+      {
+        partnerId: {
+          ready: contactsRead.state.status === 'ready',
+          message: canCreateCustomer
+            ? t('sales.forms.setup.customerMissing', { defaultValue: 'Add a customer in a separate tab, then return to this quotation. Your entries stay here.' })
+            : t('sales.forms.setup.customerMissingAsk', { defaultValue: 'No customers are available. Ask an administrator to add a customer, then return to this quotation.' }),
+          action: canCreateCustomer ? {
+            href: buildModuleTabHref('crm', 'contacts'),
+            label: t('sales.forms.setup.openContacts', { defaultValue: 'Open contacts' }),
+          } : undefined,
+        },
+        pricelistId: {
+          ready: priceChoicesState.status === 'ready',
+          retry: { label: t('sales.forms.setup.refreshPriceLists'), onRetry: () => { void pricelistsQuery.refetch(); void currenciesQuery.refetch(); } },
+          message: pricelistSetupHref
+            ? t('sales.forms.setup.pricelistMissing', { defaultValue: 'Create a price list with an active currency in a separate tab, then return here and refresh the price lists. Your entries stay here.' })
+            : t('sales.forms.setup.pricelistMissingAsk', { defaultValue: 'No usable price lists are available. Ask an administrator to create one with an active currency, then refresh the price lists.' }),
+          action: pricelistSetupHref ? {
+            href: pricelistSetupHref,
+            label: t('sales.forms.setup.openPricelists', { defaultValue: 'Open price lists' }),
+          } : undefined,
+        },
+        warehouseId: warehouseChoiceHelp,
+      },
+    );
+  }, [t, partnerFieldOptions, quotationPriceOptions, warehouseFieldOptions, paymentTermFieldOptions, warehouseChoiceHelp,
+    permissionsReady, checkPermission, contactsRead.state.status, priceChoicesState.status, operatingCompanyId, pricelistsQuery.refetch, currenciesQuery.refetch]);
 
   const openCreateSaleOrder = useCallback(
     () => setQuickActionForm({ form: saleOrderFormConfig, action: 'createSaleOrder' }),
@@ -1081,38 +1258,20 @@ function SalesClientLoaded({
     return map;
   }, [contacts]);
 
+  const partnerNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const contact of contacts) {
+      const row = contact as Record<string, unknown>;
+      const name = String(row.name ?? row.displayName ?? '').trim();
+      if (row.id != null && name) map.set(String(row.id), name);
+    }
+    return map;
+  }, [contacts]);
+
   const saleOrderRecordSheet = useMemo((): EntityRecordSheetConfig => {
     const status = saleOrderStatusBadges(t);
     const linesConfig = saleOrderLinesTableConfig(t);
-    const baseDetail = saleOrderDetailConfig(t);
-    const detailConfig = {
-      ...baseDetail,
-      sections: baseDetail.sections.map((section) =>
-        section.id === 'customer'
-          ? {
-              ...section,
-              fields: section.fields.map((field) =>
-                field.key === 'partnerName'
-                  ? {
-                      ...field,
-                      render: (_value: unknown, record: Record<string, unknown>) => {
-                        const direct = String(
-                          record.partnerName ?? record.partner_name ?? '',
-                        ).trim();
-                        if (direct) return direct;
-                        const partnerId = record.partnerId ?? record.partner_id;
-                        if (partnerId == null) return '—';
-                        return (
-                          partnerLabelById.get(String(partnerId)) ?? `Partner ${String(partnerId)}`
-                        );
-                      },
-                    }
-                  : field,
-              ),
-            }
-          : section,
-      ),
-    };
+    const detailConfig = saleOrderDetailWithPartners(t, partnerLabelById);
     return {
       titleKey: 'sheetTitle',
       statusKey: 'state',
@@ -1120,6 +1279,17 @@ function SalesClientLoaded({
       statusBadgeLabels: status.badgeLabels,
       detailConfig,
       auditTableName: 'sale_order',
+      discussion: {
+        attachments: (record) => (
+          <RecordDocumentAttachments
+            organizationId={orgId}
+            resModel='sale_order'
+            resId={BigInt(String(record.id))}
+            title='Attachments'
+          />
+        ),
+      },
+      openHref: orderHref,
       customTabs: [
         {
           id: 'lines',
@@ -1142,11 +1312,40 @@ function SalesClientLoaded({
             );
           },
         },
+        {
+          // COV-25: link the order straight to the deliveries and invoices it generated.
+          id: 'handoffs',
+          label: t('sales.order.handoffs', { defaultValue: 'Deliveries & invoices' }),
+          content: (record) => {
+            const orderId = BigInt(String(record.id ?? 0));
+            return (
+              <div className="p-4" data-testid="sale-order-handoffs">
+                <OrderHandoffLinks
+                  testIdPrefix="sale-order-handoff"
+                  handoffs={orderHandoffs(
+                    orderId,
+                    { organizationId: orgId, companyId: operatingCompanyId },
+                    stockPickings as EntityRow[],
+                    accountMoves as unknown as EntityRow[],
+                    returnOrders as unknown as EntityRow[],
+                    accountPayments as unknown as EntityRow[],
+                  )}
+                />
+              </div>
+            );
+          },
+        },
       ],
     };
-  }, [t, orderLines, partnerLabelById]);
+  }, [t, orderHref, orderLines, partnerLabelById, orgId, operatingCompanyId, stockPickings, accountMoves, returnOrders, accountPayments]);
 
-  const pickingBatchFormConfig = useMemo(() => newPickingBatchForm(t), [t]);
+  const pickingBatchFormConfig = useMemo(
+    () =>
+      mergeSelectOptionsForFields(newPickingBatchForm(t), {
+        pickingIds: linkedRecordOptions(stockPickings, (picking) => picking.name),
+      }),
+    [t, stockPickings],
+  );
 
   const loyaltyProgramFieldOptions = useMemo(() => {
     const fromApi = loyaltyProgramRowsToSelectOptions(loyaltyPrograms);
@@ -1168,6 +1367,15 @@ function SalesClientLoaded({
       }),
     [t, loyaltyProgramFieldOptions, partnerFieldOptions],
   );
+
+  const invoiceCurrencyOptions = useMemo(() => currencies.map((row) => {
+    const code = String(row.code ?? '').trim().toUpperCase();
+    return {
+      value: String(row.id),
+      label: String(row.code ?? row.name ?? row.id),
+      code: /^[A-Z]{3}$/.test(code) ? code : undefined,
+    };
+  }), [currencies]);
 
   const salesInvoices = useMemo(
     () =>
@@ -1196,48 +1404,6 @@ function SalesClientLoaded({
   const returnOrderLinesEntityConfig = useMemo(
     () => returnOrderLinesTableConfig(t),
     [t],
-  );
-
-  const incomeAccountFieldOptions = useMemo(() => {
-    const fromApi = accountAccountRowsToSelectOptions(
-      accountAccounts as Record<string, unknown>[],
-    );
-    if (fromApi.length > 0) return fromApi;
-    return [
-      { value: '', label: t('sales.forms.createInvoiceFromOrder.noAccounts'), disabled: true },
-    ];
-  }, [accountAccounts, t]);
-
-  const receivableAccountFieldOptions = useMemo(() => {
-    const receivableRows = (accountAccounts as Record<string, unknown>[]).filter(
-      (row) => {
-        const v = row.internalType ?? row.internal_type;
-        const tag =
-          v != null && typeof v === 'object' && 'tag' in v
-            ? String((v as { tag: string }).tag).toLowerCase()
-            : String(v ?? '').toLowerCase();
-        return tag === 'receivable';
-      },
-    );
-    const fromApi = accountAccountRowsToSelectOptions(receivableRows);
-    if (fromApi.length > 0) return fromApi;
-    return [
-      {
-        value: '',
-        label: t('sales.forms.createInvoiceFromOrder.noReceivableAccounts'),
-        disabled: true,
-      },
-    ];
-  }, [accountAccounts, t]);
-
-  const createInvoiceFormConfig = useMemo(
-    () =>
-      mergeSelectOptionsForFields(createInvoiceFromSaleOrderForm(t), {
-        journalId: journalFieldOptions,
-        defaultIncomeAccountId: incomeAccountFieldOptions,
-        receivableAccountId: receivableAccountFieldOptions,
-      }),
-    [t, journalFieldOptions, incomeAccountFieldOptions, receivableAccountFieldOptions],
   );
 
   const productLabelById = useMemo(() => {
@@ -1363,12 +1529,44 @@ function SalesClientLoaded({
     };
   }, [t, returnOrderWorkflow.actions, returnOrderWorkflow.createCreditNote]);
 
+  const orderPeriod = searchParams.get('period');
+  const orderTimeZone = searchParams.get('periodTimeZone') ?? 'UTC';
+  const orderHistory = useMemo(
+    () => resolveModuleHistoryFilter('sales', 'orders', orderPeriod, { timeZone: orderTimeZone }),
+    [orderPeriod, orderTimeZone],
+  );
+  const activityAllowed = orderFieldsEnabled && operatingCompanyId > 0n && orderFieldCompany === String(operatingCompanyId);
+  const canReadLines = activityAllowed && orderLinesRead.state.status === 'ready' && checkPermission('sale_order_line', 'read').allowed;
+  const canReadContacts = activityAllowed && contactsRead.state.status === 'ready' && checkPermission('contact', 'read').allowed;
+  const operationalDay = useOperationalDay();
+  const activity = useMemo(() => activityAllowed ? customerActivity({
+    orgId,
+    companyId: operatingCompanyId,
+    history: orderHistory,
+    orders,
+    lines: canReadLines ? orderLines : null,
+    contacts: canReadContacts ? contacts : [],
+  }, Date.now()) : null, [
+    activityAllowed, orgId, operatingCompanyId, orderHistory, orders, canReadLines, orderLines, canReadContacts, contacts, operationalDay,
+  ]);
+  const orderSummaryHref = moduleBackfillEmptyHref('sales', {
+    canRead: canReadBackfill,
+    status: ordersRead.state.status,
+    nativeRowCount: orders.length,
+    history: orderHistory,
+  });
   const ordersEntityConfig = useMemo((): EntityViewConfig => {
     const base = saleOrdersTableConfig(t, {
       formatSaleOrderDisplayName: saleOrderPrimaryLabel,
       onEmptyAction: openCreateSaleOrder,
     });
-    const runtimeView = saleOrdersTableRuntime;
+    const runtimeView = orderFields
+      ? orderCustomColumns(saleOrdersTableRuntime, orderFields.fields)
+      : {
+          ...saleOrdersTableRuntime,
+          // Wait for dynamic columns before applying and saving the stored view.
+          listViewKey: orderFieldsEnabled ? undefined : saleOrdersTableRuntime.listViewKey,
+        };
     return {
       ...base,
       view: {
@@ -1376,6 +1574,11 @@ function SalesClientLoaded({
         emptyState: {
           ...runtimeView.emptyState,
           onAction: openCreateSaleOrder,
+          relatedLink: orderSummaryHref ? {
+            href: orderSummaryHref,
+            label: t('moduleRecords.browseCustomerSales'),
+            description: t('moduleRecords.customerSalesEmptyOrdersHint'),
+          } : undefined,
         },
         actions: [
           {
@@ -1383,6 +1586,24 @@ function SalesClientLoaded({
             label: t('sales.csvImport.toolbarOrders'),
             onClick: () => setCsvKind('order'),
           },
+          ...(canPreviewQuotation ? [{
+            id: 'quotation-document',
+            label: t('sales.quotationDocument.action'),
+            requiresSelection: true,
+            selection: 'single' as const,
+            isApplicable: (rows: EntityRow[]) => rows.length === 1 &&
+              isSaleOrderQuotation(rows[0]!) &&
+              String(getRowField(rows[0]!, 'companyId')) === String(documentSession.activeCompanyId),
+            onClick: (rows: EntityRow[]) => {
+              const row = rows[0];
+              const companyId = documentSession.activeCompanyId;
+              const identity = documentSession.identity;
+              if (rows.length !== 1 || !row || !isSaleOrderQuotation(row) || !identity || typeof companyId !== 'number' ||
+                String(getRowField(row, 'companyId')) !== String(companyId) ||
+                !/^[1-9]\d*$/.test(String(row.id))) return;
+              setQuotationDocument({ orderId: String(row.id), companyId, identity });
+            },
+          }] : []),
           // Legacy id keeps the existing e2e selector while the action runs through the workflow seam.
           ...workflowActionsToEntityActions(saleOrderWorkflow.actions, {
             ids: {
@@ -1391,122 +1612,20 @@ function SalesClientLoaded({
             },
           }),
           {
-            id: 'accept-quotation',
-            label: saleOrderWorkflow.acceptQuotation.label,
-            requiresSelection: true,
-            isApplicable: (rows) =>
-              rows.some((r) => saleOrderWorkflow.acceptQuotation.canPresent(r as EntityRow)),
-            onClick: (rows) => {
-              for (const r of rows) {
-                if (!saleOrderWorkflow.acceptQuotation.canPresent(r as EntityRow)) continue;
-                const signedBy =
-                  window.prompt(
-                    t('sales.actions.acceptQuotationPrompt', {
-                      defaultValue: 'Accepted by (name)',
-                    }),
-                  )?.trim() ?? '';
-                if (!signedBy) continue;
-                // The workflow surface already reports the typed failure.
-                saleOrderWorkflow.acceptQuotation
-                  .execute({ orderId: String(r.id), signedBy })
-                  .catch(() => undefined);
-              }
-            },
-          },
-          {
-            id: 'view-deliveries',
-            label: t('sales.actions.viewDeliveries'),
-            requiresSelection: true,
-            // Only a confirmed order has fulfillment; the fulfillment tab lists its pickings and backorders.
-            isApplicable: (rows) => rows.length === 1 && isSaleOrderConfirmed(rows[0] as EntityRow),
-            onClick: (rows) => {
-              if (rows.length !== 1) return;
-              navigateToSalesTab('fulfillment', { saleId: String(rows[0]?.id) });
-            },
-          },
-          {
-            id: 'apply-promotion',
-            label: t('sales.actions.applyPromotion', { defaultValue: 'Apply promotion' }),
-            requiresSelection: true,
-            onClick: (rows) => {
-              if (rows.length !== 1) return;
-              const r = rows[0];
-              const st = saleOrderState(r);
-              if (st !== 'Draft' && st !== 'Sent') return;
-              const code =
-                window.prompt(
-                  t('sales.actions.applyPromotionPrompt', {
-                    defaultValue: 'Promotion code',
-                  }),
-                )?.trim() ?? '';
-              if (!code) return;
-              void applySalePromotion
-                .mutateAsync({
-                  orderId: r.id as string | number | bigint,
-                  promotionCode: code,
-                })
-                .catch((e: unknown) => {
-                  window.alert(e instanceof Error ? e.message : String(e));
-                });
-            },
-          },
-          {
             id: 'apply-options',
             label: t('sales.actions.applyOptions', { defaultValue: 'Apply CPQ options' }),
             requiresSelection: true,
+            selection: 'multiple',
+            isApplicable: (rows) => rows.some(isSaleOrderEditable),
             onClick: (rows) => {
               for (const r of rows) {
-                const st = saleOrderState(r);
-                if (st !== 'Draft' && st !== 'Sent') continue;
+                if (!isSaleOrderEditable(r)) continue;
                 void applySaleOrderOptions
                   .mutateAsync(r.id as string | number | bigint)
                   .catch((e: unknown) => {
-                    window.alert(e instanceof Error ? e.message : String(e));
+                    toast.error(e instanceof Error ? e.message : String(e));
                   });
               }
-            },
-          },
-          {
-            id: 'export-commercial-packet',
-            label: t('sales.actions.exportCommercialPacket', {
-              defaultValue: 'Export commercial packet',
-            }),
-            requiresSelection: true,
-            onClick: (rows) => {
-              if (rows.length !== 1) return;
-              const order = rows[0] as Record<string, unknown>;
-              const orderId = String(order.id ?? '');
-              const lines = (orderLines as Record<string, unknown>[]).filter(
-                (l) => String(l.orderId ?? l.order_id ?? '') === orderId,
-              );
-              const packet = {
-                documentType: 'commercial_invoice_packet',
-                generatedAt: new Date().toISOString(),
-                order,
-                lines,
-                note: 'Fiscal submit remains a worker/procedure; this packet is export data only.',
-              };
-              const blob = new Blob([JSON.stringify(packet, null, 2)], {
-                type: 'application/json',
-              });
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = `commercial-packet-SO-${orderId}.json`;
-              a.click();
-              URL.revokeObjectURL(url);
-            },
-          },
-          {
-            id: 'edit-order',
-            label: t('sales.actions.editOrder'),
-            requiresSelection: true,
-            onClick: (rows) => {
-              if (rows.length !== 1) return;
-              const r = rows[0] as Record<string, unknown>;
-              if (!saleOrderWorkflow.update.canPresent(r)) return;
-              setEditSaleOrderError(null);
-              setEditSaleOrderTarget(r);
             },
           },
           ...workflowActionsToEntityActions([saleOrderWorkflow.cancel], {
@@ -1521,108 +1640,21 @@ function SalesClientLoaded({
               defaultValue: 'Accrue commission',
             }),
             requiresSelection: true,
-            onClick: (rows) => {
-              for (const r of rows) {
-                const row = r as Record<string, unknown>;
-                const st = saleOrderState(row);
-                if (st !== 'Sale' && st !== 'Done') continue;
+            selection: 'multiple',
+            isApplicable: (rows) => rows.some(isSaleOrderConfirmed),
+            successMessage: t('common.actionCompleted', {
+              action: t('sales.actions.accrueCommission', { defaultValue: 'Accrue commission' }),
+            }),
+            onClick: async (rows) => {
+              for (const row of rows) {
+                if (!isSaleOrderConfirmed(row)) continue;
                 const rate = parseCommissionRatePercent(row);
                 if (rate <= 0) continue;
-                void accrueSaleCommission.mutateAsync({
+                await accrueSaleCommission.mutateAsync({
                   orderId: row.id as string | number | bigint,
                   ratePercent: rate,
                 });
               }
-            },
-          },
-          {
-            id: 'apply-omnichannel',
-            label: t('sales.actions.applyOmnichannel', {
-              defaultValue: 'Apply omnichannel allocation',
-            }),
-            requiresSelection: true,
-            onClick: (rows) => {
-              if (rows.length !== 1) return;
-              const r = rows[0] as Record<string, unknown>;
-              const channel =
-                window
-                  .prompt(
-                    t('sales.actions.omnichannelChannelPrompt', {
-                      defaultValue: 'Channel (optional, e.g. web, store)',
-                    }),
-                  )
-                  ?.trim() || undefined;
-              const routeRaw =
-                window
-                  .prompt(
-                    t('sales.actions.omnichannelRoutePrompt', {
-                      defaultValue: 'Preferred route id (optional)',
-                    }),
-                  )
-                  ?.trim() ?? '';
-              void applyOmnichannelAllocation
-                .mutateAsync({
-                  orderId: r.id as string | number | bigint,
-                  params: {
-                    preferredRouteId: routeRaw ? BigInt(routeRaw) : undefined,
-                    channel,
-                    metadata: undefined,
-                  },
-                })
-                .catch((e: unknown) => {
-                  window.alert(e instanceof Error ? e.message : String(e));
-                });
-            },
-          },
-          {
-            id: 'create-invoice',
-            label: t('sales.actions.createInvoice'),
-            requiresSelection: true,
-            isApplicable: (rows) =>
-              rows.length === 1 && saleOrderWorkflow.createInvoice.canPresent(rows[0] as EntityRow),
-            onClick: (rows) => {
-              if (rows.length !== 1) return;
-              if (!saleOrderWorkflow.createInvoice.canPresent(rows[0] as EntityRow)) return;
-              const id = rows[0]?.id;
-              if (id == null) return;
-              setInvoiceOrderError(null);
-              setInvoiceOrderId(BigInt(String(id)));
-            },
-          },
-          {
-            id: 'download-pdf',
-            label: 'Download PDF',
-            requiresSelection: true,
-            onClick: (rows) => {
-              if (rows.length !== 1) return;
-              const id = rows[0]?.id;
-              if (id == null) return;
-              void downloadDocumentPdf('sale-order', Number(id)).catch((e) => {
-                window.alert(e instanceof Error ? e.message : String(e));
-              });
-            },
-          },
-          {
-            id: 'archive-pdf-dms',
-            label: 'Archive PDF to Documents',
-            requiresSelection: true,
-            onClick: (rows) => {
-              if (rows.length !== 1) return;
-              const id = rows[0]?.id;
-              if (id == null) return;
-              void (async () => {
-                try {
-                  const params = await archiveRenderedPdfAsDocument({
-                    kind: 'sale-order',
-                    recordId: Number(id),
-                    companyId: operatingCompanyId,
-                    name: String(rows[0]?.name ?? `Sale order ${id}`),
-                  });
-                  await createDocument.mutateAsync(params);
-                } catch (e) {
-                  window.alert(e instanceof Error ? e.message : String(e));
-                }
-              })();
             },
           },
           ...workflowActionsToEntityActions([saleOrderWorkflow.lock, saleOrderWorkflow.unlock], {
@@ -1634,22 +1666,22 @@ function SalesClientLoaded({
   }, [
     t,
     saleOrdersTableRuntime,
+    orderFields,
+    orderFieldsEnabled,
     openCreateSaleOrder,
     saleOrderWorkflow.actions,
-    saleOrderWorkflow.createInvoice,
-    saleOrderWorkflow.acceptQuotation,
     saleOrderWorkflow.cancel,
     saleOrderWorkflow.totals,
     saleOrderWorkflow.lock,
     saleOrderWorkflow.unlock,
-    saleOrderWorkflow.update,
-    navigateToSalesTab,
-    applySalePromotion,
     applySaleOrderOptions,
     accrueSaleCommission,
-    applyOmnichannelAllocation,
     orderLines,
     setCsvKind,
+    canPreviewQuotation,
+    orderSummaryHref,
+    documentSession.activeCompanyId,
+    documentSession.identity,
     organizationId,
     t,
   ]);
@@ -1666,11 +1698,13 @@ function SalesClientLoaded({
             id: 'toggle-active',
             label: t('sales.actions.togglePricelistActive'),
             requiresSelection: true,
-            onClick: (rows) => {
+            selection: 'multiple',
+            successMessage: t('common.actionCompleted', { action: t('sales.actions.togglePricelistActive') }),
+            onClick: async (rows) => {
               for (const r of rows) {
                 const id = r.id as string | number | bigint;
                 const active = Boolean(r.active);
-                updatePricelist.mutate({ pricelistId: id, isActive: !active });
+                await updatePricelist.mutateAsync({ pricelistId: id, isActive: !active });
               }
             },
           },
@@ -1678,20 +1712,19 @@ function SalesClientLoaded({
             id: 'delete-pricelists',
             label: t('sales.actions.deletePricelists'),
             requiresSelection: true,
+            selection: 'multiple',
             variant: 'destructive',
-            onClick: (rows) => {
-              if (
-                typeof window !== 'undefined' &&
-                !window.confirm(
-                  t('sales.actions.deletePricelistsConfirm', {
-                    count: rows.length,
-                  }),
-                )
-              ) {
-                return;
-              }
+            successMessage: t('common.actionCompleted', { action: t('sales.actions.deletePricelists') }),
+            confirm: {
+              title: t('sales.actions.deletePricelists'),
+              description: (rows) =>
+                t('sales.actions.deletePricelistsConfirm', { count: rows.length }),
+              confirmLabel: t('common.confirm'),
+              cancelLabel: t('common.cancel'),
+            },
+            onClick: async (rows) => {
               for (const r of rows) {
-                deletePricelist.mutate(r.id as string | number | bigint);
+                await deletePricelist.mutateAsync(r.id as string | number | bigint);
               }
             },
           },
@@ -1712,20 +1745,19 @@ function SalesClientLoaded({
             id: 'delete-pricelist-rules',
             label: t('sales.actions.deletePricelistRules'),
             requiresSelection: true,
+            selection: 'multiple',
             variant: 'destructive',
-            onClick: (rows) => {
-              if (
-                typeof window !== 'undefined' &&
-                !window.confirm(
-                  t('sales.actions.deletePricelistRulesConfirm', {
-                    count: rows.length,
-                  }),
-                )
-              ) {
-                return;
-              }
+            successMessage: t('common.actionCompleted', { action: t('sales.actions.deletePricelistRules') }),
+            confirm: {
+              title: t('sales.actions.deletePricelistRules'),
+              description: (rows) =>
+                t('sales.actions.deletePricelistRulesConfirm', { count: rows.length }),
+              confirmLabel: t('common.confirm'),
+              cancelLabel: t('common.cancel'),
+            },
+            onClick: async (rows) => {
               for (const r of rows) {
-                deletePricelistItem.mutate(r.id as string | number | bigint);
+                await deletePricelistItem.mutateAsync(r.id as string | number | bigint);
               }
             },
           },
@@ -1746,10 +1778,13 @@ function SalesClientLoaded({
             id: 'start-batches',
             label: t('sales.actions.startBatches'),
             requiresSelection: true,
-            onClick: (rows) => {
+            selection: 'multiple',
+            isApplicable: (rows) => rows.some((r) => deliveryBatchState(r) === 'Draft'),
+            successMessage: t('common.actionCompleted', { action: t('sales.actions.startBatches') }),
+            onClick: async (rows) => {
               for (const r of rows) {
                 if (deliveryBatchState(r) === 'Draft') {
-                  startPickingBatch.mutate(r.id as string | number | bigint);
+                  await startPickingBatch.mutateAsync(r.id as string | number | bigint);
                 }
               }
             },
@@ -1758,10 +1793,13 @@ function SalesClientLoaded({
             id: 'complete-batches',
             label: t('sales.actions.completeBatches'),
             requiresSelection: true,
-            onClick: (rows) => {
+            selection: 'multiple',
+            isApplicable: (rows) => rows.some((r) => deliveryBatchState(r) === 'InProgress'),
+            successMessage: t('common.actionCompleted', { action: t('sales.actions.completeBatches') }),
+            onClick: async (rows) => {
               for (const r of rows) {
                 if (deliveryBatchState(r) === 'InProgress') {
-                  completePickingBatch.mutate(r.id as string | number | bigint);
+                  await completePickingBatch.mutateAsync(r.id as string | number | bigint);
                 }
               }
             },
@@ -1770,12 +1808,15 @@ function SalesClientLoaded({
             id: 'cancel-batches',
             label: t('sales.actions.cancelBatches'),
             requiresSelection: true,
+            selection: 'multiple',
+            isApplicable: (rows) => rows.some((r) => deliveryBatchState(r) !== 'Done'),
+            successMessage: t('common.actionCompleted', { action: t('sales.actions.cancelBatches') }),
             variant: 'destructive',
-            onClick: (rows) => {
+            onClick: async (rows) => {
               for (const r of rows) {
                 const st = deliveryBatchState(r);
                 if (st !== 'Done') {
-                  cancelPickingBatch.mutate(r.id as string | number | bigint);
+                  await cancelPickingBatch.mutateAsync(r.id as string | number | bigint);
                 }
               }
             },
@@ -1785,23 +1826,11 @@ function SalesClientLoaded({
     };
   }, [t, startPickingBatch, completePickingBatch, cancelPickingBatch]);
 
-  // Confirmed orders (state = "Sale" or "Done")
-  const confirmedOrders = useMemo(
-    () =>
-      orders.filter(
-        (o) => String(o.state) === 'Sale' || String(o.state) === 'Done',
-      ),
-    [orders],
-  );
+  const confirmedOrders = useMemo(() => orders.filter(isSaleOrderConfirmed), [orders]);
 
   // Live KPI dashboard sections override
   const liveSections = useMemo(() => {
-    const { startMs, endMs } = timeRangeToMs(dashboardTimeRange);
-    const previousRange = previousPeriodMs(dashboardTimeRange);
-    const inCurrentRange = (row: Record<string, unknown>) =>
-      isTimestampInRange(recordTimestampMs(row), startMs, endMs);
-    const inPreviousRange = (row: Record<string, unknown>) =>
-      isTimestampInRange(recordTimestampMs(row), previousRange.startMs, previousRange.endMs);
+    const { previousRange, inCurrentRange, inPreviousRange } = dashboardActivityRanges(dashboardTimeRange);
 
     const currentConfirmed = confirmedOrders.filter((o) =>
       inCurrentRange(o as Record<string, unknown>),
@@ -1832,9 +1861,7 @@ function SalesClientLoaded({
         if (w.type === 'stat-cards') {
           if (w.id === 'sales-exception-queue-cards') {
             const awaitingApproval = saleOrdersToApprove.length;
-            const sentQuotes = orders.filter(
-              (o) => saleOrderState(o as Record<string, unknown>) === 'Sent',
-            ).length;
+            const sentQuotes = orders.filter(isSaleOrderSent).length;
             const creditHolds = partnerCreditHolds.length;
             const returnsToReceive = returnOrders.filter((r) => {
               const st = String(
@@ -1910,9 +1937,7 @@ function SalesClientLoaded({
                       defaultValue: 'To accrue',
                     }),
                     value: String(
-                      orders.filter((o) => {
-                        const st = saleOrderState(o as Record<string, unknown>);
-                        if (st !== 'Sale' && st !== 'Done') return false;
+                      confirmedOrders.filter((o) => {
                         const rate = parseCommissionRatePercent(
                           o as Record<string, unknown>,
                         );
@@ -1980,19 +2005,19 @@ function SalesClientLoaded({
                 {
                   label: 'Revenue MTD',
                   value: `$${revenue.toLocaleString()}`,
-                  change: percentChange(revenue, previousRevenue),
+                  change: previousRange ? percentChange(revenue, previousRevenue) : undefined,
                   icon: 'TrendingUp',
                 },
                 {
                   label: 'Orders Confirmed',
                   value: String(orderCount),
-                  change: percentChange(orderCount, previousOrderCount),
+                  change: previousRange ? percentChange(orderCount, previousOrderCount) : undefined,
                   icon: 'ShoppingCart',
                 },
                 {
                   label: 'Avg Deal Size',
                   value: `$${Math.round(avgDeal).toLocaleString()}`,
-                  change: percentChange(avgDeal, previousAvgDeal),
+                  change: previousRange ? percentChange(avgDeal, previousAvgDeal) : undefined,
                   icon: 'DollarSign',
                 },
                 {
@@ -2024,17 +2049,17 @@ function SalesClientLoaded({
             view_pipeline: () => router.push('/crm'),
             create_commission_plan: () => {
               void promptCreateCommissionPlan().catch((e: unknown) => {
-                window.alert(e instanceof Error ? e.message : String(e));
+                toast.error(e instanceof Error ? e.message : String(e));
               });
             },
             create_sale_contract: () => {
               void promptCreateSaleContract().catch((e: unknown) => {
-                window.alert(e instanceof Error ? e.message : String(e));
+                toast.error(e instanceof Error ? e.message : String(e));
               });
             },
             create_integration_intent: () => {
               void promptCreateIntegrationIntent().catch((e: unknown) => {
-                window.alert(e instanceof Error ? e.message : String(e));
+                toast.error(e instanceof Error ? e.message : String(e));
               });
             },
           };
@@ -2106,33 +2131,11 @@ function SalesClientLoaded({
             },
           };
         }
-        if (w.id === 'sales-orders-by-state') {
-          const byState = groupBy(orders, (o) => saleOrderState(o as Record<string, unknown>));
-          const segments = Object.entries(byState)
-            .filter(([state]) => state !== '')
-            .map(([state, stateOrders]) => ({
-              name:
-                t(`sales.salesOrders.states.${state}`, {
-                  defaultValue: state,
-                }) ?? state,
-              value: stateOrders.length,
-              color: SALE_ORDER_STATE_COLORS[state] ?? '#6366f1',
-            }))
-            .sort((a, b) => b.value - a.value);
+        if (w.type === 'donut-chart' && w.id === 'sales-orders-by-state') {
           return {
             ...w,
             title: t('sales.dashboard.ordersByState'),
-            data: {
-              segments,
-              onSegmentClick: (name: string) => {
-                const match = Object.keys(byState).find(
-                  (state) =>
-                    t(`sales.salesOrders.states.${state}`, { defaultValue: state }) === name ||
-                    state === name,
-                );
-                if (match) navigateToOrdersByState(match);
-              },
-            },
+            data: saleOrderStateChart(orders, t, navigateToOrdersByState),
           };
         }
         return w;
@@ -2168,7 +2171,23 @@ function SalesClientLoaded({
           if (tab.id === 'orders' && tab.type === 'entity') {
             return {
               ...tab,
-              entityConfig: ordersEntityConfig,
+              insightSections: [
+                ...(tab.insightSections ?? []),
+                ...(activityAllowed ? [createPageContentSection({
+                  id: 'sales-customer-activity',
+                  title: t('operationalWorkspaces.p1.salesActivity', { defaultValue: 'Customer orders and delivery risks' }),
+                  shortcut: t('operationalWorkspaces.p1.customerActivity', { defaultValue: 'Customer activity' }),
+                  content: <CustomerActivityPanel
+                    model={activity}
+                    companyId={operatingCompanyId}
+                    orderHref={orderHref}
+                    canReadLines={canReadLines}
+                  />,
+                })] : []),
+              ],
+              entityConfig: saleOrdersWithBoard(
+                t, ordersEntityConfig, saleOrderPrimaryLabel, orderCustomPivotGroups(orderFields?.fields ?? []),
+              ),
               createForm: saleOrderFormConfig,
               recordSheet: saleOrderRecordSheet,
             };
@@ -2209,7 +2228,12 @@ function SalesClientLoaded({
                         defaultValue: 'Delete lines',
                       }),
                       requiresSelection: true,
+                      selection: 'multiple',
                       variant: 'destructive' as const,
+                      isApplicable: (rows) =>
+                        rows.every((r) =>
+                          saleOrderLineCanBeDeleted(r, orders as Record<string, unknown>[]),
+                        ),
                       onClick: (rows) => {
                         for (const r of rows) {
                           // The workflow surface already reports the typed failure.
@@ -2252,7 +2276,7 @@ function SalesClientLoaded({
               ...tab,
               type: 'custom' as const,
               customContent: (
-                <div className="space-y-6">
+                <div className="space-y-(--group-gap)">
                   <div className="flex justify-end">
                     <Button
                       size="lg"
@@ -2280,6 +2304,13 @@ function SalesClientLoaded({
               ),
             };
           }
+          if (tab.id === 'commission-plans') {
+            return {
+              ...tab,
+              type: 'custom' as const,
+              customContent: <CommissionPlansTab orgId={orgId} partnerNameById={partnerNameById} />,
+            };
+          }
           if (tab.id === 'invoices') {
             return {
               ...tab,
@@ -2287,10 +2318,21 @@ function SalesClientLoaded({
               customContent: (
                 <InvoiceListView
                   invoices={salesInvoices}
+                  onSelectInvoice={(inv) => router.push(`/accounting/invoices/${encodeURIComponent(String(inv.id))}`)}
+                  onCreateInvoice={() => router.push(buildModuleTabHref('accounting', 'invoices'))}
+                  worklistScope={{ organizationId, companyId: operatingCompanyId, userId: currentUser?.id }}
+                  sourceState={mergeModuleStates([accountMovesRead.state, moduleQueryState(currenciesQuery)])}
+                  currencyOptions={invoiceCurrencyOptions}
                   onRecalculateTotals={(inv) =>
-                    void computeInvoiceTotals.mutateAsync(
-                      inv.id as string | number | bigint,
-                    )
+                    void computeInvoiceTotals
+                      .mutateAsync(inv.id as string | number | bigint)
+                      .catch((error: unknown) => {
+                        showWorkflowToast({
+                          kind: 'error',
+                          title: t('common.error.title'),
+                          description: error instanceof Error ? error.message : String(error),
+                        });
+                      })
                   }
                 />
               ),
@@ -2303,6 +2345,16 @@ function SalesClientLoaded({
               type: 'custom' as const,
               customContent: (
                 <SalesOpsPanel
+                  queueStates={{
+                    to_approve: saleOrdersToApproveRead.state,
+                    sent_quotes: ordersRead.state,
+                    credit_holds: partnerCreditHoldsRead.state,
+                    open_deliveries: stockPickingsRead.state,
+                    returns_receive: returnOrdersRead.state,
+                    commissions_to_accrue: mergeModuleStates([ordersRead.state, saleCommissionsRead.state]),
+                    commissions_accrued: mergeModuleStates([saleCommissionsPendingRead.state, accountJournalsRead.state, accountAccountsRead.state]),
+                    commissions_settled: saleCommissionsRead.state,
+                  }}
                   activeQueue={opsQueue}
                   onQueueChange={(queue: SalesOpsQueueId) =>
                     navigateToSalesTab('ops', { queue })
@@ -2411,10 +2463,12 @@ function SalesClientLoaded({
     [
       moduleConfig,
       liveSections,
+      orderHref, activityAllowed, activity, canReadLines, permissionsReady, checkPermission,
       saleOrderFormConfig,
       addSaleOrderLineFormConfig,
       editSaleOrderLineFormConfig,
       ordersEntityConfig,
+      orderFields,
       saleOrderRecordSheet,
       pricelistsEntityConfig,
       pricelistItemsEntityConfig,
@@ -2432,6 +2486,13 @@ function SalesClientLoaded({
       linesForSelectedReturn,
       returnOrderFormConfig,
       salesInvoices,
+      router,
+      invoiceCurrencyOptions,
+      accountMovesRead,
+      currenciesQuery,
+      organizationId,
+      operatingCompanyId,
+      currentUser?.id,
       computeInvoiceTotals,
       loyaltyCardFormConfig,
       t,
@@ -2446,6 +2507,8 @@ function SalesClientLoaded({
       saleCommissions,
       saleOrdersToApprove,
       saleCommissionsPending,
+      partnerNameById,
+      orgId,
       accountMoves,
       accountJournals,
       accountAccounts,
@@ -2461,20 +2524,27 @@ function SalesClientLoaded({
       recordSalesIntegrationResult,
       scheduleSalesSlaEscalation,
       saleOrderLineWorkflow.remove,
+      saleOrdersToApproveRead.state, ordersRead.state, partnerCreditHoldsRead.state,
+      stockPickingsRead.state, returnOrdersRead.state, saleCommissionsRead.state,
+      saleCommissionsPendingRead.state, accountJournalsRead.state, accountAccountsRead.state,
     ],
   );
 
   // Data keyed by tab id
+  const ordersForTable = useMemo(() => orderFieldCompany && orderFields
+    ? rowsWithOrderCustomFields(orders as EntityRow[], orderFieldCompany, orderFields)
+    : orders as EntityRow[], [orderFieldCompany, orderFields, orders]);
   const data = useMemo(
     () => ({
       // Delivery / invoice / payment / balance are derived from canonical lines and invoices.
-      orders: withOrderCashSummary(
-        orders as EntityRow[],
-        orderLines as unknown as EntityRow[],
-        accountMoves as unknown as EntityRow[],
-        stockPickings as unknown as EntityRow[],
-      ).map((row) => ({
+      orders: withAvailableOrderCashSummary(ordersForTable, {
+        lines: orderLinesRead.state.status === 'ready' ? orderLines as unknown as EntityRow[] : undefined,
+        moves: accountMovesRead.state.status === 'ready' ? accountMoves as unknown as EntityRow[] : undefined,
+        pickings: stockPickingsRead.state.status === 'ready' ? stockPickings as unknown as EntityRow[] : undefined,
+      }).map((row) => ({
         ...row,
+        state: saleOrderState(row),
+        partnerName: partnerNameById.get(String(getRowField(row, 'partnerId'))) ?? '',
         sheetTitle: saleOrderPrimaryLabel(row) || String(row.reference ?? row.id ?? ''),
       })) as unknown as Record<string, unknown>[],
       'order-lines': orderLines as unknown as Record<string, unknown>[],
@@ -2497,10 +2567,14 @@ function SalesClientLoaded({
       'loyalty-cards': loyaltyCards as unknown as Record<string, unknown>[],
     }),
     [
-      orders,
+      ordersForTable,
       orderLines,
       accountMoves,
       stockPickings,
+      orderLinesRead.state.status,
+      accountMovesRead.state.status,
+      stockPickingsRead.state.status,
+      partnerNameById,
       pricelists,
       pricelistItems,
       deliveries,
@@ -2515,54 +2589,125 @@ function SalesClientLoaded({
     ],
   );
 
+  const { locale } = useCurrencyFormat()
+  const selectedOrderKpi = saleOrderKpiSelection(orderQuery, orgId, operatingCompanyId);
+  const kpiStrips = useMemo(() => ({
+    orders: {
+      tiles: saleOrderKpis(filterModuleHistoryRows(data.orders, orderHistory), {
+        t,
+        now: new Date(),
+        locale,
+        currencyCodeById: currencyCodeMap(currencies as Record<string, unknown>[]),
+      }, activity && canReadLines ? { orgId, companyId: operatingCompanyId, overdue: activity.overdue } : undefined),
+      loading: ordersLoading || (selectedOrderKpi === 'deliveryRisk' && orderLinesRead.state.status === 'loading'),
+      selection: {
+        key: selectedOrderKpi,
+        onChange: (key: string | null) => router.replace(
+          saleOrderKpiHref(orderQuery, orgId, operatingCompanyId, key), { scroll: false },
+        ),
+      },
+    },
+  }), [data.orders, orderHistory, currencies, ordersLoading, selectedOrderKpi, orderLinesRead.state.status, t, locale, activity, canReadLines, orgId, operatingCompanyId, orderQuery, router]);
+
+  const dataState = {
+    dashboard: mergeModuleStates([
+      ordersRead.state, orderLinesRead.state, returnOrdersRead.state, stockPickingsRead.state,
+      saleCommissionsRead.state, saleOrdersToApproveRead.state, saleCommissionsPendingRead.state,
+    ]),
+    ops: mergeModuleStates([ordersRead.state, orderLinesRead.state]),
+    orders: ordersRead.state,
+    'order-lines': orderLinesRead.state,
+    pricelists: pricelistsRead.state,
+    'pricelist-items': pricelistItemsRead.state,
+    deliveries: deliveriesRead.state,
+    fulfillment: stockPickingsRead.state,
+    returns: mergeModuleStates([returnOrdersRead.state, returnOrderLinesRead.state]),
+    invoices: accountMovesRead.state,
+    'delivery-price-rules': deliveryPriceRulesRead.state,
+    'delivery-carriers': deliveryCarriersRead.state,
+    'shipping-methods': shippingMethodsRead.state,
+    'pos-payment-methods': posPaymentMethodsRead.state,
+    'loyalty-programs': loyaltyProgramsRead.state,
+    'loyalty-cards': loyaltyCardsRead.state,
+  };
+  type SalesTab = keyof typeof dataState;
+  const tabUsable = (tab: string | undefined) =>
+    tab == null || !(tab in dataState) || canUseModuleData(dataState[tab as SalesTab]);
+  const actionTabs: Record<string, SalesTab> = {
+    createSaleOrder: 'orders', createPricelist: 'pricelists', createPricelistItem: 'pricelist-items',
+    createSaleOrderLine: 'order-lines', updateSaleOrderLine: 'order-lines', createReturnOrder: 'returns',
+    createPickingBatch: 'deliveries', createDeliveryPriceRule: 'delivery-price-rules',
+    createDeliveryCarrier: 'delivery-carriers', createShippingMethod: 'shipping-methods',
+    createPaymentMethod: 'pos-payment-methods', createLoyaltyProgram: 'loyalty-programs',
+    createLoyaltyCard: 'loyalty-cards',
+  };
+  const quickActionUsable = quickActionForm == null || tabUsable(actionTabs[quickActionForm.action]);
+  const csvSourceState = csvKind == null ? undefined : dataState[csvKind === 'order' ? 'ops' : 'order-lines'];
+  const chatterUsable = chatterTarget == null || tabUsable(activeTab);
+  const fulfillmentUsable = tabUsable('fulfillment');
+  const returnsUsable = tabUsable('returns');
+  const opsUsable = tabUsable('ops');
+  useEffect(() => {
+    // Dialogs close when the collection their rows came from is denied or fails.
+    if (!quickActionUsable) setQuickActionForm(null);
+    if (!chatterUsable) setChatterTarget(null);
+    if (!fulfillmentUsable) {
+      setPartialDeliveryPicking(null);
+      setCancelPickingTarget(null);
+    }
+    if (!returnsUsable) {
+      setOpenReturnForm(false);
+      setCreditReturnOrderId(null);
+      setSelectedReturnOrderId(null);
+    }
+    if (!opsUsable) cancelForm();
+  }, [quickActionUsable, chatterUsable, fulfillmentUsable, returnsUsable, opsUsable, cancelForm]);
+
   const handleFormSubmit = async (
     _tabId: string,
     action: string,
     formData: Record<string, unknown>,
+    onActivationSaved?: (recordId: string) => void,
   ) => {
+    const invalidInput = () => new Error(t('sales.forms.refinement.invalidInput', { defaultValue: 'Check the required choices and entered values. Your entries have been retained.' }));
+    if (!tabUsable(actionTabs[action])) throw new Error('Required data is unavailable. Refresh and try again.');
     if (action === 'createSaleOrder') {
-      const p = toCreateSaleOrderParams(formData, pricelists, operatingCompanyId);
-      if (p) {
-        await createSaleOrder.mutateAsync(p);
-        phCapture('sale_order_created', { organization_id: organizationId });
-        if (p.metadata && operatingCompanyId !== 0n) {
-          const entries = customFieldEntriesFromMetadata(p.metadata);
-          if (entries.length > 0) {
-            const rows = await fetchQueryList('/api/query/sale-orders', 'Failed to fetch sale orders');
-            const row =
-              p.clientOrderRef != null && String(p.clientOrderRef).trim() !== ''
-                ? findNewestRowByField(rows, 'clientOrderRef', String(p.clientOrderRef))
-                : findNewestRowByPartnerId(rows, p.partnerId);
-            if (row?.id) {
-              await persistCustomFieldsToEav({
-                organizationId,
-                companyId: operatingCompanyId,
-                model: 'sale_order',
-                recordId: BigInt(String(row.id)),
-                metadata: p.metadata,
-              });
-            }
-          }
-        }
+      if ([contactsRead.state, priceChoicesState, { status: warehouseStatus }].some((state) => state.status !== "ready")) throw new Error(t("sales.forms.refinement.requiredChoicesUnavailable", { defaultValue: "Required choices are not available. Wait for loading to finish or refresh to try again. Your entries have been retained." }));
+      const p = toCreateSaleOrderParams(formData, quotationPricelists, operatingCompanyId);
+      if (!p || !warehouseFieldOptions.some((choice) => choice.value === String(p.warehouseId))) throw new Error(t('sales.forms.refinement.requiredOrderContext', { defaultValue: 'Choose a customer, an available price list with a currency, and a warehouse. Your entries have been retained.' }));
+      const saved = await createSaleOrder.mutateAsync(p);
+      phCapture('sale_order_created', { organization_id: organizationId });
+      if (onActivationSaved) {
+        if (!saved.orderId) throw new Error(t('common.formSubmit.failed'));
+        onActivationSaved(saved.orderId);
+        return;
+      }
+      if (saved.orderId) router.push(`/sales/orders/${saved.orderId}?tab=lines&created=1`);
+      else {
+        setSavedQuotationNotice(true);
+        navigateToSalesTab('orders');
       }
     } else if (action === 'createPricelist') {
       const p = toCreatePricelistParams(formData, operatingCompanyId);
-      if (p) await createPricelist.mutateAsync(p);
+      if (!p) throw invalidInput();
+      await createPricelist.mutateAsync(p);
     } else if (action === 'createPricelistItem') {
       const p = toCreatePricelistItemParams(formData);
-      if (p) await createPricelistItem.mutateAsync(p);
+      if (!p) throw invalidInput();
+      await createPricelistItem.mutateAsync(p);
     } else if (action === 'createSaleOrderLine') {
       const params = toCreateSaleOrderLineParams(formData);
       const orderId = formData.orderId;
-      if (params == null || orderId === '' || orderId == null) return;
+      if (params == null || orderId === '' || orderId == null) throw new Error(t('sales.forms.refinement.requiredLineContext', { defaultValue: 'Choose the order, product and unit of measure, then check quantity and price. Your entries have been retained.' }));
       await saleOrderLineWorkflow.create.execute({ orderId: String(orderId), params });
     } else if (action === 'updateSaleOrderLine') {
       const lineId = formData.lineId;
       const params = toUpdateSaleOrderLineParams(formData);
-      if (params == null || lineId === '' || lineId == null) return;
+      if (params == null || lineId === '' || lineId == null) throw new Error(t('sales.forms.refinement.requiredLineContext', { defaultValue: 'Choose the order, product and unit of measure, then check quantity and price. Your entries have been retained.' }));
       await saleOrderLineWorkflow.update.execute({ lineId: String(lineId), params });
     } else if (action === 'createReturnOrder') {
       const params = toCreateReturnOrderParams(formData);
+      if (!params) throw invalidInput();
       if (params) {
         await returnOrderWorkflow.create.execute(
           { saleOrderId: params.saleOrderId != null ? String(params.saleOrderId) : undefined, params },
@@ -2571,35 +2716,44 @@ function SalesClientLoaded({
       }
     } else if (action === 'createPickingBatch') {
       const p = toCreatePickingBatchParams(formData);
-      if (p) await createPickingBatch.mutateAsync(p);
+      if (!p) throw invalidInput();
+      await createPickingBatch.mutateAsync(p);
     } else if (action === 'createDeliveryPriceRule') {
       const p = toCreateDeliveryPriceRuleParams(formData);
-      if (p) await createDeliveryPriceRule.mutateAsync(p);
+      if (!p) throw invalidInput();
+      await createDeliveryPriceRule.mutateAsync(p);
     } else if (action === 'createDeliveryCarrier') {
       const p = toCreateDeliveryCarrierParams(formData);
-      if (p) await createDeliveryCarrier.mutateAsync(p);
+      if (!p) throw invalidInput();
+      await createDeliveryCarrier.mutateAsync(p);
     } else if (action === 'createShippingMethod') {
       const p = toCreateShippingMethodParams(formData);
-      if (p) await createShippingMethod.mutateAsync(p);
+      if (!p) throw invalidInput();
+      await createShippingMethod.mutateAsync(p);
     } else if (action === 'createPaymentMethod') {
       const p = toCreatePaymentMethodParams(formData);
-      if (p) await createPaymentMethod.mutateAsync(p);
+      if (!p) throw invalidInput();
+      await createPaymentMethod.mutateAsync(p);
     } else if (action === 'createLoyaltyProgram') {
       const p = toCreateLoyaltyProgramParams(formData);
-      if (p) await createLoyaltyProgram.mutateAsync(p);
+      if (!p) throw invalidInput();
+      await createLoyaltyProgram.mutateAsync(p);
     } else if (action === 'createLoyaltyCard') {
-      const programIdNum = Number(formData.programId);
+      const programId = nullableBigIntU64(formData.programId);
       const code = String(formData.code ?? '').trim();
       const points = Number(formData.points);
-      if (!Number.isFinite(programIdNum) || programIdNum <= 0 || !code || !Number.isFinite(points)) return;
+      if (programId == null || !code || !Number.isFinite(points)) throw invalidInput();
       const partnerRaw = formData.partnerId;
+      const partnerId = partnerRaw === '' || partnerRaw == null ? null : nullableBigIntU64(partnerRaw);
+      if (partnerRaw !== '' && partnerRaw != null && partnerId == null) throw invalidInput();
       await createLoyaltyCard.mutateAsync({
-        partnerId:
-          partnerRaw === '' || partnerRaw == null ? null : Number(partnerRaw),
-        programId: programIdNum,
+        partnerId,
+        programId,
         code,
         points,
       });
+    } else {
+      throw new Error(t('sales.forms.refinement.unsupportedAction'));
     }
   };
 
@@ -2629,11 +2783,35 @@ function SalesClientLoaded({
     pickingWorkflow.isPending;
 
   return (
-    <>
-      <ModuleView
+    <EntityLabelsProvider value={entityLabels}>
+      <RecordCreationRecovery organizationId={orgId} companyId={operatingCompanyId} refreshKey={isFormMutationPending} models={[
+        { model: 'sale_order', canRead: permissionsReady === true && checkPermission('sale_order', 'read').allowed && ordersRead.state.status === 'ready' },
+      ]} />
+      {savedQuotationNotice && <p role="status" className="mx-4 mb-3 rounded-lg border p-4 text-sm">{t('sales.workspace.savedOpenQuotation', { defaultValue: 'Quotation saved. Open it from Quotations & orders to add products.' })}</p>}
+      {activeTab === 'orders' && ordersRead.state.status === 'ready' ? (
+        <div className="mx-4 empty:hidden [&:not(:empty)]:mb-3">
+          <OrderSummaryNotices
+            lines={orderLinesRead.state}
+            transfers={stockPickingsRead.state}
+            invoices={accountMovesRead.state}
+            customFields={orderFieldsState}
+          />
+        </div>
+      ) : null}
+      <ModuleWorkView
+        organizationId={organizationId}
+        quickCreate={{
+          companyId: operatingCompanyId,
+          readiness: mergeModuleStates([contactsRead.state, priceChoicesState]),
+        }}
+        assistantFormBlocked={quickActionForm !== null || partialDeliveryPicking !== null || cancelPickingTarget !== null || creditReturnOrderId !== null || openReturnForm || chatterTarget !== null}
         config={config}
+        dashboardCompositionOwned
+        dashboardContent={<CompanyModuleInsights input={{ module: "sales", organizationId, companyId: operatingCompanyId, records: { rows: orders, state: ordersRead.state }, currencies: { rows: currencies, state: moduleQueryState(currenciesQuery) } }} sections={liveSections} />}
         data={data}
         dataLoading={{ orders: ordersLoading }}
+        dataState={dataState}
+        kpiStrips={kpiStrips}
         onFormSubmit={handleFormSubmit}
         isPending={isFormMutationPending}
         activeTab={activeTab}
@@ -2650,7 +2828,7 @@ function SalesClientLoaded({
           if (target) setChatterTarget(target);
         }}
       />
-      {chatterTarget ? (
+      {chatterTarget && chatterUsable ? (
         <>
           <RecordChatterDialog
             key={`${chatterTarget.resModel}-${chatterTarget.resId.toString()}`}
@@ -2674,9 +2852,9 @@ function SalesClientLoaded({
         </>
       ) : null}
       <RuntimeFormModal
-        open={quickActionForm !== null}
+        open={quickActionForm !== null && quickActionUsable}
         onOpenChange={(open) => !open && setQuickActionForm(null)}
-        staticConfig={quickActionForm?.form ?? saleOrderFormConfig}
+        staticConfig={quickActionForm?.action === 'createSaleOrder' ? saleOrderFormConfig : quickActionForm?.form ?? saleOrderFormConfig}
         moduleId="sales"
         organizationId={organizationId}
         roleId={runtimeRoleId}
@@ -2691,6 +2869,7 @@ function SalesClientLoaded({
       />
       {csvKind === 'order' ? (
         <ImportAssistantWizard
+          sourceState={csvSourceState}
           key="order-assistant"
           open
           organizationId={organizationId}
@@ -2716,6 +2895,10 @@ function SalesClientLoaded({
       ) : null}
       {csvKind && csvKind !== 'order' && csvFormConfig ? (
         <CsvImportModal
+          sourceState={csvSourceState}
+          trackedImport={{ companyId: operatingCompanyId }}
+          organizationId={orgId}
+          tableName={"sale_order_line"}
           key={csvKind}
           onClose={() => setCsvKind(null)}
           config={csvFormConfig}
@@ -2725,55 +2908,7 @@ function SalesClientLoaded({
           }}
         />
       ) : null}
-      {invoiceOrderId != null ? (
-        <RuntimeFormModal
-          key={`invoice-order-${invoiceOrderId.toString()}`}
-          open
-          onOpenChange={(o) => {
-            if (!o) {
-              setInvoiceOrderId(null);
-              setInvoiceOrderError(null);
-            }
-          }}
-          staticConfig={createInvoiceFormConfig}
-          moduleId="sales"
-          formId="create-invoice-from-sale-order"
-          organizationId={organizationId}
-          roleId={runtimeRoleId}
-          preferStdbVisibility
-          foldCustomFieldsIntoMetadata={false}
-          closeOnSubmit={false}
-          submitError={invoiceOrderError}
-          isPending={saleOrderWorkflow.isPending}
-          onSubmit={async (formData) => {
-            setInvoiceOrderError(null);
-            const orderRow = (orders as Record<string, unknown>[]).find(
-              (o) => String(o.id) === String(invoiceOrderId),
-            );
-            const partnerInvoiceId =
-              orderRow?.partnerInvoiceId != null
-                ? BigInt(String(orderRow.partnerInvoiceId))
-                : undefined;
-            const params = toCreateInvoiceFromSaleOrderParams(formData, {
-              partnerInvoiceId,
-            });
-            if (!params) {
-              setInvoiceOrderError(t('common.validation.required'));
-              return;
-            }
-            try {
-              await saleOrderWorkflow.createInvoice.execute(
-                { orderId: String(invoiceOrderId), params },
-                { navigateToNext: true },
-              );
-              setInvoiceOrderId(null);
-            } catch (e) {
-              setInvoiceOrderError(e instanceof Error ? e.message : String(e));
-            }
-          }}
-        />
-      ) : null}
-      {partialDeliveryPicking != null && partialDeliveryFormConfig ? (
+      {partialDeliveryPicking != null && fulfillmentUsable && partialDeliveryFormConfig ? (
         <FormModal
           key={`partial-delivery-${String(pickingRowId(partialDeliveryPicking))}`}
           open
@@ -2819,7 +2954,7 @@ function SalesClientLoaded({
           }}
         />
       ) : null}
-      {cancelPickingTarget != null && cancelPickingFormConfig ? (
+      {cancelPickingTarget != null && fulfillmentUsable && cancelPickingFormConfig ? (
         <FormModal
           key={`cancel-picking-${String(pickingRowId(cancelPickingTarget))}`}
           open
@@ -2850,114 +2985,17 @@ function SalesClientLoaded({
           }}
         />
       ) : null}
-      {editSaleOrderTarget != null ? (
-        <RuntimeFormModal
-          key={`edit-sale-order-${String(editSaleOrderTarget.id)}`}
-          open
-          onOpenChange={(o) => {
-            if (!o) {
-              setEditSaleOrderTarget(null);
-              setEditSaleOrderError(null);
-            }
-          }}
-          staticConfig={editSaleOrderForm(t)}
-          moduleId="sales"
-          formId="edit-sale-order"
+      {opsUsable && formDialog}
+      {quotationDocument ? (
+        <QuotationDocumentDialog
+          key={`${organizationId}:${quotationDocument.companyId}:${quotationDocument.orderId}:${quotationDocument.identity}`}
           organizationId={organizationId}
-          roleId={runtimeRoleId}
-          preferStdbVisibility
-          transformConfig={(cfg) =>
-            mergeFieldDefaultValues(cfg, {
-              clientOrderRef: String(
-                editSaleOrderTarget.clientOrderRef ??
-                  editSaleOrderTarget.client_order_ref ??
-                  '',
-              ),
-              note: String(editSaleOrderTarget.note ?? ''),
-              incoterm: String(editSaleOrderTarget.incoterm ?? ''),
-              incotermLocation: String(
-                editSaleOrderTarget.incotermLocation ??
-                  editSaleOrderTarget.incoterm_location ??
-                  '',
-              ),
-              commissionRatePercent:
-                parseCommissionRatePercent(editSaleOrderTarget) || '',
-            })
-          }
-          closeOnSubmit={false}
-          submitError={editSaleOrderError}
-          isPending={saleOrderWorkflow.isPending}
-          onSubmit={async (formData) => {
-            setEditSaleOrderError(null);
-            const id = editSaleOrderTarget.id;
-            if (id == null) return;
-            try {
-              const rateRaw = formData.commissionRatePercent;
-              const rate =
-                rateRaw === '' || rateRaw == null
-                  ? null
-                  : Number(rateRaw);
-              const metadata = mergeCommissionRateIntoMetadata(
-                editSaleOrderTarget.metadata,
-                rate != null && Number.isFinite(rate) ? rate : null,
-              );
-              let mergedMeta = metadata;
-              try {
-                const customRaw = formData.metadata;
-                const customObj =
-                  typeof customRaw === 'string'
-                    ? (JSON.parse(customRaw) as Record<string, unknown>)
-                    : customRaw != null && typeof customRaw === 'object'
-                      ? (customRaw as Record<string, unknown>)
-                      : null;
-                const baseObj = metadata
-                  ? (JSON.parse(metadata) as Record<string, unknown>)
-                  : {};
-                if (customObj) {
-                  mergedMeta = JSON.stringify({ ...baseObj, ...customObj });
-                }
-              } catch {
-                mergedMeta = metadata;
-              }
-              await saleOrderWorkflow.update.execute({
-                orderId: String(id),
-                params: {
-                  clientOrderRef:
-                    typeof formData.clientOrderRef === 'string'
-                      ? formData.clientOrderRef
-                      : undefined,
-                  note: typeof formData.note === 'string' ? formData.note : undefined,
-                  incoterm:
-                    typeof formData.incoterm === 'string' ? formData.incoterm : undefined,
-                  incotermLocation:
-                    typeof formData.incotermLocation === 'string'
-                      ? formData.incotermLocation
-                      : undefined,
-                  metadata: mergedMeta,
-                },
-              });
-              if (
-                operatingCompanyId &&
-                operatingCompanyId !== 0n &&
-                customFieldEntriesFromMetadata(mergedMeta).length > 0
-              ) {
-                await persistCustomFieldsToEav({
-                  organizationId,
-                  companyId: operatingCompanyId,
-                  model: 'sale_order',
-                  recordId: BigInt(String(id)),
-                  metadata: mergedMeta,
-                });
-              }
-              setEditSaleOrderTarget(null);
-            } catch (e) {
-              setEditSaleOrderError(e instanceof Error ? e.message : String(e));
-            }
-          }}
+          {...quotationDocument}
+          onClose={() => setQuotationDocument(null)}
         />
       ) : null}
       <FormModal
-        open={openReturnForm}
+        open={openReturnForm && returnsUsable}
         onOpenChange={(open) => {
           setOpenReturnForm(open);
           if (!open) setCreateReturnError(null);
@@ -2981,7 +3019,7 @@ function SalesClientLoaded({
           }
         }}
       />
-      {creditReturnOrderId != null ? (
+      {creditReturnOrderId != null && returnsUsable ? (
         <RuntimeFormModal
           key={`credit-return-${creditReturnOrderId.toString()}`}
           open
@@ -3020,6 +3058,6 @@ function SalesClientLoaded({
           }}
         />
       ) : null}
-    </>
+    </EntityLabelsProvider>
   );
 }

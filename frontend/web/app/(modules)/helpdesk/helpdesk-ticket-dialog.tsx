@@ -1,15 +1,15 @@
 "use client"
 
+import { ticketIsClosable, ticketIsReopenable } from "@/lib/helpdesk-display"
 import { useTranslation } from "@lumiere/i18n"
 import {
   Button,
   Dialog,
-  DialogContent,
   DialogDescription,
-  DialogHeader,
   DialogTitle,
   ModularForm,
 } from "@lumiere/ui"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import type { FormConfig } from "@lumiere/ui"
 import { LifeBuoy } from "lucide-react"
 import { phCapture } from "@/lib/posthog-browser"
@@ -23,6 +23,8 @@ interface HelpdeskTicketDialogProps {
   onCloseTicket: () => void | Promise<void>
   onReopenTicket: () => void | Promise<void>
   isBusy?: boolean
+  /** Notes and followers for the ticket, shown under the form. */
+  discussion?: React.ReactNode
 }
 
 export function HelpdeskTicketDialog({
@@ -34,17 +36,18 @@ export function HelpdeskTicketDialog({
   onCloseTicket,
   onReopenTicket,
   isBusy,
+  discussion,
 }: HelpdeskTicketDialogProps) {
   const { t } = useTranslation()
-  const canClose = stateTag !== "Closed" && stateTag !== "Cancelled"
-  const canReopen = stateTag === "Closed" || stateTag === "Cancelled"
+  const canClose = ticketIsClosable({ state: stateTag })
+  const canReopen = ticketIsReopenable({ state: stateTag })
 
   const HeaderIcon = LifeBuoy
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[760px] max-h-[85vh] flex flex-col bg-card p-0 gap-0">
-        <DialogHeader className="sticky top-0 bg-card z-10 px-6 pt-6 pb-4 border-b border-border/50 flex-shrink-0">
+      <ErpModalContent size="record" className="bg-card">
+        <ErpModalHeader>
           <div className="flex items-center gap-3">
             <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-primary/10 flex-shrink-0">
               <HeaderIcon className="h-4 w-4 text-primary" />
@@ -60,9 +63,9 @@ export function HelpdeskTicketDialog({
               ) : null}
             </div>
           </div>
-        </DialogHeader>
+        </ErpModalHeader>
 
-        <div className="flex-1 overflow-y-auto px-6 py-5">
+        <ErpModalBody>
           <ModularForm
             key={formConfig.id}
             config={{
@@ -73,10 +76,16 @@ export function HelpdeskTicketDialog({
             onSubmit={onSave}
             onCancel={() => onOpenChange(false)}
           />
-        </div>
+          {discussion ? (
+            <section className="border-t border-border/50 pt-4" data-testid="helpdesk-ticket-discussion">
+              <h3 className="mb-3 text-sm font-medium">{t("helpdesk.discussion", { defaultValue: "Discussion" })}</h3>
+              {discussion}
+            </section>
+          ) : null}
+        </ErpModalBody>
 
         {(canClose || canReopen) && (
-          <div className="flex flex-wrap items-center gap-2 px-6 pb-6 pt-0 border-t border-border/50">
+          <ErpModalFooter className="sm:justify-start">
             {canClose && (
               <Button
                 type="button"
@@ -100,9 +109,9 @@ export function HelpdeskTicketDialog({
                 {t("helpdesk.forms.ticketDetail.reopenTicket")}
               </Button>
             )}
-          </div>
+          </ErpModalFooter>
         )}
-      </DialogContent>
+      </ErpModalContent>
     </Dialog>
   )
 }

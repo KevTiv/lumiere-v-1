@@ -10,12 +10,14 @@ export function normalizeFormFieldKey(key: string): string {
 const STATIC_FIELD_ALIASES: Record<string, readonly string[]> = {
   contactname: ["firstname", "first_name", "name"],
   emailfrom: ["email"],
+  activitytypeid: ["activitytype", "activity_type", "activity_type_id"],
   partnername: ["company", "companyname", "company_name"],
   partnerid: ["customer", "partner_id", "partner"],
   expectedrevenue: ["expected_revenue", "revenue"],
   datedeadline: ["date_deadline", "deadline"],
   clientorderref: ["client_order_ref", "order_number", "ordernumber"],
-  validitydate: ["validity_date", "delivery_date", "deliverydate"],
+  validitydate: ["validity_date"],
+  commitmentdate: ["commitment_date", "delivery_date", "deliverydate"],
 }
 
 function stdbFieldKeys(field: ParsedFormField): string[] {
@@ -32,6 +34,9 @@ function findMatchingStdbField(
   staticField: { id: string; name: string },
   stdbFields: ParsedFormField[],
 ): ParsedFormField | undefined {
+  const exactKeys = new Set([staticField.id, staticField.name].map(normalizeFormFieldKey))
+  const exactMatch = stdbFields.find((field) => stdbFieldKeys(field).some((key) => exactKeys.has(key)))
+  if (exactMatch) return exactMatch
   const keys = new Set(staticFieldKeys(staticField))
   return stdbFields.find((f) => stdbFieldKeys(f).some((k) => keys.has(k)))
 }
@@ -72,9 +77,10 @@ function stdbTypeToModular(type: StdbFieldType): FormField["type"] {
     case "Slider":
       return "number"
     case "Select":
-    case "MultiSelect":
     case "UserSelect":
       return "select"
+    case "MultiSelect":
+      return "multiselect"
     case "Checkbox":
       return "checkbox"
     case "Switch":
@@ -92,7 +98,7 @@ function stdbTypeToModular(type: StdbFieldType): FormField["type"] {
     case "Hidden":
       return "hidden"
     default:
-      return "text"
+      throw new Error(`Unsupported runtime field type: ${type}`)
   }
 }
 
@@ -118,11 +124,23 @@ export function parsedFieldToModularField(field: ParsedFormField): FormField {
   }
 
   const modularType = stdbTypeToModular(field.type)
+  if (modularType === "multiselect") {
+    if (field.defaultValue !== undefined &&
+        (!Array.isArray(field.defaultValue) || !field.defaultValue.every((value) => typeof value === "string"))) {
+      throw new Error(`MultiSelect default must be an array of strings: ${field.fieldId}`)
+    }
+    return {
+      ...base,
+      type: "multiselect",
+      options: field.options.map((option) => ({ ...option })),
+      defaultValue: field.defaultValue as string[] | undefined,
+    }
+  }
   if (modularType === "select" || modularType === "radio") {
     return {
       ...base,
       type: modularType,
-      options: field.options.map((o) => ({ value: o.value, label: o.label, disabled: false })),
+      options: field.options.map((o) => ({ value: o.value, label: o.label, disabled: o.disabled })),
       defaultValue: typeof field.defaultValue === "string" ? field.defaultValue : undefined,
     }
   }
@@ -156,14 +174,26 @@ export function parsedFieldToModularField(field: ParsedFormField): FormField {
 }
 
 function applyStdbOverrides(staticField: FormField, stdbField: ParsedFormField): FormField {
-  const merged: FormField = {
-    ...staticField,
+  const overrides = {
     label: stdbField.label || staticField.label,
     placeholder: stdbField.placeholder || staticField.placeholder,
     description: stdbField.description || staticField.description,
     required: stdbField.validation.required || staticField.required,
     width: stdbWidthToModular(stdbField.width) ?? staticField.width,
     visibleWhen: stdbField.visibleWhen ?? staticField.visibleWhen,
+  }
+  let merged: FormField = { ...staticField, ...overrides }
+  if (stdbField.type === "UserSelect" && staticField.type === "select") {
+    merged = {
+      ...staticField,
+      ...overrides,
+      type: "select",
+      options: stdbField.options.map(option => ({
+        value: option.value,
+        label: option.label,
+        disabled: option.disabled,
+      })),
+    }
   }
   if (stdbField.defaultValue !== undefined && staticField.defaultValue === undefined) {
     return { ...merged, defaultValue: stdbField.defaultValue } as FormField
@@ -186,26 +216,48 @@ export function mergeRuntimeFormConfig(
     preferStdbVisibility?: boolean
     runtimeFromDatabase?: boolean
   },
-): { config: FormConfig; customFieldIds: string[] } {
+): { config: FormConfig; customFieldIds: string[]; bindingErrors: string[] } {
   if (!runtime) {
-    return { config: staticConfig, customFieldIds: [] }
+    return { config: staticConfig, customFieldIds: [], bindingErrors: [] }
   }
 
   const preferStdb =
     Boolean(options?.preferStdbVisibility) && Boolean(options?.runtimeFromDatabase)
   const sourceFields = runtime.sourceFields?.length ? runtime.sourceFields : runtime.fields
 
+  const bindingErrors: string[] = []
   const matchedStdbIds = new Set<string>()
   const sections: FormSection[] = staticConfig.sections.map((section) => ({
     ...section,
     fields: section.fields
       .map((field) => {
-        const inRoleOrEnabled = findMatchingStdbField(field, runtime.fields)
+        const sourceMatch = preferStdb ? findMatchingStdbField(field, sourceFields) : undefined
+        // Resolve the authoritative binding before applying the role-enabled set.
+        // A legacy alias must not revive a disabled canonical field.
+        const inRoleOrEnabled = sourceMatch
+          ? runtime.fields.find((candidate) => candidate.fieldId === sourceMatch.fieldId)
+          : findMatchingStdbField(field, runtime.fields)
         if (inRoleOrEnabled) {
           matchedStdbIds.add(inRoleOrEnabled.fieldId)
+          const runtimeIsArray = inRoleOrEnabled.type === "MultiSelect" || inRoleOrEnabled.type === "Tags"
+          const staticIsArray = field.type === "multiselect"
+          const defaultIsArray = Array.isArray(inRoleOrEnabled.defaultValue)
+          const invalidArrayDefault = staticIsArray && inRoleOrEnabled.defaultValue !== undefined &&
+            (!defaultIsArray || !(inRoleOrEnabled.defaultValue as unknown[]).every((item) => typeof item === "string"))
+          // Registries seeded before an ID list became a picker still describe it as text. With no
+          // runtime default to carry over, the static picker stays authoritative.
+          const legacyTextForPicker = staticIsArray && !runtimeIsArray &&
+            (inRoleOrEnabled.type === "Text" || inRoleOrEnabled.type === "Textarea") &&
+            (inRoleOrEnabled.defaultValue === undefined || inRoleOrEnabled.defaultValue === "")
+          if (legacyTextForPicker) return applyStdbOverrides(field, { ...inRoleOrEnabled, defaultValue: undefined })
+          if (runtimeIsArray !== staticIsArray || invalidArrayDefault || (!staticIsArray && defaultIsArray)) {
+            bindingErrors.push(`Runtime field ${inRoleOrEnabled.fieldId} has incompatible cardinality for ${field.name}`)
+            return field
+          }
+          // The static renderer remains authoritative, including Custom runtime metadata.
           return applyStdbOverrides(field, inRoleOrEnabled)
         }
-        if (preferStdb && findMatchingStdbField(field, sourceFields)) {
+        if (sourceMatch) {
           // Defined in STDB but not enabled for this role / is_enabled=false → hide
           return null
         }
@@ -225,7 +277,14 @@ export function mergeRuntimeFormConfig(
   const extraFields = runtime.fields
     .filter((f) => f.isEnabled && !matchedStdbIds.has(f.fieldId) && isCustomField(f.fieldId))
     .sort((a, b) => a.order - b.order)
-    .map(parsedFieldToModularField)
+    .flatMap((field) => {
+      try {
+        return [parsedFieldToModularField(field)]
+      } catch (error) {
+        bindingErrors.push(`Runtime field ${field.fieldId}: ${error instanceof Error ? error.message : "Invalid field binding"}`)
+        return []
+      }
+    })
 
   if (extraFields.length > 0) {
     sections.push({
@@ -237,6 +296,7 @@ export function mergeRuntimeFormConfig(
 
   return {
     config: { ...staticConfig, sections },
+    bindingErrors,
     customFieldIds: runtime.fields.filter((f) => isCustomField(f.fieldId)).map((f) => f.fieldId),
   }
 }

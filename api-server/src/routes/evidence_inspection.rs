@@ -6,16 +6,18 @@
 //! but only after this boundary resolves an active, exact
 //! `ai.evidence.inspect` role grant for the acting user.
 
+use lumiere_auth_context::ActorContext;
+#[cfg(test)]
+use lumiere_auth_context::ACTOR_TOKEN_HEADER;
 use std::{sync::Arc, time::Duration};
 
 use axum::{
-    body::Body,
     extract::State,
     http::{
         header::{CACHE_CONTROL, CONTENT_DISPOSITION},
-        HeaderMap, HeaderValue, Request, StatusCode,
+        HeaderMap, HeaderValue, StatusCode,
     },
-    middleware::{self, Next},
+    middleware,
     response::{IntoResponse, Response},
     routing::post,
     Json, Router,
@@ -24,17 +26,16 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::{
-    error::ApiError, query_exec::resolve_membership_company_id,
-    routes::ai_capabilities::resolve_effective_capability_grants, state::AppState,
-    trusted_context::TrustedOperationContext, web_session::OrgSession,
+    error::ApiError,
+    query_exec::resolve_membership_company_id,
+    routes::ai_capabilities::resolve_effective_capability_grants,
+    state::AppState,
+    trusted_context::TrustedOperationContext,
+    web_session::{presented_api_token, OrgSession},
 };
 
 const INSPECT_CAPABILITY: &str = "ai.evidence.inspect";
 const GATEWAY_SECRET_HEADER: &str = "x-lumiere-gateway-secret";
-const ACTOR_IDENTITY_HEADER: &str = "x-lumiere-actor-identity";
-const ACTOR_TOKEN_HEADER: &str = "x-lumiere-actor-token";
-const ORGANIZATION_HEADER: &str = "x-lumiere-organization-id";
-const COMPANY_HEADER: &str = "x-lumiere-company-id";
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -62,6 +63,54 @@ struct ReviewQueueBody {
 struct RunEvidenceBody {
     company_id: u64,
     run_id: u64,
+    #[serde(default)]
+    metadata_only: bool,
+}
+
+impl RunEvidenceBody {
+    fn gateway_body(&self) -> Value {
+        if self.metadata_only {
+            json!({ "runId": self.run_id, "metadataOnly": true })
+        } else {
+            json!({ "runId": self.run_id })
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct RunExportBody {
+    company_id: u64,
+    run_id: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct RunHistoryBody {
+    company_id: u64,
+    #[serde(default)]
+    cursor: Option<String>,
+    #[serde(default)]
+    limit: Option<u16>,
+}
+
+fn validate_run_history_body(body: &RunHistoryBody) -> Result<(), ApiError> {
+    if body.company_id == 0 {
+        return Err(ApiError::BadRequest(
+            "companyId must be a positive integer".into(),
+        ));
+    }
+    if body
+        .cursor
+        .as_deref()
+        .is_some_and(|cursor| cursor.is_empty() || cursor.len() > 32)
+        || body.limit.is_some_and(|limit| limit == 0 || limit > 50)
+    {
+        return Err(ApiError::BadRequest(
+            "run history pagination is invalid".into(),
+        ));
+    }
+    Ok(())
 }
 
 fn is_stable_node_key(value: &str) -> bool {
@@ -142,8 +191,11 @@ fn gateway_secret() -> Result<String, ApiError> {
 async fn inspect_evidence(
     State(state): State<Arc<AppState>>,
     org: OrgSession,
+    headers: HeaderMap,
+    cookies: tower_cookies::Cookies,
     Json(body): Json<InspectEvidenceBody>,
 ) -> Result<Response, ApiError> {
+    let api_token = presented_api_token(&headers, &cookies)?;
     validate_body(&body)?;
     let mut target = json!({ "kind": body.kind, "id": body.id });
     if let Some(node_key) = &body.node_key {
@@ -153,6 +205,7 @@ async fn inspect_evidence(
         &state,
         org,
         body.company_id,
+        &api_token,
         "/v1/evidence/inspect",
         target,
         "Evidence inspection",
@@ -163,8 +216,11 @@ async fn inspect_evidence(
 async fn inspect_run_evidence(
     State(state): State<Arc<AppState>>,
     org: OrgSession,
+    headers: HeaderMap,
+    cookies: tower_cookies::Cookies,
     Json(body): Json<RunEvidenceBody>,
 ) -> Result<Response, ApiError> {
+    let api_token = presented_api_token(&headers, &cookies)?;
     if body.company_id == 0 || body.run_id == 0 {
         return Err(ApiError::BadRequest(
             "companyId and runId must be positive integers".into(),
@@ -174,8 +230,9 @@ async fn inspect_run_evidence(
         &state,
         org,
         body.company_id,
+        &api_token,
         "/v1/evidence/run",
-        json!({ "runId": body.run_id }),
+        body.gateway_body(),
         "Run evidence inspection",
     )
     .await
@@ -184,8 +241,11 @@ async fn inspect_run_evidence(
 async fn export_run_evidence(
     State(state): State<Arc<AppState>>,
     org: OrgSession,
-    Json(body): Json<RunEvidenceBody>,
+    headers: HeaderMap,
+    cookies: tower_cookies::Cookies,
+    Json(body): Json<RunExportBody>,
 ) -> Result<Response, ApiError> {
+    let api_token = presented_api_token(&headers, &cookies)?;
     if body.company_id == 0 || body.run_id == 0 {
         return Err(ApiError::BadRequest(
             "companyId and runId must be positive integers".into(),
@@ -196,6 +256,7 @@ async fn export_run_evidence(
         &state,
         org,
         body.company_id,
+        &api_token,
         "/v1/evidence/run/export",
         json!({ "runId": run_id }),
         "Run evidence export",
@@ -211,13 +272,37 @@ async fn export_run_evidence(
     Ok(response)
 }
 
+async fn run_history(
+    State(state): State<Arc<AppState>>,
+    org: OrgSession,
+    headers: HeaderMap,
+    cookies: tower_cookies::Cookies,
+    Json(body): Json<RunHistoryBody>,
+) -> Result<Response, ApiError> {
+    let api_token = presented_api_token(&headers, &cookies)?;
+    validate_run_history_body(&body)?;
+    forward_evidence_read(
+        &state,
+        org,
+        body.company_id,
+        &api_token,
+        "/v1/evidence/runs/history",
+        json!({ "cursor": body.cursor, "limit": body.limit }),
+        "Run history",
+    )
+    .await
+}
+
 /// The reviewer's queue for the caller's own company: pending and flagged
 /// claims and decisions, their sources and affected workflow steps.
 async fn review_queue(
     State(state): State<Arc<AppState>>,
     org: OrgSession,
+    headers: HeaderMap,
+    cookies: tower_cookies::Cookies,
     Json(body): Json<ReviewQueueBody>,
 ) -> Result<Response, ApiError> {
+    let api_token = presented_api_token(&headers, &cookies)?;
     if body.company_id == 0 {
         return Err(ApiError::BadRequest(
             "companyId must be a positive integer".into(),
@@ -227,9 +312,38 @@ async fn review_queue(
         &state,
         org,
         body.company_id,
+        &api_token,
         "/v1/evidence/review-queue",
         json!({}),
         "Evidence review queue",
+    )
+    .await
+}
+
+/// Seven-day answer withhold counts by reason and model for the caller's
+/// company (AIH-33). Same session, company and `ai.evidence.inspect` boundary
+/// as the review queue; the body carries only the company intent.
+async fn rag_outcomes(
+    State(state): State<Arc<AppState>>,
+    org: OrgSession,
+    headers: HeaderMap,
+    cookies: tower_cookies::Cookies,
+    Json(body): Json<ReviewQueueBody>,
+) -> Result<Response, ApiError> {
+    let api_token = presented_api_token(&headers, &cookies)?;
+    if body.company_id == 0 {
+        return Err(ApiError::BadRequest(
+            "companyId must be a positive integer".into(),
+        ));
+    }
+    forward_evidence_read(
+        &state,
+        org,
+        body.company_id,
+        &api_token,
+        "/v1/evidence/rag-outcomes",
+        json!({}),
+        "Answer outcome counts",
     )
     .await
 }
@@ -245,6 +359,7 @@ async fn forward_evidence_read(
         organization_id,
     }: OrgSession,
     company_intent: u64,
+    api_token: &str,
     gateway_path: &str,
     gateway_body: Value,
     what: &str,
@@ -266,10 +381,16 @@ async fn forward_evidence_read(
         .post(format!("{}{gateway_path}", state.config.ai_gateway_url))
         .timeout(Duration::from_secs(15))
         .header(GATEWAY_SECRET_HEADER, gateway_secret()?)
-        .header(ACTOR_IDENTITY_HEADER, context.actor_identity())
-        .header(ACTOR_TOKEN_HEADER, &session.stdb_token)
-        .header(ORGANIZATION_HEADER, organization_id.to_string())
-        .header(COMPANY_HEADER, company_id.to_string())
+        .headers(
+            ActorContext::new(
+                context.actor_identity(),
+                api_token,
+                organization_id,
+                company_id,
+            )
+            .and_then(|actor| actor.headers())
+            .map_err(|_| ApiError::Unauthorized)?,
+        )
         .json(&gateway_body)
         .send()
         .await
@@ -295,26 +416,63 @@ async fn forward_evidence_read(
     Ok((status, headers, Json(payload)).into_response())
 }
 
-async fn no_store(request: Request<Body>, next: Next) -> Response {
-    let mut response = next.run(request).await;
-    response
-        .headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
-}
-
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/ai/evidence/inspect", post(inspect_evidence))
         .route("/ai/evidence/runs/inspect", post(inspect_run_evidence))
         .route("/ai/evidence/runs/export", post(export_run_evidence))
+        .route("/ai/evidence/runs/history", post(run_history))
         .route("/ai/evidence/review-queue", post(review_queue))
-        .route_layer(middleware::from_fn(no_store))
+        .route("/ai/evidence/rag-outcomes", post(rag_outcomes))
+        .route_layer(middleware::from_fn(crate::middleware::no_store))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::http::header::AUTHORIZATION;
+
+    #[test]
+    fn inspection_forwards_the_verified_api_credential_for_grant_readback() {
+        let cookies = tower_cookies::Cookies::default();
+        cookies.add(tower_cookies::Cookie::new("stdb_token", "cookie-session"));
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            AUTHORIZATION,
+            HeaderValue::from_static("Bearer workos-session"),
+        );
+        headers.insert(
+            ACTOR_TOKEN_HEADER,
+            HeaderValue::from_static("forged-native-token"),
+        );
+        assert_eq!(
+            presented_api_token(&headers, &cookies).unwrap(),
+            "workos-session"
+        );
+        headers.remove(AUTHORIZATION);
+        assert_eq!(
+            presented_api_token(&headers, &cookies).unwrap(),
+            "cookie-session"
+        );
+    }
+
+    #[test]
+    fn inspection_never_falls_back_from_rejected_explicit_credentials() {
+        let cookies = tower_cookies::Cookies::default();
+        cookies.add(tower_cookies::Cookie::new("stdb_token", "cookie-session"));
+        for invalid in ["", "Basic rejected", "Bearer "] {
+            let mut headers = HeaderMap::new();
+            headers.insert(AUTHORIZATION, HeaderValue::from_str(invalid).unwrap());
+            assert!(matches!(
+                presented_api_token(&headers, &cookies),
+                Err(ApiError::Unauthorized)
+            ));
+        }
+        assert!(matches!(
+            presented_api_token(&HeaderMap::new(), &tower_cookies::Cookies::default()),
+            Err(ApiError::Unauthorized)
+        ));
+    }
 
     #[test]
     fn browser_contract_rejects_authority_fields() {
@@ -399,12 +557,20 @@ mod tests {
     }
 
     #[test]
-    fn run_inspection_accepts_only_company_and_run_intent() {
-        assert!(serde_json::from_value::<RunEvidenceBody>(json!({
+    fn run_inspection_preserves_legacy_requests_and_scopes_metadata_requests() {
+        let legacy = serde_json::from_value::<RunEvidenceBody>(json!({
             "companyId": 9,
             "runId": 42
         }))
-        .is_ok());
+        .unwrap();
+        assert_eq!(legacy.gateway_body(), json!({ "runId": 42 }));
+        let request = json!({ "companyId": 9, "runId": 42, "metadataOnly": true });
+        let metadata = serde_json::from_value::<RunEvidenceBody>(request.clone()).unwrap();
+        assert_eq!(
+            metadata.gateway_body(),
+            json!({ "runId": 42, "metadataOnly": true })
+        );
+        assert!(serde_json::from_value::<RunExportBody>(request).is_err());
         for extra in [
             json!({ "organizationId": 7 }),
             json!({ "actorIdentity": "forged" }),
@@ -417,6 +583,29 @@ mod tests {
                 .extend(extra.as_object().expect("extra object").clone());
             assert!(serde_json::from_value::<RunEvidenceBody>(body).is_err());
         }
+    }
+
+    #[test]
+    fn run_history_accepts_only_bounded_pagination_intent() {
+        assert!(serde_json::from_value::<RunHistoryBody>(json!({
+            "companyId": 9,
+            "cursor": "AQID",
+            "limit": 20
+        }))
+        .is_ok());
+        for invalid in [
+            json!({"companyId": 9, "limit": 0}),
+            json!({"companyId": 9, "limit": 51}),
+            json!({"companyId": 9, "cursor": "x".repeat(33)}),
+        ] {
+            let body: RunHistoryBody = serde_json::from_value(invalid).expect("shape");
+            assert!(validate_run_history_body(&body).is_err());
+        }
+        assert!(serde_json::from_value::<RunHistoryBody>(json!({
+            "companyId": 9,
+            "organizationId": 7
+        }))
+        .is_err());
     }
 
     #[test]

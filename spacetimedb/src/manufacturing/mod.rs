@@ -11,7 +11,12 @@
 /// | **MrpWorkcenter** | Work center definitions |
 /// | **MrpWorkcenterProductivity** | Work center productivity tracking |
 pub mod bill_of_materials;
+pub mod costing;
+pub(crate) mod effects;
+mod farm_processing;
 pub mod manufacturing_orders;
+pub(crate) mod material_availability;
+pub(crate) mod material_reservation;
 pub mod relations;
 pub mod work_centers;
 

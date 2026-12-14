@@ -6,6 +6,10 @@
     "canonicalization": "json_sorted_keys_semantic_type_refs"
   },
   "operations": {
+    "erp.abandon_bank_statement_settlement": {
+      "name": "abandon_bank_statement_settlement",
+      "shape_fingerprint": "sha256:01cb3a679329c7de8714ca3e2ee5f5d9d637719676b9d7c0fdcdc80b18daf730"
+    },
     "erp.accept_ai_provider_attempt": {
       "name": "accept_ai_provider_attempt",
       "shape_fingerprint": "sha256:f5c4e3ec4296678bad9058f8b830257c7ba900edd4acd31fdd7f0db20d64e10f"
@@ -14,17 +18,21 @@
       "name": "accept_sale_order_quotation",
       "shape_fingerprint": "sha256:01824a849506b81f964c47a068a49724441a458904555204642e87e3b9960a5a"
     },
+    "erp.accept_user_invite": {
+      "name": "accept_user_invite",
+      "shape_fingerprint": "sha256:6fa6d6c167a24015f34951d847cd09242bec46039ea704863e8c3b0b91200e38"
+    },
     "erp.accrue_sale_commission": {
       "name": "accrue_sale_commission",
       "shape_fingerprint": "sha256:db38d3dd3ed6ad87597288dad7c9b4d8f1d87a8473d1aff5476324df69898536"
     },
     "erp.acknowledge_insight": {
       "name": "acknowledge_insight",
-      "shape_fingerprint": "sha256:3ecc19f4cdeb54502074c5b85d65a70ff05c6b2450371dff18fd7adb5873eb69"
+      "shape_fingerprint": "sha256:56bd022f703afab354dd33e9faed27fc26a680d9abf32bb3a2e33fe9ffdf5c98"
     },
     "erp.acknowledge_iot_action": {
       "name": "acknowledge_iot_action",
-      "shape_fingerprint": "sha256:ef062660c58ee7c2ddcdb4dc38b11c5bd22b33beea7c08fd22c251575af079c1"
+      "shape_fingerprint": "sha256:91bca4100b4c1bc000c9393379ce0966eece206b02071f9c0937b814a8125041"
     },
     "erp.activate_consignment_agreement": {
       "name": "activate_consignment_agreement",
@@ -140,7 +148,7 @@
     },
     "erp.add_workflow_human_task_comment": {
       "name": "add_workflow_human_task_comment",
-      "shape_fingerprint": "sha256:7fe2eb4d4c384b9d26f86997d4161c070f33a3299212a1df165e3864543084b6"
+      "shape_fingerprint": "sha256:816db1a3020cd054faaad6b169d05a205eba114048a9973f44c2020a6f93f563"
     },
     "erp.advance_ai_run_checkpoint": {
       "name": "advance_ai_run_checkpoint",
@@ -149,6 +157,114 @@
     "erp.advance_subscription_dunning": {
       "name": "advance_subscription_dunning",
       "shape_fingerprint": "sha256:d724ae524f8aecb34eb7817a4c0f2d11a71bbb434e7cde5066990ad4292ee56b"
+    },
+    "erp.ai_action_draft_request_read": {
+      "name": "ai_action_draft_request_read",
+      "shape_fingerprint": "sha256:975aa264f505422c8b4939dd5bfc8b3b6321ea0b3e59cf5483a52ce3e6003d27"
+    },
+    "erp.ai_artifact_component_read": {
+      "name": "ai_artifact_component_read",
+      "shape_fingerprint": "sha256:132b8cf8c8b3d5623137ff7e88f83656adf144fd313730a45a1720684f8d8131"
+    },
+    "erp.ai_capability_execution_read": {
+      "name": "ai_capability_execution_read",
+      "shape_fingerprint": "sha256:fe100dffd921db4fa7649b37e263ea44674f76fa597d34f496680848ea1ed77e"
+    },
+    "erp.ai_evidence_claim_read": {
+      "name": "ai_evidence_claim_read",
+      "shape_fingerprint": "sha256:d05db2fe4c7335d5f98bcf1ec4880845d5c3b26d42399a9009034ee4b6ede8ff"
+    },
+    "erp.ai_evidence_contribution_read": {
+      "name": "ai_evidence_contribution_read",
+      "shape_fingerprint": "sha256:58f4d253021844422b76ebe4887d6feed8a63e483a1743bc05695efd1e503700"
+    },
+    "erp.ai_evidence_decision_read": {
+      "name": "ai_evidence_decision_read",
+      "shape_fingerprint": "sha256:bfc23d4668f27c85ba0cbaa582cd757c572c9e0324e73280b73a053636454236"
+    },
+    "erp.ai_evidence_dependency_read": {
+      "name": "ai_evidence_dependency_read",
+      "shape_fingerprint": "sha256:39085b22b83c959455869c92e1681db5d585528cae3c1810cc6507f180fbd61f"
+    },
+    "erp.ai_evidence_passage_read": {
+      "name": "ai_evidence_passage_read",
+      "shape_fingerprint": "sha256:fb9a4b1545d412d6acf1a7481a93b35285ae99924f7fedc6ec46b232ec510304"
+    },
+    "erp.ai_evidence_source_change_read": {
+      "name": "ai_evidence_source_change_read",
+      "shape_fingerprint": "sha256:0d2407f73985a3e305fa4ff46cc7614984c5177fbfa2374e62111100043ad8aa"
+    },
+    "erp.ai_evidence_source_read": {
+      "name": "ai_evidence_source_read",
+      "shape_fingerprint": "sha256:29f55280cc74517677e5b76deef5d600b46911d89b8865f23ff4ffe69f40dbbc"
+    },
+    "erp.ai_evidence_source_version_read": {
+      "name": "ai_evidence_source_version_read",
+      "shape_fingerprint": "sha256:8d410cb6b29c392eec619aefed4d31dabedfe31250d95f830f5047e805bb329b"
+    },
+    "erp.ai_knowledge_entry_read": {
+      "name": "ai_knowledge_entry_read",
+      "shape_fingerprint": "sha256:0f623dce75a2dd6f96b214aca08e56385a8ecd10872d93a62acb749f7f3ae673"
+    },
+    "erp.ai_knowledge_entry_version_read": {
+      "name": "ai_knowledge_entry_version_read",
+      "shape_fingerprint": "sha256:0659bc2ec861792a3cf24941a6fb62cddb84d1ff6bb2766c1c7c15c097f95020"
+    },
+    "erp.ai_knowledge_review_read": {
+      "name": "ai_knowledge_review_read",
+      "shape_fingerprint": "sha256:d4a2365d00592762515fb1e75a8ef12329181bce0c53ed235a3ac7e486cc280b"
+    },
+    "erp.ai_metered_price_read": {
+      "name": "ai_metered_price_read",
+      "shape_fingerprint": "sha256:a65c2d26f22064a9443530bd64277655c60c438c60c794373b0a11d13e968f37"
+    },
+    "erp.ai_metered_usage_read": {
+      "name": "ai_metered_usage_read",
+      "shape_fingerprint": "sha256:afb60f1cdf3b6142aaff23f5f7ed689648be7c8748a8933310ad1a9d7df89541"
+    },
+    "erp.ai_owner_configuration_read": {
+      "name": "ai_owner_configuration_read",
+      "shape_fingerprint": "sha256:44526ffdfac10fe1cccb29b2864b34200eed416fdb6bb650256edc088d361f3b"
+    },
+    "erp.ai_owner_configuration_receipt_read": {
+      "name": "ai_owner_configuration_receipt_read",
+      "shape_fingerprint": "sha256:4e49ca11b68606e00096b5529e939491390529d66fae897f8b3637b826d2452d"
+    },
+    "erp.ai_provider_attempt_read": {
+      "name": "ai_provider_attempt_read",
+      "shape_fingerprint": "sha256:42028015f32ce1af77bb5753396fdffeb92de063e1c8dcf134d68eb442428594"
+    },
+    "erp.ai_run_budget_park_read": {
+      "name": "ai_run_budget_park_read",
+      "shape_fingerprint": "sha256:3e17807d33821d3e98a245397791ba44799996010a4ce698469cfa179915d702"
+    },
+    "erp.ai_run_lifecycle_event_read": {
+      "name": "ai_run_lifecycle_event_read",
+      "shape_fingerprint": "sha256:8aa935e4916a7d1302b9e8d40d9caab594b33343fc62d4ba17d4df1c373141c5"
+    },
+    "erp.ai_run_lifecycle_state_read": {
+      "name": "ai_run_lifecycle_state_read",
+      "shape_fingerprint": "sha256:8ed0d29fe776d8574ff03db3239e25e08620f5b0353c5d6d85e85ed1d55bc6b6"
+    },
+    "erp.ai_run_question_read": {
+      "name": "ai_run_question_read",
+      "shape_fingerprint": "sha256:81d8a25990b9d95c79532a4af9f703f7d29bc768cd9b044a1642fe52ee406547"
+    },
+    "erp.ai_run_queued_input_read": {
+      "name": "ai_run_queued_input_read",
+      "shape_fingerprint": "sha256:b2538948082cf2261002faaf073431b72d5bf321fa9ef30ffe59263a84604603"
+    },
+    "erp.ai_spend_budget_read": {
+      "name": "ai_spend_budget_read",
+      "shape_fingerprint": "sha256:40570d23efe18aac8be843454cd291e2915b6197186827434e6543693acfbcc6"
+    },
+    "erp.ai_spend_price_snapshot_read": {
+      "name": "ai_spend_price_snapshot_read",
+      "shape_fingerprint": "sha256:a9001c356bd227398e46a47accfc789932b78efd443db7d2b856bd7a2b9db839"
+    },
+    "erp.ai_spend_reservation_read": {
+      "name": "ai_spend_reservation_read",
+      "shape_fingerprint": "sha256:5944b8d36dfa821971a82a602bfb1c5839ed4a1ff0a3f9562cfbb4dd5f0a3be6"
     },
     "erp.allocate_payment_transaction": {
       "name": "allocate_payment_transaction",
@@ -189,6 +305,10 @@
     "erp.apply_global_migrations": {
       "name": "apply_global_migrations",
       "shape_fingerprint": "sha256:b63c76350efcb363d4bc6bea459be76a792871a8d32d217da072fd6b3818f0ca"
+    },
+    "erp.apply_historical_payment_allocations": {
+      "name": "apply_historical_payment_allocations",
+      "shape_fingerprint": "sha256:50e80a3e94220b39b5285a8cd4534087f6041437fedcb45bb88af0ab50b156e5"
     },
     "erp.apply_hr_integration_intent": {
       "name": "apply_hr_integration_intent",
@@ -470,6 +590,14 @@
       "name": "cancel_ai_agent_run",
       "shape_fingerprint": "sha256:e206d5d7e8ddc3f6b88c1619b5d0a529f526fff6bf0d8d2363375e980f55ec98"
     },
+    "erp.cancel_ai_embedding_job": {
+      "name": "cancel_ai_embedding_job",
+      "shape_fingerprint": "sha256:61f80ab3d154bd33891b5b4739ce5592b963dc41700648c5f69209ce22465413"
+    },
+    "erp.cancel_approved_leave": {
+      "name": "cancel_approved_leave",
+      "shape_fingerprint": "sha256:da22ae6bf66dc3ebacd700be1aec7d8ca54466797239a123b4ed308869cb8053"
+    },
     "erp.cancel_budget": {
       "name": "cancel_budget",
       "shape_fingerprint": "sha256:489a0d7d4383c4bdbb8939cb077943a5ca66b98989952a0a0e89564e9da6a195"
@@ -500,7 +628,7 @@
     },
     "erp.cancel_payment": {
       "name": "cancel_payment",
-      "shape_fingerprint": "sha256:a720b173c46b904dd80480a36f942be642cff1eaa7278a46f12222e8ba921559"
+      "shape_fingerprint": "sha256:310174089d41a0d60322df27be65c12ce91868868b4182f89f5b28b08db8d848"
     },
     "erp.cancel_payslip": {
       "name": "cancel_payslip",
@@ -528,7 +656,7 @@
     },
     "erp.cancel_replenishment_run": {
       "name": "cancel_replenishment_run",
-      "shape_fingerprint": "sha256:60997cd64eed0875af26234110a4f55c15f5f2f39b9aa226dfa19aa3e4945e3c"
+      "shape_fingerprint": "sha256:9b49591a4b769689d99d29bdf965415cd07311d30332c4c8ed9a01048f03d04b"
     },
     "erp.cancel_return_order": {
       "name": "cancel_return_order",
@@ -560,7 +688,7 @@
     },
     "erp.cancel_workflow": {
       "name": "cancel_workflow",
-      "shape_fingerprint": "sha256:9e06e80c5e17ef2d38c1bd1b31743a5618647f62a0a9b679a49d41d31f087f7b"
+      "shape_fingerprint": "sha256:6870c12529fe19c7aaafe368222913e3f63ebcb824d8a60435f53484ed904967"
     },
     "erp.cancel_workflow_outbox": {
       "name": "cancel_workflow_outbox",
@@ -570,6 +698,10 @@
       "name": "cancel_workflow_timer",
       "shape_fingerprint": "sha256:ae8158f455ad0cbee1052d91fda9d11994426c7327a0074276c3cd1a9ebf4e81"
     },
+    "erp.check_ai_agent_activation": {
+      "name": "check_ai_agent_activation",
+      "shape_fingerprint": "sha256:325ae57fbf992252df2f760f124b96e8cf51fb746998b0d8b638edeed59cc8b7"
+    },
     "erp.check_mo_availability": {
       "name": "check_mo_availability",
       "shape_fingerprint": "sha256:47179d1ac938dda3e46befefa6fd5b7e655347f24b24342631e26e574d67c0b5"
@@ -577,6 +709,10 @@
     "erp.claim_ai_capability_execution": {
       "name": "claim_ai_capability_execution",
       "shape_fingerprint": "sha256:b0258ed27ba5c8ffd1f86c86d0f1611b9dd05d8b6c5ea74d8c9f6ed039d8f093"
+    },
+    "erp.claim_ai_metered_dispatch": {
+      "name": "claim_ai_metered_dispatch",
+      "shape_fingerprint": "sha256:0376d8a71a98482af1c36b3a290585e52b0b1177ed47d289740c328c8fac64b4"
     },
     "erp.claim_ai_skill_certification": {
       "name": "claim_ai_skill_certification",
@@ -586,13 +722,25 @@
       "name": "claim_hub_with_token",
       "shape_fingerprint": "sha256:dd51f85d90d3a948fd786d1e2f2e77d8e53d9f0ab7b09ff025aabef6b54d5c49"
     },
+    "erp.claim_project_delivery": {
+      "name": "claim_project_delivery",
+      "shape_fingerprint": "sha256:26f371c8aee6f32a9d33d4c94fe83d2c78b87ed509ba04f1d2949f3658f18472"
+    },
     "erp.claim_queue_job": {
       "name": "claim_queue_job",
       "shape_fingerprint": "sha256:0a2536500c7b9a96fb8e4f2f37f32920c5afb4935bd2d8472e00cc529b67769d"
     },
+    "erp.claim_reviewed_mail_delivery": {
+      "name": "claim_reviewed_mail_delivery",
+      "shape_fingerprint": "sha256:cc6ab7d782d9fdece65d1c9137b801946d6da655f0b8cb27c3e19f990cb94eec"
+    },
     "erp.claim_workflow_human_task": {
       "name": "claim_workflow_human_task",
-      "shape_fingerprint": "sha256:45865da0d02caf4813495a4fc64591435c7439605747517092022d5b45ea386a"
+      "shape_fingerprint": "sha256:b3a266de4d278fe33d4b294d36e2d273f03730bde1e87996b35c2fb18e81776a"
+    },
+    "erp.cleanup_abandoned_account_move_import": {
+      "name": "cleanup_abandoned_account_move_import",
+      "shape_fingerprint": "sha256:1b61fd65e22b570aca77945cad7f09abff59e2752d69729d60ba794d846385fa"
     },
     "erp.cleanup_stale_proposal_presence": {
       "name": "cleanup_stale_proposal_presence",
@@ -782,6 +930,10 @@
       "name": "compute_so_totals",
       "shape_fingerprint": "sha256:4ebd60a2cd64d1a1a48db121c9ee900eb4e9f05842cf732aedc7899bb4d96019"
     },
+    "erp.configure_ai_metered_price": {
+      "name": "configure_ai_metered_price",
+      "shape_fingerprint": "sha256:592842a80a872d5f0c57a5c2c77512fcacc404cbfc55ee4588882c07214f956e"
+    },
     "erp.configure_ai_spend": {
       "name": "configure_ai_spend",
       "shape_fingerprint": "sha256:34a4557661ac13c1deff746c65206a7f353d57dc32dace4d5fb27be98027ff47"
@@ -789,6 +941,14 @@
     "erp.configure_contact_identity_verification_authority": {
       "name": "configure_contact_identity_verification_authority",
       "shape_fingerprint": "sha256:35d1d80a4c02e423a0af644dcdfc71532331771207d3c330851e610776b8a3c6"
+    },
+    "erp.configure_manufacturing_valuation": {
+      "name": "configure_manufacturing_valuation",
+      "shape_fingerprint": "sha256:d59bd871ab39b2fbfd94b4bce420b9546b0c6c72d128b432d9849691a1bca1ee"
+    },
+    "erp.configure_workcenter_cost_rate": {
+      "name": "configure_workcenter_cost_rate",
+      "shape_fingerprint": "sha256:f2645fa39688e36ed22dc0bfdb377caccfa44dbd3aa78aa445ca1b865609c77d"
     },
     "erp.confirm_account_asset": {
       "name": "confirm_account_asset",
@@ -800,7 +960,7 @@
     },
     "erp.confirm_manufacturing_order": {
       "name": "confirm_manufacturing_order",
-      "shape_fingerprint": "sha256:f1bc6308fc3123bab081e04854fd869b2d3e02e69c453340fe2b0979fee82700"
+      "shape_fingerprint": "sha256:098e26e24d5d80436c24a9c87b6818d0eb513bb5777a9eaa0b72a5a5c89c27c3"
     },
     "erp.confirm_payslip": {
       "name": "confirm_payslip",
@@ -856,11 +1016,15 @@
     },
     "erp.convert_purchase_requisition_to_po": {
       "name": "convert_purchase_requisition_to_po",
-      "shape_fingerprint": "sha256:1065e9199b5420f9d4e646b79a7b7c7da4d7a7b8ed786e03bc2d1129c4e1e111"
+      "shape_fingerprint": "sha256:730cab7a413c092f1987469386cbcb23b6f1f1c7f977f3cadbbbaeb82b798c35"
     },
     "erp.correct_ai_decision_case": {
       "name": "correct_ai_decision_case",
       "shape_fingerprint": "sha256:07e90af63394cbf609437d6a89a8626390a0487ee750d216b76ef4f31202ecd3"
+    },
+    "erp.correct_withheld_ai_agent_runs": {
+      "name": "correct_withheld_ai_agent_runs",
+      "shape_fingerprint": "sha256:cee3c0d07b99edb327db8dbdeaaf125d3c11f54927d44e7f8aba51225683ddb8"
     },
     "erp.create_account_account": {
       "name": "create_account_account",
@@ -941,6 +1105,10 @@
     "erp.create_ai_knowledge_entry": {
       "name": "create_ai_knowledge_entry",
       "shape_fingerprint": "sha256:782e9ec2ac4c3fe43c97cb7a1168aa41215af40389ac8b3c3bed4f4503e066f8"
+    },
+    "erp.create_ai_prepaid_account": {
+      "name": "create_ai_prepaid_account",
+      "shape_fingerprint": "sha256:7b037ebd80b49e5e0e406bf620593bfa5dcdb851e1d7a4415276c6512c3da13f"
     },
     "erp.create_ai_reducer_allowlist": {
       "name": "create_ai_reducer_allowlist",
@@ -1032,7 +1200,7 @@
     },
     "erp.create_bom_byproduct": {
       "name": "create_bom_byproduct",
-      "shape_fingerprint": "sha256:7d8ba11964987d5a1c1d7d4e120e2c40b5d40bb91bb7aa720525c544bdf63349"
+      "shape_fingerprint": "sha256:d75d3288e6302026aaa1d67ea4fa0494e5fb86114786065618372cc3aed3e341"
     },
     "erp.create_budget_line": {
       "name": "create_budget_line",
@@ -1049,6 +1217,10 @@
     "erp.create_company": {
       "name": "create_company",
       "shape_fingerprint": "sha256:a9a101463d6e7448c868a305af8b1d0a089587b56a544faab2d220b4c766af89"
+    },
+    "erp.create_company_fleet_service_type": {
+      "name": "create_company_fleet_service_type",
+      "shape_fingerprint": "sha256:5a1ffd76bd61d97b5b9ef64116de4253d4bfa9b9798b62a2725e45db023cba87"
     },
     "erp.create_company_stock_location": {
       "name": "create_company_stock_location",
@@ -1394,6 +1566,14 @@
       "name": "create_mail_template",
       "shape_fingerprint": "sha256:d8a71dd5523d9a65db72ca8fdb8b33c225929b45447aa86a0e5dd2fac8d10a75"
     },
+    "erp.create_manual_account_invoice": {
+      "name": "create_manual_account_invoice",
+      "shape_fingerprint": "sha256:9ad91b5f01e10604918487f90022b00943758ca8a2a473b84eab28ad81f07a76"
+    },
+    "erp.create_manual_invoice": {
+      "name": "create_manual_invoice",
+      "shape_fingerprint": "sha256:763f3fd6a98dda39289cfb7a0d861f454493ffcb43c77eb201e5f5a6198933f9"
+    },
     "erp.create_manufacturing_order": {
       "name": "create_manufacturing_order",
       "shape_fingerprint": "sha256:fa0e9a3807b2f80d0ec7a6d8ce911ff8e2134ac228e3eefefe90b7f4f2ea3c06"
@@ -1602,6 +1782,10 @@
       "name": "create_purchase_order",
       "shape_fingerprint": "sha256:72c3563be3fe13e2bee2c88145886ed73fcbd6d74dbedb53e034be598ec72d62"
     },
+    "erp.create_purchase_order_once": {
+      "name": "create_purchase_order_once",
+      "shape_fingerprint": "sha256:fe8389e742aa0a34165a1c65d1e803551480847ff58ec6a7de42004d4e5d7d16"
+    },
     "erp.create_purchase_requisition": {
       "name": "create_purchase_requisition",
       "shape_fingerprint": "sha256:2bd104fe03947cfea9a8abedc40bcc042adb5e390ce841332a533c8ae3fc76ab"
@@ -1657,6 +1841,10 @@
     "erp.create_revenue_recognition_rule": {
       "name": "create_revenue_recognition_rule",
       "shape_fingerprint": "sha256:f9cc9b57db7520ff3283518a0ce1d218fcfe3a9735055f7aba35847ccbf7ef62"
+    },
+    "erp.create_reviewed_stock_draft": {
+      "name": "create_reviewed_stock_draft",
+      "shape_fingerprint": "sha256:5a59e65d27095ecee7a378dd7f594007fa3ec5d8c5504aa40aad3ea0ea5e2980"
     },
     "erp.create_role": {
       "name": "create_role",
@@ -1912,7 +2100,7 @@
     },
     "erp.create_workorder_quality_check": {
       "name": "create_workorder_quality_check",
-      "shape_fingerprint": "sha256:115f81bb4710929770c07044cb36a1161a1fa9033150f5066fb44edea8cd3c41"
+      "shape_fingerprint": "sha256:1e8e1c4212399dd03959beb589dfda19f1b8b6f1ab2b6f72c20f710eb0f0f230"
     },
     "erp.crm_integrity_inventory": {
       "name": "crm_integrity_inventory",
@@ -1932,7 +2120,7 @@
     },
     "erp.decide_workflow_human_task": {
       "name": "decide_workflow_human_task",
-      "shape_fingerprint": "sha256:9f3fa51a349c856103443065c9025592ea8020dd6af70627a6ed64b43d04520c"
+      "shape_fingerprint": "sha256:66a0e0ca04598edcc244ea06304f9dd9fdeceae7f037903331e3ddede86a1214"
     },
     "erp.delete_account_asset": {
       "name": "delete_account_asset",
@@ -2214,6 +2402,10 @@
       "name": "dismiss_insight",
       "shape_fingerprint": "sha256:0ecb04c8ee25076e6f098a92382b532892aa680ca5e20d52416deb315b110166"
     },
+    "erp.dispatch_cycle_count_rotation": {
+      "name": "dispatch_cycle_count_rotation",
+      "shape_fingerprint": "sha256:c39f56c154407be4e217b4084198220f231ff9b18ad227c11a35fb7f33658d22"
+    },
     "erp.dispatch_due_owner_reports": {
       "name": "dispatch_due_owner_reports",
       "shape_fingerprint": "sha256:f39e4dbe236f71051ccd9ad9ed371b2358cb441c64c9c9a2bd94aed3a038cd01"
@@ -2234,6 +2426,14 @@
       "name": "done_stock_package",
       "shape_fingerprint": "sha256:14c476d5624be09774f4d6e764811082aa1f9108b722b54ad5d3d8e7f0b4b6bc"
     },
+    "erp.edit_ai_run_follow_up": {
+      "name": "edit_ai_run_follow_up",
+      "shape_fingerprint": "sha256:64eb14124505dc48c3e1c31775ee649134326cda04a8238d94e8e6155280f363"
+    },
+    "erp.enable_ai_prepaid_account": {
+      "name": "enable_ai_prepaid_account",
+      "shape_fingerprint": "sha256:bd1175311ca2ab77f85694f2f1322c385725dd06b35c23d23db32a69b2e83042"
+    },
     "erp.end_contact_relationship": {
       "name": "end_contact_relationship",
       "shape_fingerprint": "sha256:4a66ee08ce016f3323c715c112f94d4e4f34918d9f3d4f10b618124f64020940"
@@ -2246,9 +2446,25 @@
       "name": "end_user_session",
       "shape_fingerprint": "sha256:afa0fb15e35e9943b9960f45608ef0a9077c744a7f4004aa27c4ffbe5f6c5d8c"
     },
+    "erp.enqueue_ai_run_follow_up": {
+      "name": "enqueue_ai_run_follow_up",
+      "shape_fingerprint": "sha256:d553c040e3ea3f07b464fe07c3307a1669845bd0f40225f0a2a037ec2e42b561"
+    },
     "erp.enqueue_job": {
       "name": "enqueue_job",
       "shape_fingerprint": "sha256:11d79f8bc0e1a747cecde88af2ddc22c5e9dfd4e6b85abf568ff3ef3214df128"
+    },
+    "erp.enroll_ai_company_defaults": {
+      "name": "enroll_ai_company_defaults",
+      "shape_fingerprint": "sha256:e36f1b0a57db537789d543659726ea97de76921cb5c513608707de89dd6cd2c1"
+    },
+    "erp.enroll_persistent_platform_operator": {
+      "name": "enroll_persistent_platform_operator",
+      "shape_fingerprint": "sha256:4b6eab3d00017d741b9cf9448dc396e93ba5f7902e1450b9b837825f21f553c6"
+    },
+    "erp.ensure_ai_managed_allowance": {
+      "name": "ensure_ai_managed_allowance",
+      "shape_fingerprint": "sha256:366d62ab08bf96a1ad6cc00826b5928d745e79553e513b06a352a1ff9bd204df"
     },
     "erp.ensure_dev_admin": {
       "name": "ensure_dev_admin",
@@ -2257,6 +2473,10 @@
     "erp.error_intercompany_transaction": {
       "name": "error_intercompany_transaction",
       "shape_fingerprint": "sha256:f7246241573286a9de25b30609ec270c06d3b7f1ee4cec05337d5743b816faab"
+    },
+    "erp.evaluate_ai_work_program_recipe": {
+      "name": "evaluate_ai_work_program_recipe",
+      "shape_fingerprint": "sha256:6dbcdf32a26198766b5dfeea2f78494d20042983d4de83fbdd01b24cd19e0a56"
     },
     "erp.evaluate_dynamic_segment": {
       "name": "evaluate_dynamic_segment",
@@ -2336,7 +2556,11 @@
     },
     "erp.fail_workorder_quality_check": {
       "name": "fail_workorder_quality_check",
-      "shape_fingerprint": "sha256:13ce138cdbbe5894aaceab380b0a4411726dabc6382e851d4996b46398ad6622"
+      "shape_fingerprint": "sha256:7d3c3d3d3a00753a414866812dd5cd68e9866cff2beabfba51f80ec2f51fce0f"
+    },
+    "erp.finalize_embedding_job": {
+      "name": "finalize_embedding_job",
+      "shape_fingerprint": "sha256:2f63a005787f2ff194e2863b095c0cba1ba2d01b4aae708aeff7bf3174e6ba76"
     },
     "erp.finalize_import_assistant_job": {
       "name": "finalize_import_assistant_job",
@@ -2354,9 +2578,17 @@
       "name": "finish_manufacturing_order",
       "shape_fingerprint": "sha256:78d762e7dedefd9ff9a2aeaccfd450a166419cc0d97b50daacb24cb656a5a4ba"
     },
+    "erp.finish_manufacturing_order_with_tracking": {
+      "name": "finish_manufacturing_order_with_tracking",
+      "shape_fingerprint": "sha256:f35bf48908ce37233c8f905961c689a68f29acab8544e8b85298cb5f3fa45fd5"
+    },
     "erp.finish_workorder": {
       "name": "finish_workorder",
       "shape_fingerprint": "sha256:18f7642243d30cdffbefdd49a4cd8d0a942003c320c20eb53c6a5941e8853005"
+    },
+    "erp.fire_ai_run_budget_resume": {
+      "name": "fire_ai_run_budget_resume",
+      "shape_fingerprint": "sha256:b454456b2228605fe8ebff11aa6cd595112f3c4faef3261a7a1310ba0d4fc2e2"
     },
     "erp.fire_workflow_timer": {
       "name": "fire_workflow_timer",
@@ -2405,6 +2637,10 @@
     "erp.grant_subscription_entitlement": {
       "name": "grant_subscription_entitlement",
       "shape_fingerprint": "sha256:8d5c6b629554ef55ff3e3befdedf5970bc591449e2cbaa63b1f79f540b3b5eda"
+    },
+    "erp.helpdesk_related_record_read": {
+      "name": "helpdesk_related_record_read",
+      "shape_fingerprint": "sha256:d72513a17107f761e3b64b5485bc6d307b86447fdb1dd494931eeb9bf8283637"
     },
     "erp.hold_supplier_intake": {
       "name": "hold_supplier_intake",
@@ -2473,6 +2709,10 @@
     "erp.import_country_csv": {
       "name": "import_country_csv",
       "shape_fingerprint": "sha256:829179ebd58342eadad794ccd8cb2bd1e205c5a289fd1f8b848417dd6c6c9928"
+    },
+    "erp.import_csv_tracked": {
+      "name": "import_csv_tracked",
+      "shape_fingerprint": "sha256:d97c34c6e374096c10a6784dfa07f800f75d600b81697dc3718d84fd110157ab"
     },
     "erp.import_currency_csv": {
       "name": "import_currency_csv",
@@ -2688,11 +2928,19 @@
     },
     "erp.invalidate_workflow_human_task": {
       "name": "invalidate_workflow_human_task",
-      "shape_fingerprint": "sha256:37a5918e8e9b7e74dab1849e07441e86953e549331f6235e2e2e98e06916d076"
+      "shape_fingerprint": "sha256:6b63a9516126ca0784a934f09ec4b49b874507459dd89d58eb3cf09db22a7bdd"
     },
     "erp.invoice_po_line": {
       "name": "invoice_po_line",
       "shape_fingerprint": "sha256:969e2a6e670d59ad96e9823c37704bac647f86ecc0c0c49436c320f1cb2c96b2"
+    },
+    "erp.knowledge_guide_actor_profile_read": {
+      "name": "knowledge_guide_actor_profile_read",
+      "shape_fingerprint": "sha256:329b639ef39bbca47153a5a752694c3bc6fe6d24163f6f3a59b79c7009590b44"
+    },
+    "erp.knowledge_guide_authority_read": {
+      "name": "knowledge_guide_authority_read",
+      "shape_fingerprint": "sha256:7a2321ca445a47e70cc957497900d5cbf8d877c56ba5493798080d7ba8f5b032"
     },
     "erp.link_device_to_location": {
       "name": "link_device_to_location",
@@ -2758,6 +3006,10 @@
       "name": "mark_ai_provider_attempt_dispatched",
       "shape_fingerprint": "sha256:981ce5122786c99ed431ae03a0cfb244cbe91a8b6eacbca7af5f6394284f943d"
     },
+    "erp.mark_all_notifications_read": {
+      "name": "mark_all_notifications_read",
+      "shape_fingerprint": "sha256:cab4a46c65a3669980d12fa84d8ec7c3b16672dd7a77d1c1421badfd8262f2e7"
+    },
     "erp.mark_embedding_synced": {
       "name": "mark_embedding_synced",
       "shape_fingerprint": "sha256:06a8cb0bf6e2e294e29c69f3ad0988796f11652b53d81f3a57b829233c58b2c1"
@@ -2768,7 +3020,11 @@
     },
     "erp.mark_mail_message_delivered": {
       "name": "mark_mail_message_delivered",
-      "shape_fingerprint": "sha256:e59e7b5fdc23b4594d71ac63be01774b23609f17c1d787e0fa3713b1f03919ea"
+      "shape_fingerprint": "sha256:0216653b0b790295c25dca2ef415cb441b11e121a5de4adbed7b481b6f104022"
+    },
+    "erp.mark_notification_read": {
+      "name": "mark_notification_read",
+      "shape_fingerprint": "sha256:1ee05ddc50cf42b0d95875386e030504c8505faf1c2c5bbbfa9c77f840774872"
     },
     "erp.mark_onboarding_done": {
       "name": "mark_onboarding_done",
@@ -2802,6 +3058,14 @@
       "name": "migrate_workflow_instance",
       "shape_fingerprint": "sha256:42a869a987d10c41366c195c2061319a0257bccebec5019ff4bca85a5957d3f6"
     },
+    "erp.move_document": {
+      "name": "move_document",
+      "shape_fingerprint": "sha256:ab6fe36c5f6cb2f7665442dae868c9b45bc135b5d31219a76ec74bd2b096851d"
+    },
+    "erp.move_document_folder": {
+      "name": "move_document_folder",
+      "shape_fingerprint": "sha256:64f465b1b2134c82424537878dfcca281b2bc1877da09a05d67d9650f3b04de0"
+    },
     "erp.move_stock_quant": {
       "name": "move_stock_quant",
       "shape_fingerprint": "sha256:9d27f79ff300cf692d1e28f7b1cb04d171fd3929f81a0c32d844c840b21e801c"
@@ -2809,6 +3073,14 @@
     "erp.nominate_ai_knowledge_entry_version": {
       "name": "nominate_ai_knowledge_entry_version",
       "shape_fingerprint": "sha256:adf0f65a42beff13170e95e91aea5e14272bc960de0f5f388398c8e7b677142b"
+    },
+    "erp.nominate_ai_work_program_output": {
+      "name": "nominate_ai_work_program_output",
+      "shape_fingerprint": "sha256:32027035ccc8171858b6f929864419231ee9d1ed0bba56afaf8dcba5cab20750"
+    },
+    "erp.nominate_knowledge_guide": {
+      "name": "nominate_knowledge_guide",
+      "shape_fingerprint": "sha256:3b3260ae646fcd48d962cc1c6564838343ddb613b9cec65aa00f065430e80841"
     },
     "erp.open_account_period": {
       "name": "open_account_period",
@@ -2841,6 +3113,10 @@
     "erp.pack_stock_picking": {
       "name": "pack_stock_picking",
       "shape_fingerprint": "sha256:6e36a229cdc5f8ccbb24f639f85c683a789d6e3c61079d5950caa1ae04306e58"
+    },
+    "erp.park_ai_run_for_budget": {
+      "name": "park_ai_run_for_budget",
+      "shape_fingerprint": "sha256:7bf9d68eeba8965c73d2f26453165ce9b9cd1f8f549ac38d320494063d6e7421"
     },
     "erp.pass_quality_check": {
       "name": "pass_quality_check",
@@ -2884,11 +3160,11 @@
     },
     "erp.post_message": {
       "name": "post_message",
-      "shape_fingerprint": "sha256:bcc83e761a3415b115c537a78eff4f505b4953380d9355b74a240af67c2e4e64"
+      "shape_fingerprint": "sha256:14743d433cfda09f0c73758572a69d4e57b2e161a0209c2e28c75e46a17d983f"
     },
     "erp.post_payment": {
       "name": "post_payment",
-      "shape_fingerprint": "sha256:d3c6ecef2d8ae78d0829d74ebb25dff6383be8c47586825d2ff9e1edff5d5f04"
+      "shape_fingerprint": "sha256:d090258bc3bbfd02b7139c5e70654b7255dd721c61c5fdecfbd6a7339feffc88"
     },
     "erp.post_payment_transaction": {
       "name": "post_payment_transaction",
@@ -2934,6 +3210,10 @@
       "name": "promote_ai_decision_pattern",
       "shape_fingerprint": "sha256:bc64da8a8a6cd23414674bdf47b1fc64e2cea6ede4d0febc2793d419763adca2"
     },
+    "erp.promote_ai_run_follow_up": {
+      "name": "promote_ai_run_follow_up",
+      "shape_fingerprint": "sha256:b95c3ac15fda0b1354e9ed087367c2d4cfabac74066cfb5d8ec8ff1b2196c58d"
+    },
     "erp.promote_ai_skill_version": {
       "name": "promote_ai_skill_version",
       "shape_fingerprint": "sha256:105d3e620bfefe71bff55091eff19d018fd2a500a7246584c5e9cf80f5c34944"
@@ -2949,6 +3229,18 @@
     "erp.propose_ai_knowledge_skill_promotion": {
       "name": "propose_ai_knowledge_skill_promotion",
       "shape_fingerprint": "sha256:047a225f62b14dfef36627ce86335148ceb16eb6053861121ceded4664868b83"
+    },
+    "erp.provision_ai_company_defaults": {
+      "name": "provision_ai_company_defaults",
+      "shape_fingerprint": "sha256:86f6dbc032f7ce095eac2313f32164328de185058b73120f28bb579fe9845a8a"
+    },
+    "erp.publish_ai_platform_skill": {
+      "name": "publish_ai_platform_skill",
+      "shape_fingerprint": "sha256:70e99e5641cb187f7b99a74c66e388872d045bf9b68a3020a648bd91ccd6a099"
+    },
+    "erp.publish_dashboard": {
+      "name": "publish_dashboard",
+      "shape_fingerprint": "sha256:d577476fdde4f91964d3cb70e85cc09ea2f0b8cf123ebec3ee9f57fccba1a215"
     },
     "erp.publish_form_configuration": {
       "name": "publish_form_configuration",
@@ -2966,9 +3258,17 @@
       "name": "purge_expired_documents",
       "shape_fingerprint": "sha256:60a7e5a44e3590d7da456d1d34ba7c56fd948f351079bcea57b8fda49df420c6"
     },
+    "erp.purge_reviewed_expired_documents": {
+      "name": "purge_reviewed_expired_documents",
+      "shape_fingerprint": "sha256:dbe963822d89b4243e6ed855f40ba5d6cb4a440ac7a14b1b3ef6badc5c639e6b"
+    },
     "erp.queue_mail_from_template": {
       "name": "queue_mail_from_template",
       "shape_fingerprint": "sha256:0554a4074fcdba9f9e42bb7d58887ffaf8140ca607e44e1db3d0e4f3abbf9620"
+    },
+    "erp.queue_project_delivery": {
+      "name": "queue_project_delivery",
+      "shape_fingerprint": "sha256:827dd3e0be2de6a92dd73ad0d9b02dfaaa28691808704d0fc2f1e8096f7708a0"
     },
     "erp.rate_subscription_usage_events": {
       "name": "rate_subscription_usage_events",
@@ -2993,6 +3293,10 @@
     "erp.receive_po_line": {
       "name": "receive_po_line",
       "shape_fingerprint": "sha256:273ab43f8c5af8e01ae9a4cfa555a52a01986f81bfe8d40032f2942fe8896d63"
+    },
+    "erp.receive_po_line_once": {
+      "name": "receive_po_line_once",
+      "shape_fingerprint": "sha256:ed72f39907b8dbea680b43eaaea086c17504aa180cd0908b0d04141ba565f92f"
     },
     "erp.recognize_amortization_line": {
       "name": "recognize_amortization_line",
@@ -3020,7 +3324,11 @@
     },
     "erp.reconcile_account_bank_statement_line": {
       "name": "reconcile_account_bank_statement_line",
-      "shape_fingerprint": "sha256:208d7e38dd6533e0ba35f6c91a0192b4f0c46a112099faa38a01888f34986dbb"
+      "shape_fingerprint": "sha256:54966591ab3c66badf5ae08bfe59c0dd9430490e1a581a1f00a75ced60eb345b"
+    },
+    "erp.reconcile_ai_metered_spend": {
+      "name": "reconcile_ai_metered_spend",
+      "shape_fingerprint": "sha256:9469c22e5cbeaae7d65687bf458c28c6c916fb8bf42801a02533c85fd0d3acef"
     },
     "erp.reconcile_ai_provider_attempt": {
       "name": "reconcile_ai_provider_attempt",
@@ -3089,6 +3397,10 @@
     "erp.record_ai_graduation_authority_rollback": {
       "name": "record_ai_graduation_authority_rollback",
       "shape_fingerprint": "sha256:c309b5644c73f7637e854986df72ffce36f45cab69f88e2f1af7797077b7e6e5"
+    },
+    "erp.record_ai_prepaid_funding": {
+      "name": "record_ai_prepaid_funding",
+      "shape_fingerprint": "sha256:f3360cf23e3786e46be92b51f3cddccc93358eb50a983d8da0c67f592941c5d5"
     },
     "erp.record_ai_program_checkpoint": {
       "name": "record_ai_program_checkpoint",
@@ -3178,6 +3490,10 @@
       "name": "record_privacy_consent",
       "shape_fingerprint": "sha256:1f7b33ef914fa30f6a4fd69ee70df8a06204491329104e8a0e96fcfbbfd752b0"
     },
+    "erp.record_project_delivery": {
+      "name": "record_project_delivery",
+      "shape_fingerprint": "sha256:da7d9fe75ab6355dccacf6897a173120d71b196d8ac544032a509458a851f5ed"
+    },
     "erp.record_proposal_bid_decision": {
       "name": "record_proposal_bid_decision",
       "shape_fingerprint": "sha256:68b11bf6e2386efb0e1f5677000f42e00814d1daf3466342333d2af9f7244fa3"
@@ -3217,6 +3533,10 @@
     "erp.record_workflow_outbox_result": {
       "name": "record_workflow_outbox_result",
       "shape_fingerprint": "sha256:482460a0832ff96b0552f8317e5a54cc1e26e147e05f891bc3fccaf3a0188fca"
+    },
+    "erp.recover_ai_provider_attempt": {
+      "name": "recover_ai_provider_attempt",
+      "shape_fingerprint": "sha256:d2c72d17ee3e3344476b43726e8db93bb3456ef88d0bd11b430f7d5ae4b86168"
     },
     "erp.refresh_capacity_forecast": {
       "name": "refresh_capacity_forecast",
@@ -3274,6 +3594,10 @@
       "name": "register_ai_calibration_profile",
       "shape_fingerprint": "sha256:64b05a263b2191635ef4f1559e3eae4bb72870941f80a4a056b4f35222a0544a"
     },
+    "erp.register_ai_chat_acceptance_fixture": {
+      "name": "register_ai_chat_acceptance_fixture",
+      "shape_fingerprint": "sha256:8d335e5281014615be367cbdd6715b07e735fc30997b792ed84d4cf9e0a5ccee"
+    },
     "erp.register_ai_decision_type": {
       "name": "register_ai_decision_type",
       "shape_fingerprint": "sha256:7e6a045a06d0374fda41236bb2b3e2c941bc7ca7cb4677713f64e3bcceb0f7e9"
@@ -3286,9 +3610,17 @@
       "name": "register_ai_model_profile",
       "shape_fingerprint": "sha256:c21e44f0b76278baddc7eaa6f08597a9c2c59d76763b53ef73848ff47883b2d6"
     },
+    "erp.register_ai_platform_template": {
+      "name": "register_ai_platform_template",
+      "shape_fingerprint": "sha256:d4452ab3b8bd8d7c52ef69b55ba5a4df67831d6da7cc9496fe76b3628ae0008a"
+    },
     "erp.register_ai_skill_certification_runtime_profile": {
       "name": "register_ai_skill_certification_runtime_profile",
       "shape_fingerprint": "sha256:8d556825088dea9703a7e5917f3eecb045cd70b6ea5fc2e55832a415fcd8f74d"
+    },
+    "erp.register_ai_work_program_recipe": {
+      "name": "register_ai_work_program_recipe",
+      "shape_fingerprint": "sha256:7ff65770725aa7395fc87528503b3efe1507a54aa3b26e683d81b681dbfb8a6e"
     },
     "erp.register_cold_tier_service_identity": {
       "name": "register_cold_tier_service_identity",
@@ -3336,7 +3668,7 @@
     },
     "erp.release_document_legal_hold": {
       "name": "release_document_legal_hold",
-      "shape_fingerprint": "sha256:758ad7f2f8c0b47b0e189732b12850f0c018279c19355819004e724bddcbaa6d"
+      "shape_fingerprint": "sha256:b1ff97ee92b6e265a3f767f3e2b924103d79c10314d76953302a4a10deed34ce"
     },
     "erp.release_picking_wave": {
       "name": "release_picking_wave",
@@ -3394,9 +3726,17 @@
       "name": "reopen_timesheets",
       "shape_fingerprint": "sha256:6022fba6368213a7266c4450bea6ea37bc6f2bc8715f8f399d42451624daa8f7"
     },
+    "erp.reorder_ai_run_follow_up": {
+      "name": "reorder_ai_run_follow_up",
+      "shape_fingerprint": "sha256:0e0c922768fa943f833ab3e556e66a428801c7e9becc4bd478a39097b2602031"
+    },
     "erp.reorder_proposal_line_items": {
       "name": "reorder_proposal_line_items",
       "shape_fingerprint": "sha256:d91065a5c7ddc9380cef987450925cb17f4d3b2173205393b3559176f824fbaf"
+    },
+    "erp.repair_cancelled_workflow_tasks": {
+      "name": "repair_cancelled_workflow_tasks",
+      "shape_fingerprint": "sha256:72916bdac0638c7ba185c9f78aed4827b049d18e91bef218e126ca2a3fd09ac9"
     },
     "erp.replace_contact_categories": {
       "name": "replace_contact_categories",
@@ -3412,11 +3752,23 @@
     },
     "erp.request_embedding_job": {
       "name": "request_embedding_job",
-      "shape_fingerprint": "sha256:286df1a723f67733ef9ee625d75de71d18126a9f48328c24744fd6885e1e2684"
+      "shape_fingerprint": "sha256:e876da5a61bd16ff74d484cc0561fb9be82c5b93d70812e220b873219fd88d7c"
     },
     "erp.request_expense_policy_exception": {
       "name": "request_expense_policy_exception",
       "shape_fingerprint": "sha256:628ed92461861363397072a9b82bf7c700c0f838eadfb520131d65802cefd917"
+    },
+    "erp.request_pos_session_close": {
+      "name": "request_pos_session_close",
+      "shape_fingerprint": "sha256:4f9a6ff2c1677c5b23721fcc07bf97899e1f34beefe50d459c4aa35711cfbd34"
+    },
+    "erp.request_workflow_subject_snapshot": {
+      "name": "request_workflow_subject_snapshot",
+      "shape_fingerprint": "sha256:5495da63ae66197c23b96b11d0ce55bdc10d9c936aef805d4077b423c69e84c1"
+    },
+    "erp.reserve_ai_metered_spend": {
+      "name": "reserve_ai_metered_spend",
+      "shape_fingerprint": "sha256:6a7114065958d8bdc20703407c9464399081450c526352de6a735b964cfd3bbb"
     },
     "erp.reserve_ai_spend": {
       "name": "reserve_ai_spend",
@@ -3430,6 +3782,10 @@
       "name": "reserve_stock_quant",
       "shape_fingerprint": "sha256:3a36080157acd7684c12596d58da2fac40062be5156d34e5f859e931f5a919bf"
     },
+    "erp.reset_account_move_to_draft": {
+      "name": "reset_account_move_to_draft",
+      "shape_fingerprint": "sha256:cfe918d8dcd2d3e30cb9c1b18f57100db0dc1f6dc0e37bde325f7a480c842c13"
+    },
     "erp.reset_leave_to_draft": {
       "name": "reset_leave_to_draft",
       "shape_fingerprint": "sha256:c7a13b03c787a0cad24105097f71e0263ec124fbb1115a4f6dec15c2e8c64f17"
@@ -3437,6 +3793,10 @@
     "erp.resolve_ai_evidence_dependency": {
       "name": "resolve_ai_evidence_dependency",
       "shape_fingerprint": "sha256:4ebbec7da0acd9856f646fb0865d4cfe40f7fcd16e966834fa3027606c0b5e7b"
+    },
+    "erp.resolve_ai_run_budget_park": {
+      "name": "resolve_ai_run_budget_park",
+      "shape_fingerprint": "sha256:f3b4021e4b0b729f309f0857cf71e0df1c298236e8c4cf9b6ac2d910729aafb9"
     },
     "erp.resolve_inventory_audit_violation": {
       "name": "resolve_inventory_audit_violation",
@@ -3462,6 +3822,10 @@
       "name": "restore_document",
       "shape_fingerprint": "sha256:f377132aa04c9d387ed5793f758d448b9cc0e778160d571d961bd3b41e40999a"
     },
+    "erp.restore_document_folder": {
+      "name": "restore_document_folder",
+      "shape_fingerprint": "sha256:81b77d250b6cbaa1f2f0b35a1b8c8f8f733e02f843d0f09db9beda317c56a1ec"
+    },
     "erp.restore_product_category": {
       "name": "restore_product_category",
       "shape_fingerprint": "sha256:420a329e9728ff2dc61498cf69708b27060d876b772c48d053f5f2a846a080d2"
@@ -3469,6 +3833,14 @@
     "erp.restore_proposal_version": {
       "name": "restore_proposal_version",
       "shape_fingerprint": "sha256:4b2ba3d523146b998bec4f4f4684235362fe48818e901a867fca3a37773c1c73"
+    },
+    "erp.resubmit_bank_statement_settlement": {
+      "name": "resubmit_bank_statement_settlement",
+      "shape_fingerprint": "sha256:db3b7e46c443e56bb313a3a5c3fe96d7620365d15fae05bfcc9808554cc937ff"
+    },
+    "erp.resubmit_workflow_human_task": {
+      "name": "resubmit_workflow_human_task",
+      "shape_fingerprint": "sha256:9321e33215aa83023cc952163191ee6c6594d0d44f7257d7406e2dea320347f3"
     },
     "erp.resume_ai_run_checked": {
       "name": "resume_ai_run_checked",
@@ -3493,6 +3865,10 @@
     "erp.retry_iot_action": {
       "name": "retry_iot_action",
       "shape_fingerprint": "sha256:57cb86858927a671d4692c164c7fe6f35a96f595da1011507cecc782a59fe408"
+    },
+    "erp.reverse_bank_statement_settlement": {
+      "name": "reverse_bank_statement_settlement",
+      "shape_fingerprint": "sha256:aec70c6436d7b86260786d0333bf7ad7ab04e3b976d6451843e64ee8a57b2b1d"
     },
     "erp.reverse_payment_transaction": {
       "name": "reverse_payment_transaction",
@@ -3526,6 +3902,10 @@
       "name": "review_message_batch",
       "shape_fingerprint": "sha256:2699545202ed4be2a1b62be3b16bb9c3221d4cc1c1664a62e911d0eac2f4b8a2"
     },
+    "erp.review_pos_session_close": {
+      "name": "review_pos_session_close",
+      "shape_fingerprint": "sha256:31fe41dccb037eaaf0c423917c866d4bac214302cd303c8daf5d1ba0d2eef3ee"
+    },
     "erp.review_supplier_intake": {
       "name": "review_supplier_intake",
       "shape_fingerprint": "sha256:aea36f2d54825c4dadc6a4ae4eaae92b185c3f33daa87e40926e086da0257fef"
@@ -3533,6 +3913,10 @@
     "erp.revise_ai_artifact_component": {
       "name": "revise_ai_artifact_component",
       "shape_fingerprint": "sha256:6dc2e06674980b054f13633eaf7a3276647b51a859157f71c9954fac46c80580"
+    },
+    "erp.revoke_ai_work_program_recipe": {
+      "name": "revoke_ai_work_program_recipe",
+      "shape_fingerprint": "sha256:7fb16e759f9e9d7f297bfbdccd8ed72655cbb425de32e9f47c2a4abada0c1373"
     },
     "erp.revoke_delegated_admin_scope": {
       "name": "revoke_delegated_admin_scope",
@@ -3646,6 +4030,18 @@
       "name": "run_ai_intelligence_events_tests",
       "shape_fingerprint": "sha256:2071b25e5137007b1b695f0c7974cd3d11b81b2d33bb373ff4a274c52f890a79"
     },
+    "erp.run_ai_owner_configuration_tests": {
+      "name": "run_ai_owner_configuration_tests",
+      "shape_fingerprint": "sha256:41f9907136f9194c3b269cc65567d983c1e8e012cda87427e962e0831c321882"
+    },
+    "erp.run_ai_prepaid_tests": {
+      "name": "run_ai_prepaid_tests",
+      "shape_fingerprint": "sha256:86e52f0fb15ab23741e8d9204c543e2dd40d2be4d5ce38b8b9c6ac6780c4a1e9"
+    },
+    "erp.run_ai_spend_recovery_tests": {
+      "name": "run_ai_spend_recovery_tests",
+      "shape_fingerprint": "sha256:1c9cfe0d48de65ca8f44a405095af6626639bd2a1969912b61c824bb79d2a2dc"
+    },
     "erp.run_all_accounting_tests": {
       "name": "run_all_accounting_tests",
       "shape_fingerprint": "sha256:ec15d8a953d26e0748f1b2bfb1ec90d71bff16678d6fe4907b16d8ef24045523"
@@ -3746,6 +4142,10 @@
       "name": "run_analytics_dashboard_company_scope_test",
       "shape_fingerprint": "sha256:2b8568373546f08061a83e71904a23f561e01f892f8630ee024dfb86dc15f645"
     },
+    "erp.run_analytics_dashboard_widget_idempotency_test": {
+      "name": "run_analytics_dashboard_widget_idempotency_test",
+      "shape_fingerprint": "sha256:edc58958474ec844d8fd16117182382ad853d452edc4283a6777f5842e70061a"
+    },
     "erp.run_c0_organization_ownership_backfill": {
       "name": "run_c_0_organization_ownership_backfill",
       "shape_fingerprint": "sha256:185d1f3882fb1f41db1d148f8477a1611b3baf2a69e2b0250ea7a67c582c507f"
@@ -3753,6 +4153,10 @@
     "erp.run_cartonization": {
       "name": "run_cartonization",
       "shape_fingerprint": "sha256:118286b58cb1d8ef0236a03ac8efd788ba15ed3634ba3f5153b40ff4d9765684"
+    },
+    "erp.run_configured_record_creation_tests": {
+      "name": "run_configured_record_creation_tests",
+      "shape_fingerprint": "sha256:298062f36635f3fe0886862db5b1a5470ae926eb0cc0c53bf578b9e84333ab07"
     },
     "erp.run_core_operational_messaging_test": {
       "name": "run_core_operational_messaging_test",
@@ -4118,9 +4522,25 @@
       "name": "run_iot_relational_integrity_test",
       "shape_fingerprint": "sha256:4ef9a5a48db9b95950427acc942baf11415ccdd31255900b0c6774f07338366a"
     },
+    "erp.run_knowledge_guide_tests": {
+      "name": "run_knowledge_guide_tests",
+      "shape_fingerprint": "sha256:da5281bcafc68e58955915ecc20e54927a8f4203ab9ca99f4e3d657e52827c09"
+    },
+    "erp.run_manufacturing_actual_cost_valuation_test": {
+      "name": "run_manufacturing_actual_cost_valuation_test",
+      "shape_fingerprint": "sha256:0d473f20e1f7554e76452334769514456003a67af77fc7f1be7983c1eb85f498"
+    },
     "erp.run_manufacturing_bom_byproduct_output_exact_effect_test": {
       "name": "run_manufacturing_bom_byproduct_output_exact_effect_test",
       "shape_fingerprint": "sha256:5d3faa87116ffa6a665fd805a44ec3aa3af606fa813e39a71fc5fee57ed10cb8"
+    },
+    "erp.run_manufacturing_bom_routing_lifecycle_test": {
+      "name": "run_manufacturing_bom_routing_lifecycle_test",
+      "shape_fingerprint": "sha256:a4ed3523f0c3f5a3943eecf8adc30b75f04b2ab1329ae7d656e934a40a3c6427"
+    },
+    "erp.run_manufacturing_bom_to_close_domain_lifecycle_test": {
+      "name": "run_manufacturing_bom_to_close_domain_lifecycle_test",
+      "shape_fingerprint": "sha256:c488183e98e5645fa9174dd58ca5aa945d95b6168df29454196ecc158f6fbf1a"
     },
     "erp.run_manufacturing_consume_materials_cross_org_component_test": {
       "name": "run_manufacturing_consume_materials_cross_org_component_test",
@@ -4129,6 +4549,10 @@
     "erp.run_manufacturing_consume_materials_exact_effect_test": {
       "name": "run_manufacturing_consume_materials_exact_effect_test",
       "shape_fingerprint": "sha256:d3499a6a879919795940b8593e2936aa63714f86341d3909a9de4d365d81c08d"
+    },
+    "erp.run_manufacturing_cost_configuration_scope_test": {
+      "name": "run_manufacturing_cost_configuration_scope_test",
+      "shape_fingerprint": "sha256:e6ac981101f63a56de04d8f0f2209fe0a2ec97865e252be96f9ebbac433bd62c"
     },
     "erp.run_manufacturing_finished_output_scrap_exact_effect_test": {
       "name": "run_manufacturing_finished_output_scrap_exact_effect_test",
@@ -4149,6 +4573,10 @@
     "erp.run_manufacturing_productivity_relational_integrity_test": {
       "name": "run_manufacturing_productivity_relational_integrity_test",
       "shape_fingerprint": "sha256:337a25d625bd908d1bb2c84b29d794a06826bfcb85ec43c2905944894f974e9f"
+    },
+    "erp.run_manufacturing_tracked_output_test": {
+      "name": "run_manufacturing_tracked_output_test",
+      "shape_fingerprint": "sha256:b4e295f0212d76078fc0dddb31a9e621ec20dcdb4cf59d2551571e55165cae12"
     },
     "erp.run_manufacturing_workcenter_create_test": {
       "name": "run_manufacturing_workcenter_create_test",
@@ -4229,6 +4657,10 @@
     "erp.run_purchasing_incoming_picking_test": {
       "name": "run_purchasing_incoming_picking_test",
       "shape_fingerprint": "sha256:de820769ab54df2a59e8ccfc7ffe0df69eb932d9088e2576ce269457b5ace895"
+    },
+    "erp.run_purchasing_keyed_operations_test": {
+      "name": "run_purchasing_keyed_operations_test",
+      "shape_fingerprint": "sha256:3acfce83782bbb15815aba0ebd2dd32de0e241e9b2527a330a0b7321c3da390e"
     },
     "erp.run_purchasing_lot_receive_test": {
       "name": "run_purchasing_lot_receive_test",
@@ -4454,9 +4886,25 @@
       "name": "run_workflow_runtime_tests",
       "shape_fingerprint": "sha256:1e1735d61a21517c67effd1e78e16a73a38333b57398f2e3556e24281bf9bfd5"
     },
+    "erp.run_workflow_subject_snapshot_tests": {
+      "name": "run_workflow_subject_snapshot_tests",
+      "shape_fingerprint": "sha256:018a23d399143380aa9cc6006c880bcaaa66e570c099d18b3891b775fef88cff"
+    },
+    "erp.save_ai_work_program_draft": {
+      "name": "save_ai_work_program_draft",
+      "shape_fingerprint": "sha256:91832d015442e47761a5171c3bd17cda16d9b43f342f0be9998203f97ed65c7e"
+    },
     "erp.save_import_mapping_template": {
       "name": "save_import_mapping_template",
       "shape_fingerprint": "sha256:392257623d593a5057b036e6a8a83ab98979c7837f04eda25252a3a5515249a6"
+    },
+    "erp.save_knowledge_guide": {
+      "name": "save_knowledge_guide",
+      "shape_fingerprint": "sha256:e03c08a3bbb0b3a5f92d13e30b1f5b5de73da8376f240d008dc509a82b0cf9ef"
+    },
+    "erp.save_personal_page_layout": {
+      "name": "save_personal_page_layout",
+      "shape_fingerprint": "sha256:ce6f98ea3b2f3a0d5a7c056d665eecc607a19ffb554e70632a6099078f478546"
     },
     "erp.save_presentation_module": {
       "name": "save_presentation_module",
@@ -4466,13 +4914,17 @@
       "name": "save_proposal_version",
       "shape_fingerprint": "sha256:e2aacebd7ff15e0b03dc04ba6ad1ee5bb271179b605a2cb3123a406943dcd399"
     },
+    "erp.save_workflow_builder_draft": {
+      "name": "save_workflow_builder_draft",
+      "shape_fingerprint": "sha256:e5e250138cfde1246ea5b0a07fdb48957bd785682f1f286bb69988bb7141ef12"
+    },
     "erp.schedule_document_retention_purge": {
       "name": "schedule_document_retention_purge",
       "shape_fingerprint": "sha256:3bd288a0e0dde38c23cee9fe1eb35c290641e61fb3e4ec3e7ea3b2dba42fc0ad"
     },
     "erp.schedule_replenishment_run": {
       "name": "schedule_replenishment_run",
-      "shape_fingerprint": "sha256:4a8fa304d91568f684b9aa42c5060e265321d329339d980f3e2803c6b4606c1b"
+      "shape_fingerprint": "sha256:6ba1d5fb3a728be9e53562c0f52fd202db0928556b913f3506fa8b356e906967"
     },
     "erp.schedule_sales_sla_escalation": {
       "name": "schedule_sales_sla_escalation",
@@ -4484,7 +4936,15 @@
     },
     "erp.scrap_finished_manufacturing_output": {
       "name": "scrap_finished_manufacturing_output",
-      "shape_fingerprint": "sha256:1695011c5f01641298e43f7a12126a101045a38eb7cbb7ccf3cf2153e94cba96"
+      "shape_fingerprint": "sha256:4c0c2f26e704c65580e56b614dbd3bcd2885ea6b06e2076c6e001bb3bed73b10"
+    },
+    "erp.scrap_manufacturing_material": {
+      "name": "scrap_manufacturing_material",
+      "shape_fingerprint": "sha256:2a96a906514cc0f7ef2ea9bf283d8d92f5f47204092938a73a98fea8fd3c51dc"
+    },
+    "erp.scrap_tracked_manufacturing_output": {
+      "name": "scrap_tracked_manufacturing_output",
+      "shape_fingerprint": "sha256:ce542ffa19bdf37db2409f0ef20c52adb062d493fab96b2c6ecfbcc1d1ef7568"
     },
     "erp.seed_dev_data": {
       "name": "seed_dev_data",
@@ -4514,9 +4974,17 @@
       "name": "send_sale_order_quotation",
       "shape_fingerprint": "sha256:96c5bda723e4505e474bb954b7bdb7f98b1fecc4dd9dd2ee22aceec985d705f3"
     },
+    "erp.set_ai_agent_action": {
+      "name": "set_ai_agent_action",
+      "shape_fingerprint": "sha256:6d1d93c826c028abef3ff64a9911ff485eacb5beb27edd67aaff18818451a5ec"
+    },
     "erp.set_ai_agent_active": {
       "name": "set_ai_agent_active",
       "shape_fingerprint": "sha256:89941af3704d234685720c079ecc5f79872e9955729b583a3514d2c998ebb9fe"
+    },
+    "erp.set_ai_agent_model": {
+      "name": "set_ai_agent_model",
+      "shape_fingerprint": "sha256:c2981eaed7a09e7a7758f809e943afbf06e7c8c7be1945207b2de4c84c2ba354"
     },
     "erp.set_ai_agent_run_wait_state": {
       "name": "set_ai_agent_run_wait_state",
@@ -4578,6 +5046,14 @@
       "name": "set_ai_model_profile_active",
       "shape_fingerprint": "sha256:fb6226ca493c32c7bbff36fbdffe0ebd9562c44c1f257bc33ece4046e9071a18"
     },
+    "erp.set_ai_owner_limit": {
+      "name": "set_ai_owner_limit",
+      "shape_fingerprint": "sha256:c9b84d50d2e919fff3935ecb186d93e8f2aef095d0dc6e44ce23777ef047d3c2"
+    },
+    "erp.set_ai_platform_default": {
+      "name": "set_ai_platform_default",
+      "shape_fingerprint": "sha256:9d41b4c7aef620a9b94ea851ea994eea7f2117765705c3f9793908f55ea1585d"
+    },
     "erp.set_ai_reducer_allowlist_enabled": {
       "name": "set_ai_reducer_allowlist_enabled",
       "shape_fingerprint": "sha256:8520c8ec8141779c6b78e90834a4d45fc394cb165819668d16385167a50788c4"
@@ -4601,6 +5077,10 @@
     "erp.set_billing_status": {
       "name": "set_billing_status",
       "shape_fingerprint": "sha256:4f04b2cac533efa1eacee5045f0cbe28662d1c9f49cf5aa63227b255e5249ca0"
+    },
+    "erp.set_bom_operations": {
+      "name": "set_bom_operations",
+      "shape_fingerprint": "sha256:98b0e86ec6db7c1fea9c5ee71751607cf10211597cb6cd7c28994fe9f351f8f0"
     },
     "erp.set_commodity_price_index": {
       "name": "set_commodity_price_index",
@@ -4626,6 +5106,10 @@
       "name": "set_contact_segment_rules",
       "shape_fingerprint": "sha256:d152e875fffa729f69fdaebf5a208141553bc0e10dd2a60df3d8862e0ab3a57e"
     },
+    "erp.set_cycle_count_rotation_paused": {
+      "name": "set_cycle_count_rotation_paused",
+      "shape_fingerprint": "sha256:1fa78f00e115bf0ff24a18520ff0afc32e18d868662347b7d25f5c587efeac07"
+    },
     "erp.set_document_retention": {
       "name": "set_document_retention",
       "shape_fingerprint": "sha256:2da9e6723fc850d32533e1bcc04322f83c31c98b1fca1490570397668ee3cd33"
@@ -4650,6 +5134,10 @@
       "name": "set_google_drive_conflict_policy",
       "shape_fingerprint": "sha256:bc0d141befaac4f7dc6ce05d48e6dec400bb79d0801ae8e88623552b2b983ce8"
     },
+    "erp.set_helpdesk_related_record": {
+      "name": "set_helpdesk_related_record",
+      "shape_fingerprint": "sha256:d13824f518b15eb4186ce61cafc769aba99ac53a8dcad468a3c1387d9e2a142c"
+    },
     "erp.set_intercompany_rule_active": {
       "name": "set_intercompany_rule_active",
       "shape_fingerprint": "sha256:b2c23ac0e2cf9f16276ac081e7499ec1992b02810ee46d2a718b741143cd7624"
@@ -4657,6 +5145,14 @@
     "erp.set_iot_threshold": {
       "name": "set_iot_threshold",
       "shape_fingerprint": "sha256:948544db0bf9912c3019590c6daf9fe3614b28986e17dba4477912f5e4d9535b"
+    },
+    "erp.set_member_access": {
+      "name": "set_member_access",
+      "shape_fingerprint": "sha256:f71c62a02309ec8fa82c1eacabdd7610a51727c5835782ba64cfeb85bb2948af"
+    },
+    "erp.set_pos_cash_variance_limit": {
+      "name": "set_pos_cash_variance_limit",
+      "shape_fingerprint": "sha256:49458cc4734e9b20dd1ca55da74844d45963ceae333b4d27a0f6414f0d12a1d9"
     },
     "erp.set_project_active": {
       "name": "set_project_active",
@@ -4694,6 +5190,10 @@
       "name": "set_workflow_migration_plan_active",
       "shape_fingerprint": "sha256:b4859c17b8e66760430b501ef7605dc4b2852b78c19d82e1792ee423a59e3a6a"
     },
+    "erp.settle_ai_metered_spend": {
+      "name": "settle_ai_metered_spend",
+      "shape_fingerprint": "sha256:bf40613b825078f5f09fcb281917298f6ae5a045d53cb8f8fa4aeb922a0a3541"
+    },
     "erp.settle_ai_spend": {
       "name": "settle_ai_spend",
       "shape_fingerprint": "sha256:b161e41160e50f10cd8603e3f538975a7f6d8f711ca1ee4c8b7ec846277aa655"
@@ -4705,6 +5205,10 @@
     "erp.setup_fiscal_calendar": {
       "name": "setup_fiscal_calendar",
       "shape_fingerprint": "sha256:7b03333b27961f723f7dcc14a8af7212f9d3b15cf1bf441a102d32eaceee18ef"
+    },
+    "erp.share_ai_owner_agent": {
+      "name": "share_ai_owner_agent",
+      "shape_fingerprint": "sha256:ff13610558b3cb804ab72fbd557fbf0939ef1e540d8f685cbc1274062d7fb37e"
     },
     "erp.share_dashboard": {
       "name": "share_dashboard",
@@ -4854,6 +5358,10 @@
       "name": "toggle_project_favorite",
       "shape_fingerprint": "sha256:3cc2760d5ae46674981ee59671918e3ec5de3ecc13f54efc8d282b421d18a8b0"
     },
+    "erp.trash_document_folder": {
+      "name": "trash_document_folder",
+      "shape_fingerprint": "sha256:dc7ddbb27a2bfc9771a1218d1d670e3ecc955ae0b616e65a7ccd1fd1d94bd151"
+    },
     "erp.unassign_team_member_skill": {
       "name": "unassign_team_member_skill",
       "shape_fingerprint": "sha256:af6e9755178cdf77b54d23e2aa1c8e75f7a5ef91838ca20b8ddb7e6133f2790a"
@@ -4897,6 +5405,14 @@
     "erp.unreconciled_account_bank_statement_line": {
       "name": "unreconciled_account_bank_statement_line",
       "shape_fingerprint": "sha256:4bca3cc278e1dc27e504efa61f4f99b41a97c48e9205cdc90ce18eb7495b7b95"
+    },
+    "erp.unregister_payment_allocations": {
+      "name": "unregister_payment_allocations",
+      "shape_fingerprint": "sha256:7610a6bd7dbad4b7578714a45e804b5f1cdaf77d5657996b76df09c2d0a8377f"
+    },
+    "erp.unreserve_stock_picking": {
+      "name": "unreserve_stock_picking",
+      "shape_fingerprint": "sha256:1d219a0eeb9efa97404e9753987fd44cbbb2bee6fb6d5ebf55afb665001b2220"
     },
     "erp.unreserve_stock_quant": {
       "name": "unreserve_stock_quant",
@@ -4964,7 +5480,7 @@
     },
     "erp.update_ai_chat_session_title": {
       "name": "update_ai_chat_session_title",
-      "shape_fingerprint": "sha256:3f698b057a074fd7d2917d1e04b6c9eced61b28ebea24a026b013995b43365af"
+      "shape_fingerprint": "sha256:6b9ce2f52ac94855a321e8484c0bc2e91e3aaec289f1223c4358b1f5229dabf4"
     },
     "erp.update_ai_reducer_allowlist": {
       "name": "update_ai_reducer_allowlist",
@@ -5104,7 +5620,7 @@
     },
     "erp.update_document_template": {
       "name": "update_document_template",
-      "shape_fingerprint": "sha256:176a29288c4d8cdd1c18267504968b8744390c836ae7172234fb5c8bc75c9edc"
+      "shape_fingerprint": "sha256:78c9315f271c46bd821a431c611f58224feb11e6e406e64f26e0dd0bcb85bb5c"
     },
     "erp.update_employee": {
       "name": "update_employee",
@@ -5125,6 +5641,10 @@
     "erp.update_fleet_vehicle": {
       "name": "update_fleet_vehicle",
       "shape_fingerprint": "sha256:26f673a2902b82e76e72bb96bf91bd1e72071727fd7f03213e46b0833e58dc6a"
+    },
+    "erp.update_fleet_vehicle_details": {
+      "name": "update_fleet_vehicle_details",
+      "shape_fingerprint": "sha256:05dccde3d46d3b3508952167691e5c65cd601ae0d1c386d05775cf750ae947a0"
     },
     "erp.update_form_field": {
       "name": "update_form_field",
@@ -5217,6 +5737,10 @@
     "erp.update_mail_template": {
       "name": "update_mail_template",
       "shape_fingerprint": "sha256:3f64d20088a1f5a2762557fd10fa9f9f1d24488c5230c6d884ebe32dc2ff343f"
+    },
+    "erp.update_manufacturing_order": {
+      "name": "update_manufacturing_order",
+      "shape_fingerprint": "sha256:3929ede0f4828992ca3537f91136472e50d3d41bce4438cd498c6bdf93bb44ca"
     },
     "erp.update_message_template": {
       "name": "update_message_template",
@@ -5421,6 +5945,10 @@
     "erp.update_stock_location": {
       "name": "update_stock_location",
       "shape_fingerprint": "sha256:2aa371667ceef6dffe7baa825acc0033ec8b775cd10b684df74a89c78ed3c56f"
+    },
+    "erp.update_stock_picking": {
+      "name": "update_stock_picking",
+      "shape_fingerprint": "sha256:9c98ca933ec79c39f49e86e20a9a2209d096e4d379bdf78e94f29cf31b494d48"
     },
     "erp.update_stock_production_lot": {
       "name": "update_stock_production_lot",
@@ -5662,6 +6190,10 @@
       "name": "waive_tax_deadline",
       "shape_fingerprint": "sha256:afcf1f854de5d53f61d7eca90987530732ccdd3cb8a8c23e1e4b69838ee43479"
     },
+    "erp.withdraw_ai_run_follow_up": {
+      "name": "withdraw_ai_run_follow_up",
+      "shape_fingerprint": "sha256:4cf1bc1450a22faa8da20a6f465c1c6f96b93bb515924e8948e7749ba199cb8b"
+    },
     "erp.worker_heartbeat": {
       "name": "worker_heartbeat",
       "shape_fingerprint": "sha256:b192a5557467ea6de4ffd2ec0059353d4f7747eb94d58665d87f37816a31d2a0"
@@ -5788,6 +6320,358 @@
       "current_operations_fingerprint": "sha256:a8e89515b61b951db4ec206c3002945cb78d8a9f65560524182f3963ec649cf2",
       "operation_count": 1415,
       "reason": "COV-05c/06/07/08 release on top of v0.3.57: add cancel_replenishment_run, create_bom_byproduct, create_workorder_quality_check, fail_workorder_quality_check, run_inventory_lot_move_test, run_inventory_warehouse_qc_location_test, run_manufacturing_bom_byproduct_output_exact_effect_test, run_manufacturing_consume_materials_exact_effect_test, run_manufacturing_finished_output_scrap_exact_effect_test, run_manufacturing_production_close_exact_effect_test, run_manufacturing_workorder_execution_exact_effect_test, run_manufacturing_workorder_quality_gate_test, run_scheduled_replenishment, schedule_replenishment_run, scrap_finished_manufacturing_output; change the input shape of no existing operation"
+    },
+    {
+      "previous_release": "v0.3.61",
+      "previous_ir_sha256": "sha256:014b20ae0abbfc2859190106846e001b14efcb7788cf84a5089cf10f1578b525",
+      "previous_operations_fingerprint": "sha256:a8e89515b61b951db4ec206c3002945cb78d8a9f65560524182f3963ec649cf2",
+      "current_operations_fingerprint": "sha256:9bd08ee708b056f13384295f642ffeda21373f494e905085f55da3f3d9b3fbfc",
+      "operation_count": 1415,
+      "reason": "release on top of v0.3.61: add none; change the shape of acknowledge_insight, acknowledge_iot_action, cancel_replenishment_run, create_bom_byproduct, create_workorder_quality_check, fail_workorder_quality_check, mark_mail_message_delivered, schedule_replenishment_run, scrap_finished_manufacturing_output"
+    },
+    {
+      "previous_release": "v0.3.65",
+      "previous_ir_sha256": "sha256:7f2e4d72536b5087ce3af1b0db0066994e30c02696c3edf6d306acd9a30e9ad0",
+      "previous_operations_fingerprint": "sha256:9bd08ee708b056f13384295f642ffeda21373f494e905085f55da3f3d9b3fbfc",
+      "current_operations_fingerprint": "sha256:78a0c9bbb46b904ae870ef4ea2b350489d956b53105c40a9f51972f3dfcb3878",
+      "operation_count": 1415,
+      "reason": "release on top of v0.3.65: add none; change the shape of post_message"
+    },
+    {
+      "previous_release": "v0.3.80",
+      "previous_ir_sha256": "sha256:2b83c626f956be84c8480116e7624a3efb04555e5250e797040efec3d28939f9",
+      "previous_operations_fingerprint": "sha256:78a0c9bbb46b904ae870ef4ea2b350489d956b53105c40a9f51972f3dfcb3878",
+      "current_operations_fingerprint": "sha256:e7c86f78845353da08d291b49600f30631c91495a1a3a620c2fc573a8eaa1a63",
+      "operation_count": 1420,
+      "reason": "add five sender-scoped AI spend and action-draft read views on top of released v0.3.80; preserve every existing operation shape"
+    },
+    {
+      "previous_release": "v0.3.82",
+      "previous_ir_sha256": "sha256:7c6197f588cd5a19ef9e1a52c8a397a959aee566d1820c4bd2f080287e87f61f",
+      "previous_operations_fingerprint": "sha256:e7c86f78845353da08d291b49600f30631c91495a1a3a620c2fc573a8eaa1a63",
+      "current_operations_fingerprint": "sha256:44e343a4c0eb4c49da02a25ae6d10782311c490fa8c59a764733ad676226307d",
+      "operation_count": 1425,
+      "reason": "release on top of v0.3.82: add reset_account_move_to_draft, unreserve_stock_picking, update_fleet_vehicle_details, update_manufacturing_order, update_stock_picking; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.83",
+      "previous_ir_sha256": "sha256:92bac45b190ac792232006db3416dbc62f8c7f99ea2cc42052ae7c5e421b433e",
+      "previous_operations_fingerprint": "sha256:44e343a4c0eb4c49da02a25ae6d10782311c490fa8c59a764733ad676226307d",
+      "current_operations_fingerprint": "sha256:125aea644da0b75d796e731eabe76b008322f17cbdfc9c15088f17d6dc889f42",
+      "operation_count": 1427,
+      "reason": "release on top of v0.3.83: add mark_all_notifications_read, mark_notification_read; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.84",
+      "previous_ir_sha256": "sha256:df6890804a8c8d72dae806931b52d06598fe19138e55f22d5517743e2330065b",
+      "previous_operations_fingerprint": "sha256:125aea644da0b75d796e731eabe76b008322f17cbdfc9c15088f17d6dc889f42",
+      "current_operations_fingerprint": "sha256:73a45e16698b877aee4bb418e0292459a4405e718618c3ff7ca1a45a0ff35432",
+      "operation_count": 1427,
+      "reason": "release on top of v0.3.84: add none; change the shape of unreserve_stock_picking, update_stock_picking"
+    },
+    {
+      "previous_release": "v0.3.86",
+      "previous_ir_sha256": "sha256:6f7ee6259a0f85fcce7a074caa48d033ea6bf93bd6da8cf278301ae57f997399",
+      "previous_operations_fingerprint": "sha256:73a45e16698b877aee4bb418e0292459a4405e718618c3ff7ca1a45a0ff35432",
+      "current_operations_fingerprint": "sha256:810d98bb268eccb3275d4fe82e4a605d7674933a03b2ed32554423552d4936fe",
+      "operation_count": 1427,
+      "reason": "release on top of v0.3.86: add none; change the shape of release_document_legal_hold"
+    },
+    {
+      "previous_release": "v0.3.87",
+      "previous_ir_sha256": "sha256:5d9346b1e777e9ab3f63af269f3169ca4f0561230dcdb008d5bfeef5ec04e225",
+      "previous_operations_fingerprint": "sha256:810d98bb268eccb3275d4fe82e4a605d7674933a03b2ed32554423552d4936fe",
+      "current_operations_fingerprint": "sha256:3324bce97daa1f9f32abfc999e54abbf31971b50b0a43ec18a0ef042e98ad87c",
+      "operation_count": 1429,
+      "reason": "add the tenant-scoped workflow subject snapshot reducer and its in-database test reducer on top of released v0.3.87; preserve every existing operation shape"
+    },
+    {
+      "previous_release": "v0.3.91",
+      "previous_ir_sha256": "sha256:c01082e4f554944458fdcb1c6f6be25354ba5deff8698a2058fb4559ff8fe1be",
+      "previous_operations_fingerprint": "sha256:3324bce97daa1f9f32abfc999e54abbf31971b50b0a43ec18a0ef042e98ad87c",
+      "current_operations_fingerprint": "sha256:117baf801a8bd353d357f5c04a695b4be3e59d9fd4f5909d4915a9d343ab4fdb",
+      "operation_count": 1433,
+      "reason": "release on top of v0.3.91: add helpdesk_related_record_read, import_csv_tracked, run_analytics_dashboard_widget_idempotency_test, set_helpdesk_related_record; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.99",
+      "previous_ir_sha256": "sha256:813f74098de2220871149ebfd389404f82e4f59a1d65d1b22c877a2e3b39bf4b",
+      "previous_operations_fingerprint": "sha256:117baf801a8bd353d357f5c04a695b4be3e59d9fd4f5909d4915a9d343ab4fdb",
+      "current_operations_fingerprint": "sha256:246cc546a7d4c8caa66e58edfc8b7deb57bf757866c5fa379ab00a983664468a",
+      "operation_count": 1444,
+      "reason": "release on top of v0.3.99: add configure_manufacturing_valuation, configure_workcenter_cost_rate, finish_manufacturing_order_with_tracking, run_manufacturing_actual_cost_valuation_test, run_manufacturing_bom_routing_lifecycle_test, run_manufacturing_bom_to_close_domain_lifecycle_test, run_manufacturing_cost_configuration_scope_test, run_manufacturing_tracked_output_test, scrap_manufacturing_material, scrap_tracked_manufacturing_output, set_bom_operations; change the shape of confirm_manufacturing_order"
+    },
+    {
+      "previous_release": "v0.3.105",
+      "previous_ir_sha256": "sha256:4db7bdcfe4aa9e30ad8b845701d83e961236aa4a93fc8c0701b7e9d029b0af0a",
+      "previous_operations_fingerprint": "sha256:246cc546a7d4c8caa66e58edfc8b7deb57bf757866c5fa379ab00a983664468a",
+      "current_operations_fingerprint": "sha256:b0256ff3294362745bfe373602729ce1f504236aad8f433ba883dec107a20339",
+      "operation_count": 1445,
+      "reason": "release on top of v0.3.105: add denied internal unregister_payment_allocations; update convert_purchase_requisition_to_po for the scheduled replenishment source path"
+    },
+    {
+      "previous_release": "v0.3.106",
+      "previous_ir_sha256": "sha256:1464375a45eac53de135f8c588e9349d61d1b895290856d3928726b3a3090a3d",
+      "previous_operations_fingerprint": "sha256:b0256ff3294362745bfe373602729ce1f504236aad8f433ba883dec107a20339",
+      "current_operations_fingerprint": "sha256:a7671fb5a29419595c45acfeb4591a7df1b091c69486e427cf8d0da9d5d55a5c",
+      "operation_count": 1446,
+      "reason": "COV-08 atomic manual accounting invoice creation and exact payment reversal identity"
+    },
+    {
+      "previous_release": "v0.3.107",
+      "previous_ir_sha256": "sha256:d429d78cadb3a4f36c1777345f9d49dfd947dccd924611911e259bb8ed246e89",
+      "previous_operations_fingerprint": "sha256:a7671fb5a29419595c45acfeb4591a7df1b091c69486e427cf8d0da9d5d55a5c",
+      "current_operations_fingerprint": "sha256:b812cdb909e5802f273497136f93b6027c54cf4a3a49e083ba20617c2b5dfa18",
+      "operation_count": 1448,
+      "reason": "release on top of v0.3.107: add apply_historical_payment_allocations, create_manual_invoice; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.108",
+      "previous_ir_sha256": "sha256:649f4668f4a2e70f68483202e9fe1cf643c100e2aa30eb5a91404eee140c44b9",
+      "previous_operations_fingerprint": "sha256:b812cdb909e5802f273497136f93b6027c54cf4a3a49e083ba20617c2b5dfa18",
+      "current_operations_fingerprint": "sha256:bfd111e979bdaf3a8238b7f6e8eff2a2a039a4d3c163ec41994f707f7030d56e",
+      "operation_count": 1449,
+      "reason": "release on top of v0.3.108: add cleanup_abandoned_account_move_import; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.109",
+      "previous_ir_sha256": "sha256:7cc56b148646660b0c43d4b3332cb1855c273c84e09ef36eafad1ee5913a2152",
+      "previous_operations_fingerprint": "sha256:bfd111e979bdaf3a8238b7f6e8eff2a2a039a4d3c163ec41994f707f7030d56e",
+      "current_operations_fingerprint": "sha256:c6c1a33c18c0d7619085bf68d32900965f112a9b94564182a92a0f7fcc189bbb",
+      "operation_count": 1451,
+      "reason": "Complete hosted WorkOS identity and access lifecycle: atomic invitation acceptance, member access updates, editable role metadata and matching source contracts."
+    },
+    {
+      "previous_release": "v0.3.128",
+      "previous_ir_sha256": "sha256:430df27068c8e27a6c6d85499236689809e5ed256a790c2839fcc68f6ff80112",
+      "previous_operations_fingerprint": "sha256:c6c1a33c18c0d7619085bf68d32900965f112a9b94564182a92a0f7fcc189bbb",
+      "current_operations_fingerprint": "sha256:3a8993d7d95caf74de5e34e84127c25efe54338812c2bc3e10de0d8feadff80f",
+      "operation_count": 1458,
+      "reason": "release on top of v0.3.128: add abandon_bank_statement_settlement, claim_reviewed_mail_delivery, create_purchase_order_once, receive_po_line_once, resubmit_bank_statement_settlement, reverse_bank_statement_settlement, run_purchasing_keyed_operations_test; change the shape of add_workflow_human_task_comment, cancel_workflow, claim_workflow_human_task, decide_workflow_human_task, invalidate_workflow_human_task, post_payment, reconcile_account_bank_statement_line"
+    },
+    {
+      "previous_release": "v0.3.129",
+      "previous_ir_sha256": "sha256:dfc31a6c53f8d328e2bdd3701d005c2c91c8ae540ebff742ee15ae23e8d7dcf2",
+      "previous_operations_fingerprint": "sha256:3a8993d7d95caf74de5e34e84127c25efe54338812c2bc3e10de0d8feadff80f",
+      "current_operations_fingerprint": "sha256:dabb7e25e0676bf5ead1d543c0334b5f6bbea847fe49c8979e2c7460c49331bd",
+      "operation_count": 1460,
+      "reason": "Add approved AI provider recovery operations on top of released v0.3.129 while preserving every released operation shape."
+    },
+    {
+      "previous_release": "v0.3.138",
+      "previous_ir_sha256": "sha256:fcb74eb30efd0c81925aa553d52b3ccf3e6412254c1912863f46288dfbfdd326",
+      "previous_operations_fingerprint": "sha256:dabb7e25e0676bf5ead1d543c0334b5f6bbea847fe49c8979e2c7460c49331bd",
+      "current_operations_fingerprint": "sha256:380394220a565218bb424cb3779d6e78b567f57737f30ee22415081d3c391286",
+      "operation_count": 1460,
+      "reason": "release on top of v0.3.138: add none; change the shape of update_document_template"
+    },
+    {
+      "previous_release": "v0.3.142",
+      "previous_ir_sha256": "sha256:544bc4980250dfa51ba61f9c7a1f277dd5834bc318f4653f70428404d01d3b0a",
+      "previous_operations_fingerprint": "sha256:380394220a565218bb424cb3779d6e78b567f57737f30ee22415081d3c391286",
+      "current_operations_fingerprint": "sha256:5cca890c71074d8d79b710f550b94fe7fc7e10cc51bce7bde92f42648b061d04",
+      "operation_count": 1462,
+      "reason": "release on top of v0.3.142: add repair_cancelled_workflow_tasks, resubmit_workflow_human_task; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.144",
+      "previous_ir_sha256": "sha256:f856aef96f41c74d313b3e5d16168b646b8d52aee8073a7b191044204ff02aa9",
+      "previous_operations_fingerprint": "sha256:5cca890c71074d8d79b710f550b94fe7fc7e10cc51bce7bde92f42648b061d04",
+      "current_operations_fingerprint": "sha256:9f581a9b17c58845cb18d9487da60520a9927caa016ea8f5f5791de1929ec87b",
+      "operation_count": 1463,
+      "reason": "release on top of v0.3.144: add finalize_embedding_job; change the shape of request_embedding_job"
+    },
+    {
+      "previous_release": "v0.3.148",
+      "previous_ir_sha256": "sha256:f1eaa2d04ef854d76b0967fa2a94a465a87742239388097faf3fd0c97cec2ddc",
+      "previous_operations_fingerprint": "sha256:9f581a9b17c58845cb18d9487da60520a9927caa016ea8f5f5791de1929ec87b",
+      "current_operations_fingerprint": "sha256:ade4f01bbf43ed4ee316a6e036771c6c446797a4e7ca43e3f26ed3d8c622d653",
+      "operation_count": 1476,
+      "reason": "release on top of v0.3.148: add ai_artifact_component_read, ai_capability_execution_read, ai_evidence_claim_read, ai_evidence_contribution_read, ai_evidence_decision_read, ai_evidence_dependency_read, ai_evidence_passage_read, ai_evidence_source_change_read, ai_evidence_source_read, ai_evidence_source_version_read, ai_knowledge_entry_read, ai_knowledge_entry_version_read, ai_knowledge_review_read; change the shape of ai_provider_attempt_read, ai_spend_budget_read, ai_spend_price_snapshot_read, ai_spend_reservation_read, helpdesk_related_record_read"
+    },
+    {
+      "previous_release": "v0.3.153",
+      "previous_ir_sha256": "sha256:67952055f3769039412fc817c3e7ee4a155909dbda1554d6c6d6071c0b6a2ef2",
+      "previous_operations_fingerprint": "sha256:ade4f01bbf43ed4ee316a6e036771c6c446797a4e7ca43e3f26ed3d8c622d653",
+      "current_operations_fingerprint": "sha256:eebf34b06e570a36bbb01d8c5036eea9a9561e4cf6d726afbe28badeaad143c8",
+      "operation_count": 1484,
+      "reason": "release on top of v0.3.153: add edit_ai_run_follow_up, enqueue_ai_run_follow_up, fire_ai_run_budget_resume, park_ai_run_for_budget, promote_ai_run_follow_up, reorder_ai_run_follow_up, resolve_ai_run_budget_park, withdraw_ai_run_follow_up; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.157",
+      "previous_ir_sha256": "sha256:9c0d5bcef8cadfdce4321829560b98b0a36d7c5cfc1765962f5f9cfbb7c53fbd",
+      "previous_operations_fingerprint": "sha256:eebf34b06e570a36bbb01d8c5036eea9a9561e4cf6d726afbe28badeaad143c8",
+      "current_operations_fingerprint": "sha256:ac4b4c8fe7bb8f83a28e45c3dba118445a676fffa885292cab25749f0cf3d941",
+      "operation_count": 1486,
+      "reason": "release on top of v0.3.157: add run_knowledge_guide_tests, save_knowledge_guide; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.158",
+      "previous_ir_sha256": "sha256:ed7e2d17bc507b057f3afa631ffe5587b35fb67593a71e6fb6889bd8cfdf7d33",
+      "previous_operations_fingerprint": "sha256:ac4b4c8fe7bb8f83a28e45c3dba118445a676fffa885292cab25749f0cf3d941",
+      "current_operations_fingerprint": "sha256:ee061378b95578a2e99e978ba49c5180281d00f33decdecdb5fb4ead0e24fc5d",
+      "operation_count": 1491,
+      "reason": "release on top of v0.3.158: add knowledge_guide_actor_profile_read, knowledge_guide_authority_read, nominate_knowledge_guide, purge_reviewed_expired_documents, run_configured_record_creation_tests; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.159",
+      "previous_ir_sha256": "sha256:97b392185eb95efe3172f65d5d422af515d90a609bce1d18721f734767da7cd0",
+      "previous_operations_fingerprint": "sha256:ee061378b95578a2e99e978ba49c5180281d00f33decdecdb5fb4ead0e24fc5d",
+      "current_operations_fingerprint": "sha256:4fea8ce1f6b82792d6a45c76b630de7bfcb1bfda90ca5be915cf1a3e4cd8ab6b",
+      "operation_count": 1496,
+      "reason": "Add five metadata-only lifecycle read views. Six existing view allocation indexes shift after insertion; targets and named return types are unchanged."
+    },
+    {
+      "previous_release": "v0.3.163",
+      "previous_ir_sha256": "sha256:f5c850dd0cfdbf3ad0c9ca9817ffaa5b181f953acb79a7a3588c59614e3c55d5",
+      "previous_operations_fingerprint": "sha256:4fea8ce1f6b82792d6a45c76b630de7bfcb1bfda90ca5be915cf1a3e4cd8ab6b",
+      "current_operations_fingerprint": "sha256:d7025e8126d9305937e9bf94b8d0bdf52c6ae7612892f882fd7ff25d9a0d67f1",
+      "operation_count": 1505,
+      "reason": "Publish owner allowance and prepaid contracts with promoted migration 33 and retained build queue"
+    },
+    {
+      "previous_release": "v0.3.164",
+      "previous_ir_sha256": "sha256:679348b7fb3191451ab927024a4ad22e439294bd3d0ae9efc254b5f8d201311e",
+      "previous_operations_fingerprint": "sha256:d7025e8126d9305937e9bf94b8d0bdf52c6ae7612892f882fd7ff25d9a0d67f1",
+      "current_operations_fingerprint": "sha256:97b01f2d689ab56e7c6fd60e43e888bd0a75194bbc309438181a9ba7accb9f36",
+      "operation_count": 1509,
+      "reason": "Add four private reusable-work authoring and reviewed recipe operations; preserve every historical operation shape and deferred execution admission"
+    },
+    {
+      "previous_release": "v0.3.165",
+      "previous_ir_sha256": "sha256:d603eaadae25a7c03a4d235ade4a70ac7cd5da3b7f486352af6823e404c53658",
+      "previous_operations_fingerprint": "sha256:97b01f2d689ab56e7c6fd60e43e888bd0a75194bbc309438181a9ba7accb9f36",
+      "current_operations_fingerprint": "sha256:aea82dc1b1ff0a524189824a7fd32e6cdaad0837f9fcc541f4e3f5c7eb2ae8d9",
+      "operation_count": 1516,
+      "reason": "release on top of v0.3.165: add ai_metered_price_read, ai_metered_usage_read, claim_ai_metered_dispatch, configure_ai_metered_price, reconcile_ai_metered_spend, reserve_ai_metered_spend, settle_ai_metered_spend; change the shape of ai_owner_configuration_read, ai_owner_configuration_receipt_read, ai_provider_attempt_read, ai_run_budget_park_read, ai_run_lifecycle_event_read, ai_run_lifecycle_state_read, ai_run_question_read, ai_run_queued_input_read, ai_spend_budget_read, ai_spend_price_snapshot_read, ai_spend_reservation_read, helpdesk_related_record_read, knowledge_guide_actor_profile_read, knowledge_guide_authority_read"
+    },
+    {
+      "previous_release": "v0.3.167",
+      "previous_ir_sha256": "sha256:540be4b6f5092af9bf9ed83c212c4bdc52550d79b03ff65040ece6832fa1c175",
+      "previous_operations_fingerprint": "sha256:aea82dc1b1ff0a524189824a7fd32e6cdaad0837f9fcc541f4e3f5c7eb2ae8d9",
+      "current_operations_fingerprint": "sha256:1d322b3f40b1c544b97c9417a796396e8201f1da581baf4de9024b91363be8d0",
+      "operation_count": 1517,
+      "reason": "release on top of v0.3.167: add save_personal_page_layout; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.168",
+      "previous_ir_sha256": "sha256:891cdc41222fee8bc59849fc74038e96802308aa8debbaa3e99839965c6da4e6",
+      "previous_operations_fingerprint": "sha256:1d322b3f40b1c544b97c9417a796396e8201f1da581baf4de9024b91363be8d0",
+      "current_operations_fingerprint": "sha256:b9583991a4f676077bbe081abbb7c8867b71434f7ed4abf2895f0e768bb1b973",
+      "operation_count": 1518,
+      "reason": "release on top of v0.3.168: add set_ai_agent_action; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.170",
+      "previous_ir_sha256": "sha256:6f64e6a784ffdcd84878e66485e5d80791b2db0238189245ff7d5c2cd1841ca7",
+      "previous_operations_fingerprint": "sha256:b9583991a4f676077bbe081abbb7c8867b71434f7ed4abf2895f0e768bb1b973",
+      "current_operations_fingerprint": "sha256:c6968f8ef5ffe8a198f76673595187ba2a3b00ac0daf785138a1e51f08943478",
+      "operation_count": 1522,
+      "reason": "release on top of v0.3.170: add move_document, move_document_folder, restore_document_folder, trash_document_folder; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.171",
+      "previous_ir_sha256": "sha256:0a62c5f8897263982b22de9040cf5a1651d7a17951671950f914cdaa497ab4a9",
+      "previous_operations_fingerprint": "sha256:c6968f8ef5ffe8a198f76673595187ba2a3b00ac0daf785138a1e51f08943478",
+      "current_operations_fingerprint": "sha256:6687491ba52bd8d9cf634ae737627dec2d1924f088ab6867a2aaf3876c7910af",
+      "operation_count": 1523,
+      "reason": "release on top of v0.3.171: add provision_ai_company_defaults; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.175",
+      "previous_ir_sha256": "sha256:e99b6fae71aa732827c9c227944ced4f6e24373f603a58faa6cb681c74bfcc4f",
+      "previous_operations_fingerprint": "sha256:6687491ba52bd8d9cf634ae737627dec2d1924f088ab6867a2aaf3876c7910af",
+      "current_operations_fingerprint": "sha256:d0417740e2d77583323e992302a8ada2dffe2eb2dd0c812cb3612d09db6116ad",
+      "operation_count": 1528,
+      "reason": "release on top of v0.3.175: add enroll_ai_company_defaults, ensure_ai_managed_allowance, publish_ai_platform_skill, register_ai_platform_template, set_ai_platform_default; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.178",
+      "previous_ir_sha256": "sha256:f1bc3cce4749d409789d8cc75d59f0516c847704fb04e62e8a56e18c92095679",
+      "previous_operations_fingerprint": "sha256:d0417740e2d77583323e992302a8ada2dffe2eb2dd0c812cb3612d09db6116ad",
+      "current_operations_fingerprint": "sha256:a24a818d98b80c6a9b9a2c8603b4d8c209a870fc06068dd7be92cc741350e79a",
+      "operation_count": 1530,
+      "reason": "Add same-agent model capability repair and a no-mutation native activation authority probe; preserve tenant scope and spend history"
+    },
+    {
+      "previous_release": "v0.3.179",
+      "previous_ir_sha256": "sha256:8a84c022af77ea62f73c805d07e29fb26685deda6e5129aa591096a003520c3d",
+      "previous_operations_fingerprint": "sha256:a24a818d98b80c6a9b9a2c8603b4d8c209a870fc06068dd7be92cc741350e79a",
+      "current_operations_fingerprint": "sha256:f93aaef84c3abb0e0fc2e9943bbe015a641385699900492660469658b5e19a7c",
+      "operation_count": 1531,
+      "reason": "Add deployment-bound persistent nonhuman operator enrollment; preserve lease checks, tenant ownership and monetary history"
+    },
+    {
+      "previous_release": "v0.3.180",
+      "previous_ir_sha256": "sha256:127179da29bc9dda4f3eba38fb0511bed8ff14bfdadc9f20a9c4b7af345465ec",
+      "previous_operations_fingerprint": "sha256:f93aaef84c3abb0e0fc2e9943bbe015a641385699900492660469658b5e19a7c",
+      "current_operations_fingerprint": "sha256:a764569d9d1ed3daa08801c2d6d78551a3c4315e779a174bccf4b070bcb43d2c",
+      "operation_count": 1532,
+      "reason": "Add private embedding lease-proof cancellation; preserve generic queue authority and monetary holds"
+    },
+    {
+      "previous_release": "v0.3.183",
+      "previous_ir_sha256": "sha256:e3cca665e99811dfedd12a3967d50a6b21ab657c85f94194169c6b6b0798006d",
+      "previous_operations_fingerprint": "sha256:a764569d9d1ed3daa08801c2d6d78551a3c4315e779a174bccf4b070bcb43d2c",
+      "current_operations_fingerprint": "sha256:a980137af154cfbbb8e8f13fb71e1ea32e5175df4a1b3f1f6d3e66e36885168a",
+      "operation_count": 1532,
+      "reason": "release on top of v0.3.183: add none; change the shape of update_ai_chat_session_title"
+    },
+    {
+      "previous_release": "v0.3.184",
+      "previous_ir_sha256": "sha256:982be608c3ad8903579d14b658d8d99b1790847a70982ca618d64ee0f5e6d07d",
+      "previous_operations_fingerprint": "sha256:a980137af154cfbbb8e8f13fb71e1ea32e5175df4a1b3f1f6d3e66e36885168a",
+      "current_operations_fingerprint": "sha256:fa13f43d8903ee75b4091a5ba76a907a7a8a5a5a381a6075248dfab3ee7e77a7",
+      "operation_count": 1533,
+      "reason": "release on top of v0.3.184: add correct_withheld_ai_agent_runs; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.185",
+      "previous_ir_sha256": "sha256:a95f8f4cb3ba0a9a021bb5805d02fea2af3e6e094b96e147bc920f0a4307cb2b",
+      "previous_operations_fingerprint": "sha256:fa13f43d8903ee75b4091a5ba76a907a7a8a5a5a381a6075248dfab3ee7e77a7",
+      "current_operations_fingerprint": "sha256:2f6b5b3529d7866c65be543eecff5f0f91fb081b3d49647bc233e70a4b67a4dc",
+      "operation_count": 1534,
+      "reason": "PR #458: add the private SpaceTimeDB grounded chat acceptance fixture registry and its native registration reducer."
+    },
+    {
+      "previous_release": "v0.3.186",
+      "previous_ir_sha256": "sha256:24bff7fc7045ad420d3bcce7507939b1d56764c5cce59cc6209921ba3d93a08f",
+      "previous_operations_fingerprint": "sha256:2f6b5b3529d7866c65be543eecff5f0f91fb081b3d49647bc233e70a4b67a4dc",
+      "current_operations_fingerprint": "sha256:127a82cc6613ef62305e40ba37bc22d5b95203b9f35d5218b93f9de85d6de485",
+      "operation_count": 1535,
+      "reason": "release on top of v0.3.186: add create_company_fleet_service_type; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.188",
+      "previous_ir_sha256": "sha256:729ce59f109832f8907726f4ea184efe3cef0caaeaa6f0a7db211070cf11dd37",
+      "previous_operations_fingerprint": "sha256:127a82cc6613ef62305e40ba37bc22d5b95203b9f35d5218b93f9de85d6de485",
+      "current_operations_fingerprint": "sha256:adf153496d4728fb6c04a442d78f4bc6fe619006fffcfdf8de471daf9e970dd6",
+      "operation_count": 1536,
+      "reason": "release on top of v0.3.188: add evaluate_ai_work_program_recipe; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.189",
+      "previous_ir_sha256": "sha256:cdf61804f9a84d64e47325901a485238b4b65f9e59665770eea6e7ad28b32093",
+      "previous_operations_fingerprint": "sha256:adf153496d4728fb6c04a442d78f4bc6fe619006fffcfdf8de471daf9e970dd6",
+      "current_operations_fingerprint": "sha256:aa54be9f1b779acba23aebdfbe13d6dc09afcfc0a106f98f32ee914ae33b2712",
+      "operation_count": 1543,
+      "reason": "release on top of v0.3.189: add cancel_approved_leave, claim_project_delivery, queue_project_delivery, record_project_delivery, request_pos_session_close, review_pos_session_close, set_pos_cash_variance_limit; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.190",
+      "previous_ir_sha256": "sha256:55520c279db61d939f8e57e904789458c688e3106ac435a53b8c235bc0f501b7",
+      "previous_operations_fingerprint": "sha256:aa54be9f1b779acba23aebdfbe13d6dc09afcfc0a106f98f32ee914ae33b2712",
+      "current_operations_fingerprint": "sha256:6bbc71e1ffc6fa11bbb0b79a29e60521648d832ed3eb6f7b8e1d66d2de3e5e80",
+      "operation_count": 1545,
+      "reason": "Add reviewed stock drafts and versioned dashboard publication."
+    },
+    {
+      "previous_release": "v0.3.195",
+      "previous_ir_sha256": "sha256:4deed375f701e62e85f30aa37ec7b93d257fa651919c965686052fdfb2b0b6cb",
+      "previous_operations_fingerprint": "sha256:6bbc71e1ffc6fa11bbb0b79a29e60521648d832ed3eb6f7b8e1d66d2de3e5e80",
+      "current_operations_fingerprint": "sha256:0da10dcf288bdf18796041186132a0d2370a965f1c705d12e90be28570eeaaa1",
+      "operation_count": 1548,
+      "reason": "release on top of v0.3.195: add dispatch_cycle_count_rotation, save_workflow_builder_draft, set_cycle_count_rotation_paused; change the shape of none"
     }
   ]
 }

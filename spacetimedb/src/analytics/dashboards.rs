@@ -1,22 +1,24 @@
 /// Dashboards Module — Widgets and dashboard definitions
 ///
-/// **DEPRECATED (MVP):** Do not extend for module dashboard charts. Module dashboards
-/// (CRM, Sales, Accounting, etc.) render from client-side `liveSections` built in
-/// `frontend/web/app/(modules)/*/*-client.tsx` over SpacetimeDB entity subscriptions.
-/// Tables and reducers here are retained (breaking change to remove) and remain used
-/// only for seed data and Reports-module write-only CRUD forms — no UI subscribes to
-/// `dashboard` / `dashboard_widget` rows for chart rendering. Server-side aggregation
-/// is out of scope unless profiling proves client-side `groupBy` slow at scale.
+/// Saved Reports insights are reusable definitions. Their geometry seeds legacy
+/// dashboards only. A published dashboard and personal page each own their
+/// placement order and width. The viewer resolves every source independently.
 ///
 /// # Tables
 /// | Table | Description |
 /// |-------|-------------|
 /// | **DashboardWidget** | Configurable chart/table/KPI widget |
 /// | **Dashboard** | Named collection of widgets |
+use super::dashboard_publication::{self, Placement, Publication};
+use crate::core::business_changes::write_business_audit;
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::organization::require_company_in_organization;
-use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
+use crate::core::permissions::{
+    build_policy_snapshot_row, ensure_resource_fields_writable, role, PolicySnapshot,
+};
+use crate::core::users::user_organization;
+use crate::helpers::{check_permission, AuditLogParams};
 use crate::types::WidgetType;
 
 // ============================================================================
@@ -151,9 +153,148 @@ pub struct Dashboard {
     pub metadata: Option<String>,
 }
 
+const DASHBOARD_WIDGET_CREATION_KEY_PREFIX: &str = "lumiere.dashboard-widget.create/v1:";
+
+fn dashboard_widget_creation_key(metadata: Option<&str>) -> Result<Option<&str>, String> {
+    let Some(metadata) = metadata else {
+        return Ok(None);
+    };
+    let Some(request_id) = metadata.strip_prefix(DASHBOARD_WIDGET_CREATION_KEY_PREFIX) else {
+        return Ok(None);
+    };
+    if request_id.is_empty() || request_id.len() > 128 || request_id.contains(':') {
+        return Err("Invalid dashboard widget creation request id".to_string());
+    }
+    Ok(Some(request_id))
+}
+
+fn dashboard_widget_matches_create(
+    widget: &DashboardWidget,
+    company_id: Option<u64>,
+    params: &CreateDashboardWidgetParams,
+) -> bool {
+    widget.company_id == company_id
+        && widget.name == params.name
+        && widget.widget_type == params.widget_type
+        && widget.model == params.model
+        && widget.domain == params.domain
+        && widget.fields == params.fields
+        && widget.group_by == params.group_by
+        && widget.aggregation == params.aggregation
+        && widget.chart_type == params.chart_type
+        && widget.sort_order == params.sort_order
+        && widget.limit == params.limit
+        && widget.refresh_interval == params.refresh_interval
+        && widget.configuration == params.configuration
+        && widget.position_x == params.position_x
+        && widget.position_y == params.position_y
+        && widget.width == params.width
+        && widget.height == params.height
+        && widget.is_active == params.is_active
+        && widget.metadata == params.metadata
+}
+
 // ============================================================================
 // REDUCERS
 // ============================================================================
+
+/// Write-time validation of the stored widget definition. Mirrors the
+/// resolver's fail-closed parsing (domain, sort order, time/measure binding)
+/// so a malformed definition is rejected at write time, not at render time.
+pub(crate) fn validate_widget_definition(
+    domain: Option<&str>,
+    sort_order: Option<&str>,
+    configuration: Option<&str>,
+) -> Result<(), String> {
+    use serde_json::Value;
+
+    if let Some(domain) = domain.map(str::trim).filter(|d| !d.is_empty()) {
+        let parsed: Value = serde_json::from_str(domain)
+            .map_err(|_| "Widget filter definition is not valid JSON".to_string())?;
+        let Value::Object(filters) = parsed else {
+            return Err("Widget filter definition must be a JSON object".to_string());
+        };
+        for (field, expected) in &filters {
+            if field.trim().is_empty() {
+                return Err("Widget filter definition has an empty field name".to_string());
+            }
+            let Value::Object(operators) = expected else {
+                continue;
+            };
+            if operators.is_empty() {
+                return Err(format!("The filter for {field} has no operator"));
+            }
+            for (operator, operand) in operators {
+                match operator.as_str() {
+                    "$in" if !operand.is_array() => {
+                        return Err(format!("The $in filter for {field} must use an array"));
+                    }
+                    "$in" | "$ne" => {}
+                    "$gte" | "$lte" | "$gt" | "$lt" => {
+                        let numeric = match operand {
+                            Value::Number(_) => true,
+                            Value::String(text) => {
+                                text.trim().parse::<f64>().is_ok_and(f64::is_finite)
+                            }
+                            _ => false,
+                        };
+                        if !numeric {
+                            return Err(format!(
+                                "The {operator} filter for {field} needs a numeric operand"
+                            ));
+                        }
+                    }
+                    other => {
+                        return Err(format!("Unsupported widget filter operator: {other}"));
+                    }
+                }
+            }
+        }
+    }
+
+    if let Some(sort) = sort_order.map(str::trim).filter(|s| !s.is_empty()) {
+        let parsed: Value = serde_json::from_str(sort)
+            .map_err(|_| "Widget sort order is not valid JSON".to_string())?;
+        let Value::Object(fields) = parsed else {
+            return Err("Widget sort order must be a JSON object".to_string());
+        };
+        let mut entries = fields.iter();
+        match (entries.next(), entries.next()) {
+            (Some((field, direction)), None) => {
+                let direction = direction.as_str().unwrap_or("").to_ascii_lowercase();
+                if field.trim().is_empty() || (direction != "asc" && direction != "desc") {
+                    return Err("Widget sort direction must be asc or desc".to_string());
+                }
+            }
+            _ => return Err("Widget sort order must contain exactly one field".to_string()),
+        }
+    }
+
+    // The stored configuration is the widget's time/measure binding; the
+    // resolver fails closed on anything else, so reject it here as well.
+    if let Some(config) = configuration.map(str::trim).filter(|c| !c.is_empty()) {
+        let valid = match serde_json::from_str::<Value>(config) {
+            Ok(Value::Object(map)) => {
+                let optional_text = |key: &str| {
+                    matches!(
+                        map.get(key),
+                        None | Some(Value::Null) | Some(Value::String(_))
+                    )
+                };
+                map.get("version").and_then(Value::as_u64) == Some(1)
+                    && optional_text("timeField")
+                    && optional_text("measureField")
+                    && map.get("missingTimestampPolicy").and_then(Value::as_str) == Some("reject")
+                    && map.get("missingMeasurePolicy").and_then(Value::as_str) == Some("reject")
+            }
+            _ => false,
+        };
+        if !valid {
+            return Err("Widget time or measure binding is invalid".to_string());
+        }
+    }
+    Ok(())
+}
 
 /// Create a dashboard widget
 #[reducer]
@@ -164,6 +305,44 @@ pub fn create_dashboard_widget(
     params: CreateDashboardWidgetParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "dashboard_widget", "create")?;
+
+    validate_widget_definition(
+        params.domain.as_deref(),
+        params.sort_order.as_deref(),
+        params.configuration.as_deref(),
+    )?;
+
+    if let Some(cid) = company_id {
+        require_company_in_organization(ctx, organization_id, cid)?;
+    }
+
+    if dashboard_widget_creation_key(params.metadata.as_deref())?.is_some() {
+        let matches: Vec<_> = ctx
+            .db
+            .dashboard_widget()
+            .widget_by_org()
+            .filter(&organization_id)
+            .filter(|widget| widget.metadata == params.metadata)
+            .take(2)
+            .collect();
+        match matches.as_slice() {
+            [] => {}
+            [widget] if dashboard_widget_matches_create(widget, company_id, &params) => {
+                return Ok(())
+            }
+            [_] => {
+                return Err(
+                    "Dashboard widget creation request id was reused with different input"
+                        .to_string(),
+                )
+            }
+            _ => {
+                return Err(
+                    "Dashboard widget creation request id has multiple canonical rows".to_string(),
+                )
+            }
+        }
+    }
 
     let widget = ctx.db.dashboard_widget().insert(DashboardWidget {
         id: 0,
@@ -193,9 +372,10 @@ pub fn create_dashboard_widget(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_dashboard_widget",
         AuditLogParams {
             company_id,
             table_name: "dashboard_widget",
@@ -206,7 +386,7 @@ pub fn create_dashboard_widget(
             changed_fields: vec!["created".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!("Dashboard widget created: id={}", widget.id);
     Ok(())
@@ -257,9 +437,10 @@ pub fn update_widget_layout(
         ..widget
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_widget_layout",
         AuditLogParams {
             company_id: None,
             table_name: "dashboard_widget",
@@ -270,9 +451,92 @@ pub fn update_widget_layout(
             changed_fields: vec!["layout_updated".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!("Widget layout updated: id={}", widget_id);
+    Ok(())
+}
+
+fn full_administrator(policy: &PolicySnapshot) -> bool {
+    policy
+        .role_permissions
+        .iter()
+        .any(|permission| permission == "*:*")
+        && policy.field_permissions.is_empty()
+        && !policy
+            .org_permission_grants
+            .iter()
+            .any(|grant| grant.effect == "deny")
+}
+
+fn require_dashboard_editor(
+    ctx: &ReducerContext,
+    dash: &Dashboard,
+    fields: &[&str],
+) -> Result<PolicySnapshot, String> {
+    let policy = build_policy_snapshot_row(ctx, dash.organization_id, ctx.sender())?;
+    if !full_administrator(&policy) && !policy.is_superuser {
+        if dash.create_uid != ctx.sender() {
+            return Err("Only the owner or an administrator can edit this dashboard".into());
+        }
+        let membership = ctx
+            .db
+            .user_organization()
+            .user_org_by_user()
+            .filter(&ctx.sender())
+            .find(|row| row.organization_id == dash.organization_id && row.is_active)
+            .ok_or("Dashboard requires an active membership")?;
+        if matches!((membership.company_id, dash.company_id), (Some(a), Some(b)) if a != b) {
+            return Err("Dashboard is outside the current company".into());
+        }
+    }
+    ensure_resource_fields_writable(
+        ctx,
+        dash.organization_id,
+        ctx.sender(),
+        policy.role_id,
+        &policy.role_name,
+        policy.is_superuser,
+        "dashboard",
+        &fields
+            .iter()
+            .map(|field| field.to_string())
+            .collect::<Vec<_>>(),
+    )?;
+    Ok(policy)
+}
+
+fn validate_dashboard_audience(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    users: &[Identity],
+    groups: &[u64],
+) -> Result<(), String> {
+    if users.len() + groups.len() > 256 {
+        return Err("Dashboard audience is too large".into());
+    }
+    for user in users {
+        if !ctx
+            .db
+            .user_organization()
+            .user_org_by_user()
+            .filter(user)
+            .any(|row| row.organization_id == organization_id && row.is_active)
+        {
+            return Err("Dashboard audience contains an unavailable member".into());
+        }
+    }
+    for id in groups {
+        if !ctx
+            .db
+            .role()
+            .id()
+            .find(id)
+            .is_some_and(|row| row.organization_id == organization_id && row.is_active)
+        {
+            return Err("Dashboard audience contains an unavailable role".into());
+        }
+    }
     Ok(())
 }
 
@@ -286,11 +550,26 @@ pub fn create_dashboard(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "dashboard", "create")?;
 
+    if params
+        .metadata
+        .as_deref()
+        .is_some_and(|value| value.starts_with(dashboard_publication::PREFIX))
+    {
+        return Err("Reserved dashboard publication metadata".into());
+    }
     // ANL-004: validate company_id belongs to this organization when provided
     if let Some(cid) = company_id {
         require_company_in_organization(ctx, organization_id, cid)?;
     }
 
+    validate_dashboard_audience(
+        ctx,
+        organization_id,
+        &params.share_with,
+        &params.share_with_groups,
+    )?;
+    let metadata =
+        dashboard_publication::mark_role_audience(params.metadata, &params.share_with_groups)?;
     // is_shared is derived from share_with / share_with_groups
     let is_shared = !params.share_with.is_empty() || !params.share_with_groups.is_empty();
 
@@ -312,12 +591,13 @@ pub fn create_dashboard(
         create_date: ctx.timestamp,
         write_uid: ctx.sender(),
         write_date: ctx.timestamp,
-        metadata: params.metadata,
+        metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_dashboard",
         AuditLogParams {
             company_id,
             table_name: "dashboard",
@@ -328,7 +608,7 @@ pub fn create_dashboard(
             changed_fields: vec!["created".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!("Dashboard created: id={}", db.id);
     Ok(())
@@ -355,6 +635,8 @@ pub fn add_widget_to_dashboard(
         return Err("Dashboard does not belong to this organization".to_string());
     }
 
+    require_dashboard_editor(ctx, &dash, &["widget_ids"])?;
+    check_permission(ctx, organization_id, "dashboard_widget", "read")?;
     // Verify widget exists and belongs to this org
     let widget = ctx
         .db
@@ -390,9 +672,10 @@ pub fn add_widget_to_dashboard(
         ..dash
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "add_widget_to_dashboard",
         AuditLogParams {
             company_id: None,
             table_name: "dashboard",
@@ -403,7 +686,7 @@ pub fn add_widget_to_dashboard(
             changed_fields: vec!["widget_added".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!("Widget {} added to dashboard {}", widget_id, dashboard_id);
     Ok(())
@@ -430,10 +713,26 @@ pub fn share_dashboard(
         return Err("Dashboard does not belong to this organization".to_string());
     }
 
+    require_dashboard_editor(
+        ctx,
+        &dash,
+        &["share_with", "share_with_groups", "is_shared", "metadata"],
+    )?;
+    validate_dashboard_audience(
+        ctx,
+        organization_id,
+        &params.share_with,
+        &params.share_with_groups,
+    )?;
+    let metadata = dashboard_publication::mark_role_audience(
+        dash.metadata.clone(),
+        &params.share_with_groups,
+    )?;
     // is_shared is derived from the new share lists
     let is_shared = !params.share_with.is_empty() || !params.share_with_groups.is_empty();
 
     ctx.db.dashboard().id().update(Dashboard {
+        metadata,
         share_with: params.share_with,
         share_with_groups: params.share_with_groups,
         is_shared,
@@ -442,9 +741,10 @@ pub fn share_dashboard(
         ..dash
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "share_dashboard",
         AuditLogParams {
             company_id: None,
             table_name: "dashboard",
@@ -455,8 +755,120 @@ pub fn share_dashboard(
             changed_fields: vec!["shared".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!("Dashboard shared: id={}", dashboard_id);
     Ok(())
+}
+
+/// Atomically publish one company's dashboard placement defaults. Sharing is a
+/// separate operation. Recheck the reviewed audience, revision and complete set
+/// of active widget IDs here, including when restoring an older arrangement.
+#[reducer]
+pub fn publish_dashboard(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    dashboard_id: u64,
+    expected_revision: u64,
+    publication_json: String,
+) -> Result<(), String> {
+    use crate::core::reconstruction::require_writes_unfenced;
+
+    check_permission(ctx, organization_id, "dashboard", "write")?;
+    check_permission(ctx, organization_id, "dashboard", "read")?;
+    check_permission(ctx, organization_id, "dashboard_widget", "read")?;
+    require_company_in_organization(ctx, organization_id, company_id)?;
+    require_writes_unfenced(ctx, organization_id)?;
+    let dash = ctx
+        .db
+        .dashboard()
+        .id()
+        .find(&dashboard_id)
+        .filter(|row| row.organization_id == organization_id && row.company_id == Some(company_id))
+        .ok_or("Dashboard is unavailable in this company")?;
+    let policy = require_dashboard_editor(ctx, &dash, &["metadata"])?;
+    if publication_json.len() > 32_768 || dash.widget_ids.len() > 100 {
+        return Err("Dashboard publication exceeds the supported size".into());
+    }
+    let request: Publication =
+        serde_json::from_str(&publication_json).map_err(|_| "Invalid dashboard publication")?;
+    if !dash
+        .share_with
+        .iter()
+        .map(|user| user.to_hex().to_string())
+        .eq(request.expected_users)
+        || !dash
+            .share_with_groups
+            .iter()
+            .map(u64::to_string)
+            .eq(request.expected_groups)
+    {
+        return Err("Dashboard audience changed. Review it before publishing.".into());
+    }
+
+    let mut defaults = Vec::new();
+    for widget_id in &dash.widget_ids {
+        let widget = ctx
+            .db
+            .dashboard_widget()
+            .id()
+            .find(widget_id)
+            .filter(|row| {
+                row.is_active
+                    && row.organization_id == organization_id
+                    && row.company_id.is_none_or(|id| id == company_id)
+            })
+            .ok_or("Dashboard widget is unavailable in this company")?;
+        let source = lumiere_presentation_core::personal_page_widget_source_resource(&widget.model);
+        if source == "shop_sales_rwf" {
+            // The import-review source is still administrator-only. Publishing
+            // geometry must never be treated as granting access to that source.
+            check_permission(ctx, organization_id, "module:sales", "read")?;
+            if !full_administrator(&policy) {
+                return Err("Shop Sales requires an unrestricted administrator".into());
+            }
+        } else {
+            check_permission(ctx, organization_id, &source, "read")?;
+        }
+        defaults.push((
+            widget.position_y,
+            widget.position_x,
+            Placement {
+                widget_id: widget.id.to_string(),
+                width: dashboard_publication::initial_width(widget.width),
+            },
+        ));
+    }
+    defaults.sort_by_key(|(y, x, _)| (*y, *x));
+    let metadata = dashboard_publication::publish(
+        dash.metadata.as_deref(),
+        expected_revision,
+        defaults
+            .into_iter()
+            .map(|(_, _, placement)| placement)
+            .collect(),
+        request.placements,
+    )?;
+    ctx.db.dashboard().id().update(Dashboard {
+        metadata: Some(metadata),
+        write_uid: ctx.sender(),
+        write_date: ctx.timestamp,
+        ..dash
+    });
+    write_business_audit(
+        ctx,
+        organization_id,
+        "publish_dashboard",
+        AuditLogParams {
+            company_id: Some(company_id),
+            table_name: "dashboard",
+            record_id: dashboard_id,
+            action: "write",
+            old_values: Some(serde_json::json!({"revision": expected_revision}).to_string()),
+            new_values: Some(serde_json::json!({"revision": expected_revision + 1}).to_string()),
+            changed_fields: vec!["metadata".into()],
+            metadata: None,
+        },
+    )
 }

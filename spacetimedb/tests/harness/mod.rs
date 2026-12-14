@@ -26,6 +26,7 @@
 //! ```
 
 use std::collections::HashMap;
+mod personal_pages;
 mod presentation;
 
 /// Persisted presentation draft revision and tenant-isolation acceptance gate.
@@ -33,7 +34,7 @@ mod presentation;
 pub fn run_presentation_draft_tests(ctx: &spacetimedb::ReducerContext) -> Result<(), String> {
     // Every scenario runs and all failures are reported together; any failure
     // still fails (and rolls back) the whole reducer.
-    let scenarios: [(&str, fn(&spacetimedb::ReducerContext) -> Result<(), String>); 5] = [
+    let scenarios: [(&str, fn(&spacetimedb::ReducerContext) -> Result<(), String>); 10] = [
         (
             "revision_round_trip",
             presentation::test_presentation_module_revision_round_trip,
@@ -53,6 +54,26 @@ pub fn run_presentation_draft_tests(ctx: &spacetimedb::ReducerContext) -> Result
         (
             "rejects_inactive_cross_org_actor",
             presentation::test_presentation_module_rejects_inactive_cross_org_actor,
+        ),
+        (
+            "personal_page_revision_replay_and_reset",
+            personal_pages::test_personal_page_revision_replay_and_reset,
+        ),
+        (
+            "personal_page_saved_widget_scope",
+            personal_pages::test_personal_page_saved_widget_scope,
+        ),
+        (
+            "personal_page_current_read_permissions",
+            personal_pages::test_personal_page_current_read_permissions,
+        ),
+        (
+            "personal_page_owner_and_namespace_isolation",
+            personal_pages::test_personal_page_owner_and_namespace_isolation,
+        ),
+        (
+            "personal_page_company_policy_matches_api",
+            personal_pages::test_personal_page_company_policy_matches_api,
         ),
     ];
     let failures: Vec<String> = scenarios
@@ -87,7 +108,8 @@ use crate::core::reference::{
     uom, uom_cat, CreateCurrencyParams, CreateUomCategoryParams, CreateUomParams,
 };
 use crate::core::users::{
-    find_user_profile_for_identity, find_user_profile_for_organization, user_profile, UserProfile,
+    add_user_to_organization, find_user_profile_for_identity, find_user_profile_for_organization,
+    user_organization, user_profile, AddUserToOrganizationParams, UserProfile,
 };
 use crate::crm::contacts::{contact, create_contact, CreateContactParams};
 use crate::crm::CRM_MULTI_COMPANY_FLAG;
@@ -139,6 +161,32 @@ pub struct OrgFixture {
 }
 
 impl OrgFixture {
+    /// Retain an administrator when a scenario removes the fixture's owner.
+    pub fn seed_additional_admin(&self, ctx: &ReducerContext) -> Result<(), String> {
+        let owner = ctx
+            .db
+            .user_organization()
+            .user_org_by_user()
+            .filter(&ctx.sender())
+            .find(|member| member.organization_id == self.organization_id && member.is_active)
+            .ok_or("Harness: active owner membership missing")?;
+        add_user_to_organization(
+            ctx,
+            spacetimedb::Identity::__dummy(),
+            self.organization_id,
+            AddUserToOrganizationParams {
+                role_id: owner.role_id,
+                company_id: Some(self.company_id),
+                job_title: None,
+                department_id: None,
+                employee_id: None,
+                is_active: true,
+                is_default: false,
+                metadata: None,
+            },
+        )
+    }
+
     /// Seed org-scoped baseline data via domain reducers (plus one warehouse row aligned with `seed.rs`).
     pub fn seed_minimal(ctx: &ReducerContext) -> Result<Self, String> {
         let suffix = unique_suffix(ctx);
@@ -164,6 +212,7 @@ impl OrgFixture {
                 currency_id: None,
                 metadata: Some(r#"{"harness":"minimal"}"#.to_string()),
             },
+            Default::default(),
         )?;
         let organization_id = org.id;
         // Organization creation establishes the caller's membership and
@@ -755,11 +804,15 @@ impl PurchasingIntegrityFixture {
             &format!("XCO-{suffix}"),
         )?;
 
+        // Currencies are organization-owned, so the foreign scope needs its own
+        // currency; reusing the primary one is rejected at company creation.
         let foreign_base = OrgFixture::seed_minimal(ctx)?;
+        let foreign_currency_id =
+            seed_distinctive_currency(ctx, foreign_base.organization_id, suffix)?;
         let foreign = seed_purchasing_integrity_scope(
             ctx,
             foreign_base.organization_id,
-            currency_id,
+            foreign_currency_id,
             &format!("FOR-{suffix}"),
         )?;
 
@@ -1162,10 +1215,6 @@ fn seed_purchasing_integrity_scope(
     // company unless the org has opted in via the crm_multi_company flag.
     // Enable that flag here so the vendor contact can be company-scoped
     // for cross-company boundary assertions without hitting the guard.
-    //
-    // Note: seed_minimal uses insert_organization_with_owner which does NOT
-    // create an OrganizationSettings row (only bootstrap_new_tenant does),
-    // so we must handle both the insert and update paths.
     match ctx
         .db
         .organization_settings()

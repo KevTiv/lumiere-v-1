@@ -1,6 +1,8 @@
 import { getStdbSession } from "@/lib/api-session"
-import { serverFetchQueryListAllowEmpty } from "@/lib/server-query"
-import { AiHarnessClient } from "./ai-harness-client"
+import { serverFetchQueryListState } from "@/lib/server-query"
+import { AiHarnessClient, CompanyDataError } from "./ai-harness-client"
+import { canManagePlatformAiProfile } from "@/lib/platform-ai-authority"
+import { sessionAllowsPermission } from "@/lib/session-permissions"
 
 export default async function AiHarnessPage() {
   const session = await getStdbSession()
@@ -8,12 +10,17 @@ export default async function AiHarnessPage() {
     return <AiHarnessClient organizationId={0n} companies={[]} />
   }
 
-  const companies = await serverFetchQueryListAllowEmpty(session, "companies")
+  const companies = await serverFetchQueryListState(session, "companies")
+  if (companies.status === "denied" || companies.status === "unavailable") {
+    return <CompanyDataError status={companies.status} message={companies.message} />
+  }
 
   return (
     <AiHarnessClient
       organizationId={BigInt(session.organizationId)}
-      companies={companies}
+      companies={companies.rows}
+      canManagePlatformProfile={canManagePlatformAiProfile(session)}
+      canManageTenantPrivacy={sessionAllowsPermission(session, "organization", "write")}
     />
   )
 }

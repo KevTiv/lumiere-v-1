@@ -18,8 +18,10 @@ import type {
   ReportKey,
   ReportPreview,
   ReportPreviewRequest,
+  MarginSupplyScenario,
 } from "@lumiere/erp-shared/report-schemas"
 
+import { httpResponseError } from "@lumiere/api-client/response-error"
 import { apiFetch, rqBigIntKey } from "../http"
 
 export type { ReportCatalogV1, ReportKey, ReportPreview, ReportPreviewRequest }
@@ -32,6 +34,7 @@ export interface ReportPreviewInput {
   companyId: number
   date: string
   timezone: string
+  scenario?: MarginSupplyScenario
 }
 
 const OWNER_REPORTS_QUERY_KEY = "owner-reports"
@@ -42,7 +45,7 @@ export function useReportCatalog(organizationId: bigint) {
     queryFn: async () => {
       const response = await apiFetch("/api/reports/catalog")
       if (!response.ok) {
-        throw new Error("Failed to fetch report catalog")
+        throw await httpResponseError(response, "Failed to fetch report catalog")
       }
       return response.json() as Promise<ReportCatalogV1>
     },
@@ -58,6 +61,7 @@ export function useReportPreview(organizationId: bigint) {
         companyId: input.companyId,
         date: input.date,
         timezone: input.timezone,
+        scenario: input.scenario,
       }
       const response = await apiFetch(`/api/reports/${encodeURIComponent(input.reportKey)}/preview`, {
         method: "POST",
@@ -73,43 +77,88 @@ export function useReportPreview(organizationId: bigint) {
   })
 }
 
-export function useReportPdf() {
+export function exactReportId(id: string | number | undefined): string | undefined {
+  if (typeof id === "number") return Number.isSafeInteger(id) && id > 0 ? String(id) : undefined
+  return id && /^[1-9]\d{0,19}$/.test(id) && BigInt(id) <= 18446744073709551615n ? id : undefined
+}
+
+async function generatedPdf(response: Response, onGenerated?: (id: string) => void): Promise<Blob> {
+  const blob = await response.blob()
+  const id = exactReportId(response.headers.get("X-Lumiere-Owner-Report-Id") ?? undefined)
+  if (id) onGenerated?.(id)
+  return blob
+}
+
+export function useReportPdf(onGenerated?: (id: string) => void) {
   return useMutation<Blob, Error, ReportPreviewInput>({
     mutationFn: async (input) => {
       const response = await apiFetch(`/api/reports/${encodeURIComponent(input.reportKey)}/pdf`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ companyId: input.companyId, date: input.date, timezone: input.timezone }),
+        body: JSON.stringify({ companyId: input.companyId, date: input.date, timezone: input.timezone, scenario: input.scenario }),
       })
       if (!response.ok) throw new Error(await response.text())
-      return response.blob()
+      return generatedPdf(response, onGenerated)
     },
   })
 }
 
-export function useGeneratedOwnerReportHistory(organizationId: bigint, companyId?: number) {
+export function useRerunOwnerReport(onGenerated?: (id: string) => void) {
+  return useMutation<Blob, Error, string>({
+    mutationFn: async (id) => {
+      const response = await apiFetch(`/api/reports/history/${id}/rerun`, { method: "POST" })
+      if (!response.ok) throw await httpResponseError(response, "Could not rerun this report")
+      return generatedPdf(response, onGenerated)
+    },
+  })
+}
+
+export function useGeneratedOwnerReportHistory(organizationId: bigint, companyId?: number, preferredReportId?: string) {
   return useQuery<GeneratedOwnerReportHistoryRow[]>({
-    queryKey: [OWNER_REPORTS_QUERY_KEY, "history", rqBigIntKey(organizationId), companyId ?? 0],
+    queryKey: [OWNER_REPORTS_QUERY_KEY, "history", rqBigIntKey(organizationId), companyId ?? 0, preferredReportId ?? ""],
     enabled: Boolean(companyId && companyId > 0),
     queryFn: async () => {
-      const response = await apiFetch(`/api/reports/history?companyId=${companyId}`)
+      const params = new URLSearchParams({ companyId: String(companyId) })
+      if (preferredReportId) params.set("preferredReportId", preferredReportId)
+      const response = await apiFetch(`/api/reports/history?${params}`)
       if (!response.ok) throw new Error("Failed to fetch generated report history")
       return response.json() as Promise<GeneratedOwnerReportHistoryRow[]>
     },
   })
 }
 
-export interface OwnerReportScheduleInput {
-  name: string
-  companyId: number
-  reportKey: ReportKey
+type OwnerReportScheduleTiming = {
   frequency: "daily" | "weekly" | "monthly"
   hour: number
   minute: number
   timezone: string
+}
+
+export interface OwnerReportScheduleInput extends OwnerReportScheduleTiming {
+  name: string
+  companyId: number
+  reportKey: ReportKey
   recipientIdentities: string[]
-  nextRun: string
   isActive?: boolean
+}
+
+export function useOwnerReportSchedulePreview(organizationId: bigint, timing: OwnerReportScheduleTiming, enabled: boolean) {
+  return useQuery<{ nextRun: string }>({
+    queryKey: [OWNER_REPORTS_QUERY_KEY, "schedule-preview", rqBigIntKey(organizationId), timing],
+    enabled,
+    refetchInterval: 30_000,
+    queryFn: async ({ signal }) => {
+      const params = new URLSearchParams({
+        frequency: timing.frequency,
+        hour: String(timing.hour),
+        minute: String(timing.minute),
+        timezone: timing.timezone,
+      })
+      const response = await apiFetch(`/api/reports/schedules/preview?${params}`, { signal })
+      if (!response.ok) throw new Error("Failed to preview the next delivery")
+      return response.json() as Promise<{ nextRun: string }>
+    },
+  })
 }
 
 export function useOwnerReportSchedules(organizationId: bigint, companyId?: number) {
@@ -146,7 +195,7 @@ export function useRunOwnerReportSchedule() {
 }
 
 export function useUpdateOwnerReportSchedule() {
-  return useMutation<void, Error, { scheduleId: number; input: Partial<OwnerReportScheduleInput> }>({
+  return useMutation<void, Error, { scheduleId: number; input: Partial<OwnerReportScheduleInput> & { nextRun?: string } }>({
     mutationFn: async ({ scheduleId, input }) => {
       const response = await apiFetch(`/api/reports/schedules/${scheduleId}`, {
         method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input),
@@ -156,9 +205,10 @@ export function useUpdateOwnerReportSchedule() {
   })
 }
 
-export function useOwnerReportScheduleRecipients(organizationId: bigint) {
+export function useOwnerReportScheduleRecipients(organizationId: bigint, enabled = true) {
   return useQuery<Array<{ userIdentity?: string; user_identity?: string }>>({
     queryKey: [OWNER_REPORTS_QUERY_KEY, "schedule-recipients", rqBigIntKey(organizationId)],
+    enabled,
     queryFn: async () => {
       const response = await apiFetch("/api/reports/schedules/recipients")
       if (!response.ok) throw new Error("Failed to fetch owner-report recipients")

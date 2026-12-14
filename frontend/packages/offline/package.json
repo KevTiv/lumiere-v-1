@@ -22,7 +22,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
-    "@playwright/test": "1.59.1",
+    "@playwright/test": "1.60.0",
     "esbuild": "0.27.7",
     "tsx": "^4.20.5",
     "typescript": "^5.9.0"

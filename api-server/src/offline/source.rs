@@ -1,5 +1,5 @@
 use serde_json::Value;
-use stdb_client::StdbClient;
+use stdb_client::{StdbClient, StdbClientError};
 
 use super::{
     core::{CategorySource, FeedError, Scope},
@@ -8,6 +8,9 @@ use super::{
 };
 use crate::cold_tier::{commit_projection, projection_worker};
 
+const MAX_SOURCE_ROWS: usize = 10_000;
+const MAX_SOURCE_BYTES: usize = 4 * 1024 * 1024;
+
 pub struct StdbCategorySource<'a> {
     pub client: &'a StdbClient,
     pub scope: &'a Scope,
@@ -15,6 +18,34 @@ pub struct StdbCategorySource<'a> {
 
 fn invalid(error: impl std::fmt::Display) -> FeedError {
     FeedError::InvalidSource(error.to_string())
+}
+
+impl StdbCategorySource<'_> {
+    /// Bound the response before deserializing and reject a truncated source
+    /// even if company or soft-delete filtering leaves very few visible rows.
+    async fn bounded_rows(&self, sql: &str) -> Result<Vec<Value>, FeedError> {
+        let client = self
+            .client
+            .with_query_limits(MAX_SOURCE_ROWS + 1, MAX_SOURCE_BYTES)
+            .map_err(invalid)?;
+        let result = client
+            .query_sql(&format!("{sql} LIMIT {}", MAX_SOURCE_ROWS + 1))
+            .await
+            .map_err(|error| {
+                if matches!(
+                    error.downcast_ref::<StdbClientError>(),
+                    Some(StdbClientError::QueryByteLimit)
+                ) {
+                    FeedError::Reset
+                } else {
+                    invalid(error)
+                }
+            })?;
+        if result.len() > MAX_SOURCE_ROWS {
+            return Err(FeedError::Reset);
+        }
+        Ok(result)
+    }
 }
 
 impl CategorySource for StdbCategorySource<'_> {
@@ -39,15 +70,20 @@ impl CategorySource for StdbCategorySource<'_> {
             .company_id
             .as_deref()
             .ok_or_else(|| invalid("company scope required"))?;
-        let company = super::core::parse_cursor(company)?;
-        let query = format!("SELECT {SNAPSHOT_COLUMNS} FROM {TABLE} WHERE organization_id = {organization} AND (company_id = {company} OR company_id IS NULL) AND deleted_at IS NULL LIMIT 1001");
-        let rows = self.client.query_sql(&query).await.map_err(invalid)?;
+        super::core::parse_cursor(company)?;
+        // STDB does not accept SQL NULL comparisons on SATS Option columns.
+        // Narrow by organization, then project only shared and selected-company
+        // live rows. Apply the visible limit after these filters.
+        let query = format!(
+            "SELECT {SNAPSHOT_COLUMNS} FROM {TABLE} WHERE organization_id = {organization}"
+        );
+        let rows = self.bounded_rows(&query).await?;
         let mut output = Vec::new();
         let mut identities = std::collections::BTreeSet::new();
         for row in rows {
             if let Some(change) = rows::project(&row, self.scope)? {
-                if change["operation"] != "upsert" {
-                    return Err(invalid("snapshot contains deleted row"));
+                if change["operation"] == "delete" {
+                    continue;
                 }
                 let row = change["row"].clone();
                 if !identities.insert(row["id"].clone().to_string()) {
@@ -70,18 +106,14 @@ impl CategorySource for StdbCategorySource<'_> {
         if commit.organization_id != organization || commit.sequence != sequence {
             return Err(invalid("foreign commit"));
         }
-        if commit.row_change_count > 10_000 {
+        if commit.row_change_count as usize > MAX_SOURCE_ROWS {
             return Err(FeedError::Reset);
         }
-        let changes = self.client.query_sql(&format!("SELECT * FROM organization_row_change WHERE organization_id = {organization} AND commit_sequence = {sequence}")).await.map_err(invalid)?;
-        if changes
-            .iter()
-            .map(|row| row.to_string().len())
-            .sum::<usize>()
-            > 4 * 1024 * 1024
-        {
-            return Err(FeedError::Reset);
-        }
+        let changes = self
+            .bounded_rows(&format!(
+                "SELECT * FROM organization_row_change WHERE organization_id = {organization} AND commit_sequence = {sequence}"
+            ))
+            .await?;
         let mut changes = changes
             .iter()
             .map(projection_worker::parse_change)

@@ -2,8 +2,88 @@ _format_version: "3.0"
 _transform: true
 
 services:
+  # Serve crawler instructions without waking Next.js or contacting a backend.
+  - name: robots
+    url: http://127.0.0.1:1
+    routes:
+      - name: robots
+        paths: ['~/robots\.txt$']
+    plugins:
+      - name: request-termination
+        config:
+          status_code: 200
+          content_type: text/plain
+          body: "User-agent: *\nDisallow: /\n"
+
+  # This is a private ERP, not a CMS. Reject scanner probes at the gateway.
+  - name: scanner-reject
+    url: http://127.0.0.1:1
+    routes:
+      - name: scanner-reject
+        paths: ['/.git', '/.env', '/wp-admin', '/wp-login.php', '/xmlrpc.php']
+    plugins:
+      - name: request-termination
+        config:
+          status_code: 404
+          content_type: application/json
+          body: '{"error":"Not found"}'
+
+  # Disabled features must not proxy to paid external ingestion or AI services.
+  - name: disabled-ingestion
+    url: http://127.0.0.1:1
+    routes:
+      - name: disabled-ingestion
+        paths: ['/ingest', '/_vercel/insights']
+    plugins:
+      - name: request-termination
+        config:
+          status_code: 404
+          content_type: application/json
+          body: '{"error":"Analytics ingestion is disabled"}'
+
+  # Railway probes this gateway-owned route. The request-termination plugin
+  # answers before proxying, so readiness never depends on web being deployed.
+  - name: gateway-health
+    url: http://127.0.0.1:1
+    routes:
+      - name: gateway-health
+        paths:
+          - /health/ready
+          - /health
+        strip_path: false
+    plugins:
+      - name: request-termination
+        config:
+          status_code: 200
+          content_type: application/json
+          body: '{"status":"ok","service":"api-gateway"}'
+
+  # The release workflow runs on GitHub's runners and cannot reach Railway's
+  # private network, while api-server stays unexposed. Admit exactly one GET
+  # path to its readiness report, which serves the migration catalog version
+  # that Phase 5 must verify before lifting the import pause. The report holds
+  # only fixed component details. Each call checks PostgreSQL and SpacetimeDB,
+  # so it keeps its own limit; a release polls about six times a minute.
+  - name: api-server-readiness
+    url: http://__API_SERVER_UPSTREAM_HOST__:__API_SERVER_UPSTREAM_PORT__/health/ready
+    routes:
+      - name: api-server-readiness
+        paths:
+          - '~/health/api$'
+        methods: [GET]
+        regex_priority: 10
+        strip_path: true
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 60
+          hour: 600
+          limit_by: ip
+          fault_tolerant: false
+          policy: cluster
+
   - name: web
-    url: http://web:3000
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__
     routes:
       - name: web-root
         paths:
@@ -13,17 +93,37 @@ services:
       - name: rate-limiting
         config:
           minute: 600
-          policy: redis
-          redis:
-            host: redis
-            port: 6379
-            timeout: 2000
+          hour: 6000
+          limit_by: ip
+          fault_tolerant: false
+          policy: cluster
       - name: request-size-limiting
         config:
           allowed_payload_size: 20
 
+  # A 20 MB source selection expands to about 27 MB in the JSON upload.
+  # Keep this allowance on import preparation; ordinary web requests stay at 20 MB.
+  - name: api-import-tasks
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__/api/import-tasks
+    routes:
+      - name: api-import-tasks
+        paths:
+          - /api/import-tasks
+        strip_path: true
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 30
+          hour: 300
+          limit_by: ip
+          fault_tolerant: false
+          policy: cluster
+      - name: request-size-limiting
+        config:
+          allowed_payload_size: 28
+
   - name: api-query
-    url: http://api-server:8082/v1/query
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__/api/query
     routes:
       - name: api-query
         paths:
@@ -33,14 +133,48 @@ services:
       - name: rate-limiting
         config:
           minute: 240
-          policy: redis
-          redis:
-            host: redis
-            port: 6379
-            timeout: 2000
+          hour: 3000
+          limit_by: ip
+          fault_tolerant: false
+          policy: cluster
+
+  - name: api-history
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__/api/history
+    routes:
+      - name: api-history
+        methods: [GET]
+        paths:
+          - /api/history
+        strip_path: true
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 240
+          hour: 3000
+          limit_by: ip
+          fault_tolerant: false
+          policy: cluster
+
+  - name: api-history-source-links
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__
+    routes:
+      - name: api-history-source-links
+        methods: [POST]
+        paths:
+          - '~/api/history/records/(?:account_move|account_move_line)/[0-9]+/source-links$'
+        regex_priority: 10
+        strip_path: false
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 90
+          hour: 1000
+          limit_by: ip
+          fault_tolerant: false
+          policy: cluster
 
   - name: api-call
-    url: http://api-server:8082/v1/call
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__/api/call
     routes:
       - name: api-call
         paths:
@@ -50,17 +184,16 @@ services:
       - name: rate-limiting
         config:
           minute: 90
-          policy: redis
-          redis:
-            host: redis
-            port: 6379
-            timeout: 2000
+          hour: 1000
+          limit_by: ip
+          fault_tolerant: false
+          policy: cluster
       - name: request-size-limiting
         config:
           allowed_payload_size: 20
 
   - name: api-stdb
-    url: http://api-server:8082/v1/stdb
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__/api/stdb
     routes:
       - name: api-stdb
         paths:
@@ -70,17 +203,16 @@ services:
       - name: rate-limiting
         config:
           minute: 240
-          policy: redis
-          redis:
-            host: redis
-            port: 6379
-            timeout: 2000
+          hour: 3000
+          limit_by: ip
+          fault_tolerant: false
+          policy: cluster
       - name: request-size-limiting
         config:
           allowed_payload_size: 32
 
   - name: api-auth-signin
-    url: http://api-server:8082/v1/auth/signin
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__/api/auth/signin
     routes:
       - name: api-auth-signin
         paths:
@@ -89,15 +221,27 @@ services:
     plugins: &auth_plugins
       - name: rate-limiting
         config:
-          minute: 30
-          policy: redis
-          redis:
-            host: redis
-            port: 6379
-            timeout: 2000
+          minute: 10
+          hour: 100
+          limit_by: ip
+          fault_tolerant: false
+          policy: cluster
+
+  - name: api-auth-signup
+    url: http://127.0.0.1:1
+    routes:
+      - name: api-auth-signup
+        paths: ['/api/auth/signup']
+        strip_path: true
+    plugins:
+      - name: request-termination
+        config:
+          status_code: 403
+          content_type: application/json
+          body: '{"error":"This initial release is invite-only. Contact your administrator."}'
 
   - name: api-auth-invite
-    url: http://api-server:8082/v1/auth/invite
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__/api/auth/invite
     routes:
       - name: api-auth-invite
         paths:
@@ -106,7 +250,7 @@ services:
     plugins: *auth_plugins
 
   - name: api-auth-accept-invite
-    url: http://api-server:8082/v1/auth/accept-invite
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__/api/auth/accept-invite
     routes:
       - name: api-auth-accept-invite
         paths:
@@ -115,7 +259,7 @@ services:
     plugins: *auth_plugins
 
   - name: api-auth-forgot-password
-    url: http://api-server:8082/v1/auth/forgot-password
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__/api/auth/forgot-password
     routes:
       - name: api-auth-forgot-password
         paths:
@@ -124,7 +268,7 @@ services:
     plugins: *auth_plugins
 
   - name: api-auth-reset-password
-    url: http://api-server:8082/v1/auth/reset-password
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__/api/auth/reset-password
     routes:
       - name: api-auth-reset-password
         paths:
@@ -133,7 +277,7 @@ services:
     plugins: *auth_plugins
 
   - name: api-crm
-    url: http://api-server:8082/v1/crm
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__/api/crm
     routes:
       - name: api-crm
         paths:
@@ -143,17 +287,16 @@ services:
       - name: rate-limiting
         config:
           minute: 180
-          policy: redis
-          redis:
-            host: redis
-            port: 6379
-            timeout: 2000
+          hour: 2000
+          limit_by: ip
+          fault_tolerant: false
+          policy: cluster
       - name: request-size-limiting
         config:
           allowed_payload_size: 20
 
   - name: api-sales
-    url: http://api-server:8082/v1/sales
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__/api/sales
     routes:
       - name: api-sales
         paths:
@@ -162,7 +305,7 @@ services:
     plugins: *domain_plugins
 
   - name: api-accounting
-    url: http://api-server:8082/v1/accounting
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__/api/accounting
     routes:
       - name: api-accounting
         paths:
@@ -171,7 +314,7 @@ services:
     plugins: *domain_plugins
 
   - name: api-inventory
-    url: http://api-server:8082/v1/inventory
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__/api/inventory
     routes:
       - name: api-inventory
         paths:
@@ -180,16 +323,18 @@ services:
     plugins: *domain_plugins
 
   - name: api-offline
-    url: http://api-server:8082/v1/offline
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__
     routes:
       - name: api-offline
         paths:
-          - /api/offline
-        strip_path: true
+          - ~/api/offline/product-categories/(?:scope|snapshot|pull|grant)$
+          - ~/api/offline/warehouse/receipts$
+        methods: [GET]
+        strip_path: false
     plugins: *domain_plugins
 
   - name: api-settings
-    url: http://api-server:8082/v1/settings
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__/api/settings
     routes:
       - name: api-settings
         paths:
@@ -198,7 +343,7 @@ services:
     plugins: *domain_plugins
 
   - name: api-proposals
-    url: http://api-server:8082/v1/proposals
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__/api/proposals
     routes:
       - name: api-proposals
         paths:
@@ -206,8 +351,39 @@ services:
         strip_path: true
     plugins: *domain_plugins
 
+  # Generic ERP commands are Rust-owned. Route them here rather than relying on
+  # Next.js build-time rewrites, which may be absent in a standalone image.
+  - name: api-operations
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__/api/operations
+    routes:
+      - name: api-operations
+        paths:
+          - /api/operations
+        strip_path: true
+    plugins: *domain_plugins
+
+  - name: api-compat-reducer
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__/api/compat/reducer
+    routes:
+      - name: api-compat-reducer
+        paths:
+          - /api/compat/reducer
+        strip_path: true
+    plugins: *domain_plugins
+
+  # Meta verifies the sender and posts signed callbacks directly to Rust.
+  # All staff-facing operations continue through the authenticated web gateway.
+  - name: whatsapp-meta-callback
+    url: http://__API_SERVER_UPSTREAM_HOST__:__API_SERVER_UPSTREAM_PORT__
+    routes:
+      - name: whatsapp-meta-callback
+        paths: ['~/v1/webhooks/whatsapp/meta$']
+        methods: [GET, POST]
+        strip_path: false
+    plugins: *domain_plugins
+
   - name: api-realtime
-    url: http://api-server:8082/v1/realtime
+    url: http://__API_SERVER_UPSTREAM_HOST__:__API_SERVER_UPSTREAM_PORT__/v1/realtime
     routes:
       - name: api-realtime
         paths:
@@ -220,38 +396,240 @@ services:
       - name: rate-limiting
         config:
           minute: 120
-          policy: redis
-          redis:
-            host: redis
-            port: 6379
-            timeout: 2000
+          hour: 1500
+          limit_by: ip
+          fault_tolerant: false
+          policy: cluster
+
+  # Alpha workbench and reviewed knowledge workflows. Route admission reaches
+  # the existing session-owned BFF; company scope, grants, certification, privacy,
+  # budgets and human approval remain enforced by the owning handlers.
+  # Keep this service name stable so shared PostgreSQL rate counters survive.
+  # Every feature is admitted by exact path and method.
+  - name: web-ai-alpha-pilot
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__
+    routes:
+      - name: web-ai-alpha-acceptance-session
+        paths:
+          - '~/api/ai/acceptance/session$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-local-runner-discovery
+        paths:
+          - '~/api/ai/local-runner/devices$'
+        methods: [GET]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-diagnostics
+        paths:
+          - '~/api/ai/health$'
+        methods: [GET]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-skills-catalog
+        paths:
+          - '~/api/ai/skills$'
+        methods: [GET]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-skill-config
+        paths:
+          - '~/api/ai/skills/config$'
+        methods: [PATCH]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-contextual-chat
+        paths:
+          - '~/api/ai/rag(?:/stream)?$'
+          - '~/api/ai/forms/(?:suggest|validate)$'
+          - '~/api/ai/context/(?:search|ingest)$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-chat-history
+        paths:
+          - '~/api/ai/chat/(?:decisions|widget-receipts)$'
+        methods: [GET, POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-chat-reference-resolution
+        paths:
+          - '~/api/ai/chat/references/resolve$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-document-evidence
+        paths:
+          - '~/api/ai/evidence/ingestion/documents(?:/lifecycle)?$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-import-mapping
+        paths:
+          - '~/api/ai/import/(?:analyze|preview)$'
+          - '~/api/ai/workbooks/prepare$'
+          - '~/api/ai/skills/import-mapping$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-operational-skills
+        paths:
+          - '~/api/ai/skills/(?:daily-briefing|insights-scan)$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-policy-evaluate
+        paths:
+          - '~/api/ai/policy/evaluate$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-certification-read
+        paths:
+          - '~/api/ai/skills/certifications(?:/[1-9][0-9]*)?$'
+        methods: [GET]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-certification-request
+        paths:
+          - '~/api/ai/skills/certifications$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-published-skill-run
+        paths:
+          - '~/api/ai/skills/published/[1-9][0-9]*/run$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-skill-user-access
+        paths:
+          - '~/api/ai/skills/user-access$'
+        methods: [GET, PUT]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-platform-profile
+        paths:
+          - '~/api/ai/harness/profile$'
+        methods: [GET, POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-harness-privacy
+        paths:
+          - '~/api/ai/harness/privacy-policy$'
+        methods: [GET, POST, PUT]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-discount-comparison
+        paths:
+          - '~/api/ai/product-discount-comparison$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-surface-provisioning
+        paths:
+          - '~/api/ai/skills/provision-surfaces$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-run-history
+        paths:
+          - '~/api/ai/evidence/runs/history$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-report-and-inspect
+        paths:
+          - '~/api/ai/skills/report-analysis$'
+          - '~/api/ai/evidence/runs/inspect$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-run-lifecycle
+        paths:
+          - '~/api/ai/runs/lifecycle$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-report-readiness
+        paths:
+          - '~/api/ai/skills/report-analysis/readiness$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-analytics
+        paths:
+          - '~/api/ai/alpha-analytics$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-green-skills
+        paths:
+          - '~/api/ai/report/compose$'
+          - '~/api/ai/inventory/low-stock$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-finance-reviews
+        paths:
+          - '~/api/ai/skills/finance/(?:finance_report_review|bank_reconciliation_review|period_close_review|expense_evidence_review|finance_variance_review)$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-action-drafts
+        paths:
+          - '~/api/ai/action-draft/bridge$'
+          - '~/api/ai/actions/draft$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-evidence-workflows
+        paths:
+          - '~/api/ai/evidence/(?:inspect|review-queue|rag-outcomes|contributions|decisions|reviews)$'
+          - '~/api/ai/evidence/runs/export$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-knowledge-promotion-read
+        paths:
+          - '~/api/ai/knowledge/skill-promotions/company/[1-9][0-9]*$'
+        methods: [GET]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-knowledge-promotion-write
+        paths:
+          - '~/api/ai/knowledge/skill-promotions$'
+          - '~/api/ai/knowledge/skill-promotions/[1-9][0-9]*/review$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+    plugins: *domain_plugins
 
   - name: web-ai
-    url: http://web:3000
+    url: http://127.0.0.1:1
     routes:
       - name: web-ai
         paths:
           - /api/ai
         strip_path: false
     plugins:
-      - name: rate-limiting
+      - name: request-termination
         config:
-          minute: 60
-          policy: redis
-          redis:
-            host: redis
-            port: 6379
-            timeout: 2000
-      - name: request-size-limiting
-        config:
-          allowed_payload_size: 20
+          status_code: 503
+          content_type: application/json
+          body: '{"error":"AI endpoint is not admitted to this Alpha release"}'
 
 plugins:
+  - name: response-transformer
+    config:
+      add:
+        headers:
+          - 'X-Robots-Tag:noindex, nofollow, noarchive'
   - name: cors
     config:
       origins:
-        - http://localhost:8000
-        - http://127.0.0.1:8000
+        - '__CORS_ORIGIN__'
       credentials: true
       methods:
         - GET

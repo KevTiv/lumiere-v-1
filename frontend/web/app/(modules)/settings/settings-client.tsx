@@ -1,10 +1,15 @@
 "use client"
 
-import { useState } from "react"
+import { commaSeparatedList as csvList } from "@lumiere/erp-shared/form-coercion"
+import { useWorkOsAuthMode } from "@/lib/auth-mode-context"
+
+import { useMemo, useState } from "react"
+import { useConfirmDialog } from "@lumiere/ui/hooks/use-confirm-dialog"
 import { useTranslation, i18n } from "@lumiere/i18n"
-import { DashboardHeader, FormModal, MissingOrganization, SettingsModule, type FormConfig } from "@lumiere/ui"
+import { useWorkspaceProfile } from "@lumiere/ui/lib/workspace-profile-context"
+import { Building2, Plug, Wrench } from "lucide-react"
+import { DashboardHeader, FormModal, MissingOrganization, SettingsModule, type FormConfig, type SettingsExtraSection } from "@lumiere/ui"
 import {
-  toCreateCompanyParams,
   toCreateWhatsAppBusinessAccountParams,
 } from "@lumiere/erp-shared/settings-create-params"
 import {
@@ -30,36 +35,29 @@ import {
   useUpdateGoogleDriveCredentials,
   useUpdateOrgMemberRole,
   useUpdateUserEmail,
-  useUpdateUserProfile,
   useUpdateWhatsappCredentials,
 } from "@lumiere/query-hooks/hooks/auth"
-import {
-  useCreateCompany,
-  useCreateDataClassification,
-  useCreateDataClassificationRule,
-  useDeleteCompany,
-  useUpdateCompany,
-  useUpdateCompanyAddress,
-  useUpdateCompanyBusiness,
-  useUpdateCompanyHierarchy,
-} from "@lumiere/query-hooks/hooks/organization-company"
-import type {
-  CreateDataClassificationParams,
-  CreateDataClassificationRuleParams,
-  UpdateCompanyAddressParams,
-  UpdateCompanyBusinessParams,
-  UpdateCompanyHierarchyParams,
-  UpdateCompanyParams,
-} from "@lumiere/stdb/types"
-import { GuidedImportWizard } from "@/lib/guided-import-wizard"
+import { useVocabularySections } from "../../../lib/product-vocabulary-panel"
+import { dataImportSection } from "./data-import-section"
+import { CompanySetupWorkspace } from "@/lib/company-setup-workspace"
 import { useSettingsModuleSubscription } from "@/lib/module-subscription-hooks"
 import { hasValidOrganizationId, orgBigInts } from "@/lib/org-scoped"
+import { recordOptions, withLinkedPickers } from "@/lib/linked-options"
+import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
+import { uploadDocumentBlob } from "@/lib/document-blob-upload"
+
+async function uploadInvoiceLogo(file: File, companyId: string | null): Promise<string> {
+  if (companyId !== null && (!/^[1-9]\d*$/.test(companyId) || !Number.isSafeInteger(Number(companyId)))) {
+    throw new Error("This company identifier cannot be safely used for logo upload")
+  }
+  const uploaded = await uploadDocumentBlob({ file, companyId: companyId === null ? undefined : BigInt(companyId), purpose: "branding" })
+  return `${uploaded.url}?sha256=${uploaded.checksum}`
+}
 
 type SettingsAction =
   | "createAuditRule"
   | "updateAuditRule"
   | "endSession"
-  | "updateProfile"
   | "updateEmail"
   | "recordPrivacyConsent"
   | "googleDriveCredentials"
@@ -74,14 +72,6 @@ type SettingsAction =
   | "grantPermission"
   | "revokePermission"
   | "archiveAiChatSession"
-  | "createCompany"
-  | "updateCompany"
-  | "updateCompanyAddress"
-  | "updateCompanyBusiness"
-  | "updateCompanyHierarchy"
-  | "deleteCompany"
-  | "createDataClassification"
-  | "createDataClassificationRule"
   | "updateOrgMemberRole"
   | "createUserInviteDirect"
   | "createUserSession"
@@ -118,7 +108,24 @@ const permissionActionOptions = [
   { value: "All", label: "All" },
 ]
 
-const settingsActionForms: Record<SettingsAction, FormConfig> = {
+// `createCompany` is only used by the first-organization setup; Settings edits companies inline.
+const settingsActionForms: Record<SettingsAction | "createCompany", FormConfig> = {
+  createCompany: {
+    id: "settings-create-company",
+    title: "Create Company",
+    submitLabel: "Create company",
+    sections: [
+      {
+        id: "company",
+        fields: [
+          { id: "name", type: "text", name: "name", label: "Name", required: true, width: "1/2" },
+          { id: "code", type: "text", name: "code", label: "Code", required: true, width: "1/2" },
+          { id: "currency", type: "number", name: "currencyId", label: "Currency", required: true, width: "1/2" },
+          { id: "country", type: "text", name: "addressCountryCode", label: "Country code", width: "1/2" },
+        ],
+      },
+    ],
+  },
   createAuditRule: {
     id: "settings-create-audit-rule",
     title: "Create Audit Rule",
@@ -160,22 +167,6 @@ const settingsActionForms: Record<SettingsAction, FormConfig> = {
     submitLabel: "End session",
     sections: [{ id: "session", fields: [{ id: "session-id", type: "number", name: "sessionId", label: "Session ID", required: true }] }],
   },
-  updateProfile: {
-    id: "settings-update-profile",
-    title: "Update Profile",
-    submitLabel: "Update profile",
-    sections: [
-      {
-        id: "profile",
-        fields: [
-          { id: "name", type: "text", name: "name", label: "Name", width: "1/2" },
-          { id: "department", type: "text", name: "department", label: "Department", width: "1/2" },
-          { id: "timezone", type: "text", name: "timezone", label: "Timezone", width: "1/2" },
-          { id: "locale", type: "text", name: "locale", label: "Locale", width: "1/2" },
-        ],
-      },
-    ],
-  },
   updateEmail: {
     id: "settings-update-email",
     title: "Update Email",
@@ -184,7 +175,7 @@ const settingsActionForms: Record<SettingsAction, FormConfig> = {
       {
         id: "email",
         fields: [
-          { id: "email", type: "text", name: "email", label: "Email", required: true, width: "1/2" },
+          { id: "email", type: "email", name: "email", label: "Email", required: true, width: "1/2" },
           { id: "verified", type: "switch", name: "emailVerified", label: "Email verified", width: "1/2" },
         ],
       },
@@ -245,7 +236,7 @@ const settingsActionForms: Record<SettingsAction, FormConfig> = {
         id: "connection",
         fields: [
           { id: "name", type: "text", name: "name", label: "Name", required: true, width: "1/2" },
-          { id: "account-email", type: "text", name: "accountEmail", label: "Account email", required: true, width: "1/2" },
+          { id: "account-email", type: "email", name: "accountEmail", label: "Account email", required: true, width: "1/2" },
           { id: "account-id", type: "text", name: "accountId", label: "Account ID", required: true, width: "1/2" },
           { id: "credentials-ref", type: "text", name: "credentialsReference", label: "Credentials reference", required: true, width: "1/2" },
           { id: "root-folder", type: "text", name: "rootFolderId", label: "Root folder ID", width: "1/2" },
@@ -253,7 +244,7 @@ const settingsActionForms: Record<SettingsAction, FormConfig> = {
           { id: "sync-enabled", type: "switch", name: "syncEnabled", label: "Sync enabled", defaultValue: true, width: "1/3" },
           { id: "webhook-enabled", type: "switch", name: "webhookEnabled", label: "Webhook enabled", width: "1/3" },
           { id: "sync-direction", type: "select", name: "syncDirection", label: "Sync direction", defaultValue: "Bidirectional", options: syncDirectionOptions, width: "1/3" },
-          { id: "webhook-url", type: "text", name: "webhookUrl", label: "Webhook URL", width: "1/2" },
+          { id: "webhook-url", type: "url", name: "webhookUrl", label: "Webhook URL", width: "1/2" },
           { id: "webhook-secret", type: "text", name: "webhookSecretReference", label: "Webhook secret reference", width: "1/2" },
           { id: "sync-frequency", type: "number", name: "syncFrequencyMinutes", label: "Sync frequency minutes", defaultValue: 60, width: "1/2" },
           { id: "max-file-size", type: "number", name: "maxFileSizeMb", label: "Max file size MB", defaultValue: 50, width: "1/2" },
@@ -277,7 +268,7 @@ const settingsActionForms: Record<SettingsAction, FormConfig> = {
           { id: "sync-enabled", type: "switch", name: "syncEnabled", label: "Sync enabled", width: "1/3" },
           { id: "auto-sync", type: "switch", name: "autoSyncFiles", label: "Auto sync files", width: "1/3" },
           { id: "webhook-enabled", type: "switch", name: "webhookEnabled", label: "Webhook enabled", width: "1/3" },
-          { id: "webhook-url", type: "text", name: "webhookUrl", label: "Webhook URL", width: "1/2" },
+          { id: "webhook-url", type: "url", name: "webhookUrl", label: "Webhook URL", width: "1/2" },
           { id: "sync-direction", type: "select", name: "syncDirection", label: "Sync direction", defaultValue: "Bidirectional", options: syncDirectionOptions, width: "1/2" },
           { id: "sync-frequency", type: "number", name: "syncFrequencyMinutes", label: "Sync frequency minutes", width: "1/2" },
           { id: "max-file-size", type: "number", name: "maxFileSizeMb", label: "Max file size MB", width: "1/2" },
@@ -318,7 +309,7 @@ const settingsActionForms: Record<SettingsAction, FormConfig> = {
           { id: "primary", type: "switch", name: "isPrimary", label: "Primary account", width: "1/3" },
           { id: "webhook-enabled", type: "switch", name: "webhookEnabled", label: "Webhook enabled", width: "1/3" },
           { id: "daily-limit", type: "number", name: "dailyMessageLimit", label: "Daily message limit", defaultValue: 1000, width: "1/3" },
-          { id: "webhook-url", type: "text", name: "webhookUrl", label: "Webhook URL", width: "1/2" },
+          { id: "webhook-url", type: "url", name: "webhookUrl", label: "Webhook URL", width: "1/2" },
           { id: "events", type: "text", name: "subscribedWebhookEvents", label: "Subscribed events (CSV)", defaultValue: "messages,message_status,account_alerts", width: "1/2" },
           { id: "namespace", type: "text", name: "templateNamespace", label: "Template namespace", width: "1/2" },
           { id: "media", type: "text", name: "mediaProvider", label: "Media provider", width: "1/2" },
@@ -342,7 +333,7 @@ const settingsActionForms: Record<SettingsAction, FormConfig> = {
       { id: "interactive", type: "switch", name: "interactiveMessagingEnabled", label: "Interactive", width: "1/4" },
       { id: "webhook-enabled", type: "switch", name: "webhookEnabled", label: "Webhook enabled", width: "1/2" },
       { id: "daily-limit", type: "number", name: "dailyMessageLimit", label: "Daily message limit", width: "1/2" },
-      { id: "webhook-url", type: "text", name: "webhookUrl", label: "Webhook URL", width: "1/2" },
+      { id: "webhook-url", type: "url", name: "webhookUrl", label: "Webhook URL", width: "1/2" },
       { id: "events", type: "text", name: "subscribedWebhookEvents", label: "Subscribed events (CSV)", width: "1/2" },
       { id: "namespace", type: "text", name: "templateNamespace", label: "Template namespace", width: "1/2" },
       { id: "media", type: "text", name: "mediaProvider", label: "Media provider", width: "1/2" },
@@ -388,124 +379,6 @@ const settingsActionForms: Record<SettingsAction, FormConfig> = {
       { id: "archived", type: "switch", name: "archived", label: "Archived", defaultValue: true, width: "1/2" },
     ] }],
   },
-  createCompany: {
-    id: "settings-create-company",
-    title: "Create Company",
-    submitLabel: "Create company",
-    sections: [
-      {
-        id: "company",
-        fields: [
-          { id: "name", type: "text", name: "name", label: "Name", required: true, width: "1/2" },
-          { id: "code", type: "text", name: "code", label: "Code", required: true, width: "1/2" },
-          { id: "currency", type: "number", name: "currencyId", label: "Currency ID", width: "1/2" },
-          { id: "country", type: "text", name: "addressCountryCode", label: "Country code", width: "1/2" },
-        ],
-      },
-    ],
-  },
-  updateCompany: {
-    id: "settings-update-company",
-    title: "Update Company",
-    submitLabel: "Update company",
-    sections: [
-      {
-        id: "company",
-        fields: [
-          { id: "company-id", type: "number", name: "companyId", label: "Company ID", required: true, width: "1/2" },
-          { id: "name", type: "text", name: "name", label: "Name", width: "1/2" },
-          { id: "code", type: "text", name: "code", label: "Code", width: "1/2" },
-          { id: "active", type: "switch", name: "isActive", label: "Active", width: "1/2" },
-        ],
-      },
-    ],
-  },
-  updateCompanyAddress: {
-    id: "settings-update-company-address",
-    title: "Update Company Address",
-    submitLabel: "Update address",
-    sections: [
-      {
-        id: "address",
-        fields: [
-          { id: "company-id", type: "number", name: "companyId", label: "Company ID", required: true, width: "1/2" },
-          { id: "street", type: "text", name: "addressStreet", label: "Street", width: "1/2" },
-          { id: "city", type: "text", name: "addressCity", label: "City", width: "1/2" },
-          { id: "zip", type: "text", name: "addressZip", label: "Zip", width: "1/2" },
-          { id: "country", type: "text", name: "addressCountryCode", label: "Country code", width: "1/2" },
-        ],
-      },
-    ],
-  },
-  updateCompanyBusiness: {
-    id: "settings-update-company-business",
-    title: "Update Company Business",
-    submitLabel: "Update business",
-    sections: [
-      {
-        id: "business",
-        fields: [
-          { id: "company-id", type: "number", name: "companyId", label: "Company ID", required: true, width: "1/2" },
-          { id: "tax", type: "text", name: "taxId", label: "Tax ID", width: "1/2" },
-          { id: "registry", type: "text", name: "companyRegistry", label: "Company registry", width: "1/2" },
-        ],
-      },
-    ],
-  },
-  updateCompanyHierarchy: {
-    id: "settings-update-company-hierarchy",
-    title: "Update Company Hierarchy",
-    submitLabel: "Update hierarchy",
-    sections: [
-      {
-        id: "hierarchy",
-        fields: [
-          { id: "company-id", type: "number", name: "companyId", label: "Company ID", required: true, width: "1/3" },
-          { id: "parent-id", type: "number", name: "parentId", label: "Parent ID", width: "1/3" },
-          { id: "is-parent", type: "switch", name: "isParent", label: "Is parent", width: "1/3" },
-        ],
-      },
-    ],
-  },
-  deleteCompany: {
-    id: "settings-delete-company",
-    title: "Delete Company",
-    submitLabel: "Delete company",
-    sections: [{ id: "company", fields: [{ id: "company-id", type: "number", name: "companyId", label: "Company ID", required: true }] }],
-  },
-  createDataClassification: {
-    id: "settings-create-data-classification",
-    title: "Create Data Classification",
-    submitLabel: "Create classification",
-    sections: [
-      {
-        id: "classification",
-        fields: [
-          { id: "name", type: "text", name: "name", label: "Name", required: true, width: "1/2" },
-          { id: "level", type: "number", name: "level", label: "Level", defaultValue: 2, width: "1/2" },
-          { id: "description", type: "textarea", name: "description", label: "Description", rows: 3, width: "full" },
-          { id: "retention", type: "number", name: "retentionDays", label: "Retention days", width: "1/2" },
-          { id: "encrypt", type: "switch", name: "encryptionRequired", label: "Encryption required", width: "1/2" },
-        ],
-      },
-    ],
-  },
-  createDataClassificationRule: {
-    id: "settings-create-data-classification-rule",
-    title: "Create Data Classification Rule",
-    submitLabel: "Create rule",
-    sections: [
-      {
-        id: "rule",
-        fields: [
-          { id: "table", type: "text", name: "tableName", label: "Table name", required: true, width: "1/2" },
-          { id: "column", type: "text", name: "columnName", label: "Column name", required: true, width: "1/2" },
-          { id: "classification", type: "number", name: "classificationId", label: "Classification ID", required: true, width: "1/2" },
-          { id: "applies", type: "text", name: "appliesTo", label: "Applies to", defaultValue: "all", width: "1/2" },
-        ],
-      },
-    ],
-  },
   updateOrgMemberRole: {
     id: "settings-update-org-member-role",
     title: "Update Org Member Role",
@@ -529,7 +402,7 @@ const settingsActionForms: Record<SettingsAction, FormConfig> = {
       {
         id: "invite",
         fields: [
-          { id: "email", type: "text", name: "email", label: "Email", required: true, width: "1/2" },
+          { id: "email", type: "email", name: "email", label: "Email", required: true, width: "1/2" },
           { id: "role-id", type: "number", name: "roleId", label: "Role ID", required: true, width: "1/2" },
           { id: "hash", type: "textarea", name: "tokenHash", label: "Token hash", required: true, rows: 2, width: "full" },
           { id: "invited-by", type: "text", name: "invitedBy", label: "Invited by identity", required: true, width: "1/2" },
@@ -606,13 +479,6 @@ function optionalText(value: unknown): string | null {
   return raw ? raw : null
 }
 
-function csvList(value: unknown): string[] {
-  return String(value ?? "")
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean)
-}
-
 function optionalTimestamp(value: unknown): { microsSinceUnixEpoch: bigint } | null {
   const raw = String(value ?? "").trim()
   if (!raw) return null
@@ -621,43 +487,97 @@ function optionalTimestamp(value: unknown): { microsSinceUnixEpoch: bigint } | n
   return { microsSinceUnixEpoch: BigInt(millis) * 1000n }
 }
 
-export function SettingsClient({ organizationId }: { organizationId?: number }) {
+export function SettingsClient({
+  organizationId,
+  firstOrgProfile = false,
+  financeSetup = false,
+}: {
+  organizationId?: number
+  firstOrgProfile?: boolean
+  financeSetup?: boolean
+}) {
   const { t } = useTranslation()
+  const vocabularySections = useVocabularySections(organizationId)
   if (!hasValidOrganizationId(organizationId)) return <MissingOrganization />
-  return <SettingsLoaded organizationId={organizationId} title={t("settings.page.title")} description={t("settings.page.description")} />
+  const dataSections = [dataImportSection(organizationId), ...vocabularySections]
+  if (firstOrgProfile && financeSetup) {
+    return (
+      <FinanceAlphaSetup
+        organizationId={organizationId}
+        dataSections={dataSections}
+        title={t("settings.page.title")}
+        description={t("settings.page.description")}
+      />
+    )
+  }
+  if (firstOrgProfile) {
+    return (
+      <div className="space-y-(--group-gap)">
+        <DashboardHeader title={t("settings.page.title")} description={t("settings.page.description")} />
+        <SettingsModule firstOrgProfile extraSections={dataSections} />
+      </div>
+    )
+  }
+  return <SettingsLoaded dataSections={dataSections} organizationId={organizationId} title={t("settings.page.title")} description={t("settings.page.description")} />
 }
 
-function SettingsLoaded({
+function FinanceAlphaSetup({
   organizationId,
+  dataSections,
   title,
   description,
 }: {
   organizationId: number
+  dataSections: SettingsExtraSection[]
   title: string
   description: string
 }) {
+  return (
+    <div className="space-y-(--group-gap)">
+      <DashboardHeader title={title} description={description} />
+      <CompanySetupWorkspace organizationId={organizationId} />
+      <SettingsModule firstOrgProfile extraSections={dataSections} />
+    </div>
+  )
+}
+
+function SettingsLoaded({
+  organizationId,
+  dataSections,
+  title,
+  description,
+}: {
+  organizationId: number
+  dataSections: SettingsExtraSection[]
+  title: string
+  description: string
+}) {
+  const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog()
   useSettingsModuleSubscription()
   const { orgId } = orgBigInts(organizationId)
+  const hostedAuth = useWorkOsAuthMode()
+  const workspaceProfile = useWorkspaceProfile()
   const [activeAction, setActiveAction] = useState<SettingsAction | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
 
+  const { data: companyRows = [] } = useCompanies(organizationId, true)
+  const linkedOptions = useMemo(() => {
+    const companyOptions = recordOptions(companyRows as unknown as Record<string, unknown>[], (row) => row.name)
+    return {
+      companyId: companyOptions,
+    }
+  },
+    [companyRows],
+  )
+
   const createAuditRule = useCreateAuditRule(orgId)
   const updateAuditRule = useUpdateAuditRule(orgId)
   const endSession = useEndUserSession(orgId)
-  const updateProfile = useUpdateUserProfile(orgId)
   const updateEmail = useUpdateUserEmail(orgId)
   const recordPrivacyConsent = useRecordPrivacyConsent(orgId)
   const updateGoogleDriveCredentials = useUpdateGoogleDriveCredentials(orgId)
   const updateWhatsappCredentials = useUpdateWhatsappCredentials(orgId)
-  const createCompany = useCreateCompany(organizationId)
-  const updateCompany = useUpdateCompany()
-  const updateCompanyAddress = useUpdateCompanyAddress()
-  const updateCompanyBusiness = useUpdateCompanyBusiness()
-  const updateCompanyHierarchy = useUpdateCompanyHierarchy()
-  const deleteCompany = useDeleteCompany()
-  const createDataClassification = useCreateDataClassification(organizationId)
-  const createDataClassificationRule = useCreateDataClassificationRule(organizationId)
   const updateOrgMemberRole = useUpdateOrgMemberRole(orgId)
   const createUserInviteDirect = useCreateUserInviteReducer(orgId)
   const createUserSession = useCreateUserSession(orgId)
@@ -667,19 +587,10 @@ function SettingsLoaded({
     createAuditRule.isPending ||
     updateAuditRule.isPending ||
     endSession.isPending ||
-    updateProfile.isPending ||
     updateEmail.isPending ||
     recordPrivacyConsent.isPending ||
     updateGoogleDriveCredentials.isPending ||
     updateWhatsappCredentials.isPending ||
-    createCompany.isPending ||
-    updateCompany.isPending ||
-    updateCompanyAddress.isPending ||
-    updateCompanyBusiness.isPending ||
-    updateCompanyHierarchy.isPending ||
-    deleteCompany.isPending ||
-    createDataClassification.isPending ||
-    createDataClassificationRule.isPending ||
     updateOrgMemberRole.isPending ||
     createUserInviteDirect.isPending ||
     createUserSession.isPending ||
@@ -700,8 +611,7 @@ function SettingsLoaded({
         })
       } else if (activeAction === "endSession") {
         await endSession.mutateAsync(formData.sessionId as string | number)
-      } else if (activeAction === "updateProfile") {
-        await updateProfile.mutateAsync(compactParams(formData, ["name", "department", "timezone", "locale"]))
+
       } else if (activeAction === "updateEmail") {
         await updateEmail.mutateAsync({
           email: String(formData.email ?? ""),
@@ -759,7 +669,7 @@ function SettingsLoaded({
             formData.syncFrequencyMinutes === undefined || formData.syncFrequencyMinutes === "" ? undefined : Number(formData.syncFrequencyMinutes),
         })
       } else if (activeAction === "deleteIntegration") {
-        if (!confirm("Delete this integration?")) return
+        if (!(await confirmDialog({ description: "Delete this integration?" }))) return
         await deleteIntegration(
           orgId,
           toBigIntId(formData.integrationId, "Integration ID"),
@@ -788,7 +698,7 @@ function SettingsLoaded({
           mediaProvider: optionalText(formData.mediaProvider),
         })
       } else if (activeAction === "deleteWhatsappBusinessAccount") {
-        if (!confirm("Delete this WhatsApp Business account?")) return
+        if (!(await confirmDialog({ description: "Delete this WhatsApp Business account?" }))) return
         await deleteWhatsAppBusinessAccount(orgId, toBigIntId(formData.accountId, "Account ID"))
       } else if (activeAction === "setWhatsappPrimaryAccount") {
         await setWhatsAppPrimaryAccount(orgId, toBigIntId(formData.accountId, "Account ID"))
@@ -802,7 +712,7 @@ function SettingsLoaded({
           effect: String(formData.effect ?? "Allow") as "Allow" | "Deny",
         })
       } else if (activeAction === "revokePermission") {
-        if (!confirm("Revoke this permission?")) return
+        if (!(await confirmDialog({ description: "Revoke this permission?" }))) return
         await revokePermission(orgId, toBigIntId(formData.permissionId, "Permission ID"))
       } else if (activeAction === "archiveAiChatSession") {
         await archiveAiChatSession(
@@ -811,53 +721,14 @@ function SettingsLoaded({
           String(formData.sessionKey ?? ""),
           Boolean(formData.archived),
         )
-      } else if (activeAction === "createCompany") {
-        const currencyRaw = formData.currencyId
-        const currencyId =
-          currencyRaw != null && String(currencyRaw).trim() !== ""
-            ? BigInt(String(currencyRaw))
-            : undefined
-        const params = toCreateCompanyParams(formData, currencyId ? { currencyId } : undefined)
-        if (!params) throw new Error(i18n.t("common.paramsMapper.invalidCompany"))
-        await createCompany.mutateAsync(params)
-      } else if (activeAction === "updateCompany") {
-        await updateCompany.mutateAsync({
-          companyId: toBigIntId(formData.companyId, "Company ID"),
-          organizationId,
-          params: compactParams(formData, ["name", "code", "isActive"]),
-        })
-      } else if (activeAction === "updateCompanyAddress") {
-        await updateCompanyAddress.mutateAsync({
-          companyId: toBigIntId(formData.companyId, "Company ID"),
-          organizationId,
-          params: compactParams(formData, ["addressStreet", "addressCity", "addressZip", "addressCountryCode"]),
-        })
-      } else if (activeAction === "updateCompanyBusiness") {
-        await updateCompanyBusiness.mutateAsync({
-          companyId: toBigIntId(formData.companyId, "Company ID"),
-          organizationId,
-          params: compactParams(formData, ["taxId", "companyRegistry"]),
-        })
-      } else if (activeAction === "updateCompanyHierarchy") {
-        const parentRaw = String(formData.parentId ?? "").trim()
-        await updateCompanyHierarchy.mutateAsync({
-          companyId: toBigIntId(formData.companyId, "Company ID"),
-          organizationId,
-          params: {
-            ...compactParams(formData, ["isParent"]),
-            parentId: parentRaw !== "" ? BigInt(parentRaw) : undefined,
-          },
-        })
-      } else if (activeAction === "deleteCompany") {
-        if (!confirm("Delete this company?")) return
-        await deleteCompany.mutateAsync({
-          companyId: toBigIntId(formData.companyId, "Company ID"),
-          organizationId,
-        })
-      } else if (activeAction === "createDataClassification") {
-        await createDataClassification.mutateAsync(compactParams(formData, ["name", "level", "description", "retentionDays", "encryptionRequired"]) as unknown as CreateDataClassificationParams)
-      } else if (activeAction === "createDataClassificationRule") {
-        await createDataClassificationRule.mutateAsync(compactParams(formData, ["tableName", "columnName", "classificationId", "appliesTo"]) as unknown as CreateDataClassificationRuleParams)
+
+
+
+
+
+
+
+
       } else if (activeAction === "updateOrgMemberRole") {
         await updateOrgMemberRole.mutateAsync({
           userOrgId: formData.userOrgId as string | number,
@@ -914,7 +785,6 @@ function SettingsLoaded({
     { id: "createAuditRule", title: "Create audit rule", description: "Add a new audit rule for monitored resources." },
     { id: "updateAuditRule", title: "Update audit rule", description: "Patch an existing audit rule by ID." },
     { id: "endSession", title: "End session", description: "Terminate a user session by session ID." },
-    { id: "updateProfile", title: "Profile", description: "Update profile fields for the current identity." },
     { id: "updateEmail", title: "Email", description: "Update email and verification state." },
     { id: "recordPrivacyConsent", title: "Privacy consent", description: "Record a contact consent decision." },
     { id: "googleDriveCredentials", title: "Google Drive", description: "Update integration credentials." },
@@ -929,25 +799,18 @@ function SettingsLoaded({
     { id: "grantPermission", title: "Grant permission", description: "Create a role or user permission grant." },
     { id: "revokePermission", title: "Revoke permission", description: "Delete an organization permission by ID." },
     { id: "archiveAiChatSession", title: "AI chat archive", description: "Archive or restore an AI chat session." },
-    { id: "createCompany", title: "Create company", description: "Create a company record in the organization." },
-    { id: "updateCompany", title: "Update company", description: "Patch core company fields." },
-    { id: "updateCompanyAddress", title: "Company address", description: "Update company address fields." },
-    { id: "updateCompanyBusiness", title: "Company business", description: "Update tax and registry fields." },
-    { id: "updateCompanyHierarchy", title: "Company hierarchy", description: "Update parent/company hierarchy settings." },
-    { id: "deleteCompany", title: "Delete company", description: "Delete a company by ID." },
-    { id: "createDataClassification", title: "Data classification", description: "Create a data privacy classification." },
-    { id: "createDataClassificationRule", title: "Classification rule", description: "Map a classification to a table column." },
     { id: "updateOrgMemberRole", title: "Org member role", description: "Set membership role by role display name." },
-    { id: "createUserInviteDirect", title: "Invite (direct reducer)", description: "Superuser: create invite row directly." },
-    { id: "createUserSession", title: "Create session", description: "Record a user session row (admin/testing)." },
+    { id: "createUserInviteDirect", title: "Create an invite record", description: "For superusers. Requires an existing token hash and an expiry date." },
+    { id: "createUserSession", title: "Create a session record", description: "Record a session token and its expiry for administration or testing." },
     { id: "logAuditEvent", title: "Log audit event", description: "Insert a manual audit log entry." },
   ]
 
-  const integrationActions = actions.filter((action) =>
+  const visibleActions = actions.filter((action) => action.id !== "archiveAiChatSession" || workspaceProfile === "full")
+  const integrationActions = visibleActions.filter((action) =>
     INTEGRATION_SETTINGS_ACTIONS.includes(action.id),
   )
-  const adminActions = actions.filter(
-    (action) => !INTEGRATION_SETTINGS_ACTIONS.includes(action.id),
+  const adminActions = visibleActions.filter(
+    (action) => !INTEGRATION_SETTINGS_ACTIONS.includes(action.id) && !(hostedAuth && action.id === "updateEmail"),
   )
 
   const openAction = (id: SettingsAction) => {
@@ -956,67 +819,85 @@ function SettingsLoaded({
     setActiveAction(id)
   }
 
-  return (
-    <div className="space-y-6">
-      <DashboardHeader title={title} description={description} />
-      <SettingsModule />
+  const actionCards = (list: typeof actions, testIdPrefix?: string) => (
+    <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+      {list.map((action) => (
+        <button
+          key={action.id}
+          type="button"
+          className="rounded-lg border border-border bg-background p-3 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
+          data-testid={testIdPrefix ? `${testIdPrefix}${action.id}` : undefined}
+          onClick={() => openAction(action.id)}
+        >
+          <p className="text-sm font-medium">{action.title}</p>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">{action.description}</p>
+        </button>
+      ))}
+    </div>
+  )
 
-      <section className="rounded-xl border border-border bg-card p-4">
-        <GuidedImportWizard organizationId={organizationId} />
-      </section>
-
-      <section className="rounded-xl border border-border bg-card">
-        <div className="border-b border-border px-4 py-4">
-          <p className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">Integrations</p>
-          <h2 className="mt-1 text-base font-semibold tracking-[-0.01em]">Google Drive & WhatsApp Business</h2>
-          <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
-            Connect credentials, manage sync health, verification state, and primary WhatsApp accounts. OAuth flows
-            and webhooks are recorded via these admin reducers until polished OAuth UI ships.
+  const extraSections: SettingsExtraSection[] = [
+    {
+      id: "finance-setup",
+      groupId: "organization",
+      title: "Company setup",
+      description: "Review country, currency, units, VAT and historical-data choices together.",
+      icon: Building2,
+      content: <CompanySetupWorkspace organizationId={organizationId} />,
+    },
+    ...dataSections,
+    {
+      id: "integrations",
+      groupId: "data",
+      title: "Integrations",
+      description:
+        "Google Drive & WhatsApp Business: connect credentials, manage sync health, verification state, and primary WhatsApp accounts.",
+      icon: Plug,
+      content: (
+        <section className="space-y-3 rounded-(--panel-radius) border border-border bg-card p-(--panel-padding)">
+          <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
+            These administration forms use existing account IDs and credential references. Have them ready before configuring a connection.
           </p>
-        </div>
-        {successMessage ? (
-          <div className="mx-4 mt-4 rounded-lg border border-success/25 bg-success/10 px-3 py-2 text-sm text-success">
-            {successMessage}
+          {actionCards(integrationActions)}
+        </section>
+      ),
+    },
+    {
+      id: "advanced",
+      groupId: "platform",
+      title: "Technical administration",
+      description: "Developer & superuser controls for raw sessions, permissions, and audit records.",
+      icon: Wrench,
+      content: (
+        <section className="space-y-3 rounded-(--panel-radius) border border-dashed border-border bg-card p-(--panel-padding)">
+          <div className="space-y-1">
+            <p className="text-sm font-medium text-foreground">Developer &amp; superuser controls</p>
+            <p className="max-w-2xl text-xs leading-5 text-muted-foreground">
+              These direct administrative operations modify low-level records and require existing internal IDs. Routine workspace setup is handled in Company setup and Organization settings.
+            </p>
           </div>
-        ) : null}
-        <div className="grid gap-2 p-4 md:grid-cols-2 xl:grid-cols-3">
-          {integrationActions.map((action) => (
-            <button
-              key={action.id}
-              type="button"
-              className="rounded-lg border border-border bg-background p-3 text-left shadow-xs transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
-              onClick={() => openAction(action.id)}
-            >
-              <p className="text-sm font-medium">{action.title}</p>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">{action.description}</p>
-            </button>
-          ))}
-        </div>
-      </section>
+          <details data-testid="settings-admin-actions" className="group rounded-lg border border-border/70 bg-muted/20 p-3">
+            <summary className="cursor-pointer select-none text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+              Show direct administration actions ({adminActions.length})
+            </summary>
+            <div className="mt-3">
+              {actionCards(adminActions, "settings-admin-action-")}
+            </div>
+          </details>
+        </section>
+      ),
+    },
+  ]
 
-      <section className="rounded-xl border border-dashed border-border bg-card">
-        <div className="border-b border-border px-4 py-4">
-          <p className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">Advanced</p>
-          <h2 className="mt-1 text-base font-semibold tracking-[-0.01em]">Admin action coverage</h2>
-          <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
-            Direct form-builder surfaces for settings reducers that are not yet embedded in the polished settings sections.
-          </p>
+  return (
+    <div className="space-y-(--group-gap)">
+      <DashboardHeader title={title} description={description} />
+      {successMessage ? (
+        <div role="status" className="rounded-lg border border-success/25 bg-success/10 px-3 py-2 text-sm text-success">
+          {successMessage}
         </div>
-        <div className="grid gap-2 p-4 md:grid-cols-2 xl:grid-cols-3">
-          {adminActions.map((action) => (
-            <button
-              key={action.id}
-              type="button"
-              className="rounded-lg border border-border bg-background p-3 text-left shadow-xs transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
-              data-testid={`settings-admin-action-${action.id}`}
-              onClick={() => openAction(action.id)}
-            >
-              <p className="text-sm font-medium">{action.title}</p>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">{action.description}</p>
-            </button>
-          ))}
-        </div>
-      </section>
+      ) : null}
+      <SettingsModule extraSections={extraSections} uploadInvoiceLogo={uploadInvoiceLogo} />
 
       {activeAction ? (
         <FormModal
@@ -1027,13 +908,16 @@ function SettingsLoaded({
               setSubmitError(null)
             }
           }}
-          config={settingsActionForms[activeAction]}
+          config={withLinkedPickers(settingsActionForms[activeAction], linkedOptions)}
+          // Connector forms carry account ids and credential references; keep them out of browser storage.
+          draft={false}
           isPending={isPending}
           closeOnSubmit={false}
           submitError={submitError}
           onSubmit={handleSubmit}
         />
       ) : null}
+      {confirmDialogNode}
     </div>
   )
 }

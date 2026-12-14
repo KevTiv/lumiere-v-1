@@ -10,7 +10,8 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
 import { Switch } from "@/components/ui/switch"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tabs, TabsContent } from "@/components/ui/tabs"
+import { ContextTabsList as TabsList, ContextTabsTrigger as TabsTrigger } from "../components/context-tabs"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   Select,
@@ -19,14 +20,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -222,7 +217,7 @@ export function FormConfigSettings({ className }: FormConfigSettingsProps) {
   }
 
   return (
-    <div className={cn("space-y-6", className)}>
+    <div className={cn("space-y-(--group-gap)", className)}>
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -252,7 +247,7 @@ export function FormConfigSettings({ className }: FormConfigSettingsProps) {
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value={activeTab} className="mt-6 space-y-6">
+        <TabsContent value={activeTab} className="mt-(--group-gap) space-y-(--group-gap)">
           {/* Form Info Card */}
           <Card>
             <CardHeader className="pb-3">
@@ -503,16 +498,16 @@ export function FormConfigSettings({ className }: FormConfigSettingsProps) {
 
       {/* Field Edit Dialog */}
       <Dialog open={isFieldDialogOpen} onOpenChange={setIsFieldDialogOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
+        <ErpModalContent size="form">
+          <ErpModalHeader>
             <DialogTitle>{isNewField ? t("settings.formConfigSettings.dialog.addTitle") : t("settings.formConfigSettings.dialog.editTitle")}</DialogTitle>
             <DialogDescription>
               {t("settings.formConfigSettings.dialog.description")}
             </DialogDescription>
-          </DialogHeader>
+          </ErpModalHeader>
 
           {selectedField && (
-            <div className="space-y-6 py-4">
+            <ErpModalBody>
               {/* Basic Info */}
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
@@ -737,18 +732,18 @@ export function FormConfigSettings({ className }: FormConfigSettingsProps) {
                   )}
                 </div>
               </div>
-            </div>
+            </ErpModalBody>
           )}
 
-          <DialogFooter>
+          <ErpModalFooter>
             <Button variant="outline" onClick={() => setIsFieldDialogOpen(false)}>
               {t("common.cancel")}
             </Button>
             <Button onClick={handleSaveField}>
               {isNewField ? t("settings.formConfigSettings.dialog.addField") : t("settings.formConfigSettings.saveChanges")}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </ErpModalFooter>
+        </ErpModalContent>
       </Dialog>
     </div>
   )

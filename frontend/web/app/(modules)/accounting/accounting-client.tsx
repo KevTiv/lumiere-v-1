@@ -1,19 +1,69 @@
 "use client"
-import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
+import { accountAssetState, accountMoveState, accountMoveType, accountPaymentState } from "@lumiere/erp-shared/state-registry"
+import { buildManualInvoiceCatalog, manualInvoiceAccountChoices, manualInvoiceJournalChoices, manualInvoiceTaxChoices } from "./features/manual-invoice-catalog"
+import { journalImportReadinessAction, journalLineImportReadinessAction } from "./journal-import-readiness"
+import { useTaxDeadlineAdministration } from "./features/use-tax-deadline-administration"
+import { useTaxGroupAdministration } from "./features/use-tax-group-administration"
+import { useTaxJurisdictionAdministration } from "./features/use-tax-jurisdiction-administration"
+import { useTaxScheduleAdministration } from "./features/use-tax-schedule-administration"
+import { ModuleWorkView } from "../../../components/work-board/module-work-view"
+import { reportBasisKey, reportPeriod } from "../reports/report-workspace-model"
+import { filterStatementJournalItems, parseStatementDrilldown } from "../reports/statement-drilldown"
+import { moduleWorkBoardTabId } from "@lumiere/ui/lib/module-types"
+import { useCurrencyFormat } from "@lumiere/ui"
+import { resolveRuntimeFormRoleId } from "@lumiere/ui/lib/runtime-form-role"
+import { AssetDepreciationSchedule } from "@lumiere/ui/accounting-components/asset-depreciation-schedule"
 import { useModuleTab } from "@/hooks/use-module-tab"
-
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { FinanceReviewWorkspace } from "@lumiere/ui/composed/finance-review-workspace"
+import { BillSourcePreview } from "../../../components/finance-source-preview"
+import { mapDashboardWidgets } from "@lumiere/ui/lib/dashboard-sections"
+import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
+import { agingShareRows, agingTotals, collectionRate, singleCurrencyId, revenueVsExpensesByMonth, topCustomers, weeklyCashMovements } from "./accounting-dashboard-charts"
+import { currencyCodeMap } from "@lumiere/ui/lib/kpi-tiles"
+import { formatChartValue, type ChartValueFormat } from "@lumiere/ui/lib/chart-format"
+import { AccountantOverview } from "./accountant-overview"
+import { LedgerSourceAction } from "./ledger-source-action"
+import { BillDocumentIntake } from "./bill-document-intake"
+import { currencyCatalogContainsId } from "@/lib/accounting-setup-reference"
+import { useInvoicePersonalization } from "@lumiere/query-hooks/hooks/invoice-personalization"
+import { useExplainErpError, useOpenErpAiChat } from "@/lib/erp-ai-context"
+import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import type { AccountMove as LedgerMove } from "@lumiere/ui/lib/accounting-types"
+import { ledgerProductSkus } from "@lumiere/ui/lib/accounting-ledger-references"
+import { invoiceSellerFromCompany, invoiceSellerCompanyFromQueryRow, isInvoiceSellerIdentityReady } from "@lumiere/erp-shared/invoice-personalization"
+import { formatInvoiceMoney, resolveDraftInvoiceDocument } from "../../../../packages/ui/src/accounting-components/invoice-document"
+import { ReconciliationWorkbench, type ReconciliationOutcome, type ReconciliationStatusResult } from "../../../../packages/ui/src/accounting-components/reconciliation-workbench"
+import type { ReconciliationRequest, ReconciliationSource } from "../../../../packages/ui/src/accounting-components/reconciliation-workbench-model"
+import { bankLineFromQueryRow, bankSettlementRecoveryPermissions, canDispatchReviewedBankLink } from "./bank-link-review"
+import { resolveBankStatementSettlementEffect, useRecoverBankStatementSettlement } from "@lumiere/query-hooks/hooks/accounting/bank-statements"
+import { resolveBankSettlementLifecycleEffect } from "@lumiere/query-hooks/hooks/accounting/bank-settlement-effect"
+import { bankSettlementAttempt, bankSettlementRecoveryAllowed, bankSettlementRecoveryCorrelates, hasBankSettlementAttempt, type BankSettlementRecoveryAction, type BankSettlementRecoveryRequest } from "@lumiere/erp-shared/bank-settlement-lifecycle"
+import { CollectionsWorkspace } from "../../../../packages/ui/src/accounting-components/collections-workspace"
+import { AccountingAuthoringPreview, hasAccountingAuthoringPreview } from "./accounting-authoring-preview"
+import type { FormValues } from "@lumiere/ui/lib/form-types"
+import { ReconciliationMoveLineProvider } from "@lumiere/ui/forms/reconciliation-move-line-picker"
+import { reconciliationAccountChoices, reconciliationPartnerChoices, reconciliationSelectionIssue, type ReconciliationSelectionIssue } from "@lumiere/ui/lib/reconciliation-widget-choices"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { useErpSession } from "@lumiere/erp-session"
+import { QuickCreateCompanyNotice } from "@lumiere/ui/pages/module-quick-create"
+import { OwnerQueueScope } from "../../../components/owner-queue-scope"
+import { isDraftVendorBill, isOwnerQueue, overdueInvoiceInputsComplete, overduePostedInvoices } from "@/lib/owner-queues"
+import { useClearModuleUrlFilter, useModuleUrlFilters } from "@lumiere/ui/lib/module-url-filters"
+import { useCompanyHandoff } from "@/lib/use-company-handoff"
+import { canUseModuleData, mergeModuleStates, moduleCollection } from "@lumiere/ui/lib/module-data-state"
 import { useTranslation } from "@lumiere/i18n"
+import { useConfirmDialog } from "@lumiere/ui/hooks/use-confirm-dialog"
 import {
-  ModuleView,
   FormModal,
   CsvImportModal,
+  CSV_IMPORT_CONTRACTS,
   RuntimeFormModal,
   EntityView,
+  EntityDetail,
+  ListPivotSwitch,
   useRBAC,
   newJournalEntryForm,
-  newTaxForm,
-  newFiscalYearForm,
   editFiscalYearForm,
   fiscalYearsTableConfig,
   newAccountPeriodForm,
@@ -25,7 +75,6 @@ import {
   editBankStatementLineForm,
   newReconciliationWidgetForm,
   editReconciliationWidgetForm,
-  reconciliationWidgetsTableConfig,
   analyticLinesTableConfig,
   editAnalyticAccountForm,
   editAnalyticLineForm,
@@ -67,32 +116,29 @@ import {
   intercompanyRulesTableConfig,
   intercompanyTransactionsTableConfig,
   Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
   DialogTitle,
   csvImportForm,
   RecordChatterDialog,
   EntityRecordSheet,
-  type TimeRangeValue,
-  isTimestampInRange,
-  percentChange,
-  previousPeriodMs,
-  timeRangeToMs,
+  AccountingSetupReadinessPanel,
+  evaluateAccountingSetupReadiness,
+  type AccountingReadinessAction,
+  type AccountingReadinessItem,
+  type AccountingSetupReadinessInput,
 } from "@lumiere/ui"
-import { Input } from "@lumiere/ui/components/input"
-import { Label } from "@lumiere/ui/components/label"
-import type { BadgeVariant, EntityRecordSheetConfig, EntityTableConfig, EntityViewConfig, FormConfig, ModuleConfig } from "@lumiere/ui"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
+import type { BadgeVariant, EntityAction, EntityRecordSheetConfig, FormField, EntityRow, EntityTableConfig, EntityViewConfig, FormConfig, ModuleConfig } from "@lumiere/ui"
 import {
   accountingParamsToJson,
   analyticParamsToJson,
   toCreateAccountAccountParams,
-  toCreateAccountMoveFromInvoiceModal,
   toCreateAccountMoveParams,
   toCreateAccountJournalParams,
   toCreateCrossoveredBudgetLineParams,
   toCreateCreditNoteParams,
   toCreateAccountTaxParams,
+  toUpdateAccountTaxParams,
+  updateAccountTaxParamsForWire,
   toCreateCrossoveredBudgetParams,
   toCreateAnalyticAccountParams,
   toCreateAnalyticLineParams,
@@ -119,6 +165,7 @@ import {
   toCreateFiscalYearParams,
   toUpdateFiscalYearParams,
   accountPeriodStateTag,
+  canEditAccountPeriod,
   accountPeriodRowToFormDefaults,
   toCreateAccountPeriodParams,
   toUpdateAccountPeriodParams,
@@ -144,7 +191,32 @@ import {
   toCreateAmortizationScheduleParamsFromForm,
 } from "@/lib/accounting-create-params"
 import type { ClearablePatch } from "@/lib/accounting-create-params"
-import { optionalBigIntU64 } from "@lumiere/erp-shared/form-coercion"
+import { optionalBigIntU64, optionalTrimmedString as optionalText } from "@lumiere/erp-shared/form-coercion"
+import {
+  ACCOUNT_MOVE_BUNDLE_COLUMNS,
+  ACCOUNT_MOVE_IMPORT_BUNDLE,
+  accountMoveBundleMappings,
+  accountMoveBundleToken,
+  buildBundleParentCsv,
+  markAccountMoveBundleParentCsv,
+  parseCsvText,
+  splitAccountMoveImportCsv,
+  type ColumnMappingMap,
+  type SplitAccountMoveImportResult,
+} from "@lumiere/erp-shared"
+import {
+  HISTORICAL_PAYMENT_REPLAY_IMPORT_COLUMNS,
+  OUTSTANDING_DOCUMENT_IMPORT_COLUMNS,
+  outstandingDocumentSplitArgs,
+  prepareOutstandingDocumentImport,
+  type OutstandingDocumentImportMode,
+} from "@lumiere/erp-shared/outstanding-document-import"
+import { lookupCsvImportReceipt } from "@lumiere/query-hooks/hooks/csv-import-request"
+import { useTrackedCsvImport } from "@lumiere/query-hooks/hooks/tracked-csv-import"
+import { useCleanupAbandonedAccountMoveImport } from "@lumiere/query-hooks/hooks/import-jobs"
+import { runAccountMoveBundleImport } from "./account-move-bundle-import"
+import { toAddAccountMoveLineParamsFromForm } from "./account-move-line-forms"
+import { accountMoveLineCanBeDeleted } from "./account-move-line-gates"
 import { stdbParamsToJson } from "@/lib/stdb-params-json"
 import {
   buildAccountLabelMap,
@@ -156,15 +228,26 @@ import {
   buildSourceDocumentLabelMap,
 } from "@lumiere/stdb/read-models"
 import type {
-  AddAccountMoveLineParams,
   UpdateAccountJournalParams,
   UpdateCrossoveredBudgetLineParams,
   UpdateCrossoveredBudgetParams,
 } from "@lumiere/stdb/types"
 import { accountingModuleConfig } from "@/lib/module-dashboard-configs"
+import { invoiceRecordHref } from "./invoice-record"
+import { historicalPaymentReplayIsCallable } from "./historical-payment-replay-capability"
+import {
+  buildHistoricalPaymentReplayBatches,
+  resolveHistoricalImportResume,
+  validateHistoricalPaymentReplayCapability,
+  validateHistoricalPaymentReplaySources,
+  type HistoricalImportResume,
+} from "./historical-payment-import"
+import { accountMovePivotSetup } from "@lumiere/ui/lib/accounting-pivot-configs"
 import { PaymentOperationsPanel } from "./payment-operations-panel"
-import { useAccountingModuleSubscription } from "@/lib/module-subscription-hooks"
+import { useModuleSubscription } from "@lumiere/stdb/live"
+import { accountingReadPlan, accountingPlannedCollection, ACCOUNTING_ACTION_WORKSPACES, ACCOUNTING_IMPORT_WORKSPACES } from "./accounting-read-plan"
 import { chatterTargetFromRow, type ChatterTarget } from "@/lib/record-chatter"
+import { readImportFile } from "@/lib/import-spreadsheet-file"
 import {
   useAccountAccounts,
   useAccountMoves,
@@ -184,6 +267,8 @@ import {
   useAccountGroups,
   useCreateAccountAccount,
   useCreateAccountMove,
+  useCreateManualAccountInvoice,
+  readManualAccountInvoiceEffect,
   useCreateAccountTax,
   useCreateCrossoveredBudget,
   useUpdateCrossoveredBudget,
@@ -218,8 +303,6 @@ import {
   useUpdateAccountBankStatementLine,
   useDeleteAccountBankStatementLine,
   useBankMatchCandidates,
-  useMatchBankLine,
-  useApplyReconciliationRules,
   useReconcileAccountBankStatementLine,
   useUnreconciledAccountBankStatementLine,
   useAccountReconciliationWidgets,
@@ -257,6 +340,8 @@ import {
   useCloseAccountPeriod,
   useDepreciationLines,
   useDeleteAccountAsset,
+  useCreateAccountAsset,
+  useUpdateAccountAsset,
   useConfirmAccountAsset,
   useCloseAccountAsset,
   useCreateDepreciationLine,
@@ -280,8 +365,19 @@ import {
   useRefreshTaxDeadlineStatuses,
   useScheduleTaxDeadlineUpdates,
   useTaxDeadlines,
+  useAccountTaxGroups,
+  useTaxJurisdictions,
+  useTaxSchedules,
+  useUpdateAccountTax,
+  useDeprecateAccountAccount,
+  useUpdateAccountAccount,
+  useCreateAccountBankStatement,
+  useUpdateAccountBankStatement,
   useAccountingCsvImportMutations,
+  useApplyHistoricalPaymentAllocations,
   useAccountPayments,
+  usePaymentTransactions,
+  usePaymentReversals,
   useAccountPaymentTerms,
   useAccountPaymentTermLines,
   useCreateAccountPayment,
@@ -319,17 +415,42 @@ import {
   currencyOptionsFromRows,
 } from "@/lib/form-lookup"
 import { useCurrencies } from "@lumiere/query-hooks/hooks/settings"
-import { useToast } from "@/hooks/use-toast"
+import { toast } from "sonner"
+import { showWorkflowToast } from "@lumiere/ui/lib/workflow-toast"
 import { useWorkflowSurface } from "@/hooks/use-workflow-surface"
 import { useInvoiceToPaymentWorkflow } from "@lumiere/query-hooks/hooks/accounting/invoice-workflow"
-import { isPaymentRegistrable } from "@lumiere/erp-workflows"
-import { workflowActionsToEntityActions } from "@lumiere/ui"
+import { canPresentFiscalYearAction, isPaymentRegistrable, variantTag } from "@lumiere/erp-workflows"
+import { withNone } from "./tax-setup-wire"
+import {
+  ASSET_TYPES,
+  DEPRECIATION_METHODS,
+  assetAccountOptions,
+  assetCompanyId,
+  assetEditDefaults,
+  assetJournalOptions,
+  canEditAsset,
+  toAssetCreateParams,
+  toAssetUpdateParams,
+  type AssetFailure,
+} from "./asset-actions"
+import { withAssetAuthoringVisibility } from "./asset-authoring-fields"
+import { accountIsDeprecated, deprecateAccountParams } from "./account-deprecation"
+import { ACCOUNT_INTERNAL_TYPES, accountEditDefaults, toAccountUpdateParams } from "./account-edit"
+import {
+  bankJournals,
+  canEditBankStatement,
+  statementDateInput,
+  toBankStatementCreateInput,
+  toBankStatementUpdateParams,
+} from "./bank-statement-actions"
+import { CurrencyFormatProvider, useFormDialog, workflowActionsToEntityActions } from "@lumiere/ui"
 import type {
   AccountAnalyticAccount,
   AccountFiscalYear,
   AccountMove,
   AccountPeriod,
   CrossoveredBudget,
+  CreateManualAccountInvoiceParams,
 } from "@lumiere/query-hooks/hooks/accounting"
 import {
   InvoiceListView,
@@ -349,24 +470,20 @@ import {
   type AccountAccount,
 } from "@lumiere/ui"
 import { hasValidOrganizationId, orgBigInts } from "@/lib/org-scoped"
-import { fetchQueryList } from "@lumiere/query-hooks/http"
 import {
-  customFieldEntriesFromMetadata,
-  findNewestRowByField,
-  persistCustomFieldsToEav,
-} from "@/lib/persist-record-custom-fields"
+  BankStatementImportLinesSection,
+  ConsolidationCompanyRatesSection,
+} from "./read-sections"
+import { apiFetch, fetchQueryList } from "@lumiere/query-hooks/http"
 import { useDefaultOperatingCompanyBigInt } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { useSaleOrders } from "@lumiere/query-hooks/hooks/sales"
 import { useContacts } from "@lumiere/query-hooks/hooks/crm"
-import {
-  downloadDocumentPdf,
-  useDispatchQueuedMail,
-  useMailTemplates,
-  useQueueMailFromTemplate,
-} from "@lumiere/query-hooks/hooks/templates"
-import { useCreateDocument } from "@lumiere/query-hooks/hooks/documents"
+import { useProducts } from "@lumiere/query-hooks/hooks/inventory"
+import { downloadDocumentPdf } from "@lumiere/query-hooks/hooks/templates"
+
 import { archiveRenderedPdfAsDocument } from "@/lib/archive-document-pdf"
+import { useManagedDocumentUpload } from "@/lib/use-managed-document-upload";
 import { stbTimestampFromDate } from "@/lib/stb-timestamp"
 import {
   enumTag,
@@ -374,10 +491,20 @@ import {
   resolveDefaultCogsInventoryAccountIds,
 } from "@/lib/accounting-post-draft"
 import { Button } from "@lumiere/ui/components/button"
+import { ImportMenu } from "@lumiere/ui/components/import-menu"
 import { cn } from "@lumiere/ui/lib/utils"
+import { TablePager, usePagedRows } from "@lumiere/ui/components/table-pager"
+
+function copyAsRecord<T extends object>(row: T): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(row))
+}
+
+function copyAsRecords<T extends object>(rows: readonly T[]): Record<string, unknown>[] {
+  return rows.map(copyAsRecord)
+}
 
 function moveTypeTag(row: Record<string, unknown>): string {
-  return enumTag(row.moveType ?? row.move_type)
+  return accountMoveType.id(row.moveType ?? row.move_type) ?? ""
 }
 
 function paymentTermValueTag(
@@ -387,84 +514,6 @@ function paymentTermValueTag(
   if (s === "Percent") return { tag: "Percent" }
   if (s === "Fixed") return { tag: "Fixed" }
   return { tag: "Balance" }
-}
-
-function toAddAccountMoveLineParamsFromForm(
-  formData: Record<string, unknown>,
-): { moveId: bigint; params: AddAccountMoveLineParams } | null {
-  const moveId = optionalBigIntU64(formData.moveId)
-  const accountId = optionalBigIntU64(formData.accountId)
-  const name = String(formData.name ?? "").trim()
-  if (!moveId || !accountId || !name) return null
-  const debit = Number(formData.debit ?? 0)
-  const credit = Number(formData.credit ?? 0)
-  return {
-    moveId,
-    params: {
-      accountId,
-      name,
-      debit: Number.isFinite(debit) ? debit : 0,
-      credit: Number.isFinite(credit) ? credit : 0,
-      sequence: 10,
-      quantity: 0,
-      priceUnit: 0,
-      discount: 0,
-      taxIds: [],
-      partnerId: undefined,
-      productId: undefined,
-      productUomId: undefined,
-      productCategoryId: undefined,
-      analyticAccountId: undefined,
-      analyticTagIds: [],
-      displayType: undefined,
-      isDownpayment: false,
-      excludeFromInvoiceTab: false,
-      blocked: false,
-      groupTaxId: undefined,
-      taxLineId: undefined,
-      taxGroupId: undefined,
-      taxRepartitionLineId: undefined,
-      taxAudit: undefined,
-      reconcileModelId: undefined,
-      paymentId: undefined,
-      statementLineId: undefined,
-      matchingNumber: undefined,
-      matchingLabel: undefined,
-      expectedPayDate: undefined,
-      expectedPayDateCurrencyId: undefined,
-      expectedPayDateAmount: 0,
-      expectedPayDateResidual: 0,
-      metadata: undefined,
-    },
-  }
-}
-
-function moveStateStr(row: Record<string, unknown>): string {
-  const v = row.state
-  if (v != null && typeof v === "object" && "tag" in v) return String((v as { tag: string }).tag)
-  return String(v ?? "")
-}
-
-function taxDeadlineStatusStr(row: Record<string, unknown>): string {
-  const v = row.status
-  if (v != null && typeof v === "object" && "tag" in v) return String((v as { tag: string }).tag)
-  return String(v ?? "")
-}
-
-/**
- * Move/payment timestamp → milliseconds since epoch.
- * Handles raw microsecond numbers (> 1e15), millisecond numbers, and
- * `{ microsSinceUnixEpoch }` objects.
- */
-function flexibleTimestampMs(value: unknown): number | null {
-  if (value == null) return null
-  if (typeof value === "object" && "microsSinceUnixEpoch" in (value as Record<string, unknown>)) {
-    const micros = Number((value as { microsSinceUnixEpoch: unknown }).microsSinceUnixEpoch)
-    return Number.isFinite(micros) && micros !== 0 ? micros / 1000 : null
-  }
-  const n = typeof value === "bigint" ? Number(value) : Number(value)
-  if (!Number.isFinite(n) || n === 0) return null
-  return n > 1e15 ? n / 1000 : n
 }
 
 /** SpacetimeDB timestamp JSON → milliseconds since epoch. */
@@ -481,12 +530,6 @@ function dateInputToStdbTimestamp(value: unknown, fallback = new Date()) {
     if (!Number.isNaN(d.getTime())) return stbTimestampFromDate(d)
   }
   return stbTimestampFromDate(fallback)
-}
-
-function optionalText(value: unknown): string | undefined {
-  if (value == null) return undefined
-  const text = String(value).trim()
-  return text === "" ? undefined : text
 }
 
 function toUpdateBudgetParams(
@@ -519,30 +562,6 @@ function toUpdateBudgetLineParams(
   }
 }
 
-function budgetStateStr(row: Record<string, unknown>): string {
-  const v = row.state
-  if (v != null && typeof v === "object" && "tag" in v) return String((v as { tag: string }).tag)
-  return String(v ?? "")
-}
-
-function bankStatementStateStr(row: Record<string, unknown>): string {
-  const v = row.state
-  if (v != null && typeof v === "object" && "tag" in v) return String((v as { tag: string }).tag)
-  return String(v ?? "")
-}
-
-function assetStateTag(row: Record<string, unknown>): string {
-  const v = row.state
-  if (v != null && typeof v === "object" && "tag" in v) return String((v as { tag: string }).tag)
-  return String(v ?? "")
-}
-
-function paymentStateTag(row: Record<string, unknown>): string {
-  const v = row.state
-  if (v != null && typeof v === "object" && "tag" in v) return String((v as { tag: string }).tag)
-  return String(v ?? "")
-}
-
 function paymentTermIsActive(row: Record<string, unknown>): boolean {
   if (row.isActive === true || row.isActive === false) return Boolean(row.isActive)
   if (row.is_active === true || row.is_active === false) return Boolean(row.is_active)
@@ -564,40 +583,24 @@ function parseCommaSeparatedBigInts(raw: unknown): bigint[] {
   return out
 }
 
-function parseOptionalRuleId(s: string): number | null {
-  const x = s.trim()
-  if (x === "") return null
-  const n = Number(x)
-  return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : null
-}
-
 function moveLineIdsFromRow(line: Record<string, unknown>): bigint[] {
   const raw = line.moveIds
   if (!Array.isArray(raw)) return []
   return raw.map((id) => BigInt(String(id)))
 }
 
-/** Resolve journal for `create_account_move` from modal payload or first loaded journal. */
-function journalIdFromInvoiceModalSave(
-  params: unknown,
-  journals: readonly { id?: unknown }[],
-): bigint | null {
-  const j = (params as { journalId?: unknown }).journalId
-  if (j != null) {
-    return typeof j === "bigint" ? j : BigInt(String(j))
-  }
-  const id = journals[0]?.id
-  return id != null ? BigInt(String(id)) : null
-}
-
 type AccountingCsvImportKind =
   | "account"
   | "accountMove"
+  | "outstandingDocuments"
+  | "historicalDocumentsForPaymentReplay"
   | "accountMoveLine"
   | "tax"
   | "budget"
   | "budgetLine"
   | "analytic"
+
+const HISTORICAL_PAYMENT_REPLAY_CALLABLE = historicalPaymentReplayIsCallable()
 
 interface AccountingClientProps {
   initialBudgets?: CrossoveredBudget[]
@@ -613,6 +616,7 @@ type AccountingClientLoadedProps = Omit<AccountingClientProps, "organizationId">
 
 type AccountingClientReadyProps = AccountingClientLoadedProps & {
   operatingCompanyId: bigint
+  companyAvailable: boolean
 }
 
 export function AccountingClient(props: AccountingClientProps) {
@@ -623,15 +627,27 @@ export function AccountingClient(props: AccountingClientProps) {
 }
 
 function AccountingClientLoaded(props: AccountingClientLoadedProps) {
+  const { activeCompanyReady } = useErpSession()
+  const switchingCompany = useCompanyHandoff()
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(props.organizationId)
-  if (operatingCompanyId == null) {
+  const retainedCompany = useRef(operatingCompanyId)
+  if (operatingCompanyId != null) retainedCompany.current = operatingCompanyId
+  if (switchingCompany) return <p role="status">Switching operating company…</p>
+  if (retainedCompany.current == null) {
     return (
-      <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground" role="status">
-        Select an active company to open the accounting workspace.
+      <div className="space-y-4 rounded-lg border border-dashed p-(--group-gap) text-sm text-muted-foreground" role="status">
+        <QuickCreateCompanyNotice moduleId="accounting" ready={activeCompanyReady !== false} />
+        <p>Select an active company to open the accounting workspace.</p>
+        <a
+          href="/settings?section=finance-setup"
+          className="inline-flex min-h-(--control-height) items-center rounded-(--control-radius) bg-primary px-3 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
+        >
+          Complete Finance setup
+        </a>
       </div>
     )
   }
-  return <AccountingClientReady {...props} operatingCompanyId={operatingCompanyId} />
+  return <AccountingClientReady {...props} operatingCompanyId={retainedCompany.current} companyAvailable={operatingCompanyId != null} />
 }
 
 function AccountingClientReady({
@@ -641,51 +657,67 @@ function AccountingClientReady({
   initialAccountPeriods,
   organizationId,
   operatingCompanyId,
+  companyAvailable,
 }: AccountingClientReadyProps) {
-  useAccountingModuleSubscription()
-  const { t } = useTranslation()
-  const { toast } = useToast()
-  const { currentUser } = useRBAC()
-  const runtimeRoleId = currentUser?.roles[0]
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const invoiceFilters = useModuleUrlFilters()
+  const clearModuleFilter = useClearModuleUrlFilter()
+  const clearInvoiceFilter = useCallback((key: string) => {
+    if (key !== "*") return clearModuleFilter(key)
+    const params = new URLSearchParams(searchParams.toString())
+    params.delete("filter")
+    const query = params.toString()
+    router.replace(`${pathname}${query ? `?${query}` : ""}`, { scroll: false })
+  }, [clearModuleFilter, pathname, router, searchParams])
+  const { t, i18n } = useTranslation()
+  const explainError = useExplainErpError()
+  const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog()
+  const { askForm: showForm, cancelForm, formDialog } = useFormDialog()
+  const [promptWorkspace, setPromptWorkspace] = useState<string | null>(null)
+  const [moduleFormWorkspace, setModuleFormWorkspace] = useState<string | null>(null)
+  const { currentUser, checkPermission } = useRBAC()
+  const runtimeRoleId = resolveRuntimeFormRoleId(currentUser?.roles)
   const moduleConfigBase = useMemo(() => accountingModuleConfig(t), [t])
   const accountingTabIds = useMemo(
-    () => moduleConfigBase.tabs.map((tab) => tab.id),
+    () => {
+      const workTabId = moduleWorkBoardTabId(moduleConfigBase)
+      return [
+        ...moduleConfigBase.tabs.map((tab) => tab.id),
+        "account-journals",
+        "move-lines",
+        "period-close",
+        ...(workTabId ? [workTabId] : []),
+      ]
+    },
     [moduleConfigBase],
   )
   const { activeTab: accountingActiveTab, setActiveTab: setAccountingActiveTab } = useModuleTab(
     moduleConfigBase.defaultTab ?? "dashboard",
     accountingTabIds,
+    { history: "push" },
   )
+  const openErpAiChat = useOpenErpAiChat()
+  const askAboutMove = useCallback((move: LedgerMove) => {
+    const recordId = parseStrictU64(move.id)
+    if (!companyAvailable || recordId == null || recordId === 0n ||
+      String(move.companyId) !== String(operatingCompanyId) ||
+      String(move.organizationId) !== String(organizationId)) return
+    openErpAiChat({ selection: {
+      activeTab: "journal-entries",
+      entityType: "account_move",
+      entityId: recordId.toString(),
+      selectionSummary: move.name || `#${recordId}`,
+    } })
+  }, [companyAvailable, openErpAiChat, operatingCompanyId, organizationId])
+  const askForm = useCallback(async (request: Parameters<typeof showForm>[0]) => {
+    setPromptWorkspace(accountingActiveTab)
+    try { return await showForm(request) }
+    finally { setPromptWorkspace(null) }
+  }, [showForm, accountingActiveTab])
   /** BigInt organization id for `useStdbQuery` cache keys (not SpacetimeDB `company_id` reducers). */
   const { orgId } = orgBigInts(organizationId)
-  async function persistAccountMoveCustomFieldsAfterCreate(metadata: unknown, displayName: string) {
-    if (customFieldEntriesFromMetadata(metadata).length === 0) return
-    let row: Record<string, unknown> | undefined
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const rows = await fetchQueryList(
-        "/api/query/account-moves",
-        "Failed to fetch account moves",
-      )
-      row = findNewestRowByField(rows, "invoicePartnerDisplayName", displayName)
-      if (row?.id) break
-      await new Promise((r) => setTimeout(r, 250 * (attempt + 1)))
-    }
-    if (!row?.id) {
-      toast({
-        variant: "destructive",
-        title: t("common.error.title"),
-        description: "Invoice saved, but custom fields could not be linked yet. Retry from the record.",
-      })
-      return
-    }
-    await persistCustomFieldsToEav({
-      organizationId,
-      companyId: operatingCompanyId,
-      model: "account_move",
-      recordId: BigInt(String(row.id)),
-      metadata,
-    })
-  }
 
   // Quick-action form modal (dashboard tab)
   const [quickActionForm, setQuickActionForm] = useState<{ form: FormConfig; action: string } | null>(null)
@@ -693,11 +725,16 @@ function AccountingClientReady({
   const [selectedInvoice, setSelectedInvoice] = useState<AccountMove | null>(null)
   // Invoice/bill record sheet (row click on invoices/bills tabs)
   const [invoiceSheetRecord, setInvoiceSheetRecord] = useState<Record<string, unknown> | null>(null)
-  // Dashboard time range (trend deltas compare against the previous period)
-  const [dashboardTimeRange, setDashboardTimeRange] = useState<TimeRangeValue>("30d")
   // Create invoice / bill modals
   const [showCreateInvoice, setShowCreateInvoice] = useState(false)
+  const [assistantFormRequest, setAssistantFormRequest] = useState<{ tabId: string; prompt: string; scopeKey: string } | null>(null)
   const [showCreateBill, setShowCreateBill] = useState(false)
+  const [readinessAction, setReadinessAction] = useState<AccountingReadinessAction | undefined>()
+  const [pendingAccountingAction, setPendingAccountingAction] = useState<{
+    action: AccountingReadinessAction
+    onReady: () => void
+  } | null>(null)
+  useEffect(() => { setReadinessAction(undefined) }, [accountingActiveTab])
   const [creditNoteSource, setCreditNoteSource] = useState<AccountMove | null>(null)
   // Analytic row editors (click row on Analytic tabs)
   const [analyticAccountEdit, setAnalyticAccountEdit] = useState<Record<string, unknown> | null>(null)
@@ -707,9 +744,13 @@ function AccountingClientReady({
   const [bankLineCreateOpen, setBankLineCreateOpen] = useState(false)
   const [bankLineEdit, setBankLineEdit] = useState<Record<string, unknown> | null>(null)
   const [bankLineMatchFocus, setBankLineMatchFocus] = useState<Record<string, unknown> | null>(null)
-  const [reconciliationRuleIdInput, setReconciliationRuleIdInput] = useState("")
-  const [manualReconcileMoveIds, setManualReconcileMoveIds] = useState("")
-  const [manualReconcileResidual, setManualReconcileResidual] = useState("0")
+  const [bankLinkLocked, setBankLinkLocked] = useState(false)
+  const [paymentOperationsLocked, setPaymentOperationsLocked] = useState(false)
+  const bankLinkLockRef = useRef(false)
+  const handleBankLinkLock = useCallback((locked: boolean) => {
+    bankLinkLockRef.current = locked
+    setBankLinkLocked(locked)
+  }, [])
   const [reconciliationWidgetEdit, setReconciliationWidgetEdit] = useState<Record<string, unknown> | null>(null)
   const [fiscalYearEdit, setFiscalYearEdit] = useState<Record<string, unknown> | null>(null)
   const [fiscalSetupOpen, setFiscalSetupOpen] = useState(false)
@@ -731,80 +772,180 @@ function AccountingClientReady({
   const [moveLineEdit, setMoveLineEdit] = useState<Record<string, unknown> | null>(null)
   const [chatterTarget, setChatterTarget] = useState<ChatterTarget | null>(null)
   const [glDrilldownAccount, setGlDrilldownAccount] = useState<AccountAccount | null>(null)
+  // Keep the controller and open write/recovery sessions mounted across navigation.
+  // Their workspace dependencies remain live until the original dialog is dismissed.
+  const readPlan = accountingReadPlan(accountingActiveTab, [
+    promptWorkspace,
+    moduleFormWorkspace,
+    paymentOperationsLocked && "payment-operations",
+    quickActionForm && ACCOUNTING_ACTION_WORKSPACES[quickActionForm.action],
+    csvKind && ACCOUNTING_IMPORT_WORKSPACES[csvKind],
+    (selectedInvoice || invoiceSheetRecord || creditNoteSource) && "invoices",
+    (analyticAccountEdit && "analytic"), (analyticLineEdit && "analytic-lines"),
+    (analyticDistEdit && "analytic-distribution"),
+    (bankStatementDetail || bankLineMatchFocus || bankLinkLocked || bankLineEdit || bankLineCreateOpen) && "bank-statements",
+    reconciliationWidgetEdit && "reconciliation-widgets",
+    (registerPaymentForId || reconcilePaymentOpen) && "payments",
+    paymentTermLineEdit && "payment-term-lines",
+    (selectedFixedAsset || depreciationLineCreateOpen) && "fixed-assets",
+    intercompanyRuleEdit && "intercompany-rules",
+    (intercompanyTxCreateOpen || intercompanyTxError) && "intercompany-transactions",
+    (moveLineEdit || glDrilldownAccount) && "move-lines",
+  ].filter((workspace): workspace is string => typeof workspace === "string"))
+  useModuleSubscription([...readPlan])
+  const readEnabled = (resource: string) => companyAvailable && organizationId > 0 && readPlan.has(resource)
+  const plannedCollection = <Row,>(resource: string, query: Parameters<typeof moduleCollection<Row>>[0]) =>
+    accountingPlannedCollection(readEnabled(resource), moduleCollection(query))
   // ── Data hooks ──────────────────────────────────────────────────────────────
-  const { data: accounts = [] } = useAccountAccounts(orgId, {
+  const accountsQuery = useAccountAccounts(orgId, { enabled: organizationId > 0 })
+  const accountsRead = moduleCollection(accountsQuery)
+  const accounts = accountsRead.rows
+  const allMovesRead = moduleCollection(useAccountMoves(orgId, {
     enabled: organizationId > 0,
-  })
-  const { data: allMoves = [], isLoading: movesLoading } = useAccountMoves(orgId, {
-    enabled: organizationId > 0,
-  })
-  const { data: accountMoveLines = [] } = useAccountMoveLines(orgId, { enabled: organizationId > 0 })
-  const { data: taxes = [] } = useAccountTaxes(orgId, { enabled: organizationId > 0 })
-  const { data: budgets = [] } = useCrossoveredBudgets(orgId, {
-    enabled: organizationId > 0,
+  }))
+  const allMoves = allMovesRead.rows
+  const movesLoading = allMovesRead.state.status === "loading"
+  const accountMoveLinesRead = plannedCollection("account-move-lines", useAccountMoveLines(orgId, { enabled: readEnabled("account-move-lines") }))
+  const accountMoveLines = accountMoveLinesRead.rows
+  const taxesRead = moduleCollection(useAccountTaxes(orgId, { enabled: organizationId > 0 }))
+  const taxes = taxesRead.rows
+  const budgetsRead = plannedCollection("budgets", useCrossoveredBudgets(orgId, {
+    enabled: readEnabled("budgets"),
     initialData: initialBudgets,
-  })
-  const { data: budgetLines = [] } = useBudgetLines(orgId, { enabled: organizationId > 0 })
-  const { data: budgetPosts = [] } = useBudgetPosts(orgId, { enabled: organizationId > 0 })
-  const { data: taxDeadlines = [] } = useTaxDeadlines(orgId, { enabled: organizationId > 0 })
-  const { data: analytic = [] } = useAccountAnalyticAccounts(orgId, { enabled: organizationId > 0 })
-  const { data: analyticLines = [] } = useAccountAnalyticLines(orgId, { enabled: organizationId > 0 })
-  const { data: analyticDistribution = [] } = useAccountAnalyticDistributionModels(orgId, {
-    enabled: organizationId > 0,
-  })
-  const { data: bankStatements = [], isLoading: bankStatementsLoading } = useAccountBankStatements(orgId, { enabled: organizationId > 0 })
-  const { data: bankStatementLines = [] } = useAccountBankStatementLines(orgId, { enabled: organizationId > 0 })
-  const { data: bankMatchCandidates = [] } = useBankMatchCandidates(orgId, { enabled: organizationId > 0 })
-  const { data: reconciliationWidgets = [] } = useAccountReconciliationWidgets(orgId, {
-    enabled: organizationId > 0,
-  })
-  const { data: fixedAssets = [] } = useAccountFixedAssets(orgId, { enabled: organizationId > 0 })
-  const { data: accountPayments = [], isLoading: paymentsLoading } = useAccountPayments(orgId, { enabled: organizationId > 0 })
-  const { data: paymentTerms = [] } = useAccountPaymentTerms(orgId, { enabled: organizationId > 0 })
-  const { data: paymentTermLines = [] } = useAccountPaymentTermLines(orgId, { enabled: organizationId > 0 })
-  const { data: depreciationLines = [] } = useDepreciationLines(orgId, { enabled: organizationId > 0 })
-  const { data: companies = [] } = useCompanies(organizationId, organizationId > 0)
-  const { data: currencies = [] } = useCurrencies()
-  const { data: intercompanyRules = [] } = useIntercompanyRules(orgId, { enabled: organizationId > 0 })
-  const { data: intercompanyTransactions = [] } = useIntercompanyTransactions(orgId, {
-    enabled: organizationId > 0,
-  })
-  const { data: saleOrders = [] } = useSaleOrders(orgId)
-  const { data: contacts = [] } = useContacts(orgId)
-  const { data: journals = [] } = useAccountJournals(orgId, { enabled: organizationId > 0 })
-  const { data: accountTypes = [] } = useAccountAccountTypes(orgId, { enabled: organizationId > 0 })
-  const { data: accountGroups = [] } = useAccountGroups(orgId, { enabled: organizationId > 0 })
-  const { data: consolidationAccounts = [] } = useConsolidationAccounts(orgId, {
-    enabled: organizationId > 0,
-  })
-  const { data: consolidationJournals = [] } = useConsolidationJournals(orgId, {
-    enabled: organizationId > 0,
-  })
-  const { data: eliminationEntries = [] } = useConsolidationEliminationEntries(orgId, {
-    enabled: organizationId > 0,
-  })
-  const { data: fxRevaluationRuns = [] } = useFxRevaluationRuns(orgId, {
-    enabled: organizationId > 0,
-  })
-  const { data: partnerCreditControls = [] } = usePartnerCreditControls(orgId, {
-    enabled: organizationId > 0,
-  })
-  const { data: amortizationSchedules = [] } = useAmortizationSchedules(orgId, {
-    enabled: organizationId > 0,
-  })
-  const { data: amortizationLines = [] } = useAmortizationLines(orgId, {
-    enabled: organizationId > 0,
-  })
-  const { data: fiscalYearsRaw = [] } = useAccountFiscalYears(orgId, {
+  }))
+  const budgets = budgetsRead.rows
+  const budgetLinesRead = plannedCollection("budget-lines", useBudgetLines(orgId, { enabled: readEnabled("budget-lines") }))
+  const budgetLines = budgetLinesRead.rows
+  const budgetPostsRead = plannedCollection("budget-posts", useBudgetPosts(orgId, { enabled: readEnabled("budget-posts") }))
+  const budgetPosts = budgetPostsRead.rows
+  const taxDeadlinesRead = plannedCollection("tax-deadlines", useTaxDeadlines(orgId, { enabled: readEnabled("tax-deadlines") }))
+  const taxDeadlines = taxDeadlinesRead.rows
+  const taxGroupsRead = moduleCollection(useAccountTaxGroups(orgId, { enabled: organizationId > 0 }))
+  const taxGroups = taxGroupsRead.rows
+  const taxJurisdictionsRead = plannedCollection("tax-jurisdictions", useTaxJurisdictions(orgId, { enabled: readEnabled("tax-jurisdictions") }))
+  const taxJurisdictions = taxJurisdictionsRead.rows
+  const taxSchedulesRead = plannedCollection("tax-schedules", useTaxSchedules(orgId, { enabled: readEnabled("tax-schedules") }))
+  const taxSchedules = taxSchedulesRead.rows
+  const analyticRead = plannedCollection("analytic-accounts", useAccountAnalyticAccounts(orgId, { enabled: readEnabled("analytic-accounts") }))
+  const analytic = analyticRead.rows
+  const analyticLinesRead = plannedCollection("analytic-lines", useAccountAnalyticLines(orgId, { enabled: readEnabled("analytic-lines") }))
+  const analyticLines = analyticLinesRead.rows
+  const analyticDistributionRead = plannedCollection("analytic-distribution-models", useAccountAnalyticDistributionModels(orgId, {
+    enabled: readEnabled("analytic-distribution-models"),
+  }))
+  const analyticDistribution = analyticDistributionRead.rows
+  const bankStatementsRead = plannedCollection("bank-statements", useAccountBankStatements(orgId, { enabled: readEnabled("bank-statements") }))
+  const bankStatements = bankStatementsRead.rows
+  const bankStatementsLoading = bankStatementsRead.state.status === "loading"
+  const bankStatementLinesRead = plannedCollection("bank-statement-lines", useAccountBankStatementLines(orgId, { enabled: readEnabled("bank-statement-lines") }))
+  const bankStatementLines = bankStatementLinesRead.rows
+  const bankMatchCandidatesRead = plannedCollection("bank-match-candidates", useBankMatchCandidates(orgId, { enabled: readEnabled("bank-match-candidates") }))
+  const bankMatchCandidates = bankMatchCandidatesRead.rows
+  const reconciliationWidgetsRead = plannedCollection("account-reconciliation-widgets", useAccountReconciliationWidgets(orgId, {
+    enabled: readEnabled("account-reconciliation-widgets"),
+  }))
+  const reconciliationWidgets = reconciliationWidgetsRead.rows
+  const fixedAssetsRead = plannedCollection("fixed-assets", useAccountFixedAssets(orgId, { enabled: readEnabled("fixed-assets") }))
+  const fixedAssets = fixedAssetsRead.rows
+  const accountPaymentsRead = plannedCollection("account-payments", useAccountPayments(orgId, { enabled: readEnabled("account-payments") }))
+  const accountPayments = accountPaymentsRead.rows
+  const paymentsLoading = accountPaymentsRead.state.status === "loading"
+  const paymentTransactionsRead = plannedCollection("payment-transactions", usePaymentTransactions(orgId, { enabled: readEnabled("payment-transactions") }))
+  const paymentReversalsRead = plannedCollection("payment-reversals", usePaymentReversals(orgId, { enabled: readEnabled("payment-reversals") }))
+  const paymentTermsRead = moduleCollection(useAccountPaymentTerms(orgId, { enabled: organizationId > 0 }))
+  const paymentTerms = paymentTermsRead.rows
+  const paymentTermLinesRead = plannedCollection("account-payment-term-lines", useAccountPaymentTermLines(orgId, { enabled: readEnabled("account-payment-term-lines") }))
+  const paymentTermLines = paymentTermLinesRead.rows
+  const depreciationLinesQuery = useDepreciationLines(orgId, { enabled: readEnabled("depreciation-lines") })
+  const depreciationLinesRead = plannedCollection("depreciation-lines", depreciationLinesQuery)
+  const depreciationLines = depreciationLinesRead.rows
+  const companiesRead = moduleCollection(useCompanies(organizationId, organizationId > 0))
+  const companies = companiesRead.rows
+  const invoicePersonalization = useInvoicePersonalization({ organizationId, companyId: operatingCompanyId, enabled: organizationId > 0 && operatingCompanyId > 0n })
+  const invoiceCompany = companies.find((company) => String(company.id) === String(operatingCompanyId))
+  const invoiceSellerCompany = invoiceSellerCompanyFromQueryRow(invoiceCompany)
+  const invoiceIdentityReady = isInvoiceSellerIdentityReady(invoiceSellerCompany, operatingCompanyId, organizationId)
+  const invoiceIdentityState = companiesRead.state.status === "ready" && !invoiceIdentityReady
+    ? { status: "error" as const, message: "The selected company identity is unavailable. Refresh before creating or posting an invoice." }
+    : companiesRead.state
+  const invoiceSeller = invoicePersonalization.profile && invoiceIdentityReady
+    ? invoiceSellerFromCompany(invoiceSellerCompany, invoicePersonalization.profile)
+    : undefined
+  const currenciesQuery = useCurrencies()
+  const currenciesRead = moduleCollection(currenciesQuery)
+  const currencies = currenciesRead.rows
+  const currentBankStatements = bankStatements.filter((row) => String(row.id) === String(bankStatementDetail?.id)
+    && row.organizationId === orgId && row.companyId === operatingCompanyId)
+  const currentBankStatement = currentBankStatements.length === 1 ? currentBankStatements[0]! : null
+  const intercompanyRulesRead = plannedCollection("intercompany-rules", useIntercompanyRules(orgId, { enabled: readEnabled("intercompany-rules") }))
+  const intercompanyRules = intercompanyRulesRead.rows
+  const intercompanyTransactionsRead = plannedCollection("intercompany-transactions", useIntercompanyTransactions(orgId, {
+    enabled: readEnabled("intercompany-transactions"),
+  }))
+  const intercompanyTransactions = intercompanyTransactionsRead.rows
+  const saleOrdersRead = moduleCollection(useSaleOrders(orgId))
+  const saleOrders = saleOrdersRead.rows
+  const contactsRead = moduleCollection(useContacts(orgId))
+  const contacts = contactsRead.rows
+  const productsRead = moduleCollection(useProducts(orgId))
+  const products = productsRead.rows
+  const journalsQuery = useAccountJournals(orgId, { enabled: organizationId > 0 })
+  const journalsRead = moduleCollection(journalsQuery)
+  const journals = journalsRead.rows
+  const accountTypesRead = moduleCollection(useAccountAccountTypes(orgId, { enabled: organizationId > 0 }))
+  const accountTypes = accountTypesRead.rows
+  const accountGroupsRead = plannedCollection("account-groups", useAccountGroups(orgId, { enabled: readEnabled("account-groups") }))
+  const accountGroups = accountGroupsRead.rows
+  const consolidationAccountsRead = plannedCollection("consolidation-accounts", useConsolidationAccounts(orgId, {
+    enabled: readEnabled("consolidation-accounts"),
+  }))
+  const consolidationAccounts = consolidationAccountsRead.rows
+  const consolidationJournalsRead = plannedCollection("consolidation-journals", useConsolidationJournals(orgId, {
+    enabled: readEnabled("consolidation-journals"),
+  }))
+  const consolidationJournals = consolidationJournalsRead.rows
+  const eliminationEntriesRead = plannedCollection("consolidation-elimination-entries", useConsolidationEliminationEntries(orgId, {
+    enabled: readEnabled("consolidation-elimination-entries"),
+  }))
+  const eliminationEntries = eliminationEntriesRead.rows
+  const fxRevaluationRunsRead = plannedCollection("fx-revaluation-runs", useFxRevaluationRuns(orgId, {
+    enabled: readEnabled("fx-revaluation-runs"),
+  }))
+  const fxRevaluationRuns = fxRevaluationRunsRead.rows
+  const partnerCreditControlsRead = plannedCollection("partner-credit-controls", usePartnerCreditControls(orgId, {
+    enabled: readEnabled("partner-credit-controls"),
+  }))
+  const partnerCreditControls = partnerCreditControlsRead.rows
+  const amortizationSchedulesRead = plannedCollection("amortization-schedules", useAmortizationSchedules(orgId, {
+    enabled: readEnabled("amortization-schedules"),
+  }))
+  const amortizationSchedules = amortizationSchedulesRead.rows
+  const amortizationLinesRead = plannedCollection("amortization-lines", useAmortizationLines(orgId, {
+    enabled: readEnabled("amortization-lines"),
+  }))
+  const amortizationLines = amortizationLinesRead.rows
+  const fiscalYearsRawRead = moduleCollection(useAccountFiscalYears(orgId, {
     enabled: organizationId > 0,
     initialData: initialFiscalYears,
     staleTime: 0,
-  })
-  const { data: accountPeriodsRaw = [] } = useAccountPeriods(orgId, {
+  }))
+  const fiscalYearsRaw = fiscalYearsRawRead.rows
+  const accountPeriodsQuery = useAccountPeriods(orgId, {
     enabled: organizationId > 0,
     initialData: initialAccountPeriods,
   })
-  const { data: financialReportsRaw = [] } = useFinancialReports(orgId)
+  const accountPeriodsRawRead = moduleCollection(accountPeriodsQuery)
+  const accountPeriodsRaw = accountPeriodsRawRead.rows
+  const financialReportsRead = plannedCollection("financial-reports", useFinancialReports(orgId, undefined, { enabled: readEnabled("financial-reports") }))
+  const financialReportsRaw = financialReportsRead.rows
+  const statementDrilldown = useMemo(() => parseStatementDrilldown(searchParams), [searchParams])
+  const statementSources = mergeModuleStates([accountMoveLinesRead.state, financialReportsRead.state])
+  const statementItems = useMemo(() => {
+    if (statementDrilldown.status === "none") return { status: "ready" as const, rows: accountMoveLines }
+    if (statementDrilldown.status === "invalid") return { status: "invalid" as const, rows: [] }
+    if (statementSources.status !== "ready") return { status: "unavailable" as const, rows: [] }
+    return filterStatementJournalItems(accountMoveLines, financialReportsRaw, statementDrilldown.context, orgId, operatingCompanyId)
+  }, [accountMoveLines, financialReportsRaw, statementDrilldown, statementSources.status, orgId, operatingCompanyId])
 
   const createFiscalYear = useCreateFiscalYear(organizationId, operatingCompanyId)
   const updateFiscalYear = useUpdateFiscalYear(organizationId, operatingCompanyId)
@@ -964,6 +1105,14 @@ function AccountingClientReady({
   }, [paymentTerms, t])
 
   const currencySelectOptions = useMemo(() => currencyOptionsFromRows(currencies), [currencies])
+  const invoiceCurrencyOptions = useMemo(() => currencies.map((row) => {
+    const code = String(row.code ?? "").trim().toUpperCase()
+    return {
+      value: String(row.id),
+      label: String(row.code ?? row.name ?? row.id),
+      code: /^[A-Z]{3}$/.test(code) ? code : undefined,
+    }
+  }), [currencies])
 
   const defaultCurrencyId = useMemo(() => {
     const company = (companies as Record<string, unknown>[]).find(
@@ -976,16 +1125,196 @@ function AccountingClientReady({
     )
   }, [companies, currencySelectOptions, operatingCompanyId])
 
+  const manualInvoiceCurrencyId = useMemo(
+    () =>
+      companies.find((company) => company.id === operatingCompanyId)?.currencyId ?? 0n,
+    [companies, operatingCompanyId],
+  )
+
+  // The operating company's currency: what an amount without its own currency is shown in.
+  const operatingCompanyCurrencyCode = useMemo(
+    () => invoiceCurrencyOptions.find((option) => option.value === String(manualInvoiceCurrencyId))?.code,
+    [invoiceCurrencyOptions, manualInvoiceCurrencyId],
+  )
+  const manualInvoiceOptions = useMemo(() => buildManualInvoiceCatalog({ accounts, contacts, defaultCurrencyId: manualInvoiceCurrencyId, journals, operatingCompanyId, products, taxGroups, taxes }), [accounts, contacts, manualInvoiceCurrencyId, journals, operatingCompanyId, products, taxGroups, taxes])
+
+
   const companySelectOptions = useMemo(
     () => companyRowsToSelectOptions(companies as Record<string, unknown>[]),
     [companies],
   )
 
+  const invoicePartnerSelectOptions = useMemo(
+    () => contactRowsToAccountingPartnerSelectOptions(contacts),
+    [contacts],
+  )
+  const manualInvoiceAccountOptions = useMemo(() => manualInvoiceAccountChoices({ accountTypes, accounts, manualInvoiceCurrencyId, operatingCompanyId }), [accountTypes, accounts, manualInvoiceCurrencyId, operatingCompanyId])
+
+  const manualInvoiceJournalOptions = useMemo(() => manualInvoiceJournalChoices({ journals, manualInvoiceCurrencyId, operatingCompanyId }), [journals, manualInvoiceCurrencyId, operatingCompanyId])
+
+  const manualInvoiceTaxOptions = useMemo(() => manualInvoiceTaxChoices({ accounts, manualInvoiceCurrencyId, operatingCompanyId, taxGroups, taxes }), [accounts, manualInvoiceCurrencyId, operatingCompanyId, taxGroups, taxes])
+
+
+  const accountingSetup = useMemo<AccountingSetupReadinessInput>(() => {
+    const company = companies.find(
+      (candidate) => String(candidate.id) === String(operatingCompanyId),
+    )
+    const companyFiscalYears = fiscalYearsRaw.filter((fiscalYear) => {
+      return String(fiscalYear.companyId) === String(operatingCompanyId)
+    })
+    const companyPeriods = accountPeriodsRaw.filter((period) => {
+      return String(period.companyId) === String(operatingCompanyId)
+    })
+    const activeCompanyTaxes = taxes.filter(
+      (tax) => tax.companyId === operatingCompanyId && tax.active === true,
+    )
+    const usableTaxCount =
+      manualInvoiceTaxOptions.sales.length + manualInvoiceTaxOptions.purchases.length
+
+    return {
+      companyConfigured: company != null,
+      baseCurrencyConfigured:
+        currencyCatalogContainsId(currencies, manualInvoiceCurrencyId),
+      fiscalYearConfigured: companyFiscalYears.length > 0,
+      openPeriodAvailable: companyPeriods.some(
+        (period) => accountPeriodStateTag(copyAsRecord(period)) === "Open",
+      ),
+      salesJournalConfigured: manualInvoiceJournalOptions.sales.length > 0,
+      purchaseJournalConfigured: manualInvoiceJournalOptions.purchases.length > 0,
+      receivableAccountConfigured: manualInvoiceAccountOptions.receivable.length > 0,
+      payableAccountConfigured: manualInvoiceAccountOptions.payable.length > 0,
+      incomeAccountConfigured: manualInvoiceAccountOptions.income.length > 0,
+      expenseAccountConfigured: manualInvoiceAccountOptions.expense.length > 0,
+      taxConfiguration:
+        activeCompanyTaxes.length === 0
+          ? "missing"
+          : usableTaxCount < activeCompanyTaxes.length
+            ? "needs-review"
+            : "ready",
+    }
+  }, [
+    accountPeriodsRaw,
+    companies,
+    currencies,
+    fiscalYearsRaw,
+    manualInvoiceAccountOptions,
+    manualInvoiceCurrencyId,
+    manualInvoiceJournalOptions,
+    manualInvoiceTaxOptions,
+    operatingCompanyId,
+    taxes,
+  ])
+
+  const readinessByAction = useMemo(
+    () => ({
+      invoice: evaluateAccountingSetupReadiness(accountingSetup, "invoice"),
+      bill: evaluateAccountingSetupReadiness(accountingSetup, "bill"),
+      import: evaluateAccountingSetupReadiness(accountingSetup, "import"),
+      "journal-import": evaluateAccountingSetupReadiness(accountingSetup, "journal-import"),
+    }),
+    [accountingSetup],
+  )
+
+  const accountingSetupDataState = mergeModuleStates([
+    accountsRead.state,
+    taxesRead.state,
+    taxGroupsRead.state,
+    companiesRead.state,
+    currenciesRead.state,
+    journalsRead.state,
+    accountTypesRead.state,
+    fiscalYearsRawRead.state,
+    accountPeriodsRawRead.state,
+  ])
+
+  const runAccountingAction = useCallback(
+    (action: AccountingReadinessAction, onReady: () => void) => {
+      const readiness = readinessByAction[action]
+      setReadinessAction(readiness.isReady ? undefined : action)
+      if (readiness.isReady) {
+        onReady()
+        return
+      }
+      const first = readiness.blockingItems[0]
+      toast.error(`${first?.label ?? "Accounting setup"} is required`, {
+        description:
+          first?.reason ?? "Complete the accounting setup requirements shown above first.",
+      })
+    },
+    [readinessByAction],
+  )
+
+  const requestAccountingAction = useCallback(
+    (action: AccountingReadinessAction, onReady: () => void) => {
+      setReadinessAction(action)
+      if (accountingSetupDataState.status === "loading") {
+        setPendingAccountingAction({ action, onReady })
+        return
+      }
+      setPendingAccountingAction(null)
+      runAccountingAction(action, onReady)
+    },
+    [accountingSetupDataState.status, runAccountingAction],
+  )
+
+  useEffect(() => {
+    if (accountingSetupDataState.status === "loading" || pendingAccountingAction == null) return
+    setPendingAccountingAction(null)
+    runAccountingAction(pendingAccountingAction.action, pendingAccountingAction.onReady)
+  }, [accountingSetupDataState.status, pendingAccountingAction, runAccountingAction])
+
+  const openInvoiceCreate = useCallback(
+    () => requestAccountingAction("invoice", () => setShowCreateInvoice(true)),
+    [requestAccountingAction],
+  )
+  const openBillCreate = useCallback(
+    () => requestAccountingAction("bill", () => setShowCreateBill(true)),
+    [requestAccountingAction],
+  )
+  const openAccountingMoveImport = useCallback(
+    () => requestAccountingAction("journal-import", () => setCsvKind("accountMove")),
+    [requestAccountingAction],
+  )
+  const openAccountingMoveLineImport = useCallback(
+    () => requestAccountingAction("journal-import", () => setCsvKind("accountMoveLine")),
+    [requestAccountingAction],
+  )
+  const openOutstandingDocumentImport = useCallback(
+    () => requestAccountingAction("import", () => setCsvKind("outstandingDocuments")),
+    [requestAccountingAction],
+  )
+  const openHistoricalDocumentPaymentReplayImport = useCallback(
+    () => requestAccountingAction("import", () => setCsvKind("historicalDocumentsForPaymentReplay")),
+    [requestAccountingAction],
+  )
+
+  const handleReadinessResolve = useCallback(
+    (item: AccountingReadinessItem) => {
+      if (item.id === "company") {
+        window.location.assign("/settings?section=finance-setup")
+        return
+      }
+      if (item.id === "base-currency") {
+        toast.error("Base currency needs administrator repair", {
+          description:
+            "This operating company has no valid base currency. Keep this company selected and repair its company record before posting or importing accounting history.",
+        })
+        return
+      }
+      if (item.id === "fiscal-year") setAccountingActiveTab("fiscal-years")
+      else if (item.id === "open-period") setAccountingActiveTab("account-periods")
+      else if (item.id === "sales-journal" || item.id === "purchase-journal") {
+        setAccountingActiveTab("account-journals")
+      } else if (item.id.endsWith("-account")) setAccountingActiveTab("accounts")
+      else setAccountingActiveTab("taxes")
+    },
+    [setAccountingActiveTab],
+  )
+
   const partnerSelectOptions = useMemo(() => {
-    const fromApi = contactRowsToAccountingPartnerSelectOptions(contacts)
-    if (fromApi.length > 0) return fromApi
+    if (invoicePartnerSelectOptions.length > 0) return invoicePartnerSelectOptions
     return [{ value: "", label: t("common.lookup.noPartners"), disabled: true }]
-  }, [contacts, t])
+  }, [invoicePartnerSelectOptions, t])
 
   const invoiceMoveSelectOptions = useMemo(() => {
     const invoiceMoves = (allMoves as Record<string, unknown>[]).filter((row) =>
@@ -1055,11 +1384,52 @@ function AccountingClientReady({
       ]),
     [allMoves, saleOrders],
   )
+  const ledgerProductReadAllowed = checkPermission("product", "read").allowed && productsRead.state.status === "ready"
+  const ledgerSkus = useMemo(
+    () => ledgerProductSkus(ledgerProductReadAllowed ? products : [], BigInt(organizationId)),
+    [ledgerProductReadAllowed, products, organizationId],
+  )
+  const ledgerDocumentReadAllowed = companyAvailable
+    && checkPermission("document", "read").allowed
+    && checkPermission("document_version", "read").allowed
+  const renderLedgerSources = useCallback((resource: "account_move" | "account_move_line", recordId: unknown, companyId: unknown) => {
+    const id = parseStrictU64(recordId)
+    if (id == null || id === 0n || parseStrictU64(companyId) !== operatingCompanyId) return null
+    return <LedgerSourceAction
+      resource={resource}
+      recordId={String(id)}
+      companyId={String(operatingCompanyId)}
+      organizationId={BigInt(organizationId)}
+    />
+  }, [operatingCompanyId, organizationId])
+  const renderMoveSources = useCallback((move: LedgerMove) => (
+    renderLedgerSources("account_move", move.id, move.companyId)
+  ), [renderLedgerSources])
+  const renderLineSources = useCallback((line: { id?: unknown; companyId?: unknown }) => (
+    renderLedgerSources("account_move_line", line.id, line.companyId)
+  ), [renderLedgerSources])
 
   const openCreateAccountPayment = useCallback(
     () =>
       setQuickActionForm({
         form: accountPaymentFormConfig,
+        action: "createAccountPayment",
+      }),
+    [accountPaymentFormConfig],
+  )
+
+  // Bills have no direct "pay" mutation: open the payment form pre-filled for the
+  // supplier; the payment is then linked to the bill via the existing register flow.
+  const openBillPayment = useCallback(
+    (bill: { partnerId?: unknown; amountResidual?: number | null; name?: string | null }) =>
+      setQuickActionForm({
+        form: mergeFieldDefaultValues(accountPaymentFormConfig, {
+          paymentType: "OutBound",
+          partnerType: "Supplier",
+          ...(bill.partnerId != null ? { partnerId: String(bill.partnerId) } : {}),
+          ...(bill.amountResidual ? { amount: String(bill.amountResidual) } : {}),
+          ...(bill.name ? { ref: String(bill.name) } : {}),
+        }),
         action: "createAccountPayment",
       }),
     [accountPaymentFormConfig],
@@ -1078,6 +1448,7 @@ function AccountingClientReady({
         currencyLabelMap,
       }),
       auditTableName: "account_payment",
+      discussion: {},
     }
   }, [t, partnerLabelMap, journalLabelMap, currencyLabelMap])
 
@@ -1088,8 +1459,9 @@ function AccountingClientReady({
       statusKey: "state",
       statusBadgeVariants: status.badgeVariants,
       statusBadgeLabels: status.badgeLabels,
-      detailConfig: bankStatementDetailConfig(t),
+      detailConfig: bankStatementDetailConfig(t, { journalLabelMap }),
       auditTableName: "account_bank_statement",
+      discussion: {},
       customTabs: [
         {
           id: "lines",
@@ -1140,6 +1512,17 @@ function AccountingClientReady({
           },
         },
         {
+          id: "import-lines",
+          label: t("accounting.bankStatementImportLines.tab", { defaultValue: "Imported lines" }),
+          content: (record) => (
+            <BankStatementImportLinesSection
+              organizationId={orgId}
+              companyId={operatingCompanyId}
+              statementId={String(record.id ?? "")}
+            />
+          ),
+        },
+        {
           id: "reconcile",
           label: t("accounting.actions.reconcile"),
           content: (record) => (
@@ -1150,7 +1533,21 @@ function AccountingClientReady({
         },
       ],
     }
-  }, [t, bankStatementLines])
+  }, [t, bankStatementLines, orgId, operatingCompanyId, journalLabelMap])
+
+  const consolidationRateLabels = useMemo(() => {
+    const toMap = (opts: Array<{ value: string; label: string }>) =>
+      new Map(opts.filter((o) => o.value !== "").map((o) => [o.value, o.label] as const))
+    return {
+      company: toMap(companySelectOptions),
+      currency: toMap(currencySelectOptions),
+      period: new Map(
+        (accountPeriodsRaw as Record<string, unknown>[]).map(
+          (p) => [String(p.id ?? ""), String(p.name ?? "")] as const,
+        ),
+      ),
+    }
+  }, [companySelectOptions, currencySelectOptions, accountPeriodsRaw])
 
   const accountMoveRecordSheet = useMemo((): EntityRecordSheetConfig => {
     const moveStatus = {
@@ -1160,14 +1557,16 @@ function AccountingClientReady({
         Cancelled: "destructive",
       } as Record<string, BadgeVariant>,
       badgeLabels: {
-        Draft: "Draft",
-        Posted: "Posted",
-        Cancelled: "Cancelled",
+        Draft: t("accounting.states.draft"),
+        Posted: t("accounting.states.posted"),
+        Cancelled: t("accounting.states.cancelled"),
       },
     }
     const linesConfig = accountMoveLinesTableConfig(t, {
       accountLabelMap,
       sourceDocumentLabelMap,
+      productSkus: ledgerSkus,
+      renderSources: ledgerDocumentReadAllowed ? (row) => renderLedgerSources("account_move_line", row.id, row.companyId) : undefined,
     })
     return {
       titleKey: "name",
@@ -1176,6 +1575,8 @@ function AccountingClientReady({
       statusBadgeLabels: moveStatus.badgeLabels,
       detailConfig: accountMoveDetailConfig(t),
       auditTableName: "account_move",
+      discussion: {},
+      openHref: invoiceRecordHref,
       customTabs: [
         {
           id: "lines",
@@ -1200,7 +1601,7 @@ function AccountingClientReady({
         },
       ],
     }
-  }, [t, accountMoveLines, accountLabelMap, sourceDocumentLabelMap])
+  }, [t, accountMoveLines, accountLabelMap, sourceDocumentLabelMap, ledgerSkus, ledgerDocumentReadAllowed, renderLedgerSources])
 
   /**
    * Record sheet for invoices and bills: move overview + lines + audit trail,
@@ -1210,6 +1611,12 @@ function AccountingClientReady({
   const invoiceBillRecordSheet = useMemo(
     (): EntityRecordSheetConfig => ({
       ...accountMoveRecordSheet,
+      wide: true,
+      overviewContent: (record) => <FinanceReviewWorkspace
+        editorLabel={t("financeReview.savedDetails", { defaultValue: "Saved details" })}
+        editor={<EntityDetail config={accountMoveRecordSheet.detailConfig} data={record} />}
+        preview={<BillSourcePreview organizationId={BigInt(organizationId)} companyId={BigInt(operatingCompanyId ?? 0)} recordId={String(record.id)} />}
+      />,
       customTabs: [
         ...(accountMoveRecordSheet.customTabs ?? []),
         {
@@ -1219,6 +1626,7 @@ function AccountingClientReady({
             <Button
               type="button"
               variant="outline"
+              data-testid="accounting-invoice-record-actions"
               onClick={() => {
                 setInvoiceSheetRecord(null)
                 // ACC-RI-018 rationale: safe because this generic sheet is installed only on AccountMove tabs.
@@ -1231,7 +1639,7 @@ function AccountingClientReady({
         },
       ],
     }),
-    [accountMoveRecordSheet, t],
+    [accountMoveRecordSheet, t, organizationId, operatingCompanyId],
   )
 
   const paymentTermLineFormConfig = useMemo(
@@ -1244,7 +1652,7 @@ function AccountingClientReady({
 
   const draftMoveSelectOptions = useMemo(() => {
     const drafts = (allMoves as Record<string, unknown>[]).filter(
-      (m) => moveStateStr(m) === "Draft",
+      (m) => accountMoveState.id(m.state) === "Draft",
     )
     if (drafts.length === 0) {
       return [{ value: "", label: t("accounting.forms.addAccountMoveLine.fields.noDraftMoves"), disabled: true }]
@@ -1327,7 +1735,7 @@ function AccountingClientReady({
 
   const postedPaymentMoveSelectOptions = useMemo(() => {
     const posted = (allMoves as Record<string, unknown>[]).filter(
-      (m) => moveStateStr(m) === "Posted" && moveTypeTag(m) === "Entry",
+      (m) => accountMoveState.id(m.state) === "Posted" && moveTypeTag(m) === "Entry",
     )
     const fromApi = accountMoveRowsToSelectOptions(posted)
     if (fromApi.length > 0) return fromApi
@@ -1344,7 +1752,7 @@ function AccountingClientReady({
     const open = (allMoves as Record<string, unknown>[]).filter((m) => {
       const mt = moveTypeTag(m)
       if (mt !== "OutInvoice" && mt !== "InInvoice") return false
-      if (moveStateStr(m) !== "Posted") return false
+      if (accountMoveState.id(m.state) !== "Posted") return false
       return Number(m.amountResidual ?? 0) > 0.001
     })
     const fromApi = accountMoveRowsToSelectOptions(open)
@@ -1481,6 +1889,13 @@ function AccountingClientReady({
     })
   }, [moveLineEdit, t])
 
+  const currentSelectedFixedAsset = useMemo(() => {
+    if (!selectedFixedAsset?.id) return null
+    const matches = fixedAssets.filter((asset) => String(asset.id) === String(selectedFixedAsset.id)
+      && asset.organizationId === orgId && asset.companyId === operatingCompanyId)
+    return matches.length === 1 ? matches[0]! : null
+  }, [selectedFixedAsset?.id, fixedAssets, orgId, operatingCompanyId])
+
   const depreciationLinesForSelectedAsset = useMemo(() => {
     if (!selectedFixedAsset?.id) return []
     const aid = String(selectedFixedAsset.id)
@@ -1562,7 +1977,13 @@ function AccountingClientReady({
   const createAccountGroup = useCreateAccountGroup(organizationId)
   const updateAccountGroup = useUpdateAccountGroup(organizationId)
   const createMove = useCreateAccountMove(organizationId)
+  const createManualInvoice = useCreateManualAccountInvoice(organizationId)
   const createTax = useCreateAccountTax(organizationId)
+  const updateTax = useUpdateAccountTax(organizationId)
+  const deprecateAccount = useDeprecateAccountAccount(organizationId)
+  const updateAccount = useUpdateAccountAccount(organizationId)
+  const createBankStatement = useCreateAccountBankStatement(organizationId)
+  const updateBankStatement = useUpdateAccountBankStatement(organizationId)
   const createBudget = useCreateCrossoveredBudget(organizationId)
   const updateBudget = useUpdateCrossoveredBudget(organizationId)
   const createBudgetLine = useCreateBudgetLine(organizationId)
@@ -1575,15 +1996,9 @@ function AccountingClientReady({
   const updateBudgetLineActuals = useUpdateBudgetLineActuals(organizationId)
   const createBudgetPost = useCreateBudgetPost(organizationId)
   const updateBudgetPost = useUpdateBudgetPost(organizationId)
-  const postMove = usePostAccountMove(organizationId)
+  const postMove = usePostAccountMove(organizationId, operatingCompanyId)
   const createCreditNote = useCreateCreditNoteFromInvoice(organizationId)
-  const mailTemplatesQuery = useMailTemplates(organizationId, organizationId > 0)
-  const queueMailFromTemplate = useQueueMailFromTemplate(
-    organizationId,
-    Number(operatingCompanyId),
-  )
-  const dispatchQueuedMail = useDispatchQueuedMail()
-  const createDocument = useCreateDocument(orgId, operatingCompanyId)
+  const documentUploads = useManagedDocumentUpload(orgId, operatingCompanyId)
   const [invoiceDocBusy, setInvoiceDocBusy] = useState<"download" | "send" | "archive" | null>(null)
   const cancelMove = useCancelAccountMove(organizationId)
   const addAccountMoveLine = useAddAccountMoveLine(organizationId)
@@ -1606,9 +2021,8 @@ function AccountingClientReady({
   const createBankStatementLine = useCreateAccountBankStatementLine(organizationId, operatingCompanyId)
   const updateBankStatementLine = useUpdateAccountBankStatementLine(organizationId, operatingCompanyId)
   const deleteBankStatementLine = useDeleteAccountBankStatementLine(organizationId, operatingCompanyId)
-  const matchBankLine = useMatchBankLine(organizationId)
-  const applyReconciliationRules = useApplyReconciliationRules(organizationId)
   const reconcileBankLine = useReconcileAccountBankStatementLine(organizationId, operatingCompanyId)
+  const recoverBankSettlement = useRecoverBankStatementSettlement(organizationId, operatingCompanyId)
   const unreconcileBankLine = useUnreconciledAccountBankStatementLine(organizationId, operatingCompanyId)
   const createReconciliationWidget = useCreateAccountReconciliationWidget(organizationId, operatingCompanyId)
   const updateReconciliationWidget = useUpdateAccountReconciliationWidget(organizationId, operatingCompanyId)
@@ -1623,6 +2037,8 @@ function AccountingClientReady({
   const matchEliminationEntries = useMatchEliminationEntries(organizationId)
   const unmatchEliminationEntry = useUnmatchEliminationEntry(organizationId)
 
+  const createAccountAsset = useCreateAccountAsset(organizationId)
+  const updateAccountAsset = useUpdateAccountAsset(organizationId)
   const deleteAccountAsset = useDeleteAccountAsset(organizationId, operatingCompanyId)
   const confirmAccountAsset = useConfirmAccountAsset(organizationId, operatingCompanyId)
   const closeAccountAsset = useCloseAccountAsset(organizationId, operatingCompanyId)
@@ -1644,6 +2060,13 @@ function AccountingClientReady({
 
   const updateAccountMoveLine = useUpdateAccountMoveLine(organizationId, operatingCompanyId)
   const csvImports = useAccountingCsvImportMutations(organizationId, operatingCompanyId)
+  const trackedBundleImport = useTrackedCsvImport()
+  const cleanupAbandonedImport = useCleanupAbandonedAccountMoveImport(
+    orgId,
+    operatingCompanyId,
+  )
+  const applyHistoricalPaymentAllocations =
+    useApplyHistoricalPaymentAllocations(organizationId)
 
   const createAccountPayment = useCreateAccountPayment(organizationId)
   const cancelAccountPayment = useCancelAccountPayment(organizationId)
@@ -1708,16 +2131,10 @@ function AccountingClientReady({
   const analyticLineEditFormConfig = useMemo(() => {
     const base = editAnalyticLineForm(t)
     if (!analyticLineEdit) return base
-    const rawTags = analyticLineEdit.tagIds
-    const tagIdsStr =
-      Array.isArray(rawTags) && rawTags.length > 0
-        ? rawTags.map((x) => String(x)).join(", ")
-        : ""
     return mergeFieldDefaultValues(base, {
       lineId: String(analyticLineEdit.id ?? ""),
       name: String(analyticLineEdit.name ?? ""),
       amount: Number(analyticLineEdit.amount ?? 0),
-      tagIds: tagIdsStr,
     })
   }, [analyticLineEdit, t])
 
@@ -1747,20 +2164,21 @@ function AccountingClientReady({
     return mergeFieldDefaultValues(base, accountPeriodRowToFormDefaults(accountPeriodEdit))
   }, [accountPeriodEdit, t])
 
-  const bankStatementsEntityConfig = useMemo(() => bankStatementsTableConfig(t), [t])
+  const bankStatementsEntityConfig = useMemo(() => bankStatementsTableConfig(t, { journalLabelMap }), [t, journalLabelMap])
 
   const detailStatementLines = useMemo(() => {
     if (!bankStatementDetail?.id) return []
     const sid = String(bankStatementDetail.id)
     return bankStatementLines.filter((l) => String(l.statementId) === sid)
   }, [bankStatementDetail, bankStatementLines])
+  const statementLinesPager = usePagedRows(detailStatementLines)
 
   const statementBalancesMatch = useMemo(() => {
-    if (!bankStatementDetail) return false
-    const end = Number(bankStatementDetail.balanceEnd ?? 0)
-    const real = Number(bankStatementDetail.balanceEndReal ?? 0)
-    return Math.abs(end - real) <= 0.01
-  }, [bankStatementDetail])
+    if (!currentBankStatement) return false
+    const end = currentBankStatement.balanceEnd
+    const real = currentBankStatement.balanceEndReal
+    return typeof end === "number" && typeof real === "number" && Number.isFinite(end) && Number.isFinite(real) && Math.abs(end - real) <= 0.01
+  }, [currentBankStatement])
 
   const newBankStatementLineFormConfig = useMemo(() => {
     const base = !bankStatementDetail?.id
@@ -1777,13 +2195,42 @@ function AccountingClientReady({
     })
   }, [bankStatementDetail, defaultCurrencyId, t, optionalPartnerSelectOptions])
 
+  const reconciliationSelectionContext = useMemo(() => ({
+    organizationId: String(orgId),
+    companyId: String(operatingCompanyId),
+    accounts,
+    partners: contacts,
+    lines: accountMoveLines,
+    ready: canUseModuleData(accountsRead.state) && canUseModuleData(contactsRead.state) && canUseModuleData(accountMoveLinesRead.state),
+  }), [orgId, operatingCompanyId, accounts, contacts, accountMoveLines, accountsRead.state, contactsRead.state, accountMoveLinesRead.state])
+
+  const reconciliationAccountOptions = useMemo(() => {
+    const choices = reconciliationAccountChoices(accounts, reconciliationSelectionContext)
+    return choices.length > 0 ? choices : [{ value: "", label: t("common.noData"), disabled: true }]
+  }, [accounts, reconciliationSelectionContext, t])
+  const reconciliationPartnerOptions = useMemo(() => [
+    { value: "", label: t("accounting.forms.reconciliationWidget.picker.anyPartner", { defaultValue: "Any partner" }) },
+    ...reconciliationPartnerChoices(contacts, reconciliationSelectionContext),
+  ], [contacts, reconciliationSelectionContext, t])
+
+  const reconciliationSelectionMessage = useCallback((issue: ReconciliationSelectionIssue) => {
+    switch (issue) {
+      case "loading": return t("accounting.forms.reconciliationWidget.picker.loading", { defaultValue: "Journal item choices are unavailable until the company data is loaded." })
+      case "account": return t("accounting.forms.reconciliationWidget.picker.invalidAccount", { defaultValue: "Choose an available account from the current company." })
+      case "partner": return t("accounting.forms.reconciliationWidget.picker.invalidPartner", { defaultValue: "Choose an available partner from the current company, or choose Any partner." })
+      case "lines": return t("accounting.forms.reconciliationWidget.picker.invalidLines", { defaultValue: "Choose at least one available journal item." })
+      case "staleLines": return t("accounting.forms.reconciliationWidget.picker.staleLines", { defaultValue: "Some selected journal items no longer match the account, partner, or current company. Remove them or restore the matching selection before saving." })
+      case "mode": return t("accounting.forms.reconciliationWidget.picker.invalidMode", { defaultValue: "Choose a listed reconciliation mode." })
+    }
+  }, [t])
+
   const reconciliationWidgetCreateFormConfig = useMemo(
     () =>
       mergeSelectOptionsForFields(newReconciliationWidgetForm(t), {
-        accountId: glAccountFieldOptions,
-        partnerId: optionalPartnerSelectOptions,
+        accountId: reconciliationAccountOptions,
+        partnerId: reconciliationPartnerOptions,
       }),
-    [t, glAccountFieldOptions, optionalPartnerSelectOptions],
+    [t, reconciliationAccountOptions, reconciliationPartnerOptions],
   )
 
   const reconciliationWidgetEditFormConfig = useMemo(() => {
@@ -1792,46 +2239,38 @@ function AccountingClientReady({
       accountId: "",
       partnerId: "",
       mode: "bank",
-      moveLineIds: "",
+      moveLineIds: [],
       toCheck: false,
     }
     if (!reconciliationWidgetEdit) {
       return mergeSelectOptionsForFields(editReconciliationWidgetForm(t, empty), {
-        accountId: glAccountFieldOptions,
-        partnerId: optionalPartnerSelectOptions,
+        accountId: reconciliationAccountOptions,
+        partnerId: reconciliationPartnerOptions,
       })
     }
     const ml = reconciliationWidgetEdit.moveLineIds
-    const moveLineIds = Array.isArray(ml) ? ml.map((x) => String(x)).join(", ") : ""
+    const moveLineIds = Array.isArray(ml) ? ml.map((x) => String(x)) : []
+    const accountId = String(reconciliationWidgetEdit.accountId ?? "")
+    const partnerId = String(reconciliationWidgetEdit.partnerId ?? "")
+    const retainUnavailable = (options: Array<{ value: string; label: string; disabled?: boolean }>, selected: string) =>
+      selected && !options.some((option) => option.value === selected)
+        ? [...options, { value: selected, label: t("accounting.forms.reconciliationWidget.picker.unavailableRecord", { defaultValue: "Unavailable record #{{id}}", id: selected }), disabled: true }]
+        : options
     return mergeSelectOptionsForFields(
       editReconciliationWidgetForm(t, {
         widgetId: String(reconciliationWidgetEdit.id ?? ""),
-        accountId: String(reconciliationWidgetEdit.accountId ?? ""),
-        partnerId:
-          reconciliationWidgetEdit.partnerId != null ? String(reconciliationWidgetEdit.partnerId) : "",
+        accountId,
+        partnerId,
         mode: String(reconciliationWidgetEdit.mode ?? "bank"),
         moveLineIds,
         toCheck: Boolean(reconciliationWidgetEdit.toCheck),
       }),
       {
-        accountId: glAccountFieldOptions,
-        partnerId: optionalPartnerSelectOptions,
+        accountId: retainUnavailable(reconciliationAccountOptions, accountId),
+        partnerId: retainUnavailable(reconciliationPartnerOptions, partnerId),
       },
     )
-  }, [reconciliationWidgetEdit, t, glAccountFieldOptions, optionalPartnerSelectOptions])
-
-  const matchCandidatesForFocusedLine = useMemo(() => {
-    if (!bankLineMatchFocus?.id) return []
-    const lid = String(bankLineMatchFocus.id)
-    return bankMatchCandidates.filter((c) => String(c.statementLineId) === lid)
-  }, [bankLineMatchFocus, bankMatchCandidates])
-
-  useEffect(() => {
-    if (bankLineMatchFocus?.id != null) {
-      setManualReconcileResidual(String(bankLineMatchFocus.amount ?? 0))
-      setManualReconcileMoveIds("")
-    }
-  }, [bankLineMatchFocus?.id, bankLineMatchFocus?.amount])
+  }, [reconciliationWidgetEdit, t, reconciliationAccountOptions, reconciliationPartnerOptions])
 
   const editBankStatementLineFormConfig = useMemo(() => {
     const empty = {
@@ -1889,6 +2328,8 @@ function AccountingClientReady({
         ...formData,
         unitAmount: formData.unitAmount ?? formData.amount,
       })
+      // This editor has no tag picker. Ignore tags retained by an older browser draft.
+      delete params.tagIds
       await updateAnalyticLine.mutateAsync({
         lineId: id,
         params: analyticParamsToJson(params, "UpdateAnalyticLineParams"),
@@ -1950,9 +2391,16 @@ function AccountingClientReady({
   )
 
   const onSubmitReconciliationWidgetEdit = useCallback(
-    async (formData: Record<string, unknown>) => {
+    async (formData: FormValues) => {
       const wid = formData.widgetId
       if (wid === "" || wid == null) return
+      const matches = reconciliationWidgets.filter((widget) => String(widget.id) === String(wid)
+        && String(widget.organizationId) === String(orgId) && String(widget.companyId) === String(operatingCompanyId))
+      if (!canUseModuleData(reconciliationWidgetsRead.state) || matches.length !== 1) {
+        throw new Error(t("accounting.forms.reconciliationWidget.picker.staleWidget", { defaultValue: "This reconciliation widget is no longer available in the current company. Close the form and refresh the list." }))
+      }
+      const issue = reconciliationSelectionIssue(formData, { ...reconciliationSelectionContext, existingMode: String(matches[0].mode ?? "bank"), allowEmpty: true })
+      if (issue) throw new Error(reconciliationSelectionMessage(issue))
       const params = toUpdateAccountReconciliationWidgetParams(formData)
       if (!params) return
       await updateReconciliationWidget.mutateAsync({
@@ -1961,7 +2409,7 @@ function AccountingClientReady({
       })
       setReconciliationWidgetEdit(null)
     },
-    [updateReconciliationWidget],
+    [updateReconciliationWidget, reconciliationWidgets, reconciliationWidgetsRead.state, orgId, operatingCompanyId, reconciliationSelectionContext, reconciliationSelectionMessage, t],
   )
 
   const onSubmitFiscalYearEdit = useCallback(
@@ -2012,10 +2460,13 @@ function AccountingClientReady({
             id: "fy-open",
             label: t("accounting.entities.fiscalYears.actions.openSelected"),
             requiresSelection: true,
-            onClick: (rows) => {
+            selection: "multiple",
+            isApplicable: (rows) => rows.some((row) => canPresentFiscalYearAction(row, "open")),
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.fiscalYears.actions.openSelected") }),
+            onClick: async (rows) => {
               for (const r of rows) {
-                if (fiscalYearStateTag(r as Record<string, unknown>) === "Draft") {
-                  void openFiscalYear.mutateAsync(BigInt(String(r.id)))
+                if (canPresentFiscalYearAction(r, "open")) {
+                  await openFiscalYear.mutateAsync(BigInt(String(r.id)))
                 }
               }
             },
@@ -2024,10 +2475,13 @@ function AccountingClientReady({
             id: "fy-close",
             label: t("accounting.entities.fiscalYears.actions.closeSelected"),
             requiresSelection: true,
-            onClick: (rows) => {
+            selection: "multiple",
+            isApplicable: (rows) => rows.some((row) => canPresentFiscalYearAction(row, "close")),
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.fiscalYears.actions.closeSelected") }),
+            onClick: async (rows) => {
               for (const r of rows) {
-                if (fiscalYearStateTag(r as Record<string, unknown>) === "Running") {
-                  void closeFiscalYear.mutateAsync(BigInt(String(r.id)))
+                if (canPresentFiscalYearAction(r, "close")) {
+                  await closeFiscalYear.mutateAsync(BigInt(String(r.id)))
                 }
               }
             },
@@ -2036,11 +2490,14 @@ function AccountingClientReady({
             id: "fy-delete",
             label: t("accounting.entities.fiscalYears.actions.deleteSelected"),
             requiresSelection: true,
+            selection: "multiple",
             variant: "destructive",
-            onClick: (rows) => {
+            isApplicable: (rows) => rows.some((row) => canPresentFiscalYearAction(row, "delete")),
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.fiscalYears.actions.deleteSelected") }),
+            onClick: async (rows) => {
               for (const r of rows) {
-                if (fiscalYearStateTag(r as Record<string, unknown>) === "Draft") {
-                  void deleteFiscalYear.mutateAsync(BigInt(String(r.id)))
+                if (canPresentFiscalYearAction(r, "delete")) {
+                  await deleteFiscalYear.mutateAsync(BigInt(String(r.id)))
                 }
               }
             },
@@ -2049,6 +2506,335 @@ function AccountingClientReady({
       },
     }
   }, [t, openFiscalYear, closeFiscalYear, deleteFiscalYear])
+
+  // ── Tax deadline + tax rate row actions ─────────────────────────────────────
+  /** Run a form-driven command; the reducer re-validates, so failures surface as an error toast. */
+  const runTaxCommand = useCallback(
+    async (title: string, work: () => Promise<unknown>): Promise<void> => {
+      try {
+        await work()
+        showWorkflowToast({
+          kind: "success",
+          title: t("accounting.taxDeadlines.actions.done", { defaultValue: "{{action}} completed", action: title }),
+        })
+      } catch (error) {
+        showWorkflowToast({
+          kind: "error",
+          title: t("accounting.taxDeadlines.actions.failed", { defaultValue: "{{action}} failed", action: title }),
+          description: error instanceof Error ? error.message : String(error),
+        })
+      }
+    },
+    [t],
+  )
+  const { taxDeadlineRows, taxDeadlineRecordSheet, taxDeadlinesEntityConfig } = useTaxDeadlineAdministration({ organizationId, taxDeadlines, companySelectOptions, askForm, runTaxCommand })
+  const { taxGroupRows, taxGroupsEntityConfig } = useTaxGroupAdministration({ organizationId, operatingCompanyId, accounts, taxGroups, companySelectOptions, askForm, runTaxCommand })
+  const { taxJurisdictionRows, taxJurisdictionsEntityConfig } = useTaxJurisdictionAdministration({ organizationId, taxJurisdictions, askForm, runTaxCommand })
+  const { taxScheduleRows, taxSchedulesEntityConfig } = useTaxScheduleAdministration({ organizationId, operatingCompanyId, taxes, taxJurisdictions, taxSchedules, companySelectOptions, askForm, runTaxCommand })
+
+
+  const editTaxAction = useMemo((): EntityAction => {
+    const label = t("accounting.taxes.actions.edit", { defaultValue: "Edit tax" })
+    return {
+      id: "tax-edit",
+      label,
+      requiresSelection: true,
+      permission: { resource: "account_tax", action: "write" },
+      onClick: async (rows) => {
+        const row = rows[0]
+        if (!row) return
+        const values = await askForm({
+          title: label,
+          fields: [
+            { id: "name", name: "name", label: t("accounting.forms.newTax.fields.name"), type: "text", required: true, defaultValue: String(row.name ?? "") },
+            { id: "amount", name: "amount", label: t("accounting.forms.newTax.fields.amount"), type: "number", required: true, min: 0, max: 100, defaultValue: Number(row.amount ?? 0), width: "1/2" },
+            {
+              id: "typeTaxUse",
+              name: "typeTaxUse",
+              label: t("accounting.forms.newTax.fields.taxType"),
+              type: "select",
+              required: true,
+              defaultValue: variantTag(row.typeTaxUse).toLowerCase() || "sale",
+              width: "1/2",
+              options: [
+                { value: "sale", label: t("accounting.forms.newTax.fields.options.sale") },
+                { value: "purchase", label: t("accounting.forms.newTax.fields.options.purchase") },
+                { value: "withholding", label: t("accounting.taxes.actions.withholding", { defaultValue: "Withholding" }) },
+                { value: "none", label: t("accounting.forms.newTax.fields.options.none") },
+              ],
+            },
+            { id: "priceInclude", name: "priceInclude", label: t("accounting.forms.newTax.fields.priceInclude"), type: "switch", defaultValue: Boolean(row.priceInclude), width: "1/2" },
+            { id: "active", name: "active", label: t("accounting.taxes.actions.active", { defaultValue: "Active" }), type: "switch", defaultValue: row.active !== false, width: "1/2" },
+            { id: "description", name: "description", label: t("accounting.forms.newTax.fields.description"), type: "textarea", defaultValue: String(row.description ?? "") },
+          ],
+        })
+        if (values == null) return
+        if (String(values.name ?? "").trim() === "") {
+          showWorkflowToast({
+            kind: "error",
+            title: t("accounting.taxDeadlines.actions.failed", { defaultValue: "{{action}} failed", action: label }),
+            description: t("accounting.taxes.actions.invalid", { defaultValue: "Enter a name and a rate." }),
+          })
+          return
+        }
+        await runTaxCommand(label, () =>
+          updateTax.mutateAsync({
+            companyId: operatingCompanyId,
+            taxId: BigInt(String(row.id)),
+            params: updateAccountTaxParamsForWire(toUpdateAccountTaxParams(values)),
+          }),
+        )
+      },
+    }
+  }, [t, askForm, runTaxCommand, updateTax.mutateAsync, operatingCompanyId])
+
+  /** Deprecate (after a confirmation) or reactivate a chart-of-accounts row; the reducer re-validates. */
+  const toggleAccountDeprecated = useCallback(
+    async (account: AccountAccount): Promise<void> => {
+      const row = copyAsRecord(account)
+      const params = deprecateAccountParams(row, operatingCompanyId)
+      const label = params?.deprecated === false
+        ? t("accounting.accounts.rowActions.reactivate", { defaultValue: "Reactivate account" })
+        : t("accounting.accounts.rowActions.deprecate", { defaultValue: "Deprecate account" })
+      const fail = (description: string) =>
+        showWorkflowToast({
+          kind: "error",
+          title: t("accounting.taxDeadlines.actions.failed", { defaultValue: "{{action}} failed", action: label }),
+          description,
+        })
+      if (params == null) {
+        fail(t("accounting.accounts.rowActions.noCompany", { defaultValue: "No company is available for this account." }))
+        return
+      }
+      if (
+        !accountIsDeprecated(row) &&
+        !(await confirmDialog({
+          title: label,
+          description: t("accounting.accounts.rowActions.deprecateConfirm", {
+            defaultValue: "Deprecated accounts are marked as retired. You can reactivate the account later.",
+          }),
+        }))
+      ) {
+        return
+      }
+      try {
+        await deprecateAccount.mutateAsync({ accountId: BigInt(String(account.id)), params })
+        showWorkflowToast({
+          kind: "success",
+          title: t("accounting.taxDeadlines.actions.done", { defaultValue: "{{action}} completed", action: label }),
+        })
+      } catch (error) {
+        fail(error instanceof Error ? error.message : String(error))
+      }
+    },
+    [t, operatingCompanyId, confirmDialog, deprecateAccount.mutateAsync],
+  )
+
+  /** Edit a chart-of-accounts row; only the fields the user changed are sent. */
+  const editAccount = useCallback(
+    async (account: AccountAccount): Promise<void> => {
+      const row = copyAsRecord(account)
+      const label = t("accounting.accounts.rowActions.edit", { defaultValue: "Edit account" })
+      const current = accountEditDefaults(row)
+      const values = await askForm({
+        title: label,
+        fields: [
+          { id: "code", name: "code", label: t("accounting.accounts.code"), type: "text", required: true, defaultValue: current.code, width: "1/3" },
+          { id: "name", name: "name", label: t("accounting.accounts.name"), type: "text", required: true, defaultValue: current.name, width: "2/3" },
+          {
+            id: "internalType",
+            name: "internalType",
+            label: t("accounting.accounts.edit.internalType", { defaultValue: "Account type" }),
+            type: "select",
+            defaultValue: current.internalType,
+            options: ACCOUNT_INTERNAL_TYPES.map((value) => ({
+              value,
+              label: t(`accounting.accounts.edit.internalTypes.${value}`, { defaultValue: value }),
+            })),
+          },
+          { id: "reconcile", name: "reconcile", label: t("accounting.accounts.edit.reconcile", { defaultValue: "Allow reconciliation" }), type: "switch", defaultValue: current.reconcile, width: "1/2" },
+          { id: "deprecated", name: "deprecated", label: t("accounting.accounts.edit.deprecated", { defaultValue: "Deprecated" }), type: "switch", defaultValue: current.deprecated, width: "1/2" },
+          { id: "note", name: "note", label: t("accounting.accounts.edit.note", { defaultValue: "Note" }), type: "textarea", defaultValue: current.note },
+        ],
+      })
+      if (values == null) return
+      const result = toAccountUpdateParams(values, row, operatingCompanyId)
+      if (!result.ok) {
+        showWorkflowToast({
+          kind: result.reason === "unchanged" ? "info" : "error",
+          title:
+            result.reason === "unchanged"
+              ? t("accounting.accounts.edit.unchanged", { defaultValue: "Nothing to change." })
+              : t("accounting.taxDeadlines.actions.failed", { defaultValue: "{{action}} failed", action: label }),
+          description:
+            result.reason === "noCompany"
+              ? t("accounting.accounts.rowActions.noCompany", { defaultValue: "No company is available for this account." })
+              : result.reason === "invalid"
+                ? t("accounting.accounts.edit.invalid", { defaultValue: "Enter a code and a name." })
+                : undefined,
+        })
+        return
+      }
+      await runTaxCommand(label, () =>
+        updateAccount.mutateAsync({ accountId: BigInt(String(account.id)), params: result.params }),
+      )
+    },
+    [t, askForm, runTaxCommand, updateAccount.mutateAsync, operatingCompanyId],
+  )
+
+  const promptNewBankStatement = useCallback(async (): Promise<void> => {
+    const label = t("accounting.bankStatements.actions.new", { defaultValue: "New statement" })
+    const bank = bankJournals(copyAsRecords(journals))
+    if (bank.length === 0) {
+      showWorkflowToast({
+        kind: "error",
+        title: t("accounting.taxDeadlines.actions.failed", { defaultValue: "{{action}} failed", action: label }),
+        description: t("accounting.bankStatements.actions.noBankJournal", {
+          defaultValue: "Create a bank journal first; statements are opened on bank journals.",
+        }),
+      })
+      return
+    }
+    const values = await askForm({
+      title: label,
+      fields: [
+        {
+          id: "journalId",
+          name: "journalId",
+          label: t("accounting.entities.bankStatements.columns.journalId"),
+          type: "select",
+          required: true,
+          searchable: true,
+          options: accountJournalRowsToSelectOptions(bank),
+        },
+        { id: "name", name: "name", label: t("accounting.entities.bankStatements.columns.name"), type: "text", width: "1/2" },
+        { id: "reference", name: "reference", label: t("accounting.bankStatements.actions.reference", { defaultValue: "Reference" }), type: "text", width: "1/2" },
+        { id: "date", name: "date", label: t("accounting.entities.bankStatements.columns.date"), type: "date", width: "1/2" },
+        { id: "balanceStart", name: "balanceStart", label: t("accounting.entities.bankStatements.columns.balanceStart"), type: "number", step: 0.01, defaultValue: 0, width: "1/2" },
+        {
+          id: "currencyId",
+          name: "currencyId",
+          label: t("accounting.bankStatements.actions.currency", { defaultValue: "Currency" }),
+          type: "select",
+          required: true,
+          defaultValue: defaultCurrencyId > 0n ? String(defaultCurrencyId) : "",
+          options: currencySelectOptions,
+        },
+      ],
+    })
+    if (values == null) return
+    const input = toBankStatementCreateInput(values, copyAsRecords(journals))
+    if (input == null) {
+      showWorkflowToast({
+        kind: "error",
+        title: t("accounting.taxDeadlines.actions.failed", { defaultValue: "{{action}} failed", action: label }),
+        description: t("accounting.bankStatements.actions.invalidNew", {
+          defaultValue: "Choose a bank journal and a currency, and enter a valid opening balance.",
+        }),
+      })
+      return
+    }
+    await runTaxCommand(label, () => createBankStatement.mutateAsync(input))
+  }, [t, askForm, journals, currencySelectOptions, defaultCurrencyId, runTaxCommand, createBankStatement.mutateAsync])
+
+  const promptEditBankStatement = useCallback(
+    async (statement: Record<string, unknown>): Promise<void> => {
+      const label = t("accounting.bankStatements.actions.edit", { defaultValue: "Edit statement" })
+      const values = await askForm({
+        title: label,
+        fields: [
+          { id: "name", name: "name", label: t("accounting.entities.bankStatements.columns.name"), type: "text", defaultValue: String(statement.name ?? ""), width: "1/2" },
+          { id: "reference", name: "reference", label: t("accounting.bankStatements.actions.reference", { defaultValue: "Reference" }), type: "text", defaultValue: String(statement.reference ?? ""), width: "1/2" },
+          { id: "date", name: "date", label: t("accounting.entities.bankStatements.columns.date"), type: "date", defaultValue: statementDateInput(statement.date), width: "1/3" },
+          { id: "balanceStart", name: "balanceStart", label: t("accounting.entities.bankStatements.columns.balanceStart"), type: "number", step: 0.01, defaultValue: Number(statement.balanceStart ?? 0), width: "1/3" },
+          { id: "balanceEndReal", name: "balanceEndReal", label: t("accounting.entities.bankStatements.columns.balanceEndReal"), type: "number", step: 0.01, defaultValue: Number(statement.balanceEndReal ?? 0), width: "1/3" },
+        ],
+      })
+      if (values == null) return
+      const result = toBankStatementUpdateParams(values, statement)
+      if (!result.ok) {
+        showWorkflowToast({
+          kind: result.reason === "unchanged" ? "info" : "error",
+          title:
+            result.reason === "unchanged"
+              ? t("accounting.accounts.edit.unchanged", { defaultValue: "Nothing to change." })
+              : t("accounting.taxDeadlines.actions.failed", { defaultValue: "{{action}} failed", action: label }),
+          description:
+            result.reason === "invalid"
+              ? t("accounting.bankStatements.actions.invalidEdit", { defaultValue: "Enter valid balances and date." })
+              : undefined,
+        })
+        return
+      }
+      const companyId = optionalBigIntU64(statement.companyId ?? statement.company_id) ?? operatingCompanyId
+      await runTaxCommand(label, () =>
+        updateBankStatement.mutateAsync({
+          companyId,
+          statementId: BigInt(String(statement.id)),
+          params: result.params,
+        }),
+      )
+    },
+    [t, askForm, runTaxCommand, updateBankStatement.mutateAsync, operatingCompanyId],
+  )
+
+  /** The bank-statements table with its New / Edit actions, each shown only to users who may run it. */
+  const bankStatementsActionsConfig = useMemo((): EntityViewConfig => {
+    const view = bankStatementsEntityConfig.view as EntityTableConfig
+    const actions: EntityAction[] = [
+      {
+        id: "bank-statement-new",
+        label: t("accounting.bankStatements.actions.new", { defaultValue: "New statement" }),
+        permission: { resource: "account_bank_statement", action: "create" },
+        onClick: () => promptNewBankStatement(),
+      },
+      {
+        id: "bank-statement-edit",
+        label: t("accounting.bankStatements.actions.edit", { defaultValue: "Edit statement" }),
+        requiresSelection: true,
+        permission: { resource: "account_bank_statement", action: "write" },
+        isApplicable: (rows) => rows.every((r) => canEditBankStatement(r)),
+        onClick: (rows) => promptEditBankStatement(rows[0]!),
+      },
+    ]
+    return { ...bankStatementsEntityConfig, view: { ...view, actions: [...(view.actions ?? []), ...actions] } } as EntityViewConfig
+  }, [t, bankStatementsEntityConfig, promptNewBankStatement, promptEditBankStatement])
+
+  /** The statement sheet plus an Edit tab (a posted statement is final, so it only explains that). */
+  const bankStatementRecordSheetWithEdit = useMemo(
+    (): EntityRecordSheetConfig => ({
+      ...bankStatementRecordSheet,
+      customTabs: [
+        ...(bankStatementRecordSheet.customTabs ?? []),
+        ...(checkPermission("account_bank_statement", "write").allowed
+          ? [
+              {
+                id: "edit",
+                label: t("accounting.bankStatements.actions.editTab", { defaultValue: "Edit" }),
+                content: (record: Record<string, unknown>) =>
+                  canEditBankStatement(record) ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      data-testid="bank-statement-edit"
+                      onClick={() => void promptEditBankStatement(record)}
+                    >
+                      {t("accounting.bankStatements.actions.edit", { defaultValue: "Edit statement" })}
+                    </Button>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      {t("accounting.bankStatements.actions.postedLocked", {
+                        defaultValue: "A posted statement can no longer be edited.",
+                      })}
+                    </p>
+                  ),
+              },
+            ]
+          : []),
+      ],
+    }),
+    [t, bankStatementRecordSheet, checkPermission, promptEditBankStatement],
+  )
 
   const fiscalSetupFormConfig = useMemo((): FormConfig => {
     const year = new Date().getFullYear()
@@ -2110,11 +2896,36 @@ function AccountingClientReady({
             id: "ap-open",
             label: t("accounting.entities.accountPeriods.actions.openSelected"),
             requiresSelection: true,
-            onClick: (rows) => {
+            selection: "multiple",
+            isApplicable: (rows) => rows.some((row) => accountPeriodStateTag(row) === "Draft"),
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.accountPeriods.actions.openSelected") }),
+            onClick: async (rows) => {
               for (const r of rows) {
-                if (accountPeriodStateTag(r as Record<string, unknown>) === "Draft") {
-                  void openAccountPeriod.mutateAsync(BigInt(String(r.id)))
+                if (accountPeriodStateTag(r) === "Draft") {
+                  await openAccountPeriod.mutateAsync(BigInt(String(r.id)))
                 }
+              }
+            },
+          },
+          {
+            id: "ap-reopen",
+            label: t("accounting.entities.accountPeriods.actions.reopen"),
+            permission: { resource: "account_period", action: "admin" },
+            requiresSelection: true,
+            selection: "single",
+            isApplicable: (rows) => rows.length === 1 && accountPeriodStateTag(rows[0]!) === "Closed" &&
+              checkPermission("account_period", "admin").allowed && checkPermission("account_period", "write").allowed,
+            confirm: {
+              title: t("accounting.entities.accountPeriods.actions.reopen"),
+              description: ([row]) => t("accounting.entities.accountPeriods.actions.confirmReopen", {
+                period: String(row?.name ?? row?.id),
+              }),
+              confirmLabel: t("accounting.entities.accountPeriods.actions.reopen"),
+              cancelLabel: t("common.cancel"),
+            },
+            onClick: async ([period]) => {
+              if (period && accountPeriodStateTag(period) === "Closed") {
+                await openAccountPeriod.mutateAsync(BigInt(String(period.id)))
               }
             },
           },
@@ -2122,10 +2933,13 @@ function AccountingClientReady({
             id: "ap-close",
             label: t("accounting.entities.accountPeriods.actions.closeSelected"),
             requiresSelection: true,
-            onClick: (rows) => {
+            selection: "multiple",
+            isApplicable: (rows) => rows.some((row) => accountPeriodStateTag(row) === "Open"),
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.accountPeriods.actions.closeSelected") }),
+            onClick: async (rows) => {
               for (const r of rows) {
-                if (accountPeriodStateTag(r as Record<string, unknown>) === "Open") {
-                  void closeAccountPeriod.mutateAsync(BigInt(String(r.id)))
+                if (accountPeriodStateTag(r) === "Open") {
+                  await closeAccountPeriod.mutateAsync(BigInt(String(r.id)))
                 }
               }
             },
@@ -2134,11 +2948,14 @@ function AccountingClientReady({
             id: "ap-delete",
             label: t("accounting.entities.accountPeriods.actions.deleteSelected"),
             requiresSelection: true,
+            selection: "multiple",
             variant: "destructive",
-            onClick: (rows) => {
+            isApplicable: (rows) => rows.some((row) => canEditAccountPeriod(row)),
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.accountPeriods.actions.deleteSelected") }),
+            onClick: async (rows) => {
               for (const r of rows) {
-                if (accountPeriodStateTag(r as Record<string, unknown>) !== "Closed") {
-                  void deleteAccountPeriod.mutateAsync(BigInt(String(r.id)))
+                if (canEditAccountPeriod(r)) {
+                  await deleteAccountPeriod.mutateAsync(BigInt(String(r.id)))
                 }
               }
             },
@@ -2146,25 +2963,238 @@ function AccountingClientReady({
         ],
       },
     }
-  }, [t, openAccountPeriod, closeAccountPeriod, deleteAccountPeriod])
+  }, [t, checkPermission, openAccountPeriod, closeAccountPeriod, deleteAccountPeriod])
 
   const fixedAssetsEntityConfig = useMemo((): EntityViewConfig => {
     const base = fixedAssetsTableConfig(t)
     const view = base.view as EntityTableConfig
+    const newAssetLabel = t("accounting.entities.fixedAssets.actions.new", { defaultValue: "New asset" })
+    const editAssetLabel = t("accounting.entities.fixedAssets.actions.edit", { defaultValue: "Edit asset" })
+    const staleSuffix = t("accounting.entities.fixedAssets.form.unavailable", { defaultValue: "(unavailable)" })
+    const noneLabel = t("accounting.entities.fixedAssets.form.none", { defaultValue: "None" })
+    const accountRows = copyAsRecords(accounts)
+    const journalRows = copyAsRecords(journals)
+    const lookupState = mergeModuleStates([accountsRead.state, journalsRead.state, currenciesRead.state])
+    const lookupsPending = lookupState.status === "loading" || accountsQuery.isFetching || journalsQuery.isFetching || currenciesQuery.isFetching
+    const hasRequiredChoices = ["asset", "depreciation", "expense"].every((role) =>
+      assetAccountOptions(accountRows, operatingCompanyId, role as Parameters<typeof assetAccountOptions>[2]).length > 0,
+    ) && assetJournalOptions(journalRows, operatingCompanyId).length > 0 && currencySelectOptions.length > 0
+    const lookupsReady = !lookupsPending && lookupState.status === "ready" && hasRequiredChoices
+    const unavailableLabel = lookupsPending
+      ? t("accounting.entities.fixedAssets.form.loadingSetup", { defaultValue: "Loading asset setup…" })
+      : t("accounting.entities.fixedAssets.form.unavailableSetup", { defaultValue: "Asset setup unavailable" })
+    const ensureLookupsReady = (): boolean => {
+      if (lookupsReady) return true
+      showWorkflowToast({
+        kind: "info",
+        title: unavailableLabel,
+        description: lookupsPending
+          ? t("accounting.entities.fixedAssets.form.waitForLookups", { defaultValue: "Wait for accounts, journals, and currencies to finish loading, then open the form." })
+          : t("accounting.entities.fixedAssets.form.refreshLookups", { defaultValue: "Refresh the unavailable accounts, journals, or currencies before opening the asset form." }),
+      })
+      return false
+    }
+    const assetFailureMessage = (reason: AssetFailure): string => {
+      switch (reason) {
+        case "code":
+        case "name":
+        case "assetType":
+        case "currency":
+          return t("accounting.entities.fixedAssets.form.invalidIdentity", { defaultValue: "Enter a code, a name, an asset type and a currency." })
+        case "originalValue":
+        case "salvageValue":
+          return t("accounting.entities.fixedAssets.form.invalidAmounts", { defaultValue: "The original value must be above zero and the salvage value from zero up to below the original value." })
+        case "method":
+        case "methodNumber":
+        case "methodPeriod":
+        case "progressFactor":
+          return t("accounting.entities.fixedAssets.form.invalidMethod", { defaultValue: "Choose a method, at least one depreciation of at least one month, and a degressive factor above 0 up to 100 for degressive methods." })
+        case "acquisitionDate":
+        case "firstDepreciationDate":
+          return t("accounting.entities.fixedAssets.form.invalidDates", { defaultValue: "Enter a valid acquisition date (and a valid first depreciation date, if any)." })
+        case "journal":
+        case "assetAccount":
+        case "depreciationAccount":
+        case "expenseAccount":
+          return t("accounting.entities.fixedAssets.form.invalidAccounts", { defaultValue: "Choose a general journal, asset and depreciation accounts from the Asset group and an expense account from the Expense group." })
+        default:
+          return t("accounting.entities.fixedAssets.form.invalidDisposal", { defaultValue: "Disposal accounts must be an income account for gains, an expense account for losses and an asset account for disposals." })
+      }
+    }
+    const assetFields = (
+      companyId: bigint,
+      current: ReturnType<typeof assetEditDefaults> | null,
+    ): FormField[] => {
+      const accountSelect = (
+        id: string,
+        label: string,
+        role: Parameters<typeof assetAccountOptions>[2],
+        value: string,
+        optional: boolean,
+      ): FormField => {
+        const options = assetAccountOptions(accountRows, companyId, role, value, staleSuffix)
+        return {
+          id,
+          name: id,
+          label,
+          type: "select",
+          required: !optional,
+          searchable: true,
+          defaultValue: value,
+          options: optional ? withNone(options, noneLabel) : options,
+          width: "1/2",
+        }
+      }
+      const f = (key: string, fallback: string) => t(`accounting.entities.fixedAssets.form.${key}`, { defaultValue: fallback })
+      const typeLabels: Record<string, string> = {
+        Purchase: f("typePurchase", "Purchase"),
+        Sale: f("typeSale", "Sale"),
+      }
+      const methodLabels: Record<string, string> = {
+        Linear: f("methodLinear", "Linear"),
+        Degressive: f("methodDegressive", "Degressive"),
+        DegressiveThenLinear: f("methodDegressiveThenLinear", "Degressive then linear"),
+      }
+      return withAssetAuthoringVisibility([
+        ...(current == null
+          ? ([
+              { id: "code", name: "code", label: f("code", "Code"), type: "text", required: true, width: "1/2" },
+              { id: "name", name: "name", label: f("name", "Name"), type: "text", required: true, width: "1/2" },
+              {
+                id: "assetType",
+                name: "assetType",
+                label: f("assetType", "Asset type"),
+                type: "select",
+                required: true,
+                defaultValue: "Purchase",
+                options: ASSET_TYPES.map((value) => ({ value, label: typeLabels[value]! })),
+                width: "1/3",
+              },
+              {
+                id: "currencyId",
+                name: "currencyId",
+                label: f("currency", "Currency"),
+                type: "select",
+                required: true,
+                searchable: true,
+                defaultValue: defaultCurrencyId > 0n ? String(defaultCurrencyId) : "",
+                options: currencySelectOptions,
+                width: "1/3",
+              },
+              { id: "acquisitionDate", name: "acquisitionDate", label: f("acquisitionDate", "Acquisition date"), type: "date", required: true, width: "1/3" },
+            ] as FormField[])
+          : ([{ id: "name", name: "name", label: f("name", "Name"), type: "text", required: true, defaultValue: current.name }] as FormField[])),
+        { id: "originalValue", name: "originalValue", label: f("originalValue", "Original value"), type: "number", required: true, min: 0.01, step: 0.01, defaultValue: current?.originalValue, width: "1/2" },
+        { id: "salvageValue", name: "salvageValue", label: f("salvageValue", "Salvage value"), type: "number", min: 0, step: 0.01, defaultValue: current?.salvageValue ?? 0, width: "1/2" },
+        {
+          id: "method",
+          name: "method",
+          label: f("method", "Depreciation method"),
+          type: "select",
+          required: true,
+          defaultValue: current?.method ?? "Linear",
+          options: DEPRECIATION_METHODS.map((value) => ({ value, label: methodLabels[value]! })),
+          width: "1/2",
+        },
+        { id: "methodProgressFactor", name: "methodProgressFactor", label: f("progressFactor", "Degressive factor (%)"), type: "number", min: 0, max: 100, step: 0.01, defaultValue: current?.methodProgressFactor || 30, width: "1/2" },
+        { id: "methodNumber", name: "methodNumber", label: f("methodNumber", "Number of depreciations"), type: "number", required: true, min: 1, step: 1, defaultValue: current?.methodNumber ?? 5, width: "1/2" },
+        { id: "methodPeriod", name: "methodPeriod", label: f("methodPeriod", "Months between depreciations"), type: "number", required: true, min: 1, step: 1, defaultValue: current?.methodPeriod ?? 12, width: "1/2" },
+        { id: "firstDepreciationDate", name: "firstDepreciationDate", label: f("firstDepreciationDate", "First depreciation date"), type: "date", defaultValue: current?.firstDepreciationDate ?? "", width: "1/2" },
+        { id: "prorata", name: "prorata", label: f("prorata", "Prorata temporis"), type: "switch", defaultValue: current?.prorata ?? false, width: "1/2" },
+        {
+          id: "journalId",
+          name: "journalId",
+          label: f("journal", "Depreciation journal (general)"),
+          type: "select",
+          required: true,
+          searchable: true,
+          defaultValue: current?.journalId ?? "",
+          options: assetJournalOptions(journalRows, companyId, current?.journalId ?? "", staleSuffix),
+        },
+        accountSelect("accountAssetId", f("assetAccount", "Asset account"), "asset", current?.accountAssetId ?? "", false),
+        accountSelect("accountDepreciationId", f("depreciationAccount", "Accumulated depreciation account"), "depreciation", current?.accountDepreciationId ?? "", false),
+        accountSelect("accountDepreciationExpenseId", f("expenseAccount", "Depreciation expense account"), "expense", current?.accountDepreciationExpenseId ?? "", false),
+        accountSelect("gainAccountId", f("gainAccount", "Disposal gain account (optional)"), "gain", current?.gainAccountId ?? "", true),
+        accountSelect("lossAccountId", f("lossAccount", "Disposal loss account (optional)"), "loss", current?.lossAccountId ?? "", true),
+        accountSelect("accountDisposalId", f("disposalAccount", "Disposal account (optional)"), "disposal", current?.accountDisposalId ?? "", true),
+      ], {
+        disposalAccounts: f("showDisposalAccounts", "Show disposal account settings (optional)"),
+        disposalAccountsHint: f("showDisposalAccountsHint", "Use these accounts when the asset is disposed. Hiding these fields keeps your selections."),
+      })
+    }
+    const promptNewAsset = async () => {
+      if (operatingCompanyId <= 0n || !ensureLookupsReady()) return
+      // One idempotency key per dialog: resubmitting this dialog replays instead of duplicating.
+      const idempotencyKey = `create-account-asset:${globalThis.crypto.randomUUID()}`
+      const values = await askForm({ title: newAssetLabel, fields: assetFields(operatingCompanyId, null) })
+      if (values == null) return
+      const result = toAssetCreateParams(values, { companyId: operatingCompanyId, accounts: accountRows, journals: journalRows }, idempotencyKey)
+      if (!result.ok) {
+        showWorkflowToast({
+          kind: "error",
+          title: t("accounting.taxDeadlines.actions.failed", { defaultValue: "{{action}} failed", action: newAssetLabel }),
+          description: assetFailureMessage(result.reason),
+        })
+        return
+      }
+      await runTaxCommand(newAssetLabel, () =>
+        createAccountAsset.mutateAsync({ companyId: operatingCompanyId, params: result.params }),
+      )
+    }
+    const promptEditAsset = async (row: Record<string, unknown>) => {
+      const companyId = assetCompanyId(row, operatingCompanyId)
+      if (companyId == null || !canEditAsset(row) || !ensureLookupsReady()) return
+      const values = await askForm({ title: editAssetLabel, fields: assetFields(companyId, assetEditDefaults(row)) })
+      if (values == null) return
+      const result = toAssetUpdateParams(values, row, { companyId, accounts: accountRows, journals: journalRows })
+      if (!result.ok) {
+        showWorkflowToast(
+          result.reason === "unchanged"
+            ? { kind: "info", title: t("accounting.accounts.edit.unchanged", { defaultValue: "Nothing to change." }) }
+            : {
+                kind: "error",
+                title: t("accounting.taxDeadlines.actions.failed", { defaultValue: "{{action}} failed", action: editAssetLabel }),
+                description: assetFailureMessage(result.reason),
+              },
+        )
+        return
+      }
+      await runTaxCommand(editAssetLabel, () =>
+        updateAccountAsset.mutateAsync({ companyId, assetId: BigInt(String(row.id)), params: result.params }),
+      )
+    }
     return {
       ...base,
       view: {
         ...view,
         actions: [
           {
+            id: "asset-new",
+            label: lookupsReady ? newAssetLabel : unavailableLabel,
+            permission: { resource: "account_asset", action: "create" },
+            onClick: () => promptNewAsset(),
+          },
+          {
+            id: "asset-edit",
+            label: lookupsReady ? editAssetLabel : unavailableLabel,
+            requiresSelection: true,
+            selection: "single",
+            permission: { resource: "account_asset", action: "write" },
+            isApplicable: (rows) => lookupsReady && rows.length === 1 && canEditAsset(rows[0] as Record<string, unknown>),
+            onClick: (rows) => promptEditAsset(rows[0] as Record<string, unknown>),
+          },
+          {
             id: "asset-activate",
             label: t("accounting.entities.fixedAssets.actions.activateSelected"),
             requiresSelection: true,
-            onClick: (rows) => {
+            selection: "multiple",
+            isApplicable: (rows) => rows.some((row) => (row as Record<string, unknown>).active === false),
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.fixedAssets.actions.activateSelected") }),
+            onClick: async (rows) => {
               for (const r of rows) {
                 const row = r as Record<string, unknown>
                 if (row.active === false) {
-                  void setAccountAssetActive.mutateAsync({
+                  await setAccountAssetActive.mutateAsync({
                     assetId: BigInt(String(row.id)),
                     active: true,
                   })
@@ -2176,11 +3206,14 @@ function AccountingClientReady({
             id: "asset-deactivate",
             label: t("accounting.entities.fixedAssets.actions.deactivateSelected"),
             requiresSelection: true,
-            onClick: (rows) => {
+            selection: "multiple",
+            isApplicable: (rows) => rows.some((row) => (row as Record<string, unknown>).active === true),
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.fixedAssets.actions.deactivateSelected") }),
+            onClick: async (rows) => {
               for (const r of rows) {
                 const row = r as Record<string, unknown>
                 if (row.active === true) {
-                  void setAccountAssetActive.mutateAsync({
+                  await setAccountAssetActive.mutateAsync({
                     assetId: BigInt(String(row.id)),
                     active: false,
                   })
@@ -2192,10 +3225,13 @@ function AccountingClientReady({
             id: "asset-confirm",
             label: t("accounting.entities.fixedAssets.actions.confirmSelected"),
             requiresSelection: true,
-            onClick: (rows) => {
+            selection: "multiple",
+            isApplicable: (rows) => rows.some((row) => accountAssetState.id(row.state) === "Draft"),
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.fixedAssets.actions.confirmSelected") }),
+            onClick: async (rows) => {
               for (const r of rows) {
-                if (assetStateTag(r as Record<string, unknown>) === "Draft") {
-                  void confirmAccountAsset.mutateAsync(BigInt(String(r.id)))
+                if (accountAssetState.id(r.state) === "Draft") {
+                  await confirmAccountAsset.mutateAsync(BigInt(String(r.id)))
                 }
               }
             },
@@ -2204,10 +3240,13 @@ function AccountingClientReady({
             id: "asset-close",
             label: t("accounting.entities.fixedAssets.actions.closeSelected"),
             requiresSelection: true,
-            onClick: (rows) => {
+            selection: "multiple",
+            isApplicable: (rows) => rows.some((row) => accountAssetState.id(row.state) === "Running"),
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.fixedAssets.actions.closeSelected") }),
+            onClick: async (rows) => {
               for (const r of rows) {
-                if (assetStateTag(r as Record<string, unknown>) === "Running") {
-                  void closeAccountAsset.mutateAsync(BigInt(String(r.id)))
+                if (accountAssetState.id(r.state) === "Running") {
+                  await closeAccountAsset.mutateAsync(BigInt(String(r.id)))
                 }
               }
             },
@@ -2216,12 +3255,18 @@ function AccountingClientReady({
             id: "asset-compute-depreciation",
             label: t("accounting.entities.fixedAssets.actions.computeDepreciation"),
             requiresSelection: true,
+            selection: "multiple",
             isApplicable: (rows) =>
-              rows.length > 0 && rows.every((row) => assetStateTag(row) === "Running"),
-            onClick: (rows) => {
+              rows.length > 0 &&
+              rows.every(
+                (row) =>
+                  accountAssetState.id(row.state) === "Running",
+              ),
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.fixedAssets.actions.computeDepreciation") }),
+            onClick: async (rows) => {
               for (const r of rows) {
-                if (assetStateTag(r) === "Running") {
-                  void computeDepreciationBoard.mutateAsync(BigInt(String(r.id)))
+                if (accountAssetState.id(r.state) === "Running") {
+                  await computeDepreciationBoard.mutateAsync(BigInt(String(r.id)))
                 }
               }
             },
@@ -2230,18 +3275,20 @@ function AccountingClientReady({
             id: "asset-dispose",
             label: t("accounting.entities.fixedAssets.actions.disposeSelected"),
             requiresSelection: true,
+            selection: "multiple",
             variant: "destructive",
             isApplicable: (rows) =>
               rows.length > 0 &&
               rows.every((row) => {
-                const state = assetStateTag(row)
+                const state = accountAssetState.id(row.state)
                 return state === "Running" || state === "Close"
               }),
-            onClick: (rows) => {
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.fixedAssets.actions.disposeSelected") }),
+            onClick: async (rows) => {
               for (const r of rows) {
-                const state = assetStateTag(r)
+                const state = accountAssetState.id(r.state)
                 if (state === "Running" || state === "Close") {
-                  void disposeAccountAsset.mutateAsync({
+                  await disposeAccountAsset.mutateAsync({
                     assetId: BigInt(String(r.id)),
                     disposalDate: new Date(),
                   })
@@ -2253,11 +3300,14 @@ function AccountingClientReady({
             id: "asset-delete",
             label: t("accounting.entities.fixedAssets.actions.deleteSelected"),
             requiresSelection: true,
+            selection: "multiple",
             variant: "destructive",
-            onClick: (rows) => {
+            isApplicable: (rows) => rows.some((row) => accountAssetState.id(row.state) === "Draft"),
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.fixedAssets.actions.deleteSelected") }),
+            onClick: async (rows) => {
               for (const r of rows) {
-                if (assetStateTag(r as Record<string, unknown>) === "Draft") {
-                  void deleteAccountAsset.mutateAsync(BigInt(String(r.id)))
+                if (accountAssetState.id(r.state) === "Draft") {
+                  await deleteAccountAsset.mutateAsync(BigInt(String(r.id)))
                 }
               }
             },
@@ -2267,6 +3317,21 @@ function AccountingClientReady({
     }
   }, [
     t,
+    askForm,
+    accounts,
+    journals,
+    accountsRead.state,
+    journalsRead.state,
+    currenciesRead.state,
+    accountsQuery.isFetching,
+    journalsQuery.isFetching,
+    currenciesQuery.isFetching,
+    operatingCompanyId,
+    defaultCurrencyId,
+    currencySelectOptions,
+    runTaxCommand,
+    createAccountAsset.mutateAsync,
+    updateAccountAsset.mutateAsync,
     setAccountAssetActive,
     confirmAccountAsset,
     closeAccountAsset,
@@ -2295,12 +3360,18 @@ function AccountingClientReady({
             id: "pay-cancel",
             label: t("accounting.entities.payments.actions.cancelSelected"),
             requiresSelection: true,
+            selection: "multiple",
             variant: "destructive",
-            onClick: (rows) => {
+            isApplicable: (rows) => rows.some((row) => {
+              const st = accountPaymentState.id(row.state)
+              return st === "NotPaid" || st === "Paid"
+            }),
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.payments.actions.cancelSelected") }),
+            onClick: async (rows) => {
               for (const r of rows) {
-                const st = paymentStateTag(r as Record<string, unknown>)
+                const st = accountPaymentState.id(r.state)
                 if (st === "NotPaid" || st === "Paid") {
-                  void cancelAccountPayment.mutateAsync(BigInt(String((r as Record<string, unknown>).id)))
+                  await cancelAccountPayment.mutateAsync(BigInt(String((r as Record<string, unknown>).id)))
                 }
               }
             },
@@ -2352,10 +3423,13 @@ function AccountingClientReady({
             id: "pt-activate",
             label: t("accounting.entities.paymentTerms.actions.activateSelected"),
             requiresSelection: true,
-            onClick: (rows) => {
+            selection: "multiple",
+            isApplicable: (rows) => rows.some((row) => !paymentTermIsActive(row as Record<string, unknown>)),
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.paymentTerms.actions.activateSelected") }),
+            onClick: async (rows) => {
               for (const r of rows) {
                 if (!paymentTermIsActive(r as Record<string, unknown>)) {
-                  void updatePaymentTerm.mutateAsync({
+                  await updatePaymentTerm.mutateAsync({
                     termId: BigInt(String((r as Record<string, unknown>).id)),
                     name: null,
                     note: null,
@@ -2369,10 +3443,13 @@ function AccountingClientReady({
             id: "pt-deactivate",
             label: t("accounting.entities.paymentTerms.actions.deactivateSelected"),
             requiresSelection: true,
-            onClick: (rows) => {
+            selection: "multiple",
+            isApplicable: (rows) => rows.some((row) => paymentTermIsActive(row as Record<string, unknown>)),
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.paymentTerms.actions.deactivateSelected") }),
+            onClick: async (rows) => {
               for (const r of rows) {
                 if (paymentTermIsActive(r as Record<string, unknown>)) {
-                  void updatePaymentTerm.mutateAsync({
+                  await updatePaymentTerm.mutateAsync({
                     termId: BigInt(String((r as Record<string, unknown>).id)),
                     name: null,
                     note: null,
@@ -2386,10 +3463,12 @@ function AccountingClientReady({
             id: "pt-delete",
             label: t("accounting.entities.paymentTerms.actions.deleteSelected"),
             requiresSelection: true,
+            selection: "multiple",
             variant: "destructive",
-            onClick: (rows) => {
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.paymentTerms.actions.deleteSelected") }),
+            onClick: async (rows) => {
               for (const r of rows) {
-                void deletePaymentTerm.mutateAsync(BigInt(String((r as Record<string, unknown>).id)))
+                await deletePaymentTerm.mutateAsync(BigInt(String((r as Record<string, unknown>).id)))
               }
             },
           },
@@ -2419,10 +3498,12 @@ function AccountingClientReady({
             id: "ptl-delete",
             label: t("accounting.entities.paymentTerms.actions.deleteLinesSelected"),
             requiresSelection: true,
+            selection: "multiple",
             variant: "destructive",
-            onClick: (rows) => {
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.paymentTerms.actions.deleteLinesSelected") }),
+            onClick: async (rows) => {
               for (const r of rows) {
-                void deletePaymentTermLine.mutateAsync(BigInt(String((r as Record<string, unknown>).id)))
+                await deletePaymentTermLine.mutateAsync(BigInt(String((r as Record<string, unknown>).id)))
               }
             },
           },
@@ -2457,6 +3538,8 @@ function AccountingClientReady({
     const base = accountMoveLinesTableConfig(t, {
       accountLabelMap,
       sourceDocumentLabelMap,
+      productSkus: ledgerSkus,
+      renderSources: ledgerDocumentReadAllowed ? (row) => renderLedgerSources("account_move_line", row.id, row.companyId) : undefined,
     })
     const view = base.view as EntityTableConfig
     return {
@@ -2468,10 +3551,14 @@ function AccountingClientReady({
             id: "move-line-delete",
             label: t("accounting.entities.moveLines.actions.deleteSelected"),
             requiresSelection: true,
+            selection: "multiple",
             variant: "destructive",
-            onClick: (rows) => {
+            isApplicable: (rows) =>
+              rows.every((r) => accountMoveLineCanBeDeleted(r as Record<string, unknown>, allMoves as Record<string, unknown>[])),
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.moveLines.actions.deleteSelected") }),
+            onClick: async (rows) => {
               for (const r of rows) {
-                void deleteAccountMoveLine.mutateAsync({
+                await deleteAccountMoveLine.mutateAsync({
                   lineId: BigInt(String((r as Record<string, unknown>).id)),
                   params: { companyId: operatingCompanyId },
                 })
@@ -2481,7 +3568,7 @@ function AccountingClientReady({
         ],
       },
     }
-  }, [t, deleteAccountMoveLine, organizationId, operatingCompanyId, accountLabelMap, sourceDocumentLabelMap])
+  }, [t, deleteAccountMoveLine, organizationId, operatingCompanyId, accountLabelMap, sourceDocumentLabelMap, allMoves, ledgerSkus, ledgerDocumentReadAllowed, renderLedgerSources])
 
   // Helper to get intercompany rule active state
   const intercompanyRuleIsActive = useCallback((row: Record<string, unknown>): boolean => {
@@ -2489,7 +3576,7 @@ function AccountingClientReady({
   }, []);
 
   const intercompanyRulesEntityConfig = useMemo((): EntityViewConfig => {
-    const base = intercompanyRulesTableConfig(t)
+    const base = intercompanyRulesTableConfig(t, { companyLabelMap })
     const view = base.view as EntityTableConfig
     return {
       ...base,
@@ -2500,10 +3587,13 @@ function AccountingClientReady({
             id: "ic-rule-activate",
             label: t("accounting.entities.intercompanyRules.actions.activateSelected"),
             requiresSelection: true,
-            onClick: (rows) => {
+            selection: "multiple",
+            isApplicable: (rows) => rows.some((row) => !intercompanyRuleIsActive(row as Record<string, unknown>)),
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.intercompanyRules.actions.activateSelected") }),
+            onClick: async (rows) => {
               for (const r of rows) {
                 if (!intercompanyRuleIsActive(r as Record<string, unknown>)) {
-                  void setIntercompanyRuleActive.mutateAsync({
+                  await setIntercompanyRuleActive.mutateAsync({
                     ruleId: BigInt(String(r.id)),
                     isActive: true,
                   })
@@ -2515,10 +3605,13 @@ function AccountingClientReady({
             id: "ic-rule-deactivate",
             label: t("accounting.entities.intercompanyRules.actions.deactivateSelected"),
             requiresSelection: true,
-            onClick: (rows) => {
+            selection: "multiple",
+            isApplicable: (rows) => rows.some((row) => intercompanyRuleIsActive(row as Record<string, unknown>)),
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.intercompanyRules.actions.deactivateSelected") }),
+            onClick: async (rows) => {
               for (const r of rows) {
                 if (intercompanyRuleIsActive(r as Record<string, unknown>)) {
-                  void setIntercompanyRuleActive.mutateAsync({
+                  await setIntercompanyRuleActive.mutateAsync({
                     ruleId: BigInt(String(r.id)),
                     isActive: false,
                   })
@@ -2530,17 +3623,19 @@ function AccountingClientReady({
             id: "ic-rule-delete",
             label: t("accounting.entities.intercompanyRules.actions.deleteSelected"),
             requiresSelection: true,
+            selection: "multiple",
             variant: "destructive",
-            onClick: (rows) => {
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.intercompanyRules.actions.deleteSelected") }),
+            onClick: async (rows) => {
               for (const r of rows) {
-                void deleteIntercompanyRule.mutateAsync(BigInt(String(r.id)))
+                await deleteIntercompanyRule.mutateAsync(BigInt(String(r.id)))
               }
             },
           },
         ],
       },
     }
-  }, [t, setIntercompanyRuleActive, deleteIntercompanyRule, intercompanyRuleIsActive])
+  }, [t, setIntercompanyRuleActive, deleteIntercompanyRule, intercompanyRuleIsActive, companyLabelMap])
 
   // Helper to get intercompany transaction state
   const intercompanyTransactionState = (row: Record<string, unknown>): string => {
@@ -2565,11 +3660,17 @@ function AccountingClientReady({
             id: "ic-tx-approve",
             label: t("accounting.entities.intercompanyTransactions.actions.approveSelected"),
             requiresSelection: true,
-            onClick: (rows) => {
+            selection: "multiple",
+            isApplicable: (rows) => rows.some((row) => {
+              const state = intercompanyTransactionState(row as Record<string, unknown>)
+              return state === "Pending" || state === "Draft"
+            }),
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.intercompanyTransactions.actions.approveSelected") }),
+            onClick: async (rows) => {
               for (const r of rows) {
                 const state = intercompanyTransactionState(r as Record<string, unknown>)
                 if (state === "Pending" || state === "Draft") {
-                  void approveIntercompanyTransaction.mutateAsync(BigInt(String(r.id)))
+                  await approveIntercompanyTransaction.mutateAsync(BigInt(String(r.id)))
                 }
               }
             },
@@ -2578,11 +3679,14 @@ function AccountingClientReady({
             id: "ic-tx-process",
             label: t("accounting.entities.intercompanyTransactions.actions.processSelected"),
             requiresSelection: true,
-            onClick: (rows) => {
+            selection: "multiple",
+            isApplicable: (rows) => rows.some((row) => intercompanyTransactionState(row as Record<string, unknown>) === "Approved"),
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.intercompanyTransactions.actions.processSelected") }),
+            onClick: async (rows) => {
               for (const r of rows) {
                 const state = intercompanyTransactionState(r as Record<string, unknown>)
                 if (state === "Approved") {
-                  void processIntercompanyTransaction.mutateAsync({
+                  await processIntercompanyTransaction.mutateAsync({
                     transactionId: BigInt(String(r.id)),
                     params: {}, // Process params would come from a modal in a full implementation
                   })
@@ -2594,11 +3698,14 @@ function AccountingClientReady({
             id: "ic-tx-complete",
             label: t("accounting.entities.intercompanyTransactions.actions.completeSelected"),
             requiresSelection: true,
-            onClick: (rows) => {
+            selection: "multiple",
+            isApplicable: (rows) => rows.some((row) => intercompanyTransactionState(row as Record<string, unknown>) === "Processing"),
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.intercompanyTransactions.actions.completeSelected") }),
+            onClick: async (rows) => {
               for (const r of rows) {
                 const state = intercompanyTransactionState(r as Record<string, unknown>)
                 if (state === "Processing") {
-                  void completeIntercompanyTransaction.mutateAsync(BigInt(String(r.id)))
+                  await completeIntercompanyTransaction.mutateAsync(BigInt(String(r.id)))
                 }
               }
             },
@@ -2607,11 +3714,14 @@ function AccountingClientReady({
             id: "ic-tx-retry",
             label: t("accounting.entities.intercompanyTransactions.actions.retrySelected"),
             requiresSelection: true,
-            onClick: (rows) => {
+            selection: "multiple",
+            isApplicable: (rows) => rows.some((row) => intercompanyTransactionState(row as Record<string, unknown>) === "Error"),
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.intercompanyTransactions.actions.retrySelected") }),
+            onClick: async (rows) => {
               for (const r of rows) {
                 const state = intercompanyTransactionState(r as Record<string, unknown>)
                 if (state === "Error") {
-                  void retryIntercompanyTransaction.mutateAsync(BigInt(String(r.id)))
+                  await retryIntercompanyTransaction.mutateAsync(BigInt(String(r.id)))
                 }
               }
             },
@@ -2620,12 +3730,18 @@ function AccountingClientReady({
             id: "ic-tx-cancel",
             label: t("accounting.entities.intercompanyTransactions.actions.cancelSelected"),
             requiresSelection: true,
+            selection: "multiple",
             variant: "destructive",
-            onClick: (rows) => {
+            isApplicable: (rows) => rows.some((row) => {
+              const state = intercompanyTransactionState(row as Record<string, unknown>)
+              return state !== "Completed" && state !== "Cancelled"
+            }),
+            successMessage: t("common.actionCompleted", { action: t("accounting.entities.intercompanyTransactions.actions.cancelSelected") }),
+            onClick: async (rows) => {
               for (const r of rows) {
                 const state = intercompanyTransactionState(r as Record<string, unknown>)
                 if (state !== "Completed" && state !== "Cancelled") {
-                  void cancelIntercompanyTransaction.mutateAsync({
+                  await cancelIntercompanyTransaction.mutateAsync({
                     transactionId: BigInt(String(r.id)),
                     reason: "Cancelled by user",
                   })
@@ -2658,321 +3774,282 @@ function AccountingClientReady({
     currencyLabelMap,
   ])
 
+  const runMutation = useCallback(
+    async (op: () => Promise<unknown>): Promise<boolean> => {
+      try {
+        await op()
+        return true
+      } catch (e) {
+        showWorkflowToast({
+          kind: "error",
+          title: t("common.error.title"),
+          description: e instanceof Error ? e.message : t("common.error.generic"),
+        })
+        return false
+      }
+    },
+    [t],
+  )
+
   const postDraft = useCallback(
     (move: unknown) => {
       const row = move as Record<string, unknown>
-      if (!row.id) return
+      if (!row.id || accountMoveState.id(row.state) !== "Draft") return
       const id = row.id as string | number | bigint
       const mt = moveTypeTag(row)
       if (isInvoiceLikeMoveType(mt)) {
         // The workflow surface already reports the failure.
         void invoiceToPayment.postInvoice.execute(String(id)).catch(() => undefined)
       } else {
-        postMove.mutate(id)
+        void runMutation(() => postMove.mutateAsync(id))
       }
     },
-    [postMove, invoiceToPayment.postInvoice],
+    [postMove, invoiceToPayment.postInvoice, runMutation],
   )
 
-  const handleInvoiceDownloadPdf = useCallback(async () => {
-    if (!selectedInvoice?.id) return
+  const handleInvoiceDownloadPdf = useCallback(async (move?: { id?: unknown }) => {
+    const target = move ?? selectedInvoice
+    if (!target?.id) return
     try {
       setInvoiceDocBusy("download")
-      await downloadDocumentPdf("account-move", Number(selectedInvoice.id))
+      await downloadDocumentPdf("account-move", Number(target.id))
     } catch (e) {
-      toast({
-        variant: "destructive",
-        title: t("accounting.invoices.invoiceActions.download"),
+      toast.error(t("accounting.invoices.invoiceActions.download"), {
         description: e instanceof Error ? e.message : String(e),
       })
     } finally {
       setInvoiceDocBusy(null)
     }
-  }, [selectedInvoice, toast, t])
+  }, [selectedInvoice, t])
 
   const handleInvoiceArchivePdf = useCallback(async () => {
     if (!selectedInvoice?.id) return
     try {
       setInvoiceDocBusy("archive")
-      const params = await archiveRenderedPdfAsDocument({
+      await archiveRenderedPdfAsDocument({
         kind: "account-move",
         recordId: Number(selectedInvoice.id),
-        companyId: operatingCompanyId,
+        saveGenerated: documentUploads.submitGenerated,
         name: String(selectedInvoice.name ?? `Invoice ${selectedInvoice.id}`),
       })
-      await createDocument.mutateAsync(params)
-      toast({
-        title: "Archived to Documents",
+      toast.success("Archived to Documents", {
         description: "PDF stored as a linked document version.",
       })
     } catch (e) {
-      toast({
-        variant: "destructive",
-        title: "Archive PDF",
+      toast.error("Archive PDF", {
         description: e instanceof Error ? e.message : String(e),
       })
     } finally {
       setInvoiceDocBusy(null)
     }
-  }, [selectedInvoice, operatingCompanyId, createDocument, toast])
+  }, [selectedInvoice, documentUploads])
 
-  const handleInvoiceSendEmail = useCallback(async () => {
-    if (!selectedInvoice?.id) return
-    const recipient = window.prompt("Recipient email address")
-    if (!recipient?.trim()) return
-    const template = (mailTemplatesQuery.data ?? []).find(
-      (row) =>
-        (row.model ?? "") === "account_move" &&
-        (row.isActive ?? row.is_active) !== false,
-    )
-    if (!template?.id) {
-      toast({
-        variant: "destructive",
-        title: t("accounting.invoices.invoiceActions.send"),
-        description: "No active mail template for account_move. Create one in settings first.",
-      })
-      return
-    }
-    try {
-      setInvoiceDocBusy("send")
-      await queueMailFromTemplate.mutateAsync({
-        templateId: Number(template.id),
-        model: "account_move",
-        resId: Number(selectedInvoice.id),
-        recipientEmail: recipient.trim(),
-      })
-      const dispatchResult = await dispatchQueuedMail.mutateAsync()
-      toast({
-        title: t("accounting.invoices.invoiceActions.send"),
-        description: `Queued and dispatched ${dispatchResult.sent ?? 0} email(s).`,
-      })
-    } catch (e) {
-      toast({
-        variant: "destructive",
-        title: t("accounting.invoices.invoiceActions.send"),
-        description: e instanceof Error ? e.message : String(e),
-      })
-    } finally {
-      setInvoiceDocBusy(null)
-    }
-  }, [
-    selectedInvoice,
-    mailTemplatesQuery.data,
-    queueMailFromTemplate,
-    dispatchQueuedMail,
-    toast,
-    t,
-  ])
+  const handleInvoiceSendEmail = useCallback((move?: { id?: unknown }) => {
+    const id = optionalBigIntU64(move?.id ?? selectedInvoice?.id)
+    if (id == null || id <= 0n) return
+    // Review a single document; never drain the organization-wide mail queue here.
+    router.push(`/accounting/invoices/${id}?review=email`)
+  }, [selectedInvoice?.id, router])
 
   // ── Derived data ────────────────────────────────────────────────────────────
+  const companyMoves = useMemo(
+    () => allMoves.filter((move) => move.organizationId === orgId && move.companyId === operatingCompanyId),
+    [allMoves, orgId, operatingCompanyId],
+  )
   const invoices = useMemo(
-    () => allMoves.filter((m) => moveTypeTag(m as Record<string, unknown>) === "OutInvoice"),
-    [allMoves],
+    () => companyMoves.filter((move) => moveTypeTag(move as Record<string, unknown>) === "OutInvoice"),
+    [companyMoves],
   )
   const bills = useMemo(
-    () => allMoves.filter((m) => moveTypeTag(m as Record<string, unknown>) === "InInvoice"),
-    [allMoves],
+    () => companyMoves.filter((move) => moveTypeTag(move as Record<string, unknown>) === "InInvoice"),
+    [companyMoves],
   )
 
-  // ── Live KPIs for dashboard ─────────────────────────────────────────────────
-  const liveSections = useMemo(() => {
-    const ar = invoices.reduce((s, m) => s + Number(m.amountResidual ?? 0), 0)
-    const ap = bills.reduce((s, m) => s + Number(m.amountResidual ?? 0), 0)
-    const cash = accounts
-      .filter((a) => a.isBankAccount)
-      .reduce((s, a) => s + Number(a.openingBalance ?? 0), 0)
+  const queueParam = searchParams.get("ownerQueue")
+  const overdueQueue = isOwnerQueue("overdueInvoices", accountingActiveTab, queueParam)
+  const draftBillQueue = isOwnerQueue("draftBills", accountingActiveTab, queueParam)
+  const moveListState = mergeModuleStates([allMovesRead.state, currenciesRead.state])
+  const invoiceListState = overdueQueue && moveListState.status === "ready" && !overdueInvoiceInputsComplete(companyMoves)
+    ? { status: "error" as const, message: t("overview.financial.incompleteSource", { defaultValue: "Required financial fields unavailable" }) }
+    : moveListState
+  const invoiceListRows = useMemo(() => overdueQueue ? overduePostedInvoices(companyMoves) : invoices, [overdueQueue, companyMoves, invoices])
+  const billListRows = useMemo(() => draftBillQueue ? companyMoves.filter(isDraftVendorBill) : bills, [draftBillQueue, companyMoves, bills])
 
-    const currentRange = timeRangeToMs(dashboardTimeRange)
-    const previousRange = previousPeriodMs(dashboardTimeRange)
-    const inRange = (ms: number | null, range: { startMs: number; endMs: number }) =>
-      ms != null && isTimestampInRange(ms, range.startMs, range.endMs)
+  const bankStatementMoney = (value: unknown) => formatInvoiceMoney(typeof value === "number" ? value : null, {
+    id: currentBankStatement ? String(currentBankStatement.currencyId) : undefined,
+    code: invoiceCurrencyOptions.find((currency) => currency.value === String(currentBankStatement?.currencyId))?.code,
+  })
+  const bankLinkLines = bankStatementLines.map(bankLineFromQueryRow)
+  const bankLinkSource: ReconciliationSource = {
+    organizationId, companyId: operatingCompanyId, companyCurrencyId: invoiceCompany?.currencyId,
+    state: companyAvailable ? mergeModuleStates([bankStatementsRead.state, bankStatementLinesRead.state, allMovesRead.state,
+      accountMoveLinesRead.state, accountsRead.state, currenciesRead.state, companiesRead.state]) : { status: "loading" },
+    statement: currentBankStatement,
+    line: bankLinkLines.find((row) => String(row.id) === String(bankLineMatchFocus?.id)) ?? null,
+    bankLines: bankLinkLines, moves: allMoves, moveLines: accountMoveLines,
+    accounts, currencies, suggestions: bankMatchCandidates, partners: contacts,
+  }
+  const bankLinkAccess = useRef({ source: bankLinkSource, allowed: false, recovery: { abandon: false, resubmit: false, reverse: false }, actorKey: currentUser?.id ?? null })
+  // Posting/reconciliation are exact backend payment actions beyond the UI CRUD vocabulary.
+  const canCreateBankSettlement = companyAvailable && checkPermission("account_bank_statement_line", "write").allowed
+    && checkPermission("payment", "create").allowed
+    && checkPermission("payment", "post").allowed
+    && checkPermission("payment", "reconcile").allowed
+    && checkPermission("account_move", "write").allowed
+  const bankMutationAvailable = !postBankStatement.isPending && !deleteBankStatement.isPending && !deleteBankStatementLine.isPending
+    && !createBankStatementLine.isPending && !updateBankStatementLine.isPending && !unreconcileBankLine.isPending
+  const canLinkBankRecords = canCreateBankSettlement && bankMutationAvailable
+    && !recoverBankSettlement.isPending
+  const bankRecoveryPermissions = bankSettlementRecoveryPermissions(companyAvailable && bankMutationAvailable, canCreateBankSettlement, checkPermission)
+  bankLinkAccess.current = { source: bankLinkSource, allowed: canLinkBankRecords, recovery: bankRecoveryPermissions, actorKey: currentUser?.id ?? null }
+  const confirmBankLink = async (request: ReconciliationRequest): Promise<ReconciliationOutcome> => {
+    const current = bankLinkAccess.current
+    if (!current.actorKey || !canDispatchReviewedBankLink(current.source, request, current.allowed)) {
+      return { status: "rejected", message: "The company, access or bank records changed. Review the current records before linking." }
+    }
+    if ([request.organizationId, request.companyId, request.lineId, ...request.moveLineIds].some((id) => BigInt(id) > BigInt(Number.MAX_SAFE_INTEGER))) {
+      return { status: "rejected", message: "This record identifier is not supported by the current command transport. No link was submitted." }
+    }
+    try {
+      const effect = await reconcileBankLine.mutateAsync({ lineId: BigInt(request.lineId), params: bankReconcileParamsToJson(request.moveLineIds.map((id) => BigInt(id)), 0) })
+      if (!current.actorKey || bankLinkAccess.current.actorKey !== current.actorKey) return { status: "unknown", message: "The signed-in user changed. Return to the original user and check this action." }
+      if ("attempt" in effect) return { status: "lifecycle", attempt: effect.attempt }
+      return effect.status === "awaiting_approval" ? { status: "awaiting_approval", paymentId: effect.paymentId } : { status: "confirmed" }
+    } catch {
+      // The existing command hook does not retain HTTP status; no error is safe to replay automatically.
+      return { status: "unknown", message: "The original bank-line link could not be confirmed. Check its saved result; do not submit it again." }
+    }
+  }
+  const checkBankLink = async (request: ReconciliationRequest, recovery?: BankSettlementRecoveryRequest): Promise<ReconciliationStatusResult> => {
+    const actorKey = bankLinkAccess.current.actorKey
+    const sameScope = () => String(bankLinkAccess.current.source.organizationId) === request.organizationId
+      && String(bankLinkAccess.current.source.companyId) === request.companyId
+      && actorKey != null && bankLinkAccess.current.actorKey === actorKey
+      && bankLinkAccess.current.source.state.status === "ready"
+    if (!sameScope()) return "unconfirmed"
+    const [lines, statements, payments, moves, moveLines] = await Promise.all([
+      fetchQueryList("/api/query/bank-statement-lines", "Could not check the original bank line"),
+      fetchQueryList("/api/query/bank-statements", "Could not check the original statement"),
+      fetchQueryList("/api/query/account-payments", "Could not check the original settlement payment"),
+      fetchQueryList("/api/query/account-moves", "Could not check the original settlement entries"),
+      fetchQueryList("/api/query/account-move-lines", "Could not check the original settlement balances"),
+    ])
+    if (!sameScope()) return "unconfirmed"
+    const lifecycle = resolveBankSettlementLifecycleEffect({ lines, statements, payments, moves, moveLines }, {
+      organizationId: request.organizationId, companyId: request.companyId, lineId: request.lineId, request: recovery,
+    })
+    const expectedMoveIds = recovery?.moveLineIds ?? request.moveLineIds
+    if (lifecycle && lifecycle.statementId === request.statementId && lifecycle.attempt.selectedMoveLineIds.length === expectedMoveIds.length
+      && lifecycle.attempt.selectedMoveLineIds.every((id) => expectedMoveIds.includes(id))) return { status: "lifecycle", attempt: lifecycle.attempt }
+    if (recovery || lines.some((line) => String(line.id) === request.lineId && hasBankSettlementAttempt(line.metadata))) return "unconfirmed"
+    const effect = resolveBankStatementSettlementEffect(lines, statements, { payments, moves, moveLines }, {
+      organizationId: BigInt(request.organizationId), companyId: BigInt(request.companyId),
+      lineId: BigInt(request.lineId), moveIds: request.moveLineIds.map(BigInt), amountResidual: request.amountResidual,
+    })
+    return effect?.status === "awaiting_approval" ? { status: "awaiting_approval", paymentId: effect.paymentId }
+      : effect?.status === "confirmed" ? "confirmed" : "unconfirmed"
+  }
+  const recoverReviewedBankSettlement = async (request: BankSettlementRecoveryRequest): Promise<ReconciliationOutcome> => {
+    const actorKey = bankLinkAccess.current.actorKey
+    const mayDispatch = () => {
+      const current = bankLinkAccess.current
+      if (!actorKey || current.actorKey !== actorKey || !current.recovery[request.action] || current.source.state.status !== "ready"
+        || String(current.source.organizationId) !== request.organizationId || String(current.source.companyId) !== request.companyId
+        || String(current.source.statement?.id) !== request.statementId || String(current.source.line?.id) !== request.lineId) return false
+      const attempt = bankSettlementAttempt(current.source.line?.metadata)
+      if (!attempt) return false
+      if (bankSettlementRecoveryCorrelates(attempt, request)) return true
+      return attempt.attemptId === request.attemptId && attempt.paymentId === request.paymentId && bankSettlementRecoveryAllowed(attempt, request.action)
+        && (request.action !== "resubmit" || canDispatchReviewedBankLink(current.source, { organizationId: request.organizationId, companyId: request.companyId,
+          statementId: request.statementId, lineId: request.lineId, moveLineIds: request.moveLineIds, amountResidual: 0 }, true))
+    }
+    if (!mayDispatch()) return { status: "rejected", message: "The original settlement, user, company or access changed. Check its current status before recovering it." }
+    try {
+      const effect = await recoverBankSettlement.mutateAsync({ request, mayDispatch })
+      return { status: "lifecycle", attempt: effect.attempt }
+    } catch (error) {
+      const status = error != null && typeof error === "object" && "status" in error ? error.status : undefined
+      return typeof status === "number" && status >= 400 && status < 500 && ![408, 429].includes(status)
+        ? { status: "rejected", message: error instanceof Error ? error.message : "The recovery request was rejected." }
+        : { status: "unknown", message: "The settlement recovery is unconfirmed. Keep the original request and check its saved result." }
+    }
+  }
 
-    const moveDateMs = (row: Record<string, unknown>): number | null =>
-      flexibleTimestampMs(
-        row.invoiceDate ?? row.invoice_date ?? row.date ?? row.createDate ?? row.create_date,
-      )
-
-    const currentIssuedInvoices = invoices.filter((m) =>
-      inRange(moveDateMs(m as Record<string, unknown>), currentRange),
-    )
-    const previousIssuedInvoices = invoices.filter((m) =>
-      inRange(moveDateMs(m as Record<string, unknown>), previousRange),
-    )
-
-    const revenueOf = (rows: typeof invoices) =>
-      rows
-        .filter((m) => moveStateStr(m as Record<string, unknown>) === "Posted")
-        .reduce((s, m) => s + Number(m.amountTotal ?? 0), 0)
-    const currentRevenue = revenueOf(currentIssuedInvoices)
-    const previousRevenue = revenueOf(previousIssuedInvoices)
-
-    const paymentRows = accountPayments as Record<string, unknown>[]
-    const paymentsReceivedIn = (range: { startMs: number; endMs: number }) =>
-      paymentRows
-        .filter((p) => enumTag(p.state) !== "Reversed")
-        .filter((p) => enumTag(p.paymentType ?? p.payment_type) !== "Outbound")
-        .filter((p) =>
-          inRange(flexibleTimestampMs(p.date ?? p.paymentDate ?? p.createDate ?? p.create_date), range),
-        )
-        .reduce((s, p) => s + Number(p.amount ?? 0), 0)
-    const currentPaymentsReceived = paymentsReceivedIn(currentRange)
-    const previousPaymentsReceived = paymentsReceivedIn(previousRange)
-
-    return mapDashboardWidgets(moduleConfigBase, (w) => {
-        if (w.type === "stat-cards") {
-          return {
-            ...w,
-            data: {
-              stats: [
-                { label: t("accounting.dashboard.accountsReceivable"), value: `$${ar.toLocaleString()}`, icon: "TrendingUp" },
-                { label: t("accounting.dashboard.accountsPayable"), value: `$${ap.toLocaleString()}`, icon: "TrendingDown" },
-                { label: t("accounting.dashboard.cashBalance"), value: `$${cash.toLocaleString()}`, icon: "DollarSign" },
-                {
-                  label: t("accounting.dashboard.revenue"),
-                  value: `$${currentRevenue.toLocaleString()}`,
-                  change: percentChange(currentRevenue, previousRevenue),
-                  icon: "BarChart2",
-                },
-                {
-                  label: t("accounting.dashboard.invoicesIssued"),
-                  value: String(currentIssuedInvoices.length),
-                  change: percentChange(currentIssuedInvoices.length, previousIssuedInvoices.length),
-                  icon: "FileText",
-                },
-                {
-                  label: t("accounting.dashboard.paymentsReceived"),
-                  value: `$${currentPaymentsReceived.toLocaleString()}`,
-                  change: percentChange(currentPaymentsReceived, previousPaymentsReceived),
-                  icon: "dollar",
-                },
-              ],
-            },
-          }
-        }
-        if (w.type === "cash-flow") {
-          return { ...w, data: { arTotal: ar, apTotal: ap, netPosition: ar - ap } }
-        }
-        if (w.type === "quick-actions") {
-          const handlers: Record<string, () => void> = {
-            create_invoice: () => setShowCreateInvoice(true),
-            create_bill: () => setShowCreateBill(true),
-            journal_entry: () => setQuickActionForm({ form: journalEntryFormConfig, action: "createMove" }),
-            create_tax: () => setQuickActionForm({ form: newTaxForm(t), action: "createTax" }),
-            currency_rate: () =>
-              setQuickActionForm({ form: currencyRateFormConfig, action: "createCurrencyRate" }),
-          }
-
-          return {
-            ...w,
-            data: {
-              ...w.data,
-              actions: w.data.actions.map((a) => ({ ...a, onClick: handlers[a.id] })),
-            },
-          }
-        }
-        if (w.id === "acc-overdue") {
-          const overdueInvoices = invoices.filter((m) => Number(m.amountResidual ?? 0) > 0)
-          const totalAmount = overdueInvoices.reduce((s, m) => s + Number(m.amountResidual ?? 0), 0)
-          const nowMs = Date.now()
-          const oldestDays = overdueInvoices.reduce((max, m) => {
-            if (!m.invoiceDateDue) return max
-            const dueMs = flexibleTimestampMs(m.invoiceDateDue)
-            if (dueMs == null) return max
-            const days = Math.max(0, Math.round((nowMs - dueMs) / 86400000))
-            return Math.max(max, days)
-          }, 0)
-          return { ...w, data: { count: overdueInvoices.length, totalAmount, oldestDays } }
-        }
-        if (w.id === "acc-budget") {
-          const budgetRows = budgets.slice(0, 5).map((b) => ({
-            name: String(b.name ?? ""),
-            planned: Number(b.totalPlanned ?? 0),
-            actual: Number(b.totalPractical ?? 0),
-            variance: Number(b.variancePercentage ?? 0),
-          }))
-          return { ...w, data: { budgets: budgetRows } }
-        }
-        if (w.id === "acc-balances") {
-          const accountRows = accounts.slice(0, 5).map((a) => ({
-            code: String(a.code ?? ""),
-            name: String(a.name ?? ""),
-            balance: Number(a.openingBalance ?? 0),
-            type: String(a.internalGroup ?? "Asset"),
-          }))
-          return { ...w, data: { accounts: accountRows } }
-        }
-        if (w.id === "accounting-ar-ap-aging") {
-          const nowMs = Date.now()
-          const buckets = ["Current", "1-30", "31-60", "61-90", "90+"] as const
-          const bucketFor = (row: Record<string, unknown>): (typeof buckets)[number] => {
-            const dueMs = flexibleTimestampMs(row.invoiceDateDue ?? row.invoice_date_due)
-            if (dueMs == null || dueMs >= nowMs) return "Current"
-            const days = Math.floor((nowMs - dueMs) / 86_400_000)
-            if (days <= 0) return "Current"
-            if (days <= 30) return "1-30"
-            if (days <= 60) return "31-60"
-            if (days <= 90) return "61-90"
-            return "90+"
-          }
-          const totals = new Map(buckets.map((b) => [b, { AR: 0, AP: 0 }]))
-          for (const m of invoices) {
-            const residual = Number(m.amountResidual ?? 0)
-            if (residual > 0) totals.get(bucketFor(m as Record<string, unknown>))!.AR += residual
-          }
-          for (const m of bills) {
-            const residual = Number(m.amountResidual ?? 0)
-            if (residual > 0) totals.get(bucketFor(m as Record<string, unknown>))!.AP += residual
-          }
-          const values = buckets.map((bucket) => ({
-            bucket,
-            AR: Math.round(totals.get(bucket)!.AR),
-            AP: Math.round(totals.get(bucket)!.AP),
-          }))
-          return { ...w, data: { ...(w.data as Record<string, unknown>), values } }
-        }
-        if (w.id === "acc-tax-deadlines") {
-          const nowMs = Date.now()
-          const rows = (taxDeadlines as Record<string, unknown>[])
-            .filter((d) => d.deletedAt == null && d.deleted_at == null)
-            .filter((d) => {
-              const st = taxDeadlineStatusStr(d)
-              return st !== "Completed" && st !== "Waived"
-            })
-            .sort((a, b) => {
-              const ta = stdbTimestampToMs(a.dueDate ?? a.due_date) ?? Number.POSITIVE_INFINITY
-              const tb = stdbTimestampToMs(b.dueDate ?? b.due_date) ?? Number.POSITIVE_INFINITY
-              return ta - tb
-            })
-            .slice(0, 5)
-          const deadlines = rows.map((d) => {
-            const dueMs = stdbTimestampToMs(d.dueDate ?? d.due_date) ?? nowMs
-            const daysUntil = Math.round((dueMs - nowMs) / 86_400_000)
-            return {
-              title: String(d.title ?? ""),
-              dueDate: new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(
-                new Date(dueMs),
-              ),
-              status: taxDeadlineStatusStr(d),
-              daysUntil,
-            }
-          })
-          return { ...w, data: { deadlines } }
-        }
-        return w
-          })
-  }, [
-    accounts,
-    invoices,
-    bills,
-    budgets,
-    taxDeadlines,
-    accountPayments,
-    dashboardTimeRange,
-    moduleConfigBase,
-    t,
-    journalEntryFormConfig,
-    currencyRateFormConfig,
+  // Each overview card owns its source state; an unavailable auxiliary read must
+  // never become a zero balance or hide the other independently available queues.
+  const manualInvoiceReadState = mergeModuleStates([
+    accountsRead.state, accountTypesRead.state, journalsRead.state, contactsRead.state, taxesRead.state,
+    productsRead.state, paymentTermsRead.state, currenciesRead.state, companiesRead.state, taxGroupsRead.state,
+    fiscalYearsRawRead.state, accountPeriodsRawRead.state,
   ])
+  const draftReviewState = mergeModuleStates([invoiceIdentityState, invoicePersonalization.state])
+  const selectedInvoiceCompanyMatches = selectedInvoice != null && String(selectedInvoice.companyId) === String(operatingCompanyId)
+  const selectedDraftReviewState = !selectedInvoiceCompanyMatches
+    ? { status: "error" as const, message: "Select this invoice’s company before reviewing or posting it." }
+    : draftReviewState
+  const selectedInvoiceMoveType = enumTag(selectedInvoice?.moveType)
+  const draftInvoicePersonalization = selectedInvoice && selectedInvoiceCompanyMatches && ["OutInvoice", "OutRefund"].includes(selectedInvoiceMoveType) && invoicePersonalization.profile && invoiceSeller
+    ? resolveDraftInvoiceDocument(selectedInvoice.metadata, invoicePersonalization.profile, invoicePersonalization.profileVersionIds, invoiceSeller)
+    : null
+  const { locale } = useCurrencyFormat()
+  const financeChartSections = useMemo(() => {
+    const now = new Date()
+    const currentRange = { startMs: new Date(now.getFullYear(), now.getMonth(), 1).getTime(), endMs: now.getTime() }
+    const previousRange = { startMs: new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime(), endMs: currentRange.startMs - 1 }
+    const chartInvoices = invoices.filter((move) => move.companyId === operatingCompanyId)
+    const chartBills = bills.filter((move) => move.companyId === operatingCompanyId)
+    const chartPayments = accountPayments.filter((payment) => payment.companyId === operatingCompanyId)
+    const currencyId = singleCurrencyId([...chartInvoices, ...chartBills, ...chartPayments], companies.find(company => company.id === operatingCompanyId)?.currencyId)
+    const currencyCode = currencyId ? currencyCodeMap(currencies).get(currencyId) : undefined
+    const money: ChartValueFormat = currencyCode ? { kind: "currency", currency: currencyCode } : { kind: "number" }
+    const sourceState = mergeModuleStates([allMovesRead.state, accountPaymentsRead.state, currenciesRead.state])
+    const ids = ["acc-revenue-expenses", "acc-collection-rate", "acc-aging-share", "acc-top-customers", "acc-cash-movements"]
+    return mapDashboardWidgets(moduleConfigBase, (w) => {
+      if (!ids.includes(w.id)) return w
+      if (sourceState.status !== "ready" || !currencyCode) return { ...w, type: "diagnostic", data: { code: "missing-measure", message: sourceState.status !== "ready" ? "Financial source data is not ready. Refresh this overview before interpreting totals." : "This aggregate requires one known currency. Mixed currencies need verified conversion." } }
+      if (w.type === "combo-chart" && w.id === "acc-revenue-expenses") return { ...w, data: { ...w.data, values: revenueVsExpensesByMonth(chartInvoices, chartBills, now, 6, locale), valueFormat: money } }
+      if (w.type === "radial-gauge" && w.id === "acc-collection-rate") {
+        const rate = collectionRate(chartInvoices, currentRange)
+        return { ...w, data: { ...w.data, value: rate.collected, max: rate.invoiced, stats: [{ label: "Invoiced", value: formatChartValue(rate.invoiced, money) }, { label: "Collected", value: formatChartValue(rate.collected, money) }, { label: "Outstanding", value: formatChartValue(rate.outstanding, money) }] } }
+      }
+      if (w.type === "share-bar" && w.id === "acc-aging-share") return { ...w, data: { ...w.data, rows: agingShareRows(agingTotals(chartInvoices, chartBills, now.getTime()), { ar: "Invoices", ap: "Bills" }), valueFormat: money } }
+      if (w.type === "ranked-bars" && w.id === "acc-top-customers") return { ...w, data: { ...w.data, items: topCustomers(chartInvoices, partnerLabelMap, currentRange, previousRange), valueFormat: money } }
+      if (w.type === "step-chart" && w.id === "acc-cash-movements") {
+        const cash = weeklyCashMovements(chartPayments, now)
+        return { ...w, data: { ...w.data, values: cash.values, anomalies: cash.anomalies, valueFormat: money } }
+      }
+      return w
+    }).map((section) => ({ ...section, widgets: section.widgets.filter((widget) => ids.includes(widget.id)) })).filter((section) => section.widgets.length > 0)
+  }, [companies, invoices, bills, accountPayments, operatingCompanyId, currencies, allMovesRead.state, accountPaymentsRead.state, currenciesRead.state, moduleConfigBase, partnerLabelMap, locale])
+  const accountantOverview = (
+    <AccountantOverview
+      companyName={companyLabelMap.get(String(operatingCompanyId))}
+      data={{
+        organizationId,
+        companyId: operatingCompanyId,
+        moves: allMovesRead,
+        payments: accountPaymentsRead,
+        paymentAllocationSources: { moveLines: accountMoveLinesRead, transactions: paymentTransactionsRead, reversals: paymentReversalsRead },
+        bankStatements: bankStatementsRead,
+        bankLines: bankStatementLinesRead,
+        deadlines: taxDeadlinesRead,
+        periods: accountPeriodsRawRead,
+        currencies: currenciesRead,
+        companies: companiesRead,
+        budgets: budgetsRead,
+      }}
+      onNavigate={setAccountingActiveTab}
+      onCreateInvoice={checkPermission("account_move", "create").allowed && manualInvoiceReadState.status === "ready" ? openInvoiceCreate : undefined}
+      onCreateBill={checkPermission("account_move", "create").allowed && manualInvoiceReadState.status === "ready" ? openBillCreate : undefined}
+      onCreateJournalEntry={checkPermission("account_move", "create").allowed && mergeModuleStates([
+        allMovesRead.state, accountsRead.state, journalsRead.state, saleOrdersRead.state,
+      ]).status === "ready" ? () => setQuickActionForm({ form: journalEntryFormConfig, action: "createMove" }) : undefined}
+      onOpenBankLine={(line, statement) => {
+        setBankStatementDetail({ ...statement })
+        setBankLineMatchFocus({ ...line })
+      }}
+    />
+  )
 
   const chartStructurePanel = useMemo(
     () => (
@@ -3020,20 +4097,271 @@ function AccountingClientReady({
   )
 
   // ── Form submit handler (entity tabs: taxes, budgets) ───────────────────────
+  const dataState = {
+    dashboard: { status: "ready" } as const,
+    accounts: mergeModuleStates([accountsRead.state, accountTypesRead.state, accountGroupsRead.state]),
+    "journal-entries": mergeModuleStates([
+      allMovesRead.state,
+      accountMoveLinesRead.state,
+      accountsRead.state,
+      saleOrdersRead.state,
+      journalsRead.state,
+    ]),
+    invoices: mergeModuleStates([
+      allMovesRead.state,
+      accountMoveLinesRead.state,
+      accountsRead.state,
+      saleOrdersRead.state,
+      journalsRead.state,
+    ]),
+    bills: mergeModuleStates([
+      draftBillQueue ? moveListState : allMovesRead.state,
+      accountMoveLinesRead.state,
+      accountsRead.state,
+      saleOrdersRead.state,
+      journalsRead.state,
+    ]),
+    taxes: taxesRead.state,
+    payments: mergeModuleStates([
+      accountPaymentsRead.state,
+      contactsRead.state,
+      journalsRead.state,
+      currenciesRead.state,
+      companiesRead.state,
+      allMovesRead.state,
+    ]),
+    "payment-operations": mergeModuleStates([
+      accountMoveLinesRead.state,
+      accountsRead.state,
+      contactsRead.state,
+      journalsRead.state,
+      currenciesRead.state,
+      companiesRead.state,
+    ]),
+    "tax-groups": taxGroupsRead.state,
+    "tax-jurisdictions": taxJurisdictionsRead.state,
+    "tax-schedules": mergeModuleStates([taxSchedulesRead.state, taxJurisdictionsRead.state, taxesRead.state]),
+    "tax-deadlines": taxDeadlinesRead.state,
+    "payment-terms": paymentTermsRead.state,
+    "payment-term-lines": mergeModuleStates([paymentTermLinesRead.state, paymentTermsRead.state]),
+    budgets: mergeModuleStates([budgetsRead.state, budgetLinesRead.state, budgetPostsRead.state]),
+    analytic: mergeModuleStates([analyticRead.state, currenciesRead.state, companiesRead.state]),
+    "analytic-lines": mergeModuleStates([
+      analyticLinesRead.state,
+      analyticRead.state,
+      currenciesRead.state,
+      companiesRead.state,
+    ]),
+    "analytic-distribution": mergeModuleStates([analyticDistributionRead.state, analyticRead.state]),
+    "bank-statements": mergeModuleStates([
+      bankStatementsRead.state,
+      bankStatementLinesRead.state,
+      bankMatchCandidatesRead.state,
+      contactsRead.state,
+      journalsRead.state,
+      currenciesRead.state,
+      companiesRead.state,
+    ]),
+    "reconciliation-widgets": mergeModuleStates([
+      reconciliationWidgetsRead.state,
+      accountsRead.state,
+      contactsRead.state,
+    ]),
+    "fixed-assets": mergeModuleStates([
+      fixedAssetsRead.state,
+      depreciationLinesRead.state,
+      accountsRead.state,
+      journalsRead.state,
+      currenciesRead.state,
+      companiesRead.state,
+      allMovesRead.state,
+    ]),
+    "fiscal-years": fiscalYearsRawRead.state,
+    "account-periods": accountPeriodsRawRead.state,
+    "fx-revaluation": mergeModuleStates([
+      fxRevaluationRunsRead.state,
+      currenciesRead.state,
+      journalsRead.state,
+      accountsRead.state,
+      accountPaymentsRead.state,
+      allMovesRead.state,
+    ]),
+    "credit-control": mergeModuleStates([
+      partnerCreditControlsRead.state,
+      contactsRead.state,
+      journalsRead.state,
+      accountsRead.state,
+      allMovesRead.state,
+    ]),
+    amortization: mergeModuleStates([
+      amortizationSchedulesRead.state,
+      amortizationLinesRead.state,
+      journalsRead.state,
+      accountsRead.state,
+      currenciesRead.state,
+    ]),
+    consolidation: mergeModuleStates([
+      consolidationAccountsRead.state,
+      consolidationJournalsRead.state,
+      eliminationEntriesRead.state,
+      companiesRead.state,
+      currenciesRead.state,
+      accountPeriodsRawRead.state,
+    ]),
+    "intercompany-rules": mergeModuleStates([
+      intercompanyRulesRead.state,
+      companiesRead.state,
+      journalsRead.state,
+      accountsRead.state,
+    ]),
+    "intercompany-transactions": mergeModuleStates([
+      intercompanyTransactionsRead.state,
+      companiesRead.state,
+      currenciesRead.state,
+      saleOrdersRead.state,
+      allMovesRead.state,
+    ]),
+    "account-journals": journalsRead.state,
+    "move-lines": statementDrilldown.status !== "none" ? (
+      statementSources.status !== "ready" ? statementSources
+        : statementItems.status === "ready" ? { status: "ready" as const }
+          : { status: "partial" as const, message: t("reports.drilldown.scopeUnavailable", { defaultValue: "The saved report scope could not be verified. Return to the report and open its journal items again." }) }
+    ) : mergeModuleStates([
+      accountMoveLinesRead.state,
+      accountsRead.state,
+      saleOrdersRead.state,
+      allMovesRead.state,
+    ]),
+    // The checklist owns source truth and retries per check, like the overview.
+    "period-close": { status: "ready" } as const,
+  }
+  type AccountingTab = keyof typeof dataState
+  const isAccountingTab = (tab: string): tab is AccountingTab =>
+    Object.prototype.hasOwnProperty.call(dataState, tab)
+  const tabUsable = (tab: string | undefined) =>
+    tab == null || (isAccountingTab(tab) && canUseModuleData(dataState[tab]))
+  type AccountingDataAction =
+    | "createAccount"
+    | "createMove"
+    | "createTax"
+    | "createBudget"
+    | "createAnalyticAccount"
+    | "createAnalyticLine"
+    | "createAnalyticDistributionModel"
+    | "createReconciliationWidget"
+    | "createFiscalYear"
+    | "createAccountPeriod"
+    | "createAccountPayment"
+    | "createPaymentTerm"
+    | "createPaymentTermLine"
+    | "createAccountJournal"
+    | "addAccountMoveLine"
+    | "createCurrencyRate"
+    | "createDepreciationLine"
+    | "createIntercompanyRule"
+    | "createIntercompanyTransaction"
+  const actionTabs = {
+    createAccount: "accounts", createMove: "journal-entries", createTax: "taxes", createBudget: "budgets",
+    createAnalyticAccount: "analytic", createAnalyticLine: "analytic-lines",
+    createAnalyticDistributionModel: "analytic-distribution", createReconciliationWidget: "reconciliation-widgets",
+    createFiscalYear: "fiscal-years", createAccountPeriod: "account-periods", createAccountPayment: "payments",
+    createPaymentTerm: "payment-terms", createPaymentTermLine: "payment-term-lines",
+    createAccountJournal: "account-journals", addAccountMoveLine: "move-lines",
+    createCurrencyRate: "fx-revaluation",
+    createDepreciationLine: "fixed-assets", createIntercompanyRule: "intercompany-rules",
+    createIntercompanyTransaction: "intercompany-transactions",
+  } satisfies Record<AccountingDataAction, AccountingTab>
+  const isAccountingDataAction = (action: string): action is AccountingDataAction =>
+    Object.prototype.hasOwnProperty.call(actionTabs, action)
+  const actionUsable = (action: string) =>
+    !isAccountingDataAction(action) || tabUsable(actionTabs[action])
+  const csvTabs: Record<AccountingCsvImportKind, AccountingTab> = {
+    account: "accounts",
+    accountMove: "journal-entries",
+    outstandingDocuments: "journal-entries",
+    historicalDocumentsForPaymentReplay: "journal-entries",
+    accountMoveLine: "journal-entries",
+    tax: "taxes",
+    budget: "budgets",
+    budgetLine: "budgets",
+    analytic: "analytic",
+  }
+  const quickActionUsable = quickActionForm == null || actionUsable(quickActionForm.action)
+  const csvUsable = csvKind == null || tabUsable(csvTabs[csvKind])
+  // Overview can open these dialogs while a different source's tab is active.
+  // Close them when their own primary reads stop being usable.
+  const bankDetailUsable = companyAvailable && canUseModuleData(bankStatementsRead.state) && canUseModuleData(bankStatementLinesRead.state)
+  const manualInvoiceDataReady = companyAvailable && manualInvoiceReadState.status === "ready"
+  useEffect(() => {
+    if (!bankDetailUsable && !bankLinkLockRef.current) {
+      setBankStatementDetail(null)
+      setBankLineMatchFocus(null)
+      setBankLineEdit(null)
+      setBankLineCreateOpen(false)
+    }
+    if (!manualInvoiceDataReady) {
+      setShowCreateInvoice(false)
+      setShowCreateBill(false)
+    }
+  }, [bankDetailUsable, manualInvoiceDataReady, bankLinkLocked])
+  // Record sheets, row editors and prompts are opened from the active tab's rows.
+  const activeTabUsable = companyAvailable && tabUsable(accountingActiveTab)
+  useEffect(() => {
+    // Dialogs close when the collection their rows came from is denied or fails.
+    if (!quickActionUsable) setQuickActionForm(null)
+    if (!csvUsable) setCsvKind(null)
+    if (!activeTabUsable) {
+      setSelectedInvoice(null)
+      setInvoiceSheetRecord(null)
+      setShowCreateInvoice(false)
+      setShowCreateBill(false)
+      setCreditNoteSource(null)
+      setAnalyticAccountEdit(null)
+      setAnalyticLineEdit(null)
+      setAnalyticDistEdit(null)
+      if (!bankLinkLockRef.current) setBankStatementDetail(null)
+      setBankLineCreateOpen(false)
+      setBankLineEdit(null)
+      if (!bankLinkLockRef.current) setBankLineMatchFocus(null)
+      setReconciliationWidgetEdit(null)
+      setFiscalYearEdit(null)
+      setFiscalSetupOpen(false)
+      setAccountPeriodEdit(null)
+      setRegisterPaymentForId(null)
+      setReconcilePaymentOpen(false)
+      setJournalEdit(null)
+      setPaymentTermLineEdit(null)
+      setSelectedFixedAsset(null)
+      setDepreciationLineCreateOpen(false)
+      setIntercompanyRuleEdit(null)
+      setIntercompanyTxCreateOpen(false)
+      setMoveLineEdit(null)
+      setChatterTarget(null)
+      setGlDrilldownAccount(null)
+      cancelForm()
+    }
+  }, [quickActionUsable, csvUsable, activeTabUsable, cancelForm, bankLinkLocked])
+
   const handleFormSubmit = async (
     _tabId: string,
     action: string,
     formData: Record<string, unknown>,
   ) => {
+    if (!companyAvailable) throw new Error("Select an active company before saving this accounting form.")
+    if (isAccountingDataAction(action) && dataState[actionTabs[action]].status !== "ready") {
+      throw new Error("The accounting records needed by this form are not ready. Refresh their source before saving.")
+    }
     if (action === "createAccount") {
       const p = toCreateAccountAccountParams(formData, {
         companyId: operatingCompanyId,
         accountTypes,
       })
-      if (p) await createAccount.mutateAsync(p)
+      if (!p) throw new Error(t("accounting.forms.invalidEntries", { defaultValue: "Check the required fields and selected records. No save was sent; your entries are retained." }))
+      await createAccount.mutateAsync(p)
     } else if (action === "createMove") {
       const p = toCreateAccountMoveParams(formData, operatingCompanyId)
-      if (p) await createMove.mutateAsync(p)
+      if (!p) throw new Error(t("accounting.forms.invalidEntries", { defaultValue: "Check the required fields and selected records. No save was sent; your entries are retained." }))
+      await createMove.mutateAsync(p)
     } else if (action === "createTax") {
       await createTax.mutateAsync({
         companyId: operatingCompanyId,
@@ -3047,72 +4375,90 @@ function AccountingClientReady({
         fd.currencyId = defaultCurrencyId.toString()
       }
       const p = toCreateAnalyticAccountParams(fd, defaultCurrencyId, operatingCompanyId)
-      if (p) await createAnalyticAccount.mutateAsync(analyticParamsToJson(p, "CreateAnalyticAccountParams"))
+      if (!p) throw new Error(t("accounting.forms.invalidEntries", { defaultValue: "Check the required fields and selected records. No save was sent; your entries are retained." }))
+      await createAnalyticAccount.mutateAsync(analyticParamsToJson(p, "CreateAnalyticAccountParams"))
     } else if (action === "createAnalyticLine") {
       const p = toCreateAnalyticLineParams(formData, defaultCurrencyId)
-      if (p) await createAnalyticLine.mutateAsync(analyticParamsToJson(p, "CreateAnalyticLineParams"))
+      if (!p) throw new Error(t("accounting.forms.invalidEntries", { defaultValue: "Check the required fields and selected records. No save was sent; your entries are retained." }))
+      await createAnalyticLine.mutateAsync(analyticParamsToJson(p, "CreateAnalyticLineParams"))
     } else if (action === "createAnalyticDistributionModel") {
       const p = toCreateAnalyticDistributionModelParams(formData, operatingCompanyId)
-      if (p) await createAnalyticDistributionModel.mutateAsync(analyticParamsToJson(p, "CreateAnalyticDistributionModelParams"))
+      if (!p) throw new Error(t("accounting.forms.invalidEntries", { defaultValue: "Check the required fields and selected records. No save was sent; your entries are retained." }))
+      await createAnalyticDistributionModel.mutateAsync(analyticParamsToJson(p, "CreateAnalyticDistributionModelParams"))
     } else if (action === "createReconciliationWidget") {
+      const issue = reconciliationSelectionIssue(formData, reconciliationSelectionContext)
+      if (issue) throw new Error(reconciliationSelectionMessage(issue))
       const p = toCreateAccountReconciliationWidgetParams(formData)
-      if (p) await createReconciliationWidget.mutateAsync(reconciliationWidgetParamsToJson(p))
+      if (!p) throw new Error(t("accounting.forms.invalidEntries", { defaultValue: "Check the required fields and selected records. No save was sent; your entries are retained." }))
+      await createReconciliationWidget.mutateAsync(reconciliationWidgetParamsToJson(p))
     } else if (action === "createFiscalYear") {
       if (operatingCompanyId <= 0n) {
         throw new Error("No operating company is available for this organization")
       }
       const p = toCreateFiscalYearParams(formData)
-      if (p) await createFiscalYear.mutateAsync(accountingParamsToJson(p, "CreateFiscalYearParams"))
+      if (!p) throw new Error(t("accounting.forms.invalidEntries", { defaultValue: "Check the required fields and selected records. No save was sent; your entries are retained." }))
+      await createFiscalYear.mutateAsync(accountingParamsToJson(p, "CreateFiscalYearParams"))
     } else if (action === "createAccountPeriod") {
       const p = toCreateAccountPeriodParams(formData)
-      if (p) await createAccountPeriod.mutateAsync(accountingParamsToJson(p, "CreateAccountPeriodParams"))
+      if (!p) throw new Error(t("accounting.forms.invalidEntries", { defaultValue: "Check the required fields and selected records. No save was sent; your entries are retained." }))
+      await createAccountPeriod.mutateAsync(accountingParamsToJson(p, "CreateAccountPeriodParams"))
     } else if (action === "createAccountPayment") {
       const p = toCreatePaymentParamsFromManualForm(formData, operatingCompanyId)
-      if (p) await createAccountPayment.mutateAsync(p)
+      if (!p) throw new Error(t("accounting.forms.invalidEntries", { defaultValue: "Check the required fields and selected records. No save was sent; your entries are retained." }))
+      await createAccountPayment.mutateAsync(p)
     } else if (action === "createPaymentTerm") {
       const p = toCreatePaymentTermParamsFromForm(formData)
-      if (p) await createPaymentTerm.mutateAsync(stdbParamsToJson(p, "CreatePaymentTermParams"))
+      if (!p) throw new Error(t("accounting.forms.invalidEntries", { defaultValue: "Check the required fields and selected records. No save was sent; your entries are retained." }))
+      await createPaymentTerm.mutateAsync(stdbParamsToJson(p, "CreatePaymentTermParams"))
     } else if (action === "createPaymentTermLine") {
       const p = toCreatePaymentTermLineParamsFromForm(formData)
-      if (p) await createPaymentTermLine.mutateAsync(stdbParamsToJson(p, "CreatePaymentTermLineParams"))
+      if (!p) throw new Error(t("accounting.forms.invalidEntries", { defaultValue: "Check the required fields and selected records. No save was sent; your entries are retained." }))
+      await createPaymentTermLine.mutateAsync(stdbParamsToJson(p, "CreatePaymentTermLineParams"))
     } else if (action === "createAccountJournal") {
       const params = toCreateAccountJournalParams(formData, operatingCompanyId)
       await createAccountJournal.mutateAsync(params)
     } else if (action === "addAccountMoveLine") {
       const parsed = toAddAccountMoveLineParamsFromForm(formData)
-      if (parsed) {
-        await addAccountMoveLine.mutateAsync({ moveId: parsed.moveId, params: parsed.params })
-      }
+      if (!parsed) throw new Error(t("accounting.forms.invalidEntries"))
+      await addAccountMoveLine.mutateAsync({ moveId: parsed.moveId, params: parsed.params })
     } else if (action === "createCurrencyRate") {
       const p = toCreateCurrencyRateParamsFromForm(formData)
-      if (p) await createCurrencyRate.mutateAsync(p)
+      if (!p) throw new Error(t("accounting.forms.invalidEntries", { defaultValue: "Check the required fields and selected records. No save was sent; your entries are retained." }))
+      await createCurrencyRate.mutateAsync(p)
     } else if (action === "createDepreciationLine") {
       const p = toCreateDepreciationLineParams(formData)
-      if (p) await createDepreciationLine.mutateAsync(depreciationLineParamsToJson(p))
+      if (!p) throw new Error(t("accounting.forms.invalidEntries", { defaultValue: "Check the required fields and selected records. No save was sent; your entries are retained." }))
+      await createDepreciationLine.mutateAsync(depreciationLineParamsToJson(p))
     } else if (action === "createIntercompanyRule") {
       const sourceCompanyId = optionalBigIntU64(formData.sourceCompanyId)
       const destinationCompanyId = optionalBigIntU64(formData.destinationCompanyId)
       const p = toCreateIntercompanyRuleParams(formData)
-      if (p && sourceCompanyId != null && destinationCompanyId != null) {
-        await createIntercompanyRule.mutateAsync({
-          sourceCompanyId,
-          destinationCompanyId,
-          params: intercompanyRuleParamsToJson(p),
-        })
-      }
+      if (!p || sourceCompanyId == null || destinationCompanyId == null) throw new Error(t("accounting.forms.invalidEntries"))
+      await createIntercompanyRule.mutateAsync({
+        sourceCompanyId,
+        destinationCompanyId,
+        params: intercompanyRuleParamsToJson(p),
+      })
     } else if (action === "createIntercompanyTransaction") {
       const p = toCreateIntercompanyTransactionParams(formData)
-      if (p && operatingCompanyId > 0n) {
-        await createIntercompanyTransaction.mutateAsync({
-          originCompanyId: operatingCompanyId,
-          params: intercompanyTransactionParamsToJson(p),
-        })
-      }
+      if (!p || operatingCompanyId <= 0n) throw new Error(t("accounting.forms.invalidEntries"))
+      await createIntercompanyTransaction.mutateAsync({
+        originCompanyId: operatingCompanyId,
+        params: intercompanyTransactionParamsToJson(p),
+      })
+    } else {
+      throw new Error(t("accounting.forms.unsupportedAction", { defaultValue: "This form action is unavailable. Close and reopen the form before trying again." }))
     }
   }
 
+  const canImportCsv = useCallback(
+    (kind: "account" | "accountMove" | "accountMoveLine" | "budget" | "budgetLine") =>
+      checkPermission(CSV_IMPORT_CONTRACTS[kind].resource, "create").allowed,
+    [checkPermission],
+  )
+
   const addCsvToolbar = useCallback(
-    (ec: EntityViewConfig, actions: Array<{ id: string; label: string; onClick: () => void }>): EntityViewConfig => {
+    (ec: EntityViewConfig, actions: EntityAction[]): EntityViewConfig => {
       if (ec.view.mode !== "table") return ec
       return {
         ...ec,
@@ -3126,21 +4472,248 @@ function AccountingClientReady({
     [],
   )
 
+  const submitAccountMoveBundle = useCallback(
+    async ({
+      headers,
+      split,
+      parentMapping,
+      lineMapping,
+      fileNamePrefix,
+      resume,
+    }: {
+      headers: string[]
+      split: SplitAccountMoveImportResult
+      parentMapping: ColumnMappingMap
+      lineMapping: ColumnMappingMap
+      fileNamePrefix: string
+      resume?: HistoricalImportResume
+    }) => {
+      const canonicalParentCsv = buildBundleParentCsv(
+        split.parentHeaders,
+        split.parentRows,
+        parentMapping,
+      )
+      const bundleToken = accountMoveBundleToken(canonicalParentCsv)
+      if (resume?.phase === "complete") {
+        return { bundleToken, moveIdByRef: resume.moveIdByReference }
+      }
+      const company = encodeURIComponent(String(operatingCompanyId))
+      const moveIdByRef = await runAccountMoveBundleImport({
+        organizationId: orgId,
+        companyId: operatingCompanyId,
+        fileNamePrefix,
+        bundleToken,
+        markedParentCsv: markAccountMoveBundleParentCsv(canonicalParentCsv),
+        headers,
+        lineRows: split.lineRows,
+        lineMapping,
+        resumeIds: resume?.phase === "lines_pending" ? resume.moveIdByReference : undefined,
+        lookup: (request, hash) => lookupCsvImportReceipt(request, apiFetch, hash),
+        submit: trackedBundleImport.mutateAsync,
+        readMoves: () => fetchQueryList(`/api/query/account-moves?companyId=${company}`, "Failed to verify saved journal entries"),
+        readLines: () => fetchQueryList(`/api/query/account-move-lines?companyId=${company}`, "Failed to verify saved journal lines"),
+      })
+      return { bundleToken, moveIdByRef }
+    },
+    [operatingCompanyId, orgId, trackedBundleImport],
+  )
+
+  const importAccountMoveBundle = useCallback(
+    async (text: string) => {
+      const parsed = parseCsvText(text)
+      const headers = parsed.headers.map((header) => header.trim().toLowerCase())
+      if (new Set(headers).size !== headers.length) {
+        throw new Error("The journal import contains duplicate column names.")
+      }
+
+      const readiness = evaluateAccountingSetupReadiness(
+        accountingSetup, journalImportReadinessAction(headers, parsed.rows),
+      )
+      if (accountingSetupDataState.status !== "ready" || !readiness.isReady) {
+        throw new Error(readiness.blockingItems[0]?.reason ?? "Accounting setup data must be ready before importing.")
+      }
+
+      const { parentMapping, lineMapping } = accountMoveBundleMappings(headers)
+      const split = splitAccountMoveImportCsv({
+        headers,
+        rows: parsed.rows,
+        parentMapping,
+        lineMapping,
+        parentLinkSourceColumn: ACCOUNT_MOVE_IMPORT_BUNDLE.parentLinkField,
+      })
+      await submitAccountMoveBundle({
+        headers,
+        split,
+        parentMapping,
+        lineMapping,
+        fileNamePrefix: "journal-entry",
+      })
+    },
+    [accountingSetup, accountingSetupDataState.status, submitAccountMoveBundle],
+  )
+
+  const importOutstandingDocuments = useCallback(
+    async (text: string, mode: OutstandingDocumentImportMode) => {
+      const parsed = parseCsvText(text)
+      const headers = parsed.headers.map((header) => header.trim().toLowerCase())
+      if (new Set(headers).size !== headers.length) {
+        throw new Error("The outstanding-document import contains duplicate column names.")
+      }
+      const supportedColumns: ReadonlySet<string> = new Set([
+        ...(mode === "reconstruct_original_total"
+          ? HISTORICAL_PAYMENT_REPLAY_IMPORT_COLUMNS.required
+          : OUTSTANDING_DOCUMENT_IMPORT_COLUMNS.required),
+        ...(mode === "reconstruct_original_total"
+          ? HISTORICAL_PAYMENT_REPLAY_IMPORT_COLUMNS.optional
+          : OUTSTANDING_DOCUMENT_IMPORT_COLUMNS.optional),
+      ])
+      const mapping = Object.fromEntries(
+        headers
+          .filter((header) => supportedColumns.has(header))
+          .map((header) => [header, header]),
+      )
+      const prepared = prepareOutstandingDocumentImport({
+        headers,
+        rows: parsed.rows,
+        mapping,
+        mode,
+        companyCurrencyId: manualInvoiceCurrencyId,
+        importBatchIdentity:
+          mode === "reconstruct_original_total"
+            ? accountMoveBundleToken(text)
+            : undefined,
+      })
+      let resume: HistoricalImportResume | undefined
+      if (mode === "reconstruct_original_total") {
+        const capabilityResponse = await apiFetch(
+          "/api/accounting/historical-payment-allocations/capability",
+        )
+        if (!capabilityResponse.ok) {
+          throw new Error(
+            `Historical payment replay capability check failed (${capabilityResponse.status})`,
+          )
+        }
+        validateHistoricalPaymentReplayCapability(await capabilityResponse.json())
+        validateHistoricalPaymentReplaySources({
+          groups: prepared.paymentReplayGroups,
+          paymentTransactions: await fetchQueryList<"payment-transactions">(
+            `/api/query/payment-transactions?companyId=${encodeURIComponent(String(operatingCompanyId))}`,
+            "Failed to validate historical payment transactions",
+          ),
+          companyId: operatingCompanyId,
+        })
+      }
+      const split = splitAccountMoveImportCsv(outstandingDocumentSplitArgs(prepared))
+      if (mode === "reconstruct_original_total") {
+        const canonicalParentCsv = buildBundleParentCsv(
+          split.parentHeaders,
+          split.parentRows,
+          prepared.parentMapping,
+        )
+        const bundleToken = accountMoveBundleToken(canonicalParentCsv)
+        const [existingMoves, existingLines] = await Promise.all([
+          fetchQueryList<"account-moves">(
+            `/api/query/account-moves?companyId=${encodeURIComponent(String(operatingCompanyId))}`,
+            "Failed to inspect existing historical documents",
+          ),
+          fetchQueryList<"account-move-lines">(
+            `/api/query/account-move-lines?companyId=${encodeURIComponent(String(operatingCompanyId))}`,
+            "Failed to inspect existing historical document lines",
+          ),
+        ])
+        resume = resolveHistoricalImportResume({
+          checks: prepared.documentResumeChecks,
+          existingMoves,
+          existingLines,
+          companyId: operatingCompanyId,
+          bundleToken,
+          markedParentCsv: markAccountMoveBundleParentCsv(canonicalParentCsv),
+          importBatchIdentity: prepared.importBatchIdentity,
+        })
+      }
+      const imported = await submitAccountMoveBundle({
+        headers: prepared.headers,
+        split,
+        parentMapping: prepared.parentMapping,
+        lineMapping: prepared.lineMapping,
+        fileNamePrefix:
+          mode === "reconstruct_original_total"
+            ? "historical-document-payment-replay"
+            : "outstanding-document",
+        resume,
+      })
+      if (mode === "reconstruct_original_total") {
+        const moveIds = [...new Set(imported.moveIdByRef.values())].sort((left, right) =>
+          BigInt(left) < BigInt(right) ? -1 : 1,
+        )
+        for (const moveId of moveIds) {
+          try {
+            await postMove.mutateAsync(moveId)
+          } catch (cause) {
+            const detail = cause instanceof Error ? cause.message : String(cause)
+            throw new Error(
+              `Original-total document ${moveId} was imported but could not be posted before payment replay. Complete any required approval, then retry this file. ${detail}`,
+            )
+          }
+        }
+        const batches = buildHistoricalPaymentReplayBatches({
+          groups: prepared.paymentReplayGroups,
+          moveIdByReference: imported.moveIdByRef,
+          companyId: operatingCompanyId,
+          bundleToken: imported.bundleToken,
+        })
+        for (const batch of batches) {
+          try {
+            await applyHistoricalPaymentAllocations.mutateAsync(batch)
+          } catch (cause) {
+            const detail = cause instanceof Error ? cause.message : String(cause)
+            throw new Error(
+              `Documents were imported and posted, but payment transaction ${batch.paymentTransactionId} could not be replayed. Correct the payment and retry this file; completed batches are idempotent. ${detail}`,
+            )
+          }
+        }
+      }
+    },
+    [
+      applyHistoricalPaymentAllocations,
+      manualInvoiceCurrencyId,
+      operatingCompanyId,
+      postMove,
+      submitAccountMoveBundle,
+    ],
+  )
+
   const csvFormConfig = useMemo(() => {
     if (!csvKind) return null
     const titleKey: Record<AccountingCsvImportKind, string> = {
       account: "accounting.csvImport.accountsTitle",
       accountMove: "accounting.csvImport.movesTitle",
+      outstandingDocuments: "accounting.csvImport.outstandingDocumentsTitle",
+      historicalDocumentsForPaymentReplay:
+        "accounting.csvImport.historicalDocumentsForPaymentReplayTitle",
       accountMoveLine: "accounting.csvImport.moveLinesTitle",
       tax: "accounting.csvImport.taxTitle",
       budget: "accounting.csvImport.budgetTitle",
       budgetLine: "accounting.csvImport.budgetLineTitle",
       analytic: "accounting.csvImport.analyticTitle",
     }
-    return csvImportForm(t, t(titleKey[csvKind]))
+    return csvImportForm(
+      t,
+      t(titleKey[csvKind]),
+      csvKind === "accountMove"
+        ? t("accounting.csvImport.movesBundleDescription")
+        : csvKind === "outstandingDocuments"
+          ? t("accounting.csvImport.outstandingDocumentsDescription")
+          : csvKind === "historicalDocumentsForPaymentReplay"
+            ? t("accounting.csvImport.historicalDocumentsForPaymentReplayDescription")
+            : undefined,
+    )
   }, [csvKind, t])
 
   // ── Config: inject rich custom content for invoices/bills/accounts/ledger ───
+  const authoringCompanyLabel = companies.find((company) => company.id === operatingCompanyId)?.name
+    ?? t("accounting.authoring.companyId", { defaultValue: "Company {{id}}", id: String(operatingCompanyId) })
+
   const config = useMemo(
     () => {
       // Omit `tabs` from spread so static analysis (and runtime) only see the mapped tabs below.
@@ -3148,7 +4721,20 @@ function AccountingClientReady({
       return {
         ...moduleWithoutTabs,
         tabs: (() => {
-          const mapped = withDashboardSections(moduleConfigBase, liveSections).tabs.map((tab) => {
+          const mapped = moduleConfigBase.tabs.map((tab) => {
+            if (tab.id === "dashboard") {
+              return {
+                ...tab,
+                sections: [
+                  createPageContentSection({
+                    id: "accounting-overview",
+                    title: t("accounting.overview.deskTitle", { defaultValue: "Your accounting desk" }),
+                    content: accountantOverview,
+                  }),
+                  ...financeChartSections,
+                ],
+              }
+            }
             if (tab.id === "analytic-lines") {
               return {
                 ...tab,
@@ -3168,17 +4754,41 @@ function AccountingClientReady({
                 ...tabRest,
                 type: "custom" as const,
                 customContent: (
+                  <div className="space-y-8">
+                  <ListPivotSwitch
+                    key={overdueQueue ? "overdue" : "all"}
+                    storageId={`accounting-invoices-list:${organizationId}:${operatingCompanyId}:${currentUser?.id ?? "session"}${overdueQueue ? ":overdue" : ""}`}
+                    t={t}
+                    rows={copyAsRecords(overdueQueue && invoiceListState.status !== "ready" ? [] : invoiceListRows)}
+                    {...accountMovePivotSetup(t)}
+                  >
                   <InvoiceListView
-                    invoices={invoices}
-                    onSelectInvoice={(invoice) =>
-                      // ACC-RI-018 rationale: safe because this sheet receives only InvoiceListView AccountMove rows.
-                      setInvoiceSheetRecord(invoice as unknown as Record<string, unknown>)
-                    }
-                    onCreateInvoice={() => setShowCreateInvoice(true)}
+                    invoices={invoiceListRows}
+                    worklistScope={{ organizationId, companyId: operatingCompanyId, userId: currentUser?.id }}
+                    preferenceContext={overdueQueue ? "overdue" : undefined}
+                    sourceState={invoiceListState}
+                    currencyOptions={invoiceCurrencyOptions}
+                    initialFilters={invoiceFilters}
+                    onInitialFilterClear={clearInvoiceFilter}
+                    onSelectInvoice={(invoice) => setInvoiceSheetRecord(copyAsRecord(invoice))}
+                    onCreateInvoice={openInvoiceCreate}
+                    onSendInvoice={(inv) => void handleInvoiceSendEmail(inv)}
+                    onDownloadPdf={(inv) => void handleInvoiceDownloadPdf(inv)}
                     onRecalculateTotals={(inv) =>
-                      void computeInvoiceTotals.mutateAsync(inv.id as string | number | bigint)
+                      void runMutation(() => computeInvoiceTotals.mutateAsync(inv.id as string | number | bigint))
                     }
                   />
+                  </ListPivotSwitch>
+                  {!overdueQueue && <CollectionsWorkspace
+                    invoices={invoices}
+                    scope={{ organizationId, companyId: operatingCompanyId }}
+                    dataState={mergeModuleStates([allMovesRead.state, currenciesRead.state])}
+                    currencyOptions={invoiceCurrencyOptions}
+                    canReview={checkPermission("account_move", "read").allowed && checkPermission("mail_template", "read").allowed
+                      && checkPermission("mail_template", "write").allowed && checkPermission("mail_message", "read").allowed}
+                    onReviewReminder={(invoice) => router.push(`/accounting/invoices/${invoice.id}?reminder=1`)}
+                  />}
+                  </div>
                 ),
               }
             }
@@ -3188,17 +4798,32 @@ function AccountingClientReady({
                 ...tabRest,
                 type: "custom" as const,
                 customContent: (
+                  <ListPivotSwitch
+                    key={draftBillQueue ? "draft" : "all"}
+                    storageId={`accounting-bills-list:${organizationId}:${operatingCompanyId}:${currentUser?.id ?? "session"}${draftBillQueue ? ":draft" : ""}`}
+                    t={t}
+                    rows={copyAsRecords(draftBillQueue && moveListState.status !== "ready" ? [] : billListRows)}
+                    {...accountMovePivotSetup(t)}
+                  >
                   <BillsListView
-                    bills={bills}
-                    onCreateBill={() => setShowCreateBill(true)}
-                    onSelectBill={(bill) =>
-                      // ACC-RI-018 rationale: safe because this sheet receives only BillsListView AccountMove rows.
-                      setInvoiceSheetRecord(bill as unknown as Record<string, unknown>)
-                    }
+                    bills={billListRows}
+                    preferenceContext={draftBillQueue ? "draft" : undefined}
+                    intake={{ lines: accountMoveLines, sourceState: mergeModuleStates([allMovesRead.state, accountMoveLinesRead.state]),
+                      renderDocuments: (bill) => <BillDocumentIntake organizationId={orgId} companyId={operatingCompanyId} billId={bill.id} partnerId={bill.partnerId} /> }}
+                    worklistScope={{ organizationId, companyId: operatingCompanyId, userId: currentUser?.id }}
+                    sourceState={moveListState}
+                    currencyOptions={invoiceCurrencyOptions}
+                    initialFilters={invoiceFilters}
+                    onInitialFilterClear={clearInvoiceFilter}
+                    onCreateBill={openBillCreate}
+                    onSelectBill={(bill) => setInvoiceSheetRecord(copyAsRecord(bill))}
+                    onPayBill={openBillPayment}
+                    onDownloadBill={(bill) => void handleInvoiceDownloadPdf(bill)}
                     onRecalculateTotals={(bill) =>
-                      void computeInvoiceTotals.mutateAsync(bill.id as string | number | bigint)
+                      void runMutation(() => computeInvoiceTotals.mutateAsync(bill.id as string | number | bigint))
                     }
                   />
+                  </ListPivotSwitch>
                 ),
               }
             }
@@ -3209,11 +4834,15 @@ function AccountingClientReady({
                 type: "custom" as const,
                 customContent: (
                   <ChartOfAccountsView
-                    accounts={accounts}
+                    accounts={invoiceFilters.id ? accounts.filter((account) => String(account.id) === invoiceFilters.id) : accounts}
                     chartStructureContent={chartStructurePanel}
-                    onImportAccountsCsv={() => setCsvKind("account")}
+                    onImportAccountsCsv={canImportCsv("account") ? () => setCsvKind("account") : undefined}
                     onAccountClick={(account) => setGlDrilldownAccount(account)}
-                    onCreate={accountTypes.length > 0 ? async (data) => {
+                    onToggleDeprecated={
+                      checkPermission("account_account", "write").allowed ? toggleAccountDeprecated : undefined
+                    }
+                    onEdit={checkPermission("account_account", "write").allowed ? editAccount : undefined}
+                    onCreate={accountTypes.length > 0 && checkPermission("account_account", "create").allowed ? async (data) => {
                       const p = toCreateAccountAccountParams(data as Record<string, unknown>, {
                         companyId: operatingCompanyId,
                         accountTypes,
@@ -3233,17 +4862,49 @@ function AccountingClientReady({
                 type: "custom" as const,
                 customContent: (
                   <GeneralLedgerView
+                    key={`${organizationId}:${operatingCompanyId}`}
                     moves={allMoves}
-                    onImportMovesCsv={() => setCsvKind("accountMove")}
-                    onImportMoveLinesCsv={() => setCsvKind("accountMoveLine")}
-                    onCreate={() => setQuickActionForm({ form: journalEntryFormConfig, action: "createMove" })}
-                    onPostMove={(move) => postDraft(move)}
-                    onCancelMove={(move) =>
-                      cancelMove.mutate(move.id as string | number | bigint)
+                    accountLabels={accountLabelMap}
+                    partnerLabels={partnerLabelMap}
+                    productSkus={ledgerSkus}
+                    renderMoveSources={ledgerDocumentReadAllowed ? renderMoveSources : undefined}
+                    renderLineSources={ledgerDocumentReadAllowed ? renderLineSources : undefined}
+                    moveLines={canUseModuleData(accountMoveLinesRead.state) ? accountMoveLines : undefined}
+                    onImportMovesCsv={canImportCsv("accountMove") ? openAccountingMoveImport : undefined}
+                    onImportOutstandingDocumentsCsv={
+                      canImportCsv("accountMove") && canImportCsv("accountMoveLine")
+                        ? openOutstandingDocumentImport
+                        : undefined
                     }
-                    onComputeInvoiceTotals={(move) =>
-                      void computeInvoiceTotals.mutateAsync(move.id as string | number | bigint)
+                    onImportHistoricalDocumentsForPaymentReplayCsv={
+                      HISTORICAL_PAYMENT_REPLAY_CALLABLE &&
+                      canImportCsv("accountMove") &&
+                      canImportCsv("accountMoveLine") &&
+                      checkPermission("account_move", "write").allowed &&
+                      checkPermission("payment_transaction", "read").allowed &&
+                      checkPermission("payment_reconciliation", "create").allowed
+                        ? openHistoricalDocumentPaymentReplayImport
+                        : undefined
                     }
+                    onImportMoveLinesCsv={canImportCsv("accountMoveLine") ? openAccountingMoveLineImport : undefined}
+                    onAskAboutMove={allMovesRead.state.status === "ready" ? askAboutMove : undefined}
+                    onCreate={checkPermission("account_move", "create").allowed
+                      ? () => setQuickActionForm({ form: journalEntryFormConfig, action: "createMove" })
+                      : undefined}
+                    onPostMove={checkPermission("account_move", "write").allowed ? postDraft : undefined}
+                    onCancelMove={checkPermission("account_move", "write").allowed ? async (move) => {
+                      const label = t("accounting.journalEntries.cancelEntryAction", { defaultValue: "Cancel entry" })
+                      const confirmed = await confirmDialog({
+                        title: label,
+                        description: t("accounting.journalEntries.cancelEntryConfirm", { defaultValue: "Cancel this journal entry?" }),
+                        confirmLabel: label,
+                        cancelLabel: t("common.back"),
+                      })
+                      if (confirmed) await runMutation(() => cancelMove.mutateAsync(move.id))
+                    } : undefined}
+                    onComputeInvoiceTotals={checkPermission("account_move", "write").allowed
+                      ? (move) => void runMutation(() => computeInvoiceTotals.mutateAsync(move.id))
+                      : undefined}
                     postMovePending={postMove.isPending || invoiceToPayment.isPending}
                     cancelMovePending={cancelMove.isPending}
                     computeInvoiceTotalsPending={computeInvoiceTotals.isPending}
@@ -3257,18 +4918,17 @@ function AccountingClientReady({
                 type: "custom" as const,
                 customContent: (
                   <div className="space-y-3">
-                    <div className="flex justify-end gap-2">
-                      <Button type="button" variant="outline" onClick={() => setCsvKind("budget")}>
-                        {t("accounting.csvImport.toolbarBudgets")}
-                      </Button>
-                      <Button type="button" variant="outline" onClick={() => setCsvKind("budgetLine")}>
-                        {t("accounting.csvImport.toolbarBudgetLines")}
-                      </Button>
+                    <div className="flex justify-end empty:hidden">
+                      <ImportMenu options={[
+                        { id: "budgets", label: t("accounting.csvImport.toolbarBudgets"), onSelect: canImportCsv("budget") ? () => setCsvKind("budget") : undefined },
+                        { id: "budget-lines", label: t("accounting.csvImport.toolbarBudgetLines"), onSelect: canImportCsv("budgetLine") ? () => setCsvKind("budgetLine") : undefined },
+                      ]} />
                     </div>
                     <BudgetsWorkspace
                       budgets={budgets}
                       budgetLines={budgetLines}
                       budgetPosts={budgetPosts}
+                      accountOptions={glAccountSelectOptions}
                       onCreateBudget={(params) =>
                         createBudget.mutateAsync(toCreateCrossoveredBudgetParams(params, operatingCompanyId))
                       }
@@ -3338,18 +4998,20 @@ function AccountingClientReady({
                   {
                     id: "csv-tax",
                     label: t("accounting.csvImport.toolbarTaxRates"),
+                    permission: { resource: CSV_IMPORT_CONTRACTS.taxRate.resource, action: "create" },
                     onClick: () => setCsvKind("tax"),
                   },
                   {
                     id: "tax-refresh-deadline-statuses",
                     label: t("accounting.taxes.refreshDeadlineStatuses"),
-                    onClick: () => void refreshTaxDeadlineStatuses.mutateAsync(),
+                    onClick: () => refreshTaxDeadlineStatuses.mutateAsync(),
                   },
                   {
                     id: "tax-schedule-deadline-updates",
                     label: t("accounting.taxes.scheduleDeadlineUpdates"),
-                    onClick: () => void scheduleTaxDeadlineUpdates.mutateAsync(),
+                    onClick: () => scheduleTaxDeadlineUpdates.mutateAsync(),
                   },
+                  editTaxAction,
                 ]),
               }
             }
@@ -3360,6 +5022,7 @@ function AccountingClientReady({
                   {
                     id: "csv-analytic",
                     label: t("accounting.csvImport.toolbarAnalytic"),
+                    permission: { resource: CSV_IMPORT_CONTRACTS.analyticAccount.resource, action: "create" },
                     onClick: () => setCsvKind("analytic"),
                   },
                 ]),
@@ -3386,14 +5049,26 @@ function AccountingClientReady({
                       data={fixedAssets}
                       onRowClick={(row) => setSelectedFixedAsset(row)}
                     />
-                    {selectedFixedAsset ? (
+                    {currentSelectedFixedAsset ? (
+                      <div className="flex flex-col gap-4">
+                        <AssetDepreciationSchedule
+                          key={String(currentSelectedFixedAsset.id)}
+                          asset={currentSelectedFixedAsset}
+                          lines={depreciationLines}
+                          companyId={operatingCompanyId}
+                          dataState={mergeModuleStates([fixedAssetsRead.state, depreciationLinesRead.state])}
+                          currencyLabel={currencySelectOptions.find((option) => option.value === String(currentSelectedFixedAsset.currencyId))?.label}
+                          onGenerate={checkPermission("account_asset", "write").allowed ? async () => { await computeDepreciationBoard.mutateAsync(BigInt(String(currentSelectedFixedAsset.id))) } : undefined}
+                          generationPending={computeDepreciationBoard.isPending}
+                          onRefresh={async () => { const result = await depreciationLinesQuery.refetch(); if (result.isError) throw result.error }}
+                        />
                       <div className="rounded-lg border p-4 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <p className="text-sm text-muted-foreground">
                             {t("accounting.entities.depreciationSchedule.title")}
                             {" — "}
                             <span className="font-medium text-foreground">
-                              {String(selectedFixedAsset.name ?? selectedFixedAsset.id ?? "")}
+                              {String(currentSelectedFixedAsset.name ?? currentSelectedFixedAsset.id ?? "")}
                             </span>
                           </p>
                           <Button
@@ -3415,6 +5090,7 @@ function AccountingClientReady({
                           data={depreciationLinesForSelectedAsset}
                         />
                       </div>
+                      </div>
                     ) : null}
                   </div>
                 ),
@@ -3431,18 +5107,9 @@ function AccountingClientReady({
             if (tab.id === "payment-operations") {
               return {
                 ...tab,
-                customContent: (
-                  <PaymentOperationsPanel
-                    organizationId={organizationId}
-                    companyId={operatingCompanyId}
-                    defaultCurrencyId={defaultCurrencyId}
-                    currencyOptions={currencySelectOptions}
-                    journalOptions={journalFieldOptionsForModularForm}
-                    glAccountOptions={glAccountFieldOptions}
-                    partnerOptions={partnerSelectOptions}
-                    moveLines={accountMoveLines}
-                  />
-                ),
+                // The controller lives below ModuleView so tab changes cannot unmount
+                // an in-flight or uncertain payment allocation.
+                customContent: null,
               }
             }
             if (tab.id === "payment-terms") {
@@ -3489,11 +5156,27 @@ function AccountingClientReady({
                 ),
               }
             }
+            if (tab.id === "tax-schedules") {
+              return { ...tab, entityConfig: taxSchedulesEntityConfig }
+            }
+            if (tab.id === "tax-jurisdictions") {
+              return { ...tab, entityConfig: taxJurisdictionsEntityConfig }
+            }
+            if (tab.id === "tax-groups") {
+              return { ...tab, entityConfig: taxGroupsEntityConfig }
+            }
+            if (tab.id === "tax-deadlines") {
+              return {
+                ...tab,
+                entityConfig: taxDeadlinesEntityConfig,
+                recordSheet: taxDeadlineRecordSheet,
+              }
+            }
             if (tab.id === "bank-statements") {
               return {
                 ...tab,
-                entityConfig: bankStatementsEntityConfig,
-                recordSheet: bankStatementRecordSheet,
+                entityConfig: bankStatementsActionsConfig,
+                recordSheet: bankStatementRecordSheetWithEdit,
               }
             }
             if (tab.id === "reconciliation-widgets") {
@@ -3521,25 +5204,25 @@ function AccountingClientReady({
                       const params = toRunFxRevaluationParamsFromForm(formData)
                       if (!params) throw new Error(t("accounting.fxRevaluation.invalidForm"))
                       await runFxRevaluation.mutateAsync(params)
-                      toast({ title: t("accounting.fxRevaluation.runSuccess") })
+                      toast.success(t("accounting.fxRevaluation.runSuccess"))
                     }}
                     onRunFxRevaluationBatch={async (formData) => {
                       const params = toRunFxRevaluationBatchParamsFromForm(formData)
                       if (!params) throw new Error(t("accounting.fxRevaluation.invalidBatchForm"))
                       await runFxRevaluationBatch.mutateAsync(params)
-                      toast({ title: t("accounting.fxRevaluation.batchSuccess") })
+                      toast.success(t("accounting.fxRevaluation.batchSuccess"))
                     }}
                     onPostRealizedFx={async (formData) => {
                       const params = toPostRealizedFxParamsFromForm(formData)
                       if (!params) throw new Error(t("accounting.fxRevaluation.invalidRealizedForm"))
                       await postRealizedFxGainLoss.mutateAsync(params)
-                      toast({ title: t("accounting.fxRevaluation.realizedSuccess") })
+                      toast.success(t("accounting.fxRevaluation.realizedSuccess"))
                     }}
                     onCreateCurrencyRate={async (formData) => {
                       const params = toCreateCurrencyRateParamsFromForm(formData)
                       if (!params) throw new Error(t("accounting.fxRevaluation.invalidForm"))
                       await createCurrencyRate.mutateAsync(params)
-                      toast({ title: t("accounting.fxRevaluation.rateSuccess") })
+                      toast.success(t("accounting.fxRevaluation.rateSuccess"))
                     }}
                   />
                 ),
@@ -3562,13 +5245,13 @@ function AccountingClientReady({
                       const params = toUpsertPartnerCreditControlParamsFromForm(formData)
                       if (!params) throw new Error(t("accounting.creditControl.invalidForm"))
                       await upsertPartnerCreditControl.mutateAsync(params)
-                      toast({ title: t("accounting.creditControl.upsertSuccess") })
+                      toast.success(t("accounting.creditControl.upsertSuccess"))
                     }}
                     onCreateBadDebtWriteOff={async (formData) => {
                       const params = toCreateBadDebtWriteOffParamsFromForm(formData)
                       if (!params) throw new Error(t("accounting.creditControl.invalidWriteOffForm"))
                       await createBadDebtWriteOff.mutateAsync(params)
-                      toast({ title: t("accounting.creditControl.writeOffSuccess") })
+                      toast.success(t("accounting.creditControl.writeOffSuccess"))
                     }}
                   />
                 ),
@@ -3591,11 +5274,11 @@ function AccountingClientReady({
                       const params = toCreateAmortizationScheduleParamsFromForm(formData)
                       if (!params) throw new Error(t("accounting.amortization.invalidForm"))
                       await createAmortizationSchedule.mutateAsync(params)
-                      toast({ title: t("accounting.amortization.createSuccess") })
+                      toast.success(t("accounting.amortization.createSuccess"))
                     }}
                     onRecognizeLine={async ({ lineId, params }) => {
                       await recognizeAmortizationLine.mutateAsync({ lineId, params })
-                      toast({ title: t("accounting.amortization.recognizeSuccess") })
+                      toast.success(t("accounting.amortization.recognizeSuccess"))
                     }}
                   />
                 ),
@@ -3618,6 +5301,12 @@ function AccountingClientReady({
                     currencySelectOptions={currencySelectOptions}
                     consolidationJournalSelectOptions={consolidationJournalSelectOptions}
                     consolidationAccountSelectOptions={consolidationAccountSelectOptions}
+                    companyRatesSection={
+                      <ConsolidationCompanyRatesSection
+                        organizationId={orgId}
+                        labels={consolidationRateLabels}
+                      />
+                    }
                     onCreateConsolidationAccount={(params) =>
                       createConsolidationAccount.mutateAsync(params)
                     }
@@ -3675,13 +5364,33 @@ function AccountingClientReady({
             type: "custom" as const,
             customContent: (
               <PeriodCloseChecklist
+                organizationId={orgId}
                 companyId={operatingCompanyId}
                 fiscalYears={fiscalYearsRaw as Record<string, unknown>[]}
                 accountPeriods={accountPeriodsRaw as Record<string, unknown>[]}
                 moves={allMoves as Record<string, unknown>[]}
+                bankStatements={bankStatements as Record<string, unknown>[]}
                 bankStatementLines={bankStatementLines as Record<string, unknown>[]}
                 financialReports={financialReportsRaw as Record<string, unknown>[]}
+                sourceStates={{ fiscalYears: fiscalYearsRawRead.state, accountPeriods: accountPeriodsRawRead.state,
+                  moves: allMovesRead.state, bankStatements: bankStatementsRead.state,
+                  bankStatementLines: bankStatementLinesRead.state, financialReports: financialReportsRead.state }}
                 onNavigateToTab={setAccountingActiveTab}
+                companyLabel={authoringCompanyLabel}
+                dataState={mergeModuleStates([fiscalYearsRawRead.state, accountPeriodsRawRead.state, allMovesRead.state, bankStatementsRead.state, bankStatementLinesRead.state, financialReportsRead.state])}
+                onClosePeriod={checkPermission("account_period", "write").allowed ? async (periodId) => {
+                  await closeAccountPeriod.mutateAsync(periodId)
+                  const result = await accountPeriodsQuery.refetch()
+                  if (result.isError) throw result.error
+                } : undefined}
+                closePending={closeAccountPeriod.isPending}
+                onInspectBankLine={(statementId, lineId) => {
+                  const statements = bankStatements.filter((statement) => String(statement.id) === statementId && String(statement.companyId) === String(operatingCompanyId))
+                  const lines = bankStatementLines.filter((line) => String(line.id) === lineId && String(line.statementId) === statementId)
+                  if (statements.length !== 1 || lines.length !== 1) return
+                  setBankLineMatchFocus(lines[0]!)
+                  setBankStatementDetail(statements[0]!)
+                }}
               />
             ),
           }
@@ -3696,15 +5405,40 @@ function AccountingClientReady({
       } as ModuleConfig
     },
     [
-      liveSections,
+      accountantOverview,
+      financeChartSections,
+      invoiceCurrencyOptions,
+      invoiceFilters,
+      clearInvoiceFilter,
+      currentUser?.id,
+      allMovesRead.state,
+      currenciesRead.state,
+      accountMoveLinesRead.state,
+      fiscalYearsRawRead.state,
+      accountPeriodsRawRead.state,
+      bankStatementsRead.state,
+      bankStatementLinesRead.state,
+      financialReportsRead.state,
+      router,
       chartStructurePanel,
       invoices,
-      bills,
+      overdueQueue,
+      draftBillQueue,
+      invoiceListRows,
+      billListRows,
+      invoiceListState,
+      moveListState,
       accountTypes,
       accounts,
       allMoves,
+      accountLabelMap,
+      partnerLabelMap,
+      confirmDialog,
+      accountMoveLines,
       bankStatements,
-      bankStatementsEntityConfig,
+      bankStatementsActionsConfig,
+      bankStatementRecordSheetWithEdit,
+      editAccount,
       createAccount.mutate,
       organizationId,
       budgets,
@@ -3741,6 +5475,22 @@ function AccountingClientReady({
       fixedAssetsEntityConfig,
       fixedAssets,
       depreciationLinesForSelectedAsset,
+      currentSelectedFixedAsset,
+      depreciationLinesQuery.refetch,
+      fixedAssetsRead.state,
+      depreciationLinesRead.state,
+      allMovesRead.state,
+      accountsRead.state,
+      accountMoveLinesRead.state,
+      fiscalYearsRawRead.state,
+      accountPeriodsRawRead.state,
+      bankStatementsRead.state,
+      bankStatementLinesRead.state,
+      financialReportsRead.state,
+      closeAccountPeriod,
+      computeDepreciationBoard,
+      checkPermission,
+      authoringCompanyLabel,
       selectedFixedAsset,
       depreciationLinesEntityConfig,
       intercompanyRuleCreateFormConfig,
@@ -3750,6 +5500,11 @@ function AccountingClientReady({
       paymentRecordSheet,
       bankStatementRecordSheet,
       accountMoveRecordSheet,
+      ledgerSkus,
+      ledgerDocumentReadAllowed,
+      renderMoveSources,
+      renderLineSources,
+      askAboutMove,
       paymentTermsEntityConfig,
       paymentTermLineFormConfig,
       paymentTermLinesEntityConfig,
@@ -3761,6 +5516,14 @@ function AccountingClientReady({
       computeInvoiceTotals.mutateAsync,
       refreshTaxDeadlineStatuses.mutateAsync,
       scheduleTaxDeadlineUpdates.mutateAsync,
+      editTaxAction,
+      taxDeadlinesEntityConfig,
+      taxGroupsEntityConfig,
+      taxJurisdictionsEntityConfig,
+      taxSchedulesEntityConfig,
+      toggleAccountDeprecated,
+      checkPermission,
+      canImportCsv,
       postDraft,
       analyticLineFormConfig,
       newAnalyticAccountFormConfig,
@@ -3783,6 +5546,12 @@ function AccountingClientReady({
       matchEliminationEntries.mutateAsync,
       unmatchEliminationEntry.mutateAsync,
       addCsvToolbar,
+      openInvoiceCreate,
+      openBillCreate,
+      openAccountingMoveImport,
+      openAccountingMoveLineImport,
+      openOutstandingDocumentImport,
+      openHistoricalDocumentPaymentReplayImport,
       computeInvoiceTotals.isPending,
       operatingCompanyId,
       resolveConsolidationPeriodId,
@@ -3828,17 +5597,21 @@ function AccountingClientReady({
       "analytic-lines": analyticLines,
       "analytic-distribution": analyticDistribution,
       "reconciliation-widgets": reconciliationWidgets,
-      "fixed-assets": fixedAssets,
+      "fixed-assets": fixedAssets.map((asset) => ({ ...asset, state: accountAssetState.id(asset.state) })),
       "fiscal-years": fiscalYearsDisplay,
       "account-periods": accountPeriodsDisplay,
       "intercompany-rules": intercompanyRules,
       "intercompany-transactions": intercompanyTransactions,
       payments: accountPayments,
       "bank-statements": bankStatements,
+      "tax-deadlines": taxDeadlineRows,
+      "tax-groups": taxGroupRows,
+      "tax-jurisdictions": taxJurisdictionRows,
+      "tax-schedules": taxScheduleRows,
       "payment-terms": paymentTerms,
       "payment-term-lines": paymentTermLinesDisplay,
       "account-journals": journals,
-      "move-lines": accountMoveLines,
+      "move-lines": statementItems.rows,
     }),
     [
       taxes,
@@ -3850,10 +5623,15 @@ function AccountingClientReady({
       fixedAssets,
       accountPayments,
       bankStatements,
+      taxDeadlineRows,
+      taxGroupRows,
+      taxJurisdictionRows,
+      taxScheduleRows,
       paymentTerms,
       paymentTermLinesDisplay,
       journals,
       accountMoveLines,
+      statementItems.rows,
       fiscalYearsDisplay,
       accountPeriodsDisplay,
       intercompanyRules,
@@ -3872,11 +5650,9 @@ function AccountingClientReady({
     else if (tabId === "analytic-distribution") setAnalyticDistEdit(row)
     else if (tabId === "reconciliation-widgets") setReconciliationWidgetEdit(row)
     else if (tabId === "fiscal-years") {
-      const st = fiscalYearStateTag(row)
-      if (st === "Draft" || st === "Running") setFiscalYearEdit(row)
+      if (canPresentFiscalYearAction(row, "edit")) setFiscalYearEdit(row)
     } else if (tabId === "account-periods") {
-      const st = accountPeriodStateTag(row)
-      if (st === "Draft" || st === "Open") setAccountPeriodEdit(row)
+      if (canEditAccountPeriod(row)) setAccountPeriodEdit(row)
     } else if (tabId === "payment-term-lines") {
       setPaymentTermLineEdit(row)
     } else if (tabId === "account-journals") {
@@ -3897,23 +5673,128 @@ function AccountingClientReady({
     [paymentsLoading, bankStatementsLoading, movesLoading],
   )
 
+  const quickActionConfig = quickActionForm?.form ?? journalEntryFormConfig
+  const renderAccountingAuthoringPreview = (values: FormValues, form: FormConfig) => {
+    if (!hasAccountingAuthoringPreview(form.id)) return null
+    const selectedJournal = journals.find((journal) => String(journal.id) === String(values.journalId ?? ""))
+    const currencyId = String(selectedJournal?.currencyId ?? defaultCurrencyId)
+    return <AccountingAuthoringPreview
+      key={form.id}
+      config={form}
+      values={values}
+      companyId={String(operatingCompanyId)}
+      companyLabel={authoringCompanyLabel}
+      currencyLabel={currencySelectOptions.find((option) => option.value === currencyId)?.label ?? "—"}
+      moves={allMoves}
+      moveLines={accountMoveLines}
+      ledgerLoaded={canUseModuleData(allMovesRead.state) && canUseModuleData(accountMoveLinesRead.state)}
+    />
+  }
+
+  const showPaymentOperations = paymentOperationsLocked ||
+    (accountingActiveTab === "payment-operations" && dataState["payment-operations"].status === "ready")
+
   return (
-    <>
-      <ModuleView
+    <CurrencyFormatProvider currencies={currencies} defaultCode={operatingCompanyCurrencyCode}>
+    <ReconciliationMoveLineProvider value={reconciliationSelectionContext}>
+      {activeTabUsable && formDialog}
+      {companyAvailable ? <a href="/settings?section=finance-setup" className="mb-3 inline-block text-sm font-medium text-primary underline">Guided company setup</a> : null}
+      {companyAvailable ? <AccountingSetupReadinessPanel
+        setup={accountingSetup}
+        compact={readinessAction === undefined && !config.tabGroups?.find((group) => group.tabIds.includes("taxes"))?.tabIds.includes(accountingActiveTab)}
+        action={readinessAction}
+        onResolve={handleReadinessResolve}
+        className="mb-4"
+      /> : <p role="status" className="rounded-lg border p-4 text-sm">Select an active company to continue. Original pending operations have been retained.</p>}
+      {accountingActiveTab === "move-lines" && statementDrilldown.status !== "none" ? <section className="mb-4 space-y-2 rounded-lg border p-4 text-sm" aria-label={t("reports.drilldown.title", { defaultValue: "Statement journal items" })}>
+        {statementDrilldown.status === "ready" ? <>
+          <p>{t("reports.drilldown.scope", {
+            report: statementDrilldown.context.reportId,
+            company: statementDrilldown.context.companyId,
+            account: statementDrilldown.context.accountId,
+            period: reportPeriod({
+              dateFrom: { microsSinceUnixEpoch: statementDrilldown.context.fromMicros },
+              dateTo: { microsSinceUnixEpoch: statementDrilldown.context.toMicros },
+            }, i18n.language) ?? t("reports.workspace.unknown"),
+            basis: t(reportBasisKey({ targetMove: statementDrilldown.context.basis })),
+          })}</p>
+          <p className="text-muted-foreground">{t("reports.drilldown.currentRows", { defaultValue: "These are current authorized journal items in the saved report's scope. Later edits, opening balances, currency translation and cash-flow classification can explain differences from a saved statement." })}</p>
+          <a className="inline-block font-medium text-primary underline" href={statementDrilldown.context.returnHref}>{t("reports.drilldown.return", { defaultValue: "Return to saved report" })}</a>
+        </> : <p role="alert">{t("reports.drilldown.invalid", { defaultValue: "This report link is incomplete or invalid. No broader ledger has been displayed. Open the saved report and try its journal-items link again." })}</p>}
+      </section> : null}
+      {companyAvailable && (overdueQueue || draftBillQueue) && (
+        <div className="mb-3"><OwnerQueueScope queue={overdueQueue ? "overdueInvoices" : "draftBills"} /></div>
+      )}
+      {!companyAvailable && <QuickCreateCompanyNotice moduleId="accounting" ready />}
+      {companyAvailable ? <ModuleWorkView
+        organizationId={organizationId}
+        quickCreate={{ companyId: operatingCompanyId, readiness: manualInvoiceReadState }}
+        assistantFormBlocked={quickActionForm !== null || showCreateInvoice || showCreateBill || paymentOperationsLocked || invoiceSheetRecord !== null}
+        onAssistantFormScopeChange={() => { setShowCreateInvoice(false); setShowCreateBill(false); setQuickActionForm(null); setAssistantFormRequest(null) }}
+        assistantCreate={{
+          tabIds: ["invoices", "bills", "journal-entries"],
+          open: (tabId, prompt, scopeKey) => {
+            if (!checkPermission("account_move", "create").allowed) return "denied"
+            if (tabId === "journal-entries") {
+              const state = mergeModuleStates([allMovesRead.state, accountsRead.state, journalsRead.state, saleOrdersRead.state])
+              if (state.status === "loading") return "loading"
+              if (state.status !== "ready") return state.status === "denied" ? "denied" : "unavailable"
+              setQuickActionForm({ form: journalEntryFormConfig, action: "createMove" })
+              setAssistantFormRequest(prompt && scopeKey ? { tabId, prompt, scopeKey } : null)
+              return "opened"
+            }
+            if (accountingSetupDataState.status === "loading" || manualInvoiceReadState.status === "loading") return "loading"
+            const action = tabId === "invoices" ? "invoice" : "bill"
+            if (manualInvoiceReadState.status !== "ready" || !readinessByAction[action].isReady) {
+              setReadinessAction(action)
+              return "unavailable"
+            }
+            if (action === "invoice") openInvoiceCreate()
+            else openBillCreate()
+            setAssistantFormRequest(prompt && scopeKey ? { tabId, prompt, scopeKey } : null)
+            return "opened"
+          },
+        }}
         config={config}
+        fillHeight={!showPaymentOperations}
         data={data}
-        dataLoading={dataLoading}
+        dataLoading={accountingActiveTab === "dashboard" ? undefined : dataLoading}
+        dataState={overdueQueue && dataState.invoices.status === "ready"
+          ? { ...dataState, invoices: invoiceListState }
+          : dataState}
         onFormSubmit={handleFormSubmit}
+        hasCreatePreview={(form) => hasAccountingAuthoringPreview(form.id)}
+        renderCreatePreview={(_tabId, values, form) => renderAccountingAuthoringPreview(values, form)}
         onRowClick={handleEntityRowClick}
         activeTab={accountingActiveTab}
         onActiveTabChange={setAccountingActiveTab}
-        dashboardTimeRange={dashboardTimeRange}
-        onDashboardTimeRangeChange={setDashboardTimeRange}
+        onOpenFormChange={setModuleFormWorkspace}
         runtimeForms={{
           organizationId,
           roleId: runtimeRoleId,
         }}
-      />
+      /> : null}
+
+      {showPaymentOperations ? (
+        <section className="mt-(--group-gap) space-y-3" aria-label="Payment operations">
+          {accountingActiveTab !== "payment-operations" ? <p role="status" className="rounded-lg border p-3 text-sm">The original payment operation is retained here until its result is confirmed.</p> : null}
+          <PaymentOperationsPanel
+            organizationId={organizationId}
+            companyId={operatingCompanyId}
+            defaultCurrencyId={defaultCurrencyId}
+            currencyOptions={currencySelectOptions}
+            journalOptions={journalFieldOptionsForModularForm}
+            glAccountOptions={glAccountFieldOptions}
+            partnerOptions={partnerSelectOptions}
+            moveLines={accountMoveLines}
+            moves={allMoves}
+            glAccounts={accounts}
+            lookupDataReady={allMovesRead.state.status === "ready" && accountsRead.state.status === "ready" && accountMoveLinesRead.state.status === "ready"}
+            onRecoveryLockChange={setPaymentOperationsLocked}
+            scopeAvailable={companyAvailable}
+          />
+        </section>
+      ) : null}
 
       {/* Invoice / bill record sheet (row click on invoices/bills tabs) */}
       <EntityRecordSheet
@@ -3929,6 +5810,7 @@ function AccountingClientReady({
         account={glDrilldownAccount}
         moveLines={accountMoveLines}
         moves={allMoves}
+        partnerLabels={partnerLabelMap}
         open={glDrilldownAccount != null}
         onOpenChange={(open) => {
           if (!open) setGlDrilldownAccount(null)
@@ -4050,15 +5932,91 @@ function AccountingClientReady({
         />
       ) : null}
 
-      {csvKind && csvFormConfig ? (
+      {csvKind && csvUsable && csvFormConfig ? (
         <CsvImportModal
+          fileReader={readImportFile}
+          trackedImport={
+            csvKind === "accountMove" ||
+            csvKind === "outstandingDocuments" ||
+            csvKind === "historicalDocumentsForPaymentReplay"
+              ? undefined
+              : { companyId: operatingCompanyId }
+          }
+          organizationId={orgId}
+          companyId={operatingCompanyId}
+          abandonedAccountingCleanup={
+            (csvKind === "accountMove" ||
+              csvKind === "outstandingDocuments" ||
+              csvKind === "historicalDocumentsForPaymentReplay") &&
+            operatingCompanyId > 0n &&
+            checkPermission("account_move", "delete").allowed
+              ? {
+                  companyId: operatingCompanyId,
+                  authorized: true,
+                  pendingJobId: cleanupAbandonedImport.isPending
+                    ? String(cleanupAbandonedImport.variables ?? "")
+                    : null,
+                  onCleanup: (parentJobId) =>
+                    cleanupAbandonedImport.mutateAsync(parentJobId),
+                }
+              : undefined
+          }
+          tableName={{
+            account: "account_account",
+            accountMove: "account_move_line",
+            outstandingDocuments: "account_move_line",
+            historicalDocumentsForPaymentReplay: "account_move_line",
+            accountMoveLine: "account_move_line",
+            tax: "account_tax",
+            budget: "crossovered_budget",
+            budgetLine: "crossovered_budget_lines",
+            analytic: "account_analytic_account",
+          }[csvKind]}
           key={csvKind}
           onClose={() => setCsvKind(null)}
           config={csvFormConfig}
+          columns={
+            csvKind === "accountMove"
+              ? ACCOUNT_MOVE_BUNDLE_COLUMNS
+              : csvKind === "outstandingDocuments"
+                ? OUTSTANDING_DOCUMENT_IMPORT_COLUMNS
+                : csvKind === "historicalDocumentsForPaymentReplay"
+                  ? HISTORICAL_PAYMENT_REPLAY_IMPORT_COLUMNS
+                  : CSV_IMPORT_CONTRACTS[
+                      csvKind === "tax"
+                        ? "taxRate"
+                        : csvKind === "analytic"
+                          ? "analyticAccount"
+                          : csvKind
+                    ]
+          }
+          templateFileName={
+            csvKind === "accountMove"
+              ? "accounting-journal-entry-with-lines-template.csv"
+              : csvKind === "outstandingDocuments"
+                ? "accounting-outstanding-invoices-and-bills-template.csv"
+                : csvKind === "historicalDocumentsForPaymentReplay"
+                  ? "accounting-historical-invoices-and-bills-payment-replay-template.csv"
+                  : `accounting-${csvKind}-import-template.csv`
+          }
           onImport={async (text) => {
             if (csvKind === "account") await csvImports.importAccount.mutateAsync(text)
-            else if (csvKind === "accountMove") await csvImports.importAccountMove.mutateAsync(text)
-            else if (csvKind === "accountMoveLine") await csvImports.importAccountMoveLine.mutateAsync(text)
+            else if (csvKind === "accountMove") await importAccountMoveBundle(text)
+            else if (csvKind === "outstandingDocuments")
+              await importOutstandingDocuments(text, "cutover_open_residual")
+            else if (csvKind === "historicalDocumentsForPaymentReplay")
+              await importOutstandingDocuments(text, "reconstruct_original_total")
+            else if (csvKind === "accountMoveLine") {
+              const parsed = parseCsvText(text)
+              const action = journalLineImportReadinessAction(
+                parsed.headers.map(header => header.trim().toLowerCase()), parsed.rows, allMoves, operatingCompanyId,
+              )
+              const readiness = evaluateAccountingSetupReadiness(accountingSetup, action)
+              if (accountingSetupDataState.status !== "ready" || allMovesRead.state.status !== "ready" || !readiness.isReady) {
+                throw new Error(readiness.blockingItems[0]?.reason ?? "Accounting setup and journal entries must be ready before importing lines.")
+              }
+              await csvImports.importAccountMoveLine.mutateAsync(text)
+            }
             else if (csvKind === "tax") await csvImports.importTaxRate.mutateAsync(text)
             else if (csvKind === "budget") await csvImports.importBudget.mutateAsync(text)
             else if (csvKind === "budgetLine") await csvImports.importBudgetLine.mutateAsync(text)
@@ -4070,13 +6028,24 @@ function AccountingClientReady({
       {/* Invoice detail */}
       <InvoiceDetailModal
         invoice={selectedInvoice}
+        organizationId={organizationId}
+        partnerLabels={partnerLabelMap}
+        draftPersonalization={draftInvoicePersonalization?.personalization}
+        draftPersonalizationState={selectedInvoice && ["OutInvoice", "OutRefund"].includes(selectedInvoiceMoveType)
+          ? draftInvoicePersonalization?.personalizationError ? { status: "error", message: draftInvoicePersonalization.personalizationError } : selectedDraftReviewState
+          : undefined}
+        currencyId={selectedInvoice ? String(selectedInvoice.currencyId ?? "") : undefined}
+        currencyCode={selectedInvoice ? invoiceCurrencyOptions.find((currency) => currency.value === String(selectedInvoice.currencyId))?.code : undefined}
         open={!!selectedInvoice}
         onClose={() => setSelectedInvoice(null)}
-        onPostDraft={selectedInvoice ? () => postDraft(selectedInvoice) : undefined}
+        onPostDraft={selectedInvoice ? () => {
+          if (["OutInvoice", "OutRefund"].includes(selectedInvoiceMoveType) && (selectedDraftReviewState.status !== "ready" || !draftInvoicePersonalization?.personalization)) return
+          postDraft(selectedInvoice)
+        } : undefined}
         onCreateCreditNote={
           selectedInvoice &&
             moveTypeTag(selectedInvoice as Record<string, unknown>) === "OutInvoice" &&
-            moveStateStr(selectedInvoice as Record<string, unknown>) === "Posted"
+            accountMoveState.id(selectedInvoice.state) === "Posted"
             ? () => {
               setCreditNoteSource(selectedInvoice)
               setSelectedInvoice(null)
@@ -4085,12 +6054,15 @@ function AccountingClientReady({
         }
         onDownloadPdf={selectedInvoice ? () => void handleInvoiceDownloadPdf() : undefined}
         onArchivePdf={selectedInvoice ? () => void handleInvoiceArchivePdf() : undefined}
-        onSendEmail={selectedInvoice ? () => void handleInvoiceSendEmail() : undefined}
+        onSendEmail={selectedInvoice && ["OutInvoice", "OutRefund"].includes(selectedInvoiceMoveType)
+          && accountMoveState.id(selectedInvoice.state) === "Posted"
+          && checkPermission("mail_template", "read").allowed && checkPermission("mail_template", "write").allowed
+          ? handleInvoiceSendEmail : undefined}
         onRecalculateTotals={
           selectedInvoice
             ? () =>
-              void computeInvoiceTotals.mutateAsync(
-                selectedInvoice.id as string | number | bigint,
+              void runMutation(() =>
+                computeInvoiceTotals.mutateAsync(selectedInvoice.id as string | number | bigint),
               )
             : undefined
         }
@@ -4117,8 +6089,7 @@ function AccountingClientReady({
               invoiceId: BigInt(String(creditNoteSource.id)),
               params: toCreateCreditNoteParams(data),
             })
-            toast({
-              title: t("accounting.forms.createCreditNote.title"),
+            toast.success(t("accounting.forms.createCreditNote.title"), {
               description: t("accounting.forms.createCreditNote.description"),
             })
             setCreditNoteSource(null)
@@ -4129,90 +6100,63 @@ function AccountingClientReady({
       {/* Create invoice */}
       <CreateInvoiceModal
         open={showCreateInvoice}
-        onClose={() => setShowCreateInvoice(false)}
+        assistantRequest={assistantFormRequest?.tabId === "invoices" ? assistantFormRequest : undefined}
+        onExplainError={explainError}
+        kind="invoice"
+        companyId={operatingCompanyId}
+        onClose={() => { setShowCreateInvoice(false); setAssistantFormRequest(null) }}
         organizationId={organizationId}
-        journalOptions={journalRowsAsSelectOptions}
-        onSave={async (params) => {
-          if (journals.length === 0) {
-            toast({
-              variant: "destructive",
-              title: t("accounting.forms.newInvoice.createTitle"),
-              description: t("accounting.forms.newInvoice.noJournalsHint"),
-            })
-            return
-          }
-          const jid = journalIdFromInvoiceModalSave(params, journals)
-          if (jid == null) {
-            toast({
-              variant: "destructive",
-              title: t("accounting.forms.newInvoice.createTitle"),
-              description: t("accounting.forms.newInvoice.fields.journalPlaceholder"),
-            })
-            return
-          }
-          const p = toCreateAccountMoveFromInvoiceModal(
-            params as Record<string, unknown>,
-            "OutInvoice",
-            jid,
-            "Customer Invoice",
-            operatingCompanyId,
-          )
-          await createMove.mutateAsync(p)
-          if (p.metadata && p.invoicePartnerDisplayName) {
-            await persistAccountMoveCustomFieldsAfterCreate(
-              p.metadata,
-              p.invoicePartnerDisplayName,
-            )
-          }
-        }}
+        profile={invoicePersonalization.profile}
+        profileVersionIds={invoicePersonalization.profileVersionIds}
+        seller={invoiceSeller}
+        personalizationState={draftReviewState}
+        journalOptions={manualInvoiceOptions.invoice.journals}
+        currencyOptions={invoiceCurrencyOptions}
+        partnerOptions={manualInvoiceOptions.invoice.partners}
+        counterpartAccountOptions={manualInvoiceOptions.invoice.counterpart}
+        lineAccountOptions={manualInvoiceOptions.invoice.commercial}
+        taxOptions={manualInvoiceOptions.invoice.taxes}
+        productOptions={manualInvoiceOptions.invoice.products}
+        paymentTermOptions={paymentTermSelectOptions.filter((option) => option.value !== "")}
+        onSave={(params: CreateManualAccountInvoiceParams) => createManualInvoice.mutateAsync(params)}
+        onCheckStatus={(params) => readManualAccountInvoiceEffect(params.companyId, params.idempotencyKey)}
+        onResolved={(ref) => ref.href && router.push(ref.href)}
       />
 
       {/* Create bill (same form, different move type) */}
       <CreateInvoiceModal
         open={showCreateBill}
-        onClose={() => setShowCreateBill(false)}
+        assistantRequest={assistantFormRequest?.tabId === "bills" ? assistantFormRequest : undefined}
+        onExplainError={explainError}
+        kind="bill"
+        companyId={operatingCompanyId}
+        onClose={() => { setShowCreateBill(false); setAssistantFormRequest(null) }}
         organizationId={organizationId}
-        journalOptions={journalRowsAsSelectOptions}
-        onSave={async (params) => {
-          if (journals.length === 0) {
-            toast({
-              variant: "destructive",
-              title: t("accounting.forms.newBill.createTitle"),
-              description: t("accounting.forms.newBill.noJournalsHint"),
-            })
-            return
-          }
-          const jid = journalIdFromInvoiceModalSave(params, journals)
-          if (jid == null) {
-            toast({
-              variant: "destructive",
-              title: t("accounting.forms.newBill.createTitle"),
-              description: t("accounting.forms.newBill.fields.journalPlaceholder"),
-            })
-            return
-          }
-          const p = toCreateAccountMoveFromInvoiceModal(
-            params as Record<string, unknown>,
-            "InInvoice",
-            jid,
-            "Vendor Bill",
-            operatingCompanyId,
-          )
-          await createMove.mutateAsync(p)
-          if (p.metadata && p.invoicePartnerDisplayName) {
-            await persistAccountMoveCustomFieldsAfterCreate(
-              p.metadata,
-              p.invoicePartnerDisplayName,
-            )
-          }
-        }}
+        journalOptions={manualInvoiceOptions.bill.journals}
+        currencyOptions={invoiceCurrencyOptions}
+        partnerOptions={manualInvoiceOptions.bill.partners}
+        counterpartAccountOptions={manualInvoiceOptions.bill.counterpart}
+        lineAccountOptions={manualInvoiceOptions.bill.commercial}
+        taxOptions={manualInvoiceOptions.bill.taxes}
+        productOptions={manualInvoiceOptions.bill.products}
+        paymentTermOptions={paymentTermSelectOptions.filter((option) => option.value !== "")}
+        onSave={(params: CreateManualAccountInvoiceParams) => createManualInvoice.mutateAsync(params)}
+        onCheckStatus={(params) => readManualAccountInvoiceEffect(params.companyId, params.idempotencyKey)}
+        onResolved={(ref) => ref.href && router.push(ref.href)}
       />
 
       {/* Dashboard quick-action form modal */}
       <RuntimeFormModal
-        open={quickActionForm !== null}
+        open={quickActionForm !== null && quickActionUsable}
         onOpenChange={(open) => !open && setQuickActionForm(null)}
-        staticConfig={quickActionForm?.form ?? journalEntryFormConfig}
+        staticConfig={quickActionConfig}
+        draftKey={`company:${operatingCompanyId}`}
+        aiAssist={assistantFormRequest?.tabId === "journal-entries" ? { companyId: Number(operatingCompanyId), entityType: "account_move", initialPrompt: assistantFormRequest.prompt } : undefined}
+        renderPreview={hasAccountingAuthoringPreview(quickActionConfig.id)
+          ? (values) => renderAccountingAuthoringPreview(values, quickActionConfig)
+          : undefined}
+        closeOnSubmit={false}
+        showSubmitSuccessToast={false}
         moduleId="accounting"
         organizationId={organizationId}
         roleId={runtimeRoleId}
@@ -4223,9 +6167,7 @@ function AccountingClientReady({
             await handleFormSubmit("dashboard", quickActionForm.action, formData)
             setQuickActionForm(null)
           } catch (e) {
-            toast({
-              variant: "destructive",
-              title: t("common.error.title"),
+            toast.error(t("common.error.title"), {
               description: e instanceof Error ? e.message : String(e),
             })
           }
@@ -4283,6 +6225,7 @@ function AccountingClientReady({
           if (!open) setPaymentTermLineEdit(null)
         }}
         config={paymentTermLineEditFormConfig}
+        renderPreview={(values) => renderAccountingAuthoringPreview(values, paymentTermLineEditFormConfig)}
         onSubmit={async (formData) => {
           if (!paymentTermLineEdit?.id) return
           await updatePaymentTermLine.mutateAsync({
@@ -4418,7 +6361,7 @@ function AccountingClientReady({
             disabled={!analyticLineEdit?.id || deleteAnalyticLine.isPending}
             onClick={async () => {
               if (!analyticLineEdit?.id) return
-              if (!window.confirm(`${t("common.delete")}?`)) return
+              if (!(await confirmDialog({ description: `${t("common.delete")}?` }))) return
               await deleteAnalyticLine.mutateAsync(BigInt(String(analyticLineEdit.id)))
               setAnalyticLineEdit(null)
             }}
@@ -4454,7 +6397,7 @@ function AccountingClientReady({
             disabled={!reconciliationWidgetEdit?.id || deleteReconciliationWidget.isPending}
             onClick={async () => {
               if (!reconciliationWidgetEdit?.id) return
-              if (!window.confirm(`${t("common.delete")}?`)) return
+              if (!(await confirmDialog({ description: `${t("common.delete")}?` }))) return
               await deleteReconciliationWidget.mutateAsync(BigInt(String(reconciliationWidgetEdit.id)))
               setReconciliationWidgetEdit(null)
             }}
@@ -4467,390 +6410,250 @@ function AccountingClientReady({
       <Dialog
         open={!!bankStatementDetail}
         onOpenChange={(open) => {
-          if (!open) {
+          if (!open && !bankLinkLockRef.current) {
             setBankStatementDetail(null)
             setBankLineCreateOpen(false)
             setBankLineMatchFocus(null)
-            setReconciliationRuleIdInput("")
-            setManualReconcileMoveIds("")
-            setManualReconcileResidual("0")
           }
         }}
       >
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-          <DialogHeader>
+        <ErpModalContent size="review" className="[&_button]:min-h-11 [&_button]:min-w-11">
+          <ErpModalHeader>
             <DialogTitle>
               {t("accounting.bankStatementDetail.title")}
-              {bankStatementDetail?.name != null && String(bankStatementDetail.name).trim() !== ""
-                ? ` — ${String(bankStatementDetail.name)}`
-                : bankStatementDetail?.id != null
-                  ? ` #${String(bankStatementDetail.id)}`
+              {bankLinkSource.state.status === "ready" && currentBankStatement
+                ? ` — ${currentBankStatement.name || `Statement #${currentBankStatement.id}`}`
                   : ""}
             </DialogTitle>
-          </DialogHeader>
-          {bankStatementDetail ? (
-            <div className="space-y-4 text-sm">
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                <div>
-                  <span className="text-muted-foreground">{t("accounting.entities.bankStatements.columns.state")}</span>
-                  <div className="font-medium">{bankStatementStateStr(bankStatementDetail)}</div>
+          </ErpModalHeader>
+          <ErpModalBody>
+            {currentBankStatement && bankLinkSource.state.status === "ready" ? (
+              <fieldset disabled={bankLinkLocked} className="min-w-0 space-y-4 text-sm">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  <div>
+                    <span className="text-muted-foreground">{t("accounting.entities.bankStatements.columns.state")}</span>
+                    <div className="font-medium">{enumTag(currentBankStatement.state)}</div>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">{t("accounting.entities.bankStatements.columns.balanceStart")}</span>
+                    <div className="font-medium">{bankStatementMoney(currentBankStatement.balanceStart)}</div>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">{t("accounting.entities.bankStatements.columns.balanceEndReal")}</span>
+                    <div className="font-medium">{bankStatementMoney(currentBankStatement.balanceEndReal)}</div>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">{t("accounting.entities.bankStatements.columns.balanceEnd")}</span>
+                    <div className="font-medium">{bankStatementMoney(currentBankStatement.balanceEnd)}</div>
+                  </div>
                 </div>
-                <div>
-                  <span className="text-muted-foreground">{t("accounting.entities.bankStatements.columns.balanceStart")}</span>
-                  <div className="font-medium">{Number(bankStatementDetail.balanceStart ?? 0).toLocaleString()}</div>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">{t("accounting.entities.bankStatements.columns.balanceEndReal")}</span>
-                  <div className="font-medium">{Number(bankStatementDetail.balanceEndReal ?? 0).toLocaleString()}</div>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">{t("accounting.entities.bankStatements.columns.balanceEnd")}</span>
-                  <div className="font-medium">{Number(bankStatementDetail.balanceEnd ?? 0).toLocaleString()}</div>
-                </div>
-              </div>
-              {bankStatementStateStr(bankStatementDetail) === "Open" && !statementBalancesMatch ? (
-                <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-100">
-                  {t("accounting.bankStatementDetail.balanceMismatch")}
-                </p>
-              ) : null}
-              {bankStatementStateStr(bankStatementDetail) === "Posted" ? (
-                <p className="text-muted-foreground">{t("accounting.bankStatementDetail.postedHint")}</p>
-              ) : null}
+                {enumTag(currentBankStatement.state) === "Open" && !statementBalancesMatch ? (
+                  <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-100">
+                    {t("accounting.bankStatementDetail.balanceMismatch")}
+                  </p>
+                ) : null}
+                {enumTag(currentBankStatement.state) === "Posted" ? (
+                  <p className="text-muted-foreground">{t("accounting.bankStatementDetail.postedHint")}</p>
+                ) : null}
 
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={
-                    bankStatementStateStr(bankStatementDetail) !== "Open" ||
-                    !statementBalancesMatch ||
-                    postBankStatement.isPending
-                  }
-                  onClick={async () => {
-                    if (!bankStatementDetail.id) return
-                    await postBankStatement.mutateAsync(BigInt(String(bankStatementDetail.id)))
-                    setBankStatementDetail(null)
-                  }}
-                >
-                  {t("accounting.actions.postStatement")}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  disabled={bankStatementStateStr(bankStatementDetail) === "Posted" || deleteBankStatement.isPending}
-                  onClick={() => {
-                    if (!bankStatementDetail.id) return
-                    if (!window.confirm(t("accounting.bankStatementDetail.deleteStatementConfirm"))) return
-                    void deleteBankStatement.mutateAsync(BigInt(String(bankStatementDetail.id))).then(() => {
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={
+                      enumTag(currentBankStatement.state) !== "Open" ||
+                      !statementBalancesMatch ||
+                      detailStatementLines.some((line) => Array.isArray(line.paymentIds) && line.paymentIds.length > 0 && !line.isReconciled) ||
+                      postBankStatement.isPending
+                    }
+                    onClick={async () => {
+                      if (!currentBankStatement.id) return
+                      await postBankStatement.mutateAsync(BigInt(String(currentBankStatement.id)))
                       setBankStatementDetail(null)
-                    })
-                  }}
-                >
-                  {t("common.delete")}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={bankStatementStateStr(bankStatementDetail) === "Posted"}
-                  onClick={() => setBankLineCreateOpen(true)}
-                >
-                  {t("accounting.bankStatementDetail.addLineButton")}
-                </Button>
-              </div>
+                    }}
+                  >
+                    {t("accounting.actions.postStatement")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={enumTag(currentBankStatement.state) === "Posted" || deleteBankStatement.isPending
+                      || detailStatementLines.some((line) => Array.isArray(line.paymentIds) && line.paymentIds.length > 0)}
+                    onClick={async () => {
+                      if (!currentBankStatement.id) return
+                      if (!(await confirmDialog({ description: t("accounting.bankStatementDetail.deleteStatementConfirm") }))) return
+                      void runMutation(() => deleteBankStatement.mutateAsync(BigInt(String(currentBankStatement.id)))).then(
+                        (ok) => {
+                          if (ok) setBankStatementDetail(null)
+                        },
+                      )
+                    }}
+                  >
+                    {t("common.delete")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={enumTag(currentBankStatement.state) === "Posted"}
+                    onClick={() => setBankLineCreateOpen(true)}
+                  >
+                    {t("accounting.bankStatementDetail.addLineButton")}
+                  </Button>
+                </div>
 
-              <div>
-                <h3 className="mb-2 font-semibold">{t("accounting.bankStatementDetail.linesHeading")}</h3>
-                {detailStatementLines.length === 0 ? (
-                  <p className="text-muted-foreground">{t("accounting.bankStatementDetail.emptyLines")}</p>
-                ) : (
-                  <div className="overflow-x-auto rounded-md border">
-                    <table className="w-full text-left text-xs sm:text-sm">
-                      <thead className="border-b bg-muted/50">
-                        <tr>
-                          <th className="p-2">{t("accounting.forms.bankStatementLine.fields.date")}</th>
-                          <th className="p-2 text-right">{t("accounting.forms.bankStatementLine.fields.amount")}</th>
-                          <th className="p-2">{t("accounting.bankStatementDetail.columnReconciled")}</th>
-                          <th className="p-2 min-w-[9rem]">{t("accounting.reconciliation.title")}</th>
-                          <th className="p-2 w-28" />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {detailStatementLines.map((line) => {
-                          const lineRow = line as Record<string, unknown>
-                          const focused =
-                            bankLineMatchFocus?.id != null &&
-                            String(bankLineMatchFocus.id) === String(line.id)
-                          return (
-                            <tr
-                              key={String(line.id)}
-                              className={cn(
-                                "border-b last:border-0",
-                                focused && "bg-muted/40",
-                              )}
-                            >
-                              <td className="p-2 whitespace-nowrap">
-                                {bankStatementTimestampToDateInput(line.date)}
-                              </td>
-                              <td className="p-2 text-right font-mono">
-                                {Number(line.amount ?? 0).toLocaleString()}
-                              </td>
-                              <td className="p-2">
-                                {line.isReconciled ? t("common.yes") : t("common.no")}
-                              </td>
-                              <td className="p-2">
-                                <div className="flex flex-col gap-1 sm:flex-row sm:flex-wrap">
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant={focused ? "secondary" : "outline"}
-                                    className="h-7 px-2"
-                                    onClick={() =>
-                                      setBankLineMatchFocus((prev) =>
-                                        prev?.id != null && String(prev.id) === String(line.id) ? null : lineRow,
-                                      )
-                                    }
-                                  >
-                                    {t("accounting.bankStatementDetail.focusLineButton")}
-                                  </Button>
-                                  {line.isReconciled ? (
+                <div>
+                  <h3 className="mb-2 font-semibold">{t("accounting.bankStatementDetail.linesHeading")}</h3>
+                  {detailStatementLines.length === 0 ? (
+                    <p className="text-muted-foreground">{t("accounting.bankStatementDetail.emptyLines")}</p>
+                  ) : (
+                    <div className="overflow-x-auto rounded-md border">
+                      <table className="w-full text-left text-xs sm:text-sm">
+                        <thead className="border-b bg-muted/50">
+                          <tr>
+                            <th className="p-2">{t("accounting.forms.bankStatementLine.fields.date")}</th>
+                            <th className="p-2 text-right">{t("accounting.forms.bankStatementLine.fields.amount")}</th>
+                            <th className="p-2">{t("accounting.bankStatementDetail.columnReconciled")}</th>
+                            <th className="p-2 min-w-[9rem]">{t("accounting.reconciliation.title")}</th>
+                            <th className="p-2 w-28" />
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {statementLinesPager.pageRows.map((line) => {
+                            const lineRow = line as Record<string, unknown>
+                            const linkedPaymentIds = lineRow.paymentIds ?? lineRow.payment_ids
+                            const settlementLinked = Array.isArray(linkedPaymentIds) && linkedPaymentIds.length > 0
+                            const focused =
+                              bankLineMatchFocus?.id != null &&
+                              String(bankLineMatchFocus.id) === String(line.id)
+                            return (
+                              <tr
+                                key={String(line.id)}
+                                className={cn(
+                                  "border-b last:border-0",
+                                  focused && "bg-muted/40",
+                                )}
+                              >
+                                <td className="p-2 whitespace-nowrap">
+                                  {bankStatementTimestampToDateInput(line.date)}
+                                </td>
+                                <td className="p-2 text-right font-mono">
+                                  {Number(line.amount ?? 0).toLocaleString()}
+                                </td>
+                                <td className="p-2">
+                                  {line.isReconciled ? t("common.yes") : t("common.no")}
+                                </td>
+                                <td className="p-2">
+                                  <div className="flex flex-col gap-1 sm:flex-row sm:flex-wrap">
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant={focused ? "secondary" : "outline"}
+                                      className="h-7 px-2"
+                                      onClick={() =>
+                                        setBankLineMatchFocus((prev) =>
+                                          prev?.id != null && String(prev.id) === String(line.id) ? null : lineRow,
+                                        )
+                                      }
+                                    >
+                                      {t("accounting.bankStatementDetail.focusLineButton")}
+                                    </Button>
+                                    {line.isReconciled && !settlementLinked ? (
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="ghost"
+                                        className="h-7 px-2"
+                                        disabled={unreconcileBankLine.isPending}
+                                        onClick={async () => {
+                                          if (!line.id) return
+                                          if (!(await confirmDialog({ description: t("accounting.bankStatementDetail.unreconcileConfirm") })))
+                                            return
+                                          const lid = BigInt(String(line.id))
+                                          const amt = Number(line.amount ?? 0)
+                                          void runMutation(() =>
+                                            unreconcileBankLine.mutateAsync({
+                                              lineId: lid,
+                                              params: bankReconcileParamsToJson([], amt),
+                                            }),
+                                          )
+                                        }}
+                                      >
+                                        {t("accounting.bankStatementDetail.unreconcileLine")}
+                                      </Button>
+                                    ) : null}
+                                  </div>
+                                  {settlementLinked ? <p className="mt-1 max-w-xs text-xs text-muted-foreground">
+                                    {line.isReconciled
+                                      ? t("accounting.bankStatementDetail.settlementLocked", { defaultValue: "Settlement confirmed. Use Focus line to inspect the saved settlement and any permitted recovery actions. Direct editing and unlinking remain locked." })
+                                      : t("accounting.bankStatementDetail.settlementPending", { defaultValue: "Payment awaiting approval or settlement completion. Use Focus line to continue." })}
+                                  </p> : null}
+                                </td>
+                                <td className="p-2">
+                                  <div className="flex flex-wrap gap-1">
                                     <Button
                                       type="button"
                                       size="sm"
                                       variant="ghost"
                                       className="h-7 px-2"
-                                      disabled={unreconcileBankLine.isPending}
-                                      onClick={() => {
-                                        if (!line.id) return
-                                        if (!window.confirm(t("accounting.bankStatementDetail.unreconcileConfirm")))
-                                          return
-                                        const lid = BigInt(String(line.id))
-                                        const amt = Number(line.amount ?? 0)
-                                        void unreconcileBankLine.mutateAsync({
-                                          lineId: lid,
-                                          params: bankReconcileParamsToJson([], amt),
-                                        })
-                                      }}
+                                      disabled={enumTag(currentBankStatement.state) === "Posted" || settlementLinked}
+                                      onClick={() => setBankLineEdit(lineRow)}
                                     >
-                                      {t("accounting.bankStatementDetail.unreconcileLine")}
+                                      {t("common.edit")}
                                     </Button>
-                                  ) : null}
-                                </div>
-                              </td>
-                              <td className="p-2">
-                                <div className="flex flex-wrap gap-1">
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="ghost"
-                                    className="h-7 px-2"
-                                    disabled={bankStatementStateStr(bankStatementDetail) === "Posted"}
-                                    onClick={() => setBankLineEdit(lineRow)}
-                                  >
-                                    {t("common.edit")}
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="ghost"
-                                    className="h-7 px-2 text-destructive"
-                                    disabled={
-                                      bankStatementStateStr(bankStatementDetail) === "Posted" ||
-                                      deleteBankStatementLine.isPending
-                                    }
-                                    onClick={() => {
-                                      if (!line.id) return
-                                      if (!window.confirm(t("accounting.bankStatementDetail.deleteLineConfirm")))
-                                        return
-                                      void deleteBankStatementLine.mutateAsync(BigInt(String(line.id)))
-                                    }}
-                                  >
-                                    {t("common.delete")}
-                                  </Button>
-                                </div>
-                              </td>
-                            </tr>
-                          )
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-
-              <div className="space-y-3 border-t border-border pt-4">
-                <h3 className="font-semibold">{t("accounting.reconciliation.title")}</h3>
-                <div className="space-y-2">
-                  <Label htmlFor="recon-rule-id">{t("accounting.bankStatementDetail.reconciliationRuleId")}</Label>
-                  <Input
-                    id="recon-rule-id"
-                    value={reconciliationRuleIdInput}
-                    onChange={(e) => setReconciliationRuleIdInput(e.target.value)}
-                    className="max-w-xs"
-                    placeholder="—"
-                  />
-                  <p className="text-muted-foreground text-xs">
-                    {t("accounting.bankStatementDetail.reconciliationRuleIdHint")}
-                  </p>
-                </div>
-                {bankLineMatchFocus?.id ? (
-                  <>
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        disabled={matchBankLine.isPending}
-                        onClick={() => {
-                          void matchBankLine.mutateAsync({
-                            lineId: BigInt(String(bankLineMatchFocus.id)),
-                            ruleId: parseOptionalRuleId(reconciliationRuleIdInput),
-                          })
-                        }}
-                      >
-                        {t("accounting.bankStatementDetail.matchBankLine")}
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        disabled={applyReconciliationRules.isPending}
-                        onClick={() => {
-                          void applyReconciliationRules.mutateAsync({
-                            lineId: BigInt(String(bankLineMatchFocus.id)),
-                            ruleId: parseOptionalRuleId(reconciliationRuleIdInput),
-                          })
-                        }}
-                      >
-                        {t("accounting.bankStatementDetail.applyRules")}
-                      </Button>
-                    </div>
-                    <div>
-                      <h4 className="mb-2 text-sm font-medium">
-                        {t("accounting.bankStatementDetail.matchCandidatesHeading")}
-                      </h4>
-                      {matchCandidatesForFocusedLine.length === 0 ? (
-                        <p className="text-muted-foreground text-sm">
-                          {t("accounting.bankStatementDetail.noCandidates")}
-                        </p>
-                      ) : (
-                        <div className="overflow-x-auto rounded-md border">
-                          <table className="w-full text-left text-xs sm:text-sm">
-                            <thead className="border-b bg-muted/50">
-                              <tr>
-                                <th className="p-2">{t("accounting.bankStatementDetail.candidateType")}</th>
-                                <th className="p-2">{t("accounting.bankStatementDetail.candidateMoveLine")}</th>
-                                <th className="p-2 text-right">{t("accounting.bankStatementDetail.candidateAmount")}</th>
-                                <th className="p-2 text-right">{t("accounting.bankStatementDetail.candidateScore")}</th>
-                                <th className="p-2 w-24" />
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {matchCandidatesForFocusedLine.map((c) => (
-                                <tr key={String(c.id)} className="border-b last:border-0">
-                                  <td className="p-2">{String(c.matchType ?? "")}</td>
-                                  <td className="p-2 font-mono">{String(c.entityId ?? "")}</td>
-                                  <td className="p-2 text-right">{Number(c.amount ?? 0).toLocaleString()}</td>
-                                  <td className="p-2 text-right">{String(c.score ?? "")}</td>
-                                  <td className="p-2">
                                     <Button
                                       type="button"
                                       size="sm"
-                                      className="h-7 px-2"
-                                      disabled={reconcileBankLine.isPending || Boolean(bankLineMatchFocus.isReconciled)}
-                                      onClick={() => {
-                                        if (!bankLineMatchFocus.id || c.entityId == null) return
-                                        void reconcileBankLine.mutateAsync({
-                                          lineId: BigInt(String(bankLineMatchFocus.id)),
-                                          params: bankReconcileParamsToJson(
-                                            [BigInt(String(c.entityId))],
-                                            0,
-                                          ),
-                                        })
+                                      variant="ghost"
+                                      className="h-7 px-2 text-destructive"
+                                      disabled={
+                                        enumTag(currentBankStatement.state) === "Posted" ||
+                                        settlementLinked ||
+                                        deleteBankStatementLine.isPending
+                                      }
+                                      onClick={async () => {
+                                        if (!line.id) return
+                                        if (!(await confirmDialog({ description: t("accounting.bankStatementDetail.deleteLineConfirm") })))
+                                          return
+                                        void runMutation(() => deleteBankStatementLine.mutateAsync(BigInt(String(line.id))))
                                       }}
                                     >
-                                      {t("accounting.bankStatementDetail.reconcileWithCandidate")}
+                                      {t("common.delete")}
                                     </Button>
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      )}
+                                  </div>
+                                </td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                      <TablePager {...statementLinesPager} />
                     </div>
-                    <div className="space-y-2 rounded-md border border-dashed p-3">
-                      <h4 className="text-sm font-medium">
-                        {t("accounting.bankStatementDetail.manualReconcileHeading")}
-                      </h4>
-                      <div className="space-y-1">
-                        <Label htmlFor="manual-move-ids">
-                          {t("accounting.bankStatementDetail.manualMoveLineIds")}
-                        </Label>
-                        <Input
-                          id="manual-move-ids"
-                          value={manualReconcileMoveIds}
-                          onChange={(e) => setManualReconcileMoveIds(e.target.value)}
-                          placeholder="e.g. 101, 102"
-                        />
-                        <p className="text-muted-foreground text-xs">
-                          {t("accounting.bankStatementDetail.manualMoveLineIdsHint")}
-                        </p>
-                      </div>
-                      <div className="space-y-1">
-                        <Label htmlFor="manual-residual">
-                          {t("accounting.bankStatementDetail.manualAmountResidual")}
-                        </Label>
-                        <Input
-                          id="manual-residual"
-                          value={manualReconcileResidual}
-                          onChange={(e) => setManualReconcileResidual(e.target.value)}
-                        />
-                      </div>
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={
-                          reconcileBankLine.isPending ||
-                          Boolean(bankLineMatchFocus.isReconciled) ||
-                          manualReconcileMoveIds.trim() === ""
-                        }
-                        onClick={() => {
-                          if (!bankLineMatchFocus.id) return
-                          const parts = manualReconcileMoveIds
-                            .split(/[\s,]+/)
-                            .map((s) => s.trim())
-                            .filter(Boolean)
-                          const ids = parts.map((p) => BigInt(p))
-                          const res = Number(manualReconcileResidual)
-                          void reconcileBankLine.mutateAsync({
-                            lineId: BigInt(String(bankLineMatchFocus.id)),
-                            params: bankReconcileParamsToJson(
-                              ids,
-                              Number.isFinite(res) ? res : 0,
-                            ),
-                          })
-                        }}
-                      >
-                        {t("accounting.bankStatementDetail.reconcileManual")}
-                      </Button>
-                    </div>
-                  </>
-                ) : (
-                  <p className="text-muted-foreground text-sm">
-                    {t("accounting.bankStatementDetail.focusLineForMatches")}
-                  </p>
-                )}
-              </div>
-            </div>
-          ) : null}
-          <DialogFooter className="sm:justify-end">
-            <Button type="button" variant="outline" onClick={() => setBankStatementDetail(null)}>
+                  )}
+                </div>
+
+              </fieldset>
+            ) : null}
+            <ReconciliationWorkbench
+              actorKey={currentUser?.id ?? null}
+              source={bankLinkSource}
+              canReconcile={canLinkBankRecords}
+              canApplyExistingPayment={companyAvailable && checkPermission("account_move", "write").allowed
+                && checkPermission("account_payment", "write").allowed && checkPermission("payment", "reconcile").allowed}
+              canRecover={(action: BankSettlementRecoveryAction) => bankRecoveryPermissions[action]}
+              onConfirm={confirmBankLink}
+              onRecover={recoverReviewedBankSettlement}
+              onCheckStatus={checkBankLink}
+              onOperationLockChange={handleBankLinkLock}
+            />
+          </ErpModalBody>
+          <ErpModalFooter>
+            <Button type="button" variant="outline" disabled={bankLinkLocked} onClick={() => { if (!bankLinkLockRef.current) setBankStatementDetail(null) }}>
               {t("common.close")}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </ErpModalFooter>
+        </ErpModalContent>
       </Dialog>
 
       <FormModal
@@ -4871,6 +6674,8 @@ function AccountingClientReady({
         config={editBankStatementLineFormConfig}
         onSubmit={onSubmitEditBankStatementLine}
       />
-    </>
+      {confirmDialogNode}
+    </ReconciliationMoveLineProvider>
+    </CurrencyFormatProvider>
   )
 }

@@ -1,6 +1,13 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useId, useMemo, useState } from "react"
+import { useTranslation } from "@lumiere/i18n"
+import { FileUploadField } from "../components/file-upload-field"
+import { FileIdentity } from "../components/file-identity"
+import { documentRelatedRecordLabel } from "../lib/file-metadata"
+import type { ModuleDataState } from "../lib/module-data-state"
+import { ModuleDataNotice } from "../pages/module-data-notice"
+import { DOCUMENT_FILE_ACCEPT } from "@lumiere/erp-shared/document-file-profile"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -11,6 +18,8 @@ export type RecordAttachmentRow = {
   fileName?: string | null
   file_name?: string | null
   mimetype?: string | null
+  fileSize?: unknown
+  file_size?: unknown
   url?: string | null
   resModel?: string | null
   res_model?: string | null
@@ -25,10 +34,12 @@ export type RecordAttachmentsPanelProps = {
   resId: bigint | number
   documents: RecordAttachmentRow[]
   onUpload: (file: File, meta: { name: string }) => Promise<void>
+  onOpen?: (documentId: string) => void
   title?: string
   emptyLabel?: string
   uploadLabel?: string
   disabled?: boolean
+  dataState?: ModuleDataState
 }
 
 function rowResModel(row: RecordAttachmentRow): string {
@@ -52,15 +63,19 @@ export function RecordAttachmentsPanel({
   resId,
   documents,
   onUpload,
+  onOpen,
   title = "Attachments",
   emptyLabel = "No attachments yet",
   uploadLabel = "Upload",
   disabled,
+  dataState,
 }: RecordAttachmentsPanelProps) {
+  const { t } = useTranslation()
   const [file, setFile] = useState<File | null>(null)
   const [name, setName] = useState("")
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const inputId = useId()
 
   const linked = useMemo(() => {
     const idStr = String(resId)
@@ -73,60 +88,70 @@ export function RecordAttachmentsPanel({
   }, [documents, resModel, resId])
 
   return (
-    <div className="space-y-3 rounded-md border border-border p-3" data-testid="record-attachments-panel">
-      <div className="flex items-center justify-between gap-2">
+    <div
+      className="@container/attachments space-y-3 rounded-md border border-border p-3 [overflow-wrap:anywhere]"
+      data-testid="record-attachments-panel"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-medium">{title}</h3>
         <span className="text-xs text-muted-foreground">
-          {resModel} #{String(resId)}
+          {documentRelatedRecordLabel(resModel, t)} #{String(resId)}
         </span>
       </div>
 
-      {linked.length === 0 ? (
+      {dataState && dataState.status !== "ready" ? (
+        dataState.status === "loading"
+          ? <p role="status" className="text-sm text-muted-foreground">{t("documents.attachments.loading", { defaultValue: "Loading attachments…" })}</p>
+          : <ModuleDataNotice state={dataState} />
+      ) : linked.length === 0 ? (
         <p className="text-sm text-muted-foreground">{emptyLabel}</p>
       ) : (
-        <ul className="space-y-1 text-sm">
-          {linked.map((d) => {
-            const label = d.name || d.fileName || d.file_name || `Document ${String(d.id)}`
-            const href = d.url || undefined
-            return (
-              <li key={String(d.id)} className="flex items-center justify-between gap-2">
-                {href ? (
-                  <a className="text-primary underline-offset-2 hover:underline" href={href} target="_blank" rel="noreferrer">
-                    {label}
-                  </a>
-                ) : (
-                  <span>{label}</span>
-                )}
-                <span className="text-xs text-muted-foreground">{d.mimetype || ""}</span>
-              </li>
-            )
-          })}
+        <ul className="divide-y divide-border text-sm">
+          {linked.map((document) => (
+            <li key={String(document.id)} className="min-w-0 py-2">
+              <FileIdentity
+                title={document.name}
+                fileName={document.fileName || document.file_name}
+                mimetype={document.mimetype}
+                size={document.fileSize ?? document.file_size}
+                status={!onOpen && !document.url ? t("documents.attachments.unavailable", { defaultValue: "File unavailable" }) : undefined}
+                onOpen={onOpen ? () => onOpen(String(document.id)) : undefined}
+                href={document.url || undefined}
+                linkTarget="_blank"
+                linkRel="noreferrer"
+              />
+            </li>
+          ))}
         </ul>
       )}
 
-      <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-        <div className="space-y-1">
-          <Label htmlFor="attach-name">Name</Label>
+      <div className="grid gap-2 @lg/attachments:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @lg/attachments:items-start">
+        <div className="min-w-0 space-y-1">
+          <Label htmlFor={`${inputId}-name`}>Name</Label>
           <Input
-            id="attach-name"
+            id={`${inputId}-name`}
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Attachment name"
             disabled={disabled || pending}
           />
         </div>
-        <div className="space-y-1">
-          <Label htmlFor="attach-file">File</Label>
-          <Input
-            id="attach-file"
-            type="file"
+        <div className="min-w-0 space-y-1">
+          <Label htmlFor={`${inputId}-file`}>File</Label>
+          <FileUploadField
+            id={`${inputId}-file`}
+            accept={DOCUMENT_FILE_ACCEPT}
             data-testid="record-attachments-file"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            chooseLabel={t("documents.attachments.choose", { defaultValue: "Choose file" })}
             disabled={disabled || pending}
+            files={file ? [{ id: "selected", name: file.name, mimetype: file.type, size: file.size }] : []}
+            onSelect={([picked]) => { if (picked) { setFile(picked); setError(null) } }}
+            onRemove={() => { setFile(null); setError(null) }}
           />
         </div>
         <Button
           type="button"
+          className="h-auto min-h-8 max-w-full whitespace-normal @lg/attachments:mt-6"
           disabled={disabled || pending || !file}
           onClick={async () => {
             if (!file) return

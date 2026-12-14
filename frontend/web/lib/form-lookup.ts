@@ -3,6 +3,8 @@
  */
 
 import { expenseVariantTag } from './expense-state'
+import { expenseSheetState, purchaseOrderLineState, purchaseOrderState } from '@lumiere/erp-shared/state-registry'
+import { isPurchaseLineReceivable, purchaseLineOpenQty } from '@lumiere/erp-workflows'
 
 type JournalLookupRow = {
   id?: unknown
@@ -28,6 +30,29 @@ type ContactLookupRow = {
 export type CompanyLookupRow = {
   id?: unknown
   name?: unknown
+}
+
+type TaxLookupRow = {
+  id?: unknown
+  name?: unknown
+  active?: unknown
+  typeTaxUse?: unknown
+  type_tax_use?: unknown
+}
+
+/** Active taxes usable on `use`-side lines (scope `use` or `None`), for tax multi-pickers. */
+export function taxRowsToSelectOptions(
+  rows: readonly TaxLookupRow[],
+  use: 'Sale' | 'Purchase',
+): Array<{ value: string; label: string }> {
+  return rows
+    .filter((row) =>
+      row.id != null
+      && row.active !== false
+      && [use, 'None'].includes(expenseVariantTag(row.typeTaxUse ?? row.type_tax_use))
+      && String(row.name ?? '').trim() !== '',
+    )
+    .map((row) => ({ value: String(row.id), label: String(row.name) }))
 }
 
 /** Chart of accounts — code + name for GL pickers. */
@@ -122,8 +147,15 @@ export function pricelistRowsToSelectOptions(
     }))
 }
 
+type WarehouseLookupRow = {
+  id?: unknown
+  code?: unknown
+  name?: unknown
+  active?: unknown
+}
+
 export function warehouseRowsToSelectOptions(
-  rows: Record<string, unknown>[],
+  rows: readonly WarehouseLookupRow[],
 ): Array<{ value: string; label: string }> {
   return rows
     .filter((r) => r.active !== false && r.active !== 0)
@@ -210,7 +242,7 @@ export function purchaseOrderRowsToSelectOptions(
 ): Array<{ value: string; label: string }> {
   const list =
     opts?.draftOnly === true
-      ? rows.filter((r) => String(r.state ?? "") === "Draft")
+      ? rows.filter((r) => purchaseOrderState.id(r.state) === "Draft")
       : rows
   return list.map((row) => ({
     value: String(row.id),
@@ -245,12 +277,7 @@ export function purchaseOrderLineRowsToEditOptions(
   productLabel?: (productId: string) => string,
 ): Array<{ value: string; label: string }> {
   return lines
-    .filter((l) => {
-      const s = l.state
-      const st =
-        s != null && typeof s === "object" && "tag" in s ? String((s as { tag: string }).tag) : String(s ?? "")
-      return st === "Draft"
-    })
+    .filter((line) => purchaseOrderLineState.id(line.state) === "Draft")
     .map((l) => {
       const id = String(l.id)
       const pid = String(l.productId ?? "")
@@ -268,16 +295,12 @@ export function purchaseOrderLineRowsToReceiveOptions(
   productLabel?: (productId: string) => string,
 ): Array<{ value: string; label: string }> {
   return lines
-    .filter((l) => {
-      const pq = Number(l.productQty ?? 0)
-      const qr = Number(l.qtyReceived ?? 0)
-      return pq > qr
-    })
+    .filter(isPurchaseLineReceivable)
     .map((l) => {
       const id = String(l.id)
       const pid = String(l.productId ?? "")
       const pname = productLabel?.(pid) ?? `Product ${pid}`
-      const left = Math.max(0, Number(l.productQty ?? 0) - Number(l.qtyReceived ?? 0))
+      const left = purchaseLineOpenQty(l)
       return {
         value: id,
         label: `PO ${l.orderId} — ${pname} (${left} left)`,
@@ -698,7 +721,7 @@ export function expenseSheetRowsToDraftSelectOptions(
   rows: Record<string, unknown>[],
   employeeId?: string,
 ): Array<{ value: string; label: string }> {
-  let list = rows.filter((r) => expenseVariantTag(r.state) === 'Draft')
+  let list = rows.filter((r) => expenseSheetState.id(r.state) === 'Draft')
   if (employeeId != null && employeeId !== '') {
     list = list.filter(
       (r) => String(r.employeeId ?? (r as { employee_id?: unknown }).employee_id) === employeeId,
@@ -787,8 +810,14 @@ export function orgMemberRowsToSelectOptions(
   }))
 }
 
+type StockLocationLookupRow = {
+  id?: unknown
+  name?: unknown
+  completeName?: unknown
+}
+
 export function stockLocationRowsToSelectOptions(
-  rows: Record<string, unknown>[],
+  rows: readonly StockLocationLookupRow[],
 ): Array<{ value: string; label: string }> {
   return rows.map((row) => ({
     value: String(row.id ?? ''),

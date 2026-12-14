@@ -6,6 +6,7 @@ import type { ReducerCommandContractMeta } from "./types";
  */
 export const WORKFLOWS_BFF_REDUCERS = [
   "create_workflow",
+  "save_workflow_builder_draft",
   "update_workflow_draft",
   "upsert_workflow_node",
   "upsert_workflow_edge",
@@ -14,9 +15,11 @@ export const WORKFLOWS_BFF_REDUCERS = [
   "publish_workflow_version",
   "clone_workflow_version_to_draft",
   "retire_workflow_version",
+  "request_workflow_subject_snapshot",
   "start_workflow",
   "signal_workflow",
   "cancel_workflow",
+  "repair_cancelled_workflow_tasks",
   "simulate_workflow",
   "import_workflow_csv",
   "create_workflow_migration_plan",
@@ -44,12 +47,14 @@ const WORKFLOW_RESOURCE_KEYS = [
   "workflow-migration-plans",
   "workflow-migration-preflights",
   "workflow-migration-results",
+  "workflow-subject-snapshots",
 ] as const;
 
 const WORKFLOWS_HINT_OVERRIDES: Partial<
   Record<WorkflowsBffReducerKey, readonly string[]>
 > = {
   create_workflow: WORKFLOW_RESOURCE_KEYS,
+  save_workflow_builder_draft: WORKFLOW_RESOURCE_KEYS,
   update_workflow_draft: WORKFLOW_RESOURCE_KEYS,
   upsert_workflow_node: WORKFLOW_RESOURCE_KEYS,
   upsert_workflow_edge: WORKFLOW_RESOURCE_KEYS,
@@ -58,9 +63,11 @@ const WORKFLOWS_HINT_OVERRIDES: Partial<
   publish_workflow_version: WORKFLOW_RESOURCE_KEYS,
   clone_workflow_version_to_draft: WORKFLOW_RESOURCE_KEYS,
   retire_workflow_version: WORKFLOW_RESOURCE_KEYS,
+  request_workflow_subject_snapshot: ["workflow-subject-snapshots"],
   start_workflow: WORKFLOW_RESOURCE_KEYS,
   signal_workflow: WORKFLOW_RESOURCE_KEYS,
   cancel_workflow: WORKFLOW_RESOURCE_KEYS,
+  repair_cancelled_workflow_tasks: WORKFLOW_RESOURCE_KEYS,
   simulate_workflow: WORKFLOW_RESOURCE_KEYS,
   import_workflow_csv: WORKFLOW_RESOURCE_KEYS,
   create_workflow_migration_plan: WORKFLOW_RESOURCE_KEYS,

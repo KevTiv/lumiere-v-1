@@ -1,6 +1,8 @@
 "use client"
 
 import { useState } from 'react'
+import { useTranslation } from '@lumiere/i18n'
+import { useConfirmDialog } from '../hooks/use-confirm-dialog'
 import { cn } from '../lib/utils'
 import { Button } from '../components/button'
 import { Input } from '../components/input'
@@ -19,25 +21,16 @@ import {
   AlertTriangle,
 } from 'lucide-react'
 import { useWarehouse3DContext } from './warehouse-3d-context'
-import { CATEGORY_COLORS, type StockCategory } from './types'
-import { format } from 'date-fns'
+import { stockCategoryColor, isLowStockItem, type StockCategory } from './types'
 
 interface ItemDetailsPanelProps {
   className?: string
+  getLotAction?: (itemId: string) => (() => void) | undefined
 }
 
-const categoryLabels: Record<StockCategory, string> = {
-  electronics: 'Electronics',
-  clothing: 'Clothing',
-  food: 'Food & Beverage',
-  furniture: 'Furniture',
-  tools: 'Tools',
-  packaging: 'Packaging',
-  'raw-materials': 'Raw Materials',
-  'finished-goods': 'Finished Goods',
-}
-
-export function ItemDetailsPanel({ className }: ItemDetailsPanelProps) {
+export function ItemDetailsPanel({ className, getLotAction }: ItemDetailsPanelProps) {
+  const { t, i18n } = useTranslation()
+  const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog()
   const [isEditing, setIsEditing] = useState(false)
   const [editQuantity, setEditQuantity] = useState('')
 
@@ -55,10 +48,21 @@ export function ItemDetailsPanel({ className }: ItemDetailsPanelProps) {
   const item = items.find((i) => i.id === selectedItemId)
   const slot = item ? slots.find((s) => s.id === item.slotId) : null
   const zone = item ? zones.find((z) => z.id === item.zoneId) : null
+  const categoryLabels: Record<StockCategory, string> = {
+    electronics: t('ui.stock3d.categories.electronics'),
+    clothing: t('ui.stock3d.categories.clothing'),
+    food: t('ui.stock3d.categories.food'),
+    furniture: t('ui.stock3d.categories.furniture'),
+    tools: t('ui.stock3d.categories.tools'),
+    packaging: t('ui.stock3d.categories.packaging'),
+    'raw-materials': t('ui.stock3d.categories.rawMaterials'),
+    'finished-goods': t('ui.stock3d.categories.finishedGoods'),
+  }
 
   if (!item || !selectedItemId) return null
 
-  const isLowStock = item.minStock !== undefined && item.quantity <= item.minStock
+  const isLowStock = isLowStockItem(item)
+  const openLot = getLotAction?.(item.id)
 
   const handleSaveQuantity = () => {
     const newQuantity = parseInt(editQuantity)
@@ -69,8 +73,8 @@ export function ItemDetailsPanel({ className }: ItemDetailsPanelProps) {
     setEditQuantity('')
   }
 
-  const handleDelete = () => {
-    if (confirm(`Remove "${item.name}" from inventory?`)) {
+  const handleDelete = async () => {
+    if (await confirmDialog({ description: t('ui.stock3d.details.removeConfirmation', { name: item.name }) })) {
       onRemoveItem?.(item.id)
       setSelectedItem(null)
     }
@@ -94,11 +98,11 @@ export function ItemDetailsPanel({ className }: ItemDetailsPanelProps) {
           <div className="flex items-center gap-3">
             <div
               className="w-12 h-12 rounded-lg flex items-center justify-center"
-              style={{ backgroundColor: CATEGORY_COLORS[item.category] + '20' }}
+              style={{ backgroundColor: stockCategoryColor(item.category) + '20' }}
             >
               <Package
                 className="h-6 w-6"
-                style={{ color: CATEGORY_COLORS[item.category] }}
+                style={{ color: stockCategoryColor(item.category) }}
               />
             </div>
             <div>
@@ -107,7 +111,7 @@ export function ItemDetailsPanel({ className }: ItemDetailsPanelProps) {
                 {isLowStock && (
                   <Badge variant="destructive" className="gap-1">
                     <AlertTriangle className="h-3 w-3" />
-                    Low Stock
+                    {t('ui.stock3d.lowStock')}
                   </Badge>
                 )}
               </div>
@@ -115,17 +119,22 @@ export function ItemDetailsPanel({ className }: ItemDetailsPanelProps) {
                 <Badge variant="outline">{item.sku}</Badge>
                 <Badge
                   style={{
-                    backgroundColor: CATEGORY_COLORS[item.category] + '20',
-                    color: CATEGORY_COLORS[item.category],
-                    borderColor: CATEGORY_COLORS[item.category],
+                    backgroundColor: stockCategoryColor(item.category) + '20',
+                    color: stockCategoryColor(item.category),
+                    borderColor: stockCategoryColor(item.category),
                   }}
                 >
-                  {categoryLabels[item.category]}
+                  {(Object.hasOwn(categoryLabels, item.category) ? categoryLabels[item.category] : item.category) || t('ui.stock3d.categories.unavailable', { defaultValue: 'Category unavailable' })}
                 </Badge>
               </div>
             </div>
           </div>
-          <Button variant="ghost" size="icon" onClick={() => setSelectedItem(null)}>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setSelectedItem(null)}
+            aria-label={t('ui.stock3d.details.close')}
+          >
             <X className="h-4 w-4" />
           </Button>
         </div>
@@ -136,7 +145,7 @@ export function ItemDetailsPanel({ className }: ItemDetailsPanelProps) {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {/* Quantity */}
           <div className="space-y-1">
-            <Label className="text-xs text-muted-foreground">Quantity</Label>
+            <Label className="text-xs text-muted-foreground">{t('ui.stock3d.details.quantity')}</Label>
             {isEditing ? (
               <div className="flex items-center gap-2">
                 <Input
@@ -148,6 +157,7 @@ export function ItemDetailsPanel({ className }: ItemDetailsPanelProps) {
                   autoFocus
                 />
                 <Button size="sm" variant="ghost" className="h-8" onClick={handleSaveQuantity}>
+                  <span className="sr-only">{t('ui.stock3d.details.saveQuantity')}</span>
                   <Save className="h-4 w-4" />
                 </Button>
               </div>
@@ -167,6 +177,7 @@ export function ItemDetailsPanel({ className }: ItemDetailsPanelProps) {
                     variant="ghost"
                     className="h-6 w-6 p-0"
                     onClick={handleStartEdit}
+                    aria-label={t('ui.stock3d.details.editQuantity')}
                   >
                     <Edit2 className="h-3 w-3" />
                   </Button>
@@ -175,50 +186,62 @@ export function ItemDetailsPanel({ className }: ItemDetailsPanelProps) {
             )}
             {item.minStock !== undefined && (
               <p className="text-xs text-muted-foreground">
-                Min: {item.minStock} / Max: {item.maxStock}
+                {item.maxStock == null
+                  ? t('ui.stock3d.details.reorderMinimum', { defaultValue: 'Reorder minimum: {{min}}', min: item.minStock })
+                  : t('ui.stock3d.details.stockRange', { min: item.minStock, max: item.maxStock })}
               </p>
             )}
           </div>
 
           {/* Location */}
           <div className="space-y-1">
-            <Label className="text-xs text-muted-foreground">Location</Label>
+            <Label className="text-xs text-muted-foreground">{t('ui.stock3d.details.location')}</Label>
             <div className="flex items-center gap-1.5">
               <MapPin className="h-4 w-4 text-muted-foreground" />
               <p className="text-sm font-medium text-foreground">{zone?.name}</p>
             </div>
             {slot && (
               <p className="text-xs text-muted-foreground">
-                Row {slot.row + 1}, Col {slot.column + 1}, Level {slot.level + 1}
+                {t('ui.stock3d.locationCoordinates', {
+                  row: slot.row + 1,
+                  column: slot.column + 1,
+                  level: slot.level + 1,
+                })}
               </p>
             )}
           </div>
 
           {/* Last Updated */}
           <div className="space-y-1">
-            <Label className="text-xs text-muted-foreground">Last Updated</Label>
+            <Label className="text-xs text-muted-foreground">{t('ui.stock3d.details.receivedOn', { defaultValue: 'Received on' })}</Label>
             <div className="flex items-center gap-1.5">
               <Calendar className="h-4 w-4 text-muted-foreground" />
               <p className="text-sm font-medium text-foreground">
-                {format(item.lastUpdated, 'MMM d, yyyy')}
+                {item.lastUpdated ? new Intl.DateTimeFormat(i18n.resolvedLanguage ?? i18n.language, {
+                  dateStyle: 'medium', timeStyle: 'short',
+                }).format(item.lastUpdated) : '—'}
               </p>
             </div>
-            <p className="text-xs text-muted-foreground">{format(item.lastUpdated, 'h:mm a')}</p>
           </div>
 
           {/* Actions */}
           <div className="space-y-2">
-            <Label className="text-xs text-muted-foreground">Actions</Label>
-            <div className="flex items-center gap-2">
-              {onMoveItem && (
+            <Label className="text-xs text-muted-foreground">{t('ui.stock3d.details.actions')}</Label>
+            <div className="flex flex-wrap items-center gap-2">
+              {openLot && (
+                <Button type="button" variant="outline" size="sm" onClick={openLot}>
+                  {t('ui.stock3d.details.openLot')}
+                </Button>
+              )}
+              {onMoveItem && (item.availableQuantity ?? item.quantity) > 0 && (
                 <Button
                   size="sm"
                   variant="outline"
                   className="h-8 gap-1.5"
-                  onClick={() => onMoveItem(item.id, '')}
+                  onClick={() => onMoveItem(item.id)}
                 >
                   <ArrowRightLeft className="h-3.5 w-3.5" />
-                  Move
+                  {t('ui.stock3d.details.move')}
                 </Button>
               )}
               {onRemoveItem && (
@@ -229,13 +252,14 @@ export function ItemDetailsPanel({ className }: ItemDetailsPanelProps) {
                   onClick={handleDelete}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  Remove
+                  {t('common.remove')}
                 </Button>
               )}
             </div>
           </div>
         </div>
       </div>
+      {confirmDialogNode}
     </div>
   )
 }

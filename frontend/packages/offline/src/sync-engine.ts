@@ -1,11 +1,11 @@
-import { objectValue, u64 } from "./codecs.ts";
-import { requireEnvelope, type ProjectionTransport } from "./contracts.ts";
+import { objectValue, u64 } from "./codecs";
+import { requireEnvelope, type ProjectionTransport } from "./contracts";
 import {
   decodeProductCategory,
   projectionResource,
-} from "./generated/product-category.ts";
-import { ProjectionStore, type ProjectionChange } from "./projection-store.ts";
-import { ProjectionResetError } from "./http-transport.ts";
+} from "./generated/product-category";
+import { ProjectionStore, type ProjectionChange } from "./projection-store";
+import { ProjectionResetError } from "./http-transport";
 
 const MAX_BATCH_SIZE = 1000;
 
@@ -45,7 +45,14 @@ export class SyncEngine {
     if (!this.#active) {
       this.#active = this.#sync(signal)
         .catch((error: unknown) => {
-          if (error instanceof ProjectionResetError) this.#store.clear();
+          if (error instanceof ProjectionResetError) {
+            try {
+              this.#store.clear();
+            } catch (cause) {
+              // Preserve the reset across the worker boundary even if storage is unavailable.
+              throw new ProjectionResetError(error.status, { cause });
+            }
+          }
           throw error;
         })
         .finally(() => {

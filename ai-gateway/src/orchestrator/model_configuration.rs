@@ -13,6 +13,9 @@ use serde::Deserialize;
 use serde_json::Value;
 use stdb_client::StdbClient;
 
+use crate::wire_decode::{
+    row_bool, row_f64, row_string, row_string_list, row_u64_by_key as row_u64,
+};
 use crate::{ai_agent::ResolvedAgentConfig, providers::llm::normalize_provider};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -115,7 +118,11 @@ impl ModelProfile {
                 role.label()
             );
         }
-        if self.max_tokens == 0 || self.context_window == 0 || self.max_concurrency == 0 {
+        if self.max_tokens == 0
+            || self.context_window == 0
+            || self.max_concurrency == 0
+            || self.timeout_ms == 0
+        {
             bail!("model profile limits must be positive");
         }
         Ok(())
@@ -547,8 +554,8 @@ fn decode_profile(row: &Value) -> Result<ModelProfile> {
         supports_tool_calling: row_bool(row, "supportsToolCalling").unwrap_or(false),
         supports_structured_output: row_bool(row, "supportsStructuredOutput").unwrap_or(false),
         supports_parallel_requests: row_bool(row, "supportsParallelRequests").unwrap_or(false),
-        input_cost_per_1k_microunits: row_u64(row, "inputCostPer1kMicrounits"),
-        output_cost_per_1k_microunits: row_u64(row, "outputCostPer1kMicrounits"),
+        input_cost_per_1k_microunits: row_u64(row, "inputCostPer1KMicrounits"),
+        output_cost_per_1k_microunits: row_u64(row, "outputCostPer1KMicrounits"),
         per_request_cost_ceiling_microunits: row_u64(row, "perRequestCostCeilingMicrounits"),
     };
     Ok(profile)
@@ -648,63 +655,8 @@ fn sql_escape(value: &str) -> String {
     value.replace('\'', "''")
 }
 
-fn snake(key: &str) -> String {
-    let mut out = String::with_capacity(key.len() + 4);
-    for ch in key.chars() {
-        if ch.is_ascii_uppercase() {
-            out.push('_');
-            out.push(ch.to_ascii_lowercase());
-        } else {
-            out.push(ch);
-        }
-    }
-    out
-}
-
-fn field<'a>(row: &'a Value, key: &str) -> Option<&'a Value> {
-    let snake = snake(key);
-    row.get(key).or_else(|| row.get(&snake))
-}
-
-fn row_string(row: &Value, key: &str) -> Option<String> {
-    field(row, key).and_then(Value::as_str).map(str::to_string)
-}
-
-fn row_u64(row: &Value, key: &str) -> Option<u64> {
-    field(row, key).and_then(|value| {
-        value
-            .as_u64()
-            .or_else(|| value.as_str().and_then(|raw| raw.parse().ok()))
-    })
-}
-
-fn row_f64(row: &Value, key: &str) -> Option<f64> {
-    field(row, key).and_then(|value| {
-        value
-            .as_f64()
-            .or_else(|| value.as_str().and_then(|raw| raw.parse().ok()))
-    })
-}
-
-fn row_bool(row: &Value, key: &str) -> Option<bool> {
-    field(row, key).and_then(Value::as_bool)
-}
-
-fn row_string_list(row: &Value, key: &str) -> Vec<String> {
-    field(row, key)
-        .and_then(Value::as_array)
-        .map(|values| {
-            values
-                .iter()
-                .filter_map(Value::as_str)
-                .map(str::to_string)
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::sync::Mutex;
 
@@ -829,6 +781,23 @@ mod tests {
         }
     }
 
+    #[test]
+    fn decodes_generated_1_k_cost_field_names() {
+        let decoded = decode_profile(&serde_json::json!({
+            "profileKey": "generation",
+            "profileVersion": 1,
+            "provider": "ollama",
+            "model": "gemma4:e2b-mlx",
+            "allowedRoles": ["generation"],
+            "inputCostPer1KMicrounits": 125,
+            "outputCostPer1KMicrounits": 375
+        }))
+        .unwrap();
+
+        assert_eq!(decoded.input_cost_per_1k_microunits, Some(125));
+        assert_eq!(decoded.output_cost_per_1k_microunits, Some(375));
+    }
+
     fn policy() -> IntelligencePolicy {
         IntelligencePolicy {
             key: "default".to_string(),
@@ -879,6 +848,226 @@ mod tests {
                 },
             )]),
             fallbacks: HashMap::new(),
+        }
+    }
+
+    pub(crate) async fn route_chat_prompt_through_provider_switch(objective: String) -> Value {
+        use crate::{
+            orchestrator::{
+                intelligence::{GenerationProvider, GenerationRequest},
+                intelligence_router::{ConfiguredIntelligenceRouter, RoutedGenerationProvider},
+                spend_admission::tests::FakeLedger,
+            },
+            providers::{llm::LlmClient, readiness_tests::test_config},
+        };
+        use axum::{extract::State, routing::post, Json, Router};
+        use serde_json::json;
+        use std::sync::Arc;
+
+        async fn complete(
+            State(requests): State<Arc<Mutex<Vec<Value>>>>,
+            Json(request): Json<Value>,
+        ) -> Json<Value> {
+            let response = json!({
+                "model": request["model"],
+                "choices": [{"message": {"content": "fixture answer"}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 16, "completion_tokens": 4},
+            });
+            requests.lock().unwrap().push(request);
+            Json(response)
+        }
+
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut config = test_config();
+        config.kong_llm_url = Some(format!("http://{}", listener.local_addr().unwrap()));
+        let app = Router::new()
+            .route("/v1/chat/completions", post(complete))
+            .with_state(requests.clone());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let transport = LlmClient::from_config(&config).unwrap();
+        let ledger = FakeLedger::configured();
+        let store = FakeStore::new();
+        let agent = agent();
+        let role = IntelligenceRole::Generation;
+        let routes = [
+            (1, "mistral", "fixture-mistral"),
+            (2, "gemini", "fixture-gemini"),
+        ];
+        for (version, provider, model) in routes {
+            let mut model_profile = profile("assistant-history-generation", role, model);
+            model_profile.provider = provider.into();
+            model_profile.reference.version = version;
+            let mut configured = policy();
+            configured.version = version;
+            configured
+                .defaults
+                .insert(role, model_profile.reference.clone());
+            store.insert_profile(7, model_profile);
+            store.insert_policy(7, configured);
+        }
+        let request = GenerationRequest {
+            objective,
+            context: json!({"surface": "rag_generation"}),
+            format: "grounded JSON answer".into(),
+            response_format: Default::default(),
+            instructions: None,
+            max_tokens: Some(128),
+        };
+        for (version, provider, model) in routes {
+            let policy_ref = format!("default@{version}");
+            let resolver =
+                IntelligenceRouteResolver::new_governed(&store, 7, &agent, Some(&policy_ref))
+                    .unwrap();
+            let router = ConfiguredIntelligenceRouter::new(resolver);
+            let result = RoutedGenerationProvider::new(
+                &router,
+                &transport,
+                &ledger,
+                &agent,
+                7,
+                9,
+                u64::from(version),
+            )
+            .generate(request.clone())
+            .await
+            .unwrap();
+            assert_eq!(result.provider, provider);
+            assert_eq!(result.model, model);
+        }
+        server.abort();
+
+        let requests = requests.lock().unwrap();
+        assert_eq!(requests.len(), routes.len());
+        for (request, (_, _, model)) in requests.iter().zip(routes) {
+            assert_eq!(request["model"], model);
+        }
+        assert_eq!(requests[0]["messages"], requests[1]["messages"]);
+        let user = &requests[0]["messages"][1];
+        assert_eq!(user["role"], "user");
+        serde_json::from_str(user["content"].as_str().unwrap()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn all_routed_roles_stop_after_unknown_dispatch_even_with_retries_and_fallback() {
+        use crate::orchestrator::{
+            intelligence::{
+                DecisionKind, DecisionProvider, DecisionRequest, DecisionTypeRef,
+                GenerationProvider, GenerationRequest, ReasoningProvider, ReasoningRequest,
+            },
+            intelligence_router::{
+                ConfiguredIntelligenceRouter, NoopShadowDecisionRecorder, RoutedDecisionProvider,
+                RoutedGenerationProvider, RoutedReasoningProvider,
+            },
+            spend_admission::{tests::FakeLedger, UnresolvedProviderAttempt},
+        };
+        use crate::providers::llm::{LlmCompletion, LlmRequest, LlmResponse};
+        use serde_json::json;
+        use std::sync::atomic::{AtomicU32, Ordering};
+
+        struct LostResponse(AtomicU32);
+        #[async_trait]
+        impl LlmCompletion for LostResponse {
+            async fn complete(&self, _: LlmRequest) -> Result<LlmResponse> {
+                self.0.fetch_add(1, Ordering::SeqCst);
+                anyhow::bail!("provider response lost after dispatch")
+            }
+        }
+        for role in [
+            IntelligenceRole::Decision,
+            IntelligenceRole::Review,
+            IntelligenceRole::Reasoning,
+            IntelligenceRole::Generation,
+        ] {
+            let store = FakeStore::new();
+            let mut primary = profile("ambiguous-primary", role, "primary-model");
+            primary.max_retries = 3;
+            let fallback = profile("fallback", role, "fallback-model");
+            let mut configured = policy();
+            configured.defaults.insert(role, primary.reference.clone());
+            configured
+                .fallbacks
+                .insert(role, vec![fallback.reference.clone()]);
+            store.insert_profile(9, primary);
+            store.insert_profile(9, fallback);
+            store.insert_policy(9, configured);
+            let agent = agent();
+            let resolver =
+                IntelligenceRouteResolver::new_governed(&store, 9, &agent, None).unwrap();
+            let router = ConfiguredIntelligenceRouter::new(resolver);
+            let transport = LostResponse(AtomicU32::new(0));
+            let ledger = FakeLedger::configured();
+            let result = match role {
+                IntelligenceRole::Decision | IntelligenceRole::Review => {
+                    RoutedDecisionProvider::new(
+                        &router,
+                        &transport,
+                        &ledger,
+                        &agent,
+                        9,
+                        3,
+                        42,
+                        role,
+                        &NoopShadowDecisionRecorder,
+                    )
+                    .unwrap()
+                    .decide(DecisionRequest {
+                        decision_type: DecisionTypeRef {
+                            name: "PaymentDisposition".into(),
+                            version: 1,
+                        },
+                        kind: DecisionKind::Choice,
+                        question: "pick".into(),
+                        bounded_state: json!({}),
+                        candidates: vec!["a".into(), "b".into()],
+                        precedent: vec![],
+                        evidence: vec![],
+                    })
+                    .await
+                    .map(|_| ())
+                }
+                IntelligenceRole::Reasoning => {
+                    RoutedReasoningProvider::new(&router, &transport, &ledger, &agent, 9, 3, 42)
+                        .reason(ReasoningRequest {
+                            objective: "test".into(),
+                            bounded_state: json!({}),
+                            precedent: vec![],
+                            allowed_proposal_kinds: vec!["final_draft".into()],
+                            remaining_rounds: 1,
+                        })
+                        .await
+                        .map(|_| ())
+                }
+                IntelligenceRole::Generation => {
+                    RoutedGenerationProvider::new(&router, &transport, &ledger, &agent, 9, 3, 42)
+                        .generate(GenerationRequest {
+                            objective: "test".into(),
+                            context: json!({}),
+                            format: "text".into(),
+                            response_format:
+                                crate::orchestrator::intelligence::GenerationResponseFormat::Text,
+                            instructions: None,
+                            max_tokens: None,
+                        })
+                        .await
+                        .map(|_| ())
+                }
+                _ => unreachable!(),
+            };
+            let error = result.unwrap_err();
+            assert!(
+                error.is::<UnresolvedProviderAttempt>(),
+                "{role:?}: {error:#}"
+            );
+            assert_eq!(transport.0.load(Ordering::SeqCst), 1, "{role:?}");
+            assert_eq!(
+                ledger
+                    .writes()
+                    .iter()
+                    .filter(|write| *write == "reserve")
+                    .count(),
+                1
+            );
         }
     }
 

@@ -1,7 +1,6 @@
 # Browser SQLite storage
 
-Status: implementation candidate, stacked on authenticated server-feed PR #138.
-The full API/STDB runtime completion gate from that PR remains pending locally.
+This component is part of the [combined sync pilot](sync-pilot.md). Verify the full reader against the deployed API and module before activation.
 
 ## Implemented
 

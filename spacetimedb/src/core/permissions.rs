@@ -6,10 +6,12 @@
 ///          FieldPermission provides column allowlists for read/write.
 ///          PolicySnapshot is a client projection rebuilt on policy mutations.
 ///          UserRoleAssignment links identities to roles within an organization.
+use crate::core::business_changes::write_business_audit;
+use lumiere_policy_core::ai_skills::{is_builtin_skill, USER_SKILL_PERMISSION_PREFIX};
 use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::users::{find_user_profile_for_organization, user_organization};
-use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
+use crate::helpers::{check_permission, AuditLogParams};
 
 // ============================================================================
 // PARAMS TYPES
@@ -36,6 +38,7 @@ pub struct UpdateRoleParams {
     pub description: Option<String>,
     pub permissions: Option<Vec<String>>,
     pub is_active: Option<bool>,
+    pub metadata: Option<String>,
 }
 
 /// Params for assigning a role to a user.
@@ -189,7 +192,7 @@ pub struct FieldPermission {
     index(accessor = role_assign_by_user, btree(columns = [user_identity])),
     index(accessor = role_assign_by_org,  btree(columns = [organization_id]))
 )]
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct UserRoleAssignment {
     #[primary_key]
     #[auto_inc]
@@ -297,6 +300,112 @@ fn permission_effect_label(effect: &PermissionEffect) -> &'static str {
     }
 }
 
+/// Normalize only aliases declared in the canonical resource registry.
+pub(crate) fn canonical_policy_resource(resource: &str) -> String {
+    static ALIASES: std::sync::OnceLock<std::collections::HashMap<String, String>> =
+        std::sync::OnceLock::new();
+    let aliases = ALIASES.get_or_init(|| {
+        let document: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../crates/stdb-auth/assets/resource_registry.json"
+        ))
+        .expect("checked resource registry");
+        let mut aliases = std::collections::HashMap::new();
+        for (key, entry) in document.as_object().expect("registry object") {
+            let table = entry["table"].as_str().expect("registry table");
+            aliases.insert(key.replace('-', "_"), table.to_owned());
+            aliases.insert(table.replace('-', "_"), table.to_owned());
+            for alias in entry["aliases"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|a| a.as_str())
+            {
+                aliases.insert(alias.replace('-', "_"), table.to_owned());
+            }
+        }
+        aliases
+    });
+    aliases
+        .get(&resource.replace('-', "_"))
+        .cloned()
+        .unwrap_or_else(|| resource.to_owned())
+}
+
+/// Use the same declared aliases for policy checks and configured duty conflicts.
+pub(crate) fn canonical_permission_strings(permissions: &[String]) -> Vec<String> {
+    permissions
+        .iter()
+        .map(|permission| {
+            permission
+                .rsplit_once(':')
+                .map(|(resource, action)| {
+                    format!("{}:{action}", canonical_policy_resource(resource))
+                })
+                .unwrap_or_else(|| permission.clone())
+        })
+        .collect()
+}
+
+/// The single membership role plus current additive roles, always tenant scoped.
+pub(crate) fn effective_roles(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    identity: Identity,
+) -> Result<Vec<Role>, String> {
+    let memberships: Vec<_> = ctx
+        .db
+        .user_organization()
+        .user_org_by_user()
+        .filter(&identity)
+        .filter(|m| m.organization_id == organization_id && m.is_active)
+        .collect();
+    let [membership] = memberships.as_slice() else {
+        return Err("Exactly one active organization membership is required".into());
+    };
+    let base = ctx
+        .db
+        .role()
+        .id()
+        .find(membership.role_id)
+        .filter(|r| r.organization_id == organization_id && r.is_active)
+        .ok_or("Primary role is inactive or outside the organization")?;
+    let mut roles = vec![base];
+    for assignment in ctx
+        .db
+        .user_role_assignment()
+        .role_assign_by_user()
+        .filter(&identity)
+    {
+        if assignment.organization_id != organization_id
+            || !assignment.is_active
+            || assignment
+                .expires_at
+                .is_some_and(|expiry| expiry <= ctx.timestamp)
+        {
+            continue;
+        }
+        if let Some(role) = ctx
+            .db
+            .role()
+            .id()
+            .find(assignment.role_id)
+            .filter(|r| r.organization_id == organization_id && r.is_active)
+        {
+            if !roles.iter().any(|r| r.id == role.id) {
+                roles.push(role);
+            }
+        }
+    }
+    Ok(roles)
+}
+
+pub(crate) fn effective_permission_strings(roles: &[Role]) -> Vec<String> {
+    let mut permissions: Vec<_> = roles.iter().flat_map(|r| r.permissions.clone()).collect();
+    permissions.sort();
+    permissions.dedup();
+    permissions
+}
+
 fn org_permission_applies_to_user(
     p: &OrgPermission,
     user_identity: Identity,
@@ -356,26 +465,34 @@ pub(crate) fn build_policy_snapshot_row(
     let user = find_user_profile_for_organization(ctx, user_identity, organization_id)
         .ok_or("User not found")?;
 
-    let user_org = ctx
-        .db
-        .user_organization()
-        .user_org_by_user()
-        .filter(&user_identity)
-        .find(|uo| uo.organization_id == organization_id && uo.is_active)
-        .ok_or("Not a member of this organization")?;
-
-    let role = ctx
-        .db
-        .role()
-        .id()
-        .find(&user_org.role_id)
-        .ok_or("Role not found")?;
+    if !user.is_active {
+        return Err("User account is inactive".into());
+    }
+    let roles = effective_roles(ctx, organization_id, user_identity)?;
+    let role = &roles[0];
+    let role_permissions = effective_permission_strings(&roles);
 
     let mut org_permission_grants = Vec::new();
     let mut hash_parts: Vec<String> = Vec::new();
 
     hash_parts.push(format!("role:{}", role.id));
-    hash_parts.push(format!("perms:{}", role.permissions.join(",")));
+    hash_parts.push(format!("perms:{}", role_permissions.join(",")));
+    hash_parts.push(format!("superuser:{}", user.is_superuser));
+    for role in &roles {
+        hash_parts.push(format!("effective_role:{}", role.id));
+    }
+    for assignment in ctx
+        .db
+        .user_role_assignment()
+        .role_assign_by_user()
+        .filter(&user_identity)
+        .filter(|a| a.organization_id == organization_id && a.is_active)
+    {
+        hash_parts.push(format!(
+            "assignment:{}:{:?}",
+            assignment.id, assignment.expires_at
+        ));
+    }
 
     for p in ctx
         .db
@@ -383,7 +500,10 @@ pub(crate) fn build_policy_snapshot_row(
         .perm_by_org()
         .filter(&organization_id)
     {
-        if !org_permission_applies_to_user(&p, user_identity, role.id) {
+        if !roles
+            .iter()
+            .any(|r| org_permission_applies_to_user(&p, user_identity, r.id))
+        {
             continue;
         }
         let action = permission_action_label(&p.action).to_string();
@@ -403,7 +523,10 @@ pub(crate) fn build_policy_snapshot_row(
         .field_perm_by_org()
         .filter(&organization_id)
     {
-        if !field_permission_applies_to_user(&p, user_identity, role.id) {
+        if !roles
+            .iter()
+            .any(|r| field_permission_applies_to_user(&p, user_identity, r.id))
+        {
             continue;
         }
         // Snapshot surfaces read allowlists for UI/API column projection.
@@ -436,7 +559,7 @@ pub(crate) fn build_policy_snapshot_row(
         user_identity,
         role_id: role.id,
         role_name: role.name.clone(),
-        role_permissions: role.permissions.clone(),
+        role_permissions,
         org_permission_grants,
         field_permissions,
         is_superuser: user.is_superuser,
@@ -501,8 +624,24 @@ pub(crate) fn touch_policy_snapshot_for_user(
     organization_id: u64,
     user_identity: Identity,
 ) {
-    if let Ok(snapshot) = build_policy_snapshot_row(ctx, organization_id, user_identity) {
-        let _ = upsert_policy_snapshot(ctx, snapshot);
+    match build_policy_snapshot_row(ctx, organization_id, user_identity) {
+        Ok(snapshot) => {
+            let _ = upsert_policy_snapshot(ctx, snapshot);
+        }
+        Err(_) => {
+            let ids: Vec<_> = ctx
+                .db
+                .policy_snapshot()
+                .iter()
+                .filter(|s| {
+                    s.organization_id == organization_id && s.user_identity == user_identity
+                })
+                .map(|s| s.id)
+                .collect();
+            for id in ids {
+                ctx.db.policy_snapshot().id().delete(id);
+            }
+        }
     }
 }
 
@@ -531,48 +670,19 @@ pub(crate) fn touch_policy_snapshots_for_subject(
     }
 }
 
-fn permission_strings_for_user(
-    ctx: &ReducerContext,
-    organization_id: u64,
-    user_identity: Identity,
-    extra_role_id: Option<u64>,
-) -> Result<Vec<String>, String> {
-    let mut perms: Vec<String> = Vec::new();
-
-    for assignment in ctx
-        .db
-        .user_role_assignment()
-        .role_assign_by_user()
-        .filter(&user_identity)
-        .filter(|a| a.organization_id == organization_id && a.is_active)
-    {
-        if let Some(role) = ctx.db.role().id().find(&assignment.role_id) {
-            perms.extend(role.permissions.clone());
-        }
-    }
-
-    if let Some(role_id) = extra_role_id {
-        if let Some(role) = ctx.db.role().id().find(&role_id) {
-            if role.organization_id == organization_id {
-                perms.extend(role.permissions.clone());
-            }
-        }
-    }
-
-    perms.sort();
-    perms.dedup();
-    Ok(perms)
-}
-
 fn permission_set_has(permissions: &[String], needle: &str) -> bool {
-    if permissions.iter().any(|p| p == "*:*") {
-        return true;
-    }
-    if let Some((resource, _action)) = needle.split_once(':') {
-        let wildcard = format!("{resource}:*");
-        return permissions.iter().any(|p| p == needle || p == &wildcard);
-    }
-    false
+    let Some((resource, action)) = needle.rsplit_once(':') else {
+        return false;
+    };
+    let resource = canonical_policy_resource(resource);
+    lumiere_policy_core::allows_in_module(
+        false,
+        &canonical_permission_strings(permissions),
+        &[],
+        &resource,
+        action,
+        crate::helpers::permission_resource_module(&resource),
+    )
 }
 
 pub(crate) fn validate_sod_for_permissions(
@@ -580,20 +690,72 @@ pub(crate) fn validate_sod_for_permissions(
     organization_id: u64,
     permissions: &[String],
 ) -> Result<(), String> {
-    if permission_set_has(permissions, "*:*") {
+    validate_sod_with(
+        ctx,
+        organization_id,
+        permissions.iter().any(|permission| permission == "*:*"),
+        |needle| permission_set_has(permissions, needle),
+    )
+}
+
+/// Validate the target member's proposed authority, including their scoped policy denies.
+/// The administrator dispatching the edit never supplies the target's permission context.
+pub(crate) fn validate_sod_for_effective_roles(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    user_identity: Identity,
+    roles: &[Role],
+) -> Result<(), String> {
+    if roles
+        .iter()
+        .any(|role| role.organization_id != organization_id || !role.is_active)
+    {
+        return Err("Duty validation roles are inactive or outside the organization".into());
+    }
+    validate_sod_with(
+        ctx,
+        organization_id,
+        roles.iter().any(|role| {
+            role.permissions
+                .iter()
+                .any(|permission| permission == "*:*")
+        }),
+        |needle| {
+            let Some((resource, action)) = needle.rsplit_once(':') else {
+                return false;
+            };
+            crate::helpers::roles_allow_permission(
+                ctx,
+                organization_id,
+                user_identity,
+                roles,
+                false,
+                resource,
+                action,
+            )
+        },
+    )
+}
+
+fn validate_sod_with(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    explicit_global_admin: bool,
+    mut holds_permission: impl FnMut(&str) -> bool,
+) -> Result<(), String> {
+    // Preserve the existing explicit global administrator exemption. A module
+    // or resource wildcard does not grant that exemption.
+    if explicit_global_admin {
         return Ok(());
     }
-
     for rule in ctx
         .db
         .sod_conflict_rule()
         .sod_by_org()
         .filter(&organization_id)
-        .filter(|r| r.is_active)
+        .filter(|rule| rule.is_active)
     {
-        if permission_set_has(permissions, &rule.permission_a)
-            && permission_set_has(permissions, &rule.permission_b)
-        {
+        if holds_permission(&rule.permission_a) && holds_permission(&rule.permission_b) {
             return Err(format!(
                 "segregation of duties conflict: {} and {} cannot be held together",
                 rule.permission_a, rule.permission_b
@@ -603,7 +765,10 @@ pub(crate) fn validate_sod_for_permissions(
     Ok(())
 }
 
-fn caller_delegated_company_scope(ctx: &ReducerContext, organization_id: u64) -> Option<u64> {
+pub(crate) fn caller_delegated_company_scope(
+    ctx: &ReducerContext,
+    organization_id: u64,
+) -> Option<u64> {
     ctx.db
         .delegated_admin_scope()
         .delegated_admin_by_user()
@@ -612,11 +777,31 @@ fn caller_delegated_company_scope(ctx: &ReducerContext, organization_id: u64) ->
         .map(|s| s.company_id)
 }
 
+pub(crate) fn ensure_member_in_delegated_scope(
+    ctx: &ReducerContext,
+    org: u64,
+    identity: Identity,
+) -> Result<(), String> {
+    if let Some(company) = caller_delegated_company_scope(ctx, org) {
+        if !ctx
+            .db
+            .user_organization()
+            .user_org_by_user()
+            .filter(&identity)
+            .any(|m| m.organization_id == org && m.company_id == Some(company))
+        {
+            return Err("Member is outside the delegated company scope".into());
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn ensure_delegated_admin_may_assign_role(
     ctx: &ReducerContext,
     organization_id: u64,
     role: &Role,
 ) -> Result<(), String> {
+    ensure_identity_may_assign_role(ctx, organization_id, ctx.sender(), role)?;
     let Some(scope_company_id) = caller_delegated_company_scope(ctx, organization_id) else {
         return Ok(());
     };
@@ -630,6 +815,134 @@ pub(crate) fn ensure_delegated_admin_may_assign_role(
     }
 
     let _ = scope_company_id;
+    Ok(())
+}
+
+fn policy_action(action: &PermissionAction) -> &'static str {
+    match action {
+        PermissionAction::Read => "read",
+        PermissionAction::Write => "write",
+        PermissionAction::Create => "create",
+        PermissionAction::Delete => "delete",
+        PermissionAction::All => "*",
+    }
+}
+
+fn organization_has_admin(ctx: &ReducerContext, org: u64) -> bool {
+    ctx.db
+        .user_organization()
+        .iter()
+        .filter(|m| m.organization_id == org && m.is_active)
+        .any(|m| {
+            effective_roles(ctx, org, m.user_identity).is_ok_and(|roles| {
+                crate::core::access_lifecycle::member_is_admin(ctx, org, m.user_identity, &roles)
+            })
+        })
+}
+
+pub(crate) fn ensure_identity_may_assign_role(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    actor: Identity,
+    selected: &Role,
+) -> Result<(), String> {
+    let policies: Vec<_> = ctx
+        .db
+        .org_permission()
+        .perm_by_org()
+        .filter(&organization_id)
+        .collect();
+    let mut permissions = selected.permissions.clone();
+    permissions.extend(policies.iter().filter_map(|p| {
+        (p.subject == PermissionSubject::Role(selected.id) && p.effect == PermissionEffect::Allow)
+            .then(|| format!("{}:{}", p.resource, policy_action(&p.action)))
+    }));
+    ensure_identity_may_grant_permissions(ctx, organization_id, actor, &permissions)
+}
+
+fn ensure_identity_may_grant_permissions(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    actor: Identity,
+    permissions: &[String],
+) -> Result<(), String> {
+    if actor == ctx.sender() && crate::core::platform_operator::is_persistent_platform_operator(ctx)
+    {
+        return crate::helpers::check_global_operator_target(ctx, organization_id, "write");
+    }
+    let profile = find_user_profile_for_organization(ctx, actor, organization_id)
+        .filter(|p| p.is_active)
+        .ok_or("Administrator profile is inactive")?;
+    if profile.is_superuser {
+        return Ok(());
+    }
+    let roles = effective_roles(ctx, organization_id, actor)?;
+    let base = &roles[0];
+    let policies: Vec<_> = ctx
+        .db
+        .org_permission()
+        .perm_by_org()
+        .filter(&organization_id)
+        .collect();
+
+    for permission in permissions {
+        let (resource, action) = permission
+            .rsplit_once(':')
+            .ok_or("Invalid role permission")?;
+        if crate::helpers::resolve_permission(
+            ctx,
+            organization_id,
+            actor,
+            base.id,
+            &base.name,
+            &base.permissions,
+            false,
+            resource,
+            action,
+        ) != crate::helpers::PermissionResolution::Allow
+        {
+            return Err("Cannot grant permissions the administrator does not hold".into());
+        }
+    }
+    // A wildcard must not hide narrower denies held by the assigning administrator.
+    let canonical_permissions: Vec<_> = permissions
+        .iter()
+        .map(|p| {
+            let (r, a) = p.rsplit_once(':').expect("validated permission");
+            format!("{}:{a}", canonical_policy_resource(r))
+        })
+        .collect();
+    for policy in policies.iter().filter(|p| {
+        p.effect == PermissionEffect::Deny
+            && match p.subject {
+                PermissionSubject::Role(id) => roles.iter().any(|r| r.id == id),
+                PermissionSubject::User(id) => id == actor,
+            }
+    }) {
+        let resource = canonical_policy_resource(&policy.resource);
+        let actions: Vec<_> = if policy.action == PermissionAction::All {
+            permissions
+                .iter()
+                .filter_map(|p| p.rsplit_once(':').map(|(_, a)| a))
+                .filter(|a| *a != "*")
+                .chain(["read", "write", "create", "delete"])
+                .collect()
+        } else {
+            vec![policy_action(&policy.action)]
+        };
+        if actions.iter().any(|action| {
+            lumiere_policy_core::allows_in_module(
+                false,
+                &canonical_permissions,
+                &[],
+                &resource,
+                action,
+                crate::helpers::permission_resource_module(&resource),
+            )
+        }) {
+            return Err("Cannot grant permissions denied to the administrator".into());
+        }
+    }
     Ok(())
 }
 
@@ -676,7 +989,7 @@ pub(crate) fn ensure_resource_fields_writable(
     ctx: &ReducerContext,
     organization_id: u64,
     user_identity: Identity,
-    role_id: u64,
+    _role_id: u64,
     _role_name: &str,
     is_superuser: bool,
     resource: &str,
@@ -686,6 +999,7 @@ pub(crate) fn ensure_resource_fields_writable(
         return Ok(());
     }
 
+    let roles = effective_roles(ctx, organization_id, user_identity)?;
     let mut allowed: Option<Vec<String>> = None;
     for rule in ctx
         .db
@@ -696,14 +1010,22 @@ pub(crate) fn ensure_resource_fields_writable(
         if rule.action != FieldPermissionAction::Write {
             continue;
         }
-        if !field_permission_applies_to_user(&rule, user_identity, role_id) {
+        if !roles
+            .iter()
+            .any(|r| field_permission_applies_to_user(&rule, user_identity, r.id))
+        {
             continue;
         }
         if !field_resource_matches(&rule.resource, resource) {
             continue;
         }
-        allowed = Some(rule.allowed_fields.clone());
-        break;
+        allowed = Some(match allowed {
+            None => rule.allowed_fields.clone(),
+            Some(mut intersection) => {
+                intersection.retain(|field| rule.allowed_fields.contains(field));
+                intersection
+            }
+        });
     }
 
     let Some(allowed_fields) = allowed else {
@@ -729,9 +1051,19 @@ pub fn create_role(
     params: CreateRoleParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "role", "create")?;
+    ensure_delegated_admin_may_grant_permission(ctx, organization_id)?;
 
-    if params.name.is_empty() {
+    if params.name.trim().is_empty() {
         return Err("Role name cannot be empty".to_string());
+    }
+    if ctx
+        .db
+        .role()
+        .role_by_org()
+        .filter(&organization_id)
+        .any(|r| r.name.trim().eq_ignore_ascii_case(params.name.trim()))
+    {
+        return Err("A role with this name already exists in the organization".into());
     }
 
     let row = ctx.db.role().insert(Role {
@@ -749,9 +1081,12 @@ pub fn create_role(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    ensure_identity_may_assign_role(ctx, organization_id, ctx.sender(), &row)?;
+
+    write_business_audit(
         ctx,
         organization_id,
+        "create_role",
         AuditLogParams {
             company_id: None,
             table_name: "role",
@@ -773,7 +1108,7 @@ pub fn create_role(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     touch_policy_snapshots_for_role(ctx, organization_id, row.id);
 
@@ -792,7 +1127,18 @@ pub fn update_role(
         return Err("Cannot modify system roles".to_string());
     }
 
-    check_permission(ctx, role.organization_id, "role", "write")?;
+    let retiring = params.is_active == Some(false);
+    check_permission(
+        ctx,
+        role.organization_id,
+        "role",
+        if retiring { "delete" } else { "write" },
+    )?;
+    if retiring
+        && (params.name.is_some() || params.description.is_some() || params.permissions.is_some())
+    {
+        check_permission(ctx, role.organization_id, "role", "write")?;
+    }
 
     let old_values = serde_json::json!({
         "name": &role.name,
@@ -802,13 +1148,88 @@ pub fn update_role(
     })
     .to_string();
     let organization_id = role.organization_id;
+    ensure_delegated_admin_may_grant_permission(ctx, organization_id)?;
+    let changes_permissions =
+        params.permissions.is_some() || (params.is_active == Some(true) && !role.is_active);
 
     let updated_name = params.name.unwrap_or_else(|| role.name.clone());
+    if updated_name.trim().is_empty()
+        || ctx
+            .db
+            .role()
+            .role_by_org()
+            .filter(&organization_id)
+            .any(|r| r.id != role_id && r.name.trim().eq_ignore_ascii_case(updated_name.trim()))
+    {
+        return Err("Role name is empty or already in use".into());
+    }
     let updated_description = params.description.or_else(|| role.description.clone());
     let updated_permissions = params
         .permissions
         .unwrap_or_else(|| role.permissions.clone());
     let updated_is_active = params.is_active.unwrap_or(role.is_active);
+    let updated_metadata = params.metadata.or_else(|| role.metadata.clone());
+    let candidate = Role {
+        name: updated_name.clone(),
+        description: updated_description.clone(),
+        permissions: updated_permissions.clone(),
+        is_active: updated_is_active,
+        ..role.clone()
+    };
+    if changes_permissions {
+        ensure_identity_may_assign_role(ctx, organization_id, ctx.sender(), &candidate)?;
+    }
+    let mut had_admin = false;
+    let mut retains_admin = false;
+    for membership in ctx
+        .db
+        .user_organization()
+        .iter()
+        .filter(|m| m.organization_id == organization_id && m.is_active)
+    {
+        let Ok(mut roles) = effective_roles(ctx, organization_id, membership.user_identity) else {
+            continue;
+        };
+        had_admin |= crate::core::access_lifecycle::member_is_admin(
+            ctx,
+            organization_id,
+            membership.user_identity,
+            &roles,
+        );
+        for r in &mut roles {
+            if r.id == role_id {
+                *r = candidate.clone();
+            }
+        }
+        roles.retain(|r| r.is_active);
+        validate_sod_for_effective_roles(ctx, organization_id, membership.user_identity, &roles)?;
+        retains_admin |= crate::core::access_lifecycle::member_is_admin(
+            ctx,
+            organization_id,
+            membership.user_identity,
+            &roles,
+        );
+    }
+    if had_admin && !retains_admin {
+        return Err("Cannot remove the last organization administrator".into());
+    }
+    if !updated_is_active && role.is_active {
+        check_permission(ctx, organization_id, "role", "delete")?;
+        if ctx
+            .db
+            .user_organization()
+            .iter()
+            .any(|m| m.organization_id == organization_id && m.is_active && m.role_id == role_id)
+            || ctx.db.user_role_assignment().iter().any(|a| {
+                a.organization_id == organization_id
+                    && a.role_id == role_id
+                    && a.is_active
+                    && a.expires_at.is_none_or(|e| e > ctx.timestamp)
+            })
+        {
+            return Err("Role is assigned; reassign its members before retiring it".into());
+        }
+    }
     let mut changed_fields = Vec::new();
     if updated_name != role.name {
         changed_fields.push("name".to_string());
@@ -829,12 +1250,14 @@ pub fn update_role(
         permissions: updated_permissions.clone(),
         is_active: updated_is_active,
         updated_at: ctx.timestamp,
+        metadata: updated_metadata,
         ..role
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_role",
         AuditLogParams {
             company_id: None,
             table_name: "role",
@@ -853,7 +1276,7 @@ pub fn update_role(
             changed_fields,
             metadata: None,
         },
-    );
+    )?;
 
     touch_policy_snapshots_for_role(ctx, organization_id, role_id);
 
@@ -911,9 +1334,10 @@ pub fn grant_field_permission(
         created_at: ctx.timestamp,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "grant_field_permission",
         AuditLogParams {
             company_id: None,
             table_name: "field_permission",
@@ -935,7 +1359,7 @@ pub fn grant_field_permission(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     touch_policy_snapshots_for_subject(ctx, organization_id, &params.subject);
 
@@ -971,9 +1395,10 @@ pub fn revoke_field_permission(
 
     ctx.db.field_permission().id().delete(&permission_id);
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "revoke_field_permission",
         AuditLogParams {
             company_id: None,
             table_name: "field_permission",
@@ -984,11 +1409,52 @@ pub fn revoke_field_permission(
             changed_fields: vec![],
             metadata: None,
         },
-    );
+    )?;
 
     touch_policy_snapshots_for_subject(ctx, organization_id, &subject);
 
     Ok(())
+}
+
+fn require_skill_access_administrator(
+    ctx: &ReducerContext,
+    organization_id: u64,
+) -> Result<(), String> {
+    let caller = ctx.sender();
+    let roles = effective_roles(ctx, organization_id, caller)?;
+    if !crate::core::access_lifecycle::member_is_admin(ctx, organization_id, caller, &roles)
+        || find_user_profile_for_organization(ctx, caller, organization_id)
+            .is_none_or(|profile| !is_interactive_member_profile(&profile))
+    {
+        return Err("Organization administrator required to manage skill access".into());
+    }
+    check_permission(ctx, organization_id, "org_permission", "create")?;
+    check_permission(ctx, organization_id, "org_permission", "delete")
+}
+
+fn is_interactive_member_profile(profile: &crate::core::users::UserProfile) -> bool {
+    profile.is_active
+        && !profile.metadata.as_deref().is_some_and(|metadata| {
+            metadata.contains(lumiere_policy_core::PERSISTENT_PLATFORM_OPERATOR_METADATA_PREFIX)
+        })
+}
+
+fn skill_access_denial_target(
+    params: &GrantOrgPermissionParams,
+) -> Result<Option<Identity>, String> {
+    let Some(skill_key) = params.resource.strip_prefix(USER_SKILL_PERMISSION_PREFIX) else {
+        return Ok(None);
+    };
+    match params.subject {
+        PermissionSubject::User(identity)
+            if is_builtin_skill(skill_key)
+                && params.action == PermissionAction::All
+                && params.effect == PermissionEffect::Deny =>
+        {
+            Ok(Some(identity))
+        }
+        _ => Err("Built-in skill access supports only per-user revocations".into()),
+    }
 }
 
 #[spacetimedb::reducer]
@@ -1003,6 +1469,77 @@ pub fn grant_permission(
     if params.resource.is_empty() {
         return Err("resource cannot be empty".to_string());
     }
+
+    let skill_access_user = skill_access_denial_target(&params)?;
+    if let Some(target) = skill_access_user {
+        require_skill_access_administrator(ctx, organization_id)?;
+        let active_memberships = ctx
+            .db
+            .user_organization()
+            .user_org_by_user()
+            .filter(&target)
+            .filter(|row| row.organization_id == organization_id && row.is_active)
+            .take(2)
+            .count();
+        if active_memberships != 1
+            || find_user_profile_for_organization(ctx, target, organization_id)
+                .is_none_or(|profile| !is_interactive_member_profile(&profile))
+        {
+            return Err("Skill access target must be an active organization user".into());
+        }
+        if ctx
+            .db
+            .org_permission()
+            .perm_by_org()
+            .filter(&organization_id)
+            .any(|row| {
+                row.resource == params.resource
+                    && row.subject == params.subject
+                    && row.action == params.action
+                    && row.effect == params.effect
+            })
+        {
+            return Ok(());
+        }
+    }
+
+    match params.subject {
+        PermissionSubject::Role(id) => {
+            if !ctx
+                .db
+                .role()
+                .id()
+                .find(id)
+                .is_some_and(|r| r.organization_id == organization_id && r.is_active)
+            {
+                return Err("Permission role is inactive or outside the organization".into());
+            }
+        }
+        PermissionSubject::User(id) => {
+            if !ctx
+                .db
+                .user_organization()
+                .user_org_by_user()
+                .filter(&id)
+                .any(|m| m.organization_id == organization_id)
+            {
+                return Err("Permission user is outside the organization".into());
+            }
+        }
+    }
+    if params.effect == PermissionEffect::Allow {
+        ensure_identity_may_grant_permissions(
+            ctx,
+            organization_id,
+            ctx.sender(),
+            &[format!(
+                "{}:{}",
+                params.resource,
+                policy_action(&params.action)
+            )],
+        )?;
+    }
+    let had_admin = organization_has_admin(ctx, organization_id);
 
     let role_id = match &params.subject {
         PermissionSubject::Role(rid) => Some(*rid),
@@ -1021,23 +1558,29 @@ pub fn grant_permission(
         created_at: ctx.timestamp,
     });
 
-    write_audit_log_v2(
+    if had_admin && !organization_has_admin(ctx, organization_id) {
+        return Err("Cannot remove the last organization administrator".into());
+    }
+
+    let mut new_values = serde_json::json!({
+        "resource": params.resource,
+        "action": format!("{:?}", params.action),
+        "effect": format!("{:?}", params.effect),
+    });
+    if let Some(identity) = skill_access_user {
+        new_values["skill_access_user"] = identity.to_hex().to_string().into();
+    }
+    write_business_audit(
         ctx,
         organization_id,
+        "grant_permission",
         AuditLogParams {
             company_id: None,
             table_name: "org_permission",
             record_id: row.id,
             action: "CREATE",
             old_values: None,
-            new_values: Some(
-                serde_json::json!({
-                    "resource": params.resource,
-                    "action": format!("{:?}", params.action),
-                    "effect": format!("{:?}", params.effect),
-                })
-                .to_string(),
-            ),
+            new_values: Some(new_values.to_string()),
             changed_fields: vec![
                 "resource".to_string(),
                 "action".to_string(),
@@ -1045,7 +1588,7 @@ pub fn grant_permission(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     touch_policy_snapshots_for_subject(ctx, organization_id, &params.subject);
 
@@ -1072,29 +1615,41 @@ pub fn revoke_permission(
     }
 
     let subject = row.subject.clone();
-    let old_values = serde_json::json!({
+    let mut old_values = serde_json::json!({
         "resource": row.resource,
         "action": format!("{:?}", row.action),
         "effect": format!("{:?}", row.effect),
-    })
-    .to_string();
+    });
 
+    ensure_delegated_admin_may_grant_permission(ctx, organization_id)?;
+    if row.resource.starts_with(USER_SKILL_PERMISSION_PREFIX) {
+        require_skill_access_administrator(ctx, organization_id)?;
+        if let PermissionSubject::User(identity) = &subject {
+            old_values["skill_access_user"] = identity.to_hex().to_string().into();
+        }
+    }
+    let had_admin = organization_has_admin(ctx, organization_id);
     ctx.db.org_permission().id().delete(&permission_id);
 
-    write_audit_log_v2(
+    if had_admin && !organization_has_admin(ctx, organization_id) {
+        return Err("Cannot remove the last organization administrator".into());
+    }
+
+    write_business_audit(
         ctx,
         organization_id,
+        "revoke_permission",
         AuditLogParams {
             company_id: None,
             table_name: "org_permission",
             record_id: permission_id,
             action: "DELETE",
-            old_values: Some(old_values),
+            old_values: Some(old_values.to_string()),
             new_values: None,
             changed_fields: vec![],
             metadata: None,
         },
-    );
+    )?;
 
     touch_policy_snapshots_for_subject(ctx, organization_id, &subject);
 
@@ -1127,9 +1682,10 @@ pub fn create_sod_conflict_rule(
         metadata: params.metadata.clone(),
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_sod_conflict_rule",
         AuditLogParams {
             company_id: None,
             table_name: "sod_conflict_rule",
@@ -1147,7 +1703,7 @@ pub fn create_sod_conflict_rule(
             changed_fields: vec!["permission_a".to_string(), "permission_b".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1222,9 +1778,10 @@ pub fn update_sod_conflict_rule(
         ..rule
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_sod_conflict_rule",
         AuditLogParams {
             company_id: None,
             table_name: "sod_conflict_rule",
@@ -1246,7 +1803,7 @@ pub fn update_sod_conflict_rule(
             changed_fields,
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1289,9 +1846,10 @@ pub fn grant_delegated_admin_scope(
         metadata: params.metadata.clone(),
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "grant_delegated_admin_scope",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "delegated_admin_scope",
@@ -1308,7 +1866,7 @@ pub fn grant_delegated_admin_scope(
             changed_fields: vec!["user_identity".to_string(), "company_id".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1351,9 +1909,10 @@ pub fn revoke_delegated_admin_scope(
             ..scope
         });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "revoke_delegated_admin_scope",
         AuditLogParams {
             company_id: Some(scope.company_id),
             table_name: "delegated_admin_scope",
@@ -1371,7 +1930,7 @@ pub fn revoke_delegated_admin_scope(
             changed_fields: vec!["is_active".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1385,24 +1944,34 @@ pub fn assign_role(
     params: AssignRoleParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "user_role_assignment", "create")?;
+    ensure_member_in_delegated_scope(ctx, organization_id, user_identity)?;
 
     let role = ctx.db.role().id().find(&role_id).ok_or("Role not found")?;
 
-    if role.organization_id != organization_id {
+    if role.organization_id != organization_id || !role.is_active {
         return Err("Role does not belong to this organization".to_string());
     }
 
     ensure_delegated_admin_may_assign_role(ctx, organization_id, &role)?;
 
-    let effective_permissions =
-        permission_strings_for_user(ctx, organization_id, user_identity, Some(role_id))?;
-    validate_sod_for_permissions(ctx, organization_id, &effective_permissions)?;
+    if params.expires_at_micros.is_some_and(|expiry| {
+        expiry > i64::MAX as u64 || expiry <= ctx.timestamp.to_micros_since_unix_epoch() as u64
+    }) {
+        return Err("Role expiry must be in the future".into());
+    }
+
+    let mut proposed_roles = effective_roles(ctx, organization_id, user_identity)?;
+    if !proposed_roles.iter().any(|assigned| assigned.id == role_id) {
+        proposed_roles.push(role.clone());
+    }
+    validate_sod_for_effective_roles(ctx, organization_id, user_identity, &proposed_roles)?;
 
     let already_assigned = ctx.db.user_role_assignment().iter().any(|a| {
         a.user_identity == user_identity
             && a.role_id == role_id
             && a.organization_id == organization_id
             && a.is_active
+            && a.expires_at.is_none_or(|expiry| expiry > ctx.timestamp)
     });
 
     if already_assigned {
@@ -1426,9 +1995,10 @@ pub fn assign_role(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "assign_role",
         AuditLogParams {
             company_id: None,
             table_name: "user_role_assignment",
@@ -1450,7 +2020,7 @@ pub fn assign_role(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     touch_policy_snapshot_for_user(ctx, organization_id, user_identity);
 
@@ -1475,10 +2045,41 @@ pub fn revoke_role(
     if assignment.organization_id != organization_id {
         return Err("Role assignment does not belong to this organization".to_string());
     }
+    ensure_member_in_delegated_scope(ctx, organization_id, assignment.user_identity)?;
     if !assignment.is_active {
         return Err("Role assignment is already revoked".to_string());
     }
 
+    let before = effective_roles(ctx, organization_id, assignment.user_identity)?;
+    let membership = ctx
+        .db
+        .user_organization()
+        .user_org_by_user()
+        .filter(&assignment.user_identity)
+        .find(|m| m.organization_id == organization_id && m.is_active)
+        .ok_or("Membership missing")?;
+    let after: Vec<_> = before
+        .iter()
+        .filter(|r| r.id != assignment.role_id || r.id == membership.role_id)
+        .cloned()
+        .collect();
+    if crate::core::access_lifecycle::member_is_admin(
+        ctx,
+        organization_id,
+        assignment.user_identity,
+        &before,
+    ) && !crate::core::access_lifecycle::member_is_admin(
+        ctx,
+        organization_id,
+        assignment.user_identity,
+        &after,
+    ) {
+        crate::core::access_lifecycle::ensure_another_admin(
+            ctx,
+            organization_id,
+            assignment.user_identity,
+        )?;
+    }
     let old_values = serde_json::json!({
         "user_identity": assignment.user_identity.to_hex().to_string(),
         "role_id": assignment.role_id,
@@ -1497,9 +2098,10 @@ pub fn revoke_role(
             ..assignment
         });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "revoke_role",
         AuditLogParams {
             company_id: None,
             table_name: "user_role_assignment",
@@ -1517,7 +2119,7 @@ pub fn revoke_role(
             changed_fields: vec!["is_active".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     touch_policy_snapshot_for_user(ctx, organization_id, user_identity);
 

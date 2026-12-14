@@ -1,17 +1,32 @@
 "use client"
 
-import { useState, useMemo, useEffect } from "react"
+import Link from "next/link"
+import { useState, useMemo, useEffect, useLayoutEffect, useRef, type MouseEvent } from "react"
+import { useTableDensity } from "../hooks/use-table-density"
+import { TableDensityControl } from "../composed/table-density-control"
+import { ListToolbar, ListToolbarFields, ListToolbarField, ListToolbarActions, ListToolbarSettings, ListToolbarSettingsTrigger, ListSelectionActions } from "../composed/list-toolbar"
+import { useWorkspaceProfile } from "../lib/workspace-profile-context"
+import { useTranslation } from "@lumiere/i18n"
 import { cn } from "../lib/utils"
-import type { EntityAction, EntityRow, EntityTableConfig } from "../lib/entity-view-types"
+import type {
+  EntityAction,
+  EntityActionConfirmation,
+  EntityRow,
+  EntityRowAction,
+  EntityTableConfig,
+} from "../lib/entity-view-types"
 import { filterEntitySurface } from "../lib/entity-view-types"
 import { useRBAC } from "../lib/rbac-context"
+import { useCurrencyFormat } from "../lib/currency-context"
 import {
+  BOUNDED_TABLE_ROW_COUNT,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
+  TableSortButton,
 } from "../components/table"
 import { Input } from "../components/input"
 import { Button } from "../components/button"
@@ -32,26 +47,28 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../components/select"
-import {
-  Pagination,
-  PaginationContent,
-  PaginationEllipsis,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from "../components/pagination"
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "../components/empty"
+import { TABLE_PAGE_SIZE, TablePager } from "../components/table-pager"
+import { EmptyStateCard } from "../components/empty-state-card"
+import { decideListEmptyState, resolveEmptyCtas, type ResolvedEmptyCta } from "../lib/list-empty-state"
 import { Skeleton } from "../components/skeleton"
-import { TooltipProvider } from "../components/tooltip"
-import { Search, ArrowUp, ArrowDown, ArrowUpDown, FileDown, X } from "lucide-react"
+import { Checkbox } from "../components/checkbox"
+import { showWorkflowToast } from "../lib/workflow-toast"
+import { listScroller, useListReturn } from "./use-list-return"
+import { listSorting, type ListLocation } from "../lib/workspace-position"
+import { commitRecordListFor, readListAnchor, rememberRecordList } from "../lib/record-list-context"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../components/tooltip"
+import { ExplainPopover } from "../components/contextual-help"
+import { Kbd } from "../components/kbd"
+import { Search, ArrowUp, ArrowDown, ArrowUpDown, Bookmark, ChevronDown, Columns3, FileDown, Trash2, X, Inbox, SearchX, Loader2, MoreHorizontal } from "lucide-react"
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "../components/dropdown-menu"
+import { EntityFacetFilter } from "./entity-facet-filter"
 import {
   radixSelectControlledValue,
   radixSelectItemValue,
@@ -59,18 +76,43 @@ import {
 } from "../forms/utils/radix-select-empty-value"
 import {
   formatEntityFieldValue,
-  formatTimestampLike,
   getRowField,
 } from "../lib/entity-row-utils"
-import { rowsToCsv, downloadCsv } from "../lib/export-csv"
+import { unwrapEntityValue } from "../lib/entity-row-values"
+import { markdownToPlainText } from "../lib/markdown"
+import { useEntityTableExport } from "./use-entity-table-export"
+import { rowFilterValue } from "../lib/entity-table-engine"
+import { useEntityTable } from "./use-entity-table"
+import { InlineEditCell } from "./inline-edit-cell"
+import {
+  EMPTY_TABLE_VIEW,
+  countRowsBy,
+  groupRowsBy,
+  readTableView,
+  tableViewStorageKey,
+  readSavedFilters,
+  removeSavedFilter,
+  sumRowsByCurrency,
+  savedFiltersStorageKey,
+  toggleHiddenColumn,
+  upsertSavedFilter,
+  type EntityTableViewState,
+  type SavedTableFilter,
+} from "../lib/entity-table-view"
+import { Popover, PopoverContent, PopoverTrigger } from "../components/popover"
+import { asEntityCellTextLink, EntityCellText } from "./entity-cell-text"
+import { ACTION_COLUMN_REM, allocateEntityColumnWidths, SELECTION_COLUMN_REM } from "./entity-table-layout"
 
-const PAGE_SIZE = 25
+const PAGE_SIZE = TABLE_PAGE_SIZE
+/** Rows-per-page choices offered under every table. */
+export const ENTITY_TABLE_PAGE_SIZES = [10, 25, 50, 100] as const
 const LOADING_ROW_COUNT = 5
 
-type SortDirection = "asc" | "desc"
-
 interface EntityTableProps {
+  listLocation?: ListLocation
   config: EntityTableConfig
+  /** Stable list identity for density when saved filters are not enabled. */
+  densityKey?: string
   data: EntityRow[]
   /** Row key value highlighted as the ERP AI focus target */
   aiFocusRowKey?: string
@@ -81,46 +123,20 @@ interface EntityTableProps {
   initialFilters?: Record<string, string>
   /** Clears a parent-owned filter at its source rather than persisting a local override. */
   onInitialFilterClear?: (key: string) => void
+  /** Explicitly enable export for a reviewed list. Export is fail-closed by default. */
+  allowExport?: boolean
+  /** Narrowing applied above the table (a KPI tile): counts as an active filter for the empty state. */
+  externalFilter?: { active: boolean; onClear?: () => void }
 }
 
-function rowFilterValue(row: EntityRow, key: string): string {
-  const val = row[key]
-  if (val == null) return ""
-  if (typeof val === "object" && !Array.isArray(val)) {
-    const obj = val as EntityRow
-    if ("tag" in obj && typeof obj.tag === "string") return obj.tag
-    if ("some" in obj) return rowFilterValue({ [key]: obj.some }, key)
-  }
-  return String(val)
-}
-
-function csvCellValue(value: unknown): string | number {
-  if (value == null) return ""
-  if (typeof value === "string" || typeof value === "number") return value
-  if (typeof value === "boolean") return value ? "Yes" : "No"
-  if (typeof value === "object" && !Array.isArray(value)) {
-    const obj = value as EntityRow
-    if ("tag" in obj && typeof obj.tag === "string") return obj.tag
-    if ("some" in obj) return csvCellValue(obj.some)
-    const d = formatTimestampLike(value)
-    if (d) return d.toISOString()
-  }
-  return String(value)
-}
-
-function compareRowValues(a: unknown, b: unknown, direction: SortDirection): number {
-  const mul = direction === "asc" ? 1 : -1
-  if (a == null && b == null) return 0
-  if (a == null) return 1
-  if (b == null) return -1
-
-  const dateA = formatTimestampLike(a)
-  const dateB = formatTimestampLike(b)
-  if (dateA && dateB) return mul * (dateA.getTime() - dateB.getTime())
-
-  if (typeof a === "number" && typeof b === "number") return mul * (a - b)
-
-  return mul * String(a).localeCompare(String(b), undefined, { numeric: true })
+/** "Status" → "All statuses", "Priority" → "All priorities". */
+export function allFilterLabel(label: string): string {
+  const lower = label.toLowerCase()
+  let plural: string
+  if (/[^aeiou]y$/.test(lower)) plural = `${lower.slice(0, -1)}ies`
+  else if (/(s|x|z|ch|sh)$/.test(lower)) plural = `${lower}es`
+  else plural = `${lower}s`
+  return `All ${plural}`
 }
 
 function readPersistedFilters(
@@ -137,41 +153,56 @@ function readPersistedFilters(
   )
 }
 
-function paginationItems(currentPage: number, totalPages: number): Array<number | "ellipsis"> {
-  if (totalPages <= 7) {
-    return Array.from({ length: totalPages }, (_, index) => index + 1)
-  }
-
-  const items: Array<number | "ellipsis"> = [1]
-  if (currentPage > 3) items.push("ellipsis")
-
-  const start = Math.max(2, currentPage - 1)
-  const end = Math.min(totalPages - 1, currentPage + 1)
-  for (let page = start; page <= end; page += 1) items.push(page)
-
-  if (currentPage < totalPages - 2) items.push("ellipsis")
-  items.push(totalPages)
-  return items
-}
-
 export function EntityTable({
   config,
+  densityKey,
   data,
   aiFocusRowKey,
   onRowClick,
   className,
   isLoading = false,
+  listLocation,
   initialFilters,
   onInitialFilterClear,
+  allowExport,
+  externalFilter,
 }: EntityTableProps) {
+  const { t } = useTranslation()
+  const currencyFormat = useCurrencyFormat()
   const { checkPermission } = useRBAC()
-  const [search, setSearch] = useState("")
+  const [anchor] = useState(() => listLocation ? readListAnchor(listLocation) : undefined)
+  const [search, setSearch] = useState(config.searchable ? anchor?.search ?? "" : "")
+  const searchInputRef = useRef<HTMLInputElement | null>(null)
   const [persistedFilters, setPersistedFilters] = useState<Record<string, string>>({})
   const [loadedListViewKey, setLoadedListViewKey] = useState<string | null>(null)
-  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set())
-  const [sortKey, setSortKey] = useState<string | null>(null)
-  const [sortDirection, setSortDirection] = useState<SortDirection>("asc")
-  const [page, setPage] = useState(1)
+  const [pendingActionIds, setPendingActionIds] = useState<ReadonlySet<string>>(new Set())
+  const [pageSize, setPageSize] = useState<number>(() =>
+    ENTITY_TABLE_PAGE_SIZES.find(size => size === anchor?.pageSize) ?? PAGE_SIZE,
+  )
+
+  useEffect(() => {
+    if (!config.searchable) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target as HTMLElement | null
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return
+      }
+      if (searchInputRef.current) {
+        event.preventDefault()
+        searchInputRef.current.focus()
+        searchInputRef.current.select()
+      }
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [config.searchable])
   const persistedFilterKeys = useMemo(
     () => new Set(config.filters?.map((filter) => filter.key) ?? []),
     [config.filters],
@@ -208,22 +239,106 @@ export function EntityTable({
     }
   }, [config.listViewKey, loadedListViewKey, persistedFilters])
 
-  const filters = useMemo(
-    () => ({ ...persistedFilters, ...initialFilters }),
-    [initialFilters, persistedFilters],
-  )
+  const [savedFilters, setSavedFilters] = useState<SavedTableFilter[]>([])
+  const [loadedSavedKey, setLoadedSavedKey] = useState<string | null>(null)
+  const [newFilterName, setNewFilterName] = useState("")
 
   useEffect(() => {
-    setPage(1)
-  }, [search, filters, sortKey, sortDirection, data.length])
+    const key = config.listViewKey
+    if (!key || typeof window === "undefined") {
+      setSavedFilters([])
+      setLoadedSavedKey(key ?? "")
+      return
+    }
+    let saved: SavedTableFilter[] = []
+    try {
+      const raw = window.localStorage.getItem(savedFiltersStorageKey(key))
+      if (raw) saved = readSavedFilters(JSON.parse(raw) as unknown, persistedFilterKeys)
+    } catch {
+      // ignore corrupt saved filters
+    }
+    setSavedFilters(saved)
+    setLoadedSavedKey(key)
+  }, [config.listViewKey, persistedFilterKeys])
 
-  const columns = useMemo(
+  useEffect(() => {
+    const key = config.listViewKey
+    if (!key || loadedSavedKey !== key || typeof window === "undefined") return
+    try {
+      window.localStorage.setItem(savedFiltersStorageKey(key), JSON.stringify(savedFilters))
+    } catch {
+      // ignore quota errors
+    }
+  }, [config.listViewKey, loadedSavedKey, savedFilters])
+
+  const filters = useMemo(() => {
+    const active = { ...persistedFilters, ...initialFilters }
+    for (const { key, normalizeValue } of config.filters ?? []) {
+      const value = active[key]
+      if (normalizeValue && value && value !== "__all__") active[key] = normalizeValue(value)
+    }
+    return active
+  }, [config.filters, initialFilters, persistedFilters])
+
+  const permittedColumns = useMemo(
     () => filterEntitySurface(config.columns, checkPermission),
     [config.columns, checkPermission],
+  )
+  const groupableFilters = useMemo(
+    () => (config.filters ?? []).filter((filter) => (filter.options?.length ?? 0) > 0),
+    [config.filters],
+  )
+  const defaultView = useMemo((): EntityTableViewState => {
+    const hiddenColumns = permittedColumns.filter((column) => column.defaultHidden).map((column) => column.key)
+    return hiddenColumns.length > 0 && hiddenColumns.length < permittedColumns.length
+      ? { ...EMPTY_TABLE_VIEW, hiddenColumns }
+      : EMPTY_TABLE_VIEW
+  }, [permittedColumns])
+  const [view, setView] = useState<EntityTableViewState>(defaultView)
+  const pendingToolbarActionRef = useRef<EntityAction | undefined>(undefined)
+  const [loadedViewKey, setLoadedViewKey] = useState<string | null>(null)
+  const permittedColumnKeys = useMemo(() => permittedColumns.map((col) => col.key), [permittedColumns])
+  const groupKeys = useMemo(() => groupableFilters.map((filter) => filter.key), [groupableFilters])
+
+  useEffect(() => {
+    const key = config.listViewKey
+    if (!key || typeof window === "undefined") {
+      setView(defaultView)
+      setLoadedViewKey(key ?? "")
+      return
+    }
+    let saved = defaultView
+    try {
+      const raw = window.localStorage.getItem(tableViewStorageKey(key))
+      if (raw) saved = readTableView(JSON.parse(raw) as unknown, permittedColumnKeys, groupKeys)
+    } catch {
+      // ignore corrupt saved view
+    }
+    setView(saved)
+    setLoadedViewKey(key)
+  }, [config.listViewKey, defaultView, permittedColumnKeys, groupKeys])
+
+  useEffect(() => {
+    const key = config.listViewKey
+    if (!key || loadedViewKey !== key || typeof window === "undefined") return
+    try {
+      window.localStorage.setItem(tableViewStorageKey(key), JSON.stringify(view))
+    } catch {
+      // ignore quota errors
+    }
+  }, [config.listViewKey, loadedViewKey, view])
+
+  const columns = useMemo(
+    () => permittedColumns.filter((col) => !view.hiddenColumns.includes(col.key)),
+    [permittedColumns, view.hiddenColumns],
   )
   const actions = useMemo(
     () => filterEntitySurface(config.actions, checkPermission),
     [config.actions, checkPermission],
+  )
+  const rowActions = useMemo(
+    () => filterEntitySurface(config.rowActions, checkPermission),
+    [config.rowActions, checkPermission],
   )
 
   const rowKey = config.rowKey ?? "id"
@@ -234,112 +349,418 @@ export function EntityTable({
     ([key, value]) => value && value !== "__all__" && !config.filters?.some((f) => f.key === key),
   )
 
-  const filtered = useMemo(() => {
-    let rows = data
+  const {
+    table,
+    sortedRows: sorted,
+    pageRows,
+    selectedRows,
+    selectedCount,
+    currentPage,
+    pageCount: totalPages,
+    setPage,
+    sortedBy,
+    toggleSort,
+    clearSelection,
+  } = useEntityTable({
+    columns,
+    data,
+    rowKey,
+    pageSize,
+    searchKeys: config.searchKeys,
+    routeSorting: listLocation ? {
+      value: listSorting(listLocation.sort, columns),
+      onChange: ([sort]) => {
+        if (sort) listLocation.onSort(`${sort.id}.${sort.desc ? "desc" : "asc"}`)
+      },
+    } : undefined,
+    search,
+    filters,
+    groupBy: view.groupBy,
+  })
 
-    if (search && config.searchKeys?.length) {
-      const q = search.toLowerCase()
-      rows = rows.filter((row) =>
-        config.searchKeys!.some((k) => String(row[k] ?? "").toLowerCase().includes(q)),
-      )
-    }
+  const singleKey =
+    selectedCount === 1 && selectedRows.length === 1 ? getRowField(selectedRows[0]!, rowKey) : null
+  const onSingleSelectionChange = config.onSingleSelectionChange
+  useLayoutEffect(() => {
+    if (!onSingleSelectionChange) return
+    onSingleSelectionChange(singleKey)
+    return () => onSingleSelectionChange(null)
+  }, [onSingleSelectionChange, singleKey])
 
-    for (const [key, val] of Object.entries(filters)) {
-      if (val && val !== "__all__") {
-        rows = rows.filter(
-          (row) => rowFilterValue(row, key).toLowerCase() === val.toLowerCase(),
-        )
-      }
-    }
-
-    return rows
-  }, [data, search, filters, config.searchKeys])
-
-  const sorted = useMemo(() => {
-    if (!sortKey) return filtered
-    return [...filtered].sort((a, b) =>
-      compareRowValues(getRowField(a, sortKey), getRowField(b, sortKey), sortDirection),
-    )
-  }, [filtered, sortKey, sortDirection])
-
-  const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE))
-  const currentPage = Math.min(page, totalPages)
-
-  const paginated = useMemo(() => {
-    const start = (currentPage - 1) * PAGE_SIZE
-    return sorted.slice(start, start + PAGE_SIZE)
-  }, [sorted, currentPage])
-
-  const selectedRows = filtered.filter((row) =>
-    selectedKeys.has(String(getRowField(row, rowKey) ?? "")),
+  const groupFilter = groupableFilters.find((filter) => filter.key === view.groupBy)
+  const groupCounts = useMemo(
+    () => (view.groupBy ? countRowsBy(sorted, view.groupBy) : null),
+    [sorted, view.groupBy],
   )
-
-  const toggleRow = (key: string) => {
-    setSelectedKeys((prev) => {
-      if (prev.size === 1 && prev.has(key)) return prev
-      const next = new Set(prev)
-      next.has(key) ? next.delete(key) : next.add(key)
-      return next
-    })
-  }
+  const currencyColumns = useMemo(() => columns.filter((col) => col.type === "currency"), [columns])
+  const groupSums = useMemo(() => {
+    const groupKey = view.groupBy
+    if (!groupKey) return null
+    return new Map(
+      currencyColumns.map((col) => [
+        col.key,
+        sumRowsByCurrency(sorted, groupKey, col.key, col.currencyKey ?? currencyFormat.rowCurrencyKey),
+      ] as const),
+    )
+  }, [sorted, view.groupBy, currencyColumns, currencyFormat.rowCurrencyKey])
+  // Rows of the group on top of this page that began on the previous one.
+  const continuedGroup = useMemo(() => {
+    const groupKey = view.groupBy
+    const start = (currentPage - 1) * pageSize
+    if (!groupKey || start === 0) return null
+    const previous = sorted[start - 1]
+    return previous ? rowFilterValue(previous, groupKey) : null
+  }, [sorted, view.groupBy, currentPage, pageSize])
+  const renderGroups = useMemo(
+    () => (view.groupBy ? groupRowsBy(pageRows, view.groupBy) : [{ value: "", rows: pageRows }]),
+    [pageRows, view.groupBy],
+  )
+  const groupLabel = (value: string): string =>
+    value === ""
+      ? "None"
+      : (groupFilter?.options?.find((option) => String(option.value) === value)?.label ?? value)
 
   const [pendingConfirm, setPendingConfirm] = useState<{
-    action: EntityAction
+    confirm: EntityActionConfirmation
     rows: EntityRow[]
+    run: () => void
   } | null>(null)
 
+  /** Runs the action, keeps its button pending until it settles, and reports failures. */
+  const executeAction = async (action: EntityAction, rows: EntityRow[]) => {
+    if (pendingActionIds.has(action.id)) return
+    setPendingActionIds((prev) => new Set(prev).add(action.id))
+    try {
+      await action.onClick(rows)
+      if (action.successMessage) {
+        showWorkflowToast({ kind: "success", title: action.successMessage })
+      }
+    } catch (error) {
+      showWorkflowToast({
+        kind: "error",
+        title: `${action.label} failed`,
+        description: error instanceof Error ? error.message : String(error),
+      })
+    } finally {
+      setPendingActionIds((prev) => {
+        const next = new Set(prev)
+        next.delete(action.id)
+        return next
+      })
+    }
+  }
+
   const runAction = (action: EntityAction) => {
-    if (action.confirm) setPendingConfirm({ action, rows: selectedRows })
-    else action.onClick(selectedRows)
+    const rows = selectedRows
+    if (action.confirm) {
+      setPendingConfirm({ confirm: action.confirm, rows, run: () => void executeAction(action, rows) })
+    } else {
+      void executeAction(action, rows)
+    }
+  }
+
+  /** Runs a row menu entry; its pending state is keyed by action and row. */
+  const executeRowAction = async (action: EntityRowAction, row: EntityRow, pendingId: string) => {
+    if (pendingActionIds.has(pendingId)) return
+    setPendingActionIds((prev) => new Set(prev).add(pendingId))
+    try {
+      await action.onClick(row)
+      if (action.successMessage) showWorkflowToast({ kind: "success", title: action.successMessage })
+    } catch (error) {
+      showWorkflowToast({
+        kind: "error",
+        title: `${action.label} failed`,
+        description: error instanceof Error ? error.message : String(error),
+      })
+    } finally {
+      setPendingActionIds((prev) => {
+        const next = new Set(prev)
+        next.delete(pendingId)
+        return next
+      })
+    }
+  }
+
+  const runRowAction = (action: EntityRowAction, row: EntityRow, rowId: string) => {
+    const pendingId = `row:${rowId}:${action.id}`
+    if (action.confirm) {
+      setPendingConfirm({ confirm: action.confirm, rows: [row], run: () => void executeRowAction(action, row, pendingId) })
+    } else {
+      void executeRowAction(action, row, pendingId)
+    }
   }
 
   const hasActions = actions.length > 0
+  // Row actions only appear once rows are selected; inapplicable ones stay
+  // visible but disabled so the selection's state is still explained.
+  const selectionActions = actions.filter((action) => action.requiresSelection)
+  const toolbarActions = actions.filter((action) => !action.requiresSelection)
+  const toolbarGroups = new Map<string, { label: string; actions: EntityAction[] }>()
+  for (const action of toolbarActions) {
+    if (!action.toolbarGroup) continue
+    const group = toolbarGroups.get(action.toolbarGroup.id) ?? { label: action.toolbarGroup.label, actions: [] }
+    group.actions.push(action)
+    toolbarGroups.set(action.toolbarGroup.id, group)
+  }
+  const renderActionButton = (action: EntityAction) => {
+    const Icon = action.icon
+    const isPending = pendingActionIds.has(action.id)
+    const needsSingleRow =
+      action.requiresSelection === true &&
+      (action.selection ?? "single") === "single" &&
+      selectedRows.length > 1
+    return (
+      <Button
+        key={action.id}
+        variant={action.variant ?? "outline"}
+        size="sm"
+        disabled={
+          isPending ||
+          needsSingleRow ||
+          (selectedRows.length > 0 && action.isApplicable?.(selectedRows) === false)
+        }
+        title={needsSingleRow ? "Select a single record to use this action" : undefined}
+        aria-busy={isPending || undefined}
+        onClick={() => runAction(action)}
+        className="h-auto min-h-7 max-w-full whitespace-normal text-left"
+        data-testid={`entity-action-${action.id}`}
+      >
+        {isPending ? (
+          <Loader2 className="size-4 motion-safe:animate-spin" />
+        ) : (
+          Icon && <Icon className="size-4" />
+        )}
+        <span className="min-w-0 [overflow-wrap:anywhere]">{action.label}</span>
+      </Button>
+    )
+  }
   const selectionToggleOnRowClick =
     config.rowSelectionToggleOnClick ??
     (hasActions && actions.some((a) => a.requiresSelection === true))
   const rowsAreInteractive = Boolean(onRowClick || selectionToggleOnRowClick)
+  // Rows can be ticked individually, and the whole page at once, whenever the table has actions
+  // that run on a selection.
+  const showSelectColumn = selectionActions.length > 0 || config.selectable === true || !!onSingleSelectionChange
+  const selectColumnCount = showSelectColumn ? 1 : 0
+  const rowActionColumnCount = rowActions.length > 0 ? 1 : 0
+  const hasColumnLayouts = columns.some((column) => column.layout)
+  const fixedTracks = hasColumnLayouts && (isLoading || pageRows.length > 0)
+  const bounded = pageRows.length >= BOUNDED_TABLE_ROW_COUNT
+  const viewportRef = useRef<HTMLDivElement>(null)
+  const [viewportRem, setViewportRem] = useState<number>()
 
-  const activateRow = (key: string, row: EntityRow) => {
-    if (selectionToggleOnRowClick) toggleRow(key)
-    onRowClick?.(row)
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current
+    if (!fixedTracks || !viewport) return
+    const update = () => {
+      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
+      if (rem > 0 && viewport.clientWidth > 0) setViewportRem(viewport.clientWidth / rem)
+    }
+    update()
+    if (typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(update)
+    observer.observe(viewport)
+    return () => observer.disconnect()
+  }, [fixedTracks])
+
+  useLayoutEffect(() => {
+    if (viewportRef.current) viewportRef.current.scrollTop = 0
+  }, [currentPage, pageSize])
+
+  const rowLeftList = useListReturn({
+    anchor, location: listLocation, rows: sorted, rowKey, pageSize, page: currentPage, setPage, viewport: viewportRef,
+    ready: !isLoading && loadedListViewKey === (config.listViewKey ?? "") && loadedViewKey === (config.listViewKey ?? ""),
+  })
+
+  const controlsRem = selectColumnCount * SELECTION_COLUMN_REM + rowActionColumnCount * ACTION_COLUMN_REM
+  const trackWidths = useMemo(() =>
+    fixedTracks ? allocateEntityColumnWidths(columns, viewportRem == null ? undefined : viewportRem - controlsRem) : [],
+  [columns, controlsRem, fixedTracks, viewportRem])
+  const tableWidth = trackWidths.reduce((total, width) => total + width, controlsRem)
+
+  const activateRow = (tableRow: (typeof pageRows)[number]) => {
+    // A click on the only selected row keeps it selected; untick it with its checkbox.
+    if (selectionToggleOnRowClick && !(selectedCount === 1 && tableRow.getIsSelected())) {
+      tableRow.toggleSelected()
+    }
+    onRowClick?.(tableRow.original)
   }
 
   const handleSort = (columnKey: string, sortable?: boolean) => {
     if (!sortable) return
-    if (sortKey === columnKey) {
-      setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"))
-      return
-    }
-    setSortKey(columnKey)
-    setSortDirection("asc")
+    toggleSort(columnKey)
   }
 
   const getSortIcon = (columnKey: string, sortable?: boolean) => {
     if (!sortable) return null
-    if (sortKey !== columnKey) {
+    if (sortedBy?.id !== columnKey) {
       return <ArrowUpDown className="ml-1 h-4 w-4 opacity-50" />
     }
-    return sortDirection === "asc" ? (
+    return !sortedBy.desc ? (
       <ArrowUp className="ml-1 h-4 w-4" />
     ) : (
       <ArrowDown className="ml-1 h-4 w-4" />
     )
   }
 
-  const emptyTitle =
-    config.emptyState?.title ?? config.emptyMessage ?? "No records found."
-
-  const handleCsvExport = () => {
-    const csv = rowsToCsv(
-      columns.map((col) => col.label),
-      sorted.map((row) => columns.map((col) => csvCellValue(getRowField(row, col.key)))),
-    )
-    downloadCsv(config.listViewKey ?? "export", csv)
+  // First-time (nothing exists yet) and no-results (search, filters or a KPI tile hide everything)
+  // are different situations: the first onboards, the second offers to clear.
+  const emptyKind = decideListEmptyState({
+    isLoading,
+    totalRows: data.length,
+    visibleRows: sorted.length,
+    search,
+    filters,
+    externalFilterActive: externalFilter?.active,
+  })
+  const emptyCtas = resolveEmptyCtas(
+    config.emptyState,
+    actions,
+    (permission) => checkPermission(permission.resource, permission.action).allowed,
+  )
+  const clearAllFilters = () => {
+    setSearch("")
+    setPersistedFilters({})
+    for (const key of Object.keys(initialFilters ?? {})) onInitialFilterClear?.(key)
+    externalFilter?.onClear?.()
   }
+  const ctaFromAction = (cta: ResolvedEmptyCta | null, testId?: string) => {
+    if (!cta) return undefined
+    const action = cta.actionId ? actions.find((a) => a.id === cta.actionId) : undefined
+    return {
+      label: cta.label,
+      testId,
+      disabled: action ? pendingActionIds.has(action.id) : false,
+      onClick: () => (action ? runAction(action) : cta.onClick?.()),
+    }
+  }
+
+  // Opening a record from this list (a name link, or a row whose sheet has an Open button) files
+  // the keys now shown, in order, so the record page's previous / next follow this list.
+  const publishRecordList = (event: Pick<MouseEvent<HTMLElement>, "target">) => {
+    try {
+      const target = event.target as Element
+      const rowId = target.closest<HTMLElement>("[data-record-return-id]")?.dataset.recordReturnId
+      if (!rowId) return
+      const ids = sorted.map((row) => String(row[rowKey] ?? ""))
+      const link = target.closest("a[href]")
+      const table = viewportRef.current
+      rememberRecordList(ids, undefined, listLocation ? {
+        owner: listLocation.owner, route: listLocation.route, search, pageSize, rowId, focus: link ? "link" : "row",
+        scrollTop: listScroller(table)?.scrollTop ?? 0,
+        scrollLeft: table?.scrollLeft ?? 0,
+        tableScrollTop: table?.scrollTop ?? 0,
+      } : undefined)
+      commitRecordListFor(link?.getAttribute("href") ?? undefined, ids)
+    } catch {
+      // Navigation must never depend on this.
+    }
+  }
+
+  // Selected rows go out in the order shown; with no selection, every row matching the search and filters.
+  const selectedSet = new Set(selectedRows)
+  const { exportCsv } = useEntityTableExport({
+    columns,
+    selectedRows: selectedSet.size > 0 ? sorted.filter((row) => selectedSet.has(row)) : [],
+    filteredRows: sorted,
+    listViewKey: config.listViewKey,
+  })
+  const financeProfile = useWorkspaceProfile() === "finance-alpha"
+  const [density, setDensity, densityOverride] = useTableDensity(financeProfile ? (config.listViewKey ?? densityKey) : undefined)
+  const exportLabel = t("common.entityView.export", { defaultValue: "Export" })
+  const canExport = (allowExport ?? config.allowExport ?? false) && columns.some((col) => !col.sensitive)
+  const hasViewSettings = financeProfile || Boolean(config.listViewKey && ((config.filters?.length ?? 0) > 0 || config.searchable)) || groupableFilters.length > 0 || permittedColumns.length > 1
+  const canClearFilters = Boolean(search.trim()) || Object.entries(persistedFilters).some(([key, value]) => value && value !== "__all__" && !Object.hasOwn(initialFilters ?? {}, key)) || Boolean(onInitialFilterClear && Object.keys(initialFilters ?? {}).length > 0) || Boolean(externalFilter?.active && externalFilter.onClear)
+
+  const showExport = canExport && sorted.length > 0
+  const listActions = (canClearFilters || showExport || toolbarActions.length > 0) && (
+    <ListToolbarActions>
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={clearAllFilters}
+        className="ui-list-clear"
+        disabled={!canClearFilters}
+        data-testid="entity-clear-filters"
+      >
+        {t("common.entityView.noResults.clear", { defaultValue: "Clear filters" })}
+      </Button>
+      {showExport && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={exportCsv}
+          aria-label={exportLabel}
+          className="h-auto min-h-7 max-w-full whitespace-normal"
+          data-testid="entity-table-export"
+        >
+          <FileDown className="size-4" />
+          {exportLabel}
+        </Button>
+      )}
+      {toolbarActions.filter((action) => !action.toolbarGroup).map(renderActionButton)}
+      {Array.from(toolbarGroups, ([id, group]) => (
+        <DropdownMenu key={id}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-auto max-w-full whitespace-normal text-start"
+              data-testid={`entity-action-group-${id}`}
+            >
+              <span className="min-w-0 [overflow-wrap:anywhere]">{group.label}</span>
+              <ChevronDown aria-hidden="true" data-icon="inline-end" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            className="max-h-80 max-w-[calc(100vw-2rem)] overflow-y-auto"
+            onCloseAutoFocus={(event) => {
+              const action = pendingToolbarActionRef.current
+              pendingToolbarActionRef.current = undefined
+              if (!action) return
+              const activeBefore = document.activeElement
+              void runAction(action)
+              if (document.activeElement && document.activeElement !== activeBefore && document.activeElement !== document.body) {
+                event.preventDefault()
+              }
+            }}
+          >
+            {group.actions.map((action) => {
+              const Icon = action.icon
+              const pending = pendingActionIds.has(action.id)
+              return <DropdownMenuItem
+                key={action.id}
+                className="min-h-11"
+                disabled={pending || (selectedRows.length > 0 && action.isApplicable?.(selectedRows) === false)}
+                aria-busy={pending || undefined}
+                variant={action.variant === "destructive" ? "destructive" : "default"}
+                onSelect={() => { pendingToolbarActionRef.current = action }}
+                data-testid={`entity-action-${action.id}`}
+              >
+                {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : Icon ? <Icon className="h-4 w-4" /> : null}
+                <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{action.label}</span>
+              </DropdownMenuItem>
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ))}
+    </ListToolbarActions>
+  )
 
   return (
     <TooltipProvider>
-      <div className={cn("space-y-4", className)} data-testid="entity-table">
+      <div
+        className={cn("min-w-0 space-y-(--section-gap)", className)}
+        data-density={financeProfile ? density : undefined}
+        data-testid="entity-table"
+        onClickCapture={publishRecordList}
+      >
+        {rowLeftList && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t("common.entityView.recordLeftList", { defaultValue: "The previous record is no longer in this list." })}
+          </p>
+        )}
         {hiddenFilters.length > 0 && (
           <div className="flex flex-wrap items-center gap-2" data-testid="entity-active-filters">
             {hiddenFilters.map(([key, value]) => (
@@ -348,6 +769,7 @@ export function EntityTable({
                 variant="secondary"
                 size="sm"
                 aria-label={`Clear filter ${key}`}
+                className="h-auto min-h-7 max-w-full whitespace-normal text-left"
                 data-testid={`entity-active-filter-${key}`}
                 disabled={Object.hasOwn(initialFilters ?? {}, key) && !onInitialFilterClear}
                 onClick={() => {
@@ -361,33 +783,75 @@ export function EntityTable({
                   })
                 }}
               >
-                {key}: {value}
+                <span className="min-w-0 [overflow-wrap:anywhere]">{key}: {value}</span>
                 <X className="ml-2 h-3 w-3" />
               </Button>
             ))}
           </div>
         )}
-        {(config.searchable || (config.filters?.length ?? 0) > 0 || hasActions) && (
-          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-3 shadow-xs">
-            {config.searchable && (
-              <div className="relative min-w-48 flex-1">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  aria-label="Search records"
-                  placeholder={config.searchPlaceholder ?? "Search…"}
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="pl-9"
-                />
-              </div>
-            )}
+        {(config.searchable || (config.filters?.length ?? 0) > 0 || hasActions || hasViewSettings || canExport) && (
+          <ListToolbar data-testid="entity-table-toolbar">
+            <ListToolbarFields
+              search={config.searchable && (
+                <ListToolbarField label={t("common.search", { defaultValue: "Search" })}>
+                  <div className="relative min-w-0">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      ref={searchInputRef}
+                      aria-label="Search records"
+                      placeholder={config.searchPlaceholder ?? "Search…"}
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      className={cn("text-ellipsis pl-9", search ? "pr-10 pointer-coarse:pr-12" : "pr-2 sm:pr-10")}
+                    />
+                    {search ? (
+                      <button
+                        type="button"
+                        aria-label={t("common.clearSearch", { defaultValue: "Clear search" })}
+                        onClick={() => {
+                          setSearch("")
+                          searchInputRef.current?.focus()
+                        }}
+                        className="absolute inset-y-0 right-0 flex w-9 pointer-coarse:w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    ) : (
+                      <Kbd className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 sm:inline-flex">
+                        /
+                      </Kbd>
+                    )}
+                  </div>
+                </ListToolbarField>
+              )}
+              settings={hasViewSettings && <ListToolbarSettingsTrigger />}
+              activeFilterCount={config.filters?.filter(({ key }) => filters[key] && filters[key] !== "__all__").length}
+              pinFilters={!onInitialFilterClear && config.filters?.some(({ key }) => Boolean(initialFilters?.[key]))}
+              actions={listActions}
+            >
             {config.filters?.map((f) => {
               const raw = filters[f.key] ?? "__all__"
+              if (f.faceted && (f.options?.length ?? 0) > 0) {
+                return (
+                  <ListToolbarField key={f.key} label={f.label}>
+                  <EntityFacetFilter
+                    filter={f}
+                    value={raw}
+                    rows={data}
+                    disabled={Object.hasOwn(initialFilters ?? {}, f.key) && !onInitialFilterClear}
+                    onChange={(val) => {
+                      if (Object.hasOwn(initialFilters ?? {}, f.key)) onInitialFilterClear?.(f.key)
+                      setPersistedFilters((prev) => ({ ...prev, [f.key]: val }))
+                    }}
+                  />
+                  </ListToolbarField>
+                )
+              }
               const selectValue =
                 raw === "__all__" ? "__all__" : radixSelectControlledValue(raw, f.options)
               return (
+                <ListToolbarField key={f.key} label={f.label}>
                 <Select
-                  key={f.key}
                   value={selectValue}
                   disabled={Object.hasOwn(initialFilters ?? {}, f.key) && !onInitialFilterClear}
                   onValueChange={(val) => {
@@ -400,11 +864,11 @@ export function EntityTable({
                     }))
                   }}
                 >
-                  <SelectTrigger className="w-40" aria-label={f.label}>
+                  <SelectTrigger className="max-w-full" aria-label={f.label}>
                     <SelectValue placeholder={f.placeholder ?? f.label} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="__all__">All {f.label}s</SelectItem>
+                    <SelectItem value="__all__">{allFilterLabel(f.label)}</SelectItem>
                     {f.options?.map((o, idx) => (
                       <SelectItem
                         key={`${radixSelectItemValue(o, idx)}-${idx}`}
@@ -415,140 +879,410 @@ export function EntityTable({
                     ))}
                   </SelectContent>
                 </Select>
+                </ListToolbarField>
               )
             })}
-            <div className="ml-auto flex items-center gap-2">
-              {sorted.length > 0 && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleCsvExport}
-                  aria-label="Export CSV"
-                  data-testid="entity-export-csv"
-                >
-                  <FileDown className="mr-2 h-4 w-4" />
-                  Export CSV
-                </Button>
-              )}
-              {actions.map((action) => {
-                const Icon = action.icon
-                return (
-                  <Button
-                    key={action.id}
-                    variant={action.variant ?? "outline"}
-                    size="sm"
-                    disabled={
-                      (action.requiresSelection && selectedRows.length === 0) ||
-                      (selectedRows.length > 0 && action.isApplicable?.(selectedRows) === false)
+            </ListToolbarFields>
+            {hasViewSettings ? <ListToolbarSettings>
+              <div className="flex min-w-0 max-w-full flex-wrap items-end gap-3">
+              {financeProfile ? <TableDensityControl value={densityOverride} onChange={setDensity} /> : null}
+              {config.listViewKey && ((config.filters?.length ?? 0) > 0 || config.searchable) && (
+                <Popover>
+                  <PopoverTrigger
+                    render={
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-auto min-h-7 max-w-full whitespace-normal"
+                        aria-label="Saved filters"
+                        data-testid="entity-saved-filters"
+                      />
                     }
-                    onClick={() => runAction(action)}
-                    data-testid={`entity-action-${action.id}`}
                   >
-                    {Icon && <Icon className="mr-2 h-4 w-4" />}
-                    {action.label}
-                  </Button>
-                )
-              })}
-            </div>
-          </div>
-        )}
-
-        <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
-          <Table>
-            <TableHeader className="bg-muted/25">
-              <TableRow>
-                {columns.map((col) => (
-                  <TableHead
-                    key={col.key}
-                    className={cn(
-                      col.width,
-                      col.align === "right" && "text-right",
-                      col.align === "center" && "text-center",
-                      col.sortable && "select-none",
+                    <Bookmark className="mr-2 h-4 w-4" />
+                    Saved filters
+                  </PopoverTrigger>
+                  <PopoverContent align="end" className="w-72 max-w-[calc(100vw-2rem)] space-y-3">
+                    {savedFilters.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">
+                        No saved filters yet. Set a search or filters, then save them under a name.
+                      </p>
+                    ) : (
+                      <ul className="space-y-1" data-testid="entity-saved-filter-list">
+                        {savedFilters.map((saved) => (
+                          <li key={saved.name} className="flex items-center gap-1">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="min-h-11 min-w-0 flex-1 justify-start"
+                              data-testid={`entity-saved-filter-apply-${saved.name}`}
+                              onClick={() => {
+                                setSearch(saved.search)
+                                setPersistedFilters((prev) => ({
+                                  ...Object.fromEntries(Object.keys(prev).map((key) => [key, "__all__"])),
+                                  ...saved.filters,
+                                }))
+                              }}
+                            >
+                              <span className="truncate">{saved.name}</span>
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="min-h-11 min-w-11"
+                              aria-label={`Delete saved filter ${saved.name}`}
+                              data-testid={`entity-saved-filter-delete-${saved.name}`}
+                              onClick={() => setSavedFilters((prev) => removeSavedFilter(prev, saved.name))}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
                     )}
-                  >
-                    {col.sortable ? (
-                      <button
-                        type="button"
-                        className={cn(
-                          "inline-flex items-center font-medium",
-                          col.align === "right" && "ml-auto",
-                          col.align === "center" && "mx-auto",
-                        )}
-                        onClick={() => handleSort(col.key, col.sortable)}
-                        aria-sort={
-                          sortKey === col.key
-                            ? sortDirection === "asc"
-                              ? "ascending"
-                              : "descending"
-                            : "none"
+                    <form
+                      className="flex items-center gap-2"
+                      onSubmit={(event) => {
+                        event.preventDefault()
+                        setSavedFilters((prev) =>
+                          upsertSavedFilter(prev, { name: newFilterName, search, filters }),
+                        )
+                        setNewFilterName("")
+                      }}
+                    >
+                      <Input
+                        className="min-h-11 min-w-0"
+                        aria-label="Name for the current filters"
+                        placeholder="Name for current filters"
+                        value={newFilterName}
+                        onChange={(event) => setNewFilterName(event.target.value)}
+                        data-testid="entity-saved-filter-name"
+                      />
+                      <Button
+                        type="submit"
+                        size="sm"
+                        disabled={!newFilterName.trim()}
+                        className="min-h-11"
+                        data-testid="entity-saved-filter-save"
+                      >
+                        Save
+                      </Button>
+                    </form>
+                  </PopoverContent>
+                </Popover>
+              )}
+              {groupableFilters.length > 0 && (
+                <ListToolbarField label={t("common.entityView.groupBy", { defaultValue: "Group by" })}>
+                <Select
+                  value={view.groupBy ?? "__none__"}
+                  onValueChange={(val) =>
+                    setView((prev) => ({ ...prev, groupBy: val === "__none__" ? null : String(val) }))
+                  }
+                >
+                  <SelectTrigger className="w-40 min-w-0 max-w-full" aria-label="Group by" data-testid="entity-group-by">
+                    <SelectValue placeholder="Group by" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">No grouping</SelectItem>
+                    {groupableFilters.map((filter) => (
+                      <SelectItem key={filter.key} value={filter.key}>
+                        Group by {filter.label.toLowerCase()}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                </ListToolbarField>
+              )}
+              {permittedColumns.length > 1 && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-auto min-h-7 max-w-full whitespace-normal"
+                      aria-label="Choose columns"
+                      data-testid="entity-columns"
+                    >
+                      <Columns3 className="mr-2 h-4 w-4" />
+                      Columns
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="max-h-[min(70vh,28rem)] max-w-[calc(100vw-2rem)] overflow-y-auto">
+                    <DropdownMenuLabel>Show columns</DropdownMenuLabel>
+                    {permittedColumns.map((col) => (
+                      <DropdownMenuCheckboxItem
+                        className="min-h-11"
+                        key={col.key}
+                        checked={!view.hiddenColumns.includes(col.key)}
+                        onSelect={(event) => event.preventDefault()}
+                        onCheckedChange={() =>
+                          setView((prev) => ({
+                            ...prev,
+                            hiddenColumns: toggleHiddenColumn(prev.hiddenColumns, col.key, permittedColumnKeys),
+                          }))
                         }
+                        data-testid={`entity-column-toggle-${col.key}`}
                       >
                         {col.label}
-                        {getSortIcon(col.key, col.sortable)}
-                      </button>
-                    ) : (
-                      col.label
-                    )}
+                      </DropdownMenuCheckboxItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+              </div>
+            </ListToolbarSettings> : null}
+          </ListToolbar>
+        )}
+
+        {selectedRows.length > 0 && selectionActions.length > 0 && (
+          <ListSelectionActions count={selectedRows.length} onClear={clearSelection}>
+            {selectionActions.map(renderActionButton)}
+          </ListSelectionActions>
+        )}
+
+        <div className="overflow-hidden rounded-(--panel-radius) border border-border bg-card">
+          <Table
+            pagination={false}
+            bounded={bounded}
+            viewportRef={viewportRef}
+            viewportLabel={bounded || hasColumnLayouts ? t("common.entityView.records", { defaultValue: "Records" }) : undefined}
+            className={fixedTracks ? "table-fixed" : undefined}
+            style={fixedTracks ? { width: `${tableWidth}rem` } : undefined}
+          >
+            {fixedTracks ? (
+              <colgroup>
+                {showSelectColumn && <col style={{ width: `${SELECTION_COLUMN_REM}rem` }} />}
+                {columns.map((col, index) => <col key={col.key} style={{ width: `${trackWidths[index]}rem` }} />)}
+                {rowActionColumnCount > 0 && <col style={{ width: `${ACTION_COLUMN_REM}rem` }} />}
+              </colgroup>
+            ) : null}
+            <TableHeader className="bg-muted/25">
+              <TableRow>
+                {showSelectColumn && (
+                  <TableHead className="w-10">
+                    <Checkbox
+                      aria-label="Select all rows on this page"
+                      data-testid="entity-select-all"
+                      checked={table.getIsAllPageRowsSelected()}
+                      indeterminate={table.getIsSomePageRowsSelected()}
+                      disabled={pageRows.length === 0}
+                      onCheckedChange={(checked) => table.toggleAllPageRowsSelected(checked === true)}
+                    />
                   </TableHead>
-                ))}
+                )}
+                {columns.map((col) => {
+                  const heading = col.shortLabel ?? col.label
+                  const label = fixedTracks ? (
+                    <span className="block min-w-0 truncate" title={col.label}>{heading}</span>
+                  ) : heading
+
+                  const helpConfig =
+                    typeof col.help === "string"
+                      ? { title: col.label, description: col.help }
+                      : col.help
+                        ? { title: col.help.title || col.label, ...col.help }
+                        : null
+
+                  const sortButton = col.sortable ? (
+                    <TableSortButton
+                      aria-label={col.shortLabel ? col.label : undefined}
+                      className={cn(
+                        col.align === "right" && "justify-end text-right",
+                        col.align === "center" && "justify-center text-center",
+                        helpConfig && "pr-1",
+                      )}
+                      onClick={() => handleSort(col.key, col.sortable)}
+                    >
+                      {label}
+                      {getSortIcon(col.key, col.sortable)}
+                    </TableSortButton>
+                  ) : null
+
+                  return (
+                    <TableHead
+                      key={col.key}
+                      aria-label={col.shortLabel ? col.label : undefined}
+                      aria-sort={col.sortable
+                        ? sortedBy?.id === col.key
+                          ? sortedBy.desc ? "descending" : "ascending"
+                          : "none"
+                        : undefined}
+                      className={cn(
+                        !fixedTracks && col.width,
+                        col.align === "right" && "text-right",
+                        col.align === "center" && "text-center",
+                        col.sortable && "select-none p-0",
+                      )}
+                    >
+                      <div
+                        className={cn(
+                          "flex min-w-0 items-center",
+                          !col.sortable && col.align === "right" && "justify-end",
+                          !col.sortable && col.align === "center" && "justify-center",
+                        )}
+                      >
+                        {col.shortLabel && sortButton ? (
+                          <Tooltip>
+                            <TooltipTrigger asChild>{sortButton}</TooltipTrigger>
+                            <TooltipContent role="tooltip">{col.label}</TooltipContent>
+                          </Tooltip>
+                        ) : sortButton ?? label}
+                        {helpConfig && (
+                          <ExplainPopover
+                            title={helpConfig.title}
+                            description={helpConfig.description}
+                            formula={helpConfig.formula}
+                            className="mx-1 pointer-coarse:size-11"
+                          />
+                        )}
+                      </div>
+                    </TableHead>
+                  )
+                })}
+                {rowActionColumnCount > 0 && (
+                  <TableHead className="w-10">
+                    <span className="sr-only">Row actions</span>
+                  </TableHead>
+                )}
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading ? (
                 Array.from({ length: LOADING_ROW_COUNT }, (_, rowIndex) => (
                   <TableRow key={`loading-${rowIndex}`}>
+                    {showSelectColumn && (
+                      <TableCell className="w-10">
+                        <Skeleton className="h-4 w-4" />
+                      </TableCell>
+                    )}
                     {columns.map((col) => (
-                      <TableCell key={col.key}>
-                        <Skeleton className="h-4 w-full max-w-32" />
+                      <TableCell key={col.key} className={!fixedTracks ? col.width : undefined}>
+                        <Skeleton className="my-0.5 h-4 w-full max-w-32" />
                       </TableCell>
                     ))}
+                    {rowActionColumnCount > 0 && <TableCell className="w-10" />}
                   </TableRow>
                 ))
               ) : sorted.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={Math.max(columns.length, 1)} className="p-0">
-                    <Empty className="border-0 py-12">
-                      <EmptyHeader>
-                        {config.emptyState?.icon ? (
-                          <EmptyMedia variant="icon">{config.emptyState.icon}</EmptyMedia>
-                        ) : null}
-                        <EmptyTitle>{emptyTitle}</EmptyTitle>
-                        {config.emptyState?.description ? (
-                          <EmptyDescription>{config.emptyState.description}</EmptyDescription>
-                        ) : null}
-                      </EmptyHeader>
-                      {config.emptyState?.actionLabel && config.emptyState.onAction ? (
-                        <EmptyContent>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={config.emptyState.onAction}
-                          >
-                            {config.emptyState.actionLabel}
-                          </Button>
-                        </EmptyContent>
-                      ) : null}
-                    </Empty>
+                  <TableCell colSpan={Math.max(columns.length + selectColumnCount + rowActionColumnCount, 1)} className="p-0">
+                    {emptyKind === "no-results" ? (
+                      <EmptyStateCard
+                        data-testid="entity-empty-no-results"
+                        icon={<SearchX />}
+                        title={t("common.entityView.noResults.title", { defaultValue: "No matching records" })}
+                        description={t("common.entityView.noResults.description", {
+                          defaultValue: "Try a different search or clear the filters.",
+                        })}
+                        primaryAction={{
+                          label: t("common.entityView.noResults.clear", { defaultValue: "Clear filters" }),
+                          onClick: clearAllFilters,
+                          testId: "entity-empty-clear-filters",
+                        }}
+                      />
+                    ) : (
+                      <EmptyStateCard
+                        data-testid="entity-empty-first-time"
+                        icon={config.emptyState?.icon ?? <Inbox />}
+                        title={config.emptyState?.title ?? config.emptyMessage ?? t("common.entityView.firstTime.title", { defaultValue: "No records yet" })}
+                        description={config.emptyState?.description}
+                        primaryAction={ctaFromAction(emptyCtas.primary, "entity-empty-cta")}
+                        secondaryAction={ctaFromAction(emptyCtas.secondary, "entity-empty-secondary-cta")}
+                        hint={config.emptyState?.relatedLink ? (
+                          <>
+                            {config.emptyState.learnHint}
+                            <span className="block">
+                              {config.emptyState.relatedLink.description}{" "}
+                              <Link href={config.emptyState.relatedLink.href} className="font-medium text-primary underline underline-offset-4">
+                                {config.emptyState.relatedLink.label}
+                              </Link>
+                            </span>
+                          </>
+                        ) : config.emptyState?.learnHint}
+                        readOnlyMessage={
+                          emptyCtas.readOnly
+                            ? (config.emptyState?.readOnlyMessage ??
+                              t("common.entityView.firstTime.readOnly", {
+                                defaultValue: "You have read-only access. Ask an administrator to add the first record.",
+                              }))
+                            : undefined
+                        }
+                      />
+                    )}
                   </TableCell>
                 </TableRow>
               ) : (
-                paginated.map((row, i) => {
-                  const key = String(getRowField(row, rowKey) ?? i)
-                  const isSelected = selectedKeys.has(key)
+                renderGroups.flatMap((group) => [
+                  view.groupBy ? (
+                    <TableRow key={`group-${group.value}`} className="bg-muted/40 hover:bg-muted/40" data-testid="entity-group-row">
+                      <TableCell colSpan={selectColumnCount + 1} className="py-2 text-sm font-medium whitespace-normal [overflow-wrap:anywhere]">
+                        {groupLabel(group.value)}
+                        <span className="ml-2 font-normal text-muted-foreground">
+                          {groupCounts?.get(group.value) ?? group.rows.length}
+                          {group.value === continuedGroup ? " · continued" : ""}
+                        </span>
+                      </TableCell>
+                      {columns.slice(1).map((col) => {
+                        const sum = groupSums?.get(col.key)?.get(group.value)
+                        return (
+                          <TableCell
+                            key={col.key}
+                            className={cn(
+                              "py-2 text-sm font-medium tabular-nums",
+                              !fixedTracks && col.width,
+                              fixedTracks && "whitespace-normal [overflow-wrap:anywhere]",
+                              col.align === "right" && "text-right",
+                            )}
+                            data-testid={sum === undefined ? undefined : `entity-group-sum-${col.key}`}
+                          >
+                            {sum === undefined ? null : sum.currency === null ? (
+                              <span
+                                className="text-muted-foreground"
+                                title={t("common.entityView.mixedCurrencies", {
+                                  defaultValue: "This group mixes currencies, so no single total is shown.",
+                                })}
+                              >
+                                —
+                              </span>
+                            ) : (
+                              formatEntityFieldValue(
+                                sum.total,
+                                col.type,
+                                undefined,
+                                undefined,
+                                currencyFormat.codeFor(sum.currency) ??
+                                  currencyFormat.defaultCode,
+                                currencyFormat.locale,
+                              )
+                            )}
+                          </TableCell>
+                        )
+                      })}
+                      {rowActionColumnCount > 0 && <TableCell />}
+                    </TableRow>
+                  ) : null,
+                  ...group.rows.map((tableRow) => {
+                  const row = tableRow.original
+                  const key = tableRow.id
+                  const isSelected = tableRow.getIsSelected()
                   const isAiFocused =
                     aiFocusRowKey != null && aiFocusRowKey !== "" && key === aiFocusRowKey
                   return (
                     <TableRow
                       key={key}
                       data-testid={`entity-row-${key}`}
+                      data-record-return-id={key}
                       data-ai-focus={isAiFocused ? "true" : undefined}
-                      onClick={rowsAreInteractive ? () => activateRow(key, row) : undefined}
+                      onClick={rowsAreInteractive ? () => activateRow(tableRow) : undefined}
                       onKeyDown={(event) => {
                         if (!rowsAreInteractive) return
+                        // Keys pressed on a control inside the row (the checkbox, a link) are that
+                        // control's own.
+                        if (event.target !== event.currentTarget) return
                         if (event.key === "Enter" || event.key === " ") {
                           event.preventDefault()
-                          activateRow(key, row)
+                          publishRecordList(event)
+                          activateRow(tableRow)
                         }
                       }}
                       tabIndex={rowsAreInteractive ? 0 : undefined}
@@ -561,108 +1295,180 @@ export function EntityTable({
                         isSelected && !isAiFocused && "bg-muted/50",
                       )}
                     >
+                      {showSelectColumn && (
+                        <TableCell className="w-10" onClick={(event) => event.stopPropagation()}>
+                          <Checkbox
+                            aria-label="Select row"
+                            data-testid={`entity-select-row-${key}`}
+                            checked={isSelected}
+                            onCheckedChange={(checked) => tableRow.toggleSelected(checked === true)}
+                          />
+                        </TableCell>
+                      )}
                       {columns.map((col) => {
                         const value = getRowField(row, col.key)
                         return (
                           <TableCell
                             key={col.key}
                             className={cn(
+                              !fixedTracks && col.width,
+                              (col.layout?.wrap !== "nowrap" && (fixedTracks || col.layout?.wrap)) &&
+                                "whitespace-normal [overflow-wrap:anywhere] [&_[data-slot=badge]]:h-auto [&_[data-slot=badge]]:max-w-full [&_[data-slot=badge]]:whitespace-normal",
+                              (col.type === "currency" || col.type === "number") && "tabular-nums",
                               col.align === "right" && "text-right",
                               col.align === "center" && "text-center",
                             )}
                           >
-                            {col.render
-                              ? col.render(value, row)
-                              : formatEntityFieldValue(
-                                  value,
-                                  col.type,
-                                  col.badgeVariants,
-                                  col.badgeLabels,
-                                )}
+                            {(() => {
+                              const lines = typeof col.layout?.wrap === "number" ? col.layout.wrap : undefined
+                              const markdown = col.type === "markdown" && lines ? unwrapEntityValue(value) : undefined
+                              const content = col.render
+                                ? col.render(value, row)
+                                : typeof markdown === "string" && markdown
+                                  ? markdownToPlainText(markdown)
+                                : formatEntityFieldValue(
+                                    value,
+                                    col.type,
+                                    col.badgeVariants,
+                                    col.badgeLabels,
+                                    col.type === "currency"
+                                      ? currencyFormat.codeFor(getRowField(row, col.currencyKey ?? currencyFormat.rowCurrencyKey ?? "")) ??
+                                        currencyFormat.defaultCode
+                                      : undefined,
+                                    currencyFormat.locale,
+                                  )
+                              const link = lines ? asEntityCellTextLink(content) : undefined
+                              const text = link ? link.props.children : content
+                              const preview = typeof text === "string" && lines
+                                ? <EntityCellText label={col.label} text={text} lines={lines} editable={Boolean(col.inlineEdit)} link={link} />
+                                : content
+                              return col.inlineEdit ? (
+                                <InlineEditCell
+                                  edit={col.inlineEdit}
+                                  row={row}
+                                  columnKey={col.key}
+                                  label={col.label}
+                                  value={value}
+                                >
+                                  {preview}
+                                </InlineEditCell>
+                              ) : preview
+                            })()}
                           </TableCell>
                         )
                       })}
+                      {rowActionColumnCount > 0 && (
+                        <TableCell className="w-10 py-0 text-right" onClick={(event) => event.stopPropagation()}>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 pointer-coarse:size-11"
+                                aria-label="Row actions"
+                                data-testid={`entity-row-actions-${key}`}
+                              >
+                                <MoreHorizontal className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" collisionPadding={8} className="max-w-[min(20rem,var(--available-width))]">
+                              {rowActions.map((action) => {
+                                const Icon = action.icon
+                                return (
+                                  <DropdownMenuItem
+                                    key={action.id}
+                                    className="pointer-coarse:min-h-11"
+                                    variant={action.destructive ? "destructive" : undefined}
+                                    disabled={
+                                      action.isApplicable?.(row) === false ||
+                                      pendingActionIds.has(`row:${key}:${action.id}`)
+                                    }
+                                    onClick={() => runRowAction(action, row, key)}
+                                    data-testid={`entity-row-action-${action.id}-${key}`}
+                                  >
+                                    {Icon ? <Icon className="h-4 w-4" /> : null}
+                                    <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{action.label}</span>
+                                  </DropdownMenuItem>
+                                )
+                              })}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </TableCell>
+                      )}
                     </TableRow>
                   )
-                })
+                  }),
+                ])
               )}
             </TableBody>
           </Table>
         </div>
 
-        {!isLoading && sorted.length > PAGE_SIZE ? (
-          <Pagination className="justify-end">
-            <PaginationContent>
-              <PaginationItem>
-                <PaginationPrevious
-                  href="#"
-                  onClick={(event) => {
-                    event.preventDefault()
-                    if (currentPage > 1) setPage(currentPage - 1)
-                  }}
-                  className={currentPage === 1 ? "pointer-events-none opacity-50" : undefined}
-                />
-              </PaginationItem>
-              {paginationItems(currentPage, totalPages).map((item, index) =>
-                item === "ellipsis" ? (
-                  <PaginationItem key={`ellipsis-${index}`}>
-                    <PaginationEllipsis />
-                  </PaginationItem>
-                ) : (
-                  <PaginationItem key={item}>
-                    <PaginationLink
-                      href="#"
-                      isActive={item === currentPage}
-                      onClick={(event) => {
-                        event.preventDefault()
-                        setPage(item)
-                      }}
-                    >
-                      {item}
-                    </PaginationLink>
-                  </PaginationItem>
-                ),
-              )}
-              <PaginationItem>
-                <PaginationNext
-                  href="#"
-                  onClick={(event) => {
-                    event.preventDefault()
-                    if (currentPage < totalPages) setPage(currentPage + 1)
-                  }}
-                  className={
-                    currentPage === totalPages ? "pointer-events-none opacity-50" : undefined
-                  }
-                />
-              </PaginationItem>
-            </PaginationContent>
-          </Pagination>
+        {!isLoading && sorted.length > ENTITY_TABLE_PAGE_SIZES[0] ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span id="entity-rows-per-page-label">Rows per page</span>
+              <Select
+                value={String(pageSize)}
+                onValueChange={(val) => {
+                  setPageSize(Number(val))
+                  setPage(1)
+                }}
+              >
+                <SelectTrigger
+                  className="h-8 w-20"
+                  aria-labelledby="entity-rows-per-page-label"
+                  data-testid="entity-rows-per-page"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {ENTITY_TABLE_PAGE_SIZES.map((size) => (
+                    <SelectItem key={size} value={String(size)}>
+                      {size}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <TablePager
+              currentPage={currentPage}
+              totalPages={totalPages}
+              setPage={setPage}
+              total={sorted.length}
+              pageSize={pageSize}
+              showRange={false}
+            />
+          </div>
         ) : null}
 
         {!isLoading && sorted.length > 0 && (
           <p className="text-xs text-muted-foreground">
-            {sorted.length > PAGE_SIZE
-              ? `${(currentPage - 1) * PAGE_SIZE + 1}-${Math.min(currentPage * PAGE_SIZE, sorted.length)} of ${sorted.length}`
-              : `${sorted.length} of ${data.length}`}{" "}
-            record{sorted.length !== 1 ? "s" : ""}
-            {selectedKeys.size > 0 && ` · ${selectedKeys.size} selected`}
+            {t("common.entityView.loadedRecordCount", {
+              defaultValue: "{{shown}} of {{total}} loaded records",
+              shown: sorted.length > pageSize
+                ? `${(currentPage - 1) * pageSize + 1}-${Math.min(currentPage * pageSize, sorted.length)}`
+                : sorted.length,
+              total: sorted.length > pageSize ? sorted.length : data.length,
+            })}
+            {selectedCount > 0 && ` · ${selectedCount} selected`}
           </p>
         )}
       </div>
       <AlertDialog open={pendingConfirm != null} onOpenChange={(open) => !open && setPendingConfirm(null)}>
         <AlertDialogContent data-testid="entity-action-confirm">
           <AlertDialogHeader>
-            <AlertDialogTitle>{pendingConfirm?.action.confirm?.title}</AlertDialogTitle>
-            <AlertDialogDescription>{pendingConfirm?.action.confirm?.description}</AlertDialogDescription>
+            <AlertDialogTitle>{pendingConfirm?.confirm.title}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {typeof pendingConfirm?.confirm.description === "function"
+                ? pendingConfirm.confirm.description(pendingConfirm.rows)
+                : pendingConfirm?.confirm.description}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{pendingConfirm?.action.confirm?.cancelLabel}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (pendingConfirm) pendingConfirm.action.onClick(pendingConfirm.rows)
-              }}
-            >
-              {pendingConfirm?.action.confirm?.confirmLabel}
+            <AlertDialogCancel>{pendingConfirm?.confirm.cancelLabel}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => pendingConfirm?.run()}>
+              {pendingConfirm?.confirm.confirmLabel}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

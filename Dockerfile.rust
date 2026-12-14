@@ -1,21 +1,55 @@
+# syntax=docker/dockerfile:1
+
 FROM rust:1-bookworm AS chef
 WORKDIR /app
 
+FROM dopplerhq/cli:3.75.1@sha256:f2ffb55128ed895ca3ee7a64a394661e89aa16cf9f9e05cea24021a4ba062e75 AS doppler
+
 FROM chef AS builder
 ARG BIN
+ARG CARGO_BUILD_JOBS=1
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends python3 \
+  && rm -rf /var/lib/apt/lists/*
+# Keep verified contracts independent of application-source cache invalidation.
+COPY release-compatibility-manifest.json ./
+COPY scripts/prepare-vendored-contracts-rust.sh ./scripts/prepare-vendored-contracts-rust.sh
+COPY scripts/sync-directory.py ./scripts/sync-directory.py
+COPY vendor ./vendor
+RUN scripts/prepare-vendored-contracts-rust.sh
 COPY Cargo.toml Cargo.lock ./
+COPY Makefile ./
+COPY scripts ./scripts
 COPY api-server ./api-server
 COPY ai-gateway ./ai-gateway
+COPY sandbox-controller/programs/manifest.json ./sandbox-controller/programs/manifest.json
 COPY iot-gateway ./iot-gateway
+COPY lumiere-codegen ./lumiere-codegen
 COPY crates ./crates
-RUN cargo build --release --bin "${BIN}"
+COPY erp-skills/report_analysis/SKILL.md ./erp-skills/report_analysis/SKILL.md
+COPY erp-skills/finance_report_review/SKILL.md ./erp-skills/finance_report_review/SKILL.md
+COPY erp-skills/bank_reconciliation_review/SKILL.md ./erp-skills/bank_reconciliation_review/SKILL.md
+COPY erp-skills/period_close_review/SKILL.md ./erp-skills/period_close_review/SKILL.md
+COPY erp-skills/expense_evidence_review/SKILL.md ./erp-skills/expense_evidence_review/SKILL.md
+COPY erp-skills/finance_variance_review/SKILL.md ./erp-skills/finance_variance_review/SKILL.md
+RUN cargo build --locked --release --jobs "${CARGO_BUILD_JOBS}" --bin "${BIN}"
 
 FROM debian:bookworm-slim AS runtime
 ARG BIN
 ENV RUST_LOG=info
+ENV ERP_SKILLS_DIR=/app/erp-skills
+ENV LUMIERE_IMPORT_PREPARE_SCRIPT=/app/scripts/import-task-prepare.py
+ENV LUMIERE_WORKBOOK_EXTRACT_SCRIPT=/app/scripts/workbook-extract.py
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates \
+  && apt-get install -y --no-install-recommends ca-certificates python3 libseccomp2 \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=builder "/app/target/release/${BIN}" /usr/local/bin/lumiere-service
+COPY --from=builder /app/erp-skills/ /app/erp-skills/
+COPY scripts/import-task-prepare.py scripts/import_preparation.py scripts/farm-history-preflight.py scripts/farm_history_source.py scripts/workbook-extract.py scripts/workbook-writeback.py /app/scripts/
+RUN /usr/bin/python3 -I -S /app/scripts/workbook-extract.py --probe
+COPY --from=doppler /bin/doppler /usr/local/bin/doppler
+COPY infra/doppler/entrypoint.sh /usr/local/bin/lumiere-with-secrets
+RUN chmod 0755 /usr/local/bin/lumiere-with-secrets
 EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/lumiere-with-secrets"]
 CMD ["/usr/local/bin/lumiere-service"]

@@ -1,3 +1,4 @@
+import { record } from "./harness-values"
 import type { JsonObject } from '@lumiere/api-client/json-object'
 
 export type EvidenceTargetKind = 'decision' | 'claim' | 'workflow_step'
@@ -57,13 +58,22 @@ export interface EvidenceInspectionView {
   }>
 }
 
-const MAX_EXCERPT_CHARS = 1_000
-
-function record(value: unknown): JsonObject | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? value as JsonObject
-    : null
+/** Workflow lookup IDs identify a version/node, while the response identifies its component. */
+export function evidenceInspectionMatchesTarget(
+  inspection: EvidenceInspectionView,
+  target: { kind: EvidenceTargetKind; id: number; nodeKey?: string },
+): boolean {
+  if (target.kind !== "workflow_step") {
+    return inspection.targetKind === target.kind && inspection.targetId === target.id
+  }
+  return inspection.targetKind === "component" && inspection.revisions.some((revision) =>
+    revision.id === inspection.targetId
+    && revision.artifactRef === `workflow-version:${target.id}`
+    && revision.componentKey === `node:${target.nodeKey}`,
+  )
 }
+
+const MAX_EXCERPT_CHARS = 1_000
 
 function text(value: unknown, maxLength = 2_000): string {
   return typeof value === 'string' ? value.slice(0, maxLength) : ''

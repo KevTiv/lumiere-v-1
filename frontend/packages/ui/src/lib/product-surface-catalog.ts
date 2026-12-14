@@ -18,6 +18,11 @@ export type ProductSurfaceTarget =
 
 export type FirstOrgExposure = "enabled" | "admin-only" | "hidden" | "review"
 
+export interface BoundedAlphaAdmission {
+  scope: "product-catalog" | "warehouse-operations" | "inventory-workspace" | "fleet-register-and-history" | "farm-operations"
+  decisionRecord: `docs/plans/${string}`
+}
+
 export interface ProductSurfaceDefinition {
   id: string
   kind: "route" | "panel"
@@ -31,6 +36,8 @@ export interface ProductSurfaceDefinition {
   minimumEvidence: string
   hiddenReason: string | null
   canonicalFor?: string
+  /** Explicit alpha scope; does not promote the owning lifecycle's U5 evidence. */
+  boundedAlpha?: BoundedAlphaAdmission
 }
 
 const pendingU5 = (
@@ -40,6 +47,7 @@ const pendingU5 = (
   owner: string,
   requiredCapability: Resource,
   canonicalFor?: string,
+  boundedAlpha?: BoundedAlphaAdmission,
 ): ProductSurfaceDefinition => ({
   id,
   kind: "route",
@@ -53,6 +61,27 @@ const pendingU5 = (
   minimumEvidence: `${owner} U5 acceptance revision`,
   hiddenReason: `${owner} has not supplied accepted U5 first-organization evidence`,
   canonicalFor,
+  boundedAlpha,
+})
+
+const alphaFinanceSurface = (
+  id: string,
+  href: `/${string}`,
+  target: "t0-business" | "t0-horizontal",
+  owner: string,
+  requiredCapability: Resource,
+): ProductSurfaceDefinition => ({
+  id,
+  kind: "route",
+  href,
+  classification: "admitted-t0",
+  target,
+  firstOrgExposure: "enabled",
+  owner,
+  requiredRole: null,
+  requiredCapability,
+  minimumEvidence: "finance alpha operator workflow",
+  hiddenReason: null,
 })
 
 /**
@@ -60,7 +89,9 @@ const pendingU5 = (
  *
  * This is product admission metadata, not authorization. Server/Casbin policy
  * remains authoritative for reads and writes after a surface is admitted.
- * REVIEW entries are fail-closed for the configured first test organization.
+ * REVIEW entries remain fail-closed unless they carry an explicit bounded-alpha
+ * decision or are part of the alpha workspace and support scope. Neither exception promotes
+ * the owning lifecycle's firstOrgExposure or its U5 evidence.
  */
 export const PRODUCT_SURFACES: readonly ProductSurfaceDefinition[] = [
   pendingU5(
@@ -71,31 +102,31 @@ export const PRODUCT_SURFACES: readonly ProductSurfaceDefinition[] = [
     "dashboard:overview",
   ),
   pendingU5("tasks", "/tasks", "t0-horizontal", "COV-10", "dashboard:tasks"),
-  pendingU5(
+  alphaFinanceSurface(
     "accounting",
     "/accounting",
     "t0-business",
     "COV-08",
     "module:accounting",
   ),
-  pendingU5("sales", "/sales", "t0-business", "COV-04", "module:sales"),
-  pendingU5("crm", "/crm", "t0-business", "COV-03", "module:crm"),
-  pendingU5(
+  alphaFinanceSurface("sales", "/sales", "t0-business", "COV-04", "module:sales"),
+  alphaFinanceSurface("crm", "/crm", "t0-business", "COV-03", "module:crm"),
+  alphaFinanceSurface(
     "purchasing",
     "/purchasing",
     "t0-business",
     "COV-05",
     "module:purchasing",
   ),
-  pendingU5("reports", "/reports", "t0-horizontal", "COV-20", "module:reports"),
-  pendingU5(
+  alphaFinanceSurface("reports", "/reports", "t0-horizontal", "COV-20", "module:reports"),
+  alphaFinanceSurface(
     "subscriptions",
     "/subscriptions",
     "t0-business",
     "COV-12",
     "module:subscriptions",
   ),
-  pendingU5(
+  alphaFinanceSurface(
     "expenses",
     "/expenses",
     "t0-business",
@@ -103,11 +134,40 @@ export const PRODUCT_SURFACES: readonly ProductSurfaceDefinition[] = [
     "module:expenses",
   ),
   pendingU5(
+    "products",
+    "/products",
+    "t0-business",
+    "COV-06",
+    "module:inventory",
+    "product-catalog",
+    {
+      scope: "product-catalog",
+      decisionRecord: "docs/plans/product-fleet-alpha-2026-10-31.md",
+    },
+  ),
+  pendingU5(
+    "warehouse",
+    "/warehouse",
+    "t0-business",
+    "COV-06",
+    "module:inventory",
+    "warehouse-operations",
+    {
+      scope: "warehouse-operations",
+      decisionRecord: "docs/plans/product-fleet-alpha-2026-10-31.md",
+    },
+  ),
+  pendingU5(
     "inventory",
     "/inventory",
     "t0-business",
     "COV-06",
     "module:inventory",
+    undefined,
+    {
+      scope: "inventory-workspace",
+      decisionRecord: "docs/plans/product-fleet-alpha-2026-10-31.md",
+    },
   ),
   pendingU5(
     "distributor",
@@ -124,6 +184,10 @@ export const PRODUCT_SURFACES: readonly ProductSurfaceDefinition[] = [
     "COV-07",
     "module:manufacturing",
   ),
+  pendingU5("farm-batches", "/farm-batches", "t0-business", "Farm Operations", "farm_batch", "farm-operations", {
+    scope: "farm-operations",
+    decisionRecord: "docs/plans/farm-batches-alpha.md",
+  }),
   pendingU5(
     "fleet",
     "/fleet",
@@ -131,6 +195,10 @@ export const PRODUCT_SURFACES: readonly ProductSurfaceDefinition[] = [
     "COV-15",
     "module:fleet",
     "fleet",
+    {
+      scope: "fleet-register-and-history",
+      decisionRecord: "docs/plans/product-fleet-alpha-2026-10-31.md",
+    },
   ),
   pendingU5(
     "helpdesk",
@@ -213,7 +281,7 @@ export const PRODUCT_SURFACES: readonly ProductSurfaceDefinition[] = [
     firstOrgExposure: "hidden",
     owner: "GOV/CAP",
     requiredRole: null,
-    requiredCapability: "dashboard:analytics",
+    requiredCapability: "ai_action_draft",
     minimumEvidence: "P0/P1 governed AI surface admission",
     hiddenReason: "AI governance is independent of the T0 ERP denominator",
   },
@@ -239,7 +307,7 @@ export const PRODUCT_SURFACES: readonly ProductSurfaceDefinition[] = [
     firstOrgExposure: "hidden",
     owner: "GOV/CAP",
     requiredRole: null,
-    requiredCapability: "dashboard:analytics",
+    requiredCapability: "ai_skill",
     minimumEvidence: "P0/P1 governed AI surface admission",
     hiddenReason: "AI governance is independent of the T0 ERP denominator",
   },
@@ -341,6 +409,26 @@ export const PRODUCT_SURFACES: readonly ProductSurfaceDefinition[] = [
   },
 ] as const
 
+export const ALPHA_EXPANDED_WORKSPACES = new Set([
+  "workflows",
+  "manufacturing",
+  "distributor",
+  "pos",
+  "proposals",
+  "projects",
+  "hr",
+])
+
+export const ALPHA_AI_WORKSPACES = new Set(["ai-harness", "ai-skills"])
+
+const FIRST_ORG_SUPPORT_WORKSPACES = new Set([
+  "overview",
+  "tasks",
+  "approvals",
+  "documents",
+  "calendar",
+])
+
 const surfacesById = new Map(
   PRODUCT_SURFACES.map((surface) => [surface.id, surface]),
 )
@@ -373,6 +461,52 @@ export function isFirstOrgSurfaceAdmitted(
   const surface = getProductSurface(surfaceId)
   if (surface.firstOrgExposure === "enabled") return true
   return surface.firstOrgExposure === "admin-only" && isAdmin
+}
+
+/**
+ * Navigation admission includes the explicitly selected alpha workspaces while
+ * retaining the stricter lifecycle admission above for evidence consumers.
+ * This never grants a role, field permission, or server operation.
+ */
+export function isFirstOrgNavigationAdmitted(
+  surfaceId: string,
+  isAdmin: boolean,
+): boolean {
+  const surface = surfacesById.get(surfaceId)
+  if (!surface) return false
+  if (
+    isFirstOrgSurfaceAdmitted(surfaceId, isAdmin) ||
+    ALPHA_EXPANDED_WORKSPACES.has(surfaceId) ||
+    ALPHA_AI_WORKSPACES.has(surfaceId) ||
+    FIRST_ORG_SUPPORT_WORKSPACES.has(surfaceId)
+  ) return true
+  if (surfaceId === "settings") return isAdmin
+  return (
+    surface.kind === "route" &&
+    surface.target === "t0-business" &&
+    surface.boundedAlpha !== undefined
+  )
+}
+
+/** Messages is also reachable through existing Finance handoffs. */
+export function isFirstOrgRouteAdmitted(
+  surfaceId: string,
+  isAdmin: boolean,
+): boolean {
+  return surfaceId === "messages" || isFirstOrgNavigationAdmitted(surfaceId, isAdmin)
+}
+
+export const TENANT_PRIVACY_SETTINGS_PATH = "/settings/tenant-privacy"
+
+export function isFirstOrgPathAdmitted(
+  pathname: string,
+  isAdmin: boolean,
+  canManageTenantPrivacy: boolean,
+): boolean {
+  if (pathname === TENANT_PRIVACY_SETTINGS_PATH) return canManageTenantPrivacy
+  if (pathname.startsWith(`${TENANT_PRIVACY_SETTINGS_PATH}/`)) return false
+  const surface = getProductSurfaceForPathname(pathname)
+  return surface !== null && isFirstOrgRouteAdmitted(surface.id, isAdmin)
 }
 
 export const FIRST_ORG_QUICK_ACTION_SURFACE_IDS = [

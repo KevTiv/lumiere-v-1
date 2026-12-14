@@ -8,7 +8,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
+import { Dialog, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter, ModalStack } from "@lumiere/ui/components/erp-modal"
 import {
   Select,
   SelectContent,
@@ -16,7 +17,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   FileText,
   Plus,
@@ -25,6 +25,7 @@ import {
 } from "lucide-react"
 import type { ForensicReport, IncidentCategory, IncidentSeverity } from "@/lib/forensic-report-types"
 import { incidentCategories, severityConfig, reportTemplates } from "@/lib/forensic-report-types"
+import { DatePicker } from "@/components/ui/date-picker"
 
 interface CreateReportModalProps {
   open: boolean
@@ -130,23 +131,23 @@ export function CreateReportModal({ open, onClose, onSubmit }: CreateReportModal
 
   return (
     <Dialog open={open} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-2xl max-h-[85vh] p-0 gap-0">
-        <DialogHeader className="p-6 pb-4 border-b border-border">
+      <ErpModalContent size="form">
+        <ErpModalHeader>
           <DialogTitle className="flex items-center gap-2">
-            <FileText className="h-5 w-5 text-primary" />
+            <FileText className="size-5 shrink-0 text-primary" />
             {step === "template" ? t("forensics.createModal.titleTemplate") : t("forensics.createModal.titleDetails")}
           </DialogTitle>
-        </DialogHeader>
+        </ErpModalHeader>
 
-        <ScrollArea className="max-h-[60vh]">
+        <ErpModalBody className="@container">
           {step === "template" ? (
-            <div className="p-6 space-y-6">
+            <ModalStack>
               <div>
                 <h3 className="text-sm font-semibold mb-1">{t("forensics.createModal.startFromTemplate")}</h3>
                 <p className="text-sm text-muted-foreground mb-4">
                   {t("forensics.createModal.templateHint")}
                 </p>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 @md:grid-cols-2">
                   {reportTemplates.map((template) => {
                     const categoryConfig = incidentCategories[template.category]
                     return (
@@ -191,9 +192,9 @@ export function CreateReportModal({ open, onClose, onSubmit }: CreateReportModal
               <Button variant="outline" className="w-full" onClick={handleSkipTemplate}>
                 {t("forensics.createModal.startFromScratch")}
               </Button>
-            </div>
+            </ModalStack>
           ) : (
-            <div className="p-6 space-y-6">
+            <ModalStack>
               {template && (
                 <div className="p-3 bg-primary/5 rounded-lg border border-primary/20 mb-4">
                   <div className="flex items-center gap-2 text-sm">
@@ -242,7 +243,7 @@ export function CreateReportModal({ open, onClose, onSubmit }: CreateReportModal
               </div>
 
               {/* Classification */}
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 gap-4 @md:grid-cols-2 @xl:grid-cols-3">
                 <div>
                   <Label>{t("forensics.createModal.labelCategory")}</Label>
                   <Select
@@ -279,18 +280,17 @@ export function CreateReportModal({ open, onClose, onSubmit }: CreateReportModal
 
                 <div>
                   <Label htmlFor="incidentDate">{t("forensics.createModal.labelIncidentDate")}</Label>
-                  <Input
+                  <DatePicker
                     id="incidentDate"
-                    type="date"
-                    value={formData.incidentDate?.split("T")[0]}
-                    onChange={(e) => setFormData(prev => ({ ...prev, incidentDate: e.target.value }))}
+                    value={formData.incidentDate?.split("T")[0] ?? ""}
+                    onChange={(value) => setFormData(prev => ({ ...prev, incidentDate: value }))}
                     className="mt-1.5"
                   />
                 </div>
               </div>
 
               {/* Assignment */}
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 gap-4 @md:grid-cols-2 @xl:grid-cols-3">
                 <div>
                   <Label htmlFor="reportedBy">{t("forensics.createModal.labelReportedBy")}</Label>
                   <Input
@@ -421,11 +421,11 @@ export function CreateReportModal({ open, onClose, onSubmit }: CreateReportModal
                   </div>
                 )}
               </div>
-            </div>
+            </ModalStack>
           )}
-        </ScrollArea>
+        </ErpModalBody>
 
-        <DialogFooter className="p-4 border-t border-border">
+        <ErpModalFooter>
           {step === "details" && (
             <Button variant="ghost" onClick={() => setStep("template")}>
               {t("forensics.createModal.back")}
@@ -442,8 +442,8 @@ export function CreateReportModal({ open, onClose, onSubmit }: CreateReportModal
               {t("forensics.createModal.createReport")}
             </Button>
           )}
-        </DialogFooter>
-      </DialogContent>
+        </ErpModalFooter>
+      </ErpModalContent>
     </Dialog>
   )
 }

@@ -5,12 +5,103 @@
 ///   - Activity
 ///   - ActivityType
 ///   - CalendarEvent
+use crate::core::business_changes::write_business_audit;
 use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
+use crate::accounting::journal_entries::account_move;
+use crate::core::users::{find_user_profile_for_organization, user_organization};
 use crate::crm::contacts::contact;
 use crate::crm::leads::lead;
 use crate::crm::opportunities::opportunity;
-use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
+use crate::helpers::{check_permission, AuditLogParams};
+use crate::hr::employees::hr_employee;
+use crate::inventory::stock::stock_picking;
+use crate::purchasing::purchase_orders::purchase_order;
+use crate::sales::sales_core::sale_order;
+
+/// Finance follow-ups inherit scope and read authorization from their canonical record.
+/// The activity remains independent of the record's business lifecycle.
+fn finance_activity_scope(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    res_model: Option<&str>,
+    res_id: Option<u64>,
+) -> Result<Option<(u64, bool)>, String> {
+    let (company_id, permission) = match res_model {
+        Some("purchase_order") => {
+            let row = ctx
+                .db
+                .purchase_order()
+                .id()
+                .find(&res_id.ok_or("activity target ID missing")?)
+                .ok_or("activity target purchase order not found")?;
+            if row.organization_id != organization_id {
+                return Err("activity target belongs to another organization".into());
+            }
+            (row.company_id, "purchase_order")
+        }
+        Some("sale_order") => {
+            let row = ctx
+                .db
+                .sale_order()
+                .id()
+                .find(&res_id.ok_or("activity target ID missing")?)
+                .ok_or("activity target sale order not found")?;
+            if row.organization_id != organization_id {
+                return Err("activity target belongs to another organization".into());
+            }
+            (row.company_id, "sale_order")
+        }
+        Some("account_move") => {
+            let row = ctx
+                .db
+                .account_move()
+                .id()
+                .find(&res_id.ok_or("activity target ID missing")?)
+                .ok_or("activity target account move not found")?;
+            if row.organization_id != organization_id {
+                return Err("activity target belongs to another organization".into());
+            }
+            (row.company_id, "account_move")
+        }
+        _ => return Ok(None),
+    };
+    check_permission(ctx, organization_id, permission, "read")?;
+    let bypass = crate::workflow::authorization::require_workflow_company_access(
+        ctx,
+        organization_id,
+        company_id,
+        ctx.sender(),
+    )?;
+    Ok(Some((company_id, bypass)))
+}
+
+fn require_activity_recipient(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: Option<u64>,
+    assigned_to: Option<Identity>,
+) -> Result<(), String> {
+    let Some(identity) = assigned_to else {
+        return Ok(());
+    };
+    let active_profile = find_user_profile_for_organization(ctx, identity, organization_id)
+        .is_some_and(|profile| profile.is_active);
+    let active_member = ctx
+        .db
+        .user_organization()
+        .user_org_by_user()
+        .filter(&identity)
+        .any(|member| {
+            member.organization_id == organization_id
+                && member.is_active
+                && company_id.is_none_or(|company| member.company_id.is_none_or(|id| id == company))
+        });
+    if !active_profile || !active_member {
+        return Err("activity assignee must be an active member of the record's company".into());
+    }
+    Ok(())
+}
 
 // ══════════════════════════════════════════════════════════════════════════════
 // TYPED ACTIVITY TARGET
@@ -26,11 +117,23 @@ use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 /// elsewhere in the codebase (e.g. `sale_order`, `generated_owner_report`)
 /// belong to other modules and are intentionally not supported here — this
 /// reducer only has scoped loaders for entities `crm` owns.
+///
+/// Later variants (`SaleOrder` onward) are appended at the END so existing
+/// variant tags are unchanged. They persist as `res_model` = the owning table
+/// accessor name (`sale_order`, `purchase_order`, `account_move`,
+/// `hr_employee`, `stock_picking`), matching the record-chatter `resModel`.
+/// These tables carry no soft-delete column, so only existence and
+/// organization ownership are validated.
 #[derive(SpacetimeType, Clone, Debug, PartialEq)]
 pub enum CrmActivityTarget {
     Contact(u64),
     Lead(u64),
     Opportunity(u64),
+    SaleOrder(u64),
+    PurchaseOrder(u64),
+    AccountMove(u64),
+    Employee(u64),
+    StockPicking(u64),
 }
 
 /// Resolves and validates a `CrmActivityTarget`, returning the
@@ -102,6 +205,78 @@ fn resolve_activity_target(
                 return Err("activity target opportunity has been deleted".to_string());
             }
             Ok((Some("opportunity".to_string()), Some(opportunity_id)))
+        }
+        CrmActivityTarget::SaleOrder(sale_order_id) => {
+            let record = ctx
+                .db
+                .sale_order()
+                .id()
+                .find(&sale_order_id)
+                .ok_or("activity target sale order not found")?;
+            if record.organization_id != organization_id {
+                return Err(
+                    "activity target sale order does not belong to this organization".to_string(),
+                );
+            }
+            Ok((Some("sale_order".to_string()), Some(sale_order_id)))
+        }
+        CrmActivityTarget::PurchaseOrder(purchase_order_id) => {
+            let record = ctx
+                .db
+                .purchase_order()
+                .id()
+                .find(&purchase_order_id)
+                .ok_or("activity target purchase order not found")?;
+            if record.organization_id != organization_id {
+                return Err(
+                    "activity target purchase order does not belong to this organization"
+                        .to_string(),
+                );
+            }
+            Ok((Some("purchase_order".to_string()), Some(purchase_order_id)))
+        }
+        CrmActivityTarget::AccountMove(account_move_id) => {
+            let record = ctx
+                .db
+                .account_move()
+                .id()
+                .find(&account_move_id)
+                .ok_or("activity target account move not found")?;
+            if record.organization_id != organization_id {
+                return Err(
+                    "activity target account move does not belong to this organization".to_string(),
+                );
+            }
+            Ok((Some("account_move".to_string()), Some(account_move_id)))
+        }
+        CrmActivityTarget::Employee(employee_id) => {
+            let record = ctx
+                .db
+                .hr_employee()
+                .id()
+                .find(&employee_id)
+                .ok_or("activity target employee not found")?;
+            if record.organization_id != organization_id {
+                return Err(
+                    "activity target employee does not belong to this organization".to_string(),
+                );
+            }
+            Ok((Some("hr_employee".to_string()), Some(employee_id)))
+        }
+        CrmActivityTarget::StockPicking(stock_picking_id) => {
+            let record = ctx
+                .db
+                .stock_picking()
+                .id()
+                .find(&stock_picking_id)
+                .ok_or("activity target stock picking not found")?;
+            if record.organization_id != organization_id {
+                return Err(
+                    "activity target stock picking does not belong to this organization"
+                        .to_string(),
+                );
+            }
+            Ok((Some("stock_picking".to_string()), Some(stock_picking_id)))
         }
     }
 }
@@ -299,7 +474,7 @@ pub fn create_activity(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "activity", "create")?;
 
-    if params.summary.is_empty() {
+    if params.summary.trim().is_empty() {
         return Err("Activity summary cannot be empty".to_string());
     }
 
@@ -317,6 +492,29 @@ pub fn create_activity(
     }
 
     let (res_model, res_id) = resolve_activity_target(ctx, organization_id, &params.target)?;
+    let finance_scope = finance_activity_scope(ctx, organization_id, res_model.as_deref(), res_id)?;
+    require_activity_recipient(
+        ctx,
+        organization_id,
+        finance_scope.map(|(company, _)| company),
+        params.assigned_to,
+    )?;
+    // User-created finance follow-ups start open; completion has its own guarded command.
+    if finance_scope.is_some()
+        && (params.is_done || params.date_done.is_some() || params.state == "done")
+    {
+        return Err("create an open follow-up and complete it through the activity command".into());
+    }
+    if finance_scope.is_some()
+        && (params.auto
+            || params.is_system
+            || !matches!(
+                params.state.as_str(),
+                "planned" | "today" | "overdue" | "open"
+            ))
+    {
+        return Err("record follow-ups must use a supported manual activity state".into());
+    }
 
     let activity = ctx.db.activity().insert(Activity {
         id: 0,
@@ -347,11 +545,12 @@ pub fn create_activity(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_activity",
         AuditLogParams {
-            company_id: None,
+            company_id: finance_scope.map(|(company, _)| company),
             table_name: "activity",
             record_id: activity.id,
             action: "CREATE",
@@ -365,9 +564,11 @@ pub fn create_activity(
                 .to_string(),
             ),
             changed_fields: vec!["summary".to_string(), "activity_type".to_string()],
-            metadata: None,
+            metadata: finance_scope.filter(|(_, bypass)| *bypass).map(|_| {
+                serde_json::json!({"company_membership_superuser_bypass": true}).to_string()
+            }),
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -378,6 +579,7 @@ pub fn complete_activity(
     organization_id: u64,
     activity_id: u64,
 ) -> Result<(), String> {
+    check_permission(ctx, organization_id, "activity", "write")?;
     let activity = ctx
         .db
         .activity()
@@ -388,7 +590,15 @@ pub fn complete_activity(
     if activity.organization_id != organization_id {
         return Err("Activity does not belong to this organization".to_string());
     }
-    check_permission(ctx, organization_id, "activity", "write")?;
+    if activity.deleted_at.is_some() {
+        return Err("Activity has been deleted".to_string());
+    }
+    let finance_scope = finance_activity_scope(
+        ctx,
+        organization_id,
+        activity.res_model.as_deref(),
+        activity.res_id,
+    )?;
     if activity.is_done || activity.state == "done" {
         return Err("Activity is already done".to_string());
     }
@@ -405,11 +615,12 @@ pub fn complete_activity(
         ..activity
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "complete_activity",
         AuditLogParams {
-            company_id: None,
+            company_id: finance_scope.map(|(company, _)| company),
             table_name: "activity",
             record_id: activity_id,
             action: "UPDATE",
@@ -433,9 +644,11 @@ pub fn complete_activity(
                 "state".to_string(),
                 "date_done".to_string(),
             ],
-            metadata: None,
+            metadata: finance_scope.filter(|(_, bypass)| *bypass).map(|_| {
+                serde_json::json!({"company_membership_superuser_bypass": true}).to_string()
+            }),
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -494,9 +707,10 @@ pub fn create_calendar_event(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_calendar_event",
         AuditLogParams {
             company_id: None,
             table_name: "calendar_event",
@@ -515,7 +729,7 @@ pub fn create_calendar_event(
             changed_fields: vec!["name".to_string(), "start".to_string(), "stop".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -659,9 +873,10 @@ pub fn update_calendar_event(
         ..event
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_calendar_event",
         AuditLogParams {
             company_id: None,
             table_name: "calendar_event",
@@ -678,7 +893,7 @@ pub fn update_calendar_event(
             changed_fields,
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -704,9 +919,10 @@ pub fn delete_calendar_event(
 
     ctx.db.calendar_event().id().delete(&event_id);
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "delete_calendar_event",
         AuditLogParams {
             company_id: None,
             table_name: "calendar_event",
@@ -723,7 +939,7 @@ pub fn delete_calendar_event(
             changed_fields: vec![],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }

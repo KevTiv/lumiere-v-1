@@ -27,12 +27,14 @@ import type {
   CreateCurrencyRateParams,
   CreateEliminationEntryParams,
   CreateFiscalYearParams,
+  CreateManualAccountInvoiceParams,
   CreatePaymentParams,
   CreatePaymentTermLineParams,
   CreatePaymentTermParams,
   DepreciationMethod,
   UpdateAccountAccountTypeParams,
   UpdateAccountGroupParams,
+  UpdateAccountTaxParams,
   UpdateAnalyticAccountParams,
   UpdateAnalyticDistributionModelParams,
   UpdateAnalyticLineParams,
@@ -45,19 +47,16 @@ import {
   type AccountTypeLookupRow,
 } from "./accounting-defaults"
 import {
+  finiteNumberFromForm as num,
   formValue as field,
   optionalBigIntU64,
-  parseDelimitedU64Ids,
+  optionalTimestampFromForm,
+  optionalTrimmedString,
+  requiredTrimmedString,
   u64IdArrayFromForm,
 } from "./form-coercion"
-import { stbTimestampFromDate } from "./stb-timestamp"
+import { accountPeriodState, fiscalYearState, type AccountPeriodStateId, type FiscalYearStateId } from "./state-registry"
 import { encodeTaggedUnitEnum, stdbParamsToJson } from "./stdb-params-json"
-
-function optionalTrimmedString(v: unknown): string | undefined {
-  if (v == null) return undefined
-  const s = String(v).trim()
-  return s === '' ? undefined : s
-}
 
 function hasOwn(formData: Record<string, unknown>, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(formData, key)
@@ -89,18 +88,9 @@ function requiredBigIntU64(v: unknown): bigint | null {
 }
 
 function timestampFromFormDate(v: unknown): Timestamp {
-  if (v != null && String(v).trim() !== '') {
-    const d = new Date(String(v))
-    if (!Number.isNaN(d.getTime())) return stbTimestampFromDate(d)
-  }
-  throw new Error('A valid business date is required')
-}
-
-function optionalTimestampFromFormDate(v: unknown): Timestamp | undefined {
-  if (v == null || String(v).trim() === '') return undefined
-  const d = new Date(String(v))
-  if (Number.isNaN(d.getTime())) return undefined
-  return stbTimestampFromDate(d)
+  const timestamp = optionalTimestampFromForm(v)
+  if (!timestamp) throw new Error('A valid business date is required')
+  return timestamp
 }
 
 function capitalizeTag(raw: unknown): string {
@@ -209,8 +199,8 @@ export function toCreateJournalEntryMoveParams(
     partnerId: optionalBigIntU64(formData.partnerId),
     partnerBankId: undefined,
     fiscalPositionId: undefined,
-    invoiceDate: optionalTimestampFromFormDate(formData.invoiceDate),
-    invoiceDateDue: optionalTimestampFromFormDate(formData.invoiceDateDue),
+    invoiceDate: optionalTimestampFromForm(formData.invoiceDate),
+    invoiceDateDue: optionalTimestampFromForm(formData.invoiceDateDue),
     invoicePaymentTermId: optionalBigIntU64(formData.invoicePaymentTermId),
     paymentReference: undefined,
     invoiceOrigin: undefined,
@@ -253,13 +243,13 @@ export function toCreateAccountMoveFromInvoiceModal(
     partnerId: optionalBigIntU64(params.partnerId),
     partnerBankId: undefined,
     fiscalPositionId: undefined,
-    invoiceDate: optionalTimestampFromFormDate(params.invoiceDate),
-    invoiceDateDue: optionalTimestampFromFormDate(params.invoiceDateDue),
+    invoiceDate: optionalTimestampFromForm(params.invoiceDate),
+    invoiceDateDue: optionalTimestampFromForm(params.invoiceDateDue ?? params.dueDate),
     invoicePaymentTermId: optionalBigIntU64(params.invoicePaymentTermId),
     paymentReference: undefined,
     invoiceOrigin: undefined,
     invoicePartnerDisplayName: optionalTrimmedString(
-      params.invoicePartnerDisplayName ?? params.partner,
+      params.invoicePartnerDisplayName ?? params.partnerName ?? params.partner,
     ),
     invoiceCashRoundingId: undefined,
     partnerShippingId: undefined,
@@ -275,8 +265,155 @@ export function toCreateAccountMoveFromInvoiceModal(
   }
 }
 
+/** Temporary authored shape matching the pending generated `CreateManualInvoiceParams`. */
+export interface ManualInvoiceCommandLineParams {
+  accountId: bigint
+  name: string
+  quantity: number
+  priceUnit: number
+  discount: number
+  taxIds: bigint[]
+}
+
+/**
+ * Source contract for the atomic draft command. Replace this alias with the generated
+ * type when the next contracts package containing `create_manual_invoice` is pinned.
+ */
+export interface ManualInvoiceCommandParams {
+  idempotencyKey: string
+  companyId: bigint
+  journalId: bigint
+  moveType: { tag: 'OutInvoice' | 'InInvoice' }
+  currencyId: bigint
+  partnerId: bigint
+  counterpartAccountId: bigint
+  date: Timestamp
+  invoiceDate: Timestamp
+  invoiceDateDue?: Timestamp
+  ref?: string
+  lines: ManualInvoiceCommandLineParams[]
+  metadata?: string
+}
+
+/** Typed boundary accepted from the invoice modal before reducer coercion. */
+export interface ManualInvoiceDraftFormLine {
+  accountId: unknown
+  description?: unknown
+  name?: unknown
+  quantity: unknown
+  unitPrice?: unknown
+  priceUnit?: unknown
+  discount?: unknown
+  taxId?: unknown
+}
+
+/** Only the modal fields consumed by the atomic manual-invoice command. */
+export interface ManualInvoiceDraftFormData {
+  idempotencyKey: unknown
+  journalId: unknown
+  currencyId: unknown
+  partnerId: unknown
+  counterpartAccountId: unknown
+  moveType?: unknown
+  date?: unknown
+  invoiceDate?: unknown
+  invoiceDateDue?: unknown
+  dueDate?: unknown
+  ref?: unknown
+  lineItems: ManualInvoiceDraftFormLine[]
+  metadata?: unknown
+}
+
+/** Map the invoice/bill modal's canonical draft payload to the atomic reducer intent. */
+export function toCreateManualInvoiceParams(
+  formData: ManualInvoiceDraftFormData,
+  companyId: bigint,
+): ManualInvoiceCommandParams {
+  const idempotencyKey = optionalTrimmedString(formData.idempotencyKey)
+  const journalId = requiredBigIntU64(formData.journalId)
+  const currencyId = requiredBigIntU64(formData.currencyId)
+  const partnerId = requiredBigIntU64(formData.partnerId)
+  const counterpartAccountId = requiredBigIntU64(formData.counterpartAccountId)
+  const rawLines = Array.isArray(formData.lineItems) ? formData.lineItems : []
+  if (
+    !idempotencyKey ||
+    journalId == null ||
+    currencyId == null ||
+    partnerId == null ||
+    counterpartAccountId == null
+  ) {
+    throw new Error('Invoice draft is missing a required journal, currency, partner, or account')
+  }
+  if (rawLines.length === 0) throw new Error('Invoice draft requires at least one line')
+
+  const lines = rawLines.map((line, index): ManualInvoiceCommandLineParams => {
+    const accountId = requiredBigIntU64(line.accountId)
+    const name = optionalTrimmedString(line.description ?? line.name)
+    const quantity = Number(line.quantity)
+    const priceUnit = Number(line.unitPrice ?? line.priceUnit)
+    const discount = Number(line.discount ?? 0)
+    const taxId = optionalBigIntU64(line.taxId)
+    if (
+      accountId == null ||
+      !name ||
+      !Number.isFinite(quantity) ||
+      quantity <= 0 ||
+      !Number.isFinite(priceUnit) ||
+      priceUnit < 0 ||
+      !Number.isFinite(discount) ||
+      discount < 0 ||
+      discount > 100
+    ) {
+      throw new Error(`Invoice line ${index + 1} is incomplete or invalid`)
+    }
+    return {
+      accountId,
+      name,
+      quantity,
+      priceUnit,
+      discount,
+      taxIds: taxId == null ? [] : [taxId],
+    }
+  })
+
+  return {
+    idempotencyKey,
+    companyId,
+    journalId,
+    moveType: { tag: formData.moveType === 'InInvoice' ? 'InInvoice' : 'OutInvoice' },
+    currencyId,
+    partnerId,
+    counterpartAccountId,
+    date: timestampFromFormDate(formData.date ?? formData.invoiceDate),
+    invoiceDate: timestampFromFormDate(formData.invoiceDate ?? formData.date),
+    invoiceDateDue: optionalTimestampFromForm(formData.invoiceDateDue ?? formData.dueDate),
+    ref: optionalTrimmedString(formData.ref),
+    lines,
+    metadata: optionalTrimmedString(formData.metadata),
+  }
+}
+
+/**
+ * Encode the temporary authored command shape exactly as the generated SATS
+ * encoder will once the reducer is present in the pinned contracts package.
+ */
+export function manualInvoiceParamsToJson(params: ManualInvoiceCommandParams) {
+  const wire = stdbParamsToJson(params)
+  return {
+    ...wire,
+    invoice_date_due:
+      params.invoiceDateDue == null
+        ? { none: [] as never[] }
+        : { some: wire.invoice_date_due },
+    ref: params.ref == null ? { none: [] as never[] } : { some: params.ref },
+    metadata:
+      params.metadata == null ? { none: [] as never[] } : { some: params.metadata },
+  }
+}
+
 function toTypeTaxUse(raw: string): CreateAccountTaxParams['typeTaxUse'] {
   if (raw === 'purchase') return { tag: 'Purchase' }
+  if (raw === 'withholding') return { tag: 'Withholding' }
   if (raw === 'none') return { tag: 'None' }
   return { tag: 'Sale' }
 }
@@ -316,6 +453,43 @@ export function toCreateAccountTaxParams(
   }
 }
 
+/**
+ * Form values to `update_account_tax` params. Only the editable fields are sent; the reducer
+ * keeps every field left `undefined`, so an empty description means "no change".
+ */
+export function toUpdateAccountTaxParams(
+  formData: Record<string, unknown>,
+): UpdateAccountTaxParams {
+  const typeTaxUse = String(formData.typeTaxUse ?? '')
+  const amount = formData.amount == null || formData.amount === '' ? NaN : Number(formData.amount)
+  return {
+    name: optionalTrimmedString(formData.name),
+    description: optionalTrimmedString(formData.description),
+    typeTaxUse: typeTaxUse === '' ? undefined : toTypeTaxUse(typeTaxUse),
+    amount: Number.isFinite(amount) ? amount : undefined,
+    active: hasOwn(formData, 'active') ? Boolean(formData.active) : undefined,
+    priceInclude: hasOwn(formData, 'priceInclude') ? Boolean(formData.priceInclude) : undefined,
+    includeBaseAmount: undefined,
+    isBaseAffected: undefined,
+    sequence: undefined,
+    taxGroupId: undefined,
+    tags: undefined,
+    metadata: undefined,
+  }
+}
+
+/**
+ * `stdbParamsToJson` wraps only the `Option` fields its generated field list names, and that list
+ * misses `type_tax_use` (`Option<TaxTypeUse>`) and cannot tell the nested `Option<Option<String>>`
+ * description from a single option. Wrap both explicitly so the SATS JSON matches the reducer.
+ */
+export function updateAccountTaxParamsForWire(params: UpdateAccountTaxParams): UpdateAccountTaxParams {
+  const wire: Record<string, unknown> = { ...params }
+  wire.typeTaxUse = params.typeTaxUse === undefined ? { none: [] } : { some: params.typeTaxUse }
+  if (params.description !== undefined) wire.description = { some: { some: params.description } }
+  return wire as unknown as UpdateAccountTaxParams
+}
+
 /** SATS unit-variant sum JSON for SpacetimeDB HTTP (keys are camelCase, e.g. `{ "percent": [] }`). */
 function stdbTaggedUnitEnumToHttpSumJson(v: { tag: string }): Record<string, unknown> {
   return encodeTaggedUnitEnum(v)
@@ -351,8 +525,9 @@ export function toCreateCrossoveredBudgetParams(
   }
 }
 
+/** Picked account ids (`string[]`) or the older comma/space-separated text. */
 function parseAccountIdList(raw: unknown): bigint[] {
-  return parseDelimitedU64Ids(raw)
+  return u64IdArrayFromForm(raw)
 }
 
 /** When `tagIds` is absent from the form payload, do not change tags on update. */
@@ -960,10 +1135,9 @@ export function fiscalYearTimestampToDatetimeLocal(v: unknown): string {
   return ''
 }
 
-export function fiscalYearStateTag(row: Record<string, unknown>): string {
-  const v = row.state
-  if (v != null && typeof v === 'object' && 'tag' in v) return String((v as { tag: string }).tag)
-  return String(v ?? '')
+export function fiscalYearStateTag(row: { state?: unknown }): FiscalYearStateId | "" {
+  const state = fiscalYearState.decode(row.state)
+  return state.kind === "known" ? state.id : ""
 }
 
 export function fiscalYearRowToFormDefaults(row: Record<string, unknown>): Record<string, unknown> {
@@ -1013,16 +1187,13 @@ export function toUpdateFiscalYearParams(formData: Record<string, unknown>): Rec
 
 // ── Account periods (fiscal sub-periods) ────────────────────────────────────
 
-export function accountPeriodStateTag(row: Record<string, unknown>): string {
-  const v = row.state
-  if (v != null && typeof v === 'object' && 'tag' in v) return String((v as { tag: string }).tag)
-  // SATS sum JSON from /api/query, e.g. `{ open: [] }` → "Open".
-  if (v != null && typeof v === 'object' && !Array.isArray(v)) {
-    const keys = Object.keys(v)
-    const key = keys.length === 1 ? keys[0] : undefined
-    if (key) return key.charAt(0).toUpperCase() + key.slice(1)
-  }
-  return String(v ?? '')
+export function accountPeriodStateTag(row: { state?: unknown }): AccountPeriodStateId | "" {
+  return accountPeriodState.id(row.state) ?? ""
+}
+
+export function canEditAccountPeriod(row: { state?: unknown }): boolean {
+  const state = accountPeriodState.id(row.state)
+  return state === "Draft" || state === "Open"
 }
 
 export function accountPeriodRowToFormDefaults(row: Record<string, unknown>): Record<string, unknown> {
@@ -1317,7 +1488,7 @@ export function toUpdateAccountMoveLineParams(
 }
 
 export function updateAccountMoveLineParamsToJson(params: Record<string, unknown>): Record<string, unknown> {
-  return stdbParamsToJson(params)
+  return stdbParamsToJson(params, 'UpdateAccountMoveLineParams')
 }
 
 // ── Tax (Extended) ────────────────────────────────────────────────────────────
@@ -1451,8 +1622,8 @@ export function toCreateTaxScheduleParams(
       ? formData.taxIds.map((id) => BigInt(String(id)))
       : [],
     isActive: formData.isActive !== false, // default true
-    effectiveFrom: optionalTimestampFromFormDate(formData.effectiveFrom),
-    effectiveTo: optionalTimestampFromFormDate(formData.effectiveTo),
+    effectiveFrom: optionalTimestampFromForm(formData.effectiveFrom),
+    effectiveTo: optionalTimestampFromForm(formData.effectiveTo),
     metadata: optionalTrimmedString(formData.metadata),
   }
 }
@@ -1484,13 +1655,13 @@ export function toUpdateTaxScheduleParams(
     params.effectiveFrom =
       formData.effectiveFrom == null || String(formData.effectiveFrom).trim() === ''
         ? null
-        : optionalTimestampFromFormDate(formData.effectiveFrom) ?? null
+        : optionalTimestampFromForm(formData.effectiveFrom) ?? null
   }
   if (hasOwn(formData, 'effectiveTo')) {
     params.effectiveTo =
       formData.effectiveTo == null || String(formData.effectiveTo).trim() === ''
         ? null
-        : optionalTimestampFromFormDate(formData.effectiveTo) ?? null
+        : optionalTimestampFromForm(formData.effectiveTo) ?? null
   }
   if (hasOwn(formData, 'metadata')) params.metadata = nullableTrimmedString(formData.metadata)
   return params
@@ -1537,8 +1708,8 @@ export function toCreateTaxDeadlineParams(
     title,
     description: optionalTrimmedString(formData.description),
     dueDate,
-    fiscalPeriodStart: optionalTimestampFromFormDate(formData.fiscalPeriodStart),
-    fiscalPeriodEnd: optionalTimestampFromFormDate(formData.fiscalPeriodEnd),
+    fiscalPeriodStart: optionalTimestampFromForm(formData.fiscalPeriodStart),
+    fiscalPeriodEnd: optionalTimestampFromForm(formData.fiscalPeriodEnd),
     reminderDaysBefore: Array.isArray(formData.reminderDaysBefore)
       ? formData.reminderDaysBefore.map((d) => Number(d))
       : [],
@@ -1559,19 +1730,19 @@ export function toUpdateTaxDeadlineParams(
     params.description = nullableTrimmedString(formData.description)
   }
   if (hasOwn(formData, 'dueDate') && formData.dueDate != null && String(formData.dueDate).trim() !== '') {
-    params.dueDate = optionalTimestampFromFormDate(formData.dueDate)
+    params.dueDate = optionalTimestampFromForm(formData.dueDate)
   }
   if (hasOwn(formData, 'fiscalPeriodStart')) {
     params.fiscalPeriodStart =
       formData.fiscalPeriodStart == null || String(formData.fiscalPeriodStart).trim() === ''
         ? null
-        : optionalTimestampFromFormDate(formData.fiscalPeriodStart) ?? null
+        : optionalTimestampFromForm(formData.fiscalPeriodStart) ?? null
   }
   if (hasOwn(formData, 'fiscalPeriodEnd')) {
     params.fiscalPeriodEnd =
       formData.fiscalPeriodEnd == null || String(formData.fiscalPeriodEnd).trim() === ''
         ? null
-        : optionalTimestampFromFormDate(formData.fiscalPeriodEnd) ?? null
+        : optionalTimestampFromForm(formData.fiscalPeriodEnd) ?? null
   }
   if (hasOwn(formData, 'reminderDaysBefore')) {
     params.reminderDaysBefore = Array.isArray(formData.reminderDaysBefore)
@@ -1628,7 +1799,7 @@ export function toCreateAccountJournalParams(
     saleActivityTypeId: optionalBigIntU64(formData.saleActivityTypeId),
     saleActivityUserId: optionalBigIntU64(formData.saleActivityUserId),
     saleActivityNote: optionalTrimmedString(formData.saleActivityNote),
-    saleActivityDateDeadline: optionalTimestampFromFormDate(formData.saleActivityDateDeadline),
+    saleActivityDateDeadline: optionalTimestampFromForm(formData.saleActivityDateDeadline),
     restrictModeHashTable: formData.restrictModeHashTable === true,
     active: formData.active !== false,
     atLeastOneInbound: formData.atLeastOneInbound === true,
@@ -1647,6 +1818,150 @@ export function toCreateAccountMoveParams(
   return toCreateJournalEntryMoveParams(formData, companyId)
 }
 
+type ManualAccountInvoiceLineForm = {
+  readonly accountId?: unknown
+  readonly account_id?: unknown
+  readonly name?: unknown
+  readonly quantity?: unknown
+  readonly priceUnit?: unknown
+  readonly price_unit?: unknown
+  readonly discount?: unknown
+  readonly taxIds?: unknown
+  readonly tax_ids?: unknown
+  readonly productId?: unknown
+  readonly product_id?: unknown
+}
+
+type ManualAccountInvoiceForm = {
+  readonly idempotencyKey?: unknown
+  readonly idempotency_key?: unknown
+  readonly companyId?: unknown
+  readonly company_id?: unknown
+  readonly moveType?: unknown
+  readonly move_type?: unknown
+  readonly journalId?: unknown
+  readonly journal_id?: unknown
+  readonly partnerId?: unknown
+  readonly partner_id?: unknown
+  readonly counterpartAccountId?: unknown
+  readonly counterpart_account_id?: unknown
+  readonly currencyId?: unknown
+  readonly currency_id?: unknown
+  readonly date?: unknown
+  readonly invoiceDate?: unknown
+  readonly invoice_date?: unknown
+  readonly invoiceDateDue?: unknown
+  readonly invoice_date_due?: unknown
+  readonly invoicePaymentTermId?: unknown
+  readonly invoice_payment_term_id?: unknown
+  readonly ref?: unknown
+  readonly paymentReference?: unknown
+  readonly payment_reference?: unknown
+  readonly metadata?: unknown
+  readonly lines?: unknown
+}
+
+/** Normalize the manual invoice modal into the released generated operation input. */
+export function toCreateManualAccountInvoiceParams(
+  formData: ManualAccountInvoiceForm,
+): CreateManualAccountInvoiceParams | null {
+  const idempotencyKey = String(formData.idempotencyKey ?? formData.idempotency_key ?? "").trim()
+  const companyId = requiredBigIntU64(formData.companyId ?? formData.company_id)
+  const journalId = requiredBigIntU64(formData.journalId ?? formData.journal_id)
+  const partnerId = requiredBigIntU64(formData.partnerId ?? formData.partner_id)
+  const counterpartAccountId = requiredBigIntU64(
+    formData.counterpartAccountId ?? formData.counterpart_account_id,
+  )
+  const currencyId = requiredBigIntU64(formData.currencyId ?? formData.currency_id)
+  if (
+    !/^[0-9a-f]{32}$/.test(idempotencyKey) ||
+    companyId == null || companyId === 0n ||
+    journalId == null || journalId === 0n ||
+    partnerId == null || partnerId === 0n ||
+    counterpartAccountId == null || counterpartAccountId === 0n ||
+    currencyId == null || currencyId === 0n
+  ) return null
+
+  const rawMoveType = formData.moveType ?? formData.move_type
+  const moveTypeTag = typeof rawMoveType === "object" && rawMoveType != null
+    ? String((rawMoveType as { tag?: unknown }).tag ?? "")
+    : String(rawMoveType ?? "")
+  if (moveTypeTag !== "OutInvoice" && moveTypeTag !== "InInvoice") return null
+
+  const rawLines = formData.lines
+  if (!Array.isArray(rawLines) || rawLines.length === 0) return null
+  const lines: CreateManualAccountInvoiceParams["lines"] = []
+  for (const rawLine of rawLines) {
+    if (rawLine == null || typeof rawLine !== "object" || Array.isArray(rawLine)) return null
+    const line = rawLine as ManualAccountInvoiceLineForm
+    const accountId = requiredBigIntU64(line.accountId ?? line.account_id)
+    const name = String(line.name ?? "").trim()
+    const quantity = Number(line.quantity)
+    const priceUnit = Number(line.priceUnit ?? line.price_unit)
+    const discount = Number(line.discount ?? 0)
+    const rawTaxIds = line.taxIds ?? line.tax_ids
+    const taxIds: bigint[] = []
+    for (const rawTaxId of Array.isArray(rawTaxIds) ? rawTaxIds : []) {
+      const taxId = requiredBigIntU64(rawTaxId)
+      if (taxId == null || taxId === 0n) return null
+      taxIds.push(taxId)
+    }
+    const rawProductId = line.productId ?? line.product_id
+    const productId = rawProductId == null || String(rawProductId).trim() === ""
+      ? undefined
+      : requiredBigIntU64(rawProductId)
+    if (
+      accountId == null || accountId === 0n || !name ||
+      !Number.isFinite(quantity) || quantity <= 0 ||
+      !Number.isFinite(priceUnit) || priceUnit < 0 ||
+      !Number.isFinite(discount) || discount < 0 || discount > 100 ||
+      productId === null || productId === 0n
+    ) return null
+    lines.push({ accountId, name, quantity, priceUnit, discount, taxIds, productId })
+  }
+
+  const rawPaymentTermId = formData.invoicePaymentTermId ?? formData.invoice_payment_term_id
+  const invoicePaymentTermId = rawPaymentTermId == null || String(rawPaymentTermId).trim() === ""
+    ? undefined
+    : requiredBigIntU64(rawPaymentTermId)
+  if (invoicePaymentTermId === null || invoicePaymentTermId === 0n) return null
+
+  const rawDueDate = formData.invoiceDateDue ?? formData.invoice_date_due
+  const invoiceDateDue = optionalTimestampFromForm(rawDueDate)
+  if (rawDueDate != null && String(rawDueDate).trim() !== "" && invoiceDateDue == null) return null
+
+  try {
+    return {
+      idempotencyKey,
+      companyId,
+      moveType: { tag: moveTypeTag },
+      journalId,
+      partnerId,
+      counterpartAccountId,
+      currencyId,
+      date: timestampFromFormDate(formData.date),
+      invoiceDate: timestampFromFormDate(formData.invoiceDate ?? formData.invoice_date),
+      invoiceDateDue,
+      invoicePaymentTermId,
+      ref: optionalTrimmedString(formData.ref),
+      paymentReference: optionalTrimmedString(
+        formData.paymentReference ?? formData.payment_reference,
+      ),
+      metadata: optionalTrimmedString(formData.metadata),
+      lines,
+    }
+  } catch {
+    return null
+  }
+}
+
+/** Encode generated camel-case fields as the reducer's SATS JSON field names. */
+export function manualAccountInvoiceParamsToJson(
+  params: CreateManualAccountInvoiceParams,
+) {
+  return stdbParamsToJson(params, "CreateManualAccountInvoiceParams")
+}
+
 export function toCreateAccountBankStatementParams(
   formData: Record<string, unknown>,
 ): CreateAccountBankStatementParams | null {
@@ -1656,7 +1971,7 @@ export function toCreateAccountBankStatementParams(
   return {
     name: optionalTrimmedString(formData.name),
     reference: optionalTrimmedString(formData.reference),
-    date: optionalTimestampFromFormDate(formData.date),
+    date: optionalTimestampFromForm(formData.date),
     balanceStart: Number.isFinite(balanceStart) ? balanceStart : 0,
     currencyId,
     metadata: optionalTrimmedString(formData.metadata),
@@ -1672,7 +1987,7 @@ export function toCreateCrossoveredBudgetLineParams(
     projectId: optionalBigIntU64(field(formData, "projectId", "project_id")),
     dateFrom: timestampFromFormDate(field(formData, "dateFrom", "date_from")),
     dateTo: timestampFromFormDate(field(formData, "dateTo", "date_to")),
-    paidDate: optionalTimestampFromFormDate(field(formData, "paidDate", "paid_date")),
+    paidDate: optionalTimestampFromForm(field(formData, "paidDate", "paid_date")),
     plannedAmount: Number.isFinite(plannedAmount) ? plannedAmount : 0,
     metadata: optionalTrimmedString(formData.metadata),
   }
@@ -1694,17 +2009,6 @@ export function toCreateCreditNoteParams(
     lineIds,
     reason,
   }
-}
-
-function num(v: unknown, fallback = 0): number {
-  const n = Number(v)
-  return Number.isFinite(n) ? n : fallback
-}
-
-function requiredTrimmedString(v: unknown): string | null {
-  if (v == null) return null
-  const s = String(v).trim()
-  return s === '' ? null : s
 }
 
 function assetTypeFromForm(raw: unknown): AssetType {
@@ -1755,7 +2059,7 @@ export function toCreateAccountAssetParams(
     methodPeriod: Math.trunc(num(field(formData, 'methodPeriod', 'method_period'), 12)),
     methodProgressFactor: num(field(formData, 'methodProgressFactor', 'method_progress_factor'), 0),
     prorata: field(formData, 'prorata', 'prorata') === true,
-    prorataDate: optionalTimestampFromFormDate(field(formData, 'prorataDate', 'prorata_date')),
+    prorataDate: optionalTimestampFromForm(field(formData, 'prorataDate', 'prorata_date')),
     accountAssetId:
       optionalBigIntU64(field(formData, 'accountAssetId', 'account_asset_id')) ?? context.accountAssetId,
     accountDepreciationId:
@@ -1774,10 +2078,10 @@ export function toCreateAccountAssetParams(
     gainAccountId: optionalBigIntU64(field(formData, 'gainAccountId', 'gain_account_id')),
     lossAccountId: optionalBigIntU64(field(formData, 'lossAccountId', 'loss_account_id')),
     accountDisposalId: optionalBigIntU64(field(formData, 'accountDisposalId', 'account_disposal_id')),
-    firstDepreciationDate: optionalTimestampFromFormDate(
+    firstDepreciationDate: optionalTimestampFromForm(
       field(formData, 'firstDepreciationDate', 'first_depreciation_date'),
     ),
-    firstDepreciationDateManual: optionalTimestampFromFormDate(
+    firstDepreciationDateManual: optionalTimestampFromForm(
       field(formData, 'firstDepreciationDateManual', 'first_depreciation_date_manual'),
     ),
     alreadyDepreciatedAmountImport: num(
@@ -1867,7 +2171,7 @@ export function toCreateConsolidationJournalParams(
     companyIds,
     currencyId,
     exchangeRate: num(field(formData, 'exchangeRate', 'exchange_rate'), 1),
-    exchangeRateDate: optionalTimestampFromFormDate(
+    exchangeRateDate: optionalTimestampFromForm(
       field(formData, 'exchangeRateDate', 'exchange_rate_date'),
     ),
     notes: optionalTrimmedString(field(formData, 'notes', 'notes')),

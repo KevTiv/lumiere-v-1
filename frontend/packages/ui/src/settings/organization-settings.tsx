@@ -1,16 +1,17 @@
 "use client"
+import { organizationCsvImportTable, trackedImportCompanyId } from "./organization-csv-import"
 
 import { useEffect, useMemo, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
+import { useConfirmDialog } from "@lumiere/ui/hooks/use-confirm-dialog"
 import { toCreateCompanyParams } from "@lumiere/erp-shared/settings-create-params"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Switch } from "@/components/ui/switch"
 import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
-import { useToast } from "@/hooks/use-toast"
+import { toast } from "sonner"
 import { Building, Save, Loader2, Cloud, MessageCircle, ExternalLink, Upload, Trash2 } from "lucide-react"
 import { useUpdateGoogleDriveCredentials, useUpdateWhatsappCredentials, useDelegatedAdminScopes, useGrantDelegatedAdminScope, useRevokeDelegatedAdminScope } from "@lumiere/query-hooks/hooks/auth"
 import { useOrgMasterCsvImportMutations } from "@lumiere/query-hooks/hooks/org-master-csv-imports"
@@ -33,7 +34,7 @@ import {
 } from "@lumiere/query-hooks/hooks/organization-company"
 import { useUpdateOrganization, useUpsertOrganizationSettings, useCreateCountry, useCreateCurrency } from "@lumiere/query-hooks/hooks/settings"
 import { useErpSession } from "@lumiere/erp-session"
-import { CsvImportModal, csvImportForm, FormModal } from "@lumiere/ui"
+import { CSV_IMPORT_CONTRACTS, CsvImportModal, csvImportForm, FormModal } from "@lumiere/ui"
 import { hasValidOrganizationId } from "@/lib/org-scoped"
 import { ModularForm } from "../forms/modular-form"
 import { mergeFieldDefaultValues, mergeSelectOptionsByFieldName } from "../lib/form-config-merge"
@@ -50,7 +51,18 @@ import {
 } from "../lib/organization-company-form-configs"
 import { createCountryForm, createCurrencyForm } from "../lib/settings-platform-form-configs"
 import { useRBAC } from "@/lib/rbac-context"
+import { useWorkspaceProfile } from "../lib/workspace-profile-context"
 import { cn } from "@/lib/utils"
+import { mergeModuleStates, moduleQueryState } from "../lib/module-data-state"
+import { CountryPackReadinessPanel } from "./country-pack-readiness-panel"
+import { InvoicePersonalizationSettings, type UploadInvoiceLogo } from "./invoice-personalization-settings"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../components/select"
 
 type OrgMasterCsvKind =
   | "country"
@@ -74,11 +86,12 @@ function companyIdFromForm(data: Record<string, unknown>): string {
  * Manages organization-level settings via the upsert_organization_settings reducer.
  * This connects to SpacetimeDB for persistent organization configuration.
  */
-export function OrganizationSettings() {
+export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?: UploadInvoiceLogo } = {}) {
   const { t } = useTranslation()
-  const { toast } = useToast()
+  const workspaceProfile = useWorkspaceProfile()
+  const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog()
   const [isLoading, setIsLoading] = useState(false)
-  const { organizationId } = useErpSession()
+  const { organizationId, activeCompanyId, activeCompanyReady } = useErpSession()
   const [csvKind, setCsvKind] = useState<OrgMasterCsvKind | null>(null)
   const [referenceModal, setReferenceModal] = useState<"country" | "currency" | null>(null)
   const [referenceError, setReferenceError] = useState<string | null>(null)
@@ -134,15 +147,6 @@ export function OrganizationSettings() {
 
   const countryPackCatalog = useCountryPackCatalog(orgReady)
   const companyCountryPacks = useCompanyCountryPacks(selectedCompanyBigInt, orgReady && selectedCompanyBigInt > 0n)
-
-  const countryPackEnabledByKey = useMemo(() => {
-    const map = new Map<string, boolean>()
-    for (const row of companyCountryPacks.data ?? []) {
-      const key = String(row.packKey ?? (row as { pack_key?: string }).pack_key ?? "").toLowerCase()
-      if (key) map.set(key, Boolean(row.enabled))
-    }
-    return map
-  }, [companyCountryPacks.data])
 
   const legalNameDefaults = useMemo(
     () => ({ name: strVal(selectedCompany?.name) }),
@@ -313,6 +317,8 @@ export function OrganizationSettings() {
 
   const countryFormConfig = useMemo(() => createCountryForm(t), [t])
   const currencyFormConfig = useMemo(() => createCurrencyForm(t), [t])
+  const canImportCsv = (kind: OrgMasterCsvKind) =>
+    checkPermission(CSV_IMPORT_CONTRACTS[kind].resource, "create").allowed
   const canManageReference = isAdmin() || checkPermission("admin:organization", "manage").allowed
   const canManagePrivacyOps = isAdmin() || checkPermission("admin:organization", "manage").allowed
 
@@ -344,10 +350,8 @@ export function OrganizationSettings() {
 
   const handleSave = async () => {
     if (!orgReady) {
-      toast({
-        title: t("settings.organization.saveError"),
+      toast.error(t("settings.organization.saveError"), {
         description: t("settings.organization.saveErrorDescription"),
-        variant: "destructive",
       })
       return
     }
@@ -355,15 +359,12 @@ export function OrganizationSettings() {
     try {
       await upsertOrganizationSettings.mutateAsync(settings)
 
-      toast({
-        title: t("settings.organization.saveSuccess"),
+      toast.success(t("settings.organization.saveSuccess"), {
         description: t("settings.organization.saveSuccessDescription"),
       })
     } catch (error) {
-      toast({
-        title: t("settings.organization.saveError"),
+      toast.error(t("settings.organization.saveError"), {
         description: error instanceof Error ? error.message : t("settings.organization.saveErrorDescription"),
-        variant: "destructive",
       })
     } finally {
       setIsLoading(false)
@@ -372,10 +373,8 @@ export function OrganizationSettings() {
 
   const handleUpdateOrganization = async () => {
     if (!orgReady) {
-      toast({
-        title: t("settings.organization.updateError"),
+      toast.error(t("settings.organization.updateError"), {
         description: t("settings.organization.updateErrorDescription"),
-        variant: "destructive",
       })
       return
     }
@@ -386,15 +385,12 @@ export function OrganizationSettings() {
         description: settings.description,
       })
 
-      toast({
-        title: t("settings.organization.updateSuccess"),
+      toast.success(t("settings.organization.updateSuccess"), {
         description: t("settings.organization.updateSuccessDescription"),
       })
     } catch (error) {
-      toast({
-        title: t("settings.organization.updateError"),
+      toast.error(t("settings.organization.updateError"), {
         description: error instanceof Error ? error.message : t("settings.organization.updateErrorDescription"),
-        variant: "destructive",
       })
     } finally {
       setIsLoading(false)
@@ -402,7 +398,7 @@ export function OrganizationSettings() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       <div className="flex items-center gap-4">
         <div className="p-3 rounded-lg bg-primary/10">
           <Building className="h-6 w-6 text-primary" />
@@ -502,7 +498,7 @@ export function OrganizationSettings() {
                         organizationId: orgId,
                         params: { name },
                       })
-                      toast({ title: t("settings.organization.company.saveNameSuccess") })
+                      toast.success(t("settings.organization.company.saveNameSuccess"))
                     }}
                   />
                 </div>
@@ -534,7 +530,7 @@ export function OrganizationSettings() {
                           organizationId: orgId,
                           params,
                         })
-                        toast({ title: t("settings.organization.company.saveHierarchySuccess") })
+                        toast.success(t("settings.organization.company.saveHierarchySuccess"))
                       }}
                     />
                   </div>
@@ -571,7 +567,7 @@ export function OrganizationSettings() {
                         )
                         if (!params) return
                         await createCompany.mutateAsync(params)
-                        toast({ title: t("settings.organization.company.createSuccess") })
+                        toast.success(t("settings.organization.company.createSuccess"))
                       }}
                     />
                   </div>
@@ -585,20 +581,18 @@ export function OrganizationSettings() {
                       size="sm"
                       className="gap-2"
                       disabled={deleteCompany.isPending || !selectedCompanyId}
-                      onClick={() => {
+                      onClick={async () => {
                         if (!selectedCompanyId) return
-                        if (!window.confirm(t("settings.organization.company.deleteConfirm"))) return
+                        if (!(await confirmDialog({ description: t("settings.organization.company.deleteConfirm") }))) return
                         void deleteCompany
                           .mutateAsync({
                             companyId: BigInt(selectedCompanyId),
                             organizationId: orgId,
                           })
-                          .then(() => toast({ title: t("settings.organization.company.deleteSuccess") }))
+                          .then(() => toast.success(t("settings.organization.company.deleteSuccess")))
                           .catch((e) =>
-                            toast({
-                              title: t("settings.organization.company.saveError"),
+                            toast.error(t("settings.organization.company.saveError"), {
                               description: e instanceof Error ? e.message : String(e),
-                              variant: "destructive",
                             }),
                           )
                       }}
@@ -658,7 +652,7 @@ export function OrganizationSettings() {
                       country,
                     },
                   }))
-                  toast({ title: t("settings.organization.company.saveAddressSuccess") })
+                  toast.success(t("settings.organization.company.saveAddressSuccess"))
                 }}
               />
             </div>
@@ -714,7 +708,7 @@ export function OrganizationSettings() {
                     taxId,
                     registrationNumber: companyRegistry,
                   }))
-                  toast({ title: t("settings.organization.company.saveBusinessSuccess") })
+                  toast.success(t("settings.organization.company.saveBusinessSuccess"))
                 }}
               />
             </div>
@@ -722,91 +716,31 @@ export function OrganizationSettings() {
         </Card>
       ) : null}
 
+      {orgReady ? <InvoicePersonalizationSettings organizationId={orgId} companyId={selectedCompanyId || null} companyName={strVal(selectedCompany?.name)} company={selectedCompany} uploadInvoiceLogo={uploadInvoiceLogo} /> : null}
+
       {orgReady && selectedCompanyId ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("settings.organization.countryPacks.cardTitle")}</CardTitle>
-            <CardDescription>{t("settings.organization.countryPacks.cardDescription")}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4 max-w-xl">
-            {countryPackCatalog.isLoading || companyCountryPacks.isLoading ? (
-              <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
-            ) : (countryPackCatalog.data ?? []).length === 0 ? (
-              <p className="text-sm text-muted-foreground">{t("settings.organization.countryPacks.emptyCatalog")}</p>
-            ) : (
-              <ul className="divide-y rounded-md border">
-                {(countryPackCatalog.data ?? []).map((pack) => {
-                  const packKey = String(
-                    pack.packKey ?? (pack as { pack_key?: string }).pack_key ?? "",
-                  ).toLowerCase()
-                  const countryCode = String(
-                    pack.countryCode ?? (pack as { country_code?: string }).country_code ?? "",
-                  )
-                  const region = String(pack.region ?? "")
-                  const enabled = countryPackEnabledByKey.get(packKey) ?? false
-                  const companyCountry = strVal(selectedCompany?.addressCountryCode)
-                  const countryMismatch =
-                    companyCountry.length > 0 &&
-                    countryCode.length > 0 &&
-                    companyCountry.toUpperCase() !== countryCode.toUpperCase()
-                  return (
-                    <li
-                      key={packKey}
-                      className="flex items-center justify-between gap-4 px-4 py-3"
-                    >
-                      <div className="min-w-0 space-y-1">
-                        <p className="text-sm font-medium">{pack.name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {countryCode}
-                          {region ? ` · ${t("settings.organization.countryPacks.regionLabel", { region })}` : ""}
-                        </p>
-                        {countryMismatch ? (
-                          <p className="text-xs text-amber-600 dark:text-amber-500">
-                            {t("settings.organization.countryPacks.countryMismatch", {
-                              companyCountry,
-                              packCountry: countryCode,
-                            })}
-                          </p>
-                        ) : null}
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <Badge variant={enabled ? "default" : "secondary"}>
-                          {enabled
-                            ? t("settings.organization.countryPacks.enabled")
-                            : t("settings.organization.countryPacks.disabled")}
-                        </Badge>
-                        <Switch
-                          checked={enabled}
-                          disabled={setCompanyCountryPack.isPending}
-                          onCheckedChange={(checked) => {
-                            void setCompanyCountryPack
-                              .mutateAsync({
-                                companyId: selectedCompanyBigInt,
-                                organizationId: orgId,
-                                packKey,
-                                enabled: checked,
-                              })
-                              .then(() =>
-                                toast({ title: t("settings.organization.countryPacks.toggleSuccess") }),
-                              )
-                              .catch((e: unknown) =>
-                                toast({
-                                  title: t("settings.organization.countryPacks.toggleError"),
-                                  description: e instanceof Error ? e.message : String(e),
-                                  variant: "destructive",
-                                }),
-                              )
-                          }}
-                          aria-label={pack.name}
-                        />
-                      </div>
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
+        <CountryPackReadinessPanel
+          definitions={countryPackCatalog.data ?? []}
+          activations={companyCountryPacks.data ?? []}
+          companyCountryCode={strVal(selectedCompany?.addressCountryCode)}
+          dataState={mergeModuleStates([moduleQueryState(countryPackCatalog), moduleQueryState(companyCountryPacks)])}
+          isPending={setCompanyCountryPack.isPending}
+          onEnabledChange={async (packKey, enabled) => {
+            try {
+              await setCompanyCountryPack.mutateAsync({
+                companyId: selectedCompanyBigInt,
+                organizationId: orgId,
+                packKey,
+                enabled,
+              })
+              toast.success(t("settings.organization.countryPacks.toggleSuccess"))
+            } catch (e) {
+              toast.error(t("settings.organization.countryPacks.toggleError"), {
+                description: e instanceof Error ? e.message : String(e),
+              })
+            }
+          }}
+        />
       ) : null}
 
       {orgReady ? (
@@ -815,7 +749,7 @@ export function OrganizationSettings() {
             <CardTitle>{t("settings.organization.privacy.cardTitle")}</CardTitle>
             <CardDescription>{t("settings.organization.privacy.cardDescription")}</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-6">
+          <CardContent className="space-y-(--group-gap)">
             <ModularForm
               key={`privacy-dc-${privacyDcFormKey}`}
               config={privacyDcFormConfig}
@@ -836,12 +770,10 @@ export function OrganizationSettings() {
                     metadata: undefined,
                   })
                   setPrivacyDcFormKey((k) => k + 1)
-                  toast({ title: t("settings.organization.privacy.classificationSuccess") })
+                  toast.success(t("settings.organization.privacy.classificationSuccess"))
                 } catch (e) {
-                  toast({
-                    title: t("settings.organization.company.saveError"),
+                  toast.error(t("settings.organization.company.saveError"), {
                     description: e instanceof Error ? e.message : String(e),
-                    variant: "destructive",
                   })
                 }
               }}
@@ -883,12 +815,10 @@ export function OrganizationSettings() {
                         metadata: undefined,
                       })
                       setPrivacyRuleFormKey((k) => k + 1)
-                      toast({ title: t("settings.organization.privacy.ruleSuccess") })
+                      toast.success(t("settings.organization.privacy.ruleSuccess"))
                     } catch (e) {
-                      toast({
-                        title: t("settings.organization.company.saveError"),
+                      toast.error(t("settings.organization.company.saveError"), {
                         description: e instanceof Error ? e.message : String(e),
-                        variant: "destructive",
                       })
                     }
                   }}
@@ -928,19 +858,18 @@ export function OrganizationSettings() {
                 <div className="grid max-w-xl gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="delegated-admin-company">{t("settings.organization.privacy.delegatedAdminCompany")}</Label>
-                    <select
-                      id="delegated-admin-company"
-                      className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
-                      value={selectedCompanyId}
-                      onChange={(e) => setSelectedCompanyId(e.target.value)}
-                    >
-                      <option value="">{t("settings.organization.privacy.delegatedAdminCompanyPlaceholder")}</option>
-                      {companies.map((c) => (
-                        <option key={String(c.id)} value={String(c.id)}>
-                          {strVal(c.name)}
-                        </option>
-                      ))}
-                    </select>
+                    <Select value={selectedCompanyId} onValueChange={setSelectedCompanyId}>
+                      <SelectTrigger id="delegated-admin-company">
+                        <SelectValue placeholder={t("settings.organization.privacy.delegatedAdminCompanyPlaceholder")} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {companies.map((c) => (
+                          <SelectItem key={String(c.id)} value={String(c.id)}>
+                            {strVal(c.name)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="delegated-admin-identity">{t("settings.organization.privacy.delegatedAdminIdentity")}</Label>
@@ -968,7 +897,7 @@ export function OrganizationSettings() {
                         .then(() => {
                           setDelegatedAdminIdentity("")
                           void refetchDelegatedAdminScopes()
-                          toast({ title: t("settings.organization.privacy.delegatedAdminGrantSuccess") })
+                          toast.success(t("settings.organization.privacy.delegatedAdminGrantSuccess"))
                         })
                         .catch((error) => {
                           setDelegatedAdminError(error instanceof Error ? error.message : String(error))
@@ -1014,13 +943,11 @@ export function OrganizationSettings() {
                                   .mutateAsync(scopeId)
                                   .then(() => {
                                     void refetchDelegatedAdminScopes()
-                                    toast({ title: t("settings.organization.privacy.delegatedAdminRevokeSuccess") })
+                                    toast.success(t("settings.organization.privacy.delegatedAdminRevokeSuccess"))
                                   })
                                   .catch((error) => {
-                                    toast({
-                                      title: t("settings.organization.privacy.delegatedAdminRevokeError"),
+                                    toast.error(t("settings.organization.privacy.delegatedAdminRevokeError"), {
                                       description: error instanceof Error ? error.message : String(error),
-                                      variant: "destructive",
                                     })
                                   })
                               }}
@@ -1044,18 +971,16 @@ export function OrganizationSettings() {
                     variant="destructive"
                     size="sm"
                     disabled={executeRetentionPurge.isPending}
-                    onClick={() => {
-                      if (!window.confirm(t("settings.organization.privacy.retentionPurgeConfirm"))) return
+                    onClick={async () => {
+                      if (!(await confirmDialog({ description: t("settings.organization.privacy.retentionPurgeConfirm") }))) return
                       void executeRetentionPurge
                         .mutateAsync()
                         .then(() => {
-                          toast({ title: t("settings.organization.privacy.retentionPurgeSuccess") })
+                          toast.success(t("settings.organization.privacy.retentionPurgeSuccess"))
                         })
                         .catch((error) => {
-                          toast({
-                            title: t("settings.organization.privacy.retentionPurgeError"),
+                          toast.error(t("settings.organization.privacy.retentionPurgeError"), {
                             description: error instanceof Error ? error.message : String(error),
-                            variant: "destructive",
                           })
                         })
                     }}
@@ -1138,12 +1063,16 @@ export function OrganizationSettings() {
             </div>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setCsvKind("country")}>
-              {t("settings.organization.csvImport.toolbarCountries")}
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => setCsvKind("currency")}>
-              {t("settings.organization.csvImport.toolbarCurrencies")}
-            </Button>
+            {canImportCsv("country") ? (
+              <Button type="button" variant="outline" size="sm" onClick={() => setCsvKind("country")}>
+                {t("settings.organization.csvImport.toolbarCountries")}
+              </Button>
+            ) : null}
+            {canImportCsv("currency") ? (
+              <Button type="button" variant="outline" size="sm" onClick={() => setCsvKind("currency")}>
+                {t("settings.organization.csvImport.toolbarCurrencies")}
+              </Button>
+            ) : null}
             {canManageReference ? (
               <>
                 <Button
@@ -1170,18 +1099,26 @@ export function OrganizationSettings() {
                 </Button>
               </>
             ) : null}
-            <Button type="button" variant="outline" size="sm" onClick={() => setCsvKind("currencyRate")}>
-              {t("settings.organization.csvImport.toolbarCurrencyRates")}
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => setCsvKind("company")}>
-              {t("settings.organization.csvImport.toolbarCompanies")}
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => setCsvKind("role")}>
-              {t("settings.organization.csvImport.toolbarRoles")}
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => setCsvKind("aiAgent")}>
-              {t("settings.organization.csvImport.toolbarAiAgents")}
-            </Button>
+            {canImportCsv("currencyRate") ? (
+              <Button type="button" variant="outline" size="sm" onClick={() => setCsvKind("currencyRate")}>
+                {t("settings.organization.csvImport.toolbarCurrencyRates")}
+              </Button>
+            ) : null}
+            {canImportCsv("company") ? (
+              <Button type="button" variant="outline" size="sm" onClick={() => setCsvKind("company")}>
+                {t("settings.organization.csvImport.toolbarCompanies")}
+              </Button>
+            ) : null}
+            {canImportCsv("role") ? (
+              <Button type="button" variant="outline" size="sm" onClick={() => setCsvKind("role")}>
+                {t("settings.organization.csvImport.toolbarRoles")}
+              </Button>
+            ) : null}
+            {workspaceProfile === "full" && canImportCsv("aiAgent") ? (
+              <Button type="button" variant="outline" size="sm" onClick={() => setCsvKind("aiAgent")}>
+                {t("settings.organization.csvImport.toolbarAiAgents")}
+              </Button>
+            ) : null}
           </CardContent>
         </Card>
       ) : null}
@@ -1192,7 +1129,7 @@ export function OrganizationSettings() {
           <CardTitle>{t("settings.organization.integrations.title")}</CardTitle>
           <CardDescription>{t("settings.organization.integrations.description")}</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-6">
+        <CardContent className="space-y-(--group-gap)">
           {/* Google Drive Integration */}
           <div className="flex items-start justify-between p-4 border rounded-lg">
             <div className="flex items-start gap-4">
@@ -1220,10 +1157,8 @@ export function OrganizationSettings() {
               onClick={async () => {
                 const token = (document.getElementById('gdrive-token') as HTMLInputElement)?.value
                 if (!token) {
-                  toast({
-                    title: t("settings.organization.integrations.error"),
+                  toast.error(t("settings.organization.integrations.error"), {
                     description: t("settings.organization.integrations.tokenRequired"),
-                    variant: "destructive",
                   })
                   return
                 }
@@ -1233,15 +1168,12 @@ export function OrganizationSettings() {
                     userId: organizationId.toString(),
                     credentials: { accessToken: token },
                   })
-                  toast({
-                    title: t("settings.organization.integrations.success"),
+                  toast.success(t("settings.organization.integrations.success"), {
                     description: t("settings.organization.integrations.googleDrive.saved"),
                   })
                 } catch (error) {
-                  toast({
-                    title: t("settings.organization.integrations.error"),
+                  toast.error(t("settings.organization.integrations.error"), {
                     description: error instanceof Error ? error.message : t("settings.organization.integrations.saveError"),
-                    variant: "destructive",
                   })
                 }
               }}
@@ -1285,10 +1217,8 @@ export function OrganizationSettings() {
               onClick={async () => {
                 const apiKey = (document.getElementById('wa-api-key') as HTMLInputElement)?.value
                 if (!apiKey) {
-                  toast({
-                    title: t("settings.organization.integrations.error"),
+                  toast.error(t("settings.organization.integrations.error"), {
                     description: t("settings.organization.integrations.apiKeyRequired"),
-                    variant: "destructive",
                   })
                   return
                 }
@@ -1298,15 +1228,12 @@ export function OrganizationSettings() {
                     userId: organizationId.toString(),
                     credentials: { apiKey },
                   })
-                  toast({
-                    title: t("settings.organization.integrations.success"),
+                  toast.success(t("settings.organization.integrations.success"), {
                     description: t("settings.organization.integrations.whatsapp.saved"),
                   })
                 } catch (error) {
-                  toast({
-                    title: t("settings.organization.integrations.error"),
+                  toast.error(t("settings.organization.integrations.error"), {
                     description: error instanceof Error ? error.message : t("settings.organization.integrations.saveError"),
-                    variant: "destructive",
                   })
                 }
               }}
@@ -1343,9 +1270,16 @@ export function OrganizationSettings() {
 
       {csvKind && csvFormConfig && hasValidOrganizationId(organizationId) ? (
         <CsvImportModal
+          organizationId={orgBigInt}
+          tableName={organizationCsvImportTable(csvKind)}
+          trackedImport={{
+            companyId: trackedImportCompanyId(activeCompanyId, activeCompanyReady),
+          }}
           key={csvKind}
           onClose={() => setCsvKind(null)}
           config={csvFormConfig}
+          columns={CSV_IMPORT_CONTRACTS[csvKind]}
+          templateFileName={`organization-${csvKind}-import-template.csv`}
           onImport={async (text) => {
             if (csvKind === "country") await csvImports.importCountry.mutateAsync(text)
             else if (csvKind === "currency") await csvImports.importCurrency.mutateAsync(text)
@@ -1353,8 +1287,7 @@ export function OrganizationSettings() {
             else if (csvKind === "company") await csvImports.importCompany.mutateAsync(text)
             else if (csvKind === "role") await csvImports.importRole.mutateAsync(text)
             else await csvImports.importAiAgent.mutateAsync(text)
-            toast({
-              title: t("settings.organization.csvImport.successTitle"),
+            toast.success(t("settings.organization.csvImport.successTitle"), {
               description: t("settings.organization.csvImport.successDescription"),
             })
           }}
@@ -1406,9 +1339,7 @@ export function OrganizationSettings() {
                   },
                 })
               }
-              toast({
-                title: t("settings.adminOps.success"),
-              })
+              toast.success(t("settings.adminOps.success"))
               setReferenceModal(null)
             } catch (e) {
               setReferenceError(e instanceof Error ? e.message : String(e))
@@ -1416,6 +1347,7 @@ export function OrganizationSettings() {
           }}
         />
       ) : null}
+      {confirmDialogNode}
     </div>
   )
 }

@@ -5,10 +5,14 @@ import { useTranslation } from "@lumiere/i18n"
 import { Sparkles } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
+import { Textarea } from "@/components/ui/textarea"
 import type { SectionStatus } from "@/lib/proposal-workspace-types"
 import type { ProposalLineItem, ProposalComment } from "@lumiere/stdb/proposal-row-types"
 import { ProductLineItems } from "./product-line-items"
+import type { LineItemMoveDirection } from "./line-item-order"
 import { CommentThread } from "./comment-thread"
+import { SectionConflictBanner } from "./section-conflict-banner"
+import type { SectionConflictView } from "./section-conflict"
 
  
 type Section = Record<string, any>
@@ -46,9 +50,20 @@ interface SectionEditorProps {
   onAddLineItem: (productId: bigint, productName: string, priceUnit: number) => void
   onUpdateLineItem: (id: bigint, quantity: number, priceUnit: number, discount: number, notes?: string) => void
   onDeleteLineItem: (id: bigint) => void
+  /** Reorders a line item within this section; omitted when the user cannot reorder. */
+  onMoveLineItem?: (id: bigint, direction: LineItemMoveDirection) => void
+  isReorderingLineItems?: boolean
   onAddComment: (content: string, parentId?: bigint) => void
   onResolveComment: (id: bigint) => void
   onFocus: () => void
+  /** Revision conflict on this section; the banner shows both versions and lets the user pick one. */
+  conflict?: {
+    view: SectionConflictView
+    canKeepMine: boolean
+    isResolving?: boolean
+    onKeepMine: () => void
+    onKeepTheirs: () => void
+  } | null
 }
 
 export function SectionEditor({
@@ -63,9 +78,12 @@ export function SectionEditor({
   onAddLineItem,
   onUpdateLineItem,
   onDeleteLineItem,
+  onMoveLineItem,
+  isReorderingLineItems,
   onAddComment,
   onResolveComment,
   onFocus,
+  conflict,
 }: SectionEditorProps) {
   const { t } = useTranslation()
   const [localContent, setLocalContent] = useState<string | null>(null)
@@ -130,6 +148,16 @@ export function SectionEditor({
     }
   }
 
+  // Keep theirs: drop the local draft and show the server's section again.
+  const handleKeepTheirs = () => {
+    if (!conflict) return
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+    setLocalContent(null)
+    setLocalTitle(null)
+    setStatus(((section?.status as string)?.toLowerCase() as SectionStatus) ?? "empty")
+    conflict.onKeepTheirs()
+  }
+
   const handleSelectProduct = (product: Product) => {
     if (!mention || !textareaRef.current) {
       setMention(null)
@@ -165,7 +193,17 @@ export function SectionEditor({
   }
 
   return (
-    <div className="flex-1 flex flex-col overflow-y-auto px-6 py-4" onFocus={onFocus}>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 py-4 sm:px-6" onFocus={onFocus}>
+      {conflict ? (
+        <SectionConflictBanner
+          view={conflict.view}
+          canKeepMine={conflict.canKeepMine}
+          isResolving={conflict.isResolving}
+          onKeepMine={conflict.onKeepMine}
+          onKeepTheirs={handleKeepTheirs}
+        />
+      ) : null}
+
       {/* Title + status row */}
       <div className="flex items-start gap-3 mb-4">
         <input
@@ -173,7 +211,7 @@ export function SectionEditor({
           onChange={(e) => setLocalTitle(e.target.value)}
           onBlur={handleTitleBlur}
           placeholder={t("proposalWorkspace.sectionEditor.sectionTitle")}
-          className="flex-1 text-lg font-semibold bg-transparent border-none outline-none focus:outline-none placeholder:text-muted-foreground/50 text-foreground"
+          className="min-w-0 flex-1 text-lg font-semibold bg-transparent border-none outline-none focus:outline-none placeholder:text-muted-foreground/50 text-foreground"
         />
         {/* Status selector */}
         <div className="relative group shrink-0">
@@ -208,18 +246,17 @@ export function SectionEditor({
 
       {/* Content editor with @-mention */}
       <div className="relative flex-1">
-        <textarea
+        <Textarea variant="plain"
           ref={textareaRef}
           value={content}
           onChange={handleContentChange}
           placeholder={t("proposalWorkspace.sectionEditor.contentPlaceholder", { sectionName: title || t("proposalWorkspace.sectionEditor.sectionDefaultName") })}
-          className="w-full min-h-[300px] resize-none bg-transparent border-none outline-none focus:outline-none text-sm text-foreground placeholder:text-muted-foreground/40 leading-relaxed"
-          style={{ fieldSizing: "content" } as React.CSSProperties}
+          className="min-h-[300px] resize-none rounded-none border-none bg-transparent p-0 text-sm text-foreground shadow-none leading-relaxed placeholder:text-muted-foreground/40 focus-visible:ring-0 md:text-sm dark:bg-transparent"
         />
 
         {/* @-mention popover */}
         {mention && (
-          <div className="absolute left-0 z-30 w-64 rounded-lg border border-border bg-popover shadow-lg" style={{ top: "2rem" }}>
+          <div className="absolute left-0 z-30 w-64 max-w-full rounded-lg border border-border bg-popover shadow-lg" style={{ top: "2rem" }}>
             <div className="px-3 py-2 border-b border-border">
               <p className="text-xs text-muted-foreground">{t("proposalWorkspace.sectionEditor.linkProductService")}</p>
               {mentionSearch && (
@@ -277,6 +314,8 @@ export function SectionEditor({
         products={products}
         onUpdate={onUpdateLineItem}
         onDelete={onDeleteLineItem}
+        onMove={onMoveLineItem}
+        isReordering={isReorderingLineItems}
       />
 
       {/* Comments */}

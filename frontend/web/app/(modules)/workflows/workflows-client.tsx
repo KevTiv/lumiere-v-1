@@ -1,9 +1,19 @@
 "use client"
 import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
+import Link from "next/link"
+import dynamic from "next/dynamic"
+import { useSearchParams } from "next/navigation"
+import { canUseModuleData, mergeModuleStates, moduleCollection } from "@lumiere/ui/lib/module-data-state"
 import { useTranslation } from "@lumiere/i18n"
-import { ModuleView, FormModal, newWorkflowForm, MissingOrganization } from "@lumiere/ui"
+import { ModuleView, FormModal, newWorkflowForm, MissingOrganization, useRBAC } from "@lumiere/ui"
+import { buttonVariants } from "@lumiere/ui/components/button"
+import { workflowImportCsvForm } from "@lumiere/ui/lib/workflows-form-configs"
+import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import { useErpSession } from "@lumiere/erp-session"
+import { inRunScope } from "./workflow-run-inspection"
+import { simulationScope } from "./workflow-simulation-bookmark"
 import type { FormConfig, ModuleConfig } from "@lumiere/ui"
 import { workflowsModuleConfig } from "@/lib/module-dashboard-configs"
 import { useWorkflowsModuleSubscription } from "@/lib/module-subscription-hooks"
@@ -22,6 +32,8 @@ import {
   usePublishWorkflowVersion,
   useCloneWorkflowVersionToDraft,
   useRetireWorkflowVersion,
+  useStartWorkflow,
+  useSignalWorkflow,
   useImportWorkflowCsv,
   useCancelWorkflow,
   useSimulateWorkflow,
@@ -31,7 +43,6 @@ import {
   useMigrateWorkflowInstance,
   useFireWorkflowTimer,
   useCancelWorkflowTimer,
-  useCancelWorkflowOutbox,
 } from "@lumiere/query-hooks/hooks/workflows"
 import type { Workflow, WorkflowInstance } from "@lumiere/query-hooks/hooks/workflows"
 import { toCreateWorkflowParams } from "@lumiere/erp-shared/workflows-create-params"
@@ -42,6 +53,16 @@ import {
   WorkflowsRowDialog,
   type WorkflowRowTab,
 } from "./workflows-row-dialog"
+
+const WorkflowBuilder = dynamic(() => import("./workflow-builder"), { ssr: false })
+
+const workflowCreatePermission = { resource: "workflow", action: "create" } as const
+const workflowWritePermission = { resource: "workflow", action: "write" } as const
+
+function inWorkflowCompany(value: unknown, operatingCompanyId: number | null): boolean {
+  const companyId = parseStrictU64(operatingCompanyId)
+  return value == null || (companyId != null && parseStrictU64(value) === companyId)
+}
 
 interface WorkflowsClientProps {
   initialWorkflows?: Workflow[]
@@ -74,33 +95,66 @@ function WorkflowsClientLoaded({
   const baseConfig = useMemo(() => workflowsModuleConfig(t), [t])
   const { orgId } = orgBigInts(organizationId)
   const operatingCompanyId = useOperatingCompanyId(organizationId)
+  const { identity, activeCompanyReady } = useErpSession()
+  const { checkPermission, permissionsReady } = useRBAC()
+  const permissionsSettled = activeCompanyReady !== false && permissionsReady !== false
+  const canCreate = permissionsSettled && checkPermission("workflow", "create").allowed
+  const canEdit = permissionsSettled && checkPermission("workflow", "write").allowed
+  const canOpenApprovals = permissionsReady !== false && checkPermission("module:workflows", "read").allowed
+  const searchParams = useSearchParams()
+  const selectedVersionId = searchParams?.get("tab") === "versions" ? searchParams.get("highlight") : null
+  const selectVersion = (id: string | null) => {
+    const url = new URL(window.location.href)
+    if (id === null) {
+      url.searchParams.delete("highlight")
+      window.history.replaceState(null, "", url)
+    } else {
+      url.searchParams.set("tab", "versions")
+      url.searchParams.set("highlight", id)
+      window.history.pushState(null, "", url)
+    }
+  }
   const [quickActionForm, setQuickActionForm] = useState<{
     form: FormConfig
     action: string
+    companyId: number | null
   } | null>(null)
   const [rowDialog, setRowDialog] = useState<{
     tabId: WorkflowRowTab
-    row: Record<string, unknown>
+    rowId: unknown
+    companyId: number | null
   } | null>(null)
 
-  const { data: workflows = [] } = useWorkflows(orgId, initialWorkflows)
-  const { data: versionsRaw = [] } = useWorkflowVersions(orgId, initialVersions)
-  const { data: nodesRaw = [] } = useWorkflowNodes(orgId)
-  const { data: edgesRaw = [] } = useWorkflowEdges(orgId)
-  const { data: instancesRaw = [] } = useWorkflowInstances(orgId, initialInstances)
-  const { data: timersRaw = [] } = useWorkflowTimersLate(orgId)
-  const { data: outboxRaw = [] } = useWorkflowOutboxDead(orgId)
-  const { data: eventsRaw = [] } = useWorkflowDecisionEvents(orgId)
-  const { data: plansRaw = [] } = useWorkflowMigrationPlans(orgId)
-  const { data: resultsRaw = [] } = useWorkflowMigrationResults(orgId)
+  const workflowsRead = moduleCollection(useWorkflows(orgId, initialWorkflows))
+  const workflows = workflowsRead.rows
+  const versionsRead = moduleCollection(useWorkflowVersions(orgId, initialVersions))
+  const versionsRaw = versionsRead.rows
+  const nodesRead = moduleCollection(useWorkflowNodes(orgId))
+  const edgesRead = moduleCollection(useWorkflowEdges(orgId))
+  const nodesRaw = nodesRead.rows
+  const edgesRaw = edgesRead.rows
+  const instancesRead = moduleCollection(useWorkflowInstances(orgId, initialInstances))
+  const instancesRaw = instancesRead.rows
+  const timersRead = moduleCollection(useWorkflowTimersLate(orgId))
+  const timersRaw = timersRead.rows
+  const outboxRead = moduleCollection(useWorkflowOutboxDead(orgId))
+  const outboxRaw = outboxRead.rows
+  const eventsRead = moduleCollection(useWorkflowDecisionEvents(orgId))
+  const plansRead = moduleCollection(useWorkflowMigrationPlans(orgId))
+  const plansRaw = plansRead.rows
+  const resultsRead = moduleCollection(useWorkflowMigrationResults(orgId))
+  const resultsRaw = resultsRead.rows
 
-  const versions = useMemo(
+  const versions = useMemo<Record<string, unknown>[]>(
     () => {
       const modelByWorkflowId = new Map<string, string>()
       for (const w of workflows) {
         modelByWorkflowId.set(String(w.id), String(w.model ?? ""))
       }
-      return versionsRaw.map((row) => {
+      if (activeCompanyReady === false) return []
+      return versionsRaw.filter((row) =>
+        inWorkflowCompany(row.companyId ?? row.company_id, operatingCompanyId),
+      ).map((row) => {
         const workflowId = String(row.workflowId ?? row.workflow_id ?? "")
         return {
           ...row,
@@ -112,12 +166,13 @@ function WorkflowsClientLoaded({
         }
       })
     },
-    [versionsRaw, workflows],
+    [activeCompanyReady, operatingCompanyId, versionsRaw, workflows],
   )
 
+  const runtimeCompany = activeCompanyReady === false ? null : operatingCompanyId
   const instances = useMemo(
     () =>
-      instancesRaw.map((row) => ({
+      instancesRaw.filter(row => inRunScope(row, organizationId, runtimeCompany)).map((row) => ({
         ...row,
         stateTag: instanceStateTag(row.state),
         subjectModel: row.subjectModel,
@@ -126,20 +181,17 @@ function WorkflowsClientLoaded({
         startedAt: row.startedAt,
         companyId: row.companyId,
       })) as Record<string, unknown>[],
-    [instancesRaw],
+    [instancesRaw, organizationId, runtimeCompany],
   )
 
-  const instanceRevisionById = useMemo(() => {
-    const map = new Map<string, number>()
-    for (const row of instances) {
-      map.set(String(row.id), Number(row.revision ?? 0))
-    }
-    return map
-  }, [instances])
+  const instanceById = useMemo(
+    () => new Map(instances.map(row => [String(row.id), row])),
+    [instances],
+  )
 
   const operations = useMemo(
     () =>
-      timersRaw.map((row) => {
+      timersRaw.filter(row => inRunScope(row, organizationId, runtimeCompany)).map((row) => {
         const instanceId = String(row.instanceId ?? row.instance_id ?? "")
         return {
           ...row,
@@ -147,22 +199,23 @@ function WorkflowsClientLoaded({
           dueAt: row.dueAt ?? row.due_at,
           semanticKey: row.semanticKey ?? row.semantic_key,
           companyId: row.companyId ?? row.company_id,
-          instanceRevision: instanceRevisionById.get(instanceId) ?? 0,
+          instanceRevision: instanceById.get(instanceId)?.revision,
+          instanceActive: instanceById.get(instanceId)?.stateTag === "Active",
         }
       }) as Record<string, unknown>[],
-    [timersRaw, instanceRevisionById],
+    [timersRaw, instanceById, organizationId, runtimeCompany],
   )
 
   const deadLetters = useMemo(
     () =>
-      outboxRaw.map((row) => ({
+      outboxRaw.filter(row => inRunScope(row, organizationId, runtimeCompany)).map((row) => ({
         ...row,
         instanceId: row.instanceId ?? row.instance_id,
         actionKey: row.actionKey ?? row.action_key,
         errorSummary: row.errorSummary ?? row.error_summary,
         companyId: row.companyId ?? row.company_id,
       })) as Record<string, unknown>[],
-    [outboxRaw],
+    [outboxRaw, organizationId, runtimeCompany],
   )
 
   const migrations = useMemo(
@@ -205,6 +258,8 @@ function WorkflowsClientLoaded({
   const publishVersion = usePublishWorkflowVersion(orgId, operatingCompanyId)
   const cloneVersion = useCloneWorkflowVersionToDraft(orgId, operatingCompanyId)
   const retireVersion = useRetireWorkflowVersion(orgId, operatingCompanyId)
+  const startWorkflow = useStartWorkflow(orgId)
+  const signalWorkflow = useSignalWorkflow(orgId)
   const importWorkflowCsv = useImportWorkflowCsv(orgId)
   const cancelWorkflow = useCancelWorkflow(orgId)
   const simulateWorkflow = useSimulateWorkflow(orgId)
@@ -214,62 +269,13 @@ function WorkflowsClientLoaded({
   const migrateInstance = useMigrateWorkflowInstance(orgId)
   const fireTimer = useFireWorkflowTimer(orgId)
   const cancelTimer = useCancelWorkflowTimer(orgId)
-  const cancelOutbox = useCancelWorkflowOutbox(orgId)
-
-  const migrationPlanForm = useMemo<FormConfig>(
-    () => ({
-      id: "create-migration-plan",
-      title: "New migration plan",
-      description:
-        "Map a published source version to a published target. Identity node/edge mappings are generated from the source graph.",
-      sections: [
-        {
-          id: "plan",
-          title: "Versions",
-          fields: [
-            {
-              id: "workflowId",
-              name: "workflowId",
-              type: "number",
-              label: "Workflow id",
-              required: true,
-              width: "1/2",
-            },
-            {
-              id: "sourceWorkflowVersionId",
-              name: "sourceWorkflowVersionId",
-              type: "number",
-              label: "Source version id",
-              required: true,
-              width: "1/2",
-            },
-            {
-              id: "targetWorkflowVersionId",
-              name: "targetWorkflowVersionId",
-              type: "number",
-              label: "Target version id",
-              required: true,
-              width: "1/2",
-            },
-            {
-              id: "active",
-              name: "active",
-              type: "checkbox",
-              label: "Activate immediately",
-              width: "1/2",
-            },
-          ],
-        },
-      ],
-    }),
-    [],
-  )
 
   const liveSections = useMemo(() => {
-    const published = versions.filter((v) => v.statusTag === "Published").length
-    const activeInst = instances.filter((i) => i.stateTag === "Active").length
-    const completeInst = instances.filter((i) => i.stateTag === "Completed").length
-    const cancelledInst = instances.filter((i) => i.stateTag === "Cancelled").length
+    const companyWorkflows = workflows.filter((row) => inWorkflowCompany(row.companyId, operatingCompanyId))
+    const companyInstances = instances.filter((row) => inWorkflowCompany(row.companyId, operatingCompanyId))
+    const activeDefinitions = new Set(versions.filter((v) => v.statusTag === "Published").map((v) => String(v.workflowId)))
+    const activeInst = companyInstances.filter((i) => i.stateTag === "Active").length
+    const completeInst = companyInstances.filter((i) => i.stateTag === "Completed").length
 
     return mapDashboardWidgets(baseConfig, (w) => {
         if (w.type === "stat-cards") {
@@ -279,12 +285,12 @@ function WorkflowsClientLoaded({
               stats: [
                 {
                   label: t("workflows.dashboard.totalWorkflows"),
-                  value: String(workflows.length),
+                  value: String(companyWorkflows.length),
                   icon: "GitBranch",
                 },
                 {
-                  label: t("workflows.dashboard.active", { defaultValue: "Published versions" }),
-                  value: String(published),
+                  label: t("workflows.dashboard.active"),
+                  value: String(activeDefinitions.size),
                   icon: "CheckCircle",
                 },
                 {
@@ -294,7 +300,7 @@ function WorkflowsClientLoaded({
                 },
                 {
                   label: t("workflows.dashboard.completed"),
-                  value: String(completeInst + cancelledInst),
+                  value: String(completeInst),
                   icon: "Flag",
                 },
               ],
@@ -304,32 +310,16 @@ function WorkflowsClientLoaded({
         if (w.type === "quick-actions") {
           const handlers: Record<string, () => void> = {
             new_workflow: () =>
-              setQuickActionForm({ form: newWorkflowForm(t), action: "createWorkflow" }),
+              setQuickActionForm({
+                form: newWorkflowForm(t),
+                action: "createWorkflow",
+                companyId: operatingCompanyId,
+              }),
             import_workflow_csv: () =>
               setQuickActionForm({
-                form: {
-                  id: "import-csv-quick",
-                  title: t("workflows.forms.importCsv.title"),
-                  description: t("workflows.forms.importCsv.description"),
-                  sections: [
-                    {
-                      id: "csv",
-                      title: t("workflows.forms.importCsv.sections.data"),
-                      fields: [
-                        {
-                          id: "csvData",
-                          name: "csvData",
-                          type: "textarea",
-                          label: t("workflows.forms.importCsv.fields.csvData"),
-                          required: true,
-                          rows: 10,
-                          width: "full",
-                        },
-                      ],
-                    },
-                  ],
-                },
+                form: workflowImportCsvForm(t),
                 action: "importWorkflowCsv",
+                companyId: operatingCompanyId,
               }),
           }
           return {
@@ -344,17 +334,48 @@ function WorkflowsClientLoaded({
           }
         }
         return w
-          })
-  }, [workflows, versions, instances, baseConfig, t])
+      }).filter((section) => canCreate || section.id !== "wf-quick-actions-section")
+  }, [workflows, versions, instances, baseConfig, canCreate, operatingCompanyId, t])
 
+  const builderState = mergeModuleStates([workflowsRead.state, versionsRead.state, nodesRead.state, edgesRead.state])
   const config = useMemo<ModuleConfig>(
     () => ({
       ...baseConfig,
-      tabs: withDashboardSections(baseConfig, liveSections).tabs.map((tab) => {
+      tabs: withDashboardSections(baseConfig, liveSections).tabs.flatMap<ModuleConfig["tabs"][number]>((tab) => {
+        if (tab.id === "versions" && identity && operatingCompanyId && canEdit && checkPermission("workflow", "read").allowed) {
+          return [{
+            id: "builder",
+            label: t("workflows.builder.title"),
+            type: "custom" as const,
+            customContent: builderState.status === "ready" ? (
+              <WorkflowBuilder
+                key={JSON.stringify([identity, organizationId, operatingCompanyId])}
+                org={orgId}
+                company={operatingCompanyId}
+                identity={identity}
+                workflows={workflows}
+                versions={versions}
+                canCreate={canCreate}
+              />
+            ) : null,
+          }, tab]
+        }
+        if (tab.id === "workflows") return { ...tab, createPermission: workflowCreatePermission }
+        if (tab.id === "migrations") return { ...tab, createPermission: workflowWritePermission }
+        if (tab.id === "dashboard" && canOpenApprovals) {
+          return {
+            ...tab,
+            primaryAction: (
+              <Link href="/approvals" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                {t("aiChat.native.approvals")}
+              </Link>
+            ),
+          }
+        }
         return tab
       }),
     }),
-    [liveSections, baseConfig, migrationPlanForm],
+    [liveSections, baseConfig, canOpenApprovals, t, identity, operatingCompanyId, canEdit, checkPermission, builderState.status, organizationId, orgId, workflows, versions, canCreate],
   )
 
   const data = useMemo(
@@ -378,36 +399,89 @@ function WorkflowsClientLoaded({
     ],
   )
 
-  const handleFormSubmit = (_tabId: string, action: string, formData: Record<string, unknown>) => {
+  const dataState = {
+    builder: builderState,
+    dashboard: mergeModuleStates([
+      workflowsRead.state,
+      versionsRead.state,
+      instancesRead.state,
+      { status: activeCompanyReady === false ? "loading" : "ready" },
+    ]),
+    workflows: workflowsRead.state,
+    versions: activeCompanyReady === false ? { status: "loading" } as const : versionsRead.state,
+    instances: instancesRead.state,
+    // Late timers carry the owning instance revision used by fire/cancel.
+    operations: mergeModuleStates([timersRead.state, instancesRead.state]),
+    deadLetters: outboxRead.state,
+    migrations: plansRead.state,
+    migrationResults: resultsRead.state,
+  }
+  const actionTabs: Record<string, keyof typeof dataState> = {
+    createWorkflow: "workflows", importWorkflowCsv: "workflows", createMigrationPlan: "migrations",
+  }
+  const actionUsable = (action: string) => {
+    const tab = actionTabs[action]
+    if (action === "createMigrationPlan" && !canEdit) return false
+    if ((action === "createWorkflow" || action === "importWorkflowCsv") && !canCreate) return false
+    return tab == null || canUseModuleData(dataState[tab])
+  }
+  const quickActionUsable = quickActionForm == null || (
+    quickActionForm.companyId === operatingCompanyId && actionUsable(quickActionForm.action)
+  )
+  const rowDialogUsable = rowDialog == null || (
+    activeCompanyReady !== false &&
+    rowDialog.companyId === operatingCompanyId &&
+    canUseModuleData(dataState[rowDialog.tabId])
+  )
+  const selectedVersion = selectedVersionId && dataState.versions.status === "ready"
+    ? data.versions.find((row) => String(row.id) === selectedVersionId) ?? null
+    : null
+  const selectedRow = rowDialog && rowDialogUsable
+    ? data[rowDialog.tabId].find((row) => String(row.id) === String(rowDialog.rowId))
+    : null
+  const activeDialog = selectedVersion
+    ? { tabId: "versions" as const, row: selectedVersion }
+    : rowDialog && selectedRow ? { tabId: rowDialog.tabId, row: selectedRow } : null
+  const traceScope = activeDialog?.tabId === "versions" && permissionsSettled && checkPermission("workflow", "read").allowed
+    ? simulationScope(identity, organizationId, operatingCompanyId, String(activeDialog.row.id))
+    : null
+  useEffect(() => {
+    // Dialogs close when the collection they act on becomes denied or fails.
+    if (!quickActionUsable) setQuickActionForm(null)
+    if (!rowDialogUsable) setRowDialog(null)
+  }, [quickActionUsable, rowDialogUsable])
+
+  const handleFormSubmit = async (_tabId: string, action: string, formData: Record<string, unknown>) => {
+    if (!actionUsable(action)) throw new Error("This action is unavailable. Refresh and try again.")
     if (action === "createWorkflow") {
       const payload = toCreateWorkflowParams(formData)
-      if (!payload) return
-      createWorkflow.mutate(payload)
+      if (!payload) throw new Error("Complete the workflow fields and try again.")
+      await createWorkflow.mutateAsync(payload)
       return
     }
     if (action === "importWorkflowCsv") {
       const csv = String(formData.csvData ?? "")
-      if (!csv.trim()) return
-      importWorkflowCsv.mutate(csv)
+      if (!csv.trim()) throw new Error("Enter the workflow CSV and try again.")
+      await importWorkflowCsv.mutateAsync(csv)
       return
     }
     if (action === "createMigrationPlan") {
-      if (operatingCompanyId == null) return
-      const workflowId = Number(formData.workflowId)
-      const sourceId = Number(formData.sourceWorkflowVersionId)
-      const targetId = Number(formData.targetWorkflowVersionId)
-      if (!workflowId || !sourceId || !targetId) return
+      if (operatingCompanyId == null) throw new Error("Select an operating company.")
+      const workflowId = parseStrictU64(formData.workflowId)
+      const sourceId = parseStrictU64(formData.sourceWorkflowVersionId)
+      const targetId = parseStrictU64(formData.targetWorkflowVersionId)
+      if (!workflowId || !sourceId || !targetId) throw new Error("Enter valid workflow and version IDs.")
       const sourceNodes = nodesRaw.filter(
-        (n) => Number(n.workflowVersionId ?? n.workflow_version_id) === sourceId,
+        (n) => parseStrictU64(n.workflowVersionId ?? n.workflow_version_id) === sourceId,
       )
       const sourceEdges = edgesRaw.filter(
-        (e) => Number(e.workflowVersionId ?? e.workflow_version_id) === sourceId,
+        (e) => parseStrictU64(e.workflowVersionId ?? e.workflow_version_id) === sourceId,
       )
-      createMigrationPlan.mutate({
+      await createMigrationPlan.mutateAsync({
         companyId: BigInt(operatingCompanyId),
-        workflowId: BigInt(workflowId),
-        sourceWorkflowVersionId: BigInt(sourceId),
-        targetWorkflowVersionId: BigInt(targetId),
+        workflowId,
+        sourceWorkflowVersionId: sourceId,
+        targetWorkflowVersionId: targetId,
         nodeMappings: sourceNodes.map((n) => {
           const key = String(n.nodeKey ?? n.node_key)
           return { fromNodeKey: key, toNodeKey: key }
@@ -425,13 +499,18 @@ function WorkflowsClientLoaded({
   return (
     <>
       <ModuleView
+        key={`${organizationId}-${operatingCompanyId}`}
         config={config}
         data={data}
+        dataState={dataState}
         onFormSubmit={handleFormSubmit}
         onRowClick={(tabId, row) => {
+          if (tabId === "versions") {
+            selectVersion(String(row.id))
+            return
+          }
           const allowed: WorkflowRowTab[] = [
             "workflows",
-            "versions",
             "instances",
             "operations",
             "deadLetters",
@@ -439,33 +518,55 @@ function WorkflowsClientLoaded({
             "migrationResults",
           ]
           if (allowed.includes(tabId as WorkflowRowTab)) {
-            setRowDialog({ tabId: tabId as WorkflowRowTab, row })
+            setRowDialog({ tabId: tabId as WorkflowRowTab, rowId: row.id, companyId: operatingCompanyId })
           }
         }}
       />
+      {selectedVersionId !== null && dataState.versions.status === "ready" && !selectedVersion ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("common.recordsUnavailable")}
+        </p>
+      ) : null}
       <FormModal
-        open={quickActionForm !== null}
+        open={quickActionForm !== null && quickActionUsable}
         onOpenChange={(open) => !open && setQuickActionForm(null)}
         config={quickActionForm?.form ?? newWorkflowForm(t)}
-        onSubmit={(formData) => {
+        onSubmit={async (formData) => {
           if (quickActionForm) {
-            handleFormSubmit("dashboard", quickActionForm.action, formData)
+            await handleFormSubmit("dashboard", quickActionForm.action, formData)
             setQuickActionForm(null)
           }
         }}
       />
       <WorkflowsRowDialog
-        open={rowDialog !== null}
-        onOpenChange={(open) => !open && setRowDialog(null)}
-        tabId={rowDialog?.tabId ?? null}
-        row={rowDialog?.row ?? null}
+        key={activeDialog ? traceScope ?? `${organizationId}-${operatingCompanyId}-${activeDialog.tabId}-${String(activeDialog.row.id)}` : "closed"}
+        traceScope={traceScope}
+        open={activeDialog !== null}
+        onOpenChange={(open) => {
+          if (open) return
+          if (selectedVersionId !== null) selectVersion(null)
+          setRowDialog(null)
+        }}
+        tabId={activeDialog?.tabId ?? null}
+        row={activeDialog?.row ?? null}
         t={t}
-        decisionEvents={eventsRaw as Record<string, unknown>[]}
+        runtime={{
+          events: eventsRead,
+          timers: { rows: operations, state: dataState.operations },
+          deliveries: { rows: deadLetters, state: dataState.deadLetters },
+          instancesReady: dataState.instances.status === "ready",
+        }}
         activePlans={activePlans}
+        workflowNodes={nodesRaw}
+        workflowEdges={edgesRaw}
+        diagramState={mergeModuleStates([nodesRead.state, edgesRead.state])}
+        operatingCompanyId={operatingCompanyId}
         mutations={{
           publishVersion,
           cloneVersion,
           retireVersion,
+          startWorkflow,
+          signalWorkflow,
           cancelWorkflow,
           simulateWorkflow,
           setPlanActive,
@@ -473,7 +574,6 @@ function WorkflowsClientLoaded({
           migrateInstance,
           fireTimer,
           cancelTimer,
-          cancelOutbox,
         }}
       />
     </>

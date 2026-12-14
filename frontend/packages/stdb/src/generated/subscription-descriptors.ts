@@ -2164,6 +2164,75 @@ export const SUBSCRIPTION_DESCRIPTORS = {
       "exception": "SQ-0 records the resource shape; SQ-2 must map interactive reads to a shared STDB access path."
     }
   },
+  "hr-leave-allocations": {
+    "resource": "hr-leave-allocations",
+    "source": {
+      "table": "hr_leave_allocation",
+      "readModel": "bff-authorized:hr_leave_allocation"
+    },
+    "scope": "organization+company",
+    "deliveryMode": "invalidation-only",
+    "realtime": true,
+    "directRowExposure": false,
+    "fieldSensitivity": "field-policy",
+    "predicateClass": "none",
+    "expectedCardinality": "broad",
+    "latencyClass": "interactive",
+    "updateFanout": "medium",
+    "sourceClass": "canonical-table",
+    "reconnectClass": "on-demand",
+    "accessPath": {
+      "status": "pending",
+      "key": null,
+      "exception": "SQ-0 records the resource shape; SQ-2 must map interactive reads to a shared STDB access path."
+    }
+  },
+  "hr-offboarding-checklists": {
+    "resource": "hr-offboarding-checklists",
+    "source": {
+      "table": "hr_offboarding_checklist",
+      "readModel": "bff-authorized:hr_offboarding_checklist"
+    },
+    "scope": "organization+company",
+    "deliveryMode": "invalidation-only",
+    "realtime": true,
+    "directRowExposure": false,
+    "fieldSensitivity": "field-policy",
+    "predicateClass": "none",
+    "expectedCardinality": "broad",
+    "latencyClass": "interactive",
+    "updateFanout": "medium",
+    "sourceClass": "canonical-table",
+    "reconnectClass": "on-demand",
+    "accessPath": {
+      "status": "pending",
+      "key": null,
+      "exception": "SQ-0 records the resource shape; SQ-2 must map interactive reads to a shared STDB access path."
+    }
+  },
+  "hr-statutory-ids": {
+    "resource": "hr-statutory-ids",
+    "source": {
+      "table": "hr_statutory_id",
+      "readModel": "bff-authorized:hr_statutory_id"
+    },
+    "scope": "organization+company",
+    "deliveryMode": "invalidation-only",
+    "realtime": true,
+    "directRowExposure": false,
+    "fieldSensitivity": "field-policy",
+    "predicateClass": "none",
+    "expectedCardinality": "broad",
+    "latencyClass": "interactive",
+    "updateFanout": "medium",
+    "sourceClass": "canonical-table",
+    "reconnectClass": "on-demand",
+    "accessPath": {
+      "status": "pending",
+      "key": null,
+      "exception": "SQ-0 records the resource shape; SQ-2 must map interactive reads to a shared STDB access path."
+    }
+  },
   "hr-employee-skills": {
     "resource": "hr-employee-skills",
     "source": {
@@ -4330,14 +4399,14 @@ export const SUBSCRIPTION_DESCRIPTORS = {
     "resource": "documents",
     "source": {
       "table": "document",
-      "readModel": "Document"
+      "readModel": "bff-authorized:document"
     },
     "scope": "organization+company",
-    "deliveryMode": "invalidation-only",
-    "realtime": true,
+    "deliveryMode": "bff-only",
+    "realtime": false,
     "directRowExposure": false,
     "fieldSensitivity": "field-policy",
-    "predicateClass": "none",
+    "predicateClass": "authorization-sensitive",
     "expectedCardinality": "broad",
     "latencyClass": "interactive",
     "updateFanout": "medium",
@@ -4346,7 +4415,7 @@ export const SUBSCRIPTION_DESCRIPTORS = {
     "accessPath": {
       "status": "pending",
       "key": null,
-      "exception": "SQ-0 records the resource shape; SQ-2 must map interactive reads to a shared STDB access path."
+      "exception": "Current company membership, owner projection and complete folder ancestry/trash checks are enforced by query_exec/documents.rs; raw SQL subscriptions cannot reproduce these checks."
     }
   },
   "documents-deleted": {
@@ -4356,11 +4425,11 @@ export const SUBSCRIPTION_DESCRIPTORS = {
       "readModel": "bff-authorized:document"
     },
     "scope": "organization+company",
-    "deliveryMode": "invalidation-only",
-    "realtime": true,
+    "deliveryMode": "bff-only",
+    "realtime": false,
     "directRowExposure": false,
     "fieldSensitivity": "field-policy",
-    "predicateClass": "none",
+    "predicateClass": "authorization-sensitive",
     "expectedCardinality": "broad",
     "latencyClass": "interactive",
     "updateFanout": "medium",
@@ -4369,21 +4438,21 @@ export const SUBSCRIPTION_DESCRIPTORS = {
     "accessPath": {
       "status": "pending",
       "key": null,
-      "exception": "SQ-0 records the resource shape; SQ-2 must map interactive reads to a shared STDB access path."
+      "exception": "Current company membership, owner projection and complete folder ancestry/trash checks are enforced by query_exec/documents.rs; raw SQL subscriptions cannot reproduce these checks."
     }
   },
   "document-folders": {
     "resource": "document-folders",
     "source": {
       "table": "doc_folder",
-      "readModel": "DocumentFolder"
+      "readModel": "bff-authorized:doc_folder"
     },
     "scope": "organization+company",
-    "deliveryMode": "invalidation-only",
-    "realtime": true,
+    "deliveryMode": "bff-only",
+    "realtime": false,
     "directRowExposure": false,
     "fieldSensitivity": "field-policy",
-    "predicateClass": "none",
+    "predicateClass": "authorization-sensitive",
     "expectedCardinality": "broad",
     "latencyClass": "interactive",
     "updateFanout": "medium",
@@ -4392,7 +4461,30 @@ export const SUBSCRIPTION_DESCRIPTORS = {
     "accessPath": {
       "status": "pending",
       "key": null,
-      "exception": "SQ-0 records the resource shape; SQ-2 must map interactive reads to a shared STDB access path."
+      "exception": "Current company membership, owner projection and complete folder ancestry/trash checks are enforced by query_exec/documents.rs; raw SQL subscriptions cannot reproduce these checks."
+    }
+  },
+  "document-folders-deleted": {
+    "resource": "document-folders-deleted",
+    "source": {
+      "table": "doc_folder",
+      "readModel": "bff-authorized:doc_folder"
+    },
+    "scope": "organization+company",
+    "deliveryMode": "bff-only",
+    "realtime": false,
+    "directRowExposure": false,
+    "fieldSensitivity": "field-policy",
+    "predicateClass": "authorization-sensitive",
+    "expectedCardinality": "broad",
+    "latencyClass": "interactive",
+    "updateFanout": "medium",
+    "sourceClass": "canonical-table",
+    "reconnectClass": "on-demand",
+    "accessPath": {
+      "status": "pending",
+      "key": null,
+      "exception": "Current company membership, owner projection and complete folder ancestry/trash checks are enforced by query_exec/documents.rs; raw SQL subscriptions cannot reproduce these checks."
     }
   },
   "document-versions": {
@@ -4401,7 +4493,76 @@ export const SUBSCRIPTION_DESCRIPTORS = {
       "table": "document_version",
       "readModel": "bff-authorized:document_version"
     },
+    "scope": "organization+company",
+    "deliveryMode": "bff-only",
+    "realtime": false,
+    "directRowExposure": false,
+    "fieldSensitivity": "field-policy",
+    "predicateClass": "authorization-sensitive",
+    "expectedCardinality": "broad",
+    "latencyClass": "interactive",
+    "updateFanout": "medium",
+    "sourceClass": "canonical-table",
+    "reconnectClass": "on-demand",
+    "accessPath": {
+      "status": "pending",
+      "key": null,
+      "exception": "Current company membership, owner projection and complete folder ancestry/trash checks are enforced by query_exec/documents.rs; raw SQL subscriptions cannot reproduce these checks."
+    }
+  },
+  "document-external-refs": {
+    "resource": "document-external-refs",
+    "source": {
+      "table": "document_external_ref",
+      "readModel": "bff-authorized:document_external_ref"
+    },
     "scope": "organization",
+    "deliveryMode": "invalidation-only",
+    "realtime": true,
+    "directRowExposure": false,
+    "fieldSensitivity": "field-policy",
+    "predicateClass": "none",
+    "expectedCardinality": "broad",
+    "latencyClass": "interactive",
+    "updateFanout": "medium",
+    "sourceClass": "canonical-table",
+    "reconnectClass": "on-demand",
+    "accessPath": {
+      "status": "pending",
+      "key": null,
+      "exception": "SQ-0 records the resource shape; SQ-2 must map interactive reads to a shared STDB access path."
+    }
+  },
+  "document-legal-holds": {
+    "resource": "document-legal-holds",
+    "source": {
+      "table": "document_legal_hold",
+      "readModel": "bff-authorized:document_legal_hold"
+    },
+    "scope": "organization",
+    "deliveryMode": "invalidation-only",
+    "realtime": true,
+    "directRowExposure": false,
+    "fieldSensitivity": "field-policy",
+    "predicateClass": "none",
+    "expectedCardinality": "broad",
+    "latencyClass": "interactive",
+    "updateFanout": "medium",
+    "sourceClass": "canonical-table",
+    "reconnectClass": "on-demand",
+    "accessPath": {
+      "status": "pending",
+      "key": null,
+      "exception": "SQ-0 records the resource shape; SQ-2 must map interactive reads to a shared STDB access path."
+    }
+  },
+  "document-signature-requests": {
+    "resource": "document-signature-requests",
+    "source": {
+      "table": "document_signature_request",
+      "readModel": "bff-authorized:document_signature_request"
+    },
+    "scope": "organization+company",
     "deliveryMode": "invalidation-only",
     "realtime": true,
     "directRowExposure": false,
@@ -6378,6 +6539,9 @@ export const SUBSCRIPTION_RESOURCE_KEYS = [
   "project-integration-intents",
   "hr-resources",
   "hr-skills",
+  "hr-leave-allocations",
+  "hr-offboarding-checklists",
+  "hr-statutory-ids",
   "hr-employee-skills",
   "onboarding-templates",
   "onboarding-template-items",
@@ -6475,7 +6639,11 @@ export const SUBSCRIPTION_RESOURCE_KEYS = [
   "documents",
   "documents-deleted",
   "document-folders",
+  "document-folders-deleted",
   "document-versions",
+  "document-external-refs",
+  "document-legal-holds",
+  "document-signature-requests",
   "document-templates",
   "mail-templates",
   "knowledge-articles",

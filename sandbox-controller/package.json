@@ -1,0 +1,19 @@
+{
+  "name": "@lumiere/sandbox-controller",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Governed JavaScript analysis and Railway sandbox controller",
+  "engines": { "node": ">=24.0.0 <25" },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "acceptance:synthetic": "node scripts/synthetic-acceptance.mjs",
+    "acceptance:expense-posting-review": "node test/expense-posting-review.test.mjs",
+    "acceptance:protected-computations": "node --test test/expense-posting-review.test.mjs test/product-discount-comparison.test.mjs"
+  },
+  "dependencies": {
+    "quickjs-emscripten": "0.32.0",
+    "railway": "3.16.0"
+  }
+}

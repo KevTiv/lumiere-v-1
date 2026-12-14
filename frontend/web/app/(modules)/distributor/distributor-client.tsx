@@ -1,83 +1,122 @@
 "use client"
 
-import { useMemo, type ReactNode } from "react"
-import Link from "next/link"
-import { BoxesIcon, CircleDollarSignIcon, PackageIcon, ReceiptTextIcon, StoreIcon } from "lucide-react"
+import { useTranslation } from "@lumiere/i18n"
 
+import { StoreIcon } from "lucide-react"
 import { useErpSession } from "@lumiere/erp-session"
-import { useAccountMoves, usePaymentTransactions } from "@lumiere/query-hooks/hooks/accounting"
-import { useStockQuants } from "@lumiere/query-hooks/hooks/inventory"
 import { useCompanyVerticalPacks, useSetCompanyVerticalPack } from "@lumiere/query-hooks/hooks/organization-company"
-import { useSaleOrders } from "@lumiere/query-hooks/hooks/sales"
-import { useDefaultOperatingCompanyBigInt } from "@lumiere/query-hooks/hooks/use-operating-company"
-import { MissingOrganization } from "@lumiere/ui"
+import { useOperatingCompanyBigInt } from "@lumiere/query-hooks/hooks/use-operating-company"
+import { DashboardHeader, MissingOrganization, usePermission } from "@lumiere/ui"
+import { moduleCollection } from "@lumiere/ui/lib/module-data-state"
+import { showWorkflowToast } from "@lumiere/ui/lib/workflow-toast"
+import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
+import { usePageCompositionActionSlot } from "@lumiere/ui/pages/page-composition-host"
+import { Skeleton } from "@lumiere/ui/components/skeleton"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { OperationalPageComposition } from "../../../components/operational-page-composition"
+import { DistributorWorklist } from "./distributor-worklist"
 
-type Row = Record<string, unknown>
-
-function enumName(value: unknown): string {
-  return value != null && typeof value === "object" && "tag" in value
-    ? String((value as { tag: unknown }).tag)
-    : String(value ?? "")
-}
-
-function sameCompany(row: Row, companyId: bigint): boolean {
-  const value = row.companyId ?? row.company_id
-  return value != null && String(value) === String(companyId)
-}
+const packKey = "distributor_wholesaler"
 
 export function DistributorClient() {
-  const { organizationId } = useErpSession()
-  const companyId = useDefaultOperatingCompanyBigInt(organizationId ?? 0) ?? 0n
-  const organization = BigInt(organizationId ?? 0)
-  const packs = useCompanyVerticalPacks(companyId, companyId > 0n)
+  const { t } = useTranslation()
+  const { organizationId, activeCompanyReady } = useErpSession()
+  const companyId = useOperatingCompanyBigInt(organizationId) ?? 0n
+  const packRead = moduleCollection(useCompanyVerticalPacks(companyId))
   const setPack = useSetCompanyVerticalPack()
-  const { data: quants = [] } = useStockQuants(organization)
-  const { data: orders = [] } = useSaleOrders(organization)
-  const { data: transactions = [] } = usePaymentTransactions(organization)
-  const { data: moves = [] } = useAccountMoves(organization)
-
-  const enabled = useMemo(
-    () => packs.data?.some((pack) => pack.packKey === "distributor_wholesaler" && pack.enabled) ?? false,
-    [packs.data],
-  )
-  const metrics = useMemo(() => {
-    const companyQuants = (quants as Row[]).filter((row) => sameCompany(row, companyId))
-    const lowStock = companyQuants.filter((row) => Number(row.availableQuantity ?? row.available_quantity ?? 0) <= 0 || row.isOutdated === true).length
-    const openOrders = (orders as Row[]).filter((row) => sameCompany(row, companyId) && !["Done", "Cancelled"].includes(enumName(row.state))).length
-    const postedPayments = (transactions as Row[]).filter((row) => sameCompany(row, companyId) && enumName(row.status) === "Posted").length
-    const openInvoices = (moves as Row[]).filter((row) => sameCompany(row, companyId) && enumName(row.state) === "Posted" && Number(row.amountResidual ?? row.amount_residual ?? 0) > 0).length
-    return { lowStock, openOrders, postedPayments, openInvoices }
-  }, [companyId, moves, orders, quants, transactions])
+  const canWriteCompany = usePermission("company", "write").allowed
+  const { target: compositionTarget, slot: compositionSlot } = usePageCompositionActionSlot()
 
   if (!organizationId) return <MissingOrganization />
-  const toggle = () => void setPack.mutate({ companyId, organizationId, packKey: "distributor_wholesaler", enabled: !enabled })
+  const hasCompany = companyId > 0n
+  const packReady = activeCompanyReady && hasCompany && packRead.state.status === "ready"
+  const enabled = packReady && packRead.rows.some((pack) =>
+    String(pack.companyId) === String(companyId) && pack.packKey === packKey && pack.enabled,
+  )
+  const toggle = async () => {
+    try {
+      await setPack.mutateAsync({ companyId, organizationId, packKey, enabled: !enabled })
+    } catch (error) {
+      showWorkflowToast({
+        kind: "error",
+        title: enabled ? t("distributor.disableFailed") : t("distributor.enableFailed"),
+        description: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
 
   return (
-    <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 p-6">
-      <Card>
-        <CardHeader>
-          <div>
-            <div className="flex items-center gap-2"><CardTitle>Distributor workspace</CardTitle><Badge variant={enabled ? "default" : "secondary"}>{enabled ? "Enabled" : "Not enabled"}</Badge></div>
-            <CardDescription>Company-scoped cash, credit, order, and stock control built on the shared ERP workflows.</CardDescription>
-          </div>
-          <CardAction><Button size="sm" variant={enabled ? "outline" : "default"} disabled={companyId <= 0n || setPack.isPending} onClick={toggle}>{enabled ? "Disable pack" : "Enable pack"}</Button></CardAction>
-        </CardHeader>
-        {!enabled ? <CardContent><Empty><EmptyHeader><EmptyMedia variant="icon"><StoreIcon /></EmptyMedia><EmptyTitle>Enable this company’s distributor pack</EmptyTitle><EmptyDescription>Enabling exposes the distributor control workspace without changing any operational records.</EmptyDescription></EmptyHeader><EmptyContent><Button disabled={companyId <= 0n || setPack.isPending} onClick={toggle}>Enable distributor pack</Button></EmptyContent></Empty></CardContent> : null}
-      </Card>
-      {enabled ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <MetricCard title="Open sales orders" value={metrics.openOrders} description="Orders requiring fulfilment or payment follow-up." icon={<ReceiptTextIcon />} href="/sales" />
-        <MetricCard title="Open customer balances" value={metrics.openInvoices} description="Posted customer invoices with a remaining balance." icon={<CircleDollarSignIcon />} href="/reports" />
-        <MetricCard title="Posted payments" value={metrics.postedPayments} description="Operational payments available for reconciliation." icon={<BoxesIcon />} href="/accounting" />
-        <MetricCard title="Low-stock alerts" value={metrics.lowStock} description="Current quants at or below zero, or marked outdated." icon={<PackageIcon />} href="/reports" destructive={metrics.lowStock > 0} />
-      </div> : null}
+    <main
+      className="flex w-full min-w-0 flex-col gap-(--section-gap) p-(--panel-padding) md:p-(--group-gap)"
+      data-testid="module-view-distributor"
+      data-hydrated={packReady ? "true" : "false"}
+    >
+      <DashboardHeader
+        title={t("distributor.title")}
+        secondaryAction={compositionSlot}
+        description={t("distributor.description")}
+      />
+      <OperationalPageComposition moduleId="distributor" title={t("distributor.title")} actionTarget={compositionTarget}>
+        <div className="min-w-0 space-y-(--section-gap)">
+          {!activeCompanyReady || (hasCompany && packRead.state.status === "loading") ? (
+            <Skeleton className="h-24 w-full" aria-label={t("distributor.loading")} />
+          ) : !hasCompany ? (
+            <Empty>
+              <EmptyHeader>
+                <EmptyTitle>{t("distributor.select")}</EmptyTitle>
+                <EmptyDescription>{t("distributor.selectHint")}</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <ModuleDataNotice state={packRead.state} />
+          )}
+          {packReady && (
+            <Card>
+              <CardHeader>
+                <div>
+                  <CardTitle className="flex flex-wrap items-center gap-2">
+                    <span>{t("distributor.workspace")}</span>
+                    <Badge variant={enabled ? "default" : "secondary"}>{enabled ? t("distributor.enabled") : t("distributor.disabled")}</Badge>
+                  </CardTitle>
+                  <CardDescription>{t("distributor.scope")}</CardDescription>
+                </div>
+                {canWriteCompany && (
+                  <CardAction>
+                    <Button size="sm" variant={enabled ? "outline" : "default"} disabled={setPack.isPending} onClick={toggle}>
+                      {enabled ? t("distributor.disable") : t("distributor.enable")}
+                    </Button>
+                  </CardAction>
+                )}
+              </CardHeader>
+              {!enabled && (
+                <CardContent>
+                  <Empty>
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon"><StoreIcon /></EmptyMedia>
+                      <EmptyTitle>{t("distributor.packDisabled")}</EmptyTitle>
+                      <EmptyDescription>
+                        {canWriteCompany
+                          ? t("distributor.enableHint")
+                          : t("distributor.adminHint")}
+                      </EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
+                </CardContent>
+              )}
+            </Card>
+          )}
+          {enabled && (
+            <DistributorWorklist
+              key={`${organizationId}:${companyId}`}
+              organizationId={BigInt(organizationId)}
+              companyId={companyId}
+            />
+          )}
+        </div>
+      </OperationalPageComposition>
     </main>
   )
-}
-
-function MetricCard({ title, value, description, icon, href, destructive = false }: { title: string; value: number; description: string; icon: ReactNode; href: string; destructive?: boolean }) {
-  return <Card><CardHeader><div className="flex items-center gap-2"><span className="text-muted-foreground">{icon}</span><CardTitle className="text-base">{title}</CardTitle></div></CardHeader><CardContent className="flex flex-col gap-3"><p className={destructive ? "text-3xl font-semibold text-destructive" : "text-3xl font-semibold"}>{value}</p><CardDescription>{description}</CardDescription><Link href={href}><Button size="sm" variant="outline">Open workflow</Button></Link></CardContent></Card>
 }

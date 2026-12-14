@@ -6,10 +6,12 @@ use axum::{routing::post, Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use crate::sats::sats_option;
+use crate::wire_format::sha256_hex;
 use crate::{
     commands::{dispatch_ai_evidence_mutation, dispatch_user_evidence_contribution},
     error::ApiError,
-    query_exec::resolve_membership_company_id,
+    query_exec::{plain_row_u64, resolve_membership_company_id, row_id},
     state::AppState,
     trusted_context::TrustedOperationContext,
     web_session::OrgSession,
@@ -86,8 +88,7 @@ fn validate_body(body: &RecordUserContributionBody) -> Result<(), ApiError> {
             "introducedKind must be source_version or concept".into(),
         ));
     }
-    if body.source_version_id.is_some_and(|id| id == 0)
-        || body.passage_id.is_some_and(|id| id == 0)
+    if body.source_version_id.is_some_and(|id| id == 0) || body.passage_id.is_some_and(|id| id == 0)
     {
         return Err(ApiError::BadRequest(
             "sourceVersionId and passageId must be positive when present".into(),
@@ -170,13 +171,6 @@ struct ReviewEvidenceBody {
     expected_content_hash: Option<String>,
 }
 
-fn is_content_hash(value: &str) -> bool {
-    value.len() == 64
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-}
-
 fn validate_positive_ids(name: &str, ids: &[u64], required: bool) -> Result<(), ApiError> {
     if (required && ids.is_empty())
         || ids.len() > 64
@@ -245,17 +239,6 @@ fn validate_decision_body(body: &CaptureDecisionBody) -> Result<(), ApiError> {
     Ok(())
 }
 
-fn row_id(row: &Value) -> Option<u64> {
-    row.get("id")
-        .and_then(|value| value.as_u64().or_else(|| value.as_str()?.parse().ok()))
-}
-
-fn row_u64_field(row: &Value, camel: &str, snake: &str) -> Option<u64> {
-    row.get(camel)
-        .or_else(|| row.get(snake))
-        .and_then(|value| value.as_u64().or_else(|| value.as_str()?.parse().ok()))
-}
-
 /// Resolve a cited passage to the source version it is bound to. Scoped to
 /// the caller's own organization/company so a passage id cannot be used to
 /// probe another tenant's evidence graph.
@@ -275,7 +258,7 @@ async fn resolve_passage_source_version_id(
     if rows.len() != 1 {
         return Err(ApiError::NotFound("cited passage not found".into()));
     }
-    row_u64_field(&rows[0], "sourceVersionId", "source_version_id").ok_or_else(|| {
+    plain_row_u64(&rows[0], "sourceVersionId", "source_version_id").ok_or_else(|| {
         ApiError::Unprocessable("cited passage is not bound to a source version".into())
     })
 }
@@ -477,14 +460,7 @@ async fn capture_decision(
     })))
 }
 
-async fn review_evidence(
-    axum::extract::State(state): axum::extract::State<Arc<AppState>>,
-    OrgSession {
-        session,
-        organization_id,
-    }: OrgSession,
-    Json(body): Json<ReviewEvidenceBody>,
-) -> Result<Json<Value>, ApiError> {
+fn review_evidence_payload(body: &ReviewEvidenceBody) -> Result<(&'static str, Value), ApiError> {
     if body.company_id == 0
         || body.id == 0
         || body
@@ -503,19 +479,19 @@ async fn review_evidence(
         {
             (
                 "review_ai_evidence_claim",
-                json!({ "verification_outcome": body.outcome, "verification_note": body.note }),
+                json!({ "verification_outcome": body.outcome, "verification_note": sats_option(body.note.as_deref()) }),
             )
         }
         "decision" if matches!(body.outcome.as_str(), "accepted" | "rejected") => (
             "review_ai_evidence_decision",
-            json!({ "outcome": body.outcome, "note": body.note }),
+            json!({ "outcome": body.outcome, "note": sats_option(body.note.as_deref()) }),
         ),
         "component" if matches!(body.outcome.as_str(), "confirmed" | "unresolved") => {
             if body.outcome == "confirmed"
                 && !body
                     .expected_content_hash
                     .as_deref()
-                    .is_some_and(is_content_hash)
+                    .is_some_and(sha256_hex)
             {
                 return Err(ApiError::BadRequest(
                     "confirming a component needs the content hash reviewed".into(),
@@ -525,8 +501,8 @@ async fn review_evidence(
                 "review_ai_artifact_component_links",
                 json!({
                     "outcome": body.outcome,
-                    "note": body.note,
-                    "expected_content_hash": body.expected_content_hash,
+                    "note": sats_option(body.note.as_deref()),
+                    "expected_content_hash": sats_option(body.expected_content_hash.as_deref()),
                 }),
             )
         }
@@ -544,6 +520,18 @@ async fn review_evidence(
             "expectedContentHash is only valid for a component".into(),
         ));
     }
+    Ok((reducer, params))
+}
+
+async fn review_evidence(
+    axum::extract::State(state): axum::extract::State<Arc<AppState>>,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
+    Json(body): Json<ReviewEvidenceBody>,
+) -> Result<Json<Value>, ApiError> {
+    let (reducer, params) = review_evidence_payload(&body)?;
     let context = TrustedOperationContext::for_resource_read(&state, &session)?;
     let company_id = resolve_membership_company_id(
         context.client(),
@@ -575,179 +563,5 @@ pub fn router() -> Router<Arc<AppState>> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::query_exec::enforce_requested_company;
-
-    #[test]
-    fn sibling_company_is_denied_by_canonical_membership_scope() {
-        let error = enforce_requested_company(9, Some(10), "scope mismatch")
-            .expect_err("sibling company must be denied");
-        assert!(matches!(error, ApiError::Forbidden(_)));
-    }
-
-    #[test]
-    fn request_contract_rejects_actor_and_organization_spoofing() {
-        for extra in [
-            json!({ "organizationId": 7 }),
-            json!({ "contributorKind": "agent" }),
-            json!({ "agentRunId": 22 }),
-            json!({ "reducer": "anything" }),
-        ] {
-            let mut request = json!({
-                "companyId": 9,
-                "sessionRef": "session-1",
-                "eventRef": "event-1",
-                "introducedKind": "concept",
-                "inspectionState": "unverified_recollection"
-            });
-            request
-                .as_object_mut()
-                .expect("object")
-                .extend(extra.as_object().expect("extra object").clone());
-            assert!(serde_json::from_value::<RecordUserContributionBody>(request).is_err());
-        }
-    }
-
-    #[test]
-    fn request_requires_bounded_idempotency_key() {
-        let body = RecordUserContributionBody {
-            company_id: 9,
-            session_ref: "session-1".into(),
-            turn_ref: None,
-            event_ref: "x".repeat(MAX_REFERENCE_LENGTH + 1),
-            introduced_kind: "concept".into(),
-            source_version_id: None,
-            passage_id: None,
-            inspection_state: "unverified_recollection".into(),
-            is_secondary_quotation: false,
-            note: None,
-        };
-        assert!(matches!(validate_body(&body), Err(ApiError::BadRequest(_))));
-    }
-
-    #[test]
-    fn request_requires_consistent_source_and_inspection_semantics() {
-        let mut body = RecordUserContributionBody {
-            company_id: 9,
-            session_ref: "session-1".into(),
-            turn_ref: None,
-            event_ref: "event-1".into(),
-            introduced_kind: "source_version".into(),
-            source_version_id: None,
-            passage_id: None,
-            inspection_state: "inspected".into(),
-            is_secondary_quotation: false,
-            note: None,
-        };
-        assert!(matches!(validate_body(&body), Err(ApiError::BadRequest(_))));
-        body.introduced_kind = "concept".into();
-        body.source_version_id = Some(11);
-        assert!(matches!(validate_body(&body), Err(ApiError::BadRequest(_))));
-        body.source_version_id = None;
-        body.inspection_state = "trusted_by_model".into();
-        assert!(matches!(validate_body(&body), Err(ApiError::BadRequest(_))));
-    }
-
-    #[test]
-    fn passage_id_and_source_version_id_are_mutually_exclusive_alternatives() {
-        let mut body = RecordUserContributionBody {
-            company_id: 9,
-            session_ref: "session-1".into(),
-            turn_ref: None,
-            event_ref: "event-1".into(),
-            introduced_kind: "source_version".into(),
-            source_version_id: Some(11),
-            passage_id: Some(22),
-            inspection_state: "user_reported".into(),
-            is_secondary_quotation: false,
-            note: None,
-        };
-        assert!(matches!(validate_body(&body), Err(ApiError::BadRequest(_))));
-
-        body.source_version_id = None;
-        assert!(validate_body(&body).is_ok());
-
-        body.passage_id = None;
-        body.source_version_id = Some(0);
-        assert!(matches!(validate_body(&body), Err(ApiError::BadRequest(_))));
-
-        body.source_version_id = None;
-        body.passage_id = Some(0);
-        assert!(matches!(validate_body(&body), Err(ApiError::BadRequest(_))));
-
-        body.passage_id = Some(22);
-        body.introduced_kind = "concept".into();
-        assert!(matches!(validate_body(&body), Err(ApiError::BadRequest(_))));
-    }
-
-    #[test]
-    fn decision_capture_rejects_authority_fields_and_invalid_claim_sets() {
-        let request = json!({
-            "companyId": 9,
-            "sessionRef": "session-1",
-            "eventRef": "event-1",
-            "title": "Adopt policy",
-            "adoptedClaimIds": [11],
-            "rationale": "Reviewed against the cited policy.",
-            "organizationId": 7,
-        });
-        assert!(serde_json::from_value::<CaptureDecisionBody>(request).is_err());
-
-        let body = CaptureDecisionBody {
-            company_id: 9,
-            session_ref: "session-1".into(),
-            turn_ref: None,
-            event_ref: "event-1".into(),
-            title: "Adopt policy".into(),
-            adopted_claim_ids: vec![11, 11],
-            supporting_claim_ids: vec![],
-            applicability: vec![],
-            alternatives: vec![],
-            adaptations: vec![],
-            assumptions: vec![],
-            rationale: "Reviewed against the cited policy.".into(),
-            supersedes_decision_id: None,
-        };
-        assert!(matches!(
-            validate_decision_body(&body),
-            Err(ApiError::BadRequest(_))
-        ));
-    }
-
-    #[test]
-    fn component_confirmation_names_the_exact_content_reviewed() {
-        assert!(is_content_hash(&"ab12".repeat(16)));
-        for invalid in [
-            "",
-            "abc",
-            &"AB12".repeat(16),
-            &"zz12".repeat(16),
-            &"a".repeat(65),
-        ] {
-            assert!(!is_content_hash(invalid), "{invalid}");
-        }
-        let request = json!({
-            "companyId": 9, "kind": "component", "id": 11, "outcome": "confirmed",
-            "note": "reviewed the edit", "expectedContentHash": "ab12".repeat(16),
-        });
-        let body: ReviewEvidenceBody = serde_json::from_value(request).expect("valid");
-        assert_eq!(
-            body.expected_content_hash.as_deref(),
-            Some("ab12".repeat(16).as_str())
-        );
-    }
-
-    #[test]
-    fn review_contract_rejects_actor_spoofing() {
-        let request = json!({
-            "companyId": 9,
-            "kind": "decision",
-            "id": 11,
-            "outcome": "accepted",
-            "note": null,
-            "reviewerUid": "forged",
-        });
-        assert!(serde_json::from_value::<ReviewEvidenceBody>(request).is_err());
-    }
-}
+#[path = "../ai_evidence_route_tests.rs"]
+mod tests;

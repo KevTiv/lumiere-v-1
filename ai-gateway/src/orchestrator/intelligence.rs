@@ -79,6 +79,16 @@ pub enum DecisionKind {
     Probability,
 }
 
+impl DecisionKind {
+    pub(super) const fn wire_label(self) -> &'static str {
+        match self {
+            Self::Choice => "choice",
+            Self::Score => "score",
+            Self::Probability => "probability",
+        }
+    }
+}
+
 /// A bounded, typed question for a `DecisionProvider`. Contains no
 /// authorization or execution state — only what the provider needs to
 /// return a narrow typed judgment.
@@ -212,14 +222,28 @@ pub trait DecisionProvider: Send + Sync {
     async fn decide(&self, request: DecisionRequest) -> Result<DecisionResponse>;
 }
 
-/// `generate()`: prose/code/artifact synthesis. Output remains subject to
-/// the evidence/answer admission gate (§7 of the completion plan); this
-/// contract does not itself admit anything.
+/// Provider response contract selected by the trusted generation caller.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GenerationResponseFormat {
+    #[default]
+    Text,
+    FinalDraft,
+    /// RAG's claim-to-support contract, distinct from report passage citations.
+    RagAnswer,
+}
+
+/// `generate()` synthesizes a draft. The response format does not admit
+/// its content or replace the evidence and publication gates.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct GenerationRequest {
     pub objective: String,
     pub context: Value,
     pub format: String,
+    /// Trusted response contract. Structured drafts use the typed provider
+    /// tool protocol and still pass the normal evidence admission gate.
+    #[serde(default)]
+    pub response_format: GenerationResponseFormat,
     /// Trusted runtime instructions appended to the provider system prompt.
     /// This carries surface-specific schema/grounding rules without allowing
     /// workflow code to select a provider or model.
@@ -698,6 +722,17 @@ mod tests {
             candidates: vec!["flag".to_string(), "clear".to_string()],
             precedent: vec![],
             evidence: vec![],
+        }
+    }
+
+    #[test]
+    fn decision_labels_match_the_serialized_wire_tags() {
+        for kind in [
+            DecisionKind::Choice,
+            DecisionKind::Score,
+            DecisionKind::Probability,
+        ] {
+            assert_eq!(json!(kind), json!(kind.wire_label()));
         }
     }
 

@@ -1,14 +1,14 @@
 //! Bounded workflow delivery worker: timers always, external outbox optional.
 //!
 //! Cycle: heartbeat → reclaim expired leases → fire due timers → (if enabled)
-//! claim `workflow-external` jobs → adapter → `record_workflow_outbox_result` →
-//! `complete_queue_job`.
+//! claim `workflow-external` jobs → adapter → atomic queue and outbox receipt.
 //!
 //! External dispatch defaults **off** (`LUMIERE_WORKFLOW_EXTERNAL_DISPATCH_ENABLED`).
 //! When on, optional company/action allowlists and `LUMIERE_WORKFLOW_EXTERNAL_WEBHOOK_URL`
 //! gate real HTTP delivery (fail-closed action allowlist when webhook is set).
 
 mod adapter;
+mod cycle_counts;
 mod outbox;
 #[cfg(test)]
 mod tests;
@@ -18,8 +18,9 @@ use self::{outbox::dispatch_external_jobs, timers::fire_due_timers};
 use crate::{config::Config, integration_worker::ScheduledService, state::AppState};
 use axum::{http::StatusCode, routing::get, Router};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::json;
 use std::{
+    collections::BTreeSet,
     net::SocketAddr,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -30,31 +31,59 @@ use std::{
 const QUEUE_NAME: &str = "workflow-external";
 const JOB_TYPE: &str = "workflow.external_action";
 const BATCH_SIZE: usize = 20;
+const ORGANIZATION_SCAN_LIMIT: usize = 100;
 
 #[derive(Debug, Deserialize)]
 struct WorkerRow {
     id: u64,
 }
 
+#[derive(Debug, Deserialize)]
+struct WorkOrganizationRow {
+    #[serde(alias = "organizationId")]
+    organization_id: u64,
+    status: String,
+}
+
 /// Start the polling worker and its internal health endpoint.
 pub async fn serve() -> anyhow::Result<()> {
-    let config = Config::from_worker_env()?;
+    let config = Config::from_nonreporting_worker_env()?;
     let worker_token = config.require_dedicated_worker_token("STDB_WORKFLOW_WORKER_TOKEN")?;
+    if config.stdb_server_token.is_none() {
+        anyhow::bail!("STDB_SERVER_TOKEN is required for workflow worker private source reads");
+    }
     let port = config.workflow_worker_port;
     let mut app_state = AppState::new(config);
+    let source_stdb = app_state.stdb.clone();
     app_state.stdb = app_state.stdb.with_token(worker_token);
     let state = Arc::new(app_state);
     let ready = Arc::new(AtomicBool::new(false));
     let shutting_down = Arc::new(AtomicBool::new(false));
     let worker_state = state.clone();
+    let worker_source_stdb = source_stdb.clone();
     let worker_ready = ready.clone();
     let worker_shutdown = shutting_down.clone();
     tokio::spawn(async move {
+        let mut rotation_cursor = 0;
+        let mut next_rotation_poll = 0;
         loop {
             if worker_shutdown.load(Ordering::Relaxed) {
                 break;
             }
-            match process_cycle(&worker_state, &worker_shutdown).await {
+            if now_micros() >= next_rotation_poll {
+                next_rotation_poll = now_micros().saturating_add(60_000_000);
+                if let Err(error) = cycle_counts::dispatch(
+                    &worker_state,
+                    &worker_source_stdb,
+                    &worker_shutdown,
+                    &mut rotation_cursor,
+                )
+                .await
+                {
+                    tracing::warn!(%error, "cycle count discovery failed");
+                }
+            }
+            match process_cycle(&worker_state, &worker_source_stdb, &worker_shutdown).await {
                 Ok(_) => worker_ready.store(true, Ordering::Relaxed),
                 Err(error) => {
                     worker_ready.store(false, Ordering::Relaxed);
@@ -97,8 +126,12 @@ pub async fn serve() -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn process_cycle(state: &AppState, shutting_down: &AtomicBool) -> anyhow::Result<()> {
-    let org_ids = resolve_org_ids(state).await?;
+async fn process_cycle(
+    state: &AppState,
+    source_stdb: &stdb_client::StdbClient,
+    shutting_down: &AtomicBool,
+) -> anyhow::Result<()> {
+    let org_ids = resolve_org_ids(state, source_stdb).await?;
     if org_ids.is_empty() {
         tracing::debug!("workflow worker: no organizations to scan");
         return Ok(());
@@ -113,35 +146,66 @@ async fn process_cycle(state: &AppState, shutting_down: &AtomicBool) -> anyhow::
             crate::service_identity::WORKFLOW_WORKER_SERVICE,
         )
         .await?;
-        let worker_id = ensure_worker_registration(state, &service).await?;
-        fire_due_timers(&service).await?;
-        if state.config.workflow_external_dispatch_enabled {
-            dispatch_external_jobs(state, &service, worker_id, shutting_down).await?;
+        fire_due_timers(source_stdb, &service).await?;
+        if state.config.workflow_external_dispatch_enabled
+            && state.config.workflow_external_webhook_url.is_some()
+        {
+            let worker_id = ensure_worker_registration(state, &service).await?;
+            dispatch_external_jobs(state, source_stdb, &service, worker_id, shutting_down).await?;
         }
     }
     Ok(())
 }
 
-async fn resolve_org_ids(state: &AppState) -> anyhow::Result<Vec<u64>> {
+async fn resolve_org_ids(
+    state: &AppState,
+    source_stdb: &stdb_client::StdbClient,
+) -> anyhow::Result<Vec<u64>> {
     if !state.config.workflow_worker_org_ids.is_empty() {
         return Ok(state.config.workflow_worker_org_ids.clone());
     }
-    let rows = state
-        .stdb
-        .query_sql(
-            "SELECT DISTINCT organization_id FROM workflow_timer WHERE status = 'Pending' LIMIT 100",
+    let timers = source_stdb
+        .query_sql("SELECT organization_id, status FROM workflow_timer")
+        .await?;
+    let outboxes = if state.config.workflow_external_dispatch_enabled
+        && state.config.workflow_external_webhook_url.is_some()
+    {
+        source_stdb
+            .query_sql("SELECT organization_id, status FROM workflow_outbox")
+            .await?
+    } else {
+        Vec::new()
+    };
+    let decode = |row| serde_json::from_value::<WorkOrganizationRow>(row);
+    Ok(pending_organization_ids(
+        timers
+            .into_iter()
+            .map(decode)
+            .collect::<Result<Vec<_>, _>>()?,
+        outboxes
+            .into_iter()
+            .map(decode)
+            .collect::<Result<Vec<_>, _>>()?,
+    ))
+}
+
+fn pending_organization_ids(
+    timers: Vec<WorkOrganizationRow>,
+    outboxes: Vec<WorkOrganizationRow>,
+) -> Vec<u64> {
+    timers
+        .into_iter()
+        .filter(|row| row.status == "Pending")
+        .chain(
+            outboxes
+                .into_iter()
+                .filter(|row| row.status == "AwaitingDelivery"),
         )
-        .await
-        .unwrap_or_default();
-    let mut ids = Vec::new();
-    for row in rows {
-        if let Some(id) = u64_field(&row, "organizationId", "organization_id") {
-            if !ids.contains(&id) {
-                ids.push(id);
-            }
-        }
-    }
-    Ok(ids)
+        .map(|row| row.organization_id)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .take(ORGANIZATION_SCAN_LIMIT)
+        .collect()
 }
 
 async fn ensure_worker_registration(
@@ -198,10 +262,4 @@ fn now_micros() -> u64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_micros() as u64
-}
-
-fn u64_field(row: &Value, camel: &str, snake: &str) -> Option<u64> {
-    row.get(camel)
-        .or_else(|| row.get(snake))
-        .and_then(|v| v.as_u64())
 }

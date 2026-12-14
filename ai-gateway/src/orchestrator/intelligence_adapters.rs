@@ -27,10 +27,10 @@ use serde_json::{json, Value};
 use super::intelligence::{
     CapabilityProposal, ClarificationRequest, DecisionKind, DecisionProposal, DecisionProvider,
     DecisionRequest, DecisionResponse, DecisionTypeRef, FinalDraft, GenerationProvider,
-    GenerationRequest, GenerationResponse, ProgramPatchProposal, ReasoningOutcome,
-    ReasoningProvider, ReasoningRequest, UnableToProgress, PROPOSAL_KIND_CAPABILITY,
-    PROPOSAL_KIND_CLARIFICATION, PROPOSAL_KIND_DECISION, PROPOSAL_KIND_FINAL_DRAFT,
-    PROPOSAL_KIND_PROGRAM_PATCH,
+    GenerationRequest, GenerationResponse, GenerationResponseFormat, ProgramPatchProposal,
+    ReasoningOutcome, ReasoningProvider, ReasoningRequest, UnableToProgress,
+    PROPOSAL_KIND_CAPABILITY, PROPOSAL_KIND_CLARIFICATION, PROPOSAL_KIND_DECISION,
+    PROPOSAL_KIND_FINAL_DRAFT, PROPOSAL_KIND_PROGRAM_PATCH,
 };
 use super::model_configuration::ModelProfile;
 use crate::providers::llm::{
@@ -45,6 +45,7 @@ const TOOL_PROPOSE_CAPABILITY: &str = "propose_capability";
 const TOOL_PROPOSE_PROGRAM_PATCH: &str = "propose_program_patch";
 const TOOL_REQUEST_CLARIFICATION: &str = "request_clarification";
 const TOOL_SUBMIT_FINAL_DRAFT: &str = "submit_final_draft";
+const TOOL_SUBMIT_RAG_ANSWER: &str = "submit_rag_answer";
 
 /// `DecisionProvider` implemented over the existing `LlmCompletion` transport.
 /// Forces the model to answer through a single typed tool call rather than
@@ -279,6 +280,17 @@ impl GenerationProvider for LlmGenerationAdapter<'_> {
             as approved.{trusted_instructions}\nobjective: {}\ncontext: {}",
             request.format, request.objective, request.context,
         );
+        let submission = match request.response_format {
+            GenerationResponseFormat::Text => None,
+            GenerationResponseFormat::FinalDraft => Some(final_draft_tool_spec()),
+            GenerationResponseFormat::RagAnswer => Some(rag_answer_tool_spec()),
+        };
+        let system = if let Some(tool) = &submission {
+            format!("{system}\nSubmit the draft by calling `{}` exactly once, instead of returning a JSON text message. Include every material claim and its exact passage supports. Do not return prose outside the tool call.", tool.name)
+        } else {
+            system
+        };
+        let structured = submission.is_some();
         let llm_request = LlmRequest {
             provider: self.provider.clone(),
             model: self.model.clone(),
@@ -290,25 +302,131 @@ impl GenerationProvider for LlmGenerationAdapter<'_> {
                 .min(self.max_tokens),
             temperature: self.temperature,
             top_p: self.top_p,
-            tools: Vec::new(),
-            single_shot_tool: false,
+            tools: submission.into_iter().collect(),
+            single_shot_tool: structured,
             thinking: ThinkingMode::ProviderDefault,
         };
         let response = self.transport.complete(llm_request).await?;
         ensure_complete_response(&response, "generation")?;
-        if !response.tool_calls.is_empty() {
-            bail!("generation response must not include tool calls");
-        }
-        if response.text.trim().is_empty() {
-            bail!("generation response content must be nonempty");
-        }
+        let content = if request.response_format == GenerationResponseFormat::RagAnswer {
+            let call = single_call(&response.tool_calls, TOOL_SUBMIT_RAG_ANSWER)?;
+            object_arguments(call)?;
+            let mut arguments = call.arguments.clone();
+            if let Some(map) = arguments.as_object_mut() {
+                if !map.contains_key("content") {
+                    let synthesized = map
+                        .get("claims")
+                        .and_then(Value::as_array)
+                        .map(|claims| {
+                            claims
+                                .iter()
+                                .filter_map(|claim| claim.get("text").and_then(Value::as_str))
+                                .map(str::trim)
+                                .filter(|text| !text.is_empty())
+                                .collect::<Vec<_>>()
+                                .join("\n")
+                        })
+                        .unwrap_or_default();
+                    map.insert("content".into(), Value::String(synthesized));
+                }
+            }
+            let candidate = serde_json::to_string(&arguments)?;
+            super::text_answer_gate::validate_rag_generation(&candidate).map_err(|mut error| {
+                // The rejected attempt was already paid for; keep its usage.
+                error.input_tokens = response.input_tokens;
+                error.output_tokens = response.output_tokens;
+                anyhow::Error::new(error)
+            })?;
+            candidate
+        } else if structured {
+            let call = single_call(&response.tool_calls, TOOL_SUBMIT_FINAL_DRAFT)?;
+            let args = object_arguments(call)?;
+            if ["content", "citations", "claims", "calculations"]
+                .iter()
+                .any(|key| !args.contains_key(*key))
+                || args.keys().any(|key| {
+                    !matches!(
+                        key.as_str(),
+                        "content" | "citations" | "claims" | "calculations"
+                    )
+                })
+            {
+                bail!("generation final draft fields do not match its response contract");
+            }
+            let draft: FinalDraft = serde_json::from_value(call.arguments.clone())
+                .context("generation final draft is malformed")?;
+            draft.validate()?;
+            if draft.claims.is_empty() {
+                bail!("generation final draft must identify its material claims");
+            }
+            serde_json::to_string(&draft)?
+        } else {
+            if !response.tool_calls.is_empty() {
+                bail!("generation response must not include tool calls");
+            }
+            if response.text.trim().is_empty() {
+                bail!("generation response content must be nonempty");
+            }
+            response.text
+        };
         Ok(GenerationResponse {
-            content: response.text,
+            content,
             model: response.model,
             provider: response.provider,
             input_tokens: response.input_tokens,
             output_tokens: response.output_tokens,
         })
+    }
+}
+
+fn rag_answer_tool_spec() -> ToolSpec {
+    let report = final_draft_tool_spec();
+    ToolSpec {
+        name: TOOL_SUBMIT_RAG_ANSWER.into(),
+        description: "Submit a draft grounded in the supplied support references. This does not admit or publish the answer.".into(),
+        parameters: json!({
+            "type": "object", "additionalProperties": false,
+            "required": ["claims", "calculations"],
+            "properties": {
+                "claims": {
+                    "type": "array", "minItems": 1, "maxItems": 6,
+                    "description": "One to six clear, complete answer statements in reading order. The server renders these claim texts in order as the final answer.",
+                    "items": {
+                        "type": "object", "additionalProperties": false,
+                        "required": ["text", "supportRefs", "passageSupport"],
+                        "properties": {
+                            "text": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "One complete, readable statement grounded in its supportRefs. Rendered directly in order as part of the final answer."
+                            },
+                            "supportRefs": {
+                                "type": "array", "minItems": 1,
+                                "items": {
+                                    "type": "object", "additionalProperties": false,
+                                    "required": ["kind", "id"],
+                                    "properties": {"kind": {"type":"string"}, "id": {"type":"string"}}
+                                }
+                            },
+                            "passageSupport": {"type": "array", "maxItems": 0, "items": {"type":"object"}}
+                        }
+                    }
+                },
+                "calculations": report.parameters["properties"]["calculations"].clone(),
+                "ui_actions": {
+                    "type": "array", "maxItems": 5,
+                    "items": {
+                        "type": "object", "additionalProperties": false,
+                        "required": ["capability_key"],
+                        "properties": {
+                            "capability_key": {"type":"string"},
+                            "record_id": {"type":"string"},
+                            "widget_key": {"type":"string"}
+                        }
+                    }
+                }
+            }
+        }),
     }
 }
 
@@ -343,7 +461,13 @@ impl<'a> AgentLoopReasoner<'a> {
             transport,
             provider: profile.provider.clone(),
             model: profile.model.clone(),
-            max_tokens: profile.max_tokens.min(1024),
+            // Mistral's total output allowance includes native thinking. Honor
+            // the admitted profile instead of starving high effort at 1,024.
+            max_tokens: if normalize_provider(&profile.provider) == "mistral" {
+                profile.max_tokens
+            } else {
+                profile.max_tokens.min(1024)
+            },
             temperature: profile.temperature.or(Some(0.2)),
             top_p: profile.top_p,
         }
@@ -473,7 +597,10 @@ async fn complete_reasoning_with_bounded_fallback(
     mut request: LlmRequest,
 ) -> Result<LlmResponse> {
     let response = transport.complete(request.clone()).await?;
-    if response.thinking_exhausted_before_content() && request.thinking == ThinkingMode::Enabled {
+    if normalize_provider(&request.provider) == "ollama"
+        && response.thinking_exhausted_before_content()
+        && request.thinking == ThinkingMode::Enabled
+    {
         request.thinking = ThinkingMode::Disabled;
         let fallback = transport.complete(request).await?;
         ensure_complete_response(&fallback, "reasoning fallback")?;
@@ -547,6 +674,85 @@ fn parse_decision_proposal(args: &serde_json::Map<String, Value>) -> Result<Deci
         proposed_probability: args.get("proposed_probability").and_then(Value::as_f64),
         rationale: optional_str(args, "rationale"),
     })
+}
+
+fn final_draft_tool_spec() -> ToolSpec {
+    ToolSpec {
+        name: TOOL_SUBMIT_FINAL_DRAFT.to_string(),
+        description: "Submit a candidate final answer. Still subject to the \
+            evidence/answer admission gate before it may be presented as \
+            complete."
+            .to_string(),
+        parameters: json!({
+            "type": "object",
+            "properties": {
+                "content": {"type": "string"},
+                "citations": {
+                    "type": "array",
+                    "description": "Run-level evidence refs the answer relies on.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "kind": {"type": "string"},
+                            "id": {"type": "string"},
+                        },
+                        "required": ["kind", "id"],
+                        "additionalProperties": false,
+                    },
+                },
+                "claims": {
+                    "type": "array",
+                    "description": "Each material factual claim and its exact source passages.",
+                    "minItems": 1,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "text": {"type": "string"},
+                            "supports": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "kind": {"type": "string"},
+                                        "id": {"type": "string"},
+                                        "source_version": {"type": "string"},
+                                        "passage_key": {"type": "string"},
+                                    },
+                                    "required": [
+                                        "kind", "id", "source_version", "passage_key"
+                                    ],
+                                    "additionalProperties": false,
+                                },
+                            },
+                        },
+                        "required": ["text", "supports"],
+                        "additionalProperties": false,
+                    },
+                },
+                "calculations": {
+                    "type": "array",
+                    "description": "Calculations stated in the answer. The gate \
+                        recomputes them; the claimed result is not trusted.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "label": {"type": "string"},
+                            "op": {
+                                "type": "string",
+                                "enum": ["sum", "difference", "product", "ratio"],
+                            },
+                            "operands": {"type": "array", "items": {"type": "number"}},
+                            "claimed_result": {"type": "number"},
+                        },
+                        "required": ["label", "op", "operands", "claimed_result"],
+                        "additionalProperties": false,
+                    },
+                },
+            },
+            "required": ["content", "citations", "claims", "calculations"],
+            "additionalProperties": false,
+        }),
+    }
 }
 
 fn reasoning_tool_specs(request: &ReasoningRequest) -> Vec<ToolSpec> {
@@ -626,83 +832,7 @@ fn reasoning_tool_specs(request: &ReasoningRequest) -> Vec<ToolSpec> {
                     "additionalProperties": false,
                 }),
             },
-            PROPOSAL_KIND_FINAL_DRAFT => ToolSpec {
-                name: TOOL_SUBMIT_FINAL_DRAFT.to_string(),
-                description: "Submit a candidate final answer. Still subject to the \
-                    evidence/answer admission gate before it may be presented as \
-                    complete."
-                    .to_string(),
-                parameters: json!({
-                    "type": "object",
-                    "properties": {
-                        "content": {"type": "string"},
-                        "citations": {
-                            "type": "array",
-                            "description": "Run-level evidence refs the answer relies on.",
-                            "items": {
-                                "type": "object",
-                                "properties": {
-                                    "kind": {"type": "string"},
-                                    "id": {"type": "string"},
-                                },
-                                "required": ["kind", "id"],
-                                "additionalProperties": false,
-                            },
-                        },
-                        "claims": {
-                            "type": "array",
-                            "description": "Each material factual claim and the source \
-                                passages it relies on. A claim with no supports is \
-                                treated as unsupported.",
-                            "items": {
-                                "type": "object",
-                                "properties": {
-                                    "text": {"type": "string"},
-                                    "supports": {
-                                        "type": "array",
-                                        "items": {
-                                            "type": "object",
-                                            "properties": {
-                                                "kind": {"type": "string"},
-                                                "id": {"type": "string"},
-                                                "source_version": {"type": "string"},
-                                                "passage_key": {"type": "string"},
-                                            },
-                                            "required": [
-                                                "kind", "id", "source_version", "passage_key"
-                                            ],
-                                            "additionalProperties": false,
-                                        },
-                                    },
-                                },
-                                "required": ["text"],
-                                "additionalProperties": false,
-                            },
-                        },
-                        "calculations": {
-                            "type": "array",
-                            "description": "Calculations stated in the answer. The gate \
-                                recomputes them; the claimed result is not trusted.",
-                            "items": {
-                                "type": "object",
-                                "properties": {
-                                    "label": {"type": "string"},
-                                    "op": {
-                                        "type": "string",
-                                        "enum": ["sum", "difference", "product", "ratio"],
-                                    },
-                                    "operands": {"type": "array", "items": {"type": "number"}},
-                                    "claimed_result": {"type": "number"},
-                                },
-                                "required": ["label", "op", "operands", "claimed_result"],
-                                "additionalProperties": false,
-                            },
-                        },
-                    },
-                    "required": ["content"],
-                    "additionalProperties": false,
-                }),
-            },
+            PROPOSAL_KIND_FINAL_DRAFT => final_draft_tool_spec(),
             _ => continue,
         };
         specs.push(spec);
@@ -879,6 +1009,7 @@ mod tests {
             termination: CompletionTermination::Complete,
             provider_done_reason: Some("stop".to_string()),
             thinking_observed: false,
+            mistral_replay: None,
         }
     }
 
@@ -1263,6 +1394,89 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reasoner_honors_mistral_profile_budget_and_leaves_effort_to_transport() {
+        use super::super::model_configuration::{IntelligenceRole, ModelProfileRef};
+
+        for (provider, expected_ceiling, expected_thinking) in [
+            ("mistral", 8192, ThinkingMode::ProviderDefault),
+            ("ollama", 1024, ThinkingMode::Enabled),
+        ] {
+            let profile = ModelProfile {
+                reference: ModelProfileRef {
+                    key: "reasoning".to_string(),
+                    version: 1,
+                },
+                provider: provider.to_string(),
+                model: "reasoning-model".to_string(),
+                allowed_roles: vec![IntelligenceRole::Reasoning],
+                temperature: None,
+                top_p: None,
+                max_tokens: 8192,
+                context_window: 32_000,
+                timeout_ms: 30_000,
+                max_retries: 0,
+                max_concurrency: 1,
+                supports_tool_calling: true,
+                supports_structured_output: true,
+                supports_parallel_requests: false,
+                input_cost_per_1k_microunits: None,
+                output_cost_per_1k_microunits: None,
+                per_request_cost_ceiling_microunits: None,
+            };
+            let mut completed = base_response();
+            completed.provider = provider.to_string();
+            completed.tool_calls = vec![tool_call(
+                TOOL_PROPOSE_CAPABILITY,
+                json!({"capability": "erp.search", "arguments": {"q": "PO-42"}}),
+            )];
+            let transport = ScriptedLlm::new(vec![completed]);
+
+            let outcome = AgentLoopReasoner::from_profile(&transport, &profile)
+                .reason(reasoning_request(vec![PROPOSAL_KIND_CAPABILITY]))
+                .await
+                .unwrap();
+
+            assert!(matches!(outcome, ReasoningOutcome::CapabilityProposal(_)));
+            let requests = transport.requests();
+            assert_eq!(requests.len(), 1);
+            assert_eq!(requests[0].max_tokens, expected_ceiling);
+            assert_eq!(requests[0].thinking, expected_thinking);
+        }
+    }
+
+    #[tokio::test]
+    async fn mistral_explicit_thinking_starvation_never_uses_ollama_fallback() {
+        let mut exhausted = base_response();
+        exhausted.termination = CompletionTermination::Length;
+        exhausted.provider_done_reason = Some("model_length".to_string());
+        exhausted.thinking_observed = true;
+        let transport = ScriptedLlm::new(vec![exhausted]);
+        let request = LlmRequest {
+            provider: "mistral".to_string(),
+            model: "mistral-large-4".to_string(),
+            system: "bounded reasoning".to_string(),
+            messages: vec![LlmMessage::text("user", "Find the purchase order")],
+            max_tokens: 8192,
+            temperature: None,
+            top_p: None,
+            tools: reasoning_tool_specs(&reasoning_request(vec![PROPOSAL_KIND_CAPABILITY])),
+            single_shot_tool: true,
+            thinking: ThinkingMode::Enabled,
+        };
+
+        let error = complete_reasoning_with_bounded_fallback(&transport, request)
+            .await
+            .unwrap_err();
+
+        assert!(error
+            .to_string()
+            .contains("reasoning completion exhausted its output budget in provider thinking"));
+        let requests = transport.requests();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].thinking, ThinkingMode::Enabled);
+    }
+
+    #[tokio::test]
     async fn ollama_reasoner_retries_thinking_starvation_once_without_thinking() {
         let mut exhausted = base_response();
         exhausted.provider = "ollama".to_string();
@@ -1393,12 +1607,16 @@ mod tests {
                 objective: "summarize Q3 sales".to_string(),
                 context: json!({"quarter": "Q3"}),
                 format: "prose".to_string(),
+                response_format: crate::orchestrator::intelligence::GenerationResponseFormat::Text,
                 instructions: None,
                 max_tokens: None,
             })
             .await
             .unwrap();
         assert_eq!(result.content, "Draft summary of the quarter.");
+        let requests = transport.requests();
+        assert!(requests[0].tools.is_empty());
+        assert!(!requests[0].single_shot_tool);
     }
 
     #[tokio::test]
@@ -1415,6 +1633,7 @@ mod tests {
                 objective: "summarize Q3 sales".to_string(),
                 context: json!({}),
                 format: "prose".to_string(),
+                response_format: crate::orchestrator::intelligence::GenerationResponseFormat::Text,
                 instructions: None,
                 max_tokens: None,
             })
@@ -1439,11 +1658,228 @@ mod tests {
                 objective: "summarize Q3 sales".to_string(),
                 context: json!({}),
                 format: "prose".to_string(),
+                response_format: crate::orchestrator::intelligence::GenerationResponseFormat::Text,
                 instructions: None,
                 max_tokens: None,
             })
             .await;
         assert!(result.is_err());
+    }
+
+    fn structured_generation_request() -> GenerationRequest {
+        GenerationRequest {
+            objective: "Summarize the bounded analytics observation.".into(),
+            context: json!({"evidencePassage": {"kind": "analytics_snapshot", "id": "run:2:sales", "source_version": "sha256:abc", "passage_key": "result"}}),
+            format: "concise factual analytics summary".into(),
+            response_format: GenerationResponseFormat::FinalDraft,
+            instructions: Some("Each claim must cite the supplied observation.".into()),
+            max_tokens: Some(2048),
+        }
+    }
+
+    fn rag_generation_request() -> GenerationRequest {
+        GenerationRequest {
+            response_format: GenerationResponseFormat::RagAnswer,
+            ..structured_generation_request()
+        }
+    }
+
+    fn rag_draft() -> Value {
+        json!({
+            "content": "The invoice total is 42.",
+            "claims": [{
+                "text": "The invoice total is 42.",
+                "supportRefs": [{"kind": "live_snapshot", "id": "account_move:7"}],
+                "passageSupport": []
+            }],
+            "calculations": [],
+            "ui_actions": [{"capability_key": "accounting.navigate"}]
+        })
+    }
+
+    #[tokio::test]
+    async fn rag_generation_requires_typed_claims_and_preserves_actions_and_usage() {
+        let mut response = base_response();
+        response.tool_calls = vec![tool_call(TOOL_SUBMIT_RAG_ANSWER, rag_draft())];
+        response.input_tokens = 123;
+        response.output_tokens = 42;
+        let transport = ScriptedLlm::new(vec![response]);
+        let adapter = LlmGenerationAdapter::new(
+            &transport,
+            "mistral".into(),
+            "mistral-small-2603".into(),
+            2048,
+        );
+        let generated = adapter.generate(rag_generation_request()).await.unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&generated.content).unwrap(),
+            rag_draft()
+        );
+        assert_eq!((generated.input_tokens, generated.output_tokens), (123, 42));
+        let requests = transport.requests();
+        assert_eq!(requests.len(), 1);
+        assert!(requests[0].single_shot_tool);
+        assert_eq!(requests[0].tools.len(), 1);
+        assert_eq!(requests[0].tools[0].name, TOOL_SUBMIT_RAG_ANSWER);
+        assert_eq!(
+            requests[0].tools[0].parameters["properties"]["claims"]["minItems"],
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn rag_generation_synthesizes_content_from_claims_when_omitted() {
+        let mut response = base_response();
+        response.tool_calls = vec![tool_call(
+            TOOL_SUBMIT_RAG_ANSWER,
+            json!({
+                "claims": [
+                    {
+                        "text": "Catalog includes Broiler Feed.",
+                        "supportRefs": [{"kind": "passage", "id": "1"}],
+                        "passageSupport": []
+                    },
+                    {
+                        "text": "Catalog also includes Layer Mash.",
+                        "supportRefs": [{"kind": "passage", "id": "2"}],
+                        "passageSupport": []
+                    }
+                ],
+                "calculations": []
+            }),
+        )];
+        let transport = ScriptedLlm::new(vec![response]);
+        let adapter = LlmGenerationAdapter::new(
+            &transport,
+            "mistral".into(),
+            "mistral-small-2603".into(),
+            2048,
+        );
+        let generated = adapter.generate(rag_generation_request()).await.unwrap();
+        let parsed: Value = serde_json::from_str(&generated.content).unwrap();
+        assert_eq!(
+            parsed["content"],
+            "Catalog includes Broiler Feed.\nCatalog also includes Layer Mash."
+        );
+        let requests = transport.requests();
+        assert!(requests[0].tools[0].parameters["properties"]
+            .get("content")
+            .is_none());
+    }
+
+    #[tokio::test]
+    async fn rag_generation_rejects_claimless_or_ambiguous_submissions_without_retry() {
+        let valid = tool_call(TOOL_SUBMIT_RAG_ANSWER, rag_draft());
+        let mut claimless = rag_draft();
+        claimless["claims"] = json!([]);
+        let mut unsupported = rag_draft();
+        unsupported["claims"][0]["supportRefs"] = json!([]);
+        let mut unknown = rag_draft();
+        unknown["organization_id"] = json!(99);
+        for calls in [
+            vec![],
+            vec![tool_call("unoffered", rag_draft())],
+            vec![valid.clone(), valid],
+            vec![tool_call(TOOL_SUBMIT_RAG_ANSWER, claimless)],
+            vec![tool_call(TOOL_SUBMIT_RAG_ANSWER, unsupported)],
+            vec![tool_call(TOOL_SUBMIT_RAG_ANSWER, unknown)],
+        ] {
+            let mut response = base_response();
+            response.text = "Plausible unsupported prose must not be a fallback.".into();
+            response.tool_calls = calls;
+            let transport = ScriptedLlm::new(vec![response]);
+            let adapter = LlmGenerationAdapter::new(
+                &transport,
+                "mistral".into(),
+                "mistral-small-2603".into(),
+                2048,
+            );
+            assert!(adapter.generate(rag_generation_request()).await.is_err());
+            assert_eq!(transport.requests().len(), 1);
+        }
+    }
+
+    fn structured_draft() -> Value {
+        json!({
+            "content": "The bounded snapshot contains one sales row.",
+            "citations": [],
+            "claims": [{"text": "The bounded snapshot contains one sales row.", "supports": [{"kind": "analytics_snapshot", "id": "run:2:sales", "source_version": "sha256:abc", "passage_key": "result"}]}],
+            "calculations": [],
+        })
+    }
+
+    #[tokio::test]
+    async fn report_generation_uses_one_typed_draft_with_claims_and_preserves_usage() {
+        let mut response = base_response();
+        response.tool_calls = vec![tool_call(TOOL_SUBMIT_FINAL_DRAFT, structured_draft())];
+        response.input_tokens = 1077;
+        response.output_tokens = 560;
+        let transport = ScriptedLlm::new(vec![response]);
+        let adapter = LlmGenerationAdapter::new(
+            &transport,
+            "mistral".into(),
+            "mistral-small-2603".into(),
+            2048,
+        );
+        let response = adapter
+            .generate(structured_generation_request())
+            .await
+            .unwrap();
+        let draft: FinalDraft = serde_json::from_str(&response.content).unwrap();
+        assert_eq!(draft.claims.len(), 1);
+        assert_eq!(draft.claims[0].supports[0].id, "run:2:sales");
+        assert_eq!((response.input_tokens, response.output_tokens), (1077, 560));
+        let requests = transport.requests();
+        assert_eq!(requests.len(), 1);
+        assert!(requests[0].single_shot_tool);
+        assert_eq!(requests[0].tools.len(), 1);
+        assert_eq!(requests[0].tools[0].name, TOOL_SUBMIT_FINAL_DRAFT);
+        assert_eq!(
+            requests[0].tools[0].parameters["properties"]["claims"]["minItems"],
+            1
+        );
+        assert!(requests[0].system.contains("exact passage supports"));
+    }
+
+    #[tokio::test]
+    async fn report_generation_rejects_unstructured_or_malformed_drafts_without_retry() {
+        let valid = tool_call(TOOL_SUBMIT_FINAL_DRAFT, structured_draft());
+        let mut claimless = structured_draft();
+        claimless["claims"] = json!([]);
+        let mut missing = structured_draft();
+        missing.as_object_mut().unwrap().remove("claims");
+        let mut malformed = structured_draft();
+        malformed["claims"][0]["supports"] = json!("untyped");
+        let mut unknown = structured_draft();
+        unknown["organization_id"] = json!(99);
+        let mut truncated = valid.clone();
+        truncated.arguments_error = Some("truncated JSON".into());
+        for calls in [
+            vec![],
+            vec![tool_call("unoffered", structured_draft())],
+            vec![valid.clone(), valid],
+            vec![tool_call(TOOL_SUBMIT_FINAL_DRAFT, claimless)],
+            vec![tool_call(TOOL_SUBMIT_FINAL_DRAFT, missing)],
+            vec![tool_call(TOOL_SUBMIT_FINAL_DRAFT, malformed)],
+            vec![tool_call(TOOL_SUBMIT_FINAL_DRAFT, unknown)],
+            vec![truncated],
+        ] {
+            let mut response = base_response();
+            response.text = "A plausible but unstructured report.".into();
+            response.tool_calls = calls;
+            let transport = ScriptedLlm::new(vec![response]);
+            let adapter = LlmGenerationAdapter::new(
+                &transport,
+                "mistral".into(),
+                "mistral-small-2603".into(),
+                2048,
+            );
+            assert!(adapter
+                .generate(structured_generation_request())
+                .await
+                .is_err());
+            assert_eq!(transport.requests().len(), 1);
+        }
     }
 
     #[tokio::test]

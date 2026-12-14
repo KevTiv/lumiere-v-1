@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next"
+import { PLAN_BILLING_PERIODS } from "@lumiere/erp-shared/subscription-billing-periods"
 import type { FormConfig } from "./form-types"
 
 const emptySelect: Array<{ value: string; label: string; disabled?: boolean }> = []
@@ -7,14 +8,17 @@ export const newSubscriptionForm = (t: TFunction): FormConfig => ({
   id: "new-subscription",
   title: t("subscriptions.forms.newSubscription.title"),
   description: t("subscriptions.forms.newSubscription.description"),
+  submitLabel: t("subscriptions.forms.newSubscription.save", { defaultValue: "Create draft subscription" }),
   sections: [
     {
       id: "sub-details",
-      title: t("subscriptions.forms.newSubscription.sections.subscriptionDetails"),
+      title: t("subscriptions.forms.newSubscription.sections.subscriptionDetails", { defaultValue: "Order and plan" }),
+      description: t("subscriptions.forms.newSubscription.orderHint", { defaultValue: "Choose the confirmed sales order for this customer, then choose a subscription plan." }),
       fields: [
         {
           id: "saleOrderId",
           name: "saleOrderId",
+          description: t("subscriptions.forms.newSubscription.saleOrderHint", { defaultValue: "The selected order supplies the customer, billing and delivery contacts, currency, and price list." }),
           type: "select",
           label: t("subscriptions.forms.newSubscription.fields.saleOrderId"),
           placeholder: t("subscriptions.forms.newSubscription.fields.saleOrderPlaceholder"),
@@ -32,14 +36,12 @@ export const newSubscriptionForm = (t: TFunction): FormConfig => ({
           width: "1/2",
           options: emptySelect,
         },
-        {
-          id: "code",
-          name: "code",
-          type: "text",
-          label: t("subscriptions.forms.newSubscription.fields.code"),
-          placeholder: t("subscriptions.forms.newSubscription.fields.codePlaceholder"),
-          width: "1/2",
-        },
+      ],
+    },
+    {
+      id: "sub-billing",
+      title: t("subscriptions.forms.newSubscription.sections.billing", { defaultValue: "Start and billing" }),
+      fields: [
         {
           id: "dateStart",
           name: "dateStart",
@@ -51,6 +53,7 @@ export const newSubscriptionForm = (t: TFunction): FormConfig => ({
         {
           id: "paymentMode",
           name: "paymentMode",
+          description: t("subscriptions.forms.newSubscription.paymentModeHint", { defaultValue: "Choose how invoices will be handled when this subscription is billed." }),
           type: "select",
           label: t("subscriptions.forms.newSubscription.fields.paymentMode"),
           width: "1/2",
@@ -58,36 +61,6 @@ export const newSubscriptionForm = (t: TFunction): FormConfig => ({
             { value: "manual", label: t("subscriptions.forms.newSubscription.fields.options.manual") },
             { value: "automatic", label: t("subscriptions.forms.newSubscription.fields.options.automatic") },
           ],
-        },
-        {
-          id: "description",
-          name: "description",
-          type: "textarea",
-          label: t("subscriptions.forms.newSubscription.fields.description"),
-          placeholder: t("subscriptions.forms.newSubscription.fields.descriptionPlaceholder"),
-          width: "full",
-          rows: 2,
-        },
-      ],
-    },
-    {
-      id: "sub-billing",
-      title: t("subscriptions.forms.newSubscription.sections.billing"),
-      fields: [
-        {
-          id: "recurringInvoiceDay",
-          name: "recurringInvoiceDay",
-          type: "number",
-          label: t("subscriptions.forms.newSubscription.fields.recurringInvoiceDay"),
-          placeholder: "1",
-          width: "1/2",
-        },
-        {
-          id: "isTrial",
-          name: "isTrial",
-          type: "checkbox",
-          label: t("subscriptions.forms.newSubscription.fields.isTrial"),
-          width: "1/2",
         },
         {
           id: "recurringRuleType",
@@ -105,34 +78,77 @@ export const newSubscriptionForm = (t: TFunction): FormConfig => ({
         {
           id: "recurringInterval",
           name: "recurringInterval",
+          description: t("subscriptions.forms.newSubscription.intervalHint", { defaultValue: "Number of the selected billing periods between invoices." }),
           type: "number",
           label: t("subscriptions.forms.newSubscription.fields.recurringInterval"),
           placeholder: "1",
           width: "1/2",
         },
         {
+          id: "recurringInvoiceDay",
+          name: "recurringInvoiceDay",
+          description: t("subscriptions.forms.newSubscription.invoiceDayHint", { defaultValue: "Day of the month used for recurring invoices." }),
+          type: "number",
+          label: t("subscriptions.forms.newSubscription.fields.recurringInvoiceDay"),
+          placeholder: "1",
+          width: "1/2",
+        },
+        {
+          id: "isTrial",
+          name: "isTrial",
+          type: "checkbox",
+          label: t("subscriptions.forms.newSubscription.fields.isTrial"),
+          width: "1/2",
+        },
+      ],
+    },
+    {
+      id: "sub-reference",
+      title: t("subscriptions.forms.newSubscription.sections.reference", { defaultValue: "Reference and notes" }),
+      fields: [
+        {
+          id: "code",
+          name: "code",
+          type: "text",
+          label: t("subscriptions.forms.newSubscription.fields.code"),
+          placeholder: t("subscriptions.forms.newSubscription.fields.codePlaceholder"),
+          width: "1/2",
+        },
+        {
+          id: "description",
+          name: "description",
+          type: "textarea",
+          label: t("subscriptions.forms.newSubscription.fields.description"),
+          placeholder: t("subscriptions.forms.newSubscription.fields.descriptionPlaceholder"),
+          width: "full",
+          rows: 2,
+        },
+      ],
+    },
+    {
+      id: "sub-starting-state",
+      title: t("subscriptions.forms.newSubscription.sections.startingState", { defaultValue: "Starting state" }),
+      description: t("subscriptions.forms.newSubscription.startingStateHint", { defaultValue: "New subscriptions start as drafts with healthy status. Manage their status after creation." }),
+      fields: [
+        {
           id: "state",
           name: "state",
+          disabled: true,
           type: "select",
           label: t("subscriptions.forms.newSubscription.fields.state"),
           width: "1/2",
-          options: [
-            { value: "draft", label: t("subscriptions.forms.newSubscription.fields.options.state.draft") },
-            { value: "open", label: t("subscriptions.forms.newSubscription.fields.options.state.open") },
-            { value: "pending", label: t("subscriptions.forms.newSubscription.fields.options.state.pending") },
-          ],
+          defaultValue: "draft",
+          options: [{ value: "draft", label: t("subscriptions.forms.newSubscription.startingValues.draft", { defaultValue: "Draft" }) }],
         },
         {
           id: "health",
           name: "health",
+          disabled: true,
           type: "select",
           label: t("subscriptions.forms.newSubscription.fields.health"),
           width: "1/2",
-          options: [
-            { value: "normal", label: t("subscriptions.forms.newSubscription.fields.options.health.normal") },
-            { value: "good", label: t("subscriptions.forms.newSubscription.fields.options.health.good") },
-            { value: "bad", label: t("subscriptions.forms.newSubscription.fields.options.health.bad") },
-          ],
+          defaultValue: "healthy",
+          options: [{ value: "healthy", label: t("subscriptions.forms.newSubscription.startingValues.healthy", { defaultValue: "Healthy" }) }],
         },
       ],
     },
@@ -143,41 +159,12 @@ export const newSubscriptionPlanForm = (t: TFunction): FormConfig => ({
   id: "new-subscription-plan",
   title: t("subscriptions.forms.newPlan.title"),
   description: t("subscriptions.forms.newPlan.description"),
+  submitLabel: t("subscriptions.forms.newPlan.save", { defaultValue: "Create plan" }),
   sections: [
     {
       id: "plan-details",
-      title: t("subscriptions.forms.newPlan.sections.planDetails"),
+      title: t("subscriptions.forms.newPlan.sections.planDetails", { defaultValue: "Plan name and reference" }),
       fields: [
-        {
-          id: "pricelistId",
-          name: "pricelistId",
-          type: "select",
-          label: t("subscriptions.forms.newPlan.fields.pricelistId"),
-          placeholder: t("subscriptions.forms.newPlan.fields.pricelistPlaceholder"),
-          required: true,
-          width: "full",
-          options: emptySelect,
-        },
-        {
-          id: "journalId",
-          name: "journalId",
-          type: "select",
-          label: t("subscriptions.forms.newPlan.fields.journalId"),
-          placeholder: t("subscriptions.forms.newPlan.fields.journalPlaceholder"),
-          required: true,
-          width: "1/2",
-          options: emptySelect,
-        },
-        {
-          id: "productId",
-          name: "productId",
-          type: "select",
-          label: t("subscriptions.forms.newPlan.fields.productId"),
-          placeholder: t("subscriptions.forms.newPlan.fields.productPlaceholder"),
-          required: true,
-          width: "1/2",
-          options: emptySelect,
-        },
         {
           id: "name",
           name: "name",
@@ -195,21 +182,29 @@ export const newSubscriptionPlanForm = (t: TFunction): FormConfig => ({
           placeholder: t("subscriptions.forms.newPlan.fields.codePlaceholder"),
           width: "1/2",
         },
+      ],
+    },
+    {
+      id: "plan-billing",
+      title: t("subscriptions.forms.newPlan.sections.billing", { defaultValue: "Billing and trial" }),
+      fields: [
         {
           id: "billingPeriod",
           name: "billingPeriod",
           type: "select",
           label: t("subscriptions.forms.newPlan.fields.billingPeriod"),
           width: "1/2",
-          options: [
-            { value: "monthly", label: t("subscriptions.forms.newPlan.fields.options.monthly") },
-            { value: "quarterly", label: t("subscriptions.forms.newPlan.fields.options.quarterly") },
-            { value: "yearly", label: t("subscriptions.forms.newPlan.fields.options.yearly") },
-          ],
+          options: PLAN_BILLING_PERIODS.map((value) => ({
+            value,
+            label: t(`subscriptions.forms.newPlan.fields.options.${value}`, {
+              defaultValue: value.charAt(0).toUpperCase() + value.slice(1),
+            }),
+          })),
         },
         {
           id: "billingPeriodUnit",
           name: "billingPeriodUnit",
+          description: t("subscriptions.forms.newPlan.billingPeriodUnitHint", { defaultValue: "Number of billing periods in each billing cycle." }),
           type: "number",
           label: t("subscriptions.forms.newPlan.fields.billingPeriodUnit"),
           placeholder: "1",
@@ -225,11 +220,56 @@ export const newSubscriptionPlanForm = (t: TFunction): FormConfig => ({
         {
           id: "trialDuration",
           name: "trialDuration",
+          description: t("subscriptions.forms.newPlan.trialDurationHint", { defaultValue: "Trial length in days. Applies when a trial period is enabled." }),
           type: "number",
           label: t("subscriptions.forms.newPlan.fields.trialDuration"),
           placeholder: t("subscriptions.forms.newPlan.fields.trialDurationPlaceholder"),
           width: "1/2",
         },
+      ],
+    },
+    {
+      id: "plan-invoicing",
+      title: t("subscriptions.forms.newPlan.sections.invoicing", { defaultValue: "Product and invoicing setup" }),
+      description: t("subscriptions.forms.newPlan.setupHint", { defaultValue: "Choose the product to bill, the price list that supplies its currency, and the accounting journal." }),
+      fields: [
+        {
+          id: "productId",
+          name: "productId",
+          type: "select",
+          label: t("subscriptions.forms.newPlan.fields.productId"),
+          placeholder: t("subscriptions.forms.newPlan.fields.productPlaceholder"),
+          required: true,
+          width: "1/2",
+          options: emptySelect,
+        },
+        {
+          id: "pricelistId",
+          name: "pricelistId",
+          description: t("subscriptions.forms.newPlan.pricelistHint", { defaultValue: "The selected price list supplies the plan currency." }),
+          type: "select",
+          label: t("subscriptions.forms.newPlan.fields.pricelistId"),
+          placeholder: t("subscriptions.forms.newPlan.fields.pricelistPlaceholder"),
+          required: true,
+          width: "full",
+          options: emptySelect,
+        },
+        {
+          id: "journalId",
+          name: "journalId",
+          type: "select",
+          label: t("subscriptions.forms.newPlan.fields.journalId"),
+          placeholder: t("subscriptions.forms.newPlan.fields.journalPlaceholder"),
+          required: true,
+          width: "1/2",
+          options: emptySelect,
+        },
+      ],
+    },
+    {
+      id: "plan-options",
+      title: t("subscriptions.forms.newPlan.sections.options", { defaultValue: "Default plan and notes" }),
+      fields: [
         {
           id: "isDefault",
           name: "isDefault",
@@ -253,6 +293,7 @@ export const newSubscriptionPlanForm = (t: TFunction): FormConfig => ({
 
 export const newDeferredRevenueScheduleForm = (t: TFunction): FormConfig => ({
   id: "new-deferred-revenue-schedule",
+  submitLabel: t("subscriptions.forms.actions.newDeferredRevenueSchedule", { defaultValue: "Create revenue schedule" }),
   title: t("subscriptions.forms.deferredSchedule.title"),
   description: t("subscriptions.forms.deferredSchedule.description"),
   sections: [
@@ -306,7 +347,7 @@ export const newDeferredRevenueScheduleForm = (t: TFunction): FormConfig => ({
         {
           id: "totalAmount",
           name: "totalAmount",
-          type: "number",
+          type: "money",
           label: t("subscriptions.forms.deferredSchedule.fields.totalAmount"),
           required: true,
           width: "1/2",
@@ -314,7 +355,7 @@ export const newDeferredRevenueScheduleForm = (t: TFunction): FormConfig => ({
         {
           id: "recognizedAmount",
           name: "recognizedAmount",
-          type: "number",
+          type: "money",
           label: t("subscriptions.forms.deferredSchedule.fields.recognizedAmount"),
           placeholder: "0",
           width: "1/2",
@@ -385,6 +426,7 @@ export const newDeferredRevenueScheduleForm = (t: TFunction): FormConfig => ({
 
 export const newRevenueRecognitionRuleForm = (t: TFunction): FormConfig => ({
   id: "new-revenue-recognition-rule",
+  submitLabel: t("subscriptions.forms.actions.newRevenueRecognitionRule", { defaultValue: "Create recognition rule" }),
   title: t("subscriptions.forms.recognitionRule.title"),
   description: t("subscriptions.forms.recognitionRule.description"),
   sections: [
@@ -429,18 +471,20 @@ export const newRevenueRecognitionRuleForm = (t: TFunction): FormConfig => ({
         {
           id: "productCategoryIds",
           name: "productCategoryIds",
-          type: "text",
+          type: "multiselect",
           label: t("subscriptions.forms.recognitionRule.fields.productCategoryIds"),
           placeholder: t("subscriptions.forms.recognitionRule.fields.idListPlaceholder"),
           width: "full",
+          options: [],
         },
         {
           id: "productIds",
           name: "productIds",
-          type: "text",
+          type: "multiselect",
           label: t("subscriptions.forms.recognitionRule.fields.productIds"),
           placeholder: t("subscriptions.forms.recognitionRule.fields.idListPlaceholder"),
           width: "full",
+          options: [],
         },
         {
           id: "recognitionMethod",
@@ -495,6 +539,7 @@ export const newRevenueRecognitionRuleForm = (t: TFunction): FormConfig => ({
 
 export const closeSubscriptionForm = (t: TFunction): FormConfig => ({
   id: "close-subscription",
+  submitLabel: t("subscriptions.forms.actions.closeSubscription", { defaultValue: "Close subscription" }),
   title: t("subscriptions.forms.closeSubscription.title"),
   description: t("subscriptions.forms.closeSubscription.description"),
   sections: [
@@ -535,6 +580,7 @@ export const closeSubscriptionForm = (t: TFunction): FormConfig => ({
 
 export const generateSubscriptionInvoiceForm = (t: TFunction): FormConfig => ({
   id: "generate-subscription-invoice",
+  submitLabel: t("subscriptions.forms.actions.generateSubscriptionInvoice", { defaultValue: "Generate invoice" }),
   title: t("subscriptions.forms.generateInvoice.title"),
   description: t("subscriptions.forms.generateInvoice.description"),
   sections: [
@@ -608,6 +654,7 @@ export const generateSubscriptionInvoiceForm = (t: TFunction): FormConfig => ({
 
 export const paySubscriptionInvoiceForm = (t: TFunction): FormConfig => ({
   id: "pay-subscription-invoice",
+  submitLabel: t("subscriptions.forms.actions.paySubscriptionInvoice", { defaultValue: "Record payment" }),
   title: t("subscriptions.forms.payInvoice.title", {
     defaultValue: "Apply payment",
   }),
@@ -666,7 +713,7 @@ export const paySubscriptionInvoiceForm = (t: TFunction): FormConfig => ({
         {
           id: "amount",
           name: "amount",
-          type: "number",
+          type: "money",
           label: t("subscriptions.forms.payInvoice.fields.amount", {
             defaultValue: "Amount (blank = residual)",
           }),
@@ -701,6 +748,7 @@ export const paySubscriptionInvoiceForm = (t: TFunction): FormConfig => ({
 
 export const recognizeDeferredRevenueLineForm = (t: TFunction): FormConfig => ({
   id: "recognize-deferred-revenue-line",
+  submitLabel: t("subscriptions.forms.actions.recognizeDeferredRevenueLine", { defaultValue: "Post recognition" }),
   title: t("subscriptions.forms.recognizeLine.title"),
   description: t("subscriptions.forms.recognizeLine.description"),
   sections: [
@@ -733,6 +781,7 @@ export const recognizeDeferredRevenueLineForm = (t: TFunction): FormConfig => ({
 
 export const importSubscriptionPlanCsvForm = (t: TFunction): FormConfig => ({
   id: "import-subscription-plan-csv",
+  submitLabel: t("subscriptions.forms.actions.importSubscriptionPlanCsv", { defaultValue: "Import subscription plans" }),
   title: t("subscriptions.forms.importPlanCsv.title"),
   description: t("subscriptions.forms.importPlanCsv.description"),
   sections: [
@@ -757,6 +806,7 @@ export const importSubscriptionPlanCsvForm = (t: TFunction): FormConfig => ({
 
 export const importSubscriptionCsvForm = (t: TFunction): FormConfig => ({
   id: "import-subscription-csv",
+  submitLabel: t("subscriptions.forms.actions.importSubscriptionCsv", { defaultValue: "Import subscriptions" }),
   title: t("subscriptions.forms.importSubscriptionCsv.title"),
   description: t("subscriptions.forms.importSubscriptionCsv.description"),
   sections: [
@@ -781,6 +831,7 @@ export const importSubscriptionCsvForm = (t: TFunction): FormConfig => ({
 
 export const amendSubscriptionForm = (t: TFunction): FormConfig => ({
   id: "amend-subscription",
+  submitLabel: t("subscriptions.forms.actions.amendSubscription", { defaultValue: "Save amendment" }),
   title: t("subscriptions.forms.amend.title", { defaultValue: "Amend subscription" }),
   description: t("subscriptions.forms.amend.description", {
     defaultValue: "Change price, quantity, or product with optional mid-period proration.",
@@ -824,7 +875,7 @@ export const amendSubscriptionForm = (t: TFunction): FormConfig => ({
         {
           id: "newQuantity",
           name: "newQuantity",
-          type: "number",
+          type: "quantity",
           label: t("subscriptions.forms.amend.fields.newQuantity", { defaultValue: "New quantity" }),
           width: "1/2",
         },
@@ -880,6 +931,7 @@ export const amendSubscriptionForm = (t: TFunction): FormConfig => ({
 
 export const renewSubscriptionForm = (t: TFunction): FormConfig => ({
   id: "renew-subscription",
+  submitLabel: t("subscriptions.forms.actions.renewSubscription", { defaultValue: "Renew subscription" }),
   title: t("subscriptions.forms.renew.title", { defaultValue: "Renew / extend term" }),
   description: t("subscriptions.forms.renew.description", {
     defaultValue: "Push the next invoice date forward by N billing intervals.",
@@ -914,6 +966,7 @@ export const renewSubscriptionForm = (t: TFunction): FormConfig => ({
 
 export const cancelSubscriptionForm = (t: TFunction): FormConfig => ({
   id: "cancel-subscription",
+  submitLabel: t("subscriptions.forms.actions.cancelSubscription", { defaultValue: "Cancel subscription" }),
   title: t("subscriptions.forms.cancel.title", { defaultValue: "Cancel subscription" }),
   description: t("subscriptions.forms.cancel.description", {
     defaultValue: "Close the contract and optionally issue an OutRefund credit note.",
@@ -957,6 +1010,7 @@ export const cancelSubscriptionForm = (t: TFunction): FormConfig => ({
 
 export const ingestSubscriptionUsageEventForm = (t: TFunction): FormConfig => ({
   id: "ingest-subscription-usage-event",
+  submitLabel: t("subscriptions.forms.actions.ingestSubscriptionUsageEvent", { defaultValue: "Record usage event" }),
   title: t("subscriptions.forms.ingestUsage.title", { defaultValue: "Ingest usage event" }),
   description: t("subscriptions.forms.ingestUsage.description", {
     defaultValue: "Append an idempotent meter event (org+source+event id).",
@@ -986,7 +1040,7 @@ export const ingestSubscriptionUsageEventForm = (t: TFunction): FormConfig => ({
         {
           id: "quantity",
           name: "quantity",
-          type: "number",
+          type: "quantity",
           label: t("subscriptions.forms.ingestUsage.fields.quantity", { defaultValue: "Quantity" }),
           required: true,
           width: "1/2",
@@ -1006,6 +1060,7 @@ export const ingestSubscriptionUsageEventForm = (t: TFunction): FormConfig => ({
 
 export const createSubscriptionPriceTierForm = (t: TFunction): FormConfig => ({
   id: "create-subscription-price-tier",
+  submitLabel: t("subscriptions.forms.actions.createSubscriptionPriceTier", { defaultValue: "Add price tier" }),
   title: t("subscriptions.forms.priceTier.title", { defaultValue: "Add price tier" }),
   description: t("subscriptions.forms.priceTier.description", {
     defaultValue: "Progressive volume band for usage rating.",
@@ -1035,7 +1090,7 @@ export const createSubscriptionPriceTierForm = (t: TFunction): FormConfig => ({
         {
           id: "minQty",
           name: "minQty",
-          type: "number",
+          type: "quantity",
           label: t("subscriptions.forms.priceTier.fields.minQty", { defaultValue: "Min qty" }),
           required: true,
           defaultValue: 0,
@@ -1044,7 +1099,7 @@ export const createSubscriptionPriceTierForm = (t: TFunction): FormConfig => ({
         {
           id: "maxQty",
           name: "maxQty",
-          type: "number",
+          type: "quantity",
           label: t("subscriptions.forms.priceTier.fields.maxQty", {
             defaultValue: "Max qty (empty = open)",
           }),
@@ -1053,7 +1108,7 @@ export const createSubscriptionPriceTierForm = (t: TFunction): FormConfig => ({
         {
           id: "unitPrice",
           name: "unitPrice",
-          type: "number",
+          type: "money",
           label: t("subscriptions.forms.priceTier.fields.unitPrice", { defaultValue: "Unit price" }),
           required: true,
           width: "1/3",
@@ -1065,6 +1120,7 @@ export const createSubscriptionPriceTierForm = (t: TFunction): FormConfig => ({
 
 export const setSubscriptionCommitmentForm = (t: TFunction): FormConfig => ({
   id: "set-subscription-commitment",
+  submitLabel: t("subscriptions.forms.actions.setSubscriptionCommitment", { defaultValue: "Save minimum commitment" }),
   title: t("subscriptions.forms.commitment.title", { defaultValue: "Set minimum commitment" }),
   description: t("subscriptions.forms.commitment.description", {
     defaultValue: "True-up floor applied when usage is below this amount at invoice time.",
@@ -1077,7 +1133,7 @@ export const setSubscriptionCommitmentForm = (t: TFunction): FormConfig => ({
         {
           id: "minAmount",
           name: "minAmount",
-          type: "number",
+          type: "money",
           label: t("subscriptions.forms.commitment.fields.minAmount", {
             defaultValue: "Minimum amount",
           }),

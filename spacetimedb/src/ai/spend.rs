@@ -1,13 +1,66 @@
 //! Durable, integer-based AI spend admission and settlement.
 //!
 //! Gateway activation requires a released contract and a trusted principal
-//! explicitly granted `ai_spend/reserve` and `ai_spend/settle` permissions.
+//! explicitly granted `ai_spend/reserve`, `ai_spend/settle`, and the separately
+//! provisioned `ai_spend/reconcile` recovery permission.
 
 use spacetimedb::{reducer, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::ai::agents::{ai_agent, ai_team_member};
 use crate::ai::skills::{ai_agent_run, ai_skill_config};
+use crate::core::cold_tier_identity::cold_tier_service_identity;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
+
+const AI_SPEND_WRITER_SERVICE: &str = "ai_spend_writer";
+
+fn resolve_service_binding_match(
+    org_active: &[spacetimedb::Identity],
+    global_active: &[spacetimedb::Identity],
+    sender: spacetimedb::Identity,
+) -> bool {
+    if !org_active.is_empty() {
+        return org_active.len() == 1 && org_active[0] == sender;
+    }
+    global_active.len() == 1 && global_active[0] == sender
+}
+
+pub(super) fn is_registered_ai_spend_writer(ctx: &ReducerContext, organization_id: u64) -> bool {
+    let service = AI_SPEND_WRITER_SERVICE.to_string();
+    let org_active: Vec<_> = ctx
+        .db
+        .cold_tier_service_identity()
+        .cold_tier_service_identity_by_name()
+        .filter((organization_id, &service))
+        .filter(|binding| binding.is_active)
+        .map(|binding| binding.identity)
+        .collect();
+    if !org_active.is_empty() {
+        return resolve_service_binding_match(&org_active, &[], ctx.sender());
+    }
+    let global_active: Vec<_> = ctx
+        .db
+        .cold_tier_service_identity()
+        .cold_tier_service_identity_by_name()
+        .filter((0u64, &service))
+        .filter(|binding| binding.is_active)
+        .map(|binding| binding.identity)
+        .collect();
+    resolve_service_binding_match(&org_active, &global_active, ctx.sender())
+}
+
+/// Authorize spend reservation/settlement for either the registered `ai_spend_writer`
+/// service identity (per-org or global platform binding, with no fake org membership
+/// required) or an explicitly granted `ai_spend/<action>` organization principal.
+pub(super) fn authorize_ai_spend_writer(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    action: &str,
+) -> Result<(), String> {
+    if is_registered_ai_spend_writer(ctx, organization_id) {
+        return Ok(());
+    }
+    check_permission(ctx, organization_id, "ai_spend", action)
+}
 
 const MAX_PERIOD_LEN: usize = 7;
 const MAX_CURRENCY_LEN: usize = 3;
@@ -17,13 +70,19 @@ const MAX_REQUEST_KEY_LEN: usize = 256;
 const MAX_PRICE_UNITS_PER_1K: u64 = 1_000_000_000_000;
 const MAX_ALLOWANCE_TOKENS: u32 = 10_000_000;
 const MAX_ATTEMPT_NOTE_LEN: usize = 1_024;
+const MAX_RECOVERY_ACTOR_LEN: usize = 160;
+const MAX_APPROVAL_ID_LEN: usize = 160;
 
 const RESERVATION_RESERVED: &str = "reserved";
+const RESERVATION_RELEASED: &str = "released";
 const ATTEMPT_ACCEPTED: &str = "accepted";
 const ATTEMPT_DISPATCHED: &str = "dispatched";
 const ATTEMPT_SUCCEEDED: &str = "succeeded";
 const ATTEMPT_FAILED: &str = "failed";
 const ATTEMPT_OUTCOME_UNKNOWN: &str = "outcome_unknown";
+const ATTEMPT_ABANDONED: &str = "abandoned";
+const RECOVERY_MARK_UNKNOWN: &str = "mark_outcome_unknown";
+const RECOVERY_ABANDON_ACCEPTED: &str = "abandon_accepted";
 
 /// Immutable integer price snapshot. Monetary amounts are always millionths
 /// of the named currency (micro-USD, for example); prices are per 1,000 tokens.
@@ -99,7 +158,8 @@ pub struct AiSpendReservation {
     pub settled_units: u64,
     pub input_token_allowance: u32,
     pub output_token_allowance: u32,
-    /// reserved | settled; reserved is deliberately terminal only by settle.
+    /// reserved | settled | released. Release is allowed only while its
+    /// provider attempt is still accepted and therefore never dispatched.
     pub status: String,
     pub reserved_by: spacetimedb::Identity,
     pub settled_by: Option<spacetimedb::Identity>,
@@ -134,7 +194,7 @@ pub struct AiProviderAttempt {
     pub request_key: String,
     pub provider: String,
     pub model: String,
-    /// accepted | dispatched | succeeded | failed | outcome_unknown
+    /// accepted | dispatched | succeeded | failed | outcome_unknown | abandoned
     pub status: String,
     pub input_tokens: u32,
     pub output_tokens: u32,
@@ -147,6 +207,19 @@ pub struct AiProviderAttempt {
     pub dispatched_at: Option<Timestamp>,
     pub finished_at: Option<Timestamp>,
     pub write_date: Timestamp,
+    /// Attributable recovery command that moved a stranded dispatched attempt
+    /// to outcome_unknown, or abandoned an accepted pre-dispatch attempt.
+    #[default(None::<String>)]
+    pub recovery_actor: Option<String>,
+    #[default(None::<String>)]
+    pub recovery_approval_id: Option<String>,
+    #[default(None::<Timestamp>)]
+    pub recovery_at: Option<Timestamp>,
+    /// Attributable approved command that resolved outcome_unknown.
+    #[default(None::<String>)]
+    pub reconciliation_actor: Option<String>,
+    #[default(None::<String>)]
+    pub reconciliation_approval_id: Option<String>,
 }
 
 #[derive(SpacetimeType, Clone, Debug)]
@@ -211,6 +284,18 @@ pub struct ReconcileAiProviderAttemptParams {
     pub input_tokens: u32,
     pub output_tokens: u32,
     pub resolution: String,
+    pub actor_identity: String,
+    pub approval_id: String,
+}
+
+#[derive(SpacetimeType, Clone, Debug)]
+pub struct RecoverAiProviderAttemptParams {
+    pub attempt_id: u64,
+    /// mark_outcome_unknown | abandon_accepted
+    pub action: String,
+    pub resolution: String,
+    pub actor_identity: String,
+    pub approval_id: String,
 }
 
 /// Configure an agent's integer budget and create a new immutable price
@@ -223,6 +308,12 @@ pub fn configure_ai_spend(
     params: ConfigureAiSpendParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "ai_agent", "write")?;
+    super::owner_configuration::require_single_pool(ctx, organization_id, agent_id)?;
+    if super::owner_configuration::managed_allowance(ctx, organization_id, agent_id)
+        .is_some_and(|(limit, currency)| limit != params.limit_units || currency != params.currency)
+    {
+        return Err("managed allowance changes require the owner limit-only command".into());
+    }
     validate_common(
         &params.billing_period,
         &params.currency,
@@ -247,7 +338,7 @@ pub fn configure_ai_spend(
         return Err("agent is outside the requested tenant or company".into());
     }
     if !agent.is_active
-        || agent.provider != params.provider
+        || !provider_eq(&agent.provider, &params.provider)
         || !model_allowed(&agent.allowed_models, &params.model)
     {
         return Err("provider or model is not allowed for agent".into());
@@ -325,7 +416,7 @@ pub fn reserve_ai_spend(
 ) -> Result<(), String> {
     // `ai_spend/reserve` is provisioned only to the trusted gateway principal;
     // ordinary run writers must not be able to mint budget reservations.
-    check_permission(ctx, organization_id, "ai_spend", "reserve")?;
+    authorize_ai_spend_writer(ctx, organization_id, "reserve")?;
     validate_common(
         &params.billing_period,
         &params.currency,
@@ -359,6 +450,7 @@ pub fn reserve_ai_spend(
         }
         return Err("request key was already used with different bindings".into());
     }
+    super::owner_configuration::require_single_pool(ctx, organization_id, params.agent_id)?;
     if params.billing_period != current_period(ctx.timestamp)? {
         return Err("billing period must be the current period".into());
     }
@@ -387,7 +479,7 @@ pub fn reserve_ai_spend(
         .find(&params.agent_id)
         .ok_or_else(|| "agent not found".to_string())?;
     if !agent.is_active
-        || agent.provider != params.provider
+        || !provider_eq(&agent.provider, &params.provider)
         || !model_allowed(&agent.allowed_models, &params.model)
     {
         return Err("provider or model is not allowed for agent".into());
@@ -406,7 +498,7 @@ pub fn reserve_ai_spend(
         .ok_or_else(|| "price snapshot not found".to_string())?;
     if snapshot.organization_id != organization_id
         || snapshot.agent_id != params.agent_id
-        || snapshot.provider != params.provider
+        || !provider_eq(&snapshot.provider, &params.provider)
         || snapshot.model != params.model
         || snapshot.currency != params.currency
     {
@@ -419,7 +511,7 @@ pub fn reserve_ai_spend(
         .filter(&params.agent_id)
         .filter(|row| {
             row.organization_id == organization_id
-                && row.provider == params.provider
+                && provider_eq(&row.provider, &params.provider)
                 && row.model == params.model
                 && row.currency == params.currency
         })
@@ -428,13 +520,13 @@ pub fn reserve_ai_spend(
     if latest_version != Some(snapshot.version) {
         return Err("new reservations require the latest price snapshot".into());
     }
-    let budget = ctx
-        .db
-        .ai_spend_budget()
-        .ai_spend_budget_by_agent_period()
-        .filter((&params.agent_id, &params.billing_period))
-        .find(|row| row.organization_id == organization_id && row.currency == params.currency)
-        .ok_or_else(|| "budget not configured".to_string())?;
+    let budget = super::owner_configuration::budget_for_reservation(
+        ctx,
+        organization_id,
+        params.agent_id,
+        &params.billing_period,
+        Some(&params.currency),
+    )?;
     let reserved_units = allowance_cost(
         &snapshot,
         params.input_token_allowance,
@@ -446,12 +538,14 @@ pub fn reserve_ai_spend(
         budget.outstanding_units,
         reserved_units,
     )?;
-    ctx.db.ai_spend_budget().id().update(AiSpendBudget {
-        outstanding_units,
-        write_uid: ctx.sender(),
-        write_date: ctx.timestamp,
-        ..budget
-    });
+    crate::ai::prepaid::require_prepaid_credit(
+        ctx,
+        organization_id,
+        params.agent_id,
+        &params.currency,
+        reserved_units,
+    )?;
+    super::owner_configuration::commit_reservation_budget(ctx, budget, outstanding_units);
     ctx.db.ai_spend_reservation().insert(AiSpendReservation {
         id: 0,
         organization_id,
@@ -489,7 +583,7 @@ pub fn settle_ai_spend(
 ) -> Result<(), String> {
     // Settlement is a separate trusted capability. It remains callable after
     // a terminal run so ambiguous provider outcomes can be reconciled.
-    check_permission(ctx, organization_id, "ai_spend", "settle")?;
+    authorize_ai_spend_writer(ctx, organization_id, "settle")?;
     let reservation = ctx
         .db
         .ai_spend_reservation()
@@ -498,6 +592,9 @@ pub fn settle_ai_spend(
         .ok_or_else(|| "reservation not found".to_string())?;
     if reservation.organization_id != organization_id {
         return Err("reservation is outside the tenant".into());
+    }
+    if reservation.price_snapshot_id == 0 {
+        return Err("metered spend requires typed usage settlement".into());
     }
     let run = ctx
         .db
@@ -580,9 +677,18 @@ pub fn accept_ai_provider_attempt(
     organization_id: u64,
     params: AcceptAiProviderAttemptParams,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "ai_spend", "reserve")?;
+    authorize_ai_spend_writer(ctx, organization_id, "reserve")?;
     if params.request_key.trim().is_empty() || params.request_key.len() > MAX_REQUEST_KEY_LEN {
         return Err("invalid request key".into());
+    }
+    if ctx
+        .db
+        .ai_spend_reservation()
+        .id()
+        .find(&params.reservation_id)
+        .is_some_and(|row| row.price_snapshot_id == 0 && row.reserved_by != ctx.sender())
+    {
+        return Err("metered attempt acceptance requires its original reservation writer".into());
     }
     if let Some(existing) = ctx
         .db
@@ -608,7 +714,7 @@ pub fn accept_ai_provider_attempt(
         || reservation.company_id != params.company_id
         || reservation.agent_id != params.agent_id
         || reservation.run_id != params.run_id
-        || reservation.provider != params.provider
+        || !provider_eq(&reservation.provider, &params.provider)
         || reservation.model != params.model
     {
         return Err("attempt does not match an open reservation".into());
@@ -642,6 +748,11 @@ pub fn accept_ai_provider_attempt(
         output_tokens: 0,
         failure_reason: None,
         resolution: None,
+        recovery_actor: None,
+        recovery_approval_id: None,
+        recovery_at: None,
+        reconciliation_actor: None,
+        reconciliation_approval_id: None,
         accepted_by: ctx.sender(),
         write_uid: ctx.sender(),
         created_at: ctx.timestamp,
@@ -660,8 +771,17 @@ pub fn mark_ai_provider_attempt_dispatched(
     organization_id: u64,
     attempt_id: u64,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "ai_spend", "reserve")?;
+    authorize_ai_spend_writer(ctx, organization_id, "reserve")?;
     let attempt = load_attempt(ctx, organization_id, attempt_id)?;
+    if ctx
+        .db
+        .ai_spend_reservation()
+        .id()
+        .find(&attempt.reservation_id)
+        .is_some_and(|row| row.price_snapshot_id == 0)
+    {
+        return Err("metered dispatch requires a unique invocation claim".into());
+    }
     match attempt_transition(&attempt.status, AttemptCommand::Dispatch)? {
         AttemptTransition::Replay => Ok(()),
         AttemptTransition::Apply(next) => {
@@ -694,9 +814,21 @@ pub fn record_ai_provider_attempt_result(
     organization_id: u64,
     params: RecordAiProviderAttemptResultParams,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "ai_spend", "reserve")?;
+    authorize_ai_spend_writer(ctx, organization_id, "reserve")?;
     let attempt = load_attempt(ctx, organization_id, params.attempt_id)?;
     validate_note(params.failure_reason.as_deref())?;
+    if ctx
+        .db
+        .ai_spend_reservation()
+        .id()
+        .find(&attempt.reservation_id)
+        .is_some_and(|row| row.price_snapshot_id == 0)
+        && (params.status != ATTEMPT_OUTCOME_UNKNOWN
+            || params.input_tokens != 0
+            || params.output_tokens != 0)
+    {
+        return Err("metered results require typed usage settlement".into());
+    }
     let command = AttemptCommand::Result(params.status.trim());
     let usage = (params.input_tokens, params.output_tokens);
     let replayed = attempt.input_tokens == params.input_tokens
@@ -738,22 +870,92 @@ pub fn record_ai_provider_attempt_result(
 /// Resolve an `outcome_unknown` attempt with an explicit explanation. This is a
 /// separate trusted capability from recording ordinary results.
 #[reducer]
+pub fn recover_ai_provider_attempt(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    params: RecoverAiProviderAttemptParams,
+) -> Result<(), String> {
+    check_permission(ctx, organization_id, "ai_spend", "reconcile")?;
+    validate_recovery_attribution(
+        &params.actor_identity,
+        &params.approval_id,
+        &params.resolution,
+    )?;
+    let attempt = load_attempt(ctx, organization_id, params.attempt_id)?;
+    let action = params.action.trim();
+    let command = match action {
+        RECOVERY_MARK_UNKNOWN => AttemptCommand::RecoverUnknown,
+        RECOVERY_ABANDON_ACCEPTED => AttemptCommand::Abandon,
+        _ => return Err("unknown provider attempt recovery action".into()),
+    };
+    let replayed = attempt.resolution.as_deref() == Some(params.resolution.as_str())
+        && attempt.recovery_actor.as_deref() == Some(params.actor_identity.as_str())
+        && attempt.recovery_approval_id.as_deref() == Some(params.approval_id.as_str());
+    let next = match attempt_transition(&attempt.status, command)? {
+        AttemptTransition::Replay if replayed => return Ok(()),
+        AttemptTransition::Replay => {
+            return Err("recovery replay has different attribution or resolution".into())
+        }
+        AttemptTransition::Apply(next) => next,
+    };
+
+    if next == ATTEMPT_ABANDONED {
+        release_accepted_reservation(ctx, &attempt)?;
+    }
+    let previous = attempt.status.clone();
+    let row = AiProviderAttempt {
+        status: next.into(),
+        failure_reason: (next == ATTEMPT_OUTCOME_UNKNOWN).then(|| params.resolution.clone()),
+        resolution: Some(params.resolution),
+        recovery_actor: Some(params.actor_identity),
+        recovery_approval_id: Some(params.approval_id),
+        recovery_at: Some(ctx.timestamp),
+        finished_at: (next == ATTEMPT_ABANDONED).then_some(ctx.timestamp),
+        write_uid: ctx.sender(),
+        write_date: ctx.timestamp,
+        ..attempt
+    };
+    ctx.db.ai_provider_attempt().id().update(row.clone());
+    audit_attempt(
+        ctx,
+        &row,
+        "UPDATE",
+        Some(&previous),
+        "recovered provider attempt",
+    );
+    Ok(())
+}
+
+/// Resolve an `outcome_unknown` attempt with an explicit approved command.
+#[reducer]
 pub fn reconcile_ai_provider_attempt(
     ctx: &ReducerContext,
     organization_id: u64,
     params: ReconcileAiProviderAttemptParams,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "ai_spend", "settle")?;
+    check_permission(ctx, organization_id, "ai_spend", "reconcile")?;
     let attempt = load_attempt(ctx, organization_id, params.attempt_id)?;
-    if params.resolution.trim().is_empty() {
-        return Err("reconciliation requires a resolution".into());
+    if ctx
+        .db
+        .ai_spend_reservation()
+        .id()
+        .find(&attempt.reservation_id)
+        .is_some_and(|row| row.price_snapshot_id == 0)
+    {
+        return Err("metered attempts require typed usage reconciliation".into());
     }
-    validate_note(Some(&params.resolution))?;
+    validate_recovery_attribution(
+        &params.actor_identity,
+        &params.approval_id,
+        &params.resolution,
+    )?;
     let command = AttemptCommand::Reconcile(params.status.trim());
     let usage = (params.input_tokens, params.output_tokens);
     let replayed = attempt.input_tokens == params.input_tokens
         && attempt.output_tokens == params.output_tokens
-        && attempt.resolution.as_deref() == Some(params.resolution.as_str());
+        && attempt.resolution.as_deref() == Some(params.resolution.as_str())
+        && attempt.reconciliation_actor.as_deref() == Some(params.actor_identity.as_str())
+        && attempt.reconciliation_approval_id.as_deref() == Some(params.approval_id.as_str());
     let next = match attempt_transition(&attempt.status, command)? {
         AttemptTransition::Replay if replayed => return Ok(()),
         AttemptTransition::Replay => {
@@ -768,6 +970,8 @@ pub fn reconcile_ai_provider_attempt(
         input_tokens: params.input_tokens,
         output_tokens: params.output_tokens,
         resolution: Some(params.resolution),
+        reconciliation_actor: Some(params.actor_identity),
+        reconciliation_approval_id: Some(params.approval_id),
         finished_at: Some(ctx.timestamp),
         write_uid: ctx.sender(),
         write_date: ctx.timestamp,
@@ -789,6 +993,8 @@ enum AttemptCommand<'a> {
     Dispatch,
     Result(&'a str),
     Reconcile(&'a str),
+    RecoverUnknown,
+    Abandon,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -835,6 +1041,16 @@ fn attempt_transition(
                 _ => Err("only an outcome_unknown attempt can be reconciled".into()),
             }
         }
+        AttemptCommand::RecoverUnknown => match current {
+            ATTEMPT_DISPATCHED => Ok(AttemptTransition::Apply(ATTEMPT_OUTCOME_UNKNOWN)),
+            ATTEMPT_OUTCOME_UNKNOWN => Ok(AttemptTransition::Replay),
+            _ => Err("only a dispatched attempt can be recovered as outcome_unknown".into()),
+        },
+        AttemptCommand::Abandon => match current {
+            ATTEMPT_ACCEPTED => Ok(AttemptTransition::Apply(ATTEMPT_ABANDONED)),
+            ATTEMPT_ABANDONED => Ok(AttemptTransition::Replay),
+            _ => Err("only an accepted pre-dispatch attempt can be abandoned".into()),
+        },
     }
 }
 
@@ -844,7 +1060,7 @@ fn attempt_matches(row: &AiProviderAttempt, params: &AcceptAiProviderAttemptPara
         && row.run_id == params.run_id
         && row.reservation_id == params.reservation_id
         && row.request_key == params.request_key
-        && row.provider == params.provider
+        && provider_eq(&row.provider, &params.provider)
         && row.model == params.model
 }
 
@@ -891,6 +1107,87 @@ fn validate_note(note: Option<&str>) -> Result<(), String> {
     Ok(())
 }
 
+pub(super) fn validate_recovery_attribution(
+    actor_identity: &str,
+    approval_id: &str,
+    resolution: &str,
+) -> Result<(), String> {
+    for (label, value, max) in [
+        ("actor identity", actor_identity, MAX_RECOVERY_ACTOR_LEN),
+        ("approval id", approval_id, MAX_APPROVAL_ID_LEN),
+        ("resolution", resolution, MAX_ATTEMPT_NOTE_LEN),
+    ] {
+        if value.trim().is_empty() {
+            return Err(format!("recovery {label} is required"));
+        }
+        if value != value.trim() {
+            return Err(format!(
+                "recovery {label} must not have surrounding whitespace"
+            ));
+        }
+        if value.len() > max {
+            return Err(format!("recovery {label} is too long"));
+        }
+        if value.chars().any(char::is_control) {
+            return Err(format!("recovery {label} contains control characters"));
+        }
+    }
+    Ok(())
+}
+
+fn release_accepted_reservation(
+    ctx: &ReducerContext,
+    attempt: &AiProviderAttempt,
+) -> Result<(), String> {
+    let reservation = ctx
+        .db
+        .ai_spend_reservation()
+        .id()
+        .find(&attempt.reservation_id)
+        .ok_or_else(|| "reservation not found".to_string())?;
+    if reservation.organization_id != attempt.organization_id
+        || reservation.company_id != attempt.company_id
+        || reservation.agent_id != attempt.agent_id
+        || reservation.run_id != attempt.run_id
+        || reservation.request_key != attempt.request_key
+    {
+        return Err("accepted attempt reservation binding is invalid".into());
+    }
+    if reservation.status == RESERVATION_RELEASED {
+        return Ok(());
+    }
+    if reservation.status != RESERVATION_RESERVED {
+        return Err("only reserved pre-dispatch spend can be released".into());
+    }
+    let budget = ctx
+        .db
+        .ai_spend_budget()
+        .ai_spend_budget_by_agent_period()
+        .filter((&reservation.agent_id, &reservation.billing_period))
+        .find(|row| {
+            row.organization_id == attempt.organization_id && row.currency == reservation.currency
+        })
+        .ok_or_else(|| "budget not found".to_string())?;
+    let outstanding_units = budget
+        .outstanding_units
+        .checked_sub(reservation.reserved_units)
+        .ok_or_else(|| "budget outstanding spend is below the reservation".to_string())?;
+    ctx.db.ai_spend_budget().id().update(AiSpendBudget {
+        outstanding_units,
+        write_uid: ctx.sender(),
+        write_date: ctx.timestamp,
+        ..budget
+    });
+    ctx.db
+        .ai_spend_reservation()
+        .id()
+        .update(AiSpendReservation {
+            status: RESERVATION_RELEASED.into(),
+            ..reservation
+        });
+    Ok(())
+}
+
 fn audit_attempt(
     ctx: &ReducerContext,
     row: &AiProviderAttempt,
@@ -915,6 +1212,10 @@ fn audit_attempt(
                     "reservation_id": row.reservation_id,
                     "input_tokens": row.input_tokens,
                     "output_tokens": row.output_tokens,
+                    "recovery_actor": row.recovery_actor,
+                    "recovery_approval_id": row.recovery_approval_id,
+                    "reconciliation_actor": row.reconciliation_actor,
+                    "reconciliation_approval_id": row.reconciliation_approval_id,
                 })
                 .to_string(),
             ),
@@ -954,13 +1255,16 @@ fn valid_period(value: &str) -> bool {
         && bytes[5..].iter().all(u8::is_ascii_digit)
         && (1..=12).contains(&value[5..].parse::<u32>().unwrap_or(0))
 }
-fn current_period(timestamp: Timestamp) -> Result<String, String> {
+pub(super) fn current_period(timestamp: Timestamp) -> Result<String, String> {
     let date = chrono::DateTime::from_timestamp_micros(timestamp.to_micros_since_unix_epoch())
         .ok_or("timestamp is outside the supported calendar")?;
     Ok(date.format("%Y-%m").to_string())
 }
-fn model_allowed(allowed: &[String], model: &str) -> bool {
+pub(super) fn model_allowed(allowed: &[String], model: &str) -> bool {
     !allowed.is_empty() && allowed.iter().any(|candidate| candidate == model)
+}
+pub(super) fn provider_eq(left: &str, right: &str) -> bool {
+    left.eq_ignore_ascii_case(right)
 }
 fn allowance_cost(snapshot: &AiPriceSnapshot, input: u32, output: u32) -> Result<u64, String> {
     usage_cost(snapshot, input, output)
@@ -983,7 +1287,7 @@ fn reservation_matches(row: &AiSpendReservation, params: &ReserveAiSpendParams) 
         && row.agent_id == params.agent_id
         && row.run_id == params.run_id
         && row.request_key == params.request_key
-        && row.provider == params.provider
+        && provider_eq(&row.provider, &params.provider)
         && row.model == params.model
         && row.billing_period == params.billing_period
         && row.currency == params.currency
@@ -1001,7 +1305,12 @@ fn settlement_replay(status: &str, stored: (u32, u32), actual: (u32, u32)) -> Re
     }
 }
 
-fn reserve_units(limit: u64, settled: u64, outstanding: u64, amount: u64) -> Result<u64, String> {
+pub(super) fn reserve_units(
+    limit: u64,
+    settled: u64,
+    outstanding: u64,
+    amount: u64,
+) -> Result<u64, String> {
     let next = outstanding
         .checked_add(amount)
         .ok_or("outstanding spend overflow")?;
@@ -1011,7 +1320,7 @@ fn reserve_units(limit: u64, settled: u64, outstanding: u64, amount: u64) -> Res
     Ok(next)
 }
 
-fn settle_units(
+pub(super) fn settle_units(
     limit: u64,
     settled: u64,
     outstanding: u64,
@@ -1031,7 +1340,7 @@ fn settle_units(
     Ok((settled, remaining))
 }
 
-fn validate_run(
+pub(super) fn validate_run(
     ctx: &ReducerContext,
     organization_id: u64,
     run: &crate::ai::skills::AiAgentRun,
@@ -1208,7 +1517,12 @@ mod tests {
             Ok(Apply(ATTEMPT_DISPATCHED))
         );
         assert_eq!(attempt_transition(ATTEMPT_DISPATCHED, Dispatch), Ok(Replay));
-        for terminal in [ATTEMPT_SUCCEEDED, ATTEMPT_FAILED, ATTEMPT_OUTCOME_UNKNOWN] {
+        for terminal in [
+            ATTEMPT_SUCCEEDED,
+            ATTEMPT_FAILED,
+            ATTEMPT_OUTCOME_UNKNOWN,
+            ATTEMPT_ABANDONED,
+        ] {
             assert!(
                 attempt_transition(terminal, Dispatch).is_err(),
                 "{terminal}"
@@ -1254,9 +1568,71 @@ mod tests {
     }
 
     #[test]
+    fn recovery_never_authorizes_redispatch_or_abandons_after_dispatch() {
+        use AttemptCommand::*;
+        use AttemptTransition::*;
+        assert_eq!(
+            attempt_transition(ATTEMPT_DISPATCHED, RecoverUnknown),
+            Ok(Apply(ATTEMPT_OUTCOME_UNKNOWN))
+        );
+        assert_eq!(
+            attempt_transition(ATTEMPT_OUTCOME_UNKNOWN, RecoverUnknown),
+            Ok(Replay)
+        );
+        assert!(attempt_transition(ATTEMPT_ACCEPTED, RecoverUnknown).is_err());
+        assert_eq!(
+            attempt_transition(ATTEMPT_ACCEPTED, Abandon),
+            Ok(Apply(ATTEMPT_ABANDONED))
+        );
+        assert_eq!(attempt_transition(ATTEMPT_ABANDONED, Abandon), Ok(Replay));
+        assert!(attempt_transition(ATTEMPT_DISPATCHED, Abandon).is_err());
+        assert!(attempt_transition(ATTEMPT_ABANDONED, Dispatch).is_err());
+    }
+
+    #[test]
+    fn recovery_attribution_is_required_bounded_and_printable() {
+        assert!(validate_recovery_attribution("actor", "approval", "verified").is_ok());
+        assert!(validate_recovery_attribution("", "approval", "verified").is_err());
+        assert!(validate_recovery_attribution("actor", "", "verified").is_err());
+        assert!(validate_recovery_attribution("actor", "approval", "\n").is_err());
+        assert!(validate_recovery_attribution(" actor", "approval", "verified").is_err());
+        assert!(validate_recovery_attribution(
+            &"a".repeat(MAX_RECOVERY_ACTOR_LEN + 1),
+            "approval",
+            "verified",
+        )
+        .is_err());
+    }
+
+    #[test]
     fn attempt_notes_are_bounded() {
         assert!(validate_note(None).is_ok());
         assert!(validate_note(Some(&"x".repeat(MAX_ATTEMPT_NOTE_LEN))).is_ok());
         assert!(validate_note(Some(&"x".repeat(MAX_ATTEMPT_NOTE_LEN + 1))).is_err());
+    }
+
+    #[test]
+    fn service_binding_match_prefers_org_scope_and_falls_back_to_global() {
+        let writer = spacetimedb::Identity::from_byte_array([1u8; 32]);
+        let other = spacetimedb::Identity::from_byte_array([2u8; 32]);
+        // Global binding authorizes when no org-specific binding exists.
+        assert!(resolve_service_binding_match(&[], &[writer], writer));
+        assert!(!resolve_service_binding_match(&[], &[writer], other));
+        // Ambiguous global or org bindings fail closed.
+        assert!(!resolve_service_binding_match(
+            &[],
+            &[writer, other],
+            writer
+        ));
+        assert!(!resolve_service_binding_match(
+            &[writer, other],
+            &[writer],
+            writer
+        ));
+        // Per-org binding overrides global binding.
+        assert!(resolve_service_binding_match(&[other], &[writer], other));
+        assert!(!resolve_service_binding_match(&[other], &[writer], writer));
+        // Empty bindings fail closed.
+        assert!(!resolve_service_binding_match(&[], &[], writer));
     }
 }

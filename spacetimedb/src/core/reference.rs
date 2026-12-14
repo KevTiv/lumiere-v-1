@@ -1,12 +1,14 @@
+use crate::core::business_changes::write_business_audit;
 /// Reference / Seed Data
 ///
 /// Tables:  Country · Currency · CurrencyRate · UOMCategory · UOM · UOMConversion
 /// Pattern: Country and Currency are organization-seeded reference rows.  The
 /// organization scope is persisted directly on every row; callers must resolve
 /// it from authenticated context rather than supplying a writable tenant field.
+use crate::core::business_changes::{native_row_snapshot, write_private_business_audit};
 use spacetimedb::{ReducerContext, SpacetimeType, Table, Timestamp};
 
-use crate::core::organization::company;
+use crate::core::organization::{company, organization};
 use crate::core::users::find_user_profile_for_identity;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 
@@ -256,6 +258,79 @@ pub struct DocumentSequence {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+/// Install missing canonical countries only. Callers must enter through tenant
+/// bootstrap or the permission-checked organization migration runner. Existing
+/// rows (including inactive/customized rows) are never changed. No currencies,
+/// tax rules, memberships, or platform privileges are created here.
+pub(crate) fn seed_country_catalog_for_organization(
+    ctx: &ReducerContext,
+    organization_id: u64,
+) -> Result<Vec<Country>, String> {
+    let organization = ctx
+        .db
+        .organization()
+        .id()
+        .find(&organization_id)
+        .ok_or("Organization not found")?;
+    if organization_id == 0 || organization.organization_id != organization_id {
+        return Err("country provisioning requires a valid organization".to_string());
+    }
+    let mut inserted = Vec::new();
+    for definition in crate::core::country_catalog::COUNTRIES {
+        let key = format!("{organization_id}:{}", definition.code);
+        if let Some(existing) = ctx.db.country().organization_code_key().find(&key) {
+            if existing.organization_id != organization_id || existing.code != definition.code {
+                return Err("country reference ownership is inconsistent".to_string());
+            }
+            continue;
+        }
+        let currency_id = ctx
+            .db
+            .currency()
+            .organization_code_key()
+            .find(format!("{organization_id}:{}", definition.currency_code))
+            .filter(|row| row.organization_id == organization_id && row.active)
+            .map(|row| row.id);
+        let row = ctx.db.country().insert(Country {
+            organization_code_key: key,
+            code: definition.code.to_string(),
+            organization_id,
+            name: definition.name.to_string(),
+            official_name: None,
+            iso3: definition.iso3.to_string(),
+            numcode: definition.numcode,
+            phone_code: definition.phone_code.to_string(),
+            currency_id,
+            language_codes: definition
+                .languages
+                .iter()
+                .map(|language| (*language).to_string())
+                .collect(),
+            is_active: true,
+            metadata: Some(r#"{"catalog":"onboarding-countries-v1"}"#.to_string()),
+        });
+        write_audit_log_v2(
+            ctx,
+            organization_id,
+            AuditLogParams {
+                company_id: None,
+                table_name: "country",
+                record_id: 0,
+                action: "CREATE",
+                old_values: None,
+                new_values: Some(
+                    serde_json::json!({"code": row.code, "catalog": "onboarding-countries-v1"})
+                        .to_string(),
+                ),
+                changed_fields: vec!["code".to_string(), "name".to_string()],
+                metadata: None,
+            },
+        );
+        inserted.push(row);
+    }
+    Ok(inserted)
+}
+
 fn require_superuser(ctx: &ReducerContext) -> Result<(), String> {
     let is_su = find_user_profile_for_identity(ctx, ctx.sender())
         .map(|u| u.is_superuser)
@@ -312,9 +387,10 @@ pub fn create_country(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_country",
         AuditLogParams {
             company_id: None,
             table_name: "country",
@@ -325,7 +401,7 @@ pub fn create_country(
             changed_fields: vec!["code".to_string(), "name".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -358,7 +434,7 @@ pub fn create_currency(
         return Err("Position must be 'before' or 'after'".to_string());
     }
 
-    ctx.db.currency().insert(Currency {
+    let history_created = ctx.db.currency().insert(Currency {
         id: 0,
         code: normalized_code.clone(),
         organization_code_key,
@@ -373,6 +449,22 @@ pub fn create_currency(
         created_at: ctx.timestamp,
         metadata: params.metadata,
     });
+
+    write_private_business_audit(
+        ctx,
+        organization_id,
+        "create_currency",
+        AuditLogParams {
+            company_id: None,
+            table_name: "currency",
+            record_id: history_created.id,
+            action: "CREATE",
+            old_values: None,
+            new_values: Some(native_row_snapshot(&history_created)?),
+            changed_fields: vec![],
+            metadata: None,
+        },
+    )?;
     Ok(())
 }
 
@@ -405,7 +497,7 @@ pub fn create_currency_rate(
         }
     }
 
-    ctx.db.currency_rate().insert(CurrencyRate {
+    let history_created = ctx.db.currency_rate().insert(CurrencyRate {
         id: 0,
         organization_id,
         from_currency_id: params.from_currency_id,
@@ -419,6 +511,21 @@ pub fn create_currency_rate(
         metadata: params.metadata,
     });
 
+    write_private_business_audit(
+        ctx,
+        organization_id,
+        "create_currency_rate",
+        AuditLogParams {
+            company_id,
+            table_name: "currency_rate",
+            record_id: history_created.id,
+            action: "CREATE",
+            old_values: None,
+            new_values: Some(native_row_snapshot(&history_created)?),
+            changed_fields: vec![],
+            metadata: None,
+        },
+    )?;
     Ok(())
 }
 
@@ -430,7 +537,7 @@ pub fn create_uom_category(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "uom_category", "create")?;
 
-    ctx.db.uom_cat().insert(UOMCategory {
+    let history_created = ctx.db.uom_cat().insert(UOMCategory {
         id: 0,
         organization_id,
         name: params.name,
@@ -441,6 +548,21 @@ pub fn create_uom_category(
         metadata: params.metadata,
     });
 
+    write_private_business_audit(
+        ctx,
+        organization_id,
+        "create_uom_category",
+        AuditLogParams {
+            company_id: None,
+            table_name: "uom_cat",
+            record_id: history_created.id,
+            action: "CREATE",
+            old_values: None,
+            new_values: Some(native_row_snapshot(&history_created)?),
+            changed_fields: vec![],
+            metadata: None,
+        },
+    )?;
     Ok(())
 }
 
@@ -463,7 +585,7 @@ pub fn create_uom(
         return Err("UOM category does not belong to this organization".to_string());
     }
 
-    ctx.db.uom().insert(UOM {
+    let history_created = ctx.db.uom().insert(UOM {
         id: 0,
         organization_id,
         category_id: params.category_id,
@@ -479,6 +601,21 @@ pub fn create_uom(
         metadata: params.metadata,
     });
 
+    write_private_business_audit(
+        ctx,
+        organization_id,
+        "create_uom",
+        AuditLogParams {
+            company_id: None,
+            table_name: "uom",
+            record_id: history_created.id,
+            action: "CREATE",
+            old_values: None,
+            new_values: Some(native_row_snapshot(&history_created)?),
+            changed_fields: vec![],
+            metadata: None,
+        },
+    )?;
     Ok(())
 }
 
@@ -635,21 +772,28 @@ pub(crate) fn require_active_currency_for_organization(
 /// organization.  Bootstrap runs before the caller has an organization
 /// membership, so this internal path intentionally bypasses the superuser
 /// reducer guard while keeping ownership server-derived from `organization_id`.
+fn onboarding_currency_definition(code: &str) -> Option<(&'static str, &'static str, u8, f64)> {
+    match code {
+        "USD" => Some(("US Dollar", "$", 2, 0.01)),
+        "EUR" => Some(("Euro", "€", 2, 0.01)),
+        "GBP" => Some(("British Pound", "£", 2, 0.01)),
+        "CAD" => Some(("Canadian Dollar", "C$", 2, 0.01)),
+        "AUD" => Some(("Australian Dollar", "A$", 2, 0.01)),
+        "JPY" => Some(("Japanese Yen", "¥", 0, 1.0)),
+        "RWF" => Some(("Rwandan Franc", "FRw", 0, 1.0)),
+        _ => None,
+    }
+}
+
 pub(crate) fn seed_currency_for_organization(
     ctx: &ReducerContext,
     organization_id: u64,
     code: &str,
 ) -> Result<Currency, String> {
     let normalized = code.trim().to_uppercase();
-    let (name, symbol, decimal_places, rounding_factor) = match normalized.as_str() {
-        "USD" => ("US Dollar", "$", 2, 0.01),
-        "EUR" => ("Euro", "€", 2, 0.01),
-        "GBP" => ("British Pound", "£", 2, 0.01),
-        "CAD" => ("Canadian Dollar", "C$", 2, 0.01),
-        "AUD" => ("Australian Dollar", "A$", 2, 0.01),
-        "JPY" => ("Japanese Yen", "¥", 0, 1.0),
-        _ => return Err(format!("Unsupported onboarding currency '{normalized}'")),
-    };
+    let (name, symbol, decimal_places, rounding_factor) =
+        onboarding_currency_definition(&normalized)
+            .ok_or_else(|| format!("Unsupported onboarding currency '{normalized}'"))?;
     let organization_code_key = format!("{organization_id}:{normalized}");
     if let Some(existing) = ctx
         .db
@@ -677,6 +821,19 @@ pub(crate) fn seed_currency_for_organization(
         created_at: ctx.timestamp,
         metadata: Some("{\"seed\":\"bootstrap\"}".to_string()),
     }))
+}
+
+#[cfg(test)]
+mod onboarding_currency_tests {
+    use super::onboarding_currency_definition;
+
+    #[test]
+    fn rwandan_franc_is_a_zero_decimal_bootstrap_currency() {
+        assert_eq!(
+            onboarding_currency_definition("RWF"),
+            Some(("Rwandan Franc", "FRw", 0, 1.0))
+        );
+    }
 }
 
 /// Resolves a global `Currency` row by ISO 4217 code (case-insensitive).
@@ -707,22 +864,35 @@ pub(crate) fn require_currency_row(
 ///
 /// Company-specific rates take precedence over organization-wide rates. Within
 /// each scope, the newest rate whose date is not after `as_of` wins.
-pub(crate) fn resolve_currency_rate_as_of(
+#[derive(Clone, Copy)]
+pub(crate) struct ResolvedCurrencyRate {
+    pub rate: f64,
+    pub source_id: Option<u64>,
+    pub source_date: Option<Timestamp>,
+    pub source_company_id: Option<u64>,
+}
+
+pub(crate) fn resolve_currency_rate_snapshot_as_of(
     ctx: &ReducerContext,
     organization_id: u64,
     company_id: u64,
     from_currency_id: u64,
     to_currency_id: u64,
     as_of: Timestamp,
-) -> Result<f64, String> {
+) -> Result<ResolvedCurrencyRate, String> {
     if from_currency_id == to_currency_id {
-        return Ok(1.0);
+        return Ok(ResolvedCurrencyRate {
+            rate: 1.0,
+            source_id: None,
+            source_date: None,
+            source_company_id: None,
+        });
     }
 
     let from = require_currency_by_id(ctx, from_currency_id)?;
     let to = require_currency_by_id(ctx, to_currency_id)?;
-    let mut company_rate: Option<(Timestamp, f64)> = None;
-    let mut global_rate: Option<(Timestamp, f64)> = None;
+    let mut company_rate: Option<(Timestamp, f64, u64, Option<u64>)> = None;
+    let mut global_rate: Option<(Timestamp, f64, u64, Option<u64>)> = None;
 
     for rate in ctx
         .db
@@ -742,15 +912,16 @@ pub(crate) fn resolve_currency_rate_as_of(
             None => &mut global_rate,
             Some(_) => continue,
         };
-        if candidate.as_ref().is_none_or(|(date, _)| rate.date > *date) {
-            *candidate = Some((rate.date, rate.rate));
+        if candidate
+            .as_ref()
+            .is_none_or(|(date, _, _, _)| rate.date > *date)
+        {
+            *candidate = Some((rate.date, rate.rate, rate.id, rate.company_id));
         }
     }
 
-    let rate = company_rate
-        .or(global_rate)
-        .map(|(_, rate)| rate)
-        .ok_or_else(|| {
+    let (source_date, rate, source_id, source_company_id) =
+        company_rate.or(global_rate).ok_or_else(|| {
             format!(
                 "No exchange rate for {} → {} (company {}) at the requested time",
                 from.code, to.code, company_id
@@ -759,5 +930,29 @@ pub(crate) fn resolve_currency_rate_as_of(
     if !rate.is_finite() || rate <= 0.0 {
         return Err("Exchange rate must be positive".to_string());
     }
-    Ok(rate)
+    Ok(ResolvedCurrencyRate {
+        rate,
+        source_id: Some(source_id),
+        source_date: Some(source_date),
+        source_company_id,
+    })
+}
+
+pub(crate) fn resolve_currency_rate_as_of(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    from_currency_id: u64,
+    to_currency_id: u64,
+    as_of: Timestamp,
+) -> Result<f64, String> {
+    Ok(resolve_currency_rate_snapshot_as_of(
+        ctx,
+        organization_id,
+        company_id,
+        from_currency_id,
+        to_currency_id,
+        as_of,
+    )?
+    .rate)
 }

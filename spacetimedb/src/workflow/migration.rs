@@ -5,19 +5,20 @@
 //! migrate reducer. History is never rewritten; incompatible instances are left
 //! pinned to their source version.
 
+use crate::core::business_changes::write_business_audit;
 use std::collections::{BTreeMap, BTreeSet};
 
-use sha2::{Digest, Sha256};
+use super::encoding::hash_fields;
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::organization::require_company_in_organization;
-use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
+use crate::helpers::{check_permission, AuditLogParams};
 use crate::workflow::approvals::{
     workflow_human_task, WorkflowHumanTask, WorkflowHumanTaskStatus, WorkflowTaskGuardedAction,
 };
 use crate::workflow::branches::{workflow_fork, workflow_join_arrival, WorkflowFork};
 use crate::workflow::definitions::{
-    workflow, workflow_edge, workflow_node, workflow_version, WorkflowBranchKind,
+    workflow, workflow_edge, workflow_node, workflow_version, WorkflowBranchKind, WorkflowEdge,
     WorkflowMigrationCompatibility, WorkflowNode, WorkflowNodeKind, WorkflowVersionStatus,
 };
 use crate::workflow::delivery::{
@@ -266,9 +267,10 @@ pub fn create_workflow_migration_plan(
             updated_at: ctx.timestamp,
         });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_workflow_migration_plan",
         AuditLogParams {
             company_id: Some(params.company_id),
             table_name: "workflow_migration_plan",
@@ -293,7 +295,7 @@ pub fn create_workflow_migration_plan(
             ],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -322,9 +324,10 @@ pub fn set_workflow_migration_plan_active(
             updated_at: ctx.timestamp,
             ..plan.clone()
         });
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "set_workflow_migration_plan_active",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "workflow_migration_plan",
@@ -335,7 +338,7 @@ pub fn set_workflow_migration_plan_active(
             changed_fields: vec!["active".into()],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -679,9 +682,10 @@ pub fn migrate_workflow_instance(
             recorded_at: ctx.timestamp,
         });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "migrate_workflow_instance",
         AuditLogParams {
             company_id: Some(params.company_id),
             table_name: "workflow_instance",
@@ -709,7 +713,7 @@ pub fn migrate_workflow_instance(
             ],
             metadata: Some(serde_json::json!({ "command": "migration" }).to_string()),
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -826,8 +830,12 @@ fn evaluate_migration_compatibility(
                             task.node_key, task.kind, policy.kind
                         ));
                     }
-                    if let Err(e) = guarded_action_compatible(task.guarded_action.as_ref(), to_node)
-                    {
+                    if let Err(e) = guarded_action_compatible(
+                        task.guarded_action.as_ref(),
+                        to_node,
+                        &target_nodes,
+                        &target_edges,
+                    ) {
                         errors.push(e);
                     }
                 }
@@ -988,26 +996,47 @@ fn nodes_compatible(from: &WorkflowNode, to: &WorkflowNode) -> Result<(), String
 fn guarded_action_compatible(
     task_action: Option<&WorkflowTaskGuardedAction>,
     to_node: &WorkflowNode,
+    target_nodes: &BTreeMap<String, WorkflowNode>,
+    target_edges: &BTreeMap<String, WorkflowEdge>,
 ) -> Result<(), String> {
-    match (task_action, to_node.action.as_ref()) {
-        (None, None) => Ok(()),
-        (Some(task), Some(def)) => {
-            if task.key.as_str() != def.action_key
-                || task.schema_version != def.input_schema_version
-            {
-                return Err(format!(
-                    "guarded action schema mismatch for '{}'",
-                    to_node.node_key
-                ));
-            }
-            Ok(())
-        }
-        (Some(_), None) => Err(format!(
-            "target human task '{}' lost guarded action",
+    let Some(task) = task_action else {
+        return Ok(());
+    };
+    // Published definitions put action metadata on the following Action node,
+    // never on a HumanTask. Preserve the same direct, unambiguous approved
+    // target that the guarded gate and the eventual decision validate.
+    let mut approved_edges = target_edges.values().filter(|edge| {
+        edge.from_node_key == to_node.node_key && edge.signal_key.as_deref() == Some("approved")
+    });
+    let edge = approved_edges.next().ok_or_else(|| {
+        format!(
+            "target guarded human task '{}' requires exactly one approved edge",
             to_node.node_key
-        )),
-        (None, Some(_)) => Ok(()),
+        )
+    })?;
+    if approved_edges.next().is_some() {
+        return Err(format!(
+            "target guarded human task '{}' requires exactly one approved edge",
+            to_node.node_key
+        ));
     }
+    let def = target_nodes
+        .get(&edge.to_node_key)
+        .filter(|node| node.kind == WorkflowNodeKind::Action)
+        .and_then(|node| node.action.as_ref())
+        .ok_or_else(|| {
+            format!(
+                "target guarded human task '{}' must lead directly to an action node",
+                to_node.node_key
+            )
+        })?;
+    if task.key.as_str() != def.action_key || task.schema_version != def.input_schema_version {
+        return Err(format!(
+            "guarded action schema mismatch for '{}'",
+            to_node.node_key
+        ));
+    }
+    Ok(())
 }
 
 // ============================================================================
@@ -1288,11 +1317,11 @@ fn plan_mapping_fingerprint(plan: &WorkflowMigrationPlan) -> String {
     for m in &plan.edge_mappings {
         fields.push(format!("{}->{}", m.from_edge_key, m.to_edge_key));
     }
-    canonical_field_hash(&fields)
+    hash_fields(&fields)
 }
 
 fn preflight_input_hash(organization_id: u64, params: &PreflightWorkflowMigrationParams) -> String {
-    canonical_field_hash(&[
+    hash_fields(&[
         organization_id.to_string(),
         params.company_id.to_string(),
         params.plan_id.to_string(),
@@ -1305,7 +1334,7 @@ fn migrate_input_hash(
     params: &MigrateWorkflowInstanceParams,
     plan: &WorkflowMigrationPlan,
 ) -> String {
-    canonical_field_hash(&[
+    hash_fields(&[
         organization_id.to_string(),
         params.company_id.to_string(),
         params.plan_id.to_string(),
@@ -1314,15 +1343,6 @@ fn migrate_input_hash(
         params.reason.clone(),
         plan_mapping_fingerprint(plan),
     ])
-}
-
-fn canonical_field_hash(fields: &[String]) -> String {
-    let mut hasher = Sha256::new();
-    for field in fields {
-        hasher.update((field.len() as u64).to_be_bytes());
-        hasher.update(field.as_bytes());
-    }
-    format!("sha256:{:x}", hasher.finalize())
 }
 
 fn validate_command_key(value: &str, field: &str) -> Result<(), String> {

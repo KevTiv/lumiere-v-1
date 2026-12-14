@@ -40,7 +40,8 @@ concurrency:
 
 jobs:
   semantic-index-q0:
-    runs-on: ubuntu-latest
+    # Match the main Rust and frontend test jobs while ubuntu-latest rolls forward.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
       qdrant:
@@ -55,9 +56,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
-      - uses: ./.github/actions/setup-contracts-ssh
-        with:
-          deploy-key: ${{ secrets.LUMIERE_CONTRACTS_DEPLOY_KEY }}
+      - uses: ./.github/actions/prepare-contracts
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -89,17 +88,17 @@ jobs:
         run: cargo test -p ai-gateway qdrant_client::tests -- --include-ignored
 
   frontend-contracts:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      NODE_OPTIONS: --max-old-space-size=6144
     defaults:
       run:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v4
 
-      - uses: ./.github/actions/setup-contracts-ssh
-        with:
-          deploy-key: ${{ secrets.LUMIERE_CONTRACTS_DEPLOY_KEY }}
+      - uses: ./.github/actions/prepare-contracts
 
       - uses: ./.github/actions/setup-frontend
 
@@ -110,4 +109,6 @@ jobs:
         run: pnpm --dir web test:unit
 
       - name: Frontend typecheck
-        run: pnpm --filter ./web exec tsc --noEmit
+        # This job has no incremental-state cache. Check the full project without
+        # retaining build metadata on each cold checkout; CI owns the cached check.
+        run: pnpm --filter ./web exec tsc --noEmit --incremental false

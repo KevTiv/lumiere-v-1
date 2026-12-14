@@ -1,4 +1,5 @@
 /// Sales Return Orders (RMA) — customer return workflow
+use crate::core::business_changes::write_business_audit;
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::accounting::chart_of_accounts::account_journal;
@@ -7,9 +8,7 @@ use crate::accounting::journal_entries::{
 };
 use crate::core::organization::company;
 use crate::crm::contacts::contact;
-use crate::helpers::{
-    calculate_tax, check_permission, next_doc_number, write_audit_log_v2, AuditLogParams,
-};
+use crate::helpers::{calculate_tax, check_permission, next_doc_number, AuditLogParams};
 use crate::inventory::product::product;
 use crate::inventory::stock::{
     create_stock_move, create_stock_picking, stock_picking, CreateStockMoveParams,
@@ -444,7 +443,9 @@ pub fn create_return_order(
             })
         {
             if existing.request_fingerprint != fingerprint {
-                return Err("Return order key was already used with a different request".to_string());
+                return Err(
+                    "Return order key was already used with a different request".to_string()
+                );
             }
             return Ok(());
         }
@@ -540,9 +541,10 @@ pub fn create_return_order(
         ..return_order
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_return_order",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "return_order",
@@ -565,7 +567,7 @@ pub fn create_return_order(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -618,9 +620,10 @@ pub fn confirm_return_order(
         ..return_order
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "confirm_return_order",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "return_order",
@@ -637,7 +640,7 @@ pub fn confirm_return_order(
             changed_fields: vec!["state".to_string(), "picking_id".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -668,9 +671,10 @@ pub fn cancel_return_order(
         ..return_order
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "cancel_return_order",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "return_order",
@@ -681,7 +685,7 @@ pub fn cancel_return_order(
             changed_fields: vec!["state".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -747,6 +751,19 @@ pub fn create_credit_note_from_return_order(
         .map(|so| so.currency_id)
         .unwrap_or_else(|| journal.currency_id.unwrap_or(company.currency_id));
 
+    let source_metadata = params.metadata.clone().or_else(|| {
+        return_order.return_reason.as_ref().map(|reason| {
+            serde_json::json!({ "return_order_id": return_order_id, "reason": reason }).to_string()
+        })
+    });
+    let invoice_metadata = crate::documents::invoice_profile::capture_invoice_document_metadata(
+        ctx,
+        organization_id,
+        company_id,
+        Some(partner_invoice_id),
+        source_metadata.as_deref(),
+    )?;
+
     let move_record = ctx.db.account_move().insert(AccountMove {
         id: 0,
         organization_id,
@@ -800,12 +817,7 @@ pub fn create_credit_note_from_return_order(
         create_date: Some(ctx.timestamp),
         write_uid: Some(ctx.sender()),
         write_date: Some(ctx.timestamp),
-        metadata: params.metadata.clone().or_else(|| {
-            return_order
-                .return_reason
-                .clone()
-                .map(|r| format!(r#"{{"return_order_id":{return_order_id},"reason":"{r}"}}"#))
-        }),
+        metadata: Some(invoice_metadata),
     });
 
     let mut amount_untaxed = 0.0f64;
@@ -893,9 +905,10 @@ pub fn create_credit_note_from_return_order(
         ..return_order
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_credit_note_from_return_order",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_move",
@@ -917,11 +930,12 @@ pub fn create_credit_note_from_return_order(
             ],
             metadata: None,
         },
-    );
+    )?;
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_credit_note_from_return_order",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "return_order",
@@ -944,7 +958,7 @@ pub fn create_credit_note_from_return_order(
             changed_fields: vec!["state".to_string(), "credit_move_id".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     if let Some(sale_order_id) = clawback_sale_order_id {
         crate::sales::oms_extensions::cancel_accrued_commissions_for_sale_order(

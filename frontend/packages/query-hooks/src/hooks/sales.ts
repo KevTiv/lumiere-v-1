@@ -4,7 +4,7 @@
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 
-import { apiFetch, fetchQueryList, coalesceQueryInitialData, rqBigIntKey } from "../http"
+import { apiFetch, fetchQueryList, coalesceQueryInitialData, type QueryRows, rqBigIntKey } from "../http"
 import { withCompanyScope } from "@lumiere/erp-shared/org-scoped"
 import { scalarToU64 as toScalarU64 } from "@lumiere/erp-shared/u64"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
@@ -46,6 +46,7 @@ import type {
 } from "@lumiere/stdb/types"
 
 import { finalizeUpdateSaleOrderParams } from "./sales-params-merge"
+import { useRecordCreationTransport } from './record-creation-http'
 import { invalidateQueryResources } from "./workflow"
 import {
   ACCEPT_SALE_ORDER_QUOTATION_AFFECTS,
@@ -216,6 +217,33 @@ export function useSaleCommissions(organizationId: bigint, initialData?: SaleCom
   })
 }
 
+/** Read-only list served by the authorized HTTP query path (`/api/query/sale-commission-plans`). */
+export function useSaleCommissionPlans(organizationId: bigint) {
+  return useQuery<QueryRows>({
+    queryKey: ['sale-commission-plans', rqBigIntKey(organizationId)],
+    queryFn: () => fetchQueryList('/api/query/sale-commission-plans', 'Failed to read commission plans'),
+    staleTime: 30_000,
+  });
+}
+
+/** Read-only list served by the authorized HTTP query path (`/api/query/sale-commission-plan-splits`). */
+export function useSaleCommissionPlanSplits(organizationId: bigint) {
+  return useQuery<QueryRows>({
+    queryKey: ['sale-commission-plan-splits', rqBigIntKey(organizationId)],
+    queryFn: () => fetchQueryList('/api/query/sale-commission-plan-splits', 'Failed to read commission plan splits'),
+    staleTime: 30_000,
+  });
+}
+
+/** Read-only list served by the authorized HTTP query path (`/api/query/sale-order-options`). */
+export function useSaleOrderOptions(organizationId: bigint) {
+  return useQuery<QueryRows>({
+    queryKey: ['sale-order-options', rqBigIntKey(organizationId)],
+    queryFn: () => fetchQueryList('/api/query/sale-order-options', 'Failed to read optional products'),
+    staleTime: 30_000,
+  });
+}
+
 /** Server-bounded: `sale_order.state = ToApprove`. */
 export function useSaleOrdersToApprove(organizationId: bigint, initialData?: SaleOrder[]) {
   return useQuery<SaleOrder[]>({
@@ -248,15 +276,14 @@ export function useSaleCommissionsPending(organizationId: bigint, initialData?: 
 
 export function useCreateSaleOrder(organizationId: bigint, companyId?: bigint) {
   const qc = useQueryClient()
-  return useMutation<void, Error, CreateSaleOrderParams>({
+  const create = useRecordCreationTransport(organizationId, companyId, "sale_order")
+  return useMutation<{ orderId?: string }, Error, CreateSaleOrderParams>({
+    retry: false,
     mutationFn: async (params) => {
-      const json = stdbParamsToJson(
-        withCompanyScope(params as Record<string, unknown>, companyId),
-        "CreateSaleOrderParams",
-      )
-      const { urlPath, init } = stdbBffCommandPost("create_sale_order", { params: json })
-      const r = await apiFetch(urlPath, init)
-      if (!r.ok) throw new Error('Failed to create sale order')
+      const scoped = withCompanyScope(params, companyId)
+      const orderId = await create(JSON.stringify(stdbParamsToJson(scoped, "CreateSaleOrderParams")), params.metadata,
+        (metadata) => stdbBffCommandPost("create_sale_order", { params: stdbParamsToJson({ ...scoped, metadata }, "CreateSaleOrderParams") }))
+      return { orderId }
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['sale-orders', rqBigIntKey(organizationId)] }),
   })
@@ -1088,7 +1115,7 @@ export function useReverseSaleCommissionSettlement(
   })
 }
 
-// ── OMS advanced (Wave D) — creates via BFF; no QueryResourceKey list hooks yet ─
+// ── OMS advanced (Wave D) — creates via BFF; plan/split/option lists: useSaleCommissionPlans & co. ─
 
 export function useCreateSaleCommissionPlan(
   organizationId: bigint,

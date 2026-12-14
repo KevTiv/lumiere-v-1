@@ -1,3 +1,4 @@
+use crate::core::business_changes::write_business_audit;
 /// Document Management Module — Files, versions, and folder hierarchy
 ///
 /// # Tables
@@ -6,19 +7,25 @@
 /// | **DocumentFolder** | Folder hierarchy for organizing documents |
 /// | **Document** | File documents with metadata and access control |
 /// | **DocumentVersion** | Version history for documents |
+use crate::core::business_changes::{capture_business_audit, merge_business_audit_changes};
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
+use super::folder_hierarchy::{
+    authorized_chain, path_for_parent, require_no_access_expansion, require_unique_name,
+    validate_name, FolderAccess,
+};
+use super::{folder_lifecycle, folder_operations};
 use crate::accounting::journal_entries::account_move;
 use crate::core::organization::require_company_in_organization;
 use crate::core::persistence::{record_organization_commit, OrganizationCommitInput, RowChange};
 use crate::crm::contacts::contact;
 use crate::documents::pack_locale::{
-    build_default_index_content, compute_purge_after, document_residency_region_for_company,
-    document_search_language_for_company, truncate_index_content, validate_fiscal_archive,
+    compute_purge_after, document_residency_region_for_company,
+    document_search_language_for_company, validate_fiscal_archive,
 };
 use crate::expenses::expenses::{expense_sheet, hr_expense};
 use crate::helpdesk::tickets::helpdesk_ticket;
-use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
+use crate::helpers::{check_permission, AuditLogParams};
 use crate::hr::employees::hr_employee;
 use crate::inventory::product::product;
 use crate::projects::tasks::project_task;
@@ -96,6 +103,8 @@ pub struct Document {
     pub file_size: u64,
     pub mimetype: String,
     pub checksum: Option<String>,
+    /// Legacy wire-compatibility slot. New rows leave this empty; AI text lives
+    /// in `ai_evidence_passage`. Retain existing values until an audited retirement.
     pub index_content: Option<String>,
     /// Analyzer/locale hint for FTS (from country pack or explicit index).
     pub index_language: Option<String>,
@@ -220,6 +229,30 @@ pub struct CreateDocumentParams {
     pub metadata: Option<String>,
 }
 
+/// The upload key selects the canonical actor/company-scoped creation receipt.
+fn upload_submission_id(params: &CreateDocumentParams) -> Result<Option<String>, String> {
+    let Some(raw) = params.metadata.as_deref() else {
+        return Ok(None);
+    };
+    let Ok(metadata) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return Ok(None);
+    };
+    let Some(submission_id) = metadata
+        .get("uploadSubmissionId")
+        .and_then(serde_json::Value::as_str)
+    else {
+        return Ok(None);
+    };
+    if submission_id.len() != 32
+        || !submission_id
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || matches!(byte, b'a'..=b'f'))
+    {
+        return Err("invalid document submission ID".into());
+    }
+    Ok(Some(submission_id.to_owned()))
+}
+
 /// Params for adding a document version.
 /// Scope: `organization_id` + `document_id` are flat reducer params.
 #[derive(SpacetimeType, Clone, Debug)]
@@ -332,7 +365,7 @@ fn validate_blob_registration(
     Ok(())
 }
 
-fn lock_is_expired(doc: &Document, now: Timestamp) -> bool {
+pub(super) fn lock_is_expired(doc: &Document, now: Timestamp) -> bool {
     match doc.locked_until {
         Some(until) => now.to_micros_since_unix_epoch() >= until.to_micros_since_unix_epoch(),
         None => false,
@@ -375,42 +408,6 @@ fn adjust_folder_document_count(ctx: &ReducerContext, folder_id: Option<u64>, de
         write_date: ctx.timestamp,
         ..folder
     });
-}
-
-fn folder_allows_write(folder: &DocumentFolder, sender: Identity) -> Result<(), String> {
-    if folder.is_readonly {
-        return Err("Folder is read-only".to_string());
-    }
-    if !folder.is_access_restricted {
-        return Ok(());
-    }
-    if folder.owner_id == sender || folder.write_access_ids.contains(&sender) {
-        return Ok(());
-    }
-    Err("You do not have write access to this folder".to_string())
-}
-
-fn folder_allows_read(folder: &DocumentFolder, sender: Identity) -> Result<(), String> {
-    if !folder.is_access_restricted {
-        return Ok(());
-    }
-    if folder.owner_id == sender
-        || folder.write_access_ids.contains(&sender)
-        || folder.read_access_ids.contains(&sender)
-    {
-        return Ok(());
-    }
-    Err("You do not have read access to this folder".to_string())
-}
-
-fn ensure_folder_company_scope(
-    folder: &DocumentFolder,
-    company_id: Option<u64>,
-) -> Result<(), String> {
-    match (folder.company_id, company_id) {
-        (Some(fc), Some(c)) if fc != c => Err("Folder does not belong to this company".to_string()),
-        _ => Ok(()),
-    }
 }
 
 // ============================================================================
@@ -560,28 +557,35 @@ pub fn create_document_folder(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "document_folder", "create")?;
 
-    let parent_path = if let Some(pid) = params.parent_id {
-        let parent = ctx
-            .db
-            .doc_folder()
-            .id()
-            .find(&pid)
-            .ok_or("Parent folder not found")?;
-
-        if parent.organization_id != organization_id {
-            return Err("Parent folder does not belong to this organization".to_string());
-        }
-        format!("{}/{}", parent.parent_path, pid)
-    } else {
-        "/".to_string()
-    };
+    let name = validate_name(&params.name)?;
+    folder_lifecycle::validate_metadata_change(None, params.metadata.as_deref())?;
+    let parent_chain = authorized_chain(
+        ctx,
+        organization_id,
+        company_id,
+        params.parent_id,
+        FolderAccess::Write,
+        false,
+    )?;
+    let parent_path = path_for_parent(&parent_chain);
+    if parent_chain.len() >= super::folder_hierarchy::MAX_FOLDER_DEPTH {
+        return Err("Folder destination would exceed the supported nesting depth".to_string());
+    }
+    require_unique_name(
+        ctx,
+        organization_id,
+        company_id,
+        params.parent_id,
+        None,
+        &name,
+    )?;
 
     let write_access_ids = vec![ctx.sender()];
 
     let folder = ctx.db.doc_folder().insert(DocumentFolder {
         id: 0,
         organization_id,
-        name: params.name,
+        name,
         description: params.description,
         parent_id: params.parent_id,
         parent_path,
@@ -611,20 +615,16 @@ pub fn create_document_folder(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
-        ctx,
-        organization_id,
-        AuditLogParams {
-            company_id,
-            table_name: "document_folder",
-            record_id: folder.id,
-            action: "CREATE",
-            old_values: None,
-            new_values: Some(format!("{{\"name\":\"{}\"}}", folder.name)),
-            changed_fields: vec!["name".to_string()],
-            metadata: None,
-        },
-    );
+    let changes: folder_operations::FolderChangeSnapshot =
+        folder_operations::prepare_folder_change(
+            ctx,
+            "create_document_folder",
+            None,
+            &folder,
+            &[],
+            vec!["name".to_string()],
+        )?;
+    changes.record_folder_commit(ctx, "erp.create_document_folder")?;
 
     log::info!("Document folder created: id={}", folder.id);
     Ok(())
@@ -664,29 +664,33 @@ pub fn create_document(
     }
 
     let folder_id = params.folder_id;
-    let mut folder_residency = None;
-    if let Some(fid) = folder_id {
-        let folder = ctx
-            .db
-            .doc_folder()
-            .id()
-            .find(&fid)
-            .ok_or("Folder not found")?;
-        if folder.organization_id != organization_id {
-            return Err("Folder does not belong to this organization".to_string());
-        }
-        ensure_folder_company_scope(&folder, company_id)?;
-        folder_allows_write(&folder, ctx.sender())?;
-        folder_residency = folder.residency_region.clone();
-    }
+    let folder_chain = authorized_chain(
+        ctx,
+        organization_id,
+        company_id,
+        folder_id,
+        FolderAccess::Write,
+        false,
+    )?;
+    let folder_residency = folder_chain
+        .first()
+        .and_then(|folder| folder.residency_region.clone());
 
+    let (creation_intent, replayed) = if let Some(submission_id) = upload_submission_id(&params)? {
+        crate::forms::record_creation::prepare_document_creation(
+            ctx,
+            organization_id,
+            company_id.ok_or("document submissions require a company")?,
+            &submission_id,
+            &params,
+        )?
+    } else {
+        (None, None)
+    };
+    if replayed.is_some() {
+        return Ok(());
+    }
     let checksum = params.checksum.trim().to_lowercase();
-    let index_content = Some(truncate_index_content(&build_default_index_content(
-        &params.name,
-        params.description.as_deref(),
-        &params.file_name,
-        None,
-    )));
     let index_language = document_search_language_for_company(ctx, organization_id, company_id);
     let residency_region = params
         .residency_region
@@ -694,6 +698,7 @@ pub fn create_document(
         .or_else(|| document_residency_region_for_company(ctx, organization_id, company_id));
 
     let doc = ctx.db.document().insert(Document {
+        index_content: None,
         id: 0,
         organization_id,
         name: params.name,
@@ -702,7 +707,6 @@ pub fn create_document(
         file_size: params.file_size,
         mimetype: params.mimetype.clone(),
         checksum: Some(checksum.clone()),
-        index_content,
         index_language,
         access_token: None,
         url: Some(params.url.clone()),
@@ -761,7 +765,9 @@ pub fn create_document(
         created_by: ctx.sender(),
         created_at: ctx.timestamp,
         is_current: true,
-        metadata: None,
+        // Preserve the source/provenance supplied with these exact bytes even
+        // when the document's editable metadata is subsequently changed.
+        metadata: doc.metadata.clone(),
     });
 
     let doc_id = doc.id;
@@ -775,9 +781,10 @@ pub fn create_document(
 
     adjust_folder_document_count(ctx, folder_id, 1);
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_document",
         AuditLogParams {
             company_id,
             table_name: "document",
@@ -788,7 +795,26 @@ pub fn create_document(
             changed_fields: vec!["uploaded".to_string()],
             metadata: None,
         },
-    );
+    )?;
+
+    if let Some(company_id) = company_id {
+        if let Some(receipt_id) = crate::forms::record_creation::finish_creation(
+            ctx,
+            organization_id,
+            company_id,
+            "document",
+            doc_id,
+            creation_intent,
+        )? {
+            crate::forms::record_creation_persistence::record_document_creation(
+                ctx,
+                organization_id,
+                company_id,
+                doc_id,
+                &receipt_id,
+            )?;
+        }
+    }
 
     log::info!("Document created: id={}", doc_id);
     Ok(())
@@ -802,6 +828,7 @@ pub fn add_document_version(
     document_id: u64,
     params: AddDocumentVersionParams,
 ) -> Result<(), String> {
+    let mut business_audit_changes = Vec::new();
     check_permission(ctx, organization_id, "document", "write")?;
     validate_blob_registration(
         &params.url,
@@ -825,24 +852,61 @@ pub fn add_document_version(
         return Err("Cannot version a deleted document".to_string());
     }
 
-    let doc = refresh_expired_lock(ctx, doc);
-
-    if doc.is_locked && doc.locked_by != Some(ctx.sender()) {
-        return Err("Document is locked by another user".to_string());
+    // A new revision retains the document's fiscal kind. Revalidate its pinned
+    // policy and MIME before even clearing an expired lock (which persists a write).
+    if let Some(kind) = doc.fiscal_kind.as_deref() {
+        validate_fiscal_archive(ctx, organization_id, doc.company_id, kind, &params.mimetype)?;
     }
 
-    if let Some(fid) = doc.folder_id {
-        if let Some(folder) = ctx.db.doc_folder().id().find(&fid) {
-            folder_allows_write(&folder, ctx.sender())?;
-        }
+    authorized_chain(
+        ctx,
+        organization_id,
+        doc.company_id,
+        doc.folder_id,
+        FolderAccess::Write,
+        false,
+    )?;
+
+    if doc.is_locked && !lock_is_expired(&doc, ctx.timestamp) && doc.locked_by != Some(ctx.sender())
+    {
+        return Err("Document is locked by another user".to_string());
     }
 
     let old_version_count = doc.version_count;
     let company_id = doc.company_id;
     let current_version_id = doc.current_version_id;
-    let new_version_number = old_version_count + 1;
     let checksum = params.checksum.trim().to_lowercase();
 
+    // A lost response can be retried after somebody saves a newer version. The
+    // immutable object reference, actor and complete payload identify the original
+    // outcome; recovering it must neither insert nor make the old version current.
+    for version in ctx
+        .db
+        .document_version()
+        .version_by_document()
+        .filter(&document_id)
+    {
+        if version.organization_id == organization_id && version.url == params.url {
+            if version.created_by == ctx.sender()
+                && version.checksum.as_deref() == Some(checksum.as_str())
+                && version.file_name == params.file_name
+                && version.file_size == params.file_size
+                && version.mimetype == params.mimetype
+                && version.changes_description == params.changes_description
+            {
+                return Ok(());
+            }
+            return Err(
+                "This document object is already registered with different version details"
+                    .to_string(),
+            );
+        }
+    }
+
+    let new_version_number = old_version_count
+        .checked_add(1)
+        .ok_or("Document version limit reached")?;
+    let doc = refresh_expired_lock(ctx, doc);
     let version = ctx.db.document_version().insert(DocumentVersion {
         id: 0,
         organization_id,
@@ -884,9 +948,10 @@ pub fn add_document_version(
         ..doc
     });
 
-    write_audit_log_v2(
+    business_audit_changes.extend(capture_business_audit(
         ctx,
         organization_id,
+        "add_document_version",
         AuditLogParams {
             company_id,
             table_name: "document",
@@ -897,7 +962,7 @@ pub fn add_document_version(
             changed_fields: vec!["new_version".to_string()],
             metadata: None,
         },
-    );
+    )?);
 
     let committed_document = ctx
         .db
@@ -937,7 +1002,7 @@ pub fn add_document_version(
             organization_id,
             operation_id: "erp.add_document_version".to_string(),
             correlation_id: format!("document:{document_id}:version:{new_version_number}"),
-            changes,
+            changes: merge_business_audit_changes(changes, business_audit_changes)?,
         },
     )?;
 
@@ -975,16 +1040,19 @@ pub fn lock_document(
         return Err("Cannot lock a deleted document".to_string());
     }
 
+    authorized_chain(
+        ctx,
+        organization_id,
+        doc.company_id,
+        doc.folder_id,
+        FolderAccess::Write,
+        false,
+    )?;
+
     let doc = refresh_expired_lock(ctx, doc);
 
     if doc.is_locked {
         return Err("Document is already locked".to_string());
-    }
-
-    if let Some(fid) = doc.folder_id {
-        if let Some(folder) = ctx.db.doc_folder().id().find(&fid) {
-            folder_allows_write(&folder, ctx.sender())?;
-        }
     }
 
     let locked_until =
@@ -1001,9 +1069,10 @@ pub fn lock_document(
         ..doc
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "lock_document",
         AuditLogParams {
             company_id,
             table_name: "document",
@@ -1014,7 +1083,7 @@ pub fn lock_document(
             changed_fields: vec!["locked".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!("Document locked: id={}", document_id);
     Ok(())
@@ -1040,10 +1109,21 @@ pub fn unlock_document(
         return Err("Document does not belong to this organization".to_string());
     }
 
+    authorized_chain(
+        ctx,
+        organization_id,
+        doc.company_id,
+        doc.folder_id,
+        FolderAccess::Write,
+        false,
+    )?;
+
     let doc = refresh_expired_lock(ctx, doc);
 
+    // COV-18: unlocking an unlocked (or lease-expired) document is a stale
+    // replay, not a no-op success — it must not look like a second transition.
     if !doc.is_locked {
-        return Ok(());
+        return Err("Document is not locked".to_string());
     }
 
     if doc.locked_by != Some(ctx.sender()) {
@@ -1061,9 +1141,10 @@ pub fn unlock_document(
         ..doc
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "unlock_document",
         AuditLogParams {
             company_id,
             table_name: "document",
@@ -1074,7 +1155,7 @@ pub fn unlock_document(
             changed_fields: vec!["unlocked".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!("Document unlocked: id={}", document_id);
     Ok(())
@@ -1112,16 +1193,19 @@ pub fn delete_document(
         return Err("Cannot delete a document under legal hold".to_string());
     }
 
+    authorized_chain(
+        ctx,
+        organization_id,
+        doc.company_id,
+        doc.folder_id,
+        FolderAccess::Write,
+        false,
+    )?;
+
     let doc = refresh_expired_lock(ctx, doc);
 
     if doc.is_locked {
         return Err("Cannot delete a locked document".to_string());
-    }
-
-    if let Some(fid) = doc.folder_id {
-        if let Some(folder) = ctx.db.doc_folder().id().find(&fid) {
-            folder_allows_write(&folder, ctx.sender())?;
-        }
     }
 
     let doc_name = doc.name.clone();
@@ -1159,9 +1243,10 @@ pub fn delete_document(
         ..doc
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "delete_document",
         AuditLogParams {
             company_id,
             table_name: "document",
@@ -1172,7 +1257,7 @@ pub fn delete_document(
             changed_fields: vec!["soft_deleted".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!("Document soft-deleted: id={}", document_id);
     Ok(())
@@ -1198,22 +1283,22 @@ pub fn restore_document(
         return Err("Document does not belong to this organization".to_string());
     }
 
+    authorized_chain(
+        ctx,
+        organization_id,
+        doc.company_id,
+        doc.folder_id,
+        FolderAccess::Write,
+        false,
+    )?;
+
     if !doc.is_deleted {
         return Ok(());
     }
 
-    if let Some(fid) = doc.folder_id {
-        let folder = ctx
-            .db
-            .doc_folder()
-            .id()
-            .find(&fid)
-            .ok_or("Folder not found")?;
-        if folder.organization_id != organization_id {
-            return Err("Folder does not belong to this organization".to_string());
-        }
-        ensure_folder_company_scope(&folder, doc.company_id)?;
-        folder_allows_write(&folder, ctx.sender())?;
+    // Restoring makes a fiscal archive active again under the current policy.
+    if let Some(kind) = doc.fiscal_kind.as_deref() {
+        validate_fiscal_archive(ctx, organization_id, doc.company_id, kind, &doc.mimetype)?;
     }
 
     let company_id = doc.company_id;
@@ -1231,9 +1316,10 @@ pub fn restore_document(
 
     adjust_folder_document_count(ctx, folder_id, 1);
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "restore_document",
         AuditLogParams {
             company_id,
             table_name: "document",
@@ -1244,7 +1330,7 @@ pub fn restore_document(
             changed_fields: vec!["restored".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!("Document restored: id={}", document_id);
     Ok(())
@@ -1274,17 +1360,27 @@ pub fn update_document(
     if doc.is_deleted {
         return Err("Cannot update a deleted document".to_string());
     }
+    if params
+        .folder_id
+        .is_some_and(|target| Some(target) != doc.folder_id)
+        && doc.owner_id != ctx.sender()
+    {
+        return Err("Only the document owner can move this document".to_string());
+    }
+
+    let source_chain = authorized_chain(
+        ctx,
+        organization_id,
+        doc.company_id,
+        doc.folder_id,
+        FolderAccess::Write,
+        false,
+    )?;
 
     let doc = refresh_expired_lock(ctx, doc);
 
     if doc.is_locked && doc.locked_by != Some(ctx.sender()) {
         return Err("Document is locked by another user".to_string());
-    }
-
-    if let Some(fid) = doc.folder_id {
-        if let Some(folder) = ctx.db.doc_folder().id().find(&fid) {
-            folder_allows_write(&folder, ctx.sender())?;
-        }
     }
 
     let old_folder_id = doc.folder_id;
@@ -1294,20 +1390,16 @@ pub fn update_document(
     } else {
         doc.folder_id
     };
-    if let Some(fid) = target_folder_id {
-        if Some(fid) != old_folder_id {
-            let folder = ctx
-                .db
-                .doc_folder()
-                .id()
-                .find(&fid)
-                .ok_or("Folder not found")?;
-            if folder.organization_id != organization_id {
-                return Err("Folder does not belong to this organization".to_string());
-            }
-            ensure_folder_company_scope(&folder, doc.company_id)?;
-            folder_allows_write(&folder, ctx.sender())?;
-        }
+    if target_folder_id != old_folder_id {
+        let target_chain = authorized_chain(
+            ctx,
+            organization_id,
+            doc.company_id,
+            target_folder_id,
+            FolderAccess::Write,
+            false,
+        )?;
+        require_no_access_expansion(&source_chain, &target_chain)?;
     }
 
     // DOC-001 + DOC-002: Validate res_model whitelist and res_id FK when being changed
@@ -1371,9 +1463,10 @@ pub fn update_document(
 
     ctx.db.document().id().update(new_doc);
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_document",
         AuditLogParams {
             company_id,
             table_name: "document",
@@ -1384,9 +1477,114 @@ pub fn update_document(
             changed_fields: changed_fields.into_iter().map(|s| s.to_string()).collect(),
             metadata: None,
         },
-    );
+    )?;
 
     log::info!("Document updated: id={}", document_id);
+    Ok(())
+}
+
+/// Move a live document. `None` explicitly selects the organization/company root.
+#[reducer]
+pub fn move_document(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    document_id: u64,
+    folder_id: Option<u64>,
+) -> Result<(), String> {
+    check_permission(ctx, organization_id, "document", "write")?;
+    let doc = ctx
+        .db
+        .document()
+        .id()
+        .find(&document_id)
+        .ok_or("Document not found")?;
+    if doc.organization_id != organization_id {
+        return Err("Document does not belong to this organization".to_string());
+    }
+    if doc.is_deleted {
+        return Err("Cannot move a deleted document".to_string());
+    }
+    if doc.owner_id != ctx.sender() {
+        return Err("Only the document owner can move this document".to_string());
+    }
+    let source_chain = authorized_chain(
+        ctx,
+        organization_id,
+        doc.company_id,
+        doc.folder_id,
+        FolderAccess::Write,
+        false,
+    )?;
+    let target_chain = authorized_chain(
+        ctx,
+        organization_id,
+        doc.company_id,
+        folder_id,
+        FolderAccess::Write,
+        false,
+    )?;
+    require_no_access_expansion(&source_chain, &target_chain)?;
+    if doc.is_locked && !lock_is_expired(&doc, ctx.timestamp) && doc.locked_by != Some(ctx.sender())
+    {
+        return Err("Document is locked by another user".to_string());
+    }
+    if doc.folder_id == folder_id {
+        return Ok(());
+    }
+    let updated = Document {
+        folder_id,
+        write_uid: ctx.sender(),
+        write_date: ctx.timestamp,
+        ..doc.clone()
+    };
+    adjust_folder_document_count(ctx, doc.folder_id, -1);
+    adjust_folder_document_count(ctx, folder_id, 1);
+    ctx.db.document().id().update(updated.clone());
+    let audit = capture_business_audit(
+        ctx,
+        organization_id,
+        "move_document",
+        AuditLogParams {
+            company_id: doc.company_id,
+            table_name: "document",
+            record_id: document_id,
+            action: "UPDATE",
+            old_values: Some(serde_json::json!({"folder_id": doc.folder_id}).to_string()),
+            new_values: Some(serde_json::json!({"folder_id": folder_id}).to_string()),
+            changed_fields: vec!["folder_id".to_string()],
+            metadata: None,
+        },
+    )?;
+    let mut changes = vec![RowChange::upsert_stdb_row(
+        "document",
+        serde_json::json!({"id": document_id}),
+        &updated,
+    )?];
+    for id in [doc.folder_id, folder_id].into_iter().flatten() {
+        let folder = ctx
+            .db
+            .doc_folder()
+            .id()
+            .find(&id)
+            .ok_or("Document folder disappeared")?;
+        changes.push(RowChange::upsert_stdb_row(
+            "doc_folder",
+            serde_json::json!({"id": id}),
+            &folder,
+        )?);
+    }
+    record_organization_commit(
+        ctx,
+        OrganizationCommitInput {
+            organization_id,
+            operation_id: "erp.move_document".to_string(),
+            correlation_id: format!(
+                "document:{document_id}:{}",
+                ctx.timestamp.to_micros_since_unix_epoch()
+            ),
+            changes: merge_business_audit_changes(changes, audit)?,
+        },
+    )?;
     Ok(())
 }
 
@@ -1398,112 +1596,7 @@ pub fn update_document_folder(
     folder_id: u64,
     params: UpdateDocumentFolderParams,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "document_folder", "write")?;
-
-    let folder = ctx
-        .db
-        .doc_folder()
-        .id()
-        .find(&folder_id)
-        .ok_or("Folder not found")?;
-
-    if folder.organization_id != organization_id {
-        return Err("Folder does not belong to this organization".to_string());
-    }
-
-    folder_allows_write(&folder, ctx.sender())?;
-
-    let parent_changing = params.parent_id.is_some();
-    // `None` in Option update means "no change" for parent — use a sentinel: only apply when
-    // caller sends Some. Moving to root requires passing parent_id: Some(0) is wrong; keep
-    // parent optional as "set if Some". Clearing parent (root) is expressed by omitting move.
-    let new_parent_id = if parent_changing {
-        params.parent_id
-    } else {
-        folder.parent_id
-    };
-
-    if new_parent_id == Some(folder_id) {
-        return Err("Folder cannot be its own parent".to_string());
-    }
-
-    let parent_path = if let Some(pid) = new_parent_id {
-        let parent = ctx
-            .db
-            .doc_folder()
-            .id()
-            .find(&pid)
-            .ok_or("Parent folder not found")?;
-        if parent.organization_id != organization_id {
-            return Err("Parent folder does not belong to this organization".to_string());
-        }
-        // Prevent cycles: new parent must not be under this folder's path.
-        let cycle_marker = format!("/{}/", folder_id);
-        if parent.parent_path.contains(&cycle_marker)
-            || parent.parent_path.ends_with(&format!("/{}", folder_id))
-            || parent.id == folder_id
-        {
-            return Err("Cannot move folder under one of its descendants".to_string());
-        }
-        format!("{}/{}", parent.parent_path, pid)
-    } else {
-        "/".to_string()
-    };
-
-    let mut changed_fields = Vec::new();
-    let company_id = folder.company_id;
-    let updated = DocumentFolder {
-        name: params.name.unwrap_or(folder.name.clone()),
-        description: params.description.or(folder.description.clone()),
-        parent_id: new_parent_id,
-        parent_path,
-        sequence: params.sequence.unwrap_or(folder.sequence),
-        is_access_restricted: params
-            .is_access_restricted
-            .unwrap_or(folder.is_access_restricted),
-        is_hidden: params.is_hidden.unwrap_or(folder.is_hidden),
-        is_readonly: params.is_readonly.unwrap_or(folder.is_readonly),
-        is_favorite: params.is_favorite.unwrap_or(folder.is_favorite),
-        storage_id: params.storage_id.or(folder.storage_id),
-        residency_region: params.residency_region.or(folder.residency_region.clone()),
-        metadata: params.metadata.or(folder.metadata.clone()),
-        write_uid: ctx.sender(),
-        write_date: ctx.timestamp,
-        ..folder.clone()
-    };
-
-    if updated.name != folder.name {
-        changed_fields.push("name");
-    }
-    if updated.parent_id != folder.parent_id {
-        changed_fields.push("parent_id");
-    }
-    if updated.description != folder.description {
-        changed_fields.push("description");
-    }
-    if updated.sequence != folder.sequence {
-        changed_fields.push("sequence");
-    }
-
-    ctx.db.doc_folder().id().update(updated);
-
-    write_audit_log_v2(
-        ctx,
-        organization_id,
-        AuditLogParams {
-            company_id,
-            table_name: "document_folder",
-            record_id: folder_id,
-            action: "UPDATE",
-            old_values: None,
-            new_values: None,
-            changed_fields: changed_fields.into_iter().map(|s| s.to_string()).collect(),
-            metadata: None,
-        },
-    );
-
-    log::info!("Document folder updated: id={}", folder_id);
-    Ok(())
+    folder_operations::update_folder(ctx, organization_id, folder_id, params)
 }
 
 /// Delete an empty document folder (no child folders, no documents).
@@ -1526,9 +1619,23 @@ pub fn delete_document_folder(
         return Err("Folder does not belong to this organization".to_string());
     }
 
-    folder_allows_write(&folder, ctx.sender())?;
+    authorized_chain(
+        ctx,
+        organization_id,
+        folder.company_id,
+        Some(folder_id),
+        FolderAccess::Write,
+        false,
+    )?;
 
-    if folder.document_count > 0 {
+    // Counts exclude individually deleted files. Check real references too so a
+    // permanent empty-folder delete cannot strand a file still awaiting restore.
+    if ctx
+        .db
+        .document()
+        .iter()
+        .any(|document| document.folder_id == Some(folder_id))
+    {
         return Err("Cannot delete a folder that still contains documents".to_string());
     }
 
@@ -1536,7 +1643,7 @@ pub fn delete_document_folder(
         .db
         .doc_folder()
         .iter()
-        .any(|f| f.organization_id == organization_id && f.parent_id == Some(folder_id));
+        .any(|folder| folder.parent_id == Some(folder_id));
     if has_children {
         return Err("Cannot delete a folder that still has child folders".to_string());
     }
@@ -1545,9 +1652,10 @@ pub fn delete_document_folder(
     let name = folder.name.clone();
     ctx.db.doc_folder().id().delete(&folder_id);
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "delete_document_folder",
         AuditLogParams {
             company_id,
             table_name: "document_folder",
@@ -1558,7 +1666,7 @@ pub fn delete_document_folder(
             changed_fields: vec!["deleted".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!("Document folder deleted: id={}", folder_id);
     Ok(())
@@ -1588,11 +1696,14 @@ pub fn record_document_view(
         return Err("Document is deleted".to_string());
     }
 
-    if let Some(fid) = doc.folder_id {
-        if let Some(folder) = ctx.db.doc_folder().id().find(&fid) {
-            folder_allows_read(&folder, ctx.sender())?;
-        }
-    }
+    authorized_chain(
+        ctx,
+        organization_id,
+        doc.company_id,
+        doc.folder_id,
+        FolderAccess::Read,
+        false,
+    )?;
 
     ctx.db.document().id().update(Document {
         last_viewed_at: Some(ctx.timestamp),

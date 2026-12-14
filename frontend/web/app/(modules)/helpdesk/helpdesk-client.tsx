@@ -1,19 +1,30 @@
 "use client"
+import { helpdeskTicketState, ticketPriority } from "@lumiere/erp-shared/state-registry"
 import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
+import { withInlineEdits } from "@lumiere/ui/lib/with-inline-edits"
+import type { KpiTileDef } from "@lumiere/ui/lib/kpi-tiles"
+import { ticketKpis } from "./ticket-kpis"
+import { requiredInlineText, ticketPriorityPatch } from "@/lib/inline-edit-params"
 
-import { useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { canUseModuleData, moduleCollection } from "@lumiere/ui/lib/module-data-state"
+import { useDefaultOperatingCompanyBigInt } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { useTranslation } from "@lumiere/i18n"
 import {
   ModuleView,
+  RecordChatter,
   FormModal,
+  CsvImportModal,
+  CSV_IMPORT_CONTRACTS,
+  csvImportForm,
   newHelpdeskTicketForm,
   newHelpdeskTeamForm,
   newHelpdeskStageForm,
   newHelpdeskSlaForm,
-  helpdeskCsvImportForm,
   MissingOrganization,
   mergeSelectOptionsForFields,
   helpdeskTicketDetailForm,
+  helpdeskTicketsWithBoard,
 } from "@lumiere/ui"
 import type { FormConfig, ModuleConfig, EntityAction, EntityTableConfig, EntityViewConfig } from "@lumiere/ui"
 import { helpdeskModuleConfig } from "@/lib/module-dashboard-configs"
@@ -32,6 +43,9 @@ import {
   useCloseTicket,
   useReopenTicket,
   useImportHelpdeskTicketCsv,
+  useImportHelpdeskTeamCsv,
+  useImportHelpdeskStageCsv,
+  useImportHelpdeskSlaCsv,
 } from "@lumiere/query-hooks/hooks/helpdesk"
 import type {
   UpdateTicketParams,
@@ -52,7 +66,7 @@ import {
   helpdeskStageRowsToSelectOptionsWithTeams,
   helpdeskSlaRowsToSelectOptions,
 } from "@/lib/form-lookup"
-import { helpdeskEnumTag, identityToHex, normalizeHelpdeskTicketRow } from "@/lib/helpdesk-display"
+import { identityToHex, normalizeHelpdeskTicketRow, ticketIsClosable, ticketIsReopenable } from "@/lib/helpdesk-display"
 import { useOrgUsers } from "@lumiere/query-hooks/hooks/inventory"
 import { HelpdeskTicketDialog } from "./helpdesk-ticket-dialog"
 import { XCircle, RotateCcw, Pencil } from "lucide-react"
@@ -74,11 +88,7 @@ type MutableUpdateTicketParams = {
 }
 
 function helpdeskPriorityValue(priority: unknown): string {
-  if (typeof priority === "string") return priority.toLowerCase()
-  if (priority && typeof priority === "object" && "tag" in priority) {
-    return String((priority as { tag?: unknown }).tag ?? "normal").toLowerCase()
-  }
-  return String(priority ?? "normal").toLowerCase()
+  return ticketPriority.id(priority)?.toLowerCase() ?? "normal"
 }
 
 function toUpdateTicketPriority(priority: string): UpdateTicketParams["priority"] {
@@ -95,6 +105,13 @@ export function HelpdeskClient(props: HelpdeskClientProps) {
   return <HelpdeskClientLoaded {...props} organizationId={props.organizationId} />
 }
 
+const HELPDESK_CSV_CONTRACT = {
+  ticket: "helpdeskTicket",
+  team: "helpdeskTeam",
+  stage: "helpdeskStage",
+  sla: "helpdeskSla",
+} as const
+
 function HelpdeskClientLoaded({
   initialTickets,
   initialTeams,
@@ -106,13 +123,19 @@ function HelpdeskClientLoaded({
   const { t } = useTranslation()
   const moduleConfig = useMemo(() => helpdeskModuleConfig(t), [t])
   const { orgId } = orgBigInts(organizationId)
+  const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n
   const [quickActionForm, setQuickActionForm] = useState<{ form: FormConfig; action: string } | null>(null)
   const [csvImportKind, setCsvImportKind] = useState<"ticket" | "team" | "stage" | "sla" | null>(null)
 
-  const { data: ticketsRaw = [] } = useHelpdeskTickets(orgId, initialTickets)
-  const { data: teams = [] } = useHelpdeskTeams(orgId, initialTeams)
-  const { data: stages = [] } = useHelpdeskStages(orgId, initialStages)
-  const { data: slas = [] } = useHelpdeskSlas(orgId, initialSlas)
+  const ticketsRead = moduleCollection(useHelpdeskTickets(orgId, initialTickets))
+  const ticketsRaw = ticketsRead.rows
+  const ticketsLoading = ticketsRead.state.status === "loading"
+  const teamsRead = moduleCollection(useHelpdeskTeams(orgId, initialTeams))
+  const teams = teamsRead.rows
+  const stagesRead = moduleCollection(useHelpdeskStages(orgId, initialStages))
+  const stages = stagesRead.rows
+  const slasRead = moduleCollection(useHelpdeskSlas(orgId, initialSlas))
+  const slas = slasRead.rows
   const { data: orgUsers = [] } = useOrgUsers()
 
   const tickets = useMemo(
@@ -129,6 +152,9 @@ function HelpdeskClientLoaded({
   const closeTicket = useCloseTicket(orgId)
   const reopenTicket = useReopenTicket(orgId)
   const importTicketsCsv = useImportHelpdeskTicketCsv(orgId)
+  const importTeamsCsv = useImportHelpdeskTeamCsv(orgId)
+  const importStagesCsv = useImportHelpdeskStageCsv(orgId)
+  const importSlasCsv = useImportHelpdeskSlaCsv(orgId)
 
   const [selectedTicket, setSelectedTicket] = useState<Record<string, unknown> | null>(null)
   const [ticketDialogOpen, setTicketDialogOpen] = useState(false)
@@ -210,7 +236,7 @@ function HelpdeskClientLoaded({
   const ticketDetailFormConfig = useMemo(() => {
     if (!selectedTicket) return null
     const id = String(selectedTicket.id ?? "")
-    const st = helpdeskEnumTag(selectedTicket.state)
+    const st = helpdeskTicketState.id(selectedTicket.state) ?? ""
     const pr = helpdeskPriorityValue(selectedTicket.priority)
     const stageId = String(selectedTicket.stageId ?? "")
     const uid = selectedTicket.userId
@@ -253,10 +279,11 @@ function HelpdeskClientLoaded({
         label: t("helpdesk.forms.ticketDetail.closeTicket"),
         icon: XCircle,
         requiresSelection: true,
+        isApplicable: (rows) => rows.every(ticketIsClosable),
+        successMessage: t("common.actionCompleted", { action: t("helpdesk.forms.ticketDetail.closeTicket") }),
         onClick: async (rows) => {
           const row = rows[0]
-          if (!row?.id) return
-          if (helpdeskEnumTag(row.state) === "Closed") return
+          if (!row?.id || !ticketIsClosable(row)) return
           await closeTicket.mutateAsync({ ticketId: Number(row.id) })
         },
       },
@@ -265,11 +292,11 @@ function HelpdeskClientLoaded({
         label: t("helpdesk.forms.ticketDetail.reopenTicket"),
         icon: RotateCcw,
         requiresSelection: true,
+        isApplicable: (rows) => rows.every(ticketIsReopenable),
+        successMessage: t("common.actionCompleted", { action: t("helpdesk.forms.ticketDetail.reopenTicket") }),
         onClick: async (rows) => {
           const row = rows[0]
-          if (!row?.id) return
-          const st = helpdeskEnumTag(row.state)
-          if (st !== "Closed" && st !== "Cancelled") return
+          if (!row?.id || !ticketIsReopenable(row)) return
           await reopenTicket.mutateAsync({ ticketId: Number(row.id) })
         },
       },
@@ -287,14 +314,35 @@ function HelpdeskClientLoaded({
       }
     }
     const view = base.view as EntityTableConfig
-    return {
-      ...base,
-      view: {
-        ...view,
-        actions: ticketRowActions,
+    return withInlineEdits(
+      {
+        ...base,
+        view: {
+          ...view,
+          actions: ticketRowActions,
+        },
       },
-    }
-  }, [moduleConfig.tabs, t, ticketRowActions])
+      {
+        name: {
+          kind: "text",
+          save: async (row, value) => {
+            const name = requiredInlineText(
+              value,
+              t("helpdesk.inlineEdit.nameRequired", { defaultValue: "A ticket needs a subject" }),
+            )
+            await updateTicket.mutateAsync({ ticketId: Number(row.id), params: { name } })
+          },
+        },
+        priority: {
+          kind: "select",
+          options: priorityOptions,
+          save: async (row, value) => {
+            await updateTicket.mutateAsync({ ticketId: Number(row.id), params: ticketPriorityPatch(value) })
+          },
+        },
+      },
+    )
+  }, [moduleConfig.tabs, t, ticketRowActions, updateTicket, priorityOptions])
 
   const liveSections = useMemo(() => {
     const active = tickets.filter((tk) => {
@@ -339,6 +387,34 @@ function HelpdeskClientLoaded({
           })
   }, [tickets, moduleConfig, t, ticketFormConfig])
 
+  const addCsvToolbar = useCallback(
+    (
+      ec: EntityViewConfig | undefined,
+      id: string,
+      label: string,
+      contract: "helpdeskTeam" | "helpdeskStage" | "helpdeskSla",
+      kind: "team" | "stage" | "sla",
+    ): EntityViewConfig | undefined => {
+      if (!ec || ec.view.mode !== "table") return ec
+      return {
+        ...ec,
+        view: {
+          ...ec.view,
+          actions: [
+            {
+              id,
+              label,
+              permission: { resource: CSV_IMPORT_CONTRACTS[contract].resource, action: "create" },
+              onClick: () => setCsvImportKind(kind),
+            },
+            ...(ec.view.actions ?? []),
+          ],
+        },
+      }
+    },
+    [],
+  )
+
   const config = useMemo(
     () =>
       ({
@@ -348,16 +424,22 @@ function HelpdeskClientLoaded({
             return {
               ...tab,
               createForm: ticketFormConfig,
-              entityConfig: ticketsEntityConfig,
+              entityConfig: helpdeskTicketsWithBoard(t, ticketsEntityConfig),
             }
           }
-          if (tab.id === "teams") return { ...tab, createForm: teamFormConfig }
-          if (tab.id === "stages") return { ...tab, createForm: stageFormConfig }
-          if (tab.id === "slas") return { ...tab, createForm: slaFormConfig }
+          if (tab.id === "teams") {
+            return { ...tab, createForm: teamFormConfig, entityConfig: addCsvToolbar(tab.entityConfig, "csv-teams", t("helpdesk.actions.importTeamsCsv", { defaultValue: "Import teams (CSV)" }), "helpdeskTeam", "team") }
+          }
+          if (tab.id === "stages") {
+            return { ...tab, createForm: stageFormConfig, entityConfig: addCsvToolbar(tab.entityConfig, "csv-stages", t("helpdesk.actions.importStagesCsv", { defaultValue: "Import stages (CSV)" }), "helpdeskStage", "stage") }
+          }
+          if (tab.id === "slas") {
+            return { ...tab, createForm: slaFormConfig, entityConfig: addCsvToolbar(tab.entityConfig, "csv-slas", t("helpdesk.actions.importSlasCsv", { defaultValue: "Import SLAs (CSV)" }), "helpdeskSla", "sla") }
+          }
           return tab
         }),
       }) as ModuleConfig,
-    [liveSections, moduleConfig, ticketFormConfig, teamFormConfig, stageFormConfig, slaFormConfig, ticketsEntityConfig],
+    [liveSections, moduleConfig, ticketFormConfig, teamFormConfig, stageFormConfig, slaFormConfig, ticketsEntityConfig, addCsvToolbar, t],
   )
 
   const data = useMemo(
@@ -370,7 +452,45 @@ function HelpdeskClientLoaded({
     [tickets, teams, stages, slas],
   )
 
+  const kpiStrips = useMemo<Record<string, { tiles: KpiTileDef[]; loading?: boolean }>>(
+    () => ({
+      tickets: {
+        tiles: ticketKpis(tickets as Record<string, unknown>[], { t, now: new Date(), currencyCodeById: new Map() }),
+        loading: ticketsLoading,
+      },
+    }),
+    [tickets, ticketsLoading, t],
+  )
+
+  const dataState = {
+    dashboard: ticketsRead.state,
+    tickets: ticketsRead.state,
+    teams: teamsRead.state,
+    stages: stagesRead.state,
+    slas: slasRead.state,
+  }
+  const actionTabs: Record<string, keyof typeof dataState> = {
+    createTicket: "tickets", createHelpdeskTeam: "teams", createHelpdeskStage: "stages", createHelpdeskSla: "slas",
+  }
+  const csvTabs = { ticket: "tickets", team: "teams", stage: "stages", sla: "slas" } as const
+  const actionUsable = (action: string) => {
+    const tab = actionTabs[action]
+    return tab == null || canUseModuleData(dataState[tab])
+  }
+  const ticketsUsable = canUseModuleData(ticketsRead.state)
+  const quickActionUsable = quickActionForm == null || actionUsable(quickActionForm.action)
+  const csvSourceState = csvImportKind == null ? undefined : dataState[csvTabs[csvImportKind]]
+  useEffect(() => {
+    // Dialogs close when the collection they act on becomes denied or fails.
+    if (!quickActionUsable) setQuickActionForm(null)
+    if (!ticketsUsable) {
+      setTicketDialogOpen(false)
+      setSelectedTicket(null)
+    }
+  }, [quickActionUsable, ticketsUsable])
+
   const handleFormSubmit = async (tabId: string, action: string, formData: Record<string, unknown>) => {
+    if (!actionUsable(action)) throw new Error("Required data is unavailable. Refresh and try again.")
     if (action === "createTicket") {
       const params = toCreateTicketParams(formData)
       if (!params) return
@@ -408,7 +528,10 @@ function HelpdeskClientLoaded({
     assignTicket.isPending ||
     closeTicket.isPending ||
     reopenTicket.isPending ||
-    importTicketsCsv.isPending
+    importTicketsCsv.isPending ||
+    importTeamsCsv.isPending ||
+    importStagesCsv.isPending ||
+    importSlasCsv.isPending
 
   const onRowClick = (tabId: string, row: Record<string, unknown>) => {
     if (tabId !== "tickets") return
@@ -418,6 +541,7 @@ function HelpdeskClientLoaded({
 
   const handleTicketSave = async (formData: Record<string, unknown>) => {
     if (!selectedTicket) return
+    if (!ticketsUsable) throw new Error("Required data is unavailable. Refresh and try again.")
     const ticketId = Number(selectedTicket.id)
     const origName = String(selectedTicket.name ?? "")
     const origDesc = selectedTicket.description != null ? String(selectedTicket.description) : ""
@@ -441,7 +565,7 @@ function HelpdeskClientLoaded({
       if (Object.keys(params).length > 0) {
         await updateTicket.mutateAsync({ ticketId, params })
       }
-      if (agentHex !== origAgent && String(helpdeskEnumTag(selectedTicket.state)) !== "Closed") {
+      if (agentHex !== origAgent && ticketIsClosable(selectedTicket)) {
         if (agentVal !== "") {
           await assignTicket.mutateAsync({
             ticketId,
@@ -461,12 +585,14 @@ function HelpdeskClientLoaded({
       <ModuleView
         config={config}
         data={data}
+        dataState={dataState}
+        kpiStrips={kpiStrips}
         onFormSubmit={handleFormSubmit}
         onRowClick={onRowClick}
         isPending={isFormMutationPending}
       />
       <FormModal
-        open={quickActionForm !== null}
+        open={quickActionForm !== null && quickActionUsable}
         onOpenChange={(open) => !open && setQuickActionForm(null)}
         config={quickActionForm?.form ?? ticketFormConfig}
         isPending={isFormMutationPending}
@@ -477,19 +603,31 @@ function HelpdeskClientLoaded({
           }
         }}
       />
-      <FormModal
-        open={csvImportKind !== null}
-        onOpenChange={(open) => !open && setCsvImportKind(null)}
-        config={csvImportKind ? helpdeskCsvImportForm(t, csvImportKind) : helpdeskCsvImportForm(t, "ticket")}
-        isPending={isFormMutationPending}
-        onSubmit={async (formData) => {
-          const csv = String(formData.csvData ?? "")
-          if (!csv.trim() || !csvImportKind) return
-          if (csvImportKind === "ticket") await importTicketsCsv.mutateAsync(csv)
-          setCsvImportKind(null)
-        }}
-      />
-      {ticketDetailFormConfig && selectedTicket ? (
+      {csvImportKind ? (
+        <CsvImportModal
+          sourceState={csvSourceState}
+          trackedImport={{ companyId: operatingCompanyId }}
+          organizationId={orgId}
+          tableName={`helpdesk_${csvImportKind}`}
+          key={csvImportKind}
+          onClose={() => setCsvImportKind(null)}
+          config={csvImportForm(
+            t,
+            t(`helpdesk.forms.csvImport.${csvImportKind}.title`),
+            t(`helpdesk.forms.csvImport.${csvImportKind}.description`),
+          )}
+          columns={CSV_IMPORT_CONTRACTS[HELPDESK_CSV_CONTRACT[csvImportKind]]}
+          templateFileName={`helpdesk-${csvImportKind}-import-template.csv`}
+          isPending={isFormMutationPending}
+          onImport={async (text) => {
+            if (csvImportKind === "ticket") await importTicketsCsv.mutateAsync(text)
+            else if (csvImportKind === "team") await importTeamsCsv.mutateAsync(text)
+            else if (csvImportKind === "stage") await importStagesCsv.mutateAsync(text)
+            else await importSlasCsv.mutateAsync(text)
+          }}
+        />
+      ) : null}
+      {ticketDetailFormConfig && selectedTicket && ticketsUsable ? (
         <HelpdeskTicketDialog
           open={ticketDialogOpen}
           onOpenChange={(open) => {
@@ -497,11 +635,21 @@ function HelpdeskClientLoaded({
             if (!open) setSelectedTicket(null)
           }}
           formConfig={ticketDetailFormConfig}
-          stateTag={helpdeskEnumTag(selectedTicket.state)}
+          stateTag={helpdeskTicketState.id(selectedTicket.state) ?? ""}
           isBusy={ticketBusy}
+          discussion={
+            organizationId && /^\d+$/.test(String(selectedTicket.id)) ? (
+              <RecordChatter
+                organizationId={organizationId}
+                resModel="helpdesk_ticket"
+                resId={BigInt(String(selectedTicket.id))}
+                recordTitle={String(selectedTicket.name ?? "")}
+              />
+            ) : undefined
+          }
           onSave={handleTicketSave}
           onCloseTicket={async () => {
-            if (!selectedTicket) return
+            if (!selectedTicket || !ticketIsClosable(selectedTicket)) return
             setTicketBusy(true)
             try {
               await closeTicket.mutateAsync({ ticketId: Number(selectedTicket.id) })
@@ -512,7 +660,7 @@ function HelpdeskClientLoaded({
             }
           }}
           onReopenTicket={async () => {
-            if (!selectedTicket) return
+            if (!selectedTicket || !ticketIsReopenable(selectedTicket)) return
             setTicketBusy(true)
             try {
               await reopenTicket.mutateAsync({ ticketId: Number(selectedTicket.id) })

@@ -1,3 +1,5 @@
+> Superseded for repository-owned skills by [skill ownership and lifecycle](../plan/skill-ownership-and-lifecycle.md) (2026-11-17). Historical record only for those steps.
+
 # AI Harness Completion — Tracked Issues
 
 Derived from
@@ -8,7 +10,9 @@ rough sizing (S/M/L), not commitments.
 
 **Plan revision:** 2026-09-21. AIH-13–19 add evidence and intellectual
 provenance requirements; AIH-20–24 add interactive execution/recovery to base
-gates; AIH-25/26 are later specialist/extension admission.
+gates; AIH-25/26 are later specialist/extension admission; AIH-27/28 come from
+the T3 Orchestrator V2 adoption review (2026-10-27). AIH-29 adds the Alpha
+assistant help-document scope (2026-10-28); implementation and acceptance are pending.
 
 For post-H5 work, this issue list is interpreted through
 `governed-intelligence-program-architecture.md`,
@@ -863,41 +867,53 @@ database rather than this tree.
 
 ---
 
-### AIH-19 — Harness setup, certification, and admission matrix
+### AIH-19 — Harness setup, user-skill certification, and admission matrix
 
 **Plan ref:** §7.5, §8, M0–M6. **Depends on:** AIH-1–5 plus the evidence,
 inspection and recovery issues required by the pilot's declared capability/path
 matrix. **Size:** L
 
 Configure versioned evidence requirements, source capability admission, reviewer
-roles, applicability, retention, budgets and failure behavior. Bind runs to the
-effective configuration. Extend certification with the plan's ERP/policy and
-intellectual-source-to-workflow and interactive-recovery scenarios on flagged
-pilot skills. Implement versioned Investigate/Design/Draft/Review mode profiles
-and transitions within server authorization; delegation remains disabled until M8.
-Record per-path capabilities, passed gates, evidence and explicit deferrals.
-This issue admits one flagged pilot only; reuse its matrix for AIH-6 rather than
-making pilot admission depend on wider migration.
+roles, applicability, retention, budgets and failure behavior, and bind runs to
+the effective configuration. Scope of this issue is **user-created skills**
+(`json_projection_v1`, the only user-authored executor) and the admission matrix:
+saved immutable versions, examples, certification/draft tests, review and
+activation, running the exact published version, and governed rollback, all under
+the current actor/company permissions. Extend that certification with the plan's
+ERP/policy and intellectual-source-to-workflow and interactive-recovery scenarios
+on a flagged pilot, implement versioned Investigate/Design/Draft/Review mode
+profiles and transitions within server authorization (delegation stays disabled
+until M8), and record per-path capabilities, passed gates, evidence and explicit
+deferrals. This issue admits one flagged pilot only; reuse its matrix for AIH-6
+rather than making pilot admission depend on wider migration.
 
-**Acceptance:** all three scenarios pass using persisted records and normal authorized
-API/UI reads, including compaction, adaptation, source changes, injected content,
-fallback and revocation. Adapter fixtures cover provider variations; each
-production provider/capability has its own smoke evidence before admission.
-Mode escalation attempts deny; user steering cannot silently change approved
-scope. The pilot passes every M0–M5 gate applicable to its declared paths and
+**Acceptance:** all three scenarios pass using persisted records and normal
+authorized API/UI reads, including compaction, adaptation, source changes,
+injected content, fallback and revocation. Adapter fixtures cover provider
+variations; each production provider/capability has its own smoke evidence before
+admission. Mode escalation attempts deny; user steering cannot silently change
+approved scope. A user-created `json_projection_v1` skill cannot run until an
+active reviewed version exists and cannot gain tools, model access or business
+data. The pilot passes every M0–M5 gate applicable to its declared paths and
 records non-applicable/deferred paths explicitly. AIH-6 owns bounded wider
 migration and the full M6 matrix; M7 remains the usage/evidence-quality gate.
-Disabled specialists/extensions do not block the base, but cannot be
-advertised as admitted until their M8/M9 gates pass.
+Disabled specialists/extensions do not block the base, but cannot be advertised
+as admitted until their M8/M9 gates pass.
 
-**Status — partial; not complete.** Certification reads now return persisted
+**Superseded scope:** earlier text required certifying, activating, manifest-
+refreshing or version-bumping repository-owned (built-in) skills. That is
+retired by [skill ownership and lifecycle](../plan/skill-ownership-and-lifecycle.md)
+(2026-11-17): built-ins ship with the application and need no certificate,
+activation, manifest refresh or per-change skill-version bump.
+
+**Status — partial; not complete.** Certification reads return persisted
 terminal evidence and a server-computed readiness reason. The API/BFF and skill
 registry UI expose loading, retry, empty, evidence and readiness states; release
-promotion is gated by that persisted readiness rather than client-side hash
-inference. Knowledge-promotion propose/list/review routes are company-scoped and
-feed accepted, unreleased skill versions into the same certification flow.
-Generated reducer descriptors, authenticated browser-to-STDB E2E and the full
-three-scenario admission matrix remain open.
+promotion for user-created skills is gated by that persisted readiness rather
+than client-side hash inference. Knowledge-promotion propose/list/review routes
+are company-scoped and feed accepted, unreleased user-skill versions into the
+same certification flow. Generated reducer descriptors, authenticated
+browser-to-STDB E2E and the full three-scenario admission matrix remain open.
 
 ---
 
@@ -930,6 +946,41 @@ The baseline is idempotent, contains no wildcard AI grant, and ordinary roles
 remain default-deny until the existing audited grant reducer explicitly provisions
 them. Still open: timeout policy, fine-grained dependency scheduling (a required
 question currently blocks the run), and live authenticated restart/reconnect E2E.
+
+**Addition (2026-10-27, T3 V2 adoption §7.1):** add a server-side follow-up
+queue beside steering. Enqueue/edit/reorder/withdraw are idempotent reducers;
+promotion happens only at a fully settled boundary, starts a new checked
+continuation, and re-authorizes the author's current grants. Acceptance: queued
+items survive restart, promote exactly once, never interrupt a running turn, and
+never inherit a previous turn's approval.
+
+**Follow-up queue status (2026-10-27) — source slice implemented; not released,
+not E2E-verified.** The module now has a private durable `ai_run_queued_input`
+record and the reducers `enqueue_ai_run_follow_up`, `edit_ai_run_follow_up`,
+`reorder_ai_run_follow_up`, `withdraw_ai_run_follow_up` and
+`promote_ai_run_follow_up` (`spacetimedb/src/ai/run_followup_queue.rs`). The
+author is `ctx.sender()`; idempotency is payload- and author-bound through the
+lifecycle event table; edit/reorder/withdraw are author-only with revision
+checks. Queue maintenance never writes the run row or the lifecycle state, so a
+queued item cannot interrupt a turn. Promotion is allowed only for the queue head
+of a run whose status is `completed` (not `agent_settled`) with no open required
+question and no unreconciled effect, and only while the author's current
+`ai.run.lifecycle` grant is still present (resolved in the module from the
+author's effective roles, mirroring the api-server). It creates a child
+continuation in the existing `fork_pending_authority` state, so scope, budget and
+approval are reacquired and nothing is inherited. No run status or lifecycle
+state was added. The gateway lifecycle route gained five intents (issued with the
+acting user's own token) and a redacted `queuedInputs` projection that never
+selects the payload or author. Verified by unit tests only (pure decision logic
+plus a structural no-write guard); the full `spacetimedb` crate could not be
+compiled in the build sandbox (out of memory), so the module was type-checked
+and tested in an isolated crate containing the real files. Still open: the
+contracts release containing the new table/reducers, the pin bump and
+regeneration (reducer contract, reducer names, storage policy, reconstruction
+apply, PostgreSQL ledger, operation ids/history), switching the gateway calls
+from `ReducerCall::from_name` to `reducer_call!`, the executor consuming the
+promoted payload when the child run starts, the BFF/UI surface, the `superseded`
+status (defined, not yet produced), and live restart/E2E for fixtures 10 and 11.
 
 ---
 
@@ -1073,6 +1124,36 @@ materialization (compare currently certifies the two continuations only), and
 public grant provisioning. The lifecycle reducers are published and pinned in
 the immutable `lumiere-contracts` v0.3.51 release.
 
+**Addition (2026-10-27, T3 V2 adoption §7.2):** spend-admission denial parks
+the run as `budget_parked` with its reason and expected reset time instead of
+ending it. A scheduled reducer records a resume intent at reset; the gateway
+re-runs full admission before continuing. Acceptance: parking only at a step
+boundary with no dispatched or uncertain effect; resume happens once; provider
+rate limits use the same state with a maximum park duration; parked runs are
+shown separately from failed runs.
+
+**Status of the §7.2 addition — persisted foundation; parking disabled.**
+The integration includes private budget-park/scheduled-intent tables and typed,
+compile-time checked reducer calls, with denied browser exposure and a separate
+default-deny `ai.run.budget.resolve` grant. Parking refuses dispatched/uncertain
+effects and held reservations. Scheduled firing only records an intent.
+
+`ParkPolicy::from_env()` keeps `resume_dispatch_available` false in this build:
+budget exhaustion and provider 429 errors follow the existing terminal failure
+path without writing a park. Environment variables cannot enable parking. The
+reactor is not spawned and there is no production `ContinuationDispatcher`.
+Admission requires a wired consumer, a reviewed background credential policy,
+current authority/spend checks and native restart/resume acceptance. Pure
+state-machine tests exercise an explicitly enabled test policy; a regression
+asserts the production policy never reaches a park write.
+
+The combined release baseline is Finance's v0.3.153: its published migration 27
+is preserved verbatim. The harness tables are added as migration 28; the normal
+contracts workflow owns the fresh combined release and pin. The v0.3.152 archive
+is unchanged in publication history and is not an upgrade baseline for this
+lineage. A database that applied its conflicting migration 27 fails the existing
+checksum check; no automatic checksum substitution or ledger rewriting is added.
+
 ---
 
 ### AIH-25 — Bounded specialist delegation
@@ -1089,6 +1170,14 @@ widen permissions. Cancellation prevents new descendant work and reconciles
 in-flight outcomes. Child findings preserve sources; model review cannot approve
 its own work as a human reviewer. Capability stays disabled until M8 passes.
 
+**Addition (2026-10-27, T3 V2 adoption §7.4):** acceptance also covers
+(1) overrides can only narrow a child's ceiling; (2) no run can steer, message
+or promote queued input into a run with broader capabilities, scope or budget;
+(3) no run in a lineage can satisfy an approval request raised within that
+lineage; (4) a child may use a different authorized provider instance only
+within the same organization, region and budget; (5) child output integrates as
+a typed, evidence-bearing result through the durable event boundary.
+
 ---
 
 ### AIH-26 — Typed lifecycle extension admission
@@ -1104,6 +1193,250 @@ revalidate transformed calls and preserve effective configuration in run history
 fixtures produce deterministic recorded outcomes. Optional failures degrade
 visibly; required checks fail closed. Trusted context and permissions cannot be
 overridden. Extension execution stays disabled until M9 passes.
+
+---
+
+### AIH-27 — Scheduled and event-triggered governed runs
+
+**Plan ref:** `ai-harness-t3-control-plane-adoption.md` §7.3. **Depends on:**
+H5c, H6 pilot admission, AIH-20. **Size:** M
+
+Add an `AiRunSchedule` record and trigger events so programs such as
+`daily_briefing`, `low_stock`, `insights_scan` and finance review start through
+the normal governed run pipeline. A scheduled reducer (SpacetimeDB scheduled
+table, `ScheduleAt::Time`, re-armed after each run) records only a run-start
+intent; provider/tool I/O happens in the gateway reactor after commit. Runs act
+as a dedicated service binding with an Investigate/Design/Draft ceiling and a
+per-run and per-period budget envelope. Event triggers record their source
+watermark; inbound webhooks authenticate at the API layer and carry no
+authority into the run.
+
+**Acceptance:** a schedule with a revoked service binding or exhausted period
+budget starts no run and records the denial. Overlap follows the declared
+skip/queue/coalesce policy. Scheduled runs can create answers, reports and
+action drafts but no approved consequential effect. Disabling a schedule stops
+new runs without disturbing in-flight settlement.
+
+---
+
+### AIH-28 — Outside-agent MCP surface (deferred until after P1)
+
+**Plan ref:** `ai-harness-t3-control-plane-adoption.md` §7.6. **Depends on:**
+P1 admission, AIH-2, H5d. **Size:** L
+
+Expose governed ERP read tools and action-draft creation to external agents
+over MCP. Every tool maps 1:1 to a generated capability and passes the same
+policy engine, data-scope resolver, privacy guard and spend admission as an
+internal run. Sessions are short-lived, revocable and bound to a human
+principal; each call is recorded as a run naming the external client.
+
+**Acceptance:** an MCP client cannot reach a capability its principal lacks,
+cannot approve a draft, and loses access immediately on revocation. Calls are
+indistinguishable from internal runs in audit, spend and evidence records apart
+from the client identity. Stays disabled until separately admitted.
+
+---
+
+### AIH-29 — Contextual ERP assistance and persistent help documents (Alpha)
+
+**Status:** core implementation and local checks complete; see [evidence and remaining admission checks](../plan/alpha-assistant-help-artifacts-status.md). Full Alpha acceptance and matching contract release remain pending; verified-guide promotion/compatibility filtering are not claimed.
+**Plan ref:** [Alpha contextual ERP assistant and help documents](./alpha-assistant-help-artifacts-plan.md).
+**Depends on:** current governed answer/evidence admission, existing ERP operation owners,
+Documents/Knowledge access and revision contracts, and document/RAG retrieval acceptance.
+**Size:** L, delivered as HELP-01 through HELP-05.
+
+Keep contextual chat at the ERP side. Ground explanations in authorized current
+records and use existing draft/review flows to help users enter information and
+continue across workflows. Open generated Markdown/static HTML from message cards
+in a modal above the ERP or a dedicated in-app document view, preserving the same
+conversation and task state. Save guides through the KnowledgeArticle owner with
+immutable revisions, module/workflow associations, sources, and accurate save/review
+state. Reuse and cite permitted applicable revisions in later conversations.
+
+**Acceptance:** prove actual ERP source values and snapshot freshness, permitted
+record-entry/recovery handoffs, modal/full-page return continuity, durable
+save/reload/reopen, exact-revision retrieval in a new chat, stale-edit conflict and
+retry deduplication, denied/revoked/company-switch behavior, safe rendering, and
+responsive keyboard operation. A returned artifact body is not a saved document;
+a working viewer does not certify retrieval. This Alpha addition grants no new
+financial execution authority and does not close existing pilot gates.
+
+---
+
+### AIH-30 — Index ERP records so chat can retrieve them
+
+**Plan ref:** [chat remediation plan](./ai-harness-chat-remediation-plan.md) §AIH-30. **Depends on:** AIH-13, AIH-37 (rollout guard). **Size:** L
+
+Chat retrieval returns nothing for ordinary ERP records because only documents
+and activity are embedded; edits and approved imports never reach Qdrant. Add an
+`ai_index_job` queue table, enqueue on every relevant write with the writer as
+actor, and a gateway worker that drains at most 8 jobs per tick through the
+existing ingest path (spend admission, `embedding_index` permission and field
+projection unchanged). Add an operator bulk reindex that requires the
+`embedding_reindex` grant and a per-run spend cap, index `module_backfill_record`
+rows, and expose a per-company coverage signal so a company with no indexed
+points gets a "not indexed yet" reply instead of an empty answer. Write a Qdrant
+1.12.6 → 1.17 cutover runbook (fresh cluster + reindex versus staged
+one-minor-at-a-time upgrade); the infrastructure change itself stays an open ops
+decision and is not made here.
+
+**Acceptance:** an edited record is retrievable within 60 s; an approved Shop
+Sales import is retrievable by product and month; a company with zero points gets
+"not indexed yet"; degraded Qdrant still yields `RetrievalUnavailable`; no hit is
+returned to a user without access (every hit re-authorized for the asker); the
+bulk reindex stops at its spend cap; the live Qdrant is 1.17.x once cut over.
+
+**Status:** planned — 2026-11-18
+
+---
+
+### AIH-31 — Follow-up anchors for chat turns
+
+**Plan ref:** [chat remediation plan](./ai-harness-chat-remediation-plan.md) §AIH-31. **Depends on:** AIH-37. **Size:** M
+
+Follow-up questions ("what about the previous month?") lose the records the last
+answer was about. Carry typed anchors forward: add envelope v2 `anchor_refs`
+(`entity_type`, `entity_id`) built from the last grounded turn plus the #444
+`reviewedRecords`, capped at 8 and never containing prose. Anchors are
+re-authorized through `fetch_authorized_live_snapshots` on every turn. Resolution
+priority is UI record > named record > anchors > ANN search. Recognise reference
+words, show a "Using:" label for the active anchors with a clear control. Deploy
+the gateway before the api-server.
+
+**Acceptance:** a follow-up resolves to the prior record without a name; revoked
+access drops the anchor; prose is never persisted as an anchor; the cap of 8
+holds; the "Using:" label appears and clearing it removes the anchors; an old
+gateway ignores v2 fields safely.
+
+**Status:** planned — 2026-11-18
+
+---
+
+### AIH-32 — Multilingual read planner (lexicon-only)
+
+**Plan ref:** [chat remediation plan](./ai-harness-chat-remediation-plan.md) §AIH-32. **Depends on:** AIH-30, AIH-31. **Size:** L
+
+Move sales/farm/support read routing out of web-side parsers into the gateway.
+Add a `ReadPlan` enum in `harness/read_plan.rs` and lexicons at
+`erp-skills/rag_generation/lexicon/{en,fr,rw,sw,pt-BR}.json` with Unicode
+case-folding. Resolve labels via `authoritative_search` with Clarify choices when
+ambiguous. The gateway executes sales, farm and support reads behind a per-company
+flag; add `module_backfill_record` and `farm_batch` entities. Decision: lexicon
+only, no router model; leave a clearly named trait/hook for a future router. The
+web routers are removed only after parity is proven.
+
+**Acceptance:** a parity test against the TypeScript parsers passes; at least 40
+eval questions per language, with proposed thresholds 95% for en/fr and 90% for
+rw/sw; ambiguous labels return Clarify choices; every read is re-authorized for
+the actor; flag off preserves current behavior.
+
+**Status:** planned — 2026-11-18
+
+---
+
+### AIH-33 — Gate withhold reasons and one repair
+
+**Plan ref:** [chat remediation plan](./ai-harness-chat-remediation-plan.md) §AIH-33. **Depends on:** AIH-15. **Size:** M
+
+Withheld answers are indistinguishable. Add a `WithholdReason` enum and record
+reason, provider, model, language and spend per withheld turn; report 7-day counts
+by reason × model. Add one shape-only repair attempt for `Malformed`, `NoClaims`
+and `CoverageGap`. Authorization and source failures are never repaired. Build an
+eval corpus covering each reason.
+
+**Acceptance:** each withhold records one reason; counts by reason × model are
+queryable; at most one repair per turn and only for the three shape reasons; an
+auth/source failure is never repaired; the repair cannot add facts the evidence
+does not support.
+
+**Status:** planned — 2026-11-18
+
+---
+
+### AIH-34 — Chat to skill handoff
+
+**Plan ref:** [chat remediation plan](./ai-harness-chat-remediation-plan.md) §AIH-34. **Depends on:** AIH-32. **Size:** M
+
+When a question needs a governed skill run (for example a period report), offer it
+from the thread. Add a `Handoff` plan and a `start_skill_run` action in the BFF
+`ui_action_offers`, gated by the run permission, with a confirm card showing the
+spend estimate and an editable period. The run is a normal governed run; its
+result card returns to the thread as a decision history reference. A partial
+answer is shown first.
+
+**Acceptance:** the offer is absent without run permission; nothing starts without
+confirmation; the spend estimate and period shown match the run; the result card
+is linked in the thread; the partial answer precedes the offer.
+
+**Status:** planned — 2026-11-18
+
+---
+
+### AIH-35 — Withheld history reclassification
+
+**Plan ref:** [chat remediation plan](./ai-harness-chat-remediation-plan.md) §AIH-35. **Depends on:** AIH-33. **Size:** S
+
+Old runs that were really "not indexed" or retrieval failures are displayed as
+withheld. Reclassify on read, add an operator-only run-status correction with an
+audit record, a dry-run listing and usage counts.
+
+**Acceptance:** the dry run lists candidates without writing; correction needs the
+operator role and writes an audit row; usage counts reflect reclassification;
+stored evidence is unchanged.
+
+**Status:** planned — 2026-11-18
+
+---
+
+### AIH-36 — Release chat checks
+
+**Plan ref:** [chat remediation plan](./ai-harness-chat-remediation-plan.md) §AIH-36. **Depends on:** AIH-33. **Size:** M
+
+Extend release verification with one scenario per known gap, with known-gap
+support, for web releases. On by default with a recorded skip, using fresh
+sessions, run nightly, and gate on a withhold-rate threshold.
+
+**Acceptance:** each gap has a scenario; a known gap is reported, not hidden; a
+skip is recorded with reason; fresh sessions per scenario; nightly runs publish
+results; the withhold-rate gate fails the run when exceeded.
+
+**Status:** planned — 2026-11-18
+
+---
+
+### AIH-37 — #444 rollout guard
+
+**Plan ref:** [chat remediation plan](./ai-harness-chat-remediation-plan.md) §AIH-37. **Depends on:** #444. **Size:** S (P0 for the next deploy)
+
+Make the #444 rollout safe: a pause switch, a documented release order, a catalog
+version check, and migration 51 **split into expand and contract** so rollback
+stays safe. Verify on the signed-in pilot with RWF 71,406,345.45.
+
+**Acceptance:** pausing stops imports without data loss; release order is
+enforced or checked; a catalog version mismatch fails closed; expand ships first
+and contract only after verification; the pilot figure is reproduced.
+
+**Status:** planned — 2026-11-18
+
+---
+
+### AIH-38 — Retire certification steps from plans; record the AIH-30..38 plan
+
+**Plan ref:** [chat remediation plan](./ai-harness-chat-remediation-plan.md) §AIH-38. **Depends on:** none. **Size:** S
+
+Mark plans and guides that still require certifying, activating, manifest-
+refreshing or version-bumping repository-owned skills as superseded by
+[skill ownership and lifecycle](../plan/skill-ownership-and-lifecycle.md), rewrite
+AIH-19 to user-created skills and admission, commit this plan, add a short
+CLAUDE.md pointer, and add a CI check so the removed helper is not reintroduced
+as a required step.
+
+**Acceptance:** every doc outside `docs/evidence/` that names
+`finance-skill-manifests.py` or `certification-bundles` carries the banner;
+`scripts/check-retired-skill-steps.py` passes in CI; AIH-19 no longer reads as an
+open built-in certification requirement.
+
+**Status:** planned — 2026-11-18
 
 ---
 
@@ -1129,3 +1462,13 @@ overridden. Extension execution stays disabled until M9 passes.
 9. AIH-19 on one flagged pilot → AIH-6 bounded wider migration
 10. AIH-10 → AIH-11 → optional AIH-12
 11. AIH-25 and AIH-26 as separately admitted later capabilities after full M6
+12. AIH-27 after the H6 pilot is admitted; AIH-28 only after P1
+13. Chat remediation (see the [plan](./ai-harness-chat-remediation-plan.md); one PR per workstream):
+    - Batch A: AIH-37 rollout guard (next deploy; migration 51 expand first)
+    - Batch B: AIH-36 baseline checks, AIH-33 reasons, AIH-35 (wave 0 gate: pilot verified)
+    - Batch C: AIH-30 and AIH-31 (wave 1 gate: fixture hits; gateway before api-server)
+    - Batch D: AIH-32 en/fr lexicons and planner behind the per-company flag
+    - Batch E: AIH-32 rw/sw/pt-BR (wave 2 gate: parity passes)
+    - Batch F: AIH-33 repair, then AIH-34 stacked on AIH-32
+    - Batch G: AIH-32 web router removal, AIH-36 withhold-rate gate (wave 3 gate: 7 nights green)
+    - Batch H: AIH-38 docs cleanup (independent; may land any time)

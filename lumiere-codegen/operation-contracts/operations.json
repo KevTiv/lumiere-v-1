@@ -1,13 +1,33 @@
 {
   "operations": {
+    "run_knowledge_guide_tests": {
+      "client_facing": false,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/tests/platform/mod.rs runtime guide lifecycle regression reducer",
+      "idempotency": "non_idempotent",
+      "semantic_kind": "test"
+    },
+    "save_knowledge_guide": {
+      "client_facing": true,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/documents/knowledge_guides.rs: save_knowledge_guide binds request key to actor, company, complete payload and exact prior revision.",
+      "idempotency": "request_guarded",
+      "semantic_kind": "command"
+    },
     "acknowledge_iot_action": {
       "client_facing": true,
       "codec": {
         "id": "spacetimedb-sats-json",
         "version": 1
       },
-      "evidence": "spacetimedb/src/iot/actions.rs:278 reducer body shows keyed overwrite/delete or recomputation; session-exposed.",
-      "idempotency": "idempotent",
+      "evidence": "spacetimedb/src/iot/actions.rs:274 reducer accepts only Sent actions and rejects replay after acknowledgement; session-exposed.",
+      "idempotency": "state_guarded",
       "semantic_kind": "command"
     },
     "activate_consignment_agreement": {
@@ -221,12 +241,12 @@
       "semantic_kind": "command"
     },
     "cancel_replenishment_run": {
-      "client_facing": false,
+      "client_facing": true,
       "codec": {
         "id": "spacetimedb-sats-json",
         "version": 1
       },
-      "evidence": "spacetimedb/src/inventory/replenishment.rs:912 reducer deletes the rule's pending runs and succeeds as a no-op when none exist; denied until a session call site exists.",
+      "evidence": "spacetimedb/src/inventory/replenishment.rs:912 reducer deletes the rule's pending runs and succeeds as a no-op when none exist; exposed through the Inventory replenishment scheduler UI.",
       "idempotency": "idempotent",
       "semantic_kind": "command"
     },
@@ -366,7 +386,7 @@
         "id": "spacetimedb-sats-json",
         "version": 1
       },
-      "evidence": "spacetimedb/src/manufacturing/manufacturing_orders.rs:534 reducer body shows current-state or membership guard; session-exposed.",
+      "evidence": "spacetimedb/src/manufacturing/manufacturing_orders.rs confirm_manufacturing_order accepts Draft only; a routed BOM creates exactly one owned mrp_workorder per operation, updates mrp_workcenter counters, and confirms the same mrp_production. Replay rejects before new rows; session-exposed.",
       "idempotency": "state_guarded",
       "semantic_kind": "command"
     },
@@ -450,13 +470,43 @@
       "idempotency": "non_idempotent",
       "semantic_kind": "command"
     },
-    "create_bom_byproduct": {
-      "client_facing": false,
+    "configure_workcenter_cost_rate": {
+      "client_facing": true,
       "codec": {
         "id": "spacetimedb-sats-json",
         "version": 1
       },
-      "evidence": "spacetimedb/src/manufacturing/bill_of_materials.rs:664 reducer rejects a duplicate byproduct for the same BOM and cost shares above 100; denied until a session call site exists.",
+      "evidence": "spacetimedb/src/manufacturing/costing.rs configure_workcenter_cost_rate validates a scoped active workcenter and overwrites its keyed rate; audit and organization commits remain append-only. Typed frontend BFF cost configuration caller; session-exposed.",
+      "idempotency": "non_idempotent",
+      "semantic_kind": "operator"
+    },
+    "configure_manufacturing_valuation": {
+      "client_facing": true,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/manufacturing/costing.rs configure_manufacturing_valuation validates same-company posting accounts and overwrites keyed valuation configuration; audit and organization commits remain append-only. Typed frontend BFF valuation configuration caller; session-exposed.",
+      "idempotency": "non_idempotent",
+      "semantic_kind": "operator"
+    },
+    "create_bom_byproduct": {
+      "client_facing": true,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/manufacturing/bill_of_materials.rs:664 reducer rejects a duplicate byproduct for the same BOM and cost shares above 100; exposed through the BOM row action.",
+      "idempotency": "state_guarded",
+      "semantic_kind": "command"
+    },
+    "create_company_fleet_service_type": {
+      "client_facing": true,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/fleet/fleet.rs checks create permission, company scope and an existing active exact name before inserting.",
       "idempotency": "state_guarded",
       "semantic_kind": "command"
     },
@@ -930,6 +980,16 @@
       "idempotency": "non_idempotent",
       "semantic_kind": "command"
     },
+    "create_reviewed_stock_draft": {
+      "client_facing": true,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "inventory/reviewed_stock.rs: actor-scoped review fingerprint and atomic receipt prevent duplicate drafts",
+      "idempotency": "request_guarded",
+      "semantic_kind": "command"
+    },
     "create_routing_workcenter": {
       "client_facing": true,
       "codec": {
@@ -1161,12 +1221,12 @@
       "semantic_kind": "command"
     },
     "create_workorder_quality_check": {
-      "client_facing": false,
+      "client_facing": true,
       "codec": {
         "id": "spacetimedb-sats-json",
         "version": 1
       },
-      "evidence": "spacetimedb/src/inventory/quality.rs:405 reducer requires an in-progress work order without an existing quality check; denied until a session call site exists.",
+      "evidence": "spacetimedb/src/inventory/quality.rs:405 reducer requires an in-progress work order without an existing quality check; exposed through the workorder quality action.",
       "idempotency": "state_guarded",
       "semantic_kind": "command"
     },
@@ -1511,12 +1571,12 @@
       "semantic_kind": "operator"
     },
     "fail_workorder_quality_check": {
-      "client_facing": false,
+      "client_facing": true,
       "codec": {
         "id": "spacetimedb-sats-json",
         "version": 1
       },
-      "evidence": "spacetimedb/src/inventory/quality.rs:507 reducer rejects an already completed check; denied until a session call site exists.",
+      "evidence": "spacetimedb/src/inventory/quality.rs:507 reducer rejects an already completed check; exposed through the workorder quality action.",
       "idempotency": "state_guarded",
       "semantic_kind": "command"
     },
@@ -1529,6 +1589,16 @@
       "evidence": "spacetimedb/src/manufacturing/manufacturing_orders.rs:905 reducer body shows current-state or membership guard; session-exposed.",
       "idempotency": "state_guarded",
       "semantic_kind": "operator"
+    },
+    "finish_manufacturing_order_with_tracking": {
+      "client_facing": true,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/manufacturing/manufacturing_orders.rs: finish_manufacturing_order_with_tracking validates exact lot/serial attribution and shares the ToClose state guard with finish.",
+      "idempotency": "state_guarded",
+      "semantic_kind": "command"
     },
     "finish_workorder": {
       "client_facing": true,
@@ -2001,14 +2071,14 @@
       "semantic_kind": "command"
     },
     "release_document_legal_hold": {
-      "client_facing": false,
+      "client_facing": true,
       "codec": {
         "id": "spacetimedb-sats-json",
         "version": 1
       },
-      "evidence": "spacetimedb/src/documents/legal_hold.rs:156 reducer body shows keyed overwrite/delete or recomputation; denied.",
+      "evidence": "spacetimedb/src/documents/legal_hold.rs:156 reducer releases an active legal hold behind document admin permission with audit logging; session-exposed for the document page.",
       "idempotency": "idempotent",
-      "semantic_kind": "internal"
+      "semantic_kind": "command"
     },
     "release_picking_wave": {
       "client_facing": true,
@@ -2331,22 +2401,92 @@
       "semantic_kind": "operator"
     },
     "schedule_replenishment_run": {
-      "client_facing": false,
+      "client_facing": true,
       "codec": {
         "id": "spacetimedb-sats-json",
         "version": 1
       },
-      "evidence": "spacetimedb/src/inventory/replenishment.rs:853 reducer rejects a rule that already has a pending scheduled run; denied until a session call site exists.",
+      "evidence": "spacetimedb/src/inventory/replenishment.rs:853 reducer rejects a rule that already has a pending scheduled run; exposed through the Inventory replenishment scheduler UI.",
       "idempotency": "state_guarded",
       "semantic_kind": "command"
     },
-    "scrap_finished_manufacturing_output": {
+    "run_manufacturing_tracked_output_test": {
       "client_facing": false,
       "codec": {
         "id": "spacetimedb-sats-json",
         "version": 1
       },
-      "evidence": "spacetimedb/src/manufacturing/manufacturing_orders.rs:1200 reducer takes a caller idempotency key and rejects a reused key; denied until a session call site exists.",
+      "evidence": "spacetimedb/tests/manufacturing/tracked_output_test.rs: isolated persisted domain proof; test-only reducer denied to session callers.",
+      "idempotency": "non_idempotent",
+      "semantic_kind": "operator"
+    },
+    "run_manufacturing_bom_to_close_domain_lifecycle_test": {
+      "client_facing": false,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/tests/manufacturing/mod.rs invokes the persisted full manufacturing lifecycle proof with isolated fixture writes; test-only reducer denied to session callers.",
+      "idempotency": "non_idempotent",
+      "semantic_kind": "operator"
+    },
+    "run_manufacturing_bom_routing_lifecycle_test": {
+      "client_facing": false,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/tests/manufacturing/mod.rs invokes the persisted routing ownership and predecessor proof with isolated fixture writes; test-only reducer denied to session callers.",
+      "idempotency": "non_idempotent",
+      "semantic_kind": "operator"
+    },
+    "run_manufacturing_actual_cost_valuation_test": {
+      "client_facing": false,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/tests/manufacturing/mod.rs invokes the persisted manufacturing cost and posted accounting valuation proof with isolated fixture writes; test-only reducer denied to session callers.",
+      "idempotency": "non_idempotent",
+      "semantic_kind": "operator"
+    },
+    "run_manufacturing_cost_configuration_scope_test": {
+      "client_facing": false,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/tests/manufacturing/mod.rs invokes the persisted cost configuration scope and closed-period rejection proof with isolated fixture writes; test-only reducer denied to session callers.",
+      "idempotency": "non_idempotent",
+      "semantic_kind": "operator"
+    },
+    "scrap_finished_manufacturing_output": {
+      "client_facing": true,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/manufacturing/manufacturing_orders.rs:1200 reducer takes a caller idempotency key and rejects a reused key; exposed through the manufacturing-order scrap action.",
+      "idempotency": "request_guarded",
+      "semantic_kind": "command"
+    },
+    "scrap_manufacturing_material": {
+      "client_facing": true,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/manufacturing/manufacturing_orders.rs: scrap_manufacturing_material requires exact available BOM material stock in Progress before consumption and rejects reused request references.",
+      "idempotency": "request_guarded",
+      "semantic_kind": "command"
+    },
+    "scrap_tracked_manufacturing_output": {
+      "client_facing": true,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/manufacturing/manufacturing_orders.rs: scrap_tracked_manufacturing_output bounds scrap by the exact owned output move and rejects reused request references.",
       "idempotency": "request_guarded",
       "semantic_kind": "command"
     },
@@ -2370,6 +2510,16 @@
       "idempotency": "state_guarded",
       "semantic_kind": "command"
     },
+    "set_bom_operations": {
+      "client_facing": false,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/manufacturing/bill_of_materials.rs set_bom_operations validates ordered scoped routing and rejects changes after any MO references the BOM; audit and organization commits remain append-only. No enumerated frontend BFF caller.",
+      "idempotency": "non_idempotent",
+      "semantic_kind": "operator"
+    },
     "set_document_retention": {
       "client_facing": true,
       "codec": {
@@ -2387,6 +2537,16 @@
         "version": 1
       },
       "evidence": "spacetimedb/src/documents/drive_sync.rs:364 reducer body shows keyed overwrite/delete or recomputation; denied.",
+      "idempotency": "idempotent",
+      "semantic_kind": "internal"
+    },
+    "set_helpdesk_related_record": {
+      "client_facing": false,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/helpdesk/related_records.rs: exact ticket-keyed relation is inserted, replaced, or explicitly cleared after tenant and target authorization",
       "idempotency": "idempotent",
       "semantic_kind": "internal"
     },
@@ -2580,6 +2740,16 @@
       "idempotency": "idempotent",
       "semantic_kind": "command"
     },
+    "unreserve_stock_picking": {
+      "client_facing": true,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/inventory/stock.rs:3213 reducer accepts only assigned pickings and returns them to confirmed; session-exposed for the transfer record page with exact canonical readback.",
+      "idempotency": "state_guarded",
+      "semantic_kind": "command"
+    },
     "unreserve_stock_quant": {
       "client_facing": true,
       "codec": {
@@ -2661,14 +2831,14 @@
       "semantic_kind": "command"
     },
     "update_document_template": {
-      "client_facing": false,
+      "client_facing": true,
       "codec": {
         "id": "spacetimedb-sats-json",
         "version": 1
       },
-      "evidence": "spacetimedb/src/documents/templates.rs:235 reducer body shows keyed overwrite/delete or recomputation; denied.",
+      "evidence": "spacetimedb/src/documents/templates.rs:update_document_template performs a permission-checked keyed update in the exact organization/company scope; invoice profiles remain immutable; session-exposed for template editing, deactivation and reactivation.",
       "idempotency": "idempotent",
-      "semantic_kind": "internal"
+      "semantic_kind": "command"
     },
     "update_fleet_vehicle": {
       "client_facing": true,
@@ -2678,6 +2848,16 @@
       },
       "evidence": "spacetimedb/src/fleet/fleet.rs:430 reducer body shows a tenant/company-scoped current-state guard; session-exposed.",
       "idempotency": "state_guarded",
+      "semantic_kind": "command"
+    },
+    "update_fleet_vehicle_details": {
+      "client_facing": true,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/fleet/fleet.rs:518 reducer body shows keyed overwrite with tenant/company guard; session-exposed.",
+      "idempotency": "idempotent",
       "semantic_kind": "command"
     },
     "update_google_drive_connection": {
@@ -2759,6 +2939,16 @@
       "evidence": "spacetimedb/src/documents/templates.rs:356 reducer body shows keyed overwrite/delete or recomputation; denied.",
       "idempotency": "idempotent",
       "semantic_kind": "internal"
+    },
+    "update_manufacturing_order": {
+      "client_facing": true,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/manufacturing/manufacturing_orders.rs:651 reducer body shows Draft-state guard and tenant/company-scoped overwrite; session-exposed.",
+      "idempotency": "state_guarded",
+      "semantic_kind": "command"
     },
     "update_pos_terminal": {
       "client_facing": true,
@@ -2947,6 +3137,16 @@
         "version": 1
       },
       "evidence": "spacetimedb/src/inventory/warehouse.rs:722 reducer body shows keyed overwrite/delete or recomputation; session-exposed.",
+      "idempotency": "idempotent",
+      "semantic_kind": "command"
+    },
+    "update_stock_picking": {
+      "client_facing": true,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/inventory/stock.rs:4012 reducer accepts only draft pickings and overwrites the supplied header fields; session-exposed for the transfer record page with exact canonical readback.",
       "idempotency": "idempotent",
       "semantic_kind": "command"
     },
@@ -3178,6 +3378,126 @@
       },
       "evidence": "spacetimedb/src/projects/timesheets.rs:841 reducer body shows keyed overwrite/delete or recomputation; session-exposed.",
       "idempotency": "idempotent",
+      "semantic_kind": "command"
+    },
+    "nominate_knowledge_guide": {
+      "client_facing": true,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "Exact author/current-revision guide nomination; canonical complete evidence selection deduplicated through existing knowledge owner.",
+      "idempotency": "request_guarded",
+      "semantic_kind": "command"
+    },
+    "purge_reviewed_expired_documents": {
+      "client_facing": true,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "Exact reviewed organization-wide eligible document set compared inside canonical purge transaction; stale scope rejects.",
+      "idempotency": "request_guarded",
+      "semantic_kind": "command"
+    },
+    "run_configured_record_creation_tests": {
+      "client_facing": false,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "Development-only native configured creation regression; never session exposed.",
+      "idempotency": "non_idempotent",
+      "semantic_kind": "test"
+    },
+    "move_document": {
+      "client_facing": true,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/documents/: move_document authorizes current source/destination state and changes only existing stable records; retry never creates a new folder or document.",
+      "idempotency": "state_guarded",
+      "semantic_kind": "command"
+    },
+    "move_document_folder": {
+      "client_facing": true,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/documents/: move_document_folder authorizes current source/destination state and changes only existing stable records; retry never creates a new folder or document.",
+      "idempotency": "state_guarded",
+      "semantic_kind": "command"
+    },
+    "restore_document_folder": {
+      "client_facing": true,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/documents/: restore_document_folder authorizes current source/destination state and changes only existing stable records; retry never creates a new folder or document.",
+      "idempotency": "state_guarded",
+      "semantic_kind": "command"
+    },
+    "trash_document_folder": {
+      "client_facing": true,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/documents/: trash_document_folder authorizes current source/destination state and changes only existing stable records; retry never creates a new folder or document.",
+      "idempotency": "state_guarded",
+      "semantic_kind": "command"
+    },
+    "queue_project_delivery": {
+      "client_facing": true,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/projects/psa_advanced.rs: user explicitly authorizes one new validated delivery for a project. Historical requests never become sendable.",
+      "idempotency": "request_guarded",
+      "semantic_kind": "command"
+    },
+    "claim_project_delivery": {
+      "client_facing": false,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/projects/psa_advanced.rs: the active project worker exclusively claims a queued scoped request before network I/O.",
+      "idempotency": "state_guarded",
+      "semantic_kind": "operator"
+    },
+    "record_project_delivery": {
+      "client_facing": false,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/projects/psa_advanced.rs: active project worker records an immutable receipt or requests review against a matching claim.",
+      "idempotency": "request_guarded",
+      "semantic_kind": "operator"
+    },
+    "dispatch_cycle_count_rotation": {
+      "client_facing": false,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/inventory/cycle_count/rotation.rs: the registered workflow worker rechecks scope and due receipts before each effect",
+      "idempotency": "state_guarded",
+      "semantic_kind": "operator"
+    },
+    "set_cycle_count_rotation_paused": {
+      "client_facing": true,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/inventory/cycle_count/rotation.rs: the authorized count planner sets explicit pause state on a single company-scoped batch",
+      "idempotency": "state_guarded",
       "semantic_kind": "command"
     }
   },

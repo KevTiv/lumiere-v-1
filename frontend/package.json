@@ -3,19 +3,31 @@
   "private": true,
   "packageManager": "pnpm@10.31.0",
   "scripts": {
-    "i18n:check": "node scripts/check-json-duplicate-keys.mjs && node scripts/check-i18n-keys.mjs",
+    "contracts:verify-vendored": "node scripts/verify-vendored-contracts.mjs",
+    "contracts:generate-browser-operations": "node scripts/generate-browser-operation-ids.mjs",
+    "contracts:check-browser-operations": "node scripts/generate-browser-operation-ids.mjs --check && node --test scripts/generate-browser-operation-ids.test.mjs",
+    "contracts:generate-dashboard-scope": "node ../scripts/generate-dashboard-source-scope.mjs",
+    "contracts:check-dashboard-scope": "node ../scripts/generate-dashboard-source-scope.mjs --check",
+    "states:generate": "node scripts/generate-state-registry.mjs && node scripts/generate-state-labels.mjs",
+    "states:check": "node scripts/check-state-usage.mjs && node --test scripts/generate-state-registry.test.mjs scripts/check-state-usage.test.mjs && pnpm --filter @lumiere/erp-shared exec node --import tsx --test ../i18n/tests/state-labels.test.ts",
+    "i18n:check": "pnpm states:check && node scripts/check-json-duplicate-keys.mjs && node scripts/check-i18n-keys.mjs && node scripts/check-i18n-locales.mjs && node scripts/build-kinyarwanda-loanwords.mjs --check",
+    "i18n:loanwords": "node scripts/build-kinyarwanda-loanwords.mjs",
+    "i18n:coverage": "node scripts/check-i18n-locales.mjs",
     "i18n:check-json": "node scripts/check-json-duplicate-keys.mjs",
     "i18n:normalize-filters": "node scripts/normalize-i18n-filter-options.mjs",
     "type-debt:check": "node scripts/check-opaque-record-ratchet.mjs",
     "type-debt:self-test": "node scripts/check-opaque-record-ratchet.mjs --self-test",
+    "selects:check": "node scripts/check-shared-selects.mjs --self-test && node scripts/check-shared-selects.mjs",
+    "modals:check": "node scripts/check-erp-modals.mjs --self-test && node scripts/check-erp-modals.mjs",
     "operation-transport:check": "node scripts/check-browser-operation-transport.mjs",
     "operation-transport:self-test": "node scripts/check-browser-operation-transport.mjs --self-test",
     "cov-correctness:check": "python3 ../scripts/validate-cov00c-correctness-census.py",
     "cov-evidence:check": "python3 ../scripts/validate-cov00d-evidence-matrix.py",
     "cov-seed-inventory:check": "python3 ../scripts/validate-cov02-seed-inventory.py && pnpm --dir web first-org-fixture:check",
+    "cov-launch-manifest:check": "python3 ../scripts/validate-cov27-launch-manifest.py && python3 ../scripts/test_validate_cov27_launch_manifest.py",
     "web": "pnpm --filter ./web dev",
     "mobile": "pnpm --filter mobile start",
-    "stdb:generate": "spacetime generate --lang typescript --out-dir packages/stdb/src/generated --module-path ../spacetimedb",
+    "stdb:generate": "make -C .. generate-stdb-ts-sdk",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck"
   },
@@ -74,5 +86,8 @@
     "@rn-primitives/toggle-group": "^1.2.0",
     "@rn-primitives/toolbar": "^1.2.0",
     "@rn-primitives/tooltip": "^1.2.0"
+  },
+  "engines": {
+    "node": "26.x"
   }
 }

@@ -6,18 +6,36 @@
 
 use crate::error::ApiError;
 use serde_json::Value;
-use stdb_auth::FieldAccessContext;
+use stdb_auth::{identity_sql_literal, FieldAccessContext};
 use stdb_client::StdbClient;
 
+pub(crate) mod bounded_windows;
 mod candidate_scope;
 mod company_scope;
 mod definitions;
+mod draft;
 mod human_tasks;
 mod operations;
+mod simulation;
+mod work_boards;
+
+pub(crate) use company_scope::allowed_company_ids;
+pub(crate) use draft::{read_workflow_draft, DRAFT_RESOURCES};
+pub(crate) use simulation::read_workflow_simulation_trace;
+
+pub(crate) struct WorkflowReadback {
+    pub company_id: Option<u64>,
+    pub response: Value,
+}
+
+pub(crate) use work_boards::{
+    read_work_board, work_source_for_model, WorkBoardRequest, WorkScope, WorkSource,
+    WorkTaskReadbackRequest,
+};
 
 use candidate_scope::query_human_task_inbox;
-use company_scope::{allowed_company_ids, row_company_allowed, row_optional_company_allowed};
-use definitions::project_workflow_version;
+use company_scope::{row_company_allowed, row_optional_company_allowed};
+use definitions::{project_workflow_edge, project_workflow_version};
 use human_tasks::{project_human_task, project_task_event};
 use operations::{
     project_decision_event, project_migration_plan, project_migration_preflight,
@@ -53,8 +71,8 @@ write_date, metadata";
 
 const WORKFLOW_EDGE_COLS: &str =
     "id, organization_id, company_id, workflow_id, workflow_version_id, \
-edge_key, from_node_key, to_node_key, sequence, create_uid, create_date, write_uid, write_date, \
-metadata";
+edge_key, from_node_key, to_node_key, sequence, signal_key, condition, create_uid, create_date, write_uid, \
+write_date, metadata";
 
 const WORKFLOW_INSTANCE_COLS: &str =
     "id, organization_id, company_id, workflow_id, workflow_version_id, \
@@ -89,6 +107,9 @@ source_workflow_version_id, target_workflow_version_id, outcome, reason, mapping
 idempotency_key, prior_instance_revision, next_instance_revision, error_summary, recorded_by, \
 recorded_at";
 
+const SUBJECT_SNAPSHOT_COLS: &str = "id, organization_id, company_id, subject_model, subject_id, \
+workflow_version_id, subject_revision_hash, fields, requested_at";
+
 pub fn is_private_workflow_resource(resource: &str) -> bool {
     matches!(
         resource,
@@ -106,6 +127,7 @@ pub fn is_private_workflow_resource(resource: &str) -> bool {
             | "workflow-migration-plans"
             | "workflow-migration-preflights"
             | "workflow-migration-results"
+            | "workflow-subject-snapshots"
             // Legacy keys: fail closed with empty/not-found via early arms below.
             | "approval-requests-inbox"
             | "approval-requests"
@@ -205,6 +227,7 @@ pub async fn execute_private_workflow_query(
             let mut rows: Vec<Value> = rows
                 .into_iter()
                 .filter(|r| row_optional_company_allowed(r, &company_ids))
+                .map(project_workflow_edge)
                 .collect();
             sort_rows_by_id_desc(&mut rows);
             Ok(Some(rows))
@@ -325,6 +348,20 @@ pub async fn execute_private_workflow_query(
             sort_rows_by_id_desc(&mut rows);
             Ok(Some(rows))
         }
+        "workflow-subject-snapshots" => {
+            let requested_by = identity_sql_literal(identity_hex).map_err(ApiError::Internal)?;
+            let sql = format!(
+                "SELECT {SUBJECT_SNAPSHOT_COLS} FROM workflow_subject_snapshot \
+                 WHERE organization_id = {organization_id} AND requested_by = {requested_by}"
+            );
+            let rows = owner.query_sql(&sql).await.map_err(ApiError::internal)?;
+            let company_ids = allowed_company_ids(owner, organization_id, field_access).await?;
+            let rows = rows
+                .into_iter()
+                .filter(|row| row_company_allowed(row, &company_ids))
+                .collect();
+            Ok(Some(rows))
+        }
         _ => Ok(None),
     }
 }
@@ -364,11 +401,11 @@ fn enum_tag(row: &Value, camel: &str) -> Option<String> {
     }
     // Tagged unit enum object: { "Open": [] } or { "tag": "Open" }
     if let Some(obj) = v.as_object() {
-        if obj.len() == 1 {
-            return obj.keys().next().cloned();
-        }
         if let Some(tag) = obj.get("tag").and_then(|t| t.as_str()) {
             return Some(tag.to_string());
+        }
+        if obj.len() == 1 {
+            return obj.keys().next().cloned();
         }
     }
     None
@@ -443,6 +480,7 @@ mod tests {
     fn private_resource_detection() {
         assert!(is_private_workflow_resource("workflow-human-tasks-inbox"));
         assert!(is_private_workflow_resource("workflows"));
+        assert!(is_private_workflow_resource("workflow-subject-snapshots"));
         assert!(!is_private_workflow_resource("contacts"));
     }
 

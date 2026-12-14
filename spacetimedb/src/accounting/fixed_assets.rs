@@ -9,6 +9,8 @@
 /// ## Tables
 /// - `AccountAsset` — Fixed asset records with depreciation tracking
 /// - `AccountAssetDepreciationLine` — Individual depreciation entries
+use crate::core::business_changes::write_business_audit;
+use chrono::{DateTime, Months, Utc};
 use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::accounting::analytic_accounting::account_analytic_account;
@@ -19,7 +21,7 @@ use crate::accounting::relations::{
 };
 use crate::core::organization::{company, require_company_in_organization};
 use crate::core::users::find_user_profile_for_identity;
-use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
+use crate::helpers::{check_permission, AuditLogParams};
 use crate::types::{AccountInternalGroup, AssetState, AssetType, DepreciationMethod, JournalType};
 
 // ── Tables ───────────────────────────────────────────────────────────────────
@@ -487,9 +489,10 @@ pub fn create_account_asset(
         ctx.db.account_asset().id().update(parent);
     }
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_account_asset",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_asset",
@@ -511,7 +514,7 @@ pub fn create_account_asset(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     record_result(
         ctx,
@@ -795,9 +798,10 @@ pub fn update_account_asset(
         ..asset
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_account_asset",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_asset",
@@ -808,7 +812,7 @@ pub fn update_account_asset(
             changed_fields,
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -845,9 +849,10 @@ pub fn delete_account_asset(
 
     ctx.db.account_asset().id().delete(&asset_id);
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "delete_account_asset",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_asset",
@@ -860,7 +865,7 @@ pub fn delete_account_asset(
             changed_fields: vec!["id".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -892,9 +897,10 @@ pub fn confirm_account_asset(
         ..asset
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "confirm_account_asset",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_asset",
@@ -905,7 +911,7 @@ pub fn confirm_account_asset(
             changed_fields: vec!["state".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -933,9 +939,10 @@ pub fn close_account_asset(
         ..asset
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "close_account_asset",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_asset",
@@ -946,7 +953,7 @@ pub fn close_account_asset(
             changed_fields: vec!["state".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1051,9 +1058,10 @@ pub fn create_depreciation_line(
         ..asset
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_depreciation_line",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_asset_depreciation_line",
@@ -1071,7 +1079,7 @@ pub fn create_depreciation_line(
             changed_fields: vec!["asset_id".to_string(), "amount".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     record_result(
         ctx,
@@ -1085,6 +1093,105 @@ pub fn create_depreciation_line(
     );
 
     Ok(())
+}
+
+struct DepreciationBoardValue {
+    amount: f64,
+    date: Timestamp,
+    remaining: f64,
+    depreciated: f64,
+}
+
+/// Date each saved installment from the original anchor, retaining month-end clamping.
+/// Amount policy belongs to the depreciation method below; balances use its actual sum.
+fn depreciation_board_values(
+    first_date: Timestamp,
+    period_months: u32,
+    depreciable_amount: f64,
+    amounts: &[f64],
+) -> Result<Vec<DepreciationBoardValue>, String> {
+    let anchor = DateTime::<Utc>::from_timestamp_micros(first_date.to_micros_since_unix_epoch())
+        .ok_or("depreciation start date is out of range")?;
+    let mut values = Vec::with_capacity(amounts.len());
+    let mut depreciated = 0.0;
+    for amount in amounts.iter().copied().filter(|amount| *amount > 0.0) {
+        let index = u32::try_from(values.len()).map_err(|_| "too many depreciation periods")?;
+        let months = period_months
+            .checked_mul(index)
+            .ok_or("depreciation date is out of range")?;
+        let date = anchor
+            .checked_add_months(Months::new(months))
+            .ok_or("depreciation date is out of range")?;
+        depreciated += amount;
+        values.push(DepreciationBoardValue {
+            amount,
+            date: Timestamp::from_micros_since_unix_epoch(date.timestamp_micros()),
+            remaining: (depreciable_amount - depreciated).max(0.0),
+            depreciated,
+        });
+    }
+    Ok(values)
+}
+
+#[cfg(test)]
+mod depreciation_board_tests {
+    use super::*;
+
+    fn date(iso: &str) -> Timestamp {
+        let value = DateTime::parse_from_rfc3339(iso).expect("valid test timestamp");
+        Timestamp::from_micros_since_unix_epoch(value.timestamp_micros())
+    }
+
+    #[test]
+    fn monthly_dates_stay_anchored_after_a_short_month() {
+        let values = depreciation_board_values(
+            date("2026-01-31T09:15:00.123456Z"),
+            1,
+            300.0,
+            &[100.0, 100.0, 100.0],
+        )
+        .expect("valid schedule");
+        assert_eq!(values[0].date, date("2026-01-31T09:15:00.123456Z"));
+        assert_eq!(values[1].date, date("2026-02-28T09:15:00.123456Z"));
+        assert_eq!(values[2].date, date("2026-03-31T09:15:00.123456Z"));
+    }
+
+    #[test]
+    fn annual_dates_clamp_leap_day_and_respect_method_period() {
+        let values =
+            depreciation_board_values(date("2024-02-29T00:00:00Z"), 12, 200.0, &[100.0, 100.0])
+                .expect("valid schedule");
+        assert_eq!(values[1].date, date("2025-02-28T00:00:00Z"));
+    }
+
+    #[test]
+    fn unequal_installments_use_the_actual_cumulative_sum() {
+        let values = depreciation_board_values(
+            date("2026-01-31T00:00:00Z"),
+            3,
+            1_000.0,
+            &[100.0, 90.0, 81.0],
+        )
+        .expect("valid schedule");
+        assert_eq!(values[1].date, date("2026-04-30T00:00:00Z"));
+        assert_eq!(values[2].date, date("2026-07-31T00:00:00Z"));
+        assert_eq!(values[1].depreciated, 190.0);
+        assert_eq!(values[1].remaining, 810.0);
+        assert_eq!(values[2].depreciated, 271.0);
+        assert_eq!(values[2].remaining, 729.0);
+        assert_eq!(values[2].amount, 81.0);
+    }
+
+    #[test]
+    fn out_of_range_dates_return_an_error_before_any_lines_are_saved() {
+        assert!(depreciation_board_values(
+            date("2026-01-31T00:00:00Z"),
+            u32::MAX,
+            300.0,
+            &[100.0, 100.0, 100.0],
+        )
+        .is_err());
+    }
 }
 
 #[spacetimedb::reducer]
@@ -1149,13 +1256,17 @@ pub fn compute_depreciation_board(
         }
     };
 
+    let board_values = depreciation_board_values(
+        asset
+            .first_depreciation_date
+            .unwrap_or(asset.acquisition_date),
+        asset.method_period,
+        depreciable_amount,
+        &depreciation_amounts,
+    )?;
     let mut sequence = 0;
-    let mut board_ids = Vec::new();
-    for amount in depreciation_amounts {
-        if amount <= 0.0 {
-            continue;
-        }
-
+    let mut board_ids = Vec::with_capacity(board_values.len());
+    for value in board_values {
         sequence += 1;
 
         let line = ctx
@@ -1171,12 +1282,10 @@ pub fn compute_depreciation_board(
                 move_id: None,
                 move_check: false,
                 move_posted_check: false,
-                amount,
-                depreciation_date: asset
-                    .first_depreciation_date
-                    .unwrap_or(asset.acquisition_date),
-                remaining_value: depreciable_amount - (amount * sequence as f64),
-                depreciated_value: amount * sequence as f64,
+                amount: value.amount,
+                depreciation_date: value.date,
+                remaining_value: value.remaining,
+                depreciated_value: value.depreciated,
                 create_uid: Some(ctx.sender()),
                 create_date: Some(ctx.timestamp),
                 write_uid: Some(ctx.sender()),
@@ -1194,9 +1303,10 @@ pub fn compute_depreciation_board(
         ..asset
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "compute_depreciation_board",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_asset",
@@ -1207,7 +1317,7 @@ pub fn compute_depreciation_board(
             changed_fields: vec!["depreciation_board".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1262,9 +1372,10 @@ pub fn dispose_account_asset(
         ..asset
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "dispose_account_asset",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_asset",
@@ -1275,7 +1386,7 @@ pub fn dispose_account_asset(
             changed_fields: vec!["state".to_string(), "disposal_date".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1299,9 +1410,10 @@ pub fn set_asset_active(
         ..asset
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "set_asset_active",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_asset",
@@ -1312,7 +1424,7 @@ pub fn set_asset_active(
             changed_fields: vec!["active".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }

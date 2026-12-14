@@ -1,5 +1,8 @@
+import { helpdeskTicketLabels, ticketPriorityLabels } from "@lumiere/i18n/state-labels"
+import { entityColumnLayouts } from "./entity-column-layouts"
 import type { TFunction } from "i18next"
 import type { EntityViewConfig } from "./entity-view-types"
+import { withReadOnlyStateBoard } from "./entity-state-board"
 
 /** Matches SpacetimeDB `HelpdeskTicketState` variant names. */
 const ticketStateBadges = (t: TFunction) => ({
@@ -10,23 +13,18 @@ const ticketStateBadges = (t: TFunction) => ({
     Closed: "default",
     Cancelled: "destructive",
   },
-  badgeLabels: {
-    New: t("helpdesk.tickets.states.New"),
-    InProgress: t("helpdesk.tickets.states.InProgress"),
-    OnHold: t("helpdesk.tickets.states.OnHold"),
-    Closed: t("helpdesk.tickets.states.Closed"),
-    Cancelled: t("helpdesk.tickets.states.Cancelled"),
-  },
+  badgeLabels: helpdeskTicketLabels.badges(t),
+  searchValues: helpdeskTicketLabels.searchValues,
 }) as const
+
+// Stored helpdesk filters and the table projection use lowercase priority keys.
+const priorityOptions = (t: TFunction) =>
+  ticketPriorityLabels.options(t).map(({ value, label }) => ({ value: value.toLowerCase(), label }))
 
 const priorityBadges = (t: TFunction) => ({
   badgeVariants: { low: "secondary", normal: "outline", high: "default", urgent: "destructive" },
-  badgeLabels: {
-    low: t("helpdesk.tickets.priority.low"),
-    normal: t("helpdesk.tickets.priority.normal"),
-    high: t("helpdesk.tickets.priority.high"),
-    urgent: t("helpdesk.tickets.priority.urgent"),
-  },
+  badgeLabels: Object.fromEntries(priorityOptions(t).map(({ value, label }) => [value, label])),
+  searchValues: (query: string) => ticketPriorityLabels.searchValues(query).map((id) => id.toLowerCase()),
 }) as const
 
 // ── Helpdesk Tickets ──────────────────────────────────────────────────────────
@@ -45,24 +43,13 @@ export const helpdeskTicketsTableConfig = (t: TFunction): EntityViewConfig => ({
         key: "state",
         label: t("helpdesk.tickets.filters.state.label"),
         type: "select",
-        options: [
-          { value: "New", label: t("helpdesk.tickets.filters.state.options.New") },
-          { value: "InProgress", label: t("helpdesk.tickets.filters.state.options.InProgress") },
-          { value: "OnHold", label: t("helpdesk.tickets.filters.state.options.OnHold") },
-          { value: "Closed", label: t("helpdesk.tickets.filters.state.options.Closed") },
-          { value: "Cancelled", label: t("helpdesk.tickets.filters.state.options.Cancelled") },
-        ],
+        options: helpdeskTicketLabels.options(t),
       },
       {
         key: "priority",
         label: t("helpdesk.tickets.filters.priority.label"),
         type: "select",
-        options: [
-          { value: "low", label: t("helpdesk.tickets.filters.priority.options.low") },
-          { value: "normal", label: t("helpdesk.tickets.filters.priority.options.normal") },
-          { value: "high", label: t("helpdesk.tickets.filters.priority.options.high") },
-          { value: "urgent", label: t("helpdesk.tickets.filters.priority.options.urgent") },
-        ],
+        options: priorityOptions(t),
       },
     ],
     columns: [
@@ -76,6 +63,12 @@ export const helpdeskTicketsTableConfig = (t: TFunction): EntityViewConfig => ({
       { key: "createdAt", label: t("helpdesk.tickets.columns.createdAt"), type: "date" },
     ],
     emptyMessage: t("helpdesk.tickets.emptyMessage"),
+    emptyState: {
+      title: t("helpdesk.tickets.emptyMessage"),
+      description: t("helpdesk.tickets.emptyState.description", { defaultValue: "Tickets track every customer request from first contact to resolution, so nothing gets lost." }),
+      permission: { resource: "helpdesk_ticket", action: "create" },
+      learnHint: t("helpdesk.tickets.emptyState.hint", { defaultValue: "Assign tickets to a team and SLAs will time them for you." }),
+    },
   },
 })
 
@@ -91,7 +84,7 @@ export const helpdeskTeamsTableConfig = (t: TFunction): EntityViewConfig => ({
     searchKeys: ["name", "description"],
     columns: [
       { key: "name", label: t("helpdesk.teams.columns.name"), width: "min-w-40" },
-      { key: "description", label: t("helpdesk.teams.columns.description"), width: "min-w-48" },
+      { key: "description", type: "markdown", label: t("helpdesk.teams.columns.description"), layout: entityColumnLayouts.description },
       { key: "isActive", label: t("helpdesk.teams.columns.isActive"), type: "boolean" },
       { key: "createdAt", label: t("helpdesk.teams.columns.createdAt"), type: "date" },
     ],
@@ -150,3 +143,19 @@ export const helpdeskEntityConfigs = (t: TFunction): Record<string, EntityViewCo
   "helpdesk-stages-table": helpdeskStagesTableConfig(t),
   "helpdesk-slas-table": helpdeskSlasTableConfig(t),
 })
+
+/** Read-only board of tickets by state; moving a ticket stays a workflow action. */
+export const helpdeskTicketsWithBoard = (t: TFunction, config: EntityViewConfig): EntityViewConfig =>
+  withReadOnlyStateBoard(t, config, {
+    groupKey: "state",
+    card: {
+      titleKey: "name",
+      fields: [
+        { key: "partnerName", label: t("helpdesk.tickets.columns.partnerName") },
+        { key: "priority", label: t("helpdesk.tickets.columns.priority"), type: "badge", ...priorityBadges(t) },
+      ],
+      footerFields: [
+        { key: "slaDeadline", label: t("helpdesk.tickets.columns.slaDeadline"), type: "date" },
+      ],
+    },
+  })

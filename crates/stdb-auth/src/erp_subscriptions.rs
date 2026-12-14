@@ -374,10 +374,27 @@ pub fn subscription_queries_for_resource(
         return Ok(Some(vec![sql.clone()]));
     }
 
-    // These resources require BFF-side company filtering that subscription SQL
-    // cannot express: partner banks have optional company ownership and landed
-    // cost lines inherit ownership from their parent.
-    if matches!(r, "partner-banks" | "landed-cost-lines") {
+    // These resources require BFF-side parent/company or ACL filtering, HR
+    // authorization, or sensitive-read auditing that subscription SQL cannot
+    // enforce. Keep them on authorized HTTP even for superusers: auditing only
+    // happens on the HTTP path.
+    if matches!(
+        r,
+        "partner-banks"
+            | "landed-cost-lines"
+            | "profit-loss-lines"
+            | "balance-sheet-lines"
+            | "cash-flow-lines"
+            | "bank-statement-import-lines"
+            | "tax-deadline-reminders"
+            | "consolidation-company-rates"
+            | "hr-leave-allocations"
+            | "hr-offboarding-checklists"
+            | "hr-statutory-ids"
+            | "document-signature-requests"
+            | "document-legal-holds"
+            | "document-external-refs"
+    ) {
         return Ok(None);
     }
 
@@ -467,57 +484,17 @@ pub fn subscription_queries_for_resource(
         )]));
     }
 
-    // Pilot ACL = owner-only on both WS and HTTP (not full `read_access_ids`).
-    // Folder: unrestricted OR caller is owner — SQL cannot express Vec<Identity> membership.
-    if r == "document-folders" {
-        let Some(org) = ctx.organization_id else {
-            return Ok(None);
-        };
-        let Some(id) = ctx.identity_hex.filter(|s| *s != "unknown") else {
-            return Ok(None);
-        };
-        let id_lit = crate::field_policy::identity_sql_literal(id)?;
-        let cols = resolve_http_sql_columns("document-folders", ctx.field_access)?.join(", ");
-        return Ok(Some(vec![format!(
-            "SELECT {cols} FROM doc_folder WHERE organization_id = {org} AND (is_access_restricted = false OR owner_id = {id_lit})"
-        )]));
-    }
-
-    // Pilot ACL = owner-only on both WS and HTTP (match query_exec special-case).
-    if r == "documents" || r == "documents-deleted" {
-        let Some(org) = ctx.organization_id else {
-            return Ok(None);
-        };
-        let Some(id) = ctx.identity_hex.filter(|s| *s != "unknown") else {
-            return Ok(None);
-        };
-        let id_lit = crate::field_policy::identity_sql_literal(id)?;
-        let cols = resolve_http_sql_columns(r, ctx.field_access)?.join(", ");
-        let deleted = if r == "documents-deleted" {
-            "true"
-        } else {
-            "false"
-        };
-        return Ok(Some(vec![format!(
-            "SELECT {cols} FROM document WHERE organization_id = {org} AND is_deleted = {deleted} AND owner_id = {id_lit}"
-        )]));
-    }
-
-    // Pilot ACL = owner-only. `document_version` has no `owner_id`; SpacetimeDB SQL
-    // cannot JOIN/subquery parent `document.owner_id`. Filter by `created_by` (version
-    // author) — under owner-only docs the owner creates versions.
-    if r == "document-versions" {
-        let Some(org) = ctx.organization_id else {
-            return Ok(None);
-        };
-        let Some(id) = ctx.identity_hex.filter(|s| *s != "unknown") else {
-            return Ok(None);
-        };
-        let id_lit = crate::field_policy::identity_sql_literal(id)?;
-        let cols = resolve_http_sql_columns("document-versions", ctx.field_access)?.join(", ");
-        return Ok(Some(vec![format!(
-            "SELECT {cols} FROM document_version WHERE organization_id = {org} AND created_by = {id_lit}"
-        )]));
+    // Folder ancestry, lifecycle markers and current company membership require
+    // the authoritative HTTP read path; raw SQL subscriptions cannot apply them.
+    if matches!(
+        r,
+        "document-folders"
+            | "document-folders-deleted"
+            | "documents"
+            | "documents-deleted"
+            | "document-versions"
+    ) {
+        return Ok(None);
     }
 
     if r == "field-permissions" {
@@ -595,6 +572,28 @@ pub fn full_client_subscription_resources_vec() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn document_tree_reads_remain_behind_authoritative_http_filters() {
+        let context = SubscriptionQueryContext {
+            organization_id: Some(42),
+            identity_hex: Some("abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"),
+            ..SubscriptionQueryContext::default()
+        };
+        for resource in [
+            "document-folders",
+            "document-folders-deleted",
+            "documents",
+            "documents-deleted",
+            "document-versions",
+        ] {
+            assert_eq!(
+                subscription_queries_for_resource(resource, &context).unwrap(),
+                None,
+                "{resource}"
+            );
+        }
+    }
 
     #[test]
     fn subscription_queries_fail_closed_without_organization_context() {
@@ -678,6 +677,9 @@ mod tests {
         for resource in [
             "partner-banks",
             "landed-cost-lines",
+            "bank-statement-import-lines",
+            "tax-deadline-reminders",
+            "consolidation-company-rates",
             "depreciation-lines",
             "consolidation-journals",
             "consolidation-accounts",
@@ -687,6 +689,97 @@ mod tests {
                     .expect("subscription SQL generation should not fail"),
                 None,
                 "{resource} must remain behind BFF company filtering"
+            );
+        }
+    }
+
+    #[test]
+    fn pass12_sensitive_feeds_remain_http_only_for_all_contexts() {
+        let resources = [
+            "profit-loss-lines",
+            "balance-sheet-lines",
+            "cash-flow-lines",
+            "bank-statement-import-lines",
+            "tax-deadline-reminders",
+            "consolidation-company-rates",
+            "hr-leave-allocations",
+            "hr-offboarding-checklists",
+            "hr-statutory-ids",
+            "document-signature-requests",
+            "document-legal-holds",
+            "document-external-refs",
+        ];
+        let company_ids = [7];
+        let identity_hex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let normal_access = FieldAccessContext {
+            organization_id: 42,
+            role_id: 9,
+            role_name: "manager".into(),
+            is_superuser: false,
+            role_permissions: vec!["module:hr:read".into()],
+            identity_hex: identity_hex.into(),
+            field_permissions: vec![],
+            role_ids: Vec::new(),
+            org_permissions: Vec::new(),
+        };
+        let privileged_access = FieldAccessContext {
+            role_name: "superuser".into(),
+            is_superuser: true,
+            ..normal_access.clone()
+        };
+        let organization_context = SubscriptionQueryContext {
+            organization_id: Some(42),
+            company_ids: Some(&company_ids),
+            identity_hex: Some(identity_hex),
+            manager_employee_id: Some(7),
+            ..SubscriptionQueryContext::default()
+        };
+        let mut mixed_resources = resources.to_vec();
+        mixed_resources.push("account-payment-term-lines");
+
+        for (label, context) in [
+            ("no context", SubscriptionQueryContext::default()),
+            ("organization", organization_context.clone()),
+            (
+                "normal",
+                SubscriptionQueryContext {
+                    field_access: Some(&normal_access),
+                    ..organization_context.clone()
+                },
+            ),
+            (
+                "superuser",
+                SubscriptionQueryContext {
+                    field_access: Some(&privileged_access),
+                    ..organization_context.clone()
+                },
+            ),
+        ] {
+            for resource in resources {
+                assert_eq!(
+                    subscription_queries_for_resource(resource, &context)
+                        .expect("subscription SQL generation should not fail"),
+                    None,
+                    "{resource} must use authorized HTTP with {label} context"
+                );
+            }
+            assert!(
+                create_client_subscriptions(&resources, &context)
+                    .expect("subscription SQL generation should not fail")
+                    .is_empty(),
+                "HTTP-only feeds must not emit aggregate SQL with {label} context"
+            );
+            let control = subscription_queries_for_resource("account-payment-term-lines", &context)
+                .expect("unrelated resource should compile")
+                .unwrap_or_default();
+            if context.organization_id.is_some() {
+                assert!(!control.is_empty(), "unrelated feed must remain subscribed");
+            }
+            assert_eq!(
+                create_client_subscriptions(&mixed_resources, &context)
+                    .expect("mixed subscription SQL generation should not fail"),
+                control,
+                "mixed requests must only retain the unrelated feed with {label} context"
             );
         }
     }

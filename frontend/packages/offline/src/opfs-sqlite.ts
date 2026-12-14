@@ -1,9 +1,10 @@
+import { StorageBusyError } from "./browser-protocol";
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import {
   sqliteTransaction,
   type SqliteConnection,
   type SqlValue,
-} from "./sqlite.ts";
+} from "./sqlite";
 
 export const browserStorageLock = "lumiere-offline-opfs-sahpool-v1";
 
@@ -43,8 +44,7 @@ export async function openOpfsSqlite(options: {
     browserStorageLock,
     { ifAvailable: true },
     async (lock) => {
-      if (!lock)
-        throw new Error("Browser storage is in use by another tab or worker");
+      if (!lock) throw new StorageBusyError();
       acquired();
       await held;
     },

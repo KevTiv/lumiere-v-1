@@ -1,8 +1,6 @@
 # Offline product-category projection — first bounded slice
 
-Status: first-slice evidence from PR #137, stacked on AI reconstruction prerequisite
-PR #136. The next slice is documented in
-[`offline-category-server-feed-status.md`](offline-category-server-feed-status.md).
+This component is part of the [combined sync pilot](sync-pilot.md). Continue with the [authenticated feed](offline-category-server-feed-status.md).
 
 ## Delivered boundary
 

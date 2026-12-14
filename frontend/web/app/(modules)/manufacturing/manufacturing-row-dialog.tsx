@@ -1,5 +1,6 @@
 "use client"
 
+import { manufacturingOrderState, manufacturingWorkorderState } from "@lumiere/erp-shared/state-registry"
 import { useEffect, useMemo, useState } from "react"
 import type { TFunction } from "i18next"
 import {
@@ -10,34 +11,33 @@ import {
   manufacturingWorkcenterRowActionForm,
 } from "@lumiere/ui"
 import type { ManufacturingMutations } from "@lumiere/query-hooks/hooks/manufacturing"
+import type { ResolvedOperationEffectOutcome } from "@lumiere/query-hooks/hooks/operation-effect"
+import type { QualityCheck } from "@lumiere/stdb/types"
+import type { ResourceQueryRowMap } from "@lumiere/stdb/resource-reads"
 import type { QueryRows } from "@/lib/query-fetch"
 import { submitManufacturingRowAction } from "@/lib/manufacturing-row-action-submit"
 
 type TabEntity = "orders" | "boms" | "workorders" | "workcenters"
 
 export interface ManufacturingRowDialogProps {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  tabId: string | null
-  row: Record<string, unknown> | null
-  workcenters: QueryRows
-  iotDevices: QueryRows
-  mutations: ManufacturingMutations
-  t: TFunction
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onActionResult?: (outcome: ResolvedOperationEffectOutcome) => void;
+  tabId: string | null;
+  row: Record<string, unknown> | null;
+  workcenters: QueryRows;
+  workcenterCostRates?: ResourceQueryRowMap["mrp-workcenter-cost-rates"][];
+  iotDevices: QueryRows;
+  iotReferenceStatus?: string;
+  qualityChecks: QualityCheck[];
+  productOptions: Array<{ value: string; label: string; disabled?: boolean }>;
+  mutations: ManufacturingMutations;
+  t: TFunction;
 }
 
 function rowId(row: Record<string, unknown>): string {
   const v = row.id
   return v != null ? String(v) : ""
-}
-
-function stateStr(v: unknown): string {
-  if (v == null) return ""
-  if (typeof v === "object" && v !== null && !Array.isArray(v)) {
-    const keys = Object.keys(v as object)
-    if (keys.length === 1) return keys[0] ?? ""
-  }
-  return String(v)
 }
 
 function workcenterIdOnDevice(d: Record<string, unknown>): string {
@@ -48,17 +48,23 @@ function workcenterIdOnDevice(d: Record<string, unknown>): string {
 export function ManufacturingRowDialog({
   open,
   onOpenChange,
+  onActionResult,
   tabId,
   row,
   workcenters,
+  workcenterCostRates,
   iotDevices,
+  iotReferenceStatus,
+  qualityChecks,
+  productOptions,
   mutations,
   t,
 }: ManufacturingRowDialogProps) {
   const [submitError, setSubmitError] = useState<string | null>(null)
   const entity = tabId as TabEntity | null
   const id = row ? rowId(row) : ""
-  const state = row ? stateStr(row.state) : ""
+  const state = entity === "orders" ? manufacturingOrderState.id(row?.state)
+    : entity === "workorders" ? manufacturingWorkorderState.id(row?.state) : undefined
 
   useEffect(() => {
     if (open) setSubmitError(null)
@@ -76,6 +82,9 @@ export function ManufacturingRowDialog({
   )
 
   const iotDeviceOptions = useMemo(() => {
+    if (iotReferenceStatus) {
+      return [{ value: "", label: `IoT devices: ${iotReferenceStatus}`, disabled: true as const }]
+    }
     const sorted = [...iotDevices].sort((a, b) =>
       String(a.name ?? "").localeCompare(String(b.name ?? "")),
     )
@@ -89,7 +98,7 @@ export function ManufacturingRowDialog({
       .filter((o) => o.value !== "")
     if (opts.length > 0) return opts
     return [{ value: "", label: t("manufacturing.rowActions.noIotDevices"), disabled: true as const }]
-  }, [iotDevices, t])
+  }, [iotDevices, iotReferenceStatus, t])
 
   const linkedDeviceIdForWc = useMemo(() => {
     if (!row || entity !== "workcenters") return ""
@@ -102,6 +111,7 @@ export function ManufacturingRowDialog({
   const formConfig = useMemo(() => {
     if (!row || !entity) return null
     if (entity === "orders") {
+      if (!manufacturingOrderState.isId(state)) return null
       const pq = row.productQty
       const qp = row.qtyProduced
       const defaultProduceQty =
@@ -113,21 +123,31 @@ export function ManufacturingRowDialog({
         state,
         defaultProduceQty,
         workcenterOptions,
-      })
+      });
     }
     if (entity === "boms") {
       return manufacturingBomRowActionForm(t, {
         recordId: id,
         defaultProductQty: Number(row.productQty ?? 1) || 1,
-      })
+        productOptions,
+      });
     }
-    if (entity === "workorders") {
-      const workcenterId = String(row.workcenterId ?? row.workcenter_id ?? "")
+    if (entity === 'workorders') {
+      if (state !== "Ready" && state !== "Pending" && state !== "Progress") return null
+      const workcenterId = String(row.workcenterId ?? row.workcenter_id ?? '');
+      const qualityCheck = qualityChecks.find(
+        (check) => String(check.workorderId ?? '') === id,
+      );
       return manufacturingWorkorderRowActionForm(t, {
         recordId: id,
         state,
         workcenterId,
-      })
+        qualityCheckId:
+          qualityCheck?.id != null ? String(qualityCheck.id) : undefined,
+        qualityState: String(
+          qualityCheck?.qualityState ?? 'none',
+        ),
+      });
     }
     if (entity === "workcenters") {
       return manufacturingWorkcenterRowActionForm(t, {
@@ -135,17 +155,30 @@ export function ManufacturingRowDialog({
         defaultName: String(row.name ?? ""),
         iotDeviceOptions,
         linkedDeviceId: linkedDeviceIdForWc || undefined,
+        defaultHourlyRate: workcenterCostRates?.find(rate => String(rate.workcenterId) === id)?.hourlyRate,
       })
     }
-    return null
-  }, [row, entity, id, state, t, workcenterOptions, iotDeviceOptions, linkedDeviceIdForWc])
+    return null;
+  }, [
+    row,
+    entity,
+    id,
+    state,
+    t,
+    workcenterOptions,
+    workcenterCostRates,
+    iotDeviceOptions,
+    linkedDeviceIdForWc,
+    qualityChecks,
+    productOptions,
+  ]);
 
   if (!formConfig || !tabId) return null
 
   return (
     <div data-testid="manufacturing-row-dialog">
       <FormModal
-        key={`${tabId}-${id}-${open}`}
+        key={`${tabId}-${id}-${state}-${open}`}
         open={open}
         onOpenChange={onOpenChange}
         config={formConfig}
@@ -154,7 +187,8 @@ export function ManufacturingRowDialog({
         onSubmit={async (data) => {
           setSubmitError(null)
           try {
-            await submitManufacturingRowAction(tabId, data, mutations)
+            const outcome = await submitManufacturingRowAction(tabId, data, mutations)
+            if (outcome) onActionResult?.(outcome)
             onOpenChange(false)
           } catch (e) {
             setSubmitError(e instanceof Error ? e.message : String(e))

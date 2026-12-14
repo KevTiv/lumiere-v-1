@@ -1,37 +1,48 @@
 import {
   openBrowserCategoryProjection,
+  StorageBusyError,
   type BrowserCategoryProjection,
-} from "../../packages/offline/src/browser.ts";
+} from "../../packages/offline/src/browser";
 import {
   connectCategoryTransport,
   ProjectionResetError,
   ProjectionUnavailableError,
-} from "../../packages/offline/src/http-transport.ts";
-import type { ProductCategory } from "../../packages/offline/src/generated/product-category.ts";
+} from "../../packages/offline/src/http-transport";
+import type { ProductCategory } from "../../packages/offline/src/generated/product-category";
 import {
   watchOfflineRevocation,
   OFFLINE_REVOCATION_KEY,
-} from "../lib/offline-lifecycle.ts";
-import { OfflineGrantCache } from "./grant-cache.ts";
+} from "../lib/offline-lifecycle";
+import { OfflineGrantCache } from "./grant-cache";
 import {
   OfflineGrantError,
   type OfflineGrantTrust,
   type OfflineGrantClaims,
-} from "../../packages/offline/src/offline-grant.ts";
+} from "../../packages/offline/src/offline-grant";
 import {
   scopeKey,
   type ProjectionScope,
   type ProjectionTransport,
-} from "../../packages/offline/src/contracts.ts";
+} from "../../packages/offline/src/contracts";
 
 declare const __WORKER_URL__: string;
 declare const __WASM_URL__: string;
 declare const __OFFLINE_GRANT_TRUST__: OfflineGrantTrust | null;
-const grants = new OfflineGrantCache(
-  __OFFLINE_GRANT_TRUST__,
-  location.origin,
-  localStorage,
-);
+function openGrantCache(): OfflineGrantCache | null {
+  try {
+    // Access to localStorage itself can throw in restricted browser profiles.
+    const storage = window.localStorage;
+    storage.getItem(OFFLINE_REVOCATION_KEY);
+    return new OfflineGrantCache(
+      __OFFLINE_GRANT_TRUST__,
+      location.origin,
+      storage,
+    );
+  } catch {
+    return null;
+  }
+}
+const grants = openGrantCache();
 let lease: Readonly<OfflineGrantClaims> | undefined;
 let offlineTransport = false;
 const status = document.querySelector<HTMLParagraphElement>("#status")!;
@@ -42,10 +53,12 @@ const refresh = document.querySelector<HTMLButtonElement>("#refresh")!;
 const clear = document.querySelector<HTMLButtonElement>("#clear")!;
 const table = document.querySelector<HTMLTableElement>("#table")!;
 const body = document.querySelector<HTMLTableSectionElement>("#rows")!;
+const freshness = document.querySelector<HTMLParagraphElement>("#freshness")!;
 const count = document.querySelector<HTMLParagraphElement>("#count")!;
 const scopeLabel = document.querySelector<HTMLParagraphElement>("#scope")!;
 let projection: BrowserCategoryProjection | undefined;
 let rows: ProductCategory[] = [];
+let loaded = false;
 let generation = 0;
 let busy = false;
 let closing = Promise.resolve();
@@ -60,7 +73,7 @@ function marker() {
 let admittedMarker = marker();
 
 function render() {
-  if (lease) {
+  if (lease && grants) {
     try {
       grants.requireCurrent(lease);
     } catch {
@@ -89,9 +102,9 @@ function render() {
     }
     body.append(tr);
   }
-  table.hidden = !projection;
-  search.disabled = clear.disabled = !projection;
-  count.textContent = projection
+  table.hidden = !loaded;
+  search.disabled = clear.disabled = !loaded;
+  count.textContent = loaded
     ? `${visible.length} shown${rows.length === 200 ? " · limited to the first 200 saved categories" : ""}`
     : "";
 }
@@ -103,15 +116,18 @@ function invalidate(message: string, erase = true, dropGrant = true) {
   const old = projection;
   projection = undefined;
   lease = undefined;
-  if (dropGrant) {
+  if (dropGrant && grants) {
     try {
       grants.clear();
     } catch {
       /* Future offline admission will refuse unavailable storage. */
     }
   }
+  loaded = false;
   rows = [];
   scopeLabel.textContent = "";
+  freshness.textContent = "";
+  search.value = "";
   render();
   status.textContent = message;
   if (old)
@@ -132,9 +148,22 @@ function invalidate(message: string, erase = true, dropGrant = true) {
 async function refreshRows(expected: number) {
   const current = projection;
   if (!current) return;
-  const saved = await current.repository.list(200);
+  const [saved, lastSyncedAt] = await Promise.all([
+    current.repository.list(200),
+    current.lastSyncedAt(),
+  ]);
   if (generation !== expected || projection !== current) return;
+  const details =
+    lastSyncedAt === null
+      ? ["Last sync time unavailable"]
+      : [`Last sync ${new Date(lastSyncedAt).toLocaleString()}`];
+  if (lease)
+    details.push(
+      `Offline access until ${new Date(lease.expiresAt * 1000).toLocaleString()}`,
+    );
+  freshness.textContent = details.join(" · ");
   rows = saved;
+  loaded = true;
   render();
 }
 
@@ -160,10 +189,10 @@ async function openView(
   projection = opened;
   admittedMarker = marker();
   scopeLabel.textContent = `Organization ${opened.scope.organizationId} · Company ${opened.scope.companyId ?? "all authorized companies"}`;
-  await refreshRows(expected);
 }
 
 async function admitOffline(expected: number, companyId?: string) {
+  if (!grants) throw new OfflineGrantError();
   const saved = await grants.load(companyId);
   if (generation !== expected) return;
   if (projection && scopeKey(projection.scope) !== scopeKey(saved.scope))
@@ -180,14 +209,20 @@ async function admitOffline(expected: number, companyId?: string) {
       expected,
     );
   }
+  if (generation !== expected || !projection) return;
+  const checkpoint = await projection.checkpoint();
   if (generation !== expected) return;
+  if (checkpoint === null) {
+    invalidate("No saved categories. Reconnect to download them.", false);
+    return;
+  }
   await refreshRows(expected);
-  if (projection)
-    status.textContent = `Offline access verified. Showing saved categories until ${new Date(saved.expiresAt * 1000).toLocaleString()}.`;
+  if (generation === expected)
+    status.textContent = "Offline access verified. Showing saved categories.";
 }
 
 async function connect() {
-  if (busy) return;
+  if (busy || !grants) return;
   busy = true;
   refresh.disabled = true;
   const expected = generation;
@@ -218,12 +253,19 @@ async function connect() {
       const old = projection;
       projection = undefined;
       lease = undefined;
+      loaded = false;
       rows = [];
+      freshness.textContent = "";
       render();
       await old.close();
       if (generation !== expected) return;
     }
     offlineTransport = false;
+    // Only the exclusive SQLite owner may replace the active tab's signed lease.
+    if (!projection) {
+      await openView(connection.scope, connection.transport, expected);
+      if (generation !== expected) return;
+    }
     if (grants.trust) {
       try {
         const signed = await connection.grant(signal);
@@ -243,9 +285,6 @@ async function connect() {
         }
       }
     }
-    if (!projection) {
-      await openView(connection.scope, connection.transport, expected);
-    }
     let result;
     // Bound a refresh to 20 pages; never spin indefinitely on a busy changefeed.
     for (let page = 0; page < 20; page++) {
@@ -262,7 +301,9 @@ async function connect() {
         : "Saved categories are up to date.";
   } catch (error) {
     if (generation !== expected) return;
-    if (error instanceof ProjectionResetError) {
+    if (error instanceof StorageBusyError) {
+      storageBusy();
+    } else if (error instanceof ProjectionResetError) {
       // SyncEngine has already cleared its scope before returning an access reset.
       invalidate(
         "Access changed. Reconnect to verify your session.",
@@ -272,14 +313,23 @@ async function connect() {
       try {
         await admitOffline(expected, companyId);
         offlineTransport = true;
-      } catch {
-        if (generation === expected)
+      } catch (reason) {
+        if (generation !== expected) return;
+        if (reason instanceof StorageBusyError) storageBusy();
+        else
           invalidate(
             "Offline access is unavailable or expired. Reconnect to verify your session.",
             false,
           );
       }
     } else if (projection) {
+      if (!loaded) {
+        invalidate(
+          "Download incomplete. Check your connection and storage, then reconnect.",
+          false,
+        );
+        return;
+      }
       if (grants.trust && !lease) {
         invalidate(
           "Connection unavailable. Reconnect to verify access before viewing saved categories.",
@@ -301,9 +351,19 @@ async function connect() {
   }
 }
 
-watchOfflineRevocation(() =>
-  invalidate("Session or company changed. Reconnect to verify your access."),
-);
+function storageBusy() {
+  // A second tab must not revoke the active reader or erase its grant.
+  invalidate(
+    "Saved categories are open in another tab. Close it and reconnect here.",
+    false,
+    false,
+  );
+}
+
+if (grants)
+  watchOfflineRevocation(() =>
+    invalidate("Session or company changed. Reconnect to verify your access."),
+  );
 search.addEventListener("input", render);
 refresh.addEventListener("click", () => void connect());
 clear.addEventListener("click", () =>
@@ -311,7 +371,7 @@ clear.addEventListener("click", () =>
 );
 window.addEventListener("online", () => void connect());
 window.addEventListener("offline", () => {
-  if (projection && grants.trust) {
+  if (projection && grants?.trust) {
     if (lease) render();
     else
       invalidate(
@@ -335,7 +395,7 @@ window.addEventListener("pageshow", (event) => {
   if (event.persisted) void connect();
 });
 setInterval(() => {
-  if (lease) {
+  if (lease && grants) {
     try {
       grants.requireCurrent(lease);
     } catch {
@@ -374,8 +434,8 @@ async function prepareOfflineShell() {
       }),
     ]).finally(() => clearTimeout(timeout));
     cacheStatus.textContent = ready.active
-      ? grants.trust
-        ? "Offline startup ready. Saved access remains valid until its expiry."
+      ? grants?.trust
+        ? "Offline startup ready. A valid grant is required to reopen without a connection."
         : "Offline startup ready. A new session needs a connection to verify access."
       : "Preparing offline startup…";
     if (registration.waiting)
@@ -393,5 +453,12 @@ async function prepareOfflineShell() {
       "Offline startup is unavailable. Reconnect to prepare it.";
   }
 }
-void prepareOfflineShell();
-void connect();
+if (grants) {
+  void prepareOfflineShell();
+  void connect();
+} else {
+  refresh.disabled = true;
+  status.textContent =
+    "Browser storage is blocked. Allow site storage and reload, or return to inventory.";
+  cacheStatus.textContent = "Offline startup is unavailable.";
+}

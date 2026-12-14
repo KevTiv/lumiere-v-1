@@ -6,16 +6,42 @@
 ///
 /// To add a new helper: add the function here and `use crate::helpers::…`
 /// in the domain module that needs it.
-use spacetimedb::{Identity, ReducerContext, Table};
+use spacetimedb::{Identity, ReducerContext, Table, Timestamp};
 
 use crate::accounting::tax_management::account_tax;
 use crate::core::audit::{audit_log, AuditLog};
 use crate::core::permissions::{
-    org_permission, role, PermissionAction, PermissionEffect, PermissionSubject,
+    effective_permission_strings, effective_roles, org_permission, PermissionAction,
+    PermissionEffect, PermissionSubject,
 };
 use crate::core::reference::{document_sequence, DocumentSequence};
-use crate::core::users::{find_user_profile_for_organization, user_organization};
+use crate::core::users::find_user_profile_for_organization;
 use crate::types::TaxAmountType;
+
+/// Project and expense rates include both endpoints. Missing bounds are open.
+pub(crate) fn rate_effective_on(
+    at: Timestamp,
+    from: Option<Timestamp>,
+    to: Option<Timestamp>,
+) -> bool {
+    from.is_none_or(|start| start <= at) && to.is_none_or(|end| at <= end)
+}
+
+#[cfg(test)]
+mod rate_tests {
+    use super::*;
+    #[test]
+    fn rates_include_both_endpoints() {
+        let start = Timestamp::from_micros_since_unix_epoch(10);
+        let end = Timestamp::from_micros_since_unix_epoch(20);
+        for at in [start, end] {
+            assert!(rate_effective_on(at, Some(start), Some(end)));
+            assert!(rate_effective_on(at, None, None));
+        }
+        assert!(!rate_effective_on(start, Some(end), None));
+        assert!(!rate_effective_on(end, None, Some(start)));
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PermissionResolution {
@@ -28,49 +54,112 @@ pub enum PermissionResolution {
 ///
 /// Resolution order:
 ///   1. Superuser → Allow
-///   2. Role.permissions string list (`"resource:action"` or `"resource:*"`)
-///   3. OrgPermission rows for the org (explicit **Deny** wins over **Allow**)
+///   2. Explicit denies across every effective role and the identity
+///   3. Effective role permissions and explicit grants
 pub fn resolve_permission(
     ctx: &ReducerContext,
     organization_id: u64,
     user_identity: Identity,
-    role_id: u64,
+    _role_id: u64,
     _role_name: &str,
-    role_permissions: &[String],
+    _role_permissions: &[String],
     is_superuser: bool,
     resource: &str,
     action: &str,
 ) -> PermissionResolution {
-    if is_superuser {
-        return PermissionResolution::Allow;
-    }
-
-    let permission = format!("{}:{}", resource, action);
-    let wildcard = format!("{}:*", resource);
-    let global_wildcard = "*:*".to_string();
-
-    if role_permissions.contains(&permission)
-        || role_permissions.contains(&wildcard)
-        || role_permissions.contains(&global_wildcard)
-    {
-        return PermissionResolution::Allow;
-    }
-
-    if let Some(r) = try_org_permission(
+    let Ok(roles) = effective_roles(ctx, organization_id, user_identity) else {
+        return PermissionResolution::NotGranted;
+    };
+    if roles_allow_permission(
         ctx,
         organization_id,
+        user_identity,
+        &roles,
+        is_superuser,
         resource,
         action,
-        role_id,
-        user_identity,
     ) {
-        return match r {
-            Ok(()) => PermissionResolution::Allow,
-            Err(_) => PermissionResolution::Deny,
-        };
+        PermissionResolution::Allow
+    } else {
+        PermissionResolution::Deny
     }
+}
 
-    PermissionResolution::NotGranted
+/// Evaluate an explicit proposed effective role set for the same actor and tenant.
+pub(crate) fn roles_allow_permission(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    user_identity: Identity,
+    roles: &[crate::core::permissions::Role],
+    is_superuser: bool,
+    resource: &str,
+    action: &str,
+) -> bool {
+    let rows: Vec<_> = ctx
+        .db
+        .org_permission()
+        .perm_by_org()
+        .filter(&organization_id)
+        .filter(|p| match p.subject {
+            PermissionSubject::Role(id) => roles.iter().any(|r| r.id == id),
+            PermissionSubject::User(id) => id == user_identity,
+        })
+        .collect();
+    let resource = crate::core::permissions::canonical_policy_resource(resource);
+    let grant_resources: Vec<_> = rows
+        .iter()
+        .map(|p| crate::core::permissions::canonical_policy_resource(&p.resource))
+        .collect();
+    let grants: Vec<_> = rows
+        .iter()
+        .enumerate()
+        .map(|(i, p)| lumiere_policy_core::Grant {
+            resource: &grant_resources[i],
+            action: match p.action {
+                PermissionAction::Read => "read",
+                PermissionAction::Write => "write",
+                PermissionAction::Create => "create",
+                PermissionAction::Delete => "delete",
+                PermissionAction::All => "*",
+            },
+            allow: p.effect == PermissionEffect::Allow,
+        })
+        .collect();
+    let permissions = crate::core::permissions::canonical_permission_strings(
+        &effective_permission_strings(roles),
+    );
+    lumiere_policy_core::allows_in_module(
+        is_superuser,
+        &permissions,
+        &grants,
+        &resource,
+        action,
+        permission_resource_module(&resource),
+    )
+}
+
+pub(crate) fn permission_resource_module(resource: &str) -> Option<&'static str> {
+    static MODULES: std::sync::OnceLock<std::collections::HashMap<String, String>> =
+        std::sync::OnceLock::new();
+    let modules = MODULES.get_or_init(|| {
+        let manifest: serde_json::Value = serde_json::from_str(include_str!(
+            "../../lumiere-codegen/storage-policy-manifest.json"
+        ))
+        .expect("checked storage policy manifest");
+        manifest["policies"]
+            .as_array()
+            .expect("storage policies")
+            .iter()
+            .filter_map(|p| {
+                Some((
+                    p["table"].as_str()?.to_owned(),
+                    p["module"].as_str()?.to_owned(),
+                ))
+            })
+            .collect()
+    });
+    lumiere_policy_core::operation_resource_module(resource)
+        .or_else(|| modules.get(&resource.replace('-', "_")).map(String::as_str))
 }
 
 /// Returns `Ok(())` when allowed, `Err(reason)` otherwise.
@@ -80,8 +169,41 @@ pub fn check_permission(
     resource: &str,
     action: &str,
 ) -> Result<(), String> {
-    if action != "read" {
-        crate::core::reconstruction::require_writes_unfenced(ctx, organization_id)?;
+    check_permission_with_operator(
+        ctx,
+        organization_id,
+        resource,
+        action,
+        crate::core::platform_operator::is_persistent_platform_operator(ctx),
+    )
+}
+
+/// Internal policy-injection seam for persisted tests; never a reducer argument.
+pub(crate) fn check_permission_with_operator_policy(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    resource: &str,
+    action: &str,
+    policy: &lumiere_policy_core::PersistentPlatformOperatorPolicy,
+) -> Result<(), String> {
+    check_permission_with_operator(
+        ctx,
+        organization_id,
+        resource,
+        action,
+        crate::core::platform_operator::is_persistent_operator_with_policy(ctx, policy),
+    )
+}
+
+fn check_permission_with_operator(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    resource: &str,
+    action: &str,
+    is_operator: bool,
+) -> Result<(), String> {
+    if is_operator {
+        return check_global_operator_target(ctx, organization_id, action);
     }
     let user = find_user_profile_for_organization(ctx, ctx.sender(), organization_id)
         .ok_or("User not found")?;
@@ -90,20 +212,8 @@ pub fn check_permission(
         return Err("User account is inactive".to_string());
     }
 
-    let user_org = ctx
-        .db
-        .user_organization()
-        .user_org_by_user()
-        .filter(&ctx.sender())
-        .find(|uo| uo.organization_id == organization_id && uo.is_active)
-        .ok_or("Not a member of this organization")?;
-
-    let role = ctx
-        .db
-        .role()
-        .id()
-        .find(&user_org.role_id)
-        .ok_or("Role not found")?;
+    let roles = effective_roles(ctx, organization_id, ctx.sender())?;
+    let role = &roles[0];
 
     match resolve_permission(
         ctx,
@@ -116,78 +226,38 @@ pub fn check_permission(
         resource,
         action,
     ) {
-        PermissionResolution::Allow => Ok(()),
+        PermissionResolution::Allow => {
+            if action != "read" {
+                crate::core::reconstruction::require_writes_unfenced(ctx, organization_id)?;
+            }
+            Ok(())
+        }
         PermissionResolution::Deny | PermissionResolution::NotGranted => {
             Err(format!("Permission denied: {} on {}", action, resource))
         }
     }
 }
 
-fn org_perm_subject_matches(subject: &PermissionSubject, sender: Identity, role_id: u64) -> bool {
-    match subject {
-        PermissionSubject::Role(r) => *r == role_id,
-        PermissionSubject::User(id) => *id == sender,
-    }
-}
-
-fn org_perm_resource_matches(rule_res: &str, resource: &str) -> bool {
-    rule_res == "*" || rule_res == resource
-}
-
-fn org_perm_action_matches(rule_action: &PermissionAction, action: &str) -> bool {
-    matches!(rule_action, PermissionAction::All)
-        || matches!(
-            (rule_action, action),
-            (PermissionAction::Read, "read")
-                | (PermissionAction::Write, "write")
-                | (PermissionAction::Create, "create")
-                | (PermissionAction::Delete, "delete")
-        )
-}
-
-/// `Some(Ok)` / `Some(Err)` when org-permission rows match; `None` if none apply.
-fn try_org_permission(
+/// Global authority does not bypass target validity or reconstruction fences.
+pub(crate) fn check_global_operator_target(
     ctx: &ReducerContext,
     organization_id: u64,
-    resource: &str,
     action: &str,
-    role_id: u64,
-    user_identity: Identity,
-) -> Option<Result<(), String>> {
-    let mut saw_deny = false;
-    let mut saw_allow = false;
-
-    for p in ctx
+) -> Result<(), String> {
+    use crate::core::organization::organization;
+    let target = ctx
         .db
-        .org_permission()
-        .perm_by_org()
-        .filter(&organization_id)
-    {
-        if !org_perm_subject_matches(&p.subject, user_identity, role_id) {
-            continue;
-        }
-        if !org_perm_resource_matches(&p.resource, resource) {
-            continue;
-        }
-        if !org_perm_action_matches(&p.action, action) {
-            continue;
-        }
-        match p.effect {
-            PermissionEffect::Deny => saw_deny = true,
-            PermissionEffect::Allow => saw_allow = true,
-        }
+        .organization()
+        .id()
+        .find(organization_id)
+        .ok_or("Organization not found")?;
+    if !target.is_active || target.organization_id != target.id {
+        return Err("Organization is inactive or invalid".into());
     }
-
-    if saw_deny {
-        return Some(Err(format!(
-            "Permission denied: {} on {}",
-            action, resource
-        )));
+    if action != "read" {
+        crate::core::reconstruction::require_writes_unfenced(ctx, organization_id)?;
     }
-    if saw_allow {
-        return Some(Ok(()));
-    }
-    None
+    Ok(())
 }
 
 /// Params for `write_audit_log_v2`. All fields are named — no positional `None` ambiguity.
@@ -211,6 +281,15 @@ pub struct AuditLogParams {
 /// - `ip_address`  — not available in SpacetimeDB 2.0.1 WASM sandbox; always None
 /// - `user_agent`  — not available in SpacetimeDB 2.0.1 WASM sandbox; always None
 pub fn write_audit_log_v2(ctx: &ReducerContext, organization_id: u64, params: AuditLogParams) {
+    write_audit_log_v2_returning(ctx, organization_id, params);
+}
+
+/// Return the exact inserted audit row for trusted evidence/commit linkage.
+pub(crate) fn write_audit_log_v2_returning(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    params: AuditLogParams,
+) -> AuditLog {
     let session_id = ctx.connection_id().map(|c| c.to_u128() as u64);
     ctx.db.audit_log().insert(AuditLog {
         id: 0,
@@ -228,7 +307,7 @@ pub fn write_audit_log_v2(ctx: &ReducerContext, organization_id: u64, params: Au
         user_agent: None,
         timestamp: ctx.timestamp,
         metadata: params.metadata,
-    });
+    })
 }
 
 /// Insert a structured audit log entry.

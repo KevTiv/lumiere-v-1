@@ -1,11 +1,42 @@
+use crate::wire_decode::valid_sha256;
 use anyhow::{Context, Result};
 use stdb_config::{env_stdb_host_or_next_public, normalize_stdb_http_host, runtime_is_production};
+
+/// Explicit Mistral reasoning effort, for models admitted by configuration.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MistralReasoningEffort {
+    None,
+    High,
+}
+
+impl MistralReasoningEffort {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::High => "high",
+        }
+    }
+}
+
+impl std::str::FromStr for MistralReasoningEffort {
+    type Err = anyhow::Error;
+
+    fn from_str(value: &str) -> Result<Self> {
+        match value.trim() {
+            "none" => Ok(Self::None),
+            "high" => Ok(Self::High),
+            _ => anyhow::bail!("MISTRAL_REASONING_EFFORT must be none or high"),
+        }
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct Config {
     pub port: u16,
     /// Shared secret required on non-health HTTP routes (`X-Lumiere-Gateway-Secret`).
     pub internal_secret: Option<String>,
+    /// Server-only HMAC key for trusted execution envelopes.
+    pub ai_execution_envelope_key: Option<String>,
     pub qdrant_url: String,
     pub qdrant_api_key: Option<String>,
     pub qdrant_collection: String,
@@ -43,7 +74,7 @@ pub struct Config {
     pub kaggle_cache_ttl_secs: u64,
 
     // ── Embeddings (unified Qdrant pipeline) ─────────────────────────────────
-    /// Embedding provider: "ollama" (default) | "mistral" | "gemini"
+    /// Embedding provider: production defaults to Mistral; explicit disabled is respected.
     pub embedding_provider: String,
     pub ollama_url: String,
     pub ollama_embed_model: String,
@@ -55,6 +86,10 @@ pub struct Config {
     /// `docs/plans/ai-harness-completion-issues.md`.
     pub ollama_supports_tool_calling: bool,
     pub mistral_api_key: Option<String>,
+    /// Optional transport default, limited to `mistral_reasoning_models`.
+    pub mistral_reasoning_effort: Option<MistralReasoningEffort>,
+    /// Exact, case-sensitive model IDs supporting explicit reasoning controls.
+    pub mistral_reasoning_models: Vec<String>,
     pub google_api_key: Option<String>,
     pub gemini_embed_model: String,
 
@@ -67,6 +102,10 @@ pub struct Config {
 
     // ── Context layer (vision / parser) ──────────────────────────────────────
     pub vision_provider: String,
+    /// Reviewed exact OCR model ID. Rolling aliases are rejected.
+    pub mistral_ocr_model: String,
+    /// Upper bound on pages submitted for one OCR request.
+    pub mistral_ocr_max_pages: u32,
     pub document_parser: String,
     pub unstructured_url: String,
     pub unstructured_api_key: Option<String>,
@@ -85,8 +124,14 @@ pub struct Config {
 }
 
 impl Config {
+    /// Disabled embedding must not initialize collections or claim queued work.
+    pub fn embedding_enabled(&self) -> bool {
+        self.embedding_provider != "disabled"
+    }
+
     pub fn embedding_model_name(&self) -> String {
         match self.embedding_provider.as_str() {
+            "disabled" => "disabled".to_string(),
             "mistral" => "mistral-embed".to_string(),
             "gemini" => self.gemini_embed_model.clone(),
             _ => self.ollama_embed_model.clone(),
@@ -94,6 +139,10 @@ impl Config {
     }
 
     pub fn from_env() -> Result<Self> {
+        let (mistral_reasoning_effort, mistral_reasoning_models) = parse_mistral_reasoning(
+            std::env::var("MISTRAL_REASONING_EFFORT").ok().as_deref(),
+            std::env::var("MISTRAL_REASONING_MODELS").ok().as_deref(),
+        )?;
         let google_api_key = std::env::var("GOOGLE_API_KEY")
             .ok()
             .or_else(|| std::env::var("GEMINI_API_KEY").ok())
@@ -113,11 +162,39 @@ impl Config {
             ai_certification_stdb_token.as_deref(),
             ai_spend_read_stdb_token.as_deref(),
         )?;
-        if runtime_is_production() && ai_certification_stdb_token.is_none() {
-            anyhow::bail!(
-                "AI_CERTIFICATION_STDB_TOKEN and AI_CERTIFICATION_RUNTIME_HASH are required in production"
-            );
+        let ai_execution_envelope_key =
+            validate_execution_envelope_key(std::env::var("AI_EXECUTION_ENVELOPE_KEY").ok())?;
+        if runtime_is_production() && ai_execution_envelope_key.is_none() {
+            anyhow::bail!("AI_EXECUTION_ENVELOPE_KEY is required in production");
         }
+
+        let production = runtime_is_production();
+        let embedding_provider = select_provider(
+            std::env::var("EMBEDDING_PROVIDER")
+                .ok()
+                .or_else(|| std::env::var("CONTEXT_EMBEDDING_PROVIDER").ok()),
+            production,
+            &["disabled", "mistral", "ollama", "gemini"],
+            "embedding",
+        )?;
+        let vision_provider = select_provider(
+            std::env::var("VISION_PROVIDER").ok(),
+            production,
+            &["disabled", "mistral", "ollama"],
+            "vision",
+        )?;
+        let mistral_ocr_model =
+            validate_mistral_ocr_model(std::env::var("MISTRAL_OCR_MODEL").ok(), &vision_provider)?;
+        let mistral_ocr_max_pages =
+            parse_ocr_max_pages(std::env::var("MISTRAL_OCR_MAX_PAGES").ok())?;
+        let activity_refs_collection = std::env::var("QDRANT_ACTIVITY_REFS_COLLECTION")
+            .unwrap_or_else(|_| {
+                if embedding_provider == "mistral" {
+                    "lumiere_mistral_activity_refs_actor_v2".into()
+                } else {
+                    "lumiere_erp_activity_refs_v1".into()
+                }
+            });
 
         Ok(Config {
             port: std::env::var("PORT")
@@ -127,11 +204,17 @@ impl Config {
             internal_secret: std::env::var("LUMIERE_AI_GATEWAY_INTERNAL_SECRET")
                 .ok()
                 .filter(|value| !value.trim().is_empty()),
+            ai_execution_envelope_key,
             qdrant_url: std::env::var("QDRANT_URL")
                 .unwrap_or_else(|_| "http://localhost:6334".to_string()),
             qdrant_api_key: std::env::var("QDRANT_API_KEY").ok(),
-            qdrant_collection: std::env::var("QDRANT_COLLECTION")
-                .unwrap_or_else(|_| "lumiere_embeddings_org_v3".to_string()),
+            qdrant_collection: std::env::var("QDRANT_COLLECTION").unwrap_or_else(|_| {
+                if embedding_provider == "mistral" {
+                    "lumiere_mistral_embed_1024_v1".to_string()
+                } else {
+                    "lumiere_embeddings_org_v3".to_string()
+                }
+            }),
             stdb_host: normalize_stdb_http_host(
                 &env_stdb_host_or_next_public()
                     .unwrap_or_else(|| "http://127.0.0.1:3000".to_string()),
@@ -170,14 +253,11 @@ impl Config {
                 .parse()
                 .context("KAGGLE_CACHE_TTL_SECS must be a valid number")?,
 
-            embedding_provider: std::env::var("EMBEDDING_PROVIDER")
-                .ok()
-                .or_else(|| std::env::var("CONTEXT_EMBEDDING_PROVIDER").ok())
-                .unwrap_or_else(|| "ollama".to_string()),
+            embedding_provider,
             ollama_url: std::env::var("OLLAMA_URL")
                 .unwrap_or_else(|_| "http://localhost:11434".to_string()),
             ollama_embed_model: std::env::var("OLLAMA_EMBED_MODEL")
-                .unwrap_or_else(|_| "nomic-embed-text".to_string()),
+                .unwrap_or_else(|_| "embeddinggemma:latest".to_string()),
             ollama_vision_model: std::env::var("OLLAMA_VISION_MODEL")
                 .unwrap_or_else(|_| "llava".to_string()),
             ollama_llm_model: std::env::var("OLLAMA_LLM_MODEL")
@@ -186,6 +266,8 @@ impl Config {
                 .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
                 .unwrap_or(false),
             mistral_api_key: std::env::var("MISTRAL_API_KEY").ok(),
+            mistral_reasoning_effort,
+            mistral_reasoning_models,
             google_api_key,
             gemini_embed_model: std::env::var("GEMINI_EMBED_MODEL")
                 .unwrap_or_else(|_| "text-embedding-004".to_string()),
@@ -198,15 +280,15 @@ impl Config {
                 .ok()
                 .filter(|v| !v.trim().is_empty()),
 
-            vision_provider: std::env::var("VISION_PROVIDER")
-                .unwrap_or_else(|_| "ollama".to_string()),
+            vision_provider,
+            mistral_ocr_model,
+            mistral_ocr_max_pages,
             document_parser: std::env::var("DOCUMENT_PARSER")
                 .unwrap_or_else(|_| "plaintext".to_string()),
             unstructured_url: std::env::var("UNSTRUCTURED_URL")
                 .unwrap_or_else(|_| "http://localhost:8000".to_string()),
             unstructured_api_key: std::env::var("UNSTRUCTURED_API_KEY").ok(),
-            activity_refs_collection: std::env::var("QDRANT_ACTIVITY_REFS_COLLECTION")
-                .unwrap_or_else(|_| "lumiere_erp_activity_refs_v1".to_string()),
+            activity_refs_collection,
             activity_ingest_interval_secs: std::env::var("ACTIVITY_INGEST_INTERVAL_SECS")
                 .unwrap_or_else(|_| "30".to_string())
                 .parse()
@@ -233,6 +315,83 @@ impl Config {
     }
 }
 
+fn select_provider(
+    value: Option<String>,
+    production: bool,
+    allowed: &[&str],
+    kind: &str,
+) -> Result<String> {
+    let value = value.unwrap_or_else(|| {
+        if production {
+            "mistral".into()
+        } else {
+            "ollama".into()
+        }
+    });
+    if !allowed.contains(&value.as_str()) {
+        anyhow::bail!("unsupported {kind} provider");
+    }
+    Ok(value)
+}
+
+fn validate_mistral_ocr_model(value: Option<String>, provider: &str) -> Result<String> {
+    let value = value.unwrap_or_default();
+    if provider != "mistral" && value.is_empty() {
+        return Ok(value);
+    }
+    if value.is_empty()
+        || value.len() > 128
+        || value.contains("latest")
+        || !value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+    {
+        anyhow::bail!(
+            "MISTRAL_OCR_MODEL must name an exact reviewed model without a rolling alias"
+        );
+    }
+    Ok(value)
+}
+
+fn parse_ocr_max_pages(value: Option<String>) -> Result<u32> {
+    let pages = value
+        .unwrap_or_else(|| "20".into())
+        .parse::<u32>()
+        .context("invalid MISTRAL_OCR_MAX_PAGES")?;
+    if !(1..=200).contains(&pages) {
+        anyhow::bail!("MISTRAL_OCR_MAX_PAGES must be between 1 and 200");
+    }
+    Ok(pages)
+}
+
+fn parse_mistral_reasoning(
+    effort: Option<&str>,
+    models: Option<&str>,
+) -> Result<(Option<MistralReasoningEffort>, Vec<String>)> {
+    let effort = effort
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::parse)
+        .transpose()?;
+    let mut allowed_models = Vec::new();
+    if let Some(models) = models.map(str::trim).filter(|value| !value.is_empty()) {
+        for model in models.split(',').map(str::trim) {
+            if model.is_empty() || model.contains('*') || model.chars().any(char::is_whitespace) {
+                anyhow::bail!("MISTRAL_REASONING_MODELS must contain comma-separated exact model IDs without wildcards or whitespace");
+            }
+            if !allowed_models.iter().any(|allowed| allowed == model) {
+                allowed_models.push(model.to_string());
+            }
+        }
+    }
+    if effort.is_some() && allowed_models.is_empty() {
+        anyhow::bail!(
+            "MISTRAL_REASONING_EFFORT requires a nonempty MISTRAL_REASONING_MODELS allowlist"
+        );
+    }
+    Ok((effort, allowed_models))
+}
+
 fn validate_certification_identity(
     token: Option<String>,
     runtime_hash: Option<String>,
@@ -257,13 +416,14 @@ fn validate_certification_identity(
     }
 }
 
-fn valid_sha256(value: &str) -> bool {
-    value.strip_prefix("sha256:").is_some_and(|digest| {
-        digest.len() == 64
-            && digest
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-    })
+fn validate_execution_envelope_key(value: Option<String>) -> Result<Option<String>> {
+    let Some(value) = value.filter(|value| !value.trim().is_empty()) else {
+        return Ok(None);
+    };
+    if value.as_bytes().len() < 32 {
+        anyhow::bail!("AI_EXECUTION_ENVELOPE_KEY must contain at least 32 bytes");
+    }
+    Ok(Some(value))
 }
 
 fn ensure_dedicated_certification_token(
@@ -314,12 +474,121 @@ mod tests {
     use super::*;
 
     #[test]
+    fn production_selects_mistral_but_explicit_disablement_wins() {
+        let allowed = ["disabled", "mistral", "ollama", "gemini"];
+        assert_eq!(
+            select_provider(None, true, &allowed, "embedding").unwrap(),
+            "mistral"
+        );
+        assert_eq!(
+            select_provider(None, false, &allowed, "embedding").unwrap(),
+            "ollama"
+        );
+        assert_eq!(
+            select_provider(Some("disabled".into()), true, &allowed, "embedding").unwrap(),
+            "disabled"
+        );
+        assert!(select_provider(Some("mistarl".into()), true, &allowed, "embedding").is_err());
+    }
+
+    #[test]
+    fn ocr_requires_reviewed_model_and_bounded_pages() {
+        for model in [
+            None,
+            Some("".into()),
+            Some("mistral-ocr-latest".into()),
+            Some("*".into()),
+        ] {
+            assert!(validate_mistral_ocr_model(model, "mistral").is_err());
+        }
+        assert_eq!(
+            validate_mistral_ocr_model(Some("mistral-ocr-2505".into()), "mistral").unwrap(),
+            "mistral-ocr-2505"
+        );
+        assert!(validate_mistral_ocr_model(None, "disabled").is_ok());
+        assert_eq!(parse_ocr_max_pages(None).unwrap(), 20);
+        for value in ["0", "201", "-1", "invalid"] {
+            assert!(parse_ocr_max_pages(Some(value.into())).is_err());
+        }
+    }
+
+    #[test]
+    fn mistral_reasoning_defaults_preserve_provider_behavior() {
+        assert_eq!(parse_mistral_reasoning(None, None).unwrap(), (None, vec![]));
+        assert_eq!(
+            parse_mistral_reasoning(Some("  "), Some("  ")).unwrap(),
+            (None, vec![])
+        );
+    }
+
+    #[test]
+    fn mistral_reasoning_effort_is_typed_and_requires_admitted_models() {
+        for (wire, effort) in [
+            ("none", MistralReasoningEffort::None),
+            ("high", MistralReasoningEffort::High),
+        ] {
+            let (parsed, models) =
+                parse_mistral_reasoning(Some(wire), Some("mistral-large-4")).unwrap();
+            assert_eq!(parsed, Some(effort));
+            assert_eq!(effort.as_str(), wire);
+            assert_eq!(models, ["mistral-large-4"]);
+            assert!(parse_mistral_reasoning(Some(wire), None).is_err());
+            assert!(parse_mistral_reasoning(Some(wire), Some(" ")).is_err());
+        }
+        for invalid in ["HIGH", "None", "medium", "true", "high,none"] {
+            assert!(parse_mistral_reasoning(Some(invalid), Some("mistral-large-4")).is_err());
+        }
+        assert_eq!(
+            " high ".parse::<MistralReasoningEffort>().unwrap(),
+            MistralReasoningEffort::High
+        );
+        assert!("".parse::<MistralReasoningEffort>().is_err());
+    }
+
+    #[test]
+    fn mistral_reasoning_allowlist_preserves_exact_ids_without_a_default() {
+        let (effort, models) = parse_mistral_reasoning(
+            None,
+            Some(" mistral-large-4, mistral-large-4-0,mistral-large-4,Mistral-Large-4 "),
+        )
+        .unwrap();
+        assert_eq!(effort, None);
+        assert_eq!(
+            models,
+            ["mistral-large-4", "mistral-large-4-0", "Mistral-Large-4"]
+        );
+        for invalid in [
+            "*",
+            "mistral-*",
+            ",",
+            "mistral-large-4,",
+            "large 4",
+            "large\n4",
+        ] {
+            assert!(parse_mistral_reasoning(None, Some(invalid)).is_err());
+        }
+    }
+
+    #[test]
     fn certification_identity_must_be_configured_as_a_pair() {
         assert!(validate_certification_identity(None, None).is_ok());
         assert!(validate_certification_identity(Some("token".to_string()), None).is_err());
         assert!(
             validate_certification_identity(None, Some(format!("sha256:{}", "a".repeat(64))))
                 .is_err()
+        );
+    }
+
+    #[test]
+    fn execution_envelope_key_requires_256_bits_of_server_material() {
+        assert!(validate_execution_envelope_key(None).unwrap().is_none());
+        assert!(validate_execution_envelope_key(Some("x".repeat(31))).is_err());
+        assert_eq!(
+            validate_execution_envelope_key(Some("x".repeat(32)))
+                .expect("strong key")
+                .expect("configured key")
+                .len(),
+            32
         );
     }
 

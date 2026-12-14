@@ -4,12 +4,14 @@
 //! Task policy comes from an immutable workflow version, while authorization and
 //! subject freshness are re-evaluated when a decision is committed.
 
-use sha2::{Digest, Sha256};
+use super::encoding::hash_fields;
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
-use crate::core::permissions::{role, user_role_assignment};
-use crate::core::users::user_organization;
-use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
+use crate::core::permissions::{effective_roles, role};
+use crate::core::users::{find_user_profile_for_organization, user_organization};
+use crate::helpers::{
+    check_permission, roles_allow_permission, write_audit_log_v2, AuditLogParams,
+};
 
 use super::action_registry::{
     execute_guarded_action, snapshot_guarded_action, ExecuteGuardedActionParams,
@@ -17,7 +19,8 @@ use super::action_registry::{
 };
 use super::authorization::{
     authorize_workflow_decision, authorize_workflow_decision_for_actor,
-    WorkflowAuthorizationDecision, WorkflowAuthorizationRequest,
+    require_workflow_company_access, require_workflow_subject_read, WorkflowAuthorizationDecision,
+    WorkflowAuthorizationRequest,
 };
 use super::definitions::{
     workflow_edge, workflow_node, WorkflowHumanTaskKind, WorkflowNodeKind, WorkflowTaskAssignment,
@@ -26,7 +29,7 @@ use super::definitions::{
 use super::runtime::{
     apply_runtime_event, workflow_instance, workflow_token, RuntimeEventContext, RuntimeMutation,
     RuntimeTransition, WorkflowAuthorizationOutcome, WorkflowCommandKind, WorkflowInstance,
-    WorkflowTokenState,
+    WorkflowInstanceState, WorkflowTokenState,
 };
 use std::collections::BTreeSet;
 
@@ -59,6 +62,7 @@ pub enum WorkflowHumanTaskCommandKind {
     Decision,
     Invalidate,
     Comment,
+    Resubmit,
 }
 
 /// Optional guarded effect executed by an approval decision.
@@ -438,6 +442,8 @@ pub(crate) fn create_workflow_human_task_internal(
                 });
         }
     }
+    // Resubmission preserves the original requester for SoD, while creation
+    // evidence must identify the operator who actually created this attempt.
     append_event(
         ctx,
         &task,
@@ -445,7 +451,7 @@ pub(crate) fn create_workflow_human_task_internal(
         None,
         WorkflowHumanTaskStatus::Open,
         None,
-        params.requested_by,
+        ctx.sender(),
         None,
         None,
         None,
@@ -466,32 +472,7 @@ pub fn claim_workflow_human_task(
     organization_id: u64,
     params: ClaimWorkflowHumanTaskParams,
 ) -> Result<(), String> {
-    let task = claim_workflow_human_task_for_actor(ctx, organization_id, ctx.sender(), params)?;
-    write_audit_log_v2(
-        ctx,
-        organization_id,
-        AuditLogParams {
-            company_id: Some(task.company_id),
-            table_name: "workflow_human_task",
-            record_id: task.id,
-            action: "CLAIM",
-            old_values: Some(r#"{"status":"Open"}"#.to_string()),
-            new_values: Some(
-                serde_json::json!({
-                    "status": "Claimed",
-                    "revision": task.revision,
-                    "claimed_by": task.claimed_by.map(|id| id.to_hex().to_string()),
-                })
-                .to_string(),
-            ),
-            changed_fields: vec![
-                "status".to_string(),
-                "revision".to_string(),
-                "claimed_by".to_string(),
-            ],
-            metadata: None,
-        },
-    );
+    claim_workflow_human_task_for_actor(ctx, organization_id, ctx.sender(), params)?;
     Ok(())
 }
 
@@ -503,6 +484,10 @@ pub(crate) fn claim_workflow_human_task_for_actor(
 ) -> Result<WorkflowHumanTask, String> {
     validate_key(&params.idempotency_key, "idempotency key")?;
     validate_key(&params.correlation_id, "correlation id")?;
+    let task = require_task(ctx, organization_id, params.company_id, params.task_id)?;
+    let authorization =
+        authorize_task_actor(ctx, actor, &task, params.acting_for, "workflow_task:write")
+            .map_err(|error| format!("Permission denied: {error}"))?;
     let input_hash = hash_fields(&[
         organization_id.to_string(),
         params.company_id.to_string(),
@@ -518,9 +503,14 @@ pub(crate) fn claim_workflow_human_task_for_actor(
         &params.idempotency_key,
         &input_hash,
     )? {
-        return require_task(ctx, organization_id, params.company_id, receipt.task_id);
+        if receipt.created_by != actor {
+            return Err(
+                "Permission denied: workflow task claim receipt belongs to another actor"
+                    .to_string(),
+            );
+        }
+        return Ok(task);
     }
-    let task = require_task(ctx, organization_id, params.company_id, params.task_id)?;
     require_revision(&task, params.expected_revision)?;
     if task.assignment == WorkflowTaskAssignment::AllCandidates {
         return Err("AllCandidates tasks do not use exclusive claim".to_string());
@@ -528,8 +518,6 @@ pub(crate) fn claim_workflow_human_task_for_actor(
     if task.status != WorkflowHumanTaskStatus::Open {
         return Err("only an open workflow task can be claimed".to_string());
     }
-    let authorization =
-        authorize_task_actor(ctx, actor, &task, params.acting_for, "workflow_task:write")?;
     let next_revision = next_revision(task.revision)?;
     let updated = ctx.db.workflow_human_task().id().update(WorkflowHumanTask {
         status: WorkflowHumanTaskStatus::Claimed,
@@ -553,6 +541,31 @@ pub(crate) fn claim_workflow_human_task_for_actor(
         None,
         &params.correlation_id,
     );
+    write_audit_log_v2(
+        ctx,
+        organization_id,
+        AuditLogParams {
+            company_id: Some(updated.company_id),
+            table_name: "workflow_human_task",
+            record_id: updated.id,
+            action: "CLAIM",
+            old_values: Some(r#"{"status":"Open"}"#.to_string()),
+            new_values: Some(
+                serde_json::json!({
+                    "status": "Claimed",
+                    "revision": updated.revision,
+                    "claimed_by": updated.claimed_by.map(|id| id.to_hex().to_string()),
+                })
+                .to_string(),
+            ),
+            changed_fields: vec![
+                "status".to_string(),
+                "revision".to_string(),
+                "claimed_by".to_string(),
+            ],
+            metadata: None,
+        },
+    );
     insert_receipt(
         ctx,
         &updated,
@@ -561,7 +574,8 @@ pub(crate) fn claim_workflow_human_task_for_actor(
         input_hash,
         None,
         actor,
-    );
+    )?;
+    crate::accounting::bank_settlement_lifecycle::record_bank_task_claim(ctx, &updated)?;
     Ok(updated)
 }
 
@@ -571,37 +585,7 @@ pub fn decide_workflow_human_task(
     organization_id: u64,
     params: DecideWorkflowHumanTaskParams,
 ) -> Result<(), String> {
-    let action = match params.decision {
-        WorkflowHumanTaskDecision::Approve => "APPROVE",
-        WorkflowHumanTaskDecision::Reject => "REJECT",
-        WorkflowHumanTaskDecision::Complete => "COMPLETE",
-    };
-    let task = decide_workflow_human_task_for_actor(ctx, organization_id, ctx.sender(), params)?;
-    write_audit_log_v2(
-        ctx,
-        organization_id,
-        AuditLogParams {
-            company_id: Some(task.company_id),
-            table_name: "workflow_human_task",
-            record_id: task.id,
-            action,
-            old_values: None,
-            new_values: Some(
-                serde_json::json!({
-                    "status": format!("{:?}", task.status),
-                    "decision": format!("{:?}", task.decision),
-                    "revision": task.revision,
-                })
-                .to_string(),
-            ),
-            changed_fields: vec![
-                "status".to_string(),
-                "decision".to_string(),
-                "revision".to_string(),
-            ],
-            metadata: None,
-        },
-    );
+    decide_workflow_human_task_for_actor(ctx, organization_id, ctx.sender(), params)?;
     Ok(())
 }
 
@@ -615,6 +599,14 @@ pub(crate) fn decide_workflow_human_task_for_actor(
     validate_key(&params.correlation_id, "correlation id")?;
     let comment = normalize_comment(params.comment.clone())?;
     let input_hash = decision_input_hash(organization_id, &params, comment.as_deref());
+    let task = require_task(ctx, organization_id, params.company_id, params.task_id)?;
+    let permission = match params.decision {
+        WorkflowHumanTaskDecision::Approve => "workflow_task:approve",
+        WorkflowHumanTaskDecision::Reject => "workflow_task:reject",
+        WorkflowHumanTaskDecision::Complete => "workflow_task:complete",
+    };
+    let authorization = authorize_task_actor(ctx, actor, &task, params.acting_for, permission)
+        .map_err(|error| format!("Permission denied: {error}"))?;
     if let Some(receipt) = replay_receipt(
         ctx,
         organization_id,
@@ -623,10 +615,14 @@ pub(crate) fn decide_workflow_human_task_for_actor(
         &params.idempotency_key,
         &input_hash,
     )? {
-        return require_task(ctx, organization_id, params.company_id, receipt.task_id);
+        if receipt.created_by != actor {
+            return Err(
+                "Permission denied: workflow task receipt belongs to another actor".to_string(),
+            );
+        }
+        return Ok(task);
     }
 
-    let task = require_task(ctx, organization_id, params.company_id, params.task_id)?;
     require_revision(&task, params.expected_task_revision)?;
     if !matches!(
         task.status,
@@ -640,29 +636,7 @@ pub(crate) fn decide_workflow_human_task_for_actor(
         return Err("workflow task is claimed by another actor".to_string());
     }
     validate_decision(&task, &params.decision, comment.as_deref())?;
-    let permission = match params.decision {
-        WorkflowHumanTaskDecision::Approve => "workflow_task:approve",
-        WorkflowHumanTaskDecision::Reject => "workflow_task:reject",
-        WorkflowHumanTaskDecision::Complete => "workflow_task:complete",
-    };
-    let authorization = authorize_task_actor(ctx, actor, &task, params.acting_for, permission)?;
     let principal = authorization.acting_for_identity.unwrap_or(actor);
-
-    if task.assignment == WorkflowTaskAssignment::AllCandidates {
-        if let Some(partial) = record_all_candidates_vote(
-            ctx,
-            organization_id,
-            actor,
-            principal,
-            &task,
-            &params,
-            &authorization,
-            &input_hash,
-            comment.clone(),
-        )? {
-            return Ok(partial);
-        }
-    }
 
     let instance = require_instance(
         ctx,
@@ -678,6 +652,29 @@ pub(crate) fn decide_workflow_human_task_for_actor(
     }
     if instance.subject_revision_hash != task.condition_revision_hash {
         return Err("workflow task subject revision no longer matches its instance".to_string());
+    }
+
+    // Re-snapshot every guarded decision before recording a vote, evidence or
+    // terminal state. A stale rejection is just as material as a stale
+    // approval, and an AllCandidates rejection must not persist its vote
+    // before the same freshness proof succeeds.
+    require_current_guarded_task_snapshot(ctx, &task)?;
+
+    if task.assignment == WorkflowTaskAssignment::AllCandidates {
+        if let Some(partial) = record_all_candidates_vote(
+            ctx,
+            organization_id,
+            actor,
+            principal,
+            &task,
+            &params,
+            &authorization,
+            &input_hash,
+            comment.clone(),
+        )? {
+            crate::accounting::bank_settlement_lifecycle::synchronize_bank_task(ctx, &partial)?;
+            return Ok(partial);
+        }
     }
 
     let edge = decision_edge(ctx, &task, &params.decision)?;
@@ -757,7 +754,7 @@ pub(crate) fn decide_workflow_human_task_for_actor(
         &task,
         &updated,
         WorkflowHumanTaskCommandKind::Decision,
-        Some(params.decision),
+        Some(params.decision.clone()),
         &authorization,
         &params.idempotency_key,
         &input_hash,
@@ -765,6 +762,7 @@ pub(crate) fn decide_workflow_human_task_for_actor(
         domain_receipt.clone(),
         &params.correlation_id,
     );
+    audit_decision(ctx, &updated, &params.decision);
     insert_receipt(
         ctx,
         &updated,
@@ -773,7 +771,7 @@ pub(crate) fn decide_workflow_human_task_for_actor(
         input_hash,
         domain_receipt.clone(),
         actor,
-    );
+    )?;
     let expected_runtime_revision = params
         .expected_instance_revision
         .checked_add(if domain_receipt.is_some() { 2 } else { 1 })
@@ -781,7 +779,97 @@ pub(crate) fn decide_workflow_human_task_for_actor(
     if updated_instance.revision != expected_runtime_revision {
         return Err("workflow decision advanced an unexpected number of revisions".to_string());
     }
+    crate::accounting::bank_settlement_lifecycle::synchronize_bank_task(ctx, &updated)?;
     Ok(updated)
+}
+
+/// Close outstanding task projections in the same transaction as cancellation.
+///
+/// The existing runtime Cancel event and command receipt are the canonical
+/// cancellation evidence. Task audit entries link to that command; frozen voter
+/// rows, successful task history and prior command receipts remain unchanged.
+pub(crate) fn cancel_active_workflow_human_tasks(
+    ctx: &ReducerContext,
+    instance: &WorkflowInstance,
+    cancellation_key: &str,
+    correlation_id: &str,
+    company_membership_bypass: bool,
+) -> Result<(), String> {
+    if instance.state != WorkflowInstanceState::Cancelled {
+        return Err("workflow task cancellation requires a cancelled instance".to_string());
+    }
+    let tasks: Vec<_> = ctx
+        .db
+        .workflow_human_task()
+        .human_task_by_instance()
+        .filter(&instance.id)
+        .filter(|task| {
+            matches!(
+                task.status,
+                WorkflowHumanTaskStatus::Open | WorkflowHumanTaskStatus::Claimed
+            )
+        })
+        .collect();
+    for task in &tasks {
+        if task.organization_id != instance.organization_id
+            || task.company_id != instance.company_id
+            || task.workflow_version_id != instance.workflow_version_id
+        {
+            return Err("workflow cancellation task scope is inconsistent".to_string());
+        }
+        next_revision(task.revision)?;
+    }
+    for task in tasks {
+        let revision = next_revision(task.revision)?;
+        ctx.db.workflow_human_task().id().update(WorkflowHumanTask {
+            status: WorkflowHumanTaskStatus::Cancelled,
+            revision,
+            correlation_id: correlation_id.to_string(),
+            updated_at: ctx.timestamp,
+            ..task.clone()
+        });
+        write_audit_log_v2(
+            ctx,
+            instance.organization_id,
+            AuditLogParams {
+                company_id: Some(instance.company_id),
+                table_name: "workflow_human_task",
+                record_id: task.id,
+                action: "CANCEL",
+                old_values: Some(serde_json::json!({"status": format!("{:?}", task.status), "revision": task.revision}).to_string()),
+                new_values: Some(serde_json::json!({"status": "Cancelled", "revision": revision}).to_string()),
+                changed_fields: vec!["status".to_string(), "revision".to_string()],
+                metadata: Some(serde_json::json!({
+                    "workflow_instance_id": instance.id,
+                    "cancellation_idempotency_key": cancellation_key,
+                    "correlation_id": correlation_id,
+                    "company_membership_bypass": company_membership_bypass,
+                }).to_string()),
+            },
+        );
+    }
+    Ok(())
+}
+
+fn require_current_guarded_task_snapshot(
+    ctx: &ReducerContext,
+    task: &WorkflowHumanTask,
+) -> Result<(), String> {
+    let Some(action) = task.guarded_action.as_ref() else {
+        return Ok(());
+    };
+    let snapshot = snapshot_guarded_action(
+        ctx,
+        task.organization_id,
+        task.company_id,
+        action.key.clone(),
+        action.schema_version,
+        GuardedActionInput::for_subject(&action.key, task.subject_id),
+    )?;
+    if snapshot.subject_revision_hash != task.subject_revision_hash {
+        return Err("workflow task subject changed after the task was created".to_string());
+    }
+    Ok(())
 }
 
 #[reducer]
@@ -790,7 +878,6 @@ pub fn invalidate_workflow_human_task(
     organization_id: u64,
     params: InvalidateWorkflowHumanTaskParams,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "workflow_task", "write")?;
     invalidate_workflow_human_task_internal(ctx, organization_id, ctx.sender(), params)?;
     Ok(())
 }
@@ -812,6 +899,9 @@ pub(crate) fn invalidate_workflow_human_task_internal(
         params.observed_subject_revision_hash.clone(),
         params.reason.trim().to_string(),
     ]);
+    let task = require_task(ctx, organization_id, params.company_id, params.task_id)?;
+    let company_membership_bypass = authorize_task_management_actor(ctx, actor, &task)
+        .map_err(|error| format!("Permission denied: {error}"))?;
     if let Some(receipt) = replay_receipt(
         ctx,
         organization_id,
@@ -820,9 +910,14 @@ pub(crate) fn invalidate_workflow_human_task_internal(
         &params.idempotency_key,
         &input_hash,
     )? {
-        return require_task(ctx, organization_id, params.company_id, receipt.task_id);
+        if receipt.created_by != actor {
+            return Err(
+                "Permission denied: workflow task invalidation receipt belongs to another actor"
+                    .to_string(),
+            );
+        }
+        return Ok(task);
     }
-    let task = require_task(ctx, organization_id, params.company_id, params.task_id)?;
     require_revision(&task, params.expected_revision)?;
     if !matches!(
         task.status,
@@ -848,7 +943,7 @@ pub(crate) fn invalidate_workflow_human_task_internal(
         ctx,
         &updated,
         WorkflowHumanTaskCommandKind::Invalidate,
-        Some(task.status),
+        Some(task.status.clone()),
         WorkflowHumanTaskStatus::Invalidated,
         None,
         actor,
@@ -863,6 +958,27 @@ pub(crate) fn invalidate_workflow_human_task_internal(
         None,
         &params.correlation_id,
     );
+    write_audit_log_v2(
+        ctx,
+        organization_id,
+        AuditLogParams {
+            company_id: Some(task.company_id),
+            table_name: "workflow_human_task",
+            record_id: task.id,
+            action: "INVALIDATE",
+            old_values: Some(serde_json::json!({"status": format!("{:?}", task.status), "revision": task.revision}).to_string()),
+            new_values: Some(serde_json::json!({"status": "Invalidated", "revision": updated.revision}).to_string()),
+            changed_fields: vec!["status".to_string(), "revision".to_string(), "invalidation_reason".to_string()],
+            metadata: Some(serde_json::json!({
+                "actor": actor.to_hex().to_string(),
+                "company_membership_bypass": company_membership_bypass,
+                "observed_subject_revision_hash": params.observed_subject_revision_hash,
+                "reason": params.reason.trim(),
+                "idempotency_key": params.idempotency_key,
+                "correlation_id": params.correlation_id,
+            }).to_string()),
+        },
+    );
     insert_receipt(
         ctx,
         &updated,
@@ -871,7 +987,8 @@ pub(crate) fn invalidate_workflow_human_task_internal(
         input_hash,
         None,
         actor,
-    );
+    )?;
+    crate::accounting::bank_settlement_lifecycle::synchronize_bank_task(ctx, &updated)?;
     Ok(updated)
 }
 
@@ -901,6 +1018,9 @@ pub(crate) fn add_workflow_human_task_comment_for_actor(
         params.expected_revision.to_string(),
         comment.clone(),
     ]);
+    let task = require_task(ctx, organization_id, params.company_id, params.task_id)?;
+    let authorization = authorize_task_actor(ctx, actor, &task, None, "workflow_task:write")
+        .map_err(|error| format!("Permission denied: {error}"))?;
     if let Some(receipt) = replay_receipt(
         ctx,
         organization_id,
@@ -909,11 +1029,15 @@ pub(crate) fn add_workflow_human_task_comment_for_actor(
         &params.idempotency_key,
         &input_hash,
     )? {
-        return require_task(ctx, organization_id, params.company_id, receipt.task_id);
+        if receipt.created_by != actor {
+            return Err(
+                "Permission denied: workflow task comment receipt belongs to another actor"
+                    .to_string(),
+            );
+        }
+        return Ok(task);
     }
-    let task = require_task(ctx, organization_id, params.company_id, params.task_id)?;
     require_revision(&task, params.expected_revision)?;
-    let authorization = authorize_task_actor(ctx, actor, &task, None, "workflow_task:write")?;
     let next_revision = next_revision(task.revision)?;
     let updated = ctx.db.workflow_human_task().id().update(WorkflowHumanTask {
         revision: next_revision,
@@ -942,7 +1066,8 @@ pub(crate) fn add_workflow_human_task_comment_for_actor(
         input_hash,
         None,
         actor,
-    );
+    )?;
+    crate::accounting::bank_settlement_lifecycle::record_bank_task_comment(ctx, &updated)?;
     Ok(updated)
 }
 
@@ -1033,6 +1158,35 @@ fn execute_task_action(
     Ok(Some(result.receipt_id))
 }
 
+/// Invalidation is a management action, not a reviewer vote. It needs the
+/// actual actor's current company/source access and workflow write grant, but
+/// does not inherit a candidate's authority or impose approval-only SOD rules.
+fn authorize_task_management_actor(
+    ctx: &ReducerContext,
+    actor: Identity,
+    task: &WorkflowHumanTask,
+) -> Result<bool, String> {
+    let company_membership_bypass =
+        require_workflow_company_access(ctx, task.organization_id, task.company_id, actor)?;
+    let profile = find_user_profile_for_organization(ctx, actor, task.organization_id)
+        .ok_or("workflow actor profile not found")?;
+    let roles = effective_roles(ctx, task.organization_id, actor)?;
+    if !roles_allow_permission(
+        ctx,
+        task.organization_id,
+        actor,
+        &roles,
+        profile.is_superuser,
+        "workflow_task",
+        "write",
+    ) {
+        return Err("workflow permission denied: workflow_task:write".to_string());
+    }
+    require_workflow_subject_read(ctx, task.organization_id, actor, &task.subject_model)?;
+    crate::core::reconstruction::require_writes_unfenced(ctx, task.organization_id)?;
+    Ok(company_membership_bypass)
+}
+
 fn authorize_task_actor(
     ctx: &ReducerContext,
     actor: Identity,
@@ -1051,15 +1205,13 @@ fn authorize_task_actor(
         if !in_projection {
             return Err("workflow actor is outside the AllCandidates projection".to_string());
         }
-    } else {
-        let role_match = principal_has_candidate_role(ctx, task, principal);
-        let group_match = principal_has_candidate_group(ctx, task, principal);
-        let unit_match = principal_has_candidate_unit(ctx, task, principal);
-        if !role_match && !group_match && !unit_match {
-            return Err("workflow actor is outside the task candidate scopes".to_string());
-        }
     }
     let role_match = principal_has_candidate_role(ctx, task, principal);
+    let group_match = principal_has_candidate_group(ctx, task, principal);
+    let unit_match = principal_has_candidate_unit(ctx, task, principal);
+    if !role_match && !group_match && !unit_match {
+        return Err("workflow actor is outside the task candidate scopes".to_string());
+    }
     let candidate_role_ids = if role_match {
         task.candidate_role_ids.clone()
     } else {
@@ -1073,11 +1225,13 @@ fn authorize_task_actor(
         candidate_role_ids,
         required_permission: permission.to_string(),
     };
-    if actor == ctx.sender() {
+    let authorization = if actor == ctx.sender() {
         authorize_workflow_decision(ctx, &request)
     } else {
         authorize_workflow_decision_for_actor(ctx, actor, &request)
-    }
+    }?;
+    require_workflow_subject_read(ctx, task.organization_id, actor, &task.subject_model)?;
+    Ok(authorization)
 }
 
 fn principal_has_candidate_role(
@@ -1330,19 +1484,25 @@ fn project_all_candidates(
 ) -> Result<Vec<Identity>, String> {
     let mut identities = BTreeSet::new();
     if !policy.candidate_role_ids.is_empty() {
-        for assignment in ctx
+        for membership in ctx
             .db
-            .user_role_assignment()
-            .role_assign_by_org()
+            .user_organization()
+            .user_org_by_org()
             .filter(&organization_id)
         {
-            if assignment.is_active
-                && policy.candidate_role_ids.contains(&assignment.role_id)
-                && assignment
-                    .expires_at
-                    .is_none_or(|expires| expires > ctx.timestamp)
-            {
-                identities.insert(assignment.user_identity);
+            if !membership.is_active || !membership.company_id.is_none_or(|id| id == company_id) {
+                continue;
+            }
+            let has_candidate_role = super::authorization::current_workflow_roles(
+                ctx,
+                organization_id,
+                membership.user_identity,
+                ctx.timestamp,
+            )?
+            .iter()
+            .any(|role| policy.candidate_role_ids.contains(&role.role_id));
+            if has_candidate_role {
+                identities.insert(membership.user_identity);
             }
         }
     }
@@ -1470,6 +1630,7 @@ fn record_all_candidates_vote(
         None,
         &params.correlation_id,
     );
+    audit_decision(ctx, &updated, &params.decision);
     insert_receipt(
         ctx,
         &updated,
@@ -1478,7 +1639,7 @@ fn record_all_candidates_vote(
         input_hash.to_string(),
         None,
         actor,
-    );
+    )?;
     let _ = (organization_id, candidate);
     Ok(Some(updated))
 }
@@ -1564,7 +1725,7 @@ fn append_authorized_event(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn append_event(
+pub(super) fn append_event(
     ctx: &ReducerContext,
     task: &WorkflowHumanTask,
     command_kind: WorkflowHumanTaskCommandKind,
@@ -1582,7 +1743,7 @@ fn append_event(
     comment: Option<String>,
     domain_receipt: Option<String>,
     correlation_id: &str,
-) {
+) -> u64 {
     ctx.db
         .workflow_human_task_event()
         .insert(WorkflowHumanTaskEvent {
@@ -1609,10 +1770,48 @@ fn append_event(
             domain_receipt,
             correlation_id: correlation_id.to_string(),
             recorded_at: ctx.timestamp,
-        });
+        })
+        .id
 }
 
-fn insert_receipt(
+fn audit_decision(
+    ctx: &ReducerContext,
+    task: &WorkflowHumanTask,
+    decision: &WorkflowHumanTaskDecision,
+) {
+    let action = match decision {
+        WorkflowHumanTaskDecision::Approve => "APPROVE",
+        WorkflowHumanTaskDecision::Reject => "REJECT",
+        WorkflowHumanTaskDecision::Complete => "COMPLETE",
+    };
+    write_audit_log_v2(
+        ctx,
+        task.organization_id,
+        AuditLogParams {
+            company_id: Some(task.company_id),
+            table_name: "workflow_human_task",
+            record_id: task.id,
+            action,
+            old_values: None,
+            new_values: Some(
+                serde_json::json!({
+                    "status": format!("{:?}", task.status),
+                    "decision": format!("{:?}", task.decision),
+                    "revision": task.revision,
+                })
+                .to_string(),
+            ),
+            changed_fields: vec![
+                "status".to_string(),
+                "decision".to_string(),
+                "revision".to_string(),
+            ],
+            metadata: None,
+        },
+    );
+}
+
+pub(super) fn insert_receipt(
     ctx: &ReducerContext,
     task: &WorkflowHumanTask,
     command_kind: WorkflowHumanTaskCommandKind,
@@ -1620,7 +1819,7 @@ fn insert_receipt(
     input_hash: String,
     domain_receipt: Option<String>,
     actor: Identity,
-) {
+) -> Result<(), String> {
     ctx.db
         .workflow_human_task_receipt()
         .insert(WorkflowHumanTaskReceipt {
@@ -1633,7 +1832,7 @@ fn insert_receipt(
             organization_id: task.organization_id,
             company_id: task.company_id,
             task_id: task.id,
-            command_kind,
+            command_kind: command_kind.clone(),
             idempotency_key,
             input_hash,
             result_status: task.status.clone(),
@@ -1642,6 +1841,7 @@ fn insert_receipt(
             created_by: actor,
             created_at: ctx.timestamp,
         });
+    super::finance_persistence::record_task_receipt(ctx, task, &command_kind)
 }
 
 fn replay_receipt(
@@ -1688,15 +1888,6 @@ fn decision_input_hash(
     ])
 }
 
-fn hash_fields(fields: &[String]) -> String {
-    let mut hasher = Sha256::new();
-    for field in fields {
-        hasher.update((field.len() as u64).to_be_bytes());
-        hasher.update(field.as_bytes());
-    }
-    format!("sha256:{:x}", hasher.finalize())
-}
-
 fn command_tag(kind: &WorkflowHumanTaskCommandKind) -> &'static str {
     match kind {
         WorkflowHumanTaskCommandKind::Create => "create",
@@ -1704,6 +1895,7 @@ fn command_tag(kind: &WorkflowHumanTaskCommandKind) -> &'static str {
         WorkflowHumanTaskCommandKind::Decision => "decision",
         WorkflowHumanTaskCommandKind::Invalidate => "invalidate",
         WorkflowHumanTaskCommandKind::Comment => "comment",
+        WorkflowHumanTaskCommandKind::Resubmit => "resubmit",
     }
 }
 

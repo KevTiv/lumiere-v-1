@@ -171,6 +171,12 @@
       "reviewed": true
     },
     {
+      "table": "workflow_subject_snapshot",
+      "module": "workflow",
+      "storage_class": "projection_only",
+      "reviewed": true
+    },
+    {
       "table": "presentation_module",
       "module": "presentation",
       "storage_class": "always_hot",
@@ -1104,7 +1110,9 @@
       "table": "activity_type",
       "module": "workflow",
       "rationale": "Independent organization-owned aggregate root; related rows do not determine storage routing.",
-      "authoritative_resources": [],
+      "authoritative_resources": [
+        "activity-types"
+      ],
       "durability_class": "durable_business_record",
       "organization_ownership": "direct",
       "organization_column": "organization_id",
@@ -2159,6 +2167,70 @@
       "postgres_access_path": "organization_index"
     },
     {
+      "table": "ai_metered_price",
+      "module": "ai",
+      "rationale": "Immutable Mistral token/page prices; retain the actual unit and reviewed version for shared-pool spend reconstruction.",
+      "authoritative_resources": [],
+      "durability_class": "durable_business_record",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "none",
+      "company_column_path": null,
+      "company_column_nullable": null,
+      "aggregate": {
+        "kind": "root",
+        "parent": null
+      },
+      "primary_key": {
+        "strategy": "auto_increment",
+        "column": "id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "upsert-current",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:mistral-alpha/metered-usage/shared-spend-owner",
+      "dependency_behavior": "independent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "tombstone",
+      "postgres_access_path": "organization_index"
+    },
+    {
+      "table": "ai_metered_usage",
+      "module": "ai",
+      "rationale": "Private unit-aware provider result and spend metadata; canonical reservation remains the monetary authority.",
+      "authoritative_resources": [],
+      "durability_class": "durable_operational_state",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "child",
+        "parent": {
+          "table": "ai_spend_reservation",
+          "child_column": "reservation_id",
+          "parent_column": "id"
+        }
+      },
+      "primary_key": {
+        "strategy": "natural",
+        "column": "reservation_id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "upsert-current",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:mistral-alpha/metered-usage/shared-spend-owner",
+      "dependency_behavior": "follow_parent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "tombstone",
+      "postgres_access_path": "organization_index"
+    },
+    {
       "table": "ai_model_profile",
       "module": "ai",
       "rationale": "Versioned organization-owned model/provider execution configuration for governed intelligence roles.",
@@ -2185,6 +2257,140 @@
       "dependency_behavior": "independent",
       "hydration_policy": "not_applicable",
       "delete_behavior": "tombstone",
+      "postgres_access_path": "organization_index"
+    },
+    {
+      "table": "ai_owner_configuration",
+      "module": "ai",
+      "rationale": "Organization-owned shared allowance policy; preserve revision and approved sponsored ceiling for current admission and later reconstruction.",
+      "authoritative_resources": [],
+      "durability_class": "durable_business_record",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "none",
+      "company_column_path": null,
+      "company_column_nullable": null,
+      "aggregate": {
+        "kind": "child",
+        "parent": {
+          "table": "ai_agent",
+          "child_column": "agent_id",
+          "parent_column": "id"
+        }
+      },
+      "primary_key": {
+        "strategy": "natural",
+        "column": "agent_id",
+        "version_strategy": "revision"
+      },
+      "projection_mode": "upsert-current",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:alpha-ai/shared-allowance-prepaid/canonical-admission-and-replay",
+      "dependency_behavior": "follow_parent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "tombstone",
+      "postgres_access_path": "organization_index"
+    },
+    {
+      "table": "ai_owner_configuration_receipt",
+      "module": "ai",
+      "rationale": "Immutable actor-bound configuration receipt; retain exact request payload and resulting revision for idempotent replay.",
+      "authoritative_resources": [],
+      "durability_class": "durable_history",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": true,
+      "aggregate": {
+        "kind": "child",
+        "parent": {
+          "table": "ai_owner_configuration",
+          "child_column": "agent_id",
+          "parent_column": "agent_id"
+        }
+      },
+      "primary_key": {
+        "strategy": "auto_increment",
+        "column": "id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "append-history",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:alpha-ai/shared-allowance-prepaid/canonical-admission-and-replay",
+      "dependency_behavior": "follow_parent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "append_only",
+      "postgres_access_path": "organization_index"
+    },
+    {
+      "table": "ai_prepaid_account",
+      "module": "ai",
+      "rationale": "Canonical organization credit pool and one-way cutover baseline; losing this record could restore unfunded legacy admission.",
+      "authoritative_resources": [],
+      "durability_class": "durable_business_record",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "none",
+      "company_column_path": null,
+      "company_column_nullable": null,
+      "aggregate": {
+        "kind": "child",
+        "parent": {
+          "table": "ai_agent",
+          "child_column": "agent_id",
+          "parent_column": "id"
+        }
+      },
+      "primary_key": {
+        "strategy": "auto_increment",
+        "column": "id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "upsert-current",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:alpha-ai/shared-allowance-prepaid/canonical-admission-and-replay",
+      "dependency_behavior": "follow_parent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "tombstone",
+      "postgres_access_path": "organization_index"
+    },
+    {
+      "table": "ai_prepaid_funding_entry",
+      "module": "ai",
+      "rationale": "Immutable approved grant and linked reversal ledger; every entry is needed to derive funded headroom without minting credit during restore.",
+      "authoritative_resources": [],
+      "durability_class": "durable_history",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "none",
+      "company_column_path": null,
+      "company_column_nullable": null,
+      "aggregate": {
+        "kind": "child",
+        "parent": {
+          "table": "ai_prepaid_account",
+          "child_column": "account_id",
+          "parent_column": "id"
+        }
+      },
+      "primary_key": {
+        "strategy": "auto_increment",
+        "column": "id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "append-history",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:alpha-ai/shared-allowance-prepaid/canonical-admission-and-replay",
+      "dependency_behavior": "follow_parent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "append_only",
       "postgres_access_path": "organization_index"
     },
     {
@@ -2278,6 +2484,76 @@
       "cooling_eligibility": "never",
       "cooling_eligibility_source": "reviewed:c5/people-platform/always-hot/missing-semantic-safety-contract",
       "dependency_behavior": "independent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "tombstone",
+      "postgres_access_path": "organization_index"
+    },
+    {
+      "table": "ai_run_budget_park",
+      "module": "ai",
+      "rationale": "Current budget/rate-limit park record for a governed run; only the latest generation is kept and immutable lifecycle events carry history. Parked runs stay hot until the resume reactor resolves them.",
+      "authoritative_resources": [],
+      "durability_class": "durable_operational_state",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "child",
+        "parent": {
+          "table": "ai_agent_run",
+          "child_column": "run_id",
+          "parent_column": "id"
+        }
+      },
+      "primary_key": {
+        "strategy": "natural",
+        "column": "run_id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "upsert-current",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:governed-intelligence/aih-24/budget-park-resume",
+      "dependency_behavior": "follow_parent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "tombstone",
+      "postgres_access_path": "organization_index"
+    },
+    {
+      "table": "ai_run_budget_resume_job",
+      "module": "ai",
+      "rationale": "One-shot scheduled intent for a budget park generation; firing only records a resume intent and the row is consumed or deleted on resolution.",
+      "authoritative_resources": [],
+      "durability_class": "durable_operational_state",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "child",
+        "parent": {
+          "table": "ai_agent_run",
+          "child_column": "run_id",
+          "parent_column": "id"
+        }
+      },
+      "primary_key": {
+        "strategy": "auto_increment",
+        "column": "scheduled_id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "upsert-current",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:governed-intelligence/aih-24/budget-park-resume",
+      "dependency_behavior": "follow_parent",
       "hydration_policy": "not_applicable",
       "delete_behavior": "tombstone",
       "postgres_access_path": "organization_index"
@@ -2417,6 +2693,41 @@
       "hot_retention": "always",
       "cooling_eligibility": "never",
       "cooling_eligibility_source": "reviewed:governed-intelligence/aih-20/durable-questions",
+      "dependency_behavior": "follow_parent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "tombstone",
+      "postgres_access_path": "organization_index"
+    },
+    {
+      "table": "ai_run_queued_input",
+      "module": "ai",
+      "rationale": "Durable server-side follow-up queue for a governed run: authored input held until the objective settles; payload is private to the trusted gateway.",
+      "authoritative_resources": [],
+      "durability_class": "durable_operational_state",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "child",
+        "parent": {
+          "table": "ai_agent_run",
+          "child_column": "run_id",
+          "parent_column": "id"
+        }
+      },
+      "primary_key": {
+        "strategy": "auto_increment",
+        "column": "queued_input_id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "upsert-current",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:governed-intelligence/aih-20/followup-queue",
       "dependency_behavior": "follow_parent",
       "hydration_policy": "not_applicable",
       "delete_behavior": "tombstone",
@@ -2892,6 +3203,177 @@
       "postgres_access_path": "organization_index"
     },
     {
+      "table": "ai_work_program",
+      "module": "ai",
+      "rationale": "Private company-scoped reusable-work author intent and exact lineage; no execution, certification or publication authority. Immutable versions, nominations, recipes and revocations preserve history.",
+      "authoritative_resources": [],
+      "durability_class": "durable_business_record",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "root",
+        "parent": null
+      },
+      "primary_key": {
+        "strategy": "auto_increment",
+        "column": "id",
+        "version_strategy": "updated_at"
+      },
+      "projection_mode": "upsert-current",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:alpha/reusable-work/always-hot",
+      "dependency_behavior": "independent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "tombstone",
+      "postgres_access_path": "organization_index"
+    },
+    {
+      "table": "ai_work_program_output_nomination",
+      "module": "ai",
+      "rationale": "Private company-scoped reusable-work author intent and exact lineage; no execution, certification or publication authority. Immutable versions, nominations, recipes and revocations preserve history.",
+      "authoritative_resources": [],
+      "durability_class": "durable_history",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "child",
+        "parent": {
+          "table": "ai_work_program_version",
+          "child_column": "program_version_id",
+          "parent_column": "id"
+        }
+      },
+      "primary_key": {
+        "strategy": "auto_increment",
+        "column": "id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "append-history",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:alpha/reusable-work/always-hot",
+      "dependency_behavior": "follow_parent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "append_only",
+      "postgres_access_path": "organization_partition"
+    },
+    {
+      "table": "ai_work_program_recipe",
+      "module": "ai",
+      "rationale": "Private company-scoped reusable-work author intent and exact lineage; no execution, certification or publication authority. Immutable versions, nominations, recipes and revocations preserve history.",
+      "authoritative_resources": [],
+      "durability_class": "durable_history",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "child",
+        "parent": {
+          "table": "ai_knowledge_entry_version",
+          "child_column": "knowledge_version_id",
+          "parent_column": "id"
+        }
+      },
+      "primary_key": {
+        "strategy": "auto_increment",
+        "column": "id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "append-history",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:alpha/reusable-work/always-hot",
+      "dependency_behavior": "follow_parent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "append_only",
+      "postgres_access_path": "organization_partition"
+    },
+    {
+      "table": "ai_work_program_recipe_revocation",
+      "module": "ai",
+      "rationale": "Private company-scoped reusable-work author intent and exact lineage; no execution, certification or publication authority. Immutable versions, nominations, recipes and revocations preserve history.",
+      "authoritative_resources": [],
+      "durability_class": "durable_history",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "child",
+        "parent": {
+          "table": "ai_work_program_recipe",
+          "child_column": "recipe_id",
+          "parent_column": "id"
+        }
+      },
+      "primary_key": {
+        "strategy": "natural",
+        "column": "recipe_id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "append-history",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:alpha/reusable-work/always-hot",
+      "dependency_behavior": "follow_parent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "append_only",
+      "postgres_access_path": "organization_partition"
+    },
+    {
+      "table": "ai_work_program_version",
+      "module": "ai",
+      "rationale": "Private company-scoped reusable-work author intent and exact lineage; no execution, certification or publication authority. Immutable versions, nominations, recipes and revocations preserve history.",
+      "authoritative_resources": [],
+      "durability_class": "durable_history",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "child",
+        "parent": {
+          "table": "ai_work_program",
+          "child_column": "program_id",
+          "parent_column": "id"
+        }
+      },
+      "primary_key": {
+        "strategy": "auto_increment",
+        "column": "id",
+        "version_strategy": "revision"
+      },
+      "projection_mode": "append-history",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:alpha/reusable-work/always-hot",
+      "dependency_behavior": "follow_parent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "append_only",
+      "postgres_access_path": "organization_partition"
+    },
+    {
       "table": "ai_workflow_generation",
       "module": "ai",
       "rationale": "Marks one workflow version as harness-generated and names the governed run that produced it, resolved from the run table server-side. Append-only; a clone writes its own row naming its parent version.",
@@ -3155,7 +3637,9 @@
       "table": "balance_sheet_line",
       "module": "accounting",
       "rationale": "Reviewed child aggregate: report_id references financial_report.id.",
-      "authoritative_resources": [],
+      "authoritative_resources": [
+        "balance-sheet-lines"
+      ],
       "durability_class": "durable_business_record",
       "organization_ownership": "direct",
       "organization_column": "organization_id",
@@ -3252,7 +3736,9 @@
       "table": "bank_statement_import_line",
       "module": "accounting",
       "rationale": "Reviewed child aggregate: import_id references bank_statement_import.id.",
-      "authoritative_resources": [],
+      "authoritative_resources": [
+        "bank-statement-import-lines"
+      ],
       "durability_class": "durable_business_record",
       "organization_ownership": "direct",
       "organization_column": "organization_id",
@@ -3279,6 +3765,76 @@
       "hot_retention": "always",
       "cooling_eligibility": "never",
       "cooling_eligibility_source": "reviewed:c5/finance-commercial/always-hot/missing-semantic-safety-contract",
+      "dependency_behavior": "follow_parent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "tombstone",
+      "postgres_access_path": "organization_index"
+    },
+    {
+      "table": "bank_statement_settlement_attempt",
+      "module": "accounting",
+      "rationale": "Authoritative bank settlement generations, immutable pre-bank financial snapshots and mutable recovery lifecycle. Retain every generation; restore the exact captured balances rather than recreate them.",
+      "authoritative_resources": [],
+      "durability_class": "durable_operational_state",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "child",
+        "parent": {
+          "table": "account_bank_statement_line",
+          "child_column": "line_id",
+          "parent_column": "id"
+        }
+      },
+      "primary_key": {
+        "strategy": "auto_increment",
+        "column": "id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "upsert-current",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:accounting/bank-settlement-lifecycle/authoritative-financial-snapshots/retain-all-generations",
+      "dependency_behavior": "follow_parent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "tombstone",
+      "postgres_access_path": "organization_index"
+    },
+    {
+      "table": "bank_statement_settlement_reversal",
+      "module": "accounting",
+      "rationale": "Authoritative approval-bound bank settlement reversal requests and results. Immutable request inputs and replay identity must survive restore; retain completed and pending requests.",
+      "authoritative_resources": [],
+      "durability_class": "durable_operational_state",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "child",
+        "parent": {
+          "table": "bank_statement_settlement_attempt",
+          "child_column": "attempt_id",
+          "parent_column": "id"
+        }
+      },
+      "primary_key": {
+        "strategy": "auto_increment",
+        "column": "id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "upsert-current",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:accounting/bank-settlement-lifecycle/authoritative-financial-snapshots/retain-all-generations",
       "dependency_behavior": "follow_parent",
       "hydration_policy": "not_applicable",
       "delete_behavior": "tombstone",
@@ -3467,6 +4023,37 @@
       "postgres_access_path": "organization_index"
     },
     {
+      "table": "business_change",
+      "module": "core",
+      "rationale": "Private append-only reducer-authored before/after evidence; current business owners remain authoritative for changes and source access.",
+      "authoritative_resources": [],
+      "durability_class": "durable_history",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "root",
+        "parent": null
+      },
+      "primary_key": {
+        "strategy": "auto_increment",
+        "column": "id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "append-history",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:finance-alpha/history/always-hot/until-exact-durable-finalization-contract",
+      "dependency_behavior": "independent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "append_only",
+      "postgres_access_path": "organization_partition"
+    },
+    {
       "table": "calendar_event",
       "module": "workflow",
       "rationale": "Independent organization-owned aggregate root; related rows do not determine storage routing.",
@@ -3565,7 +4152,9 @@
       "table": "cash_flow_line",
       "module": "accounting",
       "rationale": "Reviewed child aggregate: report_id references financial_report.id.",
-      "authoritative_resources": [],
+      "authoritative_resources": [
+        "cash-flow-lines"
+      ],
       "durability_class": "durable_business_record",
       "organization_ownership": "direct",
       "organization_column": "organization_id",
@@ -3819,7 +4408,9 @@
       "table": "consolidation_company_rate",
       "module": "accounting",
       "rationale": "Independent organization-owned aggregate root; related rows do not determine storage routing.",
-      "authoritative_resources": [],
+      "authoritative_resources": [
+        "consolidation-company-rates"
+      ],
       "durability_class": "durable_business_record",
       "organization_ownership": "direct",
       "organization_column": "organization_id",
@@ -5116,7 +5707,8 @@
       "module": "documents",
       "rationale": "Independent organization-owned aggregate root; related rows do not determine storage routing.",
       "authoritative_resources": [
-        "document-folders"
+        "document-folders",
+        "document-folders-deleted"
       ],
       "durability_class": "durable_business_record",
       "organization_ownership": "direct",
@@ -5182,7 +5774,9 @@
       "table": "document_external_ref",
       "module": "documents",
       "rationale": "Independent organization-owned aggregate root; related rows do not determine storage routing.",
-      "authoritative_resources": [],
+      "authoritative_resources": [
+        "document-external-refs"
+      ],
       "durability_class": "durable_business_record",
       "organization_ownership": "direct",
       "organization_column": "organization_id",
@@ -5211,7 +5805,9 @@
       "table": "document_legal_hold",
       "module": "documents",
       "rationale": "Independent organization-owned aggregate root; related rows do not determine storage routing.",
-      "authoritative_resources": [],
+      "authoritative_resources": [
+        "document-legal-holds"
+      ],
       "durability_class": "durable_business_record",
       "organization_ownership": "direct",
       "organization_column": "organization_id",
@@ -5269,7 +5865,9 @@
       "table": "document_retention_purge_job",
       "module": "documents",
       "rationale": "Independent organization-owned aggregate root; related rows do not determine storage routing.",
-      "authoritative_resources": [],
+      "authoritative_resources": [
+        "document-retention-purge-jobs"
+      ],
       "durability_class": "durable_operational_state",
       "organization_ownership": "direct",
       "organization_column": "organization_id",
@@ -5327,7 +5925,9 @@
       "table": "document_signature_request",
       "module": "documents",
       "rationale": "Independent organization-owned aggregate root; related rows do not determine storage routing.",
-      "authoritative_resources": [],
+      "authoritative_resources": [
+        "document-signature-requests"
+      ],
       "durability_class": "durable_business_record",
       "organization_ownership": "direct",
       "organization_column": "organization_id",
@@ -6176,6 +6776,41 @@
       "postgres_access_path": "organization_index"
     },
     {
+      "table": "helpdesk_ticket_related_record",
+      "module": "helpdesk",
+      "rationale": "Canonical typed business-record relation; explicitly company-owned child of the organization-wide ticket. Targets are references, never aggregate storage parents.",
+      "authoritative_resources": [],
+      "durability_class": "durable_business_record",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "child",
+        "parent": {
+          "table": "helpdesk_ticket",
+          "child_column": "ticket_id",
+          "parent_column": "id"
+        }
+      },
+      "primary_key": {
+        "strategy": "natural",
+        "column": "ticket_id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "upsert-current",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:c5/people-platform/always-hot/missing-semantic-safety-contract",
+      "dependency_behavior": "follow_parent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "tombstone",
+      "postgres_access_path": "organization_index"
+    },
+    {
       "table": "hr_applicant",
       "module": "hr",
       "rationale": "Independent organization-owned aggregate root; related rows do not determine storage routing.",
@@ -6675,7 +7310,9 @@
       "table": "hr_expense_allocation",
       "module": "hr",
       "rationale": "Reviewed child aggregate: expense_id references hr_expense.id.",
-      "authoritative_resources": [],
+      "authoritative_resources": [
+        "expense-allocations"
+      ],
       "durability_class": "durable_business_record",
       "organization_ownership": "direct",
       "organization_column": "organization_id",
@@ -7043,7 +7680,9 @@
       "table": "hr_leave_allocation",
       "module": "hr",
       "rationale": "Reviewed child aggregate: employee_id references hr_employee.id.",
-      "authoritative_resources": [],
+      "authoritative_resources": [
+        "hr-leave-allocations"
+      ],
       "durability_class": "durable_business_record",
       "organization_ownership": "direct",
       "organization_column": "organization_id",
@@ -7111,7 +7750,9 @@
       "table": "hr_offboarding_checklist",
       "module": "hr",
       "rationale": "Independent organization-owned aggregate root; related rows do not determine storage routing.",
-      "authoritative_resources": [],
+      "authoritative_resources": [
+        "hr-offboarding-checklists"
+      ],
       "durability_class": "durable_business_record",
       "organization_ownership": "direct",
       "organization_column": "organization_id",
@@ -8427,6 +9068,68 @@
       "postgres_access_path": "organization_index"
     },
     {
+      "table": "knowledge_guide",
+      "module": "documents",
+      "rationale": "Private company-scoped assistant guide state; the KnowledgeArticle owner controls current membership and deletion.",
+      "authoritative_resources": [],
+      "durability_class": "durable_business_record",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "root",
+        "parent": null
+      },
+      "primary_key": {
+        "strategy": "natural",
+        "column": "id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "upsert-current",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:c5/operations/always-hot/missing-semantic-safety-contract",
+      "dependency_behavior": "independent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "tombstone",
+      "postgres_access_path": "organization_index"
+    },
+    {
+      "table": "knowledge_guide_revision",
+      "module": "documents",
+      "rationale": "Private company-scoped assistant guide state; the KnowledgeArticle owner controls current membership and deletion.",
+      "authoritative_resources": [],
+      "durability_class": "durable_business_record",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "root",
+        "parent": null
+      },
+      "primary_key": {
+        "strategy": "auto_increment",
+        "column": "id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "upsert-current",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:c5/operations/always-hot/missing-semantic-safety-contract",
+      "dependency_behavior": "independent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "tombstone",
+      "postgres_access_path": "organization_index"
+    },
+    {
       "table": "lead",
       "module": "crm",
       "rationale": "Independent organization-owned aggregate root; related rows do not determine storage routing.",
@@ -8779,7 +9482,9 @@
       "table": "mrp_bom_byproduct",
       "module": "manufacturing",
       "rationale": "Reviewed child aggregate: bom_id references mrp_bom.id.",
-      "authoritative_resources": [],
+      "authoritative_resources": [
+        "mrp-bom-byproducts"
+      ],
       "durability_class": "durable_business_record",
       "organization_ownership": "direct",
       "organization_column": "organization_id",
@@ -8912,6 +9617,80 @@
       "postgres_access_path": "organization_index"
     },
     {
+      "table": "mrp_production_cost",
+      "module": "manufacturing",
+      "rationale": "Reviewed child aggregate: production_id references mrp_production.id.",
+      "authoritative_resources": [
+        "mrp-production-costs"
+      ],
+      "durability_class": "durable_business_record",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "child",
+        "parent": {
+          "table": "mrp_production",
+          "child_column": "production_id",
+          "parent_column": "id"
+        }
+      },
+      "primary_key": {
+        "strategy": "natural",
+        "column": "production_id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "upsert-current",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:c5/operations/always-hot/missing-semantic-safety-contract",
+      "dependency_behavior": "follow_parent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "tombstone",
+      "postgres_access_path": "organization_index"
+    },
+    {
+      "table": "mrp_productivity_cost",
+      "module": "manufacturing",
+      "rationale": "Reviewed child aggregate: productivity_id references mrp_workcenter_productivity.id.",
+      "authoritative_resources": [
+        "mrp-productivity-costs"
+      ],
+      "durability_class": "durable_business_record",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "child",
+        "parent": {
+          "table": "mrp_workcenter_productivity",
+          "child_column": "productivity_id",
+          "parent_column": "id"
+        }
+      },
+      "primary_key": {
+        "strategy": "natural",
+        "column": "productivity_id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "upsert-current",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:c5/operations/always-hot/missing-semantic-safety-contract",
+      "dependency_behavior": "follow_parent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "tombstone",
+      "postgres_access_path": "organization_index"
+    },
+    {
       "table": "mrp_routing_workcenter",
       "module": "manufacturing",
       "rationale": "Independent organization-owned aggregate root; related rows do not determine storage routing.",
@@ -8945,6 +9724,43 @@
       "postgres_access_path": "organization_index"
     },
     {
+      "table": "mrp_valuation_config",
+      "module": "manufacturing",
+      "rationale": "Reviewed child aggregate: company_id references company.id.",
+      "authoritative_resources": [
+        "mrp-valuation-configs"
+      ],
+      "durability_class": "durable_business_record",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "child",
+        "parent": {
+          "table": "company",
+          "child_column": "company_id",
+          "parent_column": "id"
+        }
+      },
+      "primary_key": {
+        "strategy": "natural",
+        "column": "company_id",
+        "version_strategy": "updated_at"
+      },
+      "projection_mode": "upsert-current",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:c5/operations/always-hot/missing-semantic-safety-contract",
+      "dependency_behavior": "follow_parent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "tombstone",
+      "postgres_access_path": "organization_index"
+    },
+    {
       "table": "mrp_workcenter",
       "module": "manufacturing",
       "rationale": "Independent organization-owned aggregate root; related rows do not determine storage routing.",
@@ -8973,6 +9789,43 @@
       "cooling_eligibility": "never",
       "cooling_eligibility_source": "reviewed:c5/operations/always-hot/missing-semantic-safety-contract",
       "dependency_behavior": "independent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "tombstone",
+      "postgres_access_path": "organization_index"
+    },
+    {
+      "table": "mrp_workcenter_cost_rate",
+      "module": "manufacturing",
+      "rationale": "Reviewed child aggregate: workcenter_id references mrp_workcenter.id.",
+      "authoritative_resources": [
+        "mrp-workcenter-cost-rates"
+      ],
+      "durability_class": "durable_business_record",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "child",
+        "parent": {
+          "table": "mrp_workcenter",
+          "child_column": "workcenter_id",
+          "parent_column": "id"
+        }
+      },
+      "primary_key": {
+        "strategy": "natural",
+        "column": "workcenter_id",
+        "version_strategy": "updated_at"
+      },
+      "projection_mode": "upsert-current",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:c5/operations/always-hot/missing-semantic-safety-contract",
+      "dependency_behavior": "follow_parent",
       "hydration_policy": "not_applicable",
       "delete_behavior": "tombstone",
       "postgres_access_path": "organization_index"
@@ -9294,6 +10147,35 @@
       "hydration_policy": "not_applicable",
       "delete_behavior": "tombstone",
       "postgres_access_path": "organization_index"
+    },
+    {
+      "table": "organization_business_change",
+      "module": "core",
+      "rationale": "Private append-only reducer-authored before/after evidence for organization-owned records; current business owners remain authoritative for history and source access.",
+      "authoritative_resources": [],
+      "durability_class": "durable_history",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "none",
+      "company_column_path": null,
+      "company_column_nullable": null,
+      "aggregate": {
+        "kind": "root",
+        "parent": null
+      },
+      "primary_key": {
+        "strategy": "auto_increment",
+        "column": "id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "append-history",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:alpha/history/always-hot/until-exact-durable-finalization-contract",
+      "dependency_behavior": "independent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "append_only",
+      "postgres_access_path": "organization_partition"
     },
     {
       "table": "organization_commit",
@@ -10256,7 +11138,9 @@
       "table": "product_attribute",
       "module": "inventory",
       "rationale": "Independent organization-owned aggregate root; related rows do not determine storage routing.",
-      "authoritative_resources": [],
+      "authoritative_resources": [
+        "product-attributes"
+      ],
       "durability_class": "durable_business_record",
       "organization_ownership": "direct",
       "organization_column": "organization_id",
@@ -10285,7 +11169,9 @@
       "table": "product_attribute_line",
       "module": "inventory",
       "rationale": "Reviewed child aggregate: product_tmpl_id references product.id.",
-      "authoritative_resources": [],
+      "authoritative_resources": [
+        "product-attribute-lines"
+      ],
       "durability_class": "durable_business_record",
       "organization_ownership": "direct",
       "organization_column": "organization_id",
@@ -10318,7 +11204,9 @@
       "table": "product_attribute_value",
       "module": "inventory",
       "rationale": "Independent organization-owned aggregate root; related rows do not determine storage routing.",
-      "authoritative_resources": [],
+      "authoritative_resources": [
+        "product-attribute-values"
+      ],
       "durability_class": "durable_business_record",
       "organization_ownership": "direct",
       "organization_column": "organization_id",
@@ -10380,7 +11268,9 @@
       "table": "product_packaging",
       "module": "inventory",
       "rationale": "Independent organization-owned aggregate root; related rows do not determine storage routing.",
-      "authoritative_resources": [],
+      "authoritative_resources": [
+        "product-packagings"
+      ],
       "durability_class": "durable_business_record",
       "organization_ownership": "direct",
       "organization_column": "organization_id",
@@ -10482,7 +11372,9 @@
       "table": "product_supplier_info",
       "module": "inventory",
       "rationale": "Independent organization-owned aggregate root; related rows do not determine storage routing.",
-      "authoritative_resources": [],
+      "authoritative_resources": [
+        "product-supplier-infos"
+      ],
       "durability_class": "durable_business_record",
       "organization_ownership": "direct",
       "organization_column": "organization_id",
@@ -10542,7 +11434,9 @@
       "table": "profit_loss_line",
       "module": "accounting",
       "rationale": "Independent organization-owned aggregate root; related rows do not determine storage routing.",
-      "authoritative_resources": [],
+      "authoritative_resources": [
+        "profit-loss-lines"
+      ],
       "durability_class": "durable_business_record",
       "organization_ownership": "direct",
       "organization_column": "organization_id",
@@ -11851,6 +12745,39 @@
       "postgres_access_path": "organization_index"
     },
     {
+      "table": "purchase_order_creation_operation",
+      "module": "purchasing",
+      "rationale": "Immutable scoped purchase-order creation result; preserve exact producer-owned identity for replay and custom-field attachment.",
+      "authoritative_resources": [
+        "purchase-order-creations"
+      ],
+      "durability_class": "durable_operational_state",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "root",
+        "parent": null
+      },
+      "primary_key": {
+        "strategy": "natural",
+        "column": "id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "upsert-current",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:c5/finance-commercial/always-hot/exact-creation-replay-identity",
+      "dependency_behavior": "independent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "tombstone",
+      "postgres_access_path": "organization_index"
+    },
+    {
       "table": "purchase_order_line",
       "module": "purchasing",
       "rationale": "Reviewed child aggregate: order_id references purchase_order.id.",
@@ -11884,6 +12811,39 @@
       "cooling_eligibility": "never",
       "cooling_eligibility_source": "reviewed:c5/finance-commercial/always-hot/missing-semantic-safety-contract",
       "dependency_behavior": "follow_parent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "tombstone",
+      "postgres_access_path": "organization_index"
+    },
+    {
+      "table": "purchase_receipt_operation",
+      "module": "purchasing",
+      "rationale": "Immutable scoped receipt invocation result; preserve replay identity independently of subsequent PO or stock changes.",
+      "authoritative_resources": [
+        "purchase-receipt-operations"
+      ],
+      "durability_class": "durable_operational_state",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "root",
+        "parent": null
+      },
+      "primary_key": {
+        "strategy": "natural",
+        "column": "id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "upsert-current",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:c5/finance-commercial/always-hot/missing-semantic-safety-contract",
+      "dependency_behavior": "independent",
       "hydration_policy": "not_applicable",
       "delete_behavior": "tombstone",
       "postgres_access_path": "organization_index"
@@ -12450,6 +13410,37 @@
       "postgres_access_path": "organization_index"
     },
     {
+      "table": "record_creation_receipt",
+      "module": "forms",
+      "rationale": "Immutable actor/company/model-bound configurable creation receipt; retain exact result and complete payload fingerprint for recovery.",
+      "authoritative_resources": [],
+      "durability_class": "durable_operational_state",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "root",
+        "parent": null
+      },
+      "primary_key": {
+        "strategy": "natural",
+        "column": "id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "upsert-current",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:c5/people-platform/always-hot/exact-creation-replay-identity",
+      "dependency_behavior": "independent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "tombstone",
+      "postgres_access_path": "organization_index"
+    },
+    {
       "table": "record_custom_field_value",
       "module": "data_ops",
       "rationale": "Independent organization-owned aggregate root; related rows do not determine storage routing.",
@@ -12519,7 +13510,9 @@
       "table": "replenishment_run_job",
       "module": "inventory",
       "rationale": "Scheduled replenishment job owned by the rule's organization and company; independent aggregate root.",
-      "authoritative_resources": [],
+      "authoritative_resources": [
+        "replenishment-run-jobs"
+      ],
       "durability_class": "durable_operational_state",
       "organization_ownership": "direct",
       "organization_column": "organization_id",
@@ -12920,7 +13913,9 @@
       "table": "sale_commission_plan",
       "module": "sales",
       "rationale": "Independent organization-owned aggregate root; related rows do not determine storage routing.",
-      "authoritative_resources": [],
+      "authoritative_resources": [
+        "sale-commission-plans"
+      ],
       "durability_class": "durable_business_record",
       "organization_ownership": "direct",
       "organization_column": "organization_id",
@@ -12951,7 +13946,9 @@
       "table": "sale_commission_plan_split",
       "module": "sales",
       "rationale": "Reviewed child aggregate: plan_id references sale_commission_plan.id.",
-      "authoritative_resources": [],
+      "authoritative_resources": [
+        "sale-commission-plan-splits"
+      ],
       "durability_class": "durable_business_record",
       "organization_ownership": "direct",
       "organization_column": "organization_id",
@@ -13120,7 +14117,9 @@
       "table": "sale_order_option",
       "module": "sales",
       "rationale": "Reviewed child aggregate: order_id references sale_order.id.",
-      "authoritative_resources": [],
+      "authoritative_resources": [
+        "sale-order-options"
+      ],
       "durability_class": "durable_business_record",
       "organization_ownership": "direct",
       "organization_column": "organization_id",
@@ -13868,7 +14867,9 @@
       "table": "stock_move_line",
       "module": "inventory",
       "rationale": "Reviewed child aggregate: move_id references stock_move.id.",
-      "authoritative_resources": [],
+      "authoritative_resources": [
+        "stock-move-lines"
+      ],
       "durability_class": "durable_business_record",
       "organization_ownership": "direct",
       "organization_column": "organization_id",
@@ -14841,7 +15842,9 @@
       "table": "tax_deadline_reminder",
       "module": "accounting",
       "rationale": "Reviewed child aggregate: tax_deadline_id references tax_deadline.id.",
-      "authoritative_resources": [],
+      "authoritative_resources": [
+        "tax-deadline-reminders"
+      ],
       "durability_class": "durable_business_record",
       "organization_ownership": "direct",
       "organization_column": "organization_id",
@@ -15152,6 +16155,35 @@
       "table": "user_invite",
       "module": "core",
       "rationale": "Independent organization-owned aggregate root; related rows do not determine storage routing.",
+      "authoritative_resources": [],
+      "durability_class": "durable_business_record",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "none",
+      "company_column_path": null,
+      "company_column_nullable": null,
+      "aggregate": {
+        "kind": "root",
+        "parent": null
+      },
+      "primary_key": {
+        "strategy": "auto_increment",
+        "column": "id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "upsert-current",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:c5/people-platform/always-hot/missing-semantic-safety-contract",
+      "dependency_behavior": "independent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "tombstone",
+      "postgres_access_path": "organization_index"
+    },
+    {
+      "table": "user_invite_acceptance",
+      "module": "core",
+      "rationale": "Trusted invitation acceptance receipt; keep hot to authorize exact retries without regranting access.",
       "authoritative_resources": [],
       "durability_class": "durable_business_record",
       "organization_ownership": "direct",
@@ -15792,6 +16824,37 @@
       "postgres_access_path": "organization_index"
     },
     {
+      "table": "workflow_cancellation_repair_receipt",
+      "module": "workflow",
+      "rationale": "Private, immutable organization/company-scoped recovery evidence; authoritative native replay and successor linkage must remain hot.",
+      "authoritative_resources": [],
+      "durability_class": "durable_operational_state",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "root",
+        "parent": null
+      },
+      "primary_key": {
+        "strategy": "natural",
+        "column": "scope_key",
+        "version_strategy": "none"
+      },
+      "projection_mode": "upsert-current",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:c5/people-platform/always-hot/missing-semantic-safety-contract",
+      "dependency_behavior": "independent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "tombstone",
+      "postgres_access_path": "organization_index"
+    },
+    {
       "table": "workflow_candidate_group_member",
       "module": "workflow",
       "rationale": "Independent organization-owned aggregate root; related rows do not determine storage routing.",
@@ -16178,6 +17241,37 @@
       "postgres_access_path": "organization_index"
     },
     {
+      "table": "workflow_human_task_resubmission",
+      "module": "workflow",
+      "rationale": "Private, immutable organization/company-scoped recovery evidence; authoritative native replay and successor linkage must remain hot.",
+      "authoritative_resources": [],
+      "durability_class": "durable_operational_state",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "root",
+        "parent": null
+      },
+      "primary_key": {
+        "strategy": "natural",
+        "column": "previous_task_id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "upsert-current",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:c5/people-platform/always-hot/missing-semantic-safety-contract",
+      "dependency_behavior": "independent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "tombstone",
+      "postgres_access_path": "organization_index"
+    },
+    {
       "table": "workflow_instance",
       "module": "workflow",
       "rationale": "Independent organization-owned aggregate root; related rows do not determine storage routing.",
@@ -16463,6 +17557,37 @@
       "hydration_policy": "not_applicable",
       "delete_behavior": "tombstone",
       "postgres_access_path": "organization_index"
+    },
+    {
+      "table": "workflow_subject_snapshot",
+      "module": "workflow",
+      "rationale": "Requester-scoped derived snapshot rebuilt from an authoritative organization/company-owned workflow subject row.",
+      "authoritative_resources": [],
+      "durability_class": "derived_rebuildable",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "root",
+        "parent": null
+      },
+      "primary_key": {
+        "strategy": "natural",
+        "column": "id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "snapshot",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:c5/people-platform/always-hot/requester-scoped-workflow-command-input",
+      "dependency_behavior": "independent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "rebuild",
+      "postgres_access_path": "snapshot_key"
     },
     {
       "table": "workflow_timer",

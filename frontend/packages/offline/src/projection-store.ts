@@ -1,7 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/sqlite-proxy";
-import { u64 } from "./codecs.ts";
-import { checkedScope, scopeKey, type ProjectionScope } from "./contracts.ts";
+import { u64 } from "./codecs";
+import { checkedScope, scopeKey, type ProjectionScope } from "./contracts";
 import {
   productCategory,
   projectionDdl,
@@ -10,8 +10,8 @@ import {
   projectionTable,
   decodeProductCategory,
   type ProductCategory,
-} from "./generated/product-category.ts";
-import type { SqliteConnection } from "./sqlite.ts";
+} from "./generated/product-category";
+import type { SqliteConnection } from "./sqlite";
 
 export type ProjectionChange =
   | { operation: "upsert"; row: ProductCategory }
@@ -35,6 +35,7 @@ export class ProjectionStore {
   readonly #key: string;
   readonly #connection: SqliteConnection;
   readonly #generation: string;
+  #invalidated = false;
   readonly repository: CategoryRepository;
 
   constructor(connection: SqliteConnection, scope: ProjectionScope) {
@@ -100,8 +101,19 @@ export class ProjectionStore {
         throw new Error("Local schema migration required");
       this.#connection.exec(projectionDdl);
       this.#connection.exec(
-        'CREATE TABLE IF NOT EXISTS "_lumiere_sync_checkpoint" (scope TEXT PRIMARY KEY, cursor TEXT NOT NULL);',
+        'CREATE TABLE IF NOT EXISTS "_lumiere_sync_checkpoint" (scope TEXT PRIMARY KEY, cursor TEXT NOT NULL, synced_at INTEGER);',
       );
+      // Older category readers stored only the cursor. Keep it and report unknown
+      // freshness until the first successfully committed pull.
+      const columns = this.#connection.all(
+        'PRAGMA table_info("_lumiere_sync_checkpoint")',
+        [],
+      );
+      if (!columns.some((column) => column.name === "synced_at")) {
+        this.#connection.exec(
+          'ALTER TABLE "_lumiere_sync_checkpoint" ADD COLUMN synced_at INTEGER',
+        );
+      }
       this.#connection.exec(
         'CREATE TABLE IF NOT EXISTS "_lumiere_scope_generation" (scope TEXT PRIMARY KEY, generation TEXT NOT NULL);',
       );
@@ -125,6 +137,18 @@ export class ProjectionStore {
     return row ? u64(row.cursor) : null;
   }
 
+  /** Local wall time for display only. Never used to authorize reads or order changes. */
+  lastSyncedAt(): number | null {
+    this.generation();
+    const value = this.#connection.all(
+      'SELECT synced_at FROM "_lumiere_sync_checkpoint" WHERE scope = ?',
+      [this.#key],
+    )[0]?.synced_at;
+    return typeof value === "number" && Number.isSafeInteger(value)
+      ? value
+      : null;
+  }
+
   /** Compare-and-swap protects against competing engines/connections and stale network replies. */
   #readGeneration(): string {
     const row = this.#connection.all(
@@ -136,7 +160,7 @@ export class ProjectionStore {
   }
 
   generation(): string {
-    if (this.#readGeneration() !== this.#generation)
+    if (this.#invalidated || this.#readGeneration() !== this.#generation)
       throw new Error(
         "Local scope was cleared; reauthenticate before reopening",
       );
@@ -200,28 +224,33 @@ export class ProjectionStore {
         }
       }
       this.#connection.run(
-        'INSERT INTO "_lumiere_sync_checkpoint" (scope, cursor) VALUES (?, ?) ON CONFLICT (scope) DO UPDATE SET cursor = excluded.cursor',
-        [this.#key, nextCursor],
+        'INSERT INTO "_lumiere_sync_checkpoint" (scope, cursor, synced_at) VALUES (?, ?, ?) ON CONFLICT (scope) DO UPDATE SET cursor = excluded.cursor, synced_at = excluded.synced_at',
+        [this.#key, nextCursor, Date.now()],
       );
     });
   }
 
   /** The host calls this before logout, actor/company changes or observed revocation. */
   clear(): void {
-    this.#connection.transaction(() => {
-      const nextGeneration = u64((BigInt(this.generation()) + 1n).toString());
-      this.#connection.run(
-        `DELETE FROM "${projectionTable}" WHERE "_lumiere_scope" = ?`,
-        [this.#key],
-      );
-      this.#connection.run(
-        'DELETE FROM "_lumiere_sync_checkpoint" WHERE scope = ?',
-        [this.#key],
-      );
-      this.#connection.run(
-        'UPDATE "_lumiere_scope_generation" SET generation = ? WHERE scope = ?',
-        [nextGeneration, this.#key],
-      );
-    });
+    try {
+      this.#connection.transaction(() => {
+        const nextGeneration = u64((BigInt(this.generation()) + 1n).toString());
+        this.#connection.run(
+          `DELETE FROM "${projectionTable}" WHERE "_lumiere_scope" = ?`,
+          [this.#key],
+        );
+        this.#connection.run(
+          'DELETE FROM "_lumiere_sync_checkpoint" WHERE scope = ?',
+          [this.#key],
+        );
+        this.#connection.run(
+          'UPDATE "_lumiere_scope_generation" SET generation = ? WHERE scope = ?',
+          [nextGeneration, this.#key],
+        );
+      });
+    } finally {
+      // A local I/O error cannot keep an explicitly revoked handle readable.
+      this.#invalidated = true;
+    }
   }
 }

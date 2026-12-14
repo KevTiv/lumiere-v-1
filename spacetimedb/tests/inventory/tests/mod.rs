@@ -4,8 +4,11 @@ pub mod inventory_adjustments_tests;
 pub mod product_category_tests;
 pub mod product_update_test;
 pub mod relational_integrity_test;
+mod reviewed_stock_tests;
+pub mod stock_correction_tests;
 pub mod stock_picking_quant_test;
 pub mod stock_test;
+mod warehouse_sync_test;
 
 use spacetimedb::ReducerContext;
 
@@ -84,7 +87,9 @@ pub fn run_inventory_stock_inventory_test(ctx: &ReducerContext) -> Result<(), St
 #[spacetimedb::reducer]
 pub fn run_inventory_adjustment_test(ctx: &ReducerContext) -> Result<(), String> {
     inventory_adjustments_tests::test_inventory_adjustment_create(ctx)
-        .map_err(|e| format!("inventory_adjustment: {e}"))
+        .map_err(|e| format!("inventory_adjustment: {e}"))?;
+    stock_correction_tests::test_stock_correction_regressions(ctx)
+        .map_err(|e| format!("stock_correction: {e}"))
 }
 
 #[spacetimedb::reducer]
@@ -101,7 +106,9 @@ pub fn run_inventory_receipt_quant_test(ctx: &ReducerContext) -> Result<(), Stri
 #[spacetimedb::reducer]
 pub fn run_inventory_delivery_quant_test(ctx: &ReducerContext) -> Result<(), String> {
     stock_picking_quant_test::test_delivery_decreases_reserved_or_moves_quant(ctx)
-        .map_err(|e| format!("delivery_quant: {e}"))
+        .map_err(|e| format!("delivery_quant: {e}"))?;
+    stock_picking_quant_test::test_picking_unreserve_and_update(ctx)
+        .map_err(|e| format!("picking_unreserve: {e}"))
 }
 
 #[spacetimedb::reducer]
@@ -163,7 +170,8 @@ pub fn run_inventory_replenishment_demand_test(ctx: &ReducerContext) -> Result<(
     gap_fixes_test::test_replenishment_creates_draft_po(ctx)
         .map_err(|e| format!("replenishment_demand: {e}"))?;
     gap_fixes_test::test_replenishment_scheduled_run_reschedules(ctx)
-        .map_err(|e| format!("replenishment_scheduled_run: {e}"))
+        .map_err(|e| format!("replenishment_scheduled_run: {e}"))?;
+    reviewed_stock_tests::reviewed_drafts(ctx).map_err(|e| format!("reviewed_stock: {e}"))
 }
 
 #[spacetimedb::reducer]
@@ -257,7 +265,8 @@ pub fn run_inventory_receipt_fifo_layers_test(ctx: &ReducerContext) -> Result<()
 
 #[spacetimedb::reducer]
 pub fn run_inventory_warehouse_sync_test(ctx: &ReducerContext) -> Result<(), String> {
-    gap_fixes_test::test_warehouse_sync_intent(ctx).map_err(|e| format!("warehouse_sync: {e}"))
+    gap_fixes_test::test_warehouse_sync_intent(ctx).map_err(|e| format!("warehouse_sync: {e}"))?;
+    warehouse_sync_test::test_warehouse_guards(ctx).map_err(|e| format!("warehouse_guards: {e}"))
 }
 
 #[spacetimedb::reducer]

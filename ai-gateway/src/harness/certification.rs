@@ -144,6 +144,9 @@ impl CandidateAdapterRegistry {
         Self::new(vec![
             Arc::new(LowStockCertificationAdapter),
             Arc::new(ReportComposerCertificationAdapter),
+            Arc::new(ReportAnalysisCertificationAdapter),
+            Arc::new(FinanceCertificationAdapter),
+            Arc::new(GenerationSurfaceCertificationAdapter),
         ])
     }
 
@@ -195,7 +198,7 @@ fn execution_request(
 }
 
 const REPORT_PREVIEW_FIXTURE_PATH: &str = "reports/daily_business_summary_v1/preview.json";
-const BUILT_IN_SEMVER: &str = "1.0.0";
+pub const REPORT_ANALYSIS_CERTIFICATION_VERSION: &str = "1.0.11";
 
 struct LowStockCertificationAdapter;
 
@@ -203,7 +206,7 @@ struct LowStockCertificationAdapter;
 impl CandidateCertificationAdapter for LowStockCertificationAdapter {
     fn supports(&self, version: &CandidateSkillVersion) -> bool {
         version.skill_key == low_stock::LOW_STOCK_SKILL_KEY
-            && version.version == BUILT_IN_SEMVER
+            && super::release_registry::adapter_version_compatible(&version.version, 1)
             && version.source_hash == low_stock_certification_bundle_hash()
     }
 
@@ -261,7 +264,7 @@ struct ReportComposerCertificationAdapter;
 impl CandidateCertificationAdapter for ReportComposerCertificationAdapter {
     fn supports(&self, version: &CandidateSkillVersion) -> bool {
         version.skill_key == report_composer::REPORT_COMPOSER_SKILL_KEY
-            && version.version == BUILT_IN_SEMVER
+            && super::release_registry::adapter_version_compatible(&version.version, 1)
             && version.source_hash == report_composer_certification_bundle_hash()
     }
 
@@ -324,6 +327,68 @@ impl CandidateCertificationAdapter for ReportComposerCertificationAdapter {
             file.evidence,
             policy_evidence,
         ))
+    }
+}
+
+/// Executes the real typed report program with immutable fixture brokers.
+/// Replayed provider replies are labelled as fixtures and never count as a
+/// live-provider acceptance or spend-settlement result.
+struct ReportAnalysisCertificationAdapter;
+
+struct FinanceCertificationAdapter;
+
+struct GenerationSurfaceCertificationAdapter;
+
+#[async_trait]
+impl CandidateCertificationAdapter for GenerationSurfaceCertificationAdapter {
+    fn supports(&self, version: &CandidateSkillVersion) -> bool {
+        crate::orchestrator::generation_surface_certification::bundle_hash(&version.skill_key)
+            .is_ok_and(|hash| hash == version.source_hash)
+            && super::release_registry::adapter_version_compatible(&version.version, 1)
+    }
+
+    async fn execute(
+        &self,
+        request: CandidateExecutionRequest,
+    ) -> Result<CandidateExecution, CertificationExecutionError> {
+        crate::orchestrator::generation_surface_certification::execute(request)
+            .await
+            .map_err(|error| CertificationExecutionError::Adapter(format!("{error:#}")))
+    }
+}
+
+#[async_trait]
+impl CandidateCertificationAdapter for FinanceCertificationAdapter {
+    fn supports(&self, version: &CandidateSkillVersion) -> bool {
+        lumiere_finance_review_core::skill(&version.skill_key).is_ok()
+            && super::release_registry::adapter_version_compatible(&version.version, 1)
+            && version.source_hash == super::finance_skills::bundle_hash(&version.skill_key)
+    }
+    async fn execute(
+        &self,
+        request: CandidateExecutionRequest,
+    ) -> Result<CandidateExecution, CertificationExecutionError> {
+        crate::orchestrator::candidate_certification::execute_finance(request)
+            .await
+            .map_err(|e| CertificationExecutionError::Adapter(e.to_string()))
+    }
+}
+
+#[async_trait]
+impl CandidateCertificationAdapter for ReportAnalysisCertificationAdapter {
+    fn supports(&self, version: &CandidateSkillVersion) -> bool {
+        version.skill_key == super::governed_llm_skills::REPORT_ANALYSIS_SKILL_KEY
+            && super::release_registry::adapter_version_compatible(&version.version, 1)
+            && version.source_hash == report_analysis_certification_bundle_hash()
+    }
+
+    async fn execute(
+        &self,
+        request: CandidateExecutionRequest,
+    ) -> Result<CandidateExecution, CertificationExecutionError> {
+        crate::orchestrator::candidate_certification::execute_report_analysis(request)
+            .await
+            .map_err(|error| CertificationExecutionError::Adapter(error.to_string()))
     }
 }
 
@@ -454,6 +519,7 @@ pub fn low_stock_certification_bundle_hash() -> String {
         include_bytes!("low_stock.rs"),
         include_bytes!("certification.rs"),
         include_bytes!("certification_fixtures.rs"),
+        include_bytes!("../wire_decode.rs"),
         include_bytes!("data_scope_resolver.rs"),
         include_bytes!("manifest.rs"),
         include_bytes!("policy_engine.rs"),
@@ -466,10 +532,82 @@ pub fn report_composer_certification_bundle_hash() -> String {
         include_bytes!("report_composer.rs"),
         include_bytes!("certification.rs"),
         include_bytes!("certification_fixtures.rs"),
+        include_bytes!("../wire_decode.rs"),
         include_bytes!("data_scope_resolver.rs"),
         include_bytes!("manifest.rs"),
         include_bytes!("policy_engine.rs"),
         include_bytes!("../tools/tenant_files.rs"),
+    ])
+}
+
+pub fn report_analysis_certification_bundle_hash() -> String {
+    compiled_bundle_hash(&[
+        include_bytes!("governed_llm_skills.rs"),
+        include_bytes!("certification.rs"),
+        include_bytes!("certification_fixtures.rs"),
+        include_bytes!("../wire_decode.rs"),
+        include_bytes!("data_scope_resolver.rs"),
+        include_bytes!("manifest.rs"),
+        include_bytes!("policy_engine.rs"),
+        include_bytes!("privacy_guard.rs"),
+        include_bytes!("../orchestrator/candidate_certification.rs"),
+        include_bytes!("../orchestrator/governed_program.rs"),
+        include_bytes!("../orchestrator/governed_programs.rs"),
+        include_bytes!("../orchestrator/intelligence_adapters.rs"),
+        include_bytes!("../orchestrator/run.rs"),
+        include_bytes!("../providers/llm.rs"),
+        include_bytes!("../providers/privacy.rs"),
+        include_bytes!("../tenant_privacy.rs"),
+        include_bytes!("../../../crates/policy-core/src/tenant_privacy.rs"),
+        include_bytes!("../../../crates/stdb-auth/src/harness_privacy.rs"),
+        include_bytes!("../../../api-server/src/routes/ai_privacy.rs"),
+        include_bytes!("../../../api-server/src/middleware/mod.rs"),
+        include_bytes!("../providers/embed.rs"),
+        include_bytes!("../routes/context.rs"),
+        include_bytes!("../non_llm_spend.rs"),
+        include_bytes!("../providers/web_search.rs"),
+        include_bytes!("../tools/web_search.rs"),
+        include_bytes!("../orchestrator/governed_services.rs"),
+        include_bytes!("../orchestrator/intelligence.rs"),
+        include_bytes!("../orchestrator/decision_type.rs"),
+        include_bytes!("../orchestrator/decision_graph.rs"),
+        include_bytes!("../orchestrator/precedent.rs"),
+        include_bytes!("release_registry.rs"),
+        include_bytes!("skill_registry.rs"),
+        include_bytes!("../orchestrator/probabilistic.rs"),
+        include_bytes!("../orchestrator/invocation_policy.rs"),
+        include_bytes!("../orchestrator/answer_gate.rs"),
+        include_bytes!("../tools/analytics.rs"),
+        include_bytes!("../skills/md_loader.rs"),
+        include_bytes!("../skills/briefing.rs"),
+        include_bytes!("../orchestrator/skill_loader.rs"),
+        // BEGIN GENERATED ERP PROMPT INPUTS
+        include_bytes!("../../../erp-skills/action_draft_generation/SKILL.md"),
+        include_bytes!("../../../erp-skills/bank_reconciliation_review/SKILL.md"),
+        include_bytes!("../../../erp-skills/daily_briefing/SKILL.md"),
+        include_bytes!("../../../erp-skills/daily_briefing/references/briefing-format.md"),
+        include_bytes!("../../../erp-skills/expense_evidence_review/SKILL.md"),
+        include_bytes!("../../../erp-skills/finance_report_review/SKILL.md"),
+        include_bytes!("../../../erp-skills/finance_report_review/references/response-example.md"),
+        include_bytes!("../../../erp-skills/finance_variance_review/SKILL.md"),
+        include_bytes!("../../../erp-skills/form_suggestion/SKILL.md"),
+        include_bytes!("../../../erp-skills/import_mapping/SKILL.md"),
+        include_bytes!("../../../erp-skills/import_mapping/references/csv-safety.md"),
+        include_bytes!("../../../erp-skills/import_mapping/references/mapping-heuristics.md"),
+        include_bytes!(
+            "../../../erp-skills/import_mapping/references/spacetimedb-import-targets.md"
+        ),
+        include_bytes!("../../../erp-skills/insights_scan/SKILL.md"),
+        include_bytes!("../../../erp-skills/period_close_review/SKILL.md"),
+        include_bytes!("../../../erp-skills/price_search/SKILL.md"),
+        include_bytes!("../../../erp-skills/price_search/references/procurement-policy.md"),
+        include_bytes!("../../../erp-skills/process_research/SKILL.md"),
+        include_bytes!("../../../erp-skills/rag_generation/SKILL.md"),
+        include_bytes!("../../../erp-skills/report_analysis/SKILL.md"),
+        include_bytes!("../../../erp-skills/report_analysis/references/analytics-rules.md"),
+        include_bytes!("../../../erp-skills/report_analysis/references/response-example.md"),
+        include_bytes!("../../../erp-skills/supplier_discovery/SKILL.md"),
+        // END GENERATED ERP PROMPT INPUTS
     ])
 }
 
@@ -508,6 +646,7 @@ pub async fn run(
         "AI certification worker started"
     );
 
+    let mut scan_after_id = 0;
     loop {
         interval.tick().await;
         match process_batch(
@@ -516,6 +655,7 @@ pub async fn run(
             expected_runtime_hash,
             batch_size,
             execution_timeout,
+            &mut scan_after_id,
         )
         .await
         {
@@ -536,8 +676,9 @@ async fn process_batch(
     expected_runtime_hash: &str,
     batch_size: u32,
     execution_timeout: Duration,
+    scan_after_id: &mut u64,
 ) -> Result<usize> {
-    let requests = load_claim_candidates(stdb, batch_size).await?;
+    let requests = load_claim_candidates(stdb, batch_size, scan_after_id).await?;
     let mut processed = 0;
 
     for queued in requests {
@@ -922,26 +1063,59 @@ fn truncate_utf8(value: &str, max_len: usize) -> String {
     value[..end].trim_end().to_string()
 }
 
+// Spacetime SQL cannot construct sum-type literals. Read bounded primary-key
+// windows and inspect the decoded enum in Rust. Advancing the window even when
+// claims fail prevents an old running request from starving newer requests.
 async fn load_claim_candidates(
     stdb: &StdbClient,
     batch_size: u32,
+    scan_after_id: &mut u64,
 ) -> Result<Vec<CertificationRequest>> {
-    let sql = claim_candidate_sql(batch_size);
+    let through_id = scan_after_id.saturating_add(u64::from(MAX_CERTIFICATION_BATCH_SIZE));
     let rows = stdb
-        .query_sql(&sql)
+        .query_sql(&claim_candidate_sql(*scan_after_id, through_id))
         .await
         .context("load queued or reclaimable AI certification requests")?;
-
-    rows.iter().map(parse_request).collect()
+    let candidates = select_claim_candidates(&rows, batch_size)?;
+    let has_later_rows = !stdb
+        .query_sql(&format!(
+            "SELECT id FROM ai_skill_certification_request WHERE id > {through_id} LIMIT 1"
+        ))
+        .await
+        .context("locate next AI certification request window")?
+        .is_empty();
+    *scan_after_id = next_scan_cursor(through_id, has_later_rows);
+    Ok(candidates)
 }
 
-fn claim_candidate_sql(batch_size: u32) -> String {
+fn next_scan_cursor(through_id: u64, has_later_rows: bool) -> u64 {
+    if has_later_rows {
+        through_id
+    } else {
+        0
+    }
+}
+
+fn claim_candidate_sql(after_id: u64, through_id: u64) -> String {
     format!(
-        "SELECT id, organization_id, company_id, skill_id, skill_version_id, fixture_id, runtime_profile_id, certification_environment_id \
+        "SELECT id, organization_id, company_id, skill_id, skill_version_id, fixture_id, runtime_profile_id, certification_environment_id, status \
          FROM ai_skill_certification_request \
-         WHERE status = 'Queued' OR status = 'Running' LIMIT {}",
-        batch_size.clamp(1, MAX_CERTIFICATION_BATCH_SIZE)
+         WHERE id > {after_id} AND id <= {through_id} LIMIT {MAX_CERTIFICATION_BATCH_SIZE}"
     )
+}
+
+fn select_claim_candidates(rows: &[Value], batch_size: u32) -> Result<Vec<CertificationRequest>> {
+    let mut candidates = Vec::new();
+    for row in rows {
+        match row_string(row, "status", "status").as_deref() {
+            Some("Queued" | "Running") => candidates.push(parse_request(row)?),
+            Some("Completed" | "Errored") => {}
+            _ => anyhow::bail!("certification request has an invalid status"),
+        }
+    }
+    candidates.sort_unstable_by_key(|request| request.id);
+    candidates.truncate(batch_size.clamp(1, MAX_CERTIFICATION_BATCH_SIZE) as usize);
+    Ok(candidates)
 }
 
 async fn claim_request(stdb: &StdbClient, request: &CertificationRequest) -> Result<()> {
@@ -960,13 +1134,16 @@ async fn load_claimed_request(
 ) -> Result<CertificationRequest> {
     let rows = stdb
         .query_sql(&format!(
-            "SELECT id, organization_id, company_id, skill_id, skill_version_id, fixture_id, runtime_profile_id, certification_environment_id \
-             FROM ai_skill_certification_request WHERE id = {request_id} AND organization_id = {organization_id} AND status = 'Running' LIMIT 2"
+            "SELECT id, organization_id, company_id, skill_id, skill_version_id, fixture_id, runtime_profile_id, certification_environment_id, status \
+             FROM ai_skill_certification_request WHERE id = {request_id} AND organization_id = {organization_id} LIMIT 2"
         ))
         .await
         .context("reload claimed AI certification request")?;
     if rows.len() != 1 {
         anyhow::bail!("claimed certification request was not found exactly once");
+    }
+    if row_string(&rows[0], "status", "status").as_deref() != Some("Running") {
+        anyhow::bail!("claimed certification request is not running");
     }
     parse_request(&rows[0])
 }
@@ -1052,13 +1229,15 @@ fn complete_reducer_args(
     serde_json::json!([
         request.organization_id,
         {
-            "requestId": request.id,
-            "actualOutputJson": actual_output_json,
-            "environmentHash": hashes.environment,
-            "policySnapshotHash": hashes.policy_snapshot,
-            "executionEvidenceHash": hashes.execution,
-            "executorRunId": executor_run_id,
-            "metadata": metadata,
+            "request_id": request.id,
+            "actual_output_json": actual_output_json,
+            "environment_hash": hashes.environment,
+            "policy_snapshot_hash": hashes.policy_snapshot,
+            "execution_evidence_hash": hashes.execution,
+            "executor_run_id": executor_run_id,
+            "metadata": metadata
+                .map(|value| serde_json::json!({ "some": value }))
+                .unwrap_or_else(|| serde_json::json!({ "none": [] })),
         }
     ])
 }
@@ -1074,14 +1253,16 @@ fn fail_reducer_args(
     serde_json::json!([
         request.organization_id,
         {
-            "requestId": request.id,
-            "errorCode": error_code,
-            "failureReason": failure_reason,
-            "environmentHash": hashes.environment,
-            "policySnapshotHash": hashes.policy_snapshot,
-            "executionEvidenceHash": hashes.execution,
-            "executorRunId": executor_run_id,
-            "metadata": metadata,
+            "request_id": request.id,
+            "error_code": error_code,
+            "failure_reason": failure_reason,
+            "environment_hash": hashes.environment,
+            "policy_snapshot_hash": hashes.policy_snapshot,
+            "execution_evidence_hash": hashes.execution,
+            "executor_run_id": executor_run_id,
+            "metadata": metadata
+                .map(|value| serde_json::json!({ "some": value }))
+                .unwrap_or_else(|| serde_json::json!({ "none": [] })),
         }
     ])
 }
@@ -1214,28 +1395,12 @@ fn failure_hashes(
     }
 }
 
-use crate::wire_decode::row_u64;
+use crate::wire_decode::{row_string_with_alias as row_string, row_u64, valid_sha256};
 
 fn required_u64(row: &Value, camel: &str, snake: &str) -> Result<u64> {
     row_u64(row, camel, snake)
         .filter(|value| *value > 0)
         .with_context(|| format!("{snake} is missing or invalid"))
-}
-
-fn row_string(row: &Value, camel: &str, snake: &str) -> Option<String> {
-    row.get(camel)
-        .or_else(|| row.get(snake))
-        .and_then(Value::as_str)
-        .map(str::to_string)
-}
-
-fn valid_sha256(value: &str) -> bool {
-    value.strip_prefix("sha256:").is_some_and(|digest| {
-        digest.len() == 64
-            && digest
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-    })
 }
 
 fn runtime_profile_matches(
@@ -1498,12 +1663,70 @@ mod tests {
     }
 
     #[test]
-    fn polling_includes_queued_and_running_claim_candidates() {
-        let sql = claim_candidate_sql(MAX_CERTIFICATION_BATCH_SIZE + 1);
+    fn polling_filters_terminal_rows_before_applying_the_batch_limit() {
+        let row = |id, status| {
+            serde_json::json!({
+                "id":id,"organizationId":1,"companyId":1,"skillId":1,
+                "skillVersionId":1,"fixtureId":1,"status":status,
+            })
+        };
+        let rows = vec![
+            row(1, "Completed"),
+            row(2, "Errored"),
+            row(4, "Running"),
+            row(3, "Queued"),
+        ];
+        let selected = select_claim_candidates(&rows, 2).expect("valid queue rows");
+        assert_eq!(
+            selected.iter().map(|r| r.id).collect::<Vec<_>>(),
+            vec![3, 4]
+        );
+        assert_eq!(
+            select_claim_candidates(&rows, 1).expect("valid queue rows")[0].id,
+            3
+        );
+        assert!(select_claim_candidates(&[row(5, "Unknown")], 1).is_err());
+    }
 
-        assert!(sql.contains("status = 'Queued'"));
-        assert!(sql.contains("status = 'Running'"));
-        assert!(sql.ends_with("LIMIT 100"));
+    #[test]
+    fn polling_decodes_native_sats_queue_status_before_selection() {
+        let mut elements = [
+            "id",
+            "organization_id",
+            "company_id",
+            "skill_id",
+            "skill_version_id",
+            "fixture_id",
+        ]
+        .into_iter()
+        .map(|name| serde_json::json!({"name":{"some":name},"algebraic_type":{"U64":[]}}))
+        .collect::<Vec<_>>();
+        let variants = ["queued", "running", "completed", "errored"]
+            .into_iter()
+            .map(|name| serde_json::json!({"name":{"some":name},"algebraic_type":{"Product":{"elements":[]}}}))
+            .collect::<Vec<_>>();
+        elements.push(serde_json::json!({"name":{"some":"status"},"algebraic_type":{"Sum":{"variants":variants}}}));
+        let response = serde_json::json!([{
+            "schema":{"elements":elements},
+            "rows":[[1,1,1,1,1,1,[2,[]]],[2,1,1,1,1,1,[0,[]]],[3,1,1,1,1,1,[1,[]]]]
+        }]);
+        let rows =
+            stdb_client::parse_sats_sql_response(&response.to_string()).expect("native SATS rows");
+        let selected = select_claim_candidates(&rows, 100).expect("decoded queue rows");
+        assert_eq!(
+            selected.iter().map(|r| r.id).collect::<Vec<_>>(),
+            vec![2, 3]
+        );
+    }
+
+    #[test]
+    fn polling_advances_bounded_id_windows_and_wraps_at_the_tail() {
+        let sql = claim_candidate_sql(100, 200);
+        assert!(sql.contains("id > 100 AND id <= 200 LIMIT 100"));
+        assert!(!sql.contains("status ="));
+        assert_eq!(next_scan_cursor(200, true), 200);
+        assert_eq!(next_scan_cursor(200, false), 0);
+        assert_eq!(next_scan_cursor(u64::MAX, false), 0);
     }
 
     #[test]
@@ -1597,6 +1820,28 @@ mod tests {
             CertificationExecutionError::UnsupportedSkill { ref skill_key, .. }
                 if skill_key == "report_composer"
         ));
+    }
+
+    #[test]
+    fn new_skill_versions_bind_to_existing_adapters_without_a_harness_release() {
+        let mut report = built_in_candidate("report_analysis", 'a').version;
+        report.version = "1.4.2".into();
+        report.source_hash = report_analysis_certification_bundle_hash();
+        assert!(ReportAnalysisCertificationAdapter.supports(&report));
+        report.version = "2.0.0".into();
+        assert!(!ReportAnalysisCertificationAdapter.supports(&report));
+        report.version = "1.4.2".into();
+        report.source_hash = format!("sha256:{}", "f".repeat(64));
+        assert!(!ReportAnalysisCertificationAdapter.supports(&report));
+
+        let mut stock = built_in_candidate("low_stock", 'b').version;
+        stock.version = "1.0.9".into();
+        stock.source_hash = low_stock_certification_bundle_hash();
+        assert!(LowStockCertificationAdapter.supports(&stock));
+        let mut composer = built_in_candidate("report_composer", 'c').version;
+        composer.version = "1.2.0".into();
+        composer.source_hash = report_composer_certification_bundle_hash();
+        assert!(ReportComposerCertificationAdapter.supports(&composer));
     }
 
     #[tokio::test]
@@ -1873,7 +2118,7 @@ mod tests {
     }
 
     #[test]
-    fn reducer_payloads_use_sats_camel_case_fields() {
+    fn certification_payloads_match_pinned_native_fields_and_option_encoding() {
         let request = CertificationRequest {
             id: 1,
             organization_id: 7,
@@ -1889,28 +2134,54 @@ mod tests {
             policy_snapshot: format!("sha256:{}", "b".repeat(64)),
             execution: format!("sha256:{}", "c".repeat(64)),
         };
+        let native_fields: Value =
+            serde_json::from_str(lumiere_contracts::manifests::STDB_GENERATED_SQL_COLUMNS)
+                .expect("pinned native type fields should decode");
 
-        let complete = complete_reducer_args(&request, "{}", "run-1", &hashes, None);
-        let complete_params = complete[1]
-            .as_object()
-            .expect("complete params should be an object");
-        assert!(complete_params.contains_key("requestId"));
-        assert!(complete_params.contains_key("actualOutputJson"));
-        assert!(!complete_params.contains_key("request_id"));
-
-        let fail = fail_reducer_args(
-            &request,
-            "unsupported_skill",
-            "unsupported",
-            "run-1",
-            &hashes,
-            None,
-        );
-        let fail_params = fail[1]
-            .as_object()
-            .expect("fail params should be an object");
-        assert!(fail_params.contains_key("errorCode"));
-        assert!(fail_params.contains_key("failureReason"));
-        assert!(!fail_params.contains_key("error_code"));
+        // The native schema, rather than the read-side JSON naming convention,
+        // owns composite reducer fields. STDB requires SATS tags for Option.
+        for metadata in [None, Some("{\"fixture\":true}")] {
+            let complete = complete_reducer_args(&request, "{}", "run-1", &hashes, metadata);
+            let fail = fail_reducer_args(
+                &request,
+                "unsupported_skill",
+                "unsupported",
+                "run-1",
+                &hashes,
+                metadata,
+            );
+            for (args, type_name) in [
+                (&complete, "CompleteAiSkillCertificationParams"),
+                (&fail, "FailAiSkillCertificationParams"),
+            ] {
+                assert_eq!(args[0], request.organization_id);
+                let params = args[1].as_object().expect("params should be a product");
+                let mut expected: Vec<&str> = native_fields[type_name]
+                    .as_array()
+                    .expect("pinned native type should exist")
+                    .iter()
+                    .map(|field| field.as_str().expect("native field should have a name"))
+                    .collect();
+                expected.sort_unstable();
+                let mut actual: Vec<&str> = params.keys().map(String::as_str).collect();
+                actual.sort_unstable();
+                assert_eq!(
+                    actual, expected,
+                    "{type_name} must match the pinned native type"
+                );
+                assert_eq!(params["request_id"], request.id);
+                assert_eq!(params["environment_hash"], hashes.environment);
+                assert_eq!(params["policy_snapshot_hash"], hashes.policy_snapshot);
+                assert_eq!(params["execution_evidence_hash"], hashes.execution);
+                assert_eq!(params["executor_run_id"], "run-1");
+                match metadata {
+                    Some(text) => assert_eq!(params["metadata"], serde_json::json!({"some": text})),
+                    None => assert_eq!(params["metadata"], serde_json::json!({"none": []})),
+                }
+            }
+            assert_eq!(complete[1]["actual_output_json"], "{}");
+            assert_eq!(fail[1]["error_code"], "unsupported_skill");
+            assert_eq!(fail[1]["failure_reason"], "unsupported");
+        }
     }
 }

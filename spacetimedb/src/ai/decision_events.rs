@@ -51,6 +51,7 @@
 //! whether the governed program ultimately acted on the judgment. None of
 //! the three implies the others.
 
+use crate::ai::run_lifecycle::load_active_run;
 use sha2::{Digest, Sha256};
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
@@ -135,17 +136,19 @@ pub struct AiIntelligenceEvent {
     /// "pending" | "accepted" | "rejected"
     pub acceptance_status: String,
     pub acceptance_reason: Option<String>,
-    /// Set only for `event_kind == "decision_shadow"`; identifies which
-    /// shadow model profile produced this event.
-    pub shadow_profile_ref: Option<String>,
-    /// Set only for `event_kind == "decision_shadow"` when the shadow
-    /// attempt itself failed (`outcome_kind`/`output_json` are absent in
-    /// that case). Never set for `"decision"`/`"reasoning"` events.
-    pub shadow_error: Option<String>,
     pub create_uid: Identity,
     pub create_date: Timestamp,
     pub write_uid: Identity,
     pub write_date: Timestamp,
+    /// Set only for `event_kind == "decision_shadow"`; identifies which
+    /// shadow model profile produced this event.
+    #[default(None::<String>)]
+    pub shadow_profile_ref: Option<String>,
+    /// Set only for `event_kind == "decision_shadow"` when the shadow
+    /// attempt itself failed (`outcome_kind`/`output_json` are absent in
+    /// that case). Never set for `"decision"`/`"reasoning"` events.
+    #[default(None::<String>)]
+    pub shadow_error: Option<String>,
 }
 
 // ── Input params ─────────────────────────────────────────────────────────────
@@ -1069,30 +1072,6 @@ pub fn set_ai_intelligence_event_acceptance(
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
-
-fn load_active_run(
-    ctx: &ReducerContext,
-    organization_id: u64,
-    company_id: u64,
-    run_id: u64,
-) -> Result<(), String> {
-    let run = ctx
-        .db
-        .ai_agent_run()
-        .id()
-        .find(&run_id)
-        .ok_or("Run not found")?;
-    if run.organization_id != organization_id {
-        return Err("Run does not belong to this organization".to_string());
-    }
-    if run.company_id != company_id {
-        return Err("Run does not belong to this company".to_string());
-    }
-    if !matches!(run.status.as_str(), "running" | "pending") {
-        return Err("run is not active".to_string());
-    }
-    Ok(())
-}
 
 fn load_event(
     ctx: &ReducerContext,

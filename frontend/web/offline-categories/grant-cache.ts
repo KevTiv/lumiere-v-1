@@ -5,13 +5,13 @@ import {
   type OfflineGrantTrust,
   type SignedOfflineGrant,
   type OfflineGrantClaims,
-} from "../../packages/offline/src/offline-grant.ts";
-import type { ProjectionScope } from "../../packages/offline/src/contracts.ts";
-import { objectValue } from "../../packages/offline/src/codecs.ts";
+} from "../../packages/offline/src/offline-grant";
+import type { ProjectionScope } from "../../packages/offline/src/contracts";
+import { objectValue } from "../../packages/offline/src/codecs";
 import {
   OFFLINE_REVOCATION_KEY,
   OFFLINE_GRANT_KEY,
-} from "../lib/offline-lifecycle.ts";
+} from "../lib/offline-lifecycle";
 
 interface StoredGrant {
   grant: SignedOfflineGrant;

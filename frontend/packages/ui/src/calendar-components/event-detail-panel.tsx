@@ -1,86 +1,188 @@
 "use client"
 
+import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Clock, MapPin, Users } from "lucide-react"
 import { cn } from "@/lib/utils"
-import type { CalendarEvent } from "@lumiere/ui"
-import { eventTypeConfig } from "@lumiere/ui"
+import type { CalendarEvent } from "../lib/calendar-types"
+import { eventTypeConfig } from "../lib/calendar-types"
 import { useTranslation } from "@lumiere/i18n"
+import {
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "../components/sheet"
 
 interface EventDetailPanelProps {
   event: CalendarEvent
+  timeZone?: string
   onClose: () => void
   onEdit?: () => void
   onDelete?: () => void
+  /** Where the event has a page of its own. */
+  openHref?: string
 }
 
-export function EventDetailPanel({ event, onClose, onEdit, onDelete }: EventDetailPanelProps) {
+export function EventDetailPanel({
+  event,
+  timeZone,
+  onClose,
+  onEdit,
+  onDelete,
+  openHref,
+}: EventDetailPanelProps) {
   const { t, i18n } = useTranslation()
   const config = eventTypeConfig[event.type]
+  const displayedEnd =
+    event.allDay && event.endTime > event.startTime
+      ? new Date(event.endTime.getTime() - 1)
+      : event.endTime
+  const formatDate = (date: Date) =>
+    event.allDay
+      ? date.toLocaleDateString(i18n.language, { timeZone })
+      : date.toLocaleString(i18n.language, { timeZone })
+  const startLabel = formatDate(event.startTime)
+  const endLabel = formatDate(displayedEnd)
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-card rounded-lg p-6 max-w-md w-full mx-4 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-start justify-between mb-4">
-          <div className="flex items-center gap-3">
-            <div className={cn("w-3 h-3 rounded-full", config.color)}></div>
-            <Badge variant="outline">{config.label}</Badge>
+    <Sheet
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+    >
+      <SheetContent size="record" layout="bounded">
+        <SheetHeader className="border-b">
+          <SheetTitle className="text-xl [overflow-wrap:anywhere]">
+            {event.title}
+          </SheetTitle>
+          <SheetDescription>
+            {timeZone
+              ? t("calendar.workspace.detailTimezone", {
+                  defaultValue: "Times shown in {{timezone}}",
+                  timezone: timeZone,
+                })
+              : t("calendar.workspace.eventDetails", {
+                  defaultValue: "Event details",
+                })}
+          </SheetDescription>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Badge variant="outline">
+              <span
+                className={cn("size-2 rounded-full", config.color)}
+                aria-hidden="true"
+              />
+              {config.label}
+            </Badge>
+            {event.status === "cancelled" && (
+              <Badge variant="secondary">
+                {t("calendar.workspace.cancelled", {
+                  defaultValue: "Cancelled",
+                })}
+              </Badge>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t("calendar.eventDetail.closeAria")}
-            className="text-muted-foreground hover:text-foreground transition-colors"
-          >
-            ✕
-          </button>
-        </div>
-
-        <h3 className="text-xl font-bold mb-2">{event.title}</h3>
-        {event.description && (
-          <p className="text-sm text-muted-foreground mb-4">{event.description}</p>
-        )}
-
-        <div className="space-y-3 text-sm mb-4">
+        </SheetHeader>
+        <SheetBody className="space-y-4 p-4 text-sm">
           <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-muted-foreground" />
+            <Clock
+              className="size-4 shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
             <span>
-              {event.startTime.toLocaleString(i18n.language)} — {event.endTime.toLocaleString(i18n.language)}
+              {event.allDay && (
+                <>
+                  {t("calendar.workspace.allDay", { defaultValue: "All day" })}{" "}
+                  ·{" "}
+                </>
+              )}
+              {startLabel}
+              {startLabel !== endLabel && ` – ${endLabel}`}
             </span>
           </div>
           {event.location && (
             <div className="flex items-center gap-2">
-              <MapPin className="w-4 h-4 text-muted-foreground" />
+              <MapPin
+                className="size-4 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
               <span>{event.location}</span>
             </div>
           )}
           {event.attendees.length > 0 && (
             <div className="flex items-center gap-2">
-              <Users className="w-4 h-4 text-muted-foreground" />
-              <span>{event.attendees.join(", ")}</span>
+              <Users
+                className="size-4 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <div className="min-w-0">
+                <p className="font-medium">
+                  {t("calendar.eventDetail.attendees", {
+                    defaultValue: "Attendees",
+                  })}
+                </p>
+                <p>{event.attendees.join(", ")}</p>
+              </div>
             </div>
           )}
-        </div>
-
-        {event.relatedTo && (
-          <div className="bg-muted/50 rounded p-3 mb-4 text-sm">
-            <div className="font-semibold text-xs text-muted-foreground uppercase mb-1">
-              {t("calendar.eventDetail.relatedTo", { type: event.relatedTo.type })}
+          {event.description && (
+            <div className="space-y-1">
+              <h3 className="font-medium">
+                {t("calendar.forms.newEvent.fields.description", {
+                  defaultValue: "Description",
+                })}
+              </h3>
+              <p className="whitespace-pre-wrap">{event.description}</p>
             </div>
-            <div className="font-medium">{event.relatedTo.id}</div>
-          </div>
-        )}
-
-        <div className="flex gap-2">
-          <Button size="sm" className="flex-1" onClick={onEdit} disabled={!onEdit}>
+          )}
+          {event.relatedTo && (
+            <div className="space-y-1">
+              <h3 className="font-medium">
+                {t("calendar.eventDetail.relatedTo", {
+                  type: event.relatedTo.type,
+                })}
+              </h3>
+              <p>{event.relatedTo.id}</p>
+            </div>
+          )}
+        </SheetBody>
+        <SheetFooter className="flex-row flex-wrap items-center border-t">
+          {openHref && (
+            <Button
+              size="sm"
+              className="min-h-11"
+              nativeButton={false}
+              render={<Link href={openHref} />}
+              data-testid="calendar-event-open"
+            >
+              {t("calendar.eventDetail.open", { defaultValue: "Open event" })}
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant={openHref ? "outline" : "default"}
+            className="min-h-11"
+            onClick={onEdit}
+            disabled={!onEdit}
+          >
             {t("calendar.eventDetail.edit")}
           </Button>
-          <Button size="sm" variant="outline" className="flex-1" onClick={onDelete} disabled={!onDelete}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="min-h-11"
+            onClick={onDelete}
+            disabled={!onDelete}
+          >
             {t("calendar.eventDetail.delete")}
           </Button>
-        </div>
-      </div>
-    </div>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
   )
 }

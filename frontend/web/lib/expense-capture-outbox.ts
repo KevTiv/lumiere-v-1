@@ -1,7 +1,7 @@
 /**
  * Online-first expense capture outbox.
- * Queues captures with `client_request_id` when the create call fails (brief offline / flaky net);
- * flush retries `create_expense` idempotently.
+ * Stores metadata and verified upload checkpoints, with stable request identities.
+ * Pending file bytes use a scope-bound IndexedDB record. Interrupted dispatches require exact readback.
  */
 
 import {
@@ -27,17 +27,55 @@ export type ExpenseCapturePayload = {
   projectId?: string
   paymentMode?: "OutOfPocket" | "CorporateCard"
   merchantKey?: string
+  productId?: string
+  taxIds?: string[]
+  accountId?: string
+  analyticAccountId?: string
+  policyExceptionReason?: string
 }
 
-export type ExpenseCaptureSyncState = "queued" | "synced" | "error" | "conflict"
+export type ExpenseCaptureSyncState =
+  | "queued"
+  | "submitting"
+  | "unknown"
+  | "rejected"
+  | "synced"
+  | "error"
+  | "conflict"
+
+export interface ExpenseCaptureReceipt {
+  state: "queued" | "uploading" | "attached" | "failed"
+  clientRequestId: string
+  fileName: string
+  mimeType: string
+  fileSize: number
+  lastModified: number
+  fingerprint?: string
+  uploaded?: {
+    objectKey: string
+    checksum: string
+    fileName: string
+    mimetype: string
+    fileSize: string
+  }
+  receiptId?: string
+  lastError?: string
+}
 
 export interface ExpenseCaptureOutboxItem {
   clientRequestId: string
   deviceId: string
+  actorIdentity?: string
   payload: ExpenseCapturePayload
+  /** Captured scope is immutable; a company switch must not retarget an offline item. */
+  companyId?: string
+  receipt?: ExpenseCaptureReceipt
+  expenseId?: string
   createdAt: string
   syncState: ExpenseCaptureSyncState
   lastError?: string
+  /** Generic form provenance is local recovery context, never server authority. */
+  formOrigin?: { actorIdentity: string; organizationId: string; pricelistId: string }
 }
 
 function storageKey(organizationId: string | number, deviceId: string): string {
@@ -58,8 +96,21 @@ export function newExpenseClientRequestId(): string {
 export function readExpenseCaptureOutbox(
   organizationId: string | number,
   deviceId: string,
+  strict = false,
 ): ExpenseCaptureOutboxItem[] {
-  return readLocalStorageArray<ExpenseCaptureOutboxItem>(storageKey(organizationId, deviceId))
+  if (strict) {
+    if (typeof window === "undefined") throw new Error("Expense recovery storage is unavailable")
+    const raw = window.localStorage.getItem(storageKey(organizationId, deviceId))
+    if (raw === null) return []
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed) || parsed.some((item: unknown) => !item || typeof item !== "object" || !("clientRequestId" in item) || !("deviceId" in item) || item.deviceId !== deviceId || !("syncState" in item) || !["queued", "submitting", "unknown", "rejected", "synced", "error", "conflict"].includes(String(item.syncState)) || !("payload" in item) || !item.payload || typeof item.payload !== "object" || !("employeeId" in item.payload) || !("currencyId" in item.payload) || !("lineKind" in item.payload))) {
+      throw new Error("Expense recovery storage is invalid; no new request was sent")
+    }
+    return parsed as ExpenseCaptureOutboxItem[]
+  }
+  return readLocalStorageArray<ExpenseCaptureOutboxItem>(
+    storageKey(organizationId, deviceId),
+  )
 }
 
 function writeExpenseCaptureOutbox(
@@ -74,9 +125,15 @@ export function enqueueExpenseCapture(
   organizationId: string | number,
   item: Omit<ExpenseCaptureOutboxItem, "createdAt" | "syncState">,
 ): ExpenseCaptureOutboxItem {
-  const items = readExpenseCaptureOutbox(organizationId, item.deviceId)
+  const items = readExpenseCaptureOutbox(organizationId, item.deviceId, Boolean(item.formOrigin || item.actorIdentity))
   const existing = items.find((i) => i.clientRequestId === item.clientRequestId)
-  if (existing) return existing
+  if (existing) {
+    if ((item.formOrigin || item.actorIdentity) && (existing.actorIdentity !== item.actorIdentity || JSON.stringify(existing.payload) !== JSON.stringify(item.payload)
+      || existing.companyId !== item.companyId || JSON.stringify(existing.formOrigin) !== JSON.stringify(item.formOrigin))) {
+      throw new Error("The existing expense request does not match this draft")
+    }
+    return existing
+  }
   const row: ExpenseCaptureOutboxItem = {
     ...item,
     createdAt: new Date().toISOString(),
@@ -106,13 +163,14 @@ export function markExpenseCaptureError(
   clientRequestId: string,
   lastError: string,
 ): void {
-  const conflict =
-    /already exists|idempotenc|conflict|duplicate client_request/i.test(lastError)
   const items = readExpenseCaptureOutbox(organizationId, deviceId).map((i) =>
     i.clientRequestId === clientRequestId
       ? {
           ...i,
-          syncState: (conflict ? "conflict" : "error") as ExpenseCaptureSyncState,
+          syncState:
+            i.syncState === "submitting" || i.syncState === "unknown"
+              ? ("unknown" as const)
+              : ("error" as const),
           lastError,
         }
       : i,
@@ -126,7 +184,9 @@ export function requeueExpenseCapture(
   clientRequestId: string,
 ): void {
   const items = readExpenseCaptureOutbox(organizationId, deviceId).map((i) =>
-    i.clientRequestId === clientRequestId
+    i.clientRequestId === clientRequestId &&
+    i.syncState !== "submitting" &&
+    i.syncState !== "unknown"
       ? { ...i, syncState: "queued" as const, lastError: undefined }
       : i,
   )
@@ -138,9 +198,9 @@ export function discardExpenseCapture(
   deviceId: string,
   clientRequestId: string,
 ): void {
-  const items = readExpenseCaptureOutbox(organizationId, deviceId).filter(
-    (i) => i.clientRequestId !== clientRequestId,
-  )
+  const existing = readExpenseCaptureOutbox(organizationId, deviceId, true)
+  if (existing.some((item) => item.clientRequestId === clientRequestId && (item.formOrigin && item.syncState !== "synced" || item.syncState === "submitting" || item.syncState === "unknown"))) throw new Error("Retained expense requests must be resolved before removal")
+  const items = existing.filter((i) => i.clientRequestId !== clientRequestId)
   writeExpenseCaptureOutbox(organizationId, deviceId, items)
 }
 
@@ -152,6 +212,36 @@ export function listQueuedExpenseCaptures(
     (i) =>
       i.syncState === "queued" ||
       i.syncState === "error" ||
-      i.syncState === "conflict",
+      i.syncState === "rejected" ||
+      i.syncState === "conflict" ||
+      i.syncState === "submitting" ||
+      i.syncState === "unknown",
+  )
+}
+
+/** Save a checkpoint before the next network side effect. Storage failure aborts that side effect. */
+export function saveExpenseCaptureCheckpoint(
+  organizationId: string | number,
+  deviceId: string,
+  next: ExpenseCaptureOutboxItem,
+): void {
+  const items = readExpenseCaptureOutbox(organizationId, deviceId, Boolean(next.formOrigin || next.actorIdentity))
+  const matches = items.filter(
+    (item) => item.clientRequestId === next.clientRequestId,
+  )
+  if (matches.length !== 1 || next.deviceId !== deviceId)
+    throw new Error("The queued capture identity is unavailable or ambiguous")
+  const previous = matches[0]!
+  if ((previous.formOrigin || previous.actorIdentity) && JSON.stringify(previous.receipt && [previous.receipt.clientRequestId, previous.receipt.fileName, previous.receipt.fileSize, previous.receipt.mimeType, previous.receipt.lastModified, previous.receipt.fingerprint]) !== JSON.stringify(next.receipt && [next.receipt.clientRequestId, next.receipt.fileName, next.receipt.fileSize, next.receipt.mimeType, next.receipt.lastModified, next.receipt.fingerprint])) throw new Error("The saved expense receipt identity is immutable")
+  if ((previous.formOrigin || previous.actorIdentity) && (previous.actorIdentity !== next.actorIdentity || JSON.stringify(previous.payload) !== JSON.stringify(next.payload)
+    || previous.companyId !== next.companyId || JSON.stringify(previous.formOrigin) !== JSON.stringify(next.formOrigin))) {
+    throw new Error("The saved expense request is immutable")
+  }
+  writeExpenseCaptureOutbox(
+    organizationId,
+    deviceId,
+    items.map((item) =>
+      item.clientRequestId === next.clientRequestId ? next : item,
+    ),
   )
 }

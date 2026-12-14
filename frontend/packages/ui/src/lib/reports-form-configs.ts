@@ -7,20 +7,12 @@ export const newFinancialReportForm = (t: TFunction): FormConfig => ({
   id: "new-financial-report",
   title: t("reports.forms.generateReport.title"),
   description: t("reports.forms.generateReport.description"),
+  submitLabel: t("reports.forms.generateReport.submit", { defaultValue: "Generate report" }),
   sections: [
     {
       id: "report-params",
-      title: t("reports.forms.generateReport.sections.reportParameters"),
+      title: t("reports.forms.generateReport.sections.reportParameters", { defaultValue: "Report and period" }),
       fields: [
-        {
-          id: "name",
-          name: "name",
-          type: "text",
-          label: t("reports.forms.generateReport.fields.name"),
-          placeholder: t("reports.forms.generateReport.fields.namePlaceholder"),
-          required: true,
-          width: "full",
-        },
         {
           id: "reportType",
           name: "reportType",
@@ -53,8 +45,68 @@ export const newFinancialReportForm = (t: TFunction): FormConfig => ({
           ],
         },
         {
+          id: "dateFrom",
+          name: "dateFrom",
+          type: "date",
+          label: t("reports.forms.generateReport.fields.dateFrom"),
+          required: true,
+          width: "1/2",
+        },
+        {
+          id: "dateTo",
+          name: "dateTo",
+          type: "date",
+          label: t("reports.forms.generateReport.fields.dateTo"),
+          required: true,
+          width: "1/2",
+        },
+        {
+          id: "name",
+          name: "name",
+          type: "text",
+          label: t("reports.forms.generateReport.fields.name"),
+          placeholder: t("reports.forms.generateReport.fields.namePlaceholder"),
+          required: true,
+          width: "full",
+        },
+      ],
+    },
+    {
+      id: "report-basis",
+      title: t("reports.forms.generateReport.sections.basis", { defaultValue: "Accounting basis" }),
+      fields: [
+        {
+          id: "targetMove",
+          name: "targetMove",
+          description: t("reports.forms.generateReport.targetMoveHint", { defaultValue: "Choose whether the report includes posted entries only or all entries." }),
+          type: "select",
+          label: t("reports.forms.generateReport.fields.targetMove"),
+          width: "1/2",
+          options: [
+            { value: "posted", label: t("reports.forms.generateReport.fields.options.posted") },
+            { value: "all", label: t("reports.forms.generateReport.fields.options.all") },
+          ],
+        },
+        {
+          id: "currencyId",
+          name: "currencyId",
+          type: "select",
+          label: t("reports.forms.generateReport.fields.currencyId"),
+          required: true,
+          placeholder: t("reports.forms.generateReport.fields.currencyIdPlaceholder"),
+          width: "1/2",
+          options: emptySelect,
+        },
+      ],
+    },
+    {
+      id: "report-comparison",
+      title: t("reports.forms.generateReport.sections.comparison", { defaultValue: "Comparison" }),
+      fields: [
+        {
           id: "comparisonMode",
           name: "comparisonMode",
+          description: t("reports.forms.generateReport.comparisonHint", { defaultValue: "Compare this period with the previous period or the same period last year." }),
           type: "select",
           label: t("reports.forms.generateReport.fields.comparisonMode"),
           width: "1/2",
@@ -74,50 +126,21 @@ export const newFinancialReportForm = (t: TFunction): FormConfig => ({
             },
           ],
         },
-        {
-          id: "dateFrom",
-          name: "dateFrom",
-          type: "date",
-          label: t("reports.forms.generateReport.fields.dateFrom"),
-          required: true,
-          width: "1/2",
-        },
-        {
-          id: "dateTo",
-          name: "dateTo",
-          type: "date",
-          label: t("reports.forms.generateReport.fields.dateTo"),
-          required: true,
-          width: "1/2",
-        },
-        {
-          id: "currencyId",
-          name: "currencyId",
-          type: "select",
-          label: t("reports.forms.generateReport.fields.currencyId"),
-          placeholder: t("reports.forms.generateReport.fields.currencyIdPlaceholder"),
-          width: "1/2",
-          options: emptySelect,
-        },
+      ],
+    },
+    {
+      id: "report-display",
+      title: t("reports.forms.generateReport.sections.display", { defaultValue: "Display options" }),
+      fields: [
         {
           id: "hierarchyLevel",
           name: "hierarchyLevel",
+          description: t("reports.forms.generateReport.hierarchyHint", { defaultValue: "Level of account detail shown in the report." }),
           type: "text",
           label: t("reports.forms.generateReport.fields.hierarchyLevel"),
           placeholder: t("reports.forms.generateReport.fields.hierarchyLevelPlaceholder"),
           width: "1/2",
           defaultValue: "2",
-        },
-        {
-          id: "targetMove",
-          name: "targetMove",
-          type: "select",
-          label: t("reports.forms.generateReport.fields.targetMove"),
-          width: "1/2",
-          options: [
-            { value: "posted", label: t("reports.forms.generateReport.fields.options.posted") },
-            { value: "all", label: t("reports.forms.generateReport.fields.options.all") },
-          ],
         },
         {
           id: "showDebitCredit",
@@ -157,10 +180,12 @@ export const newReportTemplateForm = (t: TFunction): FormConfig => ({
   id: "new-report-template",
   title: t("reports.forms.reportTemplate.title"),
   description: t("reports.forms.reportTemplate.description"),
+  submitLabel: t("reports.forms.reportTemplate.create", { defaultValue: "Create template" }),
+  cancelLabel: t("common.cancel"),
   sections: [
     {
       id: "tpl-main",
-      title: t("reports.forms.reportTemplate.sections.main"),
+      title: t("reports.forms.reportTemplate.sections.main", { defaultValue: "Template and source" }),
       fields: [
         {
           id: "name",
@@ -171,13 +196,44 @@ export const newReportTemplateForm = (t: TFunction): FormConfig => ({
           width: "full",
         },
         {
+          id: "reportSource",
+          name: "reportSource",
+          type: "select",
+          label: t("reports.forms.reportSource.label", { defaultValue: "Report source" }),
+          defaultValue: "account.move",
+          required: true,
+          width: "full",
+          options: [
+            { value: "account.move", label: t("reports.forms.reportSource.accountingDocuments", { defaultValue: "Accounting documents (invoices, bills and journal entries)" }) },
+            { value: "__custom__", label: t("reports.forms.reportSource.custom", { defaultValue: "Custom source (advanced)" }) },
+          ],
+        },
+        {
           id: "model",
           name: "model",
           type: "text",
-          label: t("reports.forms.reportTemplate.fields.model"),
-          width: "1/2",
+          label: t("reports.forms.reportSource.customLabel", { defaultValue: "Custom source identifier" }),
+          description: t("reports.forms.reportSource.customHint", { defaultValue: "Enter an ERP source identifier supported by your report integration." }),
+          visibleWhen: { field: "reportSource", equals: "__custom__" },
+          required: true,
+          width: "full",
           defaultValue: "account.move",
         },
+        {
+          id: "companyId",
+          name: "companyId",
+          type: "select",
+          label: t("reports.forms.reportSource.company", { defaultValue: "Company (optional)" }),
+          placeholder: t("reports.forms.reportSource.companyPlaceholder", { defaultValue: "Select a company" }),
+          width: "full",
+          options: emptySelect,
+        },
+      ],
+    },
+    {
+      id: "tpl-layout",
+      title: t("reports.forms.reportTemplate.sections.layout", { defaultValue: "File and page layout" }),
+      fields: [
         {
           id: "reportType",
           name: "reportType",
@@ -207,34 +263,46 @@ export const newReportTemplateForm = (t: TFunction): FormConfig => ({
         {
           id: "marginTop",
           name: "marginTop",
-          type: "text",
-          label: t("reports.forms.reportTemplate.fields.marginTop"),
+          type: "number",
+          label: t("reports.forms.reportTemplate.fields.marginTopMm", { defaultValue: "Top margin (mm)" }),
+          min: 0,
+          validation: { min: 0 },
+          step: 0.5,
           width: "1/4",
-          defaultValue: "10",
+          defaultValue: 10,
         },
         {
           id: "marginBottom",
           name: "marginBottom",
-          type: "text",
-          label: t("reports.forms.reportTemplate.fields.marginBottom"),
+          type: "number",
+          label: t("reports.forms.reportTemplate.fields.marginBottomMm", { defaultValue: "Bottom margin (mm)" }),
+          min: 0,
+          validation: { min: 0 },
+          step: 0.5,
           width: "1/4",
-          defaultValue: "10",
+          defaultValue: 10,
         },
         {
           id: "marginLeft",
           name: "marginLeft",
-          type: "text",
-          label: t("reports.forms.reportTemplate.fields.marginLeft"),
+          type: "number",
+          label: t("reports.forms.reportTemplate.fields.marginLeftMm", { defaultValue: "Left margin (mm)" }),
+          min: 0,
+          validation: { min: 0 },
+          step: 0.5,
           width: "1/4",
-          defaultValue: "7",
+          defaultValue: 7,
         },
         {
           id: "marginRight",
           name: "marginRight",
-          type: "text",
-          label: t("reports.forms.reportTemplate.fields.marginRight"),
+          type: "number",
+          label: t("reports.forms.reportTemplate.fields.marginRightMm", { defaultValue: "Right margin (mm)" }),
+          min: 0,
+          validation: { min: 0 },
+          step: 0.5,
           width: "1/4",
-          defaultValue: "7",
+          defaultValue: 7,
         },
         {
           id: "headerLine",
@@ -252,6 +320,20 @@ export const newReportTemplateForm = (t: TFunction): FormConfig => ({
           width: "1/2",
           defaultValue: true,
         },
+      ],
+    },
+    {
+      id: "tpl-options",
+      title: t("reports.forms.reportTemplate.sections.options", { defaultValue: "Availability and attachments" }),
+      fields: [
+        {
+          id: "isActive",
+          name: "isActive",
+          type: "checkbox",
+          label: t("reports.forms.reportTemplate.fields.isActive"),
+          width: "1/2",
+          defaultValue: true,
+        },
         {
           id: "attachmentUse",
           name: "attachmentUse",
@@ -266,23 +348,6 @@ export const newReportTemplateForm = (t: TFunction): FormConfig => ({
           label: t("reports.forms.reportTemplate.fields.multiCompany"),
           width: "1/2",
         },
-        {
-          id: "isActive",
-          name: "isActive",
-          type: "checkbox",
-          label: t("reports.forms.reportTemplate.fields.isActive"),
-          width: "1/2",
-          defaultValue: true,
-        },
-        {
-          id: "companyId",
-          name: "companyId",
-          type: "select",
-          label: t("reports.forms.dashboard.fields.companyId"),
-          placeholder: t("reports.forms.dashboard.fields.companyIdPlaceholder"),
-          width: "full",
-          options: emptySelect,
-        },
       ],
     },
   ],
@@ -292,10 +357,12 @@ export const newScheduledReportForm = (t: TFunction): FormConfig => ({
   id: "new-scheduled-report",
   title: t("reports.forms.scheduledReport.title"),
   description: t("reports.forms.scheduledReport.description"),
+  submitLabel: t("reports.forms.scheduledReport.save", { defaultValue: "Save schedule" }),
+  cancelLabel: t("common.cancel"),
   sections: [
     {
       id: "sched-main",
-      title: t("reports.forms.scheduledReport.sections.main"),
+      title: t("reports.forms.scheduledReport.sections.main", { defaultValue: "Report content" }),
       fields: [
         {
           id: "name",
@@ -308,6 +375,7 @@ export const newScheduledReportForm = (t: TFunction): FormConfig => ({
         {
           id: "reportTemplateId",
           name: "reportTemplateId",
+          description: t("reports.forms.scheduledReport.templateHint", { defaultValue: "Select an existing report template. Create one in Report templates if none is available." }),
           type: "select",
           label: t("reports.forms.scheduledReport.fields.reportTemplateId"),
           required: true,
@@ -315,13 +383,45 @@ export const newScheduledReportForm = (t: TFunction): FormConfig => ({
           options: [],
         },
         {
+          id: "reportSource",
+          name: "reportSource",
+          type: "select",
+          label: t("reports.forms.reportSource.label", { defaultValue: "Report source" }),
+          defaultValue: "account.move",
+          required: true,
+          width: "full",
+          options: [
+            { value: "account.move", label: t("reports.forms.reportSource.accountingDocuments", { defaultValue: "Accounting documents (invoices, bills and journal entries)" }) },
+            { value: "__custom__", label: t("reports.forms.reportSource.custom", { defaultValue: "Custom source (advanced)" }) },
+          ],
+        },
+        {
           id: "model",
           name: "model",
           type: "text",
-          label: t("reports.forms.scheduledReport.fields.model"),
-          width: "1/2",
+          label: t("reports.forms.reportSource.customLabel", { defaultValue: "Custom source identifier" }),
+          description: t("reports.forms.reportSource.customHint", { defaultValue: "Enter an ERP source identifier supported by your report integration." }),
+          visibleWhen: { field: "reportSource", equals: "__custom__" },
+          required: true,
+          width: "full",
           defaultValue: "account.move",
         },
+        {
+          id: "companyId",
+          name: "companyId",
+          type: "select",
+          label: t("reports.forms.reportSource.company", { defaultValue: "Company (optional)" }),
+          placeholder: t("reports.forms.reportSource.companyPlaceholder", { defaultValue: "Select a company" }),
+          width: "full",
+          options: emptySelect,
+        },
+      ],
+    },
+    {
+      id: "sched-timing",
+      title: t("reports.forms.scheduledReport.sections.timing", { defaultValue: "Schedule" }),
+      description: t("reports.forms.scheduledReport.timingHint", { defaultValue: "Set the first run time and how often the schedule repeats." }),
+      fields: [
         {
           id: "frequency",
           name: "frequency",
@@ -333,7 +433,6 @@ export const newScheduledReportForm = (t: TFunction): FormConfig => ({
             { value: "Daily", label: t("reports.forms.scheduledReport.frequencies.daily") },
             { value: "Weekly", label: t("reports.forms.scheduledReport.frequencies.weekly") },
             { value: "Monthly", label: t("reports.forms.scheduledReport.frequencies.monthly") },
-            { value: "Quarterly", label: t("reports.forms.scheduledReport.frequencies.quarterly") },
           ],
         },
         {
@@ -341,6 +440,30 @@ export const newScheduledReportForm = (t: TFunction): FormConfig => ({
           name: "nextRun",
           type: "datetime",
           label: t("reports.forms.scheduledReport.fields.nextRun"),
+          required: true,
+          width: "full",
+        },
+        {
+          id: "isActive",
+          name: "isActive",
+          type: "checkbox",
+          label: t("reports.forms.scheduledReport.fields.isActive"),
+          width: "1/2",
+          defaultValue: true,
+        },
+      ],
+    },
+    {
+      id: "sched-delivery",
+      title: t("reports.forms.scheduledReport.sections.delivery", { defaultValue: "Recipients and file" }),
+      fields: [
+        {
+          id: "recipients",
+          name: "recipients",
+          description: t("reports.forms.scheduledReport.recipientsHint", { defaultValue: "Separate recipient addresses with commas or new lines." }),
+          type: "textarea",
+          label: t("reports.forms.scheduledReport.fields.recipients"),
+          placeholder: t("reports.forms.scheduledReport.fields.recipientsPlaceholder"),
           required: true,
           width: "full",
         },
@@ -357,32 +480,6 @@ export const newScheduledReportForm = (t: TFunction): FormConfig => ({
             { value: "CSV", label: "CSV" },
           ],
         },
-        {
-          id: "recipients",
-          name: "recipients",
-          type: "textarea",
-          label: t("reports.forms.scheduledReport.fields.recipients"),
-          placeholder: t("reports.forms.scheduledReport.fields.recipientsPlaceholder"),
-          required: true,
-          width: "full",
-        },
-        {
-          id: "isActive",
-          name: "isActive",
-          type: "checkbox",
-          label: t("reports.forms.scheduledReport.fields.isActive"),
-          width: "1/2",
-          defaultValue: true,
-        },
-        {
-          id: "companyId",
-          name: "companyId",
-          type: "select",
-          label: t("reports.forms.dashboard.fields.companyId"),
-          placeholder: t("reports.forms.dashboard.fields.companyIdPlaceholder"),
-          width: "full",
-          options: emptySelect,
-        },
       ],
     },
   ],
@@ -390,6 +487,7 @@ export const newScheduledReportForm = (t: TFunction): FormConfig => ({
 
 export const newAnalyticsMetricForm = (t: TFunction): FormConfig => ({
   id: "new-analytics-metric",
+  submitLabel: t("reports.forms.actions.newAnalyticsMetric", { defaultValue: "Create metric" }),
   title: t("reports.forms.analyticsMetric.title"),
   description: t("reports.forms.analyticsMetric.description"),
   sections: [
@@ -504,6 +602,7 @@ export const newAnalyticsMetricForm = (t: TFunction): FormConfig => ({
 
 export const updateReportTemplateForm = (t: TFunction): FormConfig => ({
   id: "update-report-template",
+  submitLabel: t("reports.forms.actions.updateReportTemplate", { defaultValue: "Save template layout" }),
   title: t("reports.forms.updateReportTemplate.title"),
   description: t("reports.forms.updateReportTemplate.description"),
   sections: [
@@ -547,6 +646,7 @@ export const recordScheduledRunForm = (t: TFunction): FormConfig => ({
   id: "record-scheduled-run",
   title: t("reports.forms.recordScheduledRun.title"),
   description: t("reports.forms.recordScheduledRun.description"),
+  submitLabel: t("reports.forms.recordScheduledRun.submit", { defaultValue: "Record completed run" }),
   sections: [
     {
       id: "next",
@@ -567,6 +667,7 @@ export const recordScheduledRunForm = (t: TFunction): FormConfig => ({
 
 export const updateMetricValuesForm = (t: TFunction): FormConfig => ({
   id: "update-metric-values",
+  submitLabel: t("reports.forms.actions.updateMetricValues", { defaultValue: "Save metric values" }),
   title: t("reports.forms.updateMetricValues.title"),
   description: t("reports.forms.updateMetricValues.description"),
   sections: [
@@ -596,6 +697,7 @@ export const updateMetricValuesForm = (t: TFunction): FormConfig => ({
 
 export const newTrialBalanceEntryForm = (t: TFunction): FormConfig => ({
   id: "new-trial-balance-entry",
+  submitLabel: t("reports.forms.actions.newTrialBalanceEntry", { defaultValue: "Add trial balance entry" }),
   title: t("reports.forms.trialBalanceEntry.title"),
   description: t("reports.forms.trialBalanceEntry.description"),
   sections: [
@@ -700,6 +802,7 @@ export const newTrialBalanceEntryForm = (t: TFunction): FormConfig => ({
 
 export const newDashboardForm = (t: TFunction): FormConfig => ({
   id: "new-dashboard",
+  submitLabel: t("reports.forms.actions.newDashboard", { defaultValue: "Create dashboard" }),
   title: t("reports.forms.dashboard.title"),
   description: t("reports.forms.dashboard.description"),
   sections: [
@@ -748,6 +851,7 @@ export const newDashboardForm = (t: TFunction): FormConfig => ({
 
 export const newDashboardWidgetForm = (t: TFunction): FormConfig => ({
   id: "new-dashboard-widget",
+  submitLabel: t("reports.forms.actions.newDashboardWidget", { defaultValue: "Create widget" }),
   title: t("reports.forms.dashboardWidget.title"),
   description: t("reports.forms.dashboardWidget.description"),
   sections: [
@@ -806,6 +910,7 @@ export const newDashboardWidgetForm = (t: TFunction): FormConfig => ({
 
 export const addWidgetToDashboardForm = (t: TFunction): FormConfig => ({
   id: "add-widget-to-dashboard",
+  submitLabel: t("reports.forms.actions.addWidgetToDashboard", { defaultValue: "Add widget to dashboard" }),
   title: t("reports.forms.addWidgetToDashboard.title"),
   description: t("reports.forms.addWidgetToDashboard.description"),
   sections: [
@@ -822,46 +927,6 @@ export const addWidgetToDashboardForm = (t: TFunction): FormConfig => ({
           width: "full",
           options: [],
         },
-        {
-          id: "x",
-          name: "x",
-          type: "text",
-          label: t("reports.forms.addWidgetToDashboard.fields.x"),
-          width: "1/4",
-          defaultValue: "0",
-        },
-        {
-          id: "y",
-          name: "y",
-          type: "text",
-          label: t("reports.forms.addWidgetToDashboard.fields.y"),
-          width: "1/4",
-          defaultValue: "0",
-        },
-        {
-          id: "width",
-          name: "width",
-          type: "select",
-          label: t("reports.forms.addWidgetToDashboard.fields.width"),
-          width: "1/4",
-          defaultValue: "1/2",
-          options: [
-            { value: "1/4", label: "25%" },
-            { value: "1/3", label: "33%" },
-            { value: "1/2", label: "50%" },
-            { value: "2/3", label: "66%" },
-            { value: "3/4", label: "75%" },
-            { value: "full", label: "100%" },
-          ],
-        },
-        {
-          id: "height",
-          name: "height",
-          type: "text",
-          label: t("reports.forms.addWidgetToDashboard.fields.height"),
-          width: "1/4",
-          defaultValue: "200",
-        },
       ],
     },
   ],
@@ -869,6 +934,7 @@ export const addWidgetToDashboardForm = (t: TFunction): FormConfig => ({
 
 export const updateWidgetLayoutForm = (t: TFunction): FormConfig => ({
   id: "update-widget-layout",
+  submitLabel: t("reports.forms.actions.updateWidgetLayout", { defaultValue: "Save widget layout" }),
   title: t("reports.forms.updateWidgetLayout.title"),
   description: t("reports.forms.updateWidgetLayout.description"),
   sections: [
@@ -919,6 +985,7 @@ export const updateWidgetLayoutForm = (t: TFunction): FormConfig => ({
 
 export const shareDashboardForm = (t: TFunction): FormConfig => ({
   id: "share-dashboard",
+  submitLabel: t("reports.forms.actions.shareDashboard", { defaultValue: "Share dashboard" }),
   title: t("reports.forms.shareDashboard.title"),
   description: t("reports.forms.shareDashboard.description"),
   sections: [
@@ -929,18 +996,16 @@ export const shareDashboardForm = (t: TFunction): FormConfig => ({
         {
           id: "userId",
           name: "userId",
-          type: "select",
+          type: "text",
           label: t("reports.forms.shareDashboard.fields.userId"),
           width: "1/2",
-          options: [],
         },
         {
           id: "teamId",
           name: "teamId",
-          type: "select",
-          label: t("reports.forms.shareDashboard.fields.teamId"),
+          type: "text",
+          label: t("reports.placement.roleIds"),
           width: "1/2",
-          options: [],
         },
       ],
     },
@@ -949,6 +1014,7 @@ export const shareDashboardForm = (t: TFunction): FormConfig => ({
 
 export const updateFinancialReportForm = (t: TFunction): FormConfig => ({
   id: "update-financial-report",
+  submitLabel: t("reports.forms.actions.updateFinancialReport", { defaultValue: "Save report settings" }),
   title: t("reports.forms.updateFinancialReport.title"),
   description: t("reports.forms.updateFinancialReport.description"),
   sections: [

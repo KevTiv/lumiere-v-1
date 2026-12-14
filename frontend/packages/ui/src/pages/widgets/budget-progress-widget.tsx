@@ -1,5 +1,7 @@
 "use client"
 
+import { useCurrencyFormat } from "../../lib/currency-context"
+
 interface BudgetEntry {
   name: string
   planned: number
@@ -12,11 +14,8 @@ interface BudgetProgressData {
 }
 
 export function BudgetProgressWidget({ data }: { data: BudgetProgressData }) {
-  const fmt = new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    notation: "compact",
-  })
+  const { money } = useCurrencyFormat()
+  const fmt = { format: (value: number) => money(value, undefined, { compact: true }) }
 
   if (data.budgets.length === 0) {
     return (
@@ -39,7 +38,7 @@ export function BudgetProgressWidget({ data }: { data: BudgetProgressData }) {
             </div>
             <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
               <div
-                className={`h-full rounded-full ${barColor} transition-all`}
+                className={`h-full rounded-full ${barColor} transition-[width] duration-300`}
                 style={{ width: `${Math.min(pct, 100)}%` }}
               />
             </div>

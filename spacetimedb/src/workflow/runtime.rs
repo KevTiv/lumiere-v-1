@@ -4,22 +4,23 @@
 //! replay with byte-equivalent canonical input returns the stored result; reuse
 //! with different input is rejected before any state is changed.
 
+pub(super) mod automatic;
+
 use std::collections::BTreeSet;
 
-use sha2::{Digest, Sha256};
+use super::encoding::hash_fields;
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
-use crate::accounting::journal_entries::account_move;
 use crate::accounting::payment_management::payment_transaction;
-use crate::accounting::payments::account_payment;
 use crate::ai::action_drafts::ai_action_draft;
 use crate::core::organization::require_company_in_organization;
 use crate::core::persistence::{record_organization_commit, OrganizationCommitInput, RowChange};
 use crate::expenses::expenses::expense_sheet;
 use crate::helpers::check_permission;
 use crate::hr::leaves::hr_leave;
-use crate::purchasing::purchase_orders::purchase_order;
-use crate::sales::sales_core::sale_order;
+use crate::workflow::authorization::{
+    require_workflow_company_access, require_workflow_subject_read,
+};
 use crate::workflow::branches::{
     join_is_ready, paired_join_key, record_join_arrival, select_fork_edges, workflow_fork,
     workflow_join_arrival, WorkflowFork,
@@ -31,6 +32,11 @@ use crate::workflow::definitions::{
 use crate::workflow::evaluator::{
     canonical_condition_snapshot_hash, evaluate_condition_program, validate_condition_snapshot,
     ConditionSnapshot,
+};
+
+use crate::workflow::subject_snapshot::{
+    build_condition_snapshot, ensure_supported_model, load_subject_row, require_row_scope,
+    WorkflowSubjectSnapshotRow,
 };
 
 const MAX_TRANSITIONS_PER_COMMAND: usize = 64;
@@ -389,10 +395,11 @@ pub(crate) fn start_workflow_internal(
         return Err("workflow model does not match subject model".to_string());
     }
 
-    // WRK-001: Validate subject_id exists in the ERP table for this org
-    validate_subject_id_fk(
+    let subject = scoped_workflow_subject(
         ctx,
         organization_id,
+        params.company_id,
+        ctx.sender(),
         &params.subject_model,
         params.subject_id,
     )?;
@@ -412,6 +419,20 @@ pub(crate) fn start_workflow_internal(
     if version.status != WorkflowVersionStatus::Published {
         return Err("only a published workflow version can start".to_string());
     }
+    // Existing guarded approvals and custom signal workflows bind their own
+    // projections. New automatic graphs and pickings use the server adapter.
+    let automatic = automatic::enabled(&version);
+    let canonical = if automatic || params.subject_model == "stock_picking" {
+        Some(current_snapshot(
+            &params.subject_model,
+            params.subject_id,
+            &params.subject_revision_hash,
+            subject.as_ref(),
+            &version,
+        )?)
+    } else {
+        None
+    };
     // A harness-generated version whose provenance was flagged (a source was
     // corrected or revoked) is not reusable until a reviewer re-confirms it.
     crate::ai::workflow_provenance::require_version_provenance_current(ctx, &version)?;
@@ -524,6 +545,30 @@ pub(crate) fn start_workflow_internal(
         &params.correlation_id,
         params.causation_id.as_deref(),
     );
+    let instance = if automatic {
+        automatic::advance(
+            ctx,
+            instance,
+            &version,
+            canonical.as_ref().ok_or("automatic snapshot missing")?,
+            &params.idempotency_key,
+            &input_hash,
+        )?
+    } else {
+        instance
+    };
+    let mut tokens = ctx
+        .db
+        .workflow_token()
+        .workflow_token_by_instance()
+        .filter(&instance.id)
+        .collect::<Vec<_>>();
+    tokens.sort_by_key(|token| token.id);
+    let active = tokens
+        .iter()
+        .filter(|token| token.state == WorkflowTokenState::Active)
+        .map(|token| token.id)
+        .collect();
     insert_receipt(
         ctx,
         scope_key,
@@ -531,28 +576,29 @@ pub(crate) fn start_workflow_internal(
         &params.idempotency_key,
         input_hash,
         &instance,
-        vec![token.id],
+        active,
         &params.correlation_id,
         params.causation_id,
     );
+    let mut changes = vec![RowChange::upsert_stdb_row(
+        "workflow_instance",
+        serde_json::json!({"id": instance.id}),
+        &instance,
+    )?];
+    for token in &tokens {
+        changes.push(RowChange::upsert_stdb_row(
+            "workflow_token",
+            serde_json::json!({"id": token.id}),
+            token,
+        )?);
+    }
     record_organization_commit(
         ctx,
         OrganizationCommitInput {
             organization_id,
             operation_id: "erp.start_workflow".to_string(),
             correlation_id: params.correlation_id,
-            changes: vec![
-                RowChange::upsert_stdb_row(
-                    "workflow_instance",
-                    serde_json::json!({"id": instance.id}),
-                    &instance,
-                )?,
-                RowChange::upsert_stdb_row(
-                    "workflow_token",
-                    serde_json::json!({"id": token.id}),
-                    &token,
-                )?,
-            ],
+            changes,
         },
     )?;
     Ok(())
@@ -624,6 +670,23 @@ pub fn signal_workflow(
         .id()
         .find(&instance.workflow_version_id)
         .ok_or("workflow version not found")?;
+    let subject = scoped_workflow_subject(
+        ctx,
+        organization_id,
+        instance.company_id,
+        ctx.sender(),
+        &instance.subject_model,
+        instance.subject_id,
+    )?;
+    if instance.subject_model == "stock_picking" {
+        current_snapshot(
+            &instance.subject_model,
+            instance.subject_id,
+            &instance.subject_revision_hash,
+            subject.as_ref(),
+            &version,
+        )?;
+    }
     validate_condition_snapshot(&version.snapshot_fields, &params.snapshot)
         .map_err(|error| format!("condition snapshot is invalid: {error}"))?;
     let mut transitions = Vec::new();
@@ -726,6 +789,13 @@ pub fn cancel_workflow(
     params: CancelWorkflowParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "workflow_instance", "write")?;
+    let company_membership_bypass = super::authorization::require_workflow_company_access(
+        ctx,
+        organization_id,
+        params.company_id,
+        ctx.sender(),
+    )
+    .map_err(|error| format!("Permission denied: {error}"))?;
     validate_command_key(&params.idempotency_key, "idempotency key")?;
     validate_command_key(&params.correlation_id, "correlation id")?;
     validate_required(&params.reason, "cancellation reason")?;
@@ -765,6 +835,14 @@ pub fn cancel_workflow(
         },
         RuntimeMutation::Cancel,
     )?;
+    super::delivery::cancel_pending_deliveries(ctx, &updated, &params.idempotency_key)?;
+    super::approvals::cancel_active_workflow_human_tasks(
+        ctx,
+        &updated,
+        &params.idempotency_key,
+        &params.correlation_id,
+        company_membership_bypass,
+    )?;
     insert_receipt(
         ctx,
         scope_key,
@@ -776,6 +854,10 @@ pub fn cancel_workflow(
         &params.correlation_id,
         params.causation_id,
     );
+    super::finance_persistence::record_cancelled_workflow(ctx, &updated, &params.correlation_id)?;
+    crate::accounting::bank_settlement_lifecycle::synchronize_cancelled_bank_workflow(
+        ctx, updated.id,
+    )?;
     Ok(())
 }
 
@@ -1477,85 +1559,71 @@ fn validate_command_key(value: &str, field: &str) -> Result<(), String> {
 
 /// WRK-001: Validate that subject_id exists in the ERP table named by subject_model
 /// and belongs to the caller's organization.
-fn validate_subject_id_fk(
+fn scoped_workflow_subject(
     ctx: &ReducerContext,
     organization_id: u64,
-    subject_model: &str,
+    company_id: u64,
+    actor: Identity,
+    model: &str,
     subject_id: u64,
-) -> Result<(), String> {
-    let belongs = match subject_model {
-        "purchase_order" => ctx
-            .db
-            .purchase_order()
-            .id()
-            .find(&subject_id)
-            .map(|r| r.organization_id == organization_id)
-            .unwrap_or(false),
-        "sale_order" => ctx
-            .db
-            .sale_order()
-            .id()
-            .find(&subject_id)
-            .map(|r| r.organization_id == organization_id)
-            .unwrap_or(false),
-        "account_move" => ctx
-            .db
-            .account_move()
-            .id()
-            .find(&subject_id)
-            .map(|r| r.organization_id == organization_id)
-            .unwrap_or(false),
-        "account_payment" => ctx
-            .db
-            .account_payment()
-            .id()
-            .find(&subject_id)
-            .map(|r| r.organization_id == organization_id)
-            .unwrap_or(false),
+) -> Result<Option<WorkflowSubjectSnapshotRow>, String> {
+    require_workflow_company_access(ctx, organization_id, company_id, actor)?;
+    require_workflow_subject_read(ctx, organization_id, actor, model)?;
+    if ensure_supported_model(model).is_ok() {
+        return load_subject_row(ctx, organization_id, company_id, model, subject_id).map(Some);
+    }
+    // These specialized approval adapters own their condition projections.
+    let scope = match model {
         "hr_expense_sheet" => ctx
             .db
             .expense_sheet()
             .id()
             .find(&subject_id)
-            .map(|r| r.organization_id == organization_id)
-            .unwrap_or(false),
+            .map(|r| (r.organization_id, r.company_id)),
         "ai_action_draft" => ctx
             .db
             .ai_action_draft()
             .id()
             .find(&subject_id)
-            .map(|r| r.organization_id == organization_id)
-            .unwrap_or(false),
+            .map(|r| (r.organization_id, r.company_id)),
         "hr_leave" => ctx
             .db
             .hr_leave()
             .id()
             .find(&subject_id)
-            .map(|r| r.organization_id == organization_id)
-            .unwrap_or(false),
+            .map(|r| (r.organization_id, r.company_id)),
         "payment_transaction" => ctx
             .db
             .payment_transaction()
             .id()
             .find(&subject_id)
-            .map(|r| r.organization_id == organization_id)
-            .unwrap_or(false),
-        // Unknown model — reject rather than silently accept
-        other => {
+            .map(|r| (r.organization_id, r.company_id)),
+        _ => {
             return Err(format!(
-                "subject_model '{}' is not a recognized ERP model for workflow subjects",
-                other
+                "subject_model '{model}' is not a recognized ERP model for workflow subjects"
             ))
         }
-    };
-
-    if !belongs {
-        return Err(format!(
-            "subject_id {} not found in '{}' for this organization",
-            subject_id, subject_model
-        ));
     }
-    Ok(())
+    .ok_or_else(|| {
+        format!("subject_id {subject_id} not found in '{model}' for this organization")
+    })?;
+    require_row_scope(model, scope.0, scope.1, organization_id, company_id)?;
+    Ok(None)
+}
+
+fn current_snapshot(
+    model: &str,
+    subject_id: u64,
+    expected_hash: &str,
+    row: Option<&WorkflowSubjectSnapshotRow>,
+    version: &super::definitions::WorkflowVersion,
+) -> Result<ConditionSnapshot, String> {
+    let row = row.ok_or("workflow subject requires a registered snapshot adapter")?;
+    let snapshot = build_condition_snapshot(model, subject_id, row, &version.snapshot_fields)?;
+    if snapshot.subject_revision_hash != expected_hash {
+        return Err("workflow subject changed since the requested snapshot".to_string());
+    }
+    Ok(snapshot)
 }
 
 fn validate_revision_hash(value: &str) -> Result<(), String> {
@@ -1594,7 +1662,7 @@ fn start_input_hash(organization_id: u64, params: &StartWorkflowParams) -> Strin
         params.subject_revision_hash.clone(),
         params.singleton_trigger_key.clone().unwrap_or_default(),
     ];
-    canonical_field_hash(&fields)
+    hash_fields(&fields)
 }
 
 fn signal_input_hash(organization_id: u64, params: &SignalWorkflowParams) -> String {
@@ -1606,7 +1674,7 @@ fn signal_input_hash(organization_id: u64, params: &SignalWorkflowParams) -> Str
         params.signal_key.clone(),
         params.snapshot.subject_revision_hash.clone(),
     ];
-    canonical_field_hash(&fields)
+    hash_fields(&fields)
 }
 
 fn cancel_input_hash(organization_id: u64, params: &CancelWorkflowParams) -> String {
@@ -1617,16 +1685,7 @@ fn cancel_input_hash(organization_id: u64, params: &CancelWorkflowParams) -> Str
         params.expected_revision.to_string(),
         params.reason.clone(),
     ];
-    canonical_field_hash(&fields)
-}
-
-fn canonical_field_hash(fields: &[String]) -> String {
-    let mut hasher = Sha256::new();
-    for field in fields {
-        hasher.update((field.len() as u64).to_be_bytes());
-        hasher.update(field.as_bytes());
-    }
-    format!("sha256:{:x}", hasher.finalize())
+    hash_fields(&fields)
 }
 
 fn command_kind_tag(kind: &WorkflowCommandKind) -> &'static str {

@@ -132,7 +132,7 @@ fn build_summary_md(sections: &[BriefingSection], retrieval_degraded: bool) -> S
         if retrieval_degraded {
             return "Semantic activity retrieval is temporarily unavailable. No unverified activity content was included.".to_string();
         }
-        return "No recent activity was found for the requested scope. Nothing needs attention from the available read-only context.".to_string();
+        return "No activity was retrieved for the requested scope. This bounded search does not establish that no work needs attention.".to_string();
     }
 
     let total_items = sections
@@ -174,17 +174,65 @@ pub async fn collect_briefing_context(
         .to_string();
     let top_k = req.top_k.unwrap_or(DEFAULT_TOP_K).clamp(1, MAX_TOP_K);
 
-    let search_result = state
-        .rig
-        .search_scope(req.org_id, req.company_id, &query, top_k)
-        .await;
+    let search_result = async {
+        let query = crate::routes::context::admitted_query_vector(
+            state,
+            actor,
+            req.org_id,
+            req.company_id,
+            &query,
+            crate::routes::context::QueryPurpose::PrivateActivity,
+            None,
+        )
+        .await?;
+        state
+            .rig
+            .search_scope_with_vector(
+                req.org_id,
+                req.company_id,
+                &actor.identity_hex,
+                query.vector,
+                top_k,
+            )
+            .await
+    }
+    .await;
+    let search_result = match search_result {
+        Ok(hits) => {
+            crate::routes::context::reauthorize_activity_hits(
+                state,
+                actor,
+                req.org_id,
+                req.company_id,
+                hits,
+            )
+            .await
+        }
+        Err(error) => Err(error),
+    };
     if let Err(error) = &search_result {
-        tracing::warn!(
-            org_id = req.org_id,
-            company_id = req.company_id,
-            error = %error,
-            "Briefing activity retrieval unavailable"
-        );
+        if error
+            .downcast_ref::<crate::routes::context::QueryEmbeddingStage>()
+            .is_some()
+        {
+            let diagnostic = crate::routes::context::query_embedding_diagnostic(error);
+            tracing::warn!(
+                org_id = req.org_id,
+                company_id = req.company_id,
+                stage = diagnostic.stage,
+                reason = diagnostic.reason,
+                stdb_status = diagnostic.stdb_status,
+                detail = diagnostic.detail,
+                "Briefing activity retrieval unavailable"
+            );
+        } else {
+            tracing::warn!(
+                org_id = req.org_id,
+                company_id = req.company_id,
+                error = %error,
+                "Briefing activity retrieval unavailable"
+            );
+        }
     }
     let search_outcome = optional_retrieval(search_result);
     let mut retrieval_degraded = search_outcome.degraded;
@@ -261,8 +309,10 @@ mod tests {
     }
 
     #[test]
-    fn healthy_empty_briefing_reports_no_activity() {
+    fn empty_briefing_distinguishes_retrieval_coverage_from_work_needing_attention() {
         let summary = build_summary_md(&[], false);
-        assert!(summary.contains("No recent activity was found"));
+        assert!(summary.contains("No activity was retrieved for the requested scope"));
+        assert!(summary.contains("does not establish that no work needs attention"));
+        assert!(!summary.contains("Nothing needs attention"));
     }
 }

@@ -3,7 +3,9 @@
 import { useState, useRef, useEffect } from "react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
+import { MarkdownView } from "@/components/ui/markdown-view"
 import {
   Play,
   Square,
@@ -28,6 +30,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import type { NotebookCell, CellOutput } from "@/lib/notebook-types"
+import { Table, TableBody } from "../components/table"
 import { CodeMirrorEditor } from "./codemirror-editor"
 
 interface NotebookCellProps {
@@ -43,6 +46,7 @@ interface NotebookCellProps {
   onAIAssist: (content: string) => void
   canMoveUp: boolean
   canMoveDown: boolean
+  executionAvailable?: boolean
 }
 
 export function NotebookCellComponent({
@@ -58,6 +62,7 @@ export function NotebookCellComponent({
   onAIAssist,
   canMoveUp,
   canMoveDown,
+  executionAvailable = false,
 }: NotebookCellProps) {
   const [isEditing, setIsEditing] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -83,7 +88,7 @@ export function NotebookCellComponent({
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && e.shiftKey) {
+    if (e.key === "Enter" && e.shiftKey && executionAvailable) {
       e.preventDefault()
       onRun()
       setIsEditing(false)
@@ -119,10 +124,19 @@ export function NotebookCellComponent({
       case "table":
         return (
           <div className="overflow-x-auto">
-            <table className="text-xs border-collapse">
-              <tbody>
-                {(output.data as string[][])?.map((row, i) => (
-                  <tr key={i} className={i === 0 ? "font-semibold bg-muted" : ""}>
+            <Table className="text-xs border-collapse">
+              <thead>
+                {(output.data as string[][])?.slice(0, 1).map((row) => (
+                  <tr key="header">
+                    {row.map((cell, index) => (
+                      <th key={index} className="border border-border bg-muted px-2 py-1 text-left font-semibold">{cell}</th>
+                    ))}
+                  </tr>
+                ))}
+              </thead>
+              <TableBody>
+                {(output.data as string[][])?.slice(1).map((row, i) => (
+                  <tr key={i}>
                     {row.map((cell, j) => (
                       <td key={j} className="border border-border px-2 py-1">
                         {cell}
@@ -130,8 +144,8 @@ export function NotebookCellComponent({
                     ))}
                   </tr>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         )
       case "chart":
@@ -152,7 +166,7 @@ export function NotebookCellComponent({
   return (
     <div
       className={cn(
-        "group relative border rounded-lg transition-all",
+        "group relative border rounded-lg transition-[border-color,box-shadow]",
         isSelected ? "border-primary bg-primary/5" : "border-border hover:border-muted-foreground/50"
       )}
       onClick={onSelect}
@@ -183,8 +197,8 @@ export function NotebookCellComponent({
               size="icon"
               className="h-6 w-6"
               onClick={(e) => { e.stopPropagation(); onRun() }}
-              disabled={cell.status === "running"}
-              title="Run cell (Shift+Enter)"
+              disabled={!executionAvailable || cell.status === "running"}
+              title={executionAvailable ? "Run cell (Shift+Enter)" : "Code execution unavailable"}
             >
               {cell.status === "running" ? (
                 <Square className="h-3 w-3" />
@@ -254,14 +268,14 @@ export function NotebookCellComponent({
             onEscape={() => setIsEditing(false)}
           />
         ) : isEditing || isSelected ? (
-          <textarea
+          <Textarea variant="plain"
             ref={textareaRef}
             value={cell.content}
             onChange={(e) => handleContentChange(e.target.value)}
             onKeyDown={handleKeyDown}
             onBlur={() => setIsEditing(false)}
             onFocus={() => setIsEditing(true)}
-            className="w-full bg-transparent border-none outline-none resize-none font-sans text-xs placeholder:text-muted-foreground/50"
+            className="field-sizing-fixed min-h-0 rounded-none border-none bg-transparent p-0 font-sans text-xs shadow-none resize-none placeholder:text-muted-foreground/50 focus-visible:ring-0 md:text-xs dark:bg-transparent"
             placeholder="Enter markdown..."
             rows={Math.max(3, cell.content.split("\n").length)}
           />
@@ -270,9 +284,11 @@ export function NotebookCellComponent({
             className="text-xs cursor-text min-h-[60px] font-sans prose prose-sm dark:prose-invert max-w-none"
             onClick={() => setIsEditing(true)}
           >
-            <div className="whitespace-pre-wrap">
-              {cell.content || <span className="text-muted-foreground/50">Enter markdown...</span>}
-            </div>
+            {cell.content ? (
+              <MarkdownView value={cell.content} className="[&_.ProseMirror]:text-xs" />
+            ) : (
+              <span className="text-muted-foreground/50">Enter markdown...</span>
+            )}
           </div>
         )}
       </div>

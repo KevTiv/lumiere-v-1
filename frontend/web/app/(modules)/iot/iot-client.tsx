@@ -4,8 +4,10 @@ import {
   withDashboardSections,
 } from '@lumiere/ui/lib/dashboard-sections';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { canUseModuleData, mergeModuleStates, moduleCollection } from '@lumiere/ui/lib/module-data-state';
 import { useTranslation } from '@lumiere/i18n';
+import { useConfirmDialog } from '@lumiere/ui/hooks/use-confirm-dialog';
 import {
   ModuleView,
   FormModal,
@@ -339,20 +341,25 @@ function IotClientLoaded({
 }: Loaded) {
   useIotModuleSubscription();
   const { t } = useTranslation();
+  const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog();
   const { orgId } = orgBigInts(organizationId);
   const operatingCompanyId = useOperatingCompanyBigInt(organizationId);
   const moduleConfigBase = useMemo(() => iotModuleConfig(t), [t]);
 
-  const { data: devices = [] } = useIotDevices(orgId, initialDevices);
-  const { data: hubs = [] } = useIotHubs(orgId, initialHubs);
-  const { data: pairingTokens = [] } = useIotPairingTokens(
-    orgId,
-    initialPairingTokens,
-  );
-  const { data: actions = [] } = useIotActions(orgId, initialActions);
-  const { data: telemetry = [] } = useIotTelemetry(orgId, initialTelemetry);
-  const { data: alerts = [] } = useIotAlerts(orgId, initialAlerts);
-  const { data: thresholds = [] } = useIotThresholds(orgId, initialThresholds);
+  const devicesRead = moduleCollection(useIotDevices(orgId, initialDevices));
+  const devices = devicesRead.rows;
+  const hubsRead = moduleCollection(useIotHubs(orgId, initialHubs));
+  const hubs = hubsRead.rows;
+  const pairingTokensRead = moduleCollection(useIotPairingTokens(orgId, initialPairingTokens));
+  const pairingTokens = pairingTokensRead.rows;
+  const actionsRead = moduleCollection(useIotActions(orgId, initialActions));
+  const actions = actionsRead.rows;
+  const telemetryRead = moduleCollection(useIotTelemetry(orgId, initialTelemetry));
+  const telemetry = telemetryRead.rows;
+  const alertsRead = moduleCollection(useIotAlerts(orgId, initialAlerts));
+  const alerts = alertsRead.rows;
+  const thresholdsRead = moduleCollection(useIotThresholds(orgId, initialThresholds));
+  const thresholds = thresholdsRead.rows;
   const { data: locations = [] } = useStockLocations(orgId);
 
   const genPairing = useGenerateHubPairingToken(orgId, operatingCompanyId);
@@ -532,7 +539,7 @@ function IotClientLoaded({
                   id: 'hub-heartbeat',
                   label: t('iot.hubs.pingHeartbeat'),
                   requiresSelection: true,
-                  onClick: (rows) => {
+                  onClick: async (rows) => {
                     setToolbarError(null);
                     if (rows.length !== 1) {
                       setToolbarError(t('iot.toolbar.selectOneHub'));
@@ -560,13 +567,18 @@ function IotClientLoaded({
                   label: t('common.delete'),
                   variant: 'destructive',
                   requiresSelection: true,
-                  onClick: (rows) => {
+                  confirm: {
+                    title: t('common.delete'),
+                    description: t('iot.hubs.confirmDeleteHub'),
+                    confirmLabel: t('common.confirm'),
+                    cancelLabel: t('common.cancel'),
+                  },
+                  onClick: async (rows) => {
                     setToolbarError(null);
                     if (rows.length !== 1) {
                       setToolbarError(t('iot.toolbar.selectOneHub'));
                       return;
                     }
-                    if (!confirm(t('iot.hubs.confirmDeleteHub'))) return;
                     const id = numField(rows[0]!, 'id', 'Id');
                     deleteHub.mutate(id, {
                       onSuccess: () =>
@@ -592,7 +604,9 @@ function IotClientLoaded({
                   id: 'mark-sent',
                   label: t('iot.actions.markSent'),
                   requiresSelection: true,
-                  onClick: (rows) => {
+                  isApplicable: (rows) =>
+                    rows.every((row) => str(row.status) === 'Pending'),
+                  onClick: async (rows) => {
                     setToolbarError(null);
                     if (rows.length !== 1) {
                       setToolbarError(t('iot.toolbar.selectOneAction'));
@@ -621,13 +635,17 @@ function IotClientLoaded({
                   id: 'ack-action',
                   label: 'Acknowledge',
                   requiresSelection: true,
-                  onClick: (rows) => {
+                  isApplicable: (rows) =>
+                    rows.every((row) => str(row.status) === 'Sent'),
+                  onClick: async (rows) => {
                     setToolbarError(null);
-                    void Promise.all(
-                      selectedIds(rows).map((actionId) =>
-                        acknowledgeAction.mutateAsync(actionId),
-                      ),
-                    ).then(
+                    if (rows.length !== 1 || str(rows[0]?.status) !== 'Sent') {
+                      setToolbarError(t('iot.toolbar.actionNotSent'));
+                      return;
+                    }
+                    const actionId = selectedIds(rows)[0];
+                    if (actionId == null) return;
+                    await acknowledgeAction.mutateAsync(actionId).then(
                       () =>
                         setBanner({
                           kind: 'ok',
@@ -644,9 +662,12 @@ function IotClientLoaded({
                   id: 'retry-action',
                   label: 'Retry',
                   requiresSelection: true,
-                  onClick: (rows) => {
+                  selection: 'multiple',
+                  isApplicable: (rows) =>
+                    rows.every((row) => str(row.status) === 'Failed'),
+                  onClick: async (rows) => {
                     setToolbarError(null);
-                    void Promise.all(
+                    await Promise.all(
                       selectedIds(rows).map((actionId) =>
                         retryAction.mutateAsync(actionId),
                       ),
@@ -667,6 +688,7 @@ function IotClientLoaded({
                   id: 'fail-action',
                   label: 'Fail',
                   requiresSelection: true,
+                  selection: 'multiple',
                   variant: 'destructive',
                   onClick: (rows) => {
                     setIotModalError(null);
@@ -688,9 +710,12 @@ function IotClientLoaded({
                   id: 'resolve-alert',
                   label: 'Resolve',
                   requiresSelection: true,
-                  onClick: (rows) => {
+                  selection: 'multiple',
+                  isApplicable: (rows) =>
+                    rows.every((row) => (row.resolvedAt ?? row.resolved_at) == null),
+                  onClick: async (rows) => {
                     setToolbarError(null);
-                    void Promise.all(
+                    await Promise.all(
                       selectedIds(rows).map((alertId) =>
                         resolveAlert.mutateAsync(alertId),
                       ),
@@ -737,11 +762,38 @@ function IotClientLoaded({
     [pairingTokens, hubs, devices, actions, telemetry, alerts, thresholds],
   );
 
+  const dataState = {
+    dashboard: mergeModuleStates([devicesRead.state, hubsRead.state, actionsRead.state, pairingTokensRead.state]),
+    'iot-pairing-tokens': pairingTokensRead.state,
+    'iot-hubs': hubsRead.state,
+    'iot-devices': devicesRead.state,
+    'iot-actions': actionsRead.state,
+    'iot-telemetry': telemetryRead.state,
+    'iot-alerts': alertsRead.state,
+    'iot-thresholds': thresholdsRead.state,
+  };
+  const devicesUsable = canUseModuleData(devicesRead.state);
+  const hubsUsable = canUseModuleData(hubsRead.state);
+  const actionUsable = (action: string) =>
+    action === 'registerIotHub' ? hubsUsable : action === 'registerIotDevice' ? devicesUsable : true;
+  const dashFormUsable = dashForm == null || actionUsable(dashForm.action);
+  const iotModalUsable =
+    iotModal.type === null ||
+    canUseModuleData(iotModal.type === 'failAction' ? actionsRead.state : devicesRead.state);
+  useEffect(() => {
+    // Dialogs close when the collection their rows came from is denied or fails.
+    if (!dashFormUsable) setDashForm(null);
+    if (!hubsUsable) setSyncOpen(false);
+    if (!devicesUsable) setDeviceRow(null);
+    if (!iotModalUsable) setIotModal({ type: null });
+  }, [dashFormUsable, hubsUsable, devicesUsable, iotModalUsable]);
+
   const handleFormSubmit = async (
     _tabId: string,
     action: string,
     formData: Record<string, unknown>,
   ) => {
+    if (!actionUsable(action)) throw new Error('Required data is unavailable. Refresh and try again.');
     if (action === 'registerIotHub') {
       await registerHub.mutateAsync({
         name: String(formData.name ?? ''),
@@ -772,6 +824,7 @@ function IotClientLoaded({
   };
 
   const handleDeviceRowSubmit = async (formData: Record<string, unknown>) => {
+    if (!devicesUsable) throw new Error('Required data is unavailable. Refresh and try again.');
     setRowSubmitError(null);
     const deviceId = Number(formData.device_id);
     const op = String(formData.operation ?? '');
@@ -808,7 +861,7 @@ function IotClientLoaded({
     } else if (op === 'test') {
       await testDevice.mutateAsync(deviceId);
     } else if (op === 'delete') {
-      if (!confirm(t('iot.devices.confirmDelete'))) return;
+      if (!(await confirmDialog({ description: t('iot.devices.confirmDelete') }))) return;
       await deleteDevice.mutateAsync(deviceId);
       setDeviceRow(null);
     } else {
@@ -820,6 +873,7 @@ function IotClientLoaded({
 
   const handleIotModalSubmit = async (formData: Record<string, unknown>) => {
     if (iotModal.type === null) return;
+    if (!iotModalUsable) throw new Error('Required data is unavailable. Refresh and try again.');
     setIotModalError(null);
     try {
       const ids = selectedIds(iotModal.rows);
@@ -939,6 +993,7 @@ function IotClientLoaded({
       <ModuleView
         config={config}
         data={data}
+        dataState={dataState}
         onFormSubmit={handleFormSubmit}
         onRowClick={(tabId, row) => {
           if (tabId === 'iot-devices') setDeviceRow(row);
@@ -946,7 +1001,7 @@ function IotClientLoaded({
         isPending={isIotMutationPending}
       />
       <FormModal
-        open={dashForm !== null}
+        open={dashForm !== null && dashFormUsable}
         onOpenChange={(o) => {
           if (!o) {
             setDashForm(null);
@@ -969,7 +1024,7 @@ function IotClientLoaded({
         }}
       />
       <FormModal
-        open={syncOpen}
+        open={syncOpen && hubsUsable}
         onOpenChange={setSyncOpen}
         config={syncIotHubDevicesForm(t)}
         isPending={isIotMutationPending}
@@ -1007,7 +1062,7 @@ function IotClientLoaded({
       {deviceRowFormConfig ? (
         <FormModal
           key={deviceIdStr}
-          open={deviceRow !== null}
+          open={deviceRow !== null && devicesUsable}
           onOpenChange={(o) => {
             if (!o) {
               setDeviceRow(null);
@@ -1021,7 +1076,7 @@ function IotClientLoaded({
           onSubmit={handleDeviceRowSubmit}
         />
       ) : null}
-      {iotModal.type !== null ? (
+      {iotModal.type !== null && iotModalUsable ? (
         <FormModal
           open
           onOpenChange={(open) => {
@@ -1037,6 +1092,7 @@ function IotClientLoaded({
           onSubmit={handleIotModalSubmit}
         />
       ) : null}
+      {confirmDialogNode}
     </>
   );
 }

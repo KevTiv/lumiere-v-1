@@ -52,7 +52,7 @@ export const posFormConfigs = (t: TFunction): Record<PosFormAction, FormConfig> 
         id: "terminal-status",
         fields: [
           { id: "terminal-status-value", type: "text", name: "status", label: t("pos.admin.forms.fields.status"), required: true },
-          { id: "terminal-revenue", type: "number", name: "dailyRevenue", label: t("pos.admin.forms.fields.dailyRevenue"), width: "1/2" },
+          { id: "terminal-revenue", type: "money", name: "dailyRevenue", label: t("pos.admin.forms.fields.dailyRevenue"), width: "1/2" },
           { id: "terminal-open-orders", type: "number", name: "openOrders", label: t("pos.admin.forms.fields.openOrders"), width: "1/2" },
         ],
       },
@@ -67,7 +67,12 @@ export const posFormConfigs = (t: TFunction): Record<PosFormAction, FormConfig> 
         id: "config",
         fields: [
           { id: "config-name", type: "text", name: "name", label: t("pos.admin.forms.fields.name"), required: true },
-          { id: "config-active", type: "switch", name: "isActive", label: t("pos.admin.forms.fields.activeByDefault"), defaultValue: true },
+          { id: "config-warehouse", type: "select", name: "warehouseId", label: t("pos.admin.forms.fields.warehouse", { defaultValue: "Warehouse" }), required: true, options: [] },
+          { id: "config-journal", type: "select", name: "journalId", label: t("pos.admin.forms.fields.journal", { defaultValue: "Sales journal" }), required: true, options: [] },
+          { id: "config-pricelist", type: "select", name: "pricelistId", label: t("pos.admin.forms.fields.pricelist", { defaultValue: "Pricelist" }), required: true, options: [] },
+          { id: "config-payment-method", type: "select", name: "paymentMethodId", label: t("pos.admin.forms.fields.paymentMethod", { defaultValue: "Payment method" }), required: true, options: [] },
+          { id: "config-post-receipts", type: "checkbox", name: "postReceipts", label: t("pos.payment.postReceipts"), defaultValue: false },
+          { id: "config-additional-methods", type: "multiselect", name: "additionalMethodIds", label: t("pos.payment.additionalMethods"), options: [] },
         ],
       },
     ],
@@ -107,7 +112,7 @@ export const posFormConfigs = (t: TFunction): Record<PosFormAction, FormConfig> 
         id: "session",
         fields: [
           { id: "config-id", type: "select", name: "configId", label: t("pos.admin.forms.fields.config"), required: true, width: "1/2", options: [] },
-          { id: "opening-balance", type: "number", name: "openingBalance", label: t("pos.admin.forms.fields.openingBalance"), width: "1/2" },
+          { id: "opening-balance", type: "money", name: "openingBalance", label: t("pos.admin.forms.fields.openingBalance"), width: "1/2" },
         ],
       },
     ],
@@ -128,13 +133,12 @@ export const posFormConfigs = (t: TFunction): Record<PosFormAction, FormConfig> 
   closeSession: {
     id: "pos-close-session",
     title: t("pos.admin.forms.closeSession.title"),
-    submitLabel: t("pos.admin.forms.closeSession.submit"),
+    submitLabel: t("common.continue", { defaultValue: "Continue" }),
     sections: [
       {
         id: "session",
         fields: [
-          { id: "session-id", type: "select", name: "sessionId", label: t("pos.admin.forms.fields.session"), required: true, width: "1/2", options: [] },
-          { id: "closing-balance", type: "number", name: "closingBalance", label: t("pos.admin.forms.fields.closingBalance"), width: "1/2" },
+          { id: "session-id", type: "select", name: "sessionId", label: t("pos.admin.forms.fields.session"), required: true, options: [] },
         ],
       },
     ],

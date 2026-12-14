@@ -1,24 +1,21 @@
+import { manufacturingOrderLabels, manufacturingWorkorderLabels } from "@lumiere/i18n/state-labels"
 import type { TFunction } from "i18next"
 import type { EntityViewConfig } from "./entity-view-types"
+import { withReadOnlyStateBoard } from "./entity-state-board"
 
 // ── Badge maps ────────────────────────────────────────────────────────────────
 const moStateBadges = (t: TFunction) => ({
   badgeVariants: {
     Draft: "secondary",
     Confirmed: "outline",
+    Planned: "outline",
     Progress: "default",
     ToClose: "outline",
     Done: "default",
     Cancelled: "destructive",
   },
-  badgeLabels: {
-    Draft: t("manufacturing.manufacturingOrders.states.Draft"),
-    Confirmed: t("manufacturing.manufacturingOrders.states.Confirmed"),
-    Progress: t("manufacturing.manufacturingOrders.states.Progress"),
-    ToClose: t("manufacturing.manufacturingOrders.states.ToClose"),
-    Done: t("manufacturing.manufacturingOrders.states.Done"),
-    Cancelled: t("manufacturing.manufacturingOrders.states.Cancelled"),
-  },
+  badgeLabels: manufacturingOrderLabels.badges(t),
+  searchValues: manufacturingOrderLabels.searchValues,
 })
 
 const workorderStateBadges = (t: TFunction) => ({
@@ -29,13 +26,8 @@ const workorderStateBadges = (t: TFunction) => ({
     Done: "default",
     Cancel: "destructive",
   },
-  badgeLabels: {
-    Pending: t("manufacturing.workOrders.states.Pending"),
-    Ready: t("manufacturing.workOrders.states.Ready"),
-    Progress: t("manufacturing.workOrders.states.Progress"),
-    Done: t("manufacturing.workOrders.states.Done"),
-    Cancel: t("manufacturing.workOrders.states.Cancel"),
-  },
+  badgeLabels: manufacturingWorkorderLabels.badges(t),
+  searchValues: manufacturingWorkorderLabels.searchValues,
 })
 
 const bomTypeBadges = (t: TFunction) => ({
@@ -69,14 +61,7 @@ export const manufacturingOrdersTableConfig = (t: TFunction): EntityViewConfig =
         key: "state",
         label: t("manufacturing.manufacturingOrders.filters.state.label"),
         type: "select",
-        options: [
-          { value: "Draft", label: t("manufacturing.manufacturingOrders.filters.state.options.Draft") },
-          { value: "Confirmed", label: t("manufacturing.manufacturingOrders.filters.state.options.Confirmed") },
-          { value: "Progress", label: t("manufacturing.manufacturingOrders.filters.state.options.Progress") },
-          { value: "ToClose", label: t("manufacturing.manufacturingOrders.filters.state.options.ToClose") },
-          { value: "Done", label: t("manufacturing.manufacturingOrders.filters.state.options.Done") },
-          { value: "Cancelled", label: t("manufacturing.manufacturingOrders.filters.state.options.Cancelled") },
-        ],
+        options: manufacturingOrderLabels.options(t),
       },
     ],
     columns: [
@@ -90,6 +75,13 @@ export const manufacturingOrdersTableConfig = (t: TFunction): EntityViewConfig =
       { key: "origin", label: t("manufacturing.manufacturingOrders.columns.origin"), width: "min-w-24" },
     ],
     emptyMessage: t("manufacturing.manufacturingOrders.emptyMessage"),
+    emptyState: {
+      title: t("manufacturing.manufacturingOrders.emptyMessage"),
+      description: t("manufacturing.manufacturingOrders.emptyState.description", { defaultValue: "Manufacturing orders consume components and produce finished goods, keeping stock and costs in step with the shop floor." }),
+      permission: { resource: "mrp_production", action: "create" },
+      secondaryActionId: "csv-mo",
+      learnHint: t("manufacturing.manufacturingOrders.emptyState.hint", { defaultValue: "Define a bill of materials first so orders know what to consume." }),
+    },
   },
 })
 
@@ -155,6 +147,25 @@ export const bomLinesTableConfig = (t: TFunction): EntityViewConfig => ({
 })
 
 // ── Work Orders ───────────────────────────────────────────────────────────────
+export const bomByproductsTableConfig = (t: TFunction): EntityViewConfig => ({
+  id: "bom-byproducts-table",
+  title: "BOM Byproducts",
+  view: {
+    mode: "table",
+    rowKey: "id",
+    searchable: true,
+    searchKeys: ["bomId", "productId"],
+    columns: [
+      { key: "id", label: "ID" },
+      { key: "bomId", label: t("manufacturing.bomLines.columns.bomId") },
+      { key: "productId", label: t("manufacturing.bomLines.columns.productId") },
+      { key: "productQty", label: t("manufacturing.bomLines.columns.productQty"), type: "number", align: "right" },
+      { key: "productUomId", label: t("manufacturing.bomLines.columns.productUomId") },
+      { key: "costShare", label: t("manufacturing.rowActions.form.byproductCostShare"), type: "number", align: "right" },
+    ],
+  },
+})
+
 export const workordersTableConfig = (t: TFunction): EntityViewConfig => ({
   id: "workorders-table",
   title: t("manufacturing.workOrders.title"),
@@ -170,13 +181,7 @@ export const workordersTableConfig = (t: TFunction): EntityViewConfig => ({
         key: "state",
         label: t("manufacturing.workOrders.filters.state.label"),
         type: "select",
-        options: [
-          { value: "Pending", label: t("manufacturing.workOrders.filters.state.options.Pending") },
-          { value: "Ready", label: t("manufacturing.workOrders.filters.state.options.Ready") },
-          { value: "Progress", label: t("manufacturing.workOrders.filters.state.options.Progress") },
-          { value: "Done", label: t("manufacturing.workOrders.filters.state.options.Done") },
-          { value: "Cancel", label: t("manufacturing.workOrders.filters.state.options.Cancel") },
-        ],
+        options: manufacturingWorkorderLabels.options(t),
       },
     ],
     columns: [
@@ -258,7 +263,24 @@ export const manufacturingEntityConfigs = (t: TFunction): Record<string, EntityV
   "manufacturing-orders-table": manufacturingOrdersTableConfig(t),
   "boms-table": bomsTableConfig(t),
   "bom-lines-table": bomLinesTableConfig(t),
+  "bom-byproducts-table": bomByproductsTableConfig(t),
   "workorders-table": workordersTableConfig(t),
   "workcenters-table": workcentersTableConfig(t),
   "routing-operations-table": routingOperationsTableConfig(t),
 })
+
+/** Read-only board of manufacturing orders by state; state changes stay workflow actions. */
+export const manufacturingOrdersWithBoard = (t: TFunction, config: EntityViewConfig): EntityViewConfig =>
+  withReadOnlyStateBoard(t, config, {
+    groupKey: "state",
+    card: {
+      titleKey: "name",
+      fields: [
+        { key: "productName", label: t("manufacturing.manufacturingOrders.columns.productId") },
+        { key: "productQty", label: t("manufacturing.manufacturingOrders.columns.productQty"), type: "number" },
+      ],
+      footerFields: [
+        { key: "datePlannedStart", label: t("manufacturing.manufacturingOrders.columns.datePlannedStart"), type: "date" },
+      ],
+    },
+  })

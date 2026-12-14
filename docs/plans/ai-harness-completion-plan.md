@@ -1,3 +1,5 @@
+> Superseded for repository-owned skills by [skill ownership and lifecycle](../plan/skill-ownership-and-lifecycle.md) (2026-11-17). Historical record only for those steps.
+
 # AI Harness Completion Plan (Mistral/Gemini-first)
 
 **Status:** Proposed; deferred from the first deployable core.
@@ -6,6 +8,12 @@
 provider transport, and pilot-versus-full admission gates.
 
 **Execution tracking:** [AIH issues](./ai-harness-completion-issues.md).
+
+**Current Mistral integration assessment (2026-10-16):**
+[Harness readiness and credential handoff](./mistral-harness-readiness.md).
+The governed runtime now implements substantial transport, routing, spend and
+execution work described below as historical gaps. Use that assessment for the
+current integration blockers; it does not close the admission milestones here.
 
 **Active Luna coordination:** [AI harness Luna execution plan](./ai-harness-luna-execution-plan.md).
 

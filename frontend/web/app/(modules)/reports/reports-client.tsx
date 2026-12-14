@@ -1,7 +1,29 @@
 "use client"
+
+import { ErpModalBody, ErpModalContent, ErpModalHeader, ModalStack } from "@lumiere/ui/components/erp-modal"
+import { usePersonalDashboard } from "@/hooks/use-personal-dashboard"
+import { useShopSalesFilters } from "@/hooks/use-shop-sales-filters"
+import { SHOP_SALES_MODEL } from "@lumiere/ui/lib/stored-dashboard-drill-target"
+import { publishedDashboard, dashboardAudience, parseDashboardAudience } from "@/lib/dashboard-publication"
+import { DashboardLayoutEditor } from "./dashboard-layout-editor"
+import { useDashboardDrill } from "@/hooks/use-dashboard-drill"
+import { useCompanyHandoff } from "@/lib/use-company-handoff"
+import { serializeHistoryPeriod, type HistoryPeriod } from "@lumiere/erp-shared/history-period"
+import { HistoryPeriodSelect } from "@lumiere/ui/components/history-period-select"
+import { useCurrencyFormat } from "@lumiere/ui"
+import { mergeModuleStates, moduleQueryState, type ModuleDataState } from "@lumiere/ui/lib/module-data-state"
+import { applyPeriodReportFormContext, periodReportContextState, periodReportFormDefaults, readPeriodReportContext, reportMatchesPeriodContext } from "@lumiere/ui/lib/period-report-context"
+import { ModuleInsights } from "../../../components/module-insights"
+import { useModulePageComposition } from "@/lib/module-page-composition"
+import { useErpSession } from "@lumiere/erp-session"
 import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
 
-import { useMemo, useState, useRef, useCallback } from "react"
+import { useEffect, useMemo, useState, useRef, useCallback } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
+import { templateEditorForm } from "./template-editor-config"
+import { TemplateLayoutPreview } from "./template-layout-editor"
+import { currentReportTemplate, reportTemplateEditValues, type ReportTemplateEditValues } from "@lumiere/query-hooks/hooks/report-template-effect"
+import { toast } from "sonner"
 import { useTranslation } from "@lumiere/i18n"
 import {
   ModuleView,
@@ -12,7 +34,6 @@ import {
   newScheduledReportForm,
   newAnalyticsMetricForm,
   newTrialBalanceEntryForm,
-  updateReportTemplateForm,
   updateMetricValuesForm,
   recordScheduledRunForm,
   newDashboardForm,
@@ -26,12 +47,13 @@ import {
   mergeFieldDefaultValues,
   StoredDashboardView,
   widgetModelsForDashboard,
+  resolveStoredDashboard,
+  storedDashboardExportGate,
   exportDashboardToPng,
+  reportExportSourceProvenance,
   timeRangeToMs,
   Button,
   Dialog,
-  DialogContent,
-  DialogHeader,
   DialogTitle,
   DialogDescription,
   financialReportsTableConfig,
@@ -43,7 +65,9 @@ import {
   dashboardWidgetsTableConfig,
   csvImportForm,
 } from "@lumiere/ui"
+import { EntityLabelsProvider, labelsFromRows } from "@lumiere/ui"
 import type { EntityTableConfig, EntityViewConfig, FormConfig } from "@lumiere/ui"
+import type { FormValues } from "@lumiere/ui/lib/form-types"
 import { reportsModuleConfig } from "@/lib/module-dashboard-configs"
 import { useReportsModuleSubscription } from "@/lib/module-subscription-hooks"
 import {
@@ -83,7 +107,6 @@ import type {
   ScheduledReport,
   TrialBalance,
 } from "@lumiere/query-hooks/hooks/reports"
-import { reportStateTag } from "@/lib/reports-create-params"
 import { toCreateTrialBalanceEntryParams } from "@lumiere/erp-shared/reports-create-params"
 import {
   toCreateAnalyticsMetricPayload,
@@ -98,8 +121,19 @@ import { hasValidOrganizationId, orgBigInts } from "@/lib/org-scoped"
 import { useDefaultOperatingCompanyBigInt } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { useCurrencies } from "@lumiere/query-hooks/hooks/settings"
-import { useAccountAccounts } from "@lumiere/query-hooks/hooks/accounting"
+import {
+  useAccountAccounts,
+  useAccountMoveLines,
+  useAccountMoves,
+  useAccountPayments,
+} from "@lumiere/query-hooks/hooks/accounting"
+import { currencyCodeMap } from "@lumiere/ui/lib/kpi-tiles"
+import { type ChartValueFormat } from "@lumiere/ui/lib/chart-format"
+import { singleCurrencyId } from "../accounting/accounting-dashboard-charts"
+import { expenseBreakdown, profitAndLossByMonth } from "./finance-dashboard-charts"
+import { useAccountPeriods } from "@lumiere/query-hooks/hooks/accounting/fiscal-periods"
 import { useStoredDashboardDataSources } from "@/hooks/use-stored-dashboard-data-sources"
+import { usesSalesCustomDimension } from "@/lib/sale-order-custom-fields"
 import {
   companyRowsToSelectOptions,
   accountAccountRowsToSelectOptions,
@@ -128,10 +162,29 @@ import { buildEntitySelection } from "@lumiere/query-hooks/ai-ui-context"
 import { useOpenErpAiChat } from "@/lib/erp-ai-context"
 import { PivotExplorer } from "./pivot-explorer"
 import { VatReportPanel } from "./vat-report-panel"
-import { QueryBuilder } from "./query-builder"
+import { StatementsPanel } from "./statements-panel"
+import { QueryBuilder, type QueryBuilderStatus } from "./query-builder"
+import { InsightLibraryDialog } from "./insight-library-dialog"
 import { OwnerReportsPanel } from "./owner-reports-panel"
+import { ReportPeriodNotice } from "./report-period-notice"
+import { useRBAC } from "@/lib/rbac-context"
+import { ReportAuthoringPreview } from "./report-authoring-preview"
+import { reportAuthoringKind, enhanceWidgetAuthoringForm } from "./report-authoring-model"
+import { enhanceMetricForm } from "./metric-authoring"
+import { MetricAuthoringPreview } from "./metric-authoring-preview"
+import { EntityView } from "@lumiere/ui/entity-views/entity-view"
+import type { EntityRow } from "@lumiere/ui/lib/entity-view-types"
+import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
+import { ReportStart, ReportResult } from "./report-workspace"
+import { reportState } from "@lumiere/erp-shared/state-registry"
+import { reportWorkspaceHref, scopedReports, selectedReport, reportCanDownload, reportCanChange, reportStateValue } from "./report-workspace-model"
+import { statementKindForReportType } from "@lumiere/query-hooks/hooks/read-ui-rows"
+import { formatStatementAmount } from "./statement-tree"
+import { dashboardRecordIdInCompany, dashboardUsesWidget } from "@/lib/dashboard-record-scope"
 
 export { REPORTS_UI_REDUCERS } from "@/lib/reports-ui-reducers"
+
+type DashboardRecord = { [key: string]: unknown }
 
 interface ReportsClientProps {
   initialReports?: FinancialReport[]
@@ -149,6 +202,8 @@ type ReportsClientLoadedProps = Omit<ReportsClientProps, "organizationId"> & {
 }
 
 export function ReportsClient(props: ReportsClientProps) {
+  const switchingCompany = useCompanyHandoff()
+  if (switchingCompany) return <p role="status">Switching operating company…</p>
   if (!hasValidOrganizationId(props.organizationId)) {
     return <MissingOrganization />
   }
@@ -166,20 +221,35 @@ function ReportsClientLoaded({
   organizationId,
 }: ReportsClientLoadedProps) {
   useReportsModuleSubscription()
+  const router = useRouter()
   const { t } = useTranslation()
+  const { identity } = useErpSession()
+  const pageComposition = useModulePageComposition()
+  const reportOverviewRef = useRef<HTMLDetailsElement>(null)
+  const pendingPageRequest = pageComposition?.pending
+  useEffect(() => {
+    if (pendingPageRequest?.moduleId === "reports" && (!pendingPageRequest.pageId || pendingPageRequest.pageId === "dashboard") && reportOverviewRef.current) reportOverviewRef.current.open = true
+  }, [pendingPageRequest])
   const moduleConfig = useMemo(() => reportsModuleConfig(t), [t])
   /** BigInt organization id for React Query keys (matches `@lumiere/query-hooks` `organizationId` param). */
   const { orgId } = orgBigInts(organizationId)
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId)
-  const [quickActionForm, setQuickActionForm] = useState<{ form: FormConfig; action: string } | null>(null)
+  const { currentUser, checkPermission, permissionsReady } = useRBAC()
+  const searchParams = useSearchParams()
+  const periodRequested = searchParams?.get("source") === "period-close"
+  const periodContext = useMemo(() => readPeriodReportContext(searchParams ?? new URLSearchParams()), [searchParams])
+  const [quickActionForm, setQuickActionForm] = useState<{ form: FormConfig; action: string; reportType?: string } | null>(null)
+  const [assistantPrompt, setAssistantPrompt] = useState<string | undefined>()
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null)
   const [editTemplateOpen, setEditTemplateOpen] = useState(false)
   const [editTemplateId, setEditTemplateId] = useState<string | null>(null)
+  const [editTemplateInitial, setEditTemplateInitial] = useState<ReportTemplateEditValues | null>(null)
   const [metricValuesOpen, setMetricValuesOpen] = useState(false)
   const [metricValuesId, setMetricValuesId] = useState<string | null>(null)
   const [recordRunOpen, setRecordRunOpen] = useState(false)
   const [recordRunScheduledId, setRecordRunScheduledId] = useState<string | null>(null)
   const [csvKind, setCsvKind] = useState<"report_template" | "analytics_metric" | null>(null)
+  useEffect(() => { setSelectedReportId(null); setQuickActionForm(null) }, [orgId, operatingCompanyId, currentUser?.id, periodContext?.periodId, periodContext?.reportType, periodContext?.dateFrom, periodContext?.dateTo])
 
   // Dashboard modal states
   const [editReportOpen, setEditReportOpen] = useState(false)
@@ -193,31 +263,90 @@ function ReportsClientLoaded({
   const [updateLayoutOpen, setUpdateLayoutOpen] = useState(false)
   const [updateLayoutWidgetId, setUpdateLayoutWidgetId] = useState<string | null>(null)
   const [viewDashboardId, setViewDashboardId] = useState<string | null>(null)
-  const [viewDashboardRange, setViewDashboardRange] = useState<"all" | "7d" | "30d" | "90d" | "ytd">("all")
+  const [viewDashboardRange, setViewDashboardRange] = useState<HistoryPeriod>("all")
+  const [queryBuilderStatus, setQueryBuilderStatus] = useState<QueryBuilderStatus | null>(null)
+  const [insightDetails, setInsightDetails] = useState<{ id: string; scopeKey: string } | null>(null)
   const openErpAiChat = useOpenErpAiChat()
+  const dashboardDrill = useDashboardDrill(identity, orgId.toString(), operatingCompanyId?.toString())
 
-  const { data: reportsRaw = [] } = useFinancialReports(orgId, initialReports)
-  const { data: trialBalances = [] } = useTrialBalances(orgId, initialBalances)
-  const { data: reportTemplates = [] } = useReportTemplates(orgId, initialReportTemplates)
-  const { data: scheduledReports = [] } = useScheduledReports(orgId, initialScheduledReports)
-  const { data: analyticsMetrics = [] } = useAnalyticsMetrics(orgId, initialAnalyticsMetrics)
-  const { data: dashboards = [] } = useDashboards(orgId, initialDashboards)
-  const { data: dashboardWidgets = [] } = useDashboardWidgets(orgId, initialDashboardWidgets)
+  const reportsQuery = useFinancialReports(orgId, initialReports)
+  const { data: reportsRaw = [] } = reportsQuery
+  const trialBalancesQuery = useTrialBalances(orgId, initialBalances)
+  const { data: trialBalances = [] } = trialBalancesQuery
+  const periodsQuery = useAccountPeriods(orgId, { enabled: periodRequested })
+  const reportTemplatesQuery = useReportTemplates(orgId, initialReportTemplates)
+  const { data: reportTemplates = [] } = reportTemplatesQuery
+  const scheduledReportsQuery = useScheduledReports(orgId, initialScheduledReports)
+  const { data: scheduledReports = [] } = scheduledReportsQuery
+  const analyticsMetricsQuery = useAnalyticsMetrics(orgId, initialAnalyticsMetrics)
+  const { data: analyticsMetrics = [] } = analyticsMetricsQuery
+  const dashboardsQuery = useDashboards(orgId, initialDashboards)
+  const { data: dashboards = [] } = dashboardsQuery
+  const dashboardWidgetsQuery = useDashboardWidgets(orgId, initialDashboardWidgets)
+  const { data: dashboardWidgets = [] } = dashboardWidgetsQuery
+  const insightScope = useMemo(
+    () => ({ organizationId: orgId.toString(), companyId: operatingCompanyId?.toString() ?? "" }),
+    [orgId, operatingCompanyId],
+  )
+  const insightScopeKey = `${identity ?? ""}:${insightScope.organizationId}:${insightScope.companyId}`
+  useEffect(() => {
+    setViewDashboardId(null)
+    setShareDashboardOpen(false)
+    setShareDashboardId(null)
+    setAddWidgetOpen(false)
+    setUpdateLayoutOpen(false)
+  }, [insightScopeKey])
+  const canReadInsights = permissionsReady !== false &&
+    Boolean(identity && operatingCompanyId) &&
+    checkPermission("dashboard_widget", "read").allowed &&
+    moduleQueryState(dashboardWidgetsQuery).status === "ready"
+  const insightDashboardState: ModuleDataState = checkPermission("dashboard", "read").allowed
+    ? moduleQueryState(dashboardsQuery)
+    : { status: "denied" }
+  const selectedInsight = canReadInsights && insightDetails?.scopeKey === insightScopeKey
+    ? dashboardWidgets.find((widget) => dashboardRecordIdInCompany(widget, insightScope) === insightDetails.id)
+    : undefined
+  const insightDashboards = selectedInsight && insightDashboardState.status === "ready"
+    ? dashboards.filter((dashboard) => dashboardRecordIdInCompany(dashboard, insightScope) !== null)
+    : []
   const { data: companies = [] } = useCompanies(organizationId, organizationId > 0)
-  const { data: accountAccounts = [] } = useAccountAccounts(orgId)
-  const { data: currencies = [] } = useCurrencies()
+  const accountAccountsQuery = useAccountAccounts(orgId)
+  const { data: accountAccounts = [] } = accountAccountsQuery
+  const currenciesQuery = useCurrencies()
+  const { data: currencies = [] } = currenciesQuery
+  const periodState = periodReportContextState(periodContext, { organizationId: orgId, companyId: operatingCompanyId, periods: periodsQuery.data ?? [], periodState: moduleQueryState(periodsQuery), reportState: moduleQueryState(reportsQuery) })
+  const validPeriodContext = periodRequested && periodState.status === "ready" ? periodContext : null
+  const accountMovesQuery = useAccountMoves(orgId, { enabled: organizationId > 0 })
+  const { data: accountMoves = [] } = accountMovesQuery
+  const accountMoveLinesQuery = useAccountMoveLines(orgId, { enabled: organizationId > 0 })
+  const { data: accountMoveLines = [] } = accountMoveLinesQuery
+  const { data: accountPayments = [] } = useAccountPayments(orgId, { enabled: organizationId > 0 })
+
+  const entityLabels = useMemo(() => ({ reportTemplateId: labelsFromRows(reportTemplates) }), [reportTemplates])
 
   const reports = useMemo(
     () =>
-      reportsRaw.map((r) => ({
+      scopedReports(reportsRaw, orgId, operatingCompanyId).filter((report) => !periodRequested || Boolean(validPeriodContext && reportMatchesPeriodContext(report, validPeriodContext))).map((r) => ({
         ...r,
-        state: reportStateTag((r as { state?: unknown }).state),
+        state: reportStateValue(r.state),
       })),
-    [reportsRaw],
+    [reportsRaw, periodRequested, validPeriodContext, orgId, operatingCompanyId],
   )
 
+  const openReport = useCallback((id: string) => {
+    router.push(reportWorkspaceHref(searchParams?.toString() ?? "", id), { scroll: false })
+  }, [router, searchParams])
+  const routeReportId = searchParams?.get("report") ?? null
+  const openedReport = selectedReport(reports, routeReportId)
+  const [reportActionError, setReportActionError] = useState<string | null>(null)
+  useEffect(() => setReportActionError(null), [routeReportId, operatingCompanyId, orgId, currentUser?.id])
+
   const createTrialBalanceEntry = useCreateTrialBalanceEntry(orgId, operatingCompanyId)
-  const createFinancialReportFlow = useCreateFinancialReportFlow(orgId, operatingCompanyId)
+  const reportActionScope = `${orgId}:${operatingCompanyId}:${currentUser?.id ?? ""}:${periodContext?.periodId ?? "all"}:${periodContext?.reportType ?? "all"}:${periodContext?.dateFrom ?? ""}:${periodContext?.dateTo ?? ""}`
+  const reportActionLive = useRef({ scope: reportActionScope, allowed: true })
+  useEffect(() => () => { reportActionLive.current.allowed = false }, [])
+  reportActionLive.current = { scope: reportActionScope, allowed: permissionsReady !== false && Boolean(currentUser?.id) && checkPermission("financial_report", "create").allowed && checkPermission("financial_report", "write").allowed && moduleQueryState(reportsQuery).status === "ready" && (!periodRequested || periodState.status === "ready") }
+  const createFinancialReportFlow = useCreateFinancialReportFlow(orgId, operatingCompanyId, { scopeKey: reportActionScope, mayDispatch: () => reportActionLive.current.scope === reportActionScope && reportActionLive.current.allowed })
   const generateFinancialReport = useGenerateFinancialReport(orgId, operatingCompanyId)
   const exportFinancialReport = useExportFinancialReport(orgId, operatingCompanyId)
   const archiveFinancialReport = useArchiveFinancialReport(orgId, operatingCompanyId)
@@ -244,54 +373,152 @@ function ReportsClientLoaded({
     () =>
       reportTemplates.map((row) => ({
         value: String(row.id ?? ""),
-        label: `${String(row.name ?? row.id)} (id ${String(row.id)})`,
+        label: String(row.name ?? row.id),
       })),
     [reportTemplates],
   )
 
+  const scopedWidgets = useMemo(() => canReadInsights
+    ? dashboardWidgets.filter((row) => dashboardRecordIdInCompany(row, insightScope) !== null) as unknown as DashboardRecord[]
+    : [], [canReadInsights, dashboardWidgets, insightScope])
+  const scopedDashboards = useMemo(() => insightDashboardState.status === "ready"
+    ? dashboards.filter((row) => dashboardRecordIdInCompany(row, insightScope) !== null) as unknown as DashboardRecord[]
+    : [], [insightDashboardState.status, dashboards, insightScope])
+  const sharing = scopedDashboards.find((row) => String(row.id) === shareDashboardId)
+  const currentAudience = sharing && dashboardAudience(sharing)
+  const canWriteDashboard = checkPermission("dashboard", "write").allowed
+  const attachableDashboards = useMemo(() => canWriteDashboard
+    ? scopedDashboards.filter((row) => dashboardAudience(row)).map((row) => ({
+      id: String(row.id), name: String(row.name ?? row.id),
+    }))
+    : [], [canWriteDashboard, scopedDashboards])
   const widgetSelectOptions = useMemo(
     () =>
-      dashboardWidgets.map((row) => ({
+      scopedWidgets.map((row) => ({
         value: String(row.id ?? ""),
         label: `${String(row.name ?? row.id)} (id ${String(row.id)})`,
       })),
-    [dashboardWidgets],
+    [scopedWidgets],
   )
 
-  const viewDashboard = useMemo(
-    () =>
-      viewDashboardId == null
-        ? null
-        : (dashboards.find((row) => String(row.id) === viewDashboardId) as
-          | Record<string, unknown>
-          | undefined) ?? null,
-    [dashboards, viewDashboardId],
+  const viewDashboard = scopedDashboards.find((row) => String(row.id) === viewDashboardId) ?? null
+  const layout = useMemo(() => viewDashboard ? publishedDashboard(viewDashboard, scopedWidgets) : null,
+    [viewDashboard, scopedWidgets])
+  const personal = usePersonalDashboard(
+    canReadInsights && checkPermission("module:reports", "read").allowed,
+    { ...insightScope, identity: identity ?? "" },
+    viewDashboardId, layout,
   )
+  const dashboardRows = personal.display?.widgets ?? []
+  const reloadDashboard = async () => {
+    const result = await dashboardsQuery.refetch()
+    if (result.error || !viewDashboardId) return null
+    const row = result.data?.find((item) => dashboardRecordIdInCompany(item, insightScope) === viewDashboardId)
+    return row ? publishedDashboard(row, scopedWidgets) : null
+  }
 
   const viewDashboardModels = useMemo(() => {
     if (!viewDashboard) return []
     return widgetModelsForDashboard(
       viewDashboard,
-      dashboardWidgets as unknown as Record<string, unknown>[],
+      dashboardRows,
     )
-  }, [viewDashboard, dashboardWidgets])
+  }, [viewDashboard, dashboardRows])
 
-  const { dataSources: storedDashboardDataSources, isLoading: storedDashboardLoading } =
-    useStoredDashboardDataSources(orgId, viewDashboardModels)
+  const customGroupSelected = dashboardRows.some((widget) =>
+    ((viewDashboard?.widgetIds ?? viewDashboard?.widget_ids) as Array<unknown> | undefined)
+      ?.some((id) => String(id) === String(widget.id))
+    && usesSalesCustomDimension(widget),
+  )
+  const {
+    canReadShopSales,
+    dataSources: storedDashboardDataSources,
+    sourceStates: storedDashboardSourceStates,
+    customDimensions: storedDashboardCustomDimensions,
+    isLoading: storedDashboardLoading,
+    isRefreshing: storedDashboardRefreshing,
+    issue: storedDashboardIssue,
+    retry: retryStoredDashboard,
+  } = useStoredDashboardDataSources(orgId, viewDashboardModels, {
+    companyId: operatingCompanyId?.toString(),
+    identity: identity ?? undefined,
+    enabled: Boolean(viewDashboard && canReadInsights),
+    includeSaleOrderCustomFields: customGroupSelected,
+  })
 
+  const shopSales = useShopSalesFilters(
+    `${insightScopeKey}:${viewDashboardId}`, storedDashboardDataSources, storedDashboardSourceStates, canReadShopSales,
+  )
+  const dashboardTimeZone = useMemo(() => {
+    const requested = searchParams?.get("periodTimeZone") ?? "UTC"
+    try {
+      return new Intl.DateTimeFormat("en", { timeZone: requested }).resolvedOptions().timeZone
+    } catch { return "UTC" }
+  }, [searchParams])
   const viewDashboardTimeRange = useMemo(
-    () => (viewDashboardRange === "all" ? undefined : timeRangeToMs(viewDashboardRange)),
-    [viewDashboardRange],
+    () => (viewDashboardRange === "all" ? undefined : timeRangeToMs(viewDashboardRange, new Date(), dashboardTimeZone)),
+    [viewDashboardRange, dashboardTimeZone],
+  )
+
+  const storedDashboardResolution = useMemo(() => {
+    if (!viewDashboard) return null
+    const widgetIds = (viewDashboard.widgetIds ?? viewDashboard.widget_ids) as
+      | Array<bigint | number>
+      | undefined
+    return resolveStoredDashboard(
+      dashboardRows,
+      widgetIds ?? [],
+      storedDashboardDataSources,
+      {
+        ...(viewDashboardTimeRange ?? {}),
+        sourceStates: storedDashboardSourceStates,
+        shopSalesFilters: shopSales.filters,
+        timeZone: dashboardTimeZone,
+        customDimensions: storedDashboardCustomDimensions,
+        ...dashboardDrill,
+      },
+    )
+  }, [viewDashboard, dashboardRows, shopSales.filters, dashboardTimeZone, storedDashboardDataSources, storedDashboardSourceStates, storedDashboardCustomDimensions, viewDashboardTimeRange, dashboardDrill])
+
+  const incompleteLayout = layout && !layout.complete && Boolean(
+    ((viewDashboard?.widgetIds ?? viewDashboard?.widget_ids) as unknown[] | undefined)?.length,
+  )
+  const storedDashboardExport = useMemo(
+    () => storedDashboardResolution && layout?.complete
+      ? storedDashboardExportGate(storedDashboardResolution)
+      : { allowed: false, reason: incompleteLayout ? t("reports.placement.incomplete") : undefined },
+    [storedDashboardResolution, layout?.complete, incompleteLayout, t],
   )
 
   const storedDashboardRef = useRef<HTMLDivElement>(null)
+  const exportWidgets = useMemo(() => dashboardRows.map((widget) =>
+    widget.model === SHOP_SALES_MODEL && shopSales.filters
+      ? { ...widget, domain: JSON.stringify({ saved: widget.domain ?? null, selection: shopSales.filters }) }
+      : widget,
+  ), [dashboardRows, shopSales.filters])
+  const storedDashboardProvenance = useMemo(() => {
+    if (!viewDashboard) return undefined
+    return reportExportSourceProvenance({
+      organizationId: orgId,
+      companyId: (viewDashboard.companyId ?? viewDashboard.company_id ?? operatingCompanyId ?? "") as string | number | bigint,
+      dashboardId: (viewDashboard.id ?? "") as string | number | bigint,
+      model: [...viewDashboardModels].sort().join(","),
+      domain: JSON.stringify(
+        exportWidgets
+          .map((widget) => ({ id: String(widget.id ?? ""), domain: widget.domain ?? null, configuration: widget.configuration ?? null })),
+      ),
+      ...(viewDashboardTimeRange ?? {}),
+      timeZone: dashboardTimeZone, period: serializeHistoryPeriod(viewDashboardRange), endExclusive: true,
+    })
+  }, [exportWidgets, dashboardTimeZone, operatingCompanyId, orgId, viewDashboard, viewDashboardModels, viewDashboardTimeRange, viewDashboardRange])
   const handleStoredDashboardExport = useCallback(async () => {
-    if (!storedDashboardRef.current || !viewDashboard) return
+    if (!storedDashboardRef.current || !viewDashboard || !storedDashboardExport.allowed) return
     await exportDashboardToPng(
       storedDashboardRef.current,
       String(viewDashboard.name ?? "dashboard"),
+      storedDashboardProvenance,
     )
-  }, [viewDashboard])
+  }, [viewDashboard, storedDashboardExport.allowed, storedDashboardProvenance])
 
   const addWidgetFormConfig = useMemo(
     () =>
@@ -336,11 +563,15 @@ function ReportsClientLoaded({
   )
 
   const financialReportFormConfig = useMemo(
-    () =>
-      mergeSelectOptionsForFields(newFinancialReportForm(t), {
+    () => {
+      const form = mergeSelectOptionsForFields(newFinancialReportForm(t), {
         currencyId: currencySelectOptions,
-      }),
-    [t, currencySelectOptions],
+      })
+      if (!validPeriodContext) return form
+      const contextual = mergeFieldDefaultValues(form, periodReportFormDefaults(validPeriodContext))
+      return { ...contextual, description: t("reports.forms.generateReport.lockedPeriodHint", { defaultValue: "The report type, dates, and posted-entry basis are fixed by the selected accounting period. Return to period close to choose another period." }), sections: contextual.sections.map((section) => ({ ...section, fields: section.fields.map((field) => ["dateFrom", "dateTo", "reportType", "targetMove"].includes(field.name) ? { ...field, disabled: true } : field) })) }
+    },
+    [t, currencySelectOptions, validPeriodContext],
   )
 
   const reportTemplateFormConfig = useMemo(
@@ -356,12 +587,12 @@ function ReportsClientLoaded({
 
   const analyticsMetricFormConfig = useMemo(
     () =>
-      mergeFieldDefaultValues(
+      enhanceMetricForm(mergeFieldDefaultValues(
         mergeSelectOptionsForFields(newAnalyticsMetricForm(t), {
           companyId: companySelectOptions,
         }),
         { companyId: operatingCompanyId != null ? String(operatingCompanyId) : "" },
-      ),
+      ), t),
     [t, companySelectOptions, operatingCompanyId],
   )
 
@@ -378,12 +609,12 @@ function ReportsClientLoaded({
 
   const dashboardWidgetFormConfig = useMemo(
     () =>
-      mergeFieldDefaultValues(
+      enhanceWidgetAuthoringForm(mergeFieldDefaultValues(
         mergeSelectOptionsForFields(newDashboardWidgetForm(t), {
           companyId: companySelectOptions,
         }),
         { companyId: operatingCompanyId != null ? String(operatingCompanyId) : "" },
-      ),
+      ), t),
     [t, companySelectOptions, operatingCompanyId],
   )
 
@@ -398,9 +629,9 @@ function ReportsClientLoaded({
   )
 
   const filteredTrialBalances = useMemo(() => {
-    if (selectedReportId == null) return trialBalances
-    return trialBalances.filter((row) => String(row.reportId) === selectedReportId)
-  }, [trialBalances, selectedReportId])
+    const matchingReportIds = new Set(reports.map((report) => String(report.id)))
+    return trialBalances.filter((row) => (!periodRequested || matchingReportIds.has(String(row.reportId))) && (selectedReportId == null || String(row.reportId) === selectedReportId))
+  }, [trialBalances, selectedReportId, reports, periodRequested])
 
   const csvFormConfig = useMemo(() => {
     if (!csvKind) return null
@@ -413,20 +644,33 @@ function ReportsClientLoaded({
   const financialReportsEntityConfig = useMemo((): EntityViewConfig => {
     const base = financialReportsTableConfig(t)
     const view = base.view as EntityTableConfig
+    const columns = view.columns.map((column) => column.key === "name" ? { ...column, render: (_value: unknown, row: EntityRow) => <Button variant="link" className="h-auto max-w-full whitespace-normal p-0 text-left" onClick={(event) => { event.stopPropagation(); openReport(String(row.id)) }}>{String(row.name ?? row.id)}</Button> } : column)
     return {
       ...base,
       view: {
         ...view,
+        columns,
         actions: [
+          {
+            id: "open-report",
+            label: t("reports.workspace.open"),
+            icon: Eye,
+            requiresSelection: true,
+            selection: "single",
+            onClick: (rows) => { if (rows[0]?.id != null) openReport(String(rows[0].id)) },
+          },
           {
             id: "exp-pdf",
             label: t("reports.actions.exportPdf"),
             icon: FileDown,
             requiresSelection: true,
-            onClick: (rows) => {
+            selection: "multiple",
+            isApplicable: (rows) => rows.some(reportCanDownload),
+            successMessage: t("common.actionCompleted", { action: t("reports.actions.exportPdf") }),
+            onClick: async (rows) => {
               for (const r of rows) {
-                if (String(r.state) === "generated") {
-                  void exportFinancialReport.mutateAsync({
+                if (reportCanDownload(r)) {
+                  await exportFinancialReport.mutateAsync({
                     reportId: r.id as string | number | bigint,
                     exportFormat: "pdf",
                   })
@@ -439,10 +683,13 @@ function ReportsClientLoaded({
             label: t("reports.actions.exportXlsx"),
             icon: FileSpreadsheet,
             requiresSelection: true,
-            onClick: (rows) => {
+            selection: "multiple",
+            isApplicable: (rows) => rows.some(reportCanDownload),
+            successMessage: t("common.actionCompleted", { action: t("reports.actions.exportXlsx") }),
+            onClick: async (rows) => {
               for (const r of rows) {
-                if (String(r.state) === "generated") {
-                  void exportFinancialReport.mutateAsync({
+                if (reportCanDownload(r)) {
+                  await exportFinancialReport.mutateAsync({
                     reportId: r.id as string | number | bigint,
                     exportFormat: "xlsx",
                   })
@@ -455,10 +702,13 @@ function ReportsClientLoaded({
             label: t("reports.actions.exportCsv"),
             icon: FileText,
             requiresSelection: true,
-            onClick: (rows) => {
+            selection: "multiple",
+            isApplicable: (rows) => rows.some(reportCanDownload),
+            successMessage: t("common.actionCompleted", { action: t("reports.actions.exportCsv") }),
+            onClick: async (rows) => {
               for (const r of rows) {
-                if (String(r.state) === "generated") {
-                  void exportFinancialReport.mutateAsync({
+                if (reportCanDownload(r)) {
+                  await exportFinancialReport.mutateAsync({
                     reportId: r.id as string | number | bigint,
                     exportFormat: "csv",
                   })
@@ -471,10 +721,13 @@ function ReportsClientLoaded({
             label: t("reports.actions.regenerate"),
             icon: RefreshCw,
             requiresSelection: true,
-            onClick: (rows) => {
+            selection: "multiple",
+            isApplicable: (rows) => rows.some((row) => reportState.id(row.state) === "Draft"),
+            successMessage: t("common.actionCompleted", { action: t("reports.actions.regenerate") }),
+            onClick: async (rows) => {
               for (const r of rows) {
-                if (String(r.state) === "draft") {
-                  void generateFinancialReport.mutateAsync(r.id as string | number | bigint)
+                if (reportState.id(r.state) === "Draft") {
+                  await generateFinancialReport.mutateAsync(r.id as string | number | bigint)
                 }
               }
             },
@@ -484,10 +737,13 @@ function ReportsClientLoaded({
             label: t("reports.actions.archive"),
             icon: Archive,
             requiresSelection: true,
-            onClick: (rows) => {
+            selection: "multiple",
+            isApplicable: (rows) => rows.some((row) => reportState.id(row.state) === "Exported"),
+            successMessage: t("common.actionCompleted", { action: t("reports.actions.archive") }),
+            onClick: async (rows) => {
               for (const r of rows) {
-                if (String(r.state) === "exported") {
-                  void archiveFinancialReport.mutateAsync(r.id as string | number | bigint)
+                if (reportState.id(r.state) === "Exported") {
+                  await archiveFinancialReport.mutateAsync(r.id as string | number | bigint)
                 }
               }
             },
@@ -497,12 +753,14 @@ function ReportsClientLoaded({
             label: t("reports.actions.delete"),
             icon: Trash2,
             requiresSelection: true,
+            selection: "multiple",
             variant: "destructive",
-            onClick: (rows) => {
+            isApplicable: (rows) => rows.some(reportCanChange),
+            successMessage: t("common.actionCompleted", { action: t("reports.actions.delete") }),
+            onClick: async (rows) => {
               for (const r of rows) {
-                const st = String(r.state)
-                if (st !== "archived") {
-                  void deleteFinancialReport.mutateAsync(r.id as string | number | bigint)
+                if (reportCanChange(r)) {
+                  await deleteFinancialReport.mutateAsync(r.id as string | number | bigint)
                 }
               }
             },
@@ -546,6 +804,7 @@ function ReportsClientLoaded({
     archiveFinancialReport,
     deleteFinancialReport,
     openErpAiChat,
+    openReport,
   ])
 
   const reportTemplatesEntityConfig = useMemo((): EntityViewConfig => {
@@ -572,14 +831,22 @@ function ReportsClientLoaded({
             onClick: (rows) => {
               const first = rows[0]
               if (!first?.id) return
-              setEditTemplateId(String(first.id))
-              setEditTemplateOpen(true)
+              try {
+                if (operatingCompanyId == null || operatingCompanyId <= 0n) throw new Error("Select a company before editing a template")
+                const row = currentReportTemplate(reportTemplates, orgId, operatingCompanyId, BigInt(String(first.id)))
+                if (!row) throw new Error("Report template is no longer available")
+                setEditTemplateInitial(reportTemplateEditValues(row))
+                setEditTemplateId(String(first.id))
+                setEditTemplateOpen(true)
+              } catch (error) {
+                toast.error(error instanceof Error ? error.message : "Unable to open report template")
+              }
             },
           },
         ],
       },
     }
-  }, [moduleConfig.tabs, t])
+  }, [moduleConfig.tabs, t, reportTemplates, orgId, operatingCompanyId])
 
   const analyticsMetricsEntityConfig = useMemo((): EntityViewConfig => {
     const tab = moduleConfig.tabs.find((x) => x.id === "analytics-metrics")
@@ -671,6 +938,8 @@ function ReportsClientLoaded({
           },
           {
             id: "add-widget",
+            permission: { resource: "dashboard", action: "write" },
+            isApplicable: ([row]) => canReadInsights && Boolean(row && dashboardRecordIdInCompany(row, insightScope) && dashboardAudience(row)),
             label: t("reports.actions.addWidget"),
             icon: Plus,
             requiresSelection: true,
@@ -683,6 +952,8 @@ function ReportsClientLoaded({
           },
           {
             id: "share-dashboard",
+            permission: { resource: "dashboard", action: "write" },
+            isApplicable: ([row]) => Boolean(row && dashboardRecordIdInCompany(row, insightScope) && dashboardAudience(row)),
             label: t("reports.actions.shareDashboard"),
             icon: Share2,
             requiresSelection: true,
@@ -696,7 +967,7 @@ function ReportsClientLoaded({
         ],
       },
     }
-  }, [t])
+  }, [t, canReadInsights, insightScope])
 
   const dashboardWidgetsEntityConfig = useMemo((): EntityViewConfig => {
     const base = dashboardWidgetsTableConfig(t)
@@ -707,7 +978,24 @@ function ReportsClientLoaded({
         ...view,
         actions: [
           {
+            id: "where-used",
+            label: t("reports.insightLibrary.whereUsed"),
+            icon: Eye,
+            permission: { resource: "dashboard_widget", action: "read" },
+            requiresSelection: true,
+            isApplicable: ([row]) => canReadInsights && Boolean(row && dashboardRecordIdInCompany(row, insightScope)),
+            onClick: ([row]) => {
+              const id = row && dashboardRecordIdInCompany(row, insightScope)
+              if (!canReadInsights || !id) return
+              setInsightDetails({ id, scopeKey: insightScopeKey })
+            },
+          },
+          {
             id: "update-layout",
+            permission: { resource: "dashboard_widget", action: "write" },
+            isApplicable: ([row]) => canReadInsights && insightDashboardState.status === "ready"
+              && Boolean(row && dashboardRecordIdInCompany(row, insightScope))
+              && !dashboards.some((dashboard) => dashboardUsesWidget(dashboard, String(row?.id))),
             label: t("reports.actions.updateLayout"),
             icon: Grid3X3,
             requiresSelection: true,
@@ -721,13 +1009,60 @@ function ReportsClientLoaded({
         ],
       },
     }
-  }, [t])
+  }, [t, canReadInsights, insightScope, insightScopeKey, insightDashboardState.status, dashboards])
 
+  const { locale } = useCurrencyFormat()
+  const reportOutputConfig = useMemo((): EntityViewConfig => {
+    const base = trialBalancesTableConfig(t)
+    const view = base.view as EntityTableConfig
+    const codes = moduleQueryState(currenciesQuery).status === "ready" ? currencyCodeMap(currencies) : new Map<string, string>()
+    return { ...base, title: t("reports.workspace.accountTotals"), description: t("reports.workspace.outputHint"), view: { ...view, emptyMessage: t("reports.workspace.emptyOutput"), columns: view.columns.map((column) => column.type === "currency" ? {
+      ...column,
+      // Never relabel another currency's amounts with the operating-company default.
+      render: (value, row) => typeof value === "number" ? formatStatementAmount(value, locale, codes.get(String(row.currencyId ?? row.currency_id))) : "—",
+    } : column) } }
+  }, [t, locale, currencies, currenciesQuery])
   const liveSections = useMemo(() => {
-    const generated = reports.filter((r) => String(r.state) === "generated").length
-    const exported = reports.filter((r) => String(r.state) === "exported").length
+    const generated = reports.filter((r) => reportState.id(r.state) === "Generated").length
+    const exported = reports.filter((r) => reportState.id(r.state) === "Exported").length
+
+    const now = new Date()
+    const chartSourceState = mergeModuleStates([moduleQueryState(accountAccountsQuery), moduleQueryState(accountMovesQuery), moduleQueryState(accountMoveLinesQuery), moduleQueryState(currenciesQuery)])
+    const chartAccounts = accountAccounts.filter((account) => account.companyId === operatingCompanyId)
+    const chartLines = accountMoveLines.filter((line) => line.companyId === operatingCompanyId)
+    const chartMoves = accountMoves.filter((move) => move.companyId === operatingCompanyId)
+    const accountsById = new Map(chartAccounts.map((account) => [String(account.id), account]))
+    const companyCurrencyId = singleCurrencyId(chartMoves.map((move) => ({ currencyId: move.companyCurrencyId })))
+    const companyCurrencyCode = companyCurrencyId ? currencyCodeMap(currencies).get(companyCurrencyId) : undefined
+    const money: ChartValueFormat = companyCurrencyCode ? { kind: "currency", currency: companyCurrencyCode } : { kind: "number" }
+    const ninetyDays = 90 * 86_400_000
+    const currentWindow = { startMs: now.getTime() - ninetyDays, endMs: now.getTime() }
+    const previousWindow = { startMs: now.getTime() - 2 * ninetyDays, endMs: now.getTime() - ninetyDays - 1 }
 
     return mapDashboardWidgets(moduleConfig, (w) => {
+        if (["rep-pl-trend", "rep-expense-breakdown"].includes(w.id) && (chartSourceState.status !== "ready" || !companyCurrencyCode)) {
+          return { ...w, type: "diagnostic", data: { code: "missing-measure", message: chartSourceState.status !== "ready" ? "Financial source data is not ready. Refresh before interpreting this chart." : "Select a company with a known reporting currency to view this aggregate." } }
+        }
+        if (w.type === "combo-chart" && w.id === "rep-pl-trend") {
+          return {
+            ...w,
+            data: { ...w.data, values: profitAndLossByMonth(chartLines, accountsById, now, 12, locale), valueFormat: money },
+          }
+        }
+        if (w.id === "rep-cash-runway") {
+          return { ...w, type: "diagnostic", data: { code: "missing-measure", message: "Cash runway is unavailable until reconciled bank balances and verified cash-flow evidence are connected." } }
+        }
+        if (w.type === "ranked-bars" && w.id === "rep-expense-breakdown") {
+          return {
+            ...w,
+            data: {
+              ...w.data,
+              items: expenseBreakdown(chartLines, accountsById, currentWindow, previousWindow),
+              valueFormat: money,
+              changeLabel: "vs prior 90 days",
+            },
+          }
+        }
         if (w.type === "stat-cards") {
           return {
             ...w,
@@ -799,12 +1134,23 @@ function ReportsClientLoaded({
         return w
           })
   }, [
+    locale,
     reports,
+    accountAccounts,
+    accountAccountsQuery,
+    accountMoves,
+    accountMovesQuery,
+    accountMoveLines,
+    accountMoveLinesQuery,
+    currenciesQuery,
+    accountPayments,
+    currencies,
     trialBalances,
     reportTemplates,
     scheduledReports,
     analyticsMetrics,
     moduleConfig,
+    operatingCompanyId,
     t,
     scheduledReportFormConfig,
     financialReportFormConfig,
@@ -816,7 +1162,21 @@ function ReportsClientLoaded({
     () => ({
       ...moduleConfig,
       tabs: withDashboardSections(moduleConfig, liveSections).tabs.map((tab) => {
-        if (tab.id === "reports") return { ...tab, entityConfig: financialReportsEntityConfig }
+        if (tab.id === "dashboard") return { ...tab, label: t("reports.workspace.catalog") }
+        if (tab.id === "reports") return routeReportId ? { ...tab, type: "custom" as const, customContent: (
+          <ReportResult report={openedReport} sourceState={moduleQueryState(reportsQuery)} actionError={reportActionError}
+            companyLabel={companySelectOptions.find((option) => option.value === String(operatingCompanyId))?.label ?? t("reports.workspace.unknown")}
+            currencyLabel={moduleQueryState(currenciesQuery).status === "ready" ? currencySelectOptions.find((option) => option.value === String(openedReport?.resultCurrencyId ?? openedReport?.currencyId))?.label ?? t("reports.workspace.unknown") : t("reports.workspace.unknown")}
+            onBack={() => router.push(reportWorkspaceHref(searchParams?.toString() ?? ""), { scroll: false })}
+            actions={openedReport && checkPermission("financial_report", "write").allowed ? <>
+              {reportCanDownload(openedReport) && (["pdf", "xlsx", "csv"] as const).map((format) => <Button key={format} variant="outline" disabled={exportFinancialReport.isPending || generateFinancialReport.isPending} onClick={() => { setReportActionError(null); void exportFinancialReport.mutateAsync({ reportId: String(openedReport.id), exportFormat: format }).catch((error: unknown) => setReportActionError(error instanceof Error ? error.message : t("reports.workspace.actionFailed"))) }}>{t(`reports.actions.${format === "pdf" ? "exportPdf" : format === "xlsx" ? "exportXlsx" : "exportCsv"}`)}</Button>)}
+              {reportCanChange(openedReport) && <Button variant="outline" disabled={exportFinancialReport.isPending || generateFinancialReport.isPending} onClick={() => { setReportActionError(null); void generateFinancialReport.mutateAsync(String(openedReport.id)).catch((error: unknown) => setReportActionError(error instanceof Error ? error.message : t("reports.workspace.actionFailed"))) }}>{t("reports.actions.regenerate")}</Button>}
+            </> : null}>
+            {openedReport && statementKindForReportType(openedReport.reportType)
+              ? <StatementsPanel key={String(openedReport.id)} organizationId={orgId} financialReports={[openedReport]} hideSelector currencyCode={moduleQueryState(currenciesQuery).status === "ready" ? currencyCodeMap(currencies).get(String(openedReport.resultCurrencyId ?? openedReport.currencyId)) : undefined} />
+              : <><ModuleDataNotice state={moduleQueryState(trialBalancesQuery)} />{trialBalancesQuery.isLoading && <p role="status">{t("common.loading")}</p>}{moduleQueryState(trialBalancesQuery).status === "ready" && <EntityView config={reportOutputConfig} data={scopedReports(trialBalances, orgId, operatingCompanyId).filter((row) => String(row.reportId) === String(openedReport?.id))} />}</>}
+          </ReportResult>
+        ) } : { ...tab, entityConfig: financialReportsEntityConfig, createForm: financialReportFormConfig }
         if (tab.id === "trial-balance") return { ...tab, entityConfig: trialBalanceEntityConfig, createForm: trialBalanceEntryFormConfig, createAction: "createTrialBalanceEntry", createLabel: t("reports.trialBalance.createEntryLabel") }
         if (tab.id === "report-templates") return { ...tab, entityConfig: reportTemplatesEntityConfig, createForm: reportTemplateFormConfig }
         if (tab.id === "analytics-metrics") return { ...tab, entityConfig: analyticsMetricsEntityConfig, createForm: analyticsMetricFormConfig }
@@ -827,8 +1187,8 @@ function ReportsClientLoaded({
             createForm: scheduledReportFormConfig,
           }
         }
-        if (tab.id === "dashboards") return { ...tab, entityConfig: dashboardsEntityConfig }
-        if (tab.id === "dashboard-widgets") return { ...tab, entityConfig: dashboardWidgetsEntityConfig }
+        if (tab.id === "dashboards") return { ...tab, entityConfig: dashboardsEntityConfig, createForm: dashboardFormConfig }
+        if (tab.id === "dashboard-widgets") return { ...tab, entityConfig: dashboardWidgetsEntityConfig, createForm: dashboardWidgetFormConfig }
         if (tab.id === "owner-reports") {
           return {
             ...tab,
@@ -852,23 +1212,43 @@ function ReportsClientLoaded({
             type: "custom" as const,
             customContent: (
               <PivotExplorer
+                key={String(operatingCompanyId)}
                 organizationId={orgId}
                 companyId={operatingCompanyId}
+                financialReports={reports}
+                trialBalances={scopedReports(trialBalances, orgId, operatingCompanyId)}
+                reportsState={moduleQueryState(reportsQuery)}
+                balancesState={moduleQueryState(trialBalancesQuery)}
+              />
+            ),
+          }
+        }
+        if (tab.id === "statements") {
+          return {
+            ...tab,
+            type: "custom" as const,
+            customContent: (
+              <StatementsPanel
+                organizationId={orgId}
                 financialReports={reports as Record<string, unknown>[]}
-                trialBalances={trialBalances as Record<string, unknown>[]}
               />
             ),
           }
         }
         if (tab.id === "vat-report") {
+          const company = companies.find((row) => String(row.id) === String(operatingCompanyId))
           return {
             ...tab,
             type: "custom" as const,
             customContent: (
               <VatReportPanel
+                key={validPeriodContext ? `${validPeriodContext.organizationId}:${validPeriodContext.companyId}:${validPeriodContext.periodId}` : `vat:${orgId}:${operatingCompanyId}`}
                 organizationId={orgId}
                 companyId={operatingCompanyId}
+                companyCurrencyId={company?.currencyId?.toString()}
                 financialReports={reports as Record<string, unknown>[]}
+                periodContext={validPeriodContext ?? undefined}
+                sourceState={moduleQueryState(reportsQuery)}
               />
             ),
           }
@@ -880,7 +1260,10 @@ function ReportsClientLoaded({
             customContent: (
               <QueryBuilder
                 organizationId={orgId}
-                dashboards={dashboards as unknown as Record<string, unknown>[]}
+                companyId={operatingCompanyId}
+                dashboards={attachableDashboards}
+                status={queryBuilderStatus}
+                onStatusChange={setQueryBuilderStatus}
               />
             ),
           }
@@ -892,6 +1275,9 @@ function ReportsClientLoaded({
       liveSections,
       moduleConfig,
       financialReportsEntityConfig,
+      financialReportFormConfig,
+      validPeriodContext,
+      reportsQuery,
       trialBalanceEntityConfig,
       trialBalanceEntryFormConfig,
       reportTemplatesEntityConfig,
@@ -899,18 +1285,28 @@ function ReportsClientLoaded({
       scheduledReportsEntityConfig,
       dashboardsEntityConfig,
       dashboardWidgetsEntityConfig,
+      dashboardFormConfig,
+      dashboardWidgetFormConfig,
       scheduledReportFormConfig,
       reportTemplateFormConfig,
       analyticsMetricFormConfig,
       reports,
       trialBalances,
-      dashboards,
+      attachableDashboards,
+      queryBuilderStatus,
       companies,
       operatingCompanyId,
       orgId,
-      t
+      t,
+      routeReportId, openedReport, companySelectOptions, currencySelectOptions, router, searchParams, checkPermission, exportFinancialReport, generateFinancialReport, trialBalancesQuery, currenciesQuery, reportOutputConfig, reportActionError
     ],
   )
+
+  const renderAuthoringPreview = (values: FormValues, formConfig: FormConfig) => {
+    if (formConfig.id === "new-analytics-metric") return <MetricAuthoringPreview values={values} config={formConfig} />
+    if (!reportAuthoringKind(formConfig.id)) return null
+    return <ReportAuthoringPreview values={values} config={formConfig} organizationId={orgId} companyLabel={companySelectOptions.find((option) => option.value === String(operatingCompanyId ?? ""))?.label} />
+  }
 
   const data = useMemo(
     () => ({
@@ -919,10 +1315,10 @@ function ReportsClientLoaded({
       "report-templates": reportTemplates as unknown as Record<string, unknown>[],
       "scheduled-reports": scheduledReports as unknown as Record<string, unknown>[],
       "analytics-metrics": analyticsMetrics as unknown as Record<string, unknown>[],
-      dashboards: dashboards as unknown as Record<string, unknown>[],
-      "dashboard-widgets": dashboardWidgets as unknown as Record<string, unknown>[],
+      dashboards: scopedDashboards,
+      "dashboard-widgets": scopedWidgets,
     }),
-    [reports, filteredTrialBalances, reportTemplates, scheduledReports, analyticsMetrics, dashboards, dashboardWidgets],
+    [reports, filteredTrialBalances, reportTemplates, scheduledReports, analyticsMetrics, scopedDashboards, scopedWidgets],
   )
 
   const handleFormSubmit = async (
@@ -930,11 +1326,21 @@ function ReportsClientLoaded({
     action: string,
     formData: Record<string, unknown>,
   ) => {
+    const source = action === "createReportTemplate" ? reportTemplatesQuery
+      : action === "createScheduledReport" ? scheduledReportsQuery
+      : action === "createAnalyticsMetric" ? analyticsMetricsQuery
+      : action === "createDashboard" ? dashboardsQuery
+      : action === "createDashboardWidget" ? dashboardWidgetsQuery : null
+    if (source && moduleQueryState(source).status !== "ready") throw new Error(t("reports.forms.sourceUnavailable", { defaultValue: "Required report records could not be verified. Retry their source list before saving. Your entries are retained." }))
     if (action === "createReport" || action === "generateReport") {
-      await createFinancialReportFlow.mutateAsync(toCreateFinancialReportPayload(formData))
+      if (moduleQueryState(currenciesQuery).status !== "ready") throw new Error(t("reports.workspace.currencyUnavailable"))
+      if (periodRequested && (!validPeriodContext || validPeriodContext.reportType !== "trial-balance")) throw new Error("The selected period report context is not ready for trial balance generation")
+      const created = await createFinancialReportFlow.mutateAsync(toCreateFinancialReportPayload(validPeriodContext ? applyPeriodReportFormContext(formData, validPeriodContext) : formData))
+      if (reportActionLive.current.scope === reportActionScope && reportActionLive.current.allowed) openReport(created.id)
     } else if (action === "createReportTemplate") {
       await createReportTemplate.mutateAsync(toCreateReportTemplatePayload(formData))
     } else if (action === "createScheduledReport") {
+      if (moduleQueryState(reportTemplatesQuery).status !== "ready") throw new Error(t("reports.forms.scheduledReport.sourceUnavailable", { defaultValue: "Report templates could not be verified. Retry Report templates before saving this schedule. Your entries are retained." }))
       await createScheduledReport.mutateAsync(toCreateScheduledReportPayload(formData))
     } else if (action === "createAnalyticsMetric") {
       await createAnalyticsMetric.mutateAsync(toCreateAnalyticsMetricPayload(formData))
@@ -946,8 +1352,13 @@ function ReportsClientLoaded({
       await createDashboard.mutateAsync(toCreateDashboardPayload(formData))
       setCreateDashboardOpen(false)
     } else if (action === "createDashboardWidget") {
-      await createDashboardWidget.mutateAsync(toCreateDashboardWidgetPayload(formData))
+      await createDashboardWidget.mutateAsync({
+        ...toCreateDashboardWidgetPayload(formData),
+        creationRequestId: globalThis.crypto.randomUUID(),
+      })
       setCreateWidgetOpen(false)
+    } else {
+      throw new Error(t("reports.forms.unsupportedAction", { defaultValue: "This form action is unavailable. Close and reopen the form before trying again." }))
     }
   }
 
@@ -973,12 +1384,50 @@ function ReportsClientLoaded({
     importReportTemplateCsv.isPending ||
     importAnalyticsMetricCsv.isPending
 
+  const quickActionConfig = quickActionForm?.action === "createReport" || quickActionForm?.action === "generateReport" ? mergeFieldDefaultValues(financialReportFormConfig, validPeriodContext ? periodReportFormDefaults(validPeriodContext) : { reportType: quickActionForm?.reportType ?? "trialBalance" })
+    : quickActionForm?.action === "createReportTemplate" ? reportTemplateFormConfig
+    : quickActionForm?.action === "createScheduledReport" ? scheduledReportFormConfig
+    : quickActionForm?.action === "createAnalyticsMetric" ? analyticsMetricFormConfig
+    : quickActionForm?.form ?? financialReportFormConfig
+  const quickActionSource = quickActionForm?.action === "createReportTemplate" ? moduleQueryState(reportTemplatesQuery)
+    : quickActionForm?.action === "createScheduledReport" ? mergeModuleStates([moduleQueryState(scheduledReportsQuery), moduleQueryState(reportTemplatesQuery)])
+    : quickActionForm?.action === "createAnalyticsMetric" ? moduleQueryState(analyticsMetricsQuery)
+    : mergeModuleStates([moduleQueryState(reportsQuery), moduleQueryState(currenciesQuery)])
+  const quickActionBlocked = quickActionForm != null && quickActionSource.status !== "ready"
+
+  // The actor is part of ModuleView's scope key. Mounting its interactive state
+  // before initial authorization resolves would discard selections and drafts
+  // as soon as that key acquires the actor, even though the session did not change.
+  if (permissionsReady === false || !currentUser?.id) return <p role="status" className="m-4 text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
+
+  if (periodRequested && periodState.status !== "ready") return <ReportPeriodNotice state={periodState} context={periodContext} />
+
   return (
-    <>
+    <EntityLabelsProvider value={entityLabels}>
+      {validPeriodContext ? <ReportPeriodNotice state={periodState} context={validPeriodContext} /> : null}
       <ModuleView
+        key={reportActionScope}
+        assistantFormBlocked={quickActionForm !== null || editReportOpen || editTemplateOpen || metricValuesOpen || recordRunOpen || createDashboardOpen || createWidgetOpen || addWidgetOpen || Boolean(selectedInsight)}
+        onAssistantFormScopeChange={() => { setQuickActionForm(null); setAssistantPrompt(undefined) }}
+        assistantCreate={{
+          tabIds: ["reports"],
+          open: (_tabId, prompt) => {
+            if (!checkPermission("financial_report", "create").allowed || !checkPermission("financial_report", "write").allowed) return "denied"
+            const state = moduleQueryState(reportsQuery)
+            if (state.status === "loading") return "loading"
+            if (state.status !== "ready" || !operatingCompanyId || !currentUser?.id) return "unavailable"
+            setQuickActionForm({ form: financialReportFormConfig, action: "generateReport" })
+            setAssistantPrompt(prompt)
+            return "opened"
+          },
+        }}
         config={config}
+        dashboardCompositionOwned
+        dashboardContent={<ReportStart reportTypes={validPeriodContext ? ["trialBalance"] : undefined} canGenerate={Boolean(operatingCompanyId && currentUser?.id && checkPermission("financial_report", "create").allowed && checkPermission("financial_report", "write").allowed)} sourceState={moduleQueryState(reportsQuery)} onGenerate={(reportType) => setQuickActionForm({ form: financialReportFormConfig, action: "generateReport", reportType })}><details ref={reportOverviewRef} open><summary className="cursor-pointer py-3 text-sm font-medium">{t("reports.workspace.overview")}</summary><ModuleInsights input={{ module: "reports", organizationId, companyId: operatingCompanyId ?? 0n, records: { rows: reports, state: moduleQueryState(reportsQuery) }, currencies: { rows: currencies, state: moduleQueryState(currenciesQuery) } }} sections={liveSections.filter((section) => section.id !== "rep-quick-actions-section")} domainSections={liveSections.filter((section) => section.id === "rep-finance")} /></details></ReportStart>}
         data={data}
+        dataState={{ reports: moduleQueryState(reportsQuery), "trial-balance": mergeModuleStates([moduleQueryState(reportsQuery), moduleQueryState(trialBalancesQuery)]), "vat-report": moduleQueryState(reportsQuery), "report-templates": moduleQueryState(reportTemplatesQuery), "scheduled-reports": moduleQueryState(scheduledReportsQuery), "analytics-metrics": moduleQueryState(analyticsMetricsQuery), dashboards: moduleQueryState(dashboardsQuery), "dashboard-widgets": moduleQueryState(dashboardWidgetsQuery) }}
         onFormSubmit={handleFormSubmit}
+        renderCreatePreview={(_tabId, values, formConfig) => renderAuthoringPreview(values, formConfig)}
         isPending={isFormMutationPending}
         onRowClick={(tabId, row) => {
           if (tabId === "reports") {
@@ -990,7 +1439,13 @@ function ReportsClientLoaded({
       <FormModal
         open={quickActionForm !== null}
         onOpenChange={(open) => !open && setQuickActionForm(null)}
-        config={quickActionForm?.form ?? financialReportFormConfig}
+        config={quickActionConfig}
+        draftKey={`company:${operatingCompanyId}`}
+        aiAssist={assistantPrompt ? { companyId: Number(operatingCompanyId), entityType: "financial_report", initialPrompt: assistantPrompt } : undefined}
+        submissionDisabled={quickActionBlocked}
+        submitError={quickActionBlocked ? t("reports.forms.sourceUnavailable", { defaultValue: "Required report records could not be verified. Retry their source list before saving. Your entries are retained." }) : null}
+        formLeadingActions={quickActionBlocked && "onRetry" in quickActionSource && quickActionSource.onRetry ? <Button type="button" variant="outline" onClick={quickActionSource.onRetry}>{t("common.retry", { defaultValue: "Retry" })}</Button> : undefined}
+        renderPreview={(values) => renderAuthoringPreview(values, quickActionConfig)}
         isPending={isFormMutationPending}
         onSubmit={async (formData) => {
           if (quickActionForm) {
@@ -1005,26 +1460,32 @@ function ReportsClientLoaded({
           if (!open) {
             setEditTemplateOpen(false)
             setEditTemplateId(null)
+            setEditTemplateInitial(null)
           }
         }}
-        config={updateReportTemplateForm(t)}
+        key={`template-editor-${editTemplateId ?? "closed"}`}
+        config={templateEditorForm(t, editTemplateInitial ?? { orientation: "Portrait" }, updateReportTemplate.isPending)}
+        renderPreview={(values) => <TemplateLayoutPreview values={values} />}
+        showSubmitSuccessToast={false}
         isPending={isFormMutationPending}
         onSubmit={async (formData) => {
-          if (editTemplateId == null) return
+          if (editTemplateId == null || !editTemplateInitial) throw new Error("No template selected")
           await updateReportTemplate.mutateAsync({
+            expected: editTemplateInitial,
             templateId: editTemplateId,
             params: {
-              orientation: String(formData.orientation ?? "Portrait"),
+              orientation: String(formData.orientation ?? editTemplateInitial.orientation),
               paperFormat:
                 formData.paperFormat != null && String(formData.paperFormat).trim() !== ""
                   ? String(formData.paperFormat).trim()
                   : undefined,
               templateContent:
-                formData.templateContent != null && String(formData.templateContent).trim() !== ""
-                  ? String(formData.templateContent).trim()
+                formData.templateContent != null && String(formData.templateContent) !== ""
+                  ? String(formData.templateContent)
                   : undefined,
             },
           })
+          toast.success(t("reports.layout.saved", { defaultValue: "Template layout saved" }))
         }}
       />
       <FormModal
@@ -1038,7 +1499,7 @@ function ReportsClientLoaded({
         config={updateMetricValuesForm(t)}
         isPending={isFormMutationPending}
         onSubmit={async (formData) => {
-          if (metricValuesId == null) return
+          if (metricValuesId == null) throw new Error(t("reports.forms.selectedRecordUnavailable", { defaultValue: "The selected record is unavailable. Close and reopen this form." }))
           const cv = Number(formData.currentValue)
           if (!Number.isFinite(cv)) throw new Error("Invalid current value")
           const pvRaw = formData.previousValue
@@ -1066,7 +1527,7 @@ function ReportsClientLoaded({
         config={recordScheduledRunForm(t)}
         isPending={isFormMutationPending}
         onSubmit={async (formData) => {
-          if (recordRunScheduledId == null) return
+          if (recordRunScheduledId == null) throw new Error(t("reports.forms.selectedRecordUnavailable", { defaultValue: "The selected record is unavailable. Close and reopen this form." }))
           const raw = formData.nextRun
           if (raw == null || String(raw).trim() === "") {
             throw new Error("Next run is required")
@@ -1081,6 +1542,9 @@ function ReportsClientLoaded({
       />
       {csvKind && csvFormConfig ? (
         <CsvImportModal
+          trackedImport={{ companyId: operatingCompanyId }}
+          organizationId={orgId}
+          tableName={csvKind === "report_template" ? "report_template" : "analytics_metric"}
           key={csvKind}
           onClose={() => setCsvKind(null)}
           config={csvFormConfig}
@@ -1122,6 +1586,7 @@ function ReportsClientLoaded({
         open={createDashboardOpen}
         onOpenChange={(open) => !open && setCreateDashboardOpen(false)}
         config={dashboardFormConfig}
+        renderPreview={(values) => renderAuthoringPreview(values, dashboardFormConfig)}
         isPending={isFormMutationPending}
         onSubmit={async (formData) => {
           await handleFormSubmit("dashboard", "createDashboard", formData)
@@ -1133,6 +1598,7 @@ function ReportsClientLoaded({
         open={createWidgetOpen}
         onOpenChange={(open) => !open && setCreateWidgetOpen(false)}
         config={dashboardWidgetFormConfig}
+        renderPreview={(values) => renderAuthoringPreview(values, dashboardWidgetFormConfig)}
         isPending={isFormMutationPending}
         onSubmit={async (formData) => {
           await handleFormSubmit("dashboard", "createDashboardWidget", formData)
@@ -1156,15 +1622,6 @@ function ReportsClientLoaded({
           await addWidgetToDashboard.mutateAsync({
             dashboardId: selectedDashboardId,
             widgetId,
-          })
-          await updateWidgetLayout.mutateAsync({
-            widgetId,
-            layout: {
-              x: Number(formData.x ?? 0),
-              y: Number(formData.y ?? 0),
-              width: formData.width ?? "4",
-              height: Number(formData.height ?? 200),
-            },
           })
           setAddWidgetOpen(false)
           setSelectedDashboardId(null)
@@ -1199,30 +1656,69 @@ function ReportsClientLoaded({
 
       {/* Share Dashboard Modal */}
       <FormModal
-        open={shareDashboardOpen}
+        open={shareDashboardOpen && !!currentAudience && canWriteDashboard}
         onOpenChange={(open) => {
           if (!open) {
             setShareDashboardOpen(false)
             setShareDashboardId(null)
           }
         }}
-        config={shareDashboardForm(t)}
+        config={{
+          ...mergeFieldDefaultValues(shareDashboardForm(t), {
+            userId: currentAudience?.expectedUsers.join(", ") ?? "",
+            teamId: currentAudience?.expectedGroups.join(", ") ?? "",
+          }),
+          description: t("reports.placement.shareHint"),
+          submitLabel: t("reports.placement.replace"),
+        }}
+        renderPreview={(values) => {
+          const next = parseDashboardAudience(values.userId, values.teamId)
+          if (!next || !currentAudience) return <p role="alert">{t("reports.placement.invalidAudience")}</p>
+          return <p role="status">{t("reports.placement.replaceImpact", {
+            oldUsers: currentAudience.expectedUsers.length, oldGroups: currentAudience.expectedGroups.length,
+            users: next.expectedUsers.length, groups: next.expectedGroups.length,
+          })}</p>
+        }}
         isPending={isFormMutationPending}
         onSubmit={async (formData) => {
-          if (shareDashboardId == null) return
-          const userIdRaw = formData.userId ? String(formData.userId).trim() : ""
-          const teamIdRaw = formData.teamId ? String(formData.teamId).trim() : ""
+          if (shareDashboardId == null || !currentAudience || !canWriteDashboard) return
+          const next = parseDashboardAudience(formData.userId, formData.teamId)
+          if (!next) throw new Error(t("reports.placement.invalidAudience"))
+          const result = await dashboardsQuery.refetch()
+          const fresh = result.data?.find((row) => dashboardRecordIdInCompany(row, insightScope) === shareDashboardId)
+          if (result.error || !fresh || JSON.stringify(dashboardAudience(fresh)) !== JSON.stringify(currentAudience)) {
+            throw new Error(t("reports.placement.reviewLatest"))
+          }
           await shareDashboard.mutateAsync({
             dashboardId: shareDashboardId,
             params: {
-              shareWith: userIdRaw !== "" ? [userIdRaw] : [],
-              shareWithGroups: teamIdRaw !== "" ? [teamIdRaw] : [],
+              shareWith: next.expectedUsers,
+              shareWithGroups: next.expectedGroups,
             },
           })
           setShareDashboardOpen(false)
           setShareDashboardId(null)
         }}
       />
+
+      {selectedInsight && operatingCompanyId ? (
+        <InsightLibraryDialog
+          key={`${insightScopeKey}:${selectedInsight.id}`}
+          organizationId={orgId}
+          companyId={operatingCompanyId}
+          widget={selectedInsight}
+          dashboards={insightDashboards}
+          dashboardState={insightDashboardState}
+          canDuplicate={checkPermission("dashboard_widget", "create").allowed}
+          canAttach={checkPermission("dashboard", "write").allowed}
+          onClose={() => setInsightDetails(null)}
+          onOpenDashboard={(id) => {
+            setInsightDetails(null)
+            setViewDashboardRange("all")
+            setViewDashboardId(id)
+          }}
+        />
+      ) : null}
 
       <Dialog
         open={viewDashboardId != null}
@@ -1233,9 +1729,9 @@ function ReportsClientLoaded({
           }
         }}
       >
-        <DialogContent className="max-h-[90vh] max-w-5xl overflow-y-auto">
-          <DialogHeader>
-            <div className="flex items-start justify-between gap-4">
+        <ErpModalContent size="review">
+          <ErpModalHeader>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0 space-y-1">
                 <DialogTitle>{String(viewDashboard?.name ?? t("reports.dashboards.title"))}</DialogTitle>
                 {viewDashboard?.description ? (
@@ -1243,31 +1739,23 @@ function ReportsClientLoaded({
                 ) : null}
               </div>
               {viewDashboard ? (
-                <div className="flex shrink-0 items-center gap-2">
-                  <select
-                    aria-label={t("reports.actions.dashboardTimeRange")}
-                    className="h-9 rounded-md border border-input bg-background px-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-                    value={viewDashboardRange}
-                    onChange={(event) =>
-                      setViewDashboardRange(
-                        event.target.value as "all" | "7d" | "30d" | "90d" | "ytd",
-                      )
-                    }
-                    data-testid="stored-dashboard-time-range"
-                  >
-                    <option value="all">All time</option>
-                    <option value="7d">Last 7 days</option>
-                    <option value="30d">Last 30 days</option>
-                    <option value="90d">Last 90 days</option>
-                    <option value="ytd">Year to date</option>
-                  </select>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div data-testid="stored-dashboard-time-range">
+                    <HistoryPeriodSelect value={viewDashboardRange} onChange={setViewDashboardRange} timeZone={dashboardTimeZone} />
+                  </div>
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
                     className="gap-2"
+                    data-testid="stored-dashboard-export"
                     onClick={() => void handleStoredDashboardExport()}
-                    disabled={storedDashboardLoading}
+                    disabled={
+                      storedDashboardLoading
+                      || storedDashboardRefreshing
+                      || !storedDashboardExport.allowed
+                    }
+                    title={storedDashboardExport.reason}
                   >
                     <Download className="h-4 w-4" />
                     {t("reports.actions.exportDashboard")}
@@ -1275,18 +1763,88 @@ function ReportsClientLoaded({
                 </div>
               ) : null}
             </div>
-          </DialogHeader>
-          {viewDashboard ? (
-            <StoredDashboardView
-              ref={storedDashboardRef}
-              dashboard={viewDashboard}
-              widgets={dashboardWidgets as unknown as Record<string, unknown>[]}
-              dataSources={storedDashboardDataSources}
-              timeRange={viewDashboardTimeRange}
-            />
-          ) : null}
-        </DialogContent>
+          </ErpModalHeader>
+          <ErpModalBody>
+            {viewDashboard ? (
+              storedDashboardLoading ? (
+                <p
+                  role="status"
+                  className="text-sm text-muted-foreground"
+                  data-testid="stored-dashboard-loading"
+                >
+                  {t("common.loading", "Loading…")}
+                </p>
+              ) : (
+                <ModalStack spacing="compact">
+                  {storedDashboardRefreshing ? (
+                    <p
+                      role="status"
+                      className="text-sm text-muted-foreground"
+                      data-testid="stored-dashboard-refreshing"
+                    >
+                      {t("reports.dashboards.sourceRefreshing")}
+                    </p>
+                  ) : null}
+                  {storedDashboardIssue ? (
+                    <div
+                      role="alert"
+                      className="space-y-3 rounded-md border border-destructive/40 bg-destructive/5 p-4 text-sm"
+                      data-testid={
+                        storedDashboardIssue.kind === "denied"
+                          ? "stored-dashboard-denied"
+                          : "stored-dashboard-error"
+                      }
+                    >
+                      <p>
+                        {storedDashboardIssue.kind === "denied"
+                          ? t("reports.dashboards.sourceDenied")
+                          : t("reports.dashboards.sourceError")}
+                      </p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void retryStoredDashboard()}
+                        data-testid="stored-dashboard-retry"
+                      >
+                        {t("reports.dashboards.retrySource")}
+                      </Button>
+                    </div>
+                  ) : null}
+                  {incompleteLayout && (
+                    <p role="alert" data-testid="stored-dashboard-incomplete">
+                      {t("reports.placement.incomplete")}
+                    </p>
+                  )}
+                  {layout && viewDashboardId && operatingCompanyId && storedDashboardExport.allowed && (
+                    <DashboardLayoutEditor
+                      key={`${insightScopeKey}:${viewDashboardId}`}
+                      organizationId={orgId}
+                      companyId={operatingCompanyId}
+                      dashboardId={viewDashboardId}
+                      layout={layout}
+                      canPublish={canWriteDashboard}
+                      personal={personal}
+                      reload={reloadDashboard}
+                    />
+                  )}
+                  {shopSales.controls}
+                  <StoredDashboardView
+                    ref={storedDashboardRef}
+                    dashboard={viewDashboard}
+                    widgets={exportWidgets}
+                    dataSources={storedDashboardDataSources}
+                    sourceStates={storedDashboardSourceStates}
+                    resolution={storedDashboardResolution ?? undefined}
+                    timeRange={viewDashboardTimeRange}
+                    organizationId={orgId}
+                  />
+                </ModalStack>
+              )
+            ) : null}
+          </ErpModalBody>
+        </ErpModalContent>
       </Dialog>
-    </>
+    </EntityLabelsProvider>
   )
 }

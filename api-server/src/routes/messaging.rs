@@ -15,22 +15,14 @@ use tower_cookies::Cookies;
 use crate::commands::dispatch_session_reducer;
 use crate::error::ApiError;
 use crate::query_exec::execute_resource_query;
+use crate::routes::pagination::{list_meta, paginate_limit_offset};
+use crate::sats::to_unit_enum;
 use crate::state::AppState;
 use crate::trusted_context::TrustedOperationContext;
 use crate::web_session::{require_org, resolve_session};
 
-fn to_unit_enum(value: &Value) -> Result<Value, ApiError> {
-    match value {
-        Value::String(s) => Ok(json!({ s: [] })),
-        _ => Err(ApiError::BadRequest("expected enum variant string".into())),
-    }
-}
-
-fn paginate_limit_offset(limit: Option<u64>, offset: Option<u64>) -> (usize, usize) {
-    let limit = limit.unwrap_or(50).min(100).max(1) as usize;
-    let offset = offset.unwrap_or(0) as usize;
-    (limit, offset)
-}
+#[path = "messaging_exclusions.rs"]
+mod exclusions;
 
 #[derive(Debug, Deserialize)]
 struct ListQuery {
@@ -38,14 +30,6 @@ struct ListQuery {
     limit: Option<u64>,
     #[serde(default)]
     offset: Option<u64>,
-}
-
-fn list_meta(total: usize, offset: usize, limit: usize) -> Value {
-    json!({
-        "total": total,
-        "page": (offset / limit).saturating_add(1),
-        "limit": limit,
-    })
 }
 
 async fn list_resource(
@@ -394,6 +378,7 @@ async fn contact_preferences_put(
 
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
+        .route("/messaging/batches/exclusions", get(exclusions::get))
         .route(
             "/messaging/templates",
             get(message_templates_get).post(message_templates_post),

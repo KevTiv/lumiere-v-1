@@ -2,11 +2,17 @@
 
 import { useMemo } from "react"
 import { cn } from "../lib/utils"
-import type { EntityDetailConfig } from "../lib/entity-view-types"
+import type { EntityDetailConfig, EntityDetailField, EntityRow } from "../lib/entity-view-types"
 import { filterEntitySurface } from "../lib/entity-view-types"
 import { useRBAC } from "../lib/rbac-context"
-import { Badge } from "../components/badge"
+import { useCurrencyFormat, type CurrencyFormat } from "../lib/currency-context"
+import { formatEntityFieldValue } from "../lib/entity-row-utils"
+import { unwrapEntityValue } from "../lib/entity-row-values"
 import { Separator } from "../components/separator"
+import { MarkdownView } from "../components/markdown-view"
+import { TooltipProvider } from "../components/tooltip"
+import { InlineEditField } from "./inline-edit-field"
+import { RecordImportSource } from "./record-import-source"
 
 interface EntityDetailProps {
   config: EntityDetailConfig
@@ -19,68 +25,43 @@ function formatDetailValue(
   type: string | undefined,
   badgeVariants?: Record<string, string>,
   badgeLabels?: Record<string, string>,
+  currencyCode?: string,
+  locale?: string,
 ): React.ReactNode {
-  if (value === null || value === undefined || value === "") {
+  // Same formatting as table cells, so a record reads identically in both.
+  if (unwrapEntityValue(value) == null || unwrapEntityValue(value) === "") {
     return <span className="text-muted-foreground italic">—</span>
   }
+  if (type === "markdown") return <MarkdownView value={String(unwrapEntityValue(value))} />
+  return formatEntityFieldValue(value, type, badgeVariants, badgeLabels, currencyCode, locale)
+}
 
-  switch (type) {
-    case "currency":
-      return typeof value === "number"
-        ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value)
-        : String(value)
-
-    case "number":
-      return typeof value === "number"
-        ? new Intl.NumberFormat("en-US").format(value)
-        : String(value)
-
-    case "percent":
-      return typeof value === "number" ? `${value.toFixed(2)}%` : String(value)
-
-    case "date":
-      return value instanceof Date
-        ? value.toLocaleDateString()
-        : typeof value === "string"
-          ? new Date(value).toLocaleDateString()
-          : String(value)
-
-    case "datetime":
-      return value instanceof Date
-        ? value.toLocaleString()
-        : typeof value === "string"
-          ? new Date(value).toLocaleString()
-          : String(value)
-
-    case "boolean":
-      return (
-        <Badge variant={value ? "default" : "secondary"}>
-          {value ? "Yes" : "No"}
-        </Badge>
-      )
-
-    case "badge": {
-      const raw = String(value)
-      const variant = (badgeVariants?.[raw] ?? "secondary") as "default" | "secondary" | "destructive" | "outline"
-      const label = badgeLabels?.[raw] ?? raw
-      return <Badge variant={variant}>{label}</Badge>
-    }
-
-    default:
-      return String(value)
-  }
+function renderFieldValue(
+  field: EntityDetailField,
+  value: unknown,
+  data: EntityRow,
+  currency: CurrencyFormat,
+): React.ReactNode {
+  if (field.render) return field.render(value, data)
+  // A markdown-edited field reads formatted even when its column type was not set to markdown.
+  const type = field.inlineEdit?.kind === "markdown" ? "markdown" : field.type
+  // Currency fields read in their record's currency (named by `currencyKey`), else the company's.
+  const currencyCode =
+    (field.currencyKey ? currency.codeFor(data[field.currencyKey]) : undefined) ?? currency.defaultCode
+  return formatDetailValue(value, type, field.badgeVariants, field.badgeLabels, currencyCode, currency.locale)
 }
 
 const widthClasses: Record<string, string> = {
-  full: "col-span-12",
-  "2/3": "col-span-12 md:col-span-8",
-  "1/2": "col-span-12 md:col-span-6",
-  "1/3": "col-span-12 md:col-span-4",
-  "1/4": "col-span-12 md:col-span-3",
+  full: "col-span-full",
+  "2/3": "col-span-full @md/entity-detail:col-span-8",
+  "1/2": "col-span-full @md/entity-detail:col-span-6",
+  "1/3": "col-span-full @md/entity-detail:col-span-4",
+  "1/4": "col-span-full @md/entity-detail:col-span-3",
 }
 
 export function EntityDetail({ config, data, className }: EntityDetailProps) {
   const { checkPermission } = useRBAC()
+  const currency = useCurrencyFormat()
 
   const sections = useMemo(
     () =>
@@ -94,14 +75,22 @@ export function EntityDetail({ config, data, className }: EntityDetailProps) {
   )
 
   return (
-    <div className={cn("space-y-8", className)}>
+    // Shared cell formatting can render tooltips (e.g. relative dates).
+    <TooltipProvider>
+    <div
+      className={cn(
+        "@container/entity-detail min-w-0 space-y-(--group-gap)",
+        "[&_[data-slot=badge]]:h-auto [&_[data-slot=badge]]:max-w-full [&_[data-slot=badge]]:whitespace-normal",
+        className
+      )}
+    >
       {sections.map((section, sectionIndex) => (
         <div key={section.id}>
-          {sectionIndex > 0 && <Separator className="mb-8" />}
+          {sectionIndex > 0 && <Separator className="mb-(--group-gap)" />}
           {(section.title || section.description) && (
-            <div className="mb-4 space-y-1">
+            <div className="mb-(--section-gap) space-y-1">
               {section.title && (
-                <h3 className="text-sm font-semibold text-foreground uppercase tracking-wide">
+                <h3 className="text-sm font-semibold tracking-tight text-foreground [overflow-wrap:anywhere]">
                   {section.title}
                 </h3>
               )}
@@ -110,19 +99,33 @@ export function EntityDetail({ config, data, className }: EntityDetailProps) {
               )}
             </div>
           )}
-          <div className="grid grid-cols-12 gap-x-6 gap-y-5">
+          <div className="grid grid-cols-1 gap-y-(--form-row-gap) @md/entity-detail:grid-cols-12 @md/entity-detail:gap-x-(--group-gap)">
             {section.fields.map((field) => {
               const width = field.width ?? "1/2"
               const value = data[field.key]
+              // Editors work on the plain value; an Option-wrapped cell still renders as stored.
+              const plain = unwrapEntityValue(value)
               return (
-                <div key={field.key} className={widthClasses[width]}>
+                <div
+                  key={field.key}
+                  className={cn("min-w-0 [overflow-wrap:anywhere]", widthClasses[width])}
+                >
                   <dt className="text-xs font-medium text-muted-foreground mb-1">
                     {field.label}
                   </dt>
                   <dd className="text-sm text-foreground">
-                    {field.render
-                      ? field.render(value, data)
-                      : formatDetailValue(value, field.type, field.badgeVariants, field.badgeLabels)}
+                    {field.inlineEdit ? (
+                      <InlineEditField
+                        edit={field.inlineEdit}
+                        record={data}
+                        fieldKey={field.key}
+                        label={field.label}
+                        value={plain}
+                        renderValue={(shown) => renderFieldValue(field, shown === plain ? value : shown, data, currency)}
+                      />
+                    ) : (
+                      renderFieldValue(field, value, data, currency)
+                    )}
                   </dd>
                 </div>
               )
@@ -130,6 +133,8 @@ export function EntityDetail({ config, data, className }: EntityDetailProps) {
           </div>
         </div>
       ))}
+      <RecordImportSource metadata={data.metadata} />
     </div>
+    </TooltipProvider>
   )
 }

@@ -5,6 +5,8 @@ use crate::accounting::chart_of_accounts::{
     account_journal, create_account_journal, CreateAccountJournalParams,
 };
 use crate::accounting::journal_entries::account_move;
+use crate::core::audit::audit_log;
+use crate::core::business_changes::business_change;
 use crate::core::persistence::{organization_commit, organization_row_change};
 use crate::crm::contacts::{contact, Contact};
 use crate::inventory::product::product;
@@ -42,7 +44,7 @@ fn seed_journal(ctx: &ReducerContext, fixture: &OrgFixture) -> Result<u64, Strin
             name: format!("Sub Sale {company_id}"),
             code: journal_code.clone(),
             type_: JournalType::Sale,
-            currency_id: Some(1),
+            currency_id: Some(fixture.currency_id),
             default_account_id: Some(revenue_id),
             suspense_account_id: None,
             loss_account_id: None,
@@ -90,7 +92,7 @@ fn seed_plan(ctx: &ReducerContext, fixture: &OrgFixture, journal_id: u64) -> Res
             name: "Wave A Monthly".into(),
             code: code.clone(),
             description: Some("test".into()),
-            currency_id: 1,
+            currency_id: fixture.currency_id,
             journal_id,
             product_id: fixture.product_id,
             billing_period: "month".into(),
@@ -144,7 +146,7 @@ fn seed_confirmed_so(
         CreatePricelistParams {
             company_id: None,
             name: label.to_string(),
-            currency_id: 1,
+            currency_id: fixture.currency_id,
             discount_policy: DiscountPolicy::WithDiscount,
         },
     )?;
@@ -165,7 +167,7 @@ fn seed_confirmed_so(
             partner_invoice_id: fixture.partner_id,
             partner_shipping_id: fixture.partner_id,
             pricelist_id,
-            currency_id: 1,
+            currency_id: fixture.currency_id,
             warehouse_id: fixture.warehouse_id,
             order_lines: vec![CreateSaleOrderLineParams {
                 product_id: fixture.product_id,
@@ -348,10 +350,12 @@ pub fn test_subscription_create_lines_bill_idempotent(ctx: &ReducerContext) -> R
         .map(|line| line.id)
         .ok_or("subscription line missing after creation")?;
     if commit.operation_id != "erp.create_subscription_from_sale_order"
-        || commit.row_change_count != 2
-        || changes.len() != 2
+        || commit.row_change_count != 4
+        || changes.len() != 4
         || changes[0].table_name != "subscription"
         || changes[1].table_name != "subscription_line"
+        || changes[2].table_name != "audit_log"
+        || changes[3].table_name != "business_change"
         || changes[0].row_identity_json != format!(r#"{{"id":{sub_id}}}"#)
         || changes[1].row_identity_json != format!(r#"{{"id":{line_id}}}"#)
         || changes[0].ordinal != 0
@@ -361,6 +365,46 @@ pub fn test_subscription_create_lines_bill_idempotent(ctx: &ReducerContext) -> R
             .any(|change| change.organization_id != org_id)
     {
         return Err("subscription commit did not preserve parent-before-child org rows".into());
+    }
+
+    let audit_id = serde_json::from_str::<serde_json::Value>(&changes[2].row_identity_json)
+        .map_err(|error| format!("subscription creation audit identity invalid: {error}"))?
+        .get("id")
+        .and_then(serde_json::Value::as_u64)
+        .ok_or("subscription creation audit identity missing")?;
+    let history_id = serde_json::from_str::<serde_json::Value>(&changes[3].row_identity_json)
+        .map_err(|error| {
+            format!("subscription creation private history identity invalid: {error}")
+        })?
+        .get("id")
+        .and_then(serde_json::Value::as_u64)
+        .ok_or("subscription creation private history identity missing")?;
+    let audit = ctx
+        .db
+        .audit_log()
+        .id()
+        .find(&audit_id)
+        .ok_or("subscription creation audit row missing")?;
+    let history = ctx
+        .db
+        .business_change()
+        .id()
+        .find(&history_id)
+        .ok_or("subscription creation private history row missing")?;
+    if history.audit_log_id != audit.id
+        || history.organization_id != org_id
+        || audit.organization_id != org_id
+        || history.record_id != sub_id
+        || history.resource != "subscription"
+        || history.subject_resource != "subscription"
+        || history.subject_record_id != sub_id
+        || audit.table_name != "subscription"
+        || audit.record_id != sub_id
+        || history.operation != "create_subscription_from_sale_order"
+        || history.company_id != company_id
+        || audit.company_id != Some(company_id)
+    {
+        return Err("subscription creation owner commit did not preserve exact audit/private history linkage and scope".into());
     }
 
     let sub = ctx
@@ -460,14 +504,25 @@ pub fn test_subscription_create_lines_bill_idempotent(ctx: &ReducerContext) -> R
             mv.amount_total
         ));
     }
-    let runs = ctx
+    let run_rows: Vec<_> = ctx
         .db
         .subscription_billing_run()
         .iter()
         .filter(|r| r.subscription_id == sub_id)
-        .count();
-    if runs != 1 {
-        return Err(format!("expected 1 billing run row, got {runs}"));
+        .collect();
+    if run_rows.len() != 1 {
+        return Err(format!(
+            "expected 1 billing run row, got {}",
+            run_rows.len()
+        ));
+    }
+    let run = &run_rows[0];
+    if run.organization_id != org_id
+        || run.company_id != company_id
+        || run.billing_run_key != format!("test-run-{sub_id}")
+        || run.invoice_move_id != move_id
+    {
+        return Err("billing run did not preserve the exact subscription→invoice relation".into());
     }
 
     close_subscription(

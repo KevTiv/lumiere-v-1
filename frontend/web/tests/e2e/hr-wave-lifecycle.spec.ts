@@ -7,6 +7,7 @@
 import { expect, test, type Page } from "@playwright/test"
 
 import {
+  selectModuleTab,
   callReducerBff,
   callReducerOwner,
   expectNoAppError,
@@ -24,8 +25,10 @@ import {
 const some = <T>(value: T) => ({ some: value })
 const none = { none: [] as [] }
 
-async function openHrTab(page: Page, tabId: string) {
-  await page.getByTestId(`module-tab-hr-${tabId}`).click()
+async function openPayslips(page: Page) {
+  // BFF calls bypass the UI mutation hooks. Load the confirmed server state on the payslips tab.
+  await gotoModule(page, "/hr?tab=payslips", "hr")
+  await selectModuleTab(page, "hr", "payslips")
 }
 
 async function fetchFirstCompanyId(page: Page): Promise<number> {
@@ -89,7 +92,7 @@ test.describe("HR wave lifecycle e2e @hr", () => {
     await fillField(page, "maxLeaves", "10")
     await submitForm(page, "new-leave-type")
 
-    await openHrTab(page, "leave-types")
+    await selectModuleTab(page, "hr", "leave-types")
     await expect(page.getByText(leaveTypeName)).toBeVisible({ timeout: 45_000 })
 
     const leaveTypesRes = await page.request.get("/api/query/leave-types")
@@ -159,6 +162,7 @@ test.describe("HR wave lifecycle e2e @hr", () => {
     const employeeId = await fetchFirstEmployeeId(page)
     const structId = await fetchPayrollStructureId(page)
 
+    const payslipTag = smokeName("hr-payslip-export")
     await callReducerBff(page, "create_payslip", [
       organizationId,
       {
@@ -169,18 +173,32 @@ test.describe("HR wave lifecycle e2e @hr", () => {
         date_to: { __timestamp_micros_since_unix_epoch__: (Date.now() + 30 * 86400) * 1000 },
         basic_wage: 4200,
         contract_id: none,
-        notes: none,
+        notes: some(payslipTag),
       },
     ])
 
     const payslipsRes = await page.request.get("/api/query/payslips")
-    const payslipId = Number(
-      ((await payslipsRes.json()) as { data?: Array<{ id?: number; employeeId?: number; employee_id?: number }> })
-        .data?.filter(
-          (p) => Number(p.employeeId ?? p.employee_id) === employeeId,
-        )
-        .sort((a, b) => Number(b.id) - Number(a.id))[0]?.id,
+    const payslipRows = (
+      (await payslipsRes.json()) as {
+        data?: Array<{
+          id?: unknown
+          employeeId?: unknown
+          employee_id?: unknown
+          notes?: unknown
+        }>
+      }
+    ).data ?? []
+    const matchingPayslips = payslipRows.filter(
+      (p) =>
+        scalarQueryId(p.employeeId ?? p.employee_id) === employeeId &&
+        String(p.notes ?? "") === payslipTag,
     )
+    if (matchingPayslips.length !== 1) {
+      throw new Error(
+        `expected one payslip for employee ${employeeId} and tag ${payslipTag}, found ${matchingPayslips.length}`,
+      )
+    }
+    const payslipId = scalarQueryId(matchingPayslips[0]?.id) ?? 0
     expect(payslipId).toBeGreaterThan(0)
 
     await callReducerBff(page, "confirm_payslip", [
@@ -258,7 +276,7 @@ test.describe("HR wave lifecycle e2e @hr", () => {
       }, { timeout: 45_000 })
       .toMatch(/Done/i)
 
-    await openHrTab(page, "payslips")
+    await openPayslips(page)
     await expectNoAppError(page)
   })
 })
@@ -389,14 +407,18 @@ test.describe("HR-008 employee → contract → payslip lifecycle @hr @p0", () =
             notes?: string
           }>
         }
-        const row = (json.data ?? [])
-          .filter(
+        const matches = (json.data ?? []).filter(
             (p) =>
               scalarQueryId(p.employeeId ?? p.employee_id) === employeeId &&
-              scalarQueryId(p.contractId ?? p.contract_id) === contractId,
+              scalarQueryId(p.contractId ?? p.contract_id) === contractId &&
+              String(p.notes ?? "") === payslipTag,
           )
-          .sort((a, b) => (scalarQueryId(b.id) ?? 0) - (scalarQueryId(a.id) ?? 0))[0]
-        payslipId = scalarQueryId(row?.id) ?? 0
+        if (matches.length > 1) {
+          throw new Error(
+            `expected one payslip for contract ${contractId} and tag ${payslipTag}, found ${matches.length}`,
+          )
+        }
+        payslipId = scalarQueryId(matches[0]?.id) ?? 0
         return payslipId
       }, { timeout: 45_000 })
       .toBeGreaterThan(0)
@@ -423,11 +445,7 @@ test.describe("HR-008 employee → contract → payslip lifecycle @hr @p0", () =
       }, { timeout: 45_000 })
       .toMatch(/Verify/i)
 
-    // Reducers invoked through the BFF helper bypass the UI mutation hooks that
-    // invalidate React Query. Reload so the table hydrates from the confirmed
-    // server state instead of the route's still-fresh initial cache.
-    await page.reload({ waitUntil: "domcontentloaded" })
-    await openHrTab(page, "payslips")
+    await openPayslips(page)
     // The payslip table exposes the payslip's own name and employee id; it does
     // not join the employee table to render the employee display name.
     const payslipRow = await page

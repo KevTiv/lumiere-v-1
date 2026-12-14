@@ -1,5 +1,5 @@
-import { objectValue, stringValue, u64 } from "./codecs.ts";
-import { projectionSchemaHash } from "./generated/product-category.ts";
+import { objectValue, stringValue, u64 } from "./codecs";
+import { projectionSchemaHash } from "./generated/product-category";
 
 /** Supplied by the authenticated host. A cached scope never grants server authority. */
 export interface ProjectionScope {
@@ -75,15 +75,26 @@ export function scopeKey(scope: ProjectionScope): string {
   ]);
 }
 
+// The envelope validates exact keys. The cursor and row codecs still own the values.
+export function requireEnvelope(
+  value: unknown,
+  scope: ProjectionScope,
+  kind: "snapshot",
+): Record<keyof Snapshot, unknown>;
+export function requireEnvelope(
+  value: unknown,
+  scope: ProjectionScope,
+  kind: "pull",
+): Record<keyof PullBatch, unknown>;
 export function requireEnvelope(
   value: unknown,
   scope: ProjectionScope,
   kind: "snapshot" | "pull",
-): Record<string, unknown> {
-  const fields =
+) {
+  const envelope =
     kind === "snapshot"
-      ? ["kind", "scope", "schemaHash", "cursor", "rows"]
-      : [
+      ? objectValue(value, ["kind", "scope", "schemaHash", "cursor", "rows"])
+      : objectValue(value, [
           "kind",
           "scope",
           "schemaHash",
@@ -91,8 +102,7 @@ export function requireEnvelope(
           "nextCursor",
           "changes",
           "hasMore",
-        ];
-  const envelope = objectValue(value, fields);
+        ]);
   if (
     envelope.kind !== kind ||
     envelope.schemaHash !== projectionSchemaHash ||

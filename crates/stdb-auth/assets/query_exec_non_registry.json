@@ -6,8 +6,6 @@
   "ai-skill-releases",
   "ai-skill-test-runs",
   "ai-skill-versions",
-  "ai-chat-messages",
-  "ai-chat-sessions",
   "approval-requests",
   "approval-requests-inbox",
   "approval-rules",
@@ -26,6 +24,7 @@
   "workflow-migration-plans",
   "workflow-migration-preflights",
   "workflow-migration-results",
+  "workflow-subject-snapshots",
   "workflow-transitions",
   "workflow-workitems"
 ]

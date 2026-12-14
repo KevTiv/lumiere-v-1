@@ -5,12 +5,14 @@ const emptySelect: Array<{ value: string; label: string; disabled?: boolean }> =
 
 export const newSaleOrderForm = (t: TFunction): FormConfig => ({
   id: "new-sale-order",
+  customFieldCreateCapability: "atomic-configured-v1",
   title: t("sales.forms.newSaleOrder.title"),
-  description: t("sales.forms.newSaleOrder.description"),
+  description: t("sales.forms.refinement.newOrderHelp", { defaultValue: "Save a draft quotation, then add products, quantities and prices before confirming the order." }),
+  submitLabel: t("sales.forms.refinement.saveQuotation", { defaultValue: "Save draft quotation" }),
   sections: [
     {
       id: "so-customer",
-      title: t("sales.forms.newSaleOrder.sections.customer"),
+      title: t("sales.forms.refinement.customer", { defaultValue: "Customer and reference" }),
       fields: [
         {
           id: "partnerId",
@@ -19,7 +21,9 @@ export const newSaleOrderForm = (t: TFunction): FormConfig => ({
           label: t("sales.forms.newSaleOrder.fields.partnerId"),
           placeholder: t("sales.forms.newSaleOrder.fields.partnerPlaceholder"),
           required: true,
+          description: t("sales.forms.refinement.customerHelp", { defaultValue: "Choose the customer for this quotation. Invoice and delivery contacts initially use this customer." }),
           width: "1/2",
+          searchable: true,
           options: emptySelect,
         },
         {
@@ -30,30 +34,31 @@ export const newSaleOrderForm = (t: TFunction): FormConfig => ({
           placeholder: t("sales.forms.newSaleOrder.fields.clientOrderRefPlaceholder"),
           width: "1/2",
         },
+        {
+          id: "validityDate",
+          name: "validityDate",
+          type: "date",
+          label: t("sales.forms.newSaleOrder.fields.validityDate"),
+          description: t("sales.forms.refinement.validityHelp", { defaultValue: "Last date the quotation remains valid." }),
+          width: "1/2",
+        },
       ],
     },
     {
       id: "so-order",
-      title: t("sales.forms.newSaleOrder.sections.orderDetails"),
+      title: t("sales.forms.refinement.pricing", { defaultValue: "Pricing and invoicing" }),
+      description: t("sales.forms.refinement.pricingHelp", { defaultValue: "The price list supplies the currency. Review payment terms and the quantities used for invoicing." }),
       fields: [
         {
           id: "pricelistId",
           name: "pricelistId",
           type: "select",
-          label: t("sales.forms.newSaleOrder.fields.pricelistId"),
+          label: t("sales.forms.refinement.pricelist", { defaultValue: "Price list and currency" }),
           placeholder: t("sales.forms.newSaleOrder.fields.pricelistPlaceholder"),
           required: true,
+          description: t("sales.forms.refinement.pricelistHelp", { defaultValue: "Required. Prices and document currency use the selected price list." }),
           width: "1/2",
-          options: emptySelect,
-        },
-        {
-          id: "warehouseId",
-          name: "warehouseId",
-          type: "select",
-          label: t("sales.forms.newSaleOrder.fields.warehouseId"),
-          placeholder: t("sales.forms.newSaleOrder.fields.warehousePlaceholder"),
-          required: true,
-          width: "1/2",
+          searchable: true,
           options: emptySelect,
         },
         {
@@ -65,33 +70,41 @@ export const newSaleOrderForm = (t: TFunction): FormConfig => ({
           options: [{ value: "", label: "—" }],
         },
         {
-          id: "validityDate",
-          name: "validityDate",
-          type: "date",
-          label: t("sales.forms.newSaleOrder.fields.validityDate"),
+          id: "invoicePolicy",
+          name: "invoicePolicy",
+          type: "select",
+          label: t("sales.forms.refinement.invoicePolicy", { defaultValue: "Invoice based on" }),
           width: "1/2",
+          options: [
+            { value: "order", label: t("sales.forms.refinement.invoiceOrdered", { defaultValue: "Ordered quantities" }) },
+            { value: "delivery", label: t("sales.forms.refinement.invoiceDelivered", { defaultValue: "Delivered quantities" }) },
+          ],
+        },
+      ],
+    },
+    {
+      id: "so-delivery",
+      title: t("sales.forms.refinement.delivery", { defaultValue: "Delivery" }),
+      description: t("sales.forms.refinement.deliveryHelp", { defaultValue: "Choose the warehouse and the delivery commitment for this order." }),
+      fields: [
+        {
+          id: "warehouseId",
+          name: "warehouseId",
+          type: "select",
+          label: t("sales.forms.newSaleOrder.fields.warehouseId"),
+          placeholder: t("sales.forms.newSaleOrder.fields.warehousePlaceholder"),
+          required: true,
+          description: t("sales.forms.refinement.warehouseHelp", { defaultValue: "Required. Select the warehouse used by the order fulfillment workflow." }),
+          width: "1/2",
+          searchable: true,
+          options: emptySelect,
         },
         {
           id: "commitmentDate",
           name: "commitmentDate",
           type: "date",
           label: t("sales.forms.newSaleOrder.fields.commitmentDate"),
-          width: "1/2",
-        },
-        {
-          id: "commissionRatePercent",
-          name: "commissionRatePercent",
-          type: "number",
-          label: t("sales.forms.newSaleOrder.fields.commissionRatePercent", {
-            defaultValue: "Commission rate %",
-          }),
-          description: t(
-            "sales.forms.newSaleOrder.fields.commissionRatePercentHelp",
-            {
-              defaultValue:
-                "Accrues when the customer invoice is posted (or via Accrue commission).",
-            },
-          ),
+          description: t("sales.forms.refinement.commitmentHelp", { defaultValue: "Delivery date promised to the customer." }),
           width: "1/2",
         },
         {
@@ -103,24 +116,11 @@ export const newSaleOrderForm = (t: TFunction): FormConfig => ({
           }),
           width: "1/2",
         },
-        {
-          id: "invoicePolicy",
-          name: "invoicePolicy",
-          type: "select",
-          label: t("sales.forms.newSaleOrder.fields.invoicePolicy", {
-            defaultValue: "Invoice policy",
-          }),
-          width: "1/2",
-          options: [
-            { value: "order", label: "On order" },
-            { value: "delivery", label: "On delivery" },
-          ],
-        },
       ],
     },
     {
       id: "so-notes",
-      title: t("sales.forms.newSaleOrder.sections.notes"),
+      title: t("sales.forms.refinement.notes", { defaultValue: "Order notes" }),
       fields: [
         {
           id: "note",
@@ -133,11 +133,35 @@ export const newSaleOrderForm = (t: TFunction): FormConfig => ({
         },
       ],
     },
+    {
+      id: "so-commission",
+      title: t("sales.forms.refinement.commission", { defaultValue: "Commission" }),
+      description: t("sales.forms.refinement.commissionHelp", { defaultValue: "Optional commission settings for this order. Processing follows the configured commission workflow." }),
+      fields: [
+        {
+          id: "commissionRatePercent",
+          name: "commissionRatePercent",
+          type: "percent",
+          label: t("sales.forms.newSaleOrder.fields.commissionRatePercent", {
+            defaultValue: "Commission rate %",
+          }),
+          description: t(
+            "sales.forms.newSaleOrder.fields.commissionRatePercentHelp",
+            {
+              defaultValue:
+                "Accrues when the customer invoice is posted (or via Accrue commission).",
+            },
+          ),
+          width: "1/2",
+        },
+      ],
+    },
   ],
 })
 
 export const newPricelistForm = (t: TFunction): FormConfig => ({
   id: "new-pricelist",
+  submitLabel: t("sales.forms.actions.newPricelist", { defaultValue: "Create price list" }),
   title: t("sales.forms.newPricelist.title"),
   description: t("sales.forms.newPricelist.description"),
   sections: [
@@ -162,6 +186,7 @@ export const newPricelistForm = (t: TFunction): FormConfig => ({
           placeholder: t("sales.forms.newPricelist.fields.currencyPlaceholder"),
           required: true,
           width: "1/2",
+          searchable: true,
           options: emptySelect,
         },
         {
@@ -182,6 +207,7 @@ export const newPricelistForm = (t: TFunction): FormConfig => ({
 
 export const newPricelistItemForm = (t: TFunction): FormConfig => ({
   id: "new-pricelist-item",
+  submitLabel: t("sales.forms.actions.newPricelistItem", { defaultValue: "Add price rule" }),
   title: t("sales.forms.newPricelistItem.title"),
   description: t("sales.forms.newPricelistItem.description"),
   sections: [
@@ -196,6 +222,7 @@ export const newPricelistItemForm = (t: TFunction): FormConfig => ({
           label: t("sales.forms.newPricelistItem.fields.pricelistId"),
           required: true,
           width: "full",
+          searchable: true,
           options: [],
         },
         {
@@ -232,6 +259,7 @@ export const newPricelistItemForm = (t: TFunction): FormConfig => ({
           type: "select",
           label: t("sales.forms.newPricelistItem.fields.productId"),
           width: "1/3",
+          searchable: true,
           options: emptySelect,
         },
         {
@@ -240,12 +268,13 @@ export const newPricelistItemForm = (t: TFunction): FormConfig => ({
           type: "select",
           label: t("sales.forms.newPricelistItem.fields.categId"),
           width: "1/3",
+          searchable: true,
           options: emptySelect,
         },
         {
           id: "minQuantity",
           name: "minQuantity",
-          type: "number",
+          type: "quantity",
           label: t("sales.forms.newPricelistItem.fields.minQuantity"),
           width: "1/3",
           defaultValue: 1,
@@ -259,7 +288,7 @@ export const newPricelistItemForm = (t: TFunction): FormConfig => ({
         {
           id: "fixedPrice",
           name: "fixedPrice",
-          type: "number",
+          type: "money",
           label: t("sales.forms.newPricelistItem.fields.fixedPrice"),
           width: "1/2",
           defaultValue: 0,
@@ -295,6 +324,7 @@ export const newPricelistItemForm = (t: TFunction): FormConfig => ({
 
 export const newPickingBatchForm = (t: TFunction): FormConfig => ({
   id: "new-picking-batch",
+  submitLabel: t("sales.forms.actions.newPickingBatch", { defaultValue: "Create delivery batch" }),
   title: t("sales.forms.newPickingBatch.title"),
   description: t("sales.forms.newPickingBatch.description"),
   sections: [
@@ -314,12 +344,12 @@ export const newPickingBatchForm = (t: TFunction): FormConfig => ({
         {
           id: "pickingIds",
           name: "pickingIds",
-          type: "textarea",
+          type: "multiselect",
           label: t("sales.forms.newPickingBatch.fields.pickingIds"),
           placeholder: t("sales.forms.newPickingBatch.fields.pickingIdsPlaceholder"),
           description: t("sales.forms.newPickingBatch.fields.pickingIdsHint"),
           width: "full",
-          rows: 3,
+          options: [],
         },
         {
           id: "isWave",
@@ -336,6 +366,7 @@ export const newPickingBatchForm = (t: TFunction): FormConfig => ({
 
 export const newDeliveryPriceRuleForm = (t: TFunction): FormConfig => ({
   id: "new-delivery-price-rule",
+  submitLabel: t("sales.forms.actions.newDeliveryPriceRule", { defaultValue: "Create delivery price rule" }),
   title: t("sales.forms.newDeliveryPriceRule.title"),
   description: t("sales.forms.newDeliveryPriceRule.description"),
   sections: [
@@ -376,21 +407,21 @@ export const newDeliveryPriceRuleForm = (t: TFunction): FormConfig => ({
         {
           id: "listBasePrice",
           name: "listBasePrice",
-          type: "number",
+          type: "money",
           label: t("sales.forms.newDeliveryPriceRule.fields.listBasePrice"),
           width: "1/2",
         },
         {
           id: "listPrice",
           name: "listPrice",
-          type: "number",
+          type: "money",
           label: t("sales.forms.newDeliveryPriceRule.fields.listPrice"),
           width: "1/2",
         },
         {
           id: "standardPrice",
           name: "standardPrice",
-          type: "number",
+          type: "money",
           label: t("sales.forms.newDeliveryPriceRule.fields.standardPrice"),
           width: "1/2",
         },
@@ -401,6 +432,7 @@ export const newDeliveryPriceRuleForm = (t: TFunction): FormConfig => ({
 
 export const newDeliveryCarrierForm = (t: TFunction): FormConfig => ({
   id: "new-delivery-carrier",
+  submitLabel: t("sales.forms.actions.newDeliveryCarrier", { defaultValue: "Create delivery carrier" }),
   title: t("sales.forms.newDeliveryCarrier.title"),
   description: t("sales.forms.newDeliveryCarrier.description"),
   sections: [
@@ -423,6 +455,7 @@ export const newDeliveryCarrierForm = (t: TFunction): FormConfig => ({
           label: t("sales.forms.newDeliveryCarrier.fields.productId"),
           required: true,
           width: "1/2",
+          searchable: true,
           options: emptySelect,
         },
         {
@@ -432,6 +465,7 @@ export const newDeliveryCarrierForm = (t: TFunction): FormConfig => ({
           label: t("sales.forms.newDeliveryCarrier.fields.currencyId"),
           required: true,
           width: "1/2",
+          searchable: true,
           options: emptySelect,
         },
         {
@@ -458,11 +492,11 @@ export const newDeliveryCarrierForm = (t: TFunction): FormConfig => ({
         {
           id: "priceRuleIds",
           name: "priceRuleIds",
-          type: "textarea",
+          type: "multiselect",
           label: t("sales.forms.newDeliveryCarrier.fields.priceRuleIds"),
           description: t("sales.forms.newDeliveryCarrier.fields.priceRuleIdsHint"),
           width: "full",
-          rows: 2,
+          options: [],
         },
         {
           id: "margin",
@@ -474,14 +508,14 @@ export const newDeliveryCarrierForm = (t: TFunction): FormConfig => ({
         {
           id: "amount",
           name: "amount",
-          type: "number",
+          type: "money",
           label: t("sales.forms.newDeliveryCarrier.fields.amount"),
           width: "1/3",
         },
         {
           id: "fixedCharge",
           name: "fixedCharge",
-          type: "number",
+          type: "money",
           label: t("sales.forms.newDeliveryCarrier.fields.fixedCharge"),
           width: "1/3",
         },
@@ -495,7 +529,7 @@ export const newDeliveryCarrierForm = (t: TFunction): FormConfig => ({
         {
           id: "shippingInsurance",
           name: "shippingInsurance",
-          type: "number",
+          type: "money",
           label: t("sales.forms.newDeliveryCarrier.fields.shippingInsurance"),
           width: "1/3",
         },
@@ -546,6 +580,7 @@ export const newDeliveryCarrierForm = (t: TFunction): FormConfig => ({
           name: "countryIds",
           type: "textarea",
           label: t("sales.forms.newDeliveryCarrier.fields.countryIds"),
+          description: t("sales.forms.newDeliveryCarrier.fields.countryIdsHint"),
           width: "full",
           rows: 2,
         },
@@ -554,6 +589,7 @@ export const newDeliveryCarrierForm = (t: TFunction): FormConfig => ({
           name: "stateIds",
           type: "textarea",
           label: t("sales.forms.newDeliveryCarrier.fields.stateIds"),
+          description: t("sales.forms.newDeliveryCarrier.fields.stateIdsHint"),
           width: "full",
           rows: 2,
         },
@@ -572,6 +608,7 @@ export const newDeliveryCarrierForm = (t: TFunction): FormConfig => ({
 
 export const newShippingMethodForm = (t: TFunction): FormConfig => ({
   id: "new-shipping-method",
+  submitLabel: t("sales.forms.actions.newShippingMethod", { defaultValue: "Create shipping method" }),
   title: t("sales.forms.newShippingMethod.title"),
   description: t("sales.forms.newShippingMethod.description"),
   sections: [
@@ -601,6 +638,7 @@ export const newShippingMethodForm = (t: TFunction): FormConfig => ({
           label: t("sales.forms.newShippingMethod.fields.productId"),
           required: true,
           width: "1/2",
+          searchable: true,
           options: emptySelect,
         },
         {
@@ -627,7 +665,7 @@ export const newShippingMethodForm = (t: TFunction): FormConfig => ({
         {
           id: "fixedPrice",
           name: "fixedPrice",
-          type: "number",
+          type: "money",
           label: t("sales.forms.newShippingMethod.fields.fixedPrice"),
           width: "1/3",
         },
@@ -641,7 +679,7 @@ export const newShippingMethodForm = (t: TFunction): FormConfig => ({
         {
           id: "amount",
           name: "amount",
-          type: "number",
+          type: "money",
           label: t("sales.forms.newShippingMethod.fields.amount"),
           width: "1/3",
         },
@@ -659,6 +697,7 @@ export const newShippingMethodForm = (t: TFunction): FormConfig => ({
 
 export const newPosPaymentMethodForm = (t: TFunction): FormConfig => ({
   id: "new-pos-payment-method",
+  submitLabel: t("sales.forms.actions.newPosPaymentMethod", { defaultValue: "Create payment method" }),
   title: t("sales.forms.newPosPaymentMethod.title"),
   description: t("sales.forms.newPosPaymentMethod.description"),
   sections: [
@@ -729,6 +768,7 @@ export const newPosPaymentMethodForm = (t: TFunction): FormConfig => ({
           type: "select",
           label: t("sales.forms.newPosPaymentMethod.fields.receivableAccountId"),
           width: "1/2",
+          searchable: true,
           options: emptySelect,
         },
         {
@@ -737,6 +777,7 @@ export const newPosPaymentMethodForm = (t: TFunction): FormConfig => ({
           type: "select",
           label: t("sales.forms.newPosPaymentMethod.fields.outstandingAccountId"),
           width: "1/2",
+          searchable: true,
           options: emptySelect,
         },
         {
@@ -745,6 +786,7 @@ export const newPosPaymentMethodForm = (t: TFunction): FormConfig => ({
           type: "select",
           label: t("sales.forms.newPosPaymentMethod.fields.journalId"),
           width: "1/2",
+          searchable: true,
           options: emptySelect,
         },
         {
@@ -753,6 +795,7 @@ export const newPosPaymentMethodForm = (t: TFunction): FormConfig => ({
           type: "select",
           label: t("sales.forms.newPosPaymentMethod.fields.cashJournalId"),
           width: "1/2",
+          searchable: true,
           options: emptySelect,
         },
         {
@@ -769,6 +812,7 @@ export const newPosPaymentMethodForm = (t: TFunction): FormConfig => ({
 
 export const newLoyaltyProgramForm = (t: TFunction): FormConfig => ({
   id: "new-loyalty-program",
+  submitLabel: t("sales.forms.actions.newLoyaltyProgram", { defaultValue: "Create loyalty program" }),
   title: t("sales.forms.newLoyaltyProgram.title"),
   description: t("sales.forms.newLoyaltyProgram.description"),
   sections: [
@@ -791,6 +835,7 @@ export const newLoyaltyProgramForm = (t: TFunction): FormConfig => ({
           label: t("sales.forms.newLoyaltyProgram.fields.currencyId"),
           required: true,
           width: "1/2",
+          searchable: true,
           options: emptySelect,
         },
         {
@@ -843,11 +888,11 @@ export const newLoyaltyProgramForm = (t: TFunction): FormConfig => ({
         {
           id: "triggerProductIds",
           name: "triggerProductIds",
-          type: "textarea",
+          type: "multiselect",
           label: t("sales.forms.newLoyaltyProgram.fields.triggerProductIds"),
           description: t("sales.forms.newLoyaltyProgram.fields.triggerProductIdsHint"),
           width: "full",
-          rows: 2,
+          options: [],
         },
       ],
     },
@@ -856,6 +901,7 @@ export const newLoyaltyProgramForm = (t: TFunction): FormConfig => ({
 
 export const newLoyaltyCardForm = (t: TFunction): FormConfig => ({
   id: "new-loyalty-card",
+  submitLabel: t("sales.forms.actions.newLoyaltyCard", { defaultValue: "Create loyalty card" }),
   title: t("sales.forms.newLoyaltyCard.title"),
   description: t("sales.forms.newLoyaltyCard.description"),
   sections: [
@@ -871,6 +917,7 @@ export const newLoyaltyCardForm = (t: TFunction): FormConfig => ({
           placeholder: t("sales.forms.newLoyaltyCard.fields.programPlaceholder"),
           required: true,
           width: "1/2",
+          searchable: true,
           options: emptySelect,
         },
         {
@@ -895,6 +942,7 @@ export const newLoyaltyCardForm = (t: TFunction): FormConfig => ({
           type: "select",
           label: t("sales.forms.newLoyaltyCard.fields.partnerId"),
           width: "1/2",
+          searchable: true,
           options: emptySelect,
         },
       ],
@@ -906,10 +954,11 @@ export const addSaleOrderLineForm = (t: TFunction): FormConfig => ({
   id: "add-sale-order-line",
   title: t("sales.forms.addSaleOrderLine.title"),
   description: t("sales.forms.addSaleOrderLine.description"),
+  submitLabel: t("sales.forms.refinement.addLine", { defaultValue: "Add item" }),
   sections: [
     {
       id: "sol-order",
-      title: t("sales.forms.addSaleOrderLine.sections.order"),
+      title: t("sales.forms.refinement.order", { defaultValue: "Quotation or order" }),
       fields: [
         {
           id: "orderId",
@@ -919,13 +968,14 @@ export const addSaleOrderLineForm = (t: TFunction): FormConfig => ({
           placeholder: t("sales.forms.addSaleOrderLine.fields.orderPlaceholder"),
           required: true,
           width: "full",
+          searchable: true,
           options: emptySelect,
         },
       ],
     },
     {
       id: "sol-product",
-      title: t("sales.forms.addSaleOrderLine.sections.product"),
+      title: t("sales.forms.refinement.item", { defaultValue: "Item and quantity" }),
       fields: [
         {
           id: "productId",
@@ -935,55 +985,8 @@ export const addSaleOrderLineForm = (t: TFunction): FormConfig => ({
           placeholder: t("sales.forms.addSaleOrderLine.fields.productPlaceholder"),
           required: true,
           width: "1/2",
+          searchable: true,
           options: emptySelect,
-        },
-        {
-          id: "uomId",
-          name: "uomId",
-          type: "select",
-          label: t("sales.forms.addSaleOrderLine.fields.uomId"),
-          placeholder: t("sales.forms.addSaleOrderLine.fields.uomPlaceholder"),
-          required: true,
-          width: "1/2",
-          options: emptySelect,
-        },
-        {
-          id: "quantity",
-          name: "quantity",
-          type: "number",
-          label: t("sales.forms.addSaleOrderLine.fields.quantity"),
-          required: true,
-          width: "1/2",
-        },
-        {
-          id: "priceUnit",
-          name: "priceUnit",
-          type: "number",
-          label: t("sales.forms.addSaleOrderLine.fields.priceUnit"),
-          required: true,
-          width: "1/2",
-        },
-      ],
-    },
-    {
-      id: "sol-details",
-      title: t("sales.forms.addSaleOrderLine.sections.details"),
-      fields: [
-        {
-          id: "discount",
-          name: "discount",
-          type: "number",
-          label: t("sales.forms.addSaleOrderLine.fields.discount"),
-          width: "1/3",
-          defaultValue: 0,
-        },
-        {
-          id: "sequence",
-          name: "sequence",
-          type: "number",
-          label: t("sales.forms.addSaleOrderLine.fields.sequence"),
-          width: "1/3",
-          defaultValue: 10,
         },
         {
           id: "name",
@@ -991,17 +994,76 @@ export const addSaleOrderLineForm = (t: TFunction): FormConfig => ({
           type: "text",
           label: t("sales.forms.addSaleOrderLine.fields.name"),
           placeholder: t("sales.forms.addSaleOrderLine.fields.namePlaceholder"),
+          description: t("sales.forms.refinement.lineNameHelp", { defaultValue: "Optional description shown on the order line." }),
           width: "full",
+        },
+        {
+          id: "uomId",
+          name: "uomId",
+          type: "select",
+          label: t("sales.forms.refinement.uom", { defaultValue: "Unit of measure" }),
+          placeholder: t("sales.forms.addSaleOrderLine.fields.uomPlaceholder"),
+          required: true,
+          description: t("sales.forms.refinement.uomHelp", { defaultValue: "Choose the unit used for the quantity, such as units, hours or boxes." }),
+          width: "1/2",
+          searchable: true,
+          options: emptySelect,
+        },
+        {
+          id: "quantity",
+          name: "quantity",
+          type: "quantity",
+          label: t("sales.forms.addSaleOrderLine.fields.quantity"),
+          required: true,
+          width: "1/2",
+        },
+        {
+          id: "priceUnit",
+          name: "priceUnit",
+          type: "money",
+          label: t("sales.forms.addSaleOrderLine.fields.priceUnit"),
+          required: true,
+          width: "1/2",
+        },
+      ],
+    },
+    {
+      id: "sol-pricing",
+      title: t("sales.forms.refinement.linePricing", { defaultValue: "Discount and taxes" }),
+      description: t("sales.forms.refinement.linePricingHelp", { defaultValue: "Prices use the currency of the selected order." }),
+      fields: [
+        {
+          id: "discount",
+          name: "discount",
+          type: "percent",
+          label: t("sales.forms.addSaleOrderLine.fields.discount"),
+          width: "1/3",
+          defaultValue: 0,
         },
         {
           id: "taxIds",
           name: "taxIds",
-          type: "textarea",
+          type: "multiselect",
           label: t("sales.forms.addSaleOrderLine.fields.taxIds"),
           placeholder: t("sales.forms.addSaleOrderLine.fields.taxIdsPlaceholder"),
           description: t("sales.forms.addSaleOrderLine.fields.taxIdsHint"),
           width: "full",
-          rows: 2,
+          options: [],
+        },
+      ],
+    },
+    {
+      id: "sol-details",
+      title: t("sales.forms.refinement.lineDisplay", { defaultValue: "Document line order" }),
+      fields: [
+        {
+          id: "sequence",
+          name: "sequence",
+          type: "number",
+          label: t("sales.forms.refinement.sequence", { defaultValue: "Line order" }),
+          description: t("sales.forms.refinement.sequenceHelp", { defaultValue: "Controls where the line appears in the document." }),
+          width: "1/3",
+          defaultValue: 10,
         },
       ],
     },
@@ -1011,6 +1073,7 @@ export const addSaleOrderLineForm = (t: TFunction): FormConfig => ({
 /** Draft line edits — quantity/price/discount (mirrors purchasing edit-line form). */
 export const editSaleOrderLineForm = (t: TFunction): FormConfig => ({
   id: "edit-sale-order-line",
+  submitLabel: t("sales.forms.actions.editSaleOrderLine", { defaultValue: "Save order line" }),
   title: t("sales.forms.editSaleOrderLine.title", {
     defaultValue: "Edit sale order line",
   }),
@@ -1036,12 +1099,13 @@ export const editSaleOrderLineForm = (t: TFunction): FormConfig => ({
           }),
           required: true,
           width: "full",
+          searchable: true,
           options: emptySelect,
         },
         {
           id: "quantity",
           name: "quantity",
-          type: "number",
+          type: "quantity",
           label: t("sales.forms.addSaleOrderLine.fields.quantity"),
           required: true,
           width: "1/2",
@@ -1049,14 +1113,14 @@ export const editSaleOrderLineForm = (t: TFunction): FormConfig => ({
         {
           id: "priceUnit",
           name: "priceUnit",
-          type: "number",
+          type: "money",
           label: t("sales.forms.addSaleOrderLine.fields.priceUnit"),
           width: "1/2",
         },
         {
           id: "discount",
           name: "discount",
-          type: "number",
+          type: "percent",
           label: t("sales.forms.addSaleOrderLine.fields.discount"),
           width: "1/2",
         },
@@ -1069,12 +1133,13 @@ export const createInvoiceFromSaleOrderForm = (t: TFunction): FormConfig => ({
   id: "create-invoice-from-sale-order",
   title: t("sales.forms.createInvoiceFromOrder.title"),
   description: t("sales.forms.createInvoiceFromOrder.description"),
-  submitLabel: t("sales.forms.createInvoiceFromOrder.submitLabel"),
+  submitLabel: t("sales.forms.refinement.createDraftInvoice", { defaultValue: "Create draft invoice" }),
   cancelLabel: t("common.cancel"),
   sections: [
     {
       id: "accounting",
-      title: t("sales.forms.createInvoiceFromOrder.sections.accounting"),
+      title: t("sales.forms.refinement.invoiceAccounts", { defaultValue: "Invoice journal and accounts" }),
+      description: t("sales.forms.refinement.invoiceAccountsHelp", { defaultValue: "Review the journal, sales account and customer receivable account before creating the draft invoice." }),
       fields: [
         {
           id: "journalId",
@@ -1083,6 +1148,7 @@ export const createInvoiceFromSaleOrderForm = (t: TFunction): FormConfig => ({
           label: t("sales.forms.createInvoiceFromOrder.fields.journalId"),
           required: true,
           width: "1/2",
+          searchable: true,
           options: [],
         },
         {
@@ -1092,6 +1158,7 @@ export const createInvoiceFromSaleOrderForm = (t: TFunction): FormConfig => ({
           label: t("sales.forms.createInvoiceFromOrder.fields.defaultIncomeAccountId"),
           required: true,
           width: "1/2",
+          searchable: true,
           options: [],
         },
         {
@@ -1101,15 +1168,15 @@ export const createInvoiceFromSaleOrderForm = (t: TFunction): FormConfig => ({
           label: t("sales.forms.createInvoiceFromOrder.fields.receivableAccountId"),
           required: true,
           width: "1/2",
+          searchable: true,
           options: [],
         },
-        {
-          id: "receivableLineName",
-          name: "receivableLineName",
-          type: "text",
-          label: t("sales.forms.createInvoiceFromOrder.fields.receivableLineName"),
-          width: "full",
-        },
+      ],
+    },
+    {
+      id: "document",
+      title: t("sales.forms.refinement.invoiceDetails", { defaultValue: "Invoice notes and ledger description" }),
+      fields: [
         {
           id: "narration",
           name: "narration",
@@ -1119,6 +1186,20 @@ export const createInvoiceFromSaleOrderForm = (t: TFunction): FormConfig => ({
           width: "full",
           rows: 3,
         },
+        {
+          id: "receivableLineName",
+          name: "receivableLineName",
+          type: "text",
+          label: t("sales.forms.createInvoiceFromOrder.fields.receivableLineName"),
+          width: "full",
+        },
+      ],
+    },
+    {
+      id: "ledger-options",
+      title: t("sales.forms.refinement.ledgerOptions", { defaultValue: "Specialist ledger line options" }),
+      description: t("sales.forms.refinement.ledgerOptionsHelp", { defaultValue: "These settings affect invoice line visibility and reconciliation. Keep the existing values unless your accountant requests a change." }),
+      fields: [
         {
           id: "incomeExcludeFromInvoiceTab",
           name: "incomeExcludeFromInvoiceTab",
@@ -1154,6 +1235,7 @@ export const createInvoiceFromSaleOrderForm = (t: TFunction): FormConfig => ({
 
 export const addReturnOrderLineForm = (t: TFunction): FormConfig => ({
   id: "add-return-order-line",
+  submitLabel: t("sales.forms.actions.addReturnOrderLine", { defaultValue: "Add return line" }),
   title: t("sales.forms.addReturnOrderLine.title"),
   description: t("sales.forms.addReturnOrderLine.description"),
   sections: [
@@ -1168,6 +1250,7 @@ export const addReturnOrderLineForm = (t: TFunction): FormConfig => ({
           label: t("sales.forms.addReturnOrderLine.fields.productId"),
           required: true,
           width: "1/2",
+          searchable: true,
           options: emptySelect,
         },
         {
@@ -1177,12 +1260,13 @@ export const addReturnOrderLineForm = (t: TFunction): FormConfig => ({
           label: t("sales.forms.addReturnOrderLine.fields.uomId"),
           required: true,
           width: "1/2",
+          searchable: true,
           options: emptySelect,
         },
         {
           id: "productUomQty",
           name: "productUomQty",
-          type: "number",
+          type: "quantity",
           label: t("sales.forms.addReturnOrderLine.fields.quantity"),
           required: true,
           width: "1/3",
@@ -1191,7 +1275,7 @@ export const addReturnOrderLineForm = (t: TFunction): FormConfig => ({
         {
           id: "priceUnit",
           name: "priceUnit",
-          type: "number",
+          type: "money",
           label: t("sales.forms.addReturnOrderLine.fields.priceUnit"),
           required: true,
           width: "1/3",
@@ -1213,6 +1297,7 @@ export const newReturnOrderForm = (t: TFunction): FormConfig => {
   const lineFields = addReturnOrderLineForm(t).sections.flatMap((s) => s.fields)
   return {
     id: "new-return-order",
+    submitLabel: t("sales.forms.actions.newReturnOrder", { defaultValue: "Create return order" }),
     title: t("sales.forms.newReturnOrder.title"),
     description: t("sales.forms.newReturnOrder.description"),
     sections: [
@@ -1227,7 +1312,8 @@ export const newReturnOrderForm = (t: TFunction): FormConfig => {
             label: t("sales.forms.newReturnOrder.fields.partnerId"),
             required: true,
             width: "1/2",
-            options: emptySelect,
+            searchable: true,
+          options: emptySelect,
           },
           {
             id: "saleOrderId",
@@ -1235,7 +1321,8 @@ export const newReturnOrderForm = (t: TFunction): FormConfig => {
             type: "select",
             label: t("sales.forms.newReturnOrder.fields.saleOrderId"),
             width: "1/2",
-            options: emptySelect,
+            searchable: true,
+          options: emptySelect,
           },
           {
             id: "returnReason",
@@ -1350,7 +1437,7 @@ export const editSaleOrderForm = (t: TFunction): FormConfig => ({
   sections: [
     {
       id: "header",
-      title: t("sales.forms.editSaleOrder.sections.header"),
+      title: t("sales.forms.refinement.reference", { defaultValue: "Customer reference" }),
       fields: [
         {
           id: "clientOrderRef",
@@ -1359,13 +1446,12 @@ export const editSaleOrderForm = (t: TFunction): FormConfig => ({
           label: t("sales.forms.newSaleOrder.fields.clientOrderRef"),
           width: "1/2",
         },
-        {
-          id: "note",
-          name: "note",
-          type: "textarea",
-          label: t("sales.forms.editSaleOrder.fields.note"),
-          width: "full",
-        },
+      ],
+    },
+    {
+      id: "delivery",
+      title: t("sales.forms.refinement.deliveryTerms", { defaultValue: "Delivery terms" }),
+      fields: [
         {
           id: "incoterm",
           name: "incoterm",
@@ -1380,10 +1466,30 @@ export const editSaleOrderForm = (t: TFunction): FormConfig => ({
           label: t("sales.forms.editSaleOrder.fields.incotermLocation"),
           width: "1/2",
         },
+      ],
+    },
+    {
+      id: "notes",
+      title: t("sales.forms.refinement.notes", { defaultValue: "Order notes" }),
+      fields: [
+        {
+          id: "note",
+          name: "note",
+          type: "textarea",
+          label: t("sales.forms.editSaleOrder.fields.note"),
+          width: "full",
+        },
+      ],
+    },
+    {
+      id: "commission",
+      title: t("sales.forms.refinement.commission", { defaultValue: "Commission" }),
+      description: t("sales.forms.refinement.commissionHelp", { defaultValue: "Optional commission settings for this order. Processing follows the configured commission workflow." }),
+      fields: [
         {
           id: "commissionRatePercent",
           name: "commissionRatePercent",
-          type: "number",
+          type: "percent",
           label: t("sales.forms.editSaleOrder.fields.commissionRatePercent", {
             defaultValue: "Commission rate %",
           }),

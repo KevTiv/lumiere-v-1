@@ -2,9 +2,88 @@
   "version": 1,
   "reducers": [
     {
+      "name": "register_ai_chat_acceptance_fixture",
+      "exposure": "denied",
+      "reason": "Platform superuser-only native acceptance fixture registration; release CI is read-only."
+    },
+    {
+      "name": "ensure_ai_managed_allowance",
+      "exposure": "denied",
+      "reason": "Reviewed managed AI setup; native authorization enforces organization configuration permissions or platform superuser authority."
+    },
+    {
+      "name": "publish_ai_platform_skill",
+      "exposure": "session",
+      "reason": "Reviewed managed AI setup; native authorization enforces organization configuration permissions or platform superuser authority.",
+      "unscoped_reason": "platform superuser-only bundled catalog publication; native authorization is authoritative"
+    },
+    {
+      "name": "set_ai_platform_default",
+      "exposure": "session",
+      "reason": "Reviewed managed AI setup; native authorization enforces organization configuration permissions or platform superuser authority.",
+      "unscoped_reason": "platform superuser-only default selection; native authorization is authoritative"
+    },
+    {
+      "name": "register_ai_platform_template",
+      "exposure": "session",
+      "reason": "Reviewed managed AI setup; native authorization enforces organization configuration permissions or platform superuser authority.",
+      "unscoped_reason": "platform superuser-only template registration; native authorization is authoritative"
+    },
+    {
+      "name": "enroll_ai_company_defaults",
+      "exposure": "session",
+      "reason": "Reviewed managed AI setup; native authorization enforces organization configuration permissions or platform superuser authority."
+    },
+    {
+      "name": "enroll_persistent_platform_operator",
+      "exposure": "denied",
+      "reason": "private operator enrollment; the deployment-compiled exact principal and existing scoped binding are enforced by native authorization",
+      "unscoped_reason": "identity, organization, company and approval reference derive from deployment policy; no caller-supplied enrollment target"
+    },
+    {
+      "name": "provision_ai_company_defaults",
+      "exposure": "session",
+      "reason": "Authenticated organization AI setup; native reducer enforces agent/skill configuration permission, company ownership, funded agent/profile compatibility, and preserves existing overrides."
+    },
+    {
+      "name": "run_ai_owner_configuration_tests",
+      "exposure": "denied",
+      "reason": "isolated native test runner; never an authenticated application operation"
+    },
+    {
+      "name": "share_ai_owner_agent",
+      "exposure": "session",
+      "reason": "reviewed limit-only/shared-agent owner configuration; authenticated human organization administrator, exact revision, immutable actor-bound receipt and current-budget preconditions are enforced by the native owner; requires matching released generated contracts before API integration"
+    },
+    {
+      "name": "set_ai_owner_limit",
+      "exposure": "session",
+      "reason": "reviewed limit-only/shared-agent owner configuration; authenticated human organization administrator, exact revision, immutable actor-bound receipt and current-budget preconditions are enforced by the native owner; requires matching released generated contracts before API integration"
+    },
+    {
+      "name": "run_knowledge_guide_tests",
+      "exposure": "denied",
+      "reason": "in-module development regression only; never session exposed"
+    },
+    {
+      "name": "save_knowledge_guide",
+      "exposure": "session",
+      "reason": "reviewed assistant guide save route; current company/article membership, immutable revision conflict and actor-bound idempotency remain reducer-enforced"
+    },
+    {
+      "name": "abandon_bank_statement_settlement",
+      "exposure": "session",
+      "reason": "reviewed bank settlement lifecycle action; exact expected payment, tenant/company and financial capability checks remain reducer-enforced"
+    },
+    {
       "name": "accept_sale_order_quotation",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "accept_user_invite",
+      "exposure": "denied",
+      "reason": "trusted provider-verified invitation acceptance only"
     },
     {
       "name": "accrue_sale_commission",
@@ -155,6 +234,11 @@
       "name": "add_workflow_human_task_comment",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "advance_ai_run_checkpoint",
+      "exposure": "denied",
+      "reason": "trusted lifecycle gateway only; continuation and capability authority are server-validated"
     },
     {
       "name": "advance_subscription_dunning",
@@ -322,6 +406,11 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "ask_ai_run_question",
+      "exposure": "denied",
+      "reason": "trusted lifecycle gateway only; continuation and capability authority are server-validated"
+    },
+    {
       "name": "assign_benefit_enrollment",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
@@ -382,6 +471,11 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "authorize_ai_run_fork",
+      "exposure": "denied",
+      "reason": "trusted lifecycle gateway only; continuation and capability authority are server-validated"
+    },
+    {
       "name": "award_purchase_rfq_bid",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
@@ -430,6 +524,16 @@
       "name": "cancel_ai_agent_run",
       "exposure": "session",
       "reason": "AI Skills UI action guarded by reducer-side write permission and organization/company ownership checks"
+    },
+    {
+      "name": "correct_withheld_ai_agent_runs",
+      "exposure": "denied",
+      "reason": "Platform-operator-only maintenance (AIH-35); reclassifies completed runs whose recorded summary is a withheld notice, with a per-run audit event; not callable by sessions"
+    },
+    {
+      "name": "cancel_ai_embedding_job",
+      "exposure": "denied",
+      "reason": "Private embedding-runtime recovery; exact active AI writer and current worker/token/revision proof, no generic queue grant or financial settlement"
     },
     {
       "name": "cancel_budget",
@@ -497,6 +601,11 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "cancel_replenishment_run",
+      "exposure": "session",
+      "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
       "name": "cancel_return_order",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
@@ -547,9 +656,19 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "claim_reviewed_mail_delivery",
+      "exposure": "denied",
+      "reason": "trusted exact-message invoice mail dispatch only; generic session transport cannot claim provider dispatch"
+    },
+    {
       "name": "claim_workflow_human_task",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "cleanup_abandoned_account_move_import",
+      "exposure": "session",
+      "reason": "accounting import recovery action guarded by exact parent-job provenance and reducer-side account_move delete permission"
     },
     {
       "name": "clear_contact_categories",
@@ -606,6 +725,11 @@
       "name": "close_ticket",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "compare_ai_runs_checked",
+      "exposure": "denied",
+      "reason": "trusted lifecycle gateway only; continuation and capability authority are server-validated"
     },
     {
       "name": "complete_activity",
@@ -701,6 +825,16 @@
       "name": "compute_so_totals",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "configure_manufacturing_valuation",
+      "exposure": "session",
+      "reason": "invoked by the typed manufacturing valuation configuration frontend BFF caller; domain reducer enforces company ownership and accounting authority"
+    },
+    {
+      "name": "configure_workcenter_cost_rate",
+      "exposure": "session",
+      "reason": "invoked by the typed manufacturing workcenter cost configuration frontend BFF caller; domain reducer enforces company ownership and workcenter write authority"
     },
     {
       "name": "confirm_account_asset",
@@ -978,6 +1112,11 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "create_bom_byproduct",
+      "exposure": "session",
+      "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
       "name": "create_budget_line",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
@@ -996,6 +1135,11 @@
       "name": "create_company",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "create_company_fleet_service_type",
+      "exposure": "session",
+      "reason": "Fleet service setup uses the authenticated organization, an explicit company and the service type create permission"
     },
     {
       "name": "create_company_stock_location",
@@ -1373,6 +1517,16 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "create_manual_account_invoice",
+      "exposure": "session",
+      "reason": "invoked by the Accounting manual invoice and bill workflow"
+    },
+    {
+      "name": "create_manual_invoice",
+      "exposure": "session",
+      "reason": "invoked by the accounting invoice and bill draft forms"
+    },
+    {
       "name": "create_manufacturing_order",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
@@ -1604,6 +1758,11 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "create_purchase_order_once",
+      "exposure": "session",
+      "reason": "reviewed keyed purchase-order create: producer rechecks current create permission, actor/company scope and exact immutable request identity"
+    },
+    {
       "name": "create_purchase_requisition",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
@@ -1672,6 +1831,11 @@
       "name": "create_revenue_recognition_rule",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "create_reviewed_stock_draft",
+      "exposure": "session",
+      "reason": "invoked by the Inventory reviewed purchase and transfer draft route"
     },
     {
       "name": "create_role",
@@ -1950,6 +2114,11 @@
     },
     {
       "name": "create_workorder",
+      "exposure": "session",
+      "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "create_workorder_quality_check",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
     },
@@ -2294,6 +2463,11 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "edit_ai_run_follow_up",
+      "exposure": "denied",
+      "reason": "trusted lifecycle gateway only; author identity, continuation and capability authority are server-validated"
+    },
+    {
       "name": "end_contact_relationship",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
@@ -2308,6 +2482,11 @@
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site",
       "unscoped_reason": "the reducer has no tenant-scope parameter; SpacetimeDB module authorization is authoritative"
+    },
+    {
+      "name": "enqueue_ai_run_follow_up",
+      "exposure": "denied",
+      "reason": "trusted lifecycle gateway only; author identity, continuation and capability authority are server-validated"
     },
     {
       "name": "error_intercompany_transaction",
@@ -2380,6 +2559,11 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "fail_workorder_quality_check",
+      "exposure": "session",
+      "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
       "name": "finalize_import_assistant_job",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
@@ -2395,6 +2579,11 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "finish_manufacturing_order_with_tracking",
+      "exposure": "session",
+      "reason": "explicit tracked manufacturing close intent with exact lot and serial attribution"
+    },
+    {
       "name": "finish_workorder",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
@@ -2403,6 +2592,11 @@
       "name": "fire_workflow_timer",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "fork_ai_run_checked",
+      "exposure": "denied",
+      "reason": "trusted lifecycle gateway only; continuation and capability authority are server-validated"
     },
     {
       "name": "generate_eu_vat_report",
@@ -2508,6 +2702,11 @@
       "name": "import_country_csv",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "import_csv_tracked",
+      "exposure": "session",
+      "reason": "required by the authenticated tracked CSV import endpoint"
     },
     {
       "name": "import_currency_csv",
@@ -2750,9 +2949,19 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "initialize_ai_run_lifecycle",
+      "exposure": "denied",
+      "reason": "trusted lifecycle gateway only; immutable run authority is server-derived"
+    },
+    {
       "name": "initialize_default_form_configs",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "interrupt_ai_run",
+      "exposure": "denied",
+      "reason": "trusted lifecycle gateway only; continuation and capability authority are server-validated"
     },
     {
       "name": "invoice_po_line",
@@ -2821,6 +3030,16 @@
     },
     {
       "name": "mark_action_sent",
+      "exposure": "session",
+      "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "mark_all_notifications_read",
+      "exposure": "session",
+      "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "mark_notification_read",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
     },
@@ -2898,6 +3117,11 @@
       "name": "pack_stock_picking",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "park_ai_run_for_budget",
+      "exposure": "denied",
+      "reason": "trusted gateway only; budget denial classification and safe-boundary checks are server-controlled"
     },
     {
       "name": "pass_quality_check",
@@ -3005,6 +3229,11 @@
       "reason": "trusted API-server platform-control projection only; organization and identity are server-derived"
     },
     {
+      "name": "promote_ai_run_follow_up",
+      "exposure": "denied",
+      "reason": "trusted lifecycle gateway only; author identity, continuation and capability authority are server-validated"
+    },
+    {
       "name": "promote_ai_skill_version",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
@@ -3055,6 +3284,11 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "receive_po_line_once",
+      "exposure": "session",
+      "reason": "Purchasing operator keyed receipt workflow; producer rechecks current write permission, scope and exact invocation identity"
+    },
+    {
       "name": "recognize_amortization_line",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
@@ -3080,6 +3314,11 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "reconcile_ai_run_effect",
+      "exposure": "denied",
+      "reason": "trusted lifecycle gateway only; effect reconciliation is server-authorized"
+    },
+    {
       "name": "reconcile_payment_with_invoice",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
@@ -3098,6 +3337,11 @@
       "name": "record_ai_reasoning_event",
       "exposure": "denied",
       "reason": "internal governed-intelligence persistence; never exposed through the session BFF"
+    },
+    {
+      "name": "record_ai_run_effect",
+      "exposure": "denied",
+      "reason": "trusted lifecycle gateway only; effect planning is server-authorized"
     },
     {
       "name": "record_ai_spend",
@@ -3275,6 +3519,11 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "release_document_legal_hold",
+      "exposure": "session",
+      "reason": "reviewed document-page action: releases an active legal hold behind document admin permission and audit logging, mirroring apply_document_legal_hold"
+    },
+    {
       "name": "release_picking_wave",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
@@ -3335,9 +3584,19 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "reorder_ai_run_follow_up",
+      "exposure": "denied",
+      "reason": "trusted lifecycle gateway only; author identity, continuation and capability authority are server-validated"
+    },
+    {
       "name": "reorder_proposal_line_items",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "repair_cancelled_workflow_tasks",
+      "exposure": "session",
+      "reason": "explicit actor-owned replay receipt and cancelled instance revision guard an audited task-projection repair; current organization, company, source and workflow authorization remains reducer-enforced"
     },
     {
       "name": "replace_contact_categories",
@@ -3345,9 +3604,19 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "reply_ai_run_question",
+      "exposure": "denied",
+      "reason": "trusted lifecycle gateway only; respondent identity and role are server-derived"
+    },
+    {
       "name": "request_expense_policy_exception",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "request_workflow_subject_snapshot",
+      "exposure": "session",
+      "reason": "reviewed requester-scoped workflow snapshot read guarded by workflow command permission, subject read permission, and organization/company ownership checks"
     },
     {
       "name": "reserve_serial",
@@ -3360,9 +3629,19 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "reset_account_move_to_draft",
+      "exposure": "session",
+      "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
       "name": "reset_leave_to_draft",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "resolve_ai_run_budget_park",
+      "exposure": "denied",
+      "reason": "trusted gateway only; requires the dedicated ai.run.budget.resolve grant and a checked continuation"
     },
     {
       "name": "resolve_inventory_exception",
@@ -3400,6 +3679,21 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "resubmit_bank_statement_settlement",
+      "exposure": "session",
+      "reason": "reviewed bank settlement lifecycle action; exact expected payment, tenant/company and financial capability checks remain reducer-enforced"
+    },
+    {
+      "name": "resubmit_workflow_human_task",
+      "exposure": "session",
+      "reason": "explicit actor-owned replay receipt and unique predecessor link guard a revision-bound Finance approval resubmission; current organization, company, source and workflow authorization remains reducer-enforced"
+    },
+    {
+      "name": "resume_ai_run_checked",
+      "exposure": "denied",
+      "reason": "trusted lifecycle gateway only; continuation and capability authority are server-validated"
+    },
+    {
       "name": "resume_subscription",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
@@ -3418,6 +3712,11 @@
       "name": "retry_iot_action",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "reverse_bank_statement_settlement",
+      "exposure": "session",
+      "reason": "reviewed bank settlement lifecycle action; exact expected payment, tenant/company and financial capability checks remain reducer-enforced"
     },
     {
       "name": "reverse_payment_transaction",
@@ -3500,6 +3799,36 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "run_manufacturing_actual_cost_valuation_test",
+      "exposure": "denied",
+      "reason": "isolated persisted cost and accounting valuation proof; never exposed through the session BFF"
+    },
+    {
+      "name": "run_manufacturing_bom_routing_lifecycle_test",
+      "exposure": "denied",
+      "reason": "isolated persisted routing ownership proof; never exposed through the session BFF"
+    },
+    {
+      "name": "run_manufacturing_bom_to_close_domain_lifecycle_test",
+      "exposure": "denied",
+      "reason": "isolated persisted manufacturing lifecycle proof; never exposed through the session BFF"
+    },
+    {
+      "name": "run_manufacturing_cost_configuration_scope_test",
+      "exposure": "denied",
+      "reason": "isolated persisted cost configuration authorization proof; never exposed through the session BFF"
+    },
+    {
+      "name": "run_manufacturing_tracked_output_test",
+      "exposure": "denied",
+      "reason": "isolated persisted domain proof; never exposed through the session BFF"
+    },
+    {
+      "name": "run_purchasing_keyed_operations_test",
+      "exposure": "denied",
+      "reason": "isolated persisted keyed purchasing replay proof; never exposed through the session BFF"
+    },
+    {
       "name": "run_traceability_report",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
@@ -3510,9 +3839,19 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "save_personal_page_layout",
+      "exposure": "denied",
+      "reason": "owner-scoped personal page preferences require explicit API admission, company membership and current widget read permissions"
+    },
+    {
       "name": "save_presentation_module",
       "exposure": "denied",
       "reason": "personal draft persistence awaits pinned contract and owner-scoped API admission"
+    },
+    {
+      "name": "save_workflow_builder_draft",
+      "exposure": "session",
+      "reason": "authenticated visual workflow builder with company and revision checks"
     },
     {
       "name": "save_proposal_version",
@@ -3525,6 +3864,11 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "schedule_replenishment_run",
+      "exposure": "session",
+      "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
       "name": "schedule_sales_sla_escalation",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
@@ -3533,6 +3877,21 @@
       "name": "schedule_tax_deadline_updates",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "scrap_finished_manufacturing_output",
+      "exposure": "session",
+      "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "scrap_manufacturing_material",
+      "exposure": "session",
+      "reason": "explicit in-progress BOM material wastage intent before consumption"
+    },
+    {
+      "name": "scrap_tracked_manufacturing_output",
+      "exposure": "session",
+      "reason": "explicit tracked output scrap intent from an exact MO-owned move"
     },
     {
       "name": "seed_statutory_expense_mileage_rates",
@@ -3550,9 +3909,29 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "set_ai_agent_action",
+      "exposure": "session",
+      "reason": "authenticated AI settings action toggle; server enforces ai_agent:write and organization ownership"
+    },
+    {
       "name": "set_ai_agent_active",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "set_ai_agent_model",
+      "exposure": "session",
+      "reason": "authorized model allowlist toggle; preserves agent identity, company scope and unrelated configuration"
+    },
+    {
+      "name": "check_ai_agent_activation",
+      "exposure": "denied",
+      "reason": "read-only native authorization probe for reviewed operator activation; never dispatched through the tenant BFF"
+    },
+    {
+      "name": "publish_dashboard",
+      "exposure": "session",
+      "reason": "invoked by Reports to publish a reviewed dashboard layout and audience"
     },
     {
       "name": "set_ai_capability_role_grant",
@@ -3625,6 +4004,11 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "set_bom_operations",
+      "exposure": "denied",
+      "reason": "BOM routing assignment has no enumerated frontend BFF caller; reducer remains permission-gated in the domain runtime"
+    },
+    {
       "name": "set_commodity_price_index",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
@@ -3683,6 +4067,11 @@
       "name": "set_iot_threshold",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "set_member_access",
+      "exposure": "session",
+      "reason": "atomic organization-scoped member access editor"
     },
     {
       "name": "set_project_active",
@@ -3800,6 +4189,11 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "steer_ai_run",
+      "exposure": "denied",
+      "reason": "trusted lifecycle gateway only; actor identity and revalidation are server-controlled"
+    },
+    {
       "name": "stop_timesheet_timer",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
@@ -3910,6 +4304,16 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "unregister_payment_allocations",
+      "exposure": "denied",
+      "reason": "allocation unwind is an internal accounting primitive reached atomically through cancel_payment; no enumerated frontend BFF caller"
+    },
+    {
+      "name": "unreserve_stock_picking",
+      "exposure": "session",
+      "reason": "reviewed transfer-page action: company-scoped assigned-to-confirmed transition with reservation release and permission checks"
+    },
+    {
       "name": "unreserve_stock_quant",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
@@ -3988,6 +4392,11 @@
       "name": "update_ai_agent",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "update_ai_chat_session_title",
+      "exposure": "session",
+      "reason": "interactive chat rename requires active company access and authenticated session ownership"
     },
     {
       "name": "update_ai_reducer_allowlist",
@@ -4156,6 +4565,11 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "update_document_template",
+      "exposure": "session",
+      "reason": "reviewed template editing and activation lifecycle; document_template write permission, exact organization/company scope and immutable invoice-profile protections remain reducer-enforced"
+    },
+    {
       "name": "update_employee",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
@@ -4179,6 +4593,11 @@
       "name": "update_fleet_vehicle",
       "exposure": "session",
       "reason": "reviewed Fleet assignment write guarded by permission and organization/company ownership checks"
+    },
+    {
+      "name": "update_fleet_vehicle_details",
+      "exposure": "session",
+      "reason": "reviewed Fleet details write guarded by permission and organization/company ownership checks"
     },
     {
       "name": "update_form_field",
@@ -4264,6 +4683,11 @@
       "name": "update_leave_type",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "update_manufacturing_order",
+      "exposure": "session",
+      "reason": "reviewed Manufacturing Draft-order write guarded by permission, Draft-state and organization/company ownership checks"
     },
     {
       "name": "update_metric_values",
@@ -4478,6 +4902,11 @@
       "name": "update_stock_location",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "update_stock_picking",
+      "exposure": "session",
+      "reason": "reviewed transfer-page header edit: company-scoped draft-only write with permission checks"
     },
     {
       "name": "update_stock_production_lot",
@@ -4726,64 +5155,159 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
-      "name": "advance_ai_run_checkpoint",
+      "name": "recover_ai_provider_attempt",
       "exposure": "denied",
-      "reason": "trusted lifecycle gateway only; continuation and capability authority are server-validated"
+      "reason": "approved recovery is an internal capability with no session BFF route"
     },
     {
-      "name": "ask_ai_run_question",
+      "name": "run_ai_spend_recovery_tests",
       "exposure": "denied",
-      "reason": "trusted lifecycle gateway only; continuation and capability authority are server-validated"
+      "reason": "isolated persisted spend recovery proof; never exposed through the session BFF"
     },
     {
-      "name": "authorize_ai_run_fork",
+      "name": "withdraw_ai_run_follow_up",
       "exposure": "denied",
-      "reason": "trusted lifecycle gateway only; continuation and capability authority are server-validated"
+      "reason": "trusted lifecycle gateway only; author identity, continuation and capability authority are server-validated"
     },
     {
-      "name": "compare_ai_runs_checked",
-      "exposure": "denied",
-      "reason": "trusted lifecycle gateway only; continuation and capability authority are server-validated"
+      "name": "nominate_knowledge_guide",
+      "exposure": "session",
+      "reason": "Exact author/current-revision guide nomination; canonical complete evidence selection deduplicated through existing knowledge owner."
     },
     {
-      "name": "fork_ai_run_checked",
-      "exposure": "denied",
-      "reason": "trusted lifecycle gateway only; continuation and capability authority are server-validated"
+      "name": "purge_reviewed_expired_documents",
+      "exposure": "session",
+      "reason": "Exact reviewed organization-wide eligible document set compared inside canonical purge transaction; stale scope rejects."
     },
     {
-      "name": "initialize_ai_run_lifecycle",
+      "name": "run_configured_record_creation_tests",
       "exposure": "denied",
-      "reason": "trusted lifecycle gateway only; immutable run authority is server-derived"
+      "reason": "Development-only native configured creation regression; never session exposed."
     },
     {
-      "name": "interrupt_ai_run",
+      "name": "create_ai_prepaid_account",
       "exposure": "denied",
-      "reason": "trusted lifecycle gateway only; continuation and capability authority are server-validated"
+      "reason": "trusted prepaid operator only; dedicated organization funding-service binding and narrow permission required; never generic session exposed"
     },
     {
-      "name": "reconcile_ai_run_effect",
+      "name": "enable_ai_prepaid_account",
       "exposure": "denied",
-      "reason": "trusted lifecycle gateway only; effect reconciliation is server-authorized"
+      "reason": "trusted prepaid operator only; dedicated organization funding-service binding and narrow permission required; never generic session exposed"
     },
     {
-      "name": "record_ai_run_effect",
+      "name": "record_ai_prepaid_funding",
       "exposure": "denied",
-      "reason": "trusted lifecycle gateway only; effect planning is server-authorized"
+      "reason": "trusted prepaid operator only; dedicated organization funding-service binding and narrow permission required; never generic session exposed"
     },
     {
-      "name": "reply_ai_run_question",
+      "name": "save_ai_work_program_draft",
       "exposure": "denied",
-      "reason": "trusted lifecycle gateway only; respondent identity and role are server-derived"
+      "reason": "new reusable-work foundation; source-only until immutable generated contracts, typed API transport and reviewed admission are released"
     },
     {
-      "name": "resume_ai_run_checked",
+      "name": "nominate_ai_work_program_output",
       "exposure": "denied",
-      "reason": "trusted lifecycle gateway only; continuation and capability authority are server-validated"
+      "reason": "new reusable-work foundation; source-only until immutable generated contracts, typed API transport and reviewed admission are released"
     },
     {
-      "name": "steer_ai_run",
+      "name": "register_ai_work_program_recipe",
       "exposure": "denied",
-      "reason": "trusted lifecycle gateway only; actor identity and revalidation are server-controlled"
+      "reason": "new reusable-work foundation; source-only until immutable generated contracts, typed API transport and reviewed admission are released"
+    },
+    {
+      "name": "revoke_ai_work_program_recipe",
+      "exposure": "denied",
+      "reason": "new reusable-work foundation; source-only until immutable generated contracts, typed API transport and reviewed admission are released"
+    },
+    {
+      "name": "configure_ai_metered_price",
+      "exposure": "denied",
+      "reason": "Private metered Mistral operator operation; no generic session dispatch. Exact service grants, company and immutable usage bindings remain native-owned."
+    },
+    {
+      "name": "reserve_ai_metered_spend",
+      "exposure": "denied",
+      "reason": "Private metered Mistral operator operation; no generic session dispatch. Exact service grants, company and immutable usage bindings remain native-owned."
+    },
+    {
+      "name": "settle_ai_metered_spend",
+      "exposure": "denied",
+      "reason": "Private metered Mistral operator operation; no generic session dispatch. Exact service grants, company and immutable usage bindings remain native-owned."
+    },
+    {
+      "name": "reconcile_ai_metered_spend",
+      "exposure": "denied",
+      "reason": "Private metered Mistral operator operation; no generic session dispatch. Exact service grants, company and immutable usage bindings remain native-owned."
+    },
+    {
+      "name": "claim_ai_metered_dispatch",
+      "exposure": "denied",
+      "reason": "Private atomic metered provider dispatch claim; exact service grant and durable reservation ownership, never generic session dispatch."
+    },
+    {
+      "name": "move_document",
+      "exposure": "session",
+      "reason": "reviewed document folder lifecycle action; current organization/company, ancestor access, descendant safety and destination checks remain reducer-enforced"
+    },
+    {
+      "name": "move_document_folder",
+      "exposure": "session",
+      "reason": "reviewed document folder lifecycle action; current organization/company, ancestor access, descendant safety and destination checks remain reducer-enforced"
+    },
+    {
+      "name": "restore_document_folder",
+      "exposure": "session",
+      "reason": "reviewed document folder lifecycle action; current organization/company, ancestor access, descendant safety and destination checks remain reducer-enforced"
+    },
+    {
+      "name": "trash_document_folder",
+      "exposure": "session",
+      "reason": "reviewed document folder lifecycle action; current organization/company, ancestor access, descendant safety and destination checks remain reducer-enforced"
+    },
+    {
+      "name": "cancel_approved_leave",
+      "exposure": "session",
+      "reason": "spacetimedb/src/hr/leaves.rs: cancellation requires an approved leave in an open payroll period and preserves the original decision."
+    },
+    {
+      "name": "set_pos_cash_variance_limit",
+      "exposure": "session",
+      "reason": "spacetimedb/src/sales/pos_transactions.rs: manager sets the integrated drawer limit with no active sessions."
+    },
+    {
+      "name": "request_pos_session_close",
+      "exposure": "session",
+      "reason": "spacetimedb/src/sales/pos_transactions.rs: a unique close request locks the verified drawer count for independent review."
+    },
+    {
+      "name": "review_pos_session_close",
+      "exposure": "session",
+      "reason": "spacetimedb/src/sales/pos_transactions.rs: a different manager resolves the current close request after rechecking the drawer."
+    },
+    {
+      "name": "queue_project_delivery",
+      "exposure": "session",
+      "reason": "spacetimedb/src/projects/psa_advanced.rs: user explicitly authorizes one new validated delivery for a project. Historical requests never become sendable."
+    },
+    {
+      "name": "claim_project_delivery",
+      "exposure": "denied",
+      "reason": "spacetimedb/src/projects/psa_advanced.rs: the active project worker exclusively claims a queued scoped request before network I/O."
+    },
+    {
+      "name": "record_project_delivery",
+      "exposure": "denied",
+      "reason": "spacetimedb/src/projects/psa_advanced.rs: active project worker records an immutable receipt or requests review against a matching claim."
+    },
+    {
+      "name": "dispatch_cycle_count_rotation",
+      "exposure": "denied",
+      "reason": "spacetimedb/src/inventory/cycle_count/rotation.rs: the registered workflow worker rechecks scope and due receipts before each effect"
+    },
+    {
+      "name": "set_cycle_count_rotation_paused",
+      "exposure": "session",
+      "reason": "spacetimedb/src/inventory/cycle_count/rotation.rs: the authorized count planner sets explicit pause state on a single company-scoped batch"
     }
   ]
 }

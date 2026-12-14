@@ -1,12 +1,16 @@
 //! Accounting domain test suite — invoke via `run_all_accounting_tests` reducer.
 pub mod active_company_matrix_test;
 pub mod adversarial_p0_fixes_test;
+pub mod bank_settlement_lifecycle_test;
 pub mod budgeting_test;
+pub mod business_changes_test;
 pub mod fixed_assets_test;
 pub mod fx_revaluation_test;
 pub mod helpers;
 pub mod ic_consolidation_test;
+pub mod invoice_profile_test;
 pub mod journal_entries_test;
+pub mod manual_invoices_test;
 pub mod option_vec_semantics_test;
 pub mod payment_management_test;
 pub mod payment_terms_test;
@@ -16,6 +20,7 @@ pub mod posted_immutability_test;
 pub mod relational_integrity_test;
 pub mod tax_deadline_scheduler_test;
 pub mod trial_balance_test;
+pub mod vat_test;
 
 use spacetimedb::ReducerContext;
 
@@ -78,20 +83,42 @@ pub fn run_accounting_fixed_asset_ownership_test(ctx: &ReducerContext) -> Result
 
 #[spacetimedb::reducer]
 pub fn run_accounting_post_invoice_test(ctx: &ReducerContext) -> Result<(), String> {
+    business_changes_test::test_accounting_line_addition_history_is_native_and_scoped(ctx)
+        .map_err(|error| format!("trusted accounting line addition history: {error}"))?;
+    business_changes_test::test_accounting_line_history_is_native_exact_and_replay_safe(ctx)
+        .map_err(|error| format!("trusted accounting change history: {error}"))?;
+    invoice_profile_test::test_invoice_profiles_capture_trusted_identity_and_freeze_at_posting(ctx)
+        .map_err(|error| format!("invoice profile snapshots: {error}"))?;
     journal_entries_test::test_post_customer_invoice_creates_move_lines(ctx)
         .map_err(|e| format!("post_customer_invoice: {e}"))?;
+    journal_entries_test::test_manual_invoice_is_atomic_balanced_and_idempotent(ctx)
+        .map_err(|e| format!("manual_invoice_atomic: {e}"))?;
     journal_entries_test::test_cross_tenant_move_mutations_fail_closed(ctx)
         .map_err(|e| format!("cross_tenant_move_mutations: {e}"))?;
     journal_entries_test::test_create_credit_note_rejects_cross_tenant_invoice(ctx)
         .map_err(|e| format!("ACC-RI-024 credit_note_cross_tenant: {e}"))?;
     journal_entries_test::test_add_account_move_line_rejects_invalid_and_cross_org_tax_id(ctx)
-        .map_err(|e| format!("ACC-004 tax_id_validation: {e}"))
+        .map_err(|e| format!("ACC-004 tax_id_validation: {e}"))?;
+    journal_entries_test::test_reset_account_move_to_draft_only_from_cancelled(ctx)
+        .map_err(|e| format!("reset_account_move_to_draft: {e}"))?;
+    manual_invoices_test::test_manual_invoice_is_atomic_balanced_and_idempotent(ctx)
+        .map_err(|e| format!("manual_account_invoice: {e}"))
 }
 
 #[spacetimedb::reducer]
 pub fn run_accounting_payment_reconcile_test(ctx: &ReducerContext) -> Result<(), String> {
+    payments_test::test_bank_statement_settlement_exact_effect(ctx)
+        .map_err(|e| format!("bank_statement_settlement_exact_effect: {e}"))?;
+    payments_test::test_bank_settlement_approval_and_last_cent(ctx)
+        .map_err(|e| format!("bank_settlement_approval_and_last_cent: {e}"))?;
+    payments_test::test_bank_reversal_multi_invoice_shared_order_and_supplier(ctx)
+        .map_err(|e| format!("bank_reversal_multi_invoice_shared_order_and_supplier: {e}"))?;
+    bank_settlement_lifecycle_test::test_bank_settlement_recovery_replay_and_denials(ctx)
+        .map_err(|e| format!("bank_settlement_recovery_replay_and_denials: {e}"))?;
     payments_test::test_payment_reconciles_invoice(ctx)
         .map_err(|e| format!("payment_reconciles_invoice: {e}"))?;
+    payments_test::test_reconciled_payment_unwind_and_cancel_exact_effect(ctx)
+        .map_err(|e| format!("payment_unwind_and_cancel: {e}"))?;
     payments_test::test_payment_create_rejects_invalid_relations(ctx)
         .map_err(|e| format!("payment_create_relations: {e}"))
 }
@@ -120,10 +147,14 @@ pub fn run_accounting_payment_term_update_test(ctx: &ReducerContext) -> Result<(
 pub fn run_accounting_period_lock_test(ctx: &ReducerContext) -> Result<(), String> {
     period_lock_test::test_fiscal_ownership_is_derived_and_tenant_scoped(ctx)
         .map_err(|e| format!("fiscal ownership: {e}"))?;
+    period_lock_test::test_close_rechecks_records_and_preserves_sign_off(ctx)
+        .map_err(|e| format!("period close sign-off: {e}"))?;
     period_lock_test::test_post_blocked_in_closed_period(ctx)
         .map_err(|e| format!("period_lock invoice: {e}"))?;
     period_lock_test::test_post_payment_blocked_in_closed_period(ctx)
-        .map_err(|e| format!("period_lock payment: {e}"))
+        .map_err(|e| format!("period_lock payment: {e}"))?;
+    period_lock_test::test_payment_allocation_unwind_blocked_in_closed_period(ctx)
+        .map_err(|e| format!("period_lock payment unwind: {e}"))
 }
 
 #[spacetimedb::reducer]
@@ -158,6 +189,8 @@ pub fn run_accounting_payment_management_test(ctx: &ReducerContext) -> Result<()
         .map_err(|e| format!("payment_transaction_fee_and_void: {e}"))?;
     payment_management_test::test_payment_allocation_updates_ledger_and_reverses(ctx)
         .map_err(|e| format!("payment_allocation_ledger_mutation: {e}"))?;
+    payment_management_test::test_seed_payment_ledger_and_partial_report_balance(ctx)
+        .map_err(|e| format!("seed_payment_ledger_and_owner_report_balance: {e}"))?;
     crate::pretenant_cert::payments_cert::run_payments_certification(ctx)?;
     crate::pretenant_cert::state_machine_cert::run_payments_state_machine(ctx)?;
     log::info!("✅ run_accounting_payment_management_test complete");

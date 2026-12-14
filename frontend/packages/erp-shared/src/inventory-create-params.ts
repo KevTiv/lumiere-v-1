@@ -26,23 +26,18 @@ import type {
   CreateWarehouseTaskParams,
 } from "@lumiere/stdb/types"
 
-import { formValue as field, optionalBigIntU64, u64IdArrayFromForm } from "./form-coercion"
+import {
+  finiteNumberFromForm as num,
+  formValue as field,
+  optionalBigIntU64,
+  optionalTrimmedString,
+  u64IdArrayFromForm,
+} from "./form-coercion"
 import { stbTimestampFromDate } from "./stb-timestamp"
-
-function optionalTrimmedString(v: unknown): string | undefined {
-  if (v == null) return undefined
-  const s = String(v).trim()
-  return s === "" ? undefined : s
-}
 
 function requiredBigIntU64(v: unknown): bigint | null {
   const b = optionalBigIntU64(v)
   return b === undefined ? null : b
-}
-
-function num(v: unknown, fallback = 0): number {
-  const n = Number(v)
-  return Number.isFinite(n) ? n : fallback
 }
 
 function bool(v: unknown, fallback = false): boolean {

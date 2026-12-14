@@ -13,6 +13,7 @@ import {
   projectionSchemaHash,
   type ProductCategory,
 } from "./generated/product-category.ts";
+import { scopeKey } from "./contracts.ts";
 import { openNodeSqlite } from "./node-sqlite.ts";
 import { ProjectionStore } from "./projection-store.ts";
 import { SyncEngine } from "./sync-engine.ts";
@@ -459,4 +460,40 @@ test("notification failure reports the committed checkpoint without false sync f
   assert.equal(result.notificationError, error);
   assert.equal(store.checkpoint(), "10");
   assert.deepEqual(await store.repository.list(), [row()]);
+});
+
+test("upgrading a cursor-only reader keeps its checkpoint and records freshness only on commit", async (t) => {
+  const connection = openNodeSqlite(":memory:");
+  t.after(() => connection.close());
+  connection.exec(
+    "CREATE TABLE _lumiere_sync_checkpoint (scope TEXT PRIMARY KEY, cursor TEXT NOT NULL);",
+  );
+  connection.run(
+    "INSERT INTO _lumiere_sync_checkpoint (scope, cursor) VALUES (?, ?)",
+    [scopeKey(scope), "10"],
+  );
+  const store = new ProjectionStore(connection, scope);
+  assert.equal(store.checkpoint(), "10");
+  assert.equal(store.lastSyncedAt(), null);
+  const engine = new SyncEngine(store, {
+    snapshot: async () => {
+      throw new Error("unexpected resnapshot");
+    },
+    pull: async () => pull([]),
+  });
+  connection.exec(
+    "CREATE TRIGGER fail_checkpoint BEFORE UPDATE ON _lumiere_sync_checkpoint BEGIN SELECT RAISE(ABORT, 'injected failure'); END;",
+  );
+  await assert.rejects(engine.sync(), /injected failure/);
+  assert.equal(store.lastSyncedAt(), null);
+  connection.exec("DROP TRIGGER fail_checkpoint");
+  const started = Date.now();
+  await engine.sync();
+  const when = store.lastSyncedAt();
+  assert.ok(when !== null && when >= started && when <= Date.now());
+  assert.equal(new ProjectionStore(connection, scope).lastSyncedAt(), when);
+  const other = new ProjectionStore(connection, { ...scope, companyId: "8" });
+  assert.equal(other.lastSyncedAt(), null);
+  store.clear();
+  assert.equal(new ProjectionStore(connection, scope).lastSyncedAt(), null);
 });

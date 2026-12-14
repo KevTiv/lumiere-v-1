@@ -1,9 +1,16 @@
+import type { ChartRecordGroups } from "./stored-dashboard-drill-target"
 import type { ReactNode } from "react"
+import type { ChartDatum, ChartSeriesSpec, ChartValueFormat } from "./chart-format"
+import type { RankedBarItem } from "../charts/ranked-bar-list"
+import type { ShareBarRow } from "../charts/segmented-share-bar"
+import type { RadialGaugeStat, RadialGaugeTone } from "../charts/radial-gauge"
+import type { EntityColumn, EntityRow } from "./entity-view-types"
 
-export type GridWidth = "full" | "2/3" | "1/2" | "1/3"
+export type GridWidth = "full" | "2/3" | "1/2" | "1/3" | "1/4"
 
 export type WidgetType =
   | "kpi"
+  | "diagnostic"
   | "area-chart"
   | "line-chart"
   | "bar-chart"
@@ -22,6 +29,12 @@ export type WidgetType =
   | "activity-rings"
   | "countdown"
   | "quick-actions"
+  | "combo-chart"
+  | "step-chart"
+  | "ranked-bars"
+  | "share-bar"
+  | "radial-gauge"
+  | "tabbed-table"
 
 export interface BaseWidget {
   id: string
@@ -29,6 +42,7 @@ export interface BaseWidget {
   title: string
   width: GridWidth
   useCard?: boolean
+  sourceRecords?: ChartRecordGroups
 }
 
 export interface KPIWidget extends BaseWidget {
@@ -43,12 +57,36 @@ export interface KPIWidget extends BaseWidget {
   }
 }
 
+export interface DiagnosticWidget extends BaseWidget {
+  type: "diagnostic"
+  data: {
+    code:
+      | "invalid-binding"
+      | "invalid-filter"
+      | "invalid-operator"
+      | "invalid-aggregation"
+      | "invalid-sort"
+      | "invalid-chart-type"
+      | "invalid-widget-type"
+      | "missing-model"
+      | "missing-group-by"
+      | "missing-time-field"
+      | "invalid-timestamp"
+      | "missing-measure"
+    message: string
+    rejectedRows?: number
+  }
+}
+
 export interface AreaChartWidget extends BaseWidget {
   type: "area-chart"
   data: {
     series: { name: string; color: string }[]
     values: Array<{ [key: string]: string | number }>
     xAxisKey: string
+    onCategoryClick?: (category: string) => void
+    /** False for counts; omitted for continuous monetary measures. */
+    allowDecimals?: boolean
   }
 }
 
@@ -58,6 +96,7 @@ export interface LineChartWidget extends BaseWidget {
     series: { name: string; color: string }[]
     values: Array<{ [key: string]: string | number }>
     xAxisKey: string
+    onCategoryClick?: (category: string) => void
   }
 }
 
@@ -67,9 +106,11 @@ export interface BarChartWidget extends BaseWidget {
     series: { name: string; color: string }[]
     values: Array<{ [key: string]: string | number }>
     categoryKey: string
+    /** False for counts; omitted for continuous monetary measures. */
+    allowDecimals?: boolean
     layout?: "horizontal" | "vertical"
     stacked?: boolean
-    onSegmentClick?: (name: string) => void
+    onSegmentClick?: (name: string, category?: string) => void
     onCategoryClick?: (category: string) => void
   }
 }
@@ -77,13 +118,15 @@ export interface BarChartWidget extends BaseWidget {
 export interface DonutChartWidget extends BaseWidget {
   type: "donut-chart"
   data: {
-    segments: Array<{ name: string; value: number; color?: string }>
+    segments: Array<{ id?: string; name: string; value: number; color?: string }>
     /** Pixels or percentage string (e.g. "62%"). Defaults to "62%". */
     innerRadius?: number | string
     /** Small caption rendered under the total in the donut hole. */
     centerLabel?: string
     /** Message shown when there are no segments. Defaults to "No data". */
     emptyLabel?: string
+    /** Prefer the stable ID when provided. Segments without an ID are then display-only. */
+    onSegmentIdClick?: (id: string) => void
     onSegmentClick?: (name: string) => void
   }
 }
@@ -126,6 +169,10 @@ export interface StatCardsWidget extends BaseWidget {
       label: string
       value: string | number
       change?: number
+      /** Comparison the change refers to, e.g. "vs last month". */
+      changeLabel?: string
+      /** A rise is bad (costs, overdue): colours flip. */
+      invertChange?: boolean
       icon?: string
       testId?: string
       onClick?: () => void
@@ -226,8 +273,93 @@ export interface QuickActionsWidget extends BaseWidget {
   }
 }
 
+export interface ComboChartWidget extends BaseWidget {
+  type: "combo-chart"
+  data: {
+    xAxisKey: string
+    bars: ChartSeriesSpec[]
+    line: ChartSeriesSpec
+    /** "right" (default) gives the line its own axis; "left" shares the bars' axis. */
+    lineAxis?: "left" | "right"
+    stacked?: boolean
+    values: ChartDatum[]
+    valueFormat?: ChartValueFormat
+    lineFormat?: ChartValueFormat
+  }
+}
+
+export interface StepChartWidget extends BaseWidget {
+  type: "step-chart"
+  data: {
+    xAxisKey: string
+    series: ChartSeriesSpec
+    values: ChartDatum[]
+    variant?: "line" | "bar"
+    /** Flagged x values; omitted → outliers are detected automatically. */
+    anomalies?: string[]
+    reference?: { value: number; label: string }
+    valueFormat?: ChartValueFormat
+  }
+}
+
+export interface RankedBarsWidget extends BaseWidget {
+  type: "ranked-bars"
+  data: {
+    items: RankedBarItem[]
+    valueFormat?: ChartValueFormat
+    maxItems?: number
+    changeLabel?: string
+    emptyLabel?: string
+    onItemClick?: (label: string) => void
+  }
+}
+
+export interface ShareBarWidget extends BaseWidget {
+  type: "share-bar"
+  data: {
+    segments: ChartSeriesSpec[]
+    rows: ShareBarRow[]
+    valueFormat?: ChartValueFormat
+    showTable?: boolean
+    emptyLabel?: string
+  }
+}
+
+export interface RadialGaugeWidget extends BaseWidget {
+  type: "radial-gauge"
+  data: {
+    value: number
+    max: number
+    label: string
+    valueFormat?: ChartValueFormat
+    /** Centre text written out in full; wins over `valueFormat`. */
+    display?: string
+    stats?: RadialGaugeStat[]
+    tone?: RadialGaugeTone
+  }
+}
+
+/** A table row in a tabbed table: the row's fields plus the tabs it shows under. */
+export interface TabbedTableRow extends EntityRow {
+  id: string | number
+  tabIds: string[]
+}
+
+export interface TabbedTableWidget extends BaseWidget {
+  type: "tabbed-table"
+  data: {
+    /** A tab with id "all" lists every row; any other tab lists rows whose `tabIds` include it. */
+    tabs: Array<{ id: string; label: string }>
+    columns: EntityColumn[]
+    rows: TabbedTableRow[]
+    emptyMessage?: string
+    onRowClick?: (row: TabbedTableRow) => void
+  }
+}
+
 export type DashboardWidget =
   | KPIWidget
+  | DiagnosticWidget
   | AreaChartWidget
   | LineChartWidget
   | BarChartWidget
@@ -246,8 +378,17 @@ export type DashboardWidget =
   | ActivityRingsWidget
   | CountdownWidget
   | QuickActionsWidget
+  | ComboChartWidget
+  | StepChartWidget
+  | RankedBarsWidget
+  | ShareBarWidget
+  | RadialGaugeWidget
+  | TabbedTableWidget
 
 export interface DashboardSection {
+  /** Optional worklist action for a single built-in panel. Never persisted. */
+  shortcut?: string
+  onShortcut?: () => void
   id: string
   title?: string
   widgets: DashboardWidget[]
@@ -262,7 +403,8 @@ export interface DashboardConfig {
 
 export const gridWidthClasses: Record<GridWidth, string> = {
   full: "col-span-12",
-  "2/3": "col-span-12 lg:col-span-8",
-  "1/2": "col-span-12 md:col-span-6",
-  "1/3": "col-span-12 md:col-span-6 lg:col-span-4",
+  "2/3": "col-span-12 @min-[56rem]/dashboard:col-span-8",
+  "1/2": "col-span-12 @min-[56rem]/dashboard:col-span-6",
+  "1/3": "col-span-12 @min-[38rem]/dashboard:col-span-6 @min-[56rem]/dashboard:col-span-4",
+  "1/4": "col-span-12 @min-[38rem]/dashboard:col-span-6 @min-[64rem]/dashboard:col-span-3",
 }

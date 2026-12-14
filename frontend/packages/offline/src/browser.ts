@@ -2,16 +2,18 @@ import {
   checkedScope,
   type ProjectionScope,
   type ProjectionTransport,
-} from "./contracts.ts";
-import type { CategoryRepository } from "./projection-store.ts";
-import type { SyncResult } from "./sync-engine.ts";
+} from "./contracts";
+import type { CategoryRepository } from "./projection-store";
+import type { SyncResult } from "./sync-engine";
 import {
   fromWireError,
   wireError,
   type BrowserCommand,
   type BrowserReply,
   type TransportRequest,
-} from "./browser-protocol.ts";
+} from "./browser-protocol";
+
+export { StorageBusyError } from "./browser-protocol";
 
 export interface BrowserProjectionOptions {
   scope: ProjectionScope;
@@ -27,6 +29,7 @@ export interface BrowserCategoryProjection {
   readonly scope: Readonly<ProjectionScope>;
   readonly repository: CategoryRepository;
   checkpoint(): Promise<string | null>;
+  lastSyncedAt(): Promise<number | null>;
   sync(signal?: AbortSignal): Promise<SyncResult>;
   clear(): Promise<void>;
   close(): Promise<void>;
@@ -202,6 +205,12 @@ export async function openBrowserCategoryProjection(
   return {
     scope,
     repository,
+    lastSyncedAt: async () => {
+      usable();
+      const when = await call<number | null>({ type: "lastSyncedAt" });
+      usable();
+      return when;
+    },
     checkpoint: async () => {
       usable();
       const cursor = await call<string | null>({ type: "checkpoint" });

@@ -1,7 +1,8 @@
 "use client"
 
 import type { ReactNode } from "react"
-import { Fragment } from "react"
+import { Fragment, createContext, useContext } from "react"
+import type { HistoryBounds, HistoryDates, HistoryPeriod } from "@lumiere/erp-shared/history-period"
 import Link from "next/link"
 import { Button } from "../components/button"
 import {
@@ -12,13 +13,9 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "../components/breadcrumb"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "../components/dropdown-menu"
-import { RefreshCw, Download, ChevronDown, Calendar } from "lucide-react"
+import { HistoryPeriodSelect } from "../components/history-period-select"
+import { RefreshCw, Download } from "lucide-react"
+import { workspaceStyles } from "../lib/workspace-styles"
 
 interface ActionItem {
   label: string
@@ -27,7 +24,7 @@ interface ActionItem {
   testId?: string
 }
 
-export type TimeRangeValue = "today" | "7d" | "30d" | "90d" | "ytd"
+export type TimeRangeValue = HistoryPeriod
 
 interface BreadcrumbItemConfig {
   label: string
@@ -39,71 +36,78 @@ interface DashboardHeaderProps {
   description?: string
   breadcrumbs?: BreadcrumbItemConfig[]
   primaryAction?: ReactNode
+  secondaryAction?: ReactNode
   onRefresh?: () => void
   onExport?: () => void
   actions?: ActionItem[]
   timeRange?: TimeRangeValue
   onTimeRangeChange?: (value: TimeRangeValue) => void
+  timeZone?: string
+  historyCoverage?: HistoryBounds
+  historyCoverageDates?: HistoryDates
 }
 
-const timeRanges = [
-  { label: "Today", value: "today" },
-  { label: "Last 7 Days", value: "7d" },
-  { label: "Last 30 Days", value: "30d" },
-  { label: "Last 90 Days", value: "90d" },
-  { label: "Year to Date", value: "ytd" },
-]
+/** Content the app shell shows at the end of every DashboardHeader's actions (e.g. the notifications bell). */
+const HeaderTrailingContext = createContext<ReactNode>(null)
+export const HeaderTrailingProvider = HeaderTrailingContext.Provider
 
 export function DashboardHeader({
   title,
   description,
   breadcrumbs,
   primaryAction,
+  secondaryAction,
   onRefresh,
   onExport,
   actions,
-  timeRange = "30d",
+  timeRange = "all",
   onTimeRangeChange,
+  timeZone,
+  historyCoverage,
+  historyCoverageDates,
 }: DashboardHeaderProps) {
-  const selectedTimeRange = timeRanges.find((range) => range.value === timeRange) ?? timeRanges[2]
+  const trailing = useContext(HeaderTrailingContext)
+  const primaryLayout = primaryAction && !description && !breadcrumbs?.length && !actions?.length &&
+    !onTimeRangeChange && !onRefresh && !onExport && !trailing
 
   return (
-    <header className="mb-6 flex flex-col justify-between gap-4 border-b border-border/70 pb-5 md:flex-row md:items-end">
-      <div className="min-w-0 space-y-1">
-        {breadcrumbs && breadcrumbs.length > 0 ? (
-          <Breadcrumb>
-            <BreadcrumbList>
-              {breadcrumbs.map((crumb, index) => {
-                const isLast = index === breadcrumbs.length - 1
-                return (
-                  <Fragment key={`${crumb.label}-${index}`}>
-                    <BreadcrumbItem>
-                      {isLast || !crumb.href ? (
-                        <BreadcrumbPage>{crumb.label}</BreadcrumbPage>
-                      ) : (
-                        <BreadcrumbLink render={<Link href={crumb.href} />}>
-                          {crumb.label}
-                        </BreadcrumbLink>
-                      )}
-                    </BreadcrumbItem>
-                    {!isLast ? <BreadcrumbSeparator /> : null}
-                  </Fragment>
-                )
-              })}
-            </BreadcrumbList>
-          </Breadcrumb>
-        ) : null}
-        <h1 className="truncate text-2xl font-semibold tracking-[-0.02em]">{title}</h1>
+    <header className={workspaceStyles.pageHeader} data-ui="page-header" data-layout={primaryLayout ? "primary" : undefined}>
+      {breadcrumbs && breadcrumbs.length > 0 ? (
+        <Breadcrumb className="col-span-full">
+          <BreadcrumbList>
+            {breadcrumbs.map((crumb, index) => {
+              const isLast = index === breadcrumbs.length - 1
+              return (
+                <Fragment key={`${crumb.label}-${index}`}>
+                  <BreadcrumbItem>
+                    {isLast || !crumb.href ? (
+                      <BreadcrumbPage>{crumb.label}</BreadcrumbPage>
+                    ) : (
+                      <BreadcrumbLink render={<Link href={crumb.href} />}>
+                        {crumb.label}
+                      </BreadcrumbLink>
+                    )}
+                  </BreadcrumbItem>
+                  {!isLast ? <BreadcrumbSeparator /> : null}
+                </Fragment>
+              )
+            })}
+          </BreadcrumbList>
+        </Breadcrumb>
+      ) : null}
+      <div className="min-w-0 space-y-1" data-ui="page-header-copy">
+        <h1 className={workspaceStyles.pageTitle} data-ui="page-title">{title}</h1>
         {description && (
-          <p className="max-w-3xl text-sm leading-6 text-muted-foreground">{description}</p>
+          <p className={workspaceStyles.pageDescription}>{description}</p>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className={workspaceStyles.actions} data-ui="page-header-actions">
         {primaryAction}
         {actions?.map((action) => (
           <Button
             key={action.label}
-            variant={action.variant ?? "default"}
+            variant={action.variant ?? "outline"}
+            size="sm"
             onClick={action.onClick}
             data-testid={action.testId}
           >
@@ -111,36 +115,26 @@ export function DashboardHeader({
           </Button>
         ))}
         {onTimeRangeChange ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" className="gap-2">
-                <Calendar className="h-4 w-4" />
-                {selectedTimeRange.label}
-                <ChevronDown className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {timeRanges.map((range) => (
-                <DropdownMenuItem
-                  key={range.value}
-                  onClick={() => onTimeRangeChange(range.value as TimeRangeValue)}
-                >
-                  {range.label}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <HistoryPeriodSelect
+            value={timeRange}
+            onChange={onTimeRangeChange}
+            timeZone={timeZone}
+            coverage={historyCoverage}
+            coverageDates={historyCoverageDates}
+          />
         ) : null}
         {onRefresh ? (
-          <Button variant="outline" size="icon" onClick={onRefresh} aria-label="Refresh dashboard">
+          <Button variant="ghost" size="icon" onClick={onRefresh} aria-label="Refresh dashboard">
             <RefreshCw className="h-4 w-4" />
           </Button>
         ) : null}
         {onExport ? (
-          <Button variant="outline" size="icon" onClick={onExport} aria-label="Export dashboard">
+          <Button variant="ghost" size="icon" onClick={onExport} aria-label="Export dashboard">
             <Download className="h-4 w-4" />
           </Button>
         ) : null}
+        {secondaryAction}
+        {trailing}
       </div>
     </header>
   )

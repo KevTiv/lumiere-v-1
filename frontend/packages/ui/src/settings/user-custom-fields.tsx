@@ -1,6 +1,8 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
+import { useWorkspaceProfile } from "../lib/workspace-profile-context"
+import { isWorkspaceFormModuleVisible } from "../lib/workspace-profile"
 import { cn } from "@/lib/utils"
 import { useErpSession } from "@lumiere/erp-session"
 import { stdbBrowserQuery } from "@lumiere/stdb/browser-http"
@@ -19,14 +21,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import {
   Plus,
   Trash2,
@@ -90,6 +86,7 @@ interface UserCustomFieldsProps {
 
 export function UserCustomFields({ className }: UserCustomFieldsProps) {
   const { t } = useTranslation()
+  const workspaceProfile = useWorkspaceProfile()
   const { organizationId } = useErpSession()
   const [formOptions, setFormOptions] = useState<FormConfigOption[]>([])
   const [selectedConfigId, setSelectedConfigId] = useState<number>(0)
@@ -130,7 +127,7 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
             formId: String(row.formId ?? row.form_id ?? ""),
             name: String(row.name ?? ""),
           }))
-          .filter((o) => o.id > 0)
+          .filter((o) => o.id > 0 && isWorkspaceFormModuleVisible(workspaceProfile, o.moduleId))
           .sort((a, b) => a.name.localeCompare(b.name))
 
         setFormOptions(options)
@@ -151,7 +148,7 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
     return () => {
       cancelled = true
     }
-  }, [organizationId, t])
+  }, [organizationId, t, workspaceProfile])
 
   const selectedForm = useMemo(
     () => formOptions.find((o) => o.id === selectedConfigId) ?? null,
@@ -227,7 +224,7 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
   }
 
   return (
-    <div className={cn("space-y-6", className)}>
+    <div className={cn("space-y-(--group-gap)", className)}>
       <Card>
         <CardHeader>
           <div className="flex items-center gap-3">
@@ -352,13 +349,13 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
       </Card>
 
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
+        <ErpModalContent size="form">
+          <ErpModalHeader>
             <DialogTitle>{t("settings.customFields.addTitle")}</DialogTitle>
             <DialogDescription>{t("settings.customFields.createDescription")}</DialogDescription>
-          </DialogHeader>
+          </ErpModalHeader>
 
-          <div className="space-y-4 py-4">
+          <ErpModalBody className="@container">
             <div className="space-y-2">
               <Label htmlFor="field-label">{t("settings.customFields.fieldLabel")}</Label>
               <Input
@@ -407,7 +404,7 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
             </div>
 
             {(newField.type === "Slider" || newField.type === "Number") && (
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 @md:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="min-value">{t("settings.customFields.minValue")}</Label>
                   <Input
@@ -442,9 +439,9 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
                 </div>
               </div>
             )}
-          </div>
+          </ErpModalBody>
 
-          <DialogFooter>
+          <ErpModalFooter>
             <Button variant="outline" onClick={() => setIsDialogOpen(false)} disabled={isSaving}>
               {t("common.cancel")}
             </Button>
@@ -455,8 +452,8 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
                 t("settings.customFields.addField")
               )}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </ErpModalFooter>
+        </ErpModalContent>
       </Dialog>
     </div>
   )

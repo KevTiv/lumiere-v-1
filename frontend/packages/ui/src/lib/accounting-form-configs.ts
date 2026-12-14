@@ -1,5 +1,8 @@
+import { paymentDirectionLabels, paymentProviderCodeLabels } from "@lumiere/i18n/state-labels"
 import type { TFunction } from "i18next"
 import type { FormConfig, FormField } from "./form-types"
+import { ReconciliationMoveLinePicker } from "../forms/reconciliation-move-line-picker"
+import { reconciliationId } from "./reconciliation-widget-choices"
 
 export const newInvoiceForm = (t: TFunction): FormConfig => ({
   id: "new-invoice",
@@ -395,10 +398,11 @@ export const budgetPostForm = (t: TFunction): FormConfig => ({
         {
           id: "accountIds",
           name: "accountIds",
-          type: "text",
+          type: "multiselect",
           label: t("accounting.forms.budgetPost.fields.accountIds"),
           placeholder: t("accounting.forms.budgetPost.fields.accountIdsPlaceholder"),
           width: "full",
+          options: [],
         },
         {
           id: "isActive",
@@ -427,19 +431,17 @@ export const updateBudgetLineActualsForm = (t: TFunction): FormConfig => ({
         {
           id: "practicalAmount",
           name: "practicalAmount",
-          type: "number",
+          type: "money",
           label: t("accounting.forms.updateBudgetLineActuals.fields.practicalAmount"),
           required: true,
-          step: 0.01,
           width: "1/2",
         },
         {
           id: "theoreticalAmount",
           name: "theoreticalAmount",
-          type: "number",
+          type: "money",
           label: t("accounting.forms.updateBudgetLineActuals.fields.theoreticalAmount"),
           required: true,
-          step: 0.01,
           width: "1/2",
         },
       ],
@@ -736,11 +738,10 @@ export const recordPaymentForm = (t: TFunction): FormConfig => ({
         {
           id: "amount",
           name: "amount",
-          type: "number",
+          type: "money",
           label: t("accounting.forms.recordPayment.fields.amount"),
           required: true,
           width: "full",
-          step: 0.01,
           validation: { min: 0.01 },
         },
         {
@@ -805,11 +806,10 @@ export const newAccountPaymentForm = (t: TFunction): FormConfig => ({
         {
           id: "amount",
           name: "amount",
-          type: "number",
+          type: "money",
           label: t("accounting.forms.newAccountPayment.fields.amount"),
           required: true,
           width: "1/2",
-          step: 0.01,
           validation: { min: 0.01 },
         },
         {
@@ -1160,12 +1160,11 @@ export const newDepreciationLineForm = (t: TFunction): FormConfig => ({
         {
           id: "amount",
           name: "amount",
-          type: "number",
+          type: "money",
+          validation: { min: 0 },
           label: t("accounting.forms.newDepreciationLine.fields.amount"),
           required: true,
           width: "1/2",
-          step: 0.01,
-          min: 0,
         },
         {
           id: "moveId",
@@ -1428,12 +1427,11 @@ export const newIntercompanyTransactionForm = (t: TFunction): FormConfig => ({
         {
           id: "amount",
           name: "amount",
-          type: "number",
+          type: "money",
+          validation: { min: 0 },
           label: t("accounting.forms.newIntercompanyTransaction.fields.amount"),
           required: true,
           width: "1/3",
-          step: 0.01,
-          min: 0,
         },
         {
           id: "currencyId",
@@ -1516,18 +1514,16 @@ export const editAccountMoveLineForm = (t: TFunction): FormConfig => ({
         {
           id: "debit",
           name: "debit",
-          type: "number",
+          type: "money",
           label: t("accounting.forms.addAccountMoveLine.fields.debit"),
           width: "1/2",
-          step: 0.01,
         },
         {
           id: "credit",
           name: "credit",
-          type: "number",
+          type: "money",
           label: t("accounting.forms.addAccountMoveLine.fields.credit"),
           width: "1/2",
-          step: 0.01,
         },
       ],
     },
@@ -1573,20 +1569,18 @@ export const addAccountMoveLineForm = (t: TFunction): FormConfig => ({
         {
           id: "debit",
           name: "debit",
-          type: "number",
+          type: "money",
           label: t("accounting.forms.addAccountMoveLine.fields.debit"),
           width: "1/2",
           defaultValue: 0,
-          step: 0.01,
         },
         {
           id: "credit",
           name: "credit",
-          type: "number",
+          type: "money",
           label: t("accounting.forms.addAccountMoveLine.fields.credit"),
           width: "1/2",
           defaultValue: 0,
-          step: 0.01,
         },
       ],
     },
@@ -1810,11 +1804,10 @@ export const newAnalyticLineForm = (t: TFunction): FormConfig => ({
         {
           id: "amount",
           name: "amount",
-          type: "number",
+          type: "money",
           label: t("accounting.forms.analyticLine.fields.amount"),
           required: true,
           width: "1/2",
-          step: 0.01,
         },
         {
           id: "unitAmount",
@@ -1839,14 +1832,6 @@ export const newAnalyticLineForm = (t: TFunction): FormConfig => ({
           label: t("accounting.forms.analyticLine.fields.description"),
           width: "full",
           rows: 2,
-        },
-        {
-          id: "tagIds",
-          name: "tagIds",
-          type: "text",
-          label: t("accounting.forms.analyticLine.fields.tagIds"),
-          placeholder: t("accounting.forms.analyticLine.fields.tagIdsHint"),
-          width: "full",
         },
       ],
     },
@@ -1932,18 +1917,9 @@ export const editAnalyticLineForm = (t: TFunction): FormConfig => ({
         {
           id: "amount",
           name: "amount",
-          type: "number",
+          type: "money",
           label: t("accounting.forms.analyticLine.fields.amount"),
           required: true,
-          width: "full",
-          step: 0.01,
-        },
-        {
-          id: "tagIds",
-          name: "tagIds",
-          type: "text",
-          label: t("accounting.forms.analyticLine.fields.tagIds"),
-          placeholder: t("accounting.forms.analyticLine.fields.tagIdsHint"),
           width: "full",
         },
       ],
@@ -2041,7 +2017,7 @@ export function newBankStatementLineForm(t: TFunction, p: NewBankStatementLineFo
             width: "1/2",
           },
           {
-            type: "number",
+            type: "money",
             id: "amount",
             name: "amount",
             label: t("accounting.forms.bankStatementLine.fields.amount"),
@@ -2049,7 +2025,7 @@ export function newBankStatementLineForm(t: TFunction, p: NewBankStatementLineFo
             width: "1/2",
           },
           {
-            type: "number",
+            type: "money",
             id: "amountCurrency",
             name: "amountCurrency",
             label: t("accounting.forms.bankStatementLine.fields.amountCurrency"),
@@ -2123,7 +2099,7 @@ export function editBankStatementLineForm(t: TFunction, p: EditBankStatementLine
             width: "1/2",
           },
           {
-            type: "number",
+            type: "money",
             id: "amount",
             name: "amount",
             label: t("accounting.forms.bankStatementLine.fields.amount"),
@@ -2132,7 +2108,7 @@ export function editBankStatementLineForm(t: TFunction, p: EditBankStatementLine
             width: "1/2",
           },
           {
-            type: "number",
+            type: "money",
             id: "amountCurrency",
             name: "amountCurrency",
             label: t("accounting.forms.bankStatementLine.fields.amountCurrency"),
@@ -2161,6 +2137,24 @@ export function editBankStatementLineForm(t: TFunction, p: EditBankStatementLine
   }
 }
 
+function reconciliationWidgetModeOptions(t: TFunction, currentMode?: string) {
+  const options = [
+    { value: "bank", label: t("accounting.forms.reconciliationWidget.picker.modeBank", { defaultValue: "Bank" }) },
+    { value: "manual", label: t("accounting.forms.reconciliationWidget.picker.modeManual", { defaultValue: "Manual" }) },
+  ]
+  if (currentMode && !options.some((option) => option.value === currentMode)) {
+    options.push({ value: currentMode, label: t("accounting.forms.reconciliationWidget.picker.existingMode", { defaultValue: "Existing mode: {{mode}}", mode: currentMode }) })
+  }
+  return options
+}
+
+function reconciliationMoveLineValidation(t: TFunction, value: unknown, allowEmpty = false): string | null {
+  return !Array.isArray(value) || (!allowEmpty && value.length === 0) || new Set(value).size !== value.length
+    || value.some((id) => typeof id !== "string" || reconciliationId(id) === null)
+    ? t("accounting.forms.reconciliationWidget.picker.invalidLines", { defaultValue: "Choose at least one available journal item." })
+    : null
+}
+
 export function newReconciliationWidgetForm(t: TFunction): FormConfig {
   return {
     id: "new-reconciliation-widget",
@@ -2180,6 +2174,7 @@ export function newReconciliationWidgetForm(t: TFunction): FormConfig {
             id: "accountId",
             name: "accountId",
             label: t("accounting.forms.reconciliationWidget.fields.accountId"),
+            searchable: true,
             required: true,
             width: "full",
             options: [{ value: "", label: t("common.noData"), disabled: true }],
@@ -2188,26 +2183,31 @@ export function newReconciliationWidgetForm(t: TFunction): FormConfig {
             type: "select",
             id: "partnerId",
             name: "partnerId",
-            label: t("accounting.forms.reconciliationWidget.fields.partnerId"),
+            label: t("accounting.forms.reconciliationWidget.picker.partner", { defaultValue: "Partner" }),
+            searchable: true,
             width: "1/2",
             options: [{ value: "", label: "—" }],
           },
           {
-            type: "text",
+            type: "select",
             id: "mode",
             name: "mode",
             label: t("accounting.forms.reconciliationWidget.fields.mode"),
             defaultValue: "bank",
+            required: true,
+            options: reconciliationWidgetModeOptions(t),
             width: "1/2",
           },
           {
-            type: "textarea",
+            type: "custom",
             id: "moveLineIds",
             name: "moveLineIds",
-            label: t("accounting.forms.reconciliationWidget.fields.moveLineIds"),
-            description: t("accounting.forms.reconciliationWidget.fields.moveLineIdsHint"),
+            label: t("accounting.forms.reconciliationWidget.picker.journalItems", { defaultValue: "Journal items" }),
+            description: t("accounting.forms.reconciliationWidget.picker.selectionHint", { defaultValue: "Search and add journal items from the selected account and partner." }),
             required: true,
-            rows: 4,
+            defaultValue: [],
+            component: ReconciliationMoveLinePicker,
+            validation: { custom: (value) => reconciliationMoveLineValidation(t, value) },
             width: "full",
           },
           {
@@ -2229,7 +2229,7 @@ export interface EditReconciliationWidgetFormParams {
   accountId: string
   partnerId: string
   mode: string
-  moveLineIds: string
+  moveLineIds: string[]
   toCheck: boolean
 }
 
@@ -2258,6 +2258,7 @@ export function editReconciliationWidgetForm(t: TFunction, p: EditReconciliation
             id: "accountId",
             name: "accountId",
             label: t("accounting.forms.reconciliationWidget.fields.accountId"),
+            searchable: true,
             required: true,
             defaultValue: p.accountId,
             width: "full",
@@ -2267,27 +2268,31 @@ export function editReconciliationWidgetForm(t: TFunction, p: EditReconciliation
             type: "select",
             id: "partnerId",
             name: "partnerId",
-            label: t("accounting.forms.reconciliationWidget.fields.partnerId"),
+            label: t("accounting.forms.reconciliationWidget.picker.partner", { defaultValue: "Partner" }),
+            searchable: true,
             defaultValue: p.partnerId,
             width: "1/2",
             options: [{ value: "", label: "—" }],
           },
           {
-            type: "text",
+            type: "select",
             id: "mode",
             name: "mode",
             label: t("accounting.forms.reconciliationWidget.fields.mode"),
             defaultValue: p.mode,
+            required: true,
+            options: reconciliationWidgetModeOptions(t, p.mode),
             width: "1/2",
           },
           {
-            type: "textarea",
+            type: "custom",
             id: "moveLineIds",
             name: "moveLineIds",
-            label: t("accounting.forms.reconciliationWidget.fields.moveLineIds"),
-            description: t("accounting.forms.reconciliationWidget.fields.moveLineIdsHint"),
+            label: t("accounting.forms.reconciliationWidget.picker.journalItems", { defaultValue: "Journal items" }),
+            description: t("accounting.forms.reconciliationWidget.picker.selectionHint", { defaultValue: "Search and add journal items from the selected account and partner." }),
             defaultValue: p.moveLineIds,
-            rows: 4,
+            component: ReconciliationMoveLinePicker,
+            validation: { custom: (value) => reconciliationMoveLineValidation(t, value, true) },
             width: "full",
           },
           {
@@ -2354,9 +2359,7 @@ export const newOperationalPaymentAccountForm = (t: TFunction): FormConfig => ({
   sections: [{
     id: "account",
     fields: [
-      { id: "providerCode", name: "providerCode", type: "select", label: t("accounting.forms.operationalPaymentAccount.provider"), required: true, width: "1/2", defaultValue: "Mtn", options: [
-        { value: "Mtn", label: "MTN Mobile Money" }, { value: "Orange", label: "Orange Money" }, { value: "Airtel", label: "Airtel Money" }, { value: "Mpesa", label: "M-Pesa" }, { value: "Moov", label: "Moov Money" }, { value: "Wave", label: "Wave" }, { value: "Cash", label: t("accounting.forms.operationalPaymentAccount.cash") }, { value: "Bank", label: t("accounting.forms.operationalPaymentAccount.bank") }, { value: "Other", label: "Other" },
-      ] },
+      { id: "providerCode", name: "providerCode", type: "select", label: t("accounting.forms.operationalPaymentAccount.provider"), required: true, width: "1/2", defaultValue: "Mtn", options: paymentProviderCodeLabels.options(t) },
       { id: "providerLabel", name: "providerLabel", type: "text", label: "Other provider label", width: "1/2" },
       { id: "name", name: "name", type: "text", label: t("accounting.forms.operationalPaymentAccount.name"), required: true, width: "1/2" },
       { id: "referenceRaw", name: "referenceRaw", type: "text", label: t("accounting.forms.operationalPaymentAccount.reference"), width: "1/2" },
@@ -2379,18 +2382,18 @@ export const newOperationalPaymentTransactionForm = (t: TFunction): FormConfig =
     id: "transaction",
     fields: [
       { id: "paymentAccountId", name: "paymentAccountId", type: "select", label: t("accounting.forms.operationalPaymentTransaction.account"), required: true, width: "1/2", options: [] },
-      { id: "direction", name: "direction", type: "select", label: t("accounting.forms.operationalPaymentTransaction.direction"), required: true, width: "1/4", defaultValue: "Inbound", options: [{ value: "Inbound", label: t("accounting.forms.operationalPaymentTransaction.inbound") }, { value: "Outbound", label: t("accounting.forms.operationalPaymentTransaction.outbound") }] },
+      { id: "direction", name: "direction", type: "select", label: t("accounting.forms.operationalPaymentTransaction.direction"), required: true, width: "1/4", defaultValue: "Inbound", options: paymentDirectionLabels.options(t) },
       { id: "partnerType", name: "partnerType", type: "select", label: t("accounting.forms.operationalPaymentTransaction.partnerType"), required: true, width: "1/4", defaultValue: "Customer", options: [{ value: "Customer", label: t("accounting.forms.operationalPaymentTransaction.customer") }, { value: "Supplier", label: t("accounting.forms.operationalPaymentTransaction.supplier") }] },
       { id: "partnerId", name: "partnerId", type: "select", label: t("accounting.forms.operationalPaymentTransaction.partner"), required: true, width: "1/2", options: [] },
       { id: "externalReference", name: "externalReference", type: "text", label: t("accounting.forms.operationalPaymentTransaction.reference"), width: "1/2" },
       { id: "occurredAt", name: "occurredAt", type: "datetime", label: t("accounting.forms.operationalPaymentTransaction.occurredAt"), required: true, width: "1/2" },
-      { id: "grossExternalAmount", name: "grossExternalAmount", type: "number", label: t("accounting.forms.operationalPaymentTransaction.gross"), required: true, width: "1/3", validation: { min: 0 } },
-      { id: "settlementAmount", name: "settlementAmount", type: "number", label: t("accounting.forms.operationalPaymentTransaction.settlement"), required: true, width: "1/3", validation: { min: 0 } },
-      { id: "netAccountAmount", name: "netAccountAmount", type: "number", label: t("accounting.forms.operationalPaymentTransaction.net"), required: true, width: "1/3", validation: { min: 0 } },
+      { id: "grossExternalAmount", name: "grossExternalAmount", type: "money", label: t("accounting.forms.operationalPaymentTransaction.gross"), required: true, width: "1/3", validation: { min: 0 } },
+      { id: "settlementAmount", name: "settlementAmount", type: "money", label: t("accounting.forms.operationalPaymentTransaction.settlement"), required: true, width: "1/3", validation: { min: 0 } },
+      { id: "netAccountAmount", name: "netAccountAmount", type: "money", label: t("accounting.forms.operationalPaymentTransaction.net"), required: true, width: "1/3", validation: { min: 0 } },
       { id: "currencyId", name: "currencyId", type: "select", label: t("accounting.forms.operationalPaymentTransaction.currency"), required: true, width: "1/2", options: [] },
       { id: "sourceEntity", name: "sourceEntity", type: "text", label: "Source record type", width: "1/3" },
       { id: "sourceEntityId", name: "sourceEntityId", type: "number", label: "Source record ID", width: "1/3", validation: { min: 1 } },
-      { id: "evidenceDocumentIds", name: "evidenceDocumentIds", type: "text", label: "Evidence document IDs", width: "1/3" },
+      { id: "evidenceDocumentIds", name: "evidenceDocumentIds", type: "text", label: "Evidence document IDs", description: t("accounting.forms.operationalPaymentTransaction.evidenceDocumentIdsHint"), width: "1/3" },
     ],
   }],
 })
@@ -2403,8 +2406,8 @@ export const allocateOperationalPaymentForm = (t: TFunction): FormConfig => ({
   cancelLabel: t("common.cancel"),
   sections: [{ id: "allocation", fields: [
     { id: "allocatedMoveLineId", name: "allocatedMoveLineId", type: "select", label: t("accounting.forms.allocateOperationalPayment.moveLine"), required: true, width: "full", options: [] },
-    { id: "allocatedAmount", name: "allocatedAmount", type: "number", label: t("accounting.forms.allocateOperationalPayment.amount"), required: true, width: "1/2", validation: { min: 0 } },
-    { id: "writeOffAmount", name: "writeOffAmount", type: "number", label: t("accounting.forms.allocateOperationalPayment.writeOff"), width: "1/2", defaultValue: 0, validation: { min: 0 } },
+    { id: "allocatedAmount", name: "allocatedAmount", type: "money", label: t("accounting.forms.allocateOperationalPayment.amount"), required: true, width: "1/2", validation: { min: 0 } },
+    { id: "writeOffAmount", name: "writeOffAmount", type: "money", label: t("accounting.forms.allocateOperationalPayment.writeOff"), width: "1/2", defaultValue: 0, validation: { min: 0 } },
     { id: "writeOffAccountId", name: "writeOffAccountId", type: "select", label: t("accounting.creditControl.writeOffForm.fields.writeOffAccountId"), width: "full", options: [] },
   ] }],
 })
@@ -2430,8 +2433,8 @@ export const newOperationalPaymentFeeForm = (t: TFunction): FormConfig => ({
       { value: "Customer", label: t("accounting.forms.operationalPaymentFee.customer") },
       { value: "Supplier", label: t("accounting.forms.operationalPaymentFee.supplier") },
     ] },
-    { id: "amount", name: "amount", type: "number", label: t("accounting.forms.operationalPaymentFee.amount"), required: true, width: "1/2", validation: { min: 0 } },
-    { id: "taxAmount", name: "taxAmount", type: "number", label: t("accounting.forms.operationalPaymentFee.taxAmount"), defaultValue: 0, width: "1/2", validation: { min: 0 } },
+    { id: "amount", name: "amount", type: "money", label: t("accounting.forms.operationalPaymentFee.amount"), required: true, width: "1/2", validation: { min: 0 } },
+    { id: "taxAmount", name: "taxAmount", type: "money", label: t("accounting.forms.operationalPaymentFee.taxAmount"), defaultValue: 0, width: "1/2", validation: { min: 0 } },
     { id: "feeAccountId", name: "feeAccountId", type: "select", label: "Fee expense account", width: "1/2", options: [] },
     { id: "taxAccountId", name: "taxAccountId", type: "select", label: "Fee tax account", width: "1/2", options: [] },
     { id: "providerReference", name: "providerReference", type: "text", label: t("accounting.forms.operationalPaymentFee.reference"), width: "1/2" },
@@ -2450,7 +2453,7 @@ export const stageBankStatementImportForm = (t: TFunction): FormConfig => ({
       { id: "fileName", name: "fileName", type: "text", label: t("accounting.forms.bankStatementImport.fileName"), width: "1/2" },
       { id: "journalId", name: "journalId", type: "select", label: t("accounting.forms.bankStatementImport.journal"), required: true, width: "1/2", options: [] },
       { id: "currencyId", name: "currencyId", type: "select", label: t("accounting.forms.bankStatementImport.currency"), required: true, width: "1/2", options: [] },
-      { id: "openingBalance", name: "openingBalance", type: "number", label: t("accounting.forms.bankStatementImport.openingBalance"), required: true, defaultValue: 0, width: "1/2" },
+      { id: "openingBalance", name: "openingBalance", type: "money", label: t("accounting.forms.bankStatementImport.openingBalance"), required: true, defaultValue: 0, width: "1/2" },
       { id: "csvFile", name: "csvFile", type: "file", label: t("accounting.forms.bankStatementImport.csvData"), accept: ".csv,text/csv,text/plain", required: true, width: "full" },
     ],
   }],
@@ -2500,7 +2503,7 @@ export const accountingFormConfigs = (t: TFunction): Record<string, FormConfig> 
     accountId: "",
     partnerId: "",
     mode: "bank",
-    moveLineIds: "",
+    moveLineIds: [],
     toCheck: false,
   }),
   "new-consolidation-account": newConsolidationAccountForm(t),
@@ -2855,22 +2858,20 @@ export const newEliminationEntryForm = (t: TFunction): FormConfig => ({
         {
           id: "debit",
           name: "debit",
-          type: "number",
+          type: "money",
+          validation: { min: 0 },
           label: t("accounting.consolidation.forms.newElimination.fields.debit"),
           required: true,
           width: "1/4",
-          min: 0,
-          step: 0.01,
         },
         {
           id: "credit",
           name: "credit",
-          type: "number",
+          type: "money",
+          validation: { min: 0 },
           label: t("accounting.consolidation.forms.newElimination.fields.credit"),
           required: true,
           width: "1/4",
-          min: 0,
-          step: 0.01,
         },
         {
           id: "currencyId",
@@ -3178,7 +3179,7 @@ export const runFxRevaluationForm = (t: TFunction): FormConfig => ({
         {
           id: "adjustment",
           name: "adjustment",
-          type: "number",
+          type: "money",
           label: t("accounting.fxRevaluation.form.fields.adjustment"),
           required: true,
           width: "1/2",
@@ -3428,7 +3429,7 @@ export const upsertPartnerCreditControlForm = (t: TFunction): FormConfig => ({
         {
           id: "creditLimit",
           name: "creditLimit",
-          type: "number",
+          type: "money",
           label: t("accounting.creditControl.form.fields.creditLimit"),
           required: true,
           width: "1/2",
@@ -3485,7 +3486,7 @@ export const createBadDebtWriteOffForm = (t: TFunction): FormConfig => ({
         {
           id: "amount",
           name: "amount",
-          type: "number",
+          type: "money",
           label: t("accounting.creditControl.writeOffForm.fields.amount"),
           required: true,
           width: "1/2",
@@ -3586,7 +3587,7 @@ export const createAmortizationScheduleForm = (t: TFunction): FormConfig => ({
         {
           id: "totalAmount",
           name: "totalAmount",
-          type: "number",
+          type: "money",
           label: t("accounting.amortization.form.fields.totalAmount"),
           required: true,
           width: "1/2",

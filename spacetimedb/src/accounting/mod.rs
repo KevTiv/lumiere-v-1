@@ -35,6 +35,9 @@ pub mod amortization;
 /// ```
 pub mod analytic_accounting;
 pub mod bank_reconciliation;
+pub mod bank_settlement_lifecycle;
+pub(crate) mod bank_settlement_reversal;
+pub(crate) mod bill_economics;
 pub mod budgeting;
 pub mod chart_of_accounts;
 pub mod consolidation;
@@ -44,17 +47,21 @@ pub mod fiscal_periods;
 pub mod fixed_assets;
 pub mod fx_metadata;
 pub mod fx_revaluation;
+pub mod historical_payment_migration;
 pub(crate) mod idempotency;
 pub mod intercompany;
 pub mod journal_entries;
 pub(crate) mod line_params;
+pub mod manual_invoices;
 pub(crate) mod money;
 pub mod ownership_backfill;
 pub mod payment_management;
 pub mod payment_terms;
 pub mod payments;
+pub(crate) mod pos_posting;
 pub(crate) mod relations;
 pub mod tax_management;
+mod vat;
 
 // Re-export Phase 7 types
 pub use bank_reconciliation::{

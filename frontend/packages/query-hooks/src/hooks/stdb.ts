@@ -13,6 +13,7 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useErpSession } from '@lumiere/erp-session'
+import { httpResponseError } from '@lumiere/api-client/response-error'
 
 import {
   stdbBffCommandPost,
@@ -57,6 +58,61 @@ function hasPositiveOrganizationId(value: bigint | number): boolean {
   return typeof value === 'bigint' ? value > 0n : value > 0
 }
 
+const AUTHORITY_RESOURCES = new Set([
+  'auth', 'user-profile', 'user-role-assignment', 'user-roles',
+  'user-organization', 'roles', 'auth-role-table', 'org-permissions',
+  'field-permissions', 'policy-snapshot', 'policy-snapshots',
+  'delegated-admin-scopes',
+])
+const WORK_MEMBERSHIP_RESOURCES = new Set(['companies', 'departments', 'employees'])
+const WORK_SOURCE_RESOURCES = new Set([
+  'purchase-orders', 'sale-orders', 'account-moves', 'account-payments', 'expense-sheets',
+])
+const WORKFLOW_MEMBERSHIP_RESOURCES = new Set([
+  'workflow-candidate-group-members', 'workflow-delegations', 'purchase-approval-delegates',
+])
+const WORKFLOW_ASSIGNMENT_RESOURCES = new Set([
+  'workflow-human-tasks', 'workflow-human-tasks-inbox', 'workflow-human-task-events',
+  'workflow-instances', 'workflow-versions', 'workflows',
+  ...WORKFLOW_MEMBERSHIP_RESOURCES,
+])
+
+/** Authorized HTTP projections are not replaced by the direct table-row cache. */
+function workProjectionQueryKeysForResource(
+  resource: string,
+  organizationId: bigint | number,
+): QueryKey[] {
+  const orgString = organizationId.toString()
+  const keys: QueryKey[] = []
+  const authorityChanged = AUTHORITY_RESOURCES.has(resource)
+  const sharedDependencyChanged = authorityChanged
+    || WORK_MEMBERSHIP_RESOURCES.has(resource)
+    || WORK_SOURCE_RESOURCES.has(resource)
+
+  if (authorityChanged || WORKFLOW_MEMBERSHIP_RESOURCES.has(resource)) {
+    // RBACBridge uses a numeric organization ID, followed by the session actor.
+    const orgNumber = Number(organizationId)
+    if (Number.isSafeInteger(orgNumber) && orgNumber > 0) {
+      keys.push(['auth-access', orgNumber])
+    }
+  }
+  if (sharedDependencyChanged || WORKFLOW_ASSIGNMENT_RESOURCES.has(resource)) {
+    keys.push(['workflow-human-tasks', 'work-board', orgString])
+  }
+  if (sharedDependencyChanged || resource === 'activities') {
+    keys.push(['activities', 'work-board', orgString])
+  }
+  // Calendar's actor/company/policy-bound HTTP projections cannot be replaced
+  // by the organization-wide direct SDK cache. Invalidate their prefixes even
+  // while the subscription cache is active.
+  for (const calendarResource of ['calendar-events', 'activities', 'contacts']) {
+    if (authorityChanged || WORK_MEMBERSHIP_RESOURCES.has(resource) || resource === calendarResource) {
+      keys.push([calendarResource, orgString, 'calendar-workspace'])
+    }
+  }
+  return keys
+}
+
 /**
  * Query keys affected by an api-server realtime resource.
  *
@@ -69,13 +125,18 @@ export function realtimeQueryKeysForResource(
   organizationId: bigint | number,
 ): QueryKey[] {
   const orgString = organizationId.toString()
-  const keys: QueryKey[] = [
-    stdbQueryKey(resource, organizationId),
-    [resource, orgString],
-  ]
+  const keys: QueryKey[] = []
+  const appendResourceKeys = (resourceKey: string) => {
+    keys.push(stdbQueryKey(resourceKey, organizationId), [resourceKey, orgString])
+    if (typeof organizationId === 'number') {
+      keys.push(['stdb', resourceKey, organizationId])
+    }
+  }
 
-  if (typeof organizationId === 'number') {
-    keys.push(['stdb', resource, organizationId])
+  appendResourceKeys(resource)
+
+  for (const resourceAlias of BUNDLE_RESOURCE_ALIASES[resource] ?? []) {
+    appendResourceKeys(resourceAlias)
   }
 
   // HR hooks (`hooks/hr.ts`) deviate from the `[resource, org]` convention and
@@ -88,9 +149,41 @@ export function realtimeQueryKeysForResource(
     keys.push([hrAlias, orgString])
   }
 
-  // TODO(BFF Form Cleanup): add explicit aliases for bundle resources like
-  // "auth" and "form-configuration" once their concrete query keys are settled.
+  if (resource === 'auth') {
+    keys.push(
+      ['settings-roles', orgString],
+      ['settings-users', orgString],
+      ['user-role-assignments', orgString],
+      ['user-organizations', orgString],
+      ['current-user-profile'],
+    )
+  }
+
+  keys.push(...workProjectionQueryKeysForResource(resource, organizationId))
+
   return keys
+}
+
+/** Concrete BFF resource caches covered by invalidation-only subscription bundles. */
+const BUNDLE_RESOURCE_ALIASES: Record<string, readonly string[]> = {
+  auth: [
+    'user-profile',
+    'user-role-assignment',
+    'user-organization',
+    'roles',
+    'field-permissions',
+  ],
+  'form-configuration': [
+    'form-configs',
+    'form-config-fields',
+    'form-role-configs',
+    'user-custom-fields',
+    'form-field-labels',
+  ],
+}
+
+export function isInvalidationOnlyResource(resource: string): boolean {
+  return Object.prototype.hasOwnProperty.call(BUNDLE_RESOURCE_ALIASES, resource)
 }
 
 /** Maps `HR_WORKSPACE_RESOURCE_KEYS` resource names to the custom query key prefix used in `hooks/hr.ts`. */
@@ -127,17 +220,23 @@ export function invalidateStdbQueryResources(
   qc: QueryClient,
   organizationId: bigint | number,
   resources: readonly string[],
+  options?: { cancelRefetch?: boolean },
 ) {
+  const invalidateHttpCaches =
+    !isSubscriptionReady() || resources.some(isInvalidationOnlyResource)
+  const uniqueKeys = new Map<string, QueryKey>()
   for (const resource of resources) {
-    // Typed HTTP rows use a separate namespace so the opt-in legacy direct-row
-    // cache can never populate them with unprojected SDK entities.
-    void qc.invalidateQueries({
-      queryKey: typedStdbQueryKey(resource, organizationId),
-    })
-    if (isSubscriptionReady()) continue
-    for (const queryKey of realtimeQueryKeysForResource(resource, organizationId)) {
-      void qc.invalidateQueries({ queryKey })
-    }
+    // Keep typed HTTP rows separate from unprojected direct-SDK rows.
+    const keys = [
+      typedStdbQueryKey(resource, organizationId),
+      ...(invalidateHttpCaches
+        ? realtimeQueryKeysForResource(resource, organizationId)
+        : workProjectionQueryKeysForResource(resource, organizationId)),
+    ]
+    for (const queryKey of keys) uniqueKeys.set(JSON.stringify(queryKey), queryKey)
+  }
+  for (const queryKey of uniqueKeys.values()) {
+    void qc.invalidateQueries({ queryKey }, options)
   }
 }
 
@@ -146,6 +245,16 @@ export function invalidateStdbQueryResources(
  * When `invalidateResources` is omitted or empty, uses `STDB_REDUCER_INVALIDATION` from codegen manifest.
  */
 type NamedReducerKey = Extract<StdbBffReducerKey, keyof OperationInputMap>
+
+
+/** Execute one generated named operation through the authenticated BFF transport. */
+export async function callStdbOperation<K extends NamedReducerKey>(
+  reducerName: K,
+  input: StdbBffCommandInput<K>,
+): Promise<Response> {
+  const { urlPath, init } = stdbBffCommandPost(reducerName, input)
+  return apiFetch(urlPath, init)
+}
 
 export function useStdbCallMutation<K extends NamedReducerKey>(
   reducerName: K,
@@ -159,8 +268,7 @@ export function useStdbCallMutation<K extends NamedReducerKey>(
       : stdbInvalidationFor(reducerName)
   return useMutation<void, Error, StdbBffCommandInput<K>>({
     mutationFn: async (input) => {
-      const { urlPath, init } = stdbBffCommandPost(reducerName, input)
-      const r = await apiFetch(urlPath, init)
+      const r = await callStdbOperation(reducerName, input)
       if (!r.ok) {
         const json = await r.json().catch(() => ({})) as Record<string, unknown>
         throw new Error((json.error as string | undefined) ?? `Reducer ${reducerName} failed`)
@@ -184,8 +292,7 @@ export function useStdbCallMutation<K extends NamedReducerKey>(
 export function useStdbReducer<K extends NamedReducerKey>(reducerName: K) {
   return useMutation<void, Error, StdbBffCommandInput<K>>({
     mutationFn: async (input) => {
-      const { urlPath, init } = stdbBffCommandPost(reducerName, input)
-      const r = await apiFetch(urlPath, init)
+      const r = await callStdbOperation(reducerName, input)
       if (!r.ok) {
         const json = await r.json().catch(() => ({})) as Record<string, unknown>
         throw new Error((json.error as string | undefined) ?? `Reducer ${reducerName} failed`)
@@ -283,6 +390,20 @@ export function useCompanyScopedTypedQuery<Row>(
   })
 }
 
+/** Fetch and decode one company-scoped resource while retaining HTTP failure status. */
+export async function fetchTypedStdbQueryRows<Resource extends TypedResourceReadKey>(
+  resource: Resource,
+  companyId: bigint | number,
+  fetcher: typeof apiFetch = apiFetch,
+): Promise<ResourceQueryRowMap[Resource][]> {
+  const companyQuery = `?companyId=${encodeURIComponent(String(companyId))}`
+  const response = await fetcher(`/api/query/${resource}${companyQuery}`)
+  if (!response.ok) {
+    throw await httpResponseError(response, `Query ${resource} failed`)
+  }
+  return decodeTypedResourceQueryResponse(resource, await response.json())
+}
+
 /** Fetch and decode any resource in the reviewed generated typed-read set. */
 export function useTypedStdbQuery<Resource extends TypedResourceReadKey>(
   resource: Resource,
@@ -301,13 +422,7 @@ export function useTypedStdbQuery<Resource extends TypedResourceReadKey>(
       if (companyId == null || companyId <= 0) {
         throw new Error(`An active company is required to query ${resource}`)
       }
-      const companyQuery = `?companyId=${encodeURIComponent(String(companyId))}`
-      const response = await apiFetch(`/api/query/${resource}${companyQuery}`)
-      if (!response.ok) {
-        const json = await response.json().catch(() => ({})) as Record<string, unknown>
-        throw new Error((json.error as string | undefined) ?? `Query ${resource} failed`)
-      }
-      return decodeTypedResourceQueryResponse(resource, await response.json())
+      return fetchTypedStdbQueryRows(resource, companyId)
     },
     enabled:
       (options?.enabled ?? true) &&

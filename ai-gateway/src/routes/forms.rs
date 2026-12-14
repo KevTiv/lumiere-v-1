@@ -3,15 +3,18 @@ use axum::{extract::State, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
+use crate::wire_decode::clean_json_response;
 use crate::{
     ai_agent::{
-        enforce_chargeable_limits, ensure_allowed_action, ensure_model_allowed, resolve_agent,
+        enforce_chargeable_limits, ensure_allowed_action, ensure_model_allowed,
+        resolve_surface_agent,
     },
     error::{AppError, AppResult},
+    orchestrator::skill_access::ActorSkillAccess,
     orchestrator::{
         intelligence_router::run_catalogued_generation_surface,
         model_configuration::StdbModelConfigurationStore,
-        skill_loader::{complete_run, create_generation_surface_run},
+        skill_loader::{complete_run, create_generation_surface_run, set_run_wait_state},
         spend_admission::StdbSpendLedger,
     },
     state::AppState,
@@ -72,6 +75,7 @@ pub struct FormSuggestRequest {
     pub agent_id: Option<u64>,
     pub team_member_id: Option<u64>,
     pub identity_hex: String,
+    pub stdb_token: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -249,14 +253,6 @@ fn coerce_suggestion_value(field: &FormField, value: Value) -> Option<Value> {
     }
 }
 
-fn clean_json_response(text: &str) -> &str {
-    text.trim()
-        .trim_start_matches("```json")
-        .trim_start_matches("```")
-        .trim_end_matches("```")
-        .trim()
-}
-
 fn build_suggestion_prompt(req: &FormSuggestRequest) -> String {
     let schema = serde_json::to_string_pretty(&req.fields).unwrap_or_else(|_| "[]".to_string());
     let raw_text = req.raw_text.as_deref().unwrap_or("");
@@ -278,7 +274,7 @@ fn build_suggestion_prompt(req: &FormSuggestRequest) -> String {
     )
 }
 
-fn sanitize_suggestions(fields: &[FormField], raw: &Value) -> Map<String, Value> {
+pub(crate) fn sanitize_suggestions(fields: &[FormField], raw: &Value) -> Map<String, Value> {
     let mut out = Map::new();
     let Some(raw_suggestions) = raw.get("suggestions").and_then(Value::as_object) else {
         return out;
@@ -406,17 +402,40 @@ pub async fn post_suggest(
         ));
     }
 
+    let skill_access = ActorSkillAccess::new(
+        &state,
+        req.org_id,
+        req.company_id,
+        &req.stdb_token,
+        &req.identity_hex,
+    )?;
+    skill_access.require("form_suggestion").await?;
+    let actor =
+        crate::harness::ActorCredentials::new(req.stdb_token.clone(), req.identity_hex.clone())
+            .map_err(|error| AppError::Forbidden(error.to_string()))?;
+    let transport = crate::providers::privacy::PrivacyCheckedLlm::new(
+        &state,
+        req.org_id,
+        req.company_id,
+        &actor,
+    );
+    transport
+        .require_generation()
+        .await
+        .map_err(AppError::from_generation)?;
     let prompt = build_suggestion_prompt(&req);
 
-    let agent = resolve_agent(
+    let agent = resolve_surface_agent(
         &state.stdb,
         req.org_id,
+        req.company_id,
+        "form_suggestion",
         req.agent_id,
         req.team_member_id,
         state.config.ollama_supports_tool_calling,
     )
     .await
-    .map_err(|e| AppError::BadRequest(e.to_string()))?;
+    .map_err(AppError::from_agent_resolution)?;
 
     ensure_allowed_action(&agent, "form_suggest")
         .map_err(|e| AppError::Forbidden(e.to_string()))?;
@@ -449,7 +468,7 @@ pub async fn post_suggest(
         &req.identity_hex,
     )
     .await
-    .map_err(|e| AppError::Internal(e.to_string()))?;
+    .map_err(AppError::from_generation)?;
     let model_store = StdbModelConfigurationStore {
         reader: state.stdb.as_ref(),
     };
@@ -466,7 +485,7 @@ pub async fn post_suggest(
         req.company_id,
         &run,
         &agent,
-        state.providers.llm.as_ref(),
+        &transport,
         "form_suggestion",
         prompt,
         json!({
@@ -476,6 +495,7 @@ pub async fn post_suggest(
         }),
         Some(system),
         Some(agent.max_tokens.min(FORM_SUGGEST_MAX_TOKENS)),
+        &skill_access,
     )
     .await;
     let program = match program {
@@ -495,15 +515,43 @@ pub async fn post_suggest(
                 Some(error.to_string()),
             )
             .await;
-            return Err(AppError::Internal(format!("LLM request failed: {error}")));
+            return Err(AppError::from_generation(error));
         }
     };
     let total_tokens = program
         .generation_input_tokens
         .saturating_add(program.generation_output_tokens);
-    let generated = program.final_content.as_deref().ok_or_else(|| {
-        AppError::Internal("governed form generation produced no final content".into())
-    })?;
+    let Some(generated) = program.released_content() else {
+        set_run_wait_state(
+            state.stdb.as_ref(),
+            req.org_id,
+            req.company_id,
+            run.run_id,
+            "agent_settled",
+        )
+        .await
+        .map_err(|error| AppError::Internal(error.to_string()))?;
+        return Err(AppError::Unavailable(
+            "generated form suggestions require review before release".into(),
+        ));
+    };
+    if let Err(error) = skill_access.require("form_suggestion").await {
+        let _ = complete_run(
+            state.stdb.as_ref(),
+            req.org_id,
+            req.company_id,
+            run.run_id,
+            "failed",
+            None,
+            None,
+            None,
+            program.trace.len() as u32,
+            total_tokens,
+            Some(error.to_string()),
+        )
+        .await;
+        return Err(error.into());
+    }
     let text = generated;
     let model_json: Value = match serde_json::from_str(clean_json_response(text)) {
         Ok(value) => value,
@@ -528,22 +576,7 @@ pub async fn post_suggest(
         }
     };
 
-    let suggestions = sanitize_suggestions(&req.fields, &model_json);
-    let validation_notes = parse_validation_notes(&model_json);
-    let mut sources = parse_sources(&model_json);
-    if sources.is_empty()
-        && req
-            .raw_text
-            .as_deref()
-            .is_some_and(|text| !text.trim().is_empty())
-    {
-        sources.push(FormSuggestionSource {
-            source_type: "text".to_string(),
-            label: Some("Prompt text".to_string()),
-            value: None,
-            field: None,
-        });
-    }
+    let parsed = parse_generated_suggestions(&req.fields, req.raw_text.as_deref(), &model_json);
 
     complete_run(
         state.stdb.as_ref(),
@@ -551,7 +584,10 @@ pub async fn post_suggest(
         req.company_id,
         run.run_id,
         "completed",
-        Some(format!("generated {} form suggestions", suggestions.len())),
+        Some(format!(
+            "generated {} form suggestions",
+            parsed.suggestions.len()
+        )),
         None,
         None,
         program.trace.len() as u32,
@@ -561,11 +597,31 @@ pub async fn post_suggest(
     .await
     .map_err(|e| AppError::Internal(e.to_string()))?;
 
-    Ok(Json(FormSuggestResponse {
+    Ok(Json(parsed))
+}
+
+/// The route's deterministic publication shape, shared with source certification.
+pub(crate) fn parse_generated_suggestions(
+    fields: &[FormField],
+    raw_text: Option<&str>,
+    model_json: &Value,
+) -> FormSuggestResponse {
+    let suggestions = sanitize_suggestions(fields, model_json);
+    let validation_notes = parse_validation_notes(model_json);
+    let mut sources = parse_sources(model_json);
+    if sources.is_empty() && raw_text.is_some_and(|text| !text.trim().is_empty()) {
+        sources.push(FormSuggestionSource {
+            source_type: "text".to_string(),
+            label: Some("Prompt text".to_string()),
+            value: None,
+            field: None,
+        });
+    }
+    FormSuggestResponse {
         suggestions,
         validation_notes,
         sources,
-    }))
+    }
 }
 
 pub async fn post_validate(

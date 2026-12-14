@@ -15,7 +15,7 @@ export interface AiRouteContext {
 }
 
 const GATEWAY_UNCONFIGURED =
-  'AI gateway is not configured for this deployment. Set LUMIERE_AI_GATEWAY_URL (server-side).'
+  'AI features are disabled or not configured for this deployment.'
 
 export function aiGatewayUnavailableResponse() {
   return NextResponse.json({ error: GATEWAY_UNCONFIGURED }, { status: 503 })
@@ -160,16 +160,19 @@ export function sanitizeRecord(raw: unknown): JsonObject | undefined {
   return safe && typeof safe === 'object' && !Array.isArray(safe) ? (safe as JsonObject) : undefined
 }
 
+/** A payload builder keeps policy resolution inside the gateway error boundary. */
 export async function proxyAiGateway(
   path: string,
-  payload: JsonObject,
+  payload: JsonObject | (() => JsonObject),
   headers?: HeadersInit,
+  signal?: AbortSignal,
 ) {
   try {
     const gw = await fetchAiGateway(path, {
       method: 'POST',
       headers,
-      body: JSON.stringify(payload),
+      body: JSON.stringify(typeof payload === 'function' ? payload() : payload),
+      signal,
     })
     const responsePayload = gw.text
       ? (() => {

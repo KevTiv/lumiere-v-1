@@ -11,9 +11,10 @@ import { Input } from "@lumiere/ui/components/input"
 import { Label } from "@lumiere/ui/components/label"
 import { redirectToWorkOsSignInForPasswordReset } from "@/app/actions/workos-auth"
 
-const useWorkOsAuth = Boolean(process.env.NEXT_PUBLIC_WORKOS_REDIRECT_URI)
+import { useWorkOsAuthMode } from '@/lib/auth-mode-context'
 
 export default function ResetPasswordPage() {
+  const useWorkOsAuth = useWorkOsAuthMode()
   const { t } = useTranslation()
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -28,7 +29,7 @@ export default function ResetPasswordPage() {
     return (
       <Card>
         <CardHeader>
-          <CardTitle>{t("auth.resetPassword.title")}</CardTitle>
+          <CardTitle>{t("auth.signIn.title")}</CardTitle>
           <CardDescription>{t("auth.resetPassword.descriptionWorkOs")}</CardDescription>
         </CardHeader>
 
@@ -39,9 +40,6 @@ export default function ResetPasswordPage() {
               {t("auth.forgotPassword.openWorkOsReset")}
             </Button>
           </form>
-          <p className="text-xs text-muted-foreground text-center">
-            {t("auth.forgotPassword.workOsResetHint")}
-          </p>
           <Link href="/sign-in" className="block text-center text-sm font-medium hover:underline">
             {t("auth.forgotPassword.backToSignIn")}
           </Link>

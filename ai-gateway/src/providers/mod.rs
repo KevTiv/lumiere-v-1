@@ -1,12 +1,24 @@
 pub mod embed;
+#[allow(dead_code)] // consumed by follow-up orchestration wiring
+pub mod events;
 pub mod factory;
+#[allow(dead_code)] // consumed by follow-up fallback wiring
+pub mod handoff;
+#[allow(dead_code)] // descriptor route consumes the manifest types later
+pub mod instance;
 pub mod llm;
 pub mod parser;
+pub(crate) mod privacy;
 pub mod vision;
 pub mod web_search;
 
 pub use embed::EmbedProvider;
 pub use factory::{build, Providers};
+#[allow(unused_imports)]
+pub use instance::{
+    CapabilityManifest, ProviderCapability, ProviderDriver, ProviderInstance, ProviderRegistry,
+    SelectionRecord,
+};
 
 use anyhow::{anyhow, Context, Result};
 use std::time::Duration;
@@ -19,8 +31,11 @@ use crate::config::Config;
 pub async fn check_readiness(config: &Config, http: &reqwest::Client) -> Result<()> {
     validate_configuration(config)?;
 
-    let embedding_uses_ollama = !matches!(config.embedding_provider.as_str(), "mistral" | "gemini");
-    let vision_uses_ollama = config.vision_provider != "mistral";
+    let embedding_uses_ollama = !matches!(
+        config.embedding_provider.as_str(),
+        "disabled" | "mistral" | "gemini"
+    );
+    let vision_uses_ollama = !matches!(config.vision_provider.as_str(), "disabled" | "mistral");
     if embedding_uses_ollama || vision_uses_ollama {
         // Ollama model aliases and tag response shapes vary by release; the
         // readiness contract deliberately checks service reachability only.
@@ -40,6 +55,12 @@ pub async fn check_readiness(config: &Config, http: &reqwest::Client) -> Result<
 }
 
 fn validate_configuration(config: &Config) -> Result<()> {
+    if !["disabled", "mistral", "ollama", "gemini"].contains(&config.embedding_provider.as_str()) {
+        return Err(anyhow!("unsupported embedding provider"));
+    }
+    if !["disabled", "mistral", "ollama"].contains(&config.vision_provider.as_str()) {
+        return Err(anyhow!("unsupported vision provider"));
+    }
     match config.embedding_provider.as_str() {
         "mistral" if missing(config.mistral_api_key.as_deref()) => {
             return Err(anyhow!("embedding provider credentials are unavailable"));
@@ -56,8 +77,11 @@ fn validate_configuration(config: &Config) -> Result<()> {
     if config.document_parser == "unstructured" && config.unstructured_url.trim().is_empty() {
         return Err(anyhow!("document parser endpoint is unavailable"));
     }
-    let embedding_uses_ollama = !matches!(config.embedding_provider.as_str(), "mistral" | "gemini");
-    let vision_uses_ollama = config.vision_provider != "mistral";
+    let embedding_uses_ollama = !matches!(
+        config.embedding_provider.as_str(),
+        "disabled" | "mistral" | "gemini"
+    );
+    let vision_uses_ollama = !matches!(config.vision_provider.as_str(), "disabled" | "mistral");
     if embedding_uses_ollama || vision_uses_ollama {
         validate_http_url(&config.ollama_url, "Ollama")?;
     }
@@ -123,7 +147,7 @@ fn metadata_request(
 }
 
 #[cfg(test)]
-mod readiness_tests {
+pub(super) mod readiness_tests {
     use super::*;
 
     #[test]
@@ -180,10 +204,48 @@ mod readiness_tests {
         assert!(metadata_request(&client, "file:///tmp/provider", "/health", None).is_err());
     }
 
-    fn test_config() -> Config {
+    #[tokio::test]
+    async fn disabled_capabilities_need_no_provider_and_reject_execution() {
+        let mut config = test_config();
+        config.embedding_provider = "disabled".into();
+        config.vision_provider = "disabled".into();
+        config.ollama_url = "no provider endpoint".into();
+        let http = reqwest::Client::new();
+        check_readiness(&config, &http)
+            .await
+            .expect("chat-only readiness");
+        let providers = factory::build(&config).expect("disabled provider instances");
+        assert!(!config.embedding_enabled());
+        assert_eq!(config.embedding_model_name(), "disabled");
+        assert_eq!(providers.embedder.name(), "disabled");
+        assert_eq!(providers.vision.name(), "disabled");
+        assert!(providers.embedder.embed("text").await.is_err());
+        assert!(providers
+            .embedder
+            .embed_batch(&["text".into()])
+            .await
+            .is_err());
+        assert!(providers
+            .vision
+            .extract(b"image", "image/png", "receipt")
+            .await
+            .is_err());
+        config.vision_provider = "ollama".into();
+        assert!(check_readiness(&config, &reqwest::Client::new())
+            .await
+            .is_err());
+        config.vision_provider = "disabled".into();
+        config.embedding_provider = "ollama".into();
+        assert!(check_readiness(&config, &reqwest::Client::new())
+            .await
+            .is_err());
+    }
+
+    pub(crate) fn test_config() -> Config {
         Config {
             port: 8080,
             internal_secret: None,
+            ai_execution_envelope_key: None,
             qdrant_url: "http://qdrant".into(),
             qdrant_api_key: None,
             qdrant_collection: "collection".into(),
@@ -209,12 +271,16 @@ mod readiness_tests {
             ollama_llm_model: "llm".into(),
             ollama_supports_tool_calling: false,
             mistral_api_key: None,
+            mistral_reasoning_effort: None,
+            mistral_reasoning_models: Vec::new(),
             google_api_key: None,
             gemini_embed_model: "gemini".into(),
             kong_llm_url: None,
             kong_llm_service_token: None,
             kong_llm_readiness_url: None,
             vision_provider: "ollama".into(),
+            mistral_ocr_model: String::new(),
+            mistral_ocr_max_pages: 20,
             document_parser: "plaintext".into(),
             unstructured_url: "http://parser".into(),
             unstructured_api_key: None,

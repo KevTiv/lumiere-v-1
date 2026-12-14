@@ -1,3 +1,5 @@
+import { type ContactIdentityKindId } from "@lumiere/erp-shared/state-registry"
+import { contactIdentityKindLabels } from "@lumiere/i18n/state-labels"
 import type { TFunction } from "i18next"
 import type { FormConfig, FormField } from "./form-types"
 
@@ -5,12 +7,14 @@ export type OpportunityStageOption = { value: string; label: string }
 
 export const newLeadForm = (t: TFunction): FormConfig => ({
   id: "new-lead",
+  customFieldCreateCapability: "atomic-configured-v1",
   title: t("crm.forms.newLead.title"),
   description: t("crm.forms.newLead.description"),
+  submitLabel: t("crm.forms.newLead.save", { defaultValue: "Save lead" }),
   sections: [
     {
       id: "lead-contact",
-      title: t("crm.forms.newLead.sections.contact"),
+      title: t("crm.forms.newLead.sections.contact", { defaultValue: "Contact and company" }),
       fields: [
         {
           id: "contactName",
@@ -32,7 +36,7 @@ export const newLeadForm = (t: TFunction): FormConfig => ({
         {
           id: "emailFrom",
           name: "emailFrom",
-          type: "text",
+          type: "email",
           label: t("crm.forms.newLead.fields.emailFrom"),
           placeholder: t("crm.forms.newLead.fields.emailFromPlaceholder"),
           // width: "1/2",
@@ -40,7 +44,7 @@ export const newLeadForm = (t: TFunction): FormConfig => ({
         {
           id: "phone",
           name: "phone",
-          type: "text",
+          type: "tel",
           label: t("crm.forms.newLead.fields.phone"),
           placeholder: t("crm.forms.newLead.fields.phonePlaceholder"),
           // width: "1/2",
@@ -49,12 +53,27 @@ export const newLeadForm = (t: TFunction): FormConfig => ({
     },
     {
       id: "lead-details",
-      title: t("crm.forms.newLead.sections.details"),
+      collapsible: true,
+      title: t("crm.forms.newLead.sections.details", { defaultValue: "Qualification and value" }),
+      description: t("crm.forms.newLead.qualificationHint", { defaultValue: "Use the current qualification state and your estimate of the potential sale." }),
       fields: [
+        {
+          id: "state",
+          name: "state",
+          type: "select",
+          label: t("crm.forms.newLead.fields.state"),
+          defaultValue: "new",
+          options: [
+            { value: "new", label: t("crm.leads.states.New") },
+            { value: "qualified", label: t("crm.leads.states.Qualified") },
+            { value: "lost", label: t("crm.leads.states.Lost") },
+          ],
+          width: "full",
+        },
         {
           id: "expectedRevenue",
           name: "expectedRevenue",
-          type: "number",
+          type: "money",
           label: t("crm.forms.newLead.fields.expectedRevenue"),
           placeholder: "0",
           // width: "1/2",
@@ -62,25 +81,18 @@ export const newLeadForm = (t: TFunction): FormConfig => ({
         {
           id: "probability",
           name: "probability",
-          type: "number",
+          type: "percent",
           label: t("crm.forms.newLead.fields.probability"),
           placeholder: t("crm.forms.newLead.fields.probabilityPlaceholder"),
           // width: "1/2",
         },
-        {
-          id: "state",
-          name: "state",
-          type: "select",
-          label: t("crm.forms.newLead.fields.state"),
-          defaultValue: "qualified",
-          options: [
-            { value: "new", label: t("crm.leads.states.New") },
-            { value: "qualified", label: t("crm.leads.states.Qualified") },
-            { value: "won", label: t("crm.leads.states.Won") },
-            { value: "lost", label: t("crm.leads.states.Lost") },
-          ],
-          width: "full",
-        },
+      ],
+    },
+    {
+      id: "lead-notes",
+      collapsible: true,
+      title: t("crm.forms.newLead.sections.notes", { defaultValue: "Notes" }),
+      fields: [
         {
           id: "description",
           name: "description",
@@ -100,8 +112,10 @@ export const newOpportunityForm = (
   stageOptions: OpportunityStageOption[] = [],
 ): FormConfig => ({
   id: "new-opportunity",
+  customFieldCreateCapability: "atomic-configured-v1",
   title: t("crm.forms.newOpportunity.title"),
   description: t("crm.forms.newOpportunity.description"),
+  submitLabel: t("crm.forms.newOpportunity.save", { defaultValue: "Save opportunity" }),
   sections: [
     {
       id: "opp-info",
@@ -133,17 +147,25 @@ export const newOpportunityForm = (
                 id: "stageId",
                 name: "stageId",
                 type: "select",
-                label: t("crm.forms.newOpportunity.fields.stageId"),
-                placeholder: t("crm.forms.newOpportunity.fields.stageIdPlaceholder"),
+                label: t("crm.forms.newOpportunity.fields.stage"),
+                placeholder: t("crm.forms.stagePlaceholder", { defaultValue: "Choose a pipeline stage" }),
                 required: true,
                 width: "full",
-                options: [{ value: "", label: "—", disabled: true }],
+                options: [{ value: "", label: t("crm.forms.noStages", { defaultValue: "No pipeline stages available" }), disabled: true }],
+                description: t("crm.forms.stageSetupHint", { defaultValue: "If the list is empty, open Pipeline setup to create a stage. If stages could not load, refresh and try again." }),
               },
             ] as const satisfies readonly FormField[])),
+      ],
+    },
+    {
+      id: "opp-value",
+      collapsible: true,
+      title: t("crm.forms.newOpportunity.sections.value", { defaultValue: "Value and expected close" }),
+      fields: [
         {
           id: "expectedRevenue",
           name: "expectedRevenue",
-          type: "number",
+          type: "money",
           label: t("crm.forms.newOpportunity.fields.expectedRevenue"),
           placeholder: "0",
           // width: "1/2",
@@ -151,7 +173,7 @@ export const newOpportunityForm = (
         {
           id: "probability",
           name: "probability",
-          type: "number",
+          type: "percent",
           label: t("crm.forms.newOpportunity.fields.probability"),
           placeholder: t("crm.forms.newOpportunity.fields.probabilityPlaceholder"),
           // width: "1/2",
@@ -163,6 +185,13 @@ export const newOpportunityForm = (
           label: t("crm.forms.newOpportunity.fields.dateDeadline"),
           // width: "1/2",
         },
+      ],
+    },
+    {
+      id: "opp-follow-up",
+      collapsible: true,
+      title: t("crm.forms.newOpportunity.sections.followUp", { defaultValue: "Follow-up and notes" }),
+      fields: [
         {
           id: "priority",
           name: "priority",
@@ -227,11 +256,12 @@ export const changeOpportunityStageForm = (
                 id: "stageId",
                 name: "stageId",
                 type: "select",
-                label: t("crm.forms.changeStage.fields.stageId"),
-                placeholder: t("crm.forms.changeStage.fields.stageIdPlaceholder"),
+                label: t("crm.forms.changeStage.fields.stage"),
+                placeholder: t("crm.forms.stagePlaceholder", { defaultValue: "Choose a pipeline stage" }),
                 required: true,
                 width: "full",
-                options: [{ value: "", label: "—", disabled: true }],
+                options: [{ value: "", label: t("crm.forms.noStages", { defaultValue: "No pipeline stages available" }), disabled: true }],
+                description: t("crm.forms.stageSetupHint", { defaultValue: "If the list is empty, open Pipeline setup to create a stage. If stages could not load, refresh and try again." }),
               },
             ] as const satisfies readonly FormField[])),
       ],
@@ -290,7 +320,7 @@ export const editOpportunityForm = (t: TFunction): FormConfig => ({
         {
           id: "expectedRevenue",
           name: "expectedRevenue",
-          type: "number",
+          type: "money",
           label: t("crm.forms.editOpportunity.fields.expectedRevenue"),
           placeholder: "0",
           width: "1/2",
@@ -326,12 +356,14 @@ export const editOpportunityForm = (t: TFunction): FormConfig => ({
 
 export const newContactForm = (t: TFunction): FormConfig => ({
   id: "new-contact",
+  customFieldCreateCapability: "atomic-configured-v1",
   title: t("crm.forms.newContact.title"),
   description: t("crm.forms.newContact.description"),
+  submitLabel: t("crm.forms.newContact.save", { defaultValue: "Save contact" }),
   sections: [
     {
       id: "contact-identity",
-      title: t("crm.forms.newContact.sections.identity"),
+      title: t("crm.forms.newContact.sections.identity", { defaultValue: "Contact identity" }),
       fields: [
         {
           id: "name",
@@ -353,12 +385,12 @@ export const newContactForm = (t: TFunction): FormConfig => ({
     },
     {
       id: "contact-details",
-      title: t("crm.forms.newContact.sections.details"),
+      title: t("crm.forms.newContact.sections.details", { defaultValue: "Email and phone" }),
       fields: [
         {
           id: "email",
           name: "email",
-          type: "text",
+          type: "email",
           label: t("crm.forms.newContact.fields.email"),
           placeholder: t("crm.forms.newContact.fields.emailPlaceholder"),
           // width: "1/2",
@@ -366,11 +398,18 @@ export const newContactForm = (t: TFunction): FormConfig => ({
         {
           id: "phone",
           name: "phone",
-          type: "text",
+          type: "tel",
           label: t("crm.forms.newContact.fields.phone"),
           placeholder: t("crm.forms.newContact.fields.phonePlaceholder"),
           // width: "1/2",
         },
+      ],
+    },
+    {
+      id: "contact-address",
+      collapsible: true,
+      title: t("crm.forms.newContact.sections.address", { defaultValue: "Address" }),
+      fields: [
         {
           id: "city",
           name: "city",
@@ -385,14 +424,13 @@ export const newContactForm = (t: TFunction): FormConfig => ({
           label: t("crm.forms.newContact.fields.zip"),
           // width: "1/2",
         },
-        {
-          id: "color",
-          name: "color",
-          type: "text",
-          label: t("crm.forms.newContact.fields.color"),
-          placeholder: t("crm.forms.newContact.fields.colorPlaceholder"),
-          width: "1/2",
-        },
+      ],
+    },
+    {
+      id: "contact-notes",
+      collapsible: true,
+      title: t("crm.forms.newContact.sections.notes", { defaultValue: "Notes and appearance" }),
+      fields: [
         {
           id: "description",
           name: "description",
@@ -401,6 +439,14 @@ export const newContactForm = (t: TFunction): FormConfig => ({
           placeholder: t("crm.forms.newContact.fields.descriptionPlaceholder"),
           width: "full",
           rows: 3,
+        },
+        {
+          id: "color",
+          name: "color",
+          type: "text",
+          label: t("crm.forms.newContact.fields.color"),
+          placeholder: t("crm.forms.newContact.fields.colorPlaceholder"),
+          width: "1/2",
         },
       ],
     },
@@ -416,6 +462,8 @@ export const convertLeadForm = (
     stageOptions.length > 0
       ? {
           id: "opportunityStageId",
+          visibleWhen: { field: "createOpportunity", equals: "true" },
+          required: true,
           name: "opportunityStageId",
           type: "select",
           label: t("crm.forms.convertLead.fields.opportunityStage"),
@@ -424,10 +472,12 @@ export const convertLeadForm = (
         }
       : {
           id: "opportunityStageId",
+          visibleWhen: { field: "createOpportunity", equals: "true" },
+          required: true,
           name: "opportunityStageId",
           type: "select",
-          label: t("crm.forms.convertLead.fields.opportunityStageId"),
-          placeholder: t("crm.forms.convertLead.fields.opportunityStageIdPlaceholder"),
+          label: t("crm.forms.convertLead.fields.opportunityStage"),
+          placeholder: t("crm.forms.stagePlaceholder", { defaultValue: "Choose a pipeline stage" }),
           width: "full",
           options: [{ value: "", label: "—", disabled: true }],
         }
@@ -436,6 +486,7 @@ export const convertLeadForm = (
     id: "convert-lead",
     title: t("crm.forms.convertLead.title"),
     description: t("crm.forms.convertLead.description"),
+    submitLabel: t("crm.forms.convertLead.submit", { defaultValue: "Convert lead" }),
     sections: [
       {
         id: "convert-options",
@@ -446,6 +497,7 @@ export const convertLeadForm = (
             name: "createContact",
             type: "checkbox",
             label: t("crm.forms.convertLead.fields.createContact"),
+            defaultValue: true,
             width: "full",
           },
           {
@@ -453,6 +505,7 @@ export const convertLeadForm = (
             name: "createOpportunity",
             type: "checkbox",
             label: t("crm.forms.convertLead.fields.createOpportunity"),
+            defaultValue: true,
             width: "full",
           },
           stageField,
@@ -467,6 +520,7 @@ export const convertOpportunityToOrderForm = (t: TFunction): FormConfig => ({
   id: "convert-opportunity-order",
   title: t("crm.forms.convertToSaleOrder.title"),
   description: t("crm.forms.convertToSaleOrder.description"),
+  submitLabel: t("crm.forms.convertToSaleOrder.submit", { defaultValue: "Create sales order" }),
   sections: [
     {
       id: "fulfillment",
@@ -497,6 +551,7 @@ export const convertOpportunityToOrderForm = (t: TFunction): FormConfig => ({
 
 export const assignTagToContactForm = (t: TFunction): FormConfig => ({
   id: "assign-tag-contact",
+  submitLabel: t("crm.forms.actions.assignTagToContact", { defaultValue: "Assign tag" }),
   title: t("crm.forms.assignTag.title"),
   description: t("crm.forms.assignTag.description"),
   sections: [
@@ -520,6 +575,7 @@ export const assignTagToContactForm = (t: TFunction): FormConfig => ({
 
 export const addContactToSegmentForm = (t: TFunction): FormConfig => ({
   id: "add-contact-segment",
+  submitLabel: t("crm.forms.actions.addContactToSegment", { defaultValue: "Add to segment" }),
   title: t("crm.forms.addToSegment.title"),
   description: t("crm.forms.addToSegment.description"),
   sections: [
@@ -541,10 +597,11 @@ export const addContactToSegmentForm = (t: TFunction): FormConfig => ({
   ],
 })
 
-export const newActivityForm = (t: TFunction): FormConfig => ({
+export const newActivityForm = (t: TFunction, activityTypes?: OpportunityStageOption[]): FormConfig => ({
   id: "new-activity",
   title: t("crm.forms.newActivity.title"),
   description: t("crm.forms.newActivity.description"),
+  submitLabel: t("crm.forms.newActivity.submit", { defaultValue: "Schedule activity" }),
   sections: [
     {
       id: "activity-details",
@@ -560,19 +617,19 @@ export const newActivityForm = (t: TFunction): FormConfig => ({
           width: "full",
         },
         {
-          id: "activityType",
-          name: "activityType",
+          id: activityTypes === undefined ? "activityType" : "activityTypeId",
+          name: activityTypes === undefined ? "activityType" : "activityTypeId",
           type: "select",
           label: t("crm.forms.newActivity.fields.activityType"),
           required: true,
-          defaultValue: "todo",
+          defaultValue: activityTypes?.[0]?.value ?? (activityTypes === undefined ? "todo" : undefined),
           width: "1/2",
-          options: [
+          options: activityTypes === undefined ? [
             { value: "call", label: t("crm.chatter.activityTypes.call") },
             { value: "email", label: t("crm.chatter.activityTypes.email") },
             { value: "meeting", label: t("crm.chatter.activityTypes.meeting") },
             { value: "todo", label: t("crm.chatter.activityTypes.todo") },
-          ],
+          ] : activityTypes.length ? activityTypes : [{ value: "", label: t("crm.workflow.reasons.activityTypeRequired"), disabled: true }],
         },
         {
           id: "dateDeadline",
@@ -598,6 +655,7 @@ export const newActivityForm = (t: TFunction): FormConfig => ({
 
 export const newContactTagForm = (t: TFunction): FormConfig => ({
   id: "new-contact-tag",
+  submitLabel: t("crm.forms.actions.newContactTag", { defaultValue: "Create contact tag" }),
   title: t("crm.forms.newContactTag.title"),
   description: t("crm.forms.newContactTag.description"),
   sections: [
@@ -636,6 +694,7 @@ export const newContactTagForm = (t: TFunction): FormConfig => ({
 
 export const newContactCategoryForm = (t: TFunction): FormConfig => ({
   id: "new-contact-category",
+  submitLabel: t("crm.forms.actions.newContactCategory", { defaultValue: "Create contact category" }),
   title: t("crm.forms.newContactCategory.title"),
   description: t("crm.forms.newContactCategory.description"),
   sections: [
@@ -740,6 +799,7 @@ export const editContactCategoryForm = (t: TFunction): FormConfig => ({
  */
 export const assignCategoryToContactForm = (t: TFunction): FormConfig => ({
   id: "assign-category-contact",
+  submitLabel: t("crm.forms.actions.assignCategoryToContact", { defaultValue: "Assign category" }),
   title: t("crm.forms.assignCategory.title"),
   description: t("crm.forms.assignCategory.description"),
   sections: [
@@ -763,6 +823,7 @@ export const assignCategoryToContactForm = (t: TFunction): FormConfig => ({
 
 export const newContactSegmentForm = (t: TFunction): FormConfig => ({
   id: "new-contact-segment",
+  submitLabel: t("crm.forms.actions.newContactSegment", { defaultValue: "Create contact segment" }),
   title: t("crm.forms.newContactSegment.title"),
   description: t("crm.forms.newContactSegment.description"),
   sections: [
@@ -825,9 +886,9 @@ export const editContactForm = (t: TFunction): FormConfig => ({
       title: t("crm.forms.editContact.sections.core"),
       fields: [
         { id: "name", name: "name", type: "text", label: t("crm.forms.editContact.fields.name"), width: "full" },
-        { id: "email", name: "email", type: "text", label: t("crm.forms.editContact.fields.email"), width: "1/2" },
-        { id: "phone", name: "phone", type: "text", label: t("crm.forms.editContact.fields.phone"), width: "1/2" },
-        { id: "mobile", name: "mobile", type: "text", label: t("crm.forms.editContact.fields.mobile"), width: "1/2" },
+        { id: "email", name: "email", type: "email", label: t("crm.forms.editContact.fields.email"), width: "1/2" },
+        { id: "phone", name: "phone", type: "tel", label: t("crm.forms.editContact.fields.phone"), width: "1/2" },
+        { id: "mobile", name: "mobile", type: "tel", label: t("crm.forms.editContact.fields.mobile"), width: "1/2" },
         {
           id: "isCustomer",
           name: "isCustomer",
@@ -887,7 +948,7 @@ export const editContactBusinessForm = (t: TFunction): FormConfig => ({
         { id: "industry", name: "industry", type: "text", label: t("crm.forms.editContactBusiness.fields.industry"), width: "1/2" },
         { id: "companyRegistry", name: "companyRegistry", type: "text", label: t("crm.forms.editContactBusiness.fields.companyRegistry"), width: "1/2" },
         { id: "employeesCount", name: "employeesCount", type: "number", label: t("crm.forms.editContactBusiness.fields.employeesCount"), width: "1/2" },
-        { id: "annualRevenue", name: "annualRevenue", type: "number", label: t("crm.forms.editContactBusiness.fields.annualRevenue"), width: "1/2" },
+        { id: "annualRevenue", name: "annualRevenue", type: "money", label: t("crm.forms.editContactBusiness.fields.annualRevenue"), width: "1/2" },
       ],
     },
   ],
@@ -905,9 +966,9 @@ export const editContactDetailsForm = (t: TFunction): FormConfig => ({
         { id: "firstName", name: "firstName", type: "text", label: t("crm.forms.editContactDetails.fields.firstName"), width: "1/2" },
         { id: "lastName", name: "lastName", type: "text", label: t("crm.forms.editContactDetails.fields.lastName"), width: "1/2" },
         { id: "title", name: "title", type: "text", label: t("crm.forms.editContactDetails.fields.title"), width: "1/2" },
-        { id: "website", name: "website", type: "text", label: t("crm.forms.editContactDetails.fields.website"), width: "1/2" },
+        { id: "website", name: "website", type: "url", label: t("crm.forms.editContactDetails.fields.website"), width: "1/2" },
         { id: "emailSecondary", name: "emailSecondary", type: "text", label: t("crm.forms.editContactDetails.fields.emailSecondary"), width: "1/2" },
-        { id: "fax", name: "fax", type: "text", label: t("crm.forms.editContactDetails.fields.fax"), width: "1/2" },
+        { id: "fax", name: "fax", type: "tel", label: t("crm.forms.editContactDetails.fields.fax"), width: "1/2" },
         { id: "color", name: "color", type: "text", label: t("crm.forms.editContactDetails.fields.color"), width: "1/2" },
         { id: "description", name: "description", type: "textarea", label: t("crm.forms.editContactDetails.fields.description"), width: "full", rows: 3 },
       ],
@@ -926,7 +987,7 @@ export const editLeadDetailsForm = (t: TFunction): FormConfig => ({
       fields: [
         { id: "contactName", name: "contactName", type: "text", label: t("crm.forms.editLeadDetails.fields.contactName"), width: "full" },
         { id: "title", name: "title", type: "text", label: t("crm.forms.editLeadDetails.fields.title"), width: "1/2" },
-        { id: "website", name: "website", type: "text", label: t("crm.forms.editLeadDetails.fields.website"), width: "1/2" },
+        { id: "website", name: "website", type: "url", label: t("crm.forms.editLeadDetails.fields.website"), width: "1/2" },
         { id: "industry", name: "industry", type: "text", label: t("crm.forms.editLeadDetails.fields.industry"), width: "1/2" },
         { id: "referredBy", name: "referredBy", type: "text", label: t("crm.forms.editLeadDetails.fields.referredBy"), width: "1/2" },
         { id: "description", name: "description", type: "textarea", label: t("crm.forms.editLeadDetails.fields.description"), width: "full", rows: 3 },
@@ -962,8 +1023,8 @@ export const editLeadRevenueForm = (t: TFunction): FormConfig => ({
       id: "revenue",
       title: t("crm.forms.editLeadRevenue.sections.revenue"),
       fields: [
-        { id: "expectedRevenue", name: "expectedRevenue", type: "number", label: t("crm.forms.editLeadRevenue.fields.expectedRevenue"), width: "1/2" },
-        { id: "probability", name: "probability", type: "number", label: t("crm.forms.editLeadRevenue.fields.probability"), width: "1/2" },
+        { id: "expectedRevenue", name: "expectedRevenue", type: "money", label: t("crm.forms.editLeadRevenue.fields.expectedRevenue"), width: "1/2" },
+        { id: "probability", name: "probability", type: "percent", label: t("crm.forms.editLeadRevenue.fields.probability"), width: "1/2" },
       ],
     },
   ],
@@ -973,6 +1034,7 @@ const emptySelect: Array<{ value: string; label: string; disabled?: boolean }> =
 
 export const addOpportunityLineForm = (t: TFunction): FormConfig => ({
   id: "add-opportunity-line",
+  submitLabel: t("crm.forms.actions.addOpportunityLine", { defaultValue: "Add opportunity line" }),
   title: t("crm.forms.addOpportunityLine.title"),
   description: t("crm.forms.addOpportunityLine.description"),
   sections: [
@@ -1019,7 +1081,7 @@ export const addOpportunityLineForm = (t: TFunction): FormConfig => ({
         {
           id: "quantity",
           name: "quantity",
-          type: "number",
+          type: "quantity",
           label: t("crm.forms.addOpportunityLine.fields.quantity"),
           required: true,
           width: "1/2",
@@ -1027,7 +1089,7 @@ export const addOpportunityLineForm = (t: TFunction): FormConfig => ({
         {
           id: "priceUnit",
           name: "priceUnit",
-          type: "number",
+          type: "money",
           label: t("crm.forms.addOpportunityLine.fields.priceUnit"),
           required: true,
           width: "1/2",
@@ -1041,7 +1103,7 @@ export const addOpportunityLineForm = (t: TFunction): FormConfig => ({
         {
           id: "discount",
           name: "discount",
-          type: "number",
+          type: "percent",
           label: t("crm.forms.addOpportunityLine.fields.discount"),
           width: "1/3",
           defaultValue: 0,
@@ -1065,12 +1127,12 @@ export const addOpportunityLineForm = (t: TFunction): FormConfig => ({
         {
           id: "taxIds",
           name: "taxIds",
-          type: "textarea",
+          type: "multiselect",
           label: t("crm.forms.addOpportunityLine.fields.taxIds"),
           placeholder: t("crm.forms.addOpportunityLine.fields.taxIdsPlaceholder"),
           description: t("crm.forms.addOpportunityLine.fields.taxIdsHint"),
           width: "full",
-          rows: 2,
+          options: [],
         },
       ],
     },
@@ -1082,6 +1144,7 @@ export const mergeContactsForm = (
   survivorOptions: { value: string; label: string }[],
 ): FormConfig => ({
   id: "merge-contacts",
+  submitLabel: t("crm.forms.actions.mergeContacts", { defaultValue: "Merge contacts" }),
   title: t("crm.forms.mergeContacts.title"),
   description: t("crm.forms.mergeContacts.description"),
   sections: [
@@ -1105,7 +1168,7 @@ export const mergeContactsForm = (
 
 export type ContactIdentityFormOptions = {
   mode?: "create" | "edit"
-  kind?: "Primary" | "WhatsApp" | "MobileMoney"
+  kind?: ContactIdentityKindId
   isPreferred?: boolean
 }
 
@@ -1147,11 +1210,7 @@ export const contactIdentityForm = (
                   type: "select" as const,
                   label: t("crm.forms.contactIdentity.fields.kind"),
                   defaultValue: options.kind ?? "Primary",
-                  options: [
-                    { value: "Primary", label: t("crm.forms.contactIdentity.kinds.primary") },
-                    { value: "WhatsApp", label: t("crm.forms.contactIdentity.kinds.whatsApp") },
-                    { value: "MobileMoney", label: t("crm.forms.contactIdentity.kinds.mobileMoney") },
-                  ],
+                  options: contactIdentityKindLabels.options(t),
                   width: "full" as const,
                 },
               ]

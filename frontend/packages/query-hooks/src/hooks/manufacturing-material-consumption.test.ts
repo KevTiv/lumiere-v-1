@@ -147,3 +147,10 @@ test("duplicate raw ids or duplicate rows cannot certify the effect", () => {
     null,
   )
 })
+
+test("production uses unit states but its stock movements require the saved string status", () => {
+  const orders = [{ ...order, state: { to_close: [] } }]
+  assert.ok(resolveManufacturingMaterialEffect(orders, lines, moves, 5n, 7n))
+  const invalid = moves.map((move) => ({ ...move, state: { tag: "Done" } }))
+  assert.equal(resolveManufacturingMaterialEffect(orders, lines, invalid, 5n, 7n), null)
+})

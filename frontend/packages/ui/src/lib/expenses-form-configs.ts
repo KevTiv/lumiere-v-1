@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next"
 import type { FormConfig } from "./form-types"
+import { ExpenseAllocationLines, newExpenseAllocationDraft, type ExpenseAllocationChoices, type ExpenseAllocationDraft, type ExpenseAllocationField } from "../forms/expense-allocation-lines"
 
 const emptySelect: Array<{ value: string; label: string; disabled?: boolean }> = []
 
@@ -7,20 +8,30 @@ export const newExpenseForm = (t: TFunction): FormConfig => ({
   id: "new-expense",
   title: t("expenses.forms.newExpense.title"),
   description: t("expenses.forms.newExpense.description"),
+  submitLabel: t("expenses.forms.newExpense.submitLabel", { defaultValue: "Save expense" }),
   sections: [
     {
       id: "expense-details",
-      title: t("expenses.forms.newExpense.sections.expenseDetails"),
+      title: t("expenses.forms.capture.receiptSection", { defaultValue: "Receipt and purpose" }),
       fields: [
         {
-          id: "pricelistId",
-          name: "pricelistId",
-          type: "select",
-          label: t("expenses.forms.newExpense.fields.pricelistId"),
-          placeholder: t("expenses.forms.newExpense.fields.pricelistPlaceholder"),
-          required: true,
+          id: "hasReceipt",
+          name: "hasReceipt",
+          type: "checkbox",
+          label: t("expenses.forms.newExpense.fields.hasReceipt"),
           width: "full",
-          options: emptySelect,
+          defaultValue: true,
+        },
+        {
+          id: "receiptFile",
+          name: "receiptFile",
+          visibleWhen: { field: "hasReceipt", equals: "true" },
+          type: "file",
+          label: t("expenses.forms.newExpense.fields.receiptFile", {
+            defaultValue: "Receipt file",
+          }),
+          accept: "image/*,application/pdf",
+          width: "full",
         },
         {
           id: "name",
@@ -32,38 +43,11 @@ export const newExpenseForm = (t: TFunction): FormConfig => ({
           width: "full",
         },
         {
-          id: "totalAmount",
-          name: "totalAmount",
-          type: "number",
-          label: t("expenses.forms.newExpense.fields.totalAmount"),
-          placeholder: "0.00",
-          required: true,
-          width: "1/2",
-        },
-        {
           id: "date",
           name: "date",
           type: "date",
           label: t("expenses.forms.newExpense.fields.date"),
           required: true,
-          width: "1/2",
-        },
-        {
-          id: "employeeId",
-          name: "employeeId",
-          type: "select",
-          label: t("expenses.forms.newExpense.fields.employeeId"),
-          placeholder: t("expenses.forms.newExpense.fields.employeePlaceholder"),
-          required: true,
-          width: "1/2",
-          options: emptySelect,
-        },
-        {
-          id: "quantity",
-          name: "quantity",
-          type: "number",
-          label: t("expenses.forms.newExpense.fields.quantity"),
-          placeholder: "1",
           width: "1/2",
         },
         {
@@ -81,16 +65,67 @@ export const newExpenseForm = (t: TFunction): FormConfig => ({
           ],
         },
         {
-          id: "projectId",
-          name: "projectId",
+          id: "merchantKey",
+          name: "merchantKey",
           type: "text",
-          label: t("expenses.forms.newExpense.fields.projectId"),
-          placeholder: t("expenses.forms.newExpense.fields.projectIdPlaceholder"),
+          label: t("expenses.forms.newExpense.fields.merchantKey"),
+          placeholder: t("expenses.forms.newExpense.fields.merchantKeyPlaceholder"),
+          width: "1/2",
+        },
+      ],
+    },
+    {
+      id: "expense-amounts",
+      title: t("expenses.forms.capture.amountSection", { defaultValue: "Employee and amount" }),
+      fields: [
+        {
+          id: "employeeId",
+          name: "employeeId",
+          type: "select",
+          label: t("expenses.forms.newExpense.fields.employeeId"),
+          description: t("expenses.forms.capture.employeeHint", { defaultValue: "Select the employee who incurred this expense. This is separate from your signed-in account." }),
+          placeholder: t("expenses.forms.newExpense.fields.employeePlaceholder"),
+          required: true,
+          width: "1/2",
+          options: emptySelect,
+        },
+        {
+          id: "pricelistId",
+          name: "pricelistId",
+          type: "select",
+          label: t("expenses.forms.newExpense.fields.pricelistId"),
+          description: t("expenses.forms.capture.currencyHint", { defaultValue: "The selected price list supplies the expense currency. Check it before saving." }),
+          placeholder: t("expenses.forms.newExpense.fields.pricelistPlaceholder"),
+          required: true,
+          width: "full",
+          options: emptySelect,
+        },
+        {
+          id: "totalAmount",
+          name: "totalAmount",
+          visibleWhen: { field: "lineKind", equals: "Standard" },
+          type: "money",
+          label: t("expenses.forms.capture.unitAmount", { defaultValue: "Unit amount" }),
+          description: t("expenses.forms.capture.unitAmountHint", { defaultValue: "Enter the amount for one unit. The saved expense uses this amount and the quantity." }),
+          placeholder: "0.00",
+          required: true,
+          width: "1/2",
+        },
+        {
+          id: "quantity",
+          name: "quantity",
+          visibleWhen: { field: "lineKind", equals: "Standard" },
+          type: "quantity",
+          label: t("expenses.forms.newExpense.fields.quantity"),
+          description: t("expenses.forms.capture.quantityHint", { defaultValue: "Leave empty for one unit. Enter a quantity only when the amount applies to each unit." }),
+          placeholder: "1",
           width: "1/2",
         },
         {
           id: "mileageDistance",
           name: "mileageDistance",
+          required: true,
+          visibleWhen: { field: "lineKind", equals: "Mileage" },
           type: "number",
           label: t("expenses.forms.newExpense.fields.mileageDistance"),
           placeholder: "0",
@@ -99,6 +134,8 @@ export const newExpenseForm = (t: TFunction): FormConfig => ({
         {
           id: "mileageRateId",
           name: "mileageRateId",
+          required: true,
+          visibleWhen: { field: "lineKind", equals: "Mileage" },
           type: "select",
           label: t("expenses.forms.newExpense.fields.mileageRateId"),
           placeholder: t("expenses.forms.newExpense.fields.rateIdPlaceholder"),
@@ -108,6 +145,8 @@ export const newExpenseForm = (t: TFunction): FormConfig => ({
         {
           id: "perDiemDays",
           name: "perDiemDays",
+          required: true,
+          visibleWhen: { field: "lineKind", equals: "PerDiem" },
           type: "number",
           label: t("expenses.forms.newExpense.fields.perDiemDays"),
           placeholder: "0",
@@ -116,28 +155,13 @@ export const newExpenseForm = (t: TFunction): FormConfig => ({
         {
           id: "perDiemRateId",
           name: "perDiemRateId",
+          required: true,
+          visibleWhen: { field: "lineKind", equals: "PerDiem" },
           type: "select",
           label: t("expenses.forms.newExpense.fields.perDiemRateId"),
           placeholder: t("expenses.forms.newExpense.fields.rateIdPlaceholder"),
           width: "1/2",
           options: [],
-        },
-        {
-          id: "productId",
-          name: "productId",
-          type: "text",
-          label: t("expenses.forms.newExpense.fields.productId"),
-          placeholder: t("expenses.forms.newExpense.fields.productPlaceholder"),
-          width: "1/2",
-        },
-        {
-          id: "taxIds",
-          name: "taxIds",
-          type: "textarea",
-          label: t("expenses.forms.newExpense.fields.taxIds"),
-          placeholder: t("expenses.forms.newExpense.fields.taxIdsPlaceholder"),
-          width: "1/2",
-          rows: 2,
         },
         {
           id: "paymentMode",
@@ -158,12 +182,41 @@ export const newExpenseForm = (t: TFunction): FormConfig => ({
             },
           ],
         },
+      ],
+    },
+    {
+      id: "expense-optional",
+      title: t("expenses.forms.capture.optionalSection", { defaultValue: "Optional references and notes" }),
+      fields: [
         {
-          id: "merchantKey",
-          name: "merchantKey",
-          type: "text",
-          label: t("expenses.forms.newExpense.fields.merchantKey"),
-          placeholder: t("expenses.forms.newExpense.fields.merchantKeyPlaceholder"),
+          id: "projectId",
+          name: "projectId",
+          type: "select",
+          options: emptySelect,
+          searchable: true,
+          label: t("expenses.forms.capture.project", { defaultValue: "Project" }),
+          placeholder: t("expenses.forms.capture.projectPlaceholder", { defaultValue: "Select an optional project" }),
+          width: "1/2",
+        },
+        {
+          id: "productId",
+          name: "productId",
+          type: "select",
+          options: emptySelect,
+          searchable: true,
+          label: t("expenses.forms.capture.expenseProduct", { defaultValue: "Expense product" }),
+          description: t("expenses.forms.capture.productEligibility", { defaultValue: "Select a product. Expense eligibility is checked when you save." }),
+          placeholder: t("expenses.forms.capture.productPlaceholder", { defaultValue: "Select an optional expense product" }),
+          width: "1/2",
+        },
+        {
+          id: "taxIds",
+          name: "taxIds",
+          type: "multiselect",
+          defaultValue: [],
+          options: emptySelect,
+          label: t("expenses.forms.capture.taxes", { defaultValue: "Taxes" }),
+          description: t("expenses.forms.capture.taxHint", { defaultValue: "Select the purchase taxes that apply to this expense." }),
           width: "1/2",
         },
         {
@@ -175,22 +228,6 @@ export const newExpenseForm = (t: TFunction): FormConfig => ({
           width: "full",
           rows: 2,
         },
-        {
-          id: "storageKey",
-          name: "storageKey",
-          type: "text",
-          label: t("expenses.forms.newExpense.fields.storageKey"),
-          placeholder: t("expenses.forms.newExpense.fields.storageKeyPlaceholder"),
-          width: "full",
-        },
-        {
-          id: "hasReceipt",
-          name: "hasReceipt",
-          type: "checkbox",
-          label: t("expenses.forms.newExpense.fields.hasReceipt"),
-          width: "full",
-          defaultValue: true,
-        },
       ],
     },
   ],
@@ -200,21 +237,12 @@ export const newExpenseSheetForm = (t: TFunction): FormConfig => ({
   id: "new-expense-sheet",
   title: t("expenses.forms.newExpenseReport.title"),
   description: t("expenses.forms.newExpenseReport.description"),
+  submitLabel: t("expenses.forms.newExpenseReport.submitLabel", { defaultValue: "Save expense report" }),
   sections: [
     {
       id: "sheet-info",
-      title: t("expenses.forms.newExpenseReport.sections.reportDetails"),
+      title: t("expenses.forms.capture.reportContext", { defaultValue: "Report owner and currency" }),
       fields: [
-        {
-          id: "pricelistId",
-          name: "pricelistId",
-          type: "select",
-          label: t("expenses.forms.newExpenseReport.fields.pricelistId"),
-          placeholder: t("expenses.forms.newExpenseReport.fields.pricelistPlaceholder"),
-          required: true,
-          width: "full",
-          options: emptySelect,
-        },
         {
           id: "name",
           name: "name",
@@ -229,9 +257,21 @@ export const newExpenseSheetForm = (t: TFunction): FormConfig => ({
           name: "employeeId",
           type: "select",
           label: t("expenses.forms.newExpenseReport.fields.employeeId"),
+          description: t("expenses.forms.capture.employeeHint", { defaultValue: "Select the employee who incurred this expense. This is separate from your signed-in account." }),
           placeholder: t("expenses.forms.newExpenseReport.fields.employeePlaceholder"),
           required: true,
           width: "1/2",
+          options: emptySelect,
+        },
+        {
+          id: "pricelistId",
+          name: "pricelistId",
+          type: "select",
+          label: t("expenses.forms.newExpenseReport.fields.pricelistId"),
+          description: t("expenses.forms.capture.currencyHint", { defaultValue: "The selected price list supplies the expense currency. Check it before saving." }),
+          placeholder: t("expenses.forms.newExpenseReport.fields.pricelistPlaceholder"),
+          required: true,
+          width: "full",
           options: emptySelect,
         },
         {
@@ -259,11 +299,13 @@ export const editExpenseForm = (t: TFunction): FormConfig => ({
   id: "edit-expense",
   title: t("expenses.forms.editExpense.title"),
   description: t("expenses.forms.editExpense.description"),
+  submitLabel: t("common.save", { defaultValue: "Save" }),
   sections: [
     {
       id: "edit-expense-details",
       title: t("expenses.forms.editExpense.sections.details"),
       fields: [
+        { id: "lineKind", name: "lineKind", type: "hidden", defaultValue: "Standard" },
         {
           id: "name",
           name: "name",
@@ -275,7 +317,8 @@ export const editExpenseForm = (t: TFunction): FormConfig => ({
         {
           id: "unitAmount",
           name: "unitAmount",
-          type: "number",
+          visibleWhen: { field: "lineKind", equals: "Standard" },
+          type: "money",
           label: t("expenses.forms.editExpense.fields.unitAmount"),
           placeholder: "0.00",
           required: true,
@@ -284,7 +327,8 @@ export const editExpenseForm = (t: TFunction): FormConfig => ({
         {
           id: "quantity",
           name: "quantity",
-          type: "number",
+          visibleWhen: { field: "lineKind", equals: "Standard" },
+          type: "quantity",
           label: t("expenses.forms.editExpense.fields.quantity"),
           placeholder: "1",
           required: true,
@@ -293,6 +337,8 @@ export const editExpenseForm = (t: TFunction): FormConfig => ({
         {
           id: "mileageDistance",
           name: "mileageDistance",
+          required: true,
+          visibleWhen: { field: "lineKind", equals: "Mileage" },
           type: "number",
           label: t("expenses.forms.newExpense.fields.mileageDistance"),
           placeholder: "0",
@@ -301,6 +347,8 @@ export const editExpenseForm = (t: TFunction): FormConfig => ({
         {
           id: "mileageRateId",
           name: "mileageRateId",
+          required: true,
+          visibleWhen: { field: "lineKind", equals: "Mileage" },
           type: "select",
           label: t("expenses.forms.newExpense.fields.mileageRateId"),
           placeholder: t("expenses.forms.newExpense.fields.rateIdPlaceholder"),
@@ -310,6 +358,8 @@ export const editExpenseForm = (t: TFunction): FormConfig => ({
         {
           id: "perDiemDays",
           name: "perDiemDays",
+          required: true,
+          visibleWhen: { field: "lineKind", equals: "PerDiem" },
           type: "number",
           label: t("expenses.forms.newExpense.fields.perDiemDays"),
           placeholder: "0",
@@ -318,6 +368,8 @@ export const editExpenseForm = (t: TFunction): FormConfig => ({
         {
           id: "perDiemRateId",
           name: "perDiemRateId",
+          required: true,
+          visibleWhen: { field: "lineKind", equals: "PerDiem" },
           type: "select",
           label: t("expenses.forms.newExpense.fields.perDiemRateId"),
           placeholder: t("expenses.forms.newExpense.fields.rateIdPlaceholder"),
@@ -327,19 +379,23 @@ export const editExpenseForm = (t: TFunction): FormConfig => ({
         {
           id: "productId",
           name: "productId",
-          type: "text",
-          label: t("expenses.forms.editExpense.fields.productId"),
-          placeholder: t("expenses.forms.newExpense.fields.productPlaceholder"),
+          type: "select",
+          options: emptySelect,
+          searchable: true,
+          label: t("expenses.forms.capture.expenseProduct", { defaultValue: "Expense product" }),
+          description: t("expenses.forms.capture.productEligibility", { defaultValue: "Select a product. Expense eligibility is checked when you save." }),
+          placeholder: t("expenses.forms.capture.productPlaceholder", { defaultValue: "Select an optional expense product" }),
           width: "1/2",
         },
         {
           id: "taxIds",
           name: "taxIds",
-          type: "textarea",
-          label: t("expenses.forms.editExpense.fields.taxIds"),
-          placeholder: t("expenses.forms.newExpense.fields.taxIdsPlaceholder"),
+          type: "multiselect",
+          defaultValue: [],
+          options: emptySelect,
+          label: t("expenses.forms.capture.taxes", { defaultValue: "Taxes" }),
+          description: t("expenses.forms.capture.taxHint", { defaultValue: "Select the purchase taxes that apply to this expense." }),
           width: "1/2",
-          rows: 2,
         },
         {
           id: "paymentMode",
@@ -368,11 +424,14 @@ export const editExpenseForm = (t: TFunction): FormConfig => ({
           width: "1/2",
         },
         {
-          id: "storageKey",
-          name: "storageKey",
-          type: "text",
-          label: t("expenses.forms.newExpense.fields.storageKey"),
-          placeholder: t("expenses.forms.newExpense.fields.storageKeyPlaceholder"),
+          id: "receiptFile",
+          name: "receiptFile",
+          visibleWhen: { field: "hasReceipt", equals: "true" },
+          type: "file",
+          label: t("expenses.forms.editExpense.fields.receiptFile", {
+            defaultValue: "Receipt file",
+          }),
+          accept: "image/*,application/pdf",
           width: "full",
         },
         {
@@ -398,6 +457,7 @@ export const editExpenseForm = (t: TFunction): FormConfig => ({
 
 export const addExpenseToReportForm = (t: TFunction): FormConfig => ({
   id: "add-expense-to-report",
+  submitLabel: t("expenses.forms.actions.addExpenseToReport", { defaultValue: "Add to expense report" }),
   title: t("expenses.forms.addToReport.title"),
   description: t("expenses.forms.addToReport.description"),
   sections: [
@@ -424,10 +484,12 @@ export const postExpenseReportForm = (t: TFunction): FormConfig => ({
   id: "post-expense-report",
   title: t("expenses.forms.postReport.title"),
   description: t("expenses.forms.postReport.description"),
+  submitLabel: t("expenses.forms.postReport.submitLabel", { defaultValue: "Post to ledger" }),
   sections: [
     {
       id: "post-accounts",
       title: t("expenses.forms.postReport.sections.accounts"),
+      description: t("expenses.forms.postReport.accountsHint", { defaultValue: "Choose the journal and accounts for this report. Posting creates ledger entries; it does not pay the employee." }),
       fields: [
         {
           id: "accountingDate",
@@ -441,6 +503,7 @@ export const postExpenseReportForm = (t: TFunction): FormConfig => ({
           id: "journalId",
           name: "journalId",
           type: "select",
+          searchable: true,
           label: t("expenses.forms.postReport.fields.journalId"),
           required: true,
           width: "full",
@@ -450,6 +513,7 @@ export const postExpenseReportForm = (t: TFunction): FormConfig => ({
           id: "defaultExpenseAccountId",
           name: "defaultExpenseAccountId",
           type: "select",
+          searchable: true,
           label: t("expenses.forms.postReport.fields.defaultExpenseAccountId"),
           required: true,
           width: "1/2",
@@ -459,15 +523,24 @@ export const postExpenseReportForm = (t: TFunction): FormConfig => ({
           id: "payableAccountId",
           name: "payableAccountId",
           type: "select",
+          searchable: true,
           label: t("expenses.forms.postReport.fields.payableAccountId"),
           required: true,
           width: "1/2",
           options: emptySelect,
         },
+      ],
+    },
+    {
+      id: "post-adjustments",
+      title: t("expenses.forms.postReport.sections.adjustments", { defaultValue: "Taxes, cards and advances" }),
+      description: t("expenses.forms.postReport.adjustmentsHint", { defaultValue: "Use these accounts only when this report includes tax, company card charges, an advance or an exchange fee." }),
+      fields: [
         {
           id: "defaultTaxAccountId",
           name: "defaultTaxAccountId",
           type: "select",
+          searchable: true,
           label: t("expenses.forms.postReport.fields.defaultTaxAccountId"),
           required: false,
           width: "full",
@@ -477,6 +550,7 @@ export const postExpenseReportForm = (t: TFunction): FormConfig => ({
           id: "cardLiabilityAccountId",
           name: "cardLiabilityAccountId",
           type: "select",
+          searchable: true,
           label: t("expenses.forms.postReport.fields.cardLiabilityAccountId"),
           required: false,
           width: "1/2",
@@ -486,6 +560,7 @@ export const postExpenseReportForm = (t: TFunction): FormConfig => ({
           id: "advanceAccountId",
           name: "advanceAccountId",
           type: "select",
+          searchable: true,
           label: t("expenses.forms.postReport.fields.advanceAccountId"),
           required: false,
           width: "1/2",
@@ -495,6 +570,7 @@ export const postExpenseReportForm = (t: TFunction): FormConfig => ({
           id: "fxFeeAccountId",
           name: "fxFeeAccountId",
           type: "select",
+          searchable: true,
           label: t("expenses.forms.postReport.fields.fxFeeAccountId"),
           required: false,
           width: "1/2",
@@ -503,7 +579,7 @@ export const postExpenseReportForm = (t: TFunction): FormConfig => ({
         {
           id: "fxFeeAmount",
           name: "fxFeeAmount",
-          type: "number",
+          type: "money",
           label: t("expenses.forms.postReport.fields.fxFeeAmount"),
           required: false,
           width: "1/2",
@@ -517,10 +593,12 @@ export const reimburseExpenseReportForm = (t: TFunction): FormConfig => ({
   id: "reimburse-expense-report",
   title: t("expenses.forms.reimburseReport.title"),
   description: t("expenses.forms.reimburseReport.description"),
+  submitLabel: t("expenses.forms.reimburseReport.submitLabel", { defaultValue: "Record reimbursement" }),
   sections: [
     {
       id: "reimburse-accounts",
       title: t("expenses.forms.reimburseReport.sections.accounts"),
+      description: t("expenses.forms.reimburseReport.accountsHint", { defaultValue: "Record a reimbursement payment against the posted report. Select the payment journal, employee payable account and bank or cash account." }),
       fields: [
         {
           id: "paymentDate",
@@ -534,6 +612,7 @@ export const reimburseExpenseReportForm = (t: TFunction): FormConfig => ({
           id: "journalId",
           name: "journalId",
           type: "select",
+          searchable: true,
           label: t("expenses.forms.reimburseReport.fields.journalId"),
           required: true,
           width: "full",
@@ -543,6 +622,7 @@ export const reimburseExpenseReportForm = (t: TFunction): FormConfig => ({
           id: "payableAccountId",
           name: "payableAccountId",
           type: "select",
+          searchable: true,
           label: t("expenses.forms.reimburseReport.fields.payableAccountId"),
           required: true,
           width: "1/2",
@@ -552,6 +632,7 @@ export const reimburseExpenseReportForm = (t: TFunction): FormConfig => ({
           id: "liquidityAccountId",
           name: "liquidityAccountId",
           type: "select",
+          searchable: true,
           label: t("expenses.forms.reimburseReport.fields.liquidityAccountId"),
           required: true,
           width: "1/2",
@@ -560,7 +641,7 @@ export const reimburseExpenseReportForm = (t: TFunction): FormConfig => ({
         {
           id: "amount",
           name: "amount",
-          type: "number",
+          type: "money",
           label: t("expenses.forms.reimburseReport.fields.amount", {
             defaultValue: "Amount (optional partial)",
           }),
@@ -575,56 +656,30 @@ export const reimburseExpenseReportForm = (t: TFunction): FormConfig => ({
   ],
 })
 
-function allocationLineFields(t: TFunction, n: 1 | 2 | 3 | 4) {
-  const required = n === 1
-  return [
-    {
-      id: `analyticAccountId${n}`,
-      name: `analyticAccountId${n}`,
-      type: "text" as const,
-      label: t(`expenses.forms.setAllocations.fields.analyticAccountId${n}`),
-      width: "1/2" as const,
-    },
-    {
-      id: `projectId${n}`,
-      name: `projectId${n}`,
-      type: "text" as const,
-      label: t(`expenses.forms.setAllocations.fields.projectId${n}`),
-      width: "1/2" as const,
-    },
-    {
-      id: `sharePercent${n}`,
-      name: `sharePercent${n}`,
-      type: "number" as const,
-      label: t(`expenses.forms.setAllocations.fields.sharePercent${n}`),
-      required,
-      defaultValue: n === 1 ? 100 : undefined,
-      width: "1/2" as const,
-    },
-    {
-      id: `billable${n}`,
-      name: `billable${n}`,
-      type: "checkbox" as const,
-      label: t(`expenses.forms.setAllocations.fields.billable${n}`),
-      defaultValue: n === 1,
-      width: "1/2" as const,
-    },
-  ]
-}
-
-export const setExpenseAllocationsForm = (t: TFunction): FormConfig => ({
+export const setExpenseAllocationsForm = (t: TFunction, choices: ExpenseAllocationChoices = {
+  projectOptions: [], analyticAccountOptions: [], projectsState: { status: "loading" }, analyticAccountsState: { status: "loading" },
+}, disabled = false, savedRows?: readonly ExpenseAllocationDraft[]): FormConfig => ({
   id: "set-expense-allocations",
+  size: "lg",
   title: t("expenses.forms.setAllocations.title"),
-  description: t("expenses.forms.setAllocations.description"),
+  description: savedRows === undefined
+    ? t("expenses.allocations.replacementHint", { defaultValue: "Existing allocations are not loaded here. Saving replaces all allocations on this expense with the rows below. Review every row before saving." })
+    : t("expenses.allocations.loadedHint", { defaultValue: "These are the saved allocations for this expense. Review every row before saving your changes." }),
+  submitLabel: savedRows === undefined ? t("expenses.allocations.replace", { defaultValue: "Replace allocations" }) : t("expenses.allocations.save", { defaultValue: "Save allocations" }),
   sections: [
     {
       id: "allocation-lines",
       title: t("expenses.forms.setAllocations.sections.lines"),
       fields: [
-        ...allocationLineFields(t, 1),
-        ...allocationLineFields(t, 2),
-        ...allocationLineFields(t, 3),
-        ...allocationLineFields(t, 4),
+        {
+          id: "allocationLines", name: "allocationLines", type: "custom", width: "full",
+          component: ExpenseAllocationLines, defaultValue: savedRows?.length ? [...savedRows] : [newExpenseAllocationDraft(true)], disabled, ...choices,
+        } as ExpenseAllocationField,
+        {
+          id: "confirmAllocationReplacement", name: "confirmAllocationReplacement", type: "checkbox", width: "full", required: true, defaultValue: false,
+          label: t("expenses.allocations.confirmReplacement", { defaultValue: "I have reviewed these rows and want to replace this expense's allocations." }),
+          validation: { custom: (value) => value === true ? null : t("expenses.allocations.confirmRequired", { defaultValue: "Confirm that you want these rows to replace the existing allocations." }) },
+        },
       ],
     },
   ],
@@ -632,6 +687,7 @@ export const setExpenseAllocationsForm = (t: TFunction): FormConfig => ({
 
 export const upsertExpenseMileageRateForm = (t: TFunction): FormConfig => ({
   id: "upsert-expense-mileage-rate",
+  submitLabel: t("expenses.forms.actions.upsertExpenseMileageRate", { defaultValue: "Save mileage rate" }),
   title: t("expenses.forms.upsertMileageRate.title"),
   description: t("expenses.forms.upsertMileageRate.description"),
   sections: [
@@ -666,7 +722,7 @@ export const upsertExpenseMileageRateForm = (t: TFunction): FormConfig => ({
         {
           id: "ratePerUnit",
           name: "ratePerUnit",
-          type: "number",
+          type: "money",
           label: t("expenses.forms.upsertMileageRate.fields.ratePerUnit"),
           required: true,
           width: "1/2",
@@ -713,6 +769,7 @@ export const upsertExpenseMileageRateForm = (t: TFunction): FormConfig => ({
 
 export const upsertExpensePerDiemRateForm = (t: TFunction): FormConfig => ({
   id: "upsert-expense-per-diem-rate",
+  submitLabel: t("expenses.forms.actions.upsertExpensePerDiemRate", { defaultValue: "Save daily allowance rate" }),
   title: t("expenses.forms.upsertPerDiemRate.title"),
   description: t("expenses.forms.upsertPerDiemRate.description"),
   sections: [
@@ -755,7 +812,7 @@ export const upsertExpensePerDiemRateForm = (t: TFunction): FormConfig => ({
         {
           id: "amountPerDay",
           name: "amountPerDay",
-          type: "number",
+          type: "money",
           label: t("expenses.forms.upsertPerDiemRate.fields.amountPerDay"),
           required: true,
           width: "1/2",
@@ -789,6 +846,7 @@ export const upsertExpensePerDiemRateForm = (t: TFunction): FormConfig => ({
 
 export const projectRebillExpenseReportForm = (t: TFunction): FormConfig => ({
   id: "project-rebill-expense-report",
+  submitLabel: t("expenses.forms.actions.projectRebillExpenseReport", { defaultValue: "Create rebill invoice" }),
   title: t("expenses.forms.projectRebill.title"),
   description: t("expenses.forms.projectRebill.description"),
   sections: [

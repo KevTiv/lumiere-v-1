@@ -3,23 +3,23 @@
 /// Tables:
 ///   - ReplenishmentRule
 ///   - StockReorderGroup
+use crate::core::business_changes::write_business_audit;
 use spacetimedb::{Identity, ReducerContext, ScheduleAt, SpacetimeType, Table, Timestamp};
 
 use crate::accounting::idempotency::{record_result, replayed_result};
 use crate::accounting::relations::require_active_currency_id;
 use crate::core::organization::require_company_in_organization;
 use crate::crm::contacts::contact;
-use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
+use crate::helpers::{check_permission, AuditLogParams};
 use crate::inventory::product::{product, product_supplier_info};
 use crate::inventory::stock::{
-    create_stock_move, create_stock_picking, require_location_in_org, require_product_in_org,
-    require_warehouse_in_org_and_company, stock_picking, stock_quant, CreateStockMoveParams,
-    CreateStockPickingParams,
+    create_stock_move_system, create_stock_picking_system, require_location_in_org,
+    require_product_in_org, require_warehouse_in_org_and_company, stock_picking, stock_quant,
+    CreateStockMoveParams, CreateStockPickingParams,
 };
 use crate::inventory::warehouse::stock_route;
 use crate::purchasing::purchase_orders::{
-    add_purchase_order_line, create_purchase_order, purchase_order, AddPurchaseOrderLineParams,
-    CreatePurchaseOrderParams,
+    create_replenishment_purchase_demand, purchase_order, ReplenishmentPurchaseDemandParams,
 };
 use crate::types::PoState;
 use serde_json;
@@ -59,6 +59,13 @@ pub struct ReplenishmentRule {
     pub last_run: Option<Timestamp>,
     pub next_run: Option<Timestamp>,
     pub metadata: Option<String>,
+    /// `scheduled_id` of the rule's pending `ReplenishmentRunJob`, or `None` when
+    /// the rule is not opted into automatic runs. Maintained only by
+    /// `schedule_replenishment_run`, `cancel_replenishment_run` and
+    /// `run_scheduled_replenishment`; it is the exact, queryable readback for the
+    /// (private) job table.
+    #[default(None::<u64>)]
+    pub scheduled_run_job_id: Option<u64>,
 }
 
 /// Stock Reorder Group
@@ -263,90 +270,30 @@ fn create_buy_demand(
         .find(&rule.product_id)
         .ok_or("Product not found for replenishment")?;
 
-    create_purchase_order(
+    let (order_id, _line_id) = create_replenishment_purchase_demand(
         ctx,
         organization_id,
-        CreatePurchaseOrderParams {
-            company_id: Some(company_id),
+        ReplenishmentPurchaseDemandParams {
+            company_id,
+            rule_id: rule.id,
             partner_id,
-            currency_id,
-            origin: Some(format!("REPLENISH-{}", rule.id)),
-            partner_ref: Some(format!("RPL-{}", rule.id)),
-            notes: Some(format!(
-                "Auto replenishment for product {} at location {}",
-                rule.product_id, rule.location_id
-            )),
-            date_planned: Some(
-                ctx.timestamp
-                    + std::time::Duration::from_secs((rule.lead_days.max(0) as u64) * 86400),
-            ),
-            payment_term_id: None,
-            fiscal_position_id: None,
-            incoterm_id: None,
-            incoterm_location: None,
-            user_id: None,
-            invoice_ids: vec![],
-            picking_ids: vec![],
-            message_follower_ids: vec![],
-            message_ids: vec![],
-            activity_ids: vec![],
-            is_quantity_copy: None,
-            metadata: Some(
-                serde_json::json!({
-                    "replenishment_rule_id": rule.id,
-                    "demand_type": "buy",
-                })
-                .to_string(),
-            ),
-        },
-    )?;
-
-    // Same open-only scope as the dedup check above: a prior done/cancelled PO
-    // sharing this partner_ref must not count against the one just created.
-    let mut matching_orders = ctx.db.purchase_order().iter().filter(|o| {
-        o.organization_id == organization_id
-            && o.company_id == company_id
-            && o.partner_ref == Some(format!("RPL-{}", rule.id))
-            && !matches!(o.state, PoState::Done | PoState::Cancelled)
-    });
-    let order = matching_orders
-        .next()
-        .ok_or("Draft PO missing after replenishment create")?;
-    if matching_orders.next().is_some() {
-        return Err(format!(
-            "Multiple purchase orders match replenishment rule {} — cannot identify the created draft",
-            rule.id
-        ));
-    }
-
-    add_purchase_order_line(
-        ctx,
-        organization_id,
-        order.id,
-        AddPurchaseOrderLineParams {
             product_id: rule.product_id,
-            quantity: order_qty,
             uom_id: rule.uom_id,
+            quantity: order_qty,
             price_unit: if price > 0.0 {
                 price
             } else {
                 product.standard_price
             },
-            discount: 0.0,
-            tax_ids: vec![],
-            name: Some(format!("Replenish {}", product.name)),
-            sequence: Some(10),
-            display_type: None,
-            product_variant_id: None,
-            account_analytic_id: None,
-            date_planned: order.date_planned,
-            propagate_cancel: Some(true),
-            lot_id: None,
-            metadata: Some(serde_json::json!({ "replenishment_rule_id": rule.id }).to_string()),
+            currency_id,
+            date_planned: Some(
+                ctx.timestamp
+                    + std::time::Duration::from_secs((rule.lead_days.max(0) as u64) * 86400),
+            ),
         },
     )?;
 
-    Ok(("buy".to_string(), order.id))
+    Ok(("buy".to_string(), order_id))
 }
 
 fn create_transfer_demand(
@@ -377,22 +324,67 @@ fn create_transfer_demand(
         .find(&rule.product_id)
         .ok_or("Product not found for replenishment transfer")?;
 
-    create_stock_picking(
-        ctx,
-        organization_id,
+    let (picking, mut movement) = transfer_draft_params(TransferDraft {
+        company_id,
+        product: &product,
+        variant_id: None,
+        uom_id: rule.uom_id,
+        quantity: order_qty,
+        source_location_id,
+        destination_location_id: rule.location_id,
+        warehouse_id: rule.warehouse_id,
+        picking_type_id: None,
+        picking_name,
+        origin: format!("REPLENISH-{}", rule.id),
+        note: "Auto replenishment internal transfer".to_owned(),
+        scheduled_date: ctx.timestamp,
+        metadata: serde_json::json!({ "replenishment_rule_id": rule.id }),
+    });
+    let picking = create_stock_picking_system(ctx, organization_id, picking)?;
+    movement.picking_id = Some(picking.id);
+    create_stock_move_system(ctx, organization_id, movement)?;
+    Ok(("transfer".to_string(), picking.id))
+}
+
+/// Shared document defaults only. Scheduled and reviewed transfers keep separate
+/// authorization paths and use their own business keys.
+pub(super) struct TransferDraft<'a> {
+    pub company_id: u64,
+    pub product: &'a crate::inventory::product::Product,
+    pub variant_id: Option<u64>,
+    pub uom_id: u64,
+    pub quantity: f64,
+    pub source_location_id: u64,
+    pub destination_location_id: u64,
+    pub warehouse_id: Option<u64>,
+    pub picking_type_id: Option<u64>,
+    pub picking_name: String,
+    pub origin: String,
+    pub note: String,
+    pub scheduled_date: Timestamp,
+    pub metadata: serde_json::Value,
+}
+
+pub(super) fn transfer_draft_params(
+    draft: TransferDraft<'_>,
+) -> (CreateStockPickingParams, CreateStockMoveParams) {
+    let product = draft.product;
+    let mut picking_metadata = draft.metadata.clone();
+    picking_metadata["demand_type"] = serde_json::json!("transfer");
+    (
         CreateStockPickingParams {
-            company_id: Some(company_id),
-            name: picking_name.clone(),
-            picking_type_id: 0,
-            location_id: source_location_id,
-            location_dest_id: rule.location_id,
+            company_id: Some(draft.company_id),
+            name: draft.picking_name,
+            picking_type_id: draft.picking_type_id.unwrap_or(0),
+            location_id: draft.source_location_id,
+            location_dest_id: draft.destination_location_id,
             move_type: "direct".to_string(),
             priority: "1".to_string(),
             partner_id: None,
             contact_id: None,
-            scheduled_date: Some(ctx.timestamp),
-            origin: Some(format!("REPLENISH-{}", rule.id)),
-            note: Some("Auto replenishment internal transfer".to_string()),
+            scheduled_date: Some(draft.scheduled_date),
+            origin: Some(draft.origin.clone()),
+            note: Some(draft.note),
             user_id: None,
             sale_id: None,
             purchase_id: None,
@@ -416,7 +408,7 @@ fn create_transfer_demand(
             show_set_qty_button: false,
             show_clear_qty_button: false,
             show_lots_m2o: false,
-            product_id: Some(rule.product_id),
+            product_id: Some(product.id),
             lot_id: None,
             package_id: None,
             result_package_id: None,
@@ -437,59 +429,30 @@ fn create_transfer_demand(
             has_entire_package_dest: false,
             package_level_ids: vec![],
             batch_id: None,
-            metadata: Some(
-                serde_json::json!({
-                    "replenishment_rule_id": rule.id,
-                    "demand_type": "transfer",
-                })
-                .to_string(),
-            ),
+            metadata: Some(picking_metadata.to_string()),
         },
-    )?;
-
-    // Same open-only scope as the dedup check above: a prior done/cancelled
-    // picking sharing this name must not count against the one just created.
-    let mut matching_pickings = ctx.db.stock_picking().iter().filter(|p| {
-        p.organization_id == organization_id
-            && p.name == picking_name
-            && p.state != "done"
-            && p.state != "cancel"
-    });
-    let picking = matching_pickings
-        .next()
-        .ok_or("Internal transfer picking missing after replenishment create")?;
-    if matching_pickings.next().is_some() {
-        return Err(format!(
-            "Multiple internal transfer pickings match replenishment rule {} — cannot identify the created one",
-            rule.id
-        ));
-    }
-
-    create_stock_move(
-        ctx,
-        organization_id,
         CreateStockMoveParams {
-            company_id: Some(company_id),
+            company_id: Some(draft.company_id),
             name: format!("Replenish {}", product.name),
-            product_id: rule.product_id,
-            product_tmpl_id: rule.product_id,
-            product_uom: rule.uom_id,
-            product_uom_qty: order_qty,
-            location_id: source_location_id,
-            location_dest_id: rule.location_id,
-            date_expected: ctx.timestamp,
+            product_id: product.id,
+            product_tmpl_id: product.id,
+            product_uom: draft.uom_id,
+            product_uom_qty: draft.quantity,
+            location_id: draft.source_location_id,
+            location_dest_id: draft.destination_location_id,
+            date_expected: draft.scheduled_date,
             move_type: "internal".to_string(),
             priority: "1".to_string(),
-            reference: Some(format!("REPLENISH-{}", rule.id)),
+            reference: Some(draft.origin.clone()),
             sequence: 10,
-            origin: Some(format!("REPLENISH-{}", rule.id)),
+            origin: Some(draft.origin),
             note: None,
             date: None,
             date_deadline: None,
-            picking_id: Some(picking.id),
-            picking_type_id: None,
+            picking_id: None,
+            picking_type_id: draft.picking_type_id,
             partner_id: None,
-            product_variant_id: None,
+            product_variant_id: draft.variant_id,
             group_id: None,
             rule_id: None,
             procure_method: "make_to_stock".to_string(),
@@ -500,7 +463,7 @@ fn create_transfer_demand(
             delay_alert: false,
             product_packaging_id: None,
             product_packaging_qty: 0.0,
-            warehouse_id: rule.warehouse_id,
+            warehouse_id: draft.warehouse_id,
             production_id: None,
             raw_material_production_id: None,
             unbuild_id: None,
@@ -521,11 +484,9 @@ fn create_transfer_demand(
             owner_id: None,
             package_level_id: None,
             product_type: Some(product.type_.clone()),
-            metadata: Some(serde_json::json!({ "replenishment_rule_id": rule.id }).to_string()),
+            metadata: Some(draft.metadata.to_string()),
         },
-    )?;
-
-    Ok(("transfer".to_string(), picking.id))
+    )
 }
 
 // ── Reducers ─────────────────────────────────────────────────────────────────
@@ -595,11 +556,13 @@ pub fn create_replenishment_rule(
         last_run: params.last_run,
         next_run: params.next_run,
         metadata: params.metadata,
+        scheduled_run_job_id: None,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_replenishment_rule",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "replenishment_rule",
@@ -624,7 +587,7 @@ pub fn create_replenishment_rule(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -780,9 +743,10 @@ fn execute_replenishment_rule_impl(
         ..rule
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "execute_replenishment_rule",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "replenishment_rule",
@@ -807,7 +771,7 @@ fn execute_replenishment_rule_impl(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -848,6 +812,14 @@ fn rule_run_job_exists(ctx: &ReducerContext, rule_id: u64) -> bool {
         .is_some()
 }
 
+fn replacement_run_job_exists(ctx: &ReducerContext, rule_id: u64, fired_scheduled_id: u64) -> bool {
+    ctx.db
+        .replenishment_run_job()
+        .replenishment_run_job_by_rule()
+        .filter(&rule_id)
+        .any(|pending| pending.scheduled_id != fired_scheduled_id)
+}
+
 /// Opt an active rule into automatic recurring execution. Fails closed if the
 /// rule already has a pending scheduled run — call `cancel_replenishment_run`
 /// first rather than silently scheduling a duplicate.
@@ -882,17 +854,22 @@ pub fn schedule_replenishment_run(
     let when = rule
         .next_run
         .unwrap_or(ctx.timestamp + std::time::Duration::from_secs(86400));
-    ctx.db.replenishment_run_job().insert(ReplenishmentRunJob {
+    let job = ctx.db.replenishment_run_job().insert(ReplenishmentRunJob {
         scheduled_id: 0,
         scheduled_at: ScheduleAt::Time(when),
         organization_id,
         company_id,
         rule_id,
     });
+    ctx.db.replenishment_rule().id().update(ReplenishmentRule {
+        scheduled_run_job_id: Some(job.scheduled_id),
+        ..rule
+    });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "schedule_replenishment_run",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "replenishment_rule",
@@ -903,7 +880,7 @@ pub fn schedule_replenishment_run(
             changed_fields: vec!["scheduled".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -940,12 +917,22 @@ pub fn cancel_replenishment_run(
         .map(|job| job.scheduled_id)
         .collect();
     for scheduled_id in jobs {
-        ctx.db.replenishment_run_job().scheduled_id().delete(&scheduled_id);
+        ctx.db
+            .replenishment_run_job()
+            .scheduled_id()
+            .delete(&scheduled_id);
+    }
+    if rule.scheduled_run_job_id.is_some() {
+        ctx.db.replenishment_rule().id().update(ReplenishmentRule {
+            scheduled_run_job_id: None,
+            ..rule
+        });
     }
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "cancel_replenishment_run",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "replenishment_rule",
@@ -956,7 +943,7 @@ pub fn cancel_replenishment_run(
             changed_fields: vec!["scheduled".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -976,6 +963,14 @@ pub fn run_scheduled_replenishment(
         return Ok(());
     };
     if !rule.active {
+        // Deactivated since scheduling: this was the last run, so drop the
+        // pointer to the (now fired) job instead of leaving it dangling.
+        if rule.scheduled_run_job_id.is_some() {
+            ctx.db.replenishment_rule().id().update(ReplenishmentRule {
+                scheduled_run_job_id: None,
+                ..rule
+            });
+        }
         return Ok(());
     }
 
@@ -988,6 +983,14 @@ pub fn run_scheduled_replenishment(
         idempotency_key,
     )?;
 
+    // A lost-response retry of the same scheduled invocation replays the
+    // recorded demand result. Do not add another recurrence when the original
+    // invocation already inserted its replacement job. The currently firing
+    // scheduled row, when still visible, is ignored by exact id.
+    if replacement_run_job_exists(ctx, job.rule_id, job.scheduled_id) {
+        return Ok(());
+    }
+
     let updated_rule = ctx
         .db
         .replenishment_rule()
@@ -997,12 +1000,16 @@ pub fn run_scheduled_replenishment(
     let next_when = updated_rule
         .next_run
         .unwrap_or(ctx.timestamp + std::time::Duration::from_secs(86400));
-    ctx.db.replenishment_run_job().insert(ReplenishmentRunJob {
+    let next_job = ctx.db.replenishment_run_job().insert(ReplenishmentRunJob {
         scheduled_id: 0,
         scheduled_at: ScheduleAt::Time(next_when),
         organization_id: job.organization_id,
         company_id: job.company_id,
         rule_id: job.rule_id,
+    });
+    ctx.db.replenishment_rule().id().update(ReplenishmentRule {
+        scheduled_run_job_id: Some(next_job.scheduled_id),
+        ..updated_rule
     });
 
     Ok(())

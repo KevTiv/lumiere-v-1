@@ -1,5 +1,9 @@
 import { defineConfig } from "@playwright/test";
 
+const executablePath =
+  process.env.LUMIERE_CHROMIUM_PATH ||
+  process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
+
 export default defineConfig({
   testDir: "./tests/browser",
   testMatch: "*.spec.ts",
@@ -7,11 +11,7 @@ export default defineConfig({
   timeout: 30_000,
   use: {
     browserName: "chromium",
-    launchOptions: {
-      ...(process.env.LUMIERE_CHROMIUM_PATH
-        ? { executablePath: process.env.LUMIERE_CHROMIUM_PATH }
-        : {}),
-    },
+    launchOptions: { executablePath },
   },
   webServer: {
     command: "node --import tsx tests/browser/server.ts",

@@ -6,6 +6,11 @@ import 'server-only'
 
 /** Returns null when unset or disabled — callers return 503. */
 export function resolveAiGatewayBaseUrl(): string | null {
+  const enabled = process.env['LUMIERE_AI_ENABLED']?.trim().toLowerCase()
+  if (enabled === 'false' || enabled === '0' || enabled === 'off' || enabled === 'disabled') {
+    return null
+  }
+
   const raw = process.env['LUMIERE_AI_GATEWAY_URL'] ?? process.env['AI_GATEWAY_URL']
   if (raw === undefined || raw === null || raw === '' || raw === 'false' || raw === 'off') {
     return null
@@ -18,6 +23,12 @@ export async function fetchAiGateway(path: string, init: RequestInit & { body?: 
   status: number
   text: string
 }> {
+  const res = await fetchAiGatewayResponse(path, init)
+  const text = await res.text()
+  return { ok: res.ok, status: res.status, text }
+}
+
+export async function fetchAiGatewayResponse(path: string, init: RequestInit): Promise<Response> {
   const base = resolveAiGatewayBaseUrl()
   if (!base) {
     throw new Error('AI gateway URL not configured')
@@ -37,11 +48,9 @@ export async function fetchAiGateway(path: string, init: RequestInit & { body?: 
   if (secret) {
     headers.set('X-Lumiere-Gateway-Secret', secret)
   }
-  const res = await fetch(url, {
+  return fetch(url, {
     ...init,
     headers,
     cache: 'no-store',
   })
-  const text = await res.text()
-  return { ok: res.ok, status: res.status, text }
 }

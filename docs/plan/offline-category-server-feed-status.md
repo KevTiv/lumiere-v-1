@@ -1,18 +1,17 @@
 # Authenticated category snapshot and changefeed
 
-Status: implementation candidate, stacked on PR #137. Contracts remain pinned
-to published `v0.3.75`; this slice changes no canonical schema or reducer signature.
-The full Rust/runtime completion gate remains assigned to the next local pass.
+The reader uses the current pinned contracts. Production activation requires the real module, gateway and device tests below.
 
 ## Delivered behavior
 
-The read-only API exposes three GET endpoints under `/v1/offline/product-categories`:
+The read-only API exposes four GET endpoints under `/v1/offline/product-categories`:
 
 | Endpoint | Input | Result |
 | --- | --- | --- |
 | `/scope` | Optional `companyId` selection | Server-derived scope and projection schema hash |
 | `/snapshot` | Discovered `authorizationVersion`, optional `companyId` | Active selected rows and a consistent organization commit watermark |
 | `/pull` | Same scope selection plus canonical decimal `cursor` | Complete durable commits after the cursor, projected to the selected fields |
+| `/grant` | Same scope selection and authorization version | Short-lived signed lease when the server is configured |
 
 Organization and actor are resolved from the current authenticated session.
 Company selection must match membership-derived scope; organization-wide rows
@@ -22,9 +21,7 @@ read, before returning data. Responses produced by the handlers use `no-store`.
 
 Admission requires resource read access and permission for all six selected
 fields: `id`, `organization_id`, `company_id`, `name`, `parent_id`, `sequence`.
-The current default category field registry omits `sequence`; ordinary roles
-therefore need an explicit matching field grant. Superusers and `*:*` roles are
-admitted. This slice does not broaden the registry or default role permissions.
+The dedicated resource projection checks each selected field against the current role and field policy. The generic list may omit `sequence` for transport reasons. An explicit field restriction still blocks this projection.
 Full durable rows, metadata and audit identities never appear in the response.
 
 The authorization version fingerprints resolved actor/org/company/role policy

@@ -13,7 +13,7 @@ use super::{
     audit_logger::HarnessAuditTrail,
     data_scope_resolver::NamedResourceContract,
     manifest::{
-        Capability, ExecutionLimits, PrivacyPolicy, ReviewMetadata, ReviewStatus, RiskClass,
+        legacy_review_metadata, Capability, ExecutionLimits, PrivacyPolicy, RiskClass,
         SkillManifest, SkillVersionRef,
     },
     named_read_run::{execute_named_read, NamedReadRunArgs, NAMED_READ_TOOL},
@@ -71,14 +71,6 @@ struct SkillEndpoints {
     output_type: &'static str,
 }
 
-fn reviewed() -> ReviewMetadata {
-    ReviewMetadata {
-        status: ReviewStatus::Promoted,
-        reviewed_by: "legacy-migration".to_string(),
-        reviewed_at: "2026-07-23T00:00:00Z".to_string(),
-    }
-}
-
 fn endpoints(skill_key: &str) -> Result<SkillEndpoints, String> {
     let endpoints = match skill_key {
         REPORT_ANALYSIS_SKILL_KEY => SkillEndpoints {
@@ -97,6 +89,13 @@ fn endpoints(skill_key: &str) -> Result<SkillEndpoints, String> {
             resource: SUPPLIER_DISCOVERY_RESOURCE,
             output_type: SUPPLIER_DISCOVERY_OUTPUT_TYPE,
         },
+        key if lumiere_finance_review_core::skill(key).is_ok() => {
+            let spec = lumiere_finance_review_core::skill(key).map_err(|e| e.to_string())?;
+            SkillEndpoints {
+                resource: spec.resource,
+                output_type: spec.output,
+            }
+        }
         other => return Err(format!("unknown governed LLM skill '{other}'")),
     };
     Ok(endpoints)
@@ -128,7 +127,7 @@ fn green_manifest(skill_key: &str, resource: &str, output_type: &str) -> SkillMa
 
     SkillManifest {
         skill: SkillVersionRef::new(skill_key, LLM_BUNDLED_SKILL_VERSION),
-        review: reviewed(),
+        review: legacy_review_metadata(),
         risk: RiskClass::Green,
         named_resources: vec![resource.to_string()],
         allowed_tools,
@@ -146,7 +145,7 @@ fn green_manifest(skill_key: &str, resource: &str, output_type: &str) -> SkillMa
 fn resource_contract(name: &str, output_type: &str) -> NamedResourceContract {
     NamedResourceContract {
         name: name.to_string(),
-        review: reviewed(),
+        review: legacy_review_metadata(),
         output_type: output_type.to_string(),
         rows_field: "artifacts".to_string(),
         validate_input: validate_llm_input,
@@ -235,13 +234,13 @@ pub async fn run_governed_llm_skill(
     input: GovernedLlmSkillInput,
     company_id: u64,
     policy: PolicyEngine,
-) -> Result<GovernedLlmSkillResult, String> {
+) -> anyhow::Result<GovernedLlmSkillResult> {
     let SkillEndpoints {
         resource,
         output_type,
-    } = endpoints(skill_key)?;
+    } = endpoints(skill_key).map_err(anyhow::Error::msg)?;
     let input_value = serde_json::to_value(&input).unwrap_or_default();
-    validate_llm_input(&input_value)?;
+    validate_llm_input(&input_value).map_err(anyhow::Error::msg)?;
 
     let outcome = execute_named_read(
         &policy,
@@ -296,11 +295,12 @@ pub async fn run_governed_llm_skill(
             resume_run_id: input.resume_run_id,
         },
     )
-    .await
-    .map_err(|error| error.to_string())?;
+    .await?;
 
-    audit.record("artifact", format!("{skill_key} run completed"));
-    audit.record("completed", format!("{skill_key} succeeded"));
+    // Admission/transport success does not mean the reviewed run completed.
+    // Keep waiting, failed and unknown states distinct in durable audit output.
+    let (phase, message) = run_status_audit_event(&run.status);
+    audit.record(phase, format!("{skill_key} run #{} {message}", run.run_id));
 
     Ok(GovernedLlmSkillResult {
         decision: outcome.decision,
@@ -310,9 +310,43 @@ pub async fn run_governed_llm_skill(
     })
 }
 
+fn run_status_audit_event(status: &str) -> (&'static str, &'static str) {
+    match status {
+        "completed" => ("completed", "completed"),
+        "failed" => ("failed", "failed"),
+        "agent_settled" => ("review_required", "requires review or clarification"),
+        "awaiting_approval" => ("awaiting_approval", "awaits approval"),
+        "budget_parked" => ("budget_parked", "is parked for budget admission"),
+        _ => ("pending", "has not confirmed completion"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_canonical_completed_status_produces_completed_audit() {
+        assert_eq!(
+            run_status_audit_event("completed"),
+            ("completed", "completed")
+        );
+        for status in [
+            "agent_settled",
+            "awaiting_approval",
+            "budget_parked",
+            "failed",
+            "running",
+            "unknown",
+        ] {
+            let (phase, message) = run_status_audit_event(status);
+            assert_ne!(phase, "completed");
+            assert_ne!(phase, "artifact");
+            assert!(!message.contains("succeeded"));
+        }
+        assert_eq!(run_status_audit_event("agent_settled").0, "review_required");
+        assert_eq!(run_status_audit_event("failed").0, "failed");
+    }
 
     #[test]
     fn every_bundled_llm_skill_has_a_governed_program() {

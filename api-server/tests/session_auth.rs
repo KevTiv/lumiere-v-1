@@ -1,6 +1,6 @@
 //! Auth-hardening session tests (Phase 1–2): no anonymous admin, database-bound identity.
 
-use api_server::config::Config;
+use api_server::config::{Config, DocumentBlobStoreConfig, ReportArtifactStoreConfig};
 use api_server::organization_placement::{
     ConfiguredPlacementResolver, INITIAL_CELL_ID, INITIAL_DURABLE_STORE_ID,
 };
@@ -11,6 +11,7 @@ use stdb_client::normalize_spacetime_identity_header;
 
 fn test_config(server_token: Option<&str>, dev_mock_org_id: Option<u64>) -> Config {
     Config {
+        offline_grants: None,
         port: 8082,
         stdb_host: "http://127.0.0.1:3000".into(),
         stdb_module: "test-module".into(),
@@ -26,15 +27,19 @@ fn test_config(server_token: Option<&str>, dev_mock_org_id: Option<u64>) -> Conf
         dev_mock_org_id,
         ai_gateway_url: "http://127.0.0.1:3001".into(),
         projection_lag_budget_secs: 300,
-        workos_client_id: None,
+        workos_auth: None,
         stdb_credential_encryption_key: None,
         resend_api_key: None,
         resend_from_email: "test@example.com".into(),
         app_url: "http://localhost:3000".into(),
         cookie_secure: false,
         report_renderer_url: None,
-        report_artifact_dir: std::env::temp_dir().join("lumiere-owner-reports-test"),
-        document_blob_dir: std::env::temp_dir().join("lumiere-document-blobs-test"),
+        report_artifact_store: ReportArtifactStoreConfig::Local {
+            root: std::env::temp_dir().join("lumiere-owner-reports-test"),
+        },
+        document_blob_store: DocumentBlobStoreConfig::Local {
+            root: std::env::temp_dir().join("lumiere-document-blobs-test"),
+        },
         owner_report_worker_poll_secs: 15,
         owner_report_worker_name: "test-owner-report-worker".to_string(),
         owner_report_worker_port: 8091,
@@ -66,6 +71,79 @@ async fn no_bearer_or_cookie_returns_none_even_with_server_token_configured() {
         .await
         .expect("resolve should not error");
     assert!(session.is_none());
+}
+
+#[tokio::test]
+async fn import_routes_match_real_entity_and_request_paths_before_requiring_auth() {
+    use axum::{
+        body::Body,
+        http::{Request, StatusCode},
+        Router,
+    };
+    use std::sync::Arc;
+    use tower::ServiceExt;
+    use tower_cookies::CookieManagerLayer;
+
+    let state = Arc::new(AppState::new(test_config(None, None)));
+    let app = Router::new()
+        .nest("/v1", api_server::routes::domain_router())
+        .layer(CookieManagerLayer::new())
+        .with_state(state);
+    for (method, path, body) in [
+        (
+            "POST",
+            "/v1/finance-reviews/finance_report_review",
+            r#"{"companyId":1,"inputs":{"reportKey":"customer_balances_v1","date":"2026-10-26","timezone":"UTC"}}"#,
+        ),
+        (
+            "POST",
+            "/v1/finance-reviews/bank_reconciliation_review",
+            r#"{"companyId":1,"inputs":{"statementId":1}}"#,
+        ),
+        (
+            "POST",
+            "/v1/finance-reviews/period_close_review",
+            r#"{"companyId":1,"inputs":{"periodId":1}}"#,
+        ),
+        (
+            "POST",
+            "/v1/finance-reviews/expense_evidence_review",
+            r#"{"companyId":1,"inputs":{"recordId":1,"recordKind":"expense"}}"#,
+        ),
+        (
+            "POST",
+            "/v1/finance-reviews/finance_variance_review",
+            r#"{"companyId":1,"inputs":{"reportKey":"customer_balances_v1","actualDate":"2026-10-26","baselineDate":"2026-10-25","timezone":"UTC"}}"#,
+        ),
+        (
+            "POST",
+            "/v1/import/hr_payslip",
+            r#"{"csvData":"employee_id,struct_id\n1,2\n"}"#,
+        ),
+        (
+            "GET",
+            "/v1/import/hr_payslip/requests/0123456789abcdef0123456789abcdef?companyId=1",
+            "",
+        ),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(path)
+                    .header("content-type", "application/json")
+                    .body(Body::from(body))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            response.status(),
+            StatusCode::UNAUTHORIZED,
+            "{method} {path}"
+        );
+    }
 }
 
 #[test]

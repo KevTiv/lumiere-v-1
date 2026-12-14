@@ -7,27 +7,40 @@ import * as Icons from "lucide-react"
 import React from "react"
 import { toast } from "sonner"
 
+import { Button } from "../components/button"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "../components/alert-dialog"
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
-  DialogHeader,
+  DialogSkeleton,
   DialogTitle,
 } from "../components/dialog"
-import type { AiFormAssistConfig, FormConfig } from "../lib/form-types"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "../components/erp-modal"
+import type { AiFormAssistConfig, FormConfig, FormPreviewRenderer } from "../lib/form-types"
+import { showSemanticOperationOutcome } from "../lib/semantic-operation-outcome"
 import { cn } from "../lib/utils"
+import { workspaceStyles } from "../lib/workspace-styles"
+import { clearFormDraft, useFormDraftStorageKey } from "./form-draft"
 import { ModularForm } from "./modular-form"
+import { useUnsavedChangesGuard } from "./use-unsaved-changes-guard"
 
-const sizeClasses: Record<string, string> = {
-  md: "sm:max-w-[600px]",
-  lg: "sm:max-w-[760px]",
-  xl: "sm:max-w-[920px]",
-}
-
-interface FormModalProps {
+export interface FormModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   config: FormConfig
+  /** State before the initial values are available. Leave unset during saves and background refreshes. */
+  initialState?:
+    | { status: "loading"; label?: string; testId?: string; dismissible?: boolean }
+    | { status: "error"; message: string; onRetry?: () => void }
   onSubmit?: (data: Record<string, unknown>) => void | Promise<void>
   className?: string
   /**
@@ -45,49 +58,89 @@ interface FormModalProps {
   submitSuccessMessage?: string
   /** Shown above the form body (e.g. API / validation errors while the dialog stays open). */
   submitError?: string | null
+  /** Opens contextual help for the displayed error without submitting or replacing the form. */
+  onExplainError?: (message: string) => void
   /** Passed to {@link ModularForm} — e.g. a destructive action beside Cancel / Submit. */
   formLeadingActions?: React.ReactNode
   /** Forwarded to {@link ModularForm} — e.g. parent mutation `isPending`. */
   isPending?: boolean
+  /** Blocks submission while leaving cancel and inspection available. */
+  submissionDisabled?: boolean
+  /** A durable domain checkpoint protects these values after the dialog closes. */
+  hasDurableRecovery?: boolean
   /** Forwarded to {@link ModularForm} to enable advisory AI form fill. */
   aiAssist?: AiFormAssistConfig
   /** Forwarded to {@link ModularForm} — e.g. swap dependent select options when a field changes. */
   onValuesChange?: (values: Record<string, unknown>) => void
-}
-
-function showSemanticOutcome(detail: SemanticOperationOutcomeDetail): void {
-  const action =
-    detail.href && detail.actionLabel
-      ? {
-          label: detail.actionLabel,
-          onClick: () => window.location.assign(detail.href!),
-        }
-      : undefined
-
-  toast.success(detail.message, action ? { action } : undefined)
+  /** Local authoring preview. Receives the same values that validation and submit use. */
+  renderPreview?: FormPreviewRenderer
+  /** Forwarded to {@link ModularForm}; `false` keeps values out of browser storage. */
+  draft?: boolean
+  /** Forwarded to {@link ModularForm}; pass the edited record's id. */
+  draftKey?: string | number | null
 }
 
 export function FormModal({
   open,
   onOpenChange,
   config,
+  initialState,
   onSubmit,
   className,
   closeOnSubmit = true,
   showSubmitSuccessToast,
   submitSuccessMessage,
   submitError,
+  onExplainError,
   formLeadingActions,
   isPending,
+  submissionDisabled,
+  hasDurableRecovery = false,
   aiAssist,
   onValuesChange,
+  renderPreview,
+  draft,
+  draftKey,
 }: FormModalProps) {
   const { t } = useTranslation()
+  const [dirty, setDirty] = React.useState(false)
+  const [formRevision, setFormRevision] = React.useState(0)
+  const [confirmingDiscard, setConfirmingDiscard] = React.useState(false)
+  const submittingRef = React.useRef(false)
+  const draftStorageKey = useFormDraftStorageKey(config.id, draftKey)
+  const [submitting, setSubmitting] = React.useState(false)
+  const loadingState = initialState?.status === "loading" ? initialState : undefined
+  const loadingBlocksDismissal = loadingState?.dismissible === false
+
+  // Clear local dirty and discard state when the dialog closes.
+  React.useEffect(() => {
+    if (!open) {
+      setDirty(false)
+      setConfirmingDiscard(false)
+    }
+  }, [open])
+
+  React.useEffect(() => {
+    if (hasDurableRecovery) setConfirmingDiscard(false)
+  }, [hasDurableRecovery])
+
+  const navigationDialog = useUnsavedChangesGuard(open && dirty && !hasDurableRecovery, open && (submitting || !!isPending))
+
+  /** Ask before dismissal when edits have no durable recovery checkpoint. */
+  const requestOpenChange = (next: boolean) => {
+    // Closing during a save loses the form and its eventual failure feedback.
+    if (!next && (loadingBlocksDismissal || submittingRef.current || isPending)) return
+    if (!next && dirty && !hasDurableRecovery) {
+      setConfirmingDiscard(true)
+      return
+    }
+    onOpenChange(next)
+  }
 
   const handleSubmit = async (data: Record<string, unknown>) => {
     // A form without an admitted submit binding must never report a successful
     // save. Leave it open so the missing binding is visible during integration.
-    if (!onSubmit) return
+    if (!onSubmit) throw new Error(t("common.formSubmit.noHandler"))
 
     let semanticOutcome: SemanticOperationOutcomeDetail | undefined
     const captureSemanticOutcome = (event: Event) => {
@@ -99,9 +152,13 @@ export function FormModal({
       window.addEventListener(SEMANTIC_OPERATION_OUTCOME_EVENT, captureSemanticOutcome)
     }
 
+    submittingRef.current = true
+    setSubmitting(true)
     try {
       await onSubmit(data)
     } finally {
+      submittingRef.current = false
+      setSubmitting(false)
       if (typeof window !== "undefined") {
         window.removeEventListener(SEMANTIC_OPERATION_OUTCOME_EVENT, captureSemanticOutcome)
       }
@@ -112,7 +169,7 @@ export function FormModal({
     }
 
     if (semanticOutcome) {
-      showSemanticOutcome(semanticOutcome)
+      showSemanticOperationOutcome(semanticOutcome)
       return
     }
 
@@ -124,28 +181,31 @@ export function FormModal({
   }
 
   const handleCancel = () => {
-    onOpenChange(false)
+    requestOpenChange(false)
   }
 
-  const size = config.size ?? "md"
-  const maxW = sizeClasses[size] ?? sizeClasses.md
+  const size = renderPreview ? "review"
+    : config.size === "lg" || config.size === "xl" ? "record"
+    : config.size === "sm" ? "confirmation"
+    : "form"
 
   // Resolve optional header icon
   const HeaderIcon = config.icon
     ? (Icons as Record<string, unknown>)[config.icon] as React.ComponentType<{ className?: string }> | undefined
     : undefined
+  const description = config.description
+    ? <DialogDescription className={workspaceStyles.sectionDescription}>{config.description}</DialogDescription>
+    : null
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        data-testid={`form-modal-${config.id}`}
-        className={cn(
-          maxW,
-          "max-h-[86vh] gap-0 overflow-hidden border-border bg-card p-0 shadow-2xl",
-          className
-        )}
+    <Dialog open={open} onOpenChange={requestOpenChange}>
+      <ErpModalContent
+        data-testid={loadingState?.testId ?? `form-modal-${config.id}`}
+        size={size}
+        showCloseButton={!loadingBlocksDismissal}
+        className={className}
       >
-        <DialogHeader className="sticky top-0 z-10 flex-shrink-0 border-b border-border/70 bg-card/95 px-6 py-5 backdrop-blur">
+        <ErpModalHeader className="border-s-2 border-s-primary/45 bg-card/95 py-3 backdrop-blur sm:py-(--panel-padding)">
           <div className="flex items-center gap-3">
             {HeaderIcon && (
               <div className={cn(
@@ -156,35 +216,83 @@ export function FormModal({
               </div>
             )}
             <div className="min-w-0">
-              <DialogTitle className="text-base font-semibold leading-tight tracking-[-0.01em]" data-testid="form-modal-title">
+              <DialogTitle className={cn(workspaceStyles.sectionTitle, "[overflow-wrap:anywhere]")} data-testid="form-modal-title">
                 {config.title}
               </DialogTitle>
-              {config.description && (
-                <DialogDescription className="mt-1 text-sm leading-5">
-                  {config.description}
-                </DialogDescription>
-              )}
             </div>
           </div>
-        </DialogHeader>
+        </ErpModalHeader>
 
-        <div className="flex-1 overflow-y-auto px-6 py-5">
-          {submitError ? (
-            <p className="mb-4 rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
-              {submitError}
-            </p>
-          ) : null}
+        {initialState ? (
+          <>
+            <ErpModalBody>
+              {description}
+              {initialState.status === "loading"
+                ? <DialogSkeleton label={initialState.label} />
+                : <p role="alert" className="text-destructive">{initialState.message}</p>}
+            </ErpModalBody>
+            {initialState.status === "error" ? (
+              <ErpModalFooter>
+                <Button type="button" variant="outline" onClick={handleCancel}>{t("common.close")}</Button>
+                {initialState.onRetry ? <Button type="button" variant="outline" onClick={initialState.onRetry}>{t("common.retry")}</Button> : null}
+              </ErpModalFooter>
+            ) : null}
+          </>
+        ) : <ErpModalBody padding="none" scroll="contained">
           <ModularForm
-            config={{ ...config, title: "", description: "" }}
+            key={formRevision}
+            config={{ ...config, title: "", description: "", layout: "default" }}
+            scrollable
+            bodyIntro={description}
             onSubmit={handleSubmit}
+            submitError={submitError}
+            onExplainError={onExplainError}
             onCancel={handleCancel}
             leadingActions={formLeadingActions}
             isPending={isPending}
+            submissionDisabled={submissionDisabled}
             aiAssist={aiAssist}
             onValuesChange={onValuesChange}
+            renderPreview={renderPreview}
+            onDirtyChange={setDirty}
+            draft={draft}
+            draftKey={draftKey}
           />
-        </div>
-      </DialogContent>
+        </ErpModalBody>}
+        <AlertDialog open={confirmingDiscard} onOpenChange={setConfirmingDiscard}>
+          <AlertDialogContent data-testid="discard-changes-dialog">
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t("common.discardChanges.title", { defaultValue: "Discard changes?" })}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {t("common.discardChanges.description", {
+                  defaultValue: "You have edits that were not saved. They will be lost if you close this form.",
+                })}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel data-testid="discard-changes-keep">
+                {t("common.discardChanges.keep", { defaultValue: "Keep editing" })}
+              </AlertDialogCancel>
+              <AlertDialogAction
+                data-testid="discard-changes-confirm"
+                onClick={() => {
+                  setConfirmingDiscard(false)
+                  setDirty(false)
+                  // An explicit discard must not come back as a restored draft.
+                  if (draft !== false) clearFormDraft(draftStorageKey)
+                  // Closing animations can keep the form mounted. Drop its values
+                  // and pending draft timer before the dialog can reopen.
+                  setFormRevision((revision) => revision + 1)
+                  onOpenChange(false)
+                }}
+              >
+                {t("common.discardChanges.discard", { defaultValue: "Discard" })}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+        {navigationDialog}
+      </ErpModalContent>
     </Dialog>
   )
 }

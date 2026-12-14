@@ -1,4 +1,6 @@
 //! Read-only category projection. Organization/actor authority is never query input.
+mod warehouse;
+
 use crate::{
     error::ApiError,
     offline::{
@@ -8,7 +10,7 @@ use crate::{
         SCHEMA_HASH,
     },
     state::AppState,
-    web_session::resolve_session,
+    web_session::{presented_api_token, resolve_session},
 };
 use axum::{
     extract::{Query, State},
@@ -58,6 +60,8 @@ async fn execute(
         .map(core::parse_cursor)
         .transpose()
         .map_err(feed_error)?;
+    // Never exchange a development-mode anonymous fallback for a portable grant.
+    presented_api_token(headers, cookies)?;
     let session = resolve_session(state, headers, cookies)
         .await?
         .ok_or(ApiError::Unauthorized)?;
@@ -153,11 +157,7 @@ async fn respond(
     )
     .await
     .unwrap_or_else(|_| Err(ApiError::Unavailable("Offline read timed out".into())));
-    let mut response = result.into_response();
-    response
-        .headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
+    result.into_response()
 }
 async fn scope(
     State(state): State<Arc<AppState>>,
@@ -189,6 +189,15 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/offline/product-categories/snapshot", get(snapshot))
         .route("/offline/product-categories/pull", get(pull))
         .route("/offline/product-categories/grant", get(grant))
+        .route("/offline/warehouse/receipts", get(warehouse::get))
+        .layer(axum::middleware::map_response(
+            |mut response: Response| async move {
+                response
+                    .headers_mut()
+                    .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+                response
+            },
+        ))
 }
 
 async fn grant(
@@ -206,9 +215,9 @@ mod tests {
     use tower::ServiceExt;
     #[tokio::test]
     async fn anonymous_requests_have_no_owner_read_or_cached_success() {
-        let state = AppState::new(crate::session::test_support::test_config(Some(
-            "server-test-token",
-        )));
+        let mut config = crate::session::test_support::test_config(Some("server-test-token"));
+        config.dev_mock_org_id = Some(7);
+        let state = AppState::new(config);
         for endpoint in ["scope", "snapshot", "pull", "grant"] {
             let request = axum::http::Request::builder()
                 .uri(format!("/offline/product-categories/{endpoint}"))
@@ -232,3 +241,7 @@ mod tests {
         assert!(core::parse_cursor("1 OR 1=1").is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "offline/http_tests.rs"]
+mod http_tests;

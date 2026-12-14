@@ -1,5 +1,6 @@
 //! AI action drafts — human-approved ERP mutations proposed by the harness.
 
+use crate::core::business_changes::write_business_audit;
 use std::collections::BTreeSet;
 
 use serde_json::Value;
@@ -304,7 +305,7 @@ pub fn create_ai_run_action_draft(
     }
     let payload_hash =
         creation_payload_hash(organization_id, company_id, run_id, request_key, &params);
-    if let Some(existing) = ctx
+    let existing = ctx
         .db
         .ai_action_draft_request()
         .ai_action_draft_request_by_run()
@@ -314,12 +315,14 @@ pub fn create_ai_run_action_draft(
                 && link.company_id == company_id
                 && link.run_id == run_id
                 && link.request_key == request_key
-        })
-    {
-        if existing.creation_payload_hash == payload_hash {
-            return Ok(());
-        }
-        return Err("request key is already bound to a different draft payload".to_string());
+        });
+    if validate_request_replay(
+        existing
+            .as_ref()
+            .map(|link| link.creation_payload_hash.as_str()),
+        &payload_hash,
+    )? {
+        return Ok(());
     }
     if run.status != "running" && run.status != "pending" {
         return Err("cannot create a new draft for a terminal AI agent run".to_string());
@@ -379,9 +382,10 @@ pub fn update_ai_action_draft_params(
 
     ctx.db.ai_action_draft().id().update(updated.clone());
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_ai_action_draft_params",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "ai_action_draft",
@@ -398,7 +402,7 @@ pub fn update_ai_action_draft_params(
             changed_fields: vec!["params_json".to_string(), "summary".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -485,9 +489,10 @@ pub fn approve_ai_action_draft_core(
 
             on_draft_approved(ctx, &updated, record_id);
 
-            write_audit_log_v2(
+            write_business_audit(
                 ctx,
                 organization_id,
+                "approve_ai_action_draft",
                 AuditLogParams {
                     company_id: Some(company_id),
                     table_name: "ai_action_draft",
@@ -505,7 +510,7 @@ pub fn approve_ai_action_draft_core(
                     changed_fields: vec!["status".to_string(), "executed_record_id".to_string()],
                     metadata: Some(updated.params_json.clone()),
                 },
-            );
+            )?;
             Ok(())
         }
         Err(err) => {
@@ -519,9 +524,10 @@ pub fn approve_ai_action_draft_core(
             };
             ctx.db.ai_action_draft().id().update(updated);
 
-            write_audit_log_v2(
+            write_business_audit(
                 ctx,
                 organization_id,
+                "approve_ai_action_draft",
                 AuditLogParams {
                     company_id: Some(company_id),
                     table_name: "ai_action_draft",
@@ -535,7 +541,7 @@ pub fn approve_ai_action_draft_core(
                     changed_fields: vec!["status".to_string(), "execution_error".to_string()],
                     metadata: None,
                 },
-            );
+            )?;
 
             Err(err)
         }
@@ -637,9 +643,10 @@ pub fn expire_ai_action_drafts(
     for draft in &expired {
         mark_expired(ctx, draft);
         on_draft_expired(ctx, draft);
-        write_audit_log_v2(
+        write_business_audit(
             ctx,
             organization_id,
+            "expire_ai_action_drafts",
             AuditLogParams {
                 company_id: Some(company_id),
                 table_name: "ai_action_draft",
@@ -650,7 +657,7 @@ pub fn expire_ai_action_drafts(
                 changed_fields: vec!["status".to_string()],
                 metadata: None,
             },
-        );
+        )?;
     }
 
     Ok(())
@@ -719,6 +726,17 @@ fn creation_payload_hash(
     let canonical = serde_json::to_vec(&payload).expect("JSON payload is serializable");
     let digest = Sha256::digest(canonical);
     format!("sha256:{digest:x}")
+}
+
+fn validate_request_replay(
+    existing_payload_hash: Option<&str>,
+    requested_payload_hash: &str,
+) -> Result<bool, String> {
+    match existing_payload_hash {
+        None => Ok(false),
+        Some(existing) if existing == requested_payload_hash => Ok(true),
+        Some(_) => Err("request key is already bound to a different draft payload".to_string()),
+    }
 }
 
 fn mark_expired(ctx: &ReducerContext, draft: &AiActionDraft) {
@@ -1912,6 +1930,18 @@ mod tests {
         assert_eq!(
             creation_payload_hash(1, 2, 3, "request-1", &trimmed),
             creation_payload_hash(1, 2, 3, "request-1", &hash_params())
+        );
+    }
+
+    #[test]
+    fn request_replay_is_exact_and_payload_bound() {
+        assert!(!validate_request_replay(None, "sha256:new").expect("new request"));
+        assert!(validate_request_replay(Some("sha256:same"), "sha256:same").expect("exact replay"));
+        let error = validate_request_replay(Some("sha256:first"), "sha256:changed")
+            .expect_err("changed replay must fail");
+        assert_eq!(
+            error,
+            "request key is already bound to a different draft payload"
         );
     }
 }

@@ -1,16 +1,6 @@
 import { getStdbSession } from "@/lib/api-session"
-import { serverFetchQueryListsAllowEmpty } from "@/lib/server-query"
+import { serverFetchQueryListState } from "@/lib/server-query"
 import { OverviewClient } from "./overview-client"
-
-const SSR_RESOURCES = [
-  "sale-orders",
-  "stock-quants",
-  "products",
-  "tasks",
-  "projects",
-  "purchase-orders",
-  "contacts",
-] as const
 
 export default async function OverviewPage() {
   const session = await getStdbSession()
@@ -20,24 +10,35 @@ export default async function OverviewPage() {
 
   const [
     orders,
-    stockQuants,
-    products,
     tasks,
     projects,
     purchaseOrders,
     contacts,
-  ] = await serverFetchQueryListsAllowEmpty(session, SSR_RESOURCES)
+  ] = await Promise.all([
+    serverFetchQueryListState(session, "sale-orders"),
+    serverFetchQueryListState(session, "tasks"),
+    serverFetchQueryListState(session, "projects"),
+    serverFetchQueryListState(session, "purchase-orders"),
+    serverFetchQueryListState(session, "contacts"),
+  ])
+
+  const initialResourceStates = {
+    "sale-orders": orders,
+    tasks,
+    projects,
+    "purchase-orders": purchaseOrders,
+    contacts,
+  }
 
   return (
     <OverviewClient
       organizationId={session.organizationId}
-      initialOrders={orders}
-      initialStockQuants={stockQuants}
-      initialProducts={products}
-      initialTasks={tasks}
-      initialProjects={projects}
-      initialPurchaseOrders={purchaseOrders}
-      initialContacts={contacts}
+      initialResourceStates={initialResourceStates}
+      initialOrders={orders.status === "ready" || orders.status === "empty" ? orders.rows : undefined}
+      initialTasks={tasks.status === "ready" || tasks.status === "empty" ? tasks.rows : undefined}
+      initialProjects={projects.status === "ready" || projects.status === "empty" ? projects.rows : undefined}
+      initialPurchaseOrders={purchaseOrders.status === "ready" || purchaseOrders.status === "empty" ? purchaseOrders.rows : undefined}
+      initialContacts={contacts.status === "ready" || contacts.status === "empty" ? contacts.rows : undefined}
     />
   )
 }

@@ -1,22 +1,25 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import type { ModuleDataState } from '@lumiere/ui/lib/module-data-state'
 import { useErpSession } from '@lumiere/erp-session'
 import { useTranslation } from '@lumiere/i18n'
+import { saleOrderLabels } from '@lumiere/i18n/state-labels'
+import { isSaleOrderSent, isSaleOrderConfirmed, saleOrderState } from '@lumiere/erp-workflows'
 import {
-  humanTaskSubjectId,
-  humanTaskSubjectModel,
-  taskStatusTag,
   useApprovalInbox,
   useApproveApprovalRequest,
   useRejectApprovalRequest,
 } from '@lumiere/query-hooks/hooks/approvals'
 import { useRefreshSaleOrderPromiseDates } from '@lumiere/query-hooks/hooks/sales'
+import { resolveSaleOrderApprovalTask } from '@lumiere/query-hooks/hooks/sales-approval-task'
 import {
   useOperatingCompanyBigInt,
   useOperatingCompanyId,
 } from '@lumiere/query-hooks/hooks/use-operating-company'
-import { Button, FormModal } from '@lumiere/ui'
+import { Button, FormModal, formText, recordOptions, useFormDialog } from '@lumiere/ui'
 import type { FormConfig } from '@lumiere/ui'
 
 export type SalesOpsQueueId =
@@ -47,14 +50,6 @@ const COMMISSION_ROW_QUEUES: SalesOpsQueueId[] = [
 
 function rowId(row: { id?: unknown }): string {
   return String(row.id ?? '')
-}
-
-function saleOrderState(row: Record<string, unknown>): string {
-  const raw = row.state
-  if (raw && typeof raw === 'object' && 'tag' in (raw as object)) {
-    return String((raw as { tag: string }).tag)
-  }
-  return String(raw ?? '')
 }
 
 /** Normalize identity hex for SoD requester vs current user comparison. */
@@ -119,6 +114,7 @@ export function mergeCommissionRateIntoMetadata(
 }
 
 export interface SalesOpsPanelProps {
+  queueStates?: Partial<Record<SalesOpsQueueId, ModuleDataState>>
   activeQueue: SalesOpsQueueId
   onQueueChange: (queue: SalesOpsQueueId) => void
   orders: Record<string, unknown>[]
@@ -166,6 +162,7 @@ export interface SalesOpsPanelProps {
 }
 
 export function SalesOpsPanel({
+  queueStates,
   activeQueue,
   onQueueChange,
   orders,
@@ -201,6 +198,11 @@ export function SalesOpsPanel({
   onOpenReturns,
 }: SalesOpsPanelProps) {
   const { t } = useTranslation()
+  const orderStateLabel = (order: Record<string, unknown>) => {
+    const id = saleOrderState(order)
+    return id ? saleOrderLabels.label(id, t) : t('sales.workspace.amountUnavailable')
+  }
+  const router = useRouter()
   const { organizationId, identity } = useErpSession()
   const orgId =
     organizationId != null && organizationId > 0 ? organizationId : 0
@@ -257,7 +259,7 @@ export function SalesOpsPanel({
           orders.filter((o) => saleOrderState(o) === 'ToApprove')
         )
       case 'sent_quotes':
-        return orders.filter((o) => saleOrderState(o) === 'Sent')
+        return orders.filter(isSaleOrderSent)
       case 'credit_holds':
         return (
           creditHolds ??
@@ -278,8 +280,7 @@ export function SalesOpsPanel({
         })
       case 'commissions_to_accrue':
         return orders.filter((o) => {
-          const st = saleOrderState(o)
-          if (st !== 'Sale' && st !== 'Done') return false
+          if (!isSaleOrderConfirmed(o)) return false
           const rate = parseCommissionRatePercent(o)
           if (rate <= 0) return false
           return !orderIdsWithActiveCommission.has(rowId(o))
@@ -316,20 +317,22 @@ export function SalesOpsPanel({
     [orders, selectedOrderId],
   )
 
-  const pendingApprovalForSelected = useMemo(() => {
-    if (!selectedOrderId) return null
-    const soId = Number(selectedOrderId)
-    if (!Number.isFinite(soId) || soId <= 0) return null
-    return (
-      (inboxQuery.data ?? []).find((row) => {
-        const status = taskStatusTag(row)
-        if (status !== 'Open' && status !== 'Claimed') return false
-        if ((humanTaskSubjectModel(row) ?? row.model ?? '') !== 'sale_order') return false
-        const resId = humanTaskSubjectId(row) ?? Number(row.resId ?? row.res_id ?? 0)
-        return resId === soId
-      }) ?? null
-    )
-  }, [inboxQuery.data, selectedOrderId])
+  const approvalResolution = useMemo(() => {
+    if (!selectedOrderId || operatingCompanyId == null) return { task: null, error: null }
+    try {
+      return {
+        task: resolveSaleOrderApprovalTask(
+          inboxQuery.data ?? [],
+          { organizationId: BigInt(orgId), companyId: BigInt(operatingCompanyId) },
+          BigInt(selectedOrderId),
+        ),
+        error: null,
+      }
+    } catch (error) {
+      return { task: null, error: error instanceof Error ? error.message : String(error) }
+    }
+  }, [inboxQuery.data, operatingCompanyId, orgId, selectedOrderId])
+  const pendingApprovalForSelected = approvalResolution.task?.row ?? null
 
   const isApprovalRequester = useMemo(() => {
     if (!pendingApprovalForSelected || !identity) return false
@@ -438,12 +441,26 @@ export function SalesOpsPanel({
       defaultValue: id.replace(/_/g, ' '),
     })
 
+  const { askForm, formDialog } = useFormDialog()
+  const queueState = queueStates?.[activeQueue]
+  const queueReady = queueState == null || queueState.status === 'ready'
+  useEffect(() => {
+    if (!queueReady) {
+      setSettleOpen(false)
+      setSelectedCommissionIds([])
+      setSelectedAccrueOrderIds([])
+    }
+  }, [queueReady, activeQueue])
+
   return (
-    <div className="flex flex-col gap-4 p-4" data-testid="sales-ops-panel">
-      <div className="flex flex-wrap gap-2">
-        {QUEUE_IDS.map((id) => (
+    <div className="flex flex-col gap-(--section-gap) p-(--panel-padding)" data-testid="sales-ops-panel">
+      {formDialog}
+      <div><h2 className="text-lg font-semibold">{t('sales.workspace.needsAttention', { defaultValue: 'Needs attention' })}</h2><p className="mt-1 text-sm text-muted-foreground">{t('sales.workspace.attentionHelp', { defaultValue: 'Choose a queue, select a record, then review the available actions.' })}</p></div>
+      <div className="flex flex-wrap gap-2" role="group" aria-label={t('sales.workspace.attentionQueues', { defaultValue: 'Sales attention queues' })}>
+        {QUEUE_IDS.filter((id) => queueStates?.[id]?.status !== 'denied' || id === activeQueue).map((id) => (
           <Button
             key={id}
+            aria-pressed={activeQueue === id}
             size="sm"
             variant={activeQueue === id ? 'default' : 'outline'}
             onClick={() => {
@@ -459,131 +476,6 @@ export function SalesOpsPanel({
         ))}
       </div>
 
-      <div
-        className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3"
-        data-testid="sales-ops-promise-atp"
-      >
-        <div>
-          <h3 className="text-sm font-medium">Multi-WH promise ATP</h3>
-          <p className="text-xs text-muted-foreground">
-            Refresh commitment / line schedule from warehouse network + lead days.
-          </p>
-        </div>
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={!operatingCompanyId || refreshPromise.isPending}
-          data-testid="sales-ops-refresh-promise"
-          onClick={async () => {
-            const raw = window.prompt('Sale order id to refresh promise dates')
-            if (!raw?.trim()) return
-            try {
-              setActionError(null)
-              await refreshPromise.mutateAsync(raw.trim())
-            } catch (e) {
-              setActionError(e instanceof Error ? e.message : String(e))
-            }
-          }}
-        >
-          {refreshPromise.isPending ? 'Refreshing…' : 'Refresh promise dates'}
-        </Button>
-      </div>
-
-      <div
-        className="space-y-2 rounded-md border p-3"
-        data-testid="sales-ops-advanced-oms"
-      >
-        <h3 className="text-sm font-medium">
-          {t('sales.ops.advancedTitle', {
-            defaultValue: 'Advanced OMS',
-          })}
-        </h3>
-        <p className="text-xs text-muted-foreground">
-          {t('sales.ops.advancedHelp', {
-            defaultValue:
-              'Create commission plans, contracts, and fiscal/carrier intents (no list subscriptions yet).',
-          })}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={advancedPending || !onCreateCommissionPlan}
-            data-testid="sales-ops-create-commission-plan"
-            onClick={() => void runAdvanced(onCreateCommissionPlan)}
-          >
-            {t('sales.ops.createCommissionPlan', {
-              defaultValue: 'Create commission plan',
-            })}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={advancedPending || !onCreateCommissionPlanSplit}
-            data-testid="sales-ops-create-commission-split"
-            onClick={() => void runAdvanced(onCreateCommissionPlanSplit)}
-          >
-            {t('sales.ops.createCommissionSplit', {
-              defaultValue: 'Add plan split',
-            })}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={advancedPending || !onCreateSaleContract}
-            data-testid="sales-ops-create-contract"
-            onClick={() => void runAdvanced(onCreateSaleContract)}
-          >
-            {t('sales.ops.createContract', {
-              defaultValue: 'Create contract',
-            })}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={advancedPending || !onCreateCpqConstraint}
-            data-testid="sales-ops-create-cpq-constraint"
-            onClick={() => void runAdvanced(onCreateCpqConstraint)}
-          >
-            {t('sales.ops.createCpqConstraint', {
-              defaultValue: 'Create CPQ constraint',
-            })}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={advancedPending || !onCreateIntegrationIntent}
-            data-testid="sales-ops-create-integration-intent"
-            onClick={() => void runAdvanced(onCreateIntegrationIntent)}
-          >
-            {t('sales.ops.createIntegrationIntent', {
-              defaultValue: 'Create fiscal/carrier intent',
-            })}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={advancedPending || !onRecordIntegrationResult}
-            data-testid="sales-ops-record-integration-result"
-            onClick={() => void runAdvanced(onRecordIntegrationResult)}
-          >
-            {t('sales.ops.recordIntegrationResult', {
-              defaultValue: 'Record integration result',
-            })}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={advancedPending || !onScheduleSlaEscalation}
-            data-testid="sales-ops-schedule-sla"
-            onClick={() => void runAdvanced(onScheduleSlaEscalation)}
-          >
-            {t('sales.ops.scheduleSla', {
-              defaultValue: 'Schedule SLA escalation',
-            })}
-          </Button>
-        </div>
-      </div>
 
       {actionError && (
         <p className="text-sm text-destructive" data-testid="sales-ops-action-error">
@@ -591,7 +483,13 @@ export function SalesOpsPanel({
         </p>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      {!queueReady && <div role="status" className="space-y-3 rounded-lg border p-(--panel-padding) text-sm text-muted-foreground" data-testid="sales-ops-source-notice">
+        <p>{queueState?.status === 'denied'
+          ? t('sales.workspace.queueDenied', { defaultValue: 'Your role does not have access to this queue. Choose another queue.' })
+          : t('sales.workspace.queueUnavailable', { defaultValue: 'This queue is unavailable. Wait for loading to finish or try again.' })}</p>
+        {queueState && 'onRetry' in queueState && queueState.onRetry && <Button variant="outline" onClick={queueState.onRetry}>{t('common.retry')}</Button>}
+      </div>}
+      {queueReady && <div className="grid gap-(--section-gap) lg:grid-cols-2">
         <div className="min-h-[240px] space-y-2">
           <h3 className="text-sm font-medium">
             {queueLabel(activeQueue)} ({queueRows.length})
@@ -673,7 +571,9 @@ export function SalesOpsPanel({
                             )}
                     </span>
                     <span className="shrink-0 text-xs text-muted-foreground">
-                      {String(row.state ?? '')}
+                      {activeQueue === 'to_approve' || activeQueue === 'sent_quotes' || isAccrueQueue
+                        ? orderStateLabel(row)
+                        : String(row.state ?? '')}
                     </span>
                   </button>
                 </li>
@@ -729,9 +629,7 @@ export function SalesOpsPanel({
                       const msg =
                         e instanceof Error ? e.message : String(e)
                       setActionError(msg)
-                      if (typeof window !== 'undefined') {
-                        window.alert(msg)
-                      }
+                      toast.error(msg)
                     }
                   })()
                 }}
@@ -770,17 +668,24 @@ export function SalesOpsPanel({
                         )
                         return
                       }
-                      const reason =
-                        typeof window !== 'undefined'
-                          ? (window
-                              .prompt(
-                                t('sales.ops.rejectReasonPrompt', {
-                                  defaultValue: 'Reason for rejection',
-                                }),
-                              )
-                              ?.trim() ?? '')
-                          : ''
-                      if (!reason) return
+                      const values = await askForm({
+                        title: t('sales.ops.reject', { defaultValue: 'Reject' }),
+                        submitLabel: t('sales.ops.reject', { defaultValue: 'Reject' }),
+                        fields: [
+                          {
+                            id: 'reason',
+                            name: 'reason',
+                            label: t('sales.ops.rejectReasonPrompt', {
+                              defaultValue: 'Reason for rejection',
+                            }),
+                            type: 'textarea',
+                            rows: 3,
+                            required: true,
+                          },
+                        ],
+                      })
+                      const reason = formText(values?.reason)
+                      if (reason == null) return
                       await rejectRequest.mutateAsync({
                         requestId: Number(pendingApprovalForSelected.id),
                         reason,
@@ -789,9 +694,7 @@ export function SalesOpsPanel({
                       const msg =
                         e instanceof Error ? e.message : String(e)
                       setActionError(msg)
-                      if (typeof window !== 'undefined') {
-                        window.alert(msg)
-                      }
+                      toast.error(msg)
                     }
                   })()
                 }}
@@ -802,9 +705,10 @@ export function SalesOpsPanel({
                 size="sm"
                 variant="ghost"
                 data-testid="sales-ops-open-approvals"
+                disabled={!approvalResolution.task}
                 onClick={() => {
-                  if (typeof window !== 'undefined') {
-                    window.location.href = `/workflow?tab=approvals&model=sale_order&resId=${encodeURIComponent(selectedOrderId)}`
+                  if (approvalResolution.task) {
+                    router.push(approvalResolution.task.href)
                   }
                 }}
               >
@@ -812,6 +716,11 @@ export function SalesOpsPanel({
                   defaultValue: 'Open in Workflow',
                 })}
               </Button>
+              {approvalResolution.error ? (
+                <p role="alert" className="w-full text-xs text-destructive" data-testid="sales-ops-approval-invariant">
+                  {approvalResolution.error}
+                </p>
+              ) : null}
               {isApprovalRequester && (
                 <p
                   className="w-full text-xs text-muted-foreground"
@@ -976,7 +885,7 @@ export function SalesOpsPanel({
                       selectedOrderId,
                   )}
                 </span>{' '}
-                · {saleOrderState(selectedOrder)} · total{' '}
+                · {orderStateLabel(selectedOrder)} · total{' '}
                 {String(
                   selectedOrder.amountTotal ?? selectedOrder.amount_total ?? '',
                 )}
@@ -1024,6 +933,153 @@ export function SalesOpsPanel({
           )}
         </div>
       </div>
+
+      }
+      <details className="rounded-lg border p-(--panel-padding)" data-testid="sales-ops-tools"><summary className="cursor-pointer text-sm font-medium">{t('sales.workspace.specialistTools', { defaultValue: 'Specialist sales tools' })}</summary><div className="mt-4 space-y-(--section-gap)">
+      <div
+        className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3"
+        data-testid="sales-ops-promise-atp"
+      >
+        <div>
+          <h3 className="text-sm font-medium">Delivery promise dates</h3>
+          <p className="text-xs text-muted-foreground">
+            Refresh promised dates using warehouse availability and lead times.
+          </p>
+        </div>
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={!operatingCompanyId || refreshPromise.isPending}
+          data-testid="sales-ops-refresh-promise"
+          onClick={async () => {
+            const values = await askForm({
+              title: 'Refresh promise dates',
+              fields: [
+                {
+                  id: 'orderId',
+                  name: 'orderId',
+                  label: 'Sale order',
+                  type: 'select',
+                  required: true,
+                  searchable: true,
+                  options: recordOptions(orders, (order) =>
+                    String(order.reference ?? order.name ?? `#${rowId(order)}`),
+                    rowId,
+                  ),
+                },
+              ],
+            })
+            const orderId = formText(values?.orderId)
+            if (orderId == null) return
+            try {
+              setActionError(null)
+              await refreshPromise.mutateAsync(orderId)
+            } catch (e) {
+              setActionError(e instanceof Error ? e.message : String(e))
+            }
+          }}
+        >
+          {refreshPromise.isPending ? 'Refreshing…' : 'Refresh promise dates'}
+        </Button>
+      </div>
+
+      <div
+        className="space-y-2 rounded-md border p-3"
+        data-testid="sales-ops-advanced-oms"
+      >
+        <h3 className="text-sm font-medium">
+          {t('sales.ops.advancedTitle', {
+            defaultValue: 'Advanced OMS',
+          })}
+        </h3>
+        <p className="text-xs text-muted-foreground">
+          {t('sales.ops.advancedHelp', {
+            defaultValue:
+              'Create commission plans, contracts, and fiscal/carrier intents (no list subscriptions yet).',
+          })}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={advancedPending || !onCreateCommissionPlan}
+            data-testid="sales-ops-create-commission-plan"
+            onClick={() => void runAdvanced(onCreateCommissionPlan)}
+          >
+            {t('sales.ops.createCommissionPlan', {
+              defaultValue: 'Create commission plan',
+            })}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={advancedPending || !onCreateCommissionPlanSplit}
+            data-testid="sales-ops-create-commission-split"
+            onClick={() => void runAdvanced(onCreateCommissionPlanSplit)}
+          >
+            {t('sales.ops.createCommissionSplit', {
+              defaultValue: 'Add plan split',
+            })}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={advancedPending || !onCreateSaleContract}
+            data-testid="sales-ops-create-contract"
+            onClick={() => void runAdvanced(onCreateSaleContract)}
+          >
+            {t('sales.ops.createContract', {
+              defaultValue: 'Create contract',
+            })}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={advancedPending || !onCreateCpqConstraint}
+            data-testid="sales-ops-create-cpq-constraint"
+            onClick={() => void runAdvanced(onCreateCpqConstraint)}
+          >
+            {t('sales.ops.createCpqConstraint', {
+              defaultValue: 'Create CPQ constraint',
+            })}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={advancedPending || !onCreateIntegrationIntent}
+            data-testid="sales-ops-create-integration-intent"
+            onClick={() => void runAdvanced(onCreateIntegrationIntent)}
+          >
+            {t('sales.ops.createIntegrationIntent', {
+              defaultValue: 'Create fiscal/carrier intent',
+            })}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={advancedPending || !onRecordIntegrationResult}
+            data-testid="sales-ops-record-integration-result"
+            onClick={() => void runAdvanced(onRecordIntegrationResult)}
+          >
+            {t('sales.ops.recordIntegrationResult', {
+              defaultValue: 'Record integration result',
+            })}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={advancedPending || !onScheduleSlaEscalation}
+            data-testid="sales-ops-schedule-sla"
+            onClick={() => void runAdvanced(onScheduleSlaEscalation)}
+          >
+            {t('sales.ops.scheduleSla', {
+              defaultValue: 'Schedule SLA escalation',
+            })}
+          </Button>
+        </div>
+      </div>
+
+      </div></details>
 
       {settleOpen && (
         <FormModal

@@ -5,10 +5,11 @@ use spacetimedb::{ReducerContext, Table};
 use crate::core::persistence::{record_organization_commit, OrganizationCommitInput, RowChange};
 use crate::data_ops::helpers::*;
 use crate::data_ops::import_tracker::{
-    begin_import_job, finish_import_job, record_import_created_id, record_import_error,
+    begin_import_job, finish_import_job, import_job, import_job_error, record_import_created_id,
+    record_import_error,
 };
 use crate::helpers::check_permission;
-use crate::inventory::product::{product, product_variant, Product, ProductVariant};
+use crate::inventory::product::{product, product_variant, CatalogSkus, Product, ProductVariant};
 use crate::inventory::product_category::{product_category, ProductCategory};
 use crate::inventory::stock::stock_quant;
 use crate::inventory::stock::StockQuant;
@@ -32,7 +33,7 @@ pub fn import_product_category_csv(
         None,
         rows.len() as u32,
     );
-    let mut changes = Vec::new();
+    let mut categories = Vec::new();
     let mut imported = 0u32;
     let mut errors = 0u32;
 
@@ -62,7 +63,7 @@ pub fn import_product_category_csv(
             write_date: ctx.timestamp,
             metadata: opt_str(col(&headers, row, "metadata")),
         });
-        changes.push(RowChange::upsert_stdb_row(
+        categories.push(RowChange::upsert_stdb_row(
             "product_category",
             serde_json::json!({"id": category.id}),
             &category,
@@ -70,18 +71,43 @@ pub fn import_product_category_csv(
         imported += 1;
     }
 
-    if !changes.is_empty() {
-        record_organization_commit(
-            ctx,
-            OrganizationCommitInput {
-                organization_id,
-                operation_id: "erp.import_product_category_csv".into(),
-                correlation_id: format!("category-import:{}", job.id),
-                changes,
-            },
-        )?;
-    }
+    let job_id = job.id;
     finish_import_job(ctx, job, imported, errors);
+    let completed = ctx
+        .db
+        .import_job()
+        .id()
+        .find(&job_id)
+        .ok_or("Category import job disappeared before commit recording")?;
+    let mut changes = vec![RowChange::upsert_stdb_row(
+        "import_job",
+        serde_json::json!({"id": job_id}),
+        &completed,
+    )?];
+    let mut failures: Vec<_> = ctx
+        .db
+        .import_job_error()
+        .import_error_by_job()
+        .filter(&job_id)
+        .collect();
+    failures.sort_by_key(|error| error.id);
+    for failure in failures {
+        changes.push(RowChange::upsert_stdb_row(
+            "import_job_error",
+            serde_json::json!({"id": failure.id}),
+            &failure,
+        )?);
+    }
+    changes.extend(categories);
+    record_organization_commit(
+        ctx,
+        OrganizationCommitInput {
+            organization_id,
+            operation_id: "erp.import_product_category_csv".into(),
+            correlation_id: format!("category-import:{job_id}"),
+            changes,
+        },
+    )?;
     log::info!(
         "Import product_category: imported={}, errors={}",
         imported,
@@ -91,6 +117,25 @@ pub fn import_product_category_csv(
 }
 
 // ── Product ───────────────────────────────────────────────────────────────────
+
+fn claim_csv_sku(
+    ctx: &ReducerContext,
+    catalog_skus: &mut CatalogSkus,
+    job_id: u64,
+    row_number: u32,
+    sku: &str,
+) -> Result<Option<String>, ()> {
+    catalog_skus.claim(sku).map_err(|error| {
+        record_import_error(
+            ctx,
+            job_id,
+            row_number,
+            Some("internal_reference"),
+            Some(sku),
+            error,
+        );
+    })
+}
 
 #[spacetimedb::reducer]
 pub fn import_product_csv(
@@ -102,6 +147,7 @@ pub fn import_product_csv(
     check_permission(ctx, organization_id, "product", "create")?;
     let (headers, rows) = parse_csv(&csv_data)?;
     let job = begin_import_job(ctx, organization_id, "product", None, rows.len() as u32);
+    let mut catalog_skus = CatalogSkus::load(ctx, organization_id, None);
     let mut imported = 0u32;
     let mut errors = 0u32;
 
@@ -115,6 +161,16 @@ pub fn import_product_csv(
             continue;
         }
 
+        let Ok(sku) = claim_csv_sku(
+            ctx,
+            &mut catalog_skus,
+            job.id,
+            row_num,
+            col(&headers, row, "internal_reference"),
+        ) else {
+            errors += 1;
+            continue;
+        };
         let uom_id = parse_u64(col(&headers, row, "uom_id"));
         let list_price = parse_f64(col(&headers, row, "sale_price"));
         let standard_price = parse_f64(col(&headers, row, "cost_price"));
@@ -133,8 +189,8 @@ pub fn import_product_csv(
             organization_id,
             name: name.clone(),
             display_name: Some(name),
-            code: opt_str(col(&headers, row, "internal_reference")),
-            default_code: opt_str(col(&headers, row, "internal_reference")),
+            code: sku.clone(),
+            default_code: sku,
             barcode: opt_str(col(&headers, row, "barcode")),
             categ_id: parse_u64(col(&headers, row, "category_id")),
             type_,
@@ -199,7 +255,7 @@ pub fn import_product_csv(
             write_date: ctx.timestamp,
             metadata: opt_str(col(&headers, row, "metadata")),
         });
-        record_import_created_id(ctx, job.id, "product", created.id, row_num);
+        record_import_created_id(ctx, job.id, "product", created.id, row_num)?;
         imported += 1;
     }
 
@@ -225,6 +281,7 @@ pub fn import_product_variant_csv(
         None,
         rows.len() as u32,
     );
+    let mut catalog_skus = CatalogSkus::load(ctx, organization_id, None);
     let mut imported = 0u32;
     let mut errors = 0u32;
 
@@ -232,25 +289,36 @@ pub fn import_product_variant_csv(
         let row_num = (i + 2) as u32;
         let product_tmpl_id = parse_u64(col(&headers, row, "product_id"));
 
-        if product_tmpl_id == 0 {
+        let Some(template) = ctx
+            .db
+            .product()
+            .id()
+            .find(&product_tmpl_id)
+            .filter(|product| product.organization_id == organization_id)
+        else {
             record_import_error(
                 ctx,
                 job.id,
                 row_num,
                 Some("product_id"),
-                None,
-                "product_id is required",
+                Some(col(&headers, row, "product_id")),
+                "product_id must identify a product in this organization",
             );
             errors += 1;
             continue;
-        }
-
-        let name = if let Some(p) = ctx.db.product().id().find(&product_tmpl_id) {
-            p.name
-        } else {
-            format!("Variant {}", product_tmpl_id)
         };
 
+        let Ok(sku) = claim_csv_sku(
+            ctx,
+            &mut catalog_skus,
+            job.id,
+            row_num,
+            col(&headers, row, "internal_reference"),
+        ) else {
+            errors += 1;
+            continue;
+        };
+        let name = template.name;
         let lst_price = parse_f64(col(&headers, row, "price_extra"));
 
         ctx.db.product_variant().insert(ProductVariant {
@@ -259,7 +327,7 @@ pub fn import_product_variant_csv(
             product_tmpl_id,
             name: name.clone(),
             display_name: Some(name),
-            default_code: opt_str(col(&headers, row, "internal_reference")),
+            default_code: sku,
             barcode: opt_str(col(&headers, row, "barcode")),
             combination_indices: None,
             is_product_variant: true,
@@ -421,7 +489,7 @@ pub fn import_stock_location_csv(
             .to_string()
         };
 
-        ctx.db.stock_location().insert(StockLocation {
+        let created = ctx.db.stock_location().insert(StockLocation {
             id: 0,
             organization_id,
             name: name.clone(),
@@ -452,6 +520,7 @@ pub fn import_stock_location_csv(
             updated_at: ctx.timestamp,
             metadata: opt_str(col(&headers, row, "metadata")),
         });
+        record_import_created_id(ctx, job.id, "stock_location", created.id, row_num)?;
         imported += 1;
     }
 

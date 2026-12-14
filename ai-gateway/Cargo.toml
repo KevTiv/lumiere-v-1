@@ -11,6 +11,10 @@ path = "src/main.rs"
 phase4-acceptance = []
 
 [dependencies]
+lumiere-auth-context.workspace = true
+lumiere-finance-review-core.workspace = true
+lumiere-policy-core.workspace = true
+lumiere-file-inspection.workspace = true
 axum = { workspace = true, features = ["macros", "multipart"] }
 tokio.workspace = true
 tower-http = { workspace = true, features = ["cors", "trace"] }
@@ -20,7 +24,7 @@ reqwest = { workspace = true, features = ["json", "rustls-tls", "stream", "multi
 dashmap.workspace = true
 uuid = { version = "1", features = ["v4", "v5"] }
 futures = "0.3"
-qdrant-client = "1"
+qdrant-client = "~1.17.0"
 dotenvy.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
@@ -30,7 +34,9 @@ thiserror.workspace = true
 async-trait.workspace = true
 base64.workspace = true
 stdb-client.workspace = true
+stdb-auth.workspace = true
 lumiere-contracts.workspace = true
 sha2.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 urlencoding = "2"
+unicode-normalization = "0.1"

@@ -1,12 +1,15 @@
 "use client"
 
+import { manufacturingOrderState } from "@lumiere/erp-shared/state-registry"
+import { stockMoveIsDone } from "./manufacturing-stock-move"
 import { decodeOperationDispatch } from "@lumiere/api-client"
 import { parseStrictU64, scalarToU64, type ScalarId } from "@lumiere/erp-shared/u64"
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
-import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 
-import { apiFetch, fetchQueryList, rqBigIntKey } from "../http"
-import { invalidateResourceQueries } from "../subscription-query"
+import { apiFetch, fetchQueryList } from "../http"
+import { refreshResources } from "./manufacturing-resources"
+import { numeric, parseIdList } from "./manufacturing-values"
 import {
   AmbiguousOperationEffectError,
   executeOperationWithCanonicalReadback,
@@ -15,9 +18,6 @@ import {
   type CanonicalRecordRef,
   type ResolvedOperationEffectOutcome,
 } from "./operation-effect"
-
-const PRODUCE_AFFECTS = ["mrp-productions"] as const
-const FINISH_AFFECTS = ["mrp-productions", "stock-moves", "stock-quants"] as const
 
 export interface ManufacturingCloseOrderProjection {
   readonly id?: unknown
@@ -65,6 +65,8 @@ export interface ManufacturingFinishedMoveProjection {
   readonly is_done?: unknown
   readonly quantityDone?: unknown
   readonly quantity_done?: unknown
+  readonly reference?: unknown
+  readonly scrapped?: unknown
 }
 
 export interface ManufacturingFinishedQuantProjection {
@@ -95,31 +97,13 @@ export interface ManufacturingFinishedEffectRef extends CanonicalRecordRef {
   readonly resource: "mrp-productions"
   readonly companyId: string
   readonly finishedMoveId: string
+  readonly finishedMoveIds: readonly string[]
   readonly destinationQuantId: string
 }
 
 export interface DestinationQuantSnapshot {
   readonly id?: bigint
   readonly quantity: number
-}
-
-function numeric(value: unknown): number | undefined {
-  if (typeof value === "number") return Number.isFinite(value) ? value : undefined
-  if (typeof value === "bigint") return Number(value)
-  if (typeof value === "string" && value.trim() !== "") {
-    const parsed = Number(value)
-    return Number.isFinite(parsed) ? parsed : undefined
-  }
-  return undefined
-}
-
-function stateTag(value: unknown): string {
-  if (value == null) return ""
-  if (typeof value === "string") return value.toLowerCase()
-  if (typeof value === "object" && !Array.isArray(value) && "tag" in value) {
-    return String((value as { tag?: unknown }).tag ?? "").toLowerCase()
-  }
-  return String(value).toLowerCase()
 }
 
 function optionIsAbsent(value: unknown): boolean {
@@ -133,17 +117,6 @@ function optionIsAbsent(value: unknown): boolean {
 
 function sameQty(left: number, right: number): boolean {
   return Math.abs(left - right) <= 1e-9
-}
-
-function parseIdList(value: unknown): bigint[] | null {
-  if (!Array.isArray(value)) return null
-  const ids: bigint[] = []
-  for (const item of value) {
-    const id = parseStrictU64(item)
-    if (id == null || id === 0n) return null
-    ids.push(id)
-  }
-  return ids
 }
 
 function exactOrder(
@@ -171,12 +144,15 @@ export function resolveManufacturingProductionQuantityEffect(
   expectedQtyProduced: number,
   expectedState: "progress" | "toclose",
 ): ManufacturingProductionEffectRef | null {
+  const expected = manufacturingOrderState.id(expectedState)
+  if (expected === undefined) return null
+
   return resolveUniqueEffect(
     rows,
     (row) =>
       parseStrictU64(row.id) === manufacturingOrderId &&
       parseStrictU64(row.companyId ?? row.company_id) === companyId &&
-      stateTag(row.state) === expectedState &&
+      manufacturingOrderState.id(row.state) === expected &&
       sameQty(numeric(row.qtyProduced ?? row.qty_produced) ?? Number.NaN, expectedQtyProduced),
     (row) => ({
       resource: "mrp-productions",
@@ -220,7 +196,7 @@ export function resolveManufacturingFinishedEffect(
   destinationBefore: DestinationQuantSnapshot,
 ): ManufacturingFinishedEffectRef | null {
   const order = exactOrder(orders, manufacturingOrderId, companyId)
-  if (!order || stateTag(order.state) !== "done") return null
+  if (!order || manufacturingOrderState.id(order.state) !== "Done") return null
 
   const productId = parseStrictU64(order.productId ?? order.product_id)
   const productUomId = parseStrictU64(order.productUomId ?? order.product_uom_id)
@@ -239,18 +215,67 @@ export function resolveManufacturingFinishedEffect(
     plannedQty == null ||
     !sameQty(producedQty, plannedQty) ||
     finishedIds == null ||
-    finishedIds.length !== 1 ||
-    finishedCount !== 1
+    finishedIds.length === 0 ||
+    finishedCount !== finishedIds.length
   ) {
     return null
   }
 
-  const finishedMoveId = finishedIds[0]!
-  const moveMatches = stockMoves.filter(
-    (row) => parseStrictU64(row.id) === finishedMoveId,
+  if (new Set(finishedIds).size !== finishedIds.length) {
+    throw new AmbiguousOperationEffectError("Manufacturing finished relation repeats a move ID")
+  }
+
+  // The MO owns the whole output set: one primary product plus its byproducts.
+  // Resolve every declared ID, never infer an output from product/quantity/latest.
+  const outputMoves: ManufacturingFinishedMoveProjection[] = []
+  const outputProducts = new Set<bigint>()
+  const byproductDefinitions = new Set<bigint>()
+  for (const outputId of finishedIds) {
+    const matches = stockMoves.filter(row => parseStrictU64(row.id) === outputId)
+    if (matches.length > 1) {
+      throw new AmbiguousOperationEffectError("Manufacturing finished move identity is duplicated")
+    }
+    if (matches.length === 0) return null
+    const output = matches[0]!
+    const outputProductId = parseStrictU64(output.productId ?? output.product_id)
+    const outputUomId = parseStrictU64(output.productUom ?? output.product_uom)
+    const outputQty = numeric(output.productUomQty ?? output.product_uom_qty)
+    const outputDone = numeric(output.quantityDone ?? output.quantity_done)
+    if (
+      outputProductId == null || outputProductId === 0n ||
+      outputUomId == null || outputUomId === 0n ||
+      parseStrictU64(output.companyId ?? output.company_id) !== companyId ||
+      parseStrictU64(output.productionId ?? output.production_id) !== manufacturingOrderId ||
+      parseStrictU64(output.locationId ?? output.location_id) !== sourceLocationId ||
+      parseStrictU64(output.locationDestId ?? output.location_dest_id) !== destinationLocationId ||
+      outputQty == null || outputQty <= 0 || outputDone == null ||
+      !sameQty(outputQty, outputDone) ||
+      !stockMoveIsDone(output) ||
+      output.scrapped === true
+    ) return null
+    if (outputProducts.has(outputProductId)) {
+      throw new AmbiguousOperationEffectError("Manufacturing finished relation repeats an output product")
+    }
+    outputProducts.add(outputProductId)
+    if (outputProductId !== productId) {
+      const prefix = `MO/${manufacturingOrderId}/BYPRODUCT/`
+      if (typeof output.reference !== "string" || !output.reference.startsWith(prefix)) return null
+      const definitionId = parseStrictU64(output.reference.slice(prefix.length))
+      if (definitionId == null || definitionId === 0n) return null
+      if (byproductDefinitions.has(definitionId)) {
+        throw new AmbiguousOperationEffectError("Manufacturing finished relation repeats a byproduct definition")
+      }
+      byproductDefinitions.add(definitionId)
+    }
+    outputMoves.push(output)
+  }
+
+  const primaryMoves = outputMoves.filter(
+    row => parseStrictU64(row.productId ?? row.product_id) === productId,
   )
-  if (moveMatches.length !== 1) return null
-  const move = moveMatches[0]!
+  if (primaryMoves.length !== 1) return null
+  const move = primaryMoves[0]!
+  const finishedMoveId = parseStrictU64(move.id)!
   const moveQty = numeric(move.productUomQty ?? move.product_uom_qty)
   const quantityDone = numeric(move.quantityDone ?? move.quantity_done)
   if (
@@ -264,8 +289,7 @@ export function resolveManufacturingFinishedEffect(
     quantityDone == null ||
     !sameQty(moveQty, producedQty) ||
     !sameQty(quantityDone, producedQty) ||
-    stateTag(move.state) !== "done" ||
-    (move.isDone ?? move.is_done) === false
+    !stockMoveIsDone(move)
   ) {
     return null
   }
@@ -288,22 +312,9 @@ export function resolveManufacturingFinishedEffect(
     id: manufacturingOrderId.toString(),
     companyId: companyId.toString(),
     finishedMoveId: finishedMoveId.toString(),
+    finishedMoveIds: finishedIds.map(String),
     destinationQuantId: quantId.toString(),
   }
-}
-
-async function refreshResources(
-  qc: QueryClient,
-  organizationId: bigint,
-  resources: readonly string[],
-): Promise<void> {
-  invalidateResourceQueries(qc, organizationId, resources)
-  const orgKey = rqBigIntKey(organizationId)
-  await Promise.all(
-    resources.map((resource) =>
-      qc.invalidateQueries({ queryKey: [resource, orgKey] }),
-    ),
-  )
 }
 
 async function readOrders(): Promise<ManufacturingCloseOrderProjection[]> {
@@ -384,7 +395,7 @@ export function useProduceManufacturingOrder(
       const beforeRows = await readOrders()
       const before = exactOrder(beforeRows, manufacturingOrderId, companyId)
       if (!before) throw new Error("Manufacturing order not found")
-      if (stateTag(before.state) !== "progress") {
+      if (manufacturingOrderState.id(before.state) !== "Progress") {
         throw new Error("Manufacturing order must be in Progress state")
       }
 
@@ -428,7 +439,7 @@ export function useProduceManufacturingOrder(
           )
         },
         afterDispatch: () =>
-          refreshResources(qc, organizationId, PRODUCE_AFFECTS),
+          refreshResources(qc, organizationId, "produce"),
         readbackAttempts: 6,
         readbackDelayMs: 150,
       })
@@ -464,7 +475,7 @@ export function useFinishManufacturingOrder(
         throw new Error("Manufacturing order output relation is invalid")
       }
 
-      if (stateTag(before.state) === "done") {
+      if (manufacturingOrderState.id(before.state) === "Done") {
         const currentQuant = await readDestinationSnapshot(
           companyId,
           productId,
@@ -488,7 +499,7 @@ export function useFinishManufacturingOrder(
         return { kind: "already-applied", ref: existing }
       }
 
-      if (stateTag(before.state) !== "toclose") {
+      if (manufacturingOrderState.id(before.state) !== "ToClose") {
         throw new Error("Manufacturing order must be in ToClose state")
       }
 
@@ -516,7 +527,7 @@ export function useFinishManufacturingOrder(
           )
         },
         afterDispatch: () =>
-          refreshResources(qc, organizationId, FINISH_AFFECTS),
+          refreshResources(qc, organizationId, "finish"),
         readbackAttempts: 6,
         readbackDelayMs: 150,
       })

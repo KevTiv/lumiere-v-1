@@ -1,9 +1,9 @@
-import { objectValue, stringValue } from "./codecs.ts";
-import { checkedScope, scopeKey, type ProjectionScope } from "./contracts.ts";
+import { objectValue, stringValue } from "./codecs";
+import { checkedScope, scopeKey, type ProjectionScope } from "./contracts";
 import {
   projectionResource,
   projectionSchemaHash,
-} from "./generated/product-category.ts";
+} from "./generated/product-category";
 
 export const MAX_OFFLINE_GRANT_SECONDS = 86_400;
 export interface OfflineGrantTrust {

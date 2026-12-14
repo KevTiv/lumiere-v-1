@@ -1,10 +1,23 @@
 "use client"
+import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
+import { ProposalFollowupPanel } from "./proposal-followup-panel"
+import { awardNeedsOrder } from "./proposal-followups"
+import { scopedById } from "../../../components/operational-followups-model"
 import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
 
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCompanyReviewQueue } from "@/lib/use-company-review-queue"
+import { canUseModuleData, moduleCollection, type ModuleDataState } from "@lumiere/ui/lib/module-data-state"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { useTranslation } from "@lumiere/i18n"
+import { useErpSession } from "@lumiere/erp-session"
+import { AskAboutWorkspaceRecord } from "../../../components/ask-about-record-button"
+import { variantTag } from "@lumiere/erp-workflows"
+import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import { useRBAC } from "@lumiere/ui/lib/rbac-context"
+import { showWorkflowToast } from "@lumiere/ui/lib/workflow-toast"
+import { useModuleTab } from "@/hooks/use-module-tab"
 import {
   ModuleView,
   FormModal,
@@ -28,8 +41,11 @@ import {
   useApproveProposal,
   useConvertProposalToSaleOrder,
 } from "@lumiere/query-hooks/hooks/proposals"
-import { usePricelists } from "@lumiere/query-hooks/hooks/sales"
-import { useWarehouses } from "@lumiere/query-hooks/hooks/inventory"
+import { usePricelists, useSaleOrders } from "@lumiere/query-hooks/hooks/sales"
+import { proposalOrderLinks } from "@lumiere/query-hooks/hooks/cross-record-links"
+import { CrossRecordLinks } from "../../../components/order-handoff-links"
+import { useWarehouseChoice } from "@/lib/use-warehouse-choice"
+import { withFormChoiceSetup } from "@lumiere/ui/lib/form-choice-setup"
 import type { Proposal } from "@lumiere/query-hooks/hooks/proposals"
 import { useDefaultOperatingCompanyBigInt } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { useCurrencies } from "@lumiere/query-hooks/hooks/settings"
@@ -39,6 +55,7 @@ import { currencyOptionsFromRows } from "@/lib/form-lookup"
 import {
   Archive,
   Award,
+  Check,
   ExternalLink,
   Eye,
   FileOutput,
@@ -87,14 +104,12 @@ const BUILTIN_PROPOSAL_TEMPLATES: Record<string, unknown>[] = [
 ]
 
 function normalizeProposalStatus(raw: unknown): string {
-  const s = String(raw ?? "")
-  if (s.includes("Draft") || s === "draft") return "Draft"
-  if (s.includes("Review") || s === "review") return "Review"
-  if (s.includes("Submitted") || s === "submitted") return "Submitted"
-  if (s.includes("Awarded") || s === "awarded") return "Awarded"
-  if (s.includes("Rejected") || s === "rejected") return "Rejected"
-  if (s.includes("Archived") || s === "archived") return "Archived"
-  return s || "Draft"
+  const status = variantTag(raw).toLowerCase()
+  return status ? status[0]!.toUpperCase() + status.slice(1) : "Draft"
+}
+
+function isApprovedForAward(approval: unknown): boolean {
+  return approval != null && !(typeof approval === "object" && "none" in approval)
 }
 
 function proposalFieldValue(row: Record<string, unknown>, fieldName: string): unknown {
@@ -120,23 +135,65 @@ export function ProposalsClient(props: ProposalsClientProps) {
   if (!hasValidOrganizationId(props.organizationId)) {
     return <MissingOrganization />
   }
-  return <ProposalsClientLoaded {...props} organizationId={props.organizationId} />
+  return <ProposalsCompanyWorkspace {...props} organizationId={props.organizationId} />
 }
 
-function ProposalsClientLoaded({ initialProposals, organizationId }: ProposalsClientLoadedProps) {
+function ProposalsCompanyWorkspace(props: ProposalsClientLoadedProps) {
+  const operatingCompanyId = useDefaultOperatingCompanyBigInt(props.organizationId) ?? 0n
+  return (
+    <ProposalsClientLoaded
+      key={`${props.organizationId}:${operatingCompanyId}`}
+      {...props}
+      operatingCompanyId={operatingCompanyId}
+    />
+  )
+}
+
+function ProposalsClientLoaded({
+  initialProposals,
+  organizationId,
+  operatingCompanyId,
+}: ProposalsClientLoadedProps & { operatingCompanyId: bigint }) {
   useProposalsModuleSubscription()
   const router = useRouter()
   const queryClient = useQueryClient()
   const { t } = useTranslation()
   const moduleConfig = useMemo(() => proposalsModuleConfig(t), [t])
   const { orgId } = orgBigInts(organizationId)
-  const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n
+  const { activeCompanyReady } = useErpSession()
+  const { permissionsReady, checkPermission } = useRBAC()
+  const companyReady = activeCompanyReady === true && operatingCompanyId > 0n
+  const canReview = permissionsReady === true && checkPermission("module:proposals", "read").allowed &&
+    checkPermission("proposal", "read").allowed
+  const canCreate = companyReady && permissionsReady !== false && checkPermission("proposal", "create").allowed
+  const canWrite = companyReady && permissionsReady !== false && checkPermission("proposal", "write").allowed
+  const canConvert = canWrite && checkPermission("sale_order", "create").allowed
   const [quickActionForm, setQuickActionForm] = useState<{ form: FormConfig; action: string } | null>(null)
   const [editRow, setEditRow] = useState<Record<string, unknown> | null>(null)
   const [convertProposalId, setConvertProposalId] = useState<string | number | null>(null)
-  const [activeTab, setActiveTab] = useState<string>("dashboard")
+  const { activeTab, setActiveTab } = useModuleTab(
+    moduleConfig.defaultTab ?? "dashboard",
+    moduleConfig.tabs.map((tab) => tab.id),
+  )
 
-  const { data: proposals = [] } = useProposals(orgId, initialProposals)
+  const proposalsRead = moduleCollection(useProposals(orgId, initialProposals))
+  const proposals = useMemo(
+    () => companyReady
+      ? proposalsRead.rows
+        .filter((row) => parseStrictU64(row.companyId) === operatingCompanyId)
+        .map((row) => ({ ...row, status: normalizeProposalStatus(row.status) }))
+      : [],
+    [companyReady, operatingCompanyId, proposalsRead.rows],
+  )
+  const review = useCompanyReviewQueue("proposals", proposalsRead, orgId, operatingCompanyId)
+  const reviewState: ModuleDataState = !companyReady || !permissionsReady
+    ? { status: "loading" }
+    : canReview ? review.state : { status: "denied" }
+  const reviewCount = reviewState.status === "ready" ? review.rows.length : null
+  const reviewRows = useMemo(
+    () => reviewCount == null ? [] : review.rows.map((row) => ({ ...row, status: "Review" })),
+    [review.rows, reviewCount],
+  )
   const { data: currencies = [] } = useCurrencies()
   const createProposal = useCreateProposal(orgId, operatingCompanyId)
   const updateProposal = useUpdateProposal(orgId, operatingCompanyId)
@@ -144,7 +201,8 @@ function ProposalsClientLoaded({ initialProposals, organizationId }: ProposalsCl
   const approveProposal = useApproveProposal(orgId, operatingCompanyId)
   const convertProposal = useConvertProposalToSaleOrder(orgId, operatingCompanyId)
   const { data: pricelists = [] } = usePricelists(orgId)
-  const { data: warehouses = [] } = useWarehouses(orgId)
+  const { options: warehouseOptions, help: warehouseChoiceHelp } = useWarehouseChoice(orgId, operatingCompanyId)
+  const { data: saleOrders = [], isLoading: saleOrdersLoading, isError: saleOrdersError } = useSaleOrders(orgId)
 
   const isPending =
     createProposal.isPending ||
@@ -160,7 +218,6 @@ function ProposalsClientLoaded({ initialProposals, organizationId }: ProposalsCl
         return { value: String(row.id ?? ""), label: String(row.name ?? row.id ?? "") }
       })
     const pricelistOptions = options(pricelists)
-    const warehouseOptions = options(warehouses)
     const base = mergeSelectOptionsForFields(
       { ...convertOpportunityToOrderForm(t), id: "convert-proposal-order" },
       { pricelistId: pricelistOptions, warehouseId: warehouseOptions },
@@ -168,8 +225,8 @@ function ProposalsClientLoaded({ initialProposals, organizationId }: ProposalsCl
     const defaults: { pricelistId?: string; warehouseId?: string } = {}
     if (pricelistOptions[0]) defaults.pricelistId = pricelistOptions[0].value
     if (warehouseOptions[0]) defaults.warehouseId = warehouseOptions[0].value
-    return mergeFieldDefaultValues(base, defaults)
-  }, [t, pricelists, warehouses])
+    return withFormChoiceSetup(mergeFieldDefaultValues(base, defaults), { warehouseId: warehouseChoiceHelp })
+  }, [t, pricelists, warehouseOptions, warehouseChoiceHelp])
 
   const currencyOptions = useMemo(() => currencyOptionsFromRows(currencies), [currencies])
   const proposalCreateForm = useMemo(
@@ -183,14 +240,18 @@ function ProposalsClientLoaded({ initialProposals, organizationId }: ProposalsCl
   }).length
   const awardedCount = proposals.filter((p) => normalizeProposalStatus(p.status) === "Awarded").length
   const submittedCount = proposals.filter((p) => normalizeProposalStatus(p.status) === "Submitted").length
-  const pipelineValue = proposals
-    .filter((p) => {
-      const s = normalizeProposalStatus(p.status)
-      return s !== "Rejected" && s !== "Archived"
-    })
-    .reduce((sum, p) => sum + Number(p.value ?? 0), 0)
-  const pipelineValueLabel =
-    pipelineValue > 0 ? `${(pipelineValue / 1000).toFixed(0)}k` : "…"
+
+  const pipelineValues = new Map<string, number>()
+  for (const proposal of proposals) {
+    if (proposal.status === "Rejected" || proposal.status === "Archived" || proposal.value == null) continue
+    const code = currencies.find((row) => String(row.id) === String(proposal.currencyId))?.code
+    const value = Number(proposal.value)
+    if (typeof code !== "string" || !/^[A-Z]{3}$/.test(code) || !Number.isFinite(value)) continue
+    pipelineValues.set(code, (pipelineValues.get(code) ?? 0) + value)
+  }
+  const pipelineValueLabel = [...pipelineValues]
+    .map(([currency, value]) => new Intl.NumberFormat(undefined, { style: "currency", currency }).format(value))
+    .join(" · ") || "—"
 
   const setStatus = useCallback(
     async (proposalId: string | number | bigint, status: string) => {
@@ -216,6 +277,7 @@ function ProposalsClientLoaded({ initialProposals, organizationId }: ProposalsCl
       },
       {
         id: "edit-proposal",
+        permission: { resource: "proposal", action: "write" },
         label: t("proposals.actions.edit"),
         icon: Pencil,
         requiresSelection: true,
@@ -226,87 +288,122 @@ function ProposalsClientLoaded({ initialProposals, organizationId }: ProposalsCl
       },
       {
         id: "submit-review",
+        permission: { resource: "proposal", action: "write" },
         label: t("proposals.actions.submitForReview"),
         icon: Eye,
         variant: "outline",
         requiresSelection: true,
-        onClick: (rows) => {
+        isApplicable: (rows) => rows.every((row) => normalizeProposalStatus(row.status) === "Draft"),
+        successMessage: t("common.actionCompleted", { action: t("proposals.actions.submitForReview") }),
+        onClick: async (rows) => {
           const row = rows[0]
           if (!row?.id || normalizeProposalStatus(row.status) !== "Draft") return
-          void setStatus(row.id as string | number, "review")
+          await setStatus(row.id as string | number, "review")
         },
       },
       {
         id: "submit-proposal",
+        permission: { resource: "proposal", action: "write" },
         label: t("proposals.actions.submit"),
         icon: Send,
         variant: "outline",
         requiresSelection: true,
-        onClick: (rows) => {
+        isApplicable: (rows) => rows.every((row) => normalizeProposalStatus(row.status) === "Review"),
+        successMessage: t("common.actionCompleted", { action: t("proposals.actions.submit") }),
+        onClick: async (rows) => {
           const row = rows[0]
           if (!row?.id || normalizeProposalStatus(row.status) !== "Review") return
-          void setStatus(row.id as string | number, "submitted")
+          await setStatus(row.id as string | number, "submitted")
+        },
+      },
+      {
+        id: "approve-proposal",
+        permission: { resource: "proposal", action: "approve" },
+        label: t("proposals.actions.approveForAward", { defaultValue: "Approve for award" }),
+        icon: Check,
+        variant: "outline",
+        requiresSelection: true,
+        isApplicable: (rows) => rows.every((row) => normalizeProposalStatus(row.status) === "Submitted" && !isApprovedForAward(row.awardApprovedAt ?? row.award_approved_at)),
+        onClick: async ([row]) => {
+          if (!row?.id) return
+          await approveProposal.mutateAsync(String(row.id))
         },
       },
       {
         id: "award-proposal",
+        permission: { resource: "proposal", action: "write" },
         label: t("proposals.actions.award"),
         icon: Award,
         variant: "default",
         requiresSelection: true,
-        onClick: (rows) => {
+        isApplicable: (rows) => rows.every((row) => normalizeProposalStatus(row.status) === "Submitted" && isApprovedForAward(row.awardApprovedAt ?? row.award_approved_at)),
+        successMessage: t("common.actionCompleted", { action: t("proposals.actions.award") }),
+        onClick: async (rows) => {
           const row = rows[0]
           if (!row?.id || normalizeProposalStatus(row.status) !== "Submitted") return
-          void (async () => {
-            await approveProposal.mutateAsync(row.id as string | number)
-            await setStatus(row.id as string | number, "awarded")
-          })()
+          await setStatus(row.id as string | number, "awarded")
         },
       },
       {
         id: "convert-proposal-order",
+        permission: { resource: "proposal", action: "write" },
         label: t("proposals.actions.convertToSaleOrder"),
         icon: FileOutput,
         variant: "outline",
         requiresSelection: true,
+        isApplicable: (rows) =>
+          canConvert && rows.every(awardNeedsOrder),
         onClick: (rows) => {
           const row = rows[0]
-          if (!row?.id || normalizeProposalStatus(row.status) !== "Awarded") return
-          if (row.saleOrderId != null || row.sale_order_id != null) return
+          if (!canConvert || !row?.id || !awardNeedsOrder(row)) return
           setConvertProposalId(row.id as string | number)
         },
       },
       {
         id: "reject-proposal",
+        permission: { resource: "proposal", action: "write" },
         label: t("proposals.actions.reject"),
         icon: ThumbsDown,
         variant: "outline",
         requiresSelection: true,
-        onClick: (rows) => {
+        isApplicable: (rows) =>
+          rows.every((row) => {
+            const s = normalizeProposalStatus(row.status)
+            return s !== "Rejected" && s !== "Archived"
+          }),
+        successMessage: t("common.actionCompleted", { action: t("proposals.actions.reject") }),
+        onClick: async (rows) => {
           const row = rows[0]
           if (!row?.id) return
           const s = normalizeProposalStatus(row.status)
           if (s === "Rejected" || s === "Archived") return
-          void setStatus(row.id as string | number, "rejected")
+          await setStatus(row.id as string | number, "rejected")
         },
       },
       {
         id: "archive-proposal",
+        permission: { resource: "proposal", action: "write" },
         label: t("proposals.actions.archive"),
         icon: Archive,
         variant: "outline",
         requiresSelection: true,
-        onClick: (rows) => {
+        isApplicable: (rows) =>
+          rows.every((row) => {
+            const s = normalizeProposalStatus(row.status)
+            return s === "Awarded" || s === "Rejected"
+          }),
+        successMessage: t("common.actionCompleted", { action: t("proposals.actions.archive") }),
+        onClick: async (rows) => {
           const row = rows[0]
           if (!row?.id) return
           const s = normalizeProposalStatus(row.status)
           if (s === "Archived") return
           if (s !== "Awarded" && s !== "Rejected") return
-          void setStatus(row.id as string | number, "archived")
+          await setStatus(row.id as string | number, "archived")
         },
       },
     ]
-  }, [t, setStatus, approveProposal, router, organizationId])
+  }, [t, setStatus, approveProposal, canConvert, router, organizationId])
 
   const editFormConfig = useMemo((): FormConfig | null => {
     if (!editRow) return null
@@ -330,11 +427,7 @@ function ProposalsClientLoaded({ initialProposals, organizationId }: ProposalsCl
                 { label: "Active Proposals", value: String(activeCount), icon: "ClipboardList" },
                 { label: "Submitted", value: String(submittedCount), icon: "Send" },
                 { label: "Awarded", value: String(awardedCount), icon: "Award" },
-                {
-                  label: "Pipeline Value",
-                  value: pipelineValueLabel,
-                  icon: "TrendingUp",
-                },
+                { label: "Pipeline Value", value: pipelineValueLabel, icon: "TrendingUp" },
               ],
             },
           }
@@ -343,59 +436,126 @@ function ProposalsClientLoaded({ initialProposals, organizationId }: ProposalsCl
           const handlers: Record<string, () => void> = {
             new_proposal: () => setQuickActionForm({ form: proposalCreateForm, action: "createProposal" }),
             use_template: () => setActiveTab("templates"),
-            // Label is "Import RFP (coming soon)" — still opens create form as a create-only shortcut
-            import_rfp: () => setQuickActionForm({ form: proposalCreateForm, action: "createProposal" }),
-            review_pending: () => {
-              const pending = proposals.find((p) => normalizeProposalStatus(p.status) === "Review")
-              if (pending) router.push(`/proposals/${pending.id}`)
-            },
+            review_pending: () => setActiveTab("proposal-review"),
           }
           return {
             ...w,
             data: {
               ...w.data,
-              actions: w.data.actions.map((a) => ({ ...a, onClick: handlers[a.id] })),
+              actions: w.data.actions
+                .filter(({ id }) => (id !== "new_proposal" || canCreate) && (id !== "review_pending" || canReview))
+                .map((action) => ({
+                  ...action,
+                  label: action.id === "review_pending" && reviewCount != null
+                    ? t("proposals.review.loaded", { total: reviewCount })
+                    : action.label,
+                  onClick: handlers[action.id],
+                })),
             },
           }
         }
         return w
           })
-  }, [activeCount, submittedCount, awardedCount, pipelineValueLabel, proposals, router, moduleConfig, proposalCreateForm])
+  }, [activeCount, submittedCount, awardedCount, pipelineValueLabel, canCreate, canReview, reviewCount, moduleConfig, proposalCreateForm, setActiveTab, t])
+
+  const proposalInsights = useMemo(() => {
+    if (!companyReady || !canReview || proposalsRead.state.status !== "ready") return []
+    const title = t("operationalWorkspaces.p3.proposals", { defaultValue: "Proposal follow-up" })
+    return [createPageContentSection({
+      id: "proposal-followups",
+      title,
+      shortcut: title,
+      content: <ProposalFollowupPanel rows={proposalsRead.rows} scope={{ organizationId: orgId, companyId: operatingCompanyId }}
+        onConvert={canConvert && !isPending ? setConvertProposalId : undefined} />,
+    })]
+  }, [companyReady, canReview, proposalsRead.state.status, proposalsRead.rows, t, orgId, operatingCompanyId, canConvert, isPending])
 
   const config = useMemo(
     (): ModuleConfig => ({
       ...moduleConfig,
-      tabs: withDashboardSections(moduleConfig, liveSections).tabs.map((tab) => {
-        if (tab.id === "proposals" && tab.entityConfig) {
+      tabs: withDashboardSections(moduleConfig, [...liveSections, ...proposalInsights]).tabs.map((tab) => {
+        if (tab.id === "proposals" || tab.id === "proposal-review") {
+          const reviewing = tab.id === "proposal-review"
+          const entityConfig = proposalsTableConfig(t, {
+            formatProposalDisplayName: proposalPrimaryLabel,
+            actions: reviewing
+              ? proposalRowActions.filter(({ id }) => ["open-proposal", "edit-proposal", "submit-proposal", "reject-proposal"].includes(id))
+              : proposalRowActions,
+          })
+          if (reviewing && entityConfig.view.mode === "table") {
+            entityConfig.id = "proposal-review-table"
+            entityConfig.view.filters = []
+            entityConfig.view.emptyMessage = t("proposals.review.empty")
+          }
           return {
             ...tab,
-            createForm: proposalCreateForm,
-            entityConfig: proposalsTableConfig(t, {
-              formatProposalDisplayName: proposalPrimaryLabel,
-              actions: proposalRowActions,
+            ...(!reviewing && {
+              insightSections: proposalInsights,
+              createForm: proposalCreateForm,
+              createPermission: { resource: "proposal", action: "create" as const },
             }),
+            entityConfig,
+            recordSheet: {
+              titleKey: "title",
+              statusKey: "status",
+              auditTableName: "proposal",
+              actions: (row, close) => <AskAboutWorkspaceRecord actionKey="proposals.proposal.open"
+                companyId={row.companyId ?? row.company_id} recordId={row.id}
+                label={String(row.title ?? "")} activeTab={tab.id} closeRecord={close} />,
+              detailConfig: { mode: "detail", sections: [{ id: "proposal", fields: [
+                { key: "title", label: t("proposals.proposals.columns.title") },
+                { key: "clientName", label: t("proposals.proposals.columns.clientName") },
+              ] }] },
+              customTabs: [{
+                id: "handoffs",
+                label: "Sale order",
+                content: (record) => saleOrdersLoading ? <p>Loading linked records…</p> : (
+                  <CrossRecordLinks testIdPrefix="proposal-handoff"
+                    result={saleOrdersError
+                      ? { status: "unavailable", links: [], reason: "Linked sales records are unavailable" }
+                      : proposalOrderLinks(record, { organizationId: orgId, companyId: operatingCompanyId }, saleOrders)}
+                  />
+                ),
+              }],
+            },
           }
         }
         return tab
       }),
     }),
-    [liveSections, moduleConfig, proposalCreateForm, proposalRowActions, t],
+    [liveSections, moduleConfig, proposalCreateForm, proposalRowActions, t, orgId, operatingCompanyId, saleOrders, saleOrdersLoading, saleOrdersError, proposalInsights],
   )
 
   const data = useMemo(
     () => ({
       proposals: proposals as unknown as Record<string, unknown>[],
+      "proposal-review": reviewRows,
       templates: BUILTIN_PROPOSAL_TEMPLATES,
     }),
-    [proposals],
+    [proposals, reviewRows],
   )
+
+  const dataState = { dashboard: proposalsRead.state, proposals: proposalsRead.state, "proposal-review": reviewState }
+  const conversionSource = convertProposalId != null && canReview && proposalsRead.state.status === "ready"
+    ? scopedById(proposalsRead.rows, { organizationId: orgId, companyId: operatingCompanyId }).get(String(convertProposalId))
+    : undefined
+  const proposalsUsable = companyReady && canUseModuleData(proposalsRead.state)
+  useEffect(() => {
+    // Proposal dialogs close when the proposals read is denied or fails.
+    if (proposalsUsable) return
+    setQuickActionForm(null)
+    setEditRow(null)
+    setConvertProposalId(null)
+  }, [proposalsUsable])
 
   const handleFormSubmit = async (
     _tabId: string,
     action: string,
     formData: Record<string, unknown>,
   ) => {
+    if (!proposalsUsable) throw new Error("Required data is unavailable. Refresh and try again.")
     if (action === "createProposal") {
+      if (!canCreate) throw new Error(t("common.permissionDenied", { defaultValue: "Permission denied" }))
       const title = String(formData.title ?? "").trim()
       if (!title) return
       const descriptionRaw = formData.description != null ? String(formData.description).trim() : ""
@@ -440,6 +600,7 @@ function ProposalsClientLoaded({ initialProposals, organizationId }: ProposalsCl
       return
     }
     if (action === "updateProposal" && editRow?.id != null) {
+      if (!canWrite) throw new Error(t("common.permissionDenied", { defaultValue: "Permission denied" }))
       await updateProposal.mutateAsync({
         proposalId: editRow.id as string | number,
         title: String(formData.title ?? "").trim(),
@@ -462,13 +623,14 @@ function ProposalsClientLoaded({ initialProposals, organizationId }: ProposalsCl
       <ModuleView
         config={config}
         data={data}
+        dataState={dataState}
         activeTab={activeTab}
         onActiveTabChange={setActiveTab}
         isPending={isPending}
         onFormSubmit={handleFormSubmit}
       />
       <FormModal
-        open={quickActionForm !== null}
+        open={quickActionForm !== null && proposalsUsable && canCreate}
         onOpenChange={(open) => !open && setQuickActionForm(null)}
         config={quickActionForm?.form ?? proposalCreateForm}
         isPending={isPending}
@@ -476,23 +638,34 @@ function ProposalsClientLoaded({ initialProposals, organizationId }: ProposalsCl
           if (quickActionForm) await handleFormSubmit("dashboard", quickActionForm.action, formData)
         }}
       />
-      {convertProposalId != null ? (
+      {convertProposalId != null && conversionSource && awardNeedsOrder(conversionSource) && canConvert ? (
         <FormModal
           open
           onOpenChange={(open) => !open && setConvertProposalId(null)}
           config={convertFormConfig}
           isPending={isPending}
           onSubmit={async (formData) => {
-            await convertProposal.mutateAsync({
+            if (!warehouseOptions.some(choice => choice.value === String(formData.warehouseId))) {
+              throw new Error(warehouseChoiceHelp.message)
+            }
+            const order = await convertProposal.mutateAsync({
               proposalId: convertProposalId,
               pricelistId: String(formData.pricelistId ?? ""),
               warehouseId: String(formData.warehouseId ?? ""),
             })
             setConvertProposalId(null)
+            showWorkflowToast({
+              kind: "success",
+              title: t("proposals.actions.saleOrderCreated", { defaultValue: "Sales order created" }),
+              action: {
+                label: t("proposals.actions.openSaleOrder", { defaultValue: "Open sales order" }),
+                onClick: () => router.push(`/sales/orders/${order.id}`),
+              },
+            })
           }}
         />
       ) : null}
-      {editFormConfig ? (
+      {editFormConfig && proposalsUsable && canWrite ? (
         <FormModal
           open
           onOpenChange={(open) => !open && setEditRow(null)}

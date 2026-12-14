@@ -1,8 +1,23 @@
 "use client"
+import { useSavedImportActions } from "@/lib/use-saved-import-actions"
+import { AbsenceCalendarPanel } from "./absence-calendar-panel"
+import { HrCapacityPanel } from "../projects/team-capacity-panel"
+import { workspaceQueueRoutes } from "@lumiere/erp-shared/record-links"
+import { useCompanyReviewQueue } from "@/lib/use-company-review-queue"
+import { AskAboutWorkspaceRecord } from "../../../components/ask-about-record-button"
+import { recordOptions, withLinkedPickers } from "@/lib/linked-options"
 import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
+import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
+import { canUseModuleData, mergeModuleStates, moduleCollection } from "@lumiere/ui/lib/module-data-state"
+import type { KpiTileDef } from "@lumiere/ui/lib/kpi-tiles"
+import { withDetailInlineEdits, withInlineEdits } from "@lumiere/ui/lib/with-inline-edits"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
+import { hrLeaveLabels } from "@lumiere/i18n/state-labels"
+import { useErpSession } from "@lumiere/erp-session"
+import { useRouter } from "next/navigation"
+import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import {
   ModuleView,
   FormModal,
@@ -29,20 +44,28 @@ import {
   employeeDetailConfig,
   leaveDetailConfig,
   contractDetailConfig,
+  leaveAllocationsTableConfig,
   employeeStatusBadges,
   leaveRequestStatusBadges,
   contractStatusBadges,
-  type TimeRangeValue,
-  isTimestampInRange,
+  dashboardActivityRanges,
   percentChange,
-  previousPeriodMs,
-  timeRangeToMs,
 } from "@lumiere/ui"
-import type { EntityRecordSheetConfig, EntityViewConfig, FormConfig, HrCsvImportKind, ModuleConfig } from "@lumiere/ui"
+import { useHistoryPeriod } from "@/lib/use-history-period"
+import { InvalidHistoryPeriod } from "../../../components/invalid-history-period"
+import { cancellableLeaveId, cancellationReason } from "@lumiere/query-hooks/hooks/hr-leave-approval"
+import { canCancelContract, canCancelPayslip, contractState, isPendingLeave, leaveRowState, payslipState } from "./hr-states"
+import { headcountHistory, leaveInHistory } from "./hr-history"
+import { allocationOptionalColumns, mapAllocationRows } from "@lumiere/query-hooks/hooks/hr-allocations"
+import { HrOffboardingPanel } from "./hr-offboarding-panel"
+import { HrStatutoryIdsPanel } from "./hr-statutory-ids-panel"
+import type { QueryResourceState } from "@lumiere/api-client"
+import type { EntityAction, EntityInlineEdit, EntityRecordSheetConfig, EntityViewConfig, FormConfig, HrCsvImportKind, ModuleConfig, ModuleTab } from "@lumiere/ui"
 import type { QueryRows } from "@lumiere/query-hooks/http"
 import { hrModuleConfig } from "@/lib/module-dashboard-configs"
 import { useHrModuleSubscription } from "@/lib/module-subscription-hooks"
 import { groupBy } from "@/lib/utils"
+import { hrStpProviderState } from "@/lib/hr-stp-availability"
 import {
   useEmployees,
   useDepartments,
@@ -54,6 +77,9 @@ import {
   useHrIntegrationIntentsPending,
   useJobPositions,
   useLeaveTypes,
+  useLeaveAllocations,
+  useOffboardingChecklists,
+  useStatutoryIds,
   usePayrollStructures,
   useSalaryRules,
   useAttendance,
@@ -81,6 +107,7 @@ import {
   useStartOffboarding,
   useCompleteOffboardingItem,
   useApproveLeave,
+  useCancelApprovedLeave,
   useRefuseLeave,
   useResetLeaveToDraft,
   useSubmitLeave,
@@ -90,7 +117,6 @@ import {
   useConfirmPayslip,
   useCancelPayslip,
   useCreatePayrollExportIntent,
-  useCreateHrIntegrationIntent,
   usePostPayslip,
   useHrCsvImportMutations,
   useOnboardingTemplates,
@@ -153,21 +179,12 @@ type HrUpdateAction =
   | "updateLeaveType"
 
 type HrRowAction =
+  | { action: "cancelApprovedLeave"; leaveId: bigint; form: FormConfig }
   | { action: "archiveEmployee"; rows: Record<string, unknown>[]; form: FormConfig }
   | { action: "confirmPayslip"; rows: Record<string, unknown>[]; form: FormConfig }
   | { action: "postPayslip"; rows: Record<string, unknown>[]; form: FormConfig }
   | { action: HrUpdateAction; row: Record<string, unknown>; form: FormConfig }
   | null
-
-const PENDING_LEAVE_STATES = new Set(["Confirm", "ValidatedOne"])
-
-function isPendingLeaveState(state: unknown): boolean {
-  return PENDING_LEAVE_STATES.has(String(state))
-}
-
-function payslipState(row: Record<string, unknown>): string {
-  return String(row.state ?? row.State ?? "")
-}
 
 function employeeRowId(row: Record<string, unknown>): number {
   return Number(row.id ?? row.Id ?? 0)
@@ -326,23 +343,6 @@ const postPayslipForm: FormConfig = {
   ],
 }
 
-function recordTimestampMs(row: Record<string, unknown>): number {
-  const raw = row.writeDate ?? row.write_date ?? row.createDate ?? row.create_date
-  if (raw == null) return 0
-  const n = Number(raw)
-  if (!Number.isFinite(n) || n <= 0) return 0
-  return n > 1e15 ? n / 1000 : n
-}
-
-function employeeStartMs(row: Record<string, unknown>): number {
-  const raw =
-    row.hireDate ?? row.hire_date ?? row.createDate ?? row.create_date ?? row.writeDate ?? row.write_date
-  if (raw == null) return 0
-  const n = Number(raw)
-  if (!Number.isFinite(n) || n <= 0) return 0
-  return n > 1e15 ? n / 1000 : n
-}
-
 function attachEmptyStateAction(
   ec: EntityViewConfig,
   onAction: () => void,
@@ -390,31 +390,75 @@ function HrClientLoaded({
 }: HrClientLoadedProps) {
   useHrModuleSubscription()
   const { t } = useTranslation()
+  const { identity, activeCompanyReady } = useErpSession()
+  const { checkPermission, permissionsReady } = useRBAC()
+  const router = useRouter()
+  const canApproveLeave = permissionsReady !== false && checkPermission("hr_leave", "approve").allowed
   const { orgId } = orgBigInts(organizationId)
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n
+  const savedImport = useSavedImportActions(organizationId, operatingCompanyId)
+  const workspaceScopeKey = `${organizationId}:${operatingCompanyId}:${identity}`
   const [quickActionForm, setQuickActionForm] = useState<{ form: FormConfig; action: string } | null>(null)
   const [csvKind, setCsvKind] = useState<HrCsvImportKind | null>(null)
   const [toolbarError, setToolbarError] = useState<string | null>(null)
   const [rowAction, setRowAction] = useState<HrRowAction>(null)
   const [rowActionError, setRowActionError] = useState<string | null>(null)
-  const [dashboardTimeRange, setDashboardTimeRange] = useState<TimeRangeValue>("30d")
+  const [dashboardTimeRange, setDashboardTimeRange, invalidHistoryPeriod] = useHistoryPeriod("all")
 
-  const { data: employees = [], isLoading: employeesLoading } = useEmployees(orgId, initialEmployees)
-  const { data: departments = [] } = useDepartments(orgId, initialDepartments)
-  const { data: leaves = [], isLoading: leavesLoading } = useLeaveRequests(orgId, initialLeaves)
-  const { data: leavesToApprove = [] } = useLeavesToApprove(orgId)
-  const { data: contracts = [], isLoading: contractsLoading } = useContracts(orgId, initialContracts)
-  const { data: payslips = [] } = usePayslips(orgId, initialPayslips)
-  const { data: payslipsToExport = [] } = usePayslipsToExport(orgId)
+  useEffect(() => {
+    setQuickActionForm(null)
+    setRowAction(null)
+    setRowActionError(null)
+    setToolbarError(null)
+    setCsvKind(null)
+  }, [workspaceScopeKey])
+
+  const employeesRead = moduleCollection(useEmployees(orgId, initialEmployees))
+  const employees = employeesRead.rows
+  const teamReady = activeCompanyReady === true && operatingCompanyId > 0n && permissionsReady === true &&
+    employeesRead.state.status === "ready" && checkPermission("hr_employee", "read").allowed
+  const canReadCapacity = teamReady && checkPermission("module:projects", "read").allowed &&
+    checkPermission("resource_capacity_snapshot", "read").allowed
+  const departmentsRead = moduleCollection(useDepartments(orgId, initialDepartments))
+  const departments = departmentsRead.rows
+  const leavesRead = moduleCollection(useLeaveRequests(orgId, initialLeaves))
+  const leaves = leavesRead.rows
+  const canReadAbsences = teamReady && leavesRead.state.status === "ready" && checkPermission("hr_leave", "read").allowed
+  const leavesToApproveRead = useCompanyReviewQueue(
+    "leaves-to-approve", moduleCollection(useLeavesToApprove(orgId)), orgId, operatingCompanyId,
+  )
+  const leavesToApprove = leavesToApproveRead.rows
+  const pendingLeaves = canApproveLeave && leavesToApproveRead.state.status === "ready" ? leavesToApprove.length : null
+  const contractsRead = moduleCollection(useContracts(orgId, initialContracts))
+  const contracts = contractsRead.rows
+  const payslipsRead = moduleCollection(usePayslips(orgId, initialPayslips))
+  const payslips = payslipsRead.rows
+  const payslipsToExportRead = moduleCollection(usePayslipsToExport(orgId))
+  const payslipsToExport = payslipsToExportRead.rows
   const { data: hrIntegrationIntentsPending = [] } = useHrIntegrationIntentsPending(orgId)
-  const { data: jobPositions = [] } = useJobPositions(orgId)
-  const { data: applicants = [] } = useApplicants(orgId)
-  const { data: leaveTypes = [] } = useLeaveTypes(orgId)
-  const { data: payrollStructures = [] } = usePayrollStructures(orgId)
-  const { data: salaryRules = [] } = useSalaryRules(orgId)
-  const { data: onboardingTemplates = [] } = useOnboardingTemplates(orgId)
-  const { data: attendance = [] } = useAttendance(orgId)
-  const { data: compensationEvents = [] } = useCompensationEvents(orgId)
+  const jobPositionsRead = moduleCollection(useJobPositions(orgId))
+  const jobPositions = jobPositionsRead.rows
+  const applicantsRead = moduleCollection(useApplicants(orgId))
+  const applicants = applicantsRead.rows
+  const leaveTypesRead = moduleCollection(useLeaveTypes(orgId))
+  const leaveTypes = leaveTypesRead.rows
+  const leaveAllocationsQuery = useLeaveAllocations(orgId)
+  const leaveAllocationsRead = moduleCollection(leaveAllocationsQuery)
+  const leaveAllocations = leaveAllocationsRead.rows
+  const leaveAllocationsLoading = leaveAllocationsQuery.isLoading
+  const leaveAllocationsError = leaveAllocationsQuery.isError
+  const offboardingQuery = useOffboardingChecklists(orgId)
+  const statutoryIdsQuery = useStatutoryIds(orgId)
+  const payrollStructuresRead = moduleCollection(usePayrollStructures(orgId))
+  const payrollStructures = payrollStructuresRead.rows
+  const salaryRulesRead = moduleCollection(useSalaryRules(orgId))
+  const salaryRules = salaryRulesRead.rows
+  const onboardingTemplatesRead = moduleCollection(useOnboardingTemplates(orgId))
+  const onboardingTemplates = onboardingTemplatesRead.rows
+  const attendanceRead = moduleCollection(useAttendance(orgId))
+  const attendance = attendanceRead.rows
+  const compensationEventsRead = moduleCollection(useCompensationEvents(orgId))
+  const compensationEvents = compensationEventsRead.rows
   const { data: laborCostSnapshots = [] } = useLaborCostSnapshots(orgId)
   const { data: shiftOptJobs = [] } = useShiftOptJobs(orgId)
   const { data: globalAssignments = [] } = useGlobalAssignments(orgId)
@@ -440,6 +484,9 @@ function HrClientLoaded({
   const startOffboarding = useStartOffboarding(orgId, operatingCompanyId)
   const completeOffboardingItem = useCompleteOffboardingItem(orgId, operatingCompanyId)
   const approveLeave = useApproveLeave(orgId, operatingCompanyId)
+  const cancelApprovedLeave = useCancelApprovedLeave(orgId, operatingCompanyId, t("hr.leaveCancellation.unverified", {
+    defaultValue: "Cancellation could not be verified. Refresh the leave list before retrying.",
+  }))
   const refuseLeave = useRefuseLeave(orgId, operatingCompanyId)
   const resetLeave = useResetLeaveToDraft(orgId, operatingCompanyId)
   const submitLeave = useSubmitLeave(orgId, operatingCompanyId)
@@ -449,7 +496,6 @@ function HrClientLoaded({
   const confirmPayslip = useConfirmPayslip(orgId, operatingCompanyId)
   const cancelPayslip = useCancelPayslip(orgId, operatingCompanyId)
   const createPayrollExportIntent = useCreatePayrollExportIntent(orgId, operatingCompanyId)
-  const createHrIntegrationIntent = useCreateHrIntegrationIntent(orgId, operatingCompanyId)
   const postPayslip = usePostPayslip(orgId, operatingCompanyId)
   const createOnboardingTemplate = useCreateOnboardingTemplate(orgId, operatingCompanyId)
   const csvImports = useHrCsvImportMutations(orgId)
@@ -458,12 +504,7 @@ function HrClientLoaded({
 
   const addCsvToolbar = (
     ec: EntityViewConfig,
-    actions: Array<{
-      id: string
-      label: string
-      requiresSelection?: boolean
-      onClick: (selectedRows: Record<string, unknown>[]) => void
-    }>,
+    actions: EntityAction[],
   ): EntityViewConfig => {
     if (ec.view.mode !== "table") return ec
     // No HR tab opens an editor on row click, so let the table's default apply:
@@ -491,6 +532,7 @@ function HrClientLoaded({
       for (const row of rows) await fn(row)
     } catch (e) {
       setToolbarError(e instanceof Error ? e.message : String(e))
+      throw e
     }
   }
 
@@ -583,12 +625,18 @@ function HrClientLoaded({
     [t, departmentFieldOptions],
   )
 
+  // Employee, structure and contract are number fields in the config, so they become searchable pickers here.
   const payslipFormConfig = useMemo(
     () =>
-      mergeSelectOptionsForFields(newPayslipForm(t), {
-        structId: payrollStructureFieldOptions,
+      withLinkedPickers(newPayslipForm(t), {
+        employeeId: recordOptions(employees as Record<string, unknown>[], (row) => row.name ?? row.workEmail ?? row.workPhone),
+        structId: recordOptions(
+          (payrollStructures as Record<string, unknown>[]).filter((row) => row.isActive !== false && row.isActive !== 0),
+          (row) => row.name,
+        ),
+        contractId: recordOptions(contracts as Record<string, unknown>[], (row) => row.name),
       }),
-    [t, payrollStructureFieldOptions],
+    [t, employees, payrollStructures, contracts],
   )
 
   const salaryRuleFormConfig = useMemo(
@@ -669,6 +717,40 @@ function HrClientLoaded({
     [contractFormConfig],
   )
 
+  const allocationRows = useMemo(
+    () =>
+      mapAllocationRows(
+        leaveAllocations as Record<string, unknown>[],
+        employees as unknown as Record<string, unknown>[],
+        leaveTypes as unknown as Record<string, unknown>[],
+      ),
+    [leaveAllocations, employees, leaveTypes],
+  )
+
+  // The employee list and the employee record sheet edit the same fields with the same command.
+  const updateEmployeeAsync = updateEmployee.mutateAsync
+  const employeeInlineEdits = useMemo(
+    (): Record<string, EntityInlineEdit> => ({
+      name: {
+        kind: "text",
+        save: async (row, value) => {
+          const name = String(value).trim()
+          if (!name) throw new Error(t("hr.inlineEdit.nameRequired", { defaultValue: "An employee needs a name" }))
+          await updateEmployeeAsync({ employeeId: Number(row.id), params: { name } })
+        },
+      },
+      jobTitle: {
+        kind: "text",
+        save: async (row, value) => {
+          const jobTitle = String(value).trim()
+          if (!jobTitle) throw new Error(t("hr.inlineEdit.jobTitleRequired", { defaultValue: "Enter a job title" }))
+          await updateEmployeeAsync({ employeeId: Number(row.id), params: { jobTitle } })
+        },
+      },
+    }),
+    [t, updateEmployeeAsync],
+  )
+
   const employeeRecordSheet = useMemo((): EntityRecordSheetConfig => {
     const status = employeeStatusBadges(t)
     return {
@@ -676,8 +758,9 @@ function HrClientLoaded({
       statusKey: "employmentType",
       statusBadgeVariants: status.badgeVariants,
       statusBadgeLabels: status.badgeLabels,
-      detailConfig: employeeDetailConfig(t),
+      detailConfig: withDetailInlineEdits(employeeDetailConfig(t), employeeInlineEdits),
       auditTableName: "hr_employee",
+      discussion: {},
       customTabs: [
         {
           id: "onboarding",
@@ -701,9 +784,53 @@ function HrClientLoaded({
             />
           ),
         },
+        // Hidden entirely when the user cannot read the resource.
+        ...(offboardingQuery.data?.status === "denied"
+          ? []
+          : [
+              {
+                id: "offboarding",
+                label: t("hr.offboarding.tab", { defaultValue: "Offboarding" }),
+                content: (record: Record<string, unknown>) => (
+                  <HrOffboardingPanel
+                    state={offboardingQuery.data as QueryResourceState<Record<string, unknown>> | undefined}
+                    isLoading={offboardingQuery.isLoading}
+                    isError={offboardingQuery.isError}
+                    employeeId={employeeRowId(record)}
+                  />
+                ),
+              },
+            ]),
+        ...(statutoryIdsQuery.data?.status === "denied"
+          ? []
+          : [
+              {
+                id: "statutory-ids",
+                label: t("hr.statutoryIds.tab", { defaultValue: "Statutory IDs" }),
+                content: (record: Record<string, unknown>) => (
+                  <HrStatutoryIdsPanel
+                    state={statutoryIdsQuery.data as QueryResourceState<Record<string, unknown>> | undefined}
+                    isLoading={statutoryIdsQuery.isLoading}
+                    isError={statutoryIdsQuery.isError}
+                    employeeId={employeeRowId(record)}
+                  />
+                ),
+              },
+            ]),
       ],
     }
-  }, [t, orgId, operatingCompanyId])
+  }, [
+    t,
+    orgId,
+    operatingCompanyId,
+    employeeInlineEdits,
+    offboardingQuery.data,
+    offboardingQuery.isLoading,
+    offboardingQuery.isError,
+    statutoryIdsQuery.data,
+    statutoryIdsQuery.isLoading,
+    statutoryIdsQuery.isError,
+  ])
 
   const leaveRecordSheet = useMemo((): EntityRecordSheetConfig => {
     const status = leaveRequestStatusBadges(t)
@@ -714,6 +841,10 @@ function HrClientLoaded({
       statusBadgeLabels: status.badgeLabels,
       detailConfig: leaveDetailConfig(t),
       auditTableName: "hr_leave",
+      actions: (row, close) => <AskAboutWorkspaceRecord actionKey="hr.leave.open"
+        companyId={row.companyId ?? row.company_id} recordId={row.id}
+        label={String(row.name ?? "")} closeRecord={close} />,
+      discussion: {},
       customTabs: [
         {
           id: "approval",
@@ -733,6 +864,7 @@ function HrClientLoaded({
       statusBadgeLabels: status.badgeLabels,
       detailConfig: contractDetailConfig(t),
       auditTableName: "hr_contract",
+      discussion: {},
       customTabs: [
         {
           id: "compensation",
@@ -816,21 +948,14 @@ function HrClientLoaded({
   )
 
   const liveSections = useMemo(() => {
-    const { startMs, endMs } = timeRangeToMs(dashboardTimeRange)
-    const previousRange = previousPeriodMs(dashboardTimeRange)
-    const inCurrentRange = (row: Record<string, unknown>) =>
-      isTimestampInRange(recordTimestampMs(row), startMs, endMs)
-    const inPreviousRange = (row: Record<string, unknown>) =>
-      isTimestampInRange(recordTimestampMs(row), previousRange.startMs, previousRange.endMs)
+    const { previousRange, inCurrentRange, inPreviousRange } = dashboardActivityRanges(dashboardTimeRange)
 
     const activeEmployees = employees.filter((e) => e.isActive)
-    const pendingLeaves = leavesToApprove.length
     const payslipExportQueue = payslipsToExport.length
-    const runningContracts = contracts.filter((c) => String(c.state) === "Open").length
+    const runningContracts = contracts.filter((c) => contractState(c) === "Open").length
     const openPositions = jobPositions.filter((j) => String(j.state) === "recruit").length
 
-    const currentLeaves = leaves.filter((l) => inCurrentRange(l as Record<string, unknown>)).length
-    const previousLeaves = leaves.filter((l) => inPreviousRange(l as Record<string, unknown>)).length
+    const visibleLeaves = leaves.filter(l => leaveInHistory(l, dashboardTimeRange))
     const currentContracts = contracts.filter((c) => inCurrentRange(c as Record<string, unknown>)).length
     const previousContracts = contracts.filter((c) => inPreviousRange(c as Record<string, unknown>)).length
 
@@ -842,12 +967,12 @@ function HrClientLoaded({
                   stats: [
                     { label: t("hr.dashboard.totalHeadcount"), value: activeEmployees.length.toString(), icon: "Users" },
                     { label: t("hr.dashboard.openPositions"), value: openPositions.toString(), icon: "UserPlus" },
-                    {
+                    ...(pendingLeaves != null ? [{
                       label: t("hr.dashboard.pendingLeaveRequests"),
                       value: pendingLeaves.toString(),
-                      change: percentChange(currentLeaves, previousLeaves),
                       icon: "Calendar",
-                    },
+                      onClick: () => router.push(workspaceQueueRoutes.leaveReview.href),
+                    }] : []),
                     {
                       label: t("hr.dashboard.payslipsToExport", { defaultValue: "Payslips to export" }),
                       value: payslipExportQueue.toString(),
@@ -856,7 +981,7 @@ function HrClientLoaded({
                     {
                       label: t("hr.dashboard.runningContracts"),
                       value: runningContracts.toString(),
-                      change: percentChange(currentContracts, previousContracts),
+                      change: previousRange ? percentChange(currentContracts, previousContracts) : undefined,
                       icon: "FileText",
                     },
                   ],
@@ -895,9 +1020,15 @@ function HrClientLoaded({
               return { ...w, data: { ...(w.data as Record<string, unknown>), values } }
             }
             if (w.id === "hr-leave-usage") {
-              const byType = groupBy(leaves, (l) => `Type ${String(l.leaveTypeId ?? "0").slice(-4)}`)
+              const leaveTypeNames = new Map(
+                (leaveTypes as Record<string, unknown>[]).map((lt) => [String(lt.id), String(lt.name ?? "")]),
+              )
+              const byType = groupBy(
+                visibleLeaves,
+                (l) => leaveTypeNames.get(String(l.leaveTypeId ?? "")) || t("hr.dashboard.unspecifiedLeaveType"),
+              )
               const colors = ["#6366f1", "#f59e0b", "#22c55e", "#8b5cf6"]
-              const totalDays = leaves.reduce((s, l) => s + Number(l.numberOfDays ?? 0), 0)
+              const totalDays = visibleLeaves.reduce((s, l) => s + Number(l.numberOfDays ?? 0), 0)
               const metrics = Object.entries(byType)
                 .map(([label, typeLeaves]) => ({
                   label,
@@ -908,25 +1039,17 @@ function HrClientLoaded({
                 .sort((a, b) => b.value - a.value)
                 .slice(0, 4)
                 .map((m, i) => ({ ...m, color: colors[i] ?? "#6366f1" }))
-              return { ...w, data: { metrics } }
+              return { ...w, title: t("hr.dashboard.requestedLeaveDays"), data: { metrics } }
             }
-            if (w.id === "hr-headcount-trend") {
-              const now = new Date()
-              const values: Array<{ month: string; Headcount: number }> = []
-              for (let i = 5; i >= 0; i--) {
-                const monthEnd = new Date(now.getFullYear(), now.getMonth() - i + 1, 0, 23, 59, 59, 999)
-                const monthEndMs = monthEnd.getTime()
-                const label = monthEnd.toLocaleDateString("en", { month: "short" })
-                const headcount = employees.filter((e) => {
-                  const startedMs = employeeStartMs(e as Record<string, unknown>)
-                  return startedMs === 0 || startedMs <= monthEndMs
-                }).length
-                values.push({ month: label, Headcount: headcount })
-              }
+            if (w.type === "line-chart" && w.id === "hr-headcount-trend") {
+              const headcountLabel = t("hr.dashboard.headcount")
+              const values = headcountHistory(employees, dashboardTimeRange).map(point => ({
+                month: point.month, [headcountLabel]: point.Headcount,
+              }))
               return {
                 ...w,
                 title: t("hr.dashboard.headcountTrend"),
-                data: { ...(w.data as Record<string, unknown>), values },
+                data: { ...w.data, series: w.data.series.map(series => ({ ...series, name: headcountLabel })), values },
               }
             }
             if (w.id === "hr-open-roles") {
@@ -955,9 +1078,11 @@ function HrClientLoaded({
               })
   }, [
     employees,
+    router,
+    leaveTypes,
     departments,
     leaves,
-    leavesToApprove,
+    pendingLeaves,
     payslipsToExport,
     contracts,
     jobPositions,
@@ -980,13 +1105,27 @@ function HrClientLoaded({
     () =>
       ({
         ...moduleConfig,
+        tabNavigation: "areas",
+        tabGroups: moduleConfig.tabGroups?.map((group) => group.tabIds.includes("leaves")
+          ? { ...group, tabIds: [...group.tabIds, "leave-review"] }
+          : group),
         tabs: [
-          orgChartTab,
-          performanceTab,
-          benefitsTab,
-          recruitmentTab,
-          ...withDashboardSections(moduleConfig, liveSections).tabs.map((tab) => {
-          if (tab.id === "recruitment") return null
+          ...withDashboardSections(moduleConfig, [
+            ...liveSections.flatMap((section) => section.id === "hr-kpis" && canReadAbsences
+              ? [section, createPageContentSection({
+                  id: "approved-absences",
+                  title: t("operationalWorkspaces.p3.absences", { defaultValue: "Approved absences" }),
+                  content: <AbsenceCalendarPanel key={workspaceScopeKey} scope={{ organizationId: orgId, companyId: operatingCompanyId }}
+                    employees={employees} leaves={leaves} />,
+                })]
+              : [section]),
+            createPageContentSection({
+              id: "hr-history-basis",
+              title: t("hr.dashboard.historyBasisTitle"),
+              content: <p className="text-sm text-muted-foreground">{t("hr.dashboard.historyBasis")}</p>,
+            }),
+          ]).tabs.flatMap((tab): ModuleTab | ModuleTab[] => {
+          if (tab.id === "recruitment") return []
           if (tab.id === "departments" && tab.entityConfig) {
             return {
               ...tab,
@@ -1009,49 +1148,143 @@ function HrClientLoaded({
             }
           }
           if (tab.id === "leaves" && tab.entityConfig) {
-            return {
+            const entityConfig = addCsvToolbar(tab.entityConfig, [
+              {
+                id: "csv-leave-type",
+                permission: { resource: "hr_leave_type", action: "create" },
+                label: t("hr.toolbar.importLeaveTypeCsv"),
+                onClick: () => setCsvKind("leave_type"),
+              },
+              {
+                id: "csv-leave",
+                permission: { resource: "hr_leave", action: "create" },
+                label: t("hr.toolbar.importLeaveCsv"),
+                onClick: () => setCsvKind("leave"),
+              },
+              ...savedImport("hr_leave"),
+              {
+                id: "submit-leave",
+                permission: { resource: "hr_leave", action: "update" },
+                label: "Submit",
+                requiresSelection: true,
+                selection: "multiple",
+                isApplicable: (rows) => rows.every((row) => leaveRowState(row) === "Draft"),
+                successMessage: t("common.actionCompleted", { action: "Submit" }),
+                onClick: (rows) => runSelectedRows(rows, "leave", (row) => submitLeave.mutateAsync(row.id as string | number)),
+              },
+              {
+                id: "approve-leave",
+                permission: { resource: "hr_leave", action: "approve" },
+                label: "Approve",
+                requiresSelection: true,
+                selection: "multiple",
+                isApplicable: (rows) => rows.every(isPendingLeave),
+                successMessage: t("common.actionCompleted", { action: "Approve" }),
+                onClick: (rows) => runSelectedRows(rows, "leave", (row) => approveLeave.mutateAsync(row.id as string | number)),
+              },
+              {
+                id: "refuse-leave",
+                permission: { resource: "hr_leave", action: "approve" },
+                label: "Refuse",
+                requiresSelection: true,
+                selection: "multiple",
+                isApplicable: (rows) => rows.every(isPendingLeave),
+                successMessage: t("common.actionCompleted", { action: "Refuse" }),
+                onClick: (rows) => runSelectedRows(rows, "leave", (row) => refuseLeave.mutateAsync(row.id as string | number)),
+              },
+              {
+                id: "cancel-approved-leave",
+                permission: { resource: "hr_leave", action: "approve" },
+                label: t("hr.leaveCancellation.action", { defaultValue: "Cancel approved leave" }),
+                requiresSelection: true,
+                selection: "single",
+                isApplicable: (rows) => canApproveLeave && rows.length === 1
+                  && cancellableLeaveId(rows[0]!, orgId, operatingCompanyId) != null,
+                onClick: (rows) => {
+                  const leaveId = rows.length === 1 && cancellableLeaveId(rows[0]!, orgId, operatingCompanyId)
+                  if (!canApproveLeave || !leaveId) return
+                  setToolbarError(null)
+                  setRowActionError(null)
+                  setRowAction({
+                    action: "cancelApprovedLeave",
+                    leaveId,
+                    form: {
+                      id: "cancel-approved-leave",
+                      title: t("hr.leaveCancellation.action", { defaultValue: "Cancel approved leave" }),
+                      submitLabel: t("hr.leaveCancellation.submit", { defaultValue: "Confirm cancellation" }),
+                      sections: [{
+                        id: "cancellation",
+                        description: t("hr.leaveCancellation.description", {
+                          id: leaveId.toString(),
+                          defaultValue: "Cancel leave #{{id}}. This restores the reserved balance and updates capacity. Prior approvals stay in the audit history.",
+                        }),
+                        fields: [{
+                          id: "cancellation-reason",
+                          name: "reason",
+                          label: t("hr.leaveCancellation.reason", { defaultValue: "Reason for cancellation" }),
+                          type: "textarea",
+                          format: "plain",
+                          required: true,
+                        }],
+                      }],
+                    },
+                  })
+                },
+              },
+              {
+                id: "reset-leave",
+                permission: { resource: "hr_leave", action: "update" },
+                label: "Reset to draft",
+                requiresSelection: true,
+                selection: "multiple",
+                isApplicable: (rows) => rows.every((row) => leaveRowState(row) === "Refused" || isPendingLeave(row)),
+                successMessage: t("common.actionCompleted", { action: "Reset to draft" }),
+                onClick: (rows) => runSelectedRows(rows, "leave", (row) => resetLeave.mutateAsync(row.id as string | number)),
+              },
+            ])
+            const requestTab: ModuleTab = {
               ...tab,
               createForm: leaveFormConfig,
+              createPermission: { resource: "hr_leave", action: "create" },
               recordSheet: leaveRecordSheet,
-              entityConfig: attachEmptyStateAction(
-                addCsvToolbar(tab.entityConfig, [
-                {
-                  id: "csv-leave-type",
-                  label: t("hr.toolbar.importLeaveTypeCsv"),
-                  onClick: () => setCsvKind("leave_type"),
+              entityConfig: attachEmptyStateAction(entityConfig, openCreateLeaveRequest),
+            }
+            if (!canApproveLeave || entityConfig.view.mode !== "table") return requestTab
+
+            return [requestTab, {
+              id: "leave-review",
+              label: t("hr.leaveRequests.reviewTab", { defaultValue: "Review leave" }),
+              type: "entity",
+              description: t("hr.leaveRequests.reviewDescription", { defaultValue: "Submitted leave requests awaiting a decision." }),
+              recordSheet: leaveRecordSheet,
+              entityConfig: {
+                ...entityConfig,
+                id: "leave-review-table",
+                view: {
+                  ...entityConfig.view,
+                  actions: entityConfig.view.actions?.filter(({ id }) =>
+                    id === "approve-leave" || id === "refuse-leave"
+                  ),
+                  emptyState: undefined,
+                  emptyMessage: t("hr.leaveRequests.reviewEmpty", { defaultValue: "No leave requests are awaiting approval." }),
                 },
-                {
-                  id: "csv-leave",
-                  label: t("hr.toolbar.importLeaveCsv"),
-                  onClick: () => setCsvKind("leave"),
-                },
-                {
-                  id: "submit-leave",
-                  label: "Submit",
-                  requiresSelection: true,
-                  onClick: (rows) => void runSelectedRows(rows, "leave", (row) => submitLeave.mutateAsync(row.id as string | number)),
-                },
-                {
-                  id: "approve-leave",
-                  label: "Approve",
-                  requiresSelection: true,
-                  onClick: (rows) => void runSelectedRows(rows, "leave", (row) => approveLeave.mutateAsync(row.id as string | number)),
-                },
-                {
-                  id: "refuse-leave",
-                  label: "Refuse",
-                  requiresSelection: true,
-                  onClick: (rows) => void runSelectedRows(rows, "leave", (row) => refuseLeave.mutateAsync(row.id as string | number)),
-                },
-                {
-                  id: "reset-leave",
-                  label: "Reset to draft",
-                  requiresSelection: true,
-                  onClick: (rows) => void runSelectedRows(rows, "leave", (row) => resetLeave.mutateAsync(row.id as string | number)),
-                },
-              ]),
-                openCreateLeaveRequest,
-              ),
+              },
+            }]
+          }
+          if (tab.id === "leave-allocations") {
+            const cols = allocationOptionalColumns(allocationRows)
+            return {
+              ...tab,
+              entityConfig: leaveAllocationsTableConfig(t, {
+                employeeOptions: employeeRowsToSelectOptions(employees as unknown as Record<string, unknown>[]),
+                leaveTypeOptions: leaveTypeRowsToSelectOptions(leaveTypes as unknown as Record<string, unknown>[]),
+                showPeriod: cols.period,
+                showValidity: cols.validity,
+                showState: cols.state,
+                emptyMessage: leaveAllocationsError
+                  ? t("hr.leaveAllocations.loadError", { defaultValue: "Could not load leave allocations." })
+                  : undefined,
+              }),
             }
           }
           if (tab.id === "attendance" && tab.entityConfig) {
@@ -1075,6 +1308,7 @@ function HrClientLoaded({
                   label: t("hr.toolbar.importContractCsv"),
                   onClick: () => setCsvKind("contract"),
                 },
+                ...savedImport("hr_contract"),
                 {
                   id: "edit-contract",
                   label: "Edit",
@@ -1085,19 +1319,28 @@ function HrClientLoaded({
                   id: "open-contract",
                   label: "Open",
                   requiresSelection: true,
-                  onClick: (rows) => void runSelectedRows(rows, "contract", (row) => openContract.mutateAsync(Number(row.id))),
+                  selection: "multiple",
+                  isApplicable: (rows) => rows.every((row) => contractState(row) === "New"),
+                  successMessage: t("common.actionCompleted", { action: "Open" }),
+                  onClick: (rows) => runSelectedRows(rows, "contract", (row) => openContract.mutateAsync(Number(row.id))),
                 },
                 {
                   id: "expire-contract",
                   label: "Expire",
                   requiresSelection: true,
-                  onClick: (rows) => void runSelectedRows(rows, "contract", (row) => expireContract.mutateAsync({ contractId: Number(row.id) })),
+                  selection: "multiple",
+                  isApplicable: (rows) => rows.every((row) => contractState(row) === "Open"),
+                  successMessage: t("common.actionCompleted", { action: "Expire" }),
+                  onClick: (rows) => runSelectedRows(rows, "contract", (row) => expireContract.mutateAsync({ contractId: Number(row.id) })),
                 },
                 {
                   id: "cancel-contract",
                   label: "Cancel",
                   requiresSelection: true,
-                  onClick: (rows) => void runSelectedRows(rows, "contract", (row) => cancelContract.mutateAsync(Number(row.id))),
+                  selection: "multiple",
+                  isApplicable: (rows) => rows.every(canCancelContract),
+                  successMessage: t("common.actionCompleted", { action: "Cancel" }),
+                  onClick: (rows) => runSelectedRows(rows, "contract", (row) => cancelContract.mutateAsync(Number(row.id))),
                 },
               ]),
                 openCreateContract,
@@ -1108,26 +1351,34 @@ function HrClientLoaded({
             return {
               ...tab,
               createForm: payslipFormConfig,
+              createPermission: { resource: "hr_payroll", action: "create" },
               entityConfig: addCsvToolbar(tab.entityConfig, [
                 {
                   id: "csv-payroll-structure",
+                  permission: { resource: "hr_payroll", action: "create" },
                   label: t("hr.toolbar.importPayrollStructureCsv"),
                   onClick: () => setCsvKind("payroll_structure"),
                 },
                 {
                   id: "csv-salary-rule",
+                  permission: { resource: "hr_payroll", action: "create" },
                   label: t("hr.toolbar.importSalaryRuleCsv"),
                   onClick: () => setCsvKind("salary_rule"),
                 },
                 {
                   id: "csv-payslip",
+                  permission: { resource: "hr_payroll", action: "create" },
                   label: t("hr.toolbar.importPayslipCsv"),
                   onClick: () => setCsvKind("payslip"),
                 },
+                ...savedImport("hr_payslip"),
                 {
                   id: "approve-payslip",
+                  permission: { resource: "hr_payroll", action: "confirm" },
                   label: "Approve for export",
                   requiresSelection: true,
+                  selection: "multiple",
+                  isApplicable: (rows) => rows.some((row) => payslipState(row) === "Draft"),
                   onClick: (rows) => {
                     setToolbarError(null)
                     const draftRows = rows.filter((row) => payslipState(row) === "Draft")
@@ -1141,8 +1392,11 @@ function HrClientLoaded({
                 },
                 {
                   id: "create-stp-intent",
-                  label: "Create STP intent",
+                  permission: { resource: "hr_payroll", action: "confirm" },
+                  label: "STP unavailable",
                   requiresSelection: true,
+                  selection: "multiple",
+                  isApplicable: (rows) => rows.some((row) => payslipState(row) === "Verify"),
                   onClick: (rows) => {
                     setToolbarError(null)
                     const verifyRows = rows.filter((row) => payslipState(row) === "Verify")
@@ -1150,62 +1404,50 @@ function HrClientLoaded({
                       setToolbarError("Select Verify (approved) payslips for STP integration.")
                       return
                     }
-                    void (async () => {
-                      try {
-                        for (const row of verifyRows) {
-                          const payslipId = Number(row.id)
-                          await createHrIntegrationIntent.mutateAsync({
-                            intentKind: "stp",
-                            idempotencyKey: `stp-${payslipId}-${Date.now()}`,
-                            payslipId,
-                            payload: JSON.stringify({
-                              payslipId,
-                              exportStatus: "sent",
-                              submissionId: `stp-stub-${payslipId}`,
-                            }),
-                          })
-                        }
-                      } catch (e) {
-                        setToolbarError(e instanceof Error ? e.message : String(e))
-                      }
-                    })()
+                    setToolbarError(hrStpProviderState().reason)
                   },
                 },
                 {
                   id: "export-payslip",
+                  permission: { resource: "hr_payroll", action: "confirm" },
                   label: "Create export intent",
                   requiresSelection: true,
-                  onClick: (rows) => {
+                  selection: "multiple",
+                  isApplicable: (rows) => rows.some((row) => payslipState(row) === "Verify"),
+                  successMessage: t("common.actionCompleted", { action: "Create export intent" }),
+                  onClick: async (rows) => {
                     setToolbarError(null)
                     const verifyRows = rows.filter((row) => payslipState(row) === "Verify")
                     if (verifyRows.length === 0) {
                       setToolbarError("Select Verify (approved) payslips to export.")
                       return
                     }
-                    void (async () => {
-                      try {
-                        for (const row of verifyRows) {
-                          const payslipId = Number(row.id)
-                          await createPayrollExportIntent.mutateAsync({
+                    try {
+                      for (const row of verifyRows) {
+                        const payslipId = Number(row.id)
+                        await createPayrollExportIntent.mutateAsync({
+                          payslipId,
+                          idempotencyKey: `payslip-export-${payslipId}-${Date.now()}`,
+                          payload: JSON.stringify({
                             payslipId,
-                            idempotencyKey: `payslip-export-${payslipId}-${Date.now()}`,
-                            payload: JSON.stringify({
-                              payslipId,
-                              grossWage: row.grossWage ?? row.gross_wage,
-                              netWage: row.netWage ?? row.net_wage,
-                            }),
-                          })
-                        }
-                      } catch (e) {
-                        setToolbarError(e instanceof Error ? e.message : String(e))
+                            grossWage: row.grossWage ?? row.gross_wage,
+                            netWage: row.netWage ?? row.net_wage,
+                          }),
+                        })
                       }
-                    })()
+                    } catch (e) {
+                      setToolbarError(e instanceof Error ? e.message : String(e))
+                      throw e
+                    }
                   },
                 },
                 {
                   id: "post-payslip",
+                  permission: { resource: "hr_payroll", action: "confirm" },
                   label: "Post to GL",
                   requiresSelection: true,
+                  selection: "multiple",
+                  isApplicable: (rows) => rows.some((row) => payslipState(row) === "Verify"),
                   onClick: (rows) => {
                     setToolbarError(null)
                     const verifyRows = rows.filter((row) => payslipState(row) === "Verify")
@@ -1219,9 +1461,13 @@ function HrClientLoaded({
                 },
                 {
                   id: "cancel-payslip",
+                  permission: { resource: "hr_payroll", action: "cancel" },
                   label: "Cancel",
                   requiresSelection: true,
-                  onClick: (rows) => void runSelectedRows(rows, "payslip", (row) => cancelPayslip.mutateAsync(Number(row.id))),
+                  selection: "multiple",
+                  isApplicable: (rows) => rows.every(canCancelPayslip),
+                  successMessage: t("common.actionCompleted", { action: "Cancel" }),
+                  onClick: (rows) => runSelectedRows(rows, "payslip", (row) => cancelPayslip.mutateAsync(Number(row.id))),
                 },
               ]),
             }
@@ -1276,6 +1522,7 @@ function HrClientLoaded({
               entityConfig: addCsvToolbar(tab.entityConfig, [
                 {
                   id: "csv-payroll-structure",
+                  permission: { resource: "hr_payroll", action: "create" },
                   label: t("hr.toolbar.importPayrollStructureCsv"),
                   onClick: () => setCsvKind("payroll_structure"),
                 },
@@ -1289,6 +1536,7 @@ function HrClientLoaded({
               entityConfig: addCsvToolbar(tab.entityConfig, [
                 {
                   id: "csv-salary-rule",
+                  permission: { resource: "hr_payroll", action: "create" },
                   label: t("hr.toolbar.importSalaryRuleCsv"),
                   onClick: () => setCsvKind("salary_rule"),
                 },
@@ -1303,16 +1551,75 @@ function HrClientLoaded({
               createAction: "createOnboardingTemplate",
             }
           }
+          if (tab.id === "employees" && tab.entityConfig) {
+            return {
+              ...tab,
+              insightSections: canReadCapacity ? [...(tab.insightSections ?? []), createPageContentSection({
+                id: "team-capacity",
+                shortcut: t("operationalWorkspaces.p3.capacity", { defaultValue: "Team capacity" }),
+                title: t("operationalWorkspaces.p3.capacity", { defaultValue: "Team capacity" }),
+                content: <HrCapacityPanel key={workspaceScopeKey} scope={{ organizationId: orgId, companyId: operatingCompanyId }}
+                  employees={employees} />,
+              })] : tab.insightSections,
+              entityConfig: withInlineEdits(tab.entityConfig, employeeInlineEdits),
+            }
+          }
           return tab
-        }).filter((tab): tab is NonNullable<typeof tab> => tab != null),
+        }),
+          orgChartTab,
+          performanceTab,
+          benefitsTab,
+          recruitmentTab,
+          {
+            // Work queues and workforce-planning counters, kept off the header.
+            id: "operations",
+            label: t("hr.operationsTab", { defaultValue: "Operations" }),
+            type: "custom" as const,
+            description: t("hr.operationsTabDescription", {
+              defaultValue: "Approval and export queues, workforce planning",
+            }),
+            customContent: (
+              <div className="space-y-4">
+                <HrOpsQueuePanel
+                  leavesToApprove={pendingLeaves}
+                  payslipsToExport={payslipsToExport.length}
+                  hrIntegrationIntentsPending={hrIntegrationIntentsPending.length}
+                />
+                <HrAdvancedWfmPanel
+                  laborCostSnapshots={laborCostSnapshots.length}
+                  shiftOptJobs={shiftOptJobs.length}
+                  globalAssignments={globalAssignments.length}
+                  capacityForecast={hrCapacityForecast.length}
+                />
+              </div>
+            ),
+          },
         ],
       }) as ModuleConfig,
     [
+      savedImport,
       moduleConfig,
+      allocationRows,
+      orgId,
+      operatingCompanyId,
+      workspaceScopeKey,
+      canReadCapacity,
+      canReadAbsences,
+      leaves,
+      leaveAllocationsError,
+      employees,
+      leaveTypes,
       orgChartTab,
       performanceTab,
       benefitsTab,
       recruitmentTab,
+      pendingLeaves,
+      payslipsToExport.length,
+      hrIntegrationIntentsPending.length,
+      laborCostSnapshots.length,
+      shiftOptJobs.length,
+      globalAssignments.length,
+      hrCapacityForecast.length,
       liveSections,
       employeeFormConfig,
       leaveFormConfig,
@@ -1330,6 +1637,9 @@ function HrClientLoaded({
       openCreateContract,
       t,
       approveLeave,
+      canApproveLeave,
+      orgId,
+      operatingCompanyId,
       refuseLeave,
       resetLeave,
       submitLeave,
@@ -1343,6 +1653,7 @@ function HrClientLoaded({
       buildEditJobPositionForm,
       buildEditContractForm,
       buildEditLeaveTypeForm,
+      employeeInlineEdits,
     ],
   )
 
@@ -1350,26 +1661,102 @@ function HrClientLoaded({
     () => ({
       employees: employees as unknown as Record<string, unknown>[],
       departments: departments as unknown as Record<string, unknown>[],
-      leaves: leaves as unknown as Record<string, unknown>[],
-      contracts: contracts as unknown as Record<string, unknown>[],
-      payslips: payslips as unknown as Record<string, unknown>[],
+      leaves: leaves.map((row) => ({ ...row, state: leaveRowState(row) })),
+      "leave-review": leavesToApprove.map((row) => ({ ...row, state: leaveRowState(row) })),
+      contracts: contracts.map((row) => ({ ...row, state: contractState(row) })),
+      payslips: payslips.map((row) => ({ ...row, state: payslipState(row) })),
       "job-positions": jobPositions as unknown as Record<string, unknown>[],
       recruitment: recruitmentPositions as unknown as Record<string, unknown>[],
       "leave-types": leaveTypes as unknown as Record<string, unknown>[],
+      "leave-allocations": allocationRows as unknown as Record<string, unknown>[],
       "payroll-structures": payrollStructures as unknown as Record<string, unknown>[],
       "salary-rules": salaryRules as unknown as Record<string, unknown>[],
       "onboarding-templates": onboardingTemplates as unknown as Record<string, unknown>[],
       attendance: attendance as unknown as Record<string, unknown>[],
       "compensation-events": compensationEvents as unknown as Record<string, unknown>[],
     }),
-    [employees, departments, leaves, contracts, payslips, jobPositions, recruitmentPositions, leaveTypes, payrollStructures, salaryRules, onboardingTemplates, attendance, compensationEvents]
+    [employees, departments, leaves, leavesToApprove, contracts, payslips, jobPositions, recruitmentPositions, leaveTypes, allocationRows, payrollStructures, salaryRules, onboardingTemplates, attendance, compensationEvents]
   )
+
+  const kpiStrips = useMemo(() => {
+    const tiles: KpiTileDef[] = [
+      {
+        key: "pending",
+        label: t("hr.dashboard.pendingLeaveRequests"),
+        value: data.leaves.filter(isPendingLeave).length,
+        tone: "warning",
+        matches: isPendingLeave,
+      },
+      {
+        key: "validated",
+        label: hrLeaveLabels.label("Validated", t),
+        value: data.leaves.filter((row) => leaveRowState(row) === "Validated").length,
+        tone: "success",
+        matches: (row) => leaveRowState(row) === "Validated",
+      },
+    ]
+    return leavesRead.state.status === "ready" ? { leaves: { tiles } } : undefined
+  }, [data.leaves, leavesRead.state.status, t])
+
+  const dataState = {
+    dashboard: mergeModuleStates([
+      employeesRead.state, leaveTypesRead.state, departmentsRead.state, leavesRead.state,
+      ...(canApproveLeave ? [leavesToApproveRead.state] : []),
+      payslipsToExportRead.state, contractsRead.state, jobPositionsRead.state, applicantsRead.state,
+    ]),
+    employees: employeesRead.state,
+    departments: departmentsRead.state,
+    leaves: leavesRead.state,
+    "leave-review": leavesToApproveRead.state,
+    "leave-allocations": leaveAllocationsRead.state,
+    attendance: attendanceRead.state,
+    contracts: contractsRead.state,
+    payslips: payslipsRead.state,
+    "job-positions": jobPositionsRead.state,
+    recruitment: jobPositionsRead.state,
+    "leave-types": leaveTypesRead.state,
+    "payroll-structures": payrollStructuresRead.state,
+    "salary-rules": salaryRulesRead.state,
+    "onboarding-templates": onboardingTemplatesRead.state,
+    "compensation-events": compensationEventsRead.state,
+    "org-chart": mergeModuleStates([departmentsRead.state, employeesRead.state]),
+  }
+  type HrTab = keyof typeof dataState
+  const tabUsable = (tab: HrTab | undefined) => tab == null || canUseModuleData(dataState[tab])
+  const actionTabs: Record<string, HrTab> = {
+    createEmployee: "employees", createLeaveRequest: "leaves", createContract: "contracts",
+    createPayslip: "payslips", createJobPosition: "job-positions", createDepartment: "departments",
+    createLeaveType: "leave-types", createPayrollStructure: "payroll-structures",
+    createSalaryRule: "salary-rules", createAttendancePunch: "attendance",
+    createOnboardingTemplate: "onboarding-templates",
+  }
+  const rowActionTabs: Record<NonNullable<HrRowAction>["action"], HrTab> = {
+    cancelApprovedLeave: "leaves",
+    archiveEmployee: "employees", updateEmployee: "employees", confirmPayslip: "payslips",
+    postPayslip: "payslips", updateDepartment: "departments", updateJobPosition: "job-positions",
+    updateContract: "contracts", updateLeaveType: "leave-types",
+  }
+  const csvTabs: Record<HrCsvImportKind, HrTab> = {
+    resource: "employees", employee: "employees", department: "departments", job_position: "job-positions",
+    contract: "contracts", leave_type: "leave-types", leave: "leaves",
+    payroll_structure: "payroll-structures", salary_rule: "salary-rules", payslip: "payslips",
+  }
+  const quickActionUsable = quickActionForm == null || tabUsable(actionTabs[quickActionForm.action])
+  const rowActionUsable = rowAction == null || tabUsable(rowActionTabs[rowAction.action])
+  const csvUsable = csvKind == null || tabUsable(csvTabs[csvKind])
+  useEffect(() => {
+    // Dialogs close when the collection their rows came from is denied or fails.
+    if (!quickActionUsable) setQuickActionForm(null)
+    if (!rowActionUsable) setRowAction(null)
+    // Keep CSV request identity and recovery mounted when the source becomes unavailable.
+  }, [quickActionUsable, rowActionUsable])
 
   const handleFormSubmit = async (
     _tabId: string,
     action: string,
     formData: Record<string, unknown>
   ) => {
+    if (!tabUsable(actionTabs[action])) throw new Error(t("common.recordsUnavailable", { defaultValue: "Records could not be loaded." }))
     if (action === "createEmployee") {
       await createEmployee.mutateAsync(toCreateEmployeeParams(formData))
     } else if (action === "createLeaveRequest") {
@@ -1449,6 +1836,7 @@ function HrClientLoaded({
     startOffboarding.isPending ||
     completeOffboardingItem.isPending ||
     approveLeave.isPending ||
+    cancelApprovedLeave.isPending ||
     refuseLeave.isPending ||
     resetLeave.isPending ||
     submitLeave.isPending ||
@@ -1460,12 +1848,8 @@ function HrClientLoaded({
     Object.values(csvImports).some((m) => m.isPending)
 
   const dataLoading = useMemo(
-    () => ({
-      employees: employeesLoading,
-      leaves: leavesLoading,
-      contracts: contractsLoading,
-    }),
-    [employeesLoading, leavesLoading, contractsLoading],
+    () => ({ "leave-allocations": leaveAllocationsLoading }),
+    [leaveAllocationsLoading],
   )
 
   return (
@@ -1475,28 +1859,23 @@ function HrClientLoaded({
           {toolbarError}
         </p>
       ) : null}
-      <HrOpsQueuePanel
-        leavesToApprove={leavesToApprove.length}
-        payslipsToExport={payslipsToExport.length}
-        hrIntegrationIntentsPending={hrIntegrationIntentsPending.length}
-      />
-      <HrAdvancedWfmPanel
-        laborCostSnapshots={laborCostSnapshots.length}
-        shiftOptJobs={shiftOptJobs.length}
-        globalAssignments={globalAssignments.length}
-        capacityForecast={hrCapacityForecast.length}
-      />
       <ModuleView
+        key={workspaceScopeKey}
+        quickCreate={{ companyId: operatingCompanyId }}
         config={config}
         data={data}
+        dataState={dataState}
+        kpiStrips={kpiStrips}
         dataLoading={dataLoading}
         onFormSubmit={handleFormSubmit}
         isPending={isFormMutationPending}
+        dashboardContent={invalidHistoryPeriod ? <InvalidHistoryPeriod onClear={() => setDashboardTimeRange("all")} /> : undefined}
         dashboardTimeRange={dashboardTimeRange}
         onDashboardTimeRangeChange={setDashboardTimeRange}
+        historyTimeZone="UTC"
       />
       <FormModal
-        open={quickActionForm !== null}
+        open={quickActionForm !== null && quickActionUsable}
         onOpenChange={(open) => !open && setQuickActionForm(null)}
         config={quickActionForm?.form ?? employeeFormConfig}
         isPending={isFormMutationPending}
@@ -1507,7 +1886,7 @@ function HrClientLoaded({
           }
         }}
       />
-      {rowAction ? (
+      {rowAction && rowActionUsable ? (
         <FormModal
           open
           onOpenChange={(open) => {
@@ -1521,9 +1900,24 @@ function HrClientLoaded({
           closeOnSubmit={false}
           submitError={rowActionError}
           onSubmit={async (formData) => {
+            if (!rowActionUsable) throw new Error(t("common.recordsUnavailable", { defaultValue: "Records could not be loaded." }))
             setRowActionError(null)
             try {
-              if (rowAction.action === "archiveEmployee") {
+              if (rowAction.action === "cancelApprovedLeave") {
+                const { leaveId } = rowAction
+                if (!canApproveLeave || !leaves.some((row) => cancellableLeaveId(row, orgId, operatingCompanyId) === leaveId)) {
+                  throw new Error(t("hr.leaveCancellation.changed", {
+                    defaultValue: "This request is no longer eligible for cancellation. Refresh the leave list.",
+                  }))
+                }
+                const reason = cancellationReason(formData.reason)
+                if (!reason) {
+                  throw new Error(t("hr.leaveCancellation.reasonRequired", {
+                    defaultValue: "Enter a reason of 1 to 500 characters.",
+                  }))
+                }
+                await cancelApprovedLeave.mutateAsync({ leaveId, reason })
+              } else if (rowAction.action === "archiveEmployee") {
                 for (const row of rowAction.rows) {
                   const employeeId = Number(row.id)
                   const assetsReturned = formData.assetsReturned !== false
@@ -1628,42 +2022,47 @@ function HrClientLoaded({
       ) : null}
       {csvKind && csvFormConfig ? (
         <CsvImportModal
+          sourceState={dataState[csvTabs[csvKind]]}
+          trackedImport={{ companyId: operatingCompanyId }}
+          organizationId={orgId}
+          tableName={{ resource: "hr_resource", department: "hr_department", job_position: "hr_job_position", employee: "hr_employee", contract: "hr_contract", leave_type: "hr_leave_type", leave: "hr_leave", payroll_structure: "hr_payroll_structure", salary_rule: "hr_salary_rule", payslip: "hr_payslip" }[csvKind]}
           key={csvKind}
           onClose={() => setCsvKind(null)}
           config={csvFormConfig}
           isPending={isFormMutationPending}
           onImport={async (text) => {
+            if (!csvUsable) throw new Error(t("common.recordsUnavailable", { defaultValue: "Records could not be loaded." }))
             switch (csvKind) {
-                case "resource":
-                  await csvImports.importResource.mutateAsync(text)
-                  break
-                case "department":
-                  await csvImports.importDepartment.mutateAsync(text)
-                  break
-                case "job_position":
-                  await csvImports.importJobPosition.mutateAsync(text)
-                  break
-                case "employee":
-                  await csvImports.importEmployee.mutateAsync(text)
-                  break
-                case "contract":
-                  await csvImports.importContract.mutateAsync(text)
-                  break
-                case "leave_type":
-                  await csvImports.importLeaveType.mutateAsync(text)
-                  break
-                case "leave":
-                  await csvImports.importLeave.mutateAsync(text)
-                  break
-                case "payroll_structure":
-                  await csvImports.importPayrollStructure.mutateAsync(text)
-                  break
-                case "salary_rule":
-                  await csvImports.importSalaryRule.mutateAsync(text)
-                  break
-                case "payslip":
-                  await csvImports.importPayslip.mutateAsync(text)
-                  break
+              case "resource":
+                await csvImports.importResource.mutateAsync(text)
+                break
+              case "department":
+                await csvImports.importDepartment.mutateAsync(text)
+                break
+              case "job_position":
+                await csvImports.importJobPosition.mutateAsync(text)
+                break
+              case "employee":
+                await csvImports.importEmployee.mutateAsync(text)
+                break
+              case "contract":
+                await csvImports.importContract.mutateAsync(text)
+                break
+              case "leave_type":
+                await csvImports.importLeaveType.mutateAsync(text)
+                break
+              case "leave":
+                await csvImports.importLeave.mutateAsync(text)
+                break
+              case "payroll_structure":
+                await csvImports.importPayrollStructure.mutateAsync(text)
+                break
+              case "salary_rule":
+                await csvImports.importSalaryRule.mutateAsync(text)
+                break
+              case "payslip":
+                await csvImports.importPayslip.mutateAsync(text)
+                break
               default:
                 break
             }

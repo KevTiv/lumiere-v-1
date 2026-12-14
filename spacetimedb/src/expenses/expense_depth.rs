@@ -1,6 +1,9 @@
 //! Wave C — mileage/per diem rates, split allocations, project rebill.
+use crate::core::business_changes::write_business_audit;
+use crate::core::business_changes::{capture_business_audit, merge_business_audit_changes};
 use spacetimedb::{reducer, ReducerContext, SpacetimeType, Table, Timestamp};
 
+use crate::accounting::analytic_accounting::account_analytic_account;
 use crate::accounting::chart_of_accounts::account_journal;
 use crate::accounting::fiscal_periods::ensure_accounting_period_open_for_date;
 use crate::accounting::journal_entries::{
@@ -15,7 +18,7 @@ use crate::expenses::expenses::{
     expense_sheet, hr_expense, metadata_str_eq, HrExpense, HrExpenseSheet,
 };
 use crate::helpers::{
-    calculate_tax, check_permission, next_doc_number, write_audit_log_v2, AuditLogParams,
+    calculate_tax, check_permission, next_doc_number, write_audit_log_v2_returning, AuditLogParams,
 };
 use crate::projects::project_accounting::{
     project_margin_snapshot, refresh_project_margin_for_projects,
@@ -142,6 +145,8 @@ pub struct SeedStatutoryExpenseMileageRatesParams {
 #[derive(SpacetimeType, Clone, Debug)]
 pub struct SetExpenseAllocationsParams {
     pub lines: Vec<ExpenseAllocationLineParams>,
+    /// Exact authorized read snapshot. Required when replacing or clearing saved rows.
+    pub expected_snapshot: Option<String>,
 }
 
 #[derive(SpacetimeType, Clone, Debug)]
@@ -229,6 +234,82 @@ pub(crate) fn clear_allocations_for_expense(ctx: &ReducerContext, expense_id: u6
     for id in ids {
         ctx.db.hr_expense_allocation().id().delete(&id);
     }
+}
+
+pub(crate) fn allocation_snapshot(
+    expense: &HrExpense,
+    rows: &[HrExpenseAllocation],
+) -> Result<String, String> {
+    use lumiere_policy_core::expense_allocations::{
+        allocation_snapshot_bytes, AllocationSnapshotRow,
+    };
+    use sha2::{Digest, Sha256};
+    let rows: Vec<_> = rows
+        .iter()
+        .map(|row| AllocationSnapshotRow {
+            id: row.id,
+            organization_id: row.organization_id,
+            company_id: row.company_id,
+            expense_id: row.expense_id,
+            analytic_account_id: row.analytic_account_id,
+            project_id: row.project_id,
+            share_percent: row.share_percent,
+            amount: row.amount,
+            billable: row.billable,
+            metadata: row.metadata.as_deref(),
+        })
+        .collect();
+    let bytes = allocation_snapshot_bytes(
+        expense.organization_id,
+        expense.company_id,
+        expense.id,
+        &rows,
+    )
+    .map_err(str::to_owned)?;
+    Ok(format!("v1:{:x}", Sha256::digest(bytes)))
+}
+
+/// The exact replacement outcome, including removed child identities, is reconstructable.
+fn record_expense_allocation_commit(
+    ctx: &ReducerContext,
+    expense: &HrExpense,
+    previous: &[HrExpenseAllocation],
+    inserted: &[HrExpenseAllocation],
+    audit: &crate::core::audit::AuditLog,
+) -> Result<(), String> {
+    let mut changes = vec![RowChange::upsert_stdb_row(
+        "hr_expense",
+        serde_json::json!({"id": expense.id}),
+        expense,
+    )?];
+    for row in previous {
+        changes.push(RowChange::delete(
+            "hr_expense_allocation",
+            serde_json::json!({"id": row.id}),
+        ));
+    }
+    for row in inserted {
+        changes.push(RowChange::upsert_stdb_row(
+            "hr_expense_allocation",
+            serde_json::json!({"id": row.id}),
+            row,
+        )?);
+    }
+    changes.push(RowChange::upsert_stdb_row(
+        "audit_log",
+        serde_json::json!({"id": audit.id}),
+        audit,
+    )?);
+    record_organization_commit(
+        ctx,
+        OrganizationCommitInput {
+            organization_id: expense.organization_id,
+            operation_id: "erp.set_expense_allocations".into(),
+            correlation_id: format!("expense:{}:allocations:audit:{}", expense.id, audit.id),
+            changes,
+        },
+    )?;
+    Ok(())
 }
 
 // ── Statutory mileage helpers (AU/NZ packs) ───────────────────────────────────
@@ -329,9 +410,10 @@ pub fn seed_statutory_expense_mileage_rates(
             }
         }
     }
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "seed_statutory_expense_mileage_rates",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "hr_expense_mileage_rate",
@@ -348,7 +430,7 @@ pub fn seed_statutory_expense_mileage_rates(
             changed_fields: vec!["statutory_mileage_seeds".into()],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -398,9 +480,10 @@ pub fn upsert_expense_mileage_rate(
                 metadata: params.metadata.or(existing.metadata.clone()),
                 ..existing
             });
-        write_audit_log_v2(
+        write_business_audit(
             ctx,
             organization_id,
+            "upsert_expense_mileage_rate",
             AuditLogParams {
                 company_id: Some(company_id),
                 table_name: "hr_expense_mileage_rate",
@@ -411,7 +494,7 @@ pub fn upsert_expense_mileage_rate(
                 changed_fields: vec!["rate_per_unit".into(), "active".into()],
                 metadata: None,
             },
-        );
+        )?;
         return Ok(());
     }
 
@@ -431,9 +514,10 @@ pub fn upsert_expense_mileage_rate(
             active: params.active,
             metadata: params.metadata,
         });
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "upsert_expense_mileage_rate",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "hr_expense_mileage_rate",
@@ -444,7 +528,7 @@ pub fn upsert_expense_mileage_rate(
             changed_fields: vec![],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -491,9 +575,10 @@ pub fn upsert_expense_per_diem_rate(
                 metadata: params.metadata.or(existing.metadata.clone()),
                 ..existing
             });
-        write_audit_log_v2(
+        write_business_audit(
             ctx,
             organization_id,
+            "upsert_expense_per_diem_rate",
             AuditLogParams {
                 company_id: Some(company_id),
                 table_name: "hr_expense_per_diem_rate",
@@ -504,7 +589,7 @@ pub fn upsert_expense_per_diem_rate(
                 changed_fields: vec!["amount_per_day".into(), "active".into()],
                 metadata: None,
             },
-        );
+        )?;
         return Ok(());
     }
 
@@ -524,9 +609,10 @@ pub fn upsert_expense_per_diem_rate(
             active: params.active,
             metadata: params.metadata,
         });
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "upsert_expense_per_diem_rate",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "hr_expense_per_diem_rate",
@@ -537,7 +623,7 @@ pub fn upsert_expense_per_diem_rate(
             changed_fields: vec![],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -550,6 +636,7 @@ pub fn set_expense_allocations(
     expense_id: u64,
     params: SetExpenseAllocationsParams,
 ) -> Result<(), String> {
+    const MAX_ALLOCATION_ROWS: usize = 1_000;
     check_permission(ctx, organization_id, "hr_expense", "update")?;
     let expense = ctx
         .db
@@ -560,12 +647,43 @@ pub fn set_expense_allocations(
     if expense.organization_id != organization_id {
         return Err("Expense belongs to a different organization".to_string());
     }
+    crate::documents::knowledge_guides::require_company_membership(
+        ctx,
+        organization_id,
+        expense.company_id,
+    )?;
     if expense.state != ExpenseState::Draft {
         return Err("Only draft expenses can change allocations".to_string());
     }
+    if !expense.total_amount.is_finite() {
+        return Err("Expense amount must be finite before changing allocations".into());
+    }
+    if params.lines.len() > MAX_ALLOCATION_ROWS {
+        return Err("Expense allocations exceed the supported review size".into());
+    }
+    let existing: Vec<_> = ctx
+        .db
+        .hr_expense_allocation()
+        .allocation_by_expense()
+        .filter(&expense_id)
+        .take(MAX_ALLOCATION_ROWS + 1)
+        .collect();
+    if existing.len() > MAX_ALLOCATION_ROWS {
+        return Err("Expense allocations exceed the supported review size".into());
+    }
+    let current_snapshot = allocation_snapshot(&expense, &existing)?;
+    lumiere_policy_core::expense_allocations::require_reviewed_allocation_snapshot(
+        params.expected_snapshot.as_deref(),
+        &current_snapshot,
+        existing.len(),
+    )
+    .map_err(str::to_owned)?;
     if params.lines.is_empty() {
+        if existing.is_empty() {
+            return Ok(());
+        }
         clear_allocations_for_expense(ctx, expense_id);
-        write_audit_log_v2(
+        let audit = write_audit_log_v2_returning(
             ctx,
             organization_id,
             AuditLogParams {
@@ -579,19 +697,27 @@ pub fn set_expense_allocations(
                 metadata: Some(r#"{"cleared":true}"#.into()),
             },
         );
+        record_expense_allocation_commit(ctx, &expense, &existing, &[], &audit)?;
         return Ok(());
     }
 
     let share_sum: f64 = params.lines.iter().map(|l| l.share_percent).sum();
-    if (share_sum - 100.0).abs() > 0.01 {
+    if !share_sum.is_finite() || (share_sum - 100.0).abs() > 0.01 {
         return Err(format!(
             "Allocation shares must total 100% (got {:.2})",
             share_sum
         ));
     }
     for line in &params.lines {
-        if line.share_percent <= 0.0 {
-            return Err("Each allocation share_percent must be positive".to_string());
+        if !line.share_percent.is_finite()
+            || line.share_percent <= 0.0
+            || line.share_percent > 100.0
+            || !(expense.total_amount * (line.share_percent / 100.0)).is_finite()
+        {
+            return Err(
+                "Each allocation share_percent must be finite, positive and at most 100"
+                    .to_string(),
+            );
         }
         if line.analytic_account_id.is_none() && line.project_id.is_none() {
             return Err("Each allocation needs analytic_account_id or project_id".to_string());
@@ -609,12 +735,29 @@ pub fn set_expense_allocations(
                 return Err("Allocation project does not belong to this company".to_string());
             }
         }
+        if let Some(id) = line.analytic_account_id {
+            let account = ctx
+                .db
+                .account_analytic_account()
+                .id()
+                .find(&id)
+                .ok_or("Allocation analytic account not found")?;
+            if account.organization_id != organization_id
+                || account.company_id != expense.company_id
+                || !account.active
+            {
+                return Err(
+                    "Allocation analytic account must be active in this company".to_string()
+                );
+            }
+        }
     }
 
     clear_allocations_for_expense(ctx, expense_id);
+    let mut inserted = Vec::with_capacity(params.lines.len());
     for line in params.lines {
         let amount = expense.total_amount * (line.share_percent / 100.0);
-        ctx.db.hr_expense_allocation().insert(HrExpenseAllocation {
+        let row = ctx.db.hr_expense_allocation().insert(HrExpenseAllocation {
             id: 0,
             organization_id,
             company_id: expense.company_id,
@@ -626,8 +769,9 @@ pub fn set_expense_allocations(
             billable: line.billable,
             metadata: line.metadata,
         });
+        inserted.push(row);
     }
-    write_audit_log_v2(
+    let audit = write_audit_log_v2_returning(
         ctx,
         organization_id,
         AuditLogParams {
@@ -641,6 +785,7 @@ pub fn set_expense_allocations(
             metadata: None,
         },
     );
+    record_expense_allocation_commit(ctx, &expense, &existing, &inserted, &audit)?;
     Ok(())
 }
 
@@ -653,6 +798,7 @@ pub fn create_expense_project_rebill(
     sheet_id: u64,
     params: CreateExpenseProjectRebillParams,
 ) -> Result<(), String> {
+    let mut business_audit_changes = Vec::new();
     check_permission(ctx, organization_id, "hr_expense_sheet", "post")?;
     check_permission(ctx, organization_id, "account_move", "create")?;
 
@@ -807,6 +953,11 @@ pub fn create_expense_project_rebill(
         sheet.currency_id
     };
 
+    let invoice_metadata = crate::documents::invoice_profile::capture_invoice_document_metadata(
+        ctx, organization_id, company_id, Some(partner_id),
+        Some(&serde_json::json!({ "expense_sheet_id": sheet_id, "kind": "expense_project_rebill", "client_request_id": params.client_request_id, "tax_ids": tax_ids, "amount_tax": amount_tax }).to_string()),
+    )?;
+
     let move_record = ctx.db.account_move().insert(AccountMove {
         id: 0,
         organization_id,
@@ -860,16 +1011,7 @@ pub fn create_expense_project_rebill(
         create_date: Some(ctx.timestamp),
         write_uid: Some(ctx.sender()),
         write_date: Some(ctx.timestamp),
-        metadata: Some(
-            serde_json::json!({
-                "expense_sheet_id": sheet_id,
-                "kind": "expense_project_rebill",
-                "client_request_id": params.client_request_id,
-                "tax_ids": tax_ids,
-                "amount_tax": amount_tax,
-            })
-            .to_string(),
-        ),
+        metadata: Some(invoice_metadata),
     });
 
     let rebill_project_ids: Vec<u64> = income_lines
@@ -955,9 +1097,10 @@ pub fn create_expense_project_rebill(
         ..sheet
     });
 
-    write_audit_log_v2(
+    business_audit_changes.extend(capture_business_audit(
         ctx,
         organization_id,
+        "create_expense_project_rebill",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "hr_expense_sheet",
@@ -976,7 +1119,7 @@ pub fn create_expense_project_rebill(
             changed_fields: vec!["rebill_move_id".into()],
             metadata: None,
         },
-    );
+    )?);
 
     let rebill_project_set: std::collections::BTreeSet<u64> =
         rebill_project_ids.iter().copied().collect();
@@ -1007,11 +1150,7 @@ pub fn create_expense_project_rebill(
         .find(&move_record.id)
         .ok_or("Rebill move not found after posting")?;
     let mut changes = vec![
-        RowChange::upsert_stdb_row(
-            "hr_expense_sheet",
-            serde_json::json!({"id": sheet.id}),
-            &sheet,
-        )?,
+        RowChange::upsert_stdb_row("expense_sheet", serde_json::json!({"id": sheet.id}), &sheet)?,
         RowChange::upsert_stdb_row(
             "account_move",
             serde_json::json!({"id": move_record.id}),
@@ -1062,7 +1201,7 @@ pub fn create_expense_project_rebill(
             organization_id,
             operation_id: "erp.create_expense_project_rebill".to_string(),
             correlation_id: format!("expense-sheet:{sheet_id}:rebill:{}", move_record.id),
-            changes,
+            changes: merge_business_audit_changes(changes, business_audit_changes)?,
         },
     )?;
 

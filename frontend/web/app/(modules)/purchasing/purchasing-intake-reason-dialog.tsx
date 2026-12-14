@@ -1,8 +1,9 @@
 "use client"
 
-import { useEffect, useId, useState, type FormEvent } from "react"
+import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { Button } from "@lumiere/ui/components/button"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@lumiere/ui/components/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@lumiere/ui/components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { Label } from "@lumiere/ui/components/label"
 import { Textarea } from "@lumiere/ui/components/textarea"
 
@@ -48,7 +49,9 @@ export function PurchasingIntakeReasonDialog({
   onSubmit,
 }: PurchasingIntakeReasonDialogProps) {
   const [reason, setReason] = useState("")
-  const reasonId = useId()
+  const reasonInput = useRef<HTMLTextAreaElement>(null)
+  const formId = useId()
+  const reasonId = `${formId}-reason`
   const content = copy[kind]
   const trimmedReason = reason.trim()
 
@@ -64,19 +67,20 @@ export function PurchasingIntakeReasonDialog({
 
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => !pending && onOpenChange(nextOpen)}>
-      <DialogContent>
-        <form onSubmit={submit} className="contents">
-          <DialogHeader>
-            <DialogTitle>{content.title}</DialogTitle>
-            <DialogDescription>
-              {content.description}
-              {intakeLabel ? ` Intake: ${intakeLabel}.` : ""}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-2">
+      <ErpModalContent size="form" initialFocus={reasonInput}>
+        <ErpModalHeader>
+          <DialogTitle>{content.title}</DialogTitle>
+          <DialogDescription>
+            {content.description}
+            {intakeLabel ? ` Intake: ${intakeLabel}.` : ""}
+          </DialogDescription>
+        </ErpModalHeader>
+        <ErpModalBody>
+          <form id={formId} onSubmit={submit} className="grid gap-2">
             <Label htmlFor={reasonId}>{content.label}</Label>
             <Textarea
               id={reasonId}
+              ref={reasonInput}
               autoFocus
               required
               maxLength={2_000}
@@ -88,17 +92,17 @@ export function PurchasingIntakeReasonDialog({
               onChange={(event) => setReason(event.target.value)}
             />
             {error ? <p id={`${reasonId}-error`} className="text-sm text-destructive" role="alert">{error}</p> : null}
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" variant={kind === "reject" ? "destructive" : "default"} disabled={!trimmedReason || pending}>
-              {pending ? content.pending : content.submit}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
+          </form>
+        </ErpModalBody>
+        <ErpModalFooter>
+          <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button type="submit" form={formId} variant={kind === "reject" ? "destructive" : "default"} disabled={!trimmedReason || pending}>
+            {pending ? content.pending : content.submit}
+          </Button>
+        </ErpModalFooter>
+      </ErpModalContent>
     </Dialog>
   )
 }

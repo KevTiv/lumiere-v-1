@@ -1,10 +1,87 @@
-import type { DashboardWidget, GridWidth } from "./dashboard-types"
+import { moduleHistoryTimestampMs } from "./module-history-filter"
+import { isHistoryDate } from "@lumiere/erp-shared/history-period"
+import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import { normalizeDashboardModel, resolveDashboardModelResourceKey, tableNameForResourceKey } from "@lumiere/stdb/stored-dashboard-model-registry"
+import type { DashboardWidget, DiagnosticWidget, GridWidth } from "./dashboard-types"
+import {
+  SHOP_SALES_MODEL,
+  chartRecordGroups,
+  resolveStoredDashboardDrillTarget,
+  type ChartDrillScope,
+  type StoredDashboardDrillTarget,
+} from "./stored-dashboard-drill-target"
+
+type DashboardRecord = { [key: string]: unknown }
 
 export type StoredDashboardDataSources = Record<string, Record<string, unknown>[]>
+
+export type StoredDashboardSourceStatus =
+  | "loading"
+  | "ready"
+  | "empty"
+  | "denied"
+  | "unavailable"
+  | "partial"
+
+export interface StoredDashboardSourceState {
+  status: StoredDashboardSourceStatus
+  rowCount: number
+  message?: string
+}
+
+export type StoredDashboardSourceStates = Record<string, StoredDashboardSourceState>
 
 export interface StoredDashboardResolverOptions {
   startMs?: number
   endMs?: number
+  timeZone?: string
+  sourceStates?: StoredDashboardSourceStates
+  shopSalesFilters?: { shop: string; productKey: string }
+  customDimensions?: StoredDashboardCustomDimensions
+  drillScope?: ChartDrillScope
+  onDrillTarget?: (target: StoredDashboardDrillTarget) => void
+}
+
+export type StoredDashboardCustomDimensions = Record<string, {
+  fields: readonly string[]
+  state: StoredDashboardSourceState
+}>
+
+export type StoredDashboardResolutionState =
+  | "ready"
+  | "empty"
+  | "invalid-definition"
+  | "denied"
+  | "unavailable"
+  | "partial"
+
+export type StoredDashboardResolutionIssueKind =
+  | "invalid-definition"
+  | "source-loading"
+  | "source-denied"
+  | "source-unavailable"
+  | "source-partial"
+  | "missing-timestamp"
+  | "missing-measure"
+
+export interface StoredDashboardResolutionIssue {
+  kind: StoredDashboardResolutionIssueKind
+  widgetId: string
+  model: string
+  message: string
+  rejectedRows?: number
+}
+
+export interface StoredDashboardResolution {
+  widgets: DashboardWidget[]
+  state: StoredDashboardResolutionState
+  issues: StoredDashboardResolutionIssue[]
+  sourceStates: StoredDashboardSourceStates
+}
+
+export interface StoredDashboardExportGate {
+  allowed: boolean
+  reason?: string
 }
 
 function scalarField(value: unknown): string {
@@ -28,42 +105,135 @@ function rowField(row: Record<string, unknown>, key: string): unknown {
   return undefined
 }
 
+function isRecord(value: unknown): value is DashboardRecord {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+}
+
+type DiagnosticCode = DiagnosticWidget["data"]["code"]
+interface ResolutionFailure {
+  code: DiagnosticCode
+  message: string
+  rejectedRows?: number
+}
+type ParseResult<T> =
+  | { ok: true; value: T }
+  | ({ ok: false } & ResolutionFailure)
+
+const DOMAIN_OPERATORS = new Set(["$in", "$ne", "$gte", "$lte", "$gt", "$lt"])
+
 function applyDomain(
   rows: Record<string, unknown>[],
   domain?: string | null,
-): Record<string, unknown>[] {
-  if (!domain?.trim()) return rows
+): ParseResult<Record<string, unknown>[]> {
+  if (!domain?.trim()) return { ok: true, value: rows }
+
+  let parsed: unknown
   try {
-    const parsed = JSON.parse(domain) as Record<string, unknown>
-    return rows.filter((row) =>
+    parsed = JSON.parse(domain)
+  } catch {
+    return { ok: false, code: "invalid-filter", message: "This widget has an invalid persisted filter definition." }
+  }
+  if (!isRecord(parsed)) {
+    return { ok: false, code: "invalid-filter", message: "This widget has an invalid persisted filter definition." }
+  }
+
+  for (const [field, expected] of Object.entries(parsed)) {
+    if (!field.trim()) return { ok: false, code: "invalid-filter", message: "This widget has an invalid persisted filter definition." }
+    if (!isRecord(expected)) continue
+    const entries = Object.entries(expected)
+    if (entries.length === 0) {
+      return { ok: false, code: "invalid-filter", message: `The filter for ${field} has no operator.` }
+    }
+    for (const [operator, operand] of entries) {
+      if (!DOMAIN_OPERATORS.has(operator)) {
+        return { ok: false, code: "invalid-operator", message: `This widget uses an unsupported filter operator: ${operator}.` }
+      }
+      if (operator === "$in" && !Array.isArray(operand)) {
+        return { ok: false, code: "invalid-filter", message: `The $in filter for ${field} must use an array.` }
+      }
+      if (
+        ["$gte", "$lte", "$gt", "$lt"].includes(operator) &&
+        !Number.isFinite(Number(operand))
+      ) {
+        return {
+          ok: false,
+          code: "invalid-filter",
+          message: `This widget has a non-numeric operand for ${operator}.`,
+        }
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    value: rows.filter((row) =>
       Object.entries(parsed).every(([key, expected]) => {
         const actual = scalarField(rowField(row, key))
-        if (expected && typeof expected === "object" && !Array.isArray(expected)) {
-          const ops = expected as Record<string, unknown>
-          return Object.entries(ops).every(([op, operand]) => {
-            if (op === "$in") {
-              return Array.isArray(operand) && operand.map((v) => String(v)).includes(actual)
+        if (isRecord(expected)) {
+          return Object.entries(expected).every(([operator, operand]) => {
+            if (operator === "$in") {
+              return (operand as unknown[]).map((value) => String(value)).includes(actual)
             }
-            if (op === "$ne") {
+            if (operator === "$ne") {
               return actual.toLowerCase() !== String(operand).toLowerCase()
             }
-            if (op === "$gte" || op === "$lte" || op === "$gt" || op === "$lt") {
-              const a = Number(actual)
-              const b = Number(operand)
-              if (!Number.isFinite(a) || !Number.isFinite(b)) return false
-              if (op === "$gte") return a >= b
-              if (op === "$lte") return a <= b
-              if (op === "$gt") return a > b
-              return a < b
-            }
-            return true
+            const actualNumber = Number(actual)
+            const operandNumber = Number(operand)
+            if (!Number.isFinite(actualNumber) || !Number.isFinite(operandNumber)) return false
+            if (operator === "$gte") return actualNumber >= operandNumber
+            if (operator === "$lte") return actualNumber <= operandNumber
+            if (operator === "$gt") return actualNumber > operandNumber
+            return actualNumber < operandNumber
           })
         }
         return actual.toLowerCase() === String(expected).toLowerCase()
       }),
-    )
+    ),
+  }
+}
+
+interface StoredDashboardBindingV1 {
+  version: 1
+  timeField: string | null
+  measureField: string | null
+  /** Optional for measures whose currency is not stored in currency_id. */
+  currencyField?: string | null
+  missingTimestampPolicy: "reject"
+  missingMeasurePolicy: "reject"
+}
+
+function parseBinding(raw: unknown): ParseResult<StoredDashboardBindingV1 | null> {
+  const encoded = scalarField(raw).trim()
+  if (!encoded) return { ok: true, value: null }
+  try {
+    const parsed = JSON.parse(encoded) as Partial<StoredDashboardBindingV1>
+    if (
+      parsed.version !== 1 ||
+      (parsed.timeField != null && typeof parsed.timeField !== "string") ||
+      (parsed.measureField != null && typeof parsed.measureField !== "string") ||
+      (parsed.currencyField != null && typeof parsed.currencyField !== "string") ||
+      parsed.missingTimestampPolicy !== "reject" ||
+      parsed.missingMeasurePolicy !== "reject"
+    ) {
+      throw new Error("invalid binding")
+    }
+    return {
+      ok: true,
+      value: {
+        version: 1,
+        timeField: parsed.timeField?.trim() || null,
+        measureField: parsed.measureField?.trim() || null,
+        currencyField: parsed.currencyField?.trim() || null,
+        missingTimestampPolicy: "reject",
+        missingMeasurePolicy: "reject",
+      },
+    }
   } catch {
-    return rows
+    return {
+      ok: false,
+      code: "invalid-binding",
+      message: "This widget has an invalid time or measure binding.",
+    }
   }
 }
 
@@ -72,20 +242,24 @@ interface SortOrder {
   direction: "asc" | "desc"
 }
 
-function parseSortOrder(raw: unknown): SortOrder | null {
-  if (typeof raw !== "string" || !raw.trim()) return null
+function parseSortOrder(raw: unknown): ParseResult<SortOrder | null> {
+  if (raw == null || raw === "") return { ok: true, value: null }
+  if (typeof raw !== "string" || !raw.trim()) {
+    return { ok: false, code: "invalid-sort", message: "The widget sort order must be a JSON string." }
+  }
   try {
-    const parsed = JSON.parse(raw) as Record<string, unknown>
-    const entry = Object.entries(parsed)[0]
-    if (!entry) return null
-    const [field, dir] = entry
-    if (!field) return null
-    return {
-      field,
-      direction: String(dir).toLowerCase() === "asc" ? "asc" : "desc",
+    const parsed = JSON.parse(raw) as unknown
+    if (!isRecord(parsed) || Object.keys(parsed).length !== 1) {
+      return { ok: false, code: "invalid-sort", message: "The widget sort order must contain one field." }
     }
+    const [field, direction] = Object.entries(parsed)[0]!
+    const normalized = String(direction).toLowerCase()
+    if (!field.trim() || (normalized !== "asc" && normalized !== "desc")) {
+      return { ok: false, code: "invalid-sort", message: "The widget sort direction must be asc or desc." }
+    }
+    return { ok: true, value: { field, direction: normalized } }
   } catch {
-    return null
+    return { ok: false, code: "invalid-sort", message: "The widget sort order is not valid JSON." }
   }
 }
 
@@ -98,72 +272,224 @@ function sortRowsByField(
     const bv = rowField(b, sortOrder.field)
     const an = Number(av)
     const bn = Number(bv)
-    const cmp =
+    const comparison =
       Number.isFinite(an) && Number.isFinite(bn)
         ? an - bn
         : scalarField(av).localeCompare(scalarField(bv))
-    return sortOrder.direction === "asc" ? cmp : -cmp
+    return sortOrder.direction === "asc" ? comparison : -comparison
   })
 }
 
-const TIMESTAMP_FIELDS = ["date_order", "date", "create_date"]
-
 function timestampToMs(raw: unknown): number | null {
-  if (raw == null) return null
-  if (raw instanceof Date) return raw.getTime()
-  if (typeof raw === "object") {
-    const obj = raw as Record<string, unknown>
-    if ("some" in obj) return timestampToMs(obj.some)
-    const toDate = (obj as { toDate?: () => Date }).toDate
-    if (typeof toDate === "function") {
-      const date = toDate.call(raw)
-      return date instanceof Date ? date.getTime() : null
-    }
-    if ("__timestamp_micros_since_unix_epoch__" in obj) {
-      return timestampToMs(obj.__timestamp_micros_since_unix_epoch__)
-    }
-    return null
+  if (raw !== null && typeof raw === "object" && "toDate" in raw && typeof raw.toDate === "function") {
+    return moduleHistoryTimestampMs(raw.toDate())
   }
-  const n = Number(raw)
-  if (!Number.isFinite(n) || n <= 0) return null
-  return n > 1e15 ? n / 1000 : n
+  // Preserve the legacy bare-microsecond representation; typed STDB timestamps
+  // and date strings have explicit units and support pre-1970 dates without guessing.
+  const legacyNumeric = typeof raw === "number" || typeof raw === "bigint" ||
+    (typeof raw === "string" && /^-?\d+(?:\.\d+)?$/.test(raw))
+  return moduleHistoryTimestampMs(raw, "UTC", legacyNumeric && Math.abs(Number(raw)) > 1e15 ? "microseconds" : "milliseconds")
 }
 
 function applyTimeRange(
   rows: Record<string, unknown>[],
+  timeField: string | null,
   startMs?: number,
   endMs?: number,
-): Record<string, unknown>[] {
-  if (startMs == null && endMs == null) return rows
-  return rows.filter((row) => {
-    let ms: number | null = null
-    for (const field of TIMESTAMP_FIELDS) {
-      ms = timestampToMs(rowField(row, field))
-      if (ms != null) break
+  timeZone = "UTC",
+): ParseResult<Record<string, unknown>[]> {
+  if (startMs == null && endMs == null) return { ok: true, value: rows }
+  if (!timeField) {
+    return {
+      ok: false,
+      code: "missing-time-field",
+      message: "This widget does not declare a time field for the selected date range.",
     }
-    if (ms == null) return true
-    if (startMs != null && ms < startMs) return false
-    if (endMs != null && ms > endMs) return false
-    return true
+  }
+  // A Shop Sales date is a calendar day. Cache local midnight across all products on that day.
+  const dates = new Map<string, number | null>()
+  const timestamps = rows.map((row) => {
+    const raw = rowField(row, timeField)
+    if (!isHistoryDate(raw)) return timestampToMs(raw)
+    if (!dates.has(raw)) {
+      try {
+        dates.set(raw, moduleHistoryTimestampMs(raw, timeZone))
+      } catch {
+        dates.set(raw, null)
+      }
+    }
+    return dates.get(raw)
   })
+  const rejectedRows = timestamps.filter((value) => value == null).length
+  if (rejectedRows > 0) {
+    return {
+      ok: false,
+      code: "invalid-timestamp",
+      message: `This widget has incomplete timestamp data in ${timeField}.`,
+      rejectedRows,
+    }
+  }
+  return {
+    ok: true,
+    value: rows.filter((_row, index) => {
+      const timestamp = timestamps[index]!
+      if (startMs != null && timestamp < startMs) return false
+      if (endMs != null && timestamp >= endMs) return false
+      return true
+    }),
+  }
+}
+
+const AGGREGATIONS = new Set(["count", "sum", "average", "avg", "min", "max"])
+
+function normalizeAggregation(raw: unknown): ParseResult<string> {
+  const aggregation = String(raw ?? "count").toLowerCase()
+  return AGGREGATIONS.has(aggregation)
+    ? { ok: true, value: aggregation }
+    : { ok: false, code: "invalid-aggregation", message: `The aggregation ${aggregation} is not supported.` }
+}
+
+function applyMeasureCompleteness(
+  rows: Record<string, unknown>[],
+  field: string,
+  aggregation: string,
+  binding: StoredDashboardBindingV1 | null,
+): ParseResult<Record<string, unknown>[]> {
+  if (aggregation === "count") return { ok: true, value: rows }
+  if (!binding?.measureField || binding.measureField !== field) {
+    return {
+      ok: false,
+      code: "missing-measure",
+      message: "This widget does not declare the measure used by its aggregation.",
+    }
+  }
+  if (rows.length === 0 && aggregation !== "sum") {
+    return {
+      ok: false,
+      code: "missing-measure",
+      message: `There are no observations to calculate ${aggregation} for ${field}.`,
+    }
+  }
+  const rejectedRows = rows.filter((row) => {
+    const encoded = scalarField(rowField(row, field)).trim()
+    return encoded === "" || !Number.isFinite(Number(encoded))
+  }).length
+  if (rejectedRows > 0) {
+    return {
+      ok: false,
+      code: "missing-measure",
+      message: `This widget has incomplete numeric data in ${field}.`,
+      rejectedRows,
+    }
+  }
+  return { ok: true, value: rows }
 }
 
 function aggregateValue(
   rows: Record<string, unknown>[],
   field: string,
-  aggregation?: string | null,
+  aggregation: string,
 ): number {
-  const agg = (aggregation ?? "count").toLowerCase()
-  if (agg === "count") return rows.length
-  const values = rows
-    .map((row) => Number(rowField(row, field) ?? 0))
-    .filter((n) => Number.isFinite(n))
-  if (values.length === 0) return 0
-  if (agg === "sum") return values.reduce((sum, n) => sum + n, 0)
-  if (agg === "average" || agg === "avg") return values.reduce((sum, n) => sum + n, 0) / values.length
-  if (agg === "min") return Math.min(...values)
-  if (agg === "max") return Math.max(...values)
-  return rows.length
+  if (aggregation === "count") return rows.length
+  const values = rows.map((row) => Number(scalarField(rowField(row, field))))
+  if (values.length === 0) return aggregation === "sum" ? 0 : Number.NaN
+  if (aggregation === "sum") return values.reduce((sum, value) => sum + value, 0)
+  if (aggregation === "average" || aggregation === "avg") {
+    return values.reduce((sum, value) => sum + value, 0) / values.length
+  }
+  if (aggregation === "min") return Math.min(...values)
+  return Math.max(...values)
+}
+
+const CURRENCY_SOURCE_KEYS = ["currency", "currencies", "res_currency"]
+
+function modelTable(model: string): string {
+  const resource = resolveDashboardModelResourceKey(model)
+  return resource ? tableNameForResourceKey(resource) : normalizeDashboardModel(model)
+}
+
+function monetaryMeasure(model: string, field: string, binding: StoredDashboardBindingV1 | null): boolean {
+  if (binding?.currencyField) return true
+  const key = field.replace(/_/g, "").toLowerCase()
+  // unit_amount on timesheets is a duration, not money.
+  if (key !== "unitamount" && /amount|revenue|price|balance|cost/.test(key) && !key.endsWith("id")) return true
+  if (["debit", "credit", "debitcurrency", "creditcurrency", "margin", "wage", "salary", "fee"].includes(key)) return true
+  return modelTable(model) === "stock_quant" && ["value", "cost"].includes(key)
+}
+
+function defaultCurrencyField(model: string, field: string): string {
+  const normalizedModel = modelTable(model)
+  const key = field.replace(/_/g, "").toLowerCase()
+  if (["opportunity", "crm_opportunity", "crm_lead"].includes(normalizedModel)) return "company_currency_id"
+  if (["account_move_line", "account_move_lines"].includes(normalizedModel) &&
+    ["debit", "credit", "balance", "amountresidual"].includes(key)) return "company_currency_id"
+  if (["account_move", "account_moves"].includes(normalizedModel) &&
+    key.endsWith("signed") && key !== "amounttotalincurrencysigned") return "company_currency_id"
+  return "currency_id"
+}
+
+interface MonetaryGroup {
+  code: string
+  decimals: number
+  amounts: bigint[]
+}
+
+function monetaryKpiValue(
+  rows: DashboardRecord[],
+  model: string,
+  field: string,
+  aggregation: string,
+  binding: StoredDashboardBindingV1 | null,
+  currencies: DashboardRecord[],
+): ParseResult<string> {
+  const fail = (message: string): ParseResult<string> => ({ ok: false, code: "missing-measure", message })
+  // No rows establish no monetary unit. An empty sum is a bare zero, never an invented $0.
+  if (rows.length === 0) return aggregation === "sum"
+    ? { ok: true, value: "0" }
+    : fail(`There are no observations to calculate ${aggregation} for ${field}.`)
+  const currencyField = binding?.currencyField ?? defaultCurrencyField(model, field)
+  const catalog = new Map<string, DashboardRecord | null>()
+  for (const currency of currencies) {
+    const id = parseStrictU64(currency.id)?.toString()
+    if (id) catalog.set(id, catalog.has(id) ? null : currency)
+  }
+  const groups = new Map<string, MonetaryGroup>()
+  for (const row of rows) {
+    const parsedId = parseStrictU64(rowField(row, currencyField))
+    if (!parsedId) return fail(`The currency in ${currencyField} is unavailable. This monetary total cannot be verified.`)
+    const id = parsedId.toString()
+    const currency = catalog.get(id)
+    if (!currency) return fail(`Currency #${id} is unavailable or ambiguous. This monetary total cannot be verified.`)
+    const code = scalarField(currency.code).trim().toUpperCase()
+    const decimals = rowField(currency, "decimal_places")
+    if (!/^[A-Z]{3}$/.test(code) || typeof decimals !== "number" || !Number.isInteger(decimals) || decimals < 0 || decimals > 6) {
+      return fail(`The code or precision of currency #${id} is unavailable. This monetary total cannot be verified.`)
+    }
+    const encoded = scalarField(rowField(row, field)).trim()
+    if (!/^-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(encoded)) return fail(`This widget has incomplete monetary data in ${field}.`)
+    const scaled = Number(encoded) * 10 ** decimals
+    const rounded = Math.round(scaled)
+    if (!Number.isSafeInteger(rounded) || Math.abs(scaled - rounded) >= 0.000001 || (rounded === 0 && Number(encoded) !== 0)) {
+      return fail(`The amount in ${field} cannot be represented safely in currency #${id}.`)
+    }
+    const group: MonetaryGroup = groups.get(id) ?? { code, decimals, amounts: [] }
+    group.amounts.push(BigInt(rounded))
+    groups.set(id, group)
+  }
+  const values: string[] = []
+  for (const [id, group] of [...groups.entries()].sort(([a], [b]) => BigInt(a) < BigInt(b) ? -1 : 1)) {
+    let minor = group.amounts.reduce((sum, amount) => sum + amount, 0n)
+    if (aggregation === "min") minor = group.amounts.reduce((min, amount) => amount < min ? amount : min)
+    if (aggregation === "max") minor = group.amounts.reduce((max, amount) => amount > max ? amount : max)
+    if (minor > BigInt(Number.MAX_SAFE_INTEGER) || minor < BigInt(Number.MIN_SAFE_INTEGER)) return fail("This monetary total exceeds the supported precision.")
+    const amount = Number(minor) / (aggregation === "avg" || aggregation === "average" ? group.amounts.length : 1) / 10 ** group.decimals
+    const formatted = new Intl.NumberFormat(undefined, {
+      style: "currency", currency: group.code, currencyDisplay: "code",
+      minimumFractionDigits: group.decimals, maximumFractionDigits: group.decimals,
+    }).format(amount)
+    values.push(groups.size > 1 ? `${formatted} (#${id})` : formatted)
+  }
+  return { ok: true, value: values.join(" · ") }
 }
 
 function gridWidthFromColumns(width: number): GridWidth {
@@ -184,14 +510,93 @@ function widgetTypeTag(value: unknown): string {
 
 const CHART_COLORS = ["#6366f1", "#8b5cf6", "#22c55e", "#f59e0b", "#ef4444", "#06b6d4"]
 
-export function resolveStoredDashboardWidgets(
+function diagnosticWidget(
+  widgetId: string,
+  title: string,
+  width: GridWidth,
+  failure: ResolutionFailure,
+): DiagnosticWidget {
+  return {
+    id: widgetId,
+    type: "diagnostic",
+    title,
+    width,
+    data: {
+      code: failure.code,
+      message: failure.message,
+      ...(failure.rejectedRows == null ? {} : { rejectedRows: failure.rejectedRows }),
+    },
+  }
+}
+
+function failureIssue(
+  widgetId: string,
+  model: string,
+  failure: ResolutionFailure,
+): StoredDashboardResolutionIssue {
+  const kind = failure.code === "invalid-timestamp"
+    ? "missing-timestamp"
+    : failure.code === "missing-measure"
+      ? "missing-measure"
+      : "invalid-definition"
+  return {
+    kind,
+    widgetId,
+    model,
+    message: failure.message,
+    ...(failure.rejectedRows == null ? {} : { rejectedRows: failure.rejectedRows }),
+  }
+}
+
+function sourceIssue(
+  widgetId: string,
+  model: string,
+  state: StoredDashboardSourceState,
+): StoredDashboardResolutionIssue | null {
+  if (state.status === "loading") {
+    return { kind: "source-loading", widgetId, model, message: state.message ?? `Source ${model} is loading.` }
+  }
+  if (state.status === "denied") {
+    return { kind: "source-denied", widgetId, model, message: state.message ?? `Access to source ${model} was denied.` }
+  }
+  if (state.status === "unavailable") {
+    return { kind: "source-unavailable", widgetId, model, message: state.message ?? `Source ${model} is unavailable.` }
+  }
+  if (state.status === "partial") {
+    return { kind: "source-partial", widgetId, model, message: state.message ?? `Source ${model} is partial.` }
+  }
+  return null
+}
+
+function resolutionState(
+  widgets: DashboardWidget[],
+  issues: StoredDashboardResolutionIssue[],
+  hasSourceRows: boolean,
+): StoredDashboardResolutionState {
+  if (issues.some((issue) => issue.kind === "invalid-definition")) return "invalid-definition"
+  const denied = issues.some((issue) => issue.kind === "source-denied")
+  const unavailable = issues.some((issue) => issue.kind === "source-unavailable")
+  const incomplete = issues.some((issue) =>
+    issue.kind === "source-partial" ||
+    issue.kind === "missing-timestamp" ||
+    issue.kind === "missing-measure" ||
+    issue.kind === "source-loading",
+  )
+  if (widgets.length > 0 && (denied || unavailable || incomplete)) return "partial"
+  if (denied) return "denied"
+  if (unavailable || issues.some((issue) => issue.kind === "source-loading")) return "unavailable"
+  if (incomplete) return "partial"
+  return hasSourceRows ? "ready" : "empty"
+}
+
+export function resolveStoredDashboard(
   widgetRows: Record<string, unknown>[],
   widgetIds: Array<bigint | number>,
   dataSources: StoredDashboardDataSources,
   options?: StoredDashboardResolverOptions,
-): DashboardWidget[] {
+): StoredDashboardResolution {
   const idSet = new Set(widgetIds.map((id) => String(id)))
-  const widgets = widgetRows
+  const storedWidgets = widgetRows
     .filter((row) => idSet.has(String(row.id ?? "")))
     .filter((row) => row.isActive !== false && row.is_active !== false)
     .sort((a, b) => {
@@ -203,176 +608,367 @@ export function resolveStoredDashboardWidgets(
       return ax - bx
     })
 
-  const resolved: DashboardWidget[] = []
+  const widgets: DashboardWidget[] = []
+  const issues: StoredDashboardResolutionIssue[] = []
+  const usedSourceStates: StoredDashboardSourceStates = {}
+  let hasSourceRows = false
 
-  widgets.forEach((row, index) => {
-    const model = String(row.model ?? "")
-    const sourceRows = applyTimeRange(
-      applyDomain(
-        dataSources[model] ?? [],
-        (row.domain as string | null | undefined) ?? null,
-      ),
-      options?.startMs,
-      options?.endMs,
-    )
-    const sortOrder = parseSortOrder(row.sortOrder ?? row.sort_order)
-    const fields = Array.isArray(row.fields)
-      ? row.fields.map((f) => String(f))
-      : []
-    const primaryField = fields[0] ?? "id"
-    const groupBy = String(row.groupBy ?? row.group_by ?? "")
-    const aggregation = String(row.aggregation ?? "count")
-    const chartType = String(row.chartType ?? row.chart_type ?? "bar").toLowerCase()
-    const widgetType = widgetTypeTag(row.widgetType ?? row.widget_type)
+  storedWidgets.forEach((row, index) => {
+    const widgetId = String(row.id ?? index)
+    const model = String(row.model ?? "").trim()
     const title = String(row.name ?? "Widget")
     const width = gridWidthFromColumns(Number(row.width ?? 6))
-    const id = String(row.id ?? index)
+    const pushDiagnostic = (failure: ResolutionFailure) => {
+      widgets.push(diagnosticWidget(widgetId, title, width, failure))
+      issues.push(failureIssue(widgetId, model, failure))
+    }
+
+    if (!model) {
+      pushDiagnostic({
+        code: "missing-model",
+        message: "The widget has no data source.",
+      })
+      return
+    }
+
+    const rawRows = dataSources[model] ?? []
+    const shopSales = model === SHOP_SALES_MODEL
+    const scope = options?.drillScope
+    const state = options?.sourceStates?.[model] ?? {
+      status: rawRows.length === 0 ? "empty" : "ready",
+      rowCount: rawRows.length,
+    }
+    const denied = state.status === "denied" || (shopSales && scope && (
+      !scope.identity || !scope.canRead("sales")
+      || rawRows.some((sale) => String(sale.companyId ?? sale.company_id) !== scope.companyId)
+    ))
+    // A cached result cannot authorize either a total or the count of hidden rows.
+    const visibleState: StoredDashboardSourceState = denied
+      ? { status: "denied", rowCount: 0, message: shopSales ? undefined : state.message }
+      : state
+    usedSourceStates[model] = visibleState
+    const currentSourceIssue = sourceIssue(widgetId, model, visibleState)
+    if (currentSourceIssue) issues.push(currentSourceIssue)
+    if (denied || state.status === "loading" || state.status === "unavailable") return
+    if (shopSales && state.status === "partial") return
+    const filters = shopSales && options?.shopSalesFilters
+    const eligible = filters ? rawRows.filter((sale) =>
+      (!filters.shop || sale.shop === filters.shop) &&
+      (!filters.productKey || sale.productKey === filters.productKey),
+    ) : rawRows
+    if (!shopSales) hasSourceRows ||= rawRows.length > 0
+    const bindingResult = parseBinding(row.configuration)
+    if (!bindingResult.ok) {
+      pushDiagnostic(bindingResult)
+      return
+    }
+    const binding = bindingResult.value
+
+    const domainResult = applyDomain(eligible, (row.domain as string | null | undefined) ?? null)
+    if (!domainResult.ok) {
+      pushDiagnostic(domainResult)
+      return
+    }
+
+    const timeResult = applyTimeRange(
+      domainResult.value,
+      binding?.timeField ?? null,
+      options?.startMs,
+      options?.endMs,
+      options?.timeZone,
+    )
+    if (!timeResult.ok) {
+      pushDiagnostic(timeResult)
+      return
+    }
+
+    const sortResult = parseSortOrder(row.sortOrder ?? row.sort_order)
+    if (!sortResult.ok) {
+      pushDiagnostic(sortResult)
+      return
+    }
+
+    const fields = Array.isArray(row.fields) ? row.fields.map((field) => String(field)) : []
+    const primaryField = fields[0] ?? "id"
+    const groupBy = String(row.groupBy ?? row.group_by ?? "")
+    const aggregationResult = normalizeAggregation(row.aggregation)
+    if (!aggregationResult.ok) {
+      pushDiagnostic(aggregationResult)
+      return
+    }
+    const measureResult = applyMeasureCompleteness(
+      timeResult.value,
+      primaryField,
+      aggregationResult.value,
+      binding,
+    )
+    if (!measureResult.ok) {
+      pushDiagnostic(measureResult)
+      return
+    }
+
+    const sourceRows = measureResult.value
+    if (shopSales) hasSourceRows ||= sourceRows.length > 0
+    const chartType = String(row.chartType ?? row.chart_type ?? "bar").toLowerCase()
+    const widgetType = widgetTypeTag(row.widgetType ?? row.widget_type)
 
     if (widgetType === "Kpi") {
-      const value = aggregateValue(sourceRows, primaryField, aggregation)
-      const isCurrency = primaryField.includes("amount") || primaryField.includes("revenue")
-      resolved.push({
-        id,
+      const aggregation = aggregationResult.value
+      let value: string
+      // This source is already verified as whole RWF. It has no tenant currency_id to resolve.
+      const rwf = model === SHOP_SALES_MODEL && primaryField === "amount_rwf" && aggregation !== "count"
+      if (!rwf && aggregation !== "count" && monetaryMeasure(model, primaryField, binding)) {
+        const currencyKey = CURRENCY_SOURCE_KEYS.find((key) => Object.hasOwn(dataSources, key)) ?? "currency"
+        const currencyState = options?.sourceStates?.[currencyKey]
+        if (currencyState) {
+          usedSourceStates[currencyKey] = currencyState
+          const issue = sourceIssue(widgetId, currencyKey, currencyState)
+          if (issue) {
+            issues.push(issue)
+            if (currencyState.status === "partial") pushDiagnostic({ code: "missing-measure", message: issue.message })
+            return
+          }
+        }
+        const result = monetaryKpiValue(sourceRows, model, primaryField, aggregation, binding, dataSources[currencyKey] ?? [])
+        if (!result.ok) {
+          pushDiagnostic(result)
+          return
+        }
+        value = result.value
+      } else {
+        const number = aggregateValue(sourceRows, primaryField, aggregation)
+        if (!Number.isFinite(number)) {
+          pushDiagnostic({ code: "missing-measure", message: "This aggregate exceeds the supported numeric range." })
+          return
+        }
+        value = rwf ? `RWF ${number.toLocaleString()}` : number.toLocaleString()
+      }
+      widgets.push({
+        id: widgetId,
         type: "kpi",
         title,
         width,
         data: {
-          value: isCurrency ? `$${Math.round(value).toLocaleString()}` : value.toLocaleString(),
+          value,
           label: title,
         },
       })
       return
     }
 
-    if (widgetType === "Chart" && groupBy) {
-        const groups = new Map<string, Record<string, unknown>[]>()
-        for (const sourceRow of sourceRows) {
-          const key = scalarField(rowField(sourceRow, groupBy)) || "—"
-          const bucket = groups.get(key) ?? []
-          bucket.push(sourceRow)
-          groups.set(key, bucket)
+    if (widgetType === "Chart") {
+      if (!groupBy) {
+        pushDiagnostic({
+          code: "missing-group-by",
+          message: "A chart widget requires a group-by field.",
+        })
+        return
+      }
+      if (groupBy.startsWith("custom:")) {
+        const dimensions = options?.customDimensions?.[model]
+        if (dimensions && dimensions.state.status !== "ready" && dimensions.state.status !== "empty") {
+          const issue = sourceIssue(widgetId, model, dimensions.state)
+          if (issue) issues.push(issue)
+          return
         }
-        const unsorted = [...groups.entries()].map(([name, grouped]) => ({
-          name,
-          value: aggregateValue(grouped, primaryField, aggregation),
-        }))
-        if (sortOrder && sortOrder.field === groupBy) {
-          unsorted.sort((a, b) =>
-            sortOrder.direction === "asc"
-              ? a.name.localeCompare(b.name)
-              : b.name.localeCompare(a.name),
-          )
-        } else if (sortOrder && sortOrder.field === "value") {
-          unsorted.sort((a, b) =>
-            sortOrder.direction === "asc" ? a.value - b.value : b.value - a.value,
-          )
-        } else {
-          unsorted.sort((a, b) => b.value - a.value)
-        }
-        const entries = unsorted.slice(0, Number(row.limit ?? 12))
-
-        if (chartType === "pie" || chartType === "donut") {
-          resolved.push({
-            id,
-            type: "donut-chart",
-            title,
-            width,
-            data: {
-              segments: entries.map((entry, i) => ({
-                name: entry.name,
-                value: entry.value,
-                color: CHART_COLORS[i % CHART_COLORS.length],
-              })),
-            },
+        if (aggregationResult.value !== "count" || !dimensions?.fields.includes(groupBy)) {
+          issues.push({
+            kind: "source-unavailable",
+            widgetId,
+            model,
+            message: "The chart’s custom Sales field is unavailable.",
           })
           return
         }
-
-        if (chartType === "line" || chartType === "area") {
-          resolved.push({
-            id,
-            type: chartType === "area" ? "area-chart" : "line-chart",
-            title,
-            width,
-            data: {
-              xAxisKey: "category",
-              series: [{ name: primaryField, color: CHART_COLORS[0] }],
-              values: entries.map((entry) => ({
-                category: entry.name,
-                [primaryField]: entry.value,
-              })),
-            },
-          })
-          return
+      }
+      const groups = new Map<string, Record<string, unknown>[]>()
+      for (const sourceRow of sourceRows) {
+        const rawKey = rowField(sourceRow, groupBy)
+        const timestamp = binding?.timeField === groupBy ? timestampToMs(rawKey) : null
+        const key = timestamp == null
+          ? scalarField(rawKey) || "—"
+          : new Date(timestamp).toISOString().slice(0, 10)
+        const bucket = groups.get(key) ?? []
+        bucket.push(sourceRow)
+        groups.set(key, bucket)
+      }
+      const groupedValues = [...groups.entries()].map(([name, grouped]) => ({
+        name,
+        value: aggregateValue(grouped, primaryField, aggregationResult.value),
+      }))
+      if (sortResult.value?.field === groupBy) {
+        groupedValues.sort((a, b) =>
+          sortResult.value!.direction === "asc"
+            ? a.name.localeCompare(b.name)
+            : b.name.localeCompare(a.name),
+        )
+      } else if (sortResult.value?.field === "value") {
+        groupedValues.sort((a, b) =>
+          sortResult.value!.direction === "asc" ? a.value - b.value : b.value - a.value,
+        )
+      } else {
+        groupedValues.sort((a, b) => b.value - a.value)
+      }
+      const entries = groupedValues.slice(0, Number(row.limit ?? 12))
+      const categories = entries.map((entry) => entry.name)
+      const drillModel = modelTable(model)
+      const sourceRecords = scope && state.status === "ready"
+        ? chartRecordGroups(drillModel, groupBy,
+            shopSales ? groupedValues.map((entry) => entry.name) : categories, groups, scope)
+        : undefined
+      if (shopSales && sourceRecords) {
+        sourceRecords.scopeKey = JSON.stringify([sourceRecords.scopeKey, options?.startMs, options?.endMs, filters])
+        sourceRecords.shopSales = {
+          visibleGroups: categories.length,
+          ...(primaryField === "amount_rwf" && aggregationResult.value === "sum"
+            ? { totalRwf: groupedValues.reduce((sum, group) => sum + group.value, 0) }
+            : {}),
         }
+      }
+      // An ordinary category link cannot express a time range or a saved domain.
+      // Keep those groups in the exact record inspector instead of opening a broader list.
+      const direct = state.status === "ready" && (!scope || !!sourceRecords) &&
+        options?.startMs == null && options?.endMs == null && !row.domain &&
+        categories.every((value) => resolveStoredDashboardDrillTarget(drillModel, groupBy, value))
+      const onDrill = direct && options?.onDrillTarget
+        ? (value: string) => {
+            if (!categories.includes(value)) return
+            const target = resolveStoredDashboardDrillTarget(drillModel, groupBy, value)
+            if (target) options.onDrillTarget?.(scope
+              ? { ...target, href: target.href + `&companyId=${scope.companyId}` }
+              : target)
+          }
+        : undefined
 
-        resolved.push({
-          id,
-          type: "bar-chart",
+      if (chartType === "pie" || chartType === "donut") {
+        widgets.push({
+          id: widgetId,
+          type: "donut-chart",
+          sourceRecords,
           title,
           width,
           data: {
-            categoryKey: "category",
-            layout: "horizontal",
-            series: [{ name: "Value", color: CHART_COLORS[0] }],
-            values: entries.map((entry) => ({
-              category: entry.name,
-              Value: entry.value,
+            segments: entries.map((entry, colorIndex) => ({
+              name: entry.name,
+              value: entry.value,
+              color: CHART_COLORS[colorIndex % CHART_COLORS.length],
             })),
+            onSegmentClick: onDrill,
           },
         })
+        return
+      }
+      if (chartType === "line" || chartType === "area") {
+        widgets.push({
+          id: widgetId,
+          type: chartType === "area" ? "area-chart" : "line-chart",
+          sourceRecords,
+          title,
+          width,
+          data: {
+            xAxisKey: "category",
+            onCategoryClick: onDrill,
+            series: [{ name: primaryField, color: CHART_COLORS[0] }],
+            values: entries.map((entry) => ({ category: entry.name, [primaryField]: entry.value })),
+          },
+        })
+        return
+      }
+      if (chartType !== "bar") {
+        pushDiagnostic({
+          code: "invalid-chart-type",
+          message: `The chart type ${chartType} is not supported.`,
+        })
+        return
+      }
+      widgets.push({
+        id: widgetId,
+        type: "bar-chart",
+        sourceRecords,
+        title,
+        width,
+        data: {
+          categoryKey: "category",
+          layout: "horizontal",
+          series: [{ name: "Value", color: CHART_COLORS[0] }],
+          values: entries.map((entry) => ({ category: entry.name, Value: entry.value })),
+          onCategoryClick: onDrill,
+        },
+      })
       return
     }
 
     if (widgetType === "Table" || widgetType === "List") {
       const limit = Number(row.limit ?? 10)
       const displayFields = fields.length > 0 ? fields : ["name"]
-      const orderedRows = sortOrder ? sortRowsByField(sourceRows, sortOrder) : sourceRows
-      resolved.push({
-        id,
+      const orderedRows = sortResult.value ? sortRowsByField(sourceRows, sortResult.value) : sourceRows
+      widgets.push({
+        id: widgetId,
         type: "table",
         title,
         width,
         data: {
-          columns: displayFields.map((field) => ({
-            key: snakeToCamel(field),
-            label: field.replace(/_/g, " "),
-          })),
+          columns: displayFields.map((field) => ({ key: snakeToCamel(field), label: field.replace(/_/g, " ") })),
           rows: orderedRows.slice(0, limit).map((sourceRow) => {
-            const out: Record<string, string | number> = {}
+            const output: Record<string, string | number> = {}
             for (const field of displayFields) {
-              const camel = snakeToCamel(field)
               const raw = rowField(sourceRow, field)
-              out[camel] =
-                typeof raw === "number" ? raw : scalarField(raw) || "—"
+              output[snakeToCamel(field)] = typeof raw === "number" ? raw : scalarField(raw) || "—"
             }
-            return out
+            return output
           }),
         },
       })
+      return
     }
+
+    pushDiagnostic({
+      code: "invalid-widget-type",
+      message: `The widget type ${widgetType || "(empty)"} is not supported.`,
+    })
   })
 
-  return resolved
+  return {
+    widgets,
+    issues,
+    sourceStates: usedSourceStates,
+    state: resolutionState(widgets, issues, hasSourceRows),
+  }
+}
+
+/** Compatibility helper that preserves safe diagnostic cards. */
+export function resolveStoredDashboardWidgets(
+  widgetRows: Record<string, unknown>[],
+  widgetIds: Array<bigint | number>,
+  dataSources: StoredDashboardDataSources,
+  options?: StoredDashboardResolverOptions,
+): DashboardWidget[] {
+  return resolveStoredDashboard(widgetRows, widgetIds, dataSources, options).widgets
+}
+
+export function storedDashboardExportGate(
+  resolution: StoredDashboardResolution,
+): StoredDashboardExportGate {
+  if (resolution.state === "ready" || resolution.state === "empty") return { allowed: true }
+  return {
+    allowed: false,
+    reason: resolution.issues[0]?.message ?? `Dashboard export is blocked while data is ${resolution.state}.`,
+  }
 }
 
 export function widgetModelsForDashboard(
   dashboard: Record<string, unknown>,
   widgetRows: Record<string, unknown>[],
 ): string[] {
-  const widgetIds = (dashboard.widgetIds ?? dashboard.widget_ids) as
-    | Array<bigint | number>
-    | undefined
+  const widgetIds = (dashboard.widgetIds ?? dashboard.widget_ids) as Array<bigint | number> | undefined
   if (!widgetIds?.length) return []
 
   const idSet = new Set(widgetIds.map((id) => String(id)))
   const models = new Set<string>()
-
   for (const row of widgetRows) {
     if (!idSet.has(String(row.id ?? ""))) continue
     const model = String(row.model ?? "").trim()
     if (model) models.add(model)
   }
-
   return [...models]
 }

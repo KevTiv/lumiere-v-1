@@ -1,22 +1,151 @@
 //! Identity and access-control resource reads.
 
+use super::company_scope::accounting_read_permission_resource;
 use super::row_values::sort_rows_by_id_desc;
+use super::{documents, hr};
 use crate::error::ApiError;
 use serde_json::Value;
-use stdb_auth::{identity_sql_literal, resolve_http_sql_columns, FieldAccessContext};
+use stdb_auth::{
+    has_resource_read_permission, identity_sql_literal, registry_get, resolve_http_sql_columns,
+    FieldAccessContext,
+};
 use stdb_client::StdbClient;
+
+pub(super) fn require_ui_child_read_permission(
+    resource: &str,
+    organization_id: u64,
+    identity_hex: &str,
+    field_access: Option<&FieldAccessContext>,
+) -> Result<(), ApiError> {
+    let allowed = match resource {
+        "hr-leave-allocations" | "hr-offboarding-checklists" | "hr-statutory-ids" => {
+            hr::has_hr_child_read_permission(field_access, resource)
+        }
+        "document-signature-requests" | "document-legal-holds" | "document-external-refs" => {
+            documents::has_document_read_permission(field_access)
+        }
+        resource if crate::workflow_reads::is_private_workflow_resource(resource) => {
+            // Match the owner-read route's canonical workflow permission. Private
+            // projections are not registry entries and have no independent role grant.
+            let permission_resource = if registry_get(resource).is_some() {
+                resource
+            } else {
+                "workflows"
+            };
+            field_access.is_some_and(|access| {
+                !stdb_auth::resource_read_denied(access, permission_resource)
+                    && (has_resource_read_permission(Some(access), permission_resource)
+                        || access.role_permissions.iter().any(|permission| {
+                            permission == "module:workflows:read"
+                                || permission == "module:workflows:*"
+                        }))
+            })
+        }
+        _ => {
+            stdb_auth::session_read_resource(resource)
+                || has_resource_read_permission(field_access, resource)
+                || accounting_read_permission_resource(resource)
+                    .is_some_and(|parent| has_resource_read_permission(field_access, parent))
+        }
+    };
+    let context_matches = field_access.is_some_and(|access| {
+        organization_id > 0
+            && access.organization_id == organization_id
+            && identity_sql_literal(identity_hex)
+                .ok()
+                .is_some_and(|identity| {
+                    identity_sql_literal(&access.identity_hex).ok().as_ref() == Some(&identity)
+                })
+    });
+    if !allowed
+        || !context_matches
+        || field_access.is_some_and(|a| stdb_auth::resource_read_denied(a, resource))
+    {
+        return Err(ApiError::Forbidden(format!(
+            "Read permission denied for resource '{resource}'"
+        )));
+    }
+    Ok(())
+}
 
 pub(crate) async fn read_roles(
     client: &StdbClient,
+    organization_id: u64,
     field_access: Option<&FieldAccessContext>,
 ) -> Result<Vec<Value>, ApiError> {
-    let full_sql = "SELECT * FROM role WHERE is_active = true";
-    if let Ok(rows) = client.query_sql(full_sql).await {
-        return Ok(rows);
+    let sql = roles_sql(organization_id, field_access)?;
+    client.query_sql(&sql).await.map_err(ApiError::internal)
+}
+
+fn roles_sql(
+    organization_id: u64,
+    field_access: Option<&FieldAccessContext>,
+) -> Result<String, ApiError> {
+    let mut columns =
+        resolve_http_sql_columns("roles", field_access).map_err(ApiError::Internal)?;
+    // This identity/bootstrap resource also feeds RBACBridge and role management.
+    // Keep their existing permission descriptors, but never fetch SELECT * or
+    // roles from another tenant. Descriptors do not grant the actor those roles.
+    columns.push("permissions".into());
+    let mut filter = String::new();
+    if let Some(access) = field_access {
+        if access.organization_id != organization_id {
+            return Err(ApiError::Forbidden(
+                "Role organization scope changed".into(),
+            ));
+        }
+        if !stdb_auth::permission_allowed(access, "role", "read") {
+            let mut ids = access.role_ids.clone();
+            ids.push(access.role_id);
+            ids.sort_unstable();
+            ids.dedup();
+            filter.push_str(&format!(
+                " AND ({})",
+                ids.iter()
+                    .map(|id| format!("id = {id}"))
+                    .collect::<Vec<_>>()
+                    .join(" OR ")
+            ));
+        }
+    }
+    Ok(format!(
+        "SELECT {} FROM role WHERE organization_id = {organization_id} AND is_active = true{filter}",
+        columns.join(", ")
+    ))
+}
+
+#[cfg(test)]
+mod role_scope_tests {
+    use super::*;
+
+    #[test]
+    fn role_queries_are_tenant_scoped_and_keep_the_existing_rbac_descriptors() {
+        for organization_id in [42, 99] {
+            let sql = roles_sql(organization_id, None).unwrap();
+            assert!(sql.ends_with(&format!(
+                "FROM role WHERE organization_id = {organization_id} AND is_active = true"
+            )));
+            assert!(!sql.contains("SELECT *"));
+            assert!(sql.contains("permissions"));
+            assert!(!sql.contains("metadata"));
+            assert!(sql.contains("id, organization_id"));
+        }
     }
 
-    let sql = stdb_auth::select_roles_active_sql(field_access).map_err(ApiError::Internal)?;
-    client.query_sql(&sql).await.map_err(ApiError::internal)
+    #[test]
+    fn role_hydration_limits_non_administrators_to_their_effective_role_set() {
+        let access = FieldAccessContext {
+            organization_id: 42,
+            role_id: 7,
+            role_ids: vec![9, 7],
+            role_permissions: vec!["contact:read".into()],
+            ..Default::default()
+        };
+        let sql = roles_sql(42, Some(&access)).unwrap();
+        assert!(sql.ends_with("AND (id = 7 OR id = 9)"));
+        assert!(!sql.contains("SELECT *"));
+        assert!(roles_sql(43, Some(&access)).is_err());
+    }
 }
 
 pub(crate) async fn read_user_roles(

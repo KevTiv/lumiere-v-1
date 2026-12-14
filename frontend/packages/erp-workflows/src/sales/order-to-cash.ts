@@ -1,5 +1,7 @@
 import { firstNonNullKey, type RowValueMap } from "@lumiere/erp-shared/row-values"
+import { saleOrderState as saleState, type SaleOrderStateId } from "@lumiere/erp-shared/state-registry"
 import { recordAction, type WorkflowAction, type WorkflowExecuteContext } from "../core/action"
+import { singleAddedId } from "../core/effect-delta"
 import { recordRef } from "../core/record-ref"
 import type { WorkflowResult } from "../core/result"
 import { rowId, variantTag } from "../core/row"
@@ -24,8 +26,9 @@ export const CONFIRM_SALE_ORDER_AFFECTS = [
   "stock-moves",
 ] as const
 
-export function saleOrderState(row: RowValueMap): string {
-  return variantTag(firstNonNullKey(row, "state"))
+export function saleOrderState(row: RowValueMap): SaleOrderStateId | "" {
+  const state = saleState.decode(firstNonNullKey(row, "state"))
+  return state.kind === "known" ? state.id : ""
 }
 
 /** Presentation gate only: the reducer re-validates state, credit, approval and permission. */
@@ -34,10 +37,14 @@ export function isSaleOrderConfirmable(row: RowValueMap): boolean {
   return state === "Draft" || state === "Sent"
 }
 
-const CONFIRMED_STATES = new Set(["Sale", "Done"])
-
 export function isSaleOrderConfirmed(row: RowValueMap): boolean {
-  return CONFIRMED_STATES.has(saleOrderState(row))
+  const state = saleOrderState(row)
+  return state === "Sale" || state === "Done"
+}
+
+export function isSaleOrderQuotation(row: RowValueMap): boolean {
+  const state = saleOrderState(row)
+  return state === "ToApprove" || state === "Draft" || state === "Sent"
 }
 
 /**
@@ -50,13 +57,16 @@ export function observeConfirmedOrder(
   orderId: string,
   orders: readonly RowValueMap[],
   pickings: readonly RowValueMap[],
+  approvalTask?: ReturnType<typeof recordRef>,
 ): ObservedTransition {
   const order = orders.find((row) => rowId(row) === orderId)
-  if (!order) return {}
+  if (!order || !saleOrderState(order)) return {}
   const orderRef = recordRef(saleOrderWorkflow.resource, orderId, saleOrderWorkflow.module)
 
   if (!isSaleOrderConfirmed(order)) {
-    return { outcome: "approval_pending", next: orderRef }
+    return approvalTask
+      ? { outcome: "approval_pending", createdRecords: [approvalTask], next: orderRef }
+      : {}
   }
 
   const deliveries = pickings
@@ -114,15 +124,16 @@ export const CANCEL_SALE_ORDER_AFFECTS = [
 /** Presentation gates only: the reducers re-validate state, lines, expiry, lock and permission. */
 export const isSaleOrderSendable = (row: RowValueMap): boolean => saleOrderState(row) === "Draft"
 
-export const isSaleOrderAcceptable = (row: RowValueMap): boolean => saleOrderState(row) === "Sent"
-
-const NON_CANCELLABLE_STATES = new Set(["Done", "Cancelled", "Cancel"])
+export const isSaleOrderSent = (row: RowValueMap): boolean => saleOrderState(row) === "Sent"
+export const isSaleOrderAcceptable = isSaleOrderSent
+export const isSaleOrderCancelled = (row: RowValueMap): boolean => saleOrderState(row) === "Cancelled"
 
 /**
- * Anything not finished or already cancelled. An invoiced order is still presented: the reducer
+ * Only recognized, open states. An invoiced order is still presented: the reducer
  * refuses it and the surface explains that a return and credit note is the path instead.
  */
-export const isSaleOrderCancellable = (row: RowValueMap): boolean => !NON_CANCELLABLE_STATES.has(saleOrderState(row))
+export const isSaleOrderCancellable = (row: RowValueMap): boolean =>
+  isSaleOrderQuotation(row) || saleOrderState(row) === "Sale"
 
 export function sendSaleOrderQuotationAction(options: {
   label: string
@@ -167,24 +178,32 @@ export const SALE_ORDER_LOCK_AFFECTS = ["sale-orders"] as const
 /** `update_sale_order` edits header fields and can re-price lines (pricelist, warehouse). */
 export const UPDATE_SALE_ORDER_AFFECTS = ["sale-orders", "sale-order-lines"] as const
 
+/** `accept_sale_order_quotation` records the signer and signing time on the order itself. */
+export const isQuotationSignedBy =
+  (signedBy: string) =>
+  (row: RowValueMap): boolean =>
+    String(firstNonNullKey(row, "signedBy", "signed_by") ?? "") === signedBy.trim() &&
+    firstNonNullKey(row, "signedOn", "signed_on") != null
+
 export const isSaleOrderLocked = (row: RowValueMap): boolean =>
   Boolean(firstNonNullKey(row, "isLocked", "is_locked"))
 
 /** Totals can be recomputed for any order that has not been cancelled. */
-export const isSaleOrderTotalsComputable = (row: RowValueMap): boolean =>
-  saleOrderState(row) !== "Cancelled" && saleOrderState(row) !== "Cancel"
+export const isSaleOrderTotalsComputable = (row: RowValueMap): boolean => {
+  const state = saleOrderState(row)
+  return state !== "" && state !== "Cancelled"
+}
 
 /** A locked order is offered unlock instead; finished or cancelled orders cannot be locked. */
 export const isSaleOrderLockable = (row: RowValueMap): boolean =>
   !isSaleOrderLocked(row) && isSaleOrderCancellable(row)
 
-export const isSaleOrderUnlockable = isSaleOrderLocked
+export const isSaleOrderUnlockable = (row: RowValueMap): boolean =>
+  saleOrderState(row) !== "" && isSaleOrderLocked(row)
 
 /** Header edits are open to unlocked quotations (Draft or Sent). */
-export const isSaleOrderEditable = (row: RowValueMap): boolean => {
-  const state = saleOrderState(row)
-  return (state === "Draft" || state === "Sent") && !isSaleOrderLocked(row)
-}
+export const isSaleOrderEditable = (row: RowValueMap): boolean =>
+  isSaleOrderConfirmable(row) && !isSaleOrderLocked(row)
 
 interface OrderRecordActionOptions {
   label: string
@@ -236,16 +255,26 @@ export function isSaleOrderInvoiceable(row: RowValueMap): boolean {
   return variantTag(firstNonNullKey(row, "invoiceStatus", "invoice_status")) !== "Invoiced"
 }
 
-/**
- * The reducer appends the new move to the order's `invoice_ids`, so the last entry of the
- * canonical readback is the invoice this command produced.
- */
-export function observeCreatedInvoice(orderId: string, orders: readonly RowValueMap[]): ObservedTransition {
+/** Canonical order-owned invoice relation, normalized for pre/post effect comparison. */
+export function saleOrderInvoiceIds(orderId: string, orders: readonly RowValueMap[]): string[] | undefined {
   const order = orders.find((row) => rowId(row) === orderId)
-  const ids = firstNonNullKey(order ?? {}, "invoiceIds", "invoice_ids")
-  const last = Array.isArray(ids) ? ids.at(-1) : undefined
-  if (last == null) return {}
-  const invoice = recordRef(invoiceWorkflow.resource, last as string | number | bigint, invoiceWorkflow.module, saleOrderWorkflow.module)
+  if (!order) return undefined
+  const ids = firstNonNullKey(order, "invoiceIds", "invoice_ids")
+  return Array.isArray(ids) ? ids.map(String) : []
+}
+
+/**
+ * The reducer appends the new move to the order's `invoice_ids`. The caller snapshots that
+ * relation before dispatch; the invoice is the one new id after readback, never the last entry.
+ */
+export function observeCreatedInvoice(
+  orderId: string,
+  invoiceIdsBefore: readonly string[],
+  orders: readonly RowValueMap[],
+): ObservedTransition {
+  const created = singleAddedId(invoiceIdsBefore, saleOrderInvoiceIds(orderId, orders))
+  if (!created) return {}
+  const invoice = recordRef(invoiceWorkflow.resource, created, invoiceWorkflow.module, saleOrderWorkflow.module)
   return { outcome: "applied", createdRecords: [invoice], next: invoice }
 }
 

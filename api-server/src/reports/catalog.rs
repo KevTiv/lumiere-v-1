@@ -22,6 +22,12 @@ pub struct ReportCatalogEntry {
     pub authoritative_sources: &'static [&'static str],
     pub availability: ReportAvailability,
     pub max_window_days: u16,
+    #[serde(skip_serializing_if = "is_false")]
+    pub manual_only: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -31,7 +37,7 @@ pub struct ReportCatalogV1 {
     pub reports: Vec<ReportCatalogEntry>,
 }
 
-pub const REPORT_CATALOG: [ReportCatalogEntry; 10] = [
+pub const REPORT_CATALOG: [ReportCatalogEntry; 12] = [
     ReportCatalogEntry {
         key: ReportKey::DailyBusinessSummaryV1,
         schema_version: 1,
@@ -47,6 +53,7 @@ pub const REPORT_CATALOG: [ReportCatalogEntry; 10] = [
         ],
         authoritative_sources: &["sales", "payments", "purchasing", "inventory"],
         availability: ReportAvailability::Preview,
+        manual_only: false,
         max_window_days: 1,
     },
     ReportCatalogEntry {
@@ -65,6 +72,7 @@ pub const REPORT_CATALOG: [ReportCatalogEntry; 10] = [
         ],
         authoritative_sources: &["journals", "payment_transactions", "allocations"],
         availability: ReportAvailability::Preview,
+        manual_only: false,
         max_window_days: 31,
     },
     ReportCatalogEntry {
@@ -81,6 +89,7 @@ pub const REPORT_CATALOG: [ReportCatalogEntry; 10] = [
         ],
         authoritative_sources: &["account_move_lines", "allocations"],
         availability: ReportAvailability::Preview,
+        manual_only: false,
         max_window_days: 366,
     },
     ReportCatalogEntry {
@@ -97,6 +106,7 @@ pub const REPORT_CATALOG: [ReportCatalogEntry; 10] = [
         ],
         authoritative_sources: &["account_move_lines", "allocations"],
         availability: ReportAvailability::Preview,
+        manual_only: false,
         max_window_days: 366,
     },
     ReportCatalogEntry {
@@ -114,6 +124,7 @@ pub const REPORT_CATALOG: [ReportCatalogEntry; 10] = [
         ],
         authoritative_sources: &["stock_quant", "stock_move", "replenishment"],
         availability: ReportAvailability::Preview,
+        manual_only: false,
         max_window_days: 1,
     },
     ReportCatalogEntry {
@@ -131,6 +142,7 @@ pub const REPORT_CATALOG: [ReportCatalogEntry; 10] = [
         ],
         authoritative_sources: &["stock_moves"],
         availability: ReportAvailability::Preview,
+        manual_only: false,
         max_window_days: 31,
     },
     ReportCatalogEntry {
@@ -141,6 +153,7 @@ pub const REPORT_CATALOG: [ReportCatalogEntry; 10] = [
         mandatory_sections: &["quantity", "gross_sales", "net_sales", "returns", "margin"],
         authoritative_sources: &["sales", "invoices", "returns"],
         availability: ReportAvailability::Preview,
+        manual_only: false,
         max_window_days: 31,
     },
     ReportCatalogEntry {
@@ -157,6 +170,7 @@ pub const REPORT_CATALOG: [ReportCatalogEntry; 10] = [
         ],
         authoritative_sources: &["purchases", "bills", "landed_costs"],
         availability: ReportAvailability::Preview,
+        manual_only: false,
         max_window_days: 31,
     },
     ReportCatalogEntry {
@@ -174,6 +188,7 @@ pub const REPORT_CATALOG: [ReportCatalogEntry; 10] = [
         ],
         authoritative_sources: &["payment_fees", "account_moves"],
         availability: ReportAvailability::Preview,
+        manual_only: false,
         max_window_days: 31,
     },
     ReportCatalogEntry {
@@ -185,6 +200,35 @@ pub const REPORT_CATALOG: [ReportCatalogEntry; 10] = [
         mandatory_sections: &["executive_summary", "selected_monthly_reports"],
         authoritative_sources: &["sales", "purchases", "payment_fees", "stock_moves"],
         availability: ReportAvailability::Preview,
+        manual_only: false,
+        max_window_days: 31,
+    },
+    ReportCatalogEntry {
+        key: ReportKey::MarginSupplyOutlookV1,
+        schema_version: 1,
+        title: "Margin & Supply Outlook",
+        description: "Model cost, demand, and lead-time shocks against historical sales and current stock without changing prices.",
+        mandatory_sections: &[
+            "scenario_assumptions",
+            "gross_margin",
+            "profit_at_risk",
+            "stockout_risk",
+            "advisory_price_context",
+        ],
+        authoritative_sources: &["sales", "inventory", "replenishment"],
+        availability: ReportAvailability::Preview,
+        manual_only: false,
+        max_window_days: 31,
+    },
+    ReportCatalogEntry {
+        key: ReportKey::ExpensePostingReviewV1,
+        schema_version: 1,
+        title: "Expense Posting Review",
+        description: "Expense workflow totals and receipt, hold, and journal posting evidence.",
+        mandatory_sections: &["expense_totals", "workflow_status", "posting_exceptions", "evidence"],
+        authoritative_sources: &["hr_expense", "expense_sheet", "account_move", "currency"],
+        availability: ReportAvailability::Preview,
+        manual_only: true,
         max_window_days: 31,
     },
 ];
@@ -210,7 +254,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn catalog_contains_the_ten_canonical_unique_keys() {
+    fn catalog_contains_the_canonical_unique_keys() {
         let catalog = report_catalog();
         let keys: Vec<_> = catalog
             .reports
@@ -220,8 +264,8 @@ mod tests {
         let unique: HashSet<_> = keys.iter().copied().collect();
 
         assert_eq!(catalog.catalog_schema_version, 1);
-        assert_eq!(keys.len(), 10);
-        assert_eq!(unique.len(), 10);
+        assert_eq!(keys.len(), 12);
+        assert_eq!(unique.len(), 12);
         assert_eq!(
             keys,
             vec![
@@ -235,18 +279,20 @@ mod tests {
                 "purchase_spend_v1",
                 "payment_fee_summary_v1",
                 "monthly_owner_report_v1",
+                "margin_supply_outlook_v1",
+                "expense_posting_review_v1",
             ]
         );
     }
 
     #[test]
-    fn catalog_exposes_all_ten_previewable_reports() {
+    fn catalog_exposes_all_previewable_reports() {
         let previewable: Vec<_> = REPORT_CATALOG
             .iter()
             .filter(|entry| entry.availability == ReportAvailability::Preview)
             .collect();
 
-        assert_eq!(previewable.len(), 10);
+        assert_eq!(previewable.len(), 12);
         let keys: Vec<_> = previewable.iter().map(|entry| entry.key).collect();
         assert!(keys.contains(&ReportKey::DailyBusinessSummaryV1));
         assert!(keys.contains(&ReportKey::CashMobileMoneyV1));
@@ -258,6 +304,7 @@ mod tests {
         assert!(keys.contains(&ReportKey::PurchaseSpendV1));
         assert!(keys.contains(&ReportKey::PaymentFeeSummaryV1));
         assert!(keys.contains(&ReportKey::MonthlyOwnerReportV1));
+        assert!(keys.contains(&ReportKey::MarginSupplyOutlookV1));
         assert_eq!(
             catalog_entry(ReportKey::DailyBusinessSummaryV1).max_window_days,
             1

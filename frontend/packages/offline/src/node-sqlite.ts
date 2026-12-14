@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { sqliteTransaction, type SqliteConnection } from "./sqlite.ts";
+import { sqliteTransaction, type SqliteConnection } from "./sqlite";
 
 /** Node 22.13+/24 file-backed adapter for local tools and integration tests.
  * Browser OPFS uses the same port; Tauri/native adapters remain later slices.

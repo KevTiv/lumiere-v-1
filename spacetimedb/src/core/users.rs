@@ -5,11 +5,12 @@
 ///          row id, linked to an identity and an opaque platform key.
 ///          UserOrganization links a user to an org+role.
 ///          UserSession tracks active client connections.
+use crate::core::business_changes::write_business_audit;
 use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::organization::organization;
 use crate::core::permissions::{role, Role};
-use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
+use crate::helpers::{check_permission, AuditLogParams};
 
 // ============================================================================
 // PARAMS TYPES
@@ -208,6 +209,16 @@ pub(crate) fn ensure_user_profile_for_organization(
     if find_user_profile_for_organization(ctx, identity, organization_id).is_some() {
         return;
     }
+    // Only the reserved setup lease is copied from the validated membership.
+    // This creates no privilege; it makes later authority expire automatically.
+    let setup_lease = ctx
+        .db
+        .user_organization()
+        .user_org_by_user()
+        .filter(&identity)
+        .filter(|membership| membership.organization_id == organization_id && membership.is_active)
+        .filter_map(|membership| membership.metadata)
+        .find(|metadata| is_setup_lease(metadata));
     ctx.db.user_profile().insert(UserProfile {
         id: 0,
         identity,
@@ -231,7 +242,7 @@ pub(crate) fn ensure_user_profile_for_organization(
         created_at: ctx.timestamp,
         updated_at: ctx.timestamp,
         last_login: Some(ctx.timestamp),
-        metadata: None,
+        metadata: setup_lease,
     });
 }
 
@@ -279,6 +290,16 @@ pub(crate) fn find_user_profile_for_organization(
         .user_profile_by_identity_organization()
         .filter((&identity, &organization_id))
         .min_by_key(|profile| profile.id)
+        .map(|mut profile| {
+            if !lumiere_policy_core::platform_bootstrap_lease_active(
+                profile.metadata.as_deref(),
+                ctx.timestamp.to_micros_since_unix_epoch(),
+            ) {
+                profile.is_active = false;
+                profile.is_superuser = false;
+            }
+            profile
+        })
 }
 
 /// Return whether an organization already has a different profile binding for
@@ -297,6 +318,72 @@ pub(crate) fn has_duplicate_platform_user_binding(
             .user_profile_by_organization_platform_user()
             .filter((&organization_id, &platform_user_id.to_string()))
             .any(|profile| profile.id != profile_id)
+}
+
+fn is_setup_lease(metadata: &str) -> bool {
+    metadata.trim().starts_with("lumiere-platform-bootstrap-")
+}
+
+fn resolve_new_member_setup_lease(
+    ctx: &ReducerContext,
+    identity: Identity,
+    organization_id: u64,
+    metadata: Option<String>,
+    company_id: Option<u64>,
+) -> Result<Option<String>, String> {
+    let now = ctx.timestamp.to_micros_since_unix_epoch();
+    let existing = find_user_profile_for_organization(ctx, identity, organization_id);
+    if existing
+        .as_ref()
+        .and_then(|profile| profile.metadata.as_deref())
+        .is_some_and(|lease| {
+            is_setup_lease(lease)
+                && !lumiere_policy_core::platform_bootstrap_lease_active(Some(lease), now)
+        })
+    {
+        return Err("expired setup access requires explicit operator review".to_string());
+    }
+    // The UI requests a lease. Only the server chooses its issue/expiry times.
+    // An identical request replay reuses the stored lease, never resets its clock.
+    let metadata = if metadata.as_deref() == Some("lumiere-platform-bootstrap-request-v1") {
+        Some(match &existing {
+            Some(profile) => profile
+                .metadata
+                .as_deref()
+                .filter(|lease| is_setup_lease(lease))
+                .ok_or("temporary setup access cannot replace an existing profile")?
+                .to_string(),
+            None => format!(
+                "lumiere-platform-bootstrap-v1:{now}:{}",
+                now + 3_600_000_000
+            ),
+        })
+    } else {
+        metadata
+    };
+    let Some(lease) = metadata
+        .as_deref()
+        .filter(|metadata| is_setup_lease(metadata))
+    else {
+        return Ok(metadata);
+    };
+    crate::core::organization::require_company_in_organization(
+        ctx,
+        organization_id,
+        company_id.ok_or("temporary setup access requires a company")?,
+    )?;
+    if !lumiere_policy_core::platform_bootstrap_lease_active(Some(lease), now) {
+        return Err("temporary setup access needs a current lease of at most one hour".to_string());
+    }
+    if let Some(profile) = existing {
+        if profile.metadata.as_deref() != Some(lease) {
+            return Err(
+                "temporary setup access cannot replace an existing profile or renew its lease"
+                    .to_string(),
+            );
+        }
+    }
+    Ok(metadata)
 }
 
 /// Update the calling user's own profile fields.
@@ -345,9 +432,10 @@ pub fn update_user_profile(
     });
 
     let organization_id = audit_organization_for_identity(ctx, ctx.sender());
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_user_profile",
         AuditLogParams {
             company_id: None,
             table_name: "user_profile",
@@ -383,7 +471,7 @@ pub fn update_user_profile(
                 .to_string(),
             ),
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -395,10 +483,15 @@ pub fn add_user_to_organization(
     ctx: &ReducerContext,
     user_identity: Identity,
     organization_id: u64,
-    params: AddUserToOrganizationParams,
+    mut params: AddUserToOrganizationParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "user_organization", "create")?;
 
+    if crate::core::permissions::caller_delegated_company_scope(ctx, organization_id)
+        .is_some_and(|company| params.company_id != Some(company))
+    {
+        return Err("Member is outside the delegated company scope".into());
+    }
     ctx.db
         .organization()
         .id()
@@ -412,17 +505,30 @@ pub fn add_user_to_organization(
         .find(&params.role_id)
         .ok_or("Role not found")?;
 
-    if role.organization_id != organization_id {
-        return Err("Role does not belong to this organization".to_string());
+    if role.organization_id != organization_id || !role.is_active {
+        return Err("Role is inactive or does not belong to this organization".to_string());
     }
 
-    let already_member = ctx.db.user_organization().iter().any(|uo| {
-        uo.user_identity == user_identity && uo.organization_id == organization_id && uo.is_active
-    });
+    params.metadata = resolve_new_member_setup_lease(
+        ctx,
+        user_identity,
+        organization_id,
+        params.metadata.take(),
+        params.company_id,
+    )?;
 
+    let already_member = ctx
+        .db
+        .user_organization()
+        .user_org_by_user()
+        .filter(&user_identity)
+        .any(|membership| membership.organization_id == organization_id && membership.is_active);
     if already_member {
-        return Err("User is already an active member of this organization".to_string());
+        // Retry of a completed invitation must not consume another seat or
+        // alter the existing member's role and company scope.
+        return Ok(());
     }
+    enforce_alpha_membership_capacity(ctx, organization_id, false, params.is_active)?;
 
     let row = ctx.db.user_organization().insert(UserOrganization {
         id: 0,
@@ -443,9 +549,10 @@ pub fn add_user_to_organization(
     // been validated. The API server binds its opaque platform key separately.
     ensure_user_profile_for_organization(ctx, user_identity, organization_id);
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "add_user_to_organization",
         AuditLogParams {
             company_id: params.company_id,
             table_name: "user_organization",
@@ -468,7 +575,7 @@ pub fn add_user_to_organization(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -480,10 +587,15 @@ pub fn add_org_member(
     ctx: &ReducerContext,
     user_identity: Identity,
     organization_id: u64,
-    params: AddOrgMemberParams,
+    mut params: AddOrgMemberParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "user_organization", "create")?;
 
+    if crate::core::permissions::caller_delegated_company_scope(ctx, organization_id)
+        .is_some_and(|company| params.company_id != Some(company))
+    {
+        return Err("Member is outside the delegated company scope".into());
+    }
     ctx.db
         .organization()
         .id()
@@ -506,13 +618,26 @@ pub fn add_org_member(
         })
         .ok_or("Role not found in organization")?;
 
-    let already_member = ctx.db.user_organization().iter().any(|uo| {
-        uo.user_identity == user_identity && uo.organization_id == organization_id && uo.is_active
-    });
+    params.metadata = resolve_new_member_setup_lease(
+        ctx,
+        user_identity,
+        organization_id,
+        params.metadata.take(),
+        params.company_id,
+    )?;
 
+    let already_member = ctx
+        .db
+        .user_organization()
+        .user_org_by_user()
+        .filter(&user_identity)
+        .any(|membership| membership.organization_id == organization_id && membership.is_active);
     if already_member {
-        return Err("User is already an active member of this organization".to_string());
+        // Retry of a completed invitation must not consume another seat or
+        // alter the existing member's role and company scope.
+        return Ok(());
     }
+    enforce_alpha_membership_capacity(ctx, organization_id, false, params.is_active)?;
 
     let row = ctx.db.user_organization().insert(UserOrganization {
         id: 0,
@@ -532,9 +657,10 @@ pub fn add_org_member(
     // Materialize the profile only after this validated membership exists.
     ensure_user_profile_for_organization(ctx, user_identity, organization_id);
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "add_org_member",
         AuditLogParams {
             company_id: params.company_id,
             table_name: "user_organization",
@@ -558,7 +684,7 @@ pub fn add_org_member(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -600,33 +726,14 @@ pub fn update_org_member_role(
         })
         .ok_or("Role not found in organization")?;
 
-    ctx.db.user_organization().id().update(UserOrganization {
-        role_id: selected_role.id,
-        ..membership
-    });
-
-    write_audit_log_v2(
+    let mut params = crate::core::access_lifecycle::current_access_params(ctx, &membership);
+    params.primary_role_id = selected_role.id;
+    crate::core::access_lifecycle::set_member_access(
         ctx,
         membership.organization_id,
-        AuditLogParams {
-            company_id: membership.company_id,
-            table_name: "user_organization",
-            record_id: user_org_id,
-            action: "UPDATE",
-            old_values: Some(serde_json::json!({ "role_id": membership.role_id }).to_string()),
-            new_values: Some(
-                serde_json::json!({
-                    "role_id": selected_role.id,
-                    "role_name": selected_role.name,
-                })
-                .to_string(),
-            ),
-            changed_fields: vec!["role_id".to_string()],
-            metadata: None,
-        },
-    );
-
-    Ok(())
+        membership.user_identity,
+        params,
+    )
 }
 
 #[spacetimedb::reducer]
@@ -653,6 +760,11 @@ pub fn update_org_member_details(
     let updated_job_title = params.job_title.or(membership.job_title.clone());
     let updated_employee_id = params.employee_id.or(membership.employee_id.clone());
 
+    crate::core::permissions::ensure_member_in_delegated_scope(
+        ctx,
+        membership.organization_id,
+        membership.user_identity,
+    )?;
     ctx.db.user_organization().id().update(UserOrganization {
         department_id: updated_department_id,
         job_title: updated_job_title.clone(),
@@ -660,9 +772,10 @@ pub fn update_org_member_details(
         ..membership
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         membership.organization_id,
+        "update_org_member_details",
         AuditLogParams {
             company_id: membership.company_id,
             table_name: "user_organization",
@@ -691,7 +804,7 @@ pub fn update_org_member_details(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -717,15 +830,50 @@ pub fn update_user_organization_status(
         "write",
     )?;
 
+    enforce_alpha_membership_capacity(
+        ctx,
+        membership.organization_id,
+        membership.is_active,
+        is_active,
+    )?;
+
+    if membership.is_active
+        && !is_active
+        && crate::core::permissions::effective_roles(
+            ctx,
+            membership.organization_id,
+            membership.user_identity,
+        )
+        .is_ok_and(|roles| {
+            crate::core::access_lifecycle::member_is_admin(
+                ctx,
+                membership.organization_id,
+                membership.user_identity,
+                &roles,
+            )
+        })
+    {
+        crate::core::access_lifecycle::ensure_another_admin(
+            ctx,
+            membership.organization_id,
+            membership.user_identity,
+        )?;
+    }
+    crate::core::permissions::ensure_member_in_delegated_scope(
+        ctx,
+        membership.organization_id,
+        membership.user_identity,
+    )?;
     ctx.db.user_organization().id().update(UserOrganization {
         is_active,
         is_default,
         ..membership
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         membership.organization_id,
+        "update_user_organization_status",
         AuditLogParams {
             company_id: membership.company_id,
             table_name: "user_organization",
@@ -744,8 +892,13 @@ pub fn update_user_organization_status(
             changed_fields: vec!["is_active".to_string(), "is_default".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
+    crate::core::permissions::touch_policy_snapshot_for_user(
+        ctx,
+        membership.organization_id,
+        membership.user_identity,
+    );
     Ok(())
 }
 
@@ -769,14 +922,32 @@ pub fn remove_user_from_organization(
         })
         .ok_or("User is not an active member of this organization")?;
 
+    if crate::core::permissions::effective_roles(ctx, organization_id, user_identity).is_ok_and(
+        |roles| {
+            crate::core::access_lifecycle::member_is_admin(
+                ctx,
+                membership.organization_id,
+                membership.user_identity,
+                &roles,
+            )
+        },
+    ) {
+        crate::core::access_lifecycle::ensure_another_admin(ctx, organization_id, user_identity)?;
+    }
+    crate::core::permissions::ensure_member_in_delegated_scope(
+        ctx,
+        membership.organization_id,
+        membership.user_identity,
+    )?;
     ctx.db.user_organization().id().update(UserOrganization {
         is_active: false,
         ..membership
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "remove_user_from_organization",
         AuditLogParams {
             company_id: membership.company_id,
             table_name: "user_organization",
@@ -792,8 +963,13 @@ pub fn remove_user_from_organization(
                 .to_string(),
             ),
         },
-    );
+    )?;
 
+    crate::core::permissions::touch_policy_snapshot_for_user(
+        ctx,
+        membership.organization_id,
+        membership.user_identity,
+    );
     Ok(())
 }
 
@@ -829,9 +1005,10 @@ pub fn create_user_session(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_user_session",
         AuditLogParams {
             company_id: None,
             table_name: "user_session",
@@ -848,7 +1025,7 @@ pub fn create_user_session(
             changed_fields: vec!["user_identity".to_string(), "expires_at".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -872,9 +1049,10 @@ pub fn end_user_session(ctx: &ReducerContext, session_id: u64) -> Result<(), Str
         ..session
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         session.organization_id,
+        "end_user_session",
         AuditLogParams {
             company_id: None,
             table_name: "user_session",
@@ -885,7 +1063,86 @@ pub fn end_user_session(ctx: &ReducerContext, session_id: u64) -> Result<(), Str
             changed_fields: vec!["is_active".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
+}
+
+const ALPHA_ACTIVE_MEMBERSHIP_LIMIT: usize = 100;
+
+/// The capacity check and insertion/reactivation run in the same reducer
+/// transaction, including generic membership calls and direct STDB access.
+pub(crate) fn enforce_alpha_membership_capacity(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    was_active: bool,
+    will_be_active: bool,
+) -> Result<(), String> {
+    if was_active || !will_be_active {
+        return Ok(());
+    }
+    let active_count = ctx
+        .db
+        .user_organization()
+        .user_org_by_org()
+        .filter(&organization_id)
+        .filter(|membership| membership.is_active)
+        .take(ALPHA_ACTIVE_MEMBERSHIP_LIMIT)
+        .count();
+    if membership_activation_allowed(active_count, was_active, will_be_active) {
+        Ok(())
+    } else {
+        Err("Alpha organization member limit reached; contact support".into())
+    }
+}
+
+fn membership_activation_allowed(
+    active_count: usize,
+    was_active: bool,
+    will_be_active: bool,
+) -> bool {
+    was_active || !will_be_active || active_count < ALPHA_ACTIVE_MEMBERSHIP_LIMIT
+}
+
+#[cfg(test)]
+mod alpha_membership_tests {
+    use super::{membership_activation_allowed, ALPHA_ACTIVE_MEMBERSHIP_LIMIT};
+
+    #[test]
+    fn new_or_reactivated_members_cannot_exceed_alpha_capacity() {
+        assert!(membership_activation_allowed(
+            ALPHA_ACTIVE_MEMBERSHIP_LIMIT - 1,
+            false,
+            true
+        ));
+        assert!(!membership_activation_allowed(
+            ALPHA_ACTIVE_MEMBERSHIP_LIMIT,
+            false,
+            true
+        ));
+        assert!(!membership_activation_allowed(
+            ALPHA_ACTIVE_MEMBERSHIP_LIMIT + 1,
+            false,
+            true
+        ));
+    }
+
+    #[test]
+    fn existing_members_and_deactivation_do_not_consume_capacity() {
+        assert!(membership_activation_allowed(
+            ALPHA_ACTIVE_MEMBERSHIP_LIMIT,
+            true,
+            true
+        ));
+        assert!(membership_activation_allowed(
+            ALPHA_ACTIVE_MEMBERSHIP_LIMIT,
+            true,
+            false
+        ));
+        assert!(membership_activation_allowed(
+            ALPHA_ACTIVE_MEMBERSHIP_LIMIT,
+            false,
+            false
+        ));
+    }
 }

@@ -1,3 +1,6 @@
+import { hrContractLabels, hrLeaveLabels, hrPayslipLabels } from "@lumiere/i18n/state-labels"
+import type { HrContractStateId, HrLeaveStateId, HrPayslipStateId } from "@lumiere/erp-shared/state-registry"
+import { entityColumnLayouts } from "./entity-column-layouts"
 import type { TFunction } from "i18next"
 import type { EntityDetailConfig, EntityViewConfig } from "./entity-view-types"
 
@@ -23,16 +26,11 @@ export const leaveRequestStatusBadges = (t: TFunction) => ({
     Confirm: "outline",
     ValidatedOne: "outline",
     Validated: "default",
+    Cancelled: "secondary",
     Refused: "destructive",
   },
-  badgeLabels: {
-    Draft: t("hr.leaveRequests.states.Draft"),
-    Confirm: t("hr.leaveRequests.states.Confirm"),
-    ValidatedOne: t("hr.leaveRequests.states.ValidatedOne"),
-    Validated: t("hr.leaveRequests.states.Validated"),
-    Refused: t("hr.leaveRequests.states.Refused"),
-  },
-}) as const
+  badgeLabels: hrLeaveLabels.badges(t),
+}) as const satisfies Record<"badgeVariants" | "badgeLabels", Record<HrLeaveStateId, string>>
 
 export const contractStatusBadges = (t: TFunction) => ({
   badgeVariants: {
@@ -41,13 +39,8 @@ export const contractStatusBadges = (t: TFunction) => ({
     Expired: "outline",
     Cancelled: "destructive",
   },
-  badgeLabels: {
-    New: t("hr.contracts.states.New"),
-    Open: t("hr.contracts.states.Open"),
-    Expired: t("hr.contracts.states.Expired"),
-    Cancelled: t("hr.contracts.states.Cancelled"),
-  },
-}) as const
+  badgeLabels: hrContractLabels.badges(t),
+}) as const satisfies Record<"badgeVariants" | "badgeLabels", Record<HrContractStateId, string>>
 
 const payslipStateBadges = (t: TFunction) => ({
   badgeVariants: {
@@ -56,13 +49,8 @@ const payslipStateBadges = (t: TFunction) => ({
     Done: "default",
     Cancelled: "destructive",
   },
-  badgeLabels: {
-    Draft: t("hr.payslips.states.Draft"),
-    Verify: t("hr.payslips.states.Verify"),
-    Done: t("hr.payslips.states.Done"),
-    Cancelled: t("hr.payslips.states.Cancelled"),
-  },
-}) as const
+  badgeLabels: hrPayslipLabels.badges(t),
+}) as const satisfies Record<"badgeVariants" | "badgeLabels", Record<HrPayslipStateId, string>>
 
 const jobPositionStateBadges = (t: TFunction) => ({
   badgeVariants: {
@@ -83,6 +71,8 @@ const employeeEmptyState = (t: TFunction) => ({
   title: t("hr.employees.emptyState.title"),
   description: t("hr.employees.emptyState.description"),
   actionLabel: t("hr.employees.emptyState.actionLabel"),
+  permission: { resource: "hr_employee", action: "create" as const },
+  learnHint: t("hr.employees.emptyState.hint", { defaultValue: "Employees anchor leave, contracts, payslips and expenses." }),
 })
 
 const leaveRequestEmptyState = (t: TFunction) => ({
@@ -104,6 +94,8 @@ export const employeesTableConfig = (t: TFunction): EntityViewConfig => ({
   description: t("hr.employees.description"),
   view: {
     mode: "table",
+    // Reviewed for generic CSV: sensitive columns are excluded from the file.
+    allowExport: true,
     rowKey: "id",
     searchable: true,
     searchPlaceholder: t("hr.employees.searchPlaceholder"),
@@ -124,11 +116,12 @@ export const employeesTableConfig = (t: TFunction): EntityViewConfig => ({
     columns: [
       {
         key: "employeeNumber",
+        sensitive: true,
         label: t("hr.employees.columns.employeeNumber"),
         width: "min-w-20",
         sortable: true,
       },
-      { key: "name", label: t("hr.employees.columns.name"), width: "min-w-40", sortable: true },
+      { key: "name", label: t("hr.employees.columns.name"), width: "min-w-40", sortable: true, sensitive: true },
       { key: "jobTitle", label: t("hr.employees.columns.jobTitle"), width: "min-w-36" },
       { key: "departmentId", label: t("hr.employees.columns.departmentId"), width: "min-w-32" },
       {
@@ -138,7 +131,7 @@ export const employeesTableConfig = (t: TFunction): EntityViewConfig => ({
         sortable: true,
         ...employmentTypeBadges(t),
       },
-      { key: "workEmail", label: t("hr.employees.columns.workEmail"), width: "min-w-40" },
+      { key: "workEmail", label: t("hr.employees.columns.workEmail"), width: "min-w-40", sensitive: true },
       {
         key: "dateHired",
         label: t("hr.employees.columns.dateHired"),
@@ -198,6 +191,8 @@ export const departmentsTableConfig = (t: TFunction): EntityViewConfig => ({
   description: t("hr.departments.description"),
   view: {
     mode: "table",
+    // Reviewed for generic CSV: sensitive columns are excluded from the file.
+    allowExport: true,
     rowKey: "id",
     searchable: true,
     searchPlaceholder: t("hr.departments.searchPlaceholder"),
@@ -220,6 +215,9 @@ export const leaveRequestsTableConfig = (t: TFunction): EntityViewConfig => ({
   description: t("hr.leaveRequests.description"),
   view: {
     mode: "table",
+    // Leave dates and types disclose individual absence information.
+    // Generic CSV has no dedicated export authorization; keep this list in the app.
+    allowExport: false,
     rowKey: "id",
     searchable: true,
     searchPlaceholder: t("hr.leaveRequests.searchPlaceholder"),
@@ -229,13 +227,7 @@ export const leaveRequestsTableConfig = (t: TFunction): EntityViewConfig => ({
         key: "state",
         label: t("hr.leaveRequests.filters.state.label"),
         type: "select",
-        options: [
-          { value: "Draft", label: t("hr.leaveRequests.filters.state.options.Draft") },
-          { value: "Confirm", label: t("hr.leaveRequests.filters.state.options.Confirm") },
-          { value: "ValidatedOne", label: t("hr.leaveRequests.filters.state.options.ValidatedOne") },
-          { value: "Validated", label: t("hr.leaveRequests.filters.state.options.Validated") },
-          { value: "Refused", label: t("hr.leaveRequests.filters.state.options.Refused") },
-        ],
+        options: hrLeaveLabels.options(t),
       },
     ],
     columns: [
@@ -247,6 +239,7 @@ export const leaveRequestsTableConfig = (t: TFunction): EntityViewConfig => ({
         type: "status",
         sortable: true,
         ...leaveStateBadges(t),
+        searchValues: hrLeaveLabels.searchValues,
       },
       {
         key: "dateFrom",
@@ -302,7 +295,7 @@ export const leaveDetailConfig = (t: TFunction): EntityDetailConfig => ({
           type: "number",
           width: "1/2",
         },
-        { key: "notes", label: t("hr.forms.newLeaveRequest.fields.notes"), width: "full" },
+        { key: "notes", type: "markdown", label: t("hr.forms.newLeaveRequest.fields.notes"), width: "full" },
       ],
     },
   ],
@@ -315,6 +308,9 @@ export const contractsTableConfig = (t: TFunction): EntityViewConfig => ({
   description: t("hr.contracts.description"),
   view: {
     mode: "table",
+    // Individual contracts include compensation information.
+    // Generic CSV has no dedicated export authorization; keep this list in the app.
+    allowExport: false,
     rowKey: "id",
     searchable: true,
     searchPlaceholder: t("hr.contracts.searchPlaceholder"),
@@ -324,12 +320,7 @@ export const contractsTableConfig = (t: TFunction): EntityViewConfig => ({
         key: "state",
         label: t("hr.contracts.filters.state.label"),
         type: "select",
-        options: [
-          { value: "New", label: t("hr.contracts.filters.state.options.New") },
-          { value: "Open", label: t("hr.contracts.filters.state.options.Open") },
-          { value: "Expired", label: t("hr.contracts.filters.state.options.Expired") },
-          { value: "Cancelled", label: t("hr.contracts.filters.state.options.Cancelled") },
-        ],
+        options: hrContractLabels.options(t),
       },
     ],
     columns: [
@@ -341,6 +332,7 @@ export const contractsTableConfig = (t: TFunction): EntityViewConfig => ({
         type: "status",
         sortable: true,
         ...contractStateBadges(t),
+        searchValues: hrContractLabels.searchValues,
       },
       {
         key: "dateStart",
@@ -351,6 +343,7 @@ export const contractsTableConfig = (t: TFunction): EntityViewConfig => ({
       { key: "dateEnd", label: t("hr.contracts.columns.dateEnd"), type: "relative-date" },
       {
         key: "wage",
+        sensitive: true,
         label: t("hr.contracts.columns.wage"),
         type: "currency",
         align: "right",
@@ -409,6 +402,9 @@ export const attendanceTableConfig = (t: TFunction): EntityViewConfig => ({
   description: t("hr.attendance.description"),
   view: {
     mode: "table",
+    // Attendance exposes individual work schedules.
+    // Generic CSV has no dedicated export authorization; keep this list in the app.
+    allowExport: false,
     rowKey: "id",
     searchable: true,
     searchPlaceholder: t("hr.attendance.searchPlaceholder"),
@@ -441,6 +437,9 @@ export const payslipsTableConfig = (t: TFunction): EntityViewConfig => ({
   description: t("hr.payslips.description"),
   view: {
     mode: "table",
+    // Payroll uses the explicit payroll export-intent workflow.
+    // Generic CSV has no dedicated export authorization; keep this list in the app.
+    allowExport: false,
     rowKey: "id",
     searchable: true,
     searchPlaceholder: t("hr.payslips.searchPlaceholder"),
@@ -450,23 +449,24 @@ export const payslipsTableConfig = (t: TFunction): EntityViewConfig => ({
         key: "state",
         label: t("hr.payslips.filters.state.label"),
         type: "select",
-        options: [
-          { value: "Draft", label: t("hr.payslips.filters.state.options.Draft") },
-          { value: "Verify", label: t("hr.payslips.filters.state.options.Verify") },
-          { value: "Done", label: t("hr.payslips.filters.state.options.Done") },
-          { value: "Cancelled", label: t("hr.payslips.filters.state.options.Cancelled") },
-        ],
+        options: hrPayslipLabels.options(t),
       },
     ],
     columns: [
       { key: "name", label: t("hr.payslips.columns.name"), width: "min-w-36" },
       { key: "employeeId", label: t("hr.payslips.columns.employeeId"), width: "min-w-36" },
-      { key: "state", label: t("hr.payslips.columns.state"), type: "badge", ...payslipStateBadges(t) },
+      {
+        key: "state",
+        label: t("hr.payslips.columns.state"),
+        type: "badge",
+        ...payslipStateBadges(t),
+        searchValues: hrPayslipLabels.searchValues,
+      },
       { key: "dateFrom", label: t("hr.payslips.columns.dateFrom"), type: "date" },
       { key: "dateTo", label: t("hr.payslips.columns.dateTo"), type: "date" },
-      { key: "basicWage", label: t("hr.payslips.columns.basicWage"), type: "currency", align: "right" },
-      { key: "grossWage", label: t("hr.payslips.columns.grossWage"), type: "currency", align: "right" },
-      { key: "netWage", label: t("hr.payslips.columns.netWage"), type: "currency", align: "right" },
+      { key: "basicWage", sensitive: true, label: t("hr.payslips.columns.basicWage"), type: "currency", align: "right" },
+      { key: "grossWage", sensitive: true, label: t("hr.payslips.columns.grossWage"), type: "currency", align: "right" },
+      { key: "netWage", sensitive: true, label: t("hr.payslips.columns.netWage"), type: "currency", align: "right" },
     ],
     emptyMessage: t("hr.payslips.emptyMessage"),
   },
@@ -479,6 +479,8 @@ export const jobPositionsTableConfig = (t: TFunction): EntityViewConfig => ({
   description: t("hr.jobPositions.description"),
   view: {
     mode: "table",
+    // Reviewed for generic CSV: sensitive columns are excluded from the file.
+    allowExport: true,
     rowKey: "id",
     searchable: true,
     searchPlaceholder: t("hr.jobPositions.searchPlaceholder"),
@@ -513,6 +515,8 @@ export const leaveTypesTableConfig = (t: TFunction): EntityViewConfig => ({
   description: t("hr.leaveTypes.description"),
   view: {
     mode: "table",
+    // Reviewed for generic CSV: sensitive columns are excluded from the file.
+    allowExport: true,
     rowKey: "id",
     searchable: true,
     searchPlaceholder: t("hr.leaveTypes.searchPlaceholder"),
@@ -528,6 +532,74 @@ export const leaveTypesTableConfig = (t: TFunction): EntityViewConfig => ({
   },
 })
 
+// ── Leave Allocations ─────────────────────────────────────────────────────────
+export interface LeaveAllocationsConfigOptions {
+  employeeOptions?: Array<{ value: string; label: string }>
+  leaveTypeOptions?: Array<{ value: string; label: string }>
+  /** Optional columns, shown only when at least one row carries the data. */
+  showPeriod?: boolean
+  showValidity?: boolean
+  showState?: boolean
+  /** Replaces the empty message (e.g. a load error). */
+  emptyMessage?: string
+}
+
+export const leaveAllocationsTableConfig = (
+  t: TFunction,
+  opts: LeaveAllocationsConfigOptions = {},
+): EntityViewConfig => ({
+  id: "leave-allocations-table",
+  title: t("hr.leaveAllocations.title", { defaultValue: "Leave Allocations" }),
+  description: t("hr.leaveAllocations.description", {
+    defaultValue: "Days allocated to each employee per leave type, with usage and remaining balance.",
+  }),
+  view: {
+    mode: "table",
+    // Individual leave balances are personnel records.
+    // Generic CSV has no dedicated export authorization; keep this list in the app.
+    allowExport: false,
+    rowKey: "id",
+    searchable: true,
+    searchPlaceholder: t("hr.leaveAllocations.searchPlaceholder", { defaultValue: "Search by employee or leave type" }),
+    searchKeys: ["employeeName", "leaveTypeName"],
+    filters: [
+      {
+        key: "employeeId",
+        label: t("hr.leaveAllocations.filters.employee", { defaultValue: "Employee" }),
+        type: "select",
+        options: opts.employeeOptions ?? [],
+      },
+      {
+        key: "leaveTypeId",
+        label: t("hr.leaveAllocations.filters.leaveType", { defaultValue: "Leave type" }),
+        type: "select",
+        options: opts.leaveTypeOptions ?? [],
+      },
+    ],
+    columns: [
+      { key: "employeeName", label: t("hr.leaveAllocations.columns.employee", { defaultValue: "Employee" }), width: "min-w-36", sortable: true },
+      { key: "leaveTypeName", label: t("hr.leaveAllocations.columns.leaveType", { defaultValue: "Leave type" }), width: "min-w-32", sortable: true },
+      ...(opts.showPeriod
+        ? [{ key: "periodYear", label: t("hr.leaveAllocations.columns.period", { defaultValue: "Year" }), align: "right" as const, sortable: true }]
+        : []),
+      { key: "allocatedDays", label: t("hr.leaveAllocations.columns.allocated", { defaultValue: "Allocated" }), type: "number", align: "right", sortable: true },
+      { key: "usedDays", label: t("hr.leaveAllocations.columns.used", { defaultValue: "Used" }), type: "number", align: "right", sortable: true },
+      { key: "remainingDays", label: t("hr.leaveAllocations.columns.remaining", { defaultValue: "Remaining" }), type: "number", align: "right", sortable: true },
+      ...(opts.showValidity
+        ? [
+            { key: "validFrom", label: t("hr.leaveAllocations.columns.validFrom", { defaultValue: "Valid from" }), width: "min-w-28" },
+            { key: "validTo", label: t("hr.leaveAllocations.columns.validTo", { defaultValue: "Valid to" }), width: "min-w-28" },
+          ]
+        : []),
+      ...(opts.showState
+        ? [{ key: "state", label: t("hr.leaveAllocations.columns.state", { defaultValue: "State" }) }]
+        : []),
+    ],
+    emptyMessage:
+      opts.emptyMessage ?? t("hr.leaveAllocations.emptyMessage", { defaultValue: "No leave allocations yet." }),
+  },
+})
+
 // ── Payroll Structures ────────────────────────────────────────────────────────
 export const payrollStructuresTableConfig = (t: TFunction): EntityViewConfig => ({
   id: "payroll-structures-table",
@@ -535,6 +607,8 @@ export const payrollStructuresTableConfig = (t: TFunction): EntityViewConfig => 
   description: t("hr.payrollStructures.description"),
   view: {
     mode: "table",
+    // Reviewed for generic CSV: sensitive columns are excluded from the file.
+    allowExport: true,
     rowKey: "id",
     searchable: true,
     searchPlaceholder: t("hr.payrollStructures.searchPlaceholder"),
@@ -555,6 +629,8 @@ export const salaryRulesTableConfig = (t: TFunction): EntityViewConfig => ({
   description: t("hr.salaryRules.description"),
   view: {
     mode: "table",
+    // Reviewed for generic CSV: sensitive columns are excluded from the file.
+    allowExport: true,
     rowKey: "id",
     searchable: true,
     searchPlaceholder: t("hr.salaryRules.searchPlaceholder"),
@@ -578,13 +654,15 @@ export const onboardingTemplatesTableConfig = (t: TFunction): EntityViewConfig =
   description: "Reusable hire checklists assigned to new employees",
   view: {
     mode: "table",
+    // Reviewed for generic CSV: sensitive columns are excluded from the file.
+    allowExport: true,
     rowKey: "id",
     searchable: true,
     searchPlaceholder: "Search templates…",
     searchKeys: ["name", "description"],
     columns: [
       { key: "name", label: "Name", width: "min-w-40", sortable: true },
-      { key: "description", label: "Description", width: "min-w-48" },
+      { key: "description", type: "markdown", label: "Description", layout: entityColumnLayouts.description },
       { key: "active", label: "Active", type: "boolean", width: "min-w-20" },
       { key: "companyId", label: "Company", width: "min-w-24" },
     ],
@@ -598,6 +676,8 @@ export const performanceCyclesTableConfig = (t: TFunction): EntityViewConfig => 
   description: "Review periods for goals and employee evaluations",
   view: {
     mode: "table",
+    // Reviewed for generic CSV: sensitive columns are excluded from the file.
+    allowExport: true,
     rowKey: "id",
     searchable: true,
     searchPlaceholder: "Search cycles…",
@@ -619,13 +699,15 @@ export const performanceGoalsTableConfig = (t: TFunction): EntityViewConfig => (
   description: "Employee goals linked to review cycles",
   view: {
     mode: "table",
+    // Reviewed for generic CSV: sensitive columns are excluded from the file.
+    allowExport: true,
     rowKey: "id",
     searchable: true,
     searchPlaceholder: "Search goals…",
     searchKeys: ["title", "employeeId", "cycleId"],
     columns: [
-      { key: "title", label: "Goal", width: "min-w-40" },
-      { key: "employeeId", label: "Employee", width: "min-w-28" },
+      { key: "title", sensitive: true, label: "Goal", width: "min-w-40" },
+      { key: "employeeId", sensitive: true, label: "Employee", width: "min-w-28" },
       { key: "cycleId", label: "Cycle", width: "min-w-24" },
       { key: "state", label: "State", type: "badge", width: "min-w-24" },
       { key: "weight", label: "Weight", type: "number", align: "right", width: "min-w-20" },
@@ -640,6 +722,9 @@ export const performanceReviewsTableConfig = (t: TFunction): EntityViewConfig =>
   description: "Self and manager review workflow per employee and cycle",
   view: {
     mode: "table",
+    // Individual ratings are personnel records.
+    // Generic CSV has no dedicated export authorization; keep this list in the app.
+    allowExport: false,
     rowKey: "id",
     searchable: true,
     searchPlaceholder: "Search reviews…",
@@ -673,6 +758,8 @@ export const benefitPlansTableConfig = (t: TFunction): EntityViewConfig => ({
   description: "Catalog of benefit offerings for employee enrollment",
   view: {
     mode: "table",
+    // Reviewed for generic CSV: sensitive columns are excluded from the file.
+    allowExport: true,
     rowKey: "id",
     searchable: true,
     searchPlaceholder: "Search plans…",
@@ -680,7 +767,7 @@ export const benefitPlansTableConfig = (t: TFunction): EntityViewConfig => ({
     columns: [
       { key: "name", label: "Name", width: "min-w-40", sortable: true },
       { key: "planType", label: "Type", width: "min-w-24" },
-      { key: "description", label: "Description", width: "min-w-48" },
+      { key: "description", type: "markdown", label: "Description", layout: entityColumnLayouts.description },
       { key: "active", label: "Active", type: "boolean", width: "min-w-20" },
     ],
     emptyMessage: "No benefit plans — create a plan to enroll employees.",
@@ -693,6 +780,9 @@ export const benefitEnrollmentsTableConfig = (t: TFunction): EntityViewConfig =>
   description: "Active and terminated employee benefit assignments",
   view: {
     mode: "table",
+    // Benefit participation is individual personnel information.
+    // Generic CSV has no dedicated export authorization; keep this list in the app.
+    allowExport: false,
     rowKey: "id",
     searchable: true,
     searchPlaceholder: "Search enrollments…",
@@ -738,3 +828,4 @@ export const hrEntityConfigs = (t: TFunction): Record<string, EntityViewConfig> 
   "benefit-plans-table": benefitPlansTableConfig(t),
   "benefit-enrollments-table": benefitEnrollmentsTableConfig(t),
 })
+

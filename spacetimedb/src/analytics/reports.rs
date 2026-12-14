@@ -1,3 +1,5 @@
+use crate::core::business_changes::write_business_audit;
+use crate::core::business_changes::{capture_business_audit, merge_business_audit_changes};
 /// Reports Module — Report templates, scheduling, and analytics metrics
 ///
 /// # Tables
@@ -6,8 +8,10 @@
 /// | **ReportTemplate** | Layout and format definitions for generated reports |
 /// | **ScheduledReport** | Automated periodic report delivery configuration |
 /// | **AnalyticsMetric** | KPI / trend metric with cached computed values |
-use chrono::{Datelike, Days, LocalResult, NaiveDate, NaiveTime, TimeZone, Utc};
+use crate::core::business_changes::{native_row_snapshot, write_private_business_audit};
+use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
+use lumiere_report_schedule::ReportSchedule;
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::messaging::{mail_message, MailMessage};
@@ -16,7 +20,7 @@ use crate::core::persistence::{record_organization_commit, OrganizationCommitInp
 use crate::core::queue::{enqueue_job_internal, EnqueueJobParams};
 use crate::core::users::user_organization;
 use crate::documents::documents::{document, document_version, Document, DocumentVersion};
-use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
+use crate::helpers::{check_permission, AuditLogParams};
 use crate::types::MailMessageType;
 
 // ============================================================================
@@ -429,6 +433,7 @@ fn is_owner_report_key(key: &str) -> bool {
             | "purchase_spend_v1"
             | "payment_fee_summary_v1"
             | "monthly_owner_report_v1"
+            | "margin_supply_outlook_v1"
     )
 }
 
@@ -456,66 +461,38 @@ fn validate_owner_recipients(
     Ok(())
 }
 
+fn report_schedule(
+    timezone: &str,
+    frequency: &str,
+    hour: u8,
+    minute: u8,
+) -> Result<ReportSchedule, String> {
+    let timezone = timezone
+        .parse::<Tz>()
+        .map_err(|_| "timezone must be a valid IANA identifier".to_string())?;
+    ReportSchedule::new(frequency, hour, minute, timezone).map_err(str::to_owned)
+}
+
+fn schedule_time(timestamp: Timestamp) -> Result<DateTime<Utc>, String> {
+    DateTime::from_timestamp_micros(timestamp.to_micros_since_unix_epoch())
+        .ok_or_else(|| "scheduled report timestamp is invalid".to_string())
+}
+
 fn next_run_after(
     schedule: &ScheduledReport,
     timezone: &str,
     now: Timestamp,
 ) -> Result<Timestamp, String> {
-    let timezone = timezone
-        .parse::<Tz>()
-        .map_err(|_| "timezone must be a valid IANA identifier".to_string())?;
-    let mut local_date = chrono::DateTime::<Utc>::from_timestamp_micros(
-        schedule.next_run.to_micros_since_unix_epoch(),
-    )
-    .ok_or("scheduled report next_run is invalid")?
-    .with_timezone(&timezone)
-    .date_naive();
-    let now_micros = now.to_micros_since_unix_epoch();
-    loop {
-        local_date = advance_schedule_date(local_date, &schedule.frequency)?;
-        let local_time = NaiveTime::from_hms_opt(schedule.hour as u32, schedule.minute as u32, 0)
-            .ok_or("scheduled report time is invalid")?;
-        let local = local_date.and_time(local_time);
-        let candidate = match timezone.from_local_datetime(&local) {
-            LocalResult::Single(value) | LocalResult::Ambiguous(value, _) => value,
-            // A skipped wall time (normally spring-forward) runs at the first
-            // valid instant after the gap instead of silently dropping a run.
-            LocalResult::None => timezone
-                .from_local_datetime(&(local + chrono::Duration::hours(1)))
-                .earliest()
-                .ok_or("scheduled report time is invalid due to DST")?,
-        };
-        let candidate_micros = candidate.with_timezone(&Utc).timestamp_micros();
-        if candidate_micros > now_micros {
-            return Ok(Timestamp::from_micros_since_unix_epoch(candidate_micros));
-        }
-    }
-}
-
-fn advance_schedule_date(date: NaiveDate, frequency: &str) -> Result<NaiveDate, String> {
-    if frequency.eq_ignore_ascii_case("daily") {
-        return date
-            .checked_add_days(Days::new(1))
-            .ok_or("scheduled report date is out of range".to_string());
-    }
-    if frequency.eq_ignore_ascii_case("weekly") {
-        return date
-            .checked_add_days(Days::new(7))
-            .ok_or("scheduled report date is out of range".to_string());
-    }
-    let (year, month) = if date.month() == 12 {
-        (date.year() + 1, 1)
-    } else {
-        (date.year(), date.month() + 1)
-    };
-    let last_day = match month {
-        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        _ => 31,
-    };
-    NaiveDate::from_ymd_opt(year, month, date.day().min(last_day))
-        .ok_or("scheduled report date is out of range".to_string())
+    let cadence = report_schedule(
+        timezone,
+        &schedule.frequency,
+        schedule.hour,
+        schedule.minute,
+    )?;
+    let next = cadence.next_run(schedule_time(schedule.next_run)?, schedule_time(now)?)?;
+    Ok(Timestamp::from_micros_since_unix_epoch(
+        next.timestamp_micros(),
+    ))
 }
 
 fn enqueue_owner_report_run(
@@ -658,6 +635,7 @@ pub fn record_generated_owner_report(
     company_id: u64,
     params: RecordGeneratedOwnerReportParams,
 ) -> Result<(), String> {
+    let mut business_audit_changes = Vec::new();
     check_permission(ctx, organization_id, "report", "read")?;
     require_company_in_organization(ctx, organization_id, company_id)?;
     if params.report_key.trim().is_empty()
@@ -684,6 +662,7 @@ pub fn record_generated_owner_report(
         &checksum[..checksum.len().min(16)]
     );
     let mut document = ctx.db.document().insert(Document {
+        index_content: None,
         id: 0,
         organization_id,
         name: format!("Owner report: {}", params.report_key),
@@ -692,7 +671,6 @@ pub fn record_generated_owner_report(
         file_size: params.artifact_size,
         mimetype: "application/pdf".to_string(),
         checksum: Some(checksum.clone()),
-        index_content: Some(format!("Owner report: {}", params.report_key)),
         index_language: Some("en".to_string()),
         access_token: None,
         url: Some(artifact_url.clone()),
@@ -779,9 +757,10 @@ pub fn record_generated_owner_report(
         });
     document.res_id = Some(row.id);
     ctx.db.document().id().update(document);
-    write_audit_log_v2(
+    business_audit_changes.extend(capture_business_audit(
         ctx,
         organization_id,
+        "record_generated_owner_report",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "generated_owner_report",
@@ -800,7 +779,7 @@ pub fn record_generated_owner_report(
             changed_fields: vec!["generated".to_string()],
             metadata: None,
         },
-    );
+    )?);
     let committed_document = ctx
         .db
         .document()
@@ -828,23 +807,26 @@ pub fn record_generated_owner_report(
             organization_id,
             operation_id: "erp.record_generated_owner_report".to_string(),
             correlation_id: committed_report.correlation_id.clone(),
-            changes: vec![
-                RowChange::upsert_stdb_row(
-                    "document",
-                    serde_json::json!({"id": committed_document.id}),
-                    &committed_document,
-                )?,
-                RowChange::upsert_stdb_row(
-                    "document_version",
-                    serde_json::json!({"id": committed_version.id}),
-                    &committed_version,
-                )?,
-                RowChange::upsert_stdb_row(
-                    "generated_owner_report",
-                    serde_json::json!({"id": committed_report.id}),
-                    &committed_report,
-                )?,
-            ],
+            changes: merge_business_audit_changes(
+                vec![
+                    RowChange::upsert_stdb_row(
+                        "document",
+                        serde_json::json!({"id": committed_document.id}),
+                        &committed_document,
+                    )?,
+                    RowChange::upsert_stdb_row(
+                        "document_version",
+                        serde_json::json!({"id": committed_version.id}),
+                        &committed_version,
+                    )?,
+                    RowChange::upsert_stdb_row(
+                        "generated_owner_report",
+                        serde_json::json!({"id": committed_report.id}),
+                        &committed_report,
+                    )?,
+                ],
+                business_audit_changes,
+            )?,
         },
     )?;
     Ok(())
@@ -889,9 +871,10 @@ pub fn create_report_template(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_report_template",
         AuditLogParams {
             company_id,
             table_name: "report_template",
@@ -902,7 +885,7 @@ pub fn create_report_template(
             changed_fields: vec!["created".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!(
         "Report template created: id={}, model={}",
@@ -956,9 +939,10 @@ pub fn update_report_template(
         ..tmpl
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_report_template",
         AuditLogParams {
             company_id: None,
             table_name: "report_template",
@@ -969,7 +953,7 @@ pub fn update_report_template(
             changed_fields: vec!["updated".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!("Report template updated: id={}", template_id);
     Ok(())
@@ -987,6 +971,18 @@ pub fn create_scheduled_report(
 
     validate_schedule_configuration(ctx, organization_id, company_id, &params)?;
 
+    let next_run = if params.owner_report_key.is_some() {
+        let schedule = report_schedule(
+            params.timezone.as_deref().unwrap_or("UTC"),
+            &params.frequency,
+            params.hour,
+            params.minute,
+        )?;
+        let next = schedule.first_run(schedule_time(ctx.timestamp)?)?;
+        Timestamp::from_micros_since_unix_epoch(next.timestamp_micros())
+    } else {
+        params.next_run
+    };
     let report = ctx.db.scheduled_report().insert(ScheduledReport {
         id: 0,
         organization_id,
@@ -1009,7 +1005,7 @@ pub fn create_scheduled_report(
         attachment_format: params.attachment_format,
         // System-managed: starts with no prior run
         last_run: None,
-        next_run: params.next_run,
+        next_run,
         is_active: params.is_active,
         // System-managed: starts at 0, incremented by record_report_run
         run_count: 0,
@@ -1021,9 +1017,10 @@ pub fn create_scheduled_report(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_scheduled_report",
         AuditLogParams {
             company_id,
             table_name: "scheduled_report",
@@ -1034,7 +1031,7 @@ pub fn create_scheduled_report(
             changed_fields: vec!["created".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!(
         "Scheduled report created: id={}, frequency={}",
@@ -1083,6 +1080,7 @@ pub fn update_owner_report_schedule(
         }
     }
 
+    let history_before = native_row_snapshot(&report)?;
     ctx.db.scheduled_report().id().update(ScheduledReport {
         name: params.name.unwrap_or(report.name),
         frequency: params.frequency.unwrap_or(report.frequency),
@@ -1098,6 +1096,29 @@ pub fn update_owner_report_schedule(
         write_date: ctx.timestamp,
         ..report
     });
+
+    let history_after = ctx
+        .db
+        .scheduled_report()
+        .id()
+        .find(&report_id)
+        .ok_or("History source missing after update")?;
+
+    write_private_business_audit(
+        ctx,
+        organization_id,
+        "update_owner_report_schedule",
+        AuditLogParams {
+            company_id: report.company_id,
+            table_name: "scheduled_report",
+            record_id: report_id,
+            action: "UPDATE",
+            old_values: Some(history_before),
+            new_values: Some(native_row_snapshot(&history_after)?),
+            changed_fields: vec![],
+            metadata: None,
+        },
+    )?;
     Ok(())
 }
 
@@ -1236,6 +1257,7 @@ pub fn complete_scheduled_owner_report_run(
         return Err("scheduled report run already has an artifact".to_string());
     }
     let notifications = create_owner_report_notifications(ctx, &report, run.id, document_id);
+    let history_before = native_row_snapshot(&run)?;
     ctx.db
         .scheduled_report_run()
         .id()
@@ -1255,6 +1277,29 @@ pub fn complete_scheduled_owner_report_run(
         write_date: ctx.timestamp,
         ..report
     });
+
+    let history_after = ctx
+        .db
+        .scheduled_report_run()
+        .id()
+        .find(&run_id)
+        .ok_or("History source missing after update")?;
+
+    write_private_business_audit(
+        ctx,
+        organization_id,
+        "complete_scheduled_owner_report_run",
+        AuditLogParams {
+            company_id: Some(company_id),
+            table_name: "scheduled_report_run",
+            record_id: run_id,
+            action: "UPDATE",
+            old_values: Some(history_before),
+            new_values: Some(native_row_snapshot(&history_after)?),
+            changed_fields: vec![],
+            metadata: None,
+        },
+    )?;
     Ok(())
 }
 
@@ -1284,6 +1329,15 @@ pub fn fail_scheduled_owner_report_run(
     if run.status == "completed" {
         return Ok(());
     }
+    let history_company = ctx
+        .db
+        .scheduled_report()
+        .id()
+        .find(&run.scheduled_report_id)
+        .filter(|row| row.organization_id == organization_id)
+        .ok_or("Report schedule source missing")?
+        .company_id;
+    let history_before = native_row_snapshot(&run)?;
     ctx.db
         .scheduled_report_run()
         .id()
@@ -1292,6 +1346,29 @@ pub fn fail_scheduled_owner_report_run(
             error_message: Some(error_message),
             ..run
         });
+
+    let history_after = ctx
+        .db
+        .scheduled_report_run()
+        .id()
+        .find(&run_id)
+        .ok_or("History source missing after update")?;
+
+    write_private_business_audit(
+        ctx,
+        organization_id,
+        "fail_scheduled_owner_report_run",
+        AuditLogParams {
+            company_id: history_company,
+            table_name: "scheduled_report_run",
+            record_id: run_id,
+            action: "UPDATE",
+            old_values: Some(history_before),
+            new_values: Some(native_row_snapshot(&history_after)?),
+            changed_fields: vec![],
+            metadata: None,
+        },
+    )?;
     Ok(())
 }
 
@@ -1316,6 +1393,20 @@ pub fn record_report_run(
         return Err("Scheduled report does not belong to this organization".to_string());
     }
 
+    // COV-20: owner-report schedules advance through their run ledger
+    // (complete_scheduled_owner_report_run), never by a manual run record.
+    if report.owner_report_key.is_some() {
+        return Err("Owner-report schedules record runs through the run ledger".to_string());
+    }
+    if !report.is_active {
+        return Err("Cannot record a run for an inactive scheduled report".to_string());
+    }
+    // A recorded run must advance the schedule; re-sending the same next_run
+    // is a stale replay and must not bump run_count again.
+    if next_run.to_micros_since_unix_epoch() <= report.next_run.to_micros_since_unix_epoch() {
+        return Err("next_run must be later than the current next_run".to_string());
+    }
+
     ctx.db.scheduled_report().id().update(ScheduledReport {
         last_run: Some(ctx.timestamp),
         next_run,
@@ -1326,9 +1417,10 @@ pub fn record_report_run(
         ..report
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "record_report_run",
         AuditLogParams {
             company_id: None,
             table_name: "scheduled_report",
@@ -1339,7 +1431,7 @@ pub fn record_report_run(
             changed_fields: vec!["run_recorded".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!("Scheduled report run recorded: id={}", report_id);
     Ok(())
@@ -1386,9 +1478,10 @@ pub fn create_analytics_metric(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_analytics_metric",
         AuditLogParams {
             company_id,
             table_name: "analytics_metric",
@@ -1399,7 +1492,7 @@ pub fn create_analytics_metric(
             changed_fields: vec!["created".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!(
         "Analytics metric created: id={}, category={}",
@@ -1465,6 +1558,7 @@ pub fn update_metric_values(
             (None, None, None)
         };
 
+    let history_before = native_row_snapshot(&metric)?;
     ctx.db.analytics_metric().id().update(AnalyticsMetric {
         current_value: Some(params.current_value),
         previous_value: params.previous_value,
@@ -1483,21 +1577,35 @@ pub fn update_metric_values(
         metric_id,
         params.current_value
     );
+
+    let history_after = ctx
+        .db
+        .analytics_metric()
+        .id()
+        .find(&metric_id)
+        .ok_or("History source missing after update")?;
+
+    write_private_business_audit(
+        ctx,
+        organization_id,
+        "update_metric_values",
+        AuditLogParams {
+            company_id: metric.company_id,
+            table_name: "analytics_metric",
+            record_id: metric_id,
+            action: "UPDATE",
+            old_values: Some(history_before),
+            new_values: Some(native_row_snapshot(&history_after)?),
+            changed_fields: vec![],
+            metadata: None,
+        },
+    )?;
     Ok(())
 }
 
 #[cfg(test)]
 mod scheduled_owner_report_tests {
     use super::*;
-
-    #[test]
-    fn monthly_cadence_clamps_month_end() {
-        let january_31 = NaiveDate::from_ymd_opt(2026, 1, 31).expect("valid date");
-        assert_eq!(
-            advance_schedule_date(january_31, "monthly").expect("advance date"),
-            NaiveDate::from_ymd_opt(2026, 2, 28).expect("valid date"),
-        );
-    }
 
     #[test]
     fn cadence_rejects_unsupported_values() {
@@ -1570,6 +1678,105 @@ pub struct SavedReport {
     pub metadata: Option<String>,
 }
 
+const SAVED_REPORT_DIMENSIONS: &[&str] = &["accountCode", "accountName", "accountType"];
+const SAVED_REPORT_MEASURES: &[&str] = &[
+    "closingDebit",
+    "closingCredit",
+    "periodDebit",
+    "periodCredit",
+];
+const SAVED_REPORT_OPERATIONS: &[&str] = &["sum", "avg", "min", "max", "count"];
+
+fn validate_saved_report_filter(filter_json: Option<&str>) -> Result<(), String> {
+    let Some(raw) = filter_json else {
+        return Ok(());
+    };
+    let value: serde_json::Value = serde_json::from_str(raw)
+        .map_err(|_| "Saved report filter_json must be valid JSON".to_string())?;
+    if !value.is_object() {
+        return Err("Saved report filter_json must be a JSON object".to_string());
+    }
+    Ok(())
+}
+
+fn validate_saved_report_definition(
+    model: &str,
+    row_dimension: &str,
+    column_dimension: Option<&str>,
+    measure_field: &str,
+    measure_op: &str,
+    filter_json: Option<&str>,
+) -> Result<(), String> {
+    if model != "trial_balance" {
+        return Err("Unsupported saved report model".to_string());
+    }
+    if !SAVED_REPORT_DIMENSIONS.contains(&row_dimension) {
+        return Err("Unsupported saved report row dimension".to_string());
+    }
+    if let Some(column) = column_dimension {
+        if !SAVED_REPORT_DIMENSIONS.contains(&column) || column == row_dimension {
+            return Err("Unsupported saved report column dimension".to_string());
+        }
+    }
+    if !SAVED_REPORT_MEASURES.contains(&measure_field) {
+        return Err("Unsupported saved report measure field".to_string());
+    }
+    if !SAVED_REPORT_OPERATIONS.contains(&measure_op) {
+        return Err("Unsupported saved report measure operation".to_string());
+    }
+    validate_saved_report_filter(filter_json)
+}
+
+#[cfg(test)]
+mod saved_report_definition_tests {
+    use super::*;
+
+    #[test]
+    fn accepts_supported_trial_balance_definition() {
+        assert!(validate_saved_report_definition(
+            "trial_balance",
+            "accountCode",
+            Some("accountType"),
+            "closingDebit",
+            "sum",
+            Some(r#"{"accountType":{"$in":["Asset"]}}"#),
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn rejects_malformed_or_non_object_filters() {
+        assert!(validate_saved_report_filter(Some("{"))
+            .expect_err("malformed JSON must fail")
+            .contains("valid JSON"));
+        assert!(validate_saved_report_filter(Some("[]"))
+            .expect_err("array filters must fail")
+            .contains("JSON object"));
+    }
+
+    #[test]
+    fn rejects_unknown_fields_and_duplicate_dimensions() {
+        assert!(validate_saved_report_definition(
+            "trial_balance",
+            "accountCode",
+            Some("accountCode"),
+            "closingDebit",
+            "sum",
+            None,
+        )
+        .is_err());
+        assert!(validate_saved_report_definition(
+            "trial_balance",
+            "accountCode",
+            None,
+            "arbitraryField",
+            "sum",
+            None,
+        )
+        .is_err());
+    }
+}
+
 #[reducer]
 pub fn create_saved_report(
     ctx: &ReducerContext,
@@ -1578,9 +1785,18 @@ pub fn create_saved_report(
     params: CreateSavedReportParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "saved_report", "create")?;
+    require_company_in_organization(ctx, organization_id, company_id)?;
     if params.name.trim().is_empty() {
         return Err("Saved report name is required".to_string());
     }
+    validate_saved_report_definition(
+        &params.model,
+        &params.row_dimension,
+        params.column_dimension.as_deref(),
+        &params.measure_field,
+        &params.measure_op,
+        params.filter_json.as_deref(),
+    )?;
     let row = ctx.db.saved_report().insert(SavedReport {
         id: 0,
         organization_id,
@@ -1599,9 +1815,10 @@ pub fn create_saved_report(
         write_date: ctx.timestamp,
         metadata: params.metadata,
     });
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_saved_report",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "saved_report",
@@ -1612,7 +1829,7 @@ pub fn create_saved_report(
             changed_fields: vec!["name".to_string()],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -1637,6 +1854,40 @@ pub fn update_saved_report(
     if existing.company_id != company_id {
         return Err("Saved report does not belong to this company".to_string());
     }
+    if params
+        .name
+        .as_ref()
+        .is_some_and(|name| name.trim().is_empty())
+    {
+        return Err("Saved report name is required".to_string());
+    }
+    let next_row_dimension = params
+        .row_dimension
+        .as_deref()
+        .unwrap_or(&existing.row_dimension);
+    let next_column_dimension = params
+        .column_dimension
+        .as_ref()
+        .map(|column| column.as_deref())
+        .unwrap_or(existing.column_dimension.as_deref());
+    let next_measure_field = params
+        .measure_field
+        .as_deref()
+        .unwrap_or(&existing.measure_field);
+    let next_measure_op = params.measure_op.as_deref().unwrap_or(&existing.measure_op);
+    let next_filter_json = params
+        .filter_json
+        .as_ref()
+        .map(|filter| filter.as_deref())
+        .unwrap_or(existing.filter_json.as_deref());
+    validate_saved_report_definition(
+        &existing.model,
+        next_row_dimension,
+        next_column_dimension,
+        next_measure_field,
+        next_measure_op,
+        next_filter_json,
+    )?;
     ctx.db.saved_report().id().update(SavedReport {
         name: params.name.unwrap_or(existing.name),
         row_dimension: params.row_dimension.unwrap_or(existing.row_dimension),
@@ -1650,9 +1901,10 @@ pub fn update_saved_report(
         write_date: ctx.timestamp,
         ..existing
     });
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_saved_report",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "saved_report",
@@ -1663,7 +1915,7 @@ pub fn update_saved_report(
             changed_fields: vec!["row_dimension".to_string()],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -1688,9 +1940,10 @@ pub fn delete_saved_report(
         return Err("Saved report does not belong to this company".to_string());
     }
     ctx.db.saved_report().id().delete(&saved_report_id);
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "delete_saved_report",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "saved_report",
@@ -1701,6 +1954,6 @@ pub fn delete_saved_report(
             changed_fields: vec!["id".to_string()],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }

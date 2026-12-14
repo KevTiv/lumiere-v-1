@@ -14,20 +14,17 @@ import type {
   CreateSaleOrderLineParams,
   CreateSaleOrderParams,
 } from '@lumiere/stdb/types'
-import type { Timestamp } from "spacetimedb"
 
-import { nullableBigIntU64, optionalBigIntU64, optionalTrimmedString } from "@lumiere/erp-shared/form-coercion"
+import {
+  nullableBigIntU64,
+  optionalBigIntU64,
+  optionalTimestampFromForm,
+  optionalTrimmedString,
+} from "@lumiere/erp-shared/form-coercion"
 
-import { stbTimestampFromDate } from "@/lib/stb-timestamp"
+import { parseU64IdList } from "@/lib/id-list"
 
 import { stdbParamsToJson } from '@/lib/stdb-params-json'
-
-function optionalTimestampFromFormDate(v: unknown): Timestamp | undefined {
-  if (v == null || String(v).trim() === '') return undefined
-  const d = new Date(String(v))
-  if (Number.isNaN(d.getTime())) return undefined
-  return stbTimestampFromDate(d)
-}
 
 function discountPolicyFromForm(raw: unknown): CreatePricelistParams['discountPolicy'] {
   const s = String(raw ?? 'WithoutDiscount')
@@ -53,7 +50,7 @@ export function toCreateSaleOrderParams(
   if (partnerId == null || pricelistId == null || warehouseId == null) return null
 
   const pl = pricelists.find((p) => String(p.id) === String(pricelistRaw))
-  const currencyRaw = pl?.currencyId
+  const currencyRaw = pl?.currencyId ?? pl?.currency_id
   if (currencyRaw === undefined || currencyRaw === null) return null
   const currencyId = nullableBigIntU64(currencyRaw)
   if (currencyId == null) return null
@@ -63,7 +60,7 @@ export function toCreateSaleOrderParams(
       ? optionalBigIntU64(formData.paymentTermId)
       : undefined
 
-  const commitmentDate = optionalTimestampFromFormDate(formData.commitmentDate)
+  const commitmentDate = optionalTimestampFromForm(formData.commitmentDate)
   const clientOrderRef = optionalTrimmedString(formData.clientOrderRef)
   const note = optionalTrimmedString(formData.note)
   const validityRaw = formData.validityDate
@@ -276,15 +273,6 @@ export function salesParamsToJson(
   return stdbParamsToJson(params)
 }
 
-function parseU64IdList(raw: unknown): bigint[] {
-  if (raw == null || String(raw).trim() === '') return []
-  return String(raw)
-    .split(/[,\s]+/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .map((p) => BigInt(p))
-}
-
 export function toCreateSaleOrderLineParams(
   formData: Record<string, unknown>,
 ): CreateSaleOrderLineParams | null {
@@ -374,7 +362,7 @@ function isWaveFromForm(raw: unknown): boolean {
   return PICKING_BATCH_DEFAULT_IS_WAVE
 }
 
-/** Comma- or whitespace-separated stock picking IDs -> `create_picking_batch` params. */
+/** Picked stock picking IDs (or the older comma-separated text) -> `create_picking_batch` params. */
 export function toCreatePickingBatchParams(
   formData: Record<string, unknown>,
 ): CreatePickingBatchParams | null {
@@ -383,14 +371,7 @@ export function toCreatePickingBatchParams(
   const raw = formData.pickingIds
   return {
     name,
-    pickingIds:
-      raw == null || String(raw).trim() === ''
-        ? []
-        : String(raw)
-            .split(/[,\s]+/)
-            .map((s) => s.trim())
-            .filter(Boolean)
-            .map((p) => BigInt(p)),
+    pickingIds: parseU64IdList(raw),
     isWave: isWaveFromForm(formData.isWave),
   } as CreatePickingBatchParams
 }
@@ -452,8 +433,9 @@ export function toCreateReturnOrderParams(
     partnerId,
     saleOrderId,
     returnReason: optionalTrimmedString(formData.returnReason),
-    idempotencyKey: undefined,
     lines: [line],
+    // The return workflow assigns one key per submission; a form never supplies it.
+    idempotencyKey: undefined,
   }
 }
 

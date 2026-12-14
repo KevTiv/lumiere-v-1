@@ -4,8 +4,9 @@ import type { JsonObject } from "@lumiere/api-client/json-object"
 
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
+import { useTranslation } from "@lumiere/i18n"
 import { AlertCircle, BookOpenCheck, Building2, CheckCircle2, Download, MessageSquarePlus, Search, ShieldX } from "lucide-react"
-import { Button } from "@lumiere/ui"
+import { Button } from "@lumiere/ui/components/button"
 import { Alert, AlertDescription, AlertTitle } from "@lumiere/ui/components/alert"
 import { Badge } from "@lumiere/ui/components/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@lumiere/ui/components/card"
@@ -17,8 +18,11 @@ import { Skeleton } from "@lumiere/ui/components/skeleton"
 import { Textarea } from "@lumiere/ui/components/textarea"
 
 import { companyRowsToSelectOptions } from "@/lib/form-lookup"
-import { mapEvidenceInspection, type EvidenceInspectionView, type EvidenceTargetKind } from "./evidence-inspection"
+import { evidenceInspectionMatchesTarget, mapEvidenceInspection, type EvidenceInspectionView, type EvidenceTargetKind } from "./evidence-inspection"
 import { EvidenceReviewQueuePanel } from "./evidence-review-queue-panel"
+import { RagOutcomesPanel } from "./rag-outcomes-panel"
+import { HarnessInspector } from "./harness-inspector"
+import { availabilityLabel, claimKindLabel, evidenceMethodLabel, evidenceOutcomeLabel, evidenceStatusLabel, linkStateLabel, reviewTargetLabel } from "./enum-labels"
 
 interface EvidenceReviewerPanelProps {
   companies: JsonObject[]
@@ -43,24 +47,33 @@ function parseIds(value: string): number[] | null {
 }
 
 export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps) {
+  const { t } = useTranslation()
   const searchParams = useSearchParams()
   const companyOptions = useMemo(() => companyRowsToSelectOptions(companies), [companies])
   const linkedRunId = Number(searchParams.get("runId"))
-  const [companyId, setCompanyId] = useState(() => companyOptions[0]?.value ?? "")
-  const [kind, setKind] = useState<EvidenceTargetKind>("decision")
-  const [targetId, setTargetId] = useState("")
+  const [companyId, setCompanyId] = useState(() => companyOptions.find((option)=>option.value===searchParams.get("companyId"))?.value ?? companyOptions[0]?.value ?? "")
+  const [kind, setKind] = useState<EvidenceTargetKind>(()=>searchParams.get("kind")==="claim" ? "claim" : "decision")
+  const [targetId, setTargetId] = useState(()=>{ const raw=searchParams.get("id"); return raw && /^[1-9]\d*$/.test(raw) && Number.isSafeInteger(Number(raw)) ? raw : "" })
   const [nodeKey, setNodeKey] = useState("")
   const [request, setRequest] = useState<RequestState>({ status: "idle" })
   const [decisionTitle, setDecisionTitle] = useState("")
+  const [captureOpen, setCaptureOpen] = useState(false)
+  const decisionTitleInput = useRef<HTMLInputElement>(null)
+  useEffect(() => { if (captureOpen) decisionTitleInput.current?.focus() }, [captureOpen])
   const [adoptedClaims, setAdoptedClaims] = useState("")
   const [decisionRationale, setDecisionRationale] = useState("")
   const [reviewOutcome, setReviewOutcome] = useState("accepted")
   const [reviewNote, setReviewNote] = useState("")
   const [mutation, setMutation] = useState<MutationState>({ status: "idle" })
   const captureEventRef = useRef<string | null>(null)
+  const inspectionRequest = useRef(0)
+  const inspectionController = useRef<AbortController | null>(null)
+  useEffect(() => () => { inspectionRequest.current += 1; inspectionController.current?.abort() }, [])
   const isLoading = request.status === "loading"
 
   const changeTarget = (update: () => void) => {
+    inspectionRequest.current += 1
+    inspectionController.current?.abort()
     update()
     setRequest({ status: "idle" })
   }
@@ -68,17 +81,21 @@ export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps)
   const loadInspection = async (
     override?: { kind: EvidenceTargetKind; id: number; nodeKey?: string; companyId?: number },
   ) => {
+    const requestId = ++inspectionRequest.current
+    inspectionController.current?.abort()
+    const controller = new AbortController()
+    inspectionController.current = controller
     const parsedCompanyId = override?.companyId ?? Number(companyId)
     const inspectKind = override?.kind ?? kind
     const parsedTargetId = override?.id ?? Number(targetId)
     const inspectNodeKey = (override ? override.nodeKey : nodeKey.trim()) ?? ""
     if (!Number.isSafeInteger(parsedCompanyId) || parsedCompanyId <= 0
       || !Number.isSafeInteger(parsedTargetId) || parsedTargetId <= 0) {
-      setRequest({ status: "error", message: "Choose a company and enter a positive record ID." })
+      setRequest({ status: "error", message: t("aiHarness.evidenceReviewer.errors.chooseCompanyAndRecord") })
       return
     }
     if (inspectKind === "workflow_step" && !inspectNodeKey) {
-      setRequest({ status: "error", message: "Enter the workflow step's node key." })
+      setRequest({ status: "error", message: t("aiHarness.evidenceReviewer.errors.nodeKeyRequired") })
       return
     }
 
@@ -93,12 +110,14 @@ export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps)
           id: parsedTargetId,
           ...(inspectKind === "workflow_step" ? { nodeKey: inspectNodeKey } : {}),
         }),
+        signal: controller.signal,
       })
       const payload = await response.json().catch(() => ({})) as JsonObject
+      if (controller.signal.aborted || requestId !== inspectionRequest.current) return
       if (response.status === 401 || response.status === 403) {
         setRequest({
           status: "denied",
-          message: typeof payload.error === "string" ? payload.error : "Reviewer access is required.",
+          message: typeof payload.error === "string" ? payload.error : t("aiHarness.evidenceReviewer.errors.reviewerRequired"),
         })
         return
       }
@@ -106,19 +125,20 @@ export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps)
         setRequest({
           status: "error",
           message: response.status === 404
-            ? "No evidence lineage was found for that record."
-            : "The evidence inspection could not be loaded.",
+            ? t("aiHarness.evidenceReviewer.errors.lineageNotFound")
+            : t("aiHarness.evidenceReviewer.errors.inspectionLoadFailed"),
         })
         return
       }
       const mapped = mapEvidenceInspection(payload)
-      if (!mapped) {
-        setRequest({ status: "error", message: "The inspection response was incomplete." })
+      if (!mapped || !evidenceInspectionMatchesTarget(mapped, { kind: inspectKind, id: parsedTargetId, nodeKey: inspectNodeKey })) {
+        setRequest({ status: "error", message: t("aiHarness.evidenceReviewer.errors.inspectionIncomplete") })
         return
       }
       setRequest({ status: "success", data: mapped })
     } catch {
-      setRequest({ status: "error", message: "The evidence inspection service is unavailable." })
+      if (controller.signal.aborted || requestId !== inspectionRequest.current) return
+      setRequest({ status: "error", message: t("aiHarness.evidenceReviewer.errors.inspectionUnavailable") })
     }
   }
 
@@ -136,6 +156,7 @@ export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps)
       setCompanyId(String(selectedCompanyId))
     }
     let cancelled = false
+    const linkedRequestId = ++inspectionRequest.current
     void (async () => {
       setRequest({ status: "loading" })
       try {
@@ -145,14 +166,14 @@ export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps)
           body: JSON.stringify({ companyId: selectedCompanyId, runId }),
         })
         const payload = await response.json().catch(() => ({})) as JsonObject
-        if (cancelled) return
+        if (cancelled || linkedRequestId !== inspectionRequest.current) return
         if (!response.ok) {
           setRequest({
             status: response.status === 401 || response.status === 403 ? "denied" : "error",
             message:
               typeof payload.error === "string"
                 ? payload.error
-                : "The run evidence inspection could not be loaded.",
+                : t("aiHarness.evidenceReviewer.errors.runInspectionLoadFailed"),
           })
           return
         }
@@ -163,15 +184,15 @@ export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps)
           : []
         const claimId = claimIds[0]
         if (!claimId) {
-          setRequest({ status: "error", message: "This run has no persisted answer claims." })
+          setRequest({ status: "error", message: t("aiHarness.evidenceReviewer.errors.noPersistedClaims") })
           return
         }
         setKind("claim")
         setTargetId(String(claimId))
         await loadInspection({ kind: "claim", id: claimId, companyId: selectedCompanyId })
       } catch {
-        if (!cancelled) {
-          setRequest({ status: "error", message: "The run evidence inspection is unavailable." })
+        if (!cancelled && linkedRequestId === inspectionRequest.current) {
+          setRequest({ status: "error", message: t("aiHarness.evidenceReviewer.errors.runInspectionUnavailable") })
         }
       }
     })()
@@ -192,7 +213,7 @@ export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps)
       body: JSON.stringify({ companyId: parsedCompanyId, runId: linkedRunId }),
     })
     if (!response.ok) {
-      setRequest({ status: "error", message: "The authorized run export could not be created." })
+      setRequest({ status: "error", message: t("aiHarness.evidenceReviewer.errors.exportFailed") })
       return
     }
     const blob = await response.blob()
@@ -216,7 +237,7 @@ export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps)
     const sessionRef = window.localStorage.getItem(CHAT_SESSION_KEY)
     if (!Number.isSafeInteger(parsedCompanyId) || parsedCompanyId <= 0 || !claimIds || !sessionRef
       || !decisionTitle.trim() || !decisionRationale.trim()) {
-      setMutation({ status: "error", message: "Choose a company, start an assistant discussion, and provide a title, rationale, and adopted claim IDs." })
+      setMutation({ status: "error", message: t("aiHarness.evidenceReviewer.errors.decisionFieldsRequired") })
       return
     }
     setMutation({ status: "loading" })
@@ -238,18 +259,18 @@ export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps)
         }),
       })
       const payload = await response.json().catch(() => ({})) as JsonObject
-      if (!response.ok) throw new Error(typeof payload.error === "string" ? payload.error : "The decision could not be captured.")
+      if (!response.ok) throw new Error(typeof payload.error === "string" ? payload.error : t("aiHarness.evidenceReviewer.errors.decisionCaptureFailed"))
       const decisionId = Number(payload.decisionId)
-      if (!Number.isSafeInteger(decisionId) || decisionId <= 0) throw new Error("The captured decision response was incomplete.")
+      if (!Number.isSafeInteger(decisionId) || decisionId <= 0) throw new Error(t("aiHarness.evidenceReviewer.errors.decisionResponseIncomplete"))
       setKind("decision")
       setTargetId(String(decisionId))
       setDecisionTitle("")
       setAdoptedClaims("")
       setDecisionRationale("")
       captureEventRef.current = null
-      setMutation({ status: "success", message: `Decision #${decisionId} was captured with its user contribution and is awaiting review.` })
+      setMutation({ status: "success", message: t("aiHarness.evidenceReviewer.decisionCaptured", { id: decisionId }) })
     } catch (error) {
-      setMutation({ status: "error", message: error instanceof Error ? error.message : "The decision could not be captured." })
+      setMutation({ status: "error", message: error instanceof Error ? error.message : t("aiHarness.evidenceReviewer.errors.decisionCaptureFailed") })
     }
   }
 
@@ -258,6 +279,7 @@ export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps)
     const parsedCompanyId = Number(companyId)
     const parsedTargetId = Number(targetId)
     if (!Number.isSafeInteger(parsedCompanyId) || parsedCompanyId <= 0 || !Number.isSafeInteger(parsedTargetId) || parsedTargetId <= 0) return
+    if (request.status !== "success" || !evidenceInspectionMatchesTarget(request.data, { kind, id: parsedTargetId, nodeKey })) return
     setMutation({ status: "loading" })
     try {
       const response = await fetch("/api/ai/evidence/reviews", {
@@ -266,52 +288,52 @@ export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps)
         body: JSON.stringify({ companyId: parsedCompanyId, kind, id: parsedTargetId, outcome: reviewOutcome, note: reviewNote.trim() || null }),
       })
       const payload = await response.json().catch(() => ({})) as JsonObject
-      if (!response.ok) throw new Error(typeof payload.error === "string" ? payload.error : "The review could not be recorded.")
+      if (!response.ok) throw new Error(typeof payload.error === "string" ? payload.error : t("aiHarness.evidenceReviewer.errors.reviewFailed"))
       setReviewNote("")
-      setMutation({ status: "success", message: `${kind === "decision" ? "Decision" : "Claim"} review recorded.` })
+      setMutation({ status: "success", message: t("aiHarness.evidenceReviewer.reviewRecorded", { kind: kind === "decision" ? t("aiHarness.evidenceReviewer.decision") : t("aiHarness.evidenceReviewer.claim") }) })
       await loadInspection()
     } catch (error) {
-      setMutation({ status: "error", message: error instanceof Error ? error.message : "The review could not be recorded." })
+      setMutation({ status: "error", message: error instanceof Error ? error.message : t("aiHarness.evidenceReviewer.errors.reviewFailed") })
     }
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-(--group-gap)">
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
           <BookOpenCheck />
-          <h2 className="text-xl font-semibold tracking-tight">Evidence reviewer</h2>
-          <Badge variant="outline">Reviewer only</Badge>
+          <h2 className="text-xl font-semibold tracking-tight">{t("aiHarness.evidenceReviewer.title")}</h2>
+
         </div>
         <p className="text-sm text-muted-foreground">
-          Inspect a decision or claim and trace it back to reviewed passages and attributed sources.
+          {t("aiHarness.ux.evidence.description", { defaultValue: "Choose a company, open an item from its review queue, and read the supporting evidence before recording your assessment." })}
         </p>
         {Number.isSafeInteger(linkedRunId) && linkedRunId > 0 ? (
           <Button type="button" variant="outline" className="mt-2 w-fit" onClick={() => void exportLinkedRun()}>
-            <Download data-icon="inline-start" /> Export run #{linkedRunId}
+            <Download data-icon="inline-start" /> {t("aiHarness.evidenceReviewer.exportRun", { id: linkedRunId })}
           </Button>
         ) : null}
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Find evidence lineage</CardTitle>
-          <CardDescription>Organization and reviewer identity come from your session.</CardDescription>
+          <CardTitle className="text-base">{t("aiHarness.ux.evidence.companyTitle", { defaultValue: "Choose what to review" })}</CardTitle>
+          <CardDescription>{t("aiHarness.ux.evidence.queueFirst", { defaultValue: "The review queue shows the items available to you. Open an item to check its sources; opening it does not record a verdict." })}</CardDescription>
         </CardHeader>
         <CardContent>
-          <form className="flex flex-col gap-4" onSubmit={inspect}>
-            <FieldGroup className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <Field>
-                <FieldLabel>Company</FieldLabel>
+                <FieldLabel htmlFor="evidence-company">{t("aiHarness.evidenceReviewer.company")}</FieldLabel>
                 <Select
                   value={companyId}
                   onValueChange={(value) => changeTarget(() => {
                     captureEventRef.current = null
                     setCompanyId(value)
+                    setAdoptedClaims("")
+                    setMutation({ status: "idle" })
                   })}
-                  disabled={companyOptions.length === 0 || isLoading}
+                  disabled={companyOptions.length === 0 || isLoading || mutation.status === "loading"}
                 >
-                  <SelectTrigger><Building2 /><SelectValue placeholder="Select a company…" /></SelectTrigger>
+                  <SelectTrigger id="evidence-company"><Building2 /><SelectValue placeholder={t("aiHarness.evidenceReviewer.companyPlaceholder")} /></SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
                       {companyOptions.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
@@ -319,8 +341,36 @@ export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps)
                   </SelectContent>
                 </Select>
               </Field>
+        </CardContent>
+      </Card>
+
+      <RagOutcomesPanel key={`rag-outcomes-${companyId}`} companyId={companyId} />
+
+      <EvidenceReviewQueuePanel
+        key={companyId}
+        companyId={companyId}
+        onInspect={(target) => {
+          setKind(target.kind)
+          setReviewOutcome(target.kind === "decision" ? "accepted" : "supported")
+          setReviewNote("")
+          setTargetId(String(target.id))
+          if (target.nodeKey) setNodeKey(target.nodeKey)
+          void loadInspection(target)
+        }}
+      />
+
+      <HarnessInspector title={t("aiHarness.inspector.evidenceLookup", { defaultValue: "Advanced: find evidence by identifier" })}>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">{t("aiHarness.evidenceReviewer.findLineage")}</CardTitle>
+          <CardDescription>{t("aiHarness.evidenceReviewer.sessionIdentity")}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form className="flex flex-col gap-(--section-gap)" onSubmit={inspect}>
+            <FieldGroup className="grid grid-cols-1 gap-(--section-gap) md:grid-cols-3">
+
               <Field>
-                <FieldLabel>Record type</FieldLabel>
+                <FieldLabel htmlFor="evidence-record-kind">{t("aiHarness.evidenceReviewer.recordType")}</FieldLabel>
                 <Select
                   value={kind}
                   onValueChange={(value) => changeTarget(() => {
@@ -330,18 +380,18 @@ export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps)
                   })}
                   disabled={isLoading}
                 >
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="evidence-record-kind"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
-                      <SelectItem value="decision">Decision</SelectItem>
-                      <SelectItem value="claim">Claim</SelectItem>
-                      <SelectItem value="workflow_step">Workflow step</SelectItem>
+                      <SelectItem value="decision">{t("aiHarness.evidenceReviewer.decision")}</SelectItem>
+                      <SelectItem value="claim">{t("aiHarness.evidenceReviewer.claim")}</SelectItem>
+                      <SelectItem value="workflow_step">{t("aiHarness.evidenceReviewer.workflowStep")}</SelectItem>
                     </SelectGroup>
                   </SelectContent>
                 </Select>
               </Field>
               <Field>
-                <FieldLabel htmlFor="evidence-target-id">{kind === "workflow_step" ? "Workflow version ID" : "Record ID"}</FieldLabel>
+                <FieldLabel htmlFor="evidence-target-id">{kind === "workflow_step" ? t("aiHarness.evidenceReviewer.workflowVersionId") : t("aiHarness.evidenceReviewer.recordId")}</FieldLabel>
                 <Input
                   id="evidence-target-id"
                   inputMode="numeric"
@@ -353,7 +403,7 @@ export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps)
               </Field>
               {kind === "workflow_step" ? (
                 <Field>
-                  <FieldLabel htmlFor="evidence-node-key">Step node key</FieldLabel>
+                  <FieldLabel htmlFor="evidence-node-key">{t("aiHarness.evidenceReviewer.stepNodeKey")}</FieldLabel>
                   <Input
                     id="evidence-node-key"
                     maxLength={128}
@@ -365,61 +415,65 @@ export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps)
               ) : null}
             </FieldGroup>
             <Button type="submit" disabled={isLoading || !companyId || !targetId || (kind === "workflow_step" && !nodeKey.trim())}>
-              <Search data-icon="inline-start" /> Inspect lineage
+              <Search data-icon="inline-start" /> {t("aiHarness.evidenceReviewer.inspectLineage")}
             </Button>
           </form>
         </CardContent>
       </Card>
+      </HarnessInspector>
 
+      <HarnessInspector open={captureOpen} onOpenChange={setCaptureOpen} title={t("aiHarness.inspector.proposeDecision", { defaultValue: "Advanced: propose a decision from claim references" })}>
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Capture a discussion decision</CardTitle>
-          <CardDescription>The active assistant discussion supplies the user-attributed contribution; the decision remains proposed until reviewed.</CardDescription>
+          <CardTitle className="text-base">{t("aiHarness.evidenceReviewer.captureDecisionTitle")}</CardTitle>
+          <CardDescription>{t("aiHarness.evidenceReviewer.captureDecisionDescription")}</CardDescription>
         </CardHeader>
         <CardContent>
-          <form className="flex flex-col gap-4" onSubmit={captureDecision}>
-            <FieldGroup className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <Field><FieldLabel htmlFor="decision-title">Title</FieldLabel><Input id="decision-title" maxLength={512} value={decisionTitle} onChange={(event) => { captureEventRef.current = null; setDecisionTitle(event.target.value) }} /></Field>
-              <Field><FieldLabel htmlFor="adopted-claims">Adopted claim IDs</FieldLabel><Input id="adopted-claims" inputMode="numeric" placeholder="12, 18" value={adoptedClaims} onChange={(event) => { captureEventRef.current = null; setAdoptedClaims(event.target.value) }} /></Field>
+          <form className="flex flex-col gap-(--section-gap)" onSubmit={captureDecision}>
+            <FieldGroup className="grid grid-cols-1 gap-(--section-gap) md:grid-cols-2">
+              <Field><FieldLabel htmlFor="decision-title">{t("aiHarness.evidenceReviewer.decisionTitle")}</FieldLabel><Input ref={decisionTitleInput} id="decision-title" maxLength={512} value={decisionTitle} onChange={(event) => { captureEventRef.current = null; setDecisionTitle(event.target.value) }} /></Field>
+              <Field><FieldLabel htmlFor="adopted-claims">{t("aiHarness.evidenceReviewer.adoptedClaimIds")}</FieldLabel><Input id="adopted-claims" inputMode="numeric" placeholder={t("aiHarness.evidenceReviewer.adoptedClaimIdsPlaceholder")} value={adoptedClaims} onChange={(event) => { captureEventRef.current = null; setAdoptedClaims(event.target.value) }} /></Field>
             </FieldGroup>
-            <Field><FieldLabel htmlFor="decision-rationale">Observable rationale</FieldLabel><Textarea id="decision-rationale" maxLength={2000} value={decisionRationale} onChange={(event) => { captureEventRef.current = null; setDecisionRationale(event.target.value) }} /></Field>
-            <Button type="submit" disabled={mutation.status === "loading" || !companyId}><MessageSquarePlus data-icon="inline-start" /> Capture proposed decision</Button>
+            <Field><FieldLabel htmlFor="decision-rationale">{t("aiHarness.evidenceReviewer.observableRationale")}</FieldLabel><Textarea variant="plain" id="decision-rationale" maxLength={2000} value={decisionRationale} onChange={(event) => { captureEventRef.current = null; setDecisionRationale(event.target.value) }} /></Field>
+            <Button type="submit" disabled={mutation.status === "loading" || !companyId}><MessageSquarePlus data-icon="inline-start" /> {t("aiHarness.evidenceReviewer.captureProposedDecision")}</Button>
           </form>
         </CardContent>
       </Card>
+      </HarnessInspector>
 
-      {mutation.status === "success" ? <Alert><CheckCircle2 /><AlertTitle>Saved</AlertTitle><AlertDescription>{mutation.message}</AlertDescription></Alert> : null}
-      {mutation.status === "error" ? <Alert variant="destructive"><AlertCircle /><AlertTitle>Mutation rejected</AlertTitle><AlertDescription>{mutation.message}</AlertDescription></Alert> : null}
+      {mutation.status === "success" ? <Alert><CheckCircle2 /><AlertTitle>{t("aiHarness.evidenceReviewer.saved")}</AlertTitle><AlertDescription>{mutation.message}</AlertDescription></Alert> : null}
+      {mutation.status === "error" ? <Alert variant="destructive"><AlertCircle /><AlertTitle>{t("aiHarness.evidenceReviewer.mutationRejected")}</AlertTitle><AlertDescription>{mutation.message}</AlertDescription></Alert> : null}
 
-      <EvidenceReviewQueuePanel
-        companyId={companyId}
-        onInspect={(target) => {
-          setKind(target.kind)
-          setTargetId(String(target.id))
-          if (target.nodeKey) setNodeKey(target.nodeKey)
-          void loadInspection(target)
-        }}
-      />
+
 
       {request.status === "idle" ? <EmptyReviewerState /> : null}
       {request.status === "loading" ? <ReviewerSkeleton /> : null}
       {request.status === "denied" ? (
-        <Alert variant="destructive"><ShieldX /><AlertTitle>Access denied</AlertTitle><AlertDescription>{request.message}</AlertDescription></Alert>
+        <Alert variant="destructive"><ShieldX /><AlertTitle>{t("aiHarness.evidenceReviewer.accessDenied")}</AlertTitle><AlertDescription>{request.message}</AlertDescription></Alert>
       ) : null}
       {request.status === "error" ? (
-        <Alert variant="destructive"><AlertCircle /><AlertTitle>Inspection unavailable</AlertTitle><AlertDescription>{request.message}</AlertDescription></Alert>
+        <Alert variant="destructive"><AlertCircle /><AlertTitle>{t("aiHarness.evidenceReviewer.inspectionUnavailable")}</AlertTitle><AlertDescription>{request.message}</AlertDescription></Alert>
       ) : null}
-      {request.status === "success" ? <InspectionResult inspection={request.data} /> : null}
+      {request.status === "success" ? <>
+        <p className="text-sm leading-6 text-muted-foreground">{t("aiHarness.ux.evidence.nextStep", { defaultValue: "Read the statements and their supporting sources below before recording a review. Missing or unavailable evidence should be resolved before you accept a decision." })}</p>
+        <InspectionResult inspection={request.data} />
+        {request.data.targetKind === "claim" ? <Button type="button" variant="outline" className="self-start whitespace-normal text-left" onClick={() => {
+          const claimId = String(request.data.targetId)
+          setAdoptedClaims((previous) => [...new Set([...previous.split(",").map((id) => id.trim()).filter(Boolean), claimId])].join(", "))
+          captureEventRef.current = null
+          setCaptureOpen(true)
+        }}>{t("aiHarness.ux.evidence.useClaim", { defaultValue: "Use this claim in a proposed decision" })}</Button> : null}
+      </> : null}
       {request.status === "success" && kind !== "workflow_step" ? (
         <Card>
-          <CardHeader><CardTitle className="text-base">Record reviewer verdict</CardTitle><CardDescription>The authenticated reviewer and timestamp are recorded by the evidence reducer.</CardDescription></CardHeader>
+          <CardHeader><CardTitle className="text-base">{t("aiHarness.evidenceReviewer.recordVerdict")}</CardTitle><CardDescription>{t("aiHarness.evidenceReviewer.recordVerdictDescription")}</CardDescription></CardHeader>
           <CardContent>
-            <form className="flex flex-col gap-4" onSubmit={review}>
-              <FieldGroup className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <Field><FieldLabel>Outcome</FieldLabel><Select value={reviewOutcome} onValueChange={setReviewOutcome}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{kind === "decision" ? <><SelectItem value="accepted">Accepted</SelectItem><SelectItem value="rejected">Rejected</SelectItem></> : <><SelectItem value="supported">Supported</SelectItem><SelectItem value="qualified">Qualified</SelectItem><SelectItem value="unsupported">Unsupported</SelectItem></>}</SelectGroup></SelectContent></Select></Field>
-                <Field><FieldLabel htmlFor="review-note">Review note</FieldLabel><Textarea id="review-note" maxLength={2000} value={reviewNote} onChange={(event) => setReviewNote(event.target.value)} /></Field>
+            <form className="flex flex-col gap-(--section-gap)" onSubmit={review}>
+              <FieldGroup className="grid grid-cols-1 gap-(--section-gap) md:grid-cols-2">
+                <Field><FieldLabel>{t("aiHarness.evidenceReviewer.outcome")}</FieldLabel><Select value={reviewOutcome} onValueChange={setReviewOutcome}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{kind === "decision" ? <><SelectItem value="accepted">{t("aiHarness.evidenceReviewer.accepted")}</SelectItem><SelectItem value="rejected">{t("aiHarness.evidenceReviewer.rejected")}</SelectItem></> : <><SelectItem value="supported">{t("aiHarness.evidenceReviewer.supported")}</SelectItem><SelectItem value="qualified">{t("aiHarness.evidenceReviewer.qualified")}</SelectItem><SelectItem value="unsupported">{t("aiHarness.evidenceReviewer.unsupported")}</SelectItem></>}</SelectGroup></SelectContent></Select></Field>
+                <Field><FieldLabel htmlFor="review-note">{t("aiHarness.evidenceReviewer.reviewNote")}</FieldLabel><Textarea id="review-note" maxLength={2000} value={reviewNote} onChange={(event) => setReviewNote(event.target.value)} /></Field>
               </FieldGroup>
-              <Button type="submit" disabled={mutation.status === "loading"}><BookOpenCheck data-icon="inline-start" /> Record review</Button>
+              <Button type="submit" disabled={mutation.status === "loading"}><BookOpenCheck data-icon="inline-start" /> {t("aiHarness.evidenceReviewer.recordReview")}</Button>
             </form>
           </CardContent>
         </Card>
@@ -429,12 +483,13 @@ export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps)
 }
 
 function EmptyReviewerState() {
+  const { t } = useTranslation()
   return (
     <Empty>
       <EmptyHeader>
-        <EmptyTitle>No evidence selected</EmptyTitle>
+        <EmptyTitle>{t("aiHarness.evidenceReviewer.noEvidenceSelected")}</EmptyTitle>
         <EmptyDescription>
-          Select a company and enter a decision or claim ID to inspect its lineage.
+          {t("aiHarness.ux.evidence.empty", { defaultValue: "Open a claim, decision or workflow step from the review queue. If you already have its identifier, use the advanced lookup." })}
         </EmptyDescription>
       </EmptyHeader>
     </Empty>
@@ -446,53 +501,56 @@ function ReviewerSkeleton() {
 }
 
 function InspectionResult({ inspection }: { inspection: EvidenceInspectionView }) {
+  const { t } = useTranslation()
   const hasLineage = inspection.decisions.length + inspection.claims.length + inspection.passages.length + inspection.sources.length > 0
   if (!hasLineage) {
-    return <Alert><AlertCircle /><AlertTitle>No lineage records</AlertTitle><AlertDescription>The record exists, but no inspectable decision, claim, passage, or source links were returned.</AlertDescription></Alert>
+    return <Alert><AlertCircle /><AlertTitle>{t("aiHarness.evidenceReviewer.noLineageRecords")}</AlertTitle><AlertDescription>{t("aiHarness.evidenceReviewer.noLineageDescription")}</AlertDescription></Alert>
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-(--section-gap)">
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center gap-2">
-            <CardTitle className="text-base">{inspection.targetKind} #{inspection.targetId}</CardTitle>
-            <Badge variant={inspection.lineagePasses ? "default" : "destructive"}>{inspection.lineagePasses ? "Lineage passes" : "Review required"}</Badge>
+            <CardTitle className="text-base">{reviewTargetLabel(t, inspection.targetKind)} #{inspection.targetId}</CardTitle>
+            <Badge variant={inspection.lineagePasses ? "default" : "destructive"}>{inspection.lineagePasses ? t("aiHarness.evidenceReviewer.lineagePasses") : t("aiHarness.evidenceReviewer.reviewRequired")}</Badge>
           </div>
         </CardHeader>
-        {inspection.findings.length > 0 ? <CardContent><ul className="flex list-disc flex-col gap-1 pl-5 text-sm">{inspection.findings.map((finding, index) => <li key={`${finding.code}-${index}`}><span className="font-medium">{finding.code || finding.severity}:</span> {finding.message}</li>)}</ul></CardContent> : null}
+        {inspection.findings.length > 0 ? <CardContent><ul className="flex list-disc flex-col gap-1 pl-5 text-sm">{inspection.findings.map((finding, index) => <li key={`${finding.code}-${index}`}>{finding.message}</li>)}</ul></CardContent> : null}
       </Card>
 
-      {inspection.revisions.length > 0 ? (
-        <Card>
-          <CardHeader><CardTitle className="text-base">Step revisions</CardTitle><CardDescription>Newest first, following each edit or fork back to the original.</CardDescription></CardHeader>
+      <HarnessInspector title={t("aiHarness.inspector.lineage", { defaultValue: "Technical inspector: evidence lineage" })}>
+        <p className="text-sm">{reviewTargetLabel(t, inspection.targetKind)} <code>#{inspection.targetId}</code></p>
+        {inspection.findings.map((finding, index) => <p key={`${finding.code}-${index}`} className="text-sm"><code>{finding.code || finding.severity}</code>{" "}{finding.message}</p>)}
+        {inspection.revisions.length > 0 ? <Card>
+          <CardHeader><CardTitle className="text-base">{t("aiHarness.evidenceReviewer.stepRevisions")}</CardTitle><CardDescription>{t("aiHarness.evidenceReviewer.stepRevisionsDescription")}</CardDescription></CardHeader>
           <CardContent>
             <ol className="flex flex-col gap-1 text-sm">
               {inspection.revisions.map((revision) => (
                 <li key={revision.id} data-testid={`inspection-revision-${revision.id}`}>
-                  v{revision.version} · {revision.artifactRef} · {revision.componentKey} · {revision.linkState} · {revision.status}
-                  {revision.parentComponentId ? ` · from #${revision.parentComponentId}` : " · original"}
+                  v{revision.version} · {revision.artifactRef} · {revision.componentKey} · {linkStateLabel(t, revision.linkState)} · {evidenceStatusLabel(t, revision.status)}
+                  {revision.parentComponentId ? t("aiHarness.evidenceReviewer.fromRevision", { id: revision.parentComponentId }) : t("aiHarness.evidenceReviewer.originalRevision")}
                 </li>
               ))}
             </ol>
           </CardContent>
-        </Card>
-      ) : null}
+        </Card> : null}
+      </HarnessInspector>
 
       {inspection.decisions.map((decision) => (
-        <Card key={decision.id}><CardHeader><CardTitle className="text-base">Decision #{decision.id}: {decision.title || "Untitled decision"}</CardTitle><CardDescription>{decision.status}</CardDescription></CardHeader><CardContent className="text-sm leading-relaxed">{decision.rationale || "No rationale recorded."}</CardContent></Card>
+        <Card key={decision.id}><CardHeader><CardTitle className="text-base">{t("aiHarness.evidenceReviewer.decisionHeading", { id: decision.id, title: decision.title || t("aiHarness.evidenceReviewer.untitledDecision") })}</CardTitle><CardDescription>{evidenceStatusLabel(t, decision.status)}</CardDescription></CardHeader><CardContent className="text-sm leading-relaxed">{decision.rationale || t("aiHarness.evidenceReviewer.noRationale")}</CardContent></Card>
       ))}
 
       {inspection.claims.map((claim) => (
-        <Card key={claim.id}><CardHeader><CardTitle className="text-base">Claim #{claim.id}</CardTitle><CardDescription>{claim.kind} · {claim.verificationMethod} · {claim.verificationOutcome}{claim.reviewerUid ? ` · reviewed by ${claim.reviewerUid.slice(0, 8)}…` : ""}</CardDescription></CardHeader><CardContent className="text-sm leading-relaxed">{claim.statement}</CardContent></Card>
+        <Card key={claim.id}><CardHeader><CardTitle className="text-base">{t("aiHarness.evidenceReviewer.claimHeading", { id: claim.id })}</CardTitle><CardDescription>{claimKindLabel(t, claim.kind)} · {evidenceMethodLabel(t, claim.verificationMethod)} · {evidenceOutcomeLabel(t, claim.verificationOutcome)}{claim.reviewerUid ? t("aiHarness.evidenceReviewer.reviewedBy", { reviewer: `${claim.reviewerUid.slice(0, 8)}…` }) : ""}</CardDescription></CardHeader><CardContent className="text-sm leading-relaxed">{claim.statement}</CardContent></Card>
       ))}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-(--section-gap) lg:grid-cols-2">
         {inspection.passages.map((passage) => (
-          <Card key={passage.id}><CardHeader><CardTitle className="text-base">Passage #{passage.id}</CardTitle><CardDescription>{passage.availability}{passage.coordinates.length > 0 ? ` · ${passage.coordinates.join(", ")}` : ""}</CardDescription></CardHeader><CardContent><p className="whitespace-pre-wrap text-sm leading-relaxed">{passage.excerpt ?? "Excerpt unavailable for this reviewer."}{passage.excerptTruncated ? " …" : ""}</p></CardContent></Card>
+          <Card key={passage.id}><CardHeader><CardTitle className="text-base">{t("aiHarness.evidenceReviewer.passageHeading", { id: passage.id })}</CardTitle><CardDescription>{availabilityLabel(t, passage.availability)}{passage.coordinates.length > 0 ? ` · ${passage.coordinates.join(", ")}` : ""}</CardDescription></CardHeader><CardContent><p className="whitespace-pre-wrap text-sm leading-relaxed">{passage.excerpt ?? t("aiHarness.evidenceReviewer.excerptUnavailable")}{passage.excerptTruncated ? " …" : ""}</p></CardContent></Card>
         ))}
         {inspection.sources.map((source) => (
-          <Card key={source.id}><CardHeader><CardTitle className="text-base">Source #{source.id}</CardTitle><CardDescription>{source.outOfScope ? "Out of scope" : source.scope ?? "Scope unknown"}</CardDescription></CardHeader><CardContent className="flex flex-col gap-1 text-sm">{source.outOfScope ? <p className="text-muted-foreground">Source metadata is hidden for this reviewer.</p> : <><p className="font-medium">{source.title ?? "Untitled source"}</p><p className="text-muted-foreground">{source.authors.length > 0 ? source.authors.join(", ") : source.authorAttribution === "unknown" ? "Author unknown" : "No author recorded"}</p></>}</CardContent></Card>
+          <Card key={source.id}><CardHeader><CardTitle className="text-base">{t("aiHarness.evidenceReviewer.sourceHeading", { id: source.id })}</CardTitle><CardDescription>{source.outOfScope ? t("aiHarness.evidenceReviewer.outOfScope") : source.scope ?? t("aiHarness.evidenceReviewer.scopeUnknown")}</CardDescription></CardHeader><CardContent className="flex flex-col gap-1 text-sm">{source.outOfScope ? <p className="text-muted-foreground">{t("aiHarness.evidenceReviewer.sourceMetadataHidden")}</p> : <><p className="font-medium">{source.title ?? t("aiHarness.evidenceReviewer.untitledSource")}</p><p className="text-muted-foreground">{source.authors.length > 0 ? source.authors.join(", ") : source.authorAttribution === "unknown" ? t("aiHarness.evidenceReviewer.authorUnknown") : t("aiHarness.evidenceReviewer.noAuthor")}</p></>}</CardContent></Card>
         ))}
       </div>
     </div>

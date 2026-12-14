@@ -9,6 +9,7 @@
 
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useErpSession } from "@lumiere/erp-session"
 
 import { apiFetch, fetchQueryList, coalesceQueryInitialData, rqBigIntKey, type QueryRows } from "../http"
 import { invalidateResourceQueries, useSubscriptionAwareQuery } from "../subscription-query"
@@ -64,6 +65,8 @@ import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 import { scalarToU64 as toScalarU64, type ScalarId } from "@lumiere/erp-shared/u64"
 import type { CanonicalRecordRef } from "./operation-effect"
 import { resolveCompletedActivityEffect } from "./crm-activity-completion"
+import { useRecordCreationTransport } from "./record-creation-http"
+import { fetchOrganizationUserProfiles } from "./auth"
 
 import {
   finalizeCreateActivityParams,
@@ -80,7 +83,7 @@ import {
   finalizeUpdateContactParams,
   finalizeUpdateLeadAddressParams,
   finalizeUpdateLeadDetailsParams,
-  finalizeUpdateLeadParams,
+  encodeUpdateLeadParams,
   finalizeUpdateLeadRevenueParams,
   finalizeUpdateOpportunityParams,
   type UpdateContactAddressParams,
@@ -211,29 +214,40 @@ export function useUsers(
   organizationId: bigint,
   initialData?: QueryRows,
 ) {
+  const session = useErpSession()
+  const orgKey = rqBigIntKey(organizationId)
+  const enabled =
+    !!session.identity &&
+    session.identity !== 'unknown' &&
+    organizationId > 0n &&
+    orgKey === String(session.organizationId)
+
   return useQuery<QueryRows>({
-    queryKey: ['users', rqBigIntKey(organizationId)],
-    queryFn: () => fetchQueryList('/api/query/users', 'Failed to fetch users'),
+    queryKey: ['users', orgKey, enabled ? session.identity : null],
+    queryFn: () => fetchOrganizationUserProfiles(),
+    enabled,
+    retry: (failureCount, error) => {
+      const status = 'status' in error ? error.status : undefined
+      if (status === 401 || status === 403) return false
+      return failureCount < 3
+    },
     staleTime: 60_000,
-    initialData,
+    initialData: enabled ? initialData : undefined,
   })
 }
 
 // ── Mutations ────────────────────────────────────────────────────────────────
 
-export function useCreateLead(organizationId: bigint) {
+export function useCreateLead(organizationId: bigint, options?: { companyId?: bigint }) {
   const qc = useQueryClient()
-  return useMutation<void, Error, Partial<CreateLeadParams>>({
+  const create = useRecordCreationTransport(organizationId, options?.companyId, "crm_lead")
+  return useMutation<string, Error, Partial<CreateLeadParams>>({
+    retry: false,
     mutationFn: async (params) => {
       const merged = finalizeCreateLeadParams(params)
-      const { urlPath, init } = stdbBffCommandPost("create_lead", {
-        params: stdbParamsToJson(merged, "CreateLeadParams"),
-      })
-      const r = await apiFetch(urlPath, init)
-      if (!r.ok) {
-        const json = (await r.json().catch(() => ({}))) as { error?: string }
-        throw new Error(json.error ?? "Failed to create lead")
-      }
+      return create(JSON.stringify(stdbParamsToJson(merged, "CreateLeadParams")), merged.metadata, (metadata) => stdbBffCommandPost("create_lead", {
+        params: stdbParamsToJson({ ...merged, metadata }, "CreateLeadParams"),
+      }))
     },
     onSuccess: () => invalidateResourceQueries(qc, organizationId, ['leads']),
   })
@@ -267,18 +281,18 @@ export function useCreateOpportunity(
 ) {
   const qc = useQueryClient()
   const scopedCompanyId = options?.companyId
-  return useMutation<void, Error, Partial<CreateOpportunityParams>>({
+  const create = useRecordCreationTransport(organizationId, scopedCompanyId, "opportunity")
+  return useMutation<string, Error, Partial<CreateOpportunityParams>>({
+    retry: false,
     mutationFn: async (params) => {
       const finalized = finalizeCreateOpportunityParams(params)
       const scoped = withCompanyScope(
         finalized as unknown as Record<string, unknown>,
         scopedCompanyId,
       )
-      const { urlPath, init } = stdbBffCommandPost("create_opportunity", {
-        params: stdbParamsToJson(scoped as object, "CreateOpportunityParams"),
-      })
-      const r = await apiFetch(urlPath, init)
-      if (!r.ok) throw new Error('Failed to create opportunity')
+      return create(JSON.stringify(stdbParamsToJson(scoped as object, "CreateOpportunityParams")), finalized.metadata, (metadata) => stdbBffCommandPost("create_opportunity", {
+        params: stdbParamsToJson({ ...scoped, metadata }, "CreateOpportunityParams"),
+      }))
     },
     onSuccess: () =>
       invalidateResourceQueries(qc, organizationId, ['opportunities']),
@@ -291,21 +305,18 @@ export function useCreateContact(
 ) {
   const qc = useQueryClient()
   const scopedCompanyId = options?.companyId
-  return useMutation<void, Error, Partial<CreateContactParams>>({
+  const create = useRecordCreationTransport(organizationId, scopedCompanyId, "contact")
+  return useMutation<string, Error, Partial<CreateContactParams>>({
+    retry: false,
     mutationFn: async (params) => {
       const finalized = finalizeCreateContactParams(params)
       const scoped = withCompanyScope(
         finalized as unknown as Record<string, unknown>,
         scopedCompanyId,
       )
-      const { urlPath, init } = stdbBffCommandPost("create_contact", {
-        params: stdbParamsToJson(scoped as object, "CreateContactParams"),
-      })
-      const r = await apiFetch(urlPath, init)
-      if (!r.ok) {
-        const json = (await r.json().catch(() => ({}))) as { error?: string }
-        throw new Error(json.error ?? "Failed to create contact")
-      }
+      return create(JSON.stringify(stdbParamsToJson(scoped as object, "CreateContactParams")), finalized.metadata, (metadata) => stdbBffCommandPost("create_contact", {
+        params: stdbParamsToJson({ ...scoped, metadata }, "CreateContactParams"),
+      }))
     },
     onSuccess: () => invalidateResourceQueries(qc, organizationId, ['contacts']),
   })
@@ -450,11 +461,31 @@ export function useUpdateContactBusiness(organizationId: bigint) {
   })
 }
 
+export function contactDetailsUpdateRequest(contactId: ScalarId, params: Partial<UpdateContactDetailsParams>) {
+  const patch = finalizeUpdateContactDetailsParams(params)
+  const fields = [
+    "firstName", "lastName", "title", "emailSecondary", "fax", "website", "description", "color",
+  ] as const satisfies readonly (keyof UpdateContactDetailsParams)[]
+  // The released reducer uses Option<Option<String>>: outer none preserves
+  // an untouched field; some(none) clears it; some(some(text)) replaces it.
+  // HTTP structs require every outer Option, including untouched siblings.
+  const encoded = Object.fromEntries(fields.map((field) => {
+    const value = patch[field]
+    return [field, value === undefined
+      ? { none: [] }
+      : { some: value === null ? { none: [] } : { some: value } }]
+  }))
+  return stdbBffCommandPost("update_contact_details", {
+    contactId: toScalarU64(contactId),
+    params: stdbParamsToJson(encoded),
+  })
+}
+
 export function useUpdateContactDetails(organizationId: bigint) {
   const qc = useQueryClient()
   return useMutation<void, Error, ContactPatch<UpdateContactDetailsParams>>({
     mutationFn: async ({ contactId, params }) => {
-      const { urlPath, init } = stdbBffCommandPost("update_contact_details", { contactId: toScalarU64(contactId), params: stdbParamsToJson(finalizeUpdateContactDetailsParams(params)) })
+      const { urlPath, init } = contactDetailsUpdateRequest(contactId, params)
       const r = await apiFetch(urlPath, init)
       if (!r.ok) throw new Error('Failed to update contact details')
     },
@@ -477,7 +508,7 @@ export function useUpdateLead(organizationId: bigint) {
   const qc = useQueryClient()
   return useMutation<void, Error, LeadPatch<UpdateLeadParams>>({
     mutationFn: async ({ leadId, params }) => {
-      const { urlPath, init } = stdbBffCommandPost("update_lead", { leadId: toScalarU64(leadId), params: stdbParamsToJson(finalizeUpdateLeadParams(params)) })
+      const { urlPath, init } = stdbBffCommandPost("update_lead", { leadId: toScalarU64(leadId), params: encodeUpdateLeadParams(params) })
       const r = await apiFetch(urlPath, init)
       if (!r.ok) throw new Error('Failed to update lead')
     },

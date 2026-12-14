@@ -4,11 +4,12 @@
 /// | Table | Description |
 /// |-------|-------------|
 /// | **ProductCategory** | Product classification hierarchy with parent-child relationships |
+use crate::core::business_changes::{capture_business_audit, merge_business_audit_changes};
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::organization::require_company_in_organization;
 use crate::core::persistence::{record_organization_commit, OrganizationCommitInput, RowChange};
-use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
+use crate::helpers::{check_permission, AuditLogParams};
 use crate::inventory::product::product;
 
 // ── Tables ───────────────────────────────────────────────────────────────────
@@ -112,9 +113,10 @@ pub fn create_product_category(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    let evidence = capture_business_audit(
         ctx,
         organization_id,
+        "create_product_category",
         AuditLogParams {
             company_id: params.company_id,
             table_name: "product_category",
@@ -131,7 +133,7 @@ pub fn create_product_category(
             changed_fields: vec!["name".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     record_organization_commit(
         ctx,
@@ -143,11 +145,7 @@ pub fn create_product_category(
                 category.id,
                 ctx.timestamp.to_micros_since_unix_epoch()
             ),
-            changes: vec![RowChange::upsert_stdb_row(
-                "product_category",
-                serde_json::json!({"id": category.id}),
-                &category_effect(ctx, organization_id, category.id)?,
-            )?],
+            changes: category_outcome(&category, evidence)?,
         },
     )?;
 
@@ -208,7 +206,7 @@ pub fn update_product_category(
     let old_values =
         serde_json::json!({ "name": category.name, "parent_id": category.parent_id }).to_string();
 
-    ctx.db.product_category().id().update(ProductCategory {
+    let category = ctx.db.product_category().id().update(ProductCategory {
         name: new_name,
         parent_id: params.parent_id.or(category.parent_id),
         sequence: params.sequence.unwrap_or(category.sequence),
@@ -218,9 +216,10 @@ pub fn update_product_category(
         ..category
     });
 
-    write_audit_log_v2(
+    let evidence = capture_business_audit(
         ctx,
         organization_id,
+        "update_product_category",
         AuditLogParams {
             company_id: category.company_id,
             table_name: "product_category",
@@ -231,7 +230,7 @@ pub fn update_product_category(
             changed_fields: vec!["name".to_string(), "parent_id".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     record_organization_commit(
         ctx,
@@ -243,11 +242,7 @@ pub fn update_product_category(
                 category_id,
                 ctx.timestamp.to_micros_since_unix_epoch()
             ),
-            changes: vec![RowChange::upsert_stdb_row(
-                "product_category",
-                serde_json::json!({"id": category_id}),
-                &category_effect(ctx, organization_id, category_id)?,
-            )?],
+            changes: category_outcome(&category, evidence)?,
         },
     )?;
 
@@ -294,16 +289,17 @@ pub fn delete_product_category(
 
     let category_name = category.name.clone();
     let category_company_id = category.company_id;
-    ctx.db.product_category().id().update(ProductCategory {
+    let category = ctx.db.product_category().id().update(ProductCategory {
         deleted_at: Some(ctx.timestamp),
         write_uid: ctx.sender(),
         write_date: ctx.timestamp,
         ..category
     });
 
-    write_audit_log_v2(
+    let evidence = capture_business_audit(
         ctx,
         organization_id,
+        "delete_product_category",
         AuditLogParams {
             company_id: category_company_id,
             table_name: "product_category",
@@ -314,7 +310,7 @@ pub fn delete_product_category(
             changed_fields: vec!["deleted_at".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     record_organization_commit(
         ctx,
@@ -326,11 +322,7 @@ pub fn delete_product_category(
                 category_id,
                 ctx.timestamp.to_micros_since_unix_epoch()
             ),
-            changes: vec![RowChange::upsert_stdb_row(
-                "product_category",
-                serde_json::json!({"id": category_id}),
-                &category_effect(ctx, organization_id, category_id)?,
-            )?],
+            changes: category_outcome(&category, evidence)?,
         },
     )?;
 
@@ -362,16 +354,17 @@ pub fn restore_product_category(
         return Ok(()); // Idempotent
     }
 
-    ctx.db.product_category().id().update(ProductCategory {
+    let category = ctx.db.product_category().id().update(ProductCategory {
         deleted_at: None,
         write_uid: ctx.sender(),
         write_date: ctx.timestamp,
         ..category
     });
 
-    write_audit_log_v2(
+    let evidence = capture_business_audit(
         ctx,
         organization_id,
+        "restore_product_category",
         AuditLogParams {
             company_id: category.company_id,
             table_name: "product_category",
@@ -382,7 +375,7 @@ pub fn restore_product_category(
             changed_fields: vec!["deleted_at".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     record_organization_commit(
         ctx,
@@ -394,11 +387,7 @@ pub fn restore_product_category(
                 category_id,
                 ctx.timestamp.to_micros_since_unix_epoch()
             ),
-            changes: vec![RowChange::upsert_stdb_row(
-                "product_category",
-                serde_json::json!({"id": category_id}),
-                &category_effect(ctx, organization_id, category_id)?,
-            )?],
+            changes: category_outcome(&category, evidence)?,
         },
     )?;
 
@@ -436,22 +425,17 @@ fn has_circular_reference(
     Ok(false)
 }
 
-/// Capture the exact current row after the reducer's writes, inside its transaction.
-fn category_effect(
-    ctx: &ReducerContext,
-    organization_id: u64,
-    category_id: u64,
-) -> Result<ProductCategory, String> {
-    let row = ctx
-        .db
-        .product_category()
-        .id()
-        .find(&category_id)
-        .ok_or("Category effect missing")?;
-    if row.organization_id != organization_id {
-        return Err("Category effect outside organization".into());
-    }
-    Ok(row)
+/// Keep the persisted row and its audit evidence in one ordered commit.
+fn category_outcome(
+    category: &ProductCategory,
+    evidence: Vec<RowChange>,
+) -> Result<Vec<RowChange>, String> {
+    let source = RowChange::upsert_stdb_row(
+        "product_category",
+        serde_json::json!({"id": category.id}),
+        category,
+    )?;
+    merge_business_audit_changes(vec![source], evidence)
 }
 
 /// Dev seed categories share the same canonical replay boundary as ordinary writes.

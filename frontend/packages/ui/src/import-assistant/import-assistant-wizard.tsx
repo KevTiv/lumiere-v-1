@@ -1,5 +1,6 @@
 "use client"
 
+import { hasUnresolvedImportChoices, reviewImportMapping } from "@lumiere/erp-shared/csv-import-transform"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import {
@@ -38,6 +39,7 @@ import {
   type ImportJobRow,
 } from "@lumiere/query-hooks/hooks/import-jobs"
 import {
+  importMappingTemplateMatchesHeaders,
   templatesForEntity,
   useDeleteImportMappingTemplate,
   useFinalizeImportAssistantJob,
@@ -45,19 +47,18 @@ import {
   useSaveImportMappingTemplate,
   type ImportMappingTemplateRow,
 } from "@lumiere/query-hooks/hooks/import-mapping-templates"
-import { AlertCircle, CheckCircle2, Loader2, Upload } from "lucide-react"
+import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react"
 
 import { Badge } from "../components/badge"
 import { Button } from "../components/button"
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
-  DialogFooter,
-  DialogHeader,
+  DialogSkeleton,
   DialogTitle,
 } from "../components/dialog"
-import { Input } from "../components/input"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "../components/erp-modal"
+import { FileUploadField } from "../components/file-upload-field"
 import { Label } from "../components/label"
 import { ImportJobHistoryPanel } from "./import-job-history-panel"
 import { ImportJobStatusPanel } from "./import-job-status-panel"
@@ -69,6 +70,8 @@ import {
   mappingRecordFromLineBundle,
 } from "./import-mapping-table"
 import { ImportPreviewGrid } from "./import-preview-grid"
+import type { ModuleDataState } from "../lib/module-data-state"
+import { ModuleDataNotice } from "../pages/module-data-notice"
 import {
   ImportTemplateControls,
   priorMappingsFromTemplate,
@@ -86,6 +89,8 @@ export type ImportAssistantWizardProps = {
   title: string
   onImport: (csvData: string) => Promise<void>
   isImportPending?: boolean
+  /** Gate new work without discarding an already submitted import or its results. */
+  sourceState?: ModuleDataState
   importBundle?: ImportBundleDefinition
   onImportLines?: (lineCsv: string) => Promise<void>
   resolveOrderIds?: (refs: string[]) => Promise<Map<string, string>>
@@ -106,6 +111,7 @@ export function ImportAssistantWizard({
   title,
   onImport,
   isImportPending = false,
+  sourceState,
   importBundle,
   onImportLines,
   resolveOrderIds,
@@ -116,6 +122,8 @@ export function ImportAssistantWizard({
   const orgId = BigInt(organizationId)
   const analyze = useAnalyzeImportMapping()
   const preview = usePreviewImportMapping()
+  const { reset: resetAnalysis } = analyze
+  const { reset: resetPreview } = preview
   const saveTemplate = useSaveImportMappingTemplate(orgId)
   const deleteTemplate = useDeleteImportMappingTemplate(orgId)
   const finalizeJob = useFinalizeImportAssistantJob(orgId)
@@ -124,11 +132,13 @@ export function ImportAssistantWizard({
   const jobTable = importJobTableName ?? targetEntity
 
   const [step, setStep] = useState<WizardStep>("upload")
+  const [isReading, setIsReading] = useState(false)
   const [fileName, setFileName] = useState("")
   const [csvText, setCsvText] = useState("")
   const [headers, setHeaders] = useState<string[]>([])
   const [rows, setRows] = useState<string[][]>([])
   const [safety, setSafety] = useState<CsvSafetyReport | null>(null)
+  const [lineChoices, setLineChoices] = useState<ImportPreviewResponse["mapping_choices"]>()
   const [analysis, setAnalysis] = useState<ImportAnalyzeResponse | null>(null)
   const [mapping, setMapping] = useState<Record<string, string>>({})
   const [lineMapping, setLineMapping] = useState<Record<string, string>>({})
@@ -141,6 +151,17 @@ export function ImportAssistantWizard({
   const [templateSaveName, setTemplateSaveName] = useState("")
   const [appliedTemplateId, setAppliedTemplateId] = useState<string | null>(null)
   const [rollingBackJobId, setRollingBackJobId] = useState<string | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [submissionStarted, setSubmissionStarted] = useState(false)
+  const submissionStartedRef = useRef(false)
+  const importCompletedRef = useRef(false)
+  const sourceReady = sourceState === undefined || sourceState.status === "ready"
+  const sourceReadyRef = useRef(sourceReady)
+  const sourceEpochRef = useRef(0)
+  if (sourceReadyRef.current && !sourceReady) sourceEpochRef.current += 1
+  sourceReadyRef.current = sourceReady
+  const importBusy = isImportPending || isSubmitting
+  const showDraft = sourceReady || submissionStarted
   const finalizedJobIdRef = useRef<string | null>(null)
 
   const entityTemplates = templatesForEntity(
@@ -149,7 +170,10 @@ export function ImportAssistantWizard({
   )
   const selectedTemplate = selectedTemplateRow(entityTemplates, selectedTemplateId)
   const bundleActive = Boolean(importBundle && analysis?.bundle)
-  const lineAnalysis = analysis ? lineAnalysisFromBundle(analysis) : null
+  const bundleAnalysis = analysis ? lineAnalysisFromBundle(analysis) : null
+  const lineAnalysis = bundleAnalysis && { ...bundleAnalysis, mapping_choices: lineChoices }
+  const needsChoice = hasUnresolvedImportChoices(mapping, analysis?.mapping_choices)
+    || (bundleActive && hasUnresolvedImportChoices(lineMapping, lineChoices))
   const parentHeaders = headersForMapping(headers, mapping)
   const lineHeaders = headersForMapping(headers, lineMapping)
 
@@ -167,6 +191,7 @@ export function ImportAssistantWizard({
     setHeaders([])
     setRows([])
     setSafety(null)
+    setLineChoices(undefined)
     setAnalysis(null)
     setMapping({})
     setLineMapping({})
@@ -179,14 +204,25 @@ export function ImportAssistantWizard({
     setTemplateSaveName("")
     setAppliedTemplateId(null)
     setRollingBackJobId(null)
+    setIsSubmitting(false)
+    setSubmissionStarted(false)
+    submissionStartedRef.current = false
+    importCompletedRef.current = false
     finalizedJobIdRef.current = null
-    analyze.reset()
-    preview.reset()
-  }, [analyze, preview])
+    resetAnalysis()
+    resetPreview()
+  }, [resetAnalysis, resetPreview])
 
   useEffect(() => {
-    if (!open) reset()
-  }, [open, reset])
+    if (!open && !isSubmitting) reset()
+  }, [open, isSubmitting, reset])
+
+  useEffect(() => {
+    if (sourceReady || submissionStartedRef.current) return
+    setPreviewResult(null)
+    setLinePreviewResult(null)
+    setStep((current) => current === "preview" ? "map" : current)
+  }, [sourceReady])
 
   const finalizeAssistantJob = useCallback(
     async (job: ImportJobRow | undefined) => {
@@ -219,7 +255,7 @@ export function ImportAssistantWizard({
   }, [step, trackJobs, jobsQuery.refetch, errorsQuery.refetch])
 
   useEffect(() => {
-    if (step !== "done" || !latestJob?.id) return
+    if (step !== "done" || !importCompletedRef.current || !latestJob?.id) return
     const jobId = String(latestJob.id)
     if (finalizedJobIdRef.current === jobId) return
     finalizedJobIdRef.current = jobId
@@ -228,7 +264,7 @@ export function ImportAssistantWizard({
 
   const handleRollbackJob = useCallback(
     async (job: ImportJobRow) => {
-      if (!job.id) return
+      if (!sourceReadyRef.current || importBusy || !job.id) return
       const jobId = String(job.id)
       setRollingBackJobId(jobId)
       setError(null)
@@ -242,31 +278,38 @@ export function ImportAssistantWizard({
         setRollingBackJobId(null)
       }
     },
-    [rollbackJob, t],
+    [importBusy, rollbackJob, t],
   )
 
   const handleFileChange = async (file: File | undefined) => {
+    if (!file || !sourceReadyRef.current || importBusy || isReading || analyze.isPending || submissionStartedRef.current) return
+    const sourceEpoch = sourceEpochRef.current
     setError(null)
     setPreviewResult(null)
+    setLineChoices(undefined)
     setAnalysis(null)
-    if (!file) return
+    setIsReading(true)
 
     try {
       const text = await file.text()
+      if (!sourceReadyRef.current || sourceEpoch !== sourceEpochRef.current) return
       const parsed = parseCsvText(text)
-      const report = assertCsvSafeForAi(parsed.headers, parsed.rows.slice(0, 50))
+      const report = assertCsvSafeForAi(parsed.headers, parsed.rows)
       setFileName(file.name)
       setCsvText(text)
       setHeaders(parsed.headers)
       setRows(parsed.rows)
       setSafety(report)
     } catch (e) {
+      if (!sourceReadyRef.current || sourceEpoch !== sourceEpochRef.current) return
       setError(e instanceof Error ? e.message : String(e))
       setFileName("")
       setCsvText("")
       setHeaders([])
       setRows([])
       setSafety(null)
+    } finally {
+      setIsReading(false)
     }
   }
 
@@ -320,11 +363,14 @@ export function ImportAssistantWizard({
   }, [open, initialRetry, importBundle?.key, importBundle?.lineEntity, targetEntity])
 
   const runAnalyze = async () => {
+    if (!sourceReadyRef.current || importBusy || isReading || submissionStartedRef.current || analyze.isPending) return
+    const sourceEpoch = sourceEpochRef.current
     setError(null)
     setPreviewResult(null)
-    setAppliedTemplateId(selectedTemplateId)
+    setAppliedTemplateId(null)
     try {
-      const priorMappings = priorMappingsFromTemplate(selectedTemplate)
+      const templateMatches = importMappingTemplateMatchesHeaders(selectedTemplate, headers)
+      const priorMappings = templateMatches ? priorMappingsFromTemplate(selectedTemplate) : undefined
       const result = await analyze.mutateAsync({
         targetEntity,
         headers,
@@ -333,8 +379,12 @@ export function ImportAssistantWizard({
         ...(priorMappings ? { priorMappings } : {}),
         ...(importBundle ? { bundleKey: importBundle.key } : {}),
       })
+      if (!sourceReadyRef.current || sourceEpoch !== sourceEpochRef.current) return
+      if (priorMappings) setAppliedTemplateId(selectedTemplateId)
+      if (selectedTemplate && !templateMatches) setError(t("settings.import.templateLayoutChanged"))
       setAnalysis(result)
-      setMapping(mappingRecordFromAnalysis(result))
+      setLineChoices(undefined)
+      setMapping(mappingRecordFromAnalysis(result, priorMappings))
       setLineMapping(mappingRecordFromLineBundle(result))
       setStep("map")
     } catch (e) {
@@ -343,12 +393,15 @@ export function ImportAssistantWizard({
   }
 
   const handleSaveTemplate = async () => {
+    if (needsChoice) return
+    if (!sourceReadyRef.current || importBusy || submissionStartedRef.current) return
     setError(null)
     try {
       await saveTemplate.mutateAsync({
         name: templateSaveName.trim(),
         tableName: targetEntity,
         mapping,
+        headers,
       })
       setTemplateSaveName("")
       void templatesQuery.refetch()
@@ -358,7 +411,7 @@ export function ImportAssistantWizard({
   }
 
   const handleDeleteTemplate = async () => {
-    if (!selectedTemplateId) return
+    if (!sourceReadyRef.current || importBusy || submissionStartedRef.current || !selectedTemplateId) return
     setError(null)
     try {
       await deleteTemplate.mutateAsync(BigInt(selectedTemplateId))
@@ -371,6 +424,9 @@ export function ImportAssistantWizard({
   }
 
   const runPreview = async () => {
+    if (needsChoice || !analysis) return
+    if (!sourceReadyRef.current || importBusy || submissionStartedRef.current || preview.isPending) return
+    const sourceEpoch = sourceEpochRef.current
     setError(null)
     try {
       const result = await preview.mutateAsync({
@@ -380,7 +436,14 @@ export function ImportAssistantWizard({
         mapping,
         maxRows: 25,
       })
-      setPreviewResult(result)
+      if (!sourceReadyRef.current || sourceEpoch !== sourceEpochRef.current) return
+      if (result.mapping_choices?.length) {
+        setAnalysis({ ...analysis, mapping_choices: result.mapping_choices })
+        setMapping(reviewImportMapping(mapping, result.mapping_choices))
+        setPreviewResult(null)
+        setLinePreviewResult(null)
+        return
+      }
       if (bundleActive && lineAnalysis && Object.keys(lineMapping).length > 0) {
         const lineResult = await preview.mutateAsync({
           targetEntity: lineAnalysis.target_entity,
@@ -389,10 +452,19 @@ export function ImportAssistantWizard({
           mapping: lineMapping,
           maxRows: 25,
         })
+        if (!sourceReadyRef.current || sourceEpoch !== sourceEpochRef.current) return
+        if (lineResult.mapping_choices?.length) {
+          setLineChoices(lineResult.mapping_choices)
+          setLineMapping(reviewImportMapping(lineMapping, lineResult.mapping_choices))
+          setLinePreviewResult(null)
+          setPreviewResult(null)
+          return
+        }
         setLinePreviewResult(lineResult)
       } else {
         setLinePreviewResult(null)
       }
+      setPreviewResult(result)
       setStep("preview")
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -400,7 +472,17 @@ export function ImportAssistantWizard({
   }
 
   const runImport = async () => {
+    if (!sourceReadyRef.current || importBusy || submissionStartedRef.current || !canImport) return
     setError(null)
+    setIsSubmitting(true)
+    const sourceEpoch = sourceEpochRef.current
+    const markSubmitted = () => {
+      submissionStartedRef.current = true
+      setSubmissionStarted(true)
+    }
+    const requireReady = () => {
+      if (!sourceReadyRef.current || sourceEpoch !== sourceEpochRef.current) throw new Error(t("common.recordsUnavailable", { defaultValue: "Records could not be loaded." }))
+    }
     try {
       if (bundleActive && importBundle && onImportLines && Object.keys(lineMapping).length > 0) {
         const linkColumn =
@@ -418,10 +500,14 @@ export function ImportAssistantWizard({
           parentLinkSourceColumn: linkColumn,
         })
         const parentCsv = buildBundleParentCsv(split.parentHeaders, split.parentRows, mapping)
+        requireReady()
+        markSubmitted()
         await onImport(parentCsv)
+        requireReady()
         const orderIdByRef = resolveOrderIds
           ? await resolveOrderIds(split.parentLinkValues)
           : new Map<string, string>()
+        requireReady()
         const lineCsv = buildBundleLineCsv(
           headers,
           split.lineRows,
@@ -434,18 +520,27 @@ export function ImportAssistantWizard({
         }
       } else {
         const canonical = buildCanonicalCsv(headers, rows, mapping)
+        requireReady()
+        markSubmitted()
         await onImport(canonical)
       }
+      importCompletedRef.current = true
       setTrackJobs(true)
       setStep("done")
       onSuccess?.({ fileName, rowCount: rows.length, mapping })
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
+      if (submissionStartedRef.current) {
+        setTrackJobs(true)
+        setStep("done")
+      }
+    } finally {
+      setIsSubmitting(false)
     }
   }
 
   const handleRetryFailedRows = () => {
-    if (!failedRowNumbers.length) return
+    if (!sourceReadyRef.current || importBusy || !failedRowNumbers.length) return
     const filtered = filterRowsForRetry(headers, rows, failedRowNumbers)
     setRows(filtered.rows)
     setFileName(buildRetryFileName(fileName))
@@ -454,6 +549,9 @@ export function ImportAssistantWizard({
     setIsRetrySession(true)
     setTrackJobs(false)
     finalizedJobIdRef.current = null
+    submissionStartedRef.current = false
+    importCompletedRef.current = false
+    setSubmissionStarted(false)
     setStep("map")
   }
 
@@ -461,21 +559,29 @@ export function ImportAssistantWizard({
   const linePreviewErrors =
     linePreviewResult?.validation_errors.filter((item) => item.severity === "error") ?? []
   const canImport =
+    !needsChoice &&
+    sourceReady && !submissionStarted &&
+    previewResult != null &&
     previewErrors.length === 0 &&
     linePreviewErrors.length === 0 &&
-    !isImportPending &&
+    !importBusy &&
     !preview.isPending
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90vh] flex-col overflow-hidden sm:max-w-4xl">
-        <DialogHeader>
+    <Dialog open={open} onOpenChange={(next) => { if (!importBusy && !isReading) onOpenChange(next) }}>
+      <ErpModalContent size="review">
+        <ErpModalHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{t("common.importAssistant.description")}</DialogDescription>
-        </DialogHeader>
+        </ErpModalHeader>
 
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
-          <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+        <ErpModalBody>
+          <ModuleDataNotice state={sourceState} />
+          {sourceState?.status === "loading" ? (
+            step === "upload" && !fileName ? <DialogSkeleton /> :
+              <p role="status" className="text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
+          ) : null}
+          <div className="flex min-w-0 flex-wrap gap-2 text-xs text-muted-foreground [&>[data-slot=badge]]:h-auto [&>[data-slot=badge]]:min-h-5 [&>[data-slot=badge]]:max-w-full [&>[data-slot=badge]]:whitespace-normal [&>[data-slot=badge]]:[overflow-wrap:anywhere]">
             <Badge variant={step === "upload" ? "default" : "outline"}>
               1. {t("common.importAssistant.stepUpload")}
             </Badge>
@@ -490,8 +596,8 @@ export function ImportAssistantWizard({
             </Badge>
           </div>
 
-          {error ? (
-            <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
+          {error && (step !== "upload" || !sourceReady) ? (
+            <div role="alert" className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{error}</span>
             </div>
@@ -503,20 +609,25 @@ export function ImportAssistantWizard({
             </div>
           ) : null}
 
-          {step === "upload" ? (
-            <div className="space-y-4">
+          {step === "upload" && sourceReady ? (
+            <div className="space-y-(--section-gap)">
               <div className="space-y-2">
                 <Label htmlFor="import-assistant-file">{t("common.csvImport.fileLabel")}</Label>
-                <Input
+                <FileUploadField
                   id="import-assistant-file"
-                  type="file"
                   accept=".csv,text/csv,text/plain"
-                  onChange={(e) => void handleFileChange(e.target.files?.[0])}
+                  aria-label={t("common.csvImport.fileLabel")}
+                  chooseLabel={t("common.form.file.choose", { defaultValue: "Choose file" })}
+                  hint={t("common.importAssistant.uploadHint")}
+                  onSelect={([file]) => void handleFileChange(file)}
+                  files={fileName ? [{ id: "source", name: fileName }] : undefined}
+                  disabled={isReading || analyze.isPending || importBusy}
+                  status={isReading ? t("common.loading", { defaultValue: "Loading…" }) : undefined}
+                  error={error ?? undefined}
                 />
               </div>
               {fileName ? (
-                <div className="rounded-md border border-border p-3 text-sm">
-                  <p className="font-medium">{fileName}</p>
+                <div className="text-sm">
                   <p className="text-muted-foreground">
                     {t("common.importAssistant.structureSummary", {
                       columns: headers.length,
@@ -530,12 +641,7 @@ export function ImportAssistantWizard({
                     </p>
                   ) : null}
                 </div>
-              ) : (
-                <div className="flex items-center gap-2 rounded-md border border-dashed p-6 text-sm text-muted-foreground">
-                  <Upload className="h-4 w-4" />
-                  {t("common.importAssistant.uploadHint")}
-                </div>
-              )}
+              ) : null}
               {entityTemplates.length > 0 || templatesQuery.isLoading ? (
                 <ImportTemplateControls
                   templates={entityTemplates}
@@ -554,27 +660,30 @@ export function ImportAssistantWizard({
             </div>
           ) : null}
 
-          {step === "map" && analysis ? (
-            <div className="space-y-4">
+          {step === "map" && analysis && sourceReady ? (
+            <div className="space-y-(--section-gap)">
               {bundleActive ? (
                 <p className="text-sm text-muted-foreground">
                   {t("common.importAssistant.bundleModeHint")}
                 </p>
               ) : null}
               <ImportMappingTable
-                headers={parentHeaders.length ? parentHeaders : headers}
+                headers={analysis.mapping_choices?.length || !parentHeaders.length ? headers : parentHeaders}
                 analysis={analysis}
                 mapping={mapping}
                 onMappingChange={setMapping}
+                disabled={preview.isPending}
               />
               {bundleActive && lineAnalysis ? (
                 <div className="space-y-2">
                   <p className="text-sm font-medium">{t("common.importAssistant.lineMappingTitle")}</p>
                   <ImportMappingTable
-                    headers={lineHeaders.length ? lineHeaders : headers}
+                    headers={lineChoices?.length || !lineHeaders.length ? headers : lineHeaders}
                     analysis={lineAnalysis}
                     mapping={lineMapping}
                     onMappingChange={setLineMapping}
+                    disabled={preview.isPending}
+                    viewportLabel={t("common.importAssistant.lineMappingTitle")}
                   />
                 </div>
               ) : null}
@@ -586,6 +695,7 @@ export function ImportAssistantWizard({
                 onSaveNameChange={setTemplateSaveName}
                 onSaveTemplate={() => void handleSaveTemplate()}
                 onDeleteTemplate={() => void handleDeleteTemplate()}
+                disableSave={needsChoice || preview.isPending}
                 isSaving={saveTemplate.isPending}
                 isDeleting={deleteTemplate.isPending}
                 showLoad={false}
@@ -594,29 +704,29 @@ export function ImportAssistantWizard({
             </div>
           ) : null}
 
-          {step === "preview" && previewResult ? (
-            <div className="space-y-4">
+          {step === "preview" && previewResult && showDraft ? (
+            <div className="space-y-(--section-gap)">
               <ImportPreviewGrid preview={previewResult} />
               {linePreviewResult ? (
                 <div className="space-y-2">
                   <p className="text-sm font-medium">{t("common.importAssistant.linePreviewTitle")}</p>
-                  <ImportPreviewGrid preview={linePreviewResult} />
+                  <ImportPreviewGrid preview={linePreviewResult} viewportLabel={t("common.importAssistant.linePreviewTitle")} />
                 </div>
               ) : null}
             </div>
           ) : null}
 
           {step === "done" ? (
-            <div className="space-y-4">
+            <div className="space-y-(--section-gap)">
               <ImportJobStatusPanel
                 job={latestJob}
                 errors={(errorsQuery.data ?? []) as ImportJobErrorRow[]}
                 isLoading={jobsQuery.isLoading || String(latestJob?.status ?? "") === "pending"}
                 fileName={fileName}
-                onRetryFailedRows={handleRetryFailedRows}
+                onRetryFailedRows={sourceReady ? handleRetryFailedRows : undefined}
                 retryRowCount={failedRowNumbers.length}
                 onRollback={
-                  latestJob ? () => void handleRollbackJob(latestJob) : undefined
+                  sourceReady && latestJob ? () => void handleRollbackJob(latestJob) : undefined
                 }
                 isRollbackPending={
                   rollingBackJobId != null &&
@@ -626,13 +736,13 @@ export function ImportAssistantWizard({
               <ImportJobHistoryPanel
                 jobs={entityJobs}
                 rollingBackJobId={rollingBackJobId}
-                onRollback={(job) => void handleRollbackJob(job)}
+                onRollback={sourceReady ? (job) => void handleRollbackJob(job) : undefined}
               />
             </div>
           ) : null}
-        </div>
+        </ErpModalBody>
 
-        <DialogFooter className="sm:justify-between">
+        <ErpModalFooter className="sm:justify-between">
           <div className="text-xs text-muted-foreground">
             {t("common.importAssistant.targetEntity")}: <code>{targetEntity}</code>
             {bundleActive ? (
@@ -642,13 +752,13 @@ export function ImportAssistantWizard({
               </>
             ) : null}
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex min-w-0 flex-wrap gap-2">
             {step !== "upload" && step !== "done" ? (
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setStep(step === "preview" ? "map" : "upload")}
-                disabled={analyze.isPending || preview.isPending || isImportPending}
+                disabled={!sourceReady || submissionStarted || analyze.isPending || preview.isPending || importBusy}
               >
                 {t("common.back")}
               </Button>
@@ -658,7 +768,7 @@ export function ImportAssistantWizard({
               <Button
                 type="button"
                 onClick={() => void runAnalyze()}
-                disabled={!csvText || analyze.isPending || !!error}
+                disabled={!sourceReady || importBusy || isReading || !csvText || analyze.isPending || !!error}
               >
                 {analyze.isPending ? (
                   <>
@@ -672,7 +782,7 @@ export function ImportAssistantWizard({
             ) : null}
 
             {step === "map" ? (
-              <Button type="button" onClick={() => void runPreview()} disabled={preview.isPending}>
+              <Button type="button" onClick={() => void runPreview()} disabled={!sourceReady || importBusy || needsChoice || preview.isPending}>
                 {preview.isPending ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -686,7 +796,7 @@ export function ImportAssistantWizard({
 
             {step === "preview" ? (
               <Button type="button" onClick={() => void runImport()} disabled={!canImport}>
-                {isImportPending ? (
+                {importBusy ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     {t("common.csvImport.submit")}
@@ -703,8 +813,8 @@ export function ImportAssistantWizard({
               </Button>
             ) : null}
           </div>
-        </DialogFooter>
-      </DialogContent>
+        </ErpModalFooter>
+      </ErpModalContent>
     </Dialog>
   )
 }

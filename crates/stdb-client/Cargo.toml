@@ -6,7 +6,12 @@ description = "SpacetimeDB HTTP client (SQL + reducers) with SATS-JSON row parsi
 
 [dependencies]
 anyhow.workspace = true
+lumiere-policy-core.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+axum.workspace = true

@@ -8,21 +8,14 @@ import type {
 } from "@lumiere/stdb/types"
 import type { Timestamp } from "spacetimedb"
 
+import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { optionalTrimmedString } from "@lumiere/erp-shared/form-coercion"
+import { normalizeBillingPeriod } from "@lumiere/erp-shared/subscription-billing-periods"
 
 import { stbTimestampFromDate } from "@/lib/stb-timestamp"
 
 function parseU64FromForm(v: unknown): bigint | null {
-  if (v === "" || v == null) return null
-  if (typeof v === "bigint") return v >= 0n ? v : null
-  const n = Number(v)
-  if (Number.isFinite(n) && n >= 0 && Number.isInteger(n)) return BigInt(n)
-  try {
-    const b = BigInt(String(v).trim())
-    return b >= 0n ? b : null
-  } catch {
-    return null
-  }
+  return parseStrictU64(v) ?? null
 }
 
 function requiredTimestampFromFormDate(v: unknown): Timestamp | null {
@@ -47,21 +40,17 @@ export function toCreateSubscriptionFromSaleOrderParams(
 
   const so = saleOrders.find((s) => String(s.id) === String(soRaw))
   if (!so) return null
+  if (companyId != null && (companyId <= 0n || parseU64FromForm(so.companyId ?? so.company_id) !== companyId)) return null
 
   const partnerId = parseU64FromForm(so.partnerId)
-  const partnerInvoiceId = parseU64FromForm(so.partnerInvoiceId)
-  const partnerShippingId = parseU64FromForm(so.partnerShippingId)
-  const currencyId = parseU64FromForm(so.currencyId)
-  const pricelistId = parseU64FromForm(so.pricelistId)
-  if (
-    partnerId == null ||
-    partnerInvoiceId == null ||
-    partnerShippingId == null ||
-    currencyId == null ||
-    pricelistId == null
-  ) {
-    return null
-  }
+  if (partnerId == null) return null
+  // The reducer reads billing/shipping partner, currency and pricelist from the
+  // confirmed order itself; the sale-orders read model does not project them, so
+  // the form must not require them. Send the order's own partner as a stand-in.
+  const partnerInvoiceId = parseU64FromForm(so.partnerInvoiceId) ?? partnerId
+  const partnerShippingId = parseU64FromForm(so.partnerShippingId) ?? partnerId
+  const currencyId = parseU64FromForm(so.currencyId) ?? 0n
+  const pricelistId = parseU64FromForm(so.pricelistId) ?? 0n
 
   const dateStart = requiredTimestampFromFormDate(
     formData.dateStart ?? new Date().toISOString(),
@@ -153,14 +142,7 @@ export function toCreateSubscriptionPlanParams(
 
   const billingPeriodUnit = Math.max(1, Math.floor(Number(formData.billingPeriodUnit ?? 1)))
   const rawPeriod = String(formData.billingPeriod ?? "month")
-  const billingPeriod =
-    rawPeriod === "daily" || rawPeriod === "day"
-      ? "day"
-      : rawPeriod === "weekly" || rawPeriod === "week"
-        ? "week"
-        : rawPeriod === "yearly" || rawPeriod === "year" || rawPeriod === "annual"
-          ? "year"
-          : "month"
+  const billingPeriod = normalizeBillingPeriod(rawPeriod) ?? "month"
 
   return {
     companyId,

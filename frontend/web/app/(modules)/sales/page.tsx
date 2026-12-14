@@ -1,5 +1,5 @@
 import { getStdbSession } from "@/lib/api-session"
-import { serverFetchQueryListsAllowEmpty } from "@/lib/server-query"
+import { serverPrefetchQueryLists } from "@/lib/server-query"
 import { SalesClient } from "./sales-client"
 
 const SSR_RESOURCES = [
@@ -15,7 +15,6 @@ const SSR_RESOURCES = [
   "pos-loyalty-programs",
   "pos-loyalty-cards",
   "contacts",
-  "warehouses",
   "stock-pickings",
   "return-orders",
   "return-order-lines",
@@ -40,11 +39,10 @@ export default async function SalesPage() {
     loyaltyPrograms,
     loyaltyCards,
     contacts,
-    warehouses,
     stockPickings,
     returnOrders,
     returnOrderLines,
-  ] = await serverFetchQueryListsAllowEmpty(session, SSR_RESOURCES)
+  ] = await serverPrefetchQueryLists(session, SSR_RESOURCES)
 
   return (
     <SalesClient
@@ -60,7 +58,6 @@ export default async function SalesPage() {
       initialLoyaltyPrograms={loyaltyPrograms}
       initialLoyaltyCards={loyaltyCards}
       initialContacts={contacts}
-      initialWarehouses={warehouses}
       initialStockPickings={stockPickings}
       initialReturnOrders={returnOrders}
       initialReturnOrderLines={returnOrderLines}

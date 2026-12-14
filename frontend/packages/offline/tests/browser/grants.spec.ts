@@ -31,6 +31,10 @@ test("valid pinned signed grant admits private saved categories on cold offline 
   context,
 }) => {
   await ready(page);
+  const freshness = page.locator("#freshness");
+  await expect(freshness).toContainText("Last sync");
+  await expect(freshness).toContainText("Offline access until");
+  const savedFreshness = await freshness.innerText();
   expect(
     await page.evaluate((key) => !!localStorage.getItem(key), grantKey),
   ).toBe(true);
@@ -40,6 +44,7 @@ test("valid pinned signed grant admits private saved categories on cold offline 
     "Offline access verified",
   );
   await expect(page.locator("#rows")).toContainText("Produce");
+  await expect(freshness).toHaveText(savedFreshness);
   await context.setOffline(false);
   await expect(page.locator("#rows")).toContainText("Grain");
   await expect(page.locator("#status")).toHaveText(
@@ -218,4 +223,77 @@ test("failed issuance preserves online reading but provides no cold offline admi
   await expect(page.locator("#status")).toContainText(
     "Offline access is unavailable or expired",
   );
+});
+
+test("blocked site storage gives recovery guidance before requesting private data", async ({
+  page,
+}) => {
+  const failures: string[] = [];
+  const apiRequests: string[] = [];
+  page.on("pageerror", (error) => failures.push(error.message));
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/offline/"))
+      apiRequests.push(request.url());
+  });
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      get() {
+        throw new DOMException("Storage denied", "SecurityError");
+      },
+    });
+  });
+  await page.goto(url);
+  await expect(page.locator("#status")).toContainText(
+    "Browser storage is blocked",
+  );
+  await expect(page.locator("#refresh")).toBeDisabled();
+  await expect(page.locator("#table")).toBeHidden();
+  expect(apiRequests).toEqual([]);
+  expect(failures).toEqual([]);
+});
+
+test("a second tab cannot replace the active reader's grant while the OPFS lock is held", async ({
+  page,
+  context,
+}) => {
+  await ready(page);
+  const lease = await page.evaluate(
+    (key) => JSON.parse(localStorage.getItem(key)!).grant,
+    grantKey,
+  );
+  const other = await context.newPage();
+  await other.goto(url);
+  await expect(other.locator("#status")).toContainText("open in another tab");
+  await expect(other.locator("#table")).toBeHidden();
+  expect(
+    await other.evaluate(
+      (key) => JSON.parse(localStorage.getItem(key)!).grant,
+      grantKey,
+    ),
+  ).toEqual(lease);
+  await context.setOffline(true);
+  await other.reload();
+  await expect(other.locator("#status")).toContainText("open in another tab");
+  await expect(page.locator("#rows")).toContainText("Produce");
+  await page.close();
+  await other.locator("#refresh").click();
+  await expect(other.locator("#status")).toContainText(
+    "Offline access verified",
+  );
+  await expect(other.locator("#rows")).toContainText("Produce");
+});
+
+test("a signed grant without a completed snapshot cannot report a successful offline launch", async ({
+  page,
+}) => {
+  await page.route("**/api/offline/product-categories/snapshot?*", (route) =>
+    route.fulfill({ status: 503, contentType: "application/json", body: "{}" }),
+  );
+  await page.goto(url);
+  await expect(page.locator("#status")).toContainText("No saved categories");
+  await expect(page.locator("#table")).toBeHidden();
+  await expect(page.locator("#freshness")).toBeEmpty();
+  await page.unrouteAll();
+  await page.locator("#refresh").click();
+  await expect(page.locator("#rows")).toContainText("Produce");
 });

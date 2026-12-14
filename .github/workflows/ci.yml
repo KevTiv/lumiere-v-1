@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    # Stacked feature branches need the same source and type gates as main PRs.
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -28,10 +28,64 @@ jobs:
       - id: scope
         name: Determine validation scope
         run: python3 scripts/ci-change-scope.py --github-output "$GITHUB_OUTPUT"
+      - name: Rehearse the candidate against the actual PR base
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 -B scripts/pr-integration-preflight.py --base "$BASE_SHA" "$HEAD_SHA"
+      - name: Preview affected frontend browser groups
+        if: github.event_name == 'pull_request' && steps.scope.outputs.run_frontend == 'true'
+        env:
+          GROUPS_PREVIEW: ${{ steps.scope.outputs.browser_preview }}
+        run: echo "Frontend browser groups predicted for this diff — $GROUPS_PREVIEW. All four groups run during evaluation." >> "$GITHUB_STEP_SUMMARY"
       - name: Test change classifier
         run: python3 -B -m unittest discover -s scripts/tests
+      - name: Verify finance change review inventory
+        run: python3 -B scripts/generate-finance-change-review-inventory.py --check
+      - name: Verify alpha history coverage inventory
+        run: python3 -B scripts/generate-alpha-history-inventory.py --check
+      - name: Validate repository-owned ERP skill contracts
+        run: python3 -B scripts/erp_skill_catalog.py --check
+      - name: Verify retired skill certification steps are marked superseded
+        run: python3 -B scripts/check-retired-skill-steps.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Verify Finance Alpha import coverage
+        run: node --test scripts/tests/alpha-import-coverage.test.mjs
+      - name: Verify midmarket acceptance scenarios
+        run: node --test scripts/tests/midmarket-acceptance.test.mjs
       - name: Test external readiness probe
         run: node scripts/tests/test-compose-readiness.mjs
+      - name: Test operational Node scripts
+        run: node --test scripts/tests/test_production_identity_bootstrap.mjs scripts/tests/inventory-workflow-cancellations.test.mjs scripts/tests/test_mistral_alpha_preflight.mjs scripts/tests/test-provision-ai-harness.mjs scripts/tests/test-provision-mistral-capabilities.mjs
+      - name: Test chat rollout, upgrade and release acceptance
+        run: node --test scripts/tests/configure-ai-platform.test.mjs scripts/tests/verify-grounded-chat.test.mjs
+      - name: Test local runner protocol and replay
+        run: node --test 'local-runner/**/*.test.mjs' scripts/tests/local-runner-replay.test.mjs
+      - name: Test ordered Railway release orchestration
+        run: |
+          bash scripts/tests/test-railway-stack-release.sh
+          bash scripts/tests/test-railway-production-preflight.sh
+
+  sandbox-controller:
+    name: JavaScript sandbox controller
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: sandbox-controller/package-lock.json
+      - name: Install pinned sandbox dependencies
+        working-directory: sandbox-controller
+        run: npm ci --ignore-scripts
+      - name: Test broker, lifecycle recovery, and actual JavaScript execution
+        working-directory: sandbox-controller
+        run: npm test
 
   stdb-check:
     name: SpacetimeDB check
@@ -40,11 +94,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Check standalone module formatting
+        env:
+          RUSTFMT_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bash scripts/check-changed-rustfmt.sh spacetimedb
+
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: spacetimedb
           cache-on-failure: true
+
       - name: Check standalone module and tests
         working-directory: spacetimedb
         run: cargo check --locked --tests
@@ -53,10 +117,11 @@ jobs:
     name: Rust
     needs: scope
     if: needs.scope.outputs.run_rust == 'true'
-    runs-on: ubuntu-latest
+    # Match the native E2E builder so compatible dependency artifacts can be shared.
+    runs-on: ubuntu-24.04
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18
         env:
           POSTGRES_DB: lumiere
           POSTGRES_USER: lumiere
@@ -70,19 +135,41 @@ jobs:
           --health-retries=5
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: dtolnay/rust-toolchain@stable
-
-      - uses: ./.github/actions/setup-contracts-ssh
         with:
-          deploy-key: ${{ secrets.LUMIERE_CONTRACTS_DEPLOY_KEY }}
+          components: rustfmt
 
-      - uses: Swatinem/rust-cache@v2
+      - name: Check workspace formatting
+        env:
+          RUSTFMT_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bash scripts/check-changed-rustfmt.sh workspace
+
+      - uses: ./.github/actions/prepare-contracts
+
+      # Share native dependencies with E2E while Cargo validates feature/profile
+      # fingerprints. The v2 namespace excludes the old mixed WASM/native cache.
+      - name: Identify Rust dependency cache environment
+        id: rust-dependency-environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${ImageOS:?runner image must be identified}"
+          : "${ImageVersion:?runner image version must be identified}"
+          printf 'image=%s-%s\n' "$ImageOS" "$ImageVersion" >> "$GITHUB_OUTPUT"
+
+      - name: Restore native Rust dependencies
+        uses: Swatinem/rust-cache@v2
         with:
-          workspaces: |
-            spacetimedb
-            .
-          cache-on-failure: true
+          shared-key: workspace-native-dev-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-dependency-environment.outputs.image }}
+          workspaces: .
+          # Cache only third-party dependencies, keeping local source builds fresh.
+          cache-workspace-crates: false
+          cache-bin: false
+          # Failed/cancelled jobs must not reserve an immutable partial snapshot.
+          cache-on-failure: false
 
       # No `spacetime` CLI in this runner, so bindings can't be regenerated
       # from the live module here — populate .contracts-staging/ from the
@@ -95,11 +182,110 @@ jobs:
       - name: Workspace members (api-server, ai-gateway, lumiere-codegen, stdb-auth)
         run: cargo check --locked -p api-server -p ai-gateway -p lumiere-codegen -p stdb-auth
 
+      - name: Offline category authorization, grants and feed replay
+        run: python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib offline::
+
+      - name: Query authorization and field projection tests
+        run: cargo test --locked -p stdb-auth --lib
+
+      - name: Assistant history pagination and context checkpoint tests
+        run: |
+          python3 scripts/run-required-cargo-tests.py --locked -p stdb-client --lib chat_history::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::queries::chat_history::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::chat_context::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::assistant_chat_references::tests
+
+      - name: WorkOS session and profile synchronization regressions
+        run: |
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib session::workos::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib session::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::ai_chat_acceptance::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::bootstrap::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib tenant_services::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib integration_worker::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib project_integration_worker::
+
+      - name: Work board authorization and pagination tests
+        run: |
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib workflow_reads
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::queries::activity_work
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::queries::task_assignees
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::history::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::history::general::
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::history::sources::
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::authoritative::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::authoritative_search::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::authoritative_workspace::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::queries::tests::only_workflow_versions_add_private_authoritative_reads
+          python3 scripts/run-required-cargo-tests.py --locked -p lumiere-policy-core --lib assistant_records::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::tests::private_workflow_reads
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib realtime::
+
       - name: Presentation contracts and draft validator
         run: cargo test --locked -p lumiere-presentation-core
 
+      - name: Owner report wall-clock scheduling
+        run: |
+          cargo test --locked -p lumiere-report-schedule
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::reports::owner_schedule_tests
+
       - name: Presentation discovery and authorized preview
         run: python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib presentation
+
+      - name: Quotation templates, scoped output, and immutable PDF storage
+        run: |
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib quotation
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib generated_pdf
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::documents::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::company_scope::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::tests::inventory_resource_classification
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::tests::domain_postfilters
+
+      - name: Complete-file admission and source identity
+        run: |
+          cargo test --locked -p lumiere-file-inspection
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib file_extraction::
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib import_admissions::
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::import_inspection::
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::queries::import_jobs::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway skills::import::
+
+      - name: Saved import chat context and authority freshness
+        run: |
+          python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway routes::rag::import_tasks::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway routes::rag::tests::import_authority_changes_before_or_during_provenance_withhold_the_answer
+          python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway routes::rag::tests::import_task_references_do_not_bypass_generated_claim_review
+
+      - name: WhatsApp transport, policy, and PostgreSQL recovery
+        env:
+          WHATSAPP_TEST_PG: "1"
+          PG_HOST: 127.0.0.1
+          PG_PORT: "5432"
+          PG_DATABASE: lumiere_whatsapp_test
+          PG_USER: lumiere
+          PG_PASSWORD: lumiere
+          PGPASSWORD: lumiere
+          PG_TLS_MODE: disable
+        run: |
+          psql -h 127.0.0.1 -p 5432 -U lumiere -d lumiere -v ON_ERROR_STOP=1 -c 'CREATE DATABASE lumiere_whatsapp_test'
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::whatsapp_meta -- --include-ignored --test-threads=1
+
+      - name: Managed document storage and scoped byte access
+        run: |
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib document_blob
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib spreadsheet
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::documents::selection_evidence::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway routes::rag::spreadsheet::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib config::tests::document_
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --bin document-blob-migrate
+
+      - name: Alpha saved-effect readback and retention authorization
+        run: |
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::import::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::queries::record_creations::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::queries::expense_allocations::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::documents::retention::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::messaging::exclusions::tests
 
       - name: C3 PostgreSQL projection matrix
         env:
@@ -112,7 +298,7 @@ jobs:
           PG_TLS_MODE: disable
         run: python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib cold_tier::commit_projection::tests::postgres_manifest_matrix -- --nocapture
 
-      - name: C4 PostgreSQL release compatibility
+      - name: C4 PostgreSQL migration compatibility
         env:
           C4_TEST_PG: "1"
           PG_HOST: 127.0.0.1
@@ -121,7 +307,13 @@ jobs:
           PG_USER: lumiere
           PG_PASSWORD: lumiere
           PG_TLS_MODE: disable
-        run: python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib cold_tier::migrate::postgres_compatibility_tests::postgres_current_next_application_rollback -- --nocapture
+        run: |
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib cold_tier::migrate::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib cold_tier::migrate::postgres_compatibility_tests:: -- --nocapture --test-threads=1
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::import_reviews:: -- --nocapture --test-threads=1
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::history::source_links::tests -- --nocapture --test-threads=1
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::documents::workbook_remote::automation::tests:: -- --nocapture
+          bash scripts/tests/test-ai-index-migration.sh
 
       - name: C5 manifest-driven finalization
         env:
@@ -145,6 +337,9 @@ jobs:
       - name: SpacetimeDB Rust generator recovery test
         run: bash scripts/test-generate-spacetimedb-rust-sdk.sh
 
+      - name: SDK generation preserves unchanged outputs and failed snapshots
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p '*sdk_generation.py'
+
       - name: Verify pinned generated contracts and source policy
         run: make check-codegen-pinned
 
@@ -155,7 +350,20 @@ jobs:
           python3 scripts/test-required-cargo-tests.py
 
       - name: api-server reducer contract tests
-        run: python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib commands::tests
+        run: |
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib commands::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::operations::tests
+
+      - name: Document evidence ingestion tests
+        run: |
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib evidence_ingestion::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway routes::rag::record_reply::tests
+
+      - name: Assistant guide access, evidence review and save transport
+        run: |
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::ai_evidence::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::knowledge_guides::
+          python3 scripts/run-required-cargo-tests.py --locked -p stdb-auth detail_field_access_honors
 
       - name: Deterministic graduation conformance
         run: cargo test --locked -p ai-gateway --bin gateway deterministic_graduation_conformance_suite
@@ -163,9 +371,29 @@ jobs:
       - name: ai-gateway unit tests
         run: cargo test --locked -p ai-gateway --bin gateway
 
+      - name: Local runner gateway admission
+        run: python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --lib local_runner
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: AI gateway web wire contract
+        run: python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway wire_contract_tests -- --ignored
+
+  contracts-module:
+    name: Contracts module
+    needs: scope
+    if: needs.scope.outputs.run_contracts == 'true'
+    uses: ./.github/workflows/build-contracts-module.yml
+    with:
+      # Drift validation checks out github.sha (the PR merge commit), so the
+      # compiled module must include the same base-branch contract changes.
+      source_ref: ${{ github.sha }}
+
   contracts-drift:
     name: Contracts drift
-    needs: scope
+    needs: [scope, contracts-module]
     if: needs.scope.outputs.run_contracts == 'true'
     runs-on: ubuntu-latest
     env:
@@ -176,28 +404,19 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
 
-      - uses: ./.github/actions/setup-contracts-ssh
-        with:
-          deploy-key: ${{ secrets.LUMIERE_CONTRACTS_DEPLOY_KEY }}
-
-      # The published schema depends only on module sources, so reuse the
-      # compiled module whenever they are unchanged.
-      - name: Restore compiled contracts module
-        id: contracts-module
-        uses: actions/cache@v4
-        with:
-          path: .ci/contracts-module.wasm
-          key: contracts-module-v1-${{ runner.os }}-${{ hashFiles('spacetimedb/src/**', 'spacetimedb/assets/**', 'spacetimedb/Cargo.toml', 'spacetimedb/Cargo.lock', 'crates/presentation-core/src/**', 'crates/presentation-core/Cargo.toml') }}
+      - uses: ./.github/actions/prepare-contracts
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: |
-            spacetimedb
-            .
+          workspaces: .
           cache-on-failure: true
+
+      - name: Download compiled contracts module
+        uses: actions/download-artifact@v4
+        with:
+          name: contracts-module
+          path: .ci
 
       - uses: ./.github/actions/setup-spacetime-cli
         with:
@@ -215,20 +434,66 @@ jobs:
           cat /tmp/lumiere-ci-stdb.log
           exit 1
 
-      # Schema extraction is optimisation-independent: build with the fast
-      # ci-contracts profile (the size-optimised release build is ~4x slower).
-      - name: Build contracts module (ci-contracts profile)
-        if: steps.contracts-module.outputs.cache-hit != 'true'
-        run: |
-          cargo build --manifest-path spacetimedb/Cargo.toml --target wasm32-unknown-unknown --profile ci-contracts
-          mkdir -p .ci
-          cp spacetimedb/target/wasm32-unknown-unknown/ci-contracts/lumiere_v1.wasm .ci/contracts-module.wasm
-
       - name: Publish production module to standalone SpacetimeDB
         run: spacetime publish lumiere-ci-contracts --bin-path .ci/contracts-module.wasm --server local --delete-data=always -y --no-config
 
       - name: Persisted presentation draft revision and isolation proof
         run: spacetime call lumiere-ci-contracts run_presentation_draft_tests --server local -y --no-config
+
+      - name: Runtime reader tenant isolation and retirement proof
+        run: spacetime call lumiere-ci-contracts run_ai_spend_recovery_tests --server local -y --no-config
+
+      - name: Owner allowance and prepaid native invariants
+        run: |
+          spacetime call lumiere-ci-contracts run_ai_owner_configuration_tests --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_ai_prepaid_tests --server local -y --no-config
+
+      - name: CRM qualification replay and tenant isolation proof
+        run: spacetime call lumiere-ci-contracts run_crm_relational_fk_test --server local -y --no-config
+
+      - name: Farm import source trace and document receipt replay
+        run: |
+          spacetime call lumiere-ci-contracts run_data_ops_commit_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_documents_wave_a_tests --server local -y --no-config
+
+      - name: Alpha capability saved-effect regressions
+        run: |
+          spacetime call lumiere-ci-contracts run_configured_record_creation_tests --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_accounting_post_invoice_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_all_expenses_tests --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_all_subscriptions_tests --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_documents_wave_c_tests --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_core_operational_messaging_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_knowledge_guide_tests --server local -y --no-config
+
+      - name: Register, production, project and period close regressions
+        run: |
+          spacetime call lumiere-ci-contracts run_pos_order_finalize_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_hr_wave_a_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_manufacturing_actual_cost_valuation_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_manufacturing_tracked_output_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_projects_wave_c_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_projects_wave_e_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_accounting_period_lock_test --server local -y --no-config
+
+      - name: Native history and complete outcome regression suites
+        run: |
+          # Keep these fixtures isolated from the other module acceptance data.
+          spacetime publish lumiere-ci-history --bin-path .ci/contracts-module.wasm --server local --delete-data=always -y --no-config
+          trap 'spacetime delete lumiere-ci-history --server local -y --no-config >/dev/null 2>&1 || true' EXIT
+          spacetime call lumiere-ci-history run_all_core_tests --server local -y --no-config
+          spacetime call lumiere-ci-history run_data_ops_commit_test --server local -y --no-config
+          spacetime call lumiere-ci-history run_inventory_stock_quant_test --server local -y --no-config
+          spacetime call lumiere-ci-history run_all_analytics_tests --server local -y --no-config
+          spacetime call lumiere-ci-history run_crm_opportunity_convert_test --server local -y --no-config
+          spacetime call lumiere-ci-history run_fleet_gap_fixes_test --server local -y --no-config
+          spacetime call lumiere-ci-history run_subscriptions_wave_a_test --server local -y --no-config
+          spacetime call lumiere-ci-history run_accounting_post_invoice_test --server local -y --no-config
+          spacetime call lumiere-ci-history run_all_sales_tests --server local -y --no-config
+          spacetime call lumiere-ci-history run_all_purchasing_tests --server local -y --no-config
+          spacetime call lumiere-ci-history run_all_fleet_tests --server local -y --no-config
+          spacetime call lumiere-ci-history run_all_subscriptions_tests --server local -y --no-config
+          spacetime call lumiere-ci-history run_all_expenses_tests --server local -y --no-config
 
       # Full source/schema/manifest comparison against an isolated database;
       # CI correctness does not depend on a mutable Maincloud deployment.
@@ -245,16 +510,15 @@ jobs:
     name: Frontend
     needs: scope
     if: needs.scope.outputs.run_frontend == 'true'
-    runs-on: ubuntu-latest
+    # Keep Playwright browser hosts and native builds on Ubuntu 24.04.
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v4
 
-      - uses: ./.github/actions/setup-contracts-ssh
-        with:
-          deploy-key: ${{ secrets.LUMIERE_CONTRACTS_DEPLOY_KEY }}
+      - uses: ./.github/actions/prepare-contracts
 
       - uses: ./.github/actions/setup-frontend
 
@@ -264,11 +528,23 @@ jobs:
       - name: Validate frontend build-cache graph
         run: node ../scripts/test-frontend-build-cache.mjs
 
+      - name: Check compact browser operation contracts
+        run: pnpm contracts:check-browser-operations
+
+      - name: Check dashboard source company scope
+        run: pnpm contracts:check-dashboard-scope
+
       - name: Check accounting double-cast rationales
         run: bash ../scripts/lint-accounting-as-unknown-as.sh
 
       - name: Opaque record type-debt ratchet
         run: pnpm type-debt:check
+
+      - name: Enforce shared select controls
+        run: pnpm selects:check
+
+      - name: Enforce shared ERP modals
+        run: pnpm modals:check
 
       - name: Enforce immutable browser operation transport
         run: pnpm operation-transport:check
@@ -295,9 +571,6 @@ jobs:
       - name: Unit tests (offline SQLite projection)
         run: pnpm --dir packages/offline test
 
-      - name: Validate offline browser storage tests load
-        run: pnpm --dir packages/offline exec playwright test --list
-
       - name: Offline projection emitter tests
         working-directory: .
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts/tests/test_offline_projection.py
@@ -305,14 +578,149 @@ jobs:
       - name: Unit tests (query-hooks params)
         run: pnpm --dir packages/query-hooks test
 
+      - name: Unit tests (stdb query policies and transport)
+        run: pnpm --dir packages/stdb test
+
       - name: Unit tests (ui)
         run: pnpm --dir packages/ui test
 
       - name: Unit tests (presentation core)
         run: pnpm --dir packages/presentation-core test
 
+      - name: Automation capability evidence
+        run: pnpm --dir web test:automation
+
       - name: Unit tests (web BFF helpers)
         run: pnpm --dir web test:unit
+
+      - name: Unit tests (assistant guide references and persistence helpers)
+        run: pnpm --dir web test:assistant-guides
+
+      - name: Unit tests (accounting and cross-module overview models)
+        run: |
+          pnpm --dir web test:accounting-ui:models
+          pnpm --dir web exec node --import tsx --test 'app/(modules)/accounting/ledger-source-links.test.ts'
+
+      - name: Unit tests (full-history dashboard ranges)
+        run: pnpm --dir web test:history-ranges
+
+      - name: Unit tests (productivity workspace models)
+        run: pnpm --dir web test:productivity:models
+
+      - name: Verify vendored frontend contracts pin
+        run: pnpm contracts:verify-vendored
+
+  frontend-browser:
+    name: Frontend browser (${{ matrix.group }})
+    needs: scope
+    if: needs.scope.outputs.run_frontend == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [work-board, operations, finance, workspace]
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/prepare-contracts
+
+      - uses: ./.github/actions/setup-frontend
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright Chromium
+        timeout-minutes: 12
+        uses: ./.github/actions/install-playwright-chromium
+
+      - name: Offline reader, OPFS recovery and signed grant browser regressions
+        if: matrix.group == 'work-board'
+        run: pnpm --dir packages/offline test:browser
+
+      - name: Shared controls and work-board browser regressions
+        if: matrix.group == 'work-board'
+        run: pnpm --dir web test:e2e:work-board
+
+      - name: Chat file import and recovery browser regressions
+        if: matrix.group == 'operations'
+        run: pnpm --dir web test:e2e:chat-import
+
+      - name: Import preview, approval and result recovery browser regressions
+        if: matrix.group == 'operations'
+        run: pnpm --dir web test:e2e:import-workflow
+
+      - name: Sales workflow browser regressions
+        if: matrix.group == 'work-board'
+        run: pnpm --dir web test:e2e:sales-workflow
+
+      - name: Reports workflow browser regressions
+        if: matrix.group == 'finance'
+        run: pnpm --dir web test:e2e:reports-ui
+
+      - name: Payment Operations read-state browser regressions
+        if: matrix.group == 'finance'
+        run: pnpm --dir web test:e2e:accounting-operations --grep "payment operations distinguish"
+
+      - name: Report readiness browser regressions
+        if: matrix.group == 'finance'
+        run: pnpm --dir web test:e2e:report-readiness
+
+      - name: Productivity workspace browser regressions
+        if: matrix.group == 'workspace'
+        run: pnpm --dir web test:e2e:productivity-ui
+
+      - name: Workspace docks and navigation browser regressions
+        if: matrix.group == 'workspace'
+        working-directory: frontend/web
+        run: pnpm exec playwright test --config playwright.ai-chat.config.ts
+
+      - name: Product, Fleet and Warehouse browser regressions
+        if: matrix.group == 'operations'
+        run: pnpm --dir web test:e2e:product-fleet-warehouse
+
+      - name: Accounting, forms and shared usability browser regressions
+        if: matrix.group == 'finance'
+        working-directory: frontend/web
+        run: >-
+          pnpm exec playwright test --config playwright.accounting-ui.config.ts
+          accounting-guided-actions.spec.ts alpha-authoring-refinement.spec.ts harness-inspector-ui.spec.ts list-toolbar-ui.spec.ts accounting-ui.spec.ts accounting-workflow-ui.spec.ts invoice-personalization-ui.spec.ts style-templates-ui.spec.ts page-composition-ui.spec.ts
+          --grep 'accounting-guided-actions\.spec\.ts|alpha-authoring-refinement\.spec\.ts|harness-inspector-ui\.spec\.ts|list-toolbar-ui\.spec\.ts|@dialog-fit|@aside-fit'
+
+      - name: Shared overflow and dialog layout browser regressions
+        if: matrix.group == 'workspace'
+        working-directory: frontend/web
+        run: >-
+          pnpm exec playwright test --config playwright.overflow.config.ts
+
+      - name: History ranges and company-remount browser regressions
+        if: matrix.group == 'operations'
+        env:
+          ACCOUNTING_UI_WARMUP_ROUTES: /insights,/module-insights
+        run: pnpm --dir web test:e2e:history-ranges
+
+      - name: Assistant document modal and dedicated-page browser regressions
+        if: matrix.group == 'workspace'
+        run: pnpm --dir web test:e2e:assistant-guides
+
+      - name: Assistant native actions browser regressions
+        if: matrix.group == 'workspace'
+        run: pnpm --dir web test:e2e:assistant-actions
+
+      - name: Overview activation browser regressions
+        if: matrix.group == 'workspace'
+        run: pnpm --dir web test:e2e:activation-ui
+
+      - name: Upload frontend browser diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-browser-${{ matrix.group }}-diagnostics
+          path: frontend/web/test-results/
+          retention-days: 7
+          if-no-files-found: warn
 
   # Typecheck runs beside the frontend checks rather than after them, and keeps
   # turbo's task cache plus tsc incremental state between runs so packages a
@@ -328,9 +736,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: ./.github/actions/setup-contracts-ssh
-        with:
-          deploy-key: ${{ secrets.LUMIERE_CONTRACTS_DEPLOY_KEY }}
+      - uses: ./.github/actions/prepare-contracts
 
       - uses: ./.github/actions/setup-frontend
 
@@ -363,6 +769,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
       - uses: docker/setup-buildx-action@v3
 
       - name: Build Chromium renderer image (GHA layer cache)
@@ -377,7 +787,7 @@ jobs:
       - name: Start trusted Chromium renderer
         run: docker run -d --name chromium-worker -p 8090:8090 lumiere-chromium-worker
       - name: Validate Chromium readiness helper
-        run: node --test chromium-worker/src/readiness.test.mjs
+        run: node --test chromium-worker/src/readiness.test.mjs chromium-worker/src/print-assets.test.mjs
       - name: Install PDF text extractor
         run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - name: Validate deterministic report fixtures
@@ -415,18 +825,20 @@ jobs:
   gate:
     name: CI gate
     if: always()
-    needs: [scope, stdb-check, rust, contracts-drift, frontend, frontend-typecheck, owner-report-pdf, playwright-compile]
+    needs: [scope, sandbox-controller, stdb-check, rust, contracts-drift, frontend, frontend-browser, frontend-typecheck, owner-report-pdf, playwright-compile]
     runs-on: ubuntu-latest
     steps:
       - name: Require scope and scheduled validations to pass
         run: |
           test "${{ needs.scope.result }}" = success
           test "${{ needs.scope.outputs.valid }}" = true
+          test "${{ needs.sandbox-controller.result }}" = success
           for pair in \
             "run_contracts:${{ needs.scope.outputs.run_contracts }}:${{ needs.stdb-check.result }}" \
             "run_rust:${{ needs.scope.outputs.run_rust }}:${{ needs.rust.result }}" \
             "run_contracts:${{ needs.scope.outputs.run_contracts }}:${{ needs.contracts-drift.result }}" \
             "run_frontend:${{ needs.scope.outputs.run_frontend }}:${{ needs.frontend.result }}" \
+            "run_frontend:${{ needs.scope.outputs.run_frontend }}:${{ needs.frontend-browser.result }}" \
             "run_frontend:${{ needs.scope.outputs.run_frontend }}:${{ needs.frontend-typecheck.result }}" \
             "run_pdf:${{ needs.scope.outputs.run_pdf }}:${{ needs.owner-report-pdf.result }}"; do
             IFS=: read -r name expected actual <<< "$pair"

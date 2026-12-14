@@ -3,16 +3,20 @@ use axum::{extract::State, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
+use crate::wire_decode::clean_json_response;
 use crate::{
     ai_agent::{
-        enforce_chargeable_limits, ensure_allowed_action, ensure_model_allowed, resolve_agent,
-        AgentLimitViolation,
+        enforce_chargeable_limits, ensure_allowed_action, ensure_model_allowed,
+        resolve_surface_agent, AgentLimitViolation,
     },
+    ai_spend::{self, input_request_key, RequestKind, SpendReader},
     error::{AppError, AppResult},
+    harness::red_action_drafts::{validate_draft_selection, CREATE_SALE_ORDER},
     harness::snapshot::{
         fetch_authorized_live_snapshots, filter_entity_refs_by_allowed_types, ActorCredentials,
         EntityRef, LiveSnapshot,
     },
+    orchestrator::skill_access::ActorSkillAccess,
     orchestrator::{
         intelligence::EvidenceRef,
         intelligence_router::run_catalogued_generation_surface,
@@ -21,7 +25,9 @@ use crate::{
             admit_structured_output, persist_or_withhold_generated_output, GeneratedOutputDraft,
             PublicationIdentity,
         },
-        skill_loader::{complete_run, create_generation_surface_run},
+        skill_loader::{
+            complete_run, create_generation_surface_run, set_run_wait_state, GovernedRunRef,
+        },
         spend_admission::StdbSpendLedger,
         text_answer_gate::{TextAnswerProvenance, TextAnswerVerification, TextEvidence},
     },
@@ -33,12 +39,21 @@ const ACTION_DRAFT_MAX_TOKENS: u32 = 2048;
 #[derive(Debug)]
 enum DraftActionsError {
     Limit(AgentLimitViolation),
+    AgentResolution(AppError),
     Other(String),
 }
 
 impl DraftActionsError {
     fn other(message: impl Into<String>) -> Self {
         Self::Other(message.into())
+    }
+
+    fn from_agent_resolution(error: anyhow::Error) -> Self {
+        Self::AgentResolution(AppError::from_agent_resolution(error))
+    }
+
+    fn from_generation(error: anyhow::Error) -> Self {
+        Self::AgentResolution(AppError::from_generation(error))
     }
 }
 
@@ -74,6 +89,8 @@ pub struct ActionDraftRequest {
 
 #[derive(Debug, Serialize, Clone)]
 pub struct ActionDraft {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub draft_id: Option<u64>,
     pub reducer_name: String,
     pub params_json: Value,
     pub confidence: f32,
@@ -95,8 +112,15 @@ pub struct ActionDraftResponse {
     pub grounding_snapshots: Option<Vec<LiveSnapshot>>,
 }
 
+struct GeneratedDraftBatch {
+    drafts: Vec<ActionDraft>,
+    run: GovernedRunRef,
+    step_count: u32,
+    total_tokens: u32,
+}
+
 #[derive(Debug)]
-struct ActionCatalogEntry {
+pub(crate) struct ActionCatalogEntry {
     reducer_name: &'static str,
     elevated: bool,
     param_fields: &'static [&'static str],
@@ -122,7 +146,7 @@ const ACTION_CATALOG: &[ActionCatalogEntry] = &[
         keywords: &["task", "todo", "follow up", "follow-up", "remind"],
     },
     ActionCatalogEntry {
-        reducer_name: "create_sale_order",
+        reducer_name: CREATE_SALE_ORDER,
         elevated: true,
         param_fields: &[
             "company_id",
@@ -156,14 +180,6 @@ const ACTION_CATALOG: &[ActionCatalogEntry] = &[
         keywords: &["purchase", "rfq", "vendor", "buy"],
     },
 ];
-
-fn clean_json_response(text: &str) -> &str {
-    text.trim()
-        .trim_start_matches("```json")
-        .trim_start_matches("```")
-        .trim_end_matches("```")
-        .trim()
-}
 
 fn catalog_schema_json(entries: &[&ActionCatalogEntry]) -> String {
     let schema: Vec<Value> = entries
@@ -235,7 +251,7 @@ fn sanitize_draft_params(
     params
 }
 
-fn parse_llm_drafts(
+pub(crate) fn parse_llm_drafts(
     req: &ActionDraftRequest,
     entries: &[&ActionCatalogEntry],
     raw: &Value,
@@ -262,11 +278,9 @@ fn parse_llm_drafts(
             continue;
         };
 
-        let params = sanitize_draft_params(
-            entry,
-            req.company_id,
-            raw_draft.get("params_json").unwrap_or(&Value::Null),
-        );
+        let raw_params = raw_draft.get("params_json").unwrap_or(&Value::Null);
+        validate_draft_selection(entry.reducer_name, raw_params)?;
+        let params = sanitize_draft_params(entry, req.company_id, raw_params);
         let mut warnings = raw_draft
             .get("warnings")
             .and_then(Value::as_array)
@@ -298,6 +312,7 @@ fn parse_llm_drafts(
             });
 
         drafts.push(ActionDraft {
+            draft_id: None,
             reducer_name: entry.reducer_name.to_string(),
             params_json: Value::Object(params),
             confidence,
@@ -325,26 +340,39 @@ async fn draft_actions_llm(
     state: &AppState,
     req: &ActionDraftRequest,
     grounding_snapshots: Option<&[LiveSnapshot]>,
-) -> Result<Vec<ActionDraft>, DraftActionsError> {
+    skill_access: &ActorSkillAccess<'_>,
+) -> Result<GeneratedDraftBatch, DraftActionsError> {
     let org_id = req
         .org_id
         .filter(|id| *id > 0)
         .ok_or_else(|| DraftActionsError::other("org_id is required for LLM draft generation"))?;
+    let actor = ActorCredentials::new(req.stdb_token.clone(), req.identity_hex.clone())
+        .map_err(DraftActionsError::from_generation)?;
+    let transport =
+        crate::providers::privacy::PrivacyCheckedLlm::new(state, org_id, req.company_id, &actor);
+    transport
+        .require_generation()
+        .await
+        .map_err(DraftActionsError::from_generation)?;
     let entries =
         allowed_catalog_entries(&req.allowed_reducers).map_err(DraftActionsError::other)?;
     if entries.is_empty() {
-        return Ok(Vec::new());
+        return Err(DraftActionsError::other(
+            "no action-draft reducers are available",
+        ));
     }
 
-    let agent = resolve_agent(
+    let agent = resolve_surface_agent(
         &state.stdb,
         org_id,
+        req.company_id,
+        "action_draft_generation",
         req.agent_id,
         req.team_member_id,
         state.config.ollama_supports_tool_calling,
     )
     .await
-    .map_err(|e| DraftActionsError::other(e.to_string()))?;
+    .map_err(DraftActionsError::from_agent_resolution)?;
 
     ensure_allowed_action(&agent, "action_draft")
         .map_err(|e| DraftActionsError::other(e.to_string()))?;
@@ -377,7 +405,7 @@ async fn draft_actions_llm(
         &req.identity_hex,
     )
     .await
-    .map_err(|e| DraftActionsError::other(e.to_string()))?;
+    .map_err(DraftActionsError::from_generation)?;
     let model_store = StdbModelConfigurationStore {
         reader: state.stdb.as_ref(),
     };
@@ -394,7 +422,7 @@ async fn draft_actions_llm(
         req.company_id,
         &run,
         &agent,
-        state.providers.llm.as_ref(),
+        &transport,
         "action_draft_generation",
         prompt,
         json!({
@@ -403,6 +431,7 @@ async fn draft_actions_llm(
         }),
         Some(system),
         Some(agent.max_tokens.min(ACTION_DRAFT_MAX_TOKENS)),
+        skill_access,
     )
     .await;
     let program = match program {
@@ -422,17 +451,26 @@ async fn draft_actions_llm(
                 Some(error.to_string()),
             )
             .await;
-            return Err(DraftActionsError::other(format!(
-                "LLM request failed: {error}"
-            )));
+            return Err(DraftActionsError::from_generation(error));
         }
     };
     let total_tokens = program
         .generation_input_tokens
         .saturating_add(program.generation_output_tokens);
-    let generated = program.final_content.as_deref().ok_or_else(|| {
-        DraftActionsError::other("governed action-draft generation produced no final content")
-    })?;
+    let Some(generated) = program.released_content() else {
+        set_run_wait_state(
+            state.stdb.as_ref(),
+            org_id,
+            req.company_id,
+            run.run_id,
+            "agent_settled",
+        )
+        .await
+        .map_err(|error| DraftActionsError::other(error.to_string()))?;
+        return Err(DraftActionsError::other(
+            "generated action drafts require review before release",
+        ));
+    };
     let model_json: Value = match serde_json::from_str(clean_json_response(generated)) {
         Ok(value) => value,
         Err(error) => {
@@ -475,22 +513,12 @@ async fn draft_actions_llm(
             return Err(DraftActionsError::other(error));
         }
     };
-    complete_run(
-        state.stdb.as_ref(),
-        org_id,
-        req.company_id,
-        run.run_id,
-        "completed",
-        Some(format!("generated {} action drafts", drafts.len())),
-        None,
-        None,
-        program.trace.len() as u32,
+    Ok(GeneratedDraftBatch {
+        drafts,
+        run,
+        step_count: program.trace.len() as u32,
         total_tokens,
-        None,
-    )
-    .await
-    .map_err(|e| DraftActionsError::other(e.to_string()))?;
-    Ok(drafts)
+    })
 }
 
 fn non_empty(value: &str) -> bool {
@@ -503,7 +531,7 @@ fn catalog_entry(reducer_name: &str) -> Option<&'static ActionCatalogEntry> {
         .find(|entry| entry.reducer_name == reducer_name)
 }
 
-fn allowed_catalog_entries(
+pub(crate) fn allowed_catalog_entries(
     allowed_reducers: &[String],
 ) -> Result<Vec<&'static ActionCatalogEntry>, String> {
     if allowed_reducers.is_empty() {
@@ -526,6 +554,7 @@ fn allowed_catalog_entries(
     Ok(entries)
 }
 
+#[cfg(test)]
 fn choose_catalog_entry<'a>(
     query: &str,
     ui_context: Option<&ActionUiContext>,
@@ -732,6 +761,15 @@ fn enrich_drafts_with_grounding(drafts: &mut [ActionDraft], snapshots: &[LiveSna
     }
 }
 
+pub(crate) fn require_generated_drafts(drafts: &[ActionDraft]) -> Result<(), String> {
+    if drafts.is_empty() {
+        return Err("AI produced no admissible action draft. No draft was created.".into());
+    }
+    Ok(())
+}
+
+// Legacy deterministic fixtures are not a fallback from paid model generation.
+#[cfg(test)]
 fn draft_actions_stub(req: &ActionDraftRequest) -> Result<Vec<ActionDraft>, String> {
     let entries = allowed_catalog_entries(&req.allowed_reducers)?;
     let Some(entry) = choose_catalog_entry(&req.query, req.ui_context.as_ref(), &entries) else {
@@ -752,6 +790,7 @@ fn draft_actions_stub(req: &ActionDraftRequest) -> Result<Vec<ActionDraft>, Stri
     };
 
     Ok(vec![ActionDraft {
+        draft_id: None,
         reducer_name: entry.reducer_name.to_string(),
         params_json: Value::Object(params),
         confidence,
@@ -773,6 +812,113 @@ fn draft_actions_stub(req: &ActionDraftRequest) -> Result<Vec<ActionDraft>, Stri
     }])
 }
 
+fn draft_request_input(draft: &ActionDraft, index: usize) -> Value {
+    json!({
+        "surface": "action_draft_generation",
+        "index": index,
+        "reducer_name": draft.reducer_name,
+        "params_json": draft.params_json,
+        "summary": draft.summary,
+        "confidence": draft.confidence,
+        "elevated": draft.elevated,
+        "warnings": draft.warnings,
+    })
+}
+
+async fn persist_generated_drafts(
+    state: &AppState,
+    req: &ActionDraftRequest,
+    run_id: u64,
+    drafts: &mut [ActionDraft],
+) -> Result<(), String> {
+    let organization_id = req
+        .org_id
+        .filter(|id| *id > 0)
+        .ok_or_else(|| "org_id is required for draft persistence".to_string())?;
+    let reader = state
+        .spend_read_stdb
+        .as_deref()
+        .ok_or_else(|| "spend_read_stdb is required for exact draft readback".to_string())?;
+    let reader = SpendReader::new(reader);
+
+    for (index, draft) in drafts.iter_mut().enumerate() {
+        let request_input = draft_request_input(draft, index);
+        let request_key = input_request_key(RequestKind::Draft, run_id, &request_input)
+            .map_err(|error| format!("build stable draft request key: {error}"))?;
+        let metadata = serde_json::to_string(&json!({
+            "run_id": run_id,
+            "request_key": request_key,
+            "surface": "action_draft_generation",
+            "explanation_verification": draft.explanation_verification,
+            "explanation_provenance": draft.explanation_provenance,
+        }))
+        .map_err(|error| format!("serialize action draft metadata: {error}"))?;
+        let params = json!({
+            "reducer_name": draft.reducer_name,
+            "params_json": serde_json::to_string(&draft.params_json)
+                .map_err(|error| format!("serialize action draft params: {error}"))?,
+            "summary": draft.summary,
+            "confidence": draft.confidence,
+            "elevated": draft.elevated,
+            "warnings_json": if draft.warnings.is_empty() {
+                None
+            } else {
+                Some(serde_json::to_string(&draft.warnings)
+                    .map_err(|error| format!("serialize action draft warnings: {error}"))?)
+            },
+            "source_query": Some(req.query.clone()),
+            "ui_context_json": req.ui_context.as_ref().map(|context| {
+                serde_json::to_string(context).unwrap_or_else(|_| "{}".to_string())
+            }),
+            "expires_at": Value::Null,
+            "metadata": Some(metadata),
+        });
+        ai_spend::create_run_action_draft(
+            state.stdb.as_ref(),
+            organization_id,
+            req.company_id,
+            run_id,
+            &request_key,
+            params,
+        )
+        .await
+        .map_err(|error| format!("persist run-correlated action draft: {error}"))?;
+        let request = reader
+            .draft_request(organization_id, req.company_id, run_id, &request_key)
+            .await
+            .map_err(|error| format!("read exact action draft effect: {error}"))?
+            .ok_or_else(|| {
+                format!("run-correlated action draft is not visible for {request_key}")
+            })?;
+        draft.draft_id = Some(request.draft_id);
+    }
+    Ok(())
+}
+
+async fn fail_generated_run(
+    state: &AppState,
+    req: &ActionDraftRequest,
+    batch: &GeneratedDraftBatch,
+    reason: String,
+) {
+    if let Some(organization_id) = req.org_id.filter(|id| *id > 0) {
+        let _ = complete_run(
+            state.stdb.as_ref(),
+            organization_id,
+            req.company_id,
+            batch.run.run_id,
+            "failed",
+            None,
+            None,
+            None,
+            batch.step_count,
+            batch.total_tokens,
+            Some(reason),
+        )
+        .await;
+    }
+}
+
 pub async fn post_draft(
     State(state): State<AppState>,
     Json(req): Json<ActionDraftRequest>,
@@ -783,23 +929,45 @@ pub async fn post_draft(
     if !non_empty(&req.query) {
         return Err(AppError::BadRequest("query must not be empty".into()));
     }
-    ActorCredentials::new(req.stdb_token.clone(), req.identity_hex.clone())
-        .map_err(|error| AppError::Forbidden(error.to_string()))?;
+    let org_id = req
+        .org_id
+        .ok_or_else(|| AppError::BadRequest("org_id is required".into()))?;
+    let skill_access = ActorSkillAccess::new(
+        &state,
+        org_id,
+        req.company_id,
+        &req.stdb_token,
+        &req.identity_hex,
+    )?;
+    skill_access.require("action_draft_generation").await?;
 
     let grounding_snapshots = fetch_grounding_snapshots(&state, &req).await?;
 
-    let mut drafts = match draft_actions_llm(&state, &req, grounding_snapshots.as_deref()).await {
-        Ok(llm_drafts) if !llm_drafts.is_empty() => llm_drafts,
-        Ok(_) => draft_actions_stub(&req).map_err(AppError::BadRequest)?,
+    let mut batch = match draft_actions_llm(
+        &state,
+        &req,
+        grounding_snapshots.as_deref(),
+        &skill_access,
+    )
+    .await
+    {
+        Ok(batch) => batch,
         Err(DraftActionsError::Limit(violation)) => return Err(violation.into_app_error()),
+        Err(DraftActionsError::AgentResolution(error)) => return Err(error),
         Err(DraftActionsError::Other(err)) => {
-            tracing::warn!(error = %err, "LLM action draft generation failed; using keyword stub");
-            draft_actions_stub(&req).map_err(AppError::BadRequest)?
+            return Err(AppError::Internal(format!(
+                "action draft generation failed before stable persistence: {err}"
+            )));
         }
     };
+    if let Err(reason) = require_generated_drafts(&batch.drafts) {
+        fail_generated_run(&state, &req, &batch, reason.clone()).await;
+        return Err(AppError::Unavailable(reason));
+    }
+    let drafts = &mut batch.drafts;
 
     if let Some(ref snapshots) = grounding_snapshots {
-        enrich_drafts_with_grounding(&mut drafts, snapshots);
+        enrich_drafts_with_grounding(drafts, snapshots);
     }
 
     // Gate the prose before it can cross the BFF and be persisted by the
@@ -826,16 +994,21 @@ pub async fn post_draft(
     for (index, draft) in drafts.iter_mut().enumerate() {
         let structured =
             GeneratedOutputDraft::single_claim(draft.summary.clone(), support_refs.clone());
-        let mut gated = admit_structured_output(
+        let mut gated = match admit_structured_output(
             req.org_id.unwrap_or_default(),
             req.company_id,
             &structured,
             &evidence,
         )
         .await
-        .map_err(|error| {
-            AppError::Internal(format!("action-draft explanation gate failed: {error}"))
-        })?;
+        {
+            Ok(gated) => gated,
+            Err(error) => {
+                let reason = format!("action-draft explanation gate failed: {error}");
+                fail_generated_run(&state, &req, &batch, reason.clone()).await;
+                return Err(AppError::Internal(reason));
+            }
+        };
         persist_or_withhold_generated_output(
             &mut gated,
             state.stdb.as_ref(),
@@ -859,15 +1032,47 @@ pub async fn post_draft(
         }
     }
 
+    if let Err(error) = skill_access.require("action_draft_generation").await {
+        fail_generated_run(&state, &req, &batch, error.to_string()).await;
+        return Err(error.into());
+    }
+    if let Err(error) =
+        persist_generated_drafts(&state, &req, batch.run.run_id, &mut batch.drafts).await
+    {
+        fail_generated_run(&state, &req, &batch, error.clone()).await;
+        return Err(AppError::Internal(error));
+    }
+
+    let organization_id = req.org_id.unwrap_or_default();
+    if let Err(error) = complete_run(
+        state.stdb.as_ref(),
+        organization_id,
+        req.company_id,
+        batch.run.run_id,
+        "completed",
+        Some(format!("generated {} action drafts", batch.drafts.len())),
+        None,
+        None,
+        batch.step_count,
+        batch.total_tokens,
+        None,
+    )
+    .await
+    {
+        return Err(AppError::Internal(format!(
+            "complete action-draft generation run: {error}"
+        )));
+    }
+
     tracing::info!(
         company_id = req.company_id,
-        draft_count = drafts.len(),
+        draft_count = batch.drafts.len(),
         grounding_snapshot_count = grounding_snapshots.as_ref().map_or(0, Vec::len),
         "Generated advisory action drafts"
     );
 
     Ok(Json(ActionDraftResponse {
-        drafts,
+        drafts: batch.drafts,
         grounding_snapshots,
     }))
 }
@@ -880,6 +1085,32 @@ mod tests {
     fn rejects_unknown_allowed_reducer() {
         let result = allowed_catalog_entries(&["drop_database".to_string()]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn invalid_model_batch_never_selects_the_first_allowed_action() {
+        let req = ActionDraftRequest {
+            org_id: Some(1),
+            company_id: 42,
+            query: "Hello".into(),
+            ui_context: None,
+            allowed_reducers: vec!["create_task".into()],
+            allowed_entity_types: vec![],
+            agent_id: None,
+            team_member_id: None,
+            stdb_token: "fixture-token".into(),
+            identity_hex: "fixture-actor".into(),
+        };
+        let entries = allowed_catalog_entries(&req.allowed_reducers).unwrap();
+        for raw in [
+            json!({}),
+            json!({"drafts": []}),
+            json!({"drafts": "invalid"}),
+            json!({"drafts": [{"reducer_name": "drop_database"}]}),
+        ] {
+            let drafts = parse_llm_drafts(&req, &entries, &raw).unwrap();
+            assert!(require_generated_drafts(&drafts).is_err());
+        }
     }
 
     #[test]
@@ -926,6 +1157,28 @@ mod tests {
     }
 
     #[test]
+    fn generated_sale_order_cannot_silently_discard_a_requested_state() {
+        let req = ActionDraftRequest {
+            org_id: Some(1),
+            company_id: 42,
+            query: "create an order".into(),
+            ui_context: None,
+            allowed_reducers: vec![CREATE_SALE_ORDER.into()],
+            allowed_entity_types: Vec::new(),
+            agent_id: None,
+            team_member_id: None,
+            stdb_token: "token".into(),
+            identity_hex: "actor".into(),
+        };
+        let entries = allowed_catalog_entries(&req.allowed_reducers).unwrap();
+        let raw = json!({"drafts": [{
+            "reducer_name": CREATE_SALE_ORDER,
+            "params_json": {"partner_id": 7, "state": "Confirmé"}
+        }]});
+        assert!(parse_llm_drafts(&req, &entries, &raw).is_err());
+    }
+
+    #[test]
     fn parse_llm_drafts_accepts_schema_constrained_output() {
         let req = ActionDraftRequest {
             org_id: Some(1),
@@ -956,5 +1209,35 @@ mod tests {
         .expect("drafts");
         assert_eq!(drafts.len(), 1);
         assert_eq!(drafts[0].params_json["name"], json!("Call vendor"));
+    }
+
+    #[test]
+    fn generated_draft_request_identity_is_stable_and_effect_specific() {
+        let req = ActionDraftRequest {
+            org_id: Some(1),
+            company_id: 42,
+            query: "create task".to_string(),
+            ui_context: None,
+            allowed_reducers: vec!["create_task".to_string()],
+            allowed_entity_types: Vec::new(),
+            agent_id: None,
+            team_member_id: None,
+            stdb_token: "token".into(),
+            identity_hex: "actor".into(),
+        };
+        let mut drafts = draft_actions_stub(&req).expect("drafts");
+        let draft = drafts.first_mut().expect("draft");
+        let first = draft_request_input(draft, 0);
+        let replay = draft_request_input(draft, 0);
+        let concurrent = draft_request_input(draft, 1);
+
+        assert_eq!(
+            input_request_key(RequestKind::Draft, 77, &first).expect("first key"),
+            input_request_key(RequestKind::Draft, 77, &replay).expect("replay key")
+        );
+        assert_ne!(
+            input_request_key(RequestKind::Draft, 77, &first).expect("first key"),
+            input_request_key(RequestKind::Draft, 77, &concurrent).expect("concurrent key")
+        );
     }
 }

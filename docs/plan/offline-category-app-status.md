@@ -1,6 +1,6 @@
 # Read-only category app and offline startup
 
-Status: implementation candidate, stacked on browser-storage PR #139.
+This candidate includes the browser storage and signed lease changes.
 The authenticated Rust API/STDB completion gate remains pending locally.
 
 ## Implemented
@@ -24,7 +24,7 @@ clears its own scoped projection/checkpoint and closes the worker. Ordinary page
 departure preserves saved data but a restored page must verify again. This is not
 an all-actor OPFS wipe: inactive partitions can remain on disk and suspended or
 crashed tabs cannot acknowledge cleanup. Unsigned cached scope metadata never
-grants admission. The next stacked slice adds optional
+grants admission. The reader supports optional
 [signed, expiring offline admission](offline-access-grant-status.md).
 
 The scoped service worker precaches only public static HTML, CSS, hashed
@@ -32,8 +32,7 @@ client/worker JS and pinned real WASM. APIs, session responses and authenticated
 Next HTML are excluded. Failed installs discard their partial cache. Updates wait
 for existing category clients to close and remove only old category asset caches.
 Next dev/build generates the assets; Turbo restores them and tracks worker/build
-source changes. Next rewrites and Kong expose `/api/offline/*` to Rust
-`/v1/offline/*`.
+source changes. Kong sends scoped `/api/offline/*` reads through the authenticated Next.js gateway, which handles the current session before forwarding to Rust. The only reader rewrite serves the public HTML shell.
 
 ## Evidence
 
@@ -60,7 +59,7 @@ browser download is added.
 ## Remaining admission work
 
 Without explicit grant configuration, cold offline launch shows the shell and a
-reconnect prompt. The next stacked slice implements signed leases for cold reads
+reconnect prompt. The optional grant configuration enables signed leases for cold reads
 and expiry checks; production keys and lifetime still need operator selection.
 Encryption/persistence and quota/eviction recovery remain undefined. This is not
 a fully installed offline ERP experience and adds no offline business-write queue.

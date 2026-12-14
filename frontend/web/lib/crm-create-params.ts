@@ -14,42 +14,9 @@ import type {
   CreateUtmMediumParams,
   CreateUtmSourceParams,
 } from "@lumiere/stdb/types"
-import type { Timestamp } from "spacetimedb"
-
-import { nullableBigIntU64, optionalTrimmedString } from "@lumiere/erp-shared/form-coercion"
-
-import { stbTimestampFromDate } from "@/lib/stb-timestamp"
-
-function parseF64(v: unknown, fallback = 0): number {
-  if (v == null || v === "") return fallback
-  const n = Number(v)
-  return Number.isFinite(n) ? n : fallback
-}
-
-/** Parses a non-negative stage / id for reducers (form values are often strings). */
-function parseU64Field(v: unknown): bigint | null {
-  if (typeof v === "bigint") return v >= 0n ? v : null
-  if (typeof v === "number" && Number.isFinite(v) && v >= 0 && Number.isInteger(v)) {
-    return BigInt(v)
-  }
-  if (typeof v === "string") {
-    const t = v.trim()
-    if (t === "") return null
-    try {
-      const b = BigInt(t)
-      return b >= 0n ? b : null
-    } catch {
-      return null
-    }
-  }
-  return null
-}
-
-function optionalDateDeadlineFromForm(v: unknown): Timestamp | undefined {
-  if (v == null || String(v).trim() === "") return undefined
-  const d = new Date(String(v))
-  return Number.isNaN(d.getTime()) ? undefined : stbTimestampFromDate(d)
-}
+import { finiteNumberFromForm, optionalTimestampFromForm, optionalTrimmedString } from "@lumiere/erp-shared/form-coercion"
+import { recordIdFromForm } from "@lumiere/erp-shared/u64"
+import { parseU64IdList } from "@/lib/id-list"
 
 /**
  * Lead form uses contact-centric field names; `name` is the lead title required by `create_lead`.
@@ -62,21 +29,22 @@ export function toCreateLeadParams(formData: Record<string, unknown>): Partial<C
   const partnerName = optionalTrimmedString(formData.partnerName)
 
   const stateRaw = optionalTrimmedString(formData.state)
-  const stageId = parseU64Field(formData.stageId)
-  const teamId = parseU64Field(formData.teamId)
+  const stageId = recordIdFromForm(formData.stageId)
+  const teamId = recordIdFromForm(formData.teamId)
+  if (stageId === null || teamId === null) return null
 
   return {
     name: contactName,
-    expectedRevenue: parseF64(formData.expectedRevenue, 0),
-    probability: parseF64(formData.probability, 0),
+    expectedRevenue: finiteNumberFromForm(formData.expectedRevenue, 0),
+    probability: finiteNumberFromForm(formData.probability, 0),
     state: stateRaw,
     email: optionalTrimmedString(formData.emailFrom),
     phone: optionalTrimmedString(formData.phone),
     companyName: partnerName,
     contactName,
     description: optionalTrimmedString(formData.description),
-    stageId: stageId != null && stageId > 0n ? stageId : undefined,
-    teamId: teamId != null && teamId > 0n ? teamId : undefined,
+    stageId,
+    teamId,
     metadata: optionalTrimmedString(formData.metadata),
   }
 }
@@ -86,18 +54,18 @@ export function toCreateOpportunityParams(formData: Record<string, unknown>): Pa
   const name = optionalTrimmedString(formData.name)
   if (!name) return null
 
-  const stageId = parseU64Field(formData.stageId)
-  if (stageId === null) return null
+  const stageId = recordIdFromForm(formData.stageId)
+  if (stageId == null) return null
 
   const priority = optionalTrimmedString(formData.priority) ?? "Medium"
 
   const rawDeadline = formData.dateDeadline
-  const dateDeadline = optionalDateDeadlineFromForm(rawDeadline)
+  const dateDeadline = optionalTimestampFromForm(rawDeadline)
 
   const out: Partial<CreateOpportunityParams> = {
     name,
-    expectedRevenue: parseF64(formData.expectedRevenue, 0),
-    probability: parseF64(formData.probability, 0),
+    expectedRevenue: finiteNumberFromForm(formData.expectedRevenue, 0),
+    probability: finiteNumberFromForm(formData.probability, 0),
     stageId,
     priority,
     dateDeadline,
@@ -135,25 +103,12 @@ export function toCreateActivityParams(
   const summary = optionalTrimmedString(formData.summary)
   if (!summary) return null
 
-  const activityTypeId = parseU64Field(formData.activityTypeId)
-  if (activityTypeId == null || activityTypeId === 0n) return null
+  const activityTypeId = recordIdFromForm(formData.activityTypeId)
+  const dateDeadline = optionalTimestampFromForm(formData.dateDeadline)
+  if (activityTypeId == null || !dateDeadline) return null
 
-  const rawDeadline = formData.dateDeadline
-  if (rawDeadline == null || String(rawDeadline).trim() === "") return null
-  const d = new Date(String(rawDeadline))
-  if (Number.isNaN(d.getTime())) return null
-
-  // CRM-RI-015: activities now take a typed, server-validated target instead of
-  // a free-text `resModel` + `resId` pair. Only these three CRM entities are
-  // supported by the backend `CrmActivityTarget` enum; anything else is
-  // rejected server-side, so we drop it here rather than sending a value that
-  // cannot persist.
   const resModel = optionalTrimmedString(formData.resModel)?.toLowerCase()
-  const resIdRaw = formData.resId
-  const resIdNum =
-    resIdRaw != null && String(resIdRaw).trim() !== "" && Number.isFinite(Number(resIdRaw)) && Number(resIdRaw) > 0
-      ? BigInt(String(resIdRaw))
-      : undefined
+  const resIdNum = recordIdFromForm(formData.resId)
 
   const targetTag: CrmActivityTarget["tag"] | undefined =
     resModel === "contact"
@@ -164,16 +119,15 @@ export function toCreateActivityParams(
           ? "Opportunity"
           : undefined
 
-  const target =
-    targetTag != null && resIdNum != null
-      ? { tag: targetTag, value: resIdNum }
-      : undefined
+  // An incomplete target must not silently turn a follow-up into an unlinked activity.
+  if ((resModel || resIdNum !== undefined) && (!targetTag || resIdNum == null)) return null
+  const target = targetTag && resIdNum != null ? { tag: targetTag, value: resIdNum } : undefined
 
   return {
     activityTypeId,
     summary,
     note: optionalTrimmedString(formData.note),
-    dateDeadline: stbTimestampFromDate(d),
+    dateDeadline,
     target,
   }
 }
@@ -181,16 +135,18 @@ export function toCreateActivityParams(
 export function toConvertLeadParams(formData: Record<string, unknown>): ConvertLeadParams | null {
   const createContact = Boolean(formData.createContact)
   const createOpportunity = Boolean(formData.createOpportunity)
+  if (!createContact && !createOpportunity) return null
   let opportunityStageId: ConvertLeadParams["opportunityStageId"]
   if (createOpportunity) {
-    const sid = parseU64Field(formData.opportunityStageId)
-    if (sid === null) return null
+    const sid = recordIdFromForm(formData.opportunityStageId)
+    if (sid == null) return null
     opportunityStageId = sid
   } else {
     opportunityStageId = undefined
   }
 
-  const companyId = parseU64Field(formData.companyId) ?? undefined
+  const companyId = recordIdFromForm(formData.companyId)
+  if (companyId === null) return null
 
   return {
     createContact,
@@ -209,26 +165,17 @@ export function toConvertLeadParams(formData: Record<string, unknown>): ConvertL
 }
 
 export function toConvertOpportunityParams(formData: Record<string, unknown>): ConvertOpportunityParams | null {
-  const pricelistId = parseU64Field(formData.pricelistId)
-  const warehouseId = parseU64Field(formData.warehouseId)
-  if (pricelistId === null || warehouseId === null) return null
+  const pricelistId = recordIdFromForm(formData.pricelistId)
+  const warehouseId = recordIdFromForm(formData.warehouseId)
+  if (pricelistId == null || warehouseId == null) return null
   return { pricelistId, warehouseId }
-}
-
-function parseTaxIdList(raw: unknown): bigint[] {
-  if (raw == null || String(raw).trim() === "") return []
-  return String(raw)
-    .split(/[,\s]+/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .map((p) => BigInt(p))
 }
 
 export function toCreateOpportunityLineParams(
   formData: Record<string, unknown>,
 ): import("@lumiere/stdb/types").CreateOpportunityLineParams | null {
-  const productId = nullableBigIntU64(formData.productId)
-  const uomId = nullableBigIntU64(formData.uomId)
+  const productId = recordIdFromForm(formData.productId)
+  const uomId = recordIdFromForm(formData.uomId)
   const quantity = Number(formData.quantity)
   const priceUnit = Number(formData.priceUnit)
   if (
@@ -260,7 +207,7 @@ export function toCreateOpportunityLineParams(
     uomId,
     priceUnit,
     discount,
-    taxIds: parseTaxIdList(formData.taxIds),
+    taxIds: parseU64IdList(formData.taxIds),
     sequence,
     metadata: optionalTrimmedString(formData.metadata),
   }

@@ -1,0 +1,303 @@
+import { chooseSelectOptionByTriggerValue } from "./e2e/helpers-legacy"
+import { test as base, expect, type Locator, type Page } from "@playwright/test"
+
+const exactInvoice = "9007199254740993"
+const test = base.extend<{ workflowReady: void }>({
+  // Compiling /workflows in Next's dev server has its own setup budget.
+  workflowReady: [
+    async ({ page }, use) => {
+      const requests: string[] = []
+      page.on("request", (request) => {
+        if (new URL(request.url()).pathname.startsWith("/api/")) requests.push(request.url())
+      })
+      try {
+        await page.goto("/workflows")
+        await expect(page.getByTestId("workflow-fixture-disclosure")).toHaveAttribute("data-hydrated", "true")
+        await expect(page.getByTestId(`entity-row-${exactInvoice}`)).toBeVisible()
+        await page.evaluate(async () => {
+          await document.fonts.ready
+        })
+        await expect(page.locator("body")).toHaveCSS("font-family", /Geist/)
+        await use()
+      } finally {
+        expect(requests, "Workflow fixtures must not call ERP APIs").toEqual([])
+      }
+    },
+    { auto: true, timeout: 90_000 },
+  ],
+})
+
+async function noOverflow(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+}
+async function touchTargets(page: Page, width: number, controls: Locator[]) {
+  if (width >= 1024) return
+  expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true)
+  for (const control of controls) expect(await control.evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44)
+}
+async function openToolbarPanel(list: Locator, panel: "filters" | "actions") {
+  await expect(list.getByTestId("accounting-worklist-toolbar")).toBeVisible()
+  const toggle = list.getByTestId(`list-${panel}-toggle`)
+  if (await toggle.isVisible() && await toggle.getAttribute("aria-expanded") !== "true") {
+    await toggle.click()
+    await expect(toggle).toHaveAttribute("aria-expanded", "true")
+  }
+}
+async function openWorklistSettings(list: Locator) {
+  await openToolbarPanel(list, "actions")
+  const disclosure = list.getByRole("button", { name: "View settings", exact: true })
+  if (await disclosure.getAttribute("aria-expanded") !== "true") await disclosure.click()
+}
+async function selectBank(page: Page) {
+  await page.getByTestId("reconciliation-candidate-501").getByRole("checkbox").check()
+  await expect(page.getByTestId("reconciliation-confirm")).toBeDisabled()
+  await page.getByTestId("reconciliation-candidate-502").getByRole("checkbox").check()
+  await page.getByRole("checkbox", { name: /I reviewed the statement/ }).check()
+}
+async function openEmail(page: Page) {
+  await page.getByRole("tab", { name: "Email review", exact: true }).click()
+  await page.getByRole("button", { name: "Review synthetic invoice email", exact: true }).click()
+  await expect(page.getByTestId("invoice-email-review")).toBeVisible()
+}
+async function approveEmail(page: Page) {
+  await page.getByTestId("invoice-email-recipient").fill("alpha@example.test")
+  await page.getByRole("checkbox", { name: /I reviewed this recipient/ }).check()
+}
+
+for (const width of [320, 390, 768, 1440]) {
+  test.describe(`${width}px actual accounting workflows with synthetic boundaries`, () => {
+    test.use({ viewport: { width, height: width < 768 ? 844 : 1000 }, hasTouch: width < 1024 })
+
+    test("saved worklists preserve exact record identity and isolate company and document-kind preferences", async ({ page }) => {
+      const list = page.getByTestId("accounting-invoice-worklist")
+      await expect(list.getByTestId("entity-row-9007199254740992")).toBeVisible()
+      await expect(list.getByTestId("entity-row-999")).toHaveCount(0)
+      await expect(list.getByTestId("entity-row-998")).toHaveCount(0)
+      await expect(list.locator(`a[href='/accounting/invoices/${exactInvoice}']`)).toHaveCount(1)
+      const row = list.getByTestId(`entity-row-${exactInvoice}`)
+      await row.focus()
+      await page.keyboard.press("Enter")
+      await expect(page.getByTestId("workflow-fixture-state")).toContainText(`selected ${exactInvoice}`)
+      await openToolbarPanel(list, "filters")
+      await touchTargets(page, width, [list.getByLabel("Search", { exact: true }), list.getByRole("combobox", { name: "Currency", exact: true }), row.getByRole("checkbox").locator("..")])
+      const table = list.locator('[data-slot="table-container"]')
+      if (width < 768) expect(await table.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true)
+      await chooseSelectOptionByTriggerValue(
+        page,
+        list.getByRole("combobox", { name: "Currency", exact: true }),
+        "1",
+      )
+      await openWorklistSettings(list)
+      await list.getByRole("button", { name: "Columns", exact: true }).click()
+      await page.getByRole("menuitemcheckbox", { name: "Due Date", exact: true }).click()
+      await page.keyboard.press("Escape")
+      await list.getByLabel("View name", { exact: true }).fill("Synthetic EUR review")
+      await list.getByRole("button", { name: "Save view", exact: true }).click()
+      await page.reload()
+      await openToolbarPanel(list, "filters")
+      await expect(list.getByRole("combobox", { name: "Currency", exact: true })).toContainText("EUR")
+      await expect(list.getByRole("columnheader", { name: /Due Date/ })).toHaveCount(0)
+      await openWorklistSettings(list)
+      await list.getByRole("combobox", { name: "Saved views", exact: true }).click()
+      await expect(page.getByRole("option", { name: "Synthetic EUR review", exact: true })).toHaveCount(1)
+      await page.keyboard.press("Escape")
+      await page.getByRole("button", { name: "Switch synthetic company", exact: true }).click()
+      await expect(list.getByTestId("entity-row-999")).toBeVisible()
+      await openToolbarPanel(list, "filters")
+      await expect(list.getByRole("combobox", { name: "Currency", exact: true })).toContainText("All currencies")
+      await openWorklistSettings(list)
+      await list.getByRole("combobox", { name: "Saved views", exact: true }).click()
+      await expect(page.getByRole("option", { name: "Synthetic EUR review", exact: true })).toHaveCount(0)
+      await page.keyboard.press("Escape")
+      await page.getByRole("button", { name: "Switch synthetic company", exact: true }).click()
+      await openToolbarPanel(list, "filters")
+      await expect(list.getByRole("combobox", { name: "Currency", exact: true })).toContainText("EUR")
+      await page.getByRole("tab", { name: "Bill worklist", exact: true }).click()
+      const bills = page.getByTestId("accounting-bill-worklist")
+      await expect(bills.getByTestId("entity-row-201")).toBeVisible()
+      await expect(bills.getByTestId("entity-row-299")).toHaveCount(0)
+      await openToolbarPanel(bills, "filters")
+      await expect(bills.getByRole("combobox", { name: "Currency", exact: true })).toContainText("All currencies")
+      await openWorklistSettings(bills)
+      await bills.getByRole("combobox", { name: "Saved views", exact: true }).click()
+      await expect(page.getByRole("option", { name: "Synthetic EUR review", exact: true })).toHaveCount(0)
+      await page.keyboard.press("Escape")
+      await noOverflow(page)
+    })
+
+    test("unavailable sources hide cached money and linked filters remain authoritative", async ({ page }) => {
+      const list = page.getByTestId("accounting-invoice-worklist")
+      await expect(list.getByRole("region", { name: "Totals by currency" })).toContainText("EUR")
+      await expect(list.getByRole("region", { name: "Totals by currency" })).toContainText("USD")
+      for (const state of ["loading", "error", "denied"]) {
+        await page.getByRole("button", { name: "Cycle synthetic source state", exact: true }).click()
+        await expect(page.getByTestId("workflow-fixture-state")).toContainText(`source ${state}`)
+        await expect(page.getByTestId(`entity-row-${exactInvoice}`)).toHaveCount(0)
+        await expect(page.getByRole("region", { name: "Totals by currency" })).toHaveCount(0)
+      }
+      await page.getByRole("button", { name: "Cycle synthetic source state", exact: true }).click()
+      await expect(list.getByTestId(`entity-row-${exactInvoice}`)).toBeVisible()
+      await openWorklistSettings(list)
+      await list.getByLabel("View name", { exact: true }).fill("All synthetic documents")
+      await list.getByRole("button", { name: "Save view", exact: true }).click()
+      await page.getByRole("button", { name: "Apply linked overdue filter", exact: true }).click()
+      await chooseSelectOptionByTriggerValue(
+        page,
+        list.getByRole("combobox", { name: "Saved views", exact: true }),
+        "saved:All synthetic documents",
+      )
+      await openToolbarPanel(list, "filters")
+      await expect(list.getByRole("combobox", { name: "Balance queue", exact: true })).toContainText("Overdue")
+      await expect(list.getByRole("combobox", { name: "Balance queue", exact: true })).toBeDisabled()
+      await expect(list.getByTestId("entity-row-9007199254740992")).toHaveCount(0)
+      await expect(list.getByTestId("entity-row-103")).toHaveCount(0)
+      await list.getByRole("button", { name: "Clear Balance queue filter", exact: true }).click()
+      await expect(list.getByTestId("entity-row-103")).toBeVisible()
+      await noOverflow(page)
+    })
+
+    test("bank matching requires exact complete records and explicit review before one scoped settlement", { tag: "@aside-fit" }, async ({ page }) => {
+      await page.getByRole("tab", { name: "Bank matching", exact: true }).click()
+      const desk = page.getByTestId("reconciliation-workbench")
+      await expect(desk.getByTestId("reconciliation-candidate-599")).toHaveCount(0)
+      await expect(desk.getByTestId("reconciliation-candidate-598")).toHaveCount(0)
+      await expect(desk.getByTestId("reconciliation-candidate-501").getByRole("link")).toHaveAttribute("href", `/accounting/invoices/${exactInvoice}`)
+      await page.getByRole("button", { name: "Toggle synthetic action permission", exact: true }).click()
+      await expect(desk.getByTestId("reconciliation-candidate-501").getByRole("checkbox")).toBeDisabled()
+      await expect(desk.getByTestId("reconciliation-confirm")).toBeDisabled()
+      await page.getByRole("button", { name: "Toggle synthetic action permission", exact: true }).click()
+      await touchTargets(page, width, [desk.getByRole("textbox", { name: "Search matching records" }), desk.getByTestId("reconciliation-candidate-501").getByRole("checkbox").locator(".."), desk.getByTestId("reconciliation-confirm")])
+      if (width >= 1024) {
+        await desk.evaluate((node) => { node.style.maxWidth = "42rem" })
+      }
+      const bank = await desk.getByRole("region", { name: "Current bank line" }).boundingBox()
+      const candidates = await desk.getByRole("region", { name: "Eligible journal items" }).boundingBox()
+      const review = await desk.getByRole("region", { name: "Review selected matches" }).boundingBox()
+      expect(candidates!.y).toBeGreaterThanOrEqual(bank!.y + bank!.height)
+      expect(review!.y).toBeGreaterThanOrEqual(candidates!.y + candidates!.height)
+      await selectBank(page)
+      await expect(desk.getByTestId("reconciliation-confirm")).toBeEnabled()
+      await desk.getByTestId("reconciliation-confirm").click()
+      await expect(desk.getByTestId("reconciliation-operation")).toContainText("Bank settlement confirmed")
+      await expect(desk.getByTestId("reconciliation-operation")).toContainText("invoice balances are settled")
+      await expect(page.getByTestId("workflow-fixture-state")).toContainText("bank dispatches 1; bank checks 0")
+      await noOverflow(page)
+    })
+
+    test("rejected bank selections survive and unknown actions check original IDs without redispatch", async ({ page }) => {
+      await page.getByRole("button", { name: "Reject synthetic bank action", exact: true }).click()
+      await page.getByRole("tab", { name: "Bank matching", exact: true }).click()
+      await selectBank(page)
+      await page.getByTestId("reconciliation-confirm").click()
+      await expect(page.getByTestId("reconciliation-workbench").getByRole("alert")).toContainText("Synthetic bank-link rejection")
+      await expect(page.getByTestId("reconciliation-candidate-501").getByRole("checkbox")).toBeChecked()
+      await expect(page.getByTestId("reconciliation-candidate-502").getByRole("checkbox")).toBeChecked()
+      await expect(page.getByTestId("reconciliation-confirm")).toBeDisabled()
+      await page.getByRole("button", { name: "Lose synthetic bank response", exact: true }).click()
+      await page.getByRole("checkbox", { name: /I reviewed the statement/ }).check()
+      await page.getByTestId("reconciliation-confirm").click()
+      await expect(page.getByTestId("reconciliation-operation")).toContainText("Previous action is unconfirmed")
+      await page.getByRole("button", { name: "Switch synthetic company", exact: true }).click()
+      await expect(page.getByTestId("reconciliation-operation")).toContainText("Company #11 · Statement #201 · Bank line #301")
+      await expect(page.getByRole("region", { name: "Eligible journal items" })).toHaveCount(0)
+      await page.getByRole("button", { name: "Check original action", exact: true }).click()
+      await expect(page.getByTestId("workflow-fixture-state")).toContainText("bank dispatches 2; bank checks 1")
+      await page.getByRole("button", { name: "Check original action", exact: true }).click()
+      await expect(page.getByTestId("reconciliation-operation")).toContainText("Bank settlement confirmed")
+      await expect(page.getByTestId("workflow-fixture-state")).toContainText("bank dispatches 2; bank checks 2")
+      await noOverflow(page)
+    })
+
+    test("email review validates literal queue content and keeps compact-height actions reachable", async ({ page }) => {
+      await openEmail(page)
+      const dialog = page.getByTestId("invoice-email-review")
+      const template = dialog.getByTestId("invoice-email-template")
+      await template.click()
+      await expect(page.getByRole("option", { name: /FOREIGN COMPANY/ })).toHaveCount(0)
+      await page.keyboard.press("Escape")
+      await dialog.getByTestId("invoice-email-recipient").fill("not-an-email")
+      await expect(dialog.getByTestId("invoice-email-queue")).toBeDisabled()
+      await chooseSelectOptionByTriggerValue(page, template, "103")
+      await expect(dialog.getByRole("checkbox", { name: "Attach the managed invoice PDF", exact: true })).toBeChecked()
+      await expect(dialog.getByTestId("invoice-email-queue")).toBeDisabled()
+      await chooseSelectOptionByTriggerValue(page, template, "104")
+      await expect(dialog.getByRole("alert")).toContainText(/placeholder/i)
+      await chooseSelectOptionByTriggerValue(page, template, "101")
+      await expect(dialog.getByTestId("invoice-email-body")).toContainText("<strong>Synthetic literal message</strong>")
+      await expect(dialog.getByTestId("invoice-email-body").locator("strong")).toHaveCount(0)
+      await approveEmail(page)
+      await dialog.getByRole("button", { name: "Review PDF", exact: true }).click()
+      await touchTargets(page, width, [dialog.getByTestId("invoice-email-recipient"), template, dialog.getByTestId("invoice-email-queue"), dialog.locator('label[for="invoice-email-reviewed"]')])
+      if (width < 768) {
+        await page.setViewportSize({ width, height: 480 })
+        await dialog.getByTestId("invoice-email-queue").scrollIntoViewIfNeeded()
+        await expect(dialog.getByTestId("invoice-email-queue")).toBeInViewport()
+        await expect(dialog.getByRole("button", { name: "Close review", exact: true })).toBeInViewport()
+      }
+      await noOverflow(page)
+      await dialog.getByTestId("invoice-email-queue").click()
+      await expect(dialog.getByTestId("invoice-email-result")).toContainText("Email queue confirmed")
+      await expect(dialog.getByTestId("invoice-email-result")).toContainText("Sending and delivery are not confirmed")
+      await expect(dialog.getByTestId("invoice-email-queue")).toHaveCount(0)
+      await dialog.getByRole("button", { name: "Close review", exact: true }).click()
+      await expect(page.getByTestId("workflow-fixture-state")).toContainText(`email dispatches 1; email checks 0; PDF review ${exactInvoice}`)
+      await noOverflow(page)
+    })
+
+    test("email rejection retains edits and unknown recovery cannot retarget or replay across company changes", async ({ page }) => {
+      await page.getByRole("button", { name: "Reject synthetic email action", exact: true }).click()
+      await openEmail(page)
+      const dialog = page.getByTestId("invoice-email-review")
+      await approveEmail(page)
+      await dialog.getByTestId("invoice-email-queue").click()
+      await expect(dialog.getByRole("alert")).toContainText("Synthetic queue rejection")
+      await expect(dialog.getByTestId("invoice-email-recipient")).toHaveValue("alpha@example.test")
+      await dialog.getByRole("button", { name: "Close review", exact: true }).click()
+      await page.getByRole("button", { name: "Lose synthetic email response", exact: true }).click()
+      await page.getByRole("button", { name: "Review synthetic invoice email", exact: true }).click()
+      await dialog.getByTestId("invoice-email-queue").click()
+      await expect(dialog.getByTestId("invoice-email-result")).toContainText("Queue status unknown")
+      await dialog.getByRole("button", { name: "Close review", exact: true }).click()
+      await page.getByRole("button", { name: "Switch synthetic company", exact: true }).click()
+      await page.getByRole("button", { name: "Review synthetic invoice email", exact: true }).click()
+      await expect(dialog.getByRole("alert")).toContainText(`This review still belongs to INV/SYNTHETIC/${exactInvoice}`)
+      await expect(dialog.getByTestId("invoice-email-check")).toBeDisabled()
+      await expect(dialog.getByTestId("invoice-email-recipient")).toHaveCount(0)
+      await dialog.getByRole("button", { name: "Close review", exact: true }).click()
+      await page.getByRole("button", { name: "Switch synthetic company", exact: true }).click()
+      await page.getByRole("button", { name: "Toggle synthetic action permission", exact: true }).click()
+      await page.getByRole("button", { name: "Review synthetic invoice email", exact: true }).click()
+      await expect(dialog.getByTestId("invoice-email-check")).toBeEnabled()
+      await dialog.getByTestId("invoice-email-check").click()
+      await expect(dialog).toContainText("Original queue review retained")
+      await dialog.getByTestId("invoice-email-check").click()
+      await expect(dialog).toContainText("Its queue record was confirmed. Sending and delivery are not confirmed.")
+      await dialog.getByRole("button", { name: "Close review", exact: true }).click()
+      await expect(page.getByTestId("workflow-fixture-state")).toContainText("email dispatches 2; email checks 2")
+      await noOverflow(page)
+    })
+
+    test("legacy buyer identity is explicitly unavailable and V2 legal details stay captured after CRM changes", async ({ page }) => {
+      await page.getByRole("tab", { name: "Buyer snapshots", exact: true }).click()
+      const legacy = page.getByRole("region", { name: "Legacy buyer snapshot", exact: true })
+      const captured = page.getByRole("region", { name: "Captured buyer snapshot", exact: true })
+      await expect(legacy).toContainText("Customer billing details were not captured")
+      await expect(legacy).not.toContainText("CAPTURED-BUYER-TAX")
+      await expect(captured).toContainText("Captured Buyer Legal Identity Limited")
+      await expect(captured).toContainText("10 Captured Legal Street")
+      await expect(captured).toContainText("CAPTURED-BUYER-TAX")
+      await expect(captured).toContainText("captured-buyer@example.test")
+      const draft = page.getByRole("region", { name: "Draft captured buyer snapshot", exact: true })
+      await expect(draft).toContainText("Captured Buyer Legal Identity Limited")
+      await expect(draft).toContainText("Captured when this draft was created. Posting refreshes billing details from the linked customer.")
+      await page.getByRole("button", { name: "Change synthetic live CRM contact", exact: true }).click()
+      await expect(page.getByTestId("synthetic-live-contact")).toContainText("Changed CRM")
+      await expect(captured).not.toContainText("Changed CRM")
+      await expect(draft).not.toContainText("Changed CRM")
+      await page.getByRole("button", { name: "Dark workspace", exact: true }).click()
+      await expect(page.locator("html")).toHaveClass(/dark/)
+      await expect(captured.getByTestId("invoice-document")).toHaveCSS("background-color", "rgb(255, 255, 255)")
+      await noOverflow(page)
+    })
+  })
+}

@@ -272,3 +272,39 @@ test("a transport cannot be reused with another actor scope", async (t) => {
   );
   assert.equal(state.requests.length, 1);
 });
+
+test("discovery cannot silently change the explicitly selected company", async () => {
+  await assert.rejects(
+    connectCategoryTransport({
+      apiUrl: "https://fixture.local/v1",
+      companyId: "10",
+      fetch: async () =>
+        Response.json({ scope, schemaHash: projectionSchemaHash }),
+    }),
+    ProjectionResetError,
+  );
+});
+
+test("failed local cleanup cannot mask revocation or keep the projection readable", async (t) => {
+  const { state, options } = await fixture(t);
+  const { scope, transport } = await connectCategoryTransport(options);
+  const connection = openNodeSqlite(":memory:");
+  t.after(() => connection.close());
+  const store = new ProjectionStore(connection, scope);
+  const engine = new SyncEngine(store, transport);
+  await engine.sync();
+  connection.exec(
+    "CREATE TRIGGER fail_clear BEFORE DELETE ON _lumiere_sync_checkpoint BEGIN SELECT RAISE(ABORT, 'storage unavailable'); END;",
+  );
+  state.status = 403;
+  await assert.rejects(
+    engine.sync(),
+    (error) =>
+      error instanceof ProjectionResetError &&
+      error.status === 403 &&
+      error.cause instanceof Error &&
+      error.cause.message.includes("storage unavailable"),
+  );
+  await assert.rejects(store.repository.list(), /scope was cleared/);
+  assert.throws(() => store.checkpoint(), /scope was cleared/);
+});

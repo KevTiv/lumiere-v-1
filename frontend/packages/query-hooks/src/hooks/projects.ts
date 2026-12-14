@@ -1,6 +1,9 @@
 "use client"
 
 
+import { dispatchNamedOperation } from "../operation-dispatch"
+import { projectDeliveryEffect, projectDeliveryInput, type DeliveryForm, type DeliveryProject, type DeliveryScope, type DeliveryType } from "./project-delivery"
+import { invalidateCapacity } from "./capacity-refresh"
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
 /**
  * Projects hooks — Phase 4 of API Gateway Refactor
@@ -15,8 +18,14 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiFetch, fetchQueryList, type QueryRows, rqBigIntKey } from "../http"
 import { withCompanyScope } from "@lumiere/erp-shared/org-scoped"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
-import { scalarToU64 as toScalarU64 } from "@lumiere/erp-shared/u64"
+import { parseStrictU64, scalarToU64 as toScalarU64 } from "@lumiere/erp-shared/u64"
 import { stbTimestampFromDate } from "@lumiere/erp-shared/stb-timestamp"
+import { decodeOperationDispatch } from '@lumiere/api-client'
+import { executeOperationWithCanonicalReadback, requireResolvedOperationEffect, type CanonicalRecordRef, type ResolvedOperationEffectOutcome } from './operation-effect'
+import { resolveTimesheetBillingEffect, resolveTimesheetStatusEffect } from './partial-slice-effects'
+import type { ProjectTaskStateId } from "@lumiere/erp-shared/state-registry"
+import { buildTaskStateCommand } from './task-state-command'
+import { buildTaskAssignmentCommand, resolveTaskAssignmentEffect, taskAssigneeOptions } from './task-assignment'
 import type {
   HrResource,
   ProjectProject,
@@ -34,7 +43,28 @@ function invalidateTimesheetQueues(
   void qc.invalidateQueries({ queryKey: ['timesheets-unbilled', k] })
   void qc.invalidateQueries({ queryKey: ['project-timesheet-approvals', k] })
   void qc.invalidateQueries({ queryKey: ['project-margin-by-project', k] })
-  void qc.invalidateQueries({ queryKey: ['resource-utilisation-by-employee', k] })
+  void invalidateCapacity(qc, organizationId, "timesheet")
+}
+
+function resolveTimesheetBatchStatus(
+  rows: readonly ProjectTimesheet[],
+  organizationId: bigint,
+  companyId: bigint | null,
+  timesheetIds: readonly bigint[],
+  status: 'validated' | 'rejected',
+): CanonicalRecordRef | null {
+  return timesheetIds.every((id) =>
+    resolveTimesheetStatusEffect(rows, organizationId, companyId, id, status),
+  )
+    ? { resource: 'timesheets', id: timesheetIds.join(',') }
+    : null;
+}
+
+function requireUniqueTimesheetIds(ids: readonly bigint[]) {
+  if (ids.length === 0) throw new Error('Select at least one timesheet');
+  if (new Set(ids.map(String)).size !== ids.length) {
+    throw new Error('Timesheet selection contains duplicates');
+  }
 }
 
 // ── Reads ────────────────────────────────────────────────────────────────────
@@ -54,12 +84,40 @@ export function useProjects(
 export function useTasks(
   organizationId: bigint,
   initialData?: ProjectTask[],
+  options?: { enabled?: boolean },
 ) {
   return useQuery<ProjectTask[]>({
     queryKey: ['tasks', rqBigIntKey(organizationId)],
     queryFn: () => fetchQueryList('/api/query/tasks', 'Failed to fetch tasks'),
     staleTime: 30_000,
     initialData,
+    enabled: options?.enabled ?? true,
+  })
+}
+
+/** Minimal directory authorized for task assignment in the selected company. */
+export function useTaskAssignees(
+  organizationId: bigint,
+  companyId: bigint | null | undefined,
+  taskId?: string | number | bigint,
+  enabled = true,
+  authorization?: { actorIdentity: string; authorizationKey: string },
+) {
+  const company = companyId?.toString()
+  const task = taskId == null ? undefined : toScalarU64(taskId).toString()
+  return useQuery({
+    queryKey: ['task-assignees', rqBigIntKey(organizationId), company, task, authorization?.actorIdentity, authorization?.authorizationKey],
+    enabled: enabled && organizationId > 0n && companyId != null && companyId > 0n && !!authorization?.actorIdentity && !!authorization.authorizationKey,
+    queryFn: async () => {
+      const params = new URLSearchParams({ companyId: company ?? '' })
+      if (task) params.set('taskId', task)
+      return taskAssigneeOptions(await fetchQueryList(
+        `/api/query/task-assignees?${params.toString()}`,
+        'Failed to fetch eligible task assignees',
+      ))
+    },
+    staleTime: 0,
+    retry: false,
   })
 }
 
@@ -252,7 +310,7 @@ export function useCreateResourceAllocation(organizationId: bigint, companyId?: 
     onSuccess: () => {
       const k = rqBigIntKey(organizationId)
       void qc.invalidateQueries({ queryKey: ['resource-allocations', k] })
-      void qc.invalidateQueries({ queryKey: ['resource-capacity-by-employee', k] })
+      void invalidateCapacity(qc, organizationId, "booking")
     },
   })
 }
@@ -311,7 +369,9 @@ export function useCreateProject(organizationId: bigint, companyId?: bigint) {
   const qc = useQueryClient()
   return useMutation<void, Error, Record<string, unknown>>({
     mutationFn: async (params) => {
-      const { urlPath, init } = stdbBffCommandPost("create_project", { params: stdbParamsToJson(withCompanyScope(params, companyId)) })
+      const { urlPath, init } = stdbBffCommandPost("create_project", {
+        params: stdbParamsToJson(withCompanyScope(params, companyId), "CreateProjectParams"),
+      })
 
       const r = await apiFetch(urlPath, init)
       if (!r.ok) throw new Error('Failed to create project')
@@ -324,7 +384,9 @@ export function useCreateTask(organizationId: bigint, companyId?: bigint) {
   const qc = useQueryClient()
   return useMutation<void, Error, Record<string, unknown>>({
     mutationFn: async (params) => {
-      const { urlPath, init } = stdbBffCommandPost("create_task", { params: stdbParamsToJson(withCompanyScope(params, companyId)) })
+      const { urlPath, init } = stdbBffCommandPost("create_task", {
+        params: stdbParamsToJson(withCompanyScope(params, companyId), "CreateTaskParams"),
+      })
 
       const r = await apiFetch(urlPath, init)
       if (!r.ok) throw new Error('Failed to create task')
@@ -337,7 +399,9 @@ export function useCreateTimesheet(organizationId: bigint, companyId?: bigint) {
   const qc = useQueryClient()
   return useMutation<void, Error, Record<string, unknown>>({
     mutationFn: async (params) => {
-      const { urlPath, init } = stdbBffCommandPost("log_timesheet", { params: stdbParamsToJson(withCompanyScope(params, companyId)) })
+      const { urlPath, init } = stdbBffCommandPost("log_timesheet", {
+        params: stdbParamsToJson(withCompanyScope(params, companyId), "LogTimesheetParams"),
+      })
 
       const r = await apiFetch(urlPath, init)
       if (!r.ok) throw new Error('Failed to create timesheet')
@@ -392,23 +456,9 @@ export function useUpdateTaskState(organizationId: bigint) {
       state,
     }: {
       taskId: string | number | bigint
-      state: unknown
+      state: ProjectTaskStateId | { tag: ProjectTaskStateId }
     }) => {
-      const tag =
-        typeof state === "string"
-          ? state
-          : state && typeof state === "object" && "tag" in state
-            ? String((state as { tag: unknown }).tag)
-            : ""
-      if (!["Cancelled", "InProgress", "Done", "Approved", "ChangesRequested"].includes(tag)) {
-        throw new Error("Invalid task state")
-      }
-      const { urlPath, init } = stdbBffCommandPost("update_task_state", {
-        taskId,
-        state: { tag } as {
-          tag: "Cancelled" | "InProgress" | "Done" | "Approved" | "ChangesRequested"
-        },
-      })
+      const { urlPath, init } = buildTaskStateCommand(taskId, state)
 
       const r = await apiFetch(urlPath, init)
       if (!r.ok) throw new Error('Failed to update task state')
@@ -502,14 +552,28 @@ export function useAssignTaskUsers(organizationId: bigint) {
     mutationFn: async ({
       taskId,
       userIds,
+      companyId,
     }: {
       taskId: string | number | bigint
-      userIds: (string | number | bigint)[]
+      userIds: readonly string[]
+      companyId: string | number | bigint
     }) => {
-      const { urlPath, init } = stdbBffCommandPost("assign_task_users", { taskId: taskId, userIds: userIds.map((id) => id) })
-
-      const r = await apiFetch(urlPath, init)
-      if (!r.ok) throw new Error('Failed to assign task users')
+      const id = toScalarU64(taskId)
+      const company = toScalarU64(companyId)
+      if (organizationId <= 0n || company === 0n) throw new Error('Select an active company')
+      const command = buildTaskAssignmentCommand(taskId, userIds)
+      return requireResolvedOperationEffect(await executeOperationWithCanonicalReadback({
+        resolveBeforeDispatch: false,
+        dispatch: async () => decodeOperationDispatch(await apiFetch(command.urlPath, command.init)),
+        resolveEffect: async () => resolveTaskAssignmentEffect(
+          await fetchQueryList('/api/query/tasks', 'Failed to read task assignment'),
+          organizationId,
+          company,
+          id,
+          userIds,
+        ),
+        afterDispatch: () => qc.invalidateQueries({ queryKey: ['tasks', rqBigIntKey(organizationId)] }),
+      }))
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['tasks', rqBigIntKey(organizationId)] }),
   })
@@ -526,7 +590,7 @@ export type ValidateTimesheetsInput = {
 
 export function useValidateTimesheets(organizationId: bigint) {
   const qc = useQueryClient()
-  return useMutation<void, Error, ValidateTimesheetsInput>({
+  return useMutation<ResolvedOperationEffectOutcome, Error, ValidateTimesheetsInput>({
     mutationFn: async ({
       timesheetIds,
       companyId,
@@ -534,27 +598,55 @@ export function useValidateTimesheets(organizationId: bigint) {
       wipAccountId,
       wipLaborAccountId,
     }) => {
-      const { urlPath, init } = stdbBffCommandPost("validate_timesheets", { params: stdbParamsToJson({
-          companyId: companyId != null ? toScalarU64(companyId) : null,
-          timesheetIds: timesheetIds.map((id) => toScalarU64(id)),
-          wipJournalId:
-            wipJournalId != null && wipJournalId !== ""
-              ? toScalarU64(wipJournalId)
-              : null,
-          wipAccountId:
-            wipAccountId != null && wipAccountId !== ""
-              ? toScalarU64(wipAccountId)
-              : null,
-          wipLaborAccountId:
-            wipLaborAccountId != null && wipLaborAccountId !== ""
-              ? toScalarU64(wipLaborAccountId)
-              : null,
-        }, "ValidateTimesheetsParams") })
-      const r = await apiFetch(urlPath, init)
-      if (!r.ok) throw new Error('Failed to validate timesheets')
+      const scope = companyId != null ? toScalarU64(companyId) : null;
+      const ids = timesheetIds.map((id) => toScalarU64(id));
+      requireUniqueTimesheetIds(ids);
+      const outcome = await executeOperationWithCanonicalReadback({
+        resolveEffect: async () =>
+          resolveTimesheetBatchStatus(
+            await fetchQueryList(
+            '/api/query/timesheets',
+            'Failed to read timesheets',
+          ),
+            organizationId,
+            scope,
+            ids,
+            'validated',
+          ),
+        dispatch: async () => {
+          const { urlPath, init } = stdbBffCommandPost('validate_timesheets', {
+            params: stdbParamsToJson(
+              {
+                companyId: scope,
+                timesheetIds: ids,
+                wipJournalId:
+                  wipJournalId != null && wipJournalId !== ''
+                    ? toScalarU64(wipJournalId)
+                    : null,
+                wipAccountId:
+                  wipAccountId != null && wipAccountId !== ''
+                    ? toScalarU64(wipAccountId)
+                    : null,
+                wipLaborAccountId:
+                  wipLaborAccountId != null && wipLaborAccountId !== ''
+                    ? toScalarU64(wipLaborAccountId)
+                    : null,
+              },
+              'ValidateTimesheetsParams',
+            ),
+          });
+          return decodeOperationDispatch(
+            await apiFetch(urlPath, init),
+            'Failed to validate timesheets',
+          );
+        },
+        afterDispatch: () => invalidateTimesheetQueues(qc, organizationId),
+        readbackAttempts: 6,
+        readbackDelayMs: 150,
+      });
+      return requireResolvedOperationEffect(outcome);
     },
-    onSuccess: () => invalidateTimesheetQueues(qc, organizationId),
-  })
+  });
 }
 
 export type RejectTimesheetsInput = {
@@ -565,17 +657,41 @@ export type RejectTimesheetsInput = {
 
 export function useRejectTimesheets(organizationId: bigint) {
   const qc = useQueryClient()
-  return useMutation<void, Error, RejectTimesheetsInput>({
+  return useMutation<ResolvedOperationEffectOutcome, Error, RejectTimesheetsInput>({
     mutationFn: async ({ timesheetIds, companyId, reason }) => {
-      const { urlPath, init } = stdbBffCommandPost("reject_timesheets", { params: stdbParamsToJson({
-          companyId: companyId != null ? toScalarU64(companyId) : null,
-          timesheetIds: timesheetIds.map((id) => toScalarU64(id)),
-          reason,
-        }, "RejectTimesheetsParams") })
-      const r = await apiFetch(urlPath, init)
-      if (!r.ok) throw new Error('Failed to reject timesheets')
+      const scope = companyId != null ? toScalarU64(companyId) : null
+      const ids = timesheetIds.map((id) => toScalarU64(id))
+      requireUniqueTimesheetIds(ids)
+      const outcome = await executeOperationWithCanonicalReadback({
+        resolveEffect: async () =>
+          resolveTimesheetBatchStatus(
+            await fetchQueryList(
+            '/api/query/timesheets',
+            'Failed to read timesheets',
+          ),
+            organizationId,
+            scope,
+            ids,
+            'rejected',
+          ),
+        dispatch: async () => {
+          const { urlPath, init } = stdbBffCommandPost('reject_timesheets', {
+            params: stdbParamsToJson(
+              { companyId: scope, timesheetIds: ids, reason },
+              'RejectTimesheetsParams',
+            ),
+          })
+          return decodeOperationDispatch(
+            await apiFetch(urlPath, init),
+            'Failed to reject timesheets',
+          )
+        },
+        afterDispatch: () => invalidateTimesheetQueues(qc, organizationId),
+        readbackAttempts: 6,
+        readbackDelayMs: 150,
+      })
+      return requireResolvedOperationEffect(outcome)
     },
-    onSuccess: () => invalidateTimesheetQueues(qc, organizationId),
   })
 }
 
@@ -615,7 +731,7 @@ export type BillTimesheetsInput = {
 
 export function useBillTimesheets(organizationId: bigint) {
   const qc = useQueryClient()
-  return useMutation<void, Error, BillTimesheetsInput>({
+  return useMutation<ResolvedOperationEffectOutcome, Error, BillTimesheetsInput>({
     mutationFn: async ({
       timesheetIds,
       companyId,
@@ -626,29 +742,81 @@ export function useBillTimesheets(organizationId: bigint) {
       taxIds,
       fiscalPositionId,
     }) => {
-      const { urlPath, init } = stdbBffCommandPost("bill_timesheets", { params: stdbParamsToJson({
-            companyId: toScalarU64(companyId),
-            timesheetIds: timesheetIds.map((id) => toScalarU64(id)),
-            journalId: toScalarU64(journalId),
-            incomeAccountId: toScalarU64(incomeAccountId),
-            partnerId: toScalarU64(partnerId),
-            invoiceDate: stbTimestampFromDate(
-              invoiceDate instanceof Date ? invoiceDate : new Date(invoiceDate),
+      const scope = toScalarU64(companyId);
+      const ids = timesheetIds.map((id) => toScalarU64(id));
+      requireUniqueTimesheetIds(ids);
+      const outcome = await executeOperationWithCanonicalReadback({
+        resolveEffect: async () => {
+          const rows = await fetchQueryList(
+            '/api/query/timesheets',
+            'Failed to read timesheets',
+          );
+          const effects = ids.map((id) =>
+            resolveTimesheetBillingEffect(rows, organizationId, scope, id),
+          );
+          if (effects.some((effect) => effect == null)) return null;
+          const invoiceIds = new Set(
+            effects.map((effect) => effect?.invoiceId),
+          );
+          if (invoiceIds.size !== 1) return null;
+          const invoiceId = BigInt([...invoiceIds][0]!);
+          const invoices = await fetchQueryList(
+            '/api/query/account-moves',
+            'Failed to read billing invoice',
+          );
+          const matchingInvoices = invoices.filter(
+            (invoice) =>
+              parseStrictU64(invoice.id) === invoiceId &&
+              parseStrictU64(invoice.organizationId) === organizationId &&
+              parseStrictU64(invoice.companyId) === scope,
+          );
+          if (matchingInvoices.length !== 1) return null;
+          return { resource: 'account-moves', id: invoiceId.toString() };
+        },
+        dispatch: async () => {
+          const { urlPath, init } = stdbBffCommandPost('bill_timesheets', {
+            params: stdbParamsToJson(
+              {
+                companyId: scope,
+                timesheetIds: ids,
+                journalId: toScalarU64(journalId),
+                incomeAccountId: toScalarU64(incomeAccountId),
+                partnerId: toScalarU64(partnerId),
+                invoiceDate: stbTimestampFromDate(
+                  invoiceDate instanceof Date
+                    ? invoiceDate
+                    : new Date(invoiceDate),
+                ),
+                taxIds: (taxIds ?? []).map((id) => toScalarU64(id)),
+                fiscalPositionId:
+                  fiscalPositionId != null &&
+                  String(fiscalPositionId).trim() !== ''
+                    ? toScalarU64(fiscalPositionId)
+                    : null,
+              },
+              'BillTimesheetsParams',
             ),
-            taxIds: (taxIds ?? []).map((id) => toScalarU64(id)),
-            fiscalPositionId:
-              fiscalPositionId != null && String(fiscalPositionId).trim() !== ""
-                ? toScalarU64(fiscalPositionId)
-                : null,
-          }, "BillTimesheetsParams") })
-
-      const r = await apiFetch(urlPath, init)
-      if (!r.ok) throw new Error('Failed to bill timesheets')
-    },
-    onSuccess: () => {
-      invalidateTimesheetQueues(qc, organizationId)
-      void qc.invalidateQueries({ queryKey: ['sale-orders', rqBigIntKey(organizationId)] })
-      void qc.invalidateQueries({ queryKey: ['account-moves', rqBigIntKey(organizationId)] })
+          });
+          return decodeOperationDispatch(
+            await apiFetch(urlPath, init),
+            'Failed to bill timesheets',
+          );
+        },
+        afterDispatch: async () => {
+          invalidateTimesheetQueues(qc, organizationId);
+          await Promise.all([
+            qc.invalidateQueries({
+              queryKey: ['sale-orders', rqBigIntKey(organizationId)],
+            }),
+            qc.invalidateQueries({
+              queryKey: ['account-moves', rqBigIntKey(organizationId)],
+            }),
+          ]);
+        },
+        readbackAttempts: 6,
+        readbackDelayMs: 150,
+      });
+      return requireResolvedOperationEffect(outcome);
     },
   })
 }
@@ -764,6 +932,8 @@ export function useProjectIntegrationIntents(
         '/api/query/project-integration-intents',
         'Failed to fetch project integration intents',
       ),
+    refetchInterval: (query) => query.state.data?.some((row) =>
+      row.status === "delivery_queued" || row.status === "delivery_claimed") ? 15_000 : false,
     staleTime: 30_000,
     initialData,
   })
@@ -812,7 +982,7 @@ export function useCreateProjectIntegrationIntent(organizationId: bigint) {
       const { urlPath, init } = stdbBffCommandPost("create_project_integration_intent", { params: stdbParamsToJson(params) })
       const r = await apiFetch(urlPath, init)
       if (!r.ok) {
-        throw new Error((await r.text().catch(() => '')) || 'Failed to create integration intent')
+        throw new Error('Failed to save the integration request.')
       }
     },
     onSuccess: () => {
@@ -820,6 +990,42 @@ export function useCreateProjectIntegrationIntent(organizationId: bigint) {
         queryKey: ['project-integration-intents', rqBigIntKey(organizationId)],
       })
     },
+  })
+}
+
+/** Only this explicit action authorizes delivery. Never replay a queued command automatically. */
+export function useQueueProjectDelivery(
+  scope: DeliveryScope,
+  projects: readonly DeliveryProject[],
+  allowed: readonly DeliveryType[],
+) {
+  const qc = useQueryClient()
+  return useMutation({
+    retry: false,
+    networkMode: "always",
+    gcTime: 0,
+    mutationFn: async (form: DeliveryForm) => {
+      const input = projectDeliveryInput(scope, projects, allowed, form)
+      const outcome = await executeOperationWithCanonicalReadback({
+        resolveBeforeDispatch: false,
+        dispatch: () => dispatchNamedOperation("queue_project_delivery", input, "Delivery was rejected."),
+        resolveEffect: async () => projectDeliveryEffect(
+          await fetchQueryList("/api/query/project-integration-intents", "Could not read delivery status."),
+          scope,
+          input,
+        ),
+      })
+      if (outcome.kind === "rejected") {
+        throw new Error("Delivery was rejected. Check permissions, project, document details and request key.")
+      }
+      if (outcome.kind === "outcome-unknown") {
+        throw new Error("Delivery is unverified. Check the original request and provider before retrying.")
+      }
+      return outcome.ref
+    },
+    onSettled: () => qc.invalidateQueries({
+      queryKey: ["project-integration-intents", rqBigIntKey(scope.organizationId)],
+    }),
   })
 }
 
@@ -832,11 +1038,7 @@ export function useRefreshCapacityForecast(organizationId: bigint, companyId?: b
       const r = await apiFetch(urlPath, init)
       if (!r.ok) throw new Error((await r.text().catch(() => '')) || 'Failed to refresh forecast')
     },
-    onSuccess: () => {
-      void qc.invalidateQueries({
-        queryKey: ['capacity-forecast-by-employee', rqBigIntKey(organizationId)],
-      })
-    },
+    onSuccess: () => invalidateCapacity(qc, organizationId, "booking"),
   })
 }
 

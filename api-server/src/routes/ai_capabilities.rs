@@ -3,43 +3,31 @@
 use std::{collections::BTreeMap, sync::Arc};
 
 use axum::{
-    body::Body,
     extract::{Query, State},
-    http::{header::AUTHORIZATION, header::CACHE_CONTROL, HeaderMap, HeaderValue, Request},
-    middleware::{self, Next},
-    response::Response,
+    http::{header::AUTHORIZATION, HeaderMap},
+    middleware,
     routing::get,
     Json, Router,
 };
-use serde::Serialize;
+use lumiere_policy_core::ai_catalog::{
+    SHARED_CATALOG_FIELDS, SHARED_CATALOG_MAX_BYTES, SHARED_CATALOG_MAX_ROWS, SHARED_CATALOG_READ,
+};
 use serde_json::{json, Value};
-use stdb_auth::identity_sql_literal;
+use sha2::{Digest, Sha256};
+use stdb_auth::{has_resource_field_read_permission, identity_sql_literal, FieldAccessContext};
 
 use crate::{
     error::ApiError, query_exec::resolve_membership_company_id, session::resolve_api_session,
     state::AppState, trusted_context::TrustedOperationContext, web_session::stdb_identity_hex_hint,
 };
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct CapabilityGrant {
-    pub(crate) capability_key: String,
-    pub(crate) max_rows: u64,
-    pub(crate) max_bytes: u64,
-}
+pub(crate) use lumiere_auth_context::CapabilityGrant;
+use lumiere_auth_context::CapabilityGrantEnvelope;
 
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/ai/capability-grants", get(get_capability_grants))
-        .route_layer(middleware::from_fn(no_store))
-}
-
-async fn no_store(request: Request<Body>, next: Next) -> Response {
-    let mut response = next.run(request).await;
-    response
-        .headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
+        .route_layer(middleware::from_fn(crate::middleware::no_store))
 }
 
 #[derive(Debug, Default, serde::Deserialize)]
@@ -72,7 +60,7 @@ async fn get_capability_grants(
     let context = TrustedOperationContext::for_resource_read(&state, &session)?;
     context.require_current_placement(&state.organization_placements)?;
 
-    let effective = resolve_effective_capability_grants(
+    let mut effective = resolve_effective_capability_grants(
         &state,
         context.organization_id(),
         context.actor_identity(),
@@ -88,6 +76,15 @@ async fn get_capability_grants(
             "Capability grant company scope mismatch",
         )
         .await?;
+        apply_shared_catalog_access(context.field_access(), &mut effective);
+        let policy_snapshot_hash = resolve_policy_snapshot_hash(
+            &state,
+            context.organization_id(),
+            context.actor_identity(),
+        )
+        .await?;
+        let placement_generation = context.placement_generation()?.get();
+        let capability_grants_hash = capability_grants_hash(&effective);
         let team_refs = resolve_knowledge_team_refs(
             &state,
             context.organization_id(),
@@ -95,34 +92,149 @@ async fn get_capability_grants(
             context.actor_identity(),
         )
         .await?;
-        Some((
-            context.organization_id(),
+        Some(CompanyGrantAuthority {
+            organization_id: context.organization_id(),
             company_id,
-            context.actor_identity(),
-            team_refs,
-        ))
+            actor_identity: context.actor_identity(),
+            knowledge_team_refs: team_refs,
+            placement_generation,
+            policy_snapshot_hash,
+            capability_grants_hash,
+        })
     } else {
         None
     };
     Ok(Json(capability_response(effective, authority)))
 }
 
+/// Shared ERP discovery follows ordinary read policy. Persisted evidence and
+/// private activity retain their own explicit grants.
+fn apply_shared_catalog_access(access: &FieldAccessContext, grants: &mut Vec<CapabilityGrant>) {
+    grants.retain(|grant| grant.capability_key != SHARED_CATALOG_READ);
+    if SHARED_CATALOG_FIELDS.iter().any(|(_, resource, field)| {
+        has_resource_field_read_permission(Some(access), resource, field)
+    }) {
+        let index =
+            grants.partition_point(|grant| grant.capability_key.as_str() < SHARED_CATALOG_READ);
+        grants.insert(
+            index,
+            CapabilityGrant {
+                capability_key: SHARED_CATALOG_READ.into(),
+                max_rows: SHARED_CATALOG_MAX_ROWS,
+                max_bytes: SHARED_CATALOG_MAX_BYTES,
+            },
+        );
+    }
+}
+
 fn capability_response(
     grants: Vec<CapabilityGrant>,
-    authority: Option<(u64, u64, &str, Vec<String>)>,
+    authority: Option<CompanyGrantAuthority<'_>>,
 ) -> Value {
     match authority {
-        Some((organization_id, company_id, actor_identity, team_refs)) => json!({
-            "organizationId": organization_id,
-            "companyId": company_id,
-            "actorIdentity": actor_identity,
-            "knowledgeTeamRefs": team_refs,
-            "grants": grants,
+        Some(authority) => json!(CapabilityGrantEnvelope {
+            organization_id: authority.organization_id,
+            company_id: authority.company_id,
+            actor_identity: authority.actor_identity.to_string(),
+            knowledge_team_refs: authority.knowledge_team_refs,
+            placement_generation: Some(authority.placement_generation),
+            policy_snapshot_hash: Some(authority.policy_snapshot_hash),
+            capability_grants_hash: Some(authority.capability_grants_hash),
+            grants,
         }),
         // Preserve the established generated-read contract for callers that
         // do not request the AIH-16 company-bound authorization envelope.
         None => json!({ "grants": grants }),
     }
+}
+
+struct CompanyGrantAuthority<'a> {
+    organization_id: u64,
+    company_id: u64,
+    actor_identity: &'a str,
+    knowledge_team_refs: Vec<String>,
+    placement_generation: u64,
+    policy_snapshot_hash: String,
+    capability_grants_hash: String,
+}
+
+/// The policy snapshot is updated by canonical membership, role and permission
+/// reducers. Missing or ambiguous state cannot be replaced with a local counter.
+async fn resolve_policy_snapshot_hash(
+    state: &AppState,
+    organization_id: u64,
+    actor_identity: &str,
+) -> Result<String, ApiError> {
+    let identity = identity_sql_literal(actor_identity).map_err(ApiError::Internal)?;
+    let rows = state
+        .stdb
+        .query_sql(&format!(
+            "SELECT version_hash, refreshed_at FROM policy_snapshot WHERE organization_id = {organization_id} \
+             AND user_identity = {identity} LIMIT 2"
+        ))
+        .await
+        .map_err(ApiError::internal)?;
+    let [row] = rows.as_slice() else {
+        return Err(ApiError::Unavailable(
+            "current authorization generation is unavailable".into(),
+        ));
+    };
+    let refreshed_at = row
+        .get("refreshedAt")
+        .or_else(|| row.get("refreshed_at"))
+        .and_then(timestamp_micros)
+        .ok_or_else(|| {
+            ApiError::Unavailable("current authorization generation is unavailable".into())
+        })?;
+    let assignments = state
+        .stdb
+        .query_sql(&format!(
+            "SELECT expires_at FROM user_role_assignment WHERE organization_id = {organization_id} \
+             AND user_identity = {identity} AND is_active = true"
+        ))
+        .await
+        .map_err(ApiError::internal)?;
+    if policy_snapshot_expired(
+        refreshed_at,
+        &assignments,
+        chrono::Utc::now().timestamp_micros(),
+    ) {
+        return Err(ApiError::Unavailable(
+            "authorization generation expired and must be refreshed".into(),
+        ));
+    }
+    row.get("versionHash")
+        .or_else(|| row.get("version_hash"))
+        .and_then(Value::as_str)
+        .filter(|hash| !hash.is_empty() && hash.len() <= 128)
+        .map(str::to_string)
+        .ok_or_else(|| {
+            ApiError::Unavailable("current authorization generation is unavailable".into())
+        })
+}
+
+fn policy_snapshot_expired(refreshed_at: i64, assignments: &[Value], now_micros: i64) -> bool {
+    assignments.iter().any(|assignment| {
+        assignment
+            .get("expiresAt")
+            .or_else(|| assignment.get("expires_at"))
+            .and_then(timestamp_micros)
+            .is_some_and(|expires_at| expires_at > refreshed_at && expires_at <= now_micros)
+    })
+}
+
+/// Content generation for exact current AI grants. `effective_grants` is
+/// already sorted by capability key, so this encoding is stable.
+fn capability_grants_hash(grants: &[CapabilityGrant]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(b"lumiere-ai-capability-grants-v1\0");
+    for grant in grants {
+        hasher.update(grant.capability_key.as_bytes());
+        hasher.update([0]);
+        hasher.update(grant.max_rows.to_be_bytes());
+        hasher.update(grant.max_bytes.to_be_bytes());
+    }
+    format!("sha256:{:x}", hasher.finalize())
 }
 
 /// Resolve knowledge teams from the actor's one canonical active membership.
@@ -433,11 +545,96 @@ mod tests {
         );
         let bound = capability_response(
             Vec::new(),
-            Some((7, 9, "actor", vec!["department:42".into()])),
+            Some(CompanyGrantAuthority {
+                organization_id: 7,
+                company_id: 9,
+                actor_identity: "actor",
+                knowledge_team_refs: vec!["department:42".into()],
+                placement_generation: 3,
+                policy_snapshot_hash: "policy-v3".into(),
+                capability_grants_hash: format!("sha256:{}", "a".repeat(64)),
+            }),
         );
         assert_eq!(bound["organizationId"], 7);
         assert_eq!(bound["companyId"], 9);
         assert_eq!(bound["actorIdentity"], "actor");
         assert_eq!(bound["knowledgeTeamRefs"], json!(["department:42"]));
+        assert_eq!(bound["placementGeneration"], 3);
+        assert_eq!(bound["policySnapshotHash"], "policy-v3");
+        assert_eq!(
+            bound["capabilityGrantsHash"],
+            format!("sha256:{}", "a".repeat(64))
+        );
+    }
+
+    #[test]
+    fn native_catalog_read_does_not_require_or_create_an_evidence_grant() {
+        let mut access = FieldAccessContext {
+            organization_id: 7,
+            role_id: 2,
+            role_name: "member".into(),
+            is_superuser: false,
+            role_permissions: vec!["product:read".into()],
+            identity_hex: "a".repeat(64),
+            field_permissions: Vec::new(),
+            role_ids: vec![2],
+            org_permissions: Vec::new(),
+        };
+        let mut grants = Vec::new();
+        apply_shared_catalog_access(&access, &mut grants);
+        assert_eq!(grants.len(), 1);
+        assert_eq!(grants[0].capability_key, SHARED_CATALOG_READ);
+        assert_eq!(grants[0].max_rows, SHARED_CATALOG_MAX_ROWS);
+
+        access
+            .field_permissions
+            .push(stdb_auth::FieldPermissionLike {
+                id: None,
+                organization_id: Some(7),
+                role_id: Some(2),
+                resource: "product".into(),
+                action: "read".into(),
+                allowed_fields: vec!["id".into()],
+                subject_user_hex: None,
+                subject_role_id: Some(2),
+            });
+        apply_shared_catalog_access(&access, &mut grants);
+        assert!(
+            grants.is_empty(),
+            "a hidden display field cannot authorize discovery"
+        );
+
+        access.role_permissions = vec!["dms_document:read".into()];
+        apply_shared_catalog_access(&access, &mut grants);
+        assert!(
+            grants.is_empty(),
+            "a document role does not authorize ERP discovery"
+        );
+    }
+
+    #[test]
+    fn capability_generation_changes_with_effective_authority() {
+        let first = capability_grants_hash(&[CapabilityGrant {
+            capability_key: "inventory.products.read".into(),
+            max_rows: 10,
+            max_bytes: 100,
+        }]);
+        let narrowed = capability_grants_hash(&[CapabilityGrant {
+            capability_key: "inventory.products.read".into(),
+            max_rows: 5,
+            max_bytes: 100,
+        }]);
+        assert_ne!(first, narrowed);
+        assert_eq!(first.len(), "sha256:".len() + 64);
+    }
+
+    #[test]
+    fn policy_snapshot_rejects_authority_that_expired_after_refresh() {
+        let assignments = vec![json!({
+            "expiresAt": { "__timestamp_micros_since_unix_epoch__": 150 }
+        })];
+        assert!(!policy_snapshot_expired(100, &assignments, 149));
+        assert!(policy_snapshot_expired(100, &assignments, 150));
+        assert!(!policy_snapshot_expired(200, &assignments, 250));
     }
 }

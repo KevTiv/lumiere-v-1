@@ -1,9 +1,11 @@
+use crate::core::business_changes::write_business_audit;
 /// Opportunities Module — Opportunity Management
 ///
 /// Tables:
 ///   - Opportunity
 ///   - OpportunityStage
 ///   - OpportunityLine
+use crate::core::business_changes::{capture_business_audit, merge_business_audit_changes};
 use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::accounting::tax_management::account_tax;
@@ -16,7 +18,7 @@ use crate::core::utm::{utm_campaign, utm_medium, utm_source};
 use crate::crm::contacts::{contact, contact_tag, Contact};
 use crate::crm::leads::lead_lost_reason;
 use crate::crm::require_single_company_crm_scope;
-use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
+use crate::helpers::{check_permission, AuditLogParams};
 use crate::inventory::product::product;
 use crate::sales::sales_core::{
     create_sale_order, sale_order, sale_order_line, CreateSaleOrderLineParams,
@@ -604,6 +606,20 @@ pub fn create_opportunity(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "opportunity", "create")?;
 
+    require_single_company_crm_scope(ctx, organization_id, params.company_id)?;
+    let operating_company_id = company_id_from_scope(ctx, organization_id, params.company_id)?;
+    let (creation, replay) = crate::forms::record_creation::prepare_creation(
+        ctx,
+        organization_id,
+        operating_company_id,
+        "opportunity",
+        params.metadata.as_deref(),
+        &params,
+    )?;
+    if replay.is_some() {
+        return Ok(());
+    }
+
     if params.name.is_empty() {
         return Err("Opportunity name cannot be empty".to_string());
     }
@@ -657,8 +673,6 @@ pub fn create_opportunity(
         }
     };
 
-    let operating_company_id = company_id_from_scope(ctx, organization_id, params.company_id)?;
-
     let opp = ctx.db.opportunity().insert(Opportunity {
         id: 0,
         organization_id,
@@ -697,9 +711,19 @@ pub fn create_opportunity(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    let creation_receipt = crate::forms::record_creation::finish_creation(
         ctx,
         organization_id,
+        operating_company_id,
+        "opportunity",
+        opp.id,
+        creation,
+    )?;
+
+    write_business_audit(
+        ctx,
+        organization_id,
+        "create_opportunity",
         AuditLogParams {
             company_id: Some(operating_company_id),
             table_name: "opportunity",
@@ -713,8 +737,17 @@ pub fn create_opportunity(
             changed_fields: vec!["name".to_string(), "expected_revenue".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
+    if let Some(receipt) = creation_receipt {
+        crate::forms::record_creation_persistence::record_opportunity_creation(
+            ctx,
+            organization_id,
+            operating_company_id,
+            opp.id,
+            &receipt,
+        )?;
+    }
     Ok(())
 }
 
@@ -748,9 +781,10 @@ pub fn create_opportunity_stage(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_opportunity_stage",
         AuditLogParams {
             company_id: None,
             table_name: "opp_stage",
@@ -763,7 +797,7 @@ pub fn create_opportunity_stage(
             changed_fields: vec!["name".to_string(), "sequence".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -846,9 +880,10 @@ pub fn update_opportunity_stage(
         ..stage
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_opportunity_stage",
         AuditLogParams {
             company_id: None,
             table_name: "opp_stage",
@@ -859,7 +894,7 @@ pub fn update_opportunity_stage(
             changed_fields,
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1095,9 +1130,10 @@ pub fn update_opportunity(
         ..opp
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_opportunity",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "opportunity",
@@ -1108,7 +1144,7 @@ pub fn update_opportunity(
             changed_fields,
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1222,9 +1258,10 @@ pub fn create_opportunity_line(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_opportunity_line",
         AuditLogParams {
             company_id: Some(opp_company_id),
             table_name: "opportunity_line",
@@ -1248,7 +1285,7 @@ pub fn create_opportunity_line(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1266,6 +1303,7 @@ pub fn convert_opportunity_to_sale_order(
     opportunity_id: u64,
     params: ConvertOpportunityParams,
 ) -> Result<(), String> {
+    let mut business_audit_changes = Vec::new();
     check_permission(ctx, organization_id, "opportunity", "write")?;
 
     let opp = ctx
@@ -1462,9 +1500,10 @@ pub fn convert_opportunity_to_sale_order(
         ..opp
     });
 
-    write_audit_log_v2(
+    business_audit_changes.extend(capture_business_audit(
         ctx,
         organization_id,
+        "convert_opportunity_to_sale_order",
         AuditLogParams {
             company_id: Some(opp_company_id),
             table_name: "opportunity",
@@ -1490,7 +1529,7 @@ pub fn convert_opportunity_to_sale_order(
             ],
             metadata: None,
         },
-    );
+    )?);
 
     let opportunity = ctx
         .db
@@ -1564,7 +1603,7 @@ pub fn convert_opportunity_to_sale_order(
             organization_id,
             operation_id: "erp.convert_opportunity_to_sale_order".to_string(),
             correlation_id: format!("opportunity:{opportunity_id}:sale-order:{}", sale_order.id),
-            changes,
+            changes: merge_business_audit_changes(changes, business_audit_changes)?,
         },
     )?;
 

@@ -1,9 +1,11 @@
 use anyhow::{Context, Result};
-use std::path::PathBuf;
+use std::{fmt, path::PathBuf};
 use stdb_config::{
     env_stdb_host_or_next_public, env_stdb_module_or_next_public, normalize_stdb_http_host,
     runtime_is_production, DEFAULT_STDB_MODULE_DEV,
 };
+
+pub use crate::document_blob_store::{DocumentBlobS3Config, DocumentBlobStoreConfig};
 
 use crate::organization_placement::{
     ConfiguredPlacementResolver, INITIAL_CELL_ID, INITIAL_DURABLE_STORE_ID,
@@ -31,8 +33,9 @@ pub struct Config {
     pub ai_gateway_url: String,
     /// Maximum age of an unprojected commit before projection is unhealthy.
     pub projection_lag_budget_secs: u64,
-    /// When set, password auth routes return 410 (same as Next.js + WorkOS).
-    pub workos_client_id: Option<String>,
+    /// Validated hosted authentication authority. Its presence selects WorkOS
+    /// for every interactive route and disables native authentication.
+    pub workos_auth: Option<crate::session::workos::WorkosAuthConfig>,
     /// AES-256 key for `stdb_token_enc` (32 bytes, 64 hex chars). Required for password auth.
     pub stdb_credential_encryption_key: Option<[u8; 32]>,
     pub resend_api_key: Option<String>,
@@ -41,10 +44,10 @@ pub struct Config {
     pub cookie_secure: bool,
     /// Trusted internal Chromium worker used only for owner-report PDFs.
     pub report_renderer_url: Option<String>,
-    /// Mounted, durable object-store volume for opaque owner-report artifacts.
-    pub report_artifact_dir: PathBuf,
-    /// Local object-store root for DMS document blobs (presign/upload/complete).
-    pub document_blob_dir: PathBuf,
+    /// Durable backend shared by the API and owner-report worker.
+    pub report_artifact_store: ReportArtifactStoreConfig,
+    /// Backend for document uploads, immutable generated files and branding.
+    pub document_blob_store: DocumentBlobStoreConfig,
     /// Bounded polling interval for the scheduled owner-report worker.
     pub owner_report_worker_poll_secs: u64,
     /// Stable worker name used for queue registration and heartbeats.
@@ -55,7 +58,7 @@ pub struct Config {
     pub workflow_worker_poll_secs: u64,
     pub workflow_worker_name: String,
     pub workflow_worker_port: u16,
-    /// Organization shard for the worker; empty = discover from due timers.
+    /// Organization shard for the worker. Empty discovers pending timers and enabled outboxes.
     pub workflow_worker_org_ids: Vec<u64>,
     pub workflow_worker_lease_ttl_secs: u64,
     /// When false (default), timers still fire but outbox jobs are not claimed.
@@ -65,11 +68,47 @@ pub struct Config {
     /// When non-empty and dispatch is on, only these action keys are claimed.
     /// Empty with a webhook URL configured rejects all HTTP claims (fail closed).
     pub workflow_external_dispatch_action_keys: Vec<String>,
-    /// Optional webhook for real external adapters. When unset, a deterministic
-    /// fingerprint adapter is used (dev/test).
+    /// An unset webhook leaves outbox jobs pending. Only confirmed delivery can advance a run.
     pub workflow_external_webhook_url: Option<String>,
     /// HTTP timeout for the webhook adapter; must stay below lease TTL.
     pub workflow_external_webhook_timeout_ms: u64,
+}
+
+#[derive(Clone, Debug)]
+pub enum ReportArtifactStoreConfig {
+    Disabled,
+    Local { root: PathBuf },
+    S3(ReportArtifactS3Config),
+}
+
+#[derive(Clone, Copy)]
+enum ReportArtifactAccess {
+    Required,
+    Disabled,
+}
+
+#[derive(Clone)]
+pub struct ReportArtifactS3Config {
+    pub endpoint: String,
+    pub bucket: String,
+    pub region: String,
+    pub access_key_id: String,
+    pub secret_access_key: String,
+    pub prefix: String,
+}
+
+impl fmt::Debug for ReportArtifactS3Config {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ReportArtifactS3Config")
+            .field("endpoint", &self.endpoint)
+            .field("bucket", &self.bucket)
+            .field("region", &self.region)
+            .field("access_key_id", &"<redacted>")
+            .field("secret_access_key", &"<redacted>")
+            .field("prefix", &self.prefix)
+            .finish()
+    }
 }
 
 impl Config {
@@ -104,16 +143,30 @@ impl Config {
     }
 
     pub fn from_env() -> Result<Self> {
-        Self::from_env_inner(true)
+        Self::from_env_inner(true, ReportArtifactAccess::Required)
     }
 
-    /// Standalone workers use dedicated identities and must not require the
-    /// interactive API owner credential merely to parse shared settings.
-    pub(crate) fn from_worker_env() -> Result<Self> {
-        Self::from_env_inner(false)
+    /// Projection uses the API owner credential but never handles reports.
+    pub(crate) fn from_projection_worker_env() -> Result<Self> {
+        Self::from_env_inner(true, ReportArtifactAccess::Disabled)
     }
 
-    fn from_env_inner(require_server_token: bool) -> Result<Self> {
+    /// Non-reporting workers use dedicated identities and must never receive
+    /// report bucket credentials.
+    pub(crate) fn from_nonreporting_worker_env() -> Result<Self> {
+        Self::from_env_inner(false, ReportArtifactAccess::Disabled)
+    }
+
+    /// The owner-report worker uses a dedicated identity and the same required
+    /// artifact backend as the API.
+    pub(crate) fn from_owner_report_worker_env() -> Result<Self> {
+        Self::from_env_inner(false, ReportArtifactAccess::Required)
+    }
+
+    fn from_env_inner(
+        require_server_token: bool,
+        report_artifact_access: ReportArtifactAccess,
+    ) -> Result<Self> {
         let port: u16 = std::env::var("PORT")
             .ok()
             .and_then(|s| s.parse().ok())
@@ -229,9 +282,7 @@ impl Config {
             }
         }
 
-        let workos_client_id = std::env::var("WORKOS_CLIENT_ID")
-            .ok()
-            .filter(|s| !s.trim().is_empty());
+        let workos_auth = crate::session::workos::WorkosAuthConfig::from_env()?;
 
         let stdb_credential_encryption_key = std::env::var("STDB_CREDENTIAL_ENCRYPTION_KEY")
             .ok()
@@ -265,12 +316,39 @@ impl Config {
             .ok()
             .filter(|value| !value.trim().is_empty())
             .map(|value| value.trim_end_matches('/').to_string());
-        let report_artifact_dir = std::env::var("LUMIERE_REPORT_ARTIFACT_DIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| std::env::temp_dir().join("lumiere-owner-reports"));
+        let report_artifact_store = match report_artifact_access {
+            ReportArtifactAccess::Disabled => ReportArtifactStoreConfig::Disabled,
+            ReportArtifactAccess::Required => {
+                let report_artifact_dir = std::env::var("LUMIERE_REPORT_ARTIFACT_DIR")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|_| std::env::temp_dir().join("lumiere-owner-reports"));
+                parse_report_artifact_store(
+                    prod,
+                    std::env::var("LUMIERE_REPORT_ARTIFACT_BACKEND").ok(),
+                    report_artifact_dir,
+                    std::env::var("LUMIERE_REPORT_S3_ENDPOINT").ok(),
+                    std::env::var("LUMIERE_REPORT_S3_BUCKET").ok(),
+                    std::env::var("LUMIERE_REPORT_S3_REGION").ok(),
+                    std::env::var("LUMIERE_REPORT_S3_ACCESS_KEY_ID").ok(),
+                    std::env::var("LUMIERE_REPORT_S3_SECRET_ACCESS_KEY").ok(),
+                    std::env::var("LUMIERE_REPORT_S3_PREFIX").ok(),
+                )?
+            }
+        };
         let document_blob_dir = std::env::var("LUMIERE_DOCUMENT_BLOB_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|_| std::env::temp_dir().join("lumiere-document-blobs"));
+        let document_blob_store = parse_document_blob_store(
+            std::env::var("LUMIERE_DOCUMENT_BLOB_BACKEND").ok(),
+            document_blob_dir,
+            std::env::var("LUMIERE_DOCUMENT_S3_ENDPOINT").ok(),
+            std::env::var("LUMIERE_DOCUMENT_S3_BUCKET").ok(),
+            std::env::var("LUMIERE_DOCUMENT_S3_REGION").ok(),
+            std::env::var("LUMIERE_DOCUMENT_S3_ACCESS_KEY_ID").ok(),
+            std::env::var("LUMIERE_DOCUMENT_S3_SECRET_ACCESS_KEY").ok(),
+            std::env::var("LUMIERE_DOCUMENT_S3_PREFIX").ok(),
+            std::env::var("LUMIERE_DOCUMENT_S3_PATH_STYLE").ok(),
+        )?;
         let owner_report_worker_poll_secs = std::env::var("LUMIERE_OWNER_REPORT_WORKER_POLL_SECS")
             .ok()
             .and_then(|value| value.parse::<u64>().ok())
@@ -352,15 +430,15 @@ impl Config {
             dev_mock_org_id,
             ai_gateway_url,
             projection_lag_budget_secs,
-            workos_client_id,
+            workos_auth,
             stdb_credential_encryption_key,
             resend_api_key,
             resend_from_email,
             app_url,
             cookie_secure,
             report_renderer_url,
-            report_artifact_dir,
-            document_blob_dir,
+            report_artifact_store,
+            document_blob_store,
             owner_report_worker_poll_secs,
             owner_report_worker_name,
             owner_report_worker_port,
@@ -376,6 +454,192 @@ impl Config {
             workflow_external_webhook_timeout_ms,
         })
     }
+}
+
+/// Load only the validated S3 settings for an operator-run migration.
+/// This never selects a backend for the running application.
+pub fn document_migration_s3_from_env() -> Result<DocumentBlobStoreConfig> {
+    parse_document_blob_store(
+        Some("s3".into()),
+        PathBuf::new(),
+        std::env::var("LUMIERE_DOCUMENT_S3_ENDPOINT").ok(),
+        std::env::var("LUMIERE_DOCUMENT_S3_BUCKET").ok(),
+        std::env::var("LUMIERE_DOCUMENT_S3_REGION").ok(),
+        std::env::var("LUMIERE_DOCUMENT_S3_ACCESS_KEY_ID").ok(),
+        std::env::var("LUMIERE_DOCUMENT_S3_SECRET_ACCESS_KEY").ok(),
+        std::env::var("LUMIERE_DOCUMENT_S3_PREFIX").ok(),
+        std::env::var("LUMIERE_DOCUMENT_S3_PATH_STYLE").ok(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn parse_document_blob_store(
+    backend: Option<String>,
+    local_root: PathBuf,
+    endpoint: Option<String>,
+    bucket: Option<String>,
+    region: Option<String>,
+    access_key_id: Option<String>,
+    secret_access_key: Option<String>,
+    prefix: Option<String>,
+    path_style: Option<String>,
+) -> Result<DocumentBlobStoreConfig> {
+    let required = |name: &str, value: Option<String>| {
+        value
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+            .with_context(|| format!("{name} is required when document blob backend is s3"))
+    };
+    match backend
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("local")
+    {
+        "local" => Ok(DocumentBlobStoreConfig::Local { root: local_root }),
+        "s3" => {
+            let endpoint = required("LUMIERE_DOCUMENT_S3_ENDPOINT", endpoint)?;
+            let parsed = reqwest::Url::parse(&endpoint)
+                .context("LUMIERE_DOCUMENT_S3_ENDPOINT must be an HTTPS origin")?;
+            if parsed.scheme() != "https"
+                || parsed.host_str().is_none()
+                || !parsed.username().is_empty()
+                || parsed.password().is_some()
+                || parsed.query().is_some()
+                || parsed.fragment().is_some()
+                || parsed.path() != "/"
+            {
+                anyhow::bail!("LUMIERE_DOCUMENT_S3_ENDPOINT must be an HTTPS origin without credentials or a path");
+            }
+            let bucket = required("LUMIERE_DOCUMENT_S3_BUCKET", bucket)?;
+            if !(3..=63).contains(&bucket.len())
+                || !bucket.bytes().all(|byte| {
+                    byte.is_ascii_lowercase()
+                        || byte.is_ascii_digit()
+                        || matches!(byte, b'-' | b'.')
+                })
+                || bucket.starts_with(['-', '.'])
+                || bucket.ends_with(['-', '.'])
+            {
+                anyhow::bail!("LUMIERE_DOCUMENT_S3_BUCKET must be an S3 bucket name");
+            }
+            let prefix = prefix
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .unwrap_or("document-blobs")
+                .trim_matches('/')
+                .to_owned();
+            if prefix.is_empty()
+                || prefix
+                    .split('/')
+                    .any(|segment| segment.is_empty() || segment == "." || segment == "..")
+                || !prefix.bytes().all(|byte| {
+                    byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'/')
+                })
+            {
+                anyhow::bail!("LUMIERE_DOCUMENT_S3_PREFIX must be a safe object-key prefix");
+            }
+            let path_style = match path_style
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+            {
+                None | Some("false" | "0") => false,
+                Some("true" | "1") => true,
+                _ => anyhow::bail!("LUMIERE_DOCUMENT_S3_PATH_STYLE must be true or false"),
+            };
+            Ok(DocumentBlobStoreConfig::S3(DocumentBlobS3Config {
+                endpoint: endpoint.trim_end_matches('/').to_owned(),
+                bucket,
+                region: required("LUMIERE_DOCUMENT_S3_REGION", region)?,
+                access_key_id: required("LUMIERE_DOCUMENT_S3_ACCESS_KEY_ID", access_key_id)?,
+                secret_access_key: required(
+                    "LUMIERE_DOCUMENT_S3_SECRET_ACCESS_KEY",
+                    secret_access_key,
+                )?,
+                prefix,
+                path_style,
+            }))
+        }
+        _ => anyhow::bail!("LUMIERE_DOCUMENT_BLOB_BACKEND must be local or s3"),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn parse_report_artifact_store(
+    production: bool,
+    backend: Option<String>,
+    local_root: PathBuf,
+    endpoint: Option<String>,
+    bucket: Option<String>,
+    region: Option<String>,
+    access_key_id: Option<String>,
+    secret_access_key: Option<String>,
+    prefix: Option<String>,
+) -> Result<ReportArtifactStoreConfig> {
+    let backend = backend
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(if production { "" } else { "local" });
+    match backend {
+        "local" if !production => Ok(ReportArtifactStoreConfig::Local { root: local_root }),
+        "local" => anyhow::bail!(
+            "LUMIERE_REPORT_ARTIFACT_BACKEND=local is not allowed in production; configure the shared s3 backend"
+        ),
+        "s3" => {
+            let endpoint = required_report_s3_value(
+                "LUMIERE_REPORT_S3_ENDPOINT",
+                endpoint,
+            )?
+            .trim_end_matches('/')
+            .to_owned();
+            if !endpoint.starts_with("https://") {
+                anyhow::bail!("LUMIERE_REPORT_S3_ENDPOINT must use https");
+            }
+            let prefix = prefix
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .unwrap_or("owner-reports")
+                .trim_matches('/')
+                .to_owned();
+            if prefix.is_empty()
+                || prefix.contains('\\')
+                || prefix.split('/').any(|segment| segment.is_empty() || segment == "." || segment == "..")
+            {
+                anyhow::bail!("LUMIERE_REPORT_S3_PREFIX must be a safe object-key prefix");
+            }
+            Ok(ReportArtifactStoreConfig::S3(ReportArtifactS3Config {
+                endpoint,
+                bucket: required_report_s3_value("LUMIERE_REPORT_S3_BUCKET", bucket)?,
+                region: required_report_s3_value("LUMIERE_REPORT_S3_REGION", region)?,
+                access_key_id: required_report_s3_value(
+                    "LUMIERE_REPORT_S3_ACCESS_KEY_ID",
+                    access_key_id,
+                )?,
+                secret_access_key: required_report_s3_value(
+                    "LUMIERE_REPORT_S3_SECRET_ACCESS_KEY",
+                    secret_access_key,
+                )?,
+                prefix,
+            }))
+        }
+        "" if production => anyhow::bail!(
+            "LUMIERE_REPORT_ARTIFACT_BACKEND=s3 is required in production so API and worker share report artifacts"
+        ),
+        other => anyhow::bail!(
+            "LUMIERE_REPORT_ARTIFACT_BACKEND has unknown value '{other}' (expected: local | s3)"
+        ),
+    }
+}
+
+fn required_report_s3_value(name: &str, value: Option<String>) -> Result<String> {
+    value
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
+        .with_context(|| format!("{name} is required when report artifact backend is s3"))
 }
 
 const DEFAULT_PROJECTION_LAG_BUDGET_SECS: u64 = 300;
@@ -428,7 +692,70 @@ fn parse_projection_lag_budget(raw: Option<&str>) -> Result<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_projection_lag_budget, validate_dedicated_worker_token};
+    use super::{
+        parse_document_blob_store, parse_projection_lag_budget, parse_report_artifact_store,
+        validate_dedicated_worker_token, DocumentBlobStoreConfig, ReportArtifactStoreConfig,
+    };
+    use std::path::PathBuf;
+
+    fn s3_config(
+        production: bool,
+        backend: Option<&str>,
+    ) -> anyhow::Result<ReportArtifactStoreConfig> {
+        parse_report_artifact_store(
+            production,
+            backend.map(str::to_owned),
+            PathBuf::from("/tmp/reports"),
+            Some("https://objects.example.test".into()),
+            Some("reports".into()),
+            Some("eu-west-1".into()),
+            Some("access".into()),
+            Some("secret".into()),
+            Some("owner-reports".into()),
+        )
+    }
+
+    #[test]
+    fn report_artifact_backend_defaults_local_only_in_development() {
+        assert!(matches!(
+            s3_config(false, None).unwrap(),
+            ReportArtifactStoreConfig::Local { .. }
+        ));
+        assert!(s3_config(true, None).is_err());
+        assert!(s3_config(true, Some("local")).is_err());
+    }
+
+    #[test]
+    fn report_s3_backend_requires_complete_secure_configuration() {
+        assert!(matches!(
+            s3_config(true, Some("s3")).unwrap(),
+            ReportArtifactStoreConfig::S3(_)
+        ));
+        assert!(parse_report_artifact_store(
+            true,
+            Some("s3".into()),
+            PathBuf::from("/tmp/reports"),
+            Some("http://objects.example.test".into()),
+            Some("reports".into()),
+            Some("eu-west-1".into()),
+            Some("access".into()),
+            Some("secret".into()),
+            None,
+        )
+        .is_err());
+        assert!(parse_report_artifact_store(
+            true,
+            Some("s3".into()),
+            PathBuf::from("/tmp/reports"),
+            Some("https://objects.example.test".into()),
+            None,
+            Some("eu-west-1".into()),
+            Some("access".into()),
+            Some("secret".into()),
+            None,
+        )
+        .is_err());
+    }
 
     #[test]
     fn projection_lag_budget_defaults_and_rejects_zero_or_invalid_values() {
@@ -479,5 +806,91 @@ mod tests {
             &peers
         )
         .is_ok());
+    }
+
+    fn document_s3(overrides: &[(&str, Option<&str>)]) -> anyhow::Result<DocumentBlobStoreConfig> {
+        let mut values = std::collections::HashMap::from([
+            ("backend", Some("s3")),
+            ("endpoint", Some("https://objects.example.test")),
+            ("bucket", Some("documents-test")),
+            ("region", Some("auto")),
+            ("access", Some("document-access-secret")),
+            ("secret", Some("document-signing-secret")),
+            ("prefix", None),
+            ("path_style", None),
+        ]);
+        for (key, value) in overrides {
+            values.insert(key, *value);
+        }
+        let get = |key: &str| values.get(key).copied().flatten().map(str::to_owned);
+        parse_document_blob_store(
+            get("backend"),
+            PathBuf::from("/data/document-blobs"),
+            get("endpoint"),
+            get("bucket"),
+            get("region"),
+            get("access"),
+            get("secret"),
+            get("prefix"),
+            get("path_style"),
+        )
+    }
+
+    #[test]
+    fn document_storage_preserves_local_until_explicit_s3_selection() {
+        let local = document_s3(&[("backend", None)]).unwrap();
+        assert!(
+            matches!(local, DocumentBlobStoreConfig::Local { root } if root == PathBuf::from("/data/document-blobs"))
+        );
+        assert!(document_s3(&[("backend", Some("unknown"))]).is_err());
+        let DocumentBlobStoreConfig::S3(config) = document_s3(&[]).unwrap() else {
+            panic!("expected s3");
+        };
+        assert_eq!(config.prefix, "document-blobs");
+        assert!(!config.path_style);
+        let debug = format!("{config:?}");
+        assert!(!debug.contains("document-access-secret"));
+        assert!(!debug.contains("document-signing-secret"));
+    }
+
+    #[test]
+    fn document_s3_rejects_missing_credentials_unsafe_origin_and_prefix() {
+        for key in ["endpoint", "bucket", "region", "access", "secret"] {
+            assert!(document_s3(&[(key, None)]).is_err(), "missing {key}");
+            assert!(document_s3(&[(key, Some("  "))]).is_err(), "empty {key}");
+        }
+        for endpoint in [
+            "http://objects.example.test",
+            "https://user:secret@objects.example.test",
+            "https://objects.example.test/path",
+            "https://objects.example.test?token=secret",
+            "https://objects.example.test#fragment",
+        ] {
+            assert!(document_s3(&[("endpoint", Some(endpoint))]).is_err());
+        }
+        for prefix in [
+            "../documents",
+            "documents/../files",
+            "documents//files",
+            "docs\\files",
+            "/",
+            "docs?token=x",
+        ] {
+            assert!(
+                document_s3(&[("prefix", Some(prefix))]).is_err(),
+                "{prefix}"
+            );
+        }
+        assert!(document_s3(&[("path_style", Some("maybe"))]).is_err());
+        assert!(document_s3(&[("bucket", Some("wrong/name"))]).is_err());
+        let DocumentBlobStoreConfig::S3(config) = document_s3(&[
+            ("path_style", Some("true")),
+            ("prefix", Some("private/documents")),
+        ])
+        .unwrap() else {
+            panic!("expected s3");
+        };
+        assert!(config.path_style);
+        assert_eq!(config.prefix, "private/documents");
     }
 }

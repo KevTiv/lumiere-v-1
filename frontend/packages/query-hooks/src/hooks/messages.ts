@@ -1,13 +1,17 @@
 "use client"
 
 
+import { newCorrelationId } from "@lumiere/erp-workflows"
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 import { scalarToU64 as toScalarU64 } from "@lumiere/erp-shared/u64"
+import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import type { CreateInvoiceReminderBatchParams, CreateMessageBatchParams, CreateMessageTemplateParams, MailFollower, MailMessage, ReviewMessageBatchParams } from "@lumiere/stdb/types"
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { apiFetch, fetchQueryList, rqBigIntKey } from "../http"
+import { resolvePostedMessageEffect, UnconfirmedPostedMessageError, type PostedMessageExpectation } from "./mail-message-post"
+import type { CanonicalRecordRef } from "./operation-effect"
 import { useStdbQuery } from "./stdb"
 
 export type PostMessageInput = {
@@ -18,6 +22,8 @@ export type PostMessageInput = {
   subtype?: string | null
   parentId: bigint | number | string | null
   attachmentIds: (bigint | number | string)[]
+  /** Names this submission; defaults to a fresh key per call. */
+  idempotencyKey?: string
 }
 
 // ── Reads ─────────────────────────────────────────────────────────────────────
@@ -25,9 +31,10 @@ export type PostMessageInput = {
 export function useMailMessages(
   organizationId: bigint,
   initialData?: MailMessage[],
+  scopeKey?: string,
 ) {
   return useQuery({
-    queryKey: ['mail-messages', rqBigIntKey(organizationId)],
+    queryKey: scopeKey ? ['mail-messages', rqBigIntKey(organizationId), scopeKey] : ['mail-messages', rqBigIntKey(organizationId)],
     queryFn: () => fetchQueryList('/api/query/mail-messages', 'Failed to fetch messages'),
     staleTime: 30_000,
     initialData,
@@ -46,10 +53,38 @@ export function useMessageBatches(organizationId: bigint) {
   return useStdbQuery("message-batches", organizationId)
 }
 
+export interface BatchExclusionSnapshot {
+  id: string; organizationId: string; companyId: string; exclusions: unknown
+}
+
+export function useMessageBatchExclusions(organizationId: bigint, companyId: bigint, actorScope: string) {
+  return useQuery({
+    queryKey: ["message-batch-exclusions", String(organizationId), String(companyId), actorScope],
+    enabled: organizationId > 0n && companyId > 0n && Boolean(actorScope),
+    staleTime: 0,
+    gcTime: 0,
+    queryFn: async (): Promise<BatchExclusionSnapshot[]> => {
+      const response = await apiFetch(`/api/messaging/batches/exclusions?companyId=${companyId}`, { cache: "no-store" })
+      if (!response.ok) throw new Error("Unable to read captured batch exclusion reasons")
+      const value: unknown = await response.json()
+      if (!value || typeof value !== "object" || !("data" in value) || !Array.isArray(value.data)) throw new Error("Incomplete batch exclusion evidence")
+      const result: BatchExclusionSnapshot[] = []
+      for (const row of value.data) {
+        if (!row || typeof row !== "object" || !("id" in row) || typeof row.id !== "string" || (parseStrictU64(row.id) ?? 0n) <= 0n
+          || row.organizationId !== String(organizationId) || row.companyId !== String(companyId) || !("exclusions" in row)) throw new Error("Batch exclusion evidence scope changed")
+        result.push({ id: row.id, organizationId: row.organizationId, companyId: row.companyId, exclusions: row.exclusions })
+      }
+      if (new Set(result.map((row) => row.id)).size !== result.length) throw new Error("Ambiguous batch exclusion evidence")
+      return result
+    },
+  })
+}
+
 function invalidateOperationalMessages(qc: ReturnType<typeof useQueryClient>, organizationId: bigint) {
   for (const resource of ["message-templates", "operational-messages", "message-batches", "contact-communication-preferences"]) {
     qc.invalidateQueries({ queryKey: ["stdb", resource, String(organizationId)] })
   }
+  void qc.invalidateQueries({ queryKey: ["message-batch-exclusions", String(organizationId)] })
 }
 
 export function useCreateMessageBatch(organizationId: bigint) {
@@ -104,11 +139,54 @@ export function useReviewMessageBatch(organizationId: bigint) {
 
 export function usePostMessage(organizationId: bigint) {
   const qc = useQueryClient()
-  return useMutation<void, Error, PostMessageInput>({
-    mutationFn: async ({ model, resId, body, parentId, attachmentIds }) => {
-      const { urlPath, init } = stdbBffCommandPost("post_message", { model: model, resId: toScalarU64(resId), body: body, parentId: parentId != null ? toScalarU64(parentId) : null, attachmentIds: attachmentIds.map((id) => toScalarU64(id)) })
-      const r = await apiFetch(urlPath, init)
+  return useMutation<CanonicalRecordRef, Error, PostMessageInput>({
+    mutationFn: async ({ model, resId, body, parentId, attachmentIds, idempotencyKey }) => {
+      const key = idempotencyKey ?? newCorrelationId()
+      const { urlPath, init } = stdbBffCommandPost("post_message", { model: model, resId: toScalarU64(resId), body: body, parentId: parentId != null ? toScalarU64(parentId) : null, attachmentIds: attachmentIds.map((id) => toScalarU64(id)), idempotencyKey: key })
+      let r: Response
+      try { r = await apiFetch(urlPath, init) }
+      catch { throw new UnconfirmedPostedMessageError() }
+      if (r.status >= 500) throw new UnconfirmedPostedMessageError()
       if (!r.ok) throw new Error('Failed to post message')
+      try {
+        const effect = await confirmPostedMessage(organizationId, { idempotencyKey: key, model, resId: toScalarU64(resId) })
+        if (effect) return effect
+      } catch { /* Dispatch was acknowledged; failed evidence reads cannot justify another POST. */ }
+      throw new UnconfirmedPostedMessageError()
+    },
+    onSuccess: () =>
+      qc.invalidateQueries({ queryKey: ['mail-messages', rqBigIntKey(organizationId)] }),
+  })
+}
+
+/** Exact, cache-independent reconciliation. This function never dispatches a command. */
+export async function confirmPostedMessage(organizationId: bigint, expected: PostedMessageExpectation): Promise<CanonicalRecordRef | null> {
+  const rows = await fetchQueryList('/api/query/mail-messages', 'Failed to read posted message')
+  return resolvePostedMessageEffect(rows, organizationId, expected)
+}
+
+export function useMarkNotificationRead(organizationId: bigint) {
+  const qc = useQueryClient()
+  return useMutation<void, Error, bigint | number | string>({
+    mutationFn: async (messageId) => {
+      const { urlPath, init } = stdbBffCommandPost("mark_notification_read", {
+        messageId: toScalarU64(messageId),
+      })
+      const response = await apiFetch(urlPath, init)
+      if (!response.ok) throw new Error(await response.text() || "Unable to mark notification read")
+    },
+    onSuccess: () =>
+      qc.invalidateQueries({ queryKey: ['mail-messages', rqBigIntKey(organizationId)] }),
+  })
+}
+
+export function useMarkAllNotificationsRead(organizationId: bigint) {
+  const qc = useQueryClient()
+  return useMutation<void, Error, void>({
+    mutationFn: async () => {
+      const { urlPath, init } = stdbBffCommandPost("mark_all_notifications_read", {})
+      const response = await apiFetch(urlPath, init)
+      if (!response.ok) throw new Error(await response.text() || "Unable to mark notifications read")
     },
     onSuccess: () =>
       qc.invalidateQueries({ queryKey: ['mail-messages', rqBigIntKey(organizationId)] }),
@@ -118,9 +196,10 @@ export function usePostMessage(organizationId: bigint) {
 export function useMailFollowers(
   organizationId: bigint,
   initialData?: MailFollower[],
+  scopeKey?: string,
 ) {
   return useQuery({
-    queryKey: ['mail-followers', rqBigIntKey(organizationId)],
+    queryKey: scopeKey ? ['mail-followers', rqBigIntKey(organizationId), scopeKey] : ['mail-followers', rqBigIntKey(organizationId)],
     queryFn: () => fetchQueryList('/api/query/mail-followers', 'Failed to fetch followers'),
     staleTime: 30_000,
     initialData,

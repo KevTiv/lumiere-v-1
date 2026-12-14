@@ -5,7 +5,7 @@ import {
   sqliteTable,
   text,
 } from "drizzle-orm/sqlite-core";
-import { objectValue, stringValue, u32, u64 } from "../codecs.ts";
+import { objectValue, stringValue, u32, u64 } from "../codecs";
 
 export const projectionSchemaHash =
   "sha256:b7eb9b68611e58db7eab31007a7b1ad8e900db39c5125e5fd1e36dd084d0d161";

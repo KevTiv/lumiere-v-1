@@ -1,16 +1,20 @@
-import { objectValue, u64 } from "./codecs.ts";
+import { objectValue, u64 } from "./codecs";
 import {
   checkedScope,
   type ProjectionScope,
   type ProjectionTransport,
-} from "./contracts.ts";
-import { projectionSchemaHash } from "./generated/product-category.ts";
+} from "./contracts";
+import { projectionSchemaHash } from "./generated/product-category";
 
 /** A denied/stale grant invalidates local materialization; an outage does not. */
 export class ProjectionResetError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    options?: ErrorOptions,
+  ) {
     super(
       "Projection authorization or replay history changed; reconnect with a fresh scope",
+      options,
     );
     this.name = "ProjectionResetError";
   }
@@ -89,9 +93,8 @@ export async function connectCategoryTransport(
       throw new ProjectionResetError(401);
     if ([401, 403, 409, 410].includes(response.status))
       throw new ProjectionResetError(response.status);
-    if (!response.ok)
-      if (response.status >= 500)
-        throw new ProjectionUnavailableError(response.status);
+    if (response.status >= 500)
+      throw new ProjectionUnavailableError(response.status);
     if (!response.ok)
       throw new Error(`Projection request failed (${response.status})`);
     const reader = response.body?.getReader();
@@ -129,6 +132,8 @@ export async function connectCategoryTransport(
   if (discovery.schemaHash !== projectionSchemaHash)
     throw new ProjectionResetError(409);
   const scope = checkedScope(discovery.scope);
+  if (options.companyId !== undefined && scope.companyId !== options.companyId)
+    throw new ProjectionResetError(409);
   const parameters = {
     authorizationVersion: scope.authorizationVersion,
     ...(scope.companyId === null ? {} : { companyId: scope.companyId }),

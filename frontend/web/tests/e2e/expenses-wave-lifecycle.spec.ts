@@ -1,4 +1,4 @@
-import { matchesOperationResponse } from "./operation-response"
+import { matchesOperationFaultTarget, matchesOperationResponse } from "./operation-response"
 /**
  * Expenses Waves A–F UI coverage for this session.
  * Tags: @expenses @p0 (shell/lifecycle UI).
@@ -10,9 +10,12 @@ import { matchesOperationResponse } from "./operation-response"
 import { expect, test, type Page } from "@playwright/test"
 
 import {
+  selectModuleTab,
+  activeTabEntityTable,
   callReducerBff,
   callReducerOwner,
   callReducerBffResult,
+  chooseFirstSelectOptionByTrigger,
   chooseSelectOptionByLabel,
   expectNoAppError,
   fetchAccountIdByCode,
@@ -23,7 +26,6 @@ import {
   gotoModule,
   isoDate,
   scalarQueryId,
-  selectEntityRowById,
   smokeName,
   submitForm,
 } from "./helpers"
@@ -32,29 +34,58 @@ const some = <T>(value: T) => ({ some: value })
 const none = { none: [] as [] }
 
 async function openExpensesTab(page: Page, tabId: string) {
-  await page.getByTestId(`module-tab-expenses-${tabId}`).click()
+  await selectModuleTab(page, "expenses", tabId)
+}
+
+/** Report rows open their page; checkbox selection is the toolbar action context. */
+async function selectExpenseReport(page: Page, id: number | string) {
+  const table = activeTabEntityTable(page)
+  await expect(table).toBeVisible()
+  const selected = table.locator('[data-testid^="entity-select-row-"][aria-checked="true"]')
+  const selectedCount = await selected.count()
+  for (let index = 0; index < selectedCount; index += 1) await selected.first().click()
+  const checkbox = table.getByTestId(`entity-select-row-${id}`)
+  await expect(checkbox).toBeVisible({ timeout: 30_000 })
+  await checkbox.click()
+  await expect(checkbox).toBeChecked()
+  await expect(table.getByTestId(`entity-row-${id}`)).toHaveAttribute("data-state", "selected")
+  await expect(page).toHaveURL(/\/expenses(?:\?[^#]*)?$/)
 }
 
 test.describe("Expenses wave lifecycle e2e @expenses", () => {
   test("toolbar actions and capture/ops panels render @p0", async ({ page }) => {
-    await gotoModule(page, "/expenses", "expenses")
+    await gotoModule(page, "/expenses?tab=operations", "expenses")
 
     await expect(page.getByTestId("expenses-capture-panel")).toBeVisible()
     await expect(page.getByTestId("expenses-capture-submit")).toBeVisible()
     await expect(page.getByTestId("expenses-capture-flush")).toBeVisible()
+    await expect(page.getByTestId("expenses-ops-panel")).toHaveCount(0)
+    await openExpensesTab(page, "card-reconciliation")
     await expect(page.getByTestId("expenses-ops-panel")).toBeVisible()
+    await openExpensesTab(page, "inbox")
+    await expect(page.getByTestId("expenses-inbox-panel")).toBeVisible()
     await expectNoAppError(page)
 
     await openExpensesTab(page, "expense-sheets")
-    await expect(page.getByTestId("entity-action-submit-sheets")).toBeVisible()
-    await expect(page.getByTestId("entity-action-post-sheets")).toBeVisible()
-    await expect(page.getByTestId("entity-action-reimburse-sheets")).toBeVisible()
+    const firstReport = activeTabEntityTable(page).locator('[data-testid^="entity-row-"]').first()
+    await expect(firstReport).toBeVisible()
+    const reportId = (await firstReport.getAttribute("data-testid"))!.replace("entity-row-", "")
+    expect(reportId).toMatch(/^\d+$/)
+    // Opening a row should navigate; selecting its checkbox should stay on the list.
+    await firstReport.click()
+    await expect(page).toHaveURL(new RegExp(`/expenses/reports/${reportId}(?:\\?.*)?$`))
+    await expect(page.getByTestId("expense-report-title")).toBeVisible()
+    await gotoModule(page, "/expenses?tab=expense-sheets", "expenses")
+    await selectExpenseReport(page, reportId)
+    for (const actionId of ["submit-sheets", "post-sheets", "reimburse-sheets"]) {
+      await expect(page.getByTestId(`entity-action-${actionId}`)).toBeVisible()
+    }
     await expectNoAppError(page)
   })
 
   test("dashboard New Report opens create sheet form @p0", async ({ page }) => {
     await gotoModule(page, "/expenses", "expenses")
-    await page.getByTestId("module-tab-expenses-dashboard").click()
+    await selectModuleTab(page, "expenses", "dashboard")
     const newReport = page.getByRole("button", { name: /New Report/i }).first()
     await expect(newReport).toBeVisible()
     await newReport.click()
@@ -62,32 +93,50 @@ test.describe("Expenses wave lifecycle e2e @expenses", () => {
     await expectNoAppError(page)
   })
 
-  test("capture panel queues delayed-sync expense @p0", async ({ page }) => {
-    await gotoModule(page, "/expenses", "expenses")
+  test("capture panel queues an expense without a receipt for delayed sync @p0", async ({ page, context }) => {
+    await gotoModule(page, "/expenses?tab=operations", "expenses")
     await expect(page.getByTestId("expenses-capture-panel")).toBeVisible()
 
     const employee = page.getByTestId("expenses-capture-employee")
     const pricelist = page.getByTestId("expenses-capture-pricelist")
-    await expect(employee.locator("option")).not.toHaveCount(1, { timeout: 30_000 })
-    await employee.selectOption({ index: 1 })
-    await expect(pricelist.locator("option")).not.toHaveCount(1, { timeout: 30_000 })
-    await pricelist.selectOption({ index: 1 })
+    await chooseFirstSelectOptionByTrigger(page, employee)
+    await chooseFirstSelectOptionByTrigger(page, pricelist)
 
     const name = smokeName("capture")
     await page.getByTestId("expenses-capture-name").fill(name)
     await page.getByTestId("expenses-capture-amount").fill("12.5")
-    await page.getByTestId("expenses-capture-submit").click()
+    await page.getByTestId("expenses-capture-has-receipt").uncheck()
+    await context.setOffline(true)
+    const item = page.getByTestId("expenses-capture-item-queued").filter({ hasText: name })
+    try {
+      await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false)
+      await page.getByTestId("expenses-capture-submit").click()
 
-    await expect(page.getByTestId("expenses-capture-status")).toBeVisible({ timeout: 30_000 })
+      await expect(page.getByTestId("expenses-capture-status")).toHaveText("Capture queued on this device.")
+      await expect(item).toBeVisible()
+    } finally {
+      await context.setOffline(false)
+    }
+    await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(true)
+    await expect(item).toBeVisible()
+    await page.reload()
+    await expect(item).toBeVisible()
+    await item.getByTestId("expenses-capture-discard").click()
+    await expect(item).toHaveCount(0)
     await expectNoAppError(page)
   })
 
   test("ops FX fee + allocations form from expense row @p0", async ({ page }) => {
-    await gotoModule(page, "/expenses", "expenses")
+    await gotoModule(page, "/expenses?tab=card-reconciliation", "expenses")
     // Wave D/E ops surface: FX fee on statement create (post advance covered in domain tests).
     await expect(page.getByTestId("expenses-ops-panel")).toBeVisible()
     await expect(page.getByTestId("expenses-ops-amount")).toBeVisible()
-    await expect(page.getByPlaceholder("FX fee")).toBeVisible()
+    const cardFields = page.getByTestId("expenses-ops-panel")
+    await expect(cardFields.getByLabel("Statement reference", { exact: true })).toBeVisible()
+    await expect(cardFields.getByLabel("Merchant reference", { exact: true })).toBeVisible()
+    await expect(cardFields.getByLabel("Amount", { exact: true })).toHaveAttribute("inputmode", "decimal")
+    await expect(cardFields.getByLabel("FX fee", { exact: true })).toHaveAttribute("inputmode", "decimal")
+    await expect(cardFields.getByLabel("FX fee", { exact: true })).toBeVisible()
 
     // Allocations: create a Draft expense via BFF (seed rows are often Approved), then open form.
     const organizationId = await fetchSessionOrganizationId(page)
@@ -150,6 +199,23 @@ test.describe("Expenses wave lifecycle e2e @expenses", () => {
     // Click the row containing the new Draft expense (ModuleView may wrap cells).
     await page.getByText(name).first().click()
     await expect(page.getByRole("dialog")).toBeVisible({ timeout: 15_000 })
+    // Create a report without losing the expense we were attaching. Cancel also returns here.
+    await page.getByRole("button", { name: "Add to report", exact: true }).click()
+    await page.getByTestId("expense-create-report-continuation").click()
+    await expect(page.getByTestId("form-modal-new-expense-sheet")).toBeVisible()
+    await page.getByRole("button", { name: "Cancel", exact: true }).click()
+    await expect(page.getByTestId("form-modal-add-expense-to-report")).toBeVisible()
+    await page.getByTestId("expense-create-report-continuation").click()
+    const reportName = smokeName("report-for-alloc")
+    await fillField(page, "name", reportName)
+    await chooseSelectOptionByLabel(page, "pricelistId", /USD/)
+    await submitForm(page, "new-expense-sheet")
+    await expect(page.getByTestId("form-modal-add-expense-to-report")).toBeVisible()
+    await page.getByTestId("form-field-sheetId").click()
+    await expect(page.getByRole("option", { name: reportName, exact: true })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await page.getByRole("button", { name: "Cancel", exact: true }).click()
+    await page.getByText(name, { exact: true }).first().click()
     const allocBtn = page.getByRole("button", { name: "Split allocations" })
     await expect(allocBtn).toBeVisible({ timeout: 15_000 })
     await allocBtn.click()
@@ -157,57 +223,50 @@ test.describe("Expenses wave lifecycle e2e @expenses", () => {
     await expectNoAppError(page)
   })
 
-  test("capture conflict controls appear after forced error @expenses", async ({ page }) => {
-    await gotoModule(page, "/expenses", "expenses")
-    // Seed a conflict item via localStorage to assert retry/discard UI without flaky network.
-    const organizationId = await fetchSessionOrganizationId(page)
-    const currencyId = await fetchCurrencyIdByCode(page, "USD")
-    await page.evaluate(
-      ({ orgId, currencyId }) => {
-        const deviceKey = "lumiere.expense-capture-device-id"
-        let deviceId = window.localStorage.getItem(deviceKey)
-        if (!deviceId) {
-          deviceId = "e2e-device"
-          window.localStorage.setItem(deviceKey, deviceId)
-        }
-        const key = `lumiere.expense-capture-outbox.${orgId}.${deviceId}`
-        const item = {
-          clientRequestId: `exp-cap-conflict-${Date.now()}`,
-          deviceId,
-          payload: {
-            employeeId: "1",
-            name: "Conflict meal",
-            date: new Date().toISOString().slice(0, 10),
-            unitAmount: 9,
-            quantity: 1,
-            currencyId: String(currencyId),
-            hasReceipt: true,
-            lineKind: "Standard",
-          },
-          createdAt: new Date().toISOString(),
-          syncState: "conflict",
-          lastError: "idempotency conflict",
-        }
-        window.localStorage.setItem(key, JSON.stringify([item]))
-      },
-      { orgId: organizationId, currencyId },
+  test("keeps recovery controls after an expense capture is rejected @expenses @p0", async ({
+    page,
+  }) => {
+    const name = smokeName("Rejected capture")
+    const error = "Expense capture idempotency conflict"
+    await page.route(
+      (url) => matchesOperationFaultTarget(url, "create_expense"),
+      (route) => route.fulfill({ status: 409, json: { error } }),
     )
+    await gotoModule(page, "/expenses?tab=operations", "expenses")
+    const panel = page.locator('[data-testid="expenses-capture-panel"]:visible')
+    await panel.getByTestId("expenses-capture-employee").click()
+    await page.getByRole("option", { disabled: false }).first().click()
+    await panel.getByTestId("expenses-capture-pricelist").click()
+    await page.getByRole("option", { disabled: false }).first().click()
+    await panel.getByTestId("expenses-capture-name").fill(name)
+    await panel.getByTestId("expenses-capture-amount").fill("9")
+    await panel.getByTestId("expenses-capture-has-receipt").click()
+    await panel.getByTestId("expenses-capture-submit").click()
+
+    const rejected = panel
+      .getByTestId("expenses-capture-item-rejected")
+      .filter({ hasText: name })
+    await expect(rejected).toContainText(error)
     await page.reload()
-    await gotoModule(page, "/expenses", "expenses")
-    await expect(page.getByTestId("expenses-capture-item-conflict")).toBeVisible()
-    await expect(page.getByTestId("expenses-capture-retry")).toBeVisible()
-    await expect(page.getByTestId("expenses-capture-discard")).toBeVisible()
-    await page.getByTestId("expenses-capture-discard").click()
-    await expect(page.getByTestId("expenses-capture-item-conflict")).toHaveCount(0)
+    await expect(rejected).toContainText(error)
+    await expect(rejected.getByTestId("expenses-capture-retry")).toBeEnabled()
+    await expect(rejected.getByTestId("expenses-capture-discard")).toBeEnabled()
+    await rejected.getByTestId("expenses-capture-discard").click()
+    await expect(rejected).toHaveCount(0)
+    await page.reload()
+    await expect(panel).toBeVisible()
+    await expect(rejected).toHaveCount(0)
   })
 
   test("ops panel can create card statement line @expenses", async ({ page }) => {
-    await gotoModule(page, "/expenses", "expenses")
+    await gotoModule(page, "/expenses?tab=card-reconciliation", "expenses")
     await expect(page.getByTestId("expenses-ops-panel")).toBeVisible()
     const ref = smokeName("stmt")
     await page.getByTestId("expenses-ops-external-ref").fill(ref)
     await page.getByTestId("expenses-ops-amount").fill("33")
-    await page.getByPlaceholder("FX fee").fill("1.25")
+    await page.getByTestId("expenses-ops-panel").getByLabel("FX fee", { exact: true }).fill("1.25")
+    await page.getByTestId("expenses-ops-currency").click()
+    await page.getByRole("option", { name: /USD/ }).first().click()
     await page.getByTestId("expenses-ops-create-statement").click()
     await expect(page.getByTestId("expenses-ops-status")).toBeVisible({ timeout: 30_000 })
     await expect(page.getByTestId("expenses-ops-status")).not.toContainText(/error|failed|invalid/i)
@@ -382,7 +441,7 @@ test.describe("Expenses wave lifecycle e2e @expenses", () => {
     if (/Approved/i.test(seedState)) {
       await gotoModule(page, "/expenses", "expenses")
       await openExpensesTab(page, "expense-sheets")
-      await selectEntityRowById(page, postSheetId)
+      await selectExpenseReport(page, postSheetId)
       await page.getByTestId("entity-action-post-sheets").click()
       await expect(page.getByTestId("form-modal-post-expense-report")).toBeVisible({ timeout: 15_000 })
 
@@ -436,7 +495,7 @@ test.describe("Expenses wave lifecycle e2e @expenses", () => {
 
     await gotoModule(page, "/expenses", "expenses")
     await openExpensesTab(page, "expense-sheets")
-    await selectEntityRowById(page, postSheetId)
+    await selectExpenseReport(page, postSheetId)
     await page.getByTestId("entity-action-reimburse-sheets").click()
     await expect(page.getByTestId("form-modal-reimburse-expense-report")).toBeVisible({
       timeout: 15_000,

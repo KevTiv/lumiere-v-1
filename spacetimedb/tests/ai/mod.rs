@@ -1,13 +1,32 @@
 //! AI domain test suite — invoke via `run_all_ai_tests` reducer.
 pub mod adversarial_drafts_test;
 pub mod capability_grants_test;
+pub mod chat_acceptance_test;
+pub mod company_defaults_test;
 pub mod decision_events_test;
 pub mod embedding_isolation_test;
 pub mod evidence_provenance_test;
+pub mod metered_spend_test;
+pub mod owner_configuration_test;
+pub mod platform_defaults_test;
+pub mod prepaid_test;
 pub mod relational_integrity_test;
+pub mod runtime_reads_test;
+pub mod spend_recovery_test;
 pub mod workflow_provenance_test;
 
 use spacetimedb::ReducerContext;
+
+#[spacetimedb::reducer]
+pub fn run_ai_owner_configuration_tests(ctx: &ReducerContext) -> Result<(), String> {
+    chat_acceptance_test::test_fixture_versions_and_company_scope(ctx)?;
+    owner_configuration_test::test_agent_action_preserves_configuration(ctx)?;
+    platform_defaults_test::test_platform_defaults(ctx)?;
+    platform_defaults_test::test_legacy_sponsored_pool_rollover(ctx)?;
+    company_defaults_test::test_company_defaults(ctx)?;
+    owner_configuration_test::test_owner_configuration(ctx)?;
+    owner_configuration_test::test_legacy_missing_period_and_recovery(ctx)
+}
 
 #[spacetimedb::reducer]
 pub fn run_ai_insight_org_scope_test(ctx: &ReducerContext) -> Result<(), String> {
@@ -25,8 +44,12 @@ pub fn run_ai_document_processing_job_document_relation_test(
 
 #[spacetimedb::reducer]
 pub fn run_ai_embedding_org_isolation_test(ctx: &ReducerContext) -> Result<(), String> {
+    embedding_isolation_test::test_embedding_uses_canonical_passage_and_reference_only_job(ctx)
+        .map_err(|e| format!("embedding_canonical_passage: {e}"))?;
     embedding_isolation_test::test_search_embedding_org_isolation(ctx)
-        .map_err(|e| format!("search_embedding_org_isolation: {e}"))
+        .map_err(|e| format!("search_embedding_org_isolation: {e}"))?;
+    embedding_isolation_test::test_embedding_finalization_scrubs_payload_and_rebuilds(ctx)
+        .map_err(|e| format!("embedding_finalization_and_rebuild: {e}"))
 }
 
 #[spacetimedb::reducer]
@@ -74,6 +97,17 @@ pub fn run_ai_intelligence_events_tests(ctx: &ReducerContext) -> Result<(), Stri
         .map_err(|e| format!("intelligence_event_status_fields_are_independent: {e}"))?;
     decision_events_test::test_intelligence_event_org_scope_enforced(ctx)
         .map_err(|e| format!("intelligence_event_org_scope_enforced: {e}"))?;
+    Ok(())
+}
+
+#[spacetimedb::reducer]
+pub fn run_ai_spend_recovery_tests(ctx: &ReducerContext) -> Result<(), String> {
+    metered_spend_test::test_metered_shared_ledger(ctx)?;
+    spend_recovery_test::test_abandon_persists_and_releases_atomically(ctx)
+        .map_err(|e| format!("spend_recovery_atomic_release: {e}"))?;
+    spend_recovery_test::test_recovery_requires_reconcile_permission(ctx)
+        .map_err(|e| format!("spend_recovery_permission: {e}"))?;
+    runtime_reads_test::test_runtime_reads_scope_and_retirement(ctx)?;
     Ok(())
 }
 
@@ -190,6 +224,13 @@ pub fn run_all_ai_tests(ctx: &ReducerContext) -> Result<(), String> {
     run_ai_embedding_org_isolation_test(ctx)?;
     run_ai_capability_grants_tests(ctx)?;
     run_ai_intelligence_events_tests(ctx)?;
+    run_ai_spend_recovery_tests(ctx)?;
+    run_ai_prepaid_tests(ctx)?;
+    platform_defaults_test::test_platform_defaults(ctx)?;
+    platform_defaults_test::test_legacy_sponsored_pool_rollover(ctx)?;
+    company_defaults_test::test_company_defaults(ctx)?;
+    owner_configuration_test::test_owner_configuration(ctx)?;
+    owner_configuration_test::test_legacy_missing_period_and_recovery(ctx)?;
     run_ai_evidence_provenance_tests(ctx)?;
     run_workflow_provenance_tests(ctx)?;
     adversarial_drafts_test::test_correlated_draft_replay(ctx)?;
@@ -198,5 +239,16 @@ pub fn run_all_ai_tests(ctx: &ReducerContext) -> Result<(), String> {
     adversarial_drafts_test::test_payment_reversal_draft_preserves_finance_workflow(ctx)?;
     adversarial_drafts_test::test_execution_claim_is_exclusive(ctx)?;
     log::info!("✅ run_all_ai_tests complete");
+    Ok(())
+}
+
+#[spacetimedb::reducer]
+pub fn run_ai_prepaid_tests(ctx: &ReducerContext) -> Result<(), String> {
+    prepaid_test::test_owner_wildcard_cannot_fund(ctx)?;
+    prepaid_test::test_prepaid_cutover_and_settlement(ctx)?;
+    prepaid_test::test_funding_identity_and_reversal_bounds(ctx)?;
+    prepaid_test::test_old_month_holds_and_release(ctx)?;
+    prepaid_test::test_prepaid_owner_limit_does_not_mint_credit(ctx)?;
+    prepaid_test::test_prepaid_month_rollover_renewal(ctx)?;
     Ok(())
 }

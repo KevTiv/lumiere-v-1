@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test"
 
 import { matchesOperationResponse } from "./operation-response"
 import {
+  selectModuleTab,
   activeTabEntityTable,
   clickEntityActionAndWaitForReducer,
   fillField,
@@ -81,8 +82,8 @@ export async function runPickingActionViaInventoryUi(
     validate: "validate_stock_picking",
   } as const
 
-  await gotoModule(page, "/inventory", "inventory")
-  await page.getByTestId("module-tab-inventory-transfers").click()
+  await gotoModule(page, "/warehouse", "warehouse")
+  await selectModuleTab(page, "warehouse", "transfers")
   await selectEntityRowById(page, pickingId)
   await clickEntityActionAndWaitForReducer(
     page,
@@ -94,17 +95,18 @@ export async function runPickingActionViaInventoryUi(
 export async function expectCanonicalPickingFocus(
   page: Page,
   pickingId: number,
+  workspace: "inventory" | "warehouse" = "warehouse",
 ): Promise<void> {
   await expect(page).toHaveURL((url) => {
     return (
-      url.pathname === "/inventory" &&
+      url.pathname === `/${workspace}` &&
       url.searchParams.get("tab") === "transfers" &&
       url.searchParams.getAll("filter").length === 1 &&
       url.searchParams.get("filter") === `id:${pickingId}`
     )
   })
   await expect(
-    page.getByTestId("module-tab-inventory-transfers"),
+    page.getByTestId(`module-tab-${workspace}-transfers`),
   ).toHaveAttribute("aria-selected", "true")
 
   const table = activeTabEntityTable(page)
@@ -161,10 +163,12 @@ export async function partialValidatePickingViaInventoryUi(
   moveId: number,
   quantityDone: number,
 ): Promise<void> {
-  await gotoModule(page, "/inventory", "inventory")
-  await page.getByTestId("module-tab-inventory-transfers").click()
+  await gotoModule(page, "/warehouse", "warehouse")
+  await selectModuleTab(page, "warehouse", "transfers")
   await selectEntityRowById(page, pickingId)
-  await page.getByTestId("entity-action-partial-validate-picking").click()
+  const action = page.getByTestId("entity-action-partial-validate-picking")
+  await expect(action).toBeEnabled()
+  await action.click()
   await expect(
     page.getByTestId("form-modal-partial-delivery-validate"),
   ).toBeVisible({ timeout: 15_000 })

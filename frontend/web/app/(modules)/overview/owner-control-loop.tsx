@@ -1,5 +1,11 @@
 "use client"
 
+import { useWorkspaceProfile } from "@lumiere/ui/lib/workspace-profile-context"
+import { isWorkspaceHrefVisible } from "@lumiere/ui/lib/workspace-profile"
+import { useTranslation } from "@lumiere/i18n"
+import { ownerQueueHref } from "@/lib/owner-queues"
+import { useRBAC } from "@/lib/rbac-context"
+import type { Resource } from "@lumiere/ui/lib/rbac-types"
 import Link from "next/link"
 import { AlertTriangleIcon, ArrowRightIcon, BellRingIcon, CircleDollarSignIcon, PackageSearchIcon } from "lucide-react"
 
@@ -8,64 +14,86 @@ import { buttonVariants } from "@lumiere/ui/components/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@lumiere/ui/components/card"
 
 interface OwnerControlLoopProps {
-  overdueInvoices: number
-  unreconciledPayments: number
-  lowStockProducts: number
-  pendingMessageApprovals: number
+  overdueInvoices: number | string
+  unreconciledPayments: number | string
+  lowStockProducts: number | string
+  pendingMessageApprovals: number | string
+  draftBills?: number | string
+  expenseApprovals?: number | string
+  companyReady?: boolean
 }
 
 const CONTROL_ITEMS: Array<{
-  key: keyof OwnerControlLoopProps
+  key: "overdueInvoices" | "unreconciledPayments" | "lowStockProducts" | "pendingMessageApprovals" | "draftBills" | "expenseApprovals"
+  resource: Resource
   title: string
   description: string
   href: string
   action: string
   icon: typeof CircleDollarSignIcon
 }> = [
-  { key: "overdueInvoices", title: "Overdue customer balances", description: "Review open receivables and follow up from accounting.", href: "/accounting", action: "Open accounting", icon: CircleDollarSignIcon },
-  { key: "unreconciledPayments", title: "Reconciliation exceptions", description: "Match posted provider transactions to invoices or bills.", href: "/accounting", action: "Reconcile payments", icon: AlertTriangleIcon },
-  { key: "lowStockProducts", title: "Low-stock alerts", description: "Review replenishment priorities and current stock availability.", href: "/inventory", action: "Open inventory", icon: PackageSearchIcon },
-  { key: "pendingMessageApprovals", title: "Message approvals", description: "Approve or reject invoice reminders and customer batches.", href: "/messages", action: "Review messages", icon: BellRingIcon },
+  { key: "overdueInvoices", resource: "account_move", title: "Overdue customer balances", description: "Review open receivables and follow up from accounting.", href: ownerQueueHref("overdueInvoices"), action: "Open invoices", icon: CircleDollarSignIcon },
+  { key: "unreconciledPayments", resource: "account_move", title: "Reconciliation exceptions", description: "Match posted provider transactions to invoices or bills.", href: "/accounting?tab=payment-operations", action: "Reconcile payments", icon: AlertTriangleIcon },
+  { key: "lowStockProducts", resource: "module:inventory", title: "Low-stock alerts", description: "Review replenishment priorities and current stock availability.", href: ownerQueueHref("lowStockProducts"), action: "Open stock", icon: PackageSearchIcon },
+  { key: "pendingMessageApprovals", resource: "module:messages", title: "Message approvals", description: "Approve or reject invoice reminders and customer batches.", href: "/messages", action: "Review messages", icon: BellRingIcon },
+  { key: "draftBills", resource: "account_move", title: "Draft vendor bills", description: "Check vendor details, lines and evidence before posting.", href: ownerQueueHref("draftBills"), action: "Review bills", icon: CircleDollarSignIcon },
+  { key: "expenseApprovals", resource: "hr_expense_sheet", title: "Expense reports to review", description: "Open submitted reports and review their receipts and approval history.", href: "/expenses?tab=expense-sheets&filter=state%3ASubmitted", action: "Review reports", icon: AlertTriangleIcon },
 ]
 
 export function OwnerControlLoop(props: OwnerControlLoopProps) {
-  const attentionCount = Object.values(props).reduce((total, value) => total + value, 0)
+  const { t } = useTranslation()
+  const { checkPermission } = useRBAC()
+  const workspaceProfile = useWorkspaceProfile()
+  const countFor = (key: (typeof CONTROL_ITEMS)[number]["key"]) => props.companyReady === false
+    ? t("financeReview.selectCompany", { defaultValue: "Select a company" }) : props[key]
+  const priority = (item: (typeof CONTROL_ITEMS)[number]) => {
+    const value = countFor(item.key)
+    return typeof value === "number" ? (value > 0 ? 2 : 0) : 1
+  }
+  const visibleItems = CONTROL_ITEMS.filter((item) => props[item.key] != null
+    && isWorkspaceHrefVisible(workspaceProfile, item.href) && checkPermission(item.resource, "read").allowed)
+    .sort((a, b) => priority(b) - priority(a))
+  const values = visibleItems.map((item) => countFor(item.key))
+  const hasIncompleteReads = values.some((value) => typeof value !== "number")
+  const attentionCount = values.filter((value) => typeof value === "number" && value > 0).length
 
   return (
     <Card data-testid="owner-control-loop">
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <CardTitle>Owner control loop</CardTitle>
-            <CardDescription>Resolve today’s cash, stock, and customer exceptions from one queue.</CardDescription>
+            <CardTitle>{t("financeReview.queueTitle", { defaultValue: "Finance work queue" })}</CardTitle>
+            <CardDescription>{t("financeReview.queueScope", { defaultValue: "Open work for the active company. Counts reflect loaded records and are independent of the dashboard date range." })}</CardDescription>
           </div>
-          <Badge variant={attentionCount > 0 ? "destructive" : "secondary"}>{attentionCount} needing attention</Badge>
+          <Badge variant={attentionCount > 0 ? "destructive" : "secondary"}>
+            {hasIncompleteReads ? t("financeReview.queueIncomplete", { defaultValue: "Some counts unavailable" }) : t("financeReview.queueCount", { defaultValue: "{{count}} queues need attention", count: attentionCount })}
+          </Badge>
         </div>
       </CardHeader>
-      <CardContent className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        {CONTROL_ITEMS.map((item) => {
-          const count = props[item.key]
+      <CardContent className="flex flex-col divide-y">
+        {visibleItems.map((item) => {
+          const count = countFor(item.key)
           const Icon = item.icon
           return (
-            <div key={item.key} className="flex items-start justify-between gap-4 rounded-lg border p-4">
+            <div key={item.key} className="flex flex-wrap items-center justify-between gap-3 py-3" data-testid={`finance-queue-${item.key}`}>
               <div className="flex min-w-0 gap-3">
                 <Icon className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-medium">{item.title}</p>
-                    <Badge variant={count > 0 ? "destructive" : "secondary"}>{count}</Badge>
+                    <p className="font-medium">{t(`financeReview.queues.${item.key}.title`, { defaultValue: item.title })}</p>
+                    <Badge variant={typeof count === "number" && count > 0 ? "destructive" : "secondary"}>{count}</Badge>
                   </div>
-                  <p className="mt-1 text-sm text-muted-foreground">{item.description}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{t(`financeReview.queues.${item.key}.description`, { defaultValue: item.description })}</p>
                 </div>
               </div>
-              <Link className={buttonVariants({ size: "sm", variant: "outline" })} href={item.href}>{item.action}<ArrowRightIcon data-icon="inline-end" /></Link>
+              <Link className={buttonVariants({ size: "sm", variant: "outline" })} href={item.href}>{t(`financeReview.queues.${item.key}.${item.key === "lowStockProducts" ? "openStock" : "action"}`, { defaultValue: item.action })}<ArrowRightIcon data-icon="inline-end" /></Link>
             </div>
           )
         })}
       </CardContent>
-      <CardContent className="pt-0">
-        <Link className={buttonVariants({ variant: "secondary" })} href="/reports">Review owner reports<ArrowRightIcon data-icon="inline-end" /></Link>
-      </CardContent>
+      {checkPermission("module:reports", "read").allowed && isWorkspaceHrefVisible(workspaceProfile, "/reports") && <CardContent className="pt-0">
+        <Link className={buttonVariants({ variant: "secondary" })} href="/reports">{t("financeReview.openOwnerReports", { defaultValue: "Review owner reports" })}<ArrowRightIcon data-icon="inline-end" /></Link>
+      </CardContent>}
     </Card>
   )
 }

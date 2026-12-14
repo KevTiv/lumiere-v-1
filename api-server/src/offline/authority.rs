@@ -5,24 +5,19 @@ use crate::{
 };
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use stdb_auth::{has_resource_read_permission, resolve_http_sql_columns, FieldAccessContext};
+use stdb_auth::{
+    has_resource_field_projection_permission, has_resource_read_permission, FieldAccessContext,
+};
 
 pub fn require_fields(access: &FieldAccessContext) -> Result<(), ApiError> {
     if !has_resource_read_permission(Some(access), RESOURCE) {
         return Err(ApiError::Forbidden("Offline category read denied".into()));
     }
-    if access.is_superuser
-        || access
-            .role_permissions
-            .iter()
-            .any(|permission| permission == "*:*")
-    {
-        return Ok(());
-    }
-    let columns = resolve_http_sql_columns(RESOURCE, Some(access)).map_err(ApiError::Internal)?;
+    // The list projection can omit fields (e.g. sequence) for transport
+    // reasons. Dedicated routes use the canonical field policy instead.
     if FIELDS
         .iter()
-        .any(|field| !columns.iter().any(|column| column == field))
+        .any(|field| !has_resource_field_projection_permission(Some(access), RESOURCE, field))
     {
         return Err(ApiError::Forbidden(
             "Offline projection requires permission for every selected field".into(),
@@ -39,6 +34,16 @@ fn hash(value: &serde_json::Value) -> String {
 }
 
 pub fn version(access: &FieldAccessContext, company: u64, environment: &str) -> String {
+    let mut roles = access.role_ids.clone();
+    roles.sort_unstable();
+    roles.dedup();
+    let mut organization_permissions = access
+        .org_permissions
+        .iter()
+        .map(|grant| (&grant.resource, &grant.action, grant.allow))
+        .collect::<Vec<_>>();
+    organization_permissions.sort_unstable();
+    organization_permissions.dedup();
     let mut permissions = access.role_permissions.clone();
     permissions.sort();
     permissions.dedup();
@@ -56,9 +61,20 @@ pub fn version(access: &FieldAccessContext, company: u64, environment: &str) -> 
         .collect::<Vec<_>>();
     fields.sort();
     fields.dedup();
-    hash(
-        &json!({"protocol": "offline-categories-whole-commit-v1", "schema": SCHEMA_HASH, "environment": environment, "actor": access.identity_hex, "organization": access.organization_id.to_string(), "company": company.to_string(), "role": access.role_id.to_string(), "superuser": access.is_superuser, "permissions": permissions, "fields": fields}),
-    )
+    hash(&json!({
+        "protocol": "offline-categories-whole-commit-v1",
+        "schema": SCHEMA_HASH,
+        "environment": environment,
+        "actor": access.identity_hex,
+        "organization": access.organization_id.to_string(),
+        "company": company.to_string(),
+        "role": access.role_id.to_string(),
+        "roles": roles,
+        "superuser": access.is_superuser,
+        "permissions": permissions,
+        "organizationPermissions": organization_permissions,
+        "fields": fields,
+    }))
 }
 
 pub async fn resolve(
@@ -137,14 +153,30 @@ mod tests {
             identity_hex: "ab".repeat(32),
             role_permissions: vec!["product_category:read".into()],
             field_permissions: vec![],
+            role_ids: vec![1],
+            org_permissions: vec![],
         }
     }
     #[test]
-    fn missing_resource_or_selected_field_grant_denies() {
+    fn dedicated_projection_admits_inventory_readers_and_respects_explicit_denials() {
         let mut access = access();
+        require_fields(&access).unwrap();
+        access.role_permissions = vec!["module:inventory:read".into()];
+        require_fields(&access).unwrap();
+        access.org_permissions.push(stdb_auth::ActionPermission {
+            resource: "product_category".into(),
+            action: "read".into(),
+            allow: false,
+        });
         assert!(require_fields(&access).is_err());
+        access.role_permissions = vec!["*:*".into()];
+        assert!(require_fields(&access).is_err());
+        access.org_permissions.clear();
+        require_fields(&access).unwrap();
         access.role_permissions.clear();
         assert!(require_fields(&access).is_err());
+        access.is_superuser = true;
+        require_fields(&access).unwrap();
     }
     #[test]
     fn exact_selected_field_grant_is_admitted() {
@@ -164,19 +196,35 @@ mod tests {
         require_fields(&access).unwrap();
         access.field_permissions[0]
             .allowed_fields
-            .retain(|field| field != "name");
+            .retain(|field| field != "sequence");
         assert!(require_fields(&access).is_err());
     }
     #[test]
     fn fingerprints_are_order_independent_and_change_with_policy_or_scope() {
         let mut access = access();
         access.role_permissions.push("other:read".into());
+        access.role_ids.push(2);
+        access.org_permissions.push(stdb_auth::ActionPermission {
+            resource: "product".into(),
+            action: "read".into(),
+            allow: true,
+        });
         let original = version(&access, 9, "env");
         access.role_permissions.reverse();
+        access.role_ids.reverse();
+        access
+            .org_permissions
+            .push(access.org_permissions[0].clone());
         assert_eq!(original, version(&access, 9, "env"));
         assert_ne!(original, version(&access, 8, "env"));
         assert_ne!(original, version(&access, 9, "other-env"));
-        access.role_permissions.clear();
+        access.org_permissions.clear();
         assert_ne!(original, version(&access, 9, "env"));
+        let previous = version(&access, 9, "env");
+        access.role_ids.pop();
+        assert_ne!(previous, version(&access, 9, "env"));
+        let previous = version(&access, 9, "env");
+        access.role_permissions.clear();
+        assert_ne!(previous, version(&access, 9, "env"));
     }
 }

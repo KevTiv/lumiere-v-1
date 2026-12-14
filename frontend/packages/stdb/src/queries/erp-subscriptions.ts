@@ -342,14 +342,30 @@ export function subscriptionQueriesForResource(
 
   if (PRIVATE_CRM_RESOURCES.has(r)) return null;
 
-  // These Purchasing resources cannot be scoped safely in subscription SQL:
-  // partner-bank company ownership is optional, while landed-cost lines inherit
-  // company ownership from their parent. Keep realtime fail-closed and read them
-  // through the BFF, which applies the required row/parent filtering.
-  if (r === "partner-banks" || r === "landed-cost-lines") return null;
+  // These resources require BFF-side parent/company or ACL filtering, HR
+  // authorization, or sensitive-read auditing that subscription SQL cannot
+  // enforce. Keep them on authorized HTTP even for superusers: auditing only
+  // happens on the HTTP path.
+  if ([
+    "partner-banks",
+    "landed-cost-lines",
+    "profit-loss-lines",
+    "balance-sheet-lines",
+    "cash-flow-lines",
+    "bank-statement-import-lines",
+    "tax-deadline-reminders",
+    "consolidation-company-rates",
+    "hr-leave-allocations",
+    "hr-offboarding-checklists",
+    "hr-statutory-ids",
+    "document-signature-requests",
+    "document-legal-holds",
+    "document-external-refs",
+  ].includes(r)) return null;
 
   if (r === "roles") {
-    return [selectRolesActiveSql(ctx.fieldAccess)];
+    if (ctx.organizationId == null) return null;
+    return [selectRolesActiveSql(ctx.fieldAccess, ctx.organizationId)];
   }
 
   /** Org-scoped roots only; child tables used `IN (SELECT …)` which SpacetimeDB SQL rejects. */
@@ -368,8 +384,14 @@ export function subscriptionQueriesForResource(
   }
 
   if (r === "user-roles") {
-    if (!ctx.identityHex || ctx.identityHex === "unknown") return null;
-    return [selectUserRoleAssignmentsForIdentitySql(ctx.identityHex, ctx.fieldAccess)];
+    if (!ctx.identityHex || ctx.identityHex === "unknown" || ctx.organizationId == null) return null;
+    return [
+      selectUserRoleAssignmentsForIdentitySql(
+        ctx.identityHex,
+        ctx.fieldAccess,
+        ctx.organizationId,
+      ),
+    ];
   }
 
   if (r === "my-employee") {
@@ -412,44 +434,10 @@ export function subscriptionQueriesForResource(
     ];
   }
 
-  // Pilot ACL = owner-only on both WS and HTTP (not full `read_access_ids`).
-  // Folder: unrestricted OR caller is owner — SQL cannot express Vec<Identity> membership.
-  if (r === "document-folders") {
-    if (!ctx.identityHex || ctx.identityHex === "unknown") return null;
-    const org = ctx.organizationId;
-    if (org === undefined || org === null || Number.isNaN(Number(org))) return null;
-    const idLit = identitySqlLiteral(ctx.identityHex);
-    const cols = resolveHttpSqlColumns("document-folders", ctx.fieldAccess).join(", ");
-    return [
-      `SELECT ${cols} FROM doc_folder WHERE organization_id = ${Number(org)} AND (is_access_restricted = false OR owner_id = ${idLit})`,
-    ];
-  }
-
-  // Pilot ACL = owner-only on both WS and HTTP (match query_exec / erp_subscriptions.rs).
-  if (r === "documents" || r === "documents-deleted") {
-    if (!ctx.identityHex || ctx.identityHex === "unknown") return null;
-    const org = ctx.organizationId;
-    if (org === undefined || org === null || Number.isNaN(Number(org))) return null;
-    const idLit = identitySqlLiteral(ctx.identityHex);
-    const cols = resolveHttpSqlColumns(r, ctx.fieldAccess).join(", ");
-    const deleted = r === "documents-deleted" ? "true" : "false";
-    return [
-      `SELECT ${cols} FROM document WHERE organization_id = ${Number(org)} AND is_deleted = ${deleted} AND owner_id = ${idLit}`,
-    ];
-  }
-
-  // Pilot ACL = owner-only. `document_version` has no `owner_id`; SpacetimeDB SQL
-  // cannot JOIN/subquery parent `document.owner_id`. Filter by `created_by` (version
-  // author) — under owner-only docs the owner creates versions.
-  if (r === "document-versions") {
-    if (!ctx.identityHex || ctx.identityHex === "unknown") return null;
-    const org = ctx.organizationId;
-    if (org === undefined || org === null || Number.isNaN(Number(org))) return null;
-    const idLit = identitySqlLiteral(ctx.identityHex);
-    const cols = resolveHttpSqlColumns("document-versions", ctx.fieldAccess).join(", ");
-    return [
-      `SELECT ${cols} FROM document_version WHERE organization_id = ${Number(org)} AND created_by = ${idLit}`,
-    ];
+  // Folder ancestry, trash state and current company membership are enforced
+  // by the HTTP read owner. A raw subscription cannot reproduce those checks.
+  if (["document-folders", "document-folders-deleted", "documents", "documents-deleted", "document-versions"].includes(r)) {
+    return null;
   }
 
   if (r === "field-permissions") {

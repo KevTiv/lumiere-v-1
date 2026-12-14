@@ -16,7 +16,16 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use stdb_client::{ReducerCall, StdbClient};
 
-use crate::{harness::audit::PolicyDecision, tools::types::ToolOutput};
+use crate::{
+    harness::{
+        action_draft_bridge::{
+            ActionDraftControlOutcome, ActionDraftRequestIdentity, ActionDraftResolution,
+            ActionDraftWait,
+        },
+        audit::PolicyDecision,
+    },
+    tools::types::ToolOutput,
+};
 
 const MAX_EVIDENCE_RERETRIEVALS: u32 = 2;
 const MAX_GENERATION_REPAIRS: u32 = 2;
@@ -49,7 +58,9 @@ mod evidence_reretrieval_budget_tests {
 }
 
 use super::{
-    answer_gate::collect_json_figures,
+    answer_gate::{
+        answer_reason_is_repairable, answer_reason_needs_retrieval, collect_json_figures,
+    },
     decision_graph::{
         validate_graph, DecisionGraph, DecisionNode, GateCondition, GraphNode, StopReason,
     },
@@ -153,6 +164,17 @@ pub(crate) struct GovernedProgramOutcome {
     pub generation_output_tokens: u32,
 }
 
+impl GovernedProgramOutcome {
+    /// Content is releasable only after the governed answer gate completes.
+    /// `final_content` may also retain a protected review candidate for later
+    /// adjudication and must never be used directly by a route.
+    pub(crate) fn released_content(&self) -> Option<&str> {
+        matches!(&self.stop, GovernedProgramStop::Completed)
+            .then(|| self.final_content.as_deref())
+            .flatten()
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 enum NodeValue {
     Json(Value),
@@ -177,8 +199,82 @@ struct PendingApprovalCheckpoint {
     node_id: String,
     capability: String,
     reason: String,
+    #[serde(default)]
+    wait: Option<ActionDraftWait>,
+    /// Kept only to decode checkpoints written before exact wait identity was
+    /// persisted. Legacy checkpoints never auto-resume from this id alone.
+    #[serde(default)]
     draft_id: Option<u64>,
     next_node: String,
+}
+
+fn legacy_approval_migration_error(pending: &PendingApprovalCheckpoint) -> String {
+    let draft = pending
+        .draft_id
+        .map(|draft_id| format!("draft #{draft_id}"))
+        .unwrap_or_else(|| "an unknown draft".to_string());
+    format!(
+        "legacy awaiting-approval checkpoint for {draft} lacks exact request correlation; cancel this run and recreate the request"
+    )
+}
+
+fn legacy_approval_migration_stop(pending: &PendingApprovalCheckpoint) -> GovernedProgramStop {
+    GovernedProgramStop::Denied(legacy_approval_migration_error(pending))
+}
+
+#[cfg(test)]
+mod approval_checkpoint_tests {
+    use super::*;
+
+    #[test]
+    fn exact_wait_identity_survives_checkpoint_restart() {
+        let identity = ActionDraftRequestIdentity::new(7, 8, 41, "request-9").expect("identity");
+        let wait = ActionDraftWait::for_payload(
+            identity,
+            &json!({"capability": "create_sale_order", "arguments": {"company_id": 8}}),
+            73,
+        )
+        .expect("wait");
+        let checkpoint = PendingApprovalCheckpoint {
+            node_id: "approval".to_string(),
+            capability: "create_sale_order".to_string(),
+            reason: "human approval required".to_string(),
+            wait: Some(wait.clone()),
+            draft_id: Some(wait.draft_id),
+            next_node: "complete".to_string(),
+        };
+
+        let encoded = serde_json::to_string(&checkpoint).expect("serialize checkpoint");
+        let restored: PendingApprovalCheckpoint =
+            serde_json::from_str(&encoded).expect("restore checkpoint");
+
+        assert_eq!(restored.wait, Some(wait));
+        assert_eq!(restored.draft_id, Some(73));
+    }
+
+    #[test]
+    fn legacy_draft_id_checkpoint_requires_terminal_cancel_and_recreate() {
+        let restored: PendingApprovalCheckpoint = serde_json::from_value(json!({
+            "node_id": "approval",
+            "capability": "create_sale_order",
+            "reason": "human approval required",
+            "draft_id": 73,
+            "next_node": "complete"
+        }))
+        .expect("decode legacy checkpoint");
+
+        assert!(restored.wait.is_none());
+        assert_eq!(restored.draft_id, Some(73));
+        assert_eq!(
+            legacy_approval_migration_error(&restored),
+            "legacy awaiting-approval checkpoint for draft #73 lacks exact request correlation; cancel this run and recreate the request"
+        );
+        assert!(matches!(
+            legacy_approval_migration_stop(&restored),
+            GovernedProgramStop::Denied(reason)
+                if reason.contains("cancel this run and recreate")
+        ));
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -732,7 +828,7 @@ impl IntelligenceEventRecorder for StdbIntelligenceEventRecorder<'_> {
                         "decision_type_version": request.decision_type.version,
                         "request_hash": request_hash,
                         "request_json": serde_json::to_string(request)?,
-                        "outcome_kind": decision_kind_label(response.kind),
+                        "outcome_kind": response.kind.wire_label(),
                         "output_json": serde_json::to_string(response)?,
                         "confidence": confidence,
                         "provider": response.provider.clone(),
@@ -1040,27 +1136,6 @@ struct DecisionExecution {
     review_reason: Option<String>,
 }
 
-fn answer_reason_needs_retrieval(reason: &str) -> bool {
-    let reason = reason.to_ascii_lowercase();
-    ["evidence", "citation", "source", "support", "ground"]
-        .iter()
-        .any(|needle| reason.contains(needle))
-}
-
-fn answer_reason_is_repairable(reason: &str) -> bool {
-    let reason = reason.to_ascii_lowercase();
-    ![
-        "forbidden",
-        "denied",
-        "revoked",
-        "withdrawn",
-        "out of scope",
-        "unauthorized",
-    ]
-    .iter()
-    .any(|needle| reason.contains(needle))
-}
-
 fn recovery_evidence_node(graph: &DecisionGraph, target: &str) -> Option<String> {
     graph.nodes.iter().find_map(|node| match &node.kind {
         DecisionNode::AcquireEvidence(acquire)
@@ -1116,7 +1191,7 @@ fn poll_backoff_ms(attempt: u32) -> u64 {
         .min(POLL_MAX_BACKOFF_MS)
 }
 
-fn graph_hash(graph: &DecisionGraph) -> String {
+pub(super) fn graph_hash(graph: &DecisionGraph) -> String {
     let mut canonical = graph
         .nodes
         .iter()
@@ -1191,13 +1266,9 @@ impl GovernedProgramExecutor<'_> {
         let max_steps = graph.nodes.len().saturating_mul(16).max(32);
 
         if let Some(pending) = pending_approval {
-            let Some(draft_id) = pending.draft_id else {
+            let Some(wait) = pending.wait else {
                 return Ok(outcome(
-                    GovernedProgramStop::PendingApproval {
-                        capability: pending.capability,
-                        reason: pending.reason,
-                        draft_id: None,
-                    },
+                    legacy_approval_migration_stop(&pending),
                     None,
                     values,
                     trace,
@@ -1205,9 +1276,25 @@ impl GovernedProgramExecutor<'_> {
                     capability_calls,
                 ));
             };
-            match self.capabilities.approval_status(draft_id).await? {
-                super::governed_services::ApprovalStatus::Approved {
-                    execution_record_id,
+            let draft_id = wait.draft_id;
+            let current_identity = ActionDraftRequestIdentity::new(
+                context.organization_id,
+                context.company_id,
+                context.run_id,
+                &wait.identity.request_id,
+            )
+            .context("build current approval resume identity")?;
+            match self
+                .capabilities
+                .approval_status(&wait, &current_identity)
+                .await?
+            {
+                ActionDraftControlOutcome::Resume {
+                    resolution:
+                        ActionDraftResolution::Approved {
+                            execution_record_id,
+                        },
+                    ..
                 } => {
                     values.insert(
                         pending.node_id.clone(),
@@ -1233,7 +1320,11 @@ impl GovernedProgramExecutor<'_> {
                     });
                     current = pending.next_node;
                 }
-                super::governed_services::ApprovalStatus::Pending => {
+                ActionDraftControlOutcome::Wait { .. }
+                | ActionDraftControlOutcome::Resume {
+                    resolution: ActionDraftResolution::Pending,
+                    ..
+                } => {
                     return Ok(outcome(
                         GovernedProgramStop::PendingApproval {
                             capability: pending.capability,
@@ -1247,7 +1338,10 @@ impl GovernedProgramExecutor<'_> {
                         capability_calls,
                     ));
                 }
-                super::governed_services::ApprovalStatus::Rejected(reason) => {
+                ActionDraftControlOutcome::Resume {
+                    resolution: ActionDraftResolution::Rejected { reason },
+                    ..
+                } => {
                     return Ok(outcome(
                         GovernedProgramStop::Denied(reason),
                         None,
@@ -1542,7 +1636,8 @@ impl GovernedProgramExecutor<'_> {
                                     node_id: node.id.clone(),
                                     capability: request.capability.clone(),
                                     reason: request.reason.clone(),
-                                    draft_id: request.draft_id,
+                                    wait: request.wait.clone(),
+                                    draft_id: request.draft_id(),
                                     next_node,
                                 }),
                                 "awaiting_approval",
@@ -1550,9 +1645,9 @@ impl GovernedProgramExecutor<'_> {
                             .await?;
                             return Ok(outcome(
                                 GovernedProgramStop::PendingApproval {
+                                    draft_id: request.draft_id(),
                                     capability: request.capability,
                                     reason: request.reason,
-                                    draft_id: request.draft_id,
                                 },
                                 None,
                                 values,
@@ -1661,7 +1756,8 @@ impl GovernedProgramExecutor<'_> {
                                     node_id: node.id.clone(),
                                     capability: request.capability.clone(),
                                     reason: request.reason.clone(),
-                                    draft_id: request.draft_id,
+                                    wait: request.wait.clone(),
+                                    draft_id: request.draft_id(),
                                     next_node,
                                 }),
                                 "awaiting_approval",
@@ -1669,9 +1765,9 @@ impl GovernedProgramExecutor<'_> {
                             .await?;
                             return Ok(outcome(
                                 GovernedProgramStop::PendingApproval {
+                                    draft_id: request.draft_id(),
                                     capability: request.capability,
                                     reason: request.reason,
-                                    draft_id: request.draft_id,
                                 },
                                 None,
                                 values,
@@ -1737,15 +1833,27 @@ impl GovernedProgramExecutor<'_> {
                                 &evidence_overlays,
                             ),
                             format: generate.format.clone(),
-                            instructions: context.generation_instructions.clone(),
+                            response_format: if report_evidence_node(context).is_some() {
+                                super::intelligence::GenerationResponseFormat::FinalDraft
+                            } else if super::governed_programs::governed_program_for_skill(
+                                "rag_generation",
+                            )
+                            .is_some_and(|entry| entry.program_ref == context.program_ref)
+                            {
+                                super::intelligence::GenerationResponseFormat::RagAnswer
+                            } else {
+                                super::intelligence::GenerationResponseFormat::Text
+                            },
+                            instructions: report_generation_instructions(context),
                             max_tokens: context.generation_max_tokens,
                         })
                         .await?;
-                    let draft = FinalDraft {
-                        content: response.content.clone(),
-                        citations: evidence_for_node(&node, &values, &context.evidence),
-                        ..Default::default()
-                    };
+                    let draft = generated_draft(
+                        context,
+                        &response.content,
+                        evidence_for_node(&node, &values, &context.evidence),
+                    )?;
+                    validate_report_support(context, &draft, &values)?;
                     let known_evidence = known_evidence_for_run(context, &values);
                     let data_figures = data_figures_for_run(&values);
                     let report = self
@@ -1760,10 +1868,10 @@ impl GovernedProgramExecutor<'_> {
                         .await?;
                     let admitted = match report.outcome {
                         AnswerAdmissionOutcome::Admitted => {
-                            Ok((response.content.clone(), "generated answer admitted"))
+                            Ok((draft.content.clone(), "generated answer admitted"))
                         }
                         AnswerAdmissionOutcome::Qualified { limitations } => Ok((
-                            qualified_content(&response.content, &limitations),
+                            qualified_content(&draft.content, &limitations),
                             "generated answer admitted with limitations",
                         )),
                         AnswerAdmissionOutcome::RequiresReview { reason } => {
@@ -1849,7 +1957,7 @@ impl GovernedProgramExecutor<'_> {
                         Err(reason) => {
                             let mut review = outcome(
                                 GovernedProgramStop::ReviewRequired(reason),
-                                Some(response.content.clone()),
+                                Some(draft.content.clone()),
                                 values,
                                 trace,
                                 decision_calls,
@@ -1993,7 +2101,8 @@ impl GovernedProgramExecutor<'_> {
                                             node_id: node.id.clone(),
                                             capability: request.capability.clone(),
                                             reason: request.reason.clone(),
-                                            draft_id: request.draft_id,
+                                            wait: request.wait.clone(),
+                                            draft_id: request.draft_id(),
                                             next_node,
                                         }),
                                         "awaiting_approval",
@@ -2001,9 +2110,9 @@ impl GovernedProgramExecutor<'_> {
                                     .await?;
                                     return Ok(outcome(
                                         GovernedProgramStop::PendingApproval {
+                                            draft_id: request.draft_id(),
                                             capability: request.capability,
                                             reason: request.reason,
-                                            draft_id: request.draft_id,
                                         },
                                         None,
                                         values,
@@ -2052,6 +2161,7 @@ impl GovernedProgramExecutor<'_> {
                             ));
                         }
                         ReasoningOutcome::FinalDraft(draft) => {
+                            validate_report_support(context, &draft, &values)?;
                             let known_evidence = known_evidence_for_run(context, &values);
                             let data_figures = data_figures_for_run(&values);
                             let report = self
@@ -2257,7 +2367,8 @@ impl GovernedProgramExecutor<'_> {
                         node_id: node.id.clone(),
                         capability: request.capability.clone(),
                         reason: request.reason.clone(),
-                        draft_id: request.draft_id,
+                        wait: request.wait.clone(),
+                        draft_id: request.draft_id(),
                         next_node,
                     };
                     self.checkpoint(
@@ -2278,9 +2389,9 @@ impl GovernedProgramExecutor<'_> {
                     .await?;
                     return Ok(outcome(
                         GovernedProgramStop::PendingApproval {
+                            draft_id: request.draft_id(),
                             capability: request.capability,
                             reason: request.reason,
-                            draft_id: request.draft_id,
                         },
                         None,
                         values,
@@ -2655,11 +2766,24 @@ impl GovernedProgramExecutor<'_> {
                     policy,
                     calibration_profile,
                     on,
+                }
+                | GateCondition::ProbabilityThresholdPolicy {
+                    policy,
+                    calibration_profile,
+                    on,
                 } => {
-                    // No confidence signal at all: this branch cannot
+                    // No selected signal at all: this branch cannot
                     // match — try the remaining branches rather than
                     // failing the whole gate.
-                    let Some(raw) = decision.confidence else {
+                    let signal = if matches!(
+                        branch.condition,
+                        GateCondition::ProbabilityThresholdPolicy { .. }
+                    ) {
+                        decision.probability
+                    } else {
+                        decision.confidence
+                    };
+                    let Some(raw) = signal else {
                         continue;
                     };
                     let mut confidence = Confidence::Raw(raw);
@@ -2711,6 +2835,127 @@ fn json_fingerprint(value: &Value) -> Result<String> {
     Ok(format!("{:x}", Sha256::digest(encoded)))
 }
 
+fn report_evidence_node(context: &GovernedProgramContext) -> Option<&'static str> {
+    if context.program_ref == super::governed_programs::REPORT_ANALYSIS_PROGRAM_REF {
+        Some("analytics")
+    } else if lumiere_finance_review_core::SKILLS
+        .iter()
+        .any(|s| s.program == context.program_ref)
+    {
+        Some("finance_read")
+    } else {
+        None
+    }
+}
+
+fn report_generation_instructions(context: &GovernedProgramContext) -> Option<String> {
+    if report_evidence_node(context).is_none() {
+        return context.generation_instructions.clone();
+    }
+    let schema = r#"Submit one FinalDraft through the required typed response contract:
+{"content":"...","citations":[],"claims":[{"text":"...","supports":[{"kind":"analytics_snapshot","id":"copy from evidencePassage","source_version":"copy exactly","passage_key":"result"}]}],"calculations":[]}.
+Use only the server-recorded observations in the analytics result (artifacts[].artifacts.evidencePassage). Copy their
+citation identity exactly. State at most eight claims. Their text, in order,
+must cover all content (apart from whitespace). Build content by joining the exact
+claim text in order with spaces. Include headings, labels and citation markers
+only if they are part of a supported claim; prefer plain factual sentences. Every claim must be supported
+by the cited observation. Describe bounded snapshot results, including empty
+results, without asserting that they describe all records or current future state.
+Do not invent causes, trends, currencies, or comparisons. Each stated calculation
+must include its operation, operands, label, and claimed_result."#;
+    let schema = if report_evidence_node(context) == Some("finance_read") {
+        schema
+            .replace("analytics_snapshot", "finance_review_snapshot")
+            .replace("analytics result", "finance result")
+    } else {
+        schema.to_string()
+    };
+    Some(match &context.generation_instructions {
+        Some(existing) => format!("{existing}\n{schema}"),
+        None => schema.to_string(),
+    })
+}
+
+fn generated_draft(
+    context: &GovernedProgramContext,
+    content: &str,
+    citations: Vec<EvidenceRef>,
+) -> Result<FinalDraft> {
+    if report_evidence_node(context).is_none() {
+        return Ok(FinalDraft {
+            content: content.to_string(),
+            citations,
+            ..Default::default()
+        });
+    }
+    let Ok(mut draft) = serde_json::from_str::<FinalDraft>(content) else {
+        // Older providers may still return prose. It cannot acquire claims or
+        // citations by co-occurrence; the unchanged answer gate holds it.
+        return Ok(FinalDraft {
+            content: content.to_string(),
+            citations,
+            ..Default::default()
+        });
+    };
+    draft.validate()?;
+    for citation in citations {
+        if !draft.citations.contains(&citation) {
+            draft.citations.push(citation);
+        }
+    }
+    Ok(draft)
+}
+
+/// A report can cite only the observations returned by its own analytics node.
+/// The catalog still resolves status, text/hash and scope independently.
+fn validate_report_support(
+    context: &GovernedProgramContext,
+    draft: &FinalDraft,
+    values: &HashMap<String, NodeValue>,
+) -> Result<()> {
+    if report_evidence_node(context).is_none() || draft.claims.is_empty() {
+        return Ok(());
+    }
+    let normalized_content = draft
+        .content
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let normalized_claims = draft
+        .claims
+        .iter()
+        .flat_map(|claim| claim.text.split_whitespace())
+        .collect::<Vec<_>>()
+        .join(" ");
+    if draft.claims.len() > 8 || normalized_content != normalized_claims {
+        bail!("report claims must cover the complete answer in order, with at most eight claims");
+    }
+    let passages = match values.get(report_evidence_node(context).context("report source missing")?)
+    {
+        Some(NodeValue::Tool(output)) => output.data.get("artifacts").and_then(Value::as_array),
+        _ => None,
+    };
+    for support in draft.claims.iter().flat_map(|claim| &claim.supports) {
+        let bound = passages.is_some_and(|passages| {
+            passages
+                .iter()
+                .filter_map(|artifact| artifact.get("artifacts")?.get("evidencePassage"))
+                .any(|passage| {
+                    passage.get("kind").and_then(Value::as_str) == Some(support.kind.as_str())
+                        && passage.get("id").and_then(Value::as_str) == Some(support.id.as_str())
+                        && passage.get("source_version").and_then(Value::as_str)
+                            == Some(support.source_version.as_str())
+                        && passage.get("passage_key").and_then(Value::as_str)
+                            == Some(support.passage_key.as_str())
+                })
+        });
+        if !bound {
+            bail!("report cites a passage outside this run's analytics observations");
+        }
+    }
+    Ok(())
+}
+
 fn evidence_for_node(
     node: &GraphNode,
     values: &HashMap<String, NodeValue>,
@@ -2749,6 +2994,36 @@ fn known_evidence_for_run(
                 kind: "capability_output".to_string(),
                 id: node_id.clone(),
             });
+        }
+    }
+    // Source tools record immutable passages before returning them. Bind only
+    // the declared program's source node and passage kind. Claim supports still
+    // pass exact observation, catalog and semantic checks.
+    if let Some(node) = report_evidence_node(context) {
+        let kind = if node == "finance_read" {
+            "finance_review_snapshot"
+        } else {
+            "analytics_snapshot"
+        };
+        if let Some(NodeValue::Tool(output)) = values.get(node) {
+            if let Some(artifacts) = output.data.get("artifacts").and_then(Value::as_array) {
+                let run_prefix = format!("run:{}:", context.run_id);
+                for passage in artifacts
+                    .iter()
+                    .filter_map(|artifact| artifact.get("artifacts")?.get("evidencePassage"))
+                {
+                    if let Some(id) = passage.get("id").and_then(Value::as_str) {
+                        if passage.get("kind").and_then(Value::as_str) == Some(kind)
+                            && id.starts_with(&run_prefix)
+                        {
+                            known.insert(EvidenceRef {
+                                kind: kind.to_string(),
+                                id: id.to_string(),
+                            });
+                        }
+                    }
+                }
+            }
         }
     }
     known
@@ -2798,7 +3073,7 @@ mod generated_capability_detection_tests {
 
     #[test]
     fn a_built_in_tool_name_does_not_request_generated_capabilities() {
-        // report_analysis_graph()'s real "analytics_summary" node — a
+        // The catalog's real "analytics_summary" node — a
         // ToolRegistry built-in, not a catalog entry.
         let graph = graph_with(GraphNode {
             id: "analytics".to_string(),
@@ -2841,117 +3116,6 @@ mod generated_capability_detection_tests {
             }),
         });
         assert!(graph_requests_generated_capabilities(&graph).unwrap());
-    }
-}
-
-pub(super) fn report_analysis_graph() -> DecisionGraph {
-    use super::decision_graph::{
-        CapabilityNode, ComputeNode, GateBranch, GateNode, GenerateNode, ProbabilityDecisionNode,
-        ReasonNode, VerifyNode,
-    };
-    use super::intelligence::{
-        DecisionTypeRef, PROPOSAL_KIND_CLARIFICATION, PROPOSAL_KIND_FINAL_DRAFT,
-    };
-
-    DecisionGraph {
-        entry: "input".to_string(),
-        nodes: vec![
-            GraphNode {
-                id: "input".to_string(),
-                depends_on: Vec::new(),
-                next: Some("analytics".to_string()),
-                kind: DecisionNode::Compute(ComputeNode {
-                    function_ref: "program_input".to_string(),
-                }),
-            },
-            GraphNode {
-                id: "analytics".to_string(),
-                depends_on: vec!["input".to_string()],
-                next: Some("verify_analytics".to_string()),
-                kind: DecisionNode::Capability(CapabilityNode {
-                    capability: "analytics_summary".to_string(),
-                }),
-            },
-            GraphNode {
-                id: "verify_analytics".to_string(),
-                depends_on: vec!["analytics".to_string()],
-                next: Some("attention".to_string()),
-                kind: DecisionNode::Verify(VerifyNode {
-                    source: "analytics".to_string(),
-                }),
-            },
-            GraphNode {
-                id: "attention".to_string(),
-                depends_on: vec!["analytics".to_string()],
-                next: Some("route".to_string()),
-                kind: DecisionNode::Probability(ProbabilityDecisionNode {
-                    decision_type: DecisionTypeRef {
-                        name: "ReportAttentionNeed".to_string(),
-                        version: 1,
-                    },
-                    question: "How likely is it that this analytics summary contains a material pattern that deserves focused human follow-up?".to_string(),
-                }),
-            },
-            GraphNode {
-                id: "route".to_string(),
-                depends_on: vec!["attention".to_string()],
-                next: None,
-                kind: DecisionNode::Gate(GateNode {
-                    source: "attention".to_string(),
-                    branches: vec![
-                        GateBranch {
-                            condition: GateCondition::ProbabilityAtLeast(0.65),
-                            target: "generate_attention".to_string(),
-                        },
-                        GateBranch {
-                            condition: GateCondition::ProbabilityBelow(0.35),
-                            target: "generate_standard".to_string(),
-                        },
-                        GateBranch {
-                            condition: GateCondition::Default,
-                            target: "reason_ambiguous".to_string(),
-                        },
-                    ],
-                }),
-            },
-            GraphNode {
-                id: "reason_ambiguous".to_string(),
-                depends_on: vec!["analytics".to_string(), "attention".to_string()],
-                next: None,
-                kind: DecisionNode::Reason(ReasonNode {
-                    allowed_proposal_kinds: vec![
-                        PROPOSAL_KIND_FINAL_DRAFT.to_string(),
-                        PROPOSAL_KIND_CLARIFICATION.to_string(),
-                    ],
-                    max_iterations: 1,
-                    loop_back_to: None,
-                }),
-            },
-            GraphNode {
-                id: "generate_attention".to_string(),
-                depends_on: vec!["analytics".to_string(), "attention".to_string()],
-                next: None,
-                kind: DecisionNode::Generate(GenerateNode {
-                    format: "concise report highlighting material patterns and follow-up items".to_string(),
-                }),
-            },
-            GraphNode {
-                id: "generate_standard".to_string(),
-                depends_on: vec!["analytics".to_string(), "attention".to_string()],
-                next: None,
-                kind: DecisionNode::Generate(GenerateNode {
-                    format: "concise analytical summary".to_string(),
-                }),
-            },
-        ],
-    }
-}
-
-fn decision_kind_label(kind: DecisionKind) -> &'static str {
-    match kind {
-        DecisionKind::Choice => "choice",
-        DecisionKind::Score => "score",
-        DecisionKind::Probability => "probability",
     }
 }
 
@@ -3016,6 +3180,82 @@ mod continuation_lineage_tests {
             }],
             generation_instructions: None,
             generation_max_tokens: None,
+        }
+    }
+
+    #[test]
+    fn report_snapshot_refs_require_this_runs_actual_analytics_output() {
+        let mut context = context("baseline");
+        context.program_ref = super::super::governed_programs::REPORT_ANALYSIS_PROGRAM_REF.into();
+        let valid = EvidenceRef {
+            kind: "analytics_snapshot".into(),
+            id: "run:13:stock_movement_by_state".into(),
+        };
+        let foreign = EvidenceRef {
+            id: "run:12:stock_movement_by_state".into(),
+            ..valid.clone()
+        };
+        let absent = EvidenceRef {
+            id: "run:13:missing_operation".into(),
+            ..valid.clone()
+        };
+        let output = ToolOutput {
+            summary: "recorded observations".into(),
+            data: json!({"artifacts": [
+                {"artifacts": {"evidencePassage": {"kind": valid.kind, "id": valid.id}}},
+                {"artifacts": {"evidencePassage": {"kind": foreign.kind, "id": foreign.id}}}
+            ]}),
+            citations: Vec::new(),
+            row_count: Some(0),
+        };
+        let values = HashMap::from([("analytics".into(), NodeValue::Tool(output.clone()))]);
+        let known = known_evidence_for_run(&context, &values);
+        assert!(known.contains(&valid));
+        assert!(!known.contains(&foreign));
+        assert!(!known.contains(&absent));
+        let wrong_node = HashMap::from([("unrelated".into(), NodeValue::Tool(output))]);
+        assert!(!known_evidence_for_run(&context, &wrong_node).contains(&valid));
+        context.program_ref = "other-program".into();
+        assert!(!known_evidence_for_run(&context, &values).contains(&valid));
+    }
+
+    #[test]
+    fn finance_snapshot_refs_require_each_programs_actual_source_output() {
+        for skill in lumiere_finance_review_core::SKILLS {
+            let mut context = context("baseline");
+            context.program_ref = skill.program.into();
+            let valid = EvidenceRef {
+                kind: "finance_review_snapshot".into(),
+                id: format!("run:13:finance_review:{}", skill.key),
+            };
+            let foreign = EvidenceRef {
+                id: format!("run:12:finance_review:{}", skill.key),
+                ..valid.clone()
+            };
+            let wrong_kind = EvidenceRef {
+                kind: "analytics_snapshot".into(),
+                ..valid.clone()
+            };
+            let output = ToolOutput {
+                summary: "recorded finance observations".into(),
+                data: json!({"artifacts": [
+                    {"artifacts": {"evidencePassage": {"kind": valid.kind, "id": valid.id}}},
+                    {"artifacts": {"evidencePassage": {"kind": foreign.kind, "id": foreign.id}}},
+                    {"artifacts": {"evidencePassage": {"kind": wrong_kind.kind, "id": wrong_kind.id}}}
+                ]}),
+                citations: Vec::new(),
+                row_count: Some(1),
+            };
+            let values = HashMap::from([("finance_read".into(), NodeValue::Tool(output.clone()))]);
+            let known = known_evidence_for_run(&context, &values);
+            assert!(known.contains(&valid), "{}", skill.key);
+            assert!(!known.contains(&foreign));
+            assert!(!known.contains(&wrong_kind));
+            let wrong_node = HashMap::from([("analytics".into(), NodeValue::Tool(output))]);
+            assert!(!known_evidence_for_run(&context, &wrong_node).contains(&valid));
+            assert!(!known_evidence_for_run(&context, &HashMap::new()).contains(&valid));
+            context.program_ref = "other-program".into();
+            assert!(!known_evidence_for_run(&context, &values).contains(&valid));
         }
     }
 
@@ -3844,7 +4084,7 @@ mod threshold_gate_tests {
     }
 
     #[tokio::test]
-    async fn a_generated_answer_with_ungrounded_figures_completes_qualified() {
+    async fn a_generated_answer_with_ungrounded_figures_requires_review() {
         let recorder = RecordingIntelligenceRecorder::default();
         let outcome = run_with_real_gate(
             &generate_graph(),
@@ -3853,19 +4093,20 @@ mod threshold_gate_tests {
             &recorder,
         )
         .await;
-        assert!(matches!(outcome.stop, GovernedProgramStop::Completed));
-        let content = outcome.final_content.unwrap();
-        assert!(content.contains("Revenue was $9,999.99"));
-        assert!(content.contains("Limitations of this answer:"));
-        assert!(content.contains("9,999.99"));
+        assert!(matches!(
+            outcome.stop,
+            GovernedProgramStop::ReviewRequired(_)
+        ));
+        // The candidate remains available to the protected reviewer workflow,
+        // but the stop state prevents it from being released as a completed answer.
         assert_eq!(
-            outcome.trace.last().unwrap().summary,
-            "generated answer admitted with limitations"
+            outcome.final_content.as_deref(),
+            Some("Revenue was $9,999.99 this quarter.")
         );
     }
 
     #[tokio::test]
-    async fn a_generated_answer_without_material_figures_is_admitted_plainly() {
+    async fn a_claimless_generated_answer_requires_review() {
         let recorder = RecordingIntelligenceRecorder::default();
         let outcome = run_with_real_gate(
             &generate_graph(),
@@ -3874,8 +4115,14 @@ mod threshold_gate_tests {
             &recorder,
         )
         .await;
-        assert!(matches!(outcome.stop, GovernedProgramStop::Completed));
-        assert_eq!(outcome.final_content.unwrap(), "3 orders shipped in 2024.");
+        assert!(matches!(
+            outcome.stop,
+            GovernedProgramStop::ReviewRequired(_)
+        ));
+        assert_eq!(
+            outcome.final_content.as_deref(),
+            Some("3 orders shipped in 2024.")
+        );
     }
 
     #[tokio::test]

@@ -305,13 +305,28 @@ fn assert_effects(
         .filter(|change| change.commit_sequence == commit.sequence)
         .collect();
     changes.sort_by_key(|change| change.ordinal);
+    let is_import = operation == "erp.import_product_category_csv";
     if commit.operation_id != operation
-        || commit.row_change_count as usize != rows.len()
-        || changes.len() != rows.len()
+        || commit.row_change_count as usize != changes.len()
+        || changes.len() != rows.len() + 2
+        || !changes.iter().enumerate().all(|(ordinal, change)| {
+            change.ordinal as usize == ordinal && change.organization_id == organization_id
+        })
     {
         return Err(format!("{operation} commit envelope mismatch"));
     }
-    for (ordinal, (change, row)) in changes.iter().zip(rows).enumerate() {
+    let category_rows = if is_import {
+        if changes[0].table_name != "import_job" || changes[1].table_name != "import_job_error" {
+            return Err("Missing partial import job or error evidence".into());
+        }
+        &changes[2..]
+    } else {
+        if changes[1].table_name != "audit_log" || changes[2].table_name != "business_change" {
+            return Err(format!("{operation} did not atomically capture history"));
+        }
+        &changes[..rows.len()]
+    };
+    for (change, row) in category_rows.iter().zip(rows) {
         let expected = serde_json::to_value(spacetimedb_sats::serde::SerdeWrapper::from_ref(row))
             .map_err(|error| error.to_string())?;
         let actual: serde_json::Value = serde_json::from_str(
@@ -321,15 +336,14 @@ fn assert_effects(
                 .ok_or("Category effect row missing")?,
         )
         .map_err(|error| error.to_string())?;
-        if change.ordinal as usize != ordinal
-            || change.organization_id != organization_id
-            || change.table_name != "product_category"
+        if change.table_name != "product_category"
             || change.change_kind != "upsert"
             || change.row_identity_json != format!(r#"{{"id":{}}}"#, row.id)
             || actual != expected
         {
             return Err(format!(
-                "{operation} did not persist the exact category effect at ordinal {ordinal}"
+                "{operation} did not persist the exact category effect at ordinal {}",
+                change.ordinal
             ));
         }
     }

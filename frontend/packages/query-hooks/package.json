@@ -11,6 +11,7 @@
     "./subscription-query": "./src/subscription-query.ts",
     "./semantic-operation-outcome": "./src/semantic-operation-outcome.ts",
     "./ai-ui-context": "./src/ai-ui-context.ts",
+    "./assistant-actions": "./src/assistant-actions.ts",
     "./action-draft-intent": "./src/action-draft-intent.ts",
     "./erp-ai-selection-context": "./src/erp-ai-selection-context.tsx",
     "./hooks/crm": "./src/hooks/crm-public.ts",
@@ -21,15 +22,16 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test src/hooks/*.test.ts"
+    "test": "node --import tsx --test src/assistant-actions.test.ts src/hooks/*.test.ts"
   },
   "dependencies": {
     "@lumiere/api-client": "workspace:*",
-    "@lumiere/contracts": "github:KevTiv/lumiere-contracts#v0.3.75&path:packages/contracts",
+    "@lumiere/contracts": "file:../../vendor/lumiere-contracts-0.3.196.tgz",
     "@lumiere/erp-session": "workspace:*",
     "@lumiere/erp-shared": "workspace:*",
     "@lumiere/erp-workflows": "workspace:*",
     "@lumiere/i18n": "workspace:*",
+    "@lumiere/presentation-core": "workspace:*",
     "@lumiere/stdb": "workspace:*",
     "@tanstack/react-query": "5.96.2",
     "react": "^19.2.4"
@@ -42,5 +44,8 @@
     "@types/react": "^19.2.0",
     "tsx": "^4.20.5",
     "typescript": "^5.9.0"
+  },
+  "engines": {
+    "node": "26.x"
   }
 }

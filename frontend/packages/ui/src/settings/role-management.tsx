@@ -19,14 +19,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import {
   Accordion,
   AccordionContent,
@@ -47,6 +41,7 @@ import {
 import type { Role, Resource, Action } from "@/lib/rbac-types"
 import { cn } from "@/lib/utils"
 import { useTranslation } from "@lumiere/i18n"
+import { useConfirmDialog } from "@lumiere/ui/hooks/use-confirm-dialog"
 import { rolePillClassForColor, roleSwatchClass } from "@/lib/theme-colors"
 import { FieldPermissionsEditor } from "./field-permissions-editor"
 
@@ -61,6 +56,7 @@ const roleColors = [
 
 export function RoleManagement() {
   const { t } = useTranslation()
+  const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog()
   const { organizationId } = useErpSession()
   const orgReady = hasValidOrganizationId(organizationId)
   const orgBigInt = orgReady ? BigInt(organizationId) : 0n
@@ -82,6 +78,7 @@ export function RoleManagement() {
   const [selectedPermissions, setSelectedPermissions] = useState<Map<string, Set<Action>>>(new Map())
   const [selectedColor, setSelectedColor] = useState<Role["color"]>("blue")
   const [isSaving, setIsSaving] = useState(false)
+  const [roleError, setRoleError] = useState<string | null>(null)
 
   const canEdit = checkPermission("admin:roles", "update").allowed
 
@@ -195,8 +192,9 @@ export function RoleManagement() {
           roleId: editingRole.id,
           params: {
             name,
-            description: description || null,
+            description,
             permissions: permissionStrings,
+            metadata,
           },
         })
       } else {
@@ -212,21 +210,26 @@ export function RoleManagement() {
       await refetch()
       setIsDialogOpen(false)
     } catch (error) {
-      console.error(error)
-      alert(t("settings.formConfig.fieldUpdateError"))
+      setRoleError(error instanceof Error ? error.message : t("settings.formConfig.fieldUpdateError"))
     } finally {
       setIsSaving(false)
     }
   }
 
-  const handleDeleteRole = (roleId: string) => {
+  const handleDeleteRole = async (roleId: string) => {
     const role = roles.find(r => r.id === roleId)
     if (role?.isSystem) {
       alert(t("settings.roles.systemCannotDelete"))
       return
     }
-    if (confirm(t("settings.roles.deleteConfirm"))) {
-      alert(t("settings.formConfig.fieldDeleteError"))
+    if (await confirmDialog({ description: t("settings.roles.deleteConfirm") })) {
+      setRoleError(null)
+      try {
+        await updateRole.mutateAsync({ roleId, params: { isActive: false } })
+        await refetch()
+      } catch (error) {
+        setRoleError(error instanceof Error ? error.message : t("settings.formConfig.fieldDeleteError"))
+      }
     }
   }
 
@@ -241,7 +244,8 @@ export function RoleManagement() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
+      {roleError && <p role="alert" className="text-sm text-destructive">{roleError}</p>}
       <div className="flex items-center justify-between">
         <div>
           <h3 className="text-lg font-medium">{t("settings.roles.title")}</h3>
@@ -401,23 +405,25 @@ export function RoleManagement() {
         </Card>
       ) : null}
 
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
+      <Dialog open={isDialogOpen} onOpenChange={(open) => { if (!isSaving) setIsDialogOpen(open) }}>
+        <ErpModalContent size="form" showCloseButton={!isSaving}>
+          <ErpModalHeader>
             <DialogTitle>
               {editingRole ? t("settings.roles.editTitle", { name: editingRole.name }) : t("settings.roles.createTitle")}
             </DialogTitle>
             <DialogDescription>
               {t("settings.roles.createDescription")}
             </DialogDescription>
-          </DialogHeader>
+          </ErpModalHeader>
           <form
             onSubmit={(event) => {
               event.preventDefault()
               void handleSaveRole(new FormData(event.currentTarget))
             }}
-            className="space-y-6"
+            className="flex min-h-0 flex-auto flex-col"
           >
+            <ErpModalBody>
+            <fieldset disabled={isSaving} className="flex min-w-0 flex-col gap-(--group-gap)">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="name">{t("settings.roles.roleName")}</Label>
@@ -482,7 +488,7 @@ export function RoleManagement() {
                                       checked={allSelected}
                                       onCheckedChange={() => handleToggleAllActions(resource.resource, resource.actions)}
                                     />
-                                    <span className="text-sm">{resource.label}</span>
+                                    <span className="text-sm">{resource.resource === "business_history" ? t("recordChanges.permission") : resource.label}</span>
                                   </div>
                                   <div className="flex gap-1">
                                     {resource.actions.map(action => (
@@ -526,27 +532,30 @@ export function RoleManagement() {
               />
             ) : null}
 
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
+            {roleError && <p role="alert" className="break-words text-sm text-destructive">{roleError}</p>}
+            </fieldset>
+            </ErpModalBody>
+            <ErpModalFooter>
+              <Button type="button" variant="outline" disabled={isSaving} onClick={() => setIsDialogOpen(false)}>
                 {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={isSaving || !orgReady}>
                 {editingRole ? t("settings.roles.saveChanges") : t("settings.roles.createRole")}
               </Button>
-            </DialogFooter>
+            </ErpModalFooter>
           </form>
-        </DialogContent>
+        </ErpModalContent>
       </Dialog>
 
       {sodModalOpen ? (
         <Dialog open onOpenChange={setSodModalOpen}>
-          <DialogContent>
-            <DialogHeader>
+          <ErpModalContent size="form">
+            <ErpModalHeader>
               <DialogTitle>{t("settings.roles.sod.addTitle")}</DialogTitle>
               <DialogDescription>{t("settings.roles.sod.addDescription")}</DialogDescription>
-            </DialogHeader>
+            </ErpModalHeader>
             <form
-              className="space-y-4"
+              className="flex min-h-0 flex-auto flex-col"
               onSubmit={async (event) => {
                 event.preventDefault()
                 setSodError(null)
@@ -562,48 +571,51 @@ export function RoleManagement() {
                 }
               }}
             >
-              <div className="space-y-2">
-                <Label htmlFor="sod-permission-a">{t("settings.roles.sod.permissionA")}</Label>
-                <Input
-                  id="sod-permission-a"
-                  value={sodPermissionA}
-                  onChange={(e) => setSodPermissionA(e.target.value)}
-                  placeholder="account_payment:create"
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="sod-permission-b">{t("settings.roles.sod.permissionB")}</Label>
-                <Input
-                  id="sod-permission-b"
-                  value={sodPermissionB}
-                  onChange={(e) => setSodPermissionB(e.target.value)}
-                  placeholder="account_payment:post"
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="sod-description">{t("settings.roles.sod.description")}</Label>
-                <Textarea
-                  id="sod-description"
-                  value={sodDescription}
-                  onChange={(e) => setSodDescription(e.target.value)}
-                  rows={2}
-                />
-              </div>
-              {sodError ? <p className="text-sm text-destructive">{sodError}</p> : null}
-              <DialogFooter>
+              <ErpModalBody>
+                <div className="space-y-2">
+                  <Label htmlFor="sod-permission-a">{t("settings.roles.sod.permissionA")}</Label>
+                  <Input
+                    id="sod-permission-a"
+                    value={sodPermissionA}
+                    onChange={(e) => setSodPermissionA(e.target.value)}
+                    placeholder="account_payment:create"
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="sod-permission-b">{t("settings.roles.sod.permissionB")}</Label>
+                  <Input
+                    id="sod-permission-b"
+                    value={sodPermissionB}
+                    onChange={(e) => setSodPermissionB(e.target.value)}
+                    placeholder="account_payment:post"
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="sod-description">{t("settings.roles.sod.description")}</Label>
+                  <Textarea
+                    id="sod-description"
+                    value={sodDescription}
+                    onChange={(e) => setSodDescription(e.target.value)}
+                    rows={2}
+                  />
+                </div>
+                {sodError ? <p className="text-sm text-destructive">{sodError}</p> : null}
+              </ErpModalBody>
+              <ErpModalFooter>
                 <Button type="button" variant="outline" onClick={() => setSodModalOpen(false)}>
                   {t("common.cancel")}
                 </Button>
                 <Button type="submit" disabled={createSodRule.isPending}>
                   {t("settings.roles.sod.submit")}
                 </Button>
-              </DialogFooter>
+              </ErpModalFooter>
             </form>
-          </DialogContent>
+          </ErpModalContent>
         </Dialog>
       ) : null}
+      {confirmDialogNode}
     </div>
   )
 }

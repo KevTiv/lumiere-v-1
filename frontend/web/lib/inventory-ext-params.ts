@@ -10,9 +10,11 @@ import type {
 } from "@lumiere/stdb/types"
 import type { Timestamp } from "spacetimedb"
 
-import { nullableBigIntU64, optionalBigIntU64, optionalTrimmedString } from "@lumiere/erp-shared/form-coercion"
+import { optionalFormId, requiredFormId, numericFormId, recordIdFromForm } from "@lumiere/erp-shared/u64"
+import { optionalTrimmedString } from "@lumiere/erp-shared/form-coercion"
 
 import { stbTimestampFromDate } from "@/lib/stb-timestamp"
+import { idListTokens } from "@/lib/id-list"
 
 export type InventoryCreateProductPayload = Record<string, unknown> & {
   name: string
@@ -33,9 +35,9 @@ export type InventoryCreateProductPayload = Record<string, unknown> & {
 
 export type InventoryCreateStockPickingPayload = Record<string, unknown> & {
   name: string
-  pickingTypeId: number
-  locationId: number
-  locationDestId: number
+  pickingTypeId: bigint
+  locationId: bigint
+  locationDestId: bigint
   scheduledDate: Date | undefined
   origin: string | undefined
   note: string | undefined
@@ -43,14 +45,14 @@ export type InventoryCreateStockPickingPayload = Record<string, unknown> & {
 
 export type InventoryCreateAdjustmentPayload = Record<string, unknown> & {
   name: string
-  productId: number
-  locationId: number
+  productId: bigint
+  locationId: bigint
   quantityBefore: number
   quantityAfter: number
   reasonCode: string
   state: string
   adjustmentType: string
-  uomId: number
+  uomId: bigint
   unitCost: number
   reasonNotes: string | undefined
   metadata: string
@@ -61,13 +63,13 @@ export type InventoryCreateStockLocationPayload = Record<string, unknown> & {
   usage: string
   locationCategory: string
   parentPath: string
-  locationId: number | undefined
+  locationId: bigint | undefined
   barcode: string | undefined
 }
 
 export type InventoryCreateProductCategoryPayload = Record<string, unknown> & {
   name: string
-  parentId: number | undefined
+  parentId: bigint | undefined
   sequence: number
   metadata: string
 }
@@ -81,8 +83,8 @@ export type InventoryCreateBarcodeRulePayload = Record<string, unknown> & {
 }
 
 export type InventoryCreateStockQuantPayload = Record<string, unknown> & {
-  productId: number
-  locationId: number
+  productId: bigint
+  locationId: bigint
   quantity: number
   reservedQuantity: number
   cost: number
@@ -96,15 +98,10 @@ function timestampFromFormDate(v: unknown, fallback = new Date()): Timestamp {
   return stbTimestampFromDate(fallback)
 }
 
-/** Comma / whitespace separated unsigned integers → bigint array (invalid tokens skipped). */
+/** Picked ids (`string[]`) or comma / whitespace separated text → bigint array (invalid tokens skipped). */
 export function parseBigIntIdList(raw: unknown): bigint[] {
-  const s = String(raw ?? "").trim()
-  if (!s) return []
   const out: bigint[] = []
-  for (const p of s
-    .split(/[\s,;]+/)
-    .map((x) => x.trim())
-    .filter(Boolean)) {
+  for (const p of idListTokens(raw)) {
     try {
       out.push(BigInt(p))
     } catch {
@@ -121,12 +118,12 @@ export function toCreateProductParamsFromForm(
   const categRaw = formData.categId
   const uomRaw = formData.uomId
   if (categRaw === "" || categRaw == null || uomRaw === "" || uomRaw == null) return null
-  const categId = Number(categRaw)
-  const uomId = Number(uomRaw)
+  const categId = numericFormId(categRaw)
+  const uomId = numericFormId(uomRaw)
   const uomPoRaw = formData.uomPoId
   const uomPoId =
     uomPoRaw !== "" && uomPoRaw != null && String(uomPoRaw).trim() !== ""
-      ? Number(uomPoRaw)
+      ? numericFormId(uomPoRaw)
       : uomId
   const standard = Number(formData.standardPrice ?? 0)
   return {
@@ -137,12 +134,12 @@ export function toCreateProductParamsFromForm(
     uomPoId,
     standardPrice: standard,
     listPrice: standard,
-    currencyId,
+    currencyId: numericFormId(currencyId),
     defaultCode: formData.defaultCode ? String(formData.defaultCode) : undefined,
     saleOk: formData.saleOk == null ? true : Boolean(formData.saleOk),
     purchaseOk: formData.purchaseOk == null ? true : Boolean(formData.purchaseOk),
     displayName: formData.name ? String(formData.name) : undefined,
-    pricelistId: formData.pricelistId != null ? Number(formData.pricelistId) : undefined,
+    pricelistId: formData.pricelistId != null && formData.pricelistId !== "" ? numericFormId(formData.pricelistId) : undefined,
     description: optionalTrimmedString(formData.description),
   }
 }
@@ -166,9 +163,9 @@ export function toCreateStockPickingParamsFromForm(
   const originStr = formData.origin ? String(formData.origin) : ""
   return {
     name: originStr.trim() !== "" ? originStr : "New Transfer",
-    pickingTypeId: Number(pickingRaw),
-    locationId: Number(locFrom),
-    locationDestId: Number(locTo),
+    pickingTypeId: requiredFormId(pickingRaw),
+    locationId: requiredFormId(locFrom),
+    locationDestId: requiredFormId(locTo),
     scheduledDate: formData.scheduledDate ? new Date(String(formData.scheduledDate)) : undefined,
     origin: originStr.trim() !== "" ? originStr : undefined,
     note: optionalTrimmedString(formData.note),
@@ -177,25 +174,25 @@ export function toCreateStockPickingParamsFromForm(
 
 /** Manual / prompt-driven stock move — full `CreateStockMoveParams` with explicit defaults. */
 export function toCreateStockMoveParams(input: {
-  companyId?: bigint | number
+  companyId?: bigint | number | string
   name: string
-  productId: bigint | number
-  productUom: bigint | number
+  productId: bigint | number | string
+  productUom: bigint | number | string
   quantity: number
-  locationId: bigint | number
-  locationDestId: bigint | number
+  locationId: bigint | number | string
+  locationDestId: bigint | number | string
   dateExpected?: Timestamp
 }): CreateStockMoveParams {
-  const productId = BigInt(input.productId)
+  const productId = requiredFormId(input.productId)
   return {
-    companyId: input.companyId != null ? BigInt(input.companyId) : undefined,
+    companyId: input.companyId != null ? requiredFormId(input.companyId) : undefined,
     name: input.name,
     productId,
     productTmplId: productId,
-    productUom: BigInt(input.productUom),
+    productUom: requiredFormId(input.productUom),
     productUomQty: input.quantity,
-    locationId: BigInt(input.locationId),
-    locationDestId: BigInt(input.locationDestId),
+    locationId: requiredFormId(input.locationId),
+    locationDestId: requiredFormId(input.locationDestId),
     dateExpected: input.dateExpected ?? stbTimestampFromDate(new Date()),
     moveType: "direct",
     priority: "0",
@@ -246,7 +243,7 @@ export function toCreateStockMoveParams(input: {
 
 export function toCreateInventoryAdjustmentParamsFromForm(
   formData: Record<string, unknown>,
-  uomId: number,
+  uomId: bigint | number,
 ): InventoryCreateAdjustmentPayload | null {
   const productRaw = formData.productId
   const locRaw = formData.locationId
@@ -259,14 +256,14 @@ export function toCreateInventoryAdjustmentParamsFromForm(
   const qtyBefore = Number(bookRaw)
   return {
     name: String(formData.name ?? "Inventory Adjustment"),
-    productId: Number(productRaw),
-    locationId: Number(locRaw),
+    productId: requiredFormId(productRaw),
+    locationId: requiredFormId(locRaw),
     quantityBefore: qtyBefore,
     quantityAfter: qtyAfter,
     reasonCode: String(formData.reasonCode ?? "INV_ADJ").trim() || "INV_ADJ",
     state: "draft",
     adjustmentType: "quantity",
-    uomId,
+    uomId: requiredFormId(uomId),
     unitCost: Number(formData.standardPrice ?? 0),
     reasonNotes: formData.reasonNotes ? String(formData.reasonNotes) : undefined,
     metadata: adjustmentCreateMetadataFromForm(formData),
@@ -279,11 +276,7 @@ export function toCreateStockLocationParamsFromForm(
   const name = String(formData.name ?? "").trim()
   if (!name) return null
   const usage = String(formData.usage ?? "internal")
-  const parentRaw = formData.parentLocationId
-  const parentId =
-    parentRaw !== "" && parentRaw != null && String(parentRaw).trim() !== ""
-      ? Number(parentRaw)
-      : undefined
+  const parentId = optionalFormId(formData.parentLocationId)
   return {
     name,
     usage,
@@ -300,11 +293,11 @@ export function toCreateProductCategoryParamsFromForm(
   const name = String(formData.name ?? "").trim()
   if (!name) return null
   const removalStrategyId = formData.removalStrategyId
-    ? Number(formData.removalStrategyId)
+    ? numericFormId(formData.removalStrategyId)
     : undefined
   return {
     name,
-    parentId: formData.parentId ? Number(formData.parentId) : undefined,
+    parentId: optionalFormId(formData.parentId),
     sequence: Number(formData.sequence ?? 10),
     metadata: productCategoryCreateMetadataFromForm(removalStrategyId, formData),
   }
@@ -332,8 +325,8 @@ export function toCreateStockQuantParamsFromForm(
   const l = formData.locationId
   if (p === "" || p == null || l === "" || l == null) return null
   return {
-    productId: Number(p),
-    locationId: Number(l),
+    productId: requiredFormId(p),
+    locationId: requiredFormId(l),
     quantity: Number(formData.quantity ?? 0),
     reservedQuantity: Number(formData.reservedQuantity ?? 0),
     cost: Number(formData.cost ?? 0),
@@ -357,9 +350,9 @@ export function toCreateAdjustmentReasonParamsFromForm(
 export function toCreateTraceabilityRecordParamsFromForm(
   formData: Record<string, unknown>,
 ): CreateTraceabilityRecordParams | null {
-  const productId = nullableBigIntU64(formData.productId)
-  const documentId = nullableBigIntU64(formData.documentId)
-  const uomId = nullableBigIntU64(formData.uomId)
+  const productId = recordIdFromForm(formData.productId)
+  const documentId = recordIdFromForm(formData.documentId)
+  const uomId = recordIdFromForm(formData.uomId)
   const documentType = optionalTrimmedString(formData.documentType)
   const qty = Number(formData.quantity)
   if (!productId || !documentId || !uomId || !documentType || !Number.isFinite(qty)) return null
@@ -370,11 +363,11 @@ export function toCreateTraceabilityRecordParamsFromForm(
     quantity: qty,
     uomId,
     date: timestampFromFormDate(formData.date),
-    serialId: optionalBigIntU64(formData.serialId),
-    lotId: optionalBigIntU64(formData.lotId),
-    documentLineId: optionalBigIntU64(formData.documentLineId),
-    moveId: optionalBigIntU64(formData.moveId),
-    partnerId: optionalBigIntU64(formData.partnerId),
+    serialId: optionalFormId(formData.serialId),
+    lotId: optionalFormId(formData.lotId),
+    documentLineId: optionalFormId(formData.documentLineId),
+    moveId: optionalFormId(formData.moveId),
+    partnerId: optionalFormId(formData.partnerId),
     origin: optionalTrimmedString(formData.origin),
     notes: optionalTrimmedString(formData.notes),
     metadata: optionalTrimmedString(formData.metadata),
@@ -441,7 +434,7 @@ export function pickingWaveCreateParamsFromForm(
 
   const out: Record<string, unknown> = {
     name,
-    pickingTypeId: Number(formData.pickingTypeId ?? 0),
+    pickingTypeId: requiredFormId(formData.pickingTypeId),
     state: "draft",
     isWave: true,
     pickingIds: [] as number[],

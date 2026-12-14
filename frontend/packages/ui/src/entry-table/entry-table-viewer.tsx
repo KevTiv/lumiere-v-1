@@ -1,8 +1,11 @@
 "use client"
 
-import { useState, useMemo } from "react"
+import { useState, useMemo, useEffect } from "react"
+import { TABLE_PAGE_SIZE } from "../components/table-pager"
 import { cn } from "@/lib/utils"
 import type { EntryTableConfig, EntryData, TableColumn } from "@/lib/entry-table-types"
+import { downloadCsv } from "@/lib/export-csv"
+import { entryRowsToCsv } from "@/lib/ui-exports"
 import { EntryTableCell } from "./entry-table-cell"
 import { EntryDetailModal } from "./entry-detail-modal"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -57,7 +60,7 @@ export function EntryTableViewer({
   const [sortKey, setSortKey] = useState<string | null>(null)
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc")
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(config.pageSize || 10)
+  const [pageSize, setPageSize] = useState(TABLE_PAGE_SIZE)
   const [selectedRows, setSelectedRows] = useState<Set<string>>(new Set())
   const [modalOpen, setModalOpen] = useState(false)
   const [modalMode, setModalMode] = useState<"view" | "edit">("view")
@@ -95,10 +98,11 @@ export function EntryTableViewer({
   }, [filteredData, sortKey, sortDir, features.sort])
 
   // Pagination
-  const totalPages = Math.ceil(sortedData.length / pageSize)
-  const paginatedData = features.pagination
-    ? sortedData.slice((page - 1) * pageSize, page * pageSize)
-    : sortedData
+  const totalPages = Math.max(1, Math.ceil(sortedData.length / pageSize))
+  const currentPage = Math.min(page, totalPages)
+  const paginatedData = sortedData.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+  useEffect(() => { setPage(1) }, [search, sortKey, sortDir])
+  useEffect(() => { setPage((value) => Math.min(value, totalPages)) }, [totalPages])
 
   const handleSort = (key: string) => {
     if (!features.sort) return
@@ -168,17 +172,22 @@ export function EntryTableViewer({
 
   return (
     <Card className={cn("bg-card border-border/50", className)}>
-      <CardHeader className="pb-4">
-        <div className="flex items-center justify-between">
+      <CardHeader className="pb-0">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <div>
             <CardTitle>{config.title}</CardTitle>
             {config.description && (
               <CardDescription>{config.description}</CardDescription>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {features.export && (
-              <Button variant="outline" size="sm" className="gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-2"
+                onClick={() => downloadCsv(config.title || config.id, entryRowsToCsv(config.columns, sortedData))}
+              >
                 <Download className="h-4 w-4" />
                 Export
               </Button>
@@ -193,7 +202,7 @@ export function EntryTableViewer({
         </div>
         
         {features.search && (
-          <div className="relative mt-4">
+          <div className="relative mt-2">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               placeholder="Search entries..."
@@ -212,9 +221,9 @@ export function EntryTableViewer({
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead>
-              <tr className="border-b border-border/50 bg-secondary/30">
+              <tr className="h-(--table-head-height) border-b border-border/50 bg-secondary/30">
                 {features.selection && (
-                  <th className="p-3 w-12">
+                  <th className="px-3 w-12">
                     <Checkbox
                       checked={allSelected}
                       onCheckedChange={handleSelectAll}
@@ -225,7 +234,7 @@ export function EntryTableViewer({
                   <th
                     key={col.id}
                     className={cn(
-                      "p-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider",
+                      "px-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider",
                       col.align === "center" && "text-center",
                       col.align === "right" && "text-right",
                       col.sortable && features.sort && "cursor-pointer hover:text-foreground transition-colors"
@@ -243,7 +252,7 @@ export function EntryTableViewer({
                   </th>
                 ))}
                 {(actions.view || actions.edit || actions.delete) && (
-                  <th className="p-3 w-24 text-right text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                  <th className="px-3 w-24 text-right text-xs font-medium text-muted-foreground uppercase tracking-wider">
                     Actions
                   </th>
                 )}
@@ -272,7 +281,7 @@ export function EntryTableViewer({
                       onClick={() => config.onRowClick !== "none" && handleRowClick(row)}
                     >
                       {features.selection && (
-                        <td className="p-3" onClick={(e) => e.stopPropagation()}>
+                        <td className="px-3 py-(--table-cell-y)" onClick={(e) => e.stopPropagation()}>
                           <Checkbox
                             checked={selectedRows.has(rowId)}
                             onCheckedChange={(checked) => handleSelectRow(rowId, !!checked)}
@@ -283,7 +292,7 @@ export function EntryTableViewer({
                         <td
                           key={col.id}
                           className={cn(
-                            "p-3",
+                            "px-3 py-(--table-cell-y)",
                             col.align === "center" && "text-center",
                             col.align === "right" && "text-right"
                           )}
@@ -297,7 +306,7 @@ export function EntryTableViewer({
                         </td>
                       ))}
                       {(actions.view || actions.edit || actions.delete) && (
-                        <td className="p-3" onClick={(e) => e.stopPropagation()}>
+                        <td className="px-3 py-0.5" onClick={(e) => e.stopPropagation()}>
                           <div className="flex items-center justify-end gap-1">
                             {actions.view && (
                               <Button
@@ -340,9 +349,9 @@ export function EntryTableViewer({
           </table>
         </div>
 
-        {features.pagination && totalPages > 0 && (
-          <div className="flex items-center justify-between p-4 border-t border-border/50">
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        {sortedData.length > Math.min(pageSize, TABLE_PAGE_SIZE) && (
+          <div className="flex flex-wrap items-center justify-between gap-3 p-(--panel-padding) border-t border-border/50">
+            <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
               <span>Rows per page:</span>
               <Select
                 value={String(pageSize)}
@@ -355,7 +364,7 @@ export function EntryTableViewer({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {(config.pageSizeOptions || [5, 10, 20, 50]).map((size) => (
+                  {[10, 25, 50, 100].map((size) => (
                     <SelectItem key={size} value={String(size)}>
                       {size}
                     </SelectItem>
@@ -363,7 +372,7 @@ export function EntryTableViewer({
                 </SelectContent>
               </Select>
               <span className="ml-4">
-                {(page - 1) * pageSize + 1}-{Math.min(page * pageSize, sortedData.length)} of {sortedData.length}
+                {(currentPage - 1) * pageSize + 1}-{Math.min(currentPage * pageSize, sortedData.length)} of {sortedData.length}
               </span>
             </div>
             <div className="flex items-center gap-1">
@@ -371,7 +380,8 @@ export function EntryTableViewer({
                 variant="outline"
                 size="icon"
                 className="h-8 w-8"
-                disabled={page === 1}
+                aria-label="Go to first page"
+                disabled={currentPage === 1}
                 onClick={() => setPage(1)}
               >
                 <ChevronsLeft className="h-4 w-4" />
@@ -380,20 +390,22 @@ export function EntryTableViewer({
                 variant="outline"
                 size="icon"
                 className="h-8 w-8"
-                disabled={page === 1}
-                onClick={() => setPage(page - 1)}
+                aria-label="Go to previous page"
+                disabled={currentPage === 1}
+                onClick={() => setPage(currentPage - 1)}
               >
                 <ChevronLeft className="h-4 w-4" />
               </Button>
               <span className="px-3 text-sm">
-                Page {page} of {totalPages}
+                Page {currentPage} of {totalPages}
               </span>
               <Button
                 variant="outline"
                 size="icon"
                 className="h-8 w-8"
-                disabled={page === totalPages}
-                onClick={() => setPage(page + 1)}
+                aria-label="Go to next page"
+                disabled={currentPage === totalPages}
+                onClick={() => setPage(currentPage + 1)}
               >
                 <ChevronRight className="h-4 w-4" />
               </Button>
@@ -401,7 +413,8 @@ export function EntryTableViewer({
                 variant="outline"
                 size="icon"
                 className="h-8 w-8"
-                disabled={page === totalPages}
+                aria-label="Go to last page"
+                disabled={currentPage === totalPages}
                 onClick={() => setPage(totalPages)}
               >
                 <ChevronsRight className="h-4 w-4" />

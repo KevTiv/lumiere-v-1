@@ -14,7 +14,7 @@ use super::action_registry::{
 };
 use super::approvals::{
     create_workflow_human_task_internal, workflow_human_task, CreateWorkflowHumanTaskParams,
-    WorkflowTaskGuardedAction,
+    WorkflowHumanTask, WorkflowTaskGuardedAction,
 };
 use super::definitions::{
     workflow, workflow_edge, workflow_node, workflow_version, WorkflowEdge, WorkflowNode,
@@ -62,6 +62,27 @@ pub fn request_guarded_action(
     organization_id: u64,
     params: RequestGuardedActionParams,
 ) -> Result<GuardedActionGateOutcome, String> {
+    request_guarded_action_internal(ctx, organization_id, params, None)
+}
+
+/// Start a fresh approval only after the recovery reducer has authorized and
+/// revision-checked the cancelled predecessor. Normal requests cannot opt into
+/// this distinct singleton trigger or change the original requester.
+pub(super) fn resubmit_guarded_action(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    params: RequestGuardedActionParams,
+    previous: &WorkflowHumanTask,
+) -> Result<GuardedActionGateOutcome, String> {
+    request_guarded_action_internal(ctx, organization_id, params, Some(previous))
+}
+
+fn request_guarded_action_internal(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    params: RequestGuardedActionParams,
+    previous: Option<&WorkflowHumanTask>,
+) -> Result<GuardedActionGateOutcome, String> {
     let snapshot = snapshot_guarded_action(
         ctx,
         organization_id,
@@ -70,12 +91,29 @@ pub fn request_guarded_action(
         params.action_version,
         params.input.clone(),
     )?;
+    if previous.is_none() {
+        if let Some(task) = super::recovery::resubmitted_guarded_task(ctx, &snapshot)? {
+            return Ok(GuardedActionGateOutcome::HumanTaskCreated {
+                workflow_instance_id: task.workflow_instance_id,
+                task_id: task.id,
+                subject_revision_hash: task.subject_revision_hash,
+            });
+        }
+    }
     let Some(plan) = discover_gate_plan(ctx, organization_id, params.company_id, &snapshot)? else {
+        if previous.is_some() {
+            return Err(
+                "resubmission requires a currently published approval workflow".to_string(),
+            );
+        }
         return Ok(GuardedActionGateOutcome::DirectExecutionAllowed {
             subject_revision_hash: snapshot.subject_revision_hash,
         });
     };
     let Some(task_node) = plan.task_node else {
+        if previous.is_some() {
+            return Err("resubmission must create a human approval task".to_string());
+        }
         return Ok(GuardedActionGateOutcome::DirectExecutionAllowed {
             subject_revision_hash: snapshot.subject_revision_hash,
         });
@@ -86,7 +124,7 @@ pub fn request_guarded_action(
         plan.version.id,
         snapshot.subject_id,
         params.action.as_str(),
-        params.idempotency_key
+        gate_start_digest(&params.idempotency_key, &snapshot.subject_revision_hash)
     );
     start_workflow_internal(
         ctx,
@@ -100,13 +138,14 @@ pub fn request_guarded_action(
             subject_revision_hash: snapshot.condition_snapshot.subject_revision_hash.clone(),
             singleton_trigger_key: version_requires_singleton(plan.version.metadata.as_deref())?
                 .then(|| {
-                    format!(
+                    let key = format!(
                         "guarded:{}:{}:{}:{}",
                         plan.version.id,
                         snapshot.subject_id,
                         params.action.as_str(),
                         snapshot.subject_revision_hash
-                    )
+                    );
+                    previous.map_or(key.clone(), |task| format!("{key}:resubmit:{}", task.id))
                 }),
             idempotency_key: start_key.clone(),
             correlation_id: params.correlation_id.clone(),
@@ -186,7 +225,7 @@ pub fn request_guarded_action(
                 key: params.action,
                 schema_version: params.action_version,
             }),
-            requested_by: ctx.sender(),
+            requested_by: previous.map_or(ctx.sender(), |task| task.requested_by),
             correlation_id: params.correlation_id,
             subject_revision_hash: Some(snapshot.subject_revision_hash.clone()),
         },
@@ -225,6 +264,16 @@ pub(crate) fn guarded_action_requires_human_approval(
         discover_gate_plan(ctx, organization_id, company_id, &snapshot)?
             .is_some_and(|plan| plan.task_node.is_some()),
     )
+}
+
+/// Validate workflow discovery and selected routing without creating an instance/task.
+pub(crate) fn preflight_guarded_action_gate(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    snapshot: &GuardedActionSnapshot,
+) -> Result<(), String> {
+    discover_gate_plan(ctx, organization_id, company_id, snapshot).map(|_| ())
 }
 
 struct GatePlan {
@@ -266,29 +315,32 @@ fn discover_gate_plan(
                         && action.input_schema_version == snapshot.action_version
                 })
             }) {
-                candidates.push((version, nodes));
+                let edges: Vec<_> = ctx
+                    .db
+                    .workflow_edge()
+                    .workflow_edge_by_version()
+                    .filter(&version.id)
+                    .collect();
+                let (task_node, path) = selected_task_path(&version, &nodes, &edges, snapshot)?;
+                // A published definition can mention the guarded action while its
+                // conditions route this subject directly to an end node. Such a
+                // definition does not gate this request and must not conflict with
+                // the one definition whose selected path reaches an approval task.
+                if task_node.is_some() {
+                    candidates.push(GatePlan {
+                        version,
+                        task_node,
+                        path,
+                    });
+                }
             }
         }
     }
-    candidates.sort_by_key(|(version, _)| version.id);
+    candidates.sort_by_key(|plan| plan.version.id);
     if candidates.len() > 1 {
         return Err("multiple published workflows match this guarded action".to_string());
     }
-    let Some((version, nodes)) = candidates.pop() else {
-        return Ok(None);
-    };
-    let edges: Vec<_> = ctx
-        .db
-        .workflow_edge()
-        .workflow_edge_by_version()
-        .filter(&version.id)
-        .collect();
-    let (task_node, path) = selected_task_path(&version, &nodes, &edges, snapshot)?;
-    Ok(Some(GatePlan {
-        version,
-        task_node,
-        path,
-    }))
+    Ok(candidates.pop())
 }
 
 fn selected_task_path(
@@ -440,19 +492,39 @@ fn active_token(
     Ok(active.remove(0))
 }
 
-fn gate_transition_hash(start_key: &str, edge_id: u64, revision: u64) -> String {
+fn gate_start_digest(key: &str, revision: &str) -> String {
     use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    for value in [key, revision] {
+        hash.update((value.len() as u64).to_be_bytes());
+        hash.update(value.as_bytes());
+    }
+    format!("{:x}", hash.finalize())
+}
 
-    let mut hasher = Sha256::new();
-    for field in [
+#[cfg(test)]
+mod revision_key_tests {
+    use super::gate_start_digest;
+    #[test]
+    fn a_revised_subject_can_request_fresh_approval_without_changing_the_callers_key() {
+        assert_eq!(
+            gate_start_digest("confirm:7", "revision-a"),
+            gate_start_digest("confirm:7", "revision-a")
+        );
+        assert_ne!(
+            gate_start_digest("confirm:7", "revision-a"),
+            gate_start_digest("confirm:7", "revision-b")
+        );
+        assert_eq!(gate_start_digest(&"k".repeat(256), "revision-b").len(), 64);
+    }
+}
+
+fn gate_transition_hash(start_key: &str, edge_id: u64, revision: u64) -> String {
+    super::encoding::hash_fields(&[
         start_key.to_string(),
         edge_id.to_string(),
         revision.to_string(),
-    ] {
-        hasher.update((field.len() as u64).to_be_bytes());
-        hasher.update(field.as_bytes());
-    }
-    format!("sha256:{:x}", hasher.finalize())
+    ])
 }
 
 fn version_requires_singleton(metadata: Option<&str>) -> Result<bool, String> {

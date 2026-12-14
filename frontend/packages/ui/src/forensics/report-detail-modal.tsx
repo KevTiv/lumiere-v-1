@@ -5,12 +5,13 @@ import { useTranslation } from "@lumiere/i18n"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Dialog, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
+import { Tabs, TabsContent } from "@/components/ui/tabs"
+import { ContextTabsList as TabsList, ContextTabsTrigger as TabsTrigger } from "../components/context-tabs"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Progress } from "@/components/ui/progress"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   AlertTriangle,
   AlertCircle,
@@ -28,7 +29,6 @@ import {
   Shield,
   TrendingUp,
   ExternalLink,
-  Download,
   Printer,
   ChevronRight,
   Circle,
@@ -110,12 +110,12 @@ export function ReportDetailModal({ report, open, onClose, onUpdateStatus }: Rep
 
   return (
     <Dialog open={open} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-4xl max-h-[90vh] p-0 gap-0">
+      <ErpModalContent size="record">
         {/* Header */}
-        <DialogHeader className="p-6 pb-4 border-b border-border">
+        <ErpModalHeader>
           <div className="flex items-start justify-between gap-4">
             <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 mb-2">
+              <div className="mb-2 flex flex-wrap items-center gap-2">
                 <span className="text-sm font-mono text-muted-foreground">{report.reportNumber}</span>
                 <Badge
                   variant="outline"
@@ -142,20 +142,24 @@ export function ReportDetailModal({ report, open, onClose, onUpdateStatus }: Rep
                 </Badge>
               </div>
               <DialogTitle className="text-xl font-semibold">{report.title}</DialogTitle>
-              <p className="text-sm text-muted-foreground mt-1">{report.summary}</p>
             </div>
             <div className="flex items-center gap-2">
-              <Button variant="outline" size="icon" title={t("forensics.detailModal.printReport")}>
+              <Button
+                variant="outline"
+                size="icon"
+                title={t("forensics.detailModal.printReport")}
+                aria-label={t("forensics.detailModal.printReport")}
+                onClick={() => window.print()}
+              >
                 <Printer className="h-4 w-4" />
-              </Button>
-              <Button variant="outline" size="icon" title={t("forensics.detailModal.downloadPdf")}>
-                <Download className="h-4 w-4" />
               </Button>
             </div>
           </div>
+        </ErpModalHeader>
 
-          {/* Quick Stats */}
-          <div className="flex items-center gap-6 mt-4 pt-4 border-t border-border">
+        <ErpModalBody className="@container">
+          <p className="text-sm text-muted-foreground">{report.summary}</p>
+          <div className="grid grid-cols-1 gap-4 @xs:grid-cols-2 @2xl:grid-cols-4">
             <div className="flex items-center gap-2">
               <Calendar className="h-4 w-4 text-muted-foreground" />
               <div>
@@ -185,32 +189,28 @@ export function ReportDetailModal({ report, open, onClose, onUpdateStatus }: Rep
               </div>
             </div>
           </div>
-        </DialogHeader>
+          <Tabs value={activeTab} onValueChange={setActiveTab}>
+            <div>
+              <TabsList scrollable>
+                <TabsTrigger value="overview">
+                  {t("forensics.detailModal.tabOverview")}
+                </TabsTrigger>
+                <TabsTrigger value="timeline">
+                  {t("forensics.detailModal.tabTimeline")}
+                </TabsTrigger>
+                <TabsTrigger value="analysis">
+                  {t("forensics.detailModal.tabRootCause")}
+                </TabsTrigger>
+                <TabsTrigger value="actions">
+                  {t("forensics.detailModal.tabActions")}
+                </TabsTrigger>
+                <TabsTrigger value="impact">
+                  {t("forensics.detailModal.tabImpact")}
+                </TabsTrigger>
+              </TabsList>
+            </div>
 
-        {/* Content */}
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1">
-          <div className="border-b border-border px-6">
-            <TabsList className="h-12 bg-transparent p-0 w-full justify-start gap-6">
-              <TabsTrigger value="overview" className="data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-0 pb-3">
-                {t("forensics.detailModal.tabOverview")}
-              </TabsTrigger>
-              <TabsTrigger value="timeline" className="data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-0 pb-3">
-                {t("forensics.detailModal.tabTimeline")}
-              </TabsTrigger>
-              <TabsTrigger value="analysis" className="data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-0 pb-3">
-                {t("forensics.detailModal.tabRootCause")}
-              </TabsTrigger>
-              <TabsTrigger value="actions" className="data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-0 pb-3">
-                {t("forensics.detailModal.tabActions")}
-              </TabsTrigger>
-              <TabsTrigger value="impact" className="data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none px-0 pb-3">
-                {t("forensics.detailModal.tabImpact")}
-              </TabsTrigger>
-            </TabsList>
-          </div>
-
-          <ScrollArea className="h-[400px]">
-            <div className="p-6">
+            <div className="pt-4">
               {/* Overview Tab */}
               <TabsContent value="overview" className="mt-0 space-y-6">
                 <div>
@@ -218,7 +218,7 @@ export function ReportDetailModal({ report, open, onClose, onUpdateStatus }: Rep
                   <p className="text-sm text-muted-foreground leading-relaxed">{report.description}</p>
                 </div>
 
-                <div className="grid grid-cols-2 gap-6">
+                <div className="grid grid-cols-1 gap-6 @md:grid-cols-2">
                   <div>
                     <h4 className="text-sm font-semibold mb-3">{t("forensics.detailModal.teamMembers")}</h4>
                     <div className="space-y-2">
@@ -402,7 +402,7 @@ export function ReportDetailModal({ report, open, onClose, onUpdateStatus }: Rep
 
               {/* Impact Tab */}
               <TabsContent value="impact" className="mt-0">
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-4 @md:grid-cols-2">
                   {report.impact.financial && (
                     <Card>
                       <CardHeader className="pb-2">
@@ -523,15 +523,15 @@ export function ReportDetailModal({ report, open, onClose, onUpdateStatus }: Rep
                 </div>
               </TabsContent>
             </div>
-          </ScrollArea>
-        </Tabs>
+          </Tabs>
+        </ErpModalBody>
 
         {/* Footer */}
-        <div className="border-t border-border p-4 flex items-center justify-between">
-          <div className="text-xs text-muted-foreground">
+        <ErpModalFooter className="items-start sm:items-center sm:justify-between">
+          <div className="min-w-0 text-xs text-muted-foreground">
             {t("forensics.detailModal.lastUpdated", { date: formatDate(report.updatedAt) })}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             {onUpdateStatus && report.status !== "closed" && (
               <Button
                 variant="outline"
@@ -549,8 +549,8 @@ export function ReportDetailModal({ report, open, onClose, onUpdateStatus }: Rep
               {t("forensics.detailModal.close")}
             </Button>
           </div>
-        </div>
-      </DialogContent>
+        </ErpModalFooter>
+      </ErpModalContent>
     </Dialog>
   )
 }

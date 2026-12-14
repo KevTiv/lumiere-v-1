@@ -421,6 +421,8 @@ pub fn reply_ai_run_question(
         .map_err(|_| "answer_json must be valid JSON")?;
     validate_identity_hex(&params.respondent_identity_hex)?;
     validate_key("respondent_role", &params.respondent_role)?;
+    validate_key("idempotency_key", &params.idempotency_key)?;
+    load_run(ctx, organization_id, company_id, run_id)?;
     let request_hash = command_hash("question_replied", &params);
     let event_key = event_key(organization_id, run_id, &params.idempotency_key);
     if replayed(ctx, &event_key, "question_replied", &request_hash)? {
@@ -459,7 +461,12 @@ pub fn reply_ai_run_question(
         .revision
         .checked_add(1)
         .ok_or("question revision overflow")?;
-    question.answered_at_version = Some(state.concurrency_version + 1);
+    question.answered_at_version = Some(
+        state
+            .concurrency_version
+            .checked_add(1)
+            .ok_or("lifecycle version overflow")?,
+    );
     question.answered_by = Some(ctx.sender());
     question.write_date = ctx.timestamp;
     ctx.db.ai_run_question().id().update(question);
@@ -565,6 +572,10 @@ pub fn resume_ai_run_checked(
     params: ResumeAiRunParams,
 ) -> Result<(), String> {
     authorize(ctx, organization_id)?;
+    validate_key("idempotency_key", &params.idempotency_key)?;
+    // The event key binds organization and run, but not company. Check scope
+    // even for an exact retry, without requiring the old version to be current.
+    let run = load_run(ctx, organization_id, company_id, run_id)?;
     let request_hash = command_hash("resumed", &params);
     let event_key = event_key(organization_id, run_id, &params.idempotency_key);
     if replayed(ctx, &event_key, "resumed", &request_hash)? {
@@ -577,10 +588,7 @@ pub fn resume_ai_run_checked(
         run_id,
         &params.continuation,
     )?;
-    if !matches!(
-        state.state.as_str(),
-        "ready" | "interrupted" | "waiting_approval" | "agent_settled"
-    ) {
+    if !can_resume(&state.state, &run.status) {
         return Err("lifecycle state is not resumable".into());
     }
     if state.requires_revalidation {
@@ -603,9 +611,9 @@ pub fn resume_ai_run_checked(
         .ai_run_effect()
         .ai_run_effect_by_run()
         .filter(&run_id)
-        .any(|effect| effect.status == "uncertain")
+        .any(|effect| effect_blocks_resume(&effect.status))
     {
-        return Err("run has an uncertain consequential effect requiring reconciliation".into());
+        return Err("run has a dispatched or uncertain effect requiring reconciliation".into());
     }
     for mut question in ctx
         .db
@@ -935,11 +943,51 @@ pub fn reconcile_ai_run_effect(
     Ok(())
 }
 
-fn authorize(ctx: &ReducerContext, organization_id: u64) -> Result<(), String> {
+pub(crate) fn authorize(ctx: &ReducerContext, organization_id: u64) -> Result<(), String> {
     check_permission(ctx, organization_id, "ai_agent_run", "write")
 }
 
-fn load_run(
+pub(super) fn load_active_run(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    run_id: u64,
+) -> Result<(), String> {
+    let run = ctx
+        .db
+        .ai_agent_run()
+        .id()
+        .find(&run_id)
+        .ok_or("Run not found")?;
+    validate_active_run(
+        run.organization_id,
+        run.company_id,
+        &run.status,
+        organization_id,
+        company_id,
+    )
+}
+
+fn validate_active_run(
+    run_organization: u64,
+    run_company: u64,
+    status: &str,
+    organization_id: u64,
+    company_id: u64,
+) -> Result<(), String> {
+    if run_organization != organization_id {
+        return Err("Run does not belong to this organization".to_string());
+    }
+    if run_company != company_id {
+        return Err("Run does not belong to this company".to_string());
+    }
+    if !matches!(status, "running" | "pending") {
+        return Err("run is not active".to_string());
+    }
+    Ok(())
+}
+
+pub(crate) fn load_run(
     ctx: &ReducerContext,
     organization_id: u64,
     company_id: u64,
@@ -957,7 +1005,7 @@ fn load_run(
     Ok(run)
 }
 
-fn checked_state(
+pub(crate) fn checked_state(
     ctx: &ReducerContext,
     organization_id: u64,
     company_id: u64,
@@ -974,16 +1022,29 @@ fn checked_state(
     if state.organization_id != organization_id || state.company_id != company_id {
         return Err("run lifecycle does not belong to this organization and company".into());
     }
-    if state.checkpoint_hash != continuation.checkpoint_hash
-        || state.cursor != continuation.cursor
-        || state.concurrency_version != continuation.concurrency_version
-    {
+    if !matches_continuation(
+        continuation,
+        &state.checkpoint_hash,
+        state.cursor,
+        state.concurrency_version,
+    ) {
         return Err("stale or forged continuation".into());
     }
     Ok(state)
 }
 
-fn transition_state_and_run(
+fn matches_continuation(
+    continuation: &RunContinuationParams,
+    checkpoint_hash: &str,
+    cursor: u32,
+    concurrency_version: u64,
+) -> bool {
+    continuation.checkpoint_hash == checkpoint_hash
+        && continuation.cursor == cursor
+        && continuation.concurrency_version == concurrency_version
+}
+
+pub(crate) fn transition_state_and_run(
     ctx: &ReducerContext,
     mut state: AiRunLifecycleState,
     event_key: String,
@@ -996,6 +1057,12 @@ fn transition_state_and_run(
     if replayed(ctx, &event_key, kind, &request_hash)? {
         return Ok(());
     }
+    // Completion and cancellation can close the run independently of its
+    // lifecycle version. A late interrupt or question must never reopen it.
+    let run = load_run(ctx, state.organization_id, state.company_id, state.run_id)?;
+    if run_is_terminal(&run.status, run.completed_at.is_some()) {
+        return Err("run is already terminal".into());
+    }
     let from = state.concurrency_version;
     state.concurrency_version = from.checked_add(1).ok_or("lifecycle version overflow")?;
     state.state = lifecycle_state.into();
@@ -1005,7 +1072,6 @@ fn transition_state_and_run(
         .ai_run_lifecycle_state()
         .run_id()
         .update(state.clone());
-    let run = load_run(ctx, state.organization_id, state.company_id, state.run_id)?;
     ctx.db.ai_agent_run().id().update(AiAgentRun {
         status: run_status.into(),
         error_message: reason,
@@ -1016,7 +1082,7 @@ fn transition_state_and_run(
     Ok(())
 }
 
-fn mutate_state<F>(
+pub(crate) fn mutate_state<F>(
     ctx: &ReducerContext,
     state: &mut AiRunLifecycleState,
     idempotency_key: &str,
@@ -1045,7 +1111,7 @@ where
     Ok(())
 }
 
-fn append_event(
+pub(crate) fn append_event(
     ctx: &ReducerContext,
     state: &AiRunLifecycleState,
     event_key: String,
@@ -1072,7 +1138,7 @@ fn append_event(
     });
 }
 
-fn ensure_new_event(ctx: &ReducerContext, key: &str) -> Result<(), String> {
+pub(super) fn ensure_new_event(ctx: &ReducerContext, key: &str) -> Result<(), String> {
     validate_key(
         "idempotency_key",
         key.rsplit(':').next().unwrap_or_default(),
@@ -1090,7 +1156,7 @@ fn ensure_new_event(ctx: &ReducerContext, key: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn replayed(
+pub(crate) fn replayed(
     ctx: &ReducerContext,
     key: &str,
     expected_kind: &str,
@@ -1111,16 +1177,16 @@ fn replayed(
     Ok(false)
 }
 
-fn command_hash(kind: &str, params: &impl Debug) -> String {
+pub(crate) fn command_hash(kind: &str, params: &impl Debug) -> String {
     let canonical = format!("{kind}|{params:?}");
     format!("{:x}", Sha256::digest(canonical.as_bytes()))
 }
 
-fn event_key(organization_id: u64, run_id: u64, idempotency_key: &str) -> String {
+pub(crate) fn event_key(organization_id: u64, run_id: u64, idempotency_key: &str) -> String {
     format!("{organization_id}:{run_id}:{}", idempotency_key.trim())
 }
 
-fn validate_key(name: &str, value: &str) -> Result<(), String> {
+pub(crate) fn validate_key(name: &str, value: &str) -> Result<(), String> {
     let len = value.trim().len();
     if len == 0 || len > MAX_KEY_LEN {
         return Err(format!(
@@ -1130,7 +1196,7 @@ fn validate_key(name: &str, value: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_text(name: &str, value: &str, max: usize) -> Result<(), String> {
+pub(crate) fn validate_text(name: &str, value: &str, max: usize) -> Result<(), String> {
     let len = value.trim().len();
     if len == 0 || len > max {
         return Err(format!("{name} must be between 1 and {max} characters"));
@@ -1147,7 +1213,7 @@ fn validate_optional_json(value: &Option<String>) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_hash(value: &str) -> Result<(), String> {
+pub(super) fn validate_hash(value: &str) -> Result<(), String> {
     if !is_sha256_hex(value) {
         return Err("checkpoint or request hash must be a lowercase SHA-256 hex digest".into());
     }
@@ -1176,6 +1242,24 @@ fn lifecycle_state_for_run_status(status: &str) -> &str {
     }
 }
 
+fn run_is_terminal(status: &str, has_completed_at: bool) -> bool {
+    has_completed_at || matches!(status, "completed" | "failed" | "cancelled")
+}
+
+fn can_resume(lifecycle: &str, status: &str) -> bool {
+    matches!(
+        (lifecycle, status),
+        ("ready", "waiting_input")
+            | ("interrupted", "interrupted")
+            | ("waiting_approval", "awaiting_approval")
+            | ("agent_settled", "agent_settled")
+    )
+}
+
+fn effect_blocks_resume(status: &str) -> bool {
+    matches!(status, "dispatched" | "uncertain")
+}
+
 fn validate_effect_transition(from: &str, to: &str) -> Result<(), String> {
     let valid = matches!(
         (from, to),
@@ -1199,6 +1283,79 @@ fn validate_effect_transition(from: &str, to: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn active_decisions_require_scope_before_status() {
+        for status in ["running", "pending"] {
+            assert_eq!(validate_active_run(1, 2, status, 1, 2), Ok(()));
+        }
+        assert_eq!(
+            validate_active_run(1, 2, "done", 3, 4).unwrap_err(),
+            "Run does not belong to this organization"
+        );
+        assert_eq!(
+            validate_active_run(1, 2, "done", 1, 4).unwrap_err(),
+            "Run does not belong to this company"
+        );
+        assert_eq!(
+            validate_active_run(1, 2, "done", 1, 2).unwrap_err(),
+            "run is not active"
+        );
+    }
+
+    #[test]
+    fn continuation_cannot_be_reused_after_a_version_change_at_the_same_checkpoint() {
+        let continuation = RunContinuationParams {
+            checkpoint_hash: "a".repeat(64),
+            cursor: 4,
+            concurrency_version: 2,
+        };
+        let hash = &continuation.checkpoint_hash;
+        assert!(matches_continuation(&continuation, hash, 4, 2));
+        assert!(!matches_continuation(&continuation, hash, 4, 3));
+        assert!(!matches_continuation(&continuation, hash, 5, 2));
+        assert!(!matches_continuation(&continuation, &"b".repeat(64), 4, 2));
+    }
+
+    #[test]
+    fn lifecycle_transitions_cannot_reopen_a_closed_run() {
+        for status in ["completed", "failed", "cancelled"] {
+            assert!(run_is_terminal(status, false));
+        }
+        assert!(run_is_terminal("interrupted", true));
+        for status in ["running", "interrupted", "budget_parked", "waiting_input"] {
+            assert!(!run_is_terminal(status, false));
+        }
+    }
+
+    #[test]
+    fn resume_requires_the_same_wait_in_the_run_and_lifecycle() {
+        for (lifecycle, status) in [
+            ("ready", "waiting_input"),
+            ("waiting_approval", "awaiting_approval"),
+            ("agent_settled", "agent_settled"),
+            ("interrupted", "interrupted"),
+        ] {
+            assert!(can_resume(lifecycle, status));
+            assert!(!can_resume(lifecycle, "running"));
+            assert!(!can_resume(lifecycle, "cancelled"));
+        }
+        assert!(!can_resume("waiting_input", "waiting_input"));
+        assert!(!can_resume("ready", "awaiting_approval"));
+        assert!(!can_resume("waiting_approval", "interrupted"));
+        assert!(!can_resume("running", "running"));
+    }
+
+    #[test]
+    fn resume_waits_for_dispatched_effects_to_settle_even_after_redispatch() {
+        assert!(validate_effect_transition("uncertain", "dispatched").is_ok());
+        for status in ["uncertain", "dispatched"] {
+            assert!(effect_blocks_resume(status));
+        }
+        for status in ["planned", "confirmed", "failed"] {
+            assert!(!effect_blocks_resume(status));
+        }
+    }
 
     #[test]
     fn consequential_effect_transitions_require_reconciliation() {

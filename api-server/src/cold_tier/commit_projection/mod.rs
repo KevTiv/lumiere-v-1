@@ -17,11 +17,7 @@ pub(crate) fn validate_replay(
     commit: &OrganizationCommitEnvelope,
     changes: &[OrganizationRowChangeInput],
 ) -> anyhow::Result<()> {
-    prepare::validate_commit(
-        super::projection_worker::PROJECTION_CODEC_MANIFEST_JSON,
-        commit,
-        changes,
-    )?;
+    prepare::validate_commit_cached(commit, changes)?;
     Ok(())
 }
 

@@ -1,16 +1,24 @@
+use crate::core::business_changes::write_business_audit;
 /// Cycle Counting — Tables and Reducers
 ///
 /// Tables:
 ///   - StockCycleCount
 ///   - StockCountSheet
+use crate::core::business_changes::{capture_business_audit, merge_business_audit_changes};
 use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::persistence::{record_organization_commit, OrganizationCommitInput, RowChange};
-use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
+use crate::helpers::{check_permission, AuditLogParams};
 use crate::inventory::inventory_close::assert_inventory_writable;
-use crate::inventory::product::product;
-use crate::inventory::stock::{stock_quant, StockQuant};
+use crate::inventory::stock::stock_quant;
+use crate::inventory::stock_correction::{
+    apply_correction, correction_quant, prepare_correction, validate_correction_target,
+    CorrectionIdentity,
+};
 use serde_json;
+
+mod plan;
+pub(crate) mod rotation;
 
 // ── Tables ───────────────────────────────────────────────────────────────────
 
@@ -116,18 +124,41 @@ pub struct RecordCycleCountLineParams {
 
 // ── Reducers ─────────────────────────────────────────────────────────────────
 
-fn find_quant_for_sheet(
+fn sheet_identity(sheet: &StockCountSheet, company_id: u64) -> CorrectionIdentity {
+    CorrectionIdentity {
+        organization_id: sheet.organization_id,
+        company_id,
+        product_id: sheet.product_id,
+        location_id: sheet.location_id,
+        lot_id: sheet.lot_id,
+        package_id: None,
+    }
+}
+
+/// Count DTOs cannot select package, ownership or variant dimensions. Refuse an
+/// ambiguous physical count rather than create a second, unpackaged balance.
+fn require_plain_count_target(
     ctx: &ReducerContext,
-    sheet: &StockCountSheet,
-    company_id: u64,
-) -> Option<StockQuant> {
-    ctx.db.stock_quant().iter().find(|q| {
-        q.organization_id == sheet.organization_id
-            && q.company_id == company_id
-            && q.product_id == sheet.product_id
-            && q.location_id == sheet.location_id
-            && q.lot_id == sheet.lot_id
-    })
+    target: CorrectionIdentity,
+) -> Result<(), String> {
+    if ctx
+        .db
+        .stock_quant()
+        .quant_by_product()
+        .filter(target.product_id)
+        .any(|q| {
+            q.organization_id == target.organization_id
+                && q.company_id == target.company_id
+                && q.location_id == target.location_id
+                && q.lot_id == target.lot_id
+                && (q.package_id.is_some()
+                    || q.owner_id.is_some()
+                    || q.product_variant_id.is_some())
+        })
+    {
+        return Err("cycle count cannot select packaged, owned or variant stock; use an explicit stock workflow".to_string());
+    }
+    Ok(())
 }
 
 fn compute_sheet_variance_value(
@@ -150,6 +181,27 @@ pub fn create_cycle_count_plan(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "stock_cycle_count", "create")?;
 
+    insert_plan(
+        ctx,
+        organization_id,
+        company_id,
+        location_id,
+        params,
+        ctx.sender(),
+    )
+    .map(|_| ())
+}
+
+fn insert_plan(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    location_id: u64,
+    mut params: CreateCycleCountPlanParams,
+    actor: Identity,
+) -> Result<u64, String> {
+    plan::validate(ctx, organization_id, company_id, location_id, &params)?;
+    rotation::prepare(ctx, organization_id, company_id, actor, &mut params)?;
     let plan_name = params
         .name
         .unwrap_or_else(|| format!("Cycle Count @ {}", location_id));
@@ -182,15 +234,16 @@ pub fn create_cycle_count_plan(
         line_ids: vec![],
         reason: params.reason,
         notes: params.notes,
-        created_by: ctx.sender(),
+        created_by: actor,
         created_at: ctx.timestamp,
         updated_at: ctx.timestamp,
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_cycle_count_plan",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "stock_cycle_count",
@@ -209,9 +262,9 @@ pub fn create_cycle_count_plan(
             changed_fields: vec!["state".to_string(), "location_id".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
-    Ok(())
+    Ok(cycle.id)
 }
 
 /// Phase-3 alias: start cycle count session
@@ -237,6 +290,7 @@ pub fn start_cycle_count_session(
     if cycle.company_id != company_id {
         return Err("Cycle count does not belong to this company".to_string());
     }
+    plan::require_location(ctx, organization_id, company_id, cycle.location_id)?;
     if cycle.state != "draft" && cycle.state != "validated" {
         return Err("Only draft/validated cycle counts can be started".to_string());
     }
@@ -247,9 +301,10 @@ pub fn start_cycle_count_session(
         ..cycle
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "start_cycle_count_session",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "stock_cycle_count",
@@ -260,7 +315,7 @@ pub fn start_cycle_count_session(
             changed_fields: vec!["state".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -276,6 +331,46 @@ pub fn record_cycle_count_line(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "stock_count_sheet", "create")?;
 
+    let prepared =
+        prepare_cycle_count_line(ctx, organization_id, company_id, cycle_count_id, params)?;
+    let audit = write_cycle_count_line(ctx, prepared);
+    write_business_audit(ctx, organization_id, "record_cycle_count_line", audit)
+}
+
+/// Keep validation read-only so an offline conflict can be recorded without
+/// swallowing errors after a count sheet or audit record has been written.
+pub(super) struct PreparedCountLine {
+    cycle: StockCycleCount,
+    params: RecordCycleCountLineParams,
+    expected_qty: f64,
+    quant_cost: Option<f64>,
+}
+
+impl PreparedCountLine {
+    pub(super) fn check_baseline(
+        &self,
+        base_cycle_updated_at_micros: Option<i64>,
+        base_expected_qty: Option<f64>,
+    ) -> Result<(), String> {
+        if base_cycle_updated_at_micros
+            .is_some_and(|base| base != self.cycle.updated_at.to_micros_since_unix_epoch())
+        {
+            return Err("conflict: cycle count changed since capture".into());
+        }
+        if base_expected_qty.is_some_and(|base| base != self.expected_qty) {
+            return Err("conflict: on-hand quantity changed since capture".into());
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn prepare_cycle_count_line(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    cycle_count_id: u64,
+    params: RecordCycleCountLineParams,
+) -> Result<PreparedCountLine, String> {
     let cycle = ctx
         .db
         .stock_cycle_count()
@@ -289,6 +384,7 @@ pub fn record_cycle_count_line(
     if cycle.company_id != company_id {
         return Err("Cycle count does not belong to this company".to_string());
     }
+    plan::require_location(ctx, organization_id, company_id, cycle.location_id)?;
     if cycle.state != "in_progress" {
         return Err("Cycle count must be in_progress to record lines".to_string());
     }
@@ -298,18 +394,61 @@ pub fn record_cycle_count_line(
         return Err("qty_counted must be a non-negative finite number".to_string());
     }
 
-    // Scope expected-qty and cost lookups to both organization and company
-    let existing_quant = ctx.db.stock_quant().iter().find(|q| {
-        q.organization_id == organization_id
-            && q.company_id == company_id
-            && q.product_id == params.product_id
-            && q.location_id == params.location_id
-            && q.lot_id == params.lot_id
-    });
+    if params.location_id != cycle.location_id {
+        return Err("count location must match the cycle count location".to_string());
+    }
+    plan::require_member(ctx, &cycle, params.product_id)?;
+    let target = CorrectionIdentity {
+        organization_id,
+        company_id,
+        product_id: params.product_id,
+        location_id: params.location_id,
+        lot_id: params.lot_id,
+        package_id: None,
+    };
+    validate_correction_target(ctx, target, params.uom_id)?;
+    require_plain_count_target(ctx, target)?;
+    let existing_quant = correction_quant(ctx, target)?;
+    for id in &cycle.line_ids {
+        let line = ctx
+            .db
+            .stock_count_sheet()
+            .id()
+            .find(id)
+            .ok_or("stock count sheet not found")?;
+        if line.product_id == params.product_id
+            && line.location_id == params.location_id
+            && line.lot_id == params.lot_id
+        {
+            return Err("a count line already exists for this stock identity".to_string());
+        }
+    }
 
     let expected_qty = existing_quant.as_ref().map(|q| q.quantity).unwrap_or(0.0);
     let quant_cost = existing_quant.map(|q| q.cost);
 
+    Ok(PreparedCountLine {
+        cycle,
+        params,
+        expected_qty,
+        quant_cost,
+    })
+}
+
+#[must_use = "the caller must commit the count line audit in the same transaction"]
+pub(super) fn write_cycle_count_line(
+    ctx: &ReducerContext,
+    prepared: PreparedCountLine,
+) -> AuditLogParams {
+    let PreparedCountLine {
+        cycle,
+        params,
+        expected_qty,
+        quant_cost,
+    } = prepared;
+    let organization_id = cycle.organization_id;
+    let company_id = cycle.company_id;
+    let cycle_count_id = cycle.id;
     let variance = params.qty_counted - expected_qty;
     let variance_value = compute_sheet_variance_value(expected_qty, params.qty_counted, quant_cost);
 
@@ -343,29 +482,23 @@ pub fn record_cycle_count_line(
         ..cycle
     });
 
-    write_audit_log_v2(
-        ctx,
-        organization_id,
-        AuditLogParams {
-            company_id: Some(company_id),
-            table_name: "stock_count_sheet",
-            record_id: sheet.id,
-            action: "CREATE",
-            old_values: None,
-            new_values: Some(
-                serde_json::json!({
-                    "product_id": params.product_id,
-                    "counted_qty": params.qty_counted,
-                    "variance": variance,
-                })
-                .to_string(),
-            ),
-            changed_fields: vec!["counted_qty".to_string(), "variance".to_string()],
-            metadata: None,
-        },
-    );
-
-    Ok(())
+    AuditLogParams {
+        company_id: Some(company_id),
+        table_name: "stock_count_sheet",
+        record_id: sheet.id,
+        action: "CREATE",
+        old_values: None,
+        new_values: Some(
+            serde_json::json!({
+                "product_id": params.product_id,
+                "counted_qty": params.qty_counted,
+                "variance": variance,
+            })
+            .to_string(),
+        ),
+        changed_fields: vec!["counted_qty".to_string(), "variance".to_string()],
+        metadata: None,
+    }
 }
 
 /// Compare counted vs expected and mark the session as validated.
@@ -392,19 +525,13 @@ pub fn validate_cycle_count(
     if cycle.company_id != company_id {
         return Err("Cycle count does not belong to this company".to_string());
     }
+    plan::require_location(ctx, organization_id, company_id, cycle.location_id)?;
     if cycle.state != "in_progress" {
         return Err("Cycle count must be in_progress to validate".to_string());
     }
 
-    let sheets: Vec<_> = cycle
-        .line_ids
-        .iter()
-        .filter_map(|id| ctx.db.stock_count_sheet().id().find(id))
-        .collect();
-
-    if sheets.is_empty() {
-        return Err("Cannot validate cycle count without lines".to_string());
-    }
+    // Require every selected product before closing the session for review.
+    plan::require_complete(ctx, &cycle)?;
 
     ctx.db.stock_cycle_count().id().update(StockCycleCount {
         state: "validated".to_string(),
@@ -412,9 +539,10 @@ pub fn validate_cycle_count(
         ..cycle
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "validate_cycle_count",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "stock_cycle_count",
@@ -425,7 +553,7 @@ pub fn validate_cycle_count(
             changed_fields: vec!["state".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -441,6 +569,7 @@ pub fn post_cycle_count_adjustments(
     company_id: u64,
     cycle_count_id: u64,
 ) -> Result<(), String> {
+    let mut business_audit_changes = Vec::new();
     check_permission(ctx, organization_id, "stock_cycle_count", "write")?;
 
     let cycle = ctx
@@ -456,103 +585,72 @@ pub fn post_cycle_count_adjustments(
     if cycle.company_id != company_id {
         return Err("Cycle count does not belong to this company".to_string());
     }
+    plan::require_location(ctx, organization_id, company_id, cycle.location_id)?;
     if cycle.state != "validated" {
         return Err("Cycle count must be validated before posting adjustments".to_string());
     }
 
     assert_inventory_writable(ctx, organization_id, cycle.company_id)?;
 
-    let mut adjusted_quant_ids: Vec<u64> = Vec::new();
-    let sheet_ids = cycle.line_ids.clone();
-    for sheet_id in sheet_ids {
+    // Resolve and validate every line before writing any quant or processed flag.
+    let mut prepared_lines = Vec::with_capacity(cycle.line_ids.len());
+    let mut identities = std::collections::HashSet::new();
+    for sheet_id in &cycle.line_ids {
         let sheet = ctx
             .db
             .stock_count_sheet()
             .id()
-            .find(&sheet_id)
-            .ok_or("Stock count sheet not found")?;
-
-        if sheet.is_processed {
-            continue;
+            .find(sheet_id)
+            .ok_or("stock count sheet not found")?;
+        if sheet.organization_id != organization_id
+            || sheet.cycle_count_id != cycle_count_id
+            || sheet.location_id != cycle.location_id
+            || sheet.is_processed
+        {
+            return Err("stock count sheet does not belong to this unposted cycle".to_string());
         }
-
-        if let Some(quant) = find_quant_for_sheet(ctx, &sheet, cycle.company_id) {
-            let new_qty = sheet.counted_qty;
-            let new_available = (new_qty - quant.reserved_quantity).max(0.0);
-            let new_value = new_qty * quant.cost;
-
-            let quant_id = quant.id;
-            ctx.db.stock_quant().id().update(StockQuant {
-                quantity: new_qty,
-                available_quantity: new_available,
-                value: new_value,
-                inventory_quantity: new_qty,
-                inventory_diff_quantity: 0.0,
-                inventory_quantity_set: true,
-                inventory_date: Some(ctx.timestamp),
-                user_id: Some(ctx.sender()),
-                ..quant
-            });
-            adjusted_quant_ids.push(quant_id);
-        } else {
-            // New quant: inherit cost and currency from product rather than defaulting to zero
-            let (unit_cost, quant_currency_id) = ctx
-                .db
-                .product()
-                .id()
-                .find(&sheet.product_id)
-                .map(|p| (p.standard_price, Some(p.currency_id)))
-                .unwrap_or((0.0, None));
-
-            let qty = sheet.counted_qty;
-            let inserted = ctx.db.stock_quant().insert(StockQuant {
-                id: 0,
-                organization_id: sheet.organization_id,
-                product_id: sheet.product_id,
-                product_variant_id: None,
-                location_id: sheet.location_id,
-                lot_id: sheet.lot_id,
-                package_id: None,
-                owner_id: None,
-                company_id: cycle.company_id,
-                quantity: qty,
-                reserved_quantity: 0.0,
-                available_quantity: qty,
-                in_date: Some(ctx.timestamp),
-                inventory_quantity: qty,
-                inventory_diff_quantity: 0.0,
-                inventory_quantity_set: true,
-                is_outdated: false,
-                user_id: Some(ctx.sender()),
-                inventory_date: Some(ctx.timestamp),
-                cost: unit_cost,
-                value: qty * unit_cost,
-                cost_method: None,
-                accounting_date: None,
-                currency_id: quant_currency_id,
-                accounting_entry_ids: vec![],
-                metadata: Some("{\"source\":\"cycle_count_post\"}".to_string()),
-            });
-            adjusted_quant_ids.push(inserted.id);
+        plan::require_member(ctx, &cycle, sheet.product_id)?;
+        let target = sheet_identity(&sheet, cycle.company_id);
+        require_plain_count_target(ctx, target)?;
+        if !identities.insert(target) {
+            return Err("duplicate stock identities in cycle count".to_string());
         }
-
-        ctx.db.stock_count_sheet().id().update(StockCountSheet {
+        let prepared = prepare_correction(
+            ctx,
+            target,
+            sheet.uom_id,
+            sheet.expected_qty,
+            sheet.counted_qty,
+            None,
+        )?;
+        prepared_lines.push((sheet, prepared));
+    }
+    if prepared_lines.is_empty() {
+        return Err("cannot post cycle count without lines".to_string());
+    }
+    let mut adjusted_quant_ids = Vec::with_capacity(prepared_lines.len());
+    let mut processed_sheets = Vec::with_capacity(prepared_lines.len());
+    for (sheet, prepared) in prepared_lines {
+        adjusted_quant_ids.push(apply_correction(ctx, prepared));
+        let processed = ctx.db.stock_count_sheet().id().update(StockCountSheet {
             is_processed: true,
             processed_at: Some(ctx.timestamp),
             ..sheet
         });
+        processed_sheets.push(processed);
     }
 
-    ctx.db.stock_cycle_count().id().update(StockCycleCount {
+    let posted_cycle = ctx.db.stock_cycle_count().id().update(StockCycleCount {
         state: "posted".to_string(),
         last_count_date: Some(ctx.timestamp),
         updated_at: ctx.timestamp,
         ..cycle
     });
 
-    write_audit_log_v2(
+    business_audit_changes.extend(capture_business_audit(
         ctx,
         organization_id,
+        "post_cycle_count_adjustments",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "stock_cycle_count",
@@ -563,10 +661,10 @@ pub fn post_cycle_count_adjustments(
             changed_fields: vec!["state".to_string(), "last_count_date".to_string()],
             metadata: None,
         },
-    );
+    )?);
 
     // Capture the exact quant outcomes this post produced. Every id here was
-    // resolved by identity match (find_quant_for_sheet) or is a fresh insert
+    // resolved by the shared exact correction identity or is a fresh insert
     // whose id we carry directly — never rediscovered by newest/highest id.
     adjusted_quant_ids.sort_unstable();
     adjusted_quant_ids.dedup();
@@ -584,13 +682,26 @@ pub fn post_cycle_count_adjustments(
             &quant_after,
         )?);
     }
+    changed_quants.push(RowChange::upsert_stdb_row(
+        "stock_cycle_count",
+        serde_json::json!({"id": posted_cycle.id}),
+        &posted_cycle,
+    )?);
+    processed_sheets.sort_by_key(|sheet| sheet.id);
+    for sheet in &processed_sheets {
+        changed_quants.push(RowChange::upsert_stdb_row(
+            "stock_count_sheet",
+            serde_json::json!({"id": sheet.id}),
+            sheet,
+        )?);
+    }
     record_organization_commit(
         ctx,
         OrganizationCommitInput {
             organization_id,
             operation_id: "erp.post_cycle_count_adjustments".to_string(),
             correlation_id: format!("cycle-count:{cycle_count_id}:post"),
-            changes: changed_quants,
+            changes: merge_business_audit_changes(changed_quants, business_audit_changes)?,
         },
     )?;
 

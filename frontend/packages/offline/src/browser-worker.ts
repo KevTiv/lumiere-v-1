@@ -1,14 +1,14 @@
-import { openOpfsSqlite } from "./opfs-sqlite.ts";
-import { ProjectionStore } from "./projection-store.ts";
-import { SyncEngine } from "./sync-engine.ts";
-import { checkedScope } from "./contracts.ts";
+import { openOpfsSqlite } from "./opfs-sqlite";
+import { ProjectionStore } from "./projection-store";
+import { SyncEngine } from "./sync-engine";
+import { checkedScope } from "./contracts";
 import {
   fromWireError,
   wireError,
   type BrowserReply,
   type BrowserRequest,
   type TransportRequest,
-} from "./browser-protocol.ts";
+} from "./browser-protocol";
 
 let connection: Awaited<ReturnType<typeof openOpfsSqlite>> | undefined;
 let store: ProjectionStore | undefined;
@@ -93,6 +93,8 @@ async function execute(request: BrowserRequest): Promise<unknown> {
       return store.repository.get(request.key);
     case "list":
       return store.repository.list(request.limit);
+    case "lastSyncedAt":
+      return store.lastSyncedAt();
     case "checkpoint":
       return store.checkpoint();
     case "sync": {

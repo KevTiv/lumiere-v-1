@@ -1,10 +1,12 @@
 "use client"
 
-import { useState, useRef, useEffect, useCallback } from "react"
+import { Fragment, useState, useRef, useEffect, useCallback, useId, type SetStateAction } from "react"
 import { cn } from "@/lib/utils"
+import { workspaceStyles } from "../lib/workspace-styles"
 import { Button } from "@/components/ui/button"
+import { Input } from "../components/input"
+import { Textarea } from "@/components/ui/textarea"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import {
   X,
@@ -12,7 +14,6 @@ import {
   Sparkles,
   Copy,
   Check,
-  RotateCcw,
   Loader2,
   TrendingUp,
   Package,
@@ -29,54 +30,192 @@ import {
   BookOpen,
   AtSign,
   Command,
-  Minimize2,
-  Maximize2,
-  Minus,
-  Move,
-  ChevronsUpDown,
   PanelRight,
   PanelRightClose,
+  Files,
+  Layers3,
+  SlidersHorizontal,
+  Search,
+  History,
+  SquarePen,
+  ArrowDown,
+  Building2,
+  ChevronRight,
+  Paperclip,
+  Square,
 } from "lucide-react"
-import type { ChatMessage, AtCommand, AIChatConfig, ChatMessageSourceRef, ChatContext, ChatAction, ChatActionDraftPayload } from "@/lib/ai-chat-types"
+import type { ChatMessage, AtCommand, AIChatConfig, ChatMessageSourceRef, ChatContext, ChatAction, ChatActionDraftPayload, ChatSkill, ChatSkillTurn } from "@/lib/ai-chat-types"
 import { defaultAtCommands } from "@/lib/ai-chat-types"
 import { AiActionDraftCard } from "./ai-action-draft-card"
+import { AiNativeActionCard, type NativeActionPresentation } from "./ai-native-action-card"
+import { Dialog, DialogTitle } from "../components/dialog"
+import { ErpModalBody, ErpModalContent } from "../components/erp-modal"
+import { FileIdentity } from "../components/file-identity"
+import { FileUploadField } from "../components/file-upload-field"
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../components/popover"
+import { OutputCards, OutputSelector } from "./chat-output-controls"
+import { chatOutputs, type ChatOutputFormat, type ChatOutputRequest } from "../lib/chat-outputs"
+import { ImportTaskStatusCard } from "./import-task-status-card"
+import type { ChatImportTaskStatus } from "../lib/import-task-status"
+import { safeGuideHref } from "../lib/assistant-guide-types"
+import type { GuideReference, OpenGuideRequest } from "../lib/assistant-guide-types"
 import { aiChatCategoryPillClass } from "@/lib/theme-colors"
 import { useTranslation } from "@lumiere/i18n"
-
-interface Position {
-  x: number
-  y: number
-}
-
-interface Size {
-  width: number
-  height: number
-}
+import { followUpAnchorLabels } from "../lib/follow-up-anchors"
+import { chatImportInstructionMode, validateChatImportFiles, type ChatImportInitialMode } from "../lib/chat-import-files"
+import { assistantStarterIds, assistantStarters } from "./assistant-starters"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectGroup, SelectLabel } from "../components/select"
+import { ActionSkillList, SelectedSkills } from "./action-skill-list"
+import { ComposerAddMenu } from "./composer-add-menu"
+import { isLowStockChoice, selectionUnavailable, stockThreshold, useChatSkillDraft, usePersonalInstructions, type ComposerSkill } from "./use-chat-skills"
+import { matchingChatSkills, slashSkillToken } from "../lib/chat-skill-search"
+import { WorkspaceToolSurface } from "../pages/workspace-tool-surface"
+import { CHAT_FILE_ACCEPT, CHAT_FILE_LIMIT, isChatAttachmentFile } from "@lumiere/erp-shared/ai-chat-attachments"
+import { ChatAnswerMarkdown } from "./chat-answer-markdown"
 
 interface ChatReply {
   content: string
+  attachmentsConsumed?: boolean
+  outputRequest?: ChatOutputRequest
+  outputUnavailable?: boolean
+  stopped?: boolean
+  recoveryPath?: ChatMessage["recoveryPath"]
+  contextRecovery?: ChatMessage["contextRecovery"]
   runId?: number
   sources?: ChatMessageSourceRef[]
   actions?: ChatAction[]
+  guides?: GuideReference[]
+  importTasks?: ChatImportTaskStatus[]
+  importTaskIds?: string[]
+  earlierContextUnavailable?: boolean
+}
+
+type LocalChatMessage = ChatMessage & { stopped?: boolean }
+
+export type ChatTurnProjection = {
+  id: string
+  userText: string
+  content: string
+  timestamp: Date
+} & ({ settled: false } | { settled: true; reply: ChatReply } | { settled: true; error: string })
+
+function projectedMessages(turn: ChatTurnProjection, companyId?: number): LocalChatMessage[] {
+  const { id, userText, timestamp } = turn
+  const reply = turn.settled && "reply" in turn ? turn.reply : undefined
+  const final = reply && !reply.stopped ? reply : undefined
+  const error = turn.settled && "error" in turn ? turn.error : undefined
+  return [
+    { id: `${id}:user`, role: "user", content: userText, timestamp, metadata: { turnId: id } },
+    {
+      id: `${id}:assistant`,
+      role: "assistant",
+      content: error ?? final?.content ?? turn.content,
+      timestamp,
+      sources: final?.sources,
+      actions: final?.actions,
+      guides: final?.guides,
+      recoveryPath: final?.recoveryPath,
+      contextRecovery: final?.contextRecovery,
+      importTasks: final?.importTasks,
+      importTaskIds: final?.importTaskIds,
+      stopped: reply?.stopped,
+      metadata: { companyId, turnId: id, runId: final?.runId, outputRequest: final?.outputRequest, outputUnavailable: !final || final.outputUnavailable },
+    },
+  ]
+}
+
+export type AIChatHistory = {
+  open: boolean
+  onToggle: () => void
+  onNewChat?: () => void
+  content: React.ReactNode
+  title?: string
+  actions?: React.ReactNode
+  archived?: boolean
+  unavailable?: boolean
+  loading?: boolean
+  error?: boolean
+  onRetry?: () => void
+  onLoadOlder?: () => Promise<unknown>
+  onLatest?: () => Promise<unknown>
+  loadingOlder?: boolean
+  anchorMessageId?: string
 }
 
 interface AIChatPanelProps {
   open: boolean
   onClose: () => void
+  /** Side chat shares the same mounted conversation as the full workspace. */
   docked?: boolean
   onDockToggle?: () => void
+  /** A stable shell mount for the dock and its narrow dialog presentation. */
+  workspaceHost?: HTMLElement | null
+  /** Guide dialogs use the panel's focus stack when the panel itself is modal. */
+  overlayContent?: React.ReactNode
+  contextOptions?: readonly { value: string; label: string; group: string }[]
+  selectedContext?: string
+  onContextChange?: (value: string) => void
+  onClearSelection?: () => void
+  /** An explicit selection is checked again for company and model policy by the gateway. */
+  agentOptions?: readonly { value: string; label: string }[]
+  selectedAgent?: string
+  onAgentChange?: (value: string) => void
   config?: Partial<AIChatConfig>
   context?: ChatContext
   initialMessages?: ChatMessage[]
+  history?: AIChatHistory
+  conversationKey?: string
+  draft?: { value: string; onChange: (value: SetStateAction<string>) => void }
+  sendPending?: boolean
+  turnProjection?: ChatTurnProjection
+  onStopReply?: () => void
+  turnProgress?: "answering" | "preparing_draft" | "saving_reply"
+  canOpenSkillSetup?: boolean
+  renderMessageActions?: (message: ChatMessage) => React.ReactNode
+  renderCitation?: (source: ChatMessageSourceRef) => React.ReactNode
+  composerContext?: React.ReactNode
+  onPrepareWorkflow?: (draft: string) => void
+  allowOutputRequests?: boolean
+  /** A user-requested question is appended once without replacing unsent work or sending it. */
+  composerRequest?: { id: string; text: string } | null
+  onComposerRequestApplied?: (id: string) => void
+  /** Error help opens above an existing editor without closing or weakening that editor's modal. */
+  modal?: boolean
+  /** History persistence is separate from obtaining an answer or executing an action. */
+  historySaveFailed?: boolean
   /** When set, user messages are answered via this hook (e.g. BFF → ai-gateway RAG). */
-  onSendMessage?: (userText: string) => Promise<ChatReply>
+  onSendMessage?: (userText: string, turnId?: string, files?: readonly File[], retryOfTurnId?: string, outputRequest?: ChatOutputRequest) => Promise<ChatReply>
+  /** Only a host with a governed adapter may offer this executable skill. */
+  lowStock?: {
+    unavailableReason?: string
+    run: (turn: ChatSkillTurn, turnId: string) => Promise<ChatReply>
+  }
+  /** Opt in only when the host sends text-file contents to the answer route. */
+  enableChatAttachments?: boolean
+  /** File intake can use an explicit draft instruction without sending or replacing it. */
+  onImportFiles?: (files: File[], initialMode?: ChatImportInitialMode) => Promise<void>
+  onOpenSavedImports?: () => void
+  /** Server-backed task cards are owned by the host, separately from text replies. */
+  importTaskContent?: React.ReactNode
+  renderImportTask?: (taskId: string) => React.ReactNode
+  importCompanyLabel?: string
+  importFileNames?: readonly string[]
+  importFocusedFileNames?: readonly string[]
+  onClearImportFocus?: () => void
+  showWorkbench?: boolean
+  /** The host can include actor and organization when the panel is not remounted on scope changes. */
+  importScopeKey?: string
   onStreamMessage?: (
     userText: string,
     handlers: {
       onDelta: (delta: string) => void
+      turnId: string
+      retryOfTurnId?: string
+      outputRequest?: ChatOutputRequest
       onSources: (sources: ChatMessageSourceRef[]) => void
       onActions?: (actions: ChatAction[]) => void
     },
+    files?: readonly File[],
   ) => Promise<ChatReply>
 }
 
@@ -94,14 +233,10 @@ const iconMap: Record<string, React.ReactNode> = {
   "user": <User className="h-4 w-4" />,
   "help-circle": <HelpCircle className="h-4 w-4" />,
   "book-open": <BookOpen className="h-4 w-4" />,
+  "search": <Search className="h-4 w-4" />,
 }
 
 const categoryColors: Record<string, string> = aiChatCategoryPillClass
-
-const MIN_WIDTH = 320
-const MIN_HEIGHT = 300
-const DEFAULT_WIDTH = 400
-const DEFAULT_HEIGHT = 500
 
 function selectionSummaryFromContext(context?: ChatContext): string | null {
   const selected = context?.selectedData
@@ -135,50 +270,333 @@ function selectionSummaryFromContext(context?: ChatContext): string | null {
   return summary
 }
 
-export function AIChatPanel({
+export function AIChatPanel(props: AIChatPanelProps) {
+  const scope = props.config?.actionDraftScopeKey || props.importScopeKey
+  return <ScopedChatPanel key={JSON.stringify([scope, props.context?.companyId, props.context?.currentUser])} {...props} />
+}
+
+function ScopedChatPanel(props: AIChatPanelProps) {
+  const skillDraft = useChatSkillDraft(props.conversationKey ?? "")
+  const personal = usePersonalInstructions(props.config?.actionDraftScopeKey)
+  return <AIChatConversation key={props.conversationKey} {...props} skillDraft={skillDraft} personal={personal} />
+}
+
+function AIChatConversation({
   open,
   onClose,
-  docked = false,
+  docked: requestedDocked = false,
   onDockToggle,
+  workspaceHost,
+  overlayContent,
+  contextOptions,
+  selectedContext,
+  onContextChange,
+  onClearSelection,
+  agentOptions,
+  selectedAgent,
+  onAgentChange,
   config,
   context,
   initialMessages,
+  history,
+  conversationKey,
+  draft,
+  sendPending,
+  turnProjection,
+  onStopReply,
+  turnProgress,
+  canOpenSkillSetup = false,
+  renderMessageActions,
+  renderCitation,
+  composerContext,
+  onPrepareWorkflow,
+  allowOutputRequests = true,
+  composerRequest,
+  onComposerRequestApplied,
+  modal = false,
+  historySaveFailed,
   onSendMessage,
+  lowStock,
+  enableChatAttachments = false,
+  onImportFiles,
+  onOpenSavedImports,
+  importTaskContent,
+  renderImportTask,
+  importCompanyLabel,
+  importFileNames,
+  importFocusedFileNames,
+  onClearImportFocus,
+  showWorkbench,
+  importScopeKey,
   onStreamMessage,
-}: AIChatPanelProps) {
+  skillDraft,
+  personal,
+}: AIChatPanelProps & {
+  skillDraft: ReturnType<typeof useChatSkillDraft>
+  personal: ReturnType<typeof usePersonalInstructions>
+}) {
   const { t } = useTranslation()
-  const [messages, setMessages] = useState<ChatMessage[]>([])
-  const [input, setInput] = useState("")
+  const [dismissedAnchorMessages, setDismissedAnchorMessages] = useState<ReadonlySet<string>>(() => new Set())
+  const docked = requestedDocked && !modal
+  const managedPlacement = workspaceHost !== undefined && !modal
+  const [localMessages, setMessages] = useState<LocalChatMessage[]>([])
+  const [nativePresentation, setNativePresentation] = useState(() => new Map<string, NativeActionPresentation>())
+  const [localInput, setLocalInput] = useState("")
+  const input = draft?.value ?? localInput
+  const setInput = draft?.onChange ?? setLocalInput
+  const readOnly = history?.archived || history?.unavailable
+  const messages: LocalChatMessage[] = []
+  const knownTurns = new Set<string>()
+  if (!history?.unavailable) {
+    const addMessage = (message: LocalChatMessage) => {
+      const turnId = message.metadata?.turnId
+      if (turnId) {
+        const key = `${turnId}:${message.role}`
+        if (knownTurns.has(key)) return
+        knownTurns.add(key)
+      }
+      messages.push(message)
+    }
+    initialMessages?.forEach(addMessage)
+    localMessages.forEach(addMessage)
+    if (turnProjection) projectedMessages(turnProjection, context?.companyId).forEach(addMessage)
+  }
+  const [earlierContextUnavailable, setEarlierContextUnavailable] = useState(false)
+  const [openTools, setOpenTools] = useState<"files" | "skills" | null>(null)
+  const [contextVisible, setContextVisible] = useState(true)
+  const contextId = useId()
+  const skillsId = useId()
+  const filesId = useId()
+  const attachmentHeadingId = useId()
+  const importHeadingId = useId()
+  const importFilesRef = useRef<HTMLElement>(null)
+  const [composerCaret, setComposerCaret] = useState(0)
+  const [dismissedSlash, setDismissedSlash] = useState<string | null>(null)
+  const [skillQuery, setSkillQuery] = useState("")
+  const [pickingReference, setPickingReference] = useState(false)
+  const attachmentRef = useRef<HTMLElement>(null)
+  const skillsRef = useRef<HTMLDivElement>(null)
+  const [activeSkillId, setActiveSkillId] = useState("draft")
+  const pendingCaret = useRef<number | null>(null)
   const [isLoading, setIsLoading] = useState(false)
+  const sendAttempt = useRef<object | null>(null)
+  const [streamingTurnId, setStreamingTurnId] = useState<string | null>(null)
+  const [stopping, setStopping] = useState(false)
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false)
+  const [sendError, setSendError] = useState<string | null>(null)
+  const [outputFormat, setOutputFormat] = useState<ChatOutputFormat>("answer")
+  const [guideError, setGuideError] = useState<string | null>(null)
+  const fileImportEnabled = config?.enableFileUpload === true && onImportFiles != null && !readOnly
+  const fileScope = JSON.stringify([importScopeKey, context?.currentUser, context?.companyId, fileImportEnabled, enableChatAttachments])
+  const currentFileScope = useRef(fileScope)
+  currentFileScope.current = fileScope
+  const [fileImport, setFileImport] = useState<{ scope: string; busy: boolean; error?: string }>({ scope: fileScope, busy: false })
+  const fileImportAttempt = useRef<{ scope: string; token: object } | null>(null)
+  const [draggingFiles, setDraggingFiles] = useState(false)
+  const fileDragDepth = useRef(0)
+  const fileImportBusy = fileImport.scope === fileScope && fileImport.busy
+  const fileImportError = fileImport.scope === fileScope ? fileImport.error : undefined
+  const [attachmentDraft, setAttachmentDraft] = useState<{ scope: string; files: File[] }>({ scope: fileScope, files: [] })
+  const attachmentFiles = attachmentDraft.scope === fileScope && enableChatAttachments ? attachmentDraft.files : []
+  const [attachmentError, setAttachmentError] = useState<string | null>(null)
+  useEffect(() => {
+    fileDragDepth.current = 0
+    fileImportAttempt.current = null
+    setDraggingFiles(false)
+    setFileImport({ scope: fileScope, busy: false })
+    setAttachmentDraft({ scope: fileScope, files: [] })
+    setAttachmentError(null)
+    sendAttempt.current = null
+    setIsLoading(false)
+  }, [fileScope, enableChatAttachments])
+  const active = useRef(true)
+  useEffect(() => {
+    active.current = true
+    return () => { active.current = false }
+  }, [])
   const [showCommands, setShowCommands] = useState(false)
   const [commandFilter, setCommandFilter] = useState("")
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [citeStatus, setCiteStatus] = useState<Record<string, "pending" | "done" | "error">>({})
   const [selectedCommandIndex, setSelectedCommandIndex] = useState(0)
 
-  // Floating panel state
-  const [position, setPosition] = useState<Position>({ x: -1, y: -1 })
-  const [size, setSize] = useState<Size>({ width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT })
-  const [isDragging, setIsDragging] = useState(false)
-  const [isResizing, setIsResizing] = useState<string | null>(null)
-  const [isMinimized, setIsMinimized] = useState(false)
-  const [isMaximized, setIsMaximized] = useState(false)
-  const [prevState, setPrevState] = useState<{ position: Position; size: Size } | null>(null)
-
-  const panelRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const lastComposerRequest = useRef<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
-  const dragStartRef = useRef<{ x: number; y: number; posX: number; posY: number }>({ x: 0, y: 0, posX: 0, posY: 0 })
-  const resizeStartRef = useRef<{ x: number; y: number; width: number; height: number; posX: number; posY: number }>({ x: 0, y: 0, width: 0, height: 0, posX: 0, posY: 0 })
+  const historyRef = useRef<HTMLElement>(null)
+  const historyToggleRef = useRef<HTMLButtonElement>(null)
+  const historyId = useId()
+  const lastHistoryOpen = useRef(false)
+  const scrollSnapshot = useRef<{ height: number; top: number } | null>(null)
+  const atBottom = useRef(true)
+  const lastAnchor = useRef<string | null>(null)
+  const previousConversationFocus = useRef<string | undefined>(undefined)
 
   const commands = config?.commands || defaultAtCommands
   const selectionSummary = selectionSummaryFromContext(context)
+  const builtInSkills: ChatSkill[] = [
+    {
+      id: "draft",
+      label: t("aiChat.quickActions.createDraft"),
+      icon: "plus-circle",
+      description: t("aiChat.deck.draftDescription"),
+      keywords: ["create", "new", "draft"],
+      prompt: t("aiChat.quickActions.createDraftPrompt"),
+    },
+    {
+      id: "find",
+      label: t("aiChat.quickActions.findRecords"),
+      icon: "search",
+      description: t("aiChat.deck.findDescription"),
+      keywords: ["find", "search", "records"],
+      prompt: t("aiChat.quickActions.findRecordsPrompt"),
+    },
+    {
+      id: "report",
+      label: t("aiChat.quickActions.generateReport"),
+      icon: "file-text",
+      description: t("aiChat.deck.reportDescription"),
+      keywords: ["report", "analysis", "summary"],
+      prompt: t("aiChat.quickActions.reportPrompt"),
+    },
+    {
+      id: "explain",
+      label: t("aiChat.quickActions.explainPage"),
+      icon: "help-circle",
+      description: t("aiChat.deck.explainDescription"),
+      keywords: ["explain", "help", "guide"],
+      prompt: t("aiChat.quickActions.explainPagePrompt"),
+    },
+  ]
+  const catalog = new Map<string, ComposerSkill>()
+  for (const skill of [...builtInSkills, ...(config?.skills ?? [])]) {
+    if (skill.id !== "low_stock" && !skill.id.startsWith("personal:")) catalog.set(skill.id, skill)
+  }
+  if (lowStock) {
+    catalog.set("low_stock", {
+      id: "low_stock",
+      icon: "package",
+      label: t("aiChat.deck.stock"),
+      description: t("aiChat.deck.stockDescription"),
+      keywords: ["inventory", "stock", "threshold"],
+      threshold: "",
+      unavailableReason: lowStock.unavailableReason,
+    })
+  }
+  for (const item of personal.items) catalog.set(item.id, { ...item, icon: "user" })
+  const skills = Array.from(catalog.values())
+  const selectedSkills = skillDraft.selected
+  const unavailable = selectionUnavailable(selectedSkills, catalog)
+  const stock = selectedSkills.find(isLowStockChoice)
+  const canRequestOutput = Boolean(!stock && allowOutputRequests && config?.onOpenGuide && context?.companyId && !selectedAgent?.startsWith("local:") && (onStreamMessage || onSendMessage))
+  useEffect(() => { setOutputFormat("answer") }, [conversationKey, context?.companyId, canRequestOutput])
+  const threshold = stock && stockThreshold(stock.threshold)
+  const incompatible = stock && (selectedSkills.length !== 1 || Boolean(input.trim()) || attachmentFiles.length > 0)
+  const blocked = unavailable || Boolean(incompatible) || (stock != null && threshold === undefined)
+  const slashSignature = `${input}:${composerCaret}`
+  const slash = dismissedSlash === slashSignature ? null : slashSkillToken(input, composerCaret)
+  const showSkills = openTools === "skills" || slash !== null
+  const showFiles = openTools === "files" && slash === null
+  useEffect(() => {
+    if (showFiles && (fileImportBusy || fileImportError)) {
+      importFilesRef.current?.querySelector('[role="status"], [role="alert"]')?.scrollIntoView?.({ block: "nearest" })
+    }
+  }, [showFiles, fileImportBusy, fileImportError])
+  const activeContext = contextOptions?.find(option => option.value === selectedContext) ?? contextOptions?.[0]
+  const moduleLabel = activeContext?.value === "current"
+    ? context?.activeView ?? activeContext.label
+    : activeContext?.label ?? context?.activeView ?? context?.module
+  const activeViewLabel = context?.activeTab?.replaceAll(/[-_]/g, " ")
+  const focusedFileNames = importFocusedFileNames?.length ? importFocusedFileNames : undefined
+  const pending = isLoading || Boolean(sendPending || turnProjection?.settled === false)
+  const canStopReply = pending && Boolean(onStopReply)
+  const showContext = !docked && !modal && !history?.open && contextVisible
+  const filter = slash?.query ?? skillQuery.trim()
+  const matchingSkills = filter ? matchingChatSkills(skills, filter) : skills
+  const focusedSkillId = matchingSkills.some(skill => skill.id === activeSkillId) ? activeSkillId : matchingSkills[0]?.id
+
+  const removeSkill = (id: string) => {
+    skillDraft.replace(selectedSkills.filter(value => value.id !== id))
+    inputRef.current?.focus()
+  }
+
+  const toggleSkill = (id: string) => {
+    const skill = catalog.get(id)
+    if (!skill || skill.unavailableReason || pending) return
+    if (selectedSkills.some(value => value.id === id)) removeSkill(id)
+    else skillDraft.replace([...selectedSkills, skill])
+    setActiveSkillId(id)
+    setSkillQuery("")
+    if (slash) {
+      setOpenTools("skills")
+      pendingCaret.current = slash.start
+      setComposerCaret(slash.start)
+      setInput(input.slice(0, slash.start) + input.slice(slash.end))
+    }
+    inputRef.current?.focus()
+  }
 
   useEffect(() => {
-    if (initialMessages) {
-      setMessages(initialMessages)
+    if (pendingCaret.current === null) return
+    inputRef.current?.setSelectionRange(pendingCaret.current, pendingCaret.current)
+    pendingCaret.current = null
+  }, [input])
+
+  const openTool = (tool: "skills" | "attach" | "import" | null) => {
+    if (slash) setDismissedSlash(slashSignature)
+    setSkillQuery("")
+    setShowCommands(false)
+    setOpenTools(tool === "skills" || !tool ? tool : "files")
+    requestAnimationFrame(() => {
+      if (tool === "skills") skillsRef.current?.querySelector("input")?.focus()
+      else if (tool) (tool === "attach" ? attachmentRef : importFilesRef).current?.querySelector("button")?.focus()
+      else inputRef.current?.focus()
+    })
+  }
+
+  const handleImportFiles = async (files: File[]) => {
+    if (files.length === 0 || fileImportAttempt.current?.scope === fileScope) return
+    if (!fileImportEnabled || !onImportFiles) {
+      setFileImport({ scope: fileScope, busy: false, error: t("aiChat.import.unavailable", { defaultValue: "File import is unavailable in this workspace." }) })
+      return
     }
-  }, [initialMessages])
+    const problem = validateChatImportFiles(files)
+    if (problem) {
+      const defaults = {
+        tooManyFiles: "Choose up to 20 files at a time.",
+        unsupportedFile: "{{fileName}} is not a CSV or XLSX file.",
+        emptyFile: "{{fileName}} is empty. Choose a file containing data.",
+        fileTooLarge: "{{fileName}} exceeds the 5 MB file limit.",
+        totalTooLarge: "The selected files exceed the 20 MB total limit.",
+      }
+      setFileImport({ scope: fileScope, busy: false, error: t(`aiChat.import.${problem.code}`, { defaultValue: defaults[problem.code], fileName: "fileName" in problem ? problem.fileName : undefined }) })
+      return
+    }
+    const attempt = { scope: fileScope, token: {} }
+    fileImportAttempt.current = attempt
+    setFileImport({ scope: fileScope, busy: true })
+    const isCurrent = () => active.current && currentFileScope.current === fileScope && fileImportAttempt.current === attempt
+    try {
+      const initialMode = chatImportInstructionMode(input)
+      if (initialMode) await onImportFiles(files, initialMode)
+      else await onImportFiles(files)
+      if (isCurrent()) setFileImport({ scope: fileScope, busy: false })
+    } catch (error) {
+      if (isCurrent()) setFileImport({ scope: fileScope, busy: false, error: error instanceof Error ? error.message : t("aiChat.import.failed", { defaultValue: "Import preparation could not be started. Check the saved task before trying again." }) })
+    } finally {
+      if (fileImportAttempt.current === attempt) fileImportAttempt.current = null
+    }
+  }
+
+  const isFileDrag = (event: React.DragEvent) => Array.from(event.dataTransfer.types).includes("Files") || event.dataTransfer.files.length > 0
+
+  useEffect(() => {
+    if (readOnly || !composerRequest || composerRequest.id === lastComposerRequest.current) return
+    lastComposerRequest.current = composerRequest.id
+    onComposerRequestApplied?.(composerRequest.id)
+    setInput((current) => current.trim() ? `${current}\n\n${composerRequest.text}` : composerRequest.text)
+    inputRef.current?.focus()
+  }, [composerRequest, onComposerRequestApplied, readOnly, setInput])
 
   const filteredCommands = commands.filter(
     (cmd) =>
@@ -193,32 +611,70 @@ export function AIChatPanel({
     return acc
   }, {} as Record<string, AtCommand[]>)
 
-  // Initialize position on first open
+  const historyOpen = Boolean(history?.open && !modal)
   useEffect(() => {
-    if (open && position.x === -1) {
-      setPosition({
-        x: window.innerWidth - DEFAULT_WIDTH - 24,
-        y: 80,
-      })
+    if (open && historyOpen && !lastHistoryOpen.current) {
+      historyRef.current?.querySelector<HTMLElement>("[data-assistant-history-search]")?.focus()
+    } else if (!historyOpen && lastHistoryOpen.current) {
+      historyToggleRef.current?.focus()
     }
-  }, [open, position.x])
+    lastHistoryOpen.current = open && historyOpen
+  }, [open, historyOpen])
 
-  // Scroll to bottom on new messages
   useEffect(() => {
-    if (scrollRef.current && messages) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight
+    if (open && !historyOpen && !history?.anchorMessageId && !readOnly && conversationKey && previousConversationFocus.current !== conversationKey) {
+      inputRef.current?.focus()
+      previousConversationFocus.current = conversationKey
     }
-  }, [messages])
+  }, [open, historyOpen, history?.anchorMessageId, readOnly, conversationKey])
 
-  // Focus input when panel opens
   useEffect(() => {
-    if (open && !isMinimized && inputRef.current) {
-      setTimeout(() => inputRef.current?.focus(), 100)
+    const viewport = scrollRef.current?.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')
+    if (!viewport) return
+    const id = history?.anchorMessageId
+    const anchor = id
+      ? Array.from(viewport.querySelectorAll<HTMLElement>("[data-chat-message-id]")).find(
+        message => message.dataset.chatMessageId === id,
+      )
+      : null
+    if (anchor && lastAnchor.current !== id) {
+      lastAnchor.current = id ?? null
+      anchor.scrollIntoView({ block: "center" })
+      anchor.focus({ preventScroll: true })
+    } else if (scrollSnapshot.current) {
+      const { height, top } = scrollSnapshot.current
+      viewport.scrollTop = top + viewport.scrollHeight - height
+      scrollSnapshot.current = null
+    } else {
+      if (atBottom.current) viewport.scrollTop = viewport.scrollHeight
     }
-  }, [open, isMinimized])
+  }, [open, historyOpen, history?.anchorMessageId, initialMessages, localMessages, turnProjection])
+
+  const loadOlder = async () => {
+    const viewport = scrollRef.current?.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')
+    if (viewport) scrollSnapshot.current = { height: viewport.scrollHeight, top: viewport.scrollTop }
+    try { await history?.onLoadOlder?.() }
+    catch { scrollSnapshot.current = null }
+  }
+
+  const jumpToLatest = () => {
+    const viewport = scrollRef.current?.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')
+    if (!viewport) return
+    scrollSnapshot.current = null
+    atBottom.current = true
+    viewport.scrollTop = viewport.scrollHeight
+    setShowJumpToLatest(false)
+    inputRef.current?.focus({ preventScroll: true })
+  }
+
+  // The shell surface handles focus on open and preserves it during responsive changes.
+  useEffect(() => {
+    if (open && !managedPlacement) inputRef.current?.focus()
+  }, [open, docked, managedPlacement])
 
   // Handle @ command detection
   useEffect(() => {
+    setPickingReference(false)
     const atIndex = input.lastIndexOf("@")
     if (atIndex !== -1 && atIndex === input.length - 1) {
       setShowCommands(true)
@@ -238,123 +694,35 @@ export function AIChatPanel({
     }
   }, [input])
 
-  // Drag handlers
-  const handleDragStart = useCallback((e: React.MouseEvent) => {
-    if (isMaximized) return
-    e.preventDefault()
-    setIsDragging(true)
-    dragStartRef.current = {
-      x: e.clientX,
-      y: e.clientY,
-      posX: position.x,
-      posY: position.y,
-    }
-  }, [position, isMaximized])
-
-  useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
-      if (isDragging) {
-        const dx = e.clientX - dragStartRef.current.x
-        const dy = e.clientY - dragStartRef.current.y
-        const newX = Math.max(0, Math.min(window.innerWidth - size.width, dragStartRef.current.posX + dx))
-        const newY = Math.max(0, Math.min(window.innerHeight - 60, dragStartRef.current.posY + dy))
-        setPosition({ x: newX, y: newY })
-      }
-
-      if (isResizing) {
-        const dx = e.clientX - resizeStartRef.current.x
-        const dy = e.clientY - resizeStartRef.current.y
-
-        let newWidth = resizeStartRef.current.width
-        let newHeight = resizeStartRef.current.height
-        let newX = position.x
-        let newY = position.y
-
-        if (isResizing.includes("e")) {
-          newWidth = Math.max(MIN_WIDTH, resizeStartRef.current.width + dx)
-        }
-        if (isResizing.includes("w")) {
-          const widthDelta = Math.min(dx, resizeStartRef.current.width - MIN_WIDTH)
-          newWidth = resizeStartRef.current.width - widthDelta
-          newX = resizeStartRef.current.posX + widthDelta
-        }
-        if (isResizing.includes("s")) {
-          newHeight = Math.max(MIN_HEIGHT, resizeStartRef.current.height + dy)
-        }
-        if (isResizing.includes("n")) {
-          const heightDelta = Math.min(dy, resizeStartRef.current.height - MIN_HEIGHT)
-          newHeight = resizeStartRef.current.height - heightDelta
-          newY = resizeStartRef.current.posY + heightDelta
-        }
-
-        setSize({ width: newWidth, height: newHeight })
-        if (isResizing.includes("w") || isResizing.includes("n")) {
-          setPosition({ x: newX, y: newY })
-        }
-      }
-    }
-
-    const handleMouseUp = () => {
-      setIsDragging(false)
-      setIsResizing(null)
-    }
-
-    if (isDragging || isResizing) {
-      document.addEventListener("mousemove", handleMouseMove)
-      document.addEventListener("mouseup", handleMouseUp)
-      return () => {
-        document.removeEventListener("mousemove", handleMouseMove)
-        document.removeEventListener("mouseup", handleMouseUp)
-      }
-    }
-  }, [isDragging, isResizing, size.width, position.x, position.y])
-
-  // Resize handlers
-  const handleResizeStart = useCallback((direction: string) => (e: React.MouseEvent) => {
-    if (isMaximized) return
-    e.preventDefault()
-    e.stopPropagation()
-    setIsResizing(direction)
-    resizeStartRef.current = {
-      x: e.clientX,
-      y: e.clientY,
-      width: size.width,
-      height: size.height,
-      posX: position.x,
-      posY: position.y,
-    }
-  }, [size, position, isMaximized])
-
-  const toggleMaximize = () => {
-    if (isMaximized) {
-      if (prevState) {
-        setPosition(prevState.position)
-        setSize(prevState.size)
-      }
-      setIsMaximized(false)
-    } else {
-      setPrevState({ position, size })
-      setPosition({ x: 20, y: 20 })
-      setSize({ width: window.innerWidth - 40, height: window.innerHeight - 40 })
-      setIsMaximized(true)
-    }
-    setIsMinimized(false)
-  }
-
-  const toggleMinimize = () => {
-    setIsMinimized(!isMinimized)
-    setIsMaximized(false)
-  }
-
   const insertCommand = useCallback((cmd: AtCommand) => {
     const atIndex = input.lastIndexOf("@")
-    const newInput = input.slice(0, atIndex) + `@${cmd.name} `
+    const prefix = pickingReference ? input + (/\S$/.test(input) ? " " : "") : input.slice(0, atIndex)
+    const newInput = prefix + `@${cmd.name} `
     setInput(newInput)
     setShowCommands(false)
     inputRef.current?.focus()
-  }, [input])
+  }, [input, pickingReference, setInput])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing) return
+    if (slash) {
+      if (["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"].includes(e.key)) {
+        if (!matchingSkills.length) return
+        e.preventDefault()
+        const direction = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1
+        const index = matchingSkills.findIndex(skill => skill.id === focusedSkillId)
+        setActiveSkillId(matchingSkills[(index + direction + matchingSkills.length) % matchingSkills.length]!.id)
+      } else if (e.key === "Enter" || (e.key === "Tab" && !e.shiftKey)) {
+        e.preventDefault()
+        if (focusedSkillId) toggleSkill(focusedSkillId)
+      } else if (e.key === "Escape") {
+        e.preventDefault()
+        e.stopPropagation()
+        if (focusedSkillId) setActiveSkillId(focusedSkillId)
+        setDismissedSlash(slashSignature)
+      }
+      return
+    }
     if (showCommands && filteredCommands.length > 0) {
       if (e.key === "ArrowDown") {
         e.preventDefault()
@@ -370,6 +738,8 @@ export function AIChatPanel({
         e.preventDefault()
         insertCommand(filteredCommands[selectedCommandIndex])
       } else if (e.key === "Escape") {
+        e.preventDefault()
+        e.stopPropagation()
         setShowCommands(false)
       }
     } else if (e.key === "Enter" && !e.shiftKey) {
@@ -378,27 +748,66 @@ export function AIChatPanel({
     }
   }
 
-  const handleSend = async () => {
-    if (!input.trim() || isLoading) return
+  const handleSend = async (retry?: { turnId: string; question: string }) => {
+    const submittedInput = retry?.question ?? input
+    const hasContent = Boolean(submittedInput.trim()) || (!retry && selectedSkills.length > 0)
+    if (readOnly || history?.loading || !hasContent || isLoading || sendPending || sendAttempt.current || (!retry && (slash || blocked))) return
+    const turnId = crypto.randomUUID()
+    const skillTurn: ChatSkillTurn | undefined = !retry && stock && threshold !== undefined ? {
+      skillKey: "low_stock",
+      version: 1,
+      inputs: { threshold },
+      question: t("aiChat.deck.stockQuestion", { threshold }),
+    } : undefined
+    const dispatch = skillTurn && lowStock ? () => lowStock.run(skillTurn, turnId) : onSendMessage
+    const outputRequest: ChatOutputRequest | undefined = retry
+      ? messages.find(message => message.role === "assistant" && message.metadata?.turnId === retry.turnId)?.metadata?.outputRequest
+      : canRequestOutput && outputFormat !== "answer"
+        ? { format: outputFormat, module: context?.module ?? "general", workflow: context?.activeTab }
+        : undefined
+    const submittedFiles = attachmentFiles
+    const submittedScope = fileScope
+    const attempt = {}
+    sendAttempt.current = attempt
+    const isCurrentSubmission = () => active.current && currentFileScope.current === submittedScope && sendAttempt.current === attempt
+    const finishDraft = (reply: ChatReply) => {
+      if (reply.attachmentsConsumed === false || reply.stopped || reply.contextRecovery || reply.outputUnavailable) {
+        if (!retry && (draft || isCurrentSubmission())) setInput(current => current === "" ? submittedInput : current)
+        return
+      }
+      if (!retry && selectedSkills.length) skillDraft.replace([])
+      if (isCurrentSubmission()) {
+        if (!retry && outputRequest) setOutputFormat("answer")
+        setAttachmentDraft({ scope: submittedScope, files: [] })
+      }
+    }
 
     const userMessage: ChatMessage = {
-      id: Date.now().toString(),
+      id: `${turnId}:user`,
+      metadata: { turnId },
       role: "user",
-      content: input.trim(),
+      content: skillTurn?.question ?? retry?.question ?? [input.trim(), ...selectedSkills.map(skill => skill.prompt)].filter(Boolean).join("\n\n"),
+      attachmentNames: submittedFiles.length ? submittedFiles.map(file => file.name) : undefined,
       timestamp: new Date(),
     }
 
-    setMessages((prev) => [...prev, userMessage])
-    setInput("")
+    setMessages((prev) => [...prev.slice(-12), userMessage])
+    setSendError(null)
+    setEarlierContextUnavailable(false)
+    atBottom.current = true
+    setShowJumpToLatest(false)
+    if (!retry) setInput("")
     setIsLoading(true)
 
     const t0 = typeof performance !== "undefined" ? performance.now() : Date.now()
 
+    let streamFrame: number | undefined
     try {
       let assistantMessage: ChatMessage
 
-      if (onStreamMessage) {
-        const assistantId = (Date.now() + 1).toString()
+      if (onStreamMessage && !skillTurn) {
+        const assistantId = `${turnId}:assistant`
+        setStreamingTurnId(turnId)
         let streamedContent = ""
         let streamedSources: ChatMessageSourceRef[] = []
         let streamedActions: ChatAction[] = []
@@ -409,46 +818,55 @@ export function AIChatPanel({
             role: "assistant",
             content: "",
             timestamp: new Date(),
+            metadata: { turnId },
           },
         ])
 
-        const reply = await onStreamMessage(userMessage.content, {
-          onDelta: (delta) => {
+        const handlers = {
+          turnId,
+          ...(retry && { retryOfTurnId: retry.turnId }),
+          ...(outputRequest && { outputRequest }),
+          onDelta: (delta: string) => {
+            if (!isCurrentSubmission()) return
             streamedContent += delta
-            setMessages((prev) =>
-              prev.map((message) =>
-                message.id === assistantId
-                  ? { ...message, content: streamedContent }
-                  : message,
-              ),
-            )
+            if (streamFrame !== undefined) return
+            streamFrame = requestAnimationFrame(() => {
+              streamFrame = undefined
+              if (!active.current) return
+              const content = streamedContent
+              setMessages((prev) => prev.map((message) =>
+                message.id === assistantId ? { ...message, content } : message,
+              ))
+            })
           },
-          onSources: (sources) => {
+          onSources: (sources: ChatMessageSourceRef[]) => {
+            if (!isCurrentSubmission()) return
             streamedSources = sources
-            setMessages((prev) =>
-              prev.map((message) =>
-                message.id === assistantId
-                  ? { ...message, sources: sources.length > 0 ? sources : undefined }
-                  : message,
-              ),
-            )
           },
-          onActions: (actions) => {
+          onActions: (actions: ChatAction[]) => {
+            if (!isCurrentSubmission()) return
             streamedActions = actions
-            setMessages((prev) =>
-              prev.map((message) =>
-                message.id === assistantId
-                  ? { ...message, actions: actions.length > 0 ? actions : undefined }
-                  : message,
-              ),
-            )
           },
-        })
+        }
+        const reply = submittedFiles.length
+          ? await onStreamMessage(userMessage.content, handlers, submittedFiles)
+          : await onStreamMessage(userMessage.content, handlers)
+        finishDraft(reply)
+        if (!isCurrentSubmission()) return
+        if (reply.stopped) {
+          if (active.current) {
+            setMessages((prev) => prev.map((message) =>
+              message.id === assistantId ? { ...message, content: streamedContent, stopped: true } : message,
+            ))
+          }
+          return
+        }
+        setEarlierContextUnavailable(Boolean(reply.earlierContextUnavailable))
         const t1 = typeof performance !== "undefined" ? performance.now() : Date.now()
         assistantMessage = {
           id: assistantId,
           role: "assistant",
-          content: reply.content || streamedContent,
+          content: reply.content,
           timestamp: new Date(),
           sources:
             reply.sources && reply.sources.length > 0
@@ -462,9 +880,17 @@ export function AIChatPanel({
               : streamedActions.length > 0
                 ? streamedActions
                 : undefined,
+          guides: reply.guides,
+          recoveryPath: reply.recoveryPath,
+          contextRecovery: reply.contextRecovery,
+          importTasks: reply.importTasks,
+          importTaskIds: reply.importTaskIds,
           metadata: {
             duration: Math.round(t1 - t0),
+            turnId,
             runId: reply.runId,
+            outputRequest,
+            outputUnavailable: reply.outputUnavailable || reply.stopped || reply.attachmentsConsumed === false,
             companyId: context?.companyId,
           },
         }
@@ -472,54 +898,69 @@ export function AIChatPanel({
           prev.map((message) => (message.id === assistantId ? assistantMessage : message)),
         )
         return
-      } else if (onSendMessage) {
-        const reply = await onSendMessage(userMessage.content)
+      } else if (dispatch) {
+        const sendArgs: Parameters<NonNullable<typeof onSendMessage>> = [userMessage.content]
+        if (conversationKey || submittedFiles.length || retry || outputRequest) sendArgs.push(turnId)
+        if (submittedFiles.length || retry || outputRequest) sendArgs.push(submittedFiles)
+        if (retry || outputRequest) sendArgs.push(retry?.turnId)
+        if (outputRequest) sendArgs.push(outputRequest)
+        const reply = await dispatch(...sendArgs)
+        finishDraft(reply)
+        if (!isCurrentSubmission()) return
+        setEarlierContextUnavailable(Boolean(reply.earlierContextUnavailable))
         const t1 = typeof performance !== "undefined" ? performance.now() : Date.now()
         assistantMessage = {
-          id: (Date.now() + 1).toString(),
+          id: `${turnId}:assistant`,
           role: "assistant",
           content: reply.content,
           timestamp: new Date(),
           sources: reply.sources && reply.sources.length > 0 ? reply.sources : undefined,
           actions: reply.actions && reply.actions.length > 0 ? reply.actions : undefined,
+          guides: reply.guides,
+          recoveryPath: reply.recoveryPath,
+          contextRecovery: reply.contextRecovery,
+          importTasks: reply.importTasks,
+          importTaskIds: reply.importTaskIds,
           metadata: {
             duration: Math.round(t1 - t0),
+            turnId,
             runId: reply.runId,
+            outputRequest,
+            outputUnavailable: reply.outputUnavailable || reply.stopped || reply.attachmentsConsumed === false,
             companyId: context?.companyId,
           },
         }
       } else {
-        await new Promise<void>((resolve) => {
-          setTimeout(resolve, 600)
-        })
-        const t1 = typeof performance !== "undefined" ? performance.now() : Date.now()
         assistantMessage = {
-          id: (Date.now() + 1).toString(),
+          id: `${turnId}:assistant`,
           role: "assistant",
-          content: generateMockResponse(userMessage.content, context),
+          content: t("aiChat.turn.notConfigured"),
           timestamp: new Date(),
-          metadata: {
-            model: "mock",
-            tokens: Math.floor(Math.random() * 500) + 100,
-            duration: Math.round(t1 - t0),
-          },
         }
       }
 
+      if (!isCurrentSubmission()) return
       setMessages((prev) => [...prev, assistantMessage])
     } catch (err) {
+      if (!retry && (active.current || draft)) setInput((current) => current === "" ? submittedInput : current)
+      if (!isCurrentSubmission()) return
       const msg = err instanceof Error ? err.message : String(err)
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: (Date.now() + 1).toString(),
-          role: "assistant",
-          content: msg,
-          timestamp: new Date(),
-        },
-      ])
+      setSendError(msg)
+      setMessages((prev) => [...prev.filter(message => message.metadata?.turnId !== turnId), {
+        id: `${turnId}:error`,
+        role: "assistant",
+        content: msg,
+        timestamp: new Date(),
+        metadata: { turnId, outputUnavailable: true },
+      }])
     } finally {
-      setIsLoading(false)
+      if (streamFrame !== undefined) cancelAnimationFrame(streamFrame)
+      if (isCurrentSubmission()) {
+        setIsLoading(false)
+        setStreamingTurnId(null)
+        setStopping(false)
+      }
+      if (sendAttempt.current === attempt) sendAttempt.current = null
     }
   }
 
@@ -561,8 +1002,9 @@ export function AIChatPanel({
   const handleApproveDraft = useCallback(
     async (draft: ChatActionDraftPayload) => {
       if (!config?.onApproveActionDraft) return
-      await config.onApproveActionDraft(draft)
-      patchDraftInMessages(draft.draftId, { status: "approved" })
+      const observed = await config.onApproveActionDraft(draft)
+      if (observed) patchDraftInMessages(draft.draftId, observed)
+      return observed
     },
     [config, patchDraftInMessages],
   )
@@ -570,8 +1012,9 @@ export function AIChatPanel({
   const handleRejectDraft = useCallback(
     async (draft: ChatActionDraftPayload, reason?: string) => {
       if (!config?.onRejectActionDraft) return
-      await config.onRejectActionDraft(draft, reason)
-      patchDraftInMessages(draft.draftId, { status: "rejected" })
+      const observed = await config.onRejectActionDraft(draft, reason)
+      if (observed) patchDraftInMessages(draft.draftId, observed)
+      return observed
     },
     [config, patchDraftInMessages],
   )
@@ -579,14 +1022,19 @@ export function AIChatPanel({
   const handleUpdateDraft = useCallback(
     async (draft: ChatActionDraftPayload) => {
       if (!config?.onUpdateActionDraft) return
-      await config.onUpdateActionDraft(draft)
-      patchDraftInMessages(draft.draftId, {
-        paramsJson: draft.paramsJson,
-        summary: draft.summary,
-      })
+      const observed = await config.onUpdateActionDraft(draft)
+      if (observed) patchDraftInMessages(draft.draftId, observed)
+      return observed
     },
     [config, patchDraftInMessages],
   )
+
+  const handleRefreshDraft = useCallback(async (draft: ChatActionDraftPayload) => {
+    if (!config?.onRefreshActionDraft) throw new Error("Draft readback is unavailable")
+    const observed = await config.onRefreshActionDraft(draft)
+    if (active.current) patchDraftInMessages(draft.draftId, observed)
+    return observed
+  }, [config, patchDraftInMessages])
 
   const handleCiteSource = useCallback(
     async (messageId: string, sourceKey: string, source: ChatMessageSourceRef) => {
@@ -604,169 +1052,371 @@ export function AIChatPanel({
     [config, citeStatus],
   )
 
-  const handleClearHistory = () => {
-    setMessages([])
+  const handleOpenGuide = async (request: OpenGuideRequest) => {
+    if (!config?.onOpenGuide) return
+    setGuideError(null)
+    try {
+      await config.onOpenGuide(request)
+    } catch (cause) {
+      setGuideError(cause instanceof Error ? cause.message : t("aiChat.guide.openFailed", { defaultValue: "The document could not be opened. Try again." }))
+    }
   }
 
-  if (!open) return null
+  if (!open || (managedPlacement && !workspaceHost)) return null
 
-  // Shared inner content — same markup reused for both floating and docked modes
-  const chatContent = (
+  const contextTitle = t("aiChat.workspace.context")
+  const panelTitle = config?.title || t("aiChat.title")
+  const dockLabel = docked
+    ? t("aiChat.workspace.openFull", { defaultValue: "Open full workspace" })
+    : t("aiChat.workspace.dockBesideErp", { defaultValue: "Dock beside ERP" })
+  const contextDetails = (
     <>
-      {/* Resize handles — floating only */}
-      {!docked && !isMinimized && !isMaximized && (
-        <>
-          <div className="absolute top-0 left-0 w-3 h-3 cursor-nw-resize z-10" onMouseDown={handleResizeStart("nw")} />
-          <div className="absolute top-0 right-0 w-3 h-3 cursor-ne-resize z-10" onMouseDown={handleResizeStart("ne")} />
-          <div className="absolute bottom-0 left-0 w-3 h-3 cursor-sw-resize z-10" onMouseDown={handleResizeStart("sw")} />
-          <div className="absolute bottom-0 right-0 w-3 h-3 cursor-se-resize z-10" onMouseDown={handleResizeStart("se")} />
-          <div className="absolute top-0 left-3 right-3 h-1 cursor-n-resize" onMouseDown={handleResizeStart("n")} />
-          <div className="absolute bottom-0 left-3 right-3 h-1 cursor-s-resize" onMouseDown={handleResizeStart("s")} />
-          <div className="absolute left-0 top-3 bottom-3 w-1 cursor-w-resize" onMouseDown={handleResizeStart("w")} />
-          <div className="absolute right-0 top-3 bottom-3 w-1 cursor-e-resize" onMouseDown={handleResizeStart("e")} />
-        </>
+      <section className="space-y-2 border-b px-4 py-3">
+        <h4 className="text-xs font-medium text-muted-foreground">{t("aiChat.workspace.modules")}</h4>
+        <p className="text-sm font-medium capitalize [overflow-wrap:anywhere]">{moduleLabel ?? t("aiChat.workspace.noModule", { defaultValue: "No active module" })}</p>
+        {importCompanyLabel ? <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{importCompanyLabel}</p> : null}
+        {selectionSummary ? <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{selectionSummary}</p> : null}
+      </section>
+      {config?.enableFileUpload ? (
+        <section className="space-y-2 border-b px-4 py-3">
+          <h4 className="text-xs font-medium text-muted-foreground">{t("aiChat.import.filesTitle", { defaultValue: "Import files" })}</h4>
+          <ChatFileNames names={importFileNames} />
+        </section>
+      ) : null}
+      <section className="space-y-2 px-4 py-3">
+        <h4 className="text-xs font-medium text-muted-foreground">{t("aiChat.deck.selected")}</h4>
+        {selectedSkills.length ? (
+          <ul className="space-y-1 text-sm">
+            {selectedSkills.map(skill => <li key={skill.id} className="[overflow-wrap:anywhere]">{skill.label}</li>)}
+          </ul>
+        ) : <p className="text-sm text-muted-foreground">{t("aiChat.workspace.noSkills")}</p>}
+      </section>
+    </>
+  )
+
+  const panel = (
+    <section
+      data-testid="erp-ai-chat-panel"
+      data-mode={docked ? "side" : "full"}
+      onDragEnter={(event) => {
+        if (!isFileDrag(event)) return
+        event.preventDefault()
+        fileDragDepth.current += 1
+        if (fileImportEnabled && !fileImportBusy) setDraggingFiles(true)
+      }}
+      onDragOver={(event) => {
+        if (!isFileDrag(event)) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = fileImportEnabled && !fileImportBusy ? "copy" : "none"
+      }}
+      onDragLeave={(event) => {
+        if (!isFileDrag(event)) return
+        fileDragDepth.current = Math.max(0, fileDragDepth.current - 1)
+        if (fileDragDepth.current === 0) setDraggingFiles(false)
+      }}
+      onDrop={(event) => {
+        if (!isFileDrag(event)) return
+        event.preventDefault()
+        event.stopPropagation()
+        fileDragDepth.current = 0
+        setDraggingFiles(false)
+        const files = Array.from(event.dataTransfer.files)
+        if (files.length && config?.enableFileUpload) {
+          if (slash) setDismissedSlash(slashSignature)
+          setOpenTools("files")
+        }
+        void handleImportFiles(files)
+      }}
+      aria-label={managedPlacement ? undefined : panelTitle}
+      className={cn(
+        "@container/chat-workspace relative z-50 flex min-h-0 min-w-0 flex-col overflow-hidden bg-background text-foreground",
+        managedPlacement ? "h-full w-full" : docked
+          ? "fixed inset-0 h-dvh w-full lg:relative lg:inset-auto lg:h-full lg:w-[360px] lg:shrink-0 lg:bg-transparent xl:w-[380px] 2xl:w-[420px]"
+          : modal ? "h-full w-full" : "fixed inset-0 h-dvh w-full",
       )}
-
-      {/* Header */}
-      <div
-        className={cn(
-          "flex items-center justify-between px-2 py-2 border-b border-border bg-card/50 select-none",
-          isMinimized && "border-b-0"
-        )}
-      >
-        <div className="flex items-center gap-1.5">
-          {/* Drag button — floating mode only */}
-          {!docked && (
-            <button
-              type="button"
-              title={t("aiChat.dragToMove")}
-              onMouseDown={handleDragStart}
-              className={cn(
-                "flex items-center justify-center h-7 w-7 rounded-md transition-colors shrink-0",
-                "hover:bg-muted text-muted-foreground hover:text-foreground",
-                isDragging ? "bg-primary/10 text-primary cursor-grabbing" : "cursor-grab"
-              )}
-            >
-              <Move className="h-3.5 w-3.5" />
-            </button>
-          )}
-
-          <div className="w-6 h-6 rounded-lg bg-gradient-to-br from-primary/80 to-primary flex items-center justify-center shrink-0">
-            <Sparkles className="h-3 w-3 text-primary-foreground" />
+    >
+      {draggingFiles ? <div className="pointer-events-none absolute inset-2 z-50 flex items-center justify-center rounded-xl border-2 border-dashed border-primary bg-background/95 p-6 text-center text-sm" role="status">{t("aiChat.import.dropFiles", { defaultValue: "Drop CSV or XLSX files to attach them" })}</div> : null}
+      <header className={cn("flex min-h-[calc(2rem+var(--group-gap))] shrink-0 items-center justify-between gap-3 px-(--panel-padding)", !docked && "border-b border-border")}>
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="hidden size-8 shrink-0 items-center justify-center rounded-lg @min-[28rem]/chat-workspace:flex">
+            <Sparkles className="size-4 text-foreground" aria-hidden="true" />
           </div>
           <div className="min-w-0">
-            <h2 className="text-sm font-semibold truncate">{config?.title || t("aiChat.title")}</h2>
-            {!isMinimized && (
-              <p className="text-[10px] text-muted-foreground truncate">{t("aiChat.subtitle")}</p>
-            )}
+            <h2 className="truncate text-sm font-semibold tracking-tight">{config?.title || t("aiChat.title")}</h2>
           </div>
         </div>
-
-        <div className="flex items-center gap-0.5">
-          {/* Dock / undock toggle */}
-          {onDockToggle && (
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={onDockToggle}
-              className="h-7 w-7"
-              title={docked ? t("aiChat.undock") : t("aiChat.dock")}
-            >
-              {docked ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRight className="h-3.5 w-3.5" />}
+        <div className="flex shrink-0 items-center gap-0.5 @min-[28rem]/chat-workspace:gap-1.5">
+          {history?.onNewChat && !modal && !historyOpen ? (
+            <Button variant="ghost" size="sm" className="px-2 pointer-coarse:min-w-11"
+              aria-label={t("aiChat.history.newChat")} title={t("aiChat.history.newChat")} onClick={history.onNewChat}>
+              <SquarePen aria-hidden="true" />
+              <span className="hidden @min-[28rem]/chat-workspace:inline">{t("aiChat.history.newChat")}</span>
             </Button>
-          )}
-          {/* Minimize / maximize only in floating mode */}
-          {!docked && (
-            <>
-              <Button variant="ghost" size="icon" onClick={toggleMinimize} className="h-7 w-7" title={t("aiChat.minimize")}>
-                <Minus className="h-3.5 w-3.5" />
-              </Button>
-              <Button variant="ghost" size="icon" onClick={toggleMaximize} className="h-7 w-7" title={isMaximized ? t("aiChat.restore") : t("aiChat.maximize")}>
-                {isMaximized ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-              </Button>
-            </>
-          )}
-          <Button variant="ghost" size="icon" onClick={handleClearHistory} className="h-7 w-7" title={t("aiChat.clearHistory")}>
-            <RotateCcw className="h-3.5 w-3.5" />
-          </Button>
-          <Button variant="ghost" size="icon" onClick={onClose} className="h-7 w-7" title={t("common.close")}>
-            <X className="h-3.5 w-3.5" />
+          ) : null}
+          {history && !modal ? (
+            <Button ref={historyToggleRef} variant="ghost" size="icon" className="shrink-0"
+              aria-expanded={historyOpen} aria-controls={historyId}
+              aria-label={t("aiChat.history.title", { defaultValue: "History" })}
+              title={t("aiChat.history.title", { defaultValue: "History" })}
+              onClick={history.onToggle}>
+              <History className="size-4" aria-hidden="true" />
+            </Button>
+          ) : null}
+          {!docked && !modal && !historyOpen ? (
+            <Button variant="ghost" size="icon" className="hidden @min-[58rem]/chat-workspace:inline-flex"
+              aria-label={contextTitle} aria-expanded={showContext} aria-controls={contextId}
+              onClick={() => setContextVisible(visible => !visible)}>
+              <SlidersHorizontal className="size-4" aria-hidden="true" />
+            </Button>
+          ) : null}
+          {!modal ? (
+            <Popover>
+              <PopoverTrigger render={<Button variant="ghost" size="icon" className={cn(!docked && !historyOpen && "@min-[58rem]/chat-workspace:hidden")} />} aria-label={contextTitle}>
+                <SlidersHorizontal className="size-4" aria-hidden="true" />
+              </PopoverTrigger>
+              <PopoverContent align="end" className="max-h-[70dvh] w-72 max-w-[calc(100vw-2rem)] overflow-auto p-0">
+                <PopoverTitle className="border-b px-4 py-3">{contextTitle}</PopoverTitle>
+                {contextDetails}
+              </PopoverContent>
+            </Popover>
+          ) : null}
+          {!modal && onDockToggle ? (
+            <Button variant="ghost" size="icon" onClick={() => {
+              onDockToggle()
+              inputRef.current?.focus()
+            }} className="shrink-0" title={dockLabel} aria-label={dockLabel}>
+              {docked ? <PanelRightClose className="size-4" /> : <PanelRight className="size-4" />}
+            </Button>
+          ) : null}
+          <Button variant="ghost" size="icon" onClick={onClose} className="shrink-0" aria-label={t("common.close")}>
+            <X className="size-4" />
           </Button>
         </div>
-      </div>
+      </header>
 
-      {/* Content - Hidden when minimized */}
-      {!isMinimized && (
-        <>
-          {/* Messages */}
-          <ScrollArea className="flex-1 p-3" ref={scrollRef}>
-            {messages.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-full text-center py-8">
-                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center mb-3">
-                  <Sparkles className="h-6 w-6 text-primary" />
+      <div className="flex min-h-0 flex-1">
+      {history ? (
+        <aside id={historyId} ref={historyRef} aria-label={t("aiChat.history.title", { defaultValue: "History" })}
+          className={cn("min-h-0 min-w-0 bg-muted/20", historyOpen
+            ? "w-full @min-[58rem]/chat-workspace:w-72 @min-[58rem]/chat-workspace:shrink-0 @min-[58rem]/chat-workspace:border-r"
+            : "hidden")}>
+          {historyOpen ? history.content : null}
+        </aside>
+      ) : null}
+      <div className={cn("relative min-h-0 min-w-0 flex-1 flex-col", historyOpen
+        ? "hidden @min-[58rem]/chat-workspace:flex"
+        : "flex")}>
+        {history?.title || history?.actions ? (
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-(--panel-padding) py-2">
+            <h3 className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{history.title}</h3>
+            {!historyOpen ? history.actions : null}
+          </div>
+        ) : null}
+        <ScrollArea className="min-h-0 flex-1" ref={scrollRef} onScrollCapture={event => {
+          const target = event.target
+          if (target instanceof HTMLElement && target.dataset.slot === "scroll-area-viewport") {
+            atBottom.current = target.scrollHeight - target.scrollTop - target.clientHeight < 80
+            setShowJumpToLatest(!atBottom.current)
+          }
+        }}>
+          <div className="mx-auto w-full max-w-[768px] px-(--panel-padding) py-(--group-gap) @min-[40rem]/chat-workspace:px-(--group-gap)">
+          {sendError || (turnProjection?.settled && "error" in turnProjection) ? <p role="alert" className="break-words text-sm text-destructive">{t("aiChat.requestFailed", { defaultValue: "The assistant request failed. Review the error and your message before sending again." })}</p> : null}
+          {guideError ? <p role="alert" className="mb-4 break-words text-sm text-destructive">{guideError}</p> : null}
+          {historySaveFailed ? <p role="alert" className="mb-4 break-words rounded-md border p-3 text-sm">{t("aiChat.historySaveFailed", { defaultValue: "Conversation history may not be available after leaving this page. Your answer is still here. Copy anything you need to keep. This warning does not describe whether a business action completed." })}</p> : null}
+          {earlierContextUnavailable || (turnProjection?.settled && "reply" in turnProjection && turnProjection.reply.earlierContextUnavailable) ? <p role="status" className="mb-4 text-sm text-muted-foreground">{t("aiChat.history.earlierUnavailable", { defaultValue: "Earlier context is temporarily unavailable." })}</p> : null}
+          {history?.loading ? <p role="status" className="mb-4 text-sm text-muted-foreground">{t("aiChat.history.loadingThread", { defaultValue: "Loading conversation…" })}</p> : null}
+          {history?.error || history?.unavailable ? (
+            <div role="alert" className="mb-4 space-y-2">
+              <p className="text-sm text-destructive">{t("aiChat.history.threadUnavailable", { defaultValue: "This conversation could not be opened." })}</p>
+              {history.onRetry ? <Button size="sm" variant="outline" onClick={history.onRetry}>{t("common.retry", { defaultValue: "Retry" })}</Button> : null}
+            </div>
+          ) : null}
+          {history?.onLoadOlder || history?.onLatest ? (
+            <div className="mb-4 flex flex-wrap gap-2">
+              {history.onLoadOlder ? (
+                <Button variant="ghost" size="sm" disabled={history.loadingOlder} onClick={() => { void loadOlder() }}>
+                  {t("aiChat.history.olderMessages", { defaultValue: "Load older messages" })}
+                </Button>
+              ) : null}
+              {history.onLatest ? (
+                <Button variant="ghost" size="sm" disabled={history.loadingOlder} onClick={() => {
+                  atBottom.current = true
+                  scrollSnapshot.current = null
+                  void history.onLatest?.()
+                }}>
+                  {t("aiChat.history.latestMessages", { defaultValue: "Back to latest messages" })}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          {!history?.unavailable && importTaskContent ? <div className="mb-(--group-gap) space-y-3" data-testid="erp-ai-chat-import-tasks">{importTaskContent}</div> : null}
+          {messages.length === 0 && !pending ? (
+              history?.loading || history?.error || readOnly ? null : <div className={cn("flex flex-col justify-center", docked ? "py-8" : "min-h-[48vh] py-12")}>
+                <div className="mb-3 flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                  <span className="inline-block size-1.5 rounded-full bg-primary" aria-hidden="true" />
+                  {context?.activeView ?? "Your organization"}
                 </div>
-                <h3 className="text-sm font-medium mb-1">{t("aiChat.emptyState.heading")}</h3>
-                <p className="text-xs text-muted-foreground max-w-[240px] mb-4">
+                <h3 className={docked ? "text-base font-semibold leading-6 tracking-tight text-foreground" : workspaceStyles.pageTitle}>
+                  What would you like to work on?
+                </h3>
+                <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">
                   {config?.welcomeMessage || t("aiChat.emptyState.welcome")}
                 </p>
-
-                {/* Quick actions */}
-                <div className="grid grid-cols-2 gap-1.5 w-full max-w-70">
-                  {([
-                    { labelKey: "aiChat.quickActions.salesSummary", icon: TrendingUp },
-                    { labelKey: "aiChat.quickActions.checkInventory", icon: Package },
-                    { labelKey: "aiChat.quickActions.listCustomers", icon: Users },
-                    { labelKey: "aiChat.quickActions.generateReport", icon: FileText },
-                  ] as const).map((action) => (
-                    <button
-                      type="button"
-                      key={action.labelKey}
-                      onClick={() => setInput(t(action.labelKey))}
-                      className="flex items-center gap-2 p-2 rounded-lg border border-border hover:bg-muted/50 transition-colors text-left text-xs"
-                    >
-                      <action.icon className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                      <span className="truncate">{t(action.labelKey)}</span>
-                    </button>
-                  ))}
-                </div>
+                {!docked ? (
+                  <div className="mt-(--group-gap) grid grid-cols-1 gap-2 @min-[40rem]/chat-workspace:grid-cols-2">
+                    {assistantStarterIds(context).map((id) => {
+                      const starter = assistantStarters[id]
+                      const label = t(`aiChat.starters.${id}.label`, { defaultValue: starter.label })
+                      const prompt = t(`aiChat.starters.${id}.prompt`, { defaultValue: starter.prompt })
+                      return (
+                        <button
+                          type="button"
+                          key={id}
+                          onClick={() => {
+                            setInput((current) => current.trim() ? `${current}\n\n${prompt}` : prompt)
+                            inputRef.current?.focus()
+                          }}
+                          className="flex min-h-11 items-center gap-3 rounded-(--panel-radius) border border-border bg-card px-(--panel-padding) py-3 text-left text-sm text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <span className="shrink-0 text-muted-foreground" aria-hidden="true">{iconMap[starter.icon]}</span>
+                          <span>{label}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                ) : null}
               </div>
             ) : (
-              <div className="space-y-3">
-                {messages.map((message) => (
+              <div className="space-y-(--group-gap) pb-2">
+                {messages.map((message) => {
+                  const inFlightId = streamingTurnId ?? (turnProjection?.settled === false ? turnProjection.id : null)
+                  const streaming = message.role === "assistant" && inFlightId !== null
+                    && message.id === `${inFlightId}:assistant`
+                  const provisional = streaming || message.stopped === true
+                  const output = config?.onOpenGuide ? chatOutputs(message, context, provisional) : undefined
+                  const turnId = message.metadata?.turnId
+                  const originalQuestion = message.contextRecovery && turnId
+                    ? messages.find(entry => entry.role === "user" && entry.metadata?.turnId === turnId && !entry.metadata.historyTruncated)?.content
+                    : undefined
+                  return (
                   <div
                     key={message.id}
+                    data-chat-message-id={message.id}
+                    tabIndex={message.id === history?.anchorMessageId ? -1 : undefined}
                     data-testid={`erp-ai-chat-message-${message.role}`}
                     className={cn(
-                      "flex gap-2",
-                      message.role === "user" ? "flex-row-reverse" : ""
+                      "flex w-full",
+                      message.role === "user" ? "justify-end" : "justify-start"
                     )}
                   >
-                    <Avatar className="h-6 w-6 shrink-0">
-                      <AvatarFallback className={cn(
-                        "text-[10px]",
-                        message.role === "assistant"
-                          ? "bg-primary text-primary-foreground"
-                          : "bg-muted"
-                      )}>
-                        {message.role === "assistant" ? <Sparkles className="h-3 w-3" /> : "U"}
-                      </AvatarFallback>
-                    </Avatar>
+                    
                     <div className={cn(
-                      "flex flex-col gap-0.5 max-w-[85%]",
-                      message.role === "user" ? "items-end" : "items-start"
+                      "flex min-w-0 flex-col gap-2",
+                        message.role === "user" ? "items-end max-w-[90%]" : "items-start w-full"
                     )}>
                       <div className={cn(
-                        "rounded-xl px-3 py-2 text-xs",
+                        "max-w-full min-w-0 break-words text-sm leading-6",
                         message.role === "user"
-                          ? "bg-primary text-primary-foreground rounded-br-sm"
-                          : "bg-muted rounded-bl-sm"
+                          ? "rounded-2xl rounded-br-md border border-border/50 bg-card px-4 py-2.5 text-foreground"
+                          : "w-full max-w-[72ch] text-foreground"
                       )}>
-                        <p className="whitespace-pre-wrap">{message.content}</p>
+                        {message.content ? (
+                          message.role === "assistant" && !provisional
+                            ? <ChatAnswerMarkdown content={output?.body ?? message.content} />
+                            : <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.content}</p>
+                        ) : null}
+                        {message.attachmentNames?.length ? <ChatFileNames names={message.attachmentNames} /> : null}
+                        {message.stopped ? (
+                          <p role="status" className="mt-2 text-xs font-medium text-muted-foreground">
+                            {message.content
+                              ? t("aiChat.progress.partial", { defaultValue: "Reply stopped. Partial reply only." })
+                              : t("aiChat.progress.stopped", { defaultValue: "Reply stopped." })}
+                          </p>
+                        ) : null}
+                        {message.metadata?.historyTruncated ? (
+                          <p className="text-sm text-muted-foreground">{t("aiChat.history.messageTruncated", {
+                            defaultValue: "Part of this saved message exceeds the history display limit.",
+                          })}</p>
+                        ) : null}
                       </div>
-                      {message.role === "assistant" && message.sources != null && message.sources.length > 0 && (
-                        <div className="mt-1 max-w-[95%] rounded-md border border-border/60 bg-muted/40 px-2 py-1.5 text-[10px] text-muted-foreground">
-                          <div className="font-medium text-foreground/80 mb-0.5">{t("aiChat.sources")}</div>
-                          <ul className="space-y-0.5 list-disc list-inside">
+                      {message.role === "assistant" && !provisional && !readOnly && message.contextRecovery === "saved_import" && onOpenSavedImports && (
+                        <Button type="button" size="sm" variant="outline" onClick={onOpenSavedImports}>
+                          {t("settings.importTask.continueShortcut", { defaultValue: "Continue saved import" })}
+                        </Button>
+                      )}
+                      {message.role === "assistant" && !provisional && !readOnly && message.contextRecovery && message.contextRecovery !== "saved_import" && (
+                        <div className="flex flex-wrap gap-2">
+                          {enableChatAttachments && (
+                            <Button type="button" size="sm" variant="outline" aria-controls={filesId} disabled={isLoading || sendPending} onClick={() => {
+                              if (slash) setDismissedSlash(slashSignature)
+                              setOpenTools("files")
+                              inputRef.current?.focus()
+                            }}>
+                              {t("aiChat.recovery.attachSource", { defaultValue: "Attach source" })}
+                            </Button>
+                          )}
+                          {originalQuestion && turnId && (onStreamMessage || onSendMessage) && (
+                            <Button type="button" size="sm" variant="outline" disabled={isLoading || sendPending || history?.loading} onClick={() => void handleSend({ turnId, question: originalQuestion })}>
+                              {attachmentFiles.length
+                                ? t("aiChat.recovery.retryAttached", { defaultValue: "Retry with attached source" })
+                                : t("aiChat.recovery.retryQuestion", { defaultValue: "Retry question" })}
+                            </Button>
+                          )}
+                        </div>
+                      )}
+                      {message.role === "assistant" && !provisional && message.recoveryPath === "/ai-skills" && (
+                        canOpenSkillSetup ? (
+                          <a className="text-sm font-medium text-primary underline underline-offset-4" href={message.recoveryPath}>
+                            {t("aiSkills.title")}
+                          </a>
+                        ) : (
+                          <p className="text-sm text-muted-foreground">{t("aiChat.skillSetupUnavailable", { defaultValue: "Ask your Lumière administrator to check AI setup for this company." })}</p>
+                        )
+                      )}
+                      {message.role === "assistant" && !provisional ? (
+                        message.importTaskIds?.length && renderImportTask
+                          ? message.importTaskIds.map(taskId => <Fragment key={taskId}>{renderImportTask(taskId)}</Fragment>)
+                          : message.importTasks?.map(status => <ImportTaskStatusCard key={status.taskId} status={status} companyId={context?.companyId} />)
+                      ) : null}
+                      {output && <OutputCards messageId={message.id} outputs={output.outputs} missing={output.missing} onOpen={handleOpenGuide} />}
+                      {message.role === "assistant" && !provisional && (() => {
+                        const { labels, more } = followUpAnchorLabels(message.sources)
+                        if (labels.length === 0) return null
+                        const dismissed = dismissedAnchorMessages.has(message.id)
+                        const label = labels.join(", ")
+                        return (
+                          <div className="flex w-full max-w-full flex-wrap items-center gap-2 text-xs leading-5 text-muted-foreground" data-testid="follow-up-anchor-note">
+                            <span>
+                              {more > 0
+                                ? t("aiChat.followUp.usingMore", { label, more })
+                                : t("aiChat.followUp.using", { label })}
+                            </span>
+                            {config?.onClearFollowUpAnchors ? (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="min-h-(--control-height) px-2 text-xs"
+                                disabled={dismissed}
+                                aria-label={t("aiChat.followUp.clearLabel")}
+                                onClick={() => {
+                                  config.onClearFollowUpAnchors?.()
+                                  setDismissedAnchorMessages(prev => new Set(prev).add(message.id))
+                                }}
+                              >
+                                {dismissed ? t("aiChat.followUp.cleared") : t("aiChat.followUp.clear")}
+                              </Button>
+                            ) : null}
+                          </div>
+                        )
+                      })()}
+                      {message.role === "assistant" && !provisional && message.sources != null && message.sources.length > 0 && (
+                        <details className="group w-full max-w-full text-xs leading-5 text-muted-foreground">
+                          <summary className="inline-flex min-h-(--control-height) pointer-coarse:min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-md px-1 font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+                            <ChevronRight aria-hidden="true" className="size-3.5 transition-transform group-open:rotate-90" />
+                            {t("aiChat.sources")} <span className="text-muted-foreground">{message.sources.length}</span>
+                          </summary>
+                          <ul className="space-y-2 rounded-lg border border-border bg-card p-3">
                             {(message.sources as ChatMessageSourceRef[]).map((src, i) => {
                               const scope = src.entity_type ?? src.source_kind ?? "ref"
                               const idLabel =
@@ -791,10 +1441,10 @@ export function AIChatPanel({
                               const canCite = config?.onCiteSource != null && src.kind === "passage" && src.passage_id != null
                               const status = citeStatus[sourceKey]
                               return (
-                                <li key={sourceKey} className="break-all">
+                                <li key={sourceKey} className="[overflow-wrap:anywhere]">
                                   <span
                                     className={cn(
-                                      "mr-1 inline-flex rounded px-1 py-px text-[9px] font-medium uppercase tracking-wide",
+                                      "mr-1 inline-flex rounded px-1 py-px text-[11px] font-medium uppercase tracking-wide",
                                       isLive
                                         ? "bg-success/15 text-success"
                                         : "bg-muted text-muted-foreground",
@@ -807,7 +1457,12 @@ export function AIChatPanel({
                                   >
                                     {badgeLabel}
                                   </span>
-                                  {src.href ? (
+                                  {renderCitation?.(src) ?? (src.source_kind === "managed_document_selection" && config?.onOpenDocumentSource ? (
+                                    <button type="button" className="text-start text-primary underline-offset-2 hover:underline"
+                                      onClick={() => config.onOpenDocumentSource?.(src)}>
+                                      {citationLabel}
+                                    </button>
+                                  ) : src.href ? (
                                     <a
                                       href={src.href}
                                       className="text-primary hover:underline underline-offset-2"
@@ -816,7 +1471,7 @@ export function AIChatPanel({
                                     </a>
                                   ) : (
                                     citationLabel
-                                  )}
+                                  ))}
                                   {src.score != null && src.kind !== "live" ? ` · ${src.score.toFixed(2)}` : ""}
                                   {src.excerpt ? ` — ${src.excerpt}` : ""}
                                   {canCite && (
@@ -825,7 +1480,7 @@ export function AIChatPanel({
                                       disabled={status === "pending" || status === "done"}
                                       onClick={() => handleCiteSource(message.id, sourceKey, src)}
                                       className={cn(
-                                        "ml-1.5 inline-flex items-center gap-0.5 rounded px-1 py-px text-[9px] font-medium underline-offset-2",
+                                        "ml-1.5 inline-flex items-center gap-0.5 rounded px-1 py-px text-[11px] font-medium underline-offset-2",
                                         status === "done"
                                           ? "text-success"
                                           : status === "error"
@@ -834,9 +1489,9 @@ export function AIChatPanel({
                                       )}
                                     >
                                       {status === "pending" ? (
-                                        <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                                        <Loader2 className="h-3 w-3 animate-spin" />
                                       ) : status === "done" ? (
-                                        <Check className="h-2.5 w-2.5" />
+                                        <Check className="h-3 w-3" />
                                       ) : null}
                                       {status === "pending"
                                         ? t("aiChat.citeSourcePending")
@@ -851,51 +1506,76 @@ export function AIChatPanel({
                               )
                             })}
                           </ul>
-                        </div>
+                        </details>
                       )}
-                      {message.role === "assistant" && message.actions != null && message.actions.length > 0 && (
-                        <div className="mt-1 w-full max-w-[95%] space-y-2">
-                          {message.actions.map((action) =>
-                            action.type === "draft" && action.draft ? (
+                      {message.role === "assistant" && !provisional && message.actions != null && message.actions.length > 0 && (
+                        <div className="mt-2 w-full min-w-0 space-y-3">
+                          {message.actions.map((action) => {
+                            if (action.type === "draft" && action.draft) return (
                               <AiActionDraftCard
                                 key={action.id}
                                 draft={action.draft}
+                                scopeKey={config?.actionDraftScopeKey}
                                 onApprove={
-                                  config?.onApproveActionDraft ? handleApproveDraft : undefined
+                                  !readOnly && config?.onApproveActionDraft ? handleApproveDraft : undefined
                                 }
                                 onReject={
-                                  config?.onRejectActionDraft ? handleRejectDraft : undefined
+                                  !readOnly && config?.onRejectActionDraft ? handleRejectDraft : undefined
                                 }
                                 onUpdateDraft={
-                                  config?.onUpdateActionDraft ? handleUpdateDraft : undefined
+                                  !readOnly && config?.onUpdateActionDraft ? handleUpdateDraft : undefined
                                 }
+                                onRefresh={config?.onRefreshActionDraft ? handleRefreshDraft : undefined}
                               />
-                            ) : null,
-                          )}
+                            )
+                            if (action.type !== "native" || !action.nativeAction) return null
+                            const key = JSON.stringify([message.metadata?.turnId ?? message.id, action.id, action.nativeAction])
+                            return (
+                              <AiNativeActionCard
+                                key={key}
+                                action={action.nativeAction}
+                                label={action.label}
+                                onOpen={config?.onNativeAction ? (nativeAction) => config.onNativeAction?.(nativeAction, message.id) : undefined}
+                                presentation={{
+                                  state: nativePresentation.get(key),
+                                  onChange: state => setNativePresentation(previous => {
+                                    const next = new Map(previous)
+                                    next.delete(key)
+                                    if (state) next.set(key, state)
+                                    const oldest = next.keys().next().value
+                                    if (next.size > 50 && oldest !== undefined) next.delete(oldest)
+                                    return next
+                                  }),
+                                }}
+                              />
+                            )
+                          })}
                         </div>
                       )}
-                      <div className="flex items-center gap-1.5 px-1">
-                        <span className="text-[9px] text-muted-foreground">
+                      {!provisional ? <div className="flex flex-wrap items-center gap-(--item-padding) pt-1">
+                        <span className="text-[11px] text-muted-foreground">
                           {message.timestamp.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                         </span>
-                        {message.role === "assistant" && (
+                        {message.role === "assistant" && message.content && (
                           <button
-                            onClick={() => handleCopy(message.content, message.id)}
-                            className="text-muted-foreground hover:text-foreground transition-colors"
+                            type="button"
+                            onClick={() => void handleCopy(message.content, message.id)}
+                            className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring transition-colors pointer-coarse:size-11"
+                            aria-label="Copy answer"
                             title="Copy answer"
                           >
                             {copiedId === message.id ? (
-                              <Check className="h-2.5 w-2.5 text-success" />
+                              <Check className="h-3 w-3 text-success" />
                             ) : (
-                              <Copy className="h-2.5 w-2.5" />
+                              <Copy className="h-3 w-3" />
                             )}
                           </button>
                         )}
-                        {message.role === "assistant" && (
+                        {message.role === "assistant" && message.content && !readOnly && (
                           <button
                             type="button"
                             onClick={() => handleUseAnswerInForm(message.content)}
-                            className="text-[9px] text-muted-foreground hover:text-foreground transition-colors"
+                            className="inline-flex min-h-8 items-center rounded-md px-1 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring transition-colors pointer-coarse:min-h-11"
                           >
                             Use in form
                           </button>
@@ -903,43 +1583,42 @@ export function AIChatPanel({
                         {message.role === "assistant" && message.metadata?.runId != null ? (
                           <a
                             href={`/ai-harness?runId=${message.metadata.runId}${message.metadata.companyId ? `&companyId=${message.metadata.companyId}` : ""}`}
-                            className="text-[9px] text-primary hover:underline"
+                            className="inline-flex min-h-8 items-center text-xs text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11"
                           >
                             Inspect run
                           </a>
                         ) : null}
+                        {renderMessageActions?.(message)}
                         {message.metadata?.tokens != null ? (
-                          <span className="text-[9px] text-muted-foreground">
+                          <span className="text-[11px] text-muted-foreground">
                             {message.metadata.tokens}t
                           </span>
                         ) : null}
-                      </div>
+                      </div> : null}
                     </div>
                   </div>
-                ))}
-                {isLoading && (
-                  <div className="flex gap-2">
-                    <Avatar className="h-6 w-6 shrink-0">
-                      <AvatarFallback className="bg-primary text-primary-foreground">
-                        <Sparkles className="h-3 w-3" />
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="bg-muted rounded-xl rounded-bl-sm px-3 py-2">
-                      <div className="flex items-center gap-1.5">
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                        <span className="text-xs text-muted-foreground">{t("aiChat.thinking")}</span>
-                      </div>
-                    </div>
-                  </div>
+                )})}
+                {pending && (
+                  <ChatReplyProgress progress={turnProgress} stopping={stopping} />
                 )}
               </div>
             )}
-          </ScrollArea>
-
-          {/* Command palette */}
-          {showCommands && filteredCommands.length > 0 && (
+          </div>
+        </ScrollArea>
+        {showJumpToLatest && !historyOpen ? (
+          <div className="relative -mt-10 mb-1 flex h-9 shrink-0 justify-center">
+            <Button type="button" variant="outline" size="sm" className="pointer-events-auto gap-1.5 bg-background" onClick={jumpToLatest}>
+              <ArrowDown className="size-3.5" aria-hidden="true" />
+              {t("aiChat.progress.jumpToLatest", { defaultValue: "Jump to latest" })}
+            </Button>
+          </div>
+        ) : null}
+        {readOnly ? (
+          history?.archived ? <p className="shrink-0 border-t px-4 py-3 text-sm text-muted-foreground">{t("aiChat.history.restoreToContinue", { defaultValue: "Restore this conversation to continue." })}</p> : null
+        ) : <div className="relative shrink-0 pb-[max(12px,env(safe-area-inset-bottom))] pt-3">
+        {!slash && showCommands && filteredCommands.length > 0 && (
             <div
-              className="absolute bottom-[100px] left-3 right-3 bg-popover border border-border rounded-lg shadow-lg max-h-[200px] overflow-auto"
+              className="absolute bottom-full left-4 right-4 z-20 mb-2 overflow-auto rounded-xl border border-border bg-popover p-1 shadow-lg max-h-[240px]"
             >
               <div className="p-1.5 border-b border-border">
                 <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground px-1.5">
@@ -988,180 +1667,338 @@ export function AIChatPanel({
               </div>
             </div>
           )}
-
-          {/* Input area */}
-          <div className="p-3 border-t border-border bg-card/50">
-            <div className="flex items-end gap-2">
-              <div className="flex-1 relative">
-                <textarea
-                  ref={inputRef}
-                  data-testid="erp-ai-chat-input"
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={handleKeyDown}
-                  placeholder={config?.placeholder || t("aiChat.placeholder")}
-                  rows={1}
-                  className={cn(
-                    "w-full resize-none rounded-lg border border-input bg-background px-3 py-2 pr-10",
-                    "text-xs placeholder:text-muted-foreground",
-                    "focus:outline-none focus:ring-1 focus:ring-ring",
-                    "min-h-[36px] max-h-[120px]"
-                  )}
+        <div className="mx-auto w-full max-w-[768px] px-(--panel-padding) @min-[40rem]/chat-workspace:px-(--group-gap)">
+          <div ref={skillsRef} id={skillsId} hidden={!showSkills} className="max-h-[32dvh] overflow-y-auto">
+            {showSkills && <ActionSkillList className="mb-3" items={skills.map(skill => ({ ...skill, icon: iconMap[skill.icon ?? ""] ?? <Sparkles className="size-4" /> }))}
+              selectedIds={selectedSkills.map(skill => skill.id)} activeId={focusedSkillId} matchingIds={filter ? matchingSkills.map(skill => skill.id) : undefined}
+              disabled={pending} onToggle={toggleSkill} onActiveChange={setActiveSkillId}
+              query={slash?.query ?? skillQuery} personal={personal} onClose={() => openTool(null)}
+              onSearch={value => {
+                if (slash) {
+                  setInput(input.slice(0, slash.start) + input.slice(slash.end))
+                  setComposerCaret(slash.start)
+                  setOpenTools("skills")
+                }
+                setSkillQuery(value)
+              }} />}
+            {showWorkbench ? (
+              <a href="/ai-harness" target="_blank" rel="noreferrer" className="mb-3 inline-block text-xs text-primary hover:underline">
+                {t("aiHarness.title")}
+              </a>
+            ) : null}
+          </div>
+          {config?.enableFileUpload || enableChatAttachments ? (
+            <div id={filesId} hidden={!showFiles} className="mb-3 max-h-[30dvh] space-y-3 overflow-y-auto rounded-lg border bg-card p-3">
+              {enableChatAttachments ? (
+                <section ref={attachmentRef} aria-labelledby={attachmentHeadingId} className="space-y-2">
+                  <h3 id={attachmentHeadingId} className="text-sm font-semibold">{t("aiChat.attachments.title", { defaultValue: "Question attachments" })}</h3>
+                  <p className="text-xs text-muted-foreground">{t("aiChat.attachments.help")}</p>
+                  {attachmentFiles.length === 0 ? <p className="text-xs text-muted-foreground">{t("aiChat.attachments.empty", { defaultValue: "No files attached to this question." })}</p> : null}
+                  <FileUploadField multiple accept={CHAT_FILE_ACCEPT}
+                    data-testid="erp-ai-chat-context-file-input"
+                    chooseTestId="erp-ai-chat-attach-context"
+                    disabled={isLoading}
+                    chooseLabel={t("aiChat.attachments.choose")}
+                    files={attachmentFiles.map((file, index) => ({ id: String(index), name: file.name, size: file.size }))}
+                    onRemove={(id) => {
+                      setAttachmentError(null)
+                      setAttachmentDraft({ scope: fileScope, files: attachmentFiles.filter((_, index) => String(index) !== id) })
+                    }}
+                    removeLabel={(name) => t("aiChat.attachments.remove", { name })}
+                    error={attachmentError ?? undefined}
+                    onSelect={(files) => {
+                      const next = [...attachmentFiles, ...files]
+                      if (next.length > CHAT_FILE_LIMIT || next.some(file => !isChatAttachmentFile(file.name, file.size))) {
+                        setAttachmentError(t("aiChat.attachments.invalid"))
+                        return
+                      }
+                      setAttachmentError(null)
+                      setAttachmentDraft({ scope: fileScope, files: next })
+                    }}
+                  />
+                </section>
+              ) : null}
+              {config?.enableFileUpload ? (
+                <section ref={importFilesRef} aria-labelledby={importHeadingId} className="space-y-2 [&:not(:first-child)]:border-t [&:not(:first-child)]:pt-3">
+                  <h3 id={importHeadingId} className="text-sm font-semibold">{t("aiChat.import.filesTitle", { defaultValue: "Import files" })}</h3>
+                  <ChatFileNames names={importFileNames} showEmpty={!fileImportBusy && !fileImportError} />
+                  <FileUploadField
+                    multiple
+                    accept=".csv,.xlsx"
+                    data-testid="erp-ai-chat-file-input"
+                    chooseTestId="erp-ai-chat-attach"
+                    disabled={!fileImportEnabled || fileImportBusy}
+                    aria-label={t("aiChat.import.chooseFiles", { defaultValue: "Choose import files" })}
+                    chooseLabel={t("aiChat.workspace.addFiles")}
+                    onSelect={(files) => void handleImportFiles(files)}
+                    status={fileImportBusy ? t("aiChat.import.savingAttachments", { defaultValue: "Saving attachments…" }) : undefined}
+                    error={fileImportError}
+                  />
+                </section>
+              ) : null}
+            </div>
+          ) : null}
+          {!config?.enableFileUpload && fileImportError ? <p role="alert" className="mx-auto mb-2 max-w-[790px] break-words text-sm text-destructive">{fileImportError}</p> : null}
+          {composerContext}
+          <div className="w-full rounded-2xl border border-border bg-muted/40 p-2 transition-colors focus-within:border-ring">
+            {moduleLabel || importCompanyLabel || selectionSummary || focusedFileNames ? (
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-2 pt-1 text-xs text-muted-foreground"
+                data-testid="assistant-composer-scope">
+                {importCompanyLabel ? (
+                  <span className="inline-flex min-w-0 max-w-full items-center gap-1.5" title={importCompanyLabel}>
+                    <Building2 className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate font-medium text-foreground">{importCompanyLabel}</span>
+                  </span>
+                ) : null}
+                {moduleLabel ? (
+                  <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+                    <Layers3 className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate capitalize">{moduleLabel}{activeViewLabel ? ` · ${activeViewLabel}` : ""}</span>
+                  </span>
+                ) : null}
+                {selectionSummary ? (
+                  <ChatScopeChip
+                    label={selectionSummary}
+                    icon={<CheckSquare className="size-3 shrink-0" aria-hidden="true" />}
+                    clearLabel={t("aiChat.workspace.clearSelection", { defaultValue: "Remove selected record from chat" })}
+                    onClear={onClearSelection && (() => { onClearSelection(); inputRef.current?.focus() })}
+                  />
+                ) : null}
+                {focusedFileNames ? (
+                  <ChatScopeChip
+                    label={focusedFileNames.length === 1 ? focusedFileNames[0]! : t("aiChat.workspace.focusedFiles", { defaultValue: "{{count}} files in this message", count: focusedFileNames.length })}
+                    title={focusedFileNames.join(", ")}
+                    icon={<Paperclip className="size-3 shrink-0" aria-hidden="true" />}
+                    clearLabel={t("aiChat.workspace.clearFiles", { defaultValue: "Remove files from this message" })}
+                    onClear={onClearImportFocus && (() => { onClearImportFocus(); inputRef.current?.focus() })}
+                  />
+                ) : null}
+              </div>
+            ) : null}
+            <SelectedSkills selected={selectedSkills} disabled={pending} unavailable={unavailable} onRemove={removeSkill} />
+            {stock && !unavailable && <div className="space-y-1 px-2 py-1 text-xs">
+              <label className="flex items-center justify-between gap-2">
+                {t("aiChat.deck.stockThreshold")}
+                <Input type="number" min={0} step="any" value={stock.threshold} disabled={pending}
+                  className="max-w-28" placeholder="0" aria-invalid={Boolean(stock.threshold) && threshold === undefined}
+                  onChange={event => skillDraft.replace(selectedSkills.map(item => item === stock ? { ...stock, threshold: event.target.value } : item))}
                 />
+              </label>
+              {incompatible && <p role="alert" className="text-destructive">{t("aiChat.deck.stockStandalone")}</p>}
+            </div>}
+            <Textarea
+              variant="plain"
+              ref={inputRef}
+              data-testid="erp-ai-chat-input"
+              value={input}
+              onChange={(event) => { setInput(event.target.value); setComposerCaret(event.target.selectionStart) }}
+              onSelect={(event) => setComposerCaret(event.currentTarget.selectionStart)}
+              onKeyDown={handleKeyDown}
+              placeholder={config?.placeholder || t("aiChat.placeholder")}
+              rows={2}
+              aria-label="Message Lumière assistant"
+              className="block field-sizing-content min-h-[50px] max-h-[180px] w-full resize-none rounded-none border-0 bg-transparent px-2 pt-2 text-sm leading-6 text-foreground shadow-none pointer-coarse:text-base placeholder:text-muted-foreground focus:outline-none focus-visible:ring-0 dark:bg-transparent"
+            />
+            <div className="flex min-h-10 items-center justify-between gap-2 ps-2">
+              <ComposerAddMenu
+                onSkills={() => openTool("skills")}
+                onWorkflow={onPrepareWorkflow ? () => onPrepareWorkflow(input) : undefined}
+                onAttach={enableChatAttachments ? () => openTool("attach") : undefined}
+                onImport={fileImportEnabled ? () => openTool("import") : undefined}
+                onReference={commands.length ? () => {
+                  openTool(null)
+                  setPickingReference(true)
+                  setCommandFilter("")
+                  setSelectedCommandIndex(0)
+                  setShowCommands(true)
+                } : undefined}
+              />
+              {canRequestOutput ? <OutputSelector format={outputFormat} onChange={setOutputFormat} disabled={pending || Boolean(history?.loading)} /> : (
+              <span className="min-w-0 flex-1 text-xs text-muted-foreground">
+                <kbd className="rounded bg-muted px-1 py-0.5">/</kbd> {t("aiChat.deck.skills")} · <kbd className="rounded bg-muted px-1 py-0.5">@</kbd> {t("aiChat.hints.cmds")}
+              </span>
+              )}
+              {canStopReply || stopping ? (
+                <Button type="button" size="icon" variant="outline"
+                  data-testid="erp-ai-chat-stop"
+                  className="size-9 shrink-0 rounded-(--panel-radius) pointer-coarse:size-11"
+                  disabled={stopping}
+                  aria-label={t("aiChat.progress.stop", { defaultValue: "Stop reply" })}
+                  title={t("aiChat.progress.stop", { defaultValue: "Stop reply" })}
+                  onClick={() => { setStopping(true); onStopReply?.(); inputRef.current?.focus() }}>
+                  <Square className="size-3.5 fill-current" aria-hidden="true" />
+                </Button>
+              ) : (
                 <Button
+                  type="button"
                   size="icon"
                   data-testid="erp-ai-chat-send"
-                  onClick={handleSend}
-                  disabled={!input.trim() || isLoading}
-                  className="absolute right-1.5 bottom-1.5 h-6 w-6 rounded-md"
+                  onClick={() => void handleSend()}
+                  disabled={(!input.trim() && selectedSkills.length === 0) || pending || blocked || history?.loading || slash !== null}
+                  className="size-9 shrink-0 rounded-(--panel-radius) pointer-coarse:size-11"
+                  aria-label="Send message"
                 >
-                  <Send className="h-3 w-3" />
+                  {pending ? <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" /> : <Send className="size-4" aria-hidden="true" />}
                 </Button>
-              </div>
-            </div>
-            <div className="flex items-center justify-between mt-1.5 px-0.5">
-              <div className="flex items-center gap-1.5 text-[9px] text-muted-foreground">
-                <kbd className="px-1 py-0.5 bg-muted rounded">@</kbd>
-                <span>{t("aiChat.hints.cmds")}</span>
-                <span className="mx-0.5">|</span>
-                <kbd className="px-1 py-0.5 bg-muted rounded">Enter</kbd>
-                <span>{t("aiChat.hints.send")}</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                {context?.activeView && (
-                  <Badge variant="outline" className="text-[9px] h-4 px-1.5">
-                    <Layout className="h-2.5 w-2.5 mr-0.5" />
-                    {context.activeView}
-                  </Badge>
-                )}
-                {selectionSummary && (
-                  <Badge
-                    variant="outline"
-                    className="text-[9px] h-4 max-w-48 px-1.5"
-                    title={t("aiChat.selectionContext")}
-                  >
-                    <CheckSquare className="h-2.5 w-2.5 mr-0.5" />
-                    <span className="truncate">{selectionSummary}</span>
-                  </Badge>
-                )}
-                {/* Resize button — floating mode only */}
-                {!docked && !isMaximized && (
-                  <button
-                    type="button"
-                    title={t("aiChat.dragToResize")}
-                    onMouseDown={handleResizeStart("se")}
-                    className={cn(
-                      "flex items-center justify-center h-5 w-5 rounded transition-colors",
-                      "text-muted-foreground hover:text-foreground hover:bg-muted",
-                      isResizing === "se" ? "bg-primary/10 text-primary cursor-se-resize" : "cursor-se-resize"
-                    )}
-                  >
-                    <ChevronsUpDown className="h-3 w-3 rotate-45" />
-                  </button>
-                )}
-              </div>
+              )}
             </div>
           </div>
-        </>
-      )}
-    </>
+          <div className="flex flex-wrap items-center gap-1 py-1">
+          {agentOptions && agentOptions.length > 0 && onAgentChange ? (
+            <div className="flex min-w-0 items-center gap-1">
+              <User className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <Select value={selectedAgent ?? "default"} onValueChange={onAgentChange}>
+                <SelectTrigger
+                  data-testid="erp-ai-chat-agent"
+                  className="max-w-[12rem] border-transparent bg-transparent text-xs"
+                  aria-label="AI agent"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="default">Organization default</SelectItem>
+                  {agentOptions.map(({ value, label }) => (
+                    <SelectItem key={value} value={value}>{label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
+          {contextOptions && contextOptions.length > 0 && onContextChange ? (
+            <div className="flex min-w-0 items-center gap-1">
+              <Layers3 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <Select
+                value={String(selectedContext ?? contextOptions[0]?.value ?? "")}
+                onValueChange={(nextValue) => onContextChange(nextValue)}
+              >
+                <SelectTrigger
+                  data-testid="erp-ai-chat-context"
+                  className="max-w-[10rem] border-transparent bg-transparent text-xs"
+                  aria-label={t("aiChat.workspace.contextSelect", { defaultValue: "Assistant context" })}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Array.from(new Set(contextOptions.map((option) => option.group))).map((group) => (
+                    <SelectGroup key={group}>
+                      <SelectLabel>{group}</SelectLabel>
+                      {contextOptions
+                        .filter((option) => option.group === group)
+                        .map((option) => (
+                          <SelectItem key={option.value} value={String(option.value)}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                    </SelectGroup>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
+            {config?.enableFileUpload || enableChatAttachments ? (
+              <Button variant="ghost" size="sm" className="h-(--control-height) gap-1.5 px-2 text-xs"
+                aria-controls={filesId} aria-expanded={showFiles}
+                onClick={() => openTool(showFiles ? null : enableChatAttachments ? "attach" : "import")}>
+                <Files className="size-4 text-muted-foreground" aria-hidden="true" />
+                {t("aiChat.workspace.files")}
+                {(importFileNames?.length ?? 0) + attachmentFiles.length > 0 ? <span>{(importFileNames?.length ?? 0) + attachmentFiles.length}</span> : null}
+              </Button>
+            ) : null}
+            <Button variant="ghost" size="sm" className="h-(--control-height) gap-1.5 px-2 text-xs"
+              aria-controls={skillsId} aria-expanded={showSkills}
+              onClick={() => openTool(showSkills ? null : "skills")}>
+              <Sparkles className="size-4 text-muted-foreground" aria-hidden="true" />
+              {t("aiChat.deck.cards")}
+              {selectedSkills.length ? <span>{selectedSkills.length}</span> : null}
+            </Button>
+          {config?.guideLibraryHref && safeGuideHref(config.guideLibraryHref) ? <a href={safeGuideHref(config.guideLibraryHref)} className="flex min-h-8 items-center gap-2 text-xs text-primary hover:underline pointer-coarse:min-h-11"><BookOpen className="size-3.5" aria-hidden="true" />{t("aiChat.guide.library", { defaultValue: "Saved guides" })}</a> : null}
+          </div>
+        </div>
+        </div>}
+      </div>
+      {!docked && !modal ? (
+        <aside
+          id={contextId}
+          aria-label={contextTitle}
+          className={cn("hidden w-72 shrink-0 overflow-y-auto overscroll-contain border-l border-border bg-muted/30 @min-[75rem]/chat-workspace:w-80", showContext && "@min-[58rem]/chat-workspace:block")}
+        >
+          <h3 className="border-b px-4 py-3 text-sm font-semibold">{contextTitle}</h3>
+          {contextDetails}
+        </aside>
+      ) : null}
+      </div>
+      {overlayContent}
+    </section>
   )
-
-  // ----- Docked mode: right sidebar rail -----
-  if (docked) {
+  // Error help covers the viewport while leaving the original editor mounted.
+  if (modal) {
     return (
-      <aside
-        data-testid="erp-ai-chat-panel"
-        className="h-screen w-[24vw] min-w-[320px] shrink-0 flex flex-col bg-sidebar border-l border-sidebar-border relative overflow-hidden"
-      >
-        {chatContent}
-      </aside>
+      <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
+        <ErpModalContent viewport="fullscreen" showCloseButton={false} initialFocus={inputRef}>
+          <DialogTitle className="sr-only">{panelTitle}</DialogTitle>
+          <ErpModalBody padding="none" scroll="contained" className="[@media(max-height:24rem)]:h-dvh">
+            {panel}
+          </ErpModalBody>
+        </ErpModalContent>
+      </Dialog>
     )
   }
+  return workspaceHost ? (
+    <WorkspaceToolSurface container={workspaceHost} docked={docked} label={panelTitle} onClose={onClose} initialFocus={() => historyOpen
+      ? historyRef.current?.querySelector<HTMLElement>("[data-assistant-history-search]") ?? historyToggleRef.current
+      : inputRef.current ?? historyToggleRef.current}>
+      {panel}
+    </WorkspaceToolSurface>
+  ) : panel
+}
 
-  // ----- Floating mode: draggable island -----
+function ChatFileNames({ names, showEmpty = true }: { names?: readonly string[]; showEmpty?: boolean }) {
+  const { t } = useTranslation()
+  if (!names?.length) {
+    return showEmpty ? <p className="text-xs text-muted-foreground">{t("aiChat.import.noFiles", { defaultValue: "No import files added." })}</p> : null
+  }
   return (
-    <div
-      ref={panelRef}
-      data-testid="erp-ai-chat-panel"
-      className={cn(
-        "fixed bg-background/95 backdrop-blur-xl border border-border rounded-xl shadow-2xl z-50 flex flex-col overflow-hidden",
-        "transition-shadow duration-200",
-        isDragging && "shadow-2xl shadow-primary/20",
-        isMinimized && "!h-auto"
-      )}
-      style={{
-        left: position.x,
-        top: position.y,
-        width: isMinimized ? 280 : size.width,
-        height: isMinimized ? "auto" : size.height,
-      }}
-    >
-      {chatContent}
+    <ul className="max-h-32 space-y-1 overflow-y-auto text-xs">
+      {names.map((name, index) => <li className="min-w-0" key={index}><FileIdentity fileName={name} /></li>)}
+    </ul>
+  )
+}
+
+function ChatReplyProgress({ progress, stopping }: { progress: AIChatPanelProps["turnProgress"]; stopping: boolean }) {
+  const { t } = useTranslation()
+  const labels = {
+    sending: t("aiChat.progress.sending", { defaultValue: "Sending message…" }),
+    answering: t("aiChat.progress.answering", { defaultValue: "Writing reply…" }),
+    preparing_draft: t("aiChat.progress.preparingDraft", { defaultValue: "Preparing a draft for review…" }),
+    saving_reply: t("aiChat.progress.savingReply", { defaultValue: "Saving reply to history…" }),
+    stopping: t("aiChat.progress.stopping", { defaultValue: "Stopping reply…" }),
+  }
+  return (
+    <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground" role="status">
+      <Loader2 className="size-3.5 motion-safe:animate-spin" aria-hidden="true" />
+      {labels[stopping ? "stopping" : progress ?? "sending"]}
     </div>
   )
 }
 
-// Mock response generator (replace with actual AI SDK integration)
-function generateMockResponse(userInput: string, context?: { activeView?: string }): string {
-  const input = userInput.toLowerCase()
-
-  if (input.includes("@sales") || input.includes("sales summary")) {
-    return `Sales summary for current period:
-
-**Revenue:** $284,392 (+12.5%)
-**Orders:** 1,847 processed
-**AOV:** $154
-
-Top products:
-1. Enterprise Suite - $84,600
-2. Professional Plan - $46,800
-3. Starter Kit - $28,350
-
-Want a detailed report?`
-  }
-
-  if (input.includes("@inventory") || input.includes("inventory") || input.includes("stock")) {
-    return `Inventory status:
-
-**SKUs:** 1,234 items
-**Low Stock:** 23 alerts
-**Out of Stock:** 5 items
-
-Need attention:
-- Electronics: 8 low
-- Accessories: 12 low
-- Software: 3 out
-
-Generate restock list?`
-  }
-
-  if (input.includes("@customers") || input.includes("customers")) {
-    return `Customer overview:
-
-**Total:** 3,421
-**New:** 423 (+8.2%)
-**Active:** 2,156 (63%)
-
-Segments:
-- Enterprise: 234 ($1.2M ARR)
-- Professional: 892 ($890K ARR)
-- Starter: 2,295 ($450K ARR)
-
-Export customer list?`
-  }
-
-  if (input.includes("@help") || input.includes("help")) {
-    return `Available commands:
-
-**Data:** @sales, @inventory, @customers, @reports
-**Actions:** @create, @update, @delete, @export
-**Context:** @view, @selection, @user
-
-Type any command or ask naturally!`
-  }
-
-  return `I can help with "${userInput}" in the ${context?.activeView || "current"} view.
-
-Try @ commands or describe what you need.`
+function ChatScopeChip({ label, title = label, icon, clearLabel, onClear }: {
+  label: string
+  title?: string
+  icon: React.ReactNode
+  clearLabel: string
+  onClear?: () => void
+}) {
+  return (
+    <Badge variant="outline" className="h-auto min-w-0 max-w-full gap-1 truncate px-1.5 py-0 text-xs" title={title}>
+      {icon}
+      <span className="truncate">{label}</span>
+      {onClear ? (
+        <button type="button"
+          className="inline-flex size-7 shrink-0 items-center justify-center rounded hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:size-11"
+          aria-label={clearLabel} onClick={onClear}>
+          <X className="size-3.5" aria-hidden="true" />
+        </button>
+      ) : null}
+    </Badge>
+  )
 }

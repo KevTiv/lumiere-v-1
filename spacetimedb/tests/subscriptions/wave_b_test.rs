@@ -4,7 +4,8 @@ use spacetimedb::{ReducerContext, Table};
 use crate::accounting::chart_of_accounts::{
     account_journal, create_account_journal, CreateAccountJournalParams,
 };
-use crate::accounting::journal_entries::account_move;
+use crate::accounting::journal_entries::{account_move, account_move_line};
+use crate::accounting::payments::account_payment;
 use crate::accounting::tax_management::{
     account_tax, account_tax_group, create_account_tax, create_account_tax_group,
     CreateAccountTaxGroupParams, CreateAccountTaxParams,
@@ -47,7 +48,7 @@ fn seed_journal(ctx: &ReducerContext, fixture: &OrgFixture) -> Result<u64, Strin
             name: format!("Sub Sale B {company_id}"),
             code: journal_code.clone(),
             type_: JournalType::Sale,
-            currency_id: Some(1),
+            currency_id: Some(fixture.currency_id),
             default_account_id: Some(revenue_id),
             suspense_account_id: None,
             loss_account_id: None,
@@ -168,7 +169,7 @@ fn seed_plan_and_sub_with_tax(
             name: "Wave B Monthly".into(),
             code: code.clone(),
             description: Some("test".into()),
-            currency_id: 1,
+            currency_id: fixture.currency_id,
             journal_id,
             product_id: fixture.product_id,
             billing_period: "month".into(),
@@ -215,7 +216,7 @@ fn seed_plan_and_sub_with_tax(
         CreatePricelistParams {
             company_id: None,
             name: format!("PL-B-{org_id}"),
-            currency_id: 1,
+            currency_id: fixture.currency_id,
             discount_policy: DiscountPolicy::WithDiscount,
         },
     )?;
@@ -236,7 +237,7 @@ fn seed_plan_and_sub_with_tax(
             partner_invoice_id: fixture.partner_id,
             partner_shipping_id: fixture.partner_id,
             pricelist_id,
-            currency_id: 1,
+            currency_id: fixture.currency_id,
             warehouse_id: fixture.warehouse_id,
             order_lines: vec![CreateSaleOrderLineParams {
                 product_id: fixture.product_id,
@@ -437,6 +438,11 @@ pub fn test_tax_and_auto_deferred_on_invoice(ctx: &ReducerContext) -> Result<(),
     let sub = ctx.db.subscription().id().find(&sub_id).ok_or("sub")?;
     let move_id = *sub.invoice_ids.first().ok_or("no invoice")?;
     let inv = ctx.db.account_move().id().find(&move_id).ok_or("move")?;
+    if sub.currency_id != fixture.currency_id || inv.currency_id != fixture.currency_id {
+        return Err(
+            "base-currency subscription and invoice must use the fixture company currency".into(),
+        );
+    }
     if (inv.amount_untaxed - 100.0).abs() > 0.01 {
         return Err(format!("expected untaxed 100, got {}", inv.amount_untaxed));
     }
@@ -494,7 +500,7 @@ pub fn test_pay_subscription_invoice_clears_residual(ctx: &ReducerContext) -> Re
                 name: "Wave B Pay Plan".into(),
                 code: format!("PLAN-PAY-{org_id}"),
                 description: None,
-                currency_id: 1,
+                currency_id: fixture.currency_id,
                 journal_id,
                 product_id: fixture.product_id,
                 billing_period: "month".into(),
@@ -541,7 +547,7 @@ pub fn test_pay_subscription_invoice_clears_residual(ctx: &ReducerContext) -> Re
         CreatePricelistParams {
             company_id: None,
             name: format!("PL-PAY-{org_id}"),
-            currency_id: 1,
+            currency_id: fixture.currency_id,
             discount_policy: DiscountPolicy::WithDiscount,
         },
     )?;
@@ -562,7 +568,7 @@ pub fn test_pay_subscription_invoice_clears_residual(ctx: &ReducerContext) -> Re
             partner_invoice_id: fixture.partner_id,
             partner_shipping_id: fixture.partner_id,
             pricelist_id,
-            currency_id: 1,
+            currency_id: fixture.currency_id,
             warehouse_id: fixture.warehouse_id,
             order_lines: vec![CreateSaleOrderLineParams {
                 product_id: fixture.product_id,
@@ -701,24 +707,46 @@ pub fn test_pay_subscription_invoice_clears_residual(ctx: &ReducerContext) -> Re
     let (bank_journal_id, bank_account_id) =
         crate::accounting_tests::helpers::seed_bank_journal(ctx, &fixture)?;
 
-    pay_subscription_invoice(
-        ctx,
-        org_id,
-        company_id,
-        sub_id,
-        ApplySubscriptionInvoicePaymentParams {
-            invoice_move_id,
-            payment_journal_id: bank_journal_id,
-            bank_account_id,
-            receivable_account_id: ar_id,
-            amount: None,
-            payment_date: None,
-            cogs_account_id: income_id,
-            inventory_account_id: income_id,
-            ref_: Some(format!("SUB-PAY-REF-{sub_id}")),
-            memo: Some("Wave B pay".into()),
-        },
-    )?;
+    let payment_params = ApplySubscriptionInvoicePaymentParams {
+        invoice_move_id,
+        payment_journal_id: bank_journal_id,
+        bank_account_id,
+        receivable_account_id: ar_id,
+        amount: None,
+        payment_date: None,
+        cogs_account_id: income_id,
+        inventory_account_id: income_id,
+        ref_: Some(format!("SUB-PAY-REF-{sub_id}")),
+        memo: Some("Wave B pay".into()),
+    };
+    pay_subscription_invoice(ctx, org_id, company_id, sub_id, payment_params.clone())?;
+
+    let payment_ref = format!("SUB-PAY-REF-{sub_id}");
+    let payment = ctx
+        .db
+        .account_payment()
+        .iter()
+        .find(|row| row.organization_id == org_id && row.ref_.as_deref() == Some(&payment_ref))
+        .ok_or("subscription ledger payment missing")?;
+    let payment_move_id = payment.move_id.ok_or("subscription payment move missing")?;
+    let lines: Vec<_> = ctx
+        .db
+        .account_move_line()
+        .move_line_by_move()
+        .filter(&payment_move_id)
+        .collect();
+    if payment.state != PaymentState::Paid
+        || lines.len() != 2
+        || lines.iter().any(|line| {
+            line.payment_id != Some(payment.id)
+                || line.organization_id != org_id
+                || line.company_id != company_id
+        })
+    {
+        return Err(
+            "subscription payment ledger lines must link to the exact posted payment".into(),
+        );
+    }
 
     let inv = ctx
         .db
@@ -737,6 +765,32 @@ pub fn test_pay_subscription_invoice_clears_residual(ctx: &ReducerContext) -> Re
             "invoice residual should be ~0 after pay, got {}",
             inv.amount_residual
         ));
+    }
+    let paid_state = inv.payment_state.clone();
+    let paid_write_date = inv.write_date;
+    match pay_subscription_invoice(ctx, org_id, company_id, sub_id, payment_params) {
+        Err(error)
+            if error.contains("paid")
+                || error.contains("residual")
+                || error.contains("payment") => {}
+        Err(error) => {
+            return Err(format!(
+                "unexpected subscription-payment replay error: {error}"
+            ))
+        }
+        Ok(()) => return Err("subscription-payment replay unexpectedly succeeded".into()),
+    }
+    let replayed = ctx
+        .db
+        .account_move()
+        .id()
+        .find(&invoice_move_id)
+        .ok_or("invoice after payment replay")?;
+    if replayed.payment_state != paid_state
+        || replayed.amount_residual.abs() > 0.01
+        || replayed.write_date != paid_write_date
+    {
+        return Err("subscription-payment replay changed the canonical invoice".into());
     }
 
     Ok(())
@@ -757,7 +811,7 @@ pub fn test_csv_import_draft_only(ctx: &ReducerContext) -> Result<(), String> {
             name: "CSV Plan".into(),
             code: format!("CSV-PLAN-{org_id}"),
             description: None,
-            currency_id: 1,
+            currency_id: fixture.currency_id,
             journal_id,
             product_id: fixture.product_id,
             billing_period: "month".into(),
@@ -798,7 +852,7 @@ pub fn test_csv_import_draft_only(ctx: &ReducerContext) -> Result<(), String> {
         CreatePricelistParams {
             company_id: None,
             name: format!("CSV-PL-{org_id}"),
-            currency_id: 1,
+            currency_id: fixture.currency_id,
             discount_policy: DiscountPolicy::WithDiscount,
         },
     )?;
@@ -811,8 +865,8 @@ pub fn test_csv_import_draft_only(ctx: &ReducerContext) -> Result<(), String> {
         .ok_or("pl")?;
 
     let csv = format!(
-        "code,plan_id,partner_id,currency_id,pricelist_id,recurring_rule_type\nCSV-SUB-1,{plan_id},{},1,{pricelist_id},monthly\n",
-        fixture.partner_id
+        "code,plan_id,partner_id,currency_id,pricelist_id,recurring_rule_type\nCSV-SUB-1,{plan_id},{},{},{pricelist_id},monthly\n",
+        fixture.partner_id, fixture.currency_id
     );
     import_subscription_csv(ctx, org_id, company_id, csv)?;
 
@@ -827,6 +881,9 @@ pub fn test_csv_import_draft_only(ctx: &ReducerContext) -> Result<(), String> {
             "CSV must import draft/inactive, got state={} is_active={}",
             sub.state, sub.is_active
         ));
+    }
+    if sub.currency_id != fixture.currency_id {
+        return Err("CSV subscription must retain the organization-owned currency".into());
     }
     if !sub.invoice_ids.is_empty() {
         return Err("CSV must not create invoices".into());

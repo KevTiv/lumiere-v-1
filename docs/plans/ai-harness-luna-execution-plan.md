@@ -1,4 +1,11 @@
+> Superseded for repository-owned skills by [skill ownership and lifecycle](../plan/skill-ownership-and-lifecycle.md) (2026-11-17). Historical record only for those steps.
+
 # AI Harness Luna Execution Plan
+
+**Historical execution board:** for the 2026-10-23 integrated runtime,
+remaining deployment gates, and Mistral provisioning workflow, use
+[Harness key readiness](../plan/harness-key-readiness-status.md). The September
+statuses below must not be used as the current implementation inventory.
 
 **Status:** Active coordination — 2026-09-12  
 **Stack base:** `codex/ai-harness-tool-calling` / PR #15  

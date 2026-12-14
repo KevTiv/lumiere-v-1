@@ -1,6 +1,8 @@
 "use client"
 
 import { useState, useMemo, useCallback, useEffect } from "react"
+import { useWorkspaceProfile } from "../lib/workspace-profile-context"
+import { isWorkspaceFormModuleVisible } from "../lib/workspace-profile"
 import { useTranslation } from "@lumiere/i18n"
 import { toast } from "sonner"
 import { useErpSession } from "@lumiere/erp-session"
@@ -18,7 +20,7 @@ import { useRBAC } from "@/lib/rbac-context"
 import { formRegistry } from "../forms/config/registry"
 import type { FormRegistryEntry, FormModuleMetadata, FieldType, ParsedFormField } from "../forms/config/types"
 import { generateCustomFieldId, parseRoleConfig } from "../forms/config/types"
-import { toCreateRoleConfigParams, toCreateUserCustomFieldParams } from "@lumiere/erp-shared/forms-create-params"
+import { toCreateRoleConfigParams } from "@lumiere/erp-shared/forms-create-params"
 import { useFormConfiguration } from "../forms/hooks/use-form-config"
 import { ConfigurableForm } from "../forms/components/configurable-form"
 import { pushRegistryFormToDatabase } from "../forms/utils/push-registry-form"
@@ -29,7 +31,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Switch } from "@/components/ui/switch"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tabs, TabsContent } from "@/components/ui/tabs"
+import { ContextTabsList as TabsList, ContextTabsTrigger as TabsTrigger } from "../components/context-tabs"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   Select,
@@ -38,14 +41,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -57,7 +54,6 @@ import {
   GripVertical,
   Pencil,
   Trash2,
-  Copy,
   Eye,
   EyeOff,
   MoreVertical,
@@ -66,8 +62,6 @@ import {
   ChevronRight,
   AlertCircle,
   RotateCcw,
-  Download,
-  Upload,
   LayoutGrid,
   List,
   // Module icons
@@ -131,7 +125,11 @@ export function UnifiedFormConfigSettings({ className }: UnifiedFormConfigSettin
   const [selectedModule, setSelectedModule] = useState<string | null>(null)
   const [selectedForm, setSelectedForm] = useState<FormRegistryEntry | null>(null)
 
-  const modules = useMemo(() => formRegistry.getModules(), [])
+  const workspaceProfile = useWorkspaceProfile()
+  const modules = useMemo(
+    () => formRegistry.getModules().filter((module) => isWorkspaceFormModuleVisible(workspaceProfile, module.id)),
+    [workspaceProfile],
+  )
 
   const moduleForms = useMemo(() => {
     if (!selectedModule) return []
@@ -168,7 +166,7 @@ export function UnifiedFormConfigSettings({ className }: UnifiedFormConfigSettin
   // ── Module Selection View ───────────────────────────────────────────────────
   if (!selectedModule) {
     return (
-      <div className={cn("space-y-6", className)}>
+      <div className={cn("space-y-(--group-gap)", className)}>
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-lg font-semibold">{t("settings.formConfig.title")}</h3>
@@ -191,7 +189,7 @@ export function UnifiedFormConfigSettings({ className }: UnifiedFormConfigSettin
             return (
               <Card
                 key={module.id}
-                className="cursor-pointer transition-all hover:border-primary/50"
+                className="cursor-pointer transition-[border-color,opacity] hover:border-primary/50"
                 data-testid={`form-config-module-${module.id}`}
                 onClick={() => handleModuleSelect(module.id)}
               >
@@ -226,7 +224,7 @@ export function UnifiedFormConfigSettings({ className }: UnifiedFormConfigSettin
     const module = modules.find((m: FormModuleMetadata) => m.id === selectedModule)
 
     return (
-      <div className={cn("space-y-6", className)}>
+      <div className={cn("space-y-(--group-gap)", className)}>
         <div className="flex items-center gap-4">
           <Button variant="ghost" onClick={handleBackToModules} className={cn("gap-2", isViewingSettings ? "hidden" : "")}>
             <ChevronRight className="h-4 w-4 rotate-180" />
@@ -246,7 +244,7 @@ export function UnifiedFormConfigSettings({ className }: UnifiedFormConfigSettin
             return (
               <Card
                 key={form.formId}
-                className="cursor-pointer transition-all hover:border-primary/50"
+                className="cursor-pointer transition-[border-color,opacity] hover:border-primary/50"
                 data-testid={`form-config-form-${form.formId}`}
                 onClick={() => { handleFormSelect(form); setIsViewingSettings(true) }}
               >
@@ -524,7 +522,7 @@ function FormConfigurationDetail({ className, formEntry, onBack }: FormConfigura
   const fields = mergedConfig?.fields ?? []
 
   return (
-    <div className={cn("space-y-6", className)}>
+    <div className={cn("space-y-(--group-gap)", className)}>
       <div className="flex items-center gap-4">
         <Button variant="ghost" onClick={onBack} className="gap-2">
           <ChevronRight className="h-4 w-4 rotate-180" />
@@ -588,11 +586,10 @@ function FormConfigurationDetail({ className, formEntry, onBack }: FormConfigura
       ) : null}
 
       <Tabs defaultValue="fields" className="w-full flex flex-col">
-        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 lg:max-w-3xl">
+        <TabsList scrollable className="justify-start">
           <TabsTrigger value="fields">{t("settings.formConfig.tabs.fields")}</TabsTrigger>
           <TabsTrigger value="roles">{t("settings.formConfig.tabs.roles")}</TabsTrigger>
           <TabsTrigger value="preview">{t("settings.formConfig.tabs.preview")}</TabsTrigger>
-          <TabsTrigger value="import">{t("settings.formConfig.tabs.importExport")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="fields" className="space-y-4">
@@ -719,57 +716,16 @@ function FormConfigurationDetail({ className, formEntry, onBack }: FormConfigura
             />
           </div>
         </TabsContent>
-
-        <TabsContent value="import" className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">{t("settings.formConfig.export.title")}</CardTitle>
-                <CardDescription>{t("settings.formConfig.export.description")}</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Button className="w-full gap-2" type="button" disabled>
-                  <Download className="h-4 w-4" />
-                  {t("settings.formConfig.export.button")}
-                </Button>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">{t("settings.formConfig.import.title")}</CardTitle>
-                <CardDescription>{t("settings.formConfig.import.description")}</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Button variant="outline" className="w-full gap-2" type="button" disabled>
-                  <Upload className="h-4 w-4" />
-                  {t("settings.formConfig.import.button")}
-                </Button>
-              </CardContent>
-            </Card>
-          </div>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">{t("settings.formConfig.resetDefaults.title")}</CardTitle>
-              <CardDescription>{t("settings.formConfig.resetDefaults.description")}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button variant="destructive" className="gap-2" type="button" disabled>
-                <RotateCcw className="h-4 w-4" />
-                {t("settings.formConfig.resetDefaults.button")}
-              </Button>
-            </CardContent>
-          </Card>
-        </TabsContent>
       </Tabs>
 
       <Dialog open={isFieldDialogOpen} onOpenChange={setIsFieldDialogOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
+        <ErpModalContent size="form">
+          <ErpModalHeader>
             <DialogTitle>{t("settings.formConfig.fieldDialog.title")}</DialogTitle>
             <DialogDescription>{t("settings.formConfig.fieldDialog.descriptionCustom")}</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="grid grid-cols-2 gap-4">
+          </ErpModalHeader>
+          <ErpModalBody className="@container">
+            <div className="grid grid-cols-1 gap-4 @md:grid-cols-2">
               <div className="space-y-2">
                 <Label>{t("settings.formConfig.fieldDialog.fieldKey")}</Label>
                 <Input
@@ -809,16 +765,16 @@ function FormConfigurationDetail({ className, formEntry, onBack }: FormConfigura
                 <Label htmlFor="required">{t("settings.formConfig.fieldDialog.required")}</Label>
               </div>
             </div>
-          </div>
-          <DialogFooter>
+          </ErpModalBody>
+          <ErpModalFooter>
             <Button variant="outline" onClick={() => setIsFieldDialogOpen(false)} type="button">
               {t("common.cancel")}
             </Button>
             <Button onClick={() => void handleAddCustomField()} disabled={isSaving} type="button" data-testid="form-config-save-field">
               {t("settings.formConfig.fieldDialog.saveField")}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </ErpModalFooter>
+        </ErpModalContent>
       </Dialog>
     </div>
   )
@@ -888,7 +844,7 @@ function FieldConfigCard({
   }
 
   return (
-    <Card className={cn("transition-all", !field.isEnabled && "opacity-50")} data-testid={`form-config-field-row-${field.fieldId}`}>
+    <Card className={cn("transition-[border-color,opacity]", !field.isEnabled && "opacity-50")} data-testid={`form-config-field-row-${field.fieldId}`}>
       <CardContent className="p-4">
         <div className="flex items-start gap-3">
           <div className="mt-1 cursor-move">
@@ -928,10 +884,6 @@ function FieldConfigCard({
                 <DropdownMenuItem onClick={onEdit}>
                   <Pencil className="h-4 w-4 mr-2" />
                   {t("settings.formConfig.fieldCard.edit")}
-                </DropdownMenuItem>
-                <DropdownMenuItem>
-                  <Copy className="h-4 w-4 mr-2" />
-                  {t("settings.formConfig.fieldCard.duplicate")}
                 </DropdownMenuItem>
                 {!field.isSystem && (
                   <DropdownMenuItem

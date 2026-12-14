@@ -1,3 +1,4 @@
+import { landedCostState, supplierIntakeState } from "@lumiere/erp-shared/state-registry"
 /**
  * Procurement lifecycles around the core P2P path: supplier intake (onboarding), landed costs,
  * purchase returns and blanket-order releases.
@@ -9,7 +10,7 @@
 import { firstNonNullKey, type RowValueMap } from "@lumiere/erp-shared/row-values"
 import { recordAction, type ExecuteAction, type WorkflowAction } from "../core/action"
 import { recordRef } from "../core/record-ref"
-import { rowId, variantTag } from "../core/row"
+import { rowId } from "../core/row"
 import type { ObservedTransition } from "../core/transition"
 import { defineWorkflow } from "../core/workflow"
 import { invoiceWorkflow } from "../accounting/invoice-to-payment"
@@ -39,7 +40,7 @@ export const LANDED_COST_DRAFT_AFFECTS = ["landed-costs", "landed-cost-lines", "
 /** Posting books the landed-cost journal entry. */
 export const POST_LANDED_COST_AFFECTS = [...LANDED_COST_DRAFT_AFFECTS, "account-moves", "account-move-lines"] as const
 /** Applying revalues the received stock. */
-export const APPLY_LANDED_COST_AFFECTS = [...LANDED_COST_DRAFT_AFFECTS, "stock-quants"] as const
+export const APPLY_LANDED_COST_AFFECTS = [...LANDED_COST_DRAFT_AFFECTS, "stock-quants", "landed-cost-applications"] as const
 /** Confirming a return creates the outgoing return picking. */
 export const CONFIRM_PURCHASE_RETURN_AFFECTS = [
   "purchase-returns",
@@ -57,16 +58,24 @@ export const RELEASE_BLANKET_AFFECTS = [
   "purchase-blanket-releases",
 ] as const
 
-const stateOf = (row: RowValueMap) => variantTag(firstNonNullKey(row, "state"))
-const isOneOf = (row: RowValueMap, ...states: string[]) => states.includes(stateOf(row))
 const hasValue = (row: RowValueMap, ...keys: string[]) => firstNonNullKey(row, ...keys) != null
 
 // ── Supplier intake: Draft/Submitted → UnderReview → Approved | Rejected | OnHold ──
 
-export const isIntakeReviewable = (row: RowValueMap) => isOneOf(row, "Submitted", "OnHold")
-export const isIntakeApprovable = (row: RowValueMap) => isOneOf(row, "Submitted", "UnderReview")
+export function isIntakeReviewable(row: RowValueMap): boolean {
+  const state = supplierIntakeState.id(row.state)
+  return state === "Submitted" || state === "OnHold"
+}
+export function isIntakeApprovable(row: RowValueMap): boolean {
+  const state = supplierIntakeState.id(row.state)
+  return state === "Submitted" || state === "UnderReview"
+}
 export const isIntakeHoldable = isIntakeApprovable
-export const isIntakeRejectable = (row: RowValueMap) => !isOneOf(row, "Approved", "Rejected", "Onboarded")
+export function isIntakeOpen(row: RowValueMap): boolean {
+  const state = supplierIntakeState.id(row.state)
+  return state === "Draft" || state === "Submitted" || state === "UnderReview" || state === "OnHold"
+}
+export const isIntakeRejectable = isIntakeOpen
 
 export interface ReviewSupplierIntakeInput {
   intakeId: string
@@ -77,6 +86,17 @@ export interface ApproveSupplierIntakeInput {
   intakeId: string
   /** The vendor partner the intake becomes; the reducer rejects a non-vendor. */
   partnerId: string
+}
+
+/** Approval is complete only when the exact intake links the selected vendor. */
+export function observeApprovedSupplierIntake(
+  input: ApproveSupplierIntakeInput,
+  intakes: readonly RowValueMap[],
+): ObservedTransition {
+  const intake = intakes.find((row) => rowId(row) === input.intakeId)
+  if (!intake || supplierIntakeState.id(intake.state) !== "Approved" ||
+    String(firstNonNullKey(intake, "partnerId", "partner_id") ?? "") !== input.partnerId) return {}
+  return { outcome: "applied" }
 }
 
 export interface SupplierIntakeReasonInput {
@@ -106,12 +126,8 @@ export function approveSupplierIntakeAction(options: {
   return {
     id: "purchasing.supplier-intake.approve",
     label: options.label,
-    kind: "immediate",
+    kind: "form",
     canPresent: isIntakeApprovable,
-    prepare: (row) => ({
-      intakeId: rowId(row),
-      partnerId: String(firstNonNullKey(row, "partnerId", "partner_id") ?? ""),
-    }),
     execute: options.execute,
   }
 }
@@ -142,8 +158,20 @@ export const rejectSupplierIntakeAction = (o: ReasonOptions) =>
 
 // ── Landed cost: Draft → Posted (applied to stock), Cancelled ──
 
-export const isLandedCostDraft = (row: RowValueMap) => isOneOf(row, "Draft")
-export const isLandedCostApplicable = (row: RowValueMap) => isOneOf(row, "Posted")
+export const isLandedCostDraft = (row: RowValueMap) => landedCostState.id(row.state) === "Draft"
+export const isLandedCostApplicable = (row: RowValueMap) => landedCostState.id(row.state) === "Posted"
+
+/**
+ * `apply_landed_costs` commits one `stock_landed_cost_application` row per landed cost (unique by
+ * `landed_cost_id`); a retry converges on the same row. Exactly that one row is the effect.
+ */
+export function observeLandedCostApplied(landedCostId: string, applications: readonly RowValueMap[]): ObservedTransition {
+  const matches = applications.filter(
+    (row) => String(firstNonNullKey(row, "landedCostId", "landed_cost_id") ?? "") === landedCostId,
+  )
+  if (matches.length !== 1) return {}
+  return { outcome: "applied", next: recordRef(landedCostWorkflow.resource, landedCostId, landedCostWorkflow.module) }
+}
 
 type RecordActionOptions = { label: string; execute: ExecuteAction<string> }
 
@@ -213,15 +241,32 @@ export const isBlanketReleasable = (row: RowValueMap) => String(firstNonNullKey(
 
 const BLANKET_ORIGIN = /^blanket:(\d+)$/
 
-/** `release_blanket_to_po` stamps the PO `origin` with `blanket:<id>`; the newest such PO is the release just made. */
-export function observeBlanketRelease(blanketOrderId: string, orders: readonly RowValueMap[]): ObservedTransition {
-  const created = orders
-    .filter((row) => BLANKET_ORIGIN.exec(String(firstNonNullKey(row, "origin") ?? ""))?.[1] === blanketOrderId)
-    .map(rowId)
-    .sort((a, b) => Number(a) - Number(b))
-    .at(-1)
-  if (!created) return {}
-  const ref = recordRef(purchaseOrderWorkflow.resource, created, purchaseOrderWorkflow.module)
+/**
+ * `release_blanket_to_po` commits one `purchase_blanket_release` row per idempotency key, naming
+ * the PO it created. The release is confirmed only by that exact (blanket, key) row, and the PO it
+ * names must exist with the `blanket:<id>` origin stamp. A replay of the same key converges on
+ * the same row; zero or several rows are unresolved.
+ */
+export function observeBlanketRelease(
+  blanketOrderId: string,
+  idempotencyKey: string,
+  releases: readonly RowValueMap[],
+  orders: readonly RowValueMap[],
+): ObservedTransition {
+  const key = idempotencyKey.trim()
+  const matches = releases.filter(
+    (row) =>
+      String(firstNonNullKey(row, "blanketOrderId", "blanket_order_id") ?? "") === blanketOrderId &&
+      String(firstNonNullKey(row, "idempotencyKey", "idempotency_key") ?? "") === key,
+  )
+  if (matches.length !== 1) return {}
+  const poId = firstNonNullKey(matches[0], "purchaseOrderId", "purchase_order_id")
+  if (poId == null) return {}
+  const order = orders.find((row) => rowId(row) === String(poId))
+  if (!order || BLANKET_ORIGIN.exec(String(firstNonNullKey(order, "origin") ?? ""))?.[1] !== blanketOrderId) {
+    return {}
+  }
+  const ref = recordRef(purchaseOrderWorkflow.resource, String(poId), purchaseOrderWorkflow.module)
   return { outcome: "applied", createdRecords: [ref], next: ref }
 }
 

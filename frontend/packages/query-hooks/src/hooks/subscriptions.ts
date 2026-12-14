@@ -1,5 +1,6 @@
 'use client';
 
+import { decodeOperationDispatch } from '@lumiere/api-client';
 import { stdbBffCommandPost } from '@lumiere/stdb/commands';
 /**
  * Subscriptions hooks — Phase 4 of API Gateway Refactor
@@ -9,11 +10,13 @@ import { stdbBffCommandPost } from '@lumiere/stdb/commands';
  */
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
 import { invalidateStdbQueryResources } from './stdb';
 
 import { apiFetch, fetchQueryList, type QueryRows, rqBigIntKey } from '../http';
 import { withCompanyScope } from '@lumiere/erp-shared/org-scoped';
 import { stdbParamsToJson } from '@lumiere/erp-shared/stdb-params-json';
+import { parseStrictU64 } from '@lumiere/erp-shared/u64';
 import { type ClearablePatch } from '@lumiere/erp-shared/accounting-create-params';
 import type {
   AmendSubscriptionParams,
@@ -42,6 +45,15 @@ import type {
   SubscriptionPlan,
   UpdateSubscriptionPlanParams,
 } from '@lumiere/stdb/types';
+import {
+  AmbiguousOperationEffectError,
+  executeOperationWithCanonicalReadback,
+  requireResolvedOperationEffect,
+  type CanonicalRecordRef,
+  type ResolvedOperationEffectOutcome,
+} from './operation-effect';
+import { resolveExactRecordState } from './exact-record-state';
+import { executeSubscriptionRenewal, requireMatchingRenewalCommand, resolveSubscriptionRenewalEffect, type RenewalRequest, type SubscriptionRenewalEffectRef } from './subscription-renewal';
 
 function requireSelectedCompany(companyId: bigint | undefined): bigint {
   if (companyId == null || companyId <= 0n) {
@@ -64,6 +76,22 @@ export function useSubscriptions(
       fetchQueryList(
         '/api/query/subscriptions',
         'Failed to fetch subscriptions',
+      ),
+    staleTime: 30_000,
+    initialData,
+  });
+}
+
+export function useSubscriptionBillingRuns(
+  organizationId: bigint,
+  initialData?: SubscriptionBillingRunProjection[],
+) {
+  return useQuery<SubscriptionBillingRunProjection[]>({
+    queryKey: ['subscription-billing-runs', rqBigIntKey(organizationId)],
+    queryFn: () =>
+      fetchQueryList(
+        '/api/query/subscription-billing-runs',
+        'Failed to fetch subscription billing runs',
       ),
     staleTime: 30_000,
     initialData,
@@ -281,50 +309,332 @@ export function useCloseSubscription(
   });
 }
 
+export interface SubscriptionBillingRunProjection {
+  readonly id?: unknown;
+  readonly organizationId?: unknown;
+  readonly organization_id?: unknown;
+  readonly companyId?: unknown;
+  readonly company_id?: unknown;
+  readonly subscriptionId?: unknown;
+  readonly subscription_id?: unknown;
+  readonly billingRunKey?: unknown;
+  readonly billing_run_key?: unknown;
+  readonly invoiceMoveId?: unknown;
+  readonly invoice_move_id?: unknown;
+}
+
+export interface SubscriptionInvoiceMoveProjection {
+  readonly id?: unknown;
+  readonly organizationId?: unknown;
+  readonly organization_id?: unknown;
+  readonly companyId?: unknown;
+  readonly company_id?: unknown;
+  readonly moveType?: unknown;
+  readonly move_type?: unknown;
+  readonly state?: unknown;
+  readonly paymentState?: unknown;
+  readonly payment_state?: unknown;
+  readonly amountTotal?: unknown;
+  readonly amount_total?: unknown;
+  readonly amountResidual?: unknown;
+  readonly amount_residual?: unknown;
+}
+
+export interface SubscriptionInvoiceEffectRef extends CanonicalRecordRef {
+  readonly resource: 'account-moves';
+  readonly subscriptionId: string;
+  readonly billingRunId?: string;
+  readonly billingRunKey?: string;
+  readonly residual?: number;
+}
+
+function taggedValue(value: unknown): string {
+  if (typeof value === 'string') {
+    return value.replace(/[_-]/g, '').toLowerCase();
+  }
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    if ('tag' in value) {
+      return String((value as { tag?: unknown }).tag ?? '')
+        .replace(/[_-]/g, '')
+        .toLowerCase();
+    }
+    const keys = Object.keys(value);
+    if (keys.length === 1) {
+      return keys[0]!.replace(/[_-]/g, '').toLowerCase();
+    }
+  }
+  return '';
+}
+
+function numericValue(value: unknown): number | null {
+  let raw = value;
+  if (
+    raw &&
+    typeof raw === 'object' &&
+    !Array.isArray(raw) &&
+    'some' in raw
+  ) {
+    raw = (raw as { some?: unknown }).some;
+  }
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+interface SubscriptionCommandProjection {
+  readonly billingRunKey?: unknown;
+  readonly billing_run_key?: unknown;
+  readonly invoiceDate?: unknown;
+  readonly invoice_date?: unknown;
+  readonly invoiceMoveId?: unknown;
+  readonly invoice_move_id?: unknown;
+  readonly amount?: unknown;
+}
+
+function field(
+  record: SubscriptionCommandProjection,
+  camel: string,
+  snake: string,
+): unknown {
+  return Reflect.get(record, camel) ?? Reflect.get(record, snake);
+}
+
+function timestampMicros(value: unknown): bigint | null {
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    const object = value as {
+      readonly microsSinceUnixEpoch?: unknown;
+      readonly __timestamp_micros_since_unix_epoch__?: unknown;
+    };
+    const raw =
+      object.microsSinceUnixEpoch ??
+      object.__timestamp_micros_since_unix_epoch__;
+    try {
+      return raw == null ? null : BigInt(String(raw));
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+export function subscriptionBillingRunKey(
+  subscriptionId: bigint,
+  params: GenerateSubscriptionInvoiceParams,
+): string {
+  const record = params as unknown as SubscriptionCommandProjection;
+  const explicit = field(record, 'billingRunKey', 'billing_run_key');
+  if (typeof explicit === 'string' && explicit.trim() !== '') {
+    return explicit.trim();
+  }
+  if (
+    explicit &&
+    typeof explicit === 'object' &&
+    !Array.isArray(explicit) &&
+    'some' in explicit
+  ) {
+    const some = (explicit as { some?: unknown }).some;
+    if (typeof some === 'string' && some.trim() !== '') return some.trim();
+  }
+
+  const micros = timestampMicros(field(record, 'invoiceDate', 'invoice_date'));
+  if (micros == null) {
+    throw new Error('Subscription invoice date is required for exact readback');
+  }
+  return `sub:${subscriptionId}:period:${micros / 1_000_000n}`;
+}
+
+function exactSubscriptionInvoiceMove(
+  rows: readonly SubscriptionInvoiceMoveProjection[],
+  organizationId: bigint,
+  companyId: bigint,
+  moveId: bigint,
+): SubscriptionInvoiceMoveProjection | null {
+  const matches = rows.filter((row) => parseStrictU64(row.id) === moveId);
+  if (matches.length > 1) {
+    throw new AmbiguousOperationEffectError(
+      `Expected one subscription invoice move, found ${matches.length}`,
+    );
+  }
+  const row = matches[0];
+  if (
+    !row ||
+    parseStrictU64(row.organizationId ?? row.organization_id) !== organizationId ||
+    parseStrictU64(row.companyId ?? row.company_id) !== companyId ||
+    taggedValue(row.moveType ?? row.move_type) !== 'outinvoice'
+  ) {
+    return null;
+  }
+  return row;
+}
+
+export function resolveSubscriptionBillingRunEffect(
+  runs: readonly SubscriptionBillingRunProjection[],
+  moves: readonly SubscriptionInvoiceMoveProjection[],
+  organizationId: bigint,
+  companyId: bigint,
+  subscriptionId: bigint,
+  billingRunKey: string,
+): SubscriptionInvoiceEffectRef | null {
+  const matches = runs.filter(
+    (run) =>
+      parseStrictU64(run.subscriptionId ?? run.subscription_id) ===
+        subscriptionId &&
+      String(run.billingRunKey ?? run.billing_run_key ?? '') === billingRunKey,
+  );
+  if (matches.length > 1) {
+    throw new AmbiguousOperationEffectError(
+      `Expected one subscription billing run, found ${matches.length}`,
+    );
+  }
+  const run = matches[0];
+  if (
+    !run ||
+    parseStrictU64(run.organizationId ?? run.organization_id) !== organizationId ||
+    parseStrictU64(run.companyId ?? run.company_id) !== companyId
+  ) {
+    return null;
+  }
+  const moveId = parseStrictU64(run.invoiceMoveId ?? run.invoice_move_id);
+  if (
+    moveId == null ||
+    exactSubscriptionInvoiceMove(moves, organizationId, companyId, moveId) == null
+  ) {
+    return null;
+  }
+  const runId = parseStrictU64(run.id);
+  return {
+    resource: 'account-moves',
+    id: moveId.toString(),
+    subscriptionId: subscriptionId.toString(),
+    billingRunId: runId?.toString(),
+    billingRunKey,
+  };
+}
+
+export function resolvePaidSubscriptionInvoiceEffect(
+  moves: readonly SubscriptionInvoiceMoveProjection[],
+  organizationId: bigint,
+  companyId: bigint,
+  subscriptionId: bigint,
+  invoiceMoveId: bigint,
+  expectedResidual: number,
+): SubscriptionInvoiceEffectRef | null {
+  const move = exactSubscriptionInvoiceMove(
+    moves,
+    organizationId,
+    companyId,
+    invoiceMoveId,
+  );
+  if (!move || taggedValue(move.state) !== 'posted') return null;
+
+  const residual = numericValue(move.amountResidual ?? move.amount_residual);
+  if (residual == null || Math.abs(residual - expectedResidual) > 0.0001) {
+    return null;
+  }
+  const expectedPaymentState = expectedResidual <= 0.0001 ? 'paid' : 'partial';
+  if (taggedValue(move.paymentState ?? move.payment_state) !== expectedPaymentState) {
+    return null;
+  }
+
+  return {
+    resource: 'account-moves',
+    id: invoiceMoveId.toString(),
+    subscriptionId: subscriptionId.toString(),
+    residual,
+  };
+}
+
+async function readSubscriptionBillingRuns(): Promise<
+  SubscriptionBillingRunProjection[]
+> {
+  return fetchQueryList(
+    '/api/query/subscription-billing-runs',
+    'Failed to read subscription billing runs',
+  );
+}
+
+async function readSubscriptionInvoiceMoves(): Promise<
+  SubscriptionInvoiceMoveProjection[]
+> {
+  return fetchQueryList(
+    '/api/query/account-moves',
+    'Failed to read subscription invoices',
+  );
+}
+
+async function invalidateSubscriptionInvoiceLifecycle(
+  qc: ReturnType<typeof useQueryClient>,
+  organizationId: bigint,
+) {
+  invalidateStdbQueryResources(qc, organizationId, [
+    'account-moves',
+    'account-move-lines',
+    'account-payments',
+  ]);
+  await Promise.all([
+    qc.invalidateQueries({
+      queryKey: ['subscriptions', rqBigIntKey(organizationId)],
+    }),
+    qc.invalidateQueries({
+      queryKey: ['subscription-billing-runs', rqBigIntKey(organizationId)],
+    }),
+    qc.invalidateQueries({
+      queryKey: ['deferred-revenue-schedules', rqBigIntKey(organizationId)],
+    }),
+    qc.invalidateQueries({
+      queryKey: ['deferred-revenue-lines', rqBigIntKey(organizationId)],
+    }),
+  ]);
+}
+
 export function useGenerateSubscriptionInvoice(
   organizationId: bigint,
   companyId?: bigint,
 ) {
   const qc = useQueryClient();
   return useMutation<
-    void,
+    ResolvedOperationEffectOutcome<SubscriptionInvoiceEffectRef>,
     Error,
     { subscriptionId: bigint; params: GenerateSubscriptionInvoiceParams }
   >({
     mutationFn: async ({ subscriptionId, params }) => {
-      const { urlPath, init } = stdbBffCommandPost(
-        'generate_subscription_invoice',
-        {
-          companyId: requireSelectedCompany(companyId),
-          subscriptionId: subscriptionId,
-          params: stdbParamsToJson(
-            params as object,
-            'GenerateSubscriptionInvoiceParams',
-          ),
+      const activeCompanyId = requireSelectedCompany(companyId);
+      const billingRunKey = subscriptionBillingRunKey(subscriptionId, params);
+      const resolveEffect = async () =>
+        resolveSubscriptionBillingRunEffect(
+          await readSubscriptionBillingRuns(),
+          await readSubscriptionInvoiceMoves(),
+          organizationId,
+          activeCompanyId,
+          subscriptionId,
+          billingRunKey,
+        );
+
+      const outcome = await executeOperationWithCanonicalReadback({
+        resolveEffect,
+        dispatch: async () => {
+          const { urlPath, init } = stdbBffCommandPost(
+            'generate_subscription_invoice',
+            {
+              companyId: activeCompanyId,
+              subscriptionId,
+              params: stdbParamsToJson(
+                params as object,
+                'GenerateSubscriptionInvoiceParams',
+              ),
+            },
+          );
+          return decodeOperationDispatch(
+            await apiFetch(urlPath, init),
+            'Failed to generate subscription invoice',
+          );
         },
-      );
-      const r = await apiFetch(urlPath, init);
-      if (!r.ok) throw new Error('Failed to generate subscription invoice');
-    },
-    onSuccess: async () => {
-      invalidateStdbQueryResources(qc, organizationId, [
-        'account-moves',
-        'account-move-lines',
-      ]);
-      await Promise.all([
-        qc.invalidateQueries({
-          queryKey: ['subscriptions', rqBigIntKey(organizationId)],
-        }),
-        qc.invalidateQueries({
-          queryKey: ['subscription-billing-runs', rqBigIntKey(organizationId)],
-        }),
-        qc.invalidateQueries({
-          queryKey: ['deferred-revenue-schedules', rqBigIntKey(organizationId)],
-        }),
-        qc.invalidateQueries({
-          queryKey: ['deferred-revenue-lines', rqBigIntKey(organizationId)],
-        }),
-      ]);
+        afterDispatch: () =>
+          invalidateSubscriptionInvoiceLifecycle(qc, organizationId),
+        readbackAttempts: 6,
+        readbackDelayMs: 150,
+      });
+
+      return requireResolvedOperationEffect(outcome);
     },
   });
 }
@@ -335,36 +645,74 @@ export function usePaySubscriptionInvoice(
 ) {
   const qc = useQueryClient();
   return useMutation<
-    void,
+    ResolvedOperationEffectOutcome<SubscriptionInvoiceEffectRef>,
     Error,
     { subscriptionId: bigint; params: ApplySubscriptionInvoicePaymentParams }
   >({
     mutationFn: async ({ subscriptionId, params }) => {
-      const { urlPath, init } = stdbBffCommandPost('pay_subscription_invoice', {
-        companyId: requireSelectedCompany(companyId),
-        subscriptionId: subscriptionId,
-        params: stdbParamsToJson(
-          params as object,
-          'ApplySubscriptionInvoicePaymentParams',
-        ),
+      const activeCompanyId = requireSelectedCompany(companyId);
+      const record = params as unknown as SubscriptionCommandProjection;
+      const invoiceMoveId = parseStrictU64(
+        field(record, 'invoiceMoveId', 'invoice_move_id'),
+      );
+      if (invoiceMoveId == null) {
+        throw new Error('Subscription invoice move is required');
+      }
+
+      const before = exactSubscriptionInvoiceMove(
+        await readSubscriptionInvoiceMoves(),
+        organizationId,
+        activeCompanyId,
+        invoiceMoveId,
+      );
+      if (!before) throw new Error('Subscription invoice move was not found');
+      const residualBefore = numericValue(
+        before.amountResidual ?? before.amount_residual,
+      );
+      if (residualBefore == null || residualBefore <= 0.0001) {
+        throw new Error('Subscription invoice has no residual to pay');
+      }
+      const requestedAmount = numericValue(field(record, 'amount', 'amount'));
+      const appliedAmount =
+        requestedAmount == null ? residualBefore : requestedAmount;
+      const expectedResidual = Math.max(0, residualBefore - appliedAmount);
+
+      const outcome = await executeOperationWithCanonicalReadback({
+        // A prior Partial state is not proof that this payment invocation ran.
+        resolveBeforeDispatch: false,
+        resolveEffect: async () =>
+          resolvePaidSubscriptionInvoiceEffect(
+            await readSubscriptionInvoiceMoves(),
+            organizationId,
+            activeCompanyId,
+            subscriptionId,
+            invoiceMoveId,
+            expectedResidual,
+          ),
+        dispatch: async () => {
+          const { urlPath, init } = stdbBffCommandPost(
+            'pay_subscription_invoice',
+            {
+              companyId: activeCompanyId,
+              subscriptionId,
+              params: stdbParamsToJson(
+                params as object,
+                'ApplySubscriptionInvoicePaymentParams',
+              ),
+            },
+          );
+          return decodeOperationDispatch(
+            await apiFetch(urlPath, init),
+            'Failed to apply subscription invoice payment',
+          );
+        },
+        afterDispatch: () =>
+          invalidateSubscriptionInvoiceLifecycle(qc, organizationId),
+        readbackAttempts: 6,
+        readbackDelayMs: 150,
       });
-      const r = await apiFetch(urlPath, init);
-      if (!r.ok)
-        throw new Error('Failed to apply subscription invoice payment');
-    },
-    onSuccess: async () => {
-      invalidateStdbQueryResources(qc, organizationId, [
-        'account-moves',
-        'account-move-lines',
-      ]);
-      await Promise.all([
-        qc.invalidateQueries({
-          queryKey: ['subscriptions', rqBigIntKey(organizationId)],
-        }),
-        qc.invalidateQueries({
-          queryKey: ['stdb', 'account-payments', rqBigIntKey(organizationId)],
-        }),
-      ]);
+
+      return requireResolvedOperationEffect(outcome);
     },
   });
 }
@@ -467,24 +815,57 @@ export function useResumeSubscription(
 export function useRenewSubscription(
   organizationId: bigint,
   companyId?: bigint,
+  actorIdentity?: string | null,
+  admitted = true,
 ) {
   const qc = useQueryClient();
+  const stamp = `${organizationId}:${companyId}:${actorIdentity ?? ''}:${admitted}`;
+  const live = useRef({ stamp, mounted: false });
+  if (live.current.stamp !== stamp) live.current = { stamp, mounted: false };
+  const lifetime = live.current;
+  useEffect(() => {
+    lifetime.mounted = true;
+    return () => { lifetime.mounted = false; };
+  }, [lifetime]);
   return useMutation<
-    void,
+    ResolvedOperationEffectOutcome<SubscriptionRenewalEffectRef>,
     Error,
-    { subscriptionId: bigint; params: RenewSubscriptionParams }
+    { subscriptionId: bigint; params: RenewSubscriptionParams; request: RenewalRequest; reconcileOnly?: boolean }
   >({
-    mutationFn: async ({ subscriptionId, params }) => {
-      const { urlPath, init } = stdbBffCommandPost('renew_subscription', {
-        companyId: requireSelectedCompany(companyId),
-        subscriptionId: subscriptionId,
-        params: stdbParamsToJson(params as object, 'RenewSubscriptionParams'),
+    retry: false,
+    mutationFn: async ({ subscriptionId, params, request, reconcileOnly }) => {
+      const assertScope = () => {
+        if (!admitted || !lifetime.mounted || live.current !== lifetime) throw new Error('Renewal actor, company or admission changed. The retained request has been kept.');
+      };
+      assertScope();
+      const activeCompanyId = requireSelectedCompany(companyId);
+      if (!actorIdentity) throw new Error('The authenticated actor is required for renewal recovery');
+      const encodedParams = stdbParamsToJson(params as object, 'RenewSubscriptionParams');
+      requireMatchingRenewalCommand(encodedParams, request);
+      const resolveEffect = async () => {
+        assertScope();
+        const rows = await fetchQueryList('/api/query/subscription-amendments', 'Renewal history could not be verified');
+        assertScope();
+        return resolveSubscriptionRenewalEffect(rows, organizationId, activeCompanyId, subscriptionId, actorIdentity, request);
+      };
+      const outcome = await executeSubscriptionRenewal({
+        resolveEffect,
+        reconcileOnly,
+        dispatch: async () => {
+          assertScope();
+          const { urlPath, init } = stdbBffCommandPost('renew_subscription', {
+            companyId: activeCompanyId, subscriptionId,
+            params: encodedParams,
+          });
+          return decodeOperationDispatch(await apiFetch(urlPath, init), 'Failed to renew subscription');
+        },
+        afterDispatch: async () => {
+          await invalidateSubscriptionLifecycle(qc, organizationId);
+        },
+        readbackAttempts: 6, readbackDelayMs: 150,
       });
-      const r = await apiFetch(urlPath, init);
-      if (!r.ok) throw new Error('Failed to renew subscription');
-    },
-    onSuccess: async () => {
-      await invalidateSubscriptionLifecycle(qc, organizationId);
+      assertScope();
+      return outcome;
     },
   });
 }
@@ -548,19 +929,38 @@ export function useDeactivateSubscriptionPlan(
   companyId?: bigint,
 ) {
   const qc = useQueryClient();
-  return useMutation<void, Error, { planId: bigint }>({
-    mutationFn: async ({ planId }) => {
-      const { urlPath, init } = stdbBffCommandPost(
-        'deactivate_subscription_plan',
-        { companyId: requireSelectedCompany(companyId), planId: planId },
-      );
-      const r = await apiFetch(urlPath, init);
-      if (!r.ok) throw new Error('Failed to deactivate subscription plan');
+  return useMutation({
+    mutationFn: async ({ planId }: { planId: bigint }) => {
+      const selectedCompany = requireSelectedCompany(companyId);
+      const outcome = await executeOperationWithCanonicalReadback({
+        resolveEffect: async () =>
+          resolveExactRecordState(
+            await fetchQueryList('/api/query/subscription-plans', 'Failed to read subscription plan'),
+            organizationId,
+            planId,
+            'subscription-plans',
+            (row) => Boolean(row.isActive ?? row.is_active) === false,
+            `/subscriptions?tab=plans&recordId=${planId}`,
+          ),
+        dispatch: async () => {
+          const { urlPath, init } = stdbBffCommandPost(
+            'deactivate_subscription_plan',
+            { companyId: selectedCompany, planId },
+          );
+          return decodeOperationDispatch(
+            await apiFetch(urlPath, init),
+            'Failed to deactivate subscription plan',
+          );
+        },
+        afterDispatch: () =>
+          qc.invalidateQueries({
+            queryKey: ['subscription-plans', rqBigIntKey(organizationId)],
+          }),
+        readbackAttempts: 6,
+        readbackDelayMs: 150,
+      });
+      return requireResolvedOperationEffect(outcome);
     },
-    onSuccess: () =>
-      qc.invalidateQueries({
-        queryKey: ['subscription-plans', rqBigIntKey(organizationId)],
-      }),
   });
 }
 
@@ -569,19 +969,38 @@ export function useActivateSubscriptionPlan(
   companyId?: bigint,
 ) {
   const qc = useQueryClient();
-  return useMutation<void, Error, { planId: bigint }>({
-    mutationFn: async ({ planId }) => {
-      const { urlPath, init } = stdbBffCommandPost(
-        'activate_subscription_plan',
-        { companyId: requireSelectedCompany(companyId), planId: planId },
-      );
-      const r = await apiFetch(urlPath, init);
-      if (!r.ok) throw new Error('Failed to activate subscription plan');
+  return useMutation({
+    mutationFn: async ({ planId }: { planId: bigint }) => {
+      const selectedCompany = requireSelectedCompany(companyId);
+      const outcome = await executeOperationWithCanonicalReadback({
+        resolveEffect: async () =>
+          resolveExactRecordState(
+            await fetchQueryList('/api/query/subscription-plans', 'Failed to read subscription plan'),
+            organizationId,
+            planId,
+            'subscription-plans',
+            (row) => Boolean(row.isActive ?? row.is_active) === true,
+            `/subscriptions?tab=plans&recordId=${planId}`,
+          ),
+        dispatch: async () => {
+          const { urlPath, init } = stdbBffCommandPost(
+            'activate_subscription_plan',
+            { companyId: selectedCompany, planId },
+          );
+          return decodeOperationDispatch(
+            await apiFetch(urlPath, init),
+            'Failed to activate subscription plan',
+          );
+        },
+        afterDispatch: () =>
+          qc.invalidateQueries({
+            queryKey: ['subscription-plans', rqBigIntKey(organizationId)],
+          }),
+        readbackAttempts: 6,
+        readbackDelayMs: 150,
+      });
+      return requireResolvedOperationEffect(outcome);
     },
-    onSuccess: () =>
-      qc.invalidateQueries({
-        queryKey: ['subscription-plans', rqBigIntKey(organizationId)],
-      }),
   });
 }
 

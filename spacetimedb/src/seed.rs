@@ -82,8 +82,9 @@ use crate::sales::pos_config::{
     PosPaymentMethod,
 };
 use crate::sales::pos_transactions::{
-    pos_loyalty_card, pos_order, pos_order_line, pos_payment, pos_session, PosLoyaltyCard,
-    PosOrder, PosOrderLine, PosPayment, PosSession,
+    pos_loyalty_card, pos_order, pos_order_line, pos_payment, pos_session,
+    record_pos_order_projection_commit, PosLoyaltyCard, PosOrder, PosOrderLine, PosPayment,
+    PosSession,
 };
 use crate::sales::pricelists::{product_pricelist, ProductPricelist};
 use crate::sales::sales_core::{sale_order, sale_order_line, SaleOrder, SaleOrderLine};
@@ -137,16 +138,18 @@ use crate::accounting::intercompany::{
     intercompany_rule, intercompany_transaction, IntercompanyRule, IntercompanyTransaction,
 };
 use crate::accounting::journal_entries::{
-    account_move, account_move_line, AccountMove, AccountMoveLine,
+    account_move, account_move_line, reconcile_payment_with_invoice, AccountMove, AccountMoveLine,
 };
 use crate::accounting::payment_management::{
-    payment_account, payment_fee, payment_reconciliation, payment_transaction, PaymentAccount,
-    PaymentFee, PaymentReconciliation, PaymentTransaction,
+    allocate_payment_transaction, payment_account, payment_fee, payment_transaction,
+    AllocatePaymentParams, PaymentAccount, PaymentFee, PaymentTransaction,
 };
 use crate::accounting::payment_terms::{
     account_payment_term, account_payment_term_line, AccountPaymentTerm, AccountPaymentTermLine,
 };
-use crate::accounting::payments::{account_payment, AccountPayment};
+use crate::accounting::payments::{
+    account_payment, insert_balanced_payment_lines_and_post, AccountPayment,
+};
 use crate::accounting::tax_management::{
     account_tax, account_tax_group, tax_deadline, tax_jurisdiction, tax_schedule, AccountTax,
     AccountTaxGroup, TaxDeadline, TaxJurisdiction, TaxSchedule,
@@ -248,13 +251,11 @@ use crate::analytics::reports::{
 // ── AI Agents ───────────────────────────────────────────────────────────────────
 use crate::ai::agents::{ai_agent, ai_team_member, AiAgent, AiTeamMember};
 use crate::ai::intelligence::{
-    ai_document_processing_job, ai_insight, search_embedding, AiDocumentProcessingJob, AiInsight,
-    SearchEmbedding,
+    ai_document_processing_job, ai_insight, AiDocumentProcessingJob, AiInsight,
 };
 use crate::ai::skill_registry::{
-    ai_skill_certification_environment, ai_skill_fixture, ai_skill_release, ai_skill_version,
-    certification_environment_fingerprint, AiSkillCertificationEnvironment, AiSkillFixture,
-    AiSkillRelease, AiSkillRisk, AiSkillVersion,
+    ai_skill_certification_environment, ai_skill_fixture, certification_environment_fingerprint,
+    AiSkillCertificationEnvironment, AiSkillFixture,
 };
 use crate::ai::skills::{
     ai_skill, ai_skill_config, ai_team_member_skill, AiSkill, AiSkillConfig, AiTeamMemberSkill,
@@ -523,20 +524,15 @@ fn seed_system_skill(
     })
 }
 
-/// Seed a release-gated read-only harness skill with fixture evidence. The
-/// gateway still owns executable adapters; this is the organization-scoped
-/// approval evidence that permits an adapter to run.
-fn seed_promoted_harness_skill(
+/// Register a repository-owned control and an offline example, never a tenant
+/// version, certificate or release. Deployment supplies its executable policy.
+fn seed_builtin_harness_skill(
     ctx: &ReducerContext,
     org_id: u64,
-    company_id: u64,
     seeder: Identity,
     skill_key: &str,
     name: &str,
     description: &str,
-    resource: &str,
-    output_type: &str,
-    source_hash_char: char,
     fixture_input: &str,
     fixture_output: &str,
 ) {
@@ -552,35 +548,6 @@ fn seed_promoted_harness_skill(
         None,
         vec![],
     );
-    let hash = source_hash_char.to_string().repeat(64);
-    let manifest_json = format!(
-        r#"{{"limits":{{"max_steps":1,"max_tool_calls":1}},"output_types":["{output_type}"],"permissions":["report:read"],"resources":["{resource}"],"risk":"green","schema_version":1,"skill_key":"{skill_key}","source_hash":"sha256:{hash}","version":"1.0.0"}}"#,
-    );
-    let version = ctx.db.ai_skill_version().insert(AiSkillVersion {
-        id: 0,
-        version_key: format!("{org_id}:{}:1.0.0", skill.id),
-        organization_id: org_id,
-        skill_id: skill.id,
-        skill_key: skill_key.to_string(),
-        version: "1.0.0".to_string(),
-        manifest_schema_version: 1,
-        manifest_json,
-        source_hash: format!("sha256:{hash}"),
-        risk: AiSkillRisk::Green,
-        max_steps: 1,
-        max_tool_calls: 1,
-        permissions: vec!["report:read".to_string()],
-        resources: vec![resource.to_string()],
-        output_types: vec![output_type.to_string()],
-        reviewed_by: seeder,
-        reviewed_at: ctx.timestamp,
-        review_notes: Some("Seeded Phase 5 distributor read-only control".to_string()),
-        created_by: seeder,
-        created_at: ctx.timestamp,
-        metadata: Some(format!(
-            r#"{{"seed":true,"company_id":{company_id},"purpose":"distributor_control"}}"#
-        )),
-    });
     let fixture = ctx.db.ai_skill_fixture().insert(AiSkillFixture {
         id: 0,
         fixture_key: format!("{org_id}:{}:{skill_key}-smoke", skill.id),
@@ -605,83 +572,6 @@ fn seed_promoted_harness_skill(
         "{}",
         "synthetic-empty-v1",
     );
-    let _ = ctx.db.ai_skill_release().insert(AiSkillRelease {
-        id: 0,
-        organization_id: org_id,
-        skill_id: skill.id,
-        skill_version_id: version.id,
-        release_number: 1,
-        is_active: true,
-        action: "promote".to_string(),
-        previous_release_id: None,
-        rollback_target_release_id: None,
-        released_by: seeder,
-        released_at: ctx.timestamp,
-        reason: Some("Seeded Phase 5 distributor control release".to_string()),
-    });
-}
-
-/// Promote an already-seeded system skill so harness `load_active_manifest` succeeds.
-fn seed_active_release_for_skill(
-    ctx: &ReducerContext,
-    org_id: u64,
-    seeder: Identity,
-    skill: &AiSkill,
-    resource: &str,
-    output_type: &str,
-    source_hash_char: char,
-) {
-    let existing_release = ctx
-        .db
-        .ai_skill_release()
-        .iter()
-        .any(|row| row.organization_id == org_id && row.skill_id == skill.id && row.is_active);
-    if existing_release {
-        return;
-    }
-
-    let hash = source_hash_char.to_string().repeat(64);
-    let skill_key = skill.skill_key.as_str();
-    let manifest_json = format!(
-        r#"{{"limits":{{"max_steps":8,"max_tool_calls":12}},"output_types":["{output_type}"],"permissions":["report:read"],"resources":["{resource}"],"risk":"green","schema_version":1,"skill_key":"{skill_key}","source_hash":"sha256:{hash}","version":"1.0.0"}}"#,
-    );
-    let version = ctx.db.ai_skill_version().insert(AiSkillVersion {
-        id: 0,
-        version_key: format!("{org_id}:{}:1.0.0", skill.id),
-        organization_id: org_id,
-        skill_id: skill.id,
-        skill_key: skill_key.to_string(),
-        version: "1.0.0".to_string(),
-        manifest_schema_version: 1,
-        manifest_json,
-        source_hash: format!("sha256:{hash}"),
-        risk: AiSkillRisk::Green,
-        max_steps: 8,
-        max_tool_calls: 12,
-        permissions: vec!["report:read".to_string()],
-        resources: vec![resource.to_string()],
-        output_types: vec![output_type.to_string()],
-        reviewed_by: seeder,
-        reviewed_at: ctx.timestamp,
-        review_notes: Some("Seeded harness migration release".to_string()),
-        created_by: seeder,
-        created_at: ctx.timestamp,
-        metadata: Some("{\"seed\":true,\"purpose\":\"legacy_harness_migration\"}".to_string()),
-    });
-    let _ = ctx.db.ai_skill_release().insert(AiSkillRelease {
-        id: 0,
-        organization_id: org_id,
-        skill_id: skill.id,
-        skill_version_id: version.id,
-        release_number: 1,
-        is_active: true,
-        action: "promote".to_string(),
-        previous_release_id: None,
-        rollback_target_release_id: None,
-        released_by: seeder,
-        released_at: ctx.timestamp,
-        reason: Some("Seeded harness migration release".to_string()),
-    });
 }
 
 fn seed_ai_skill_certification_environment(
@@ -1090,6 +980,87 @@ fn ensure_canonical_e2e_seed_rows(
         });
     }
     Ok(())
+}
+
+/// Materialize seed payments through the same balanced posting helper as real
+/// payments. Allocation is performed separately by the real reconciliation
+/// reducers; a Paid fixture must never imply an empty or already-cleared move.
+pub(crate) fn seed_posted_payment(
+    ctx: &ReducerContext,
+    payment: AccountPayment,
+) -> Result<AccountPayment, String> {
+    if payment.state != PaymentState::NotPaid || payment.move_id.is_some() {
+        return Err("seed payment must start as an unposted draft".to_string());
+    }
+    let company_currency_id = ctx
+        .db
+        .company()
+        .id()
+        .find(&payment.company_id)
+        .ok_or("seed payment company not found")?
+        .currency_id;
+    let amount = payment.amount;
+    let move_record = ctx.db.account_move().insert(AccountMove {
+        id: 0,
+        organization_id: payment.organization_id,
+        name: payment.name.clone().ok_or("seed payment needs a name")?,
+        ref_: payment.ref_.clone(),
+        move_type: MoveType::Entry,
+        auto_post: false,
+        state: AccountMoveState::Draft,
+        date: payment.date,
+        invoice_date: None,
+        invoice_date_due: None,
+        invoice_payment_term_id: None,
+        invoice_origin: None,
+        invoice_partner_display_name: None,
+        invoice_cash_rounding_id: None,
+        payment_reference: payment.memo.clone(),
+        partner_shipping_id: None,
+        sale_order_id: None,
+        partner_id: Some(payment.partner_id),
+        commercial_partner_id: Some(payment.partner_id),
+        partner_bank_id: None,
+        fiscal_position_id: None,
+        invoice_user_id: None,
+        invoice_incoterm_id: None,
+        incoterm_location: None,
+        campaign_id: None,
+        source_id: None,
+        medium_id: None,
+        company_id: payment.company_id,
+        journal_id: payment.journal_id,
+        currency_id: payment.currency_id,
+        company_currency_id,
+        amount_untaxed: amount,
+        amount_tax: 0.0,
+        amount_total: amount,
+        amount_residual: 0.0,
+        amount_untaxed_signed: amount,
+        amount_tax_signed: 0.0,
+        amount_total_signed: amount,
+        amount_total_in_currency_signed: amount,
+        amount_residual_signed: 0.0,
+        to_check: false,
+        posted_before: false,
+        is_storno: false,
+        is_move_sent: false,
+        secure_sequence_number: None,
+        invoice_has_outstanding: false,
+        payment_state: PaymentState::Paid,
+        restrict_mode_hash_table: false,
+        create_uid: Some(ctx.sender()),
+        create_date: Some(ctx.timestamp),
+        write_uid: Some(ctx.sender()),
+        write_date: Some(ctx.timestamp),
+        metadata: Some("{\"seed\":true}".to_string()),
+    });
+    let (move_record, _, _) = insert_balanced_payment_lines_and_post(ctx, &payment, move_record)?;
+    Ok(ctx.db.account_payment().id().update(AccountPayment {
+        move_id: Some(move_record.id),
+        state: PaymentState::Paid,
+        ..payment
+    }))
 }
 
 #[spacetimedb::reducer]
@@ -2530,8 +2501,8 @@ pub fn seed_dev_data(ctx: &ReducerContext) -> Result<(), String> {
         amount_by_group: None,
         amount_tax: 0.0,
         amount_total: 3_600.0,
-        amount_paid: 3_600.0,
-        amount_residual: 0.0,
+        amount_paid: 0.0,
+        amount_residual: 3_600.0,
         amount_to_invoice: 0.0,
         margin: 1_200.0,
         note: None,
@@ -3483,19 +3454,19 @@ pub fn seed_dev_data(ctx: &ReducerContext) -> Result<(), String> {
         amount_untaxed: 3_600.0,
         amount_tax: 0.0,
         amount_total: 3_600.0,
-        amount_residual: 0.0,
+        amount_residual: 3_600.0,
         amount_untaxed_signed: 3_600.0,
         amount_tax_signed: 0.0,
         amount_total_signed: 3_600.0,
         amount_total_in_currency_signed: 3_600.0,
-        amount_residual_signed: 0.0,
+        amount_residual_signed: 3_600.0,
         to_check: false,
         posted_before: true,
         is_storno: false,
         is_move_sent: true,
         secure_sequence_number: None,
         invoice_has_outstanding: false,
-        payment_state: PaymentState::Paid,
+        payment_state: PaymentState::NotPaid,
         restrict_mode_hash_table: false,
         create_uid: None,
         create_date: None,
@@ -3527,8 +3498,8 @@ pub fn seed_dev_data(ctx: &ReducerContext) -> Result<(), String> {
         balance: 3_600.0,
         currency_id: usd_currency_id,
         amount_currency: 3_600.0,
-        amount_residual: 0.0,
-        amount_residual_currency: 0.0,
+        amount_residual: 3_600.0,
+        amount_residual_currency: 3_600.0,
         debit: 3_600.0,
         credit: 0.0,
         debit_currency: 3_600.0,
@@ -4834,27 +4805,47 @@ pub fn seed_dev_data(ctx: &ReducerContext) -> Result<(), String> {
     });
 
     // ── 5.5 Payments ──────────────────────────────────────────────────────────
-    let payment1 = ctx.db.account_payment().insert(AccountPayment {
-        id: 0,
-        organization_id: org_id,
-        company_id: company_id,
-        name: Some("PAY-0001".to_string()),
-        move_id: None,
-        payment_type: PaymentType::InBound,
-        partner_type: PartnerType::Customer,
-        partner_id: contact_acme.id,
-        amount: 3_600.0,
-        currency_id: usd_currency_id,
-        date: ctx.timestamp,
-        journal_id: journal_sales.id,
-        ref_: Some("INV/2024/00001".to_string()),
-        memo: Some("Payment for laptop invoice".to_string()),
-        reconciled_invoice_ids: vec![invoice1.id],
-        reconciled_bill_ids: vec![],
-        state: PaymentState::Paid,
-        created_at: ctx.timestamp,
-        create_uid: seeder,
-    });
+    let payment1 = seed_posted_payment(
+        ctx,
+        ctx.db.account_payment().insert(AccountPayment {
+            id: 0,
+            organization_id: org_id,
+            company_id: company_id,
+            name: Some("PAY-0001".to_string()),
+            move_id: None,
+            reversal_move_id: None,
+            payment_type: PaymentType::InBound,
+            partner_type: PartnerType::Customer,
+            partner_id: contact_acme.id,
+            amount: 3_600.0,
+            currency_id: usd_currency_id,
+            date: ctx.timestamp,
+            journal_id: journal_bank.id,
+            ref_: Some("INV/2024/00001".to_string()),
+            memo: Some("Payment for laptop invoice".to_string()),
+            reconciled_invoice_ids: vec![invoice1.id],
+            reconciled_bill_ids: vec![],
+            state: PaymentState::NotPaid,
+            created_at: ctx.timestamp,
+            create_uid: seeder,
+        }),
+    )?;
+
+    reconcile_payment_with_invoice(
+        ctx,
+        org_id,
+        payment1.move_id.ok_or("seed payment move not found")?,
+        invoice1.id,
+    )?;
+    let settled_order = ctx
+        .db
+        .sale_order()
+        .id()
+        .find(&so1.id)
+        .ok_or("seed sales order missing")?;
+    if settled_order.amount_paid != so1.amount_total || settled_order.amount_residual != 0.0 {
+        return Err("seed payment must settle the linked sales order exactly once".to_string());
+    }
 
     let _ = ctx.db.account_payment().insert(AccountPayment {
         id: 0,
@@ -4862,6 +4853,7 @@ pub fn seed_dev_data(ctx: &ReducerContext) -> Result<(), String> {
         company_id: company_id,
         name: Some("PAY-0002".to_string()),
         move_id: None,
+        reversal_move_id: None,
         payment_type: PaymentType::OutBound,
         partner_type: PartnerType::Supplier,
         partner_id: contact_globex.id,
@@ -4902,27 +4894,31 @@ pub fn seed_dev_data(ctx: &ReducerContext) -> Result<(), String> {
         metadata: Some("{\"seed\":true,\"purpose\":\"owner_reports\"}".to_string()),
     });
 
-    let owner_receipt_payment = ctx.db.account_payment().insert(AccountPayment {
-        id: 0,
-        organization_id: org_id,
-        company_id: company_id,
-        name: Some("PAY-OWNER-0001".to_string()),
-        move_id: None,
-        payment_type: PaymentType::InBound,
-        partner_type: PartnerType::Customer,
-        partner_id: contact_acme.id,
-        amount: 15_000.0,
-        currency_id: usd_currency_id,
-        date: ctx.timestamp,
-        journal_id: journal_bank.id,
-        ref_: Some("SEED-MTN-0001".to_string()),
-        memo: Some("Owner report seeded mobile-money receipt".to_string()),
-        reconciled_invoice_ids: vec![],
-        reconciled_bill_ids: vec![],
-        state: PaymentState::Paid,
-        created_at: ctx.timestamp,
-        create_uid: seeder,
-    });
+    let owner_receipt_payment = seed_posted_payment(
+        ctx,
+        ctx.db.account_payment().insert(AccountPayment {
+            id: 0,
+            organization_id: org_id,
+            company_id: company_id,
+            name: Some("PAY-OWNER-0001".to_string()),
+            move_id: None,
+            reversal_move_id: None,
+            payment_type: PaymentType::InBound,
+            partner_type: PartnerType::Customer,
+            partner_id: contact_acme.id,
+            amount: 15_000.0,
+            currency_id: usd_currency_id,
+            date: ctx.timestamp,
+            journal_id: journal_bank.id,
+            ref_: Some("SEED-MTN-0001".to_string()),
+            memo: Some("Owner report seeded mobile-money receipt".to_string()),
+            reconciled_invoice_ids: vec![],
+            reconciled_bill_ids: vec![],
+            state: PaymentState::NotPaid,
+            created_at: ctx.timestamp,
+            create_uid: seeder,
+        }),
+    )?;
 
     let owner_receipt_txn = ctx.db.payment_transaction().insert(PaymentTransaction {
         id: 0,
@@ -4969,6 +4965,20 @@ pub fn seed_dev_data(ctx: &ReducerContext) -> Result<(), String> {
         metadata: None,
     });
 
+    let owner_unallocated_payment = seed_posted_payment(
+        ctx,
+        ctx.db.account_payment().insert(AccountPayment {
+            id: 0,
+            name: Some("PAY-OWNER-UNREC".to_string()),
+            move_id: None,
+            amount: 2_500.0,
+            ref_: Some("SEED-UNREC-0001".to_string()),
+            memo: Some("Unallocated owner-report receipt".to_string()),
+            state: PaymentState::NotPaid,
+            ..owner_receipt_payment.clone()
+        }),
+    )?;
+
     let _ = ctx.db.payment_transaction().insert(PaymentTransaction {
         id: 0,
         organization_id: org_id,
@@ -4985,7 +4995,7 @@ pub fn seed_dev_data(ctx: &ReducerContext) -> Result<(), String> {
         currency_id: usd_currency_id,
         occurred_at: ctx.timestamp,
         status: PaymentTransactionStatus::Posted,
-        account_payment_id: None,
+        account_payment_id: Some(owner_unallocated_payment.id),
         source_entity: None,
         source_entity_id: None,
         evidence_document_ids: vec![],
@@ -4997,27 +5007,31 @@ pub fn seed_dev_data(ctx: &ReducerContext) -> Result<(), String> {
         metadata: Some("{\"seed\":true,\"purpose\":\"owner_reports_unreconciled\"}".to_string()),
     });
 
-    let owner_partial_payment = ctx.db.account_payment().insert(AccountPayment {
-        id: 0,
-        organization_id: org_id,
-        company_id: company_id,
-        name: Some("PAY-OWNER-0002".to_string()),
-        move_id: None,
-        payment_type: PaymentType::InBound,
-        partner_type: PartnerType::Customer,
-        partner_id: contact_wayne.id,
-        amount: 5_000.0,
-        currency_id: usd_currency_id,
-        date: ctx.timestamp,
-        journal_id: journal_bank.id,
-        ref_: Some("INV/2026/00010".to_string()),
-        memo: Some("Partial receipt against Wayne invoice".to_string()),
-        reconciled_invoice_ids: vec![invoice_unpaid1.id],
-        reconciled_bill_ids: vec![],
-        state: PaymentState::Paid,
-        created_at: ctx.timestamp,
-        create_uid: seeder,
-    });
+    let owner_partial_payment = seed_posted_payment(
+        ctx,
+        ctx.db.account_payment().insert(AccountPayment {
+            id: 0,
+            organization_id: org_id,
+            company_id: company_id,
+            name: Some("PAY-OWNER-0002".to_string()),
+            move_id: None,
+            reversal_move_id: None,
+            payment_type: PaymentType::InBound,
+            partner_type: PartnerType::Customer,
+            partner_id: contact_wayne.id,
+            amount: 5_000.0,
+            currency_id: usd_currency_id,
+            date: ctx.timestamp,
+            journal_id: journal_bank.id,
+            ref_: Some("INV/2026/00010".to_string()),
+            memo: Some("Partial receipt against Wayne invoice".to_string()),
+            reconciled_invoice_ids: vec![invoice_unpaid1.id],
+            reconciled_bill_ids: vec![],
+            state: PaymentState::NotPaid,
+            created_at: ctx.timestamp,
+            create_uid: seeder,
+        }),
+    )?;
 
     let owner_partial_txn = ctx.db.payment_transaction().insert(PaymentTransaction {
         id: 0,
@@ -5047,40 +5061,21 @@ pub fn seed_dev_data(ctx: &ReducerContext) -> Result<(), String> {
         metadata: Some("{\"seed\":true,\"purpose\":\"owner_reports_partial_ar\"}".to_string()),
     });
 
-    let _ = ctx
-        .db
-        .payment_reconciliation()
-        .insert(PaymentReconciliation {
-            id: 0,
-            organization_id: org_id,
-            company_id: company_id,
+    allocate_payment_transaction(
+        ctx,
+        org_id,
+        AllocatePaymentParams {
+            idempotency_key: format!("seed-owner-partial-{}", owner_partial_txn.id),
+            company_id,
             payment_transaction_id: owner_partial_txn.id,
-            account_payment_id: owner_partial_payment.id,
             allocated_move_line_id: invoice_unpaid1_ar_line.id,
             allocated_amount: 5_000.0,
             currency_id: usd_currency_id,
-            residual_before: 13_750.0,
-            residual_after: 8_750.0,
             write_off_amount: 0.0,
             write_off_account_id: None,
-            write_off_move_id: None,
-            is_reversal: false,
-            reversed_reconciliation_id: None,
-            created_at: ctx.timestamp,
-            created_by: seeder,
             metadata: Some("{\"seed\":true,\"purpose\":\"owner_reports_partial_ar\"}".to_string()),
-        });
-
-    ctx.db.account_move().id().update(AccountMove {
-        amount_residual: 8_750.0,
-        amount_residual_signed: 8_750.0,
-        ..invoice_unpaid1
-    });
-    ctx.db.account_move_line().id().update(AccountMoveLine {
-        amount_residual: 8_750.0,
-        amount_residual_currency: 8_750.0,
-        ..invoice_unpaid1_ar_line
-    });
+        },
+    )?;
 
     // ── 5.6 Tax Management ────────────────────────────────────────────────────
     let tax_group_vat = ctx.db.account_tax_group().insert(AccountTaxGroup {
@@ -7491,6 +7486,7 @@ pub fn seed_dev_data(ctx: &ReducerContext) -> Result<(), String> {
 
     // ── 12.2 Documents ────────────────────────────────────────────────────────
     ctx.db.document().insert(Document {
+        index_content: None,
         id: 0,
         organization_id: org_id,
         name: "Acme Master Services Agreement".to_string(),
@@ -7499,7 +7495,6 @@ pub fn seed_dev_data(ctx: &ReducerContext) -> Result<(), String> {
         file_size: 2_450_000,
         mimetype: "application/pdf".to_string(),
         checksum: None,
-        index_content: Some("Acme Master Services Agreement".to_string()),
         index_language: Some("en".to_string()),
         access_token: None,
         url: Some("https://storage.lumiere.demo/docs/acme-msa.pdf".to_string()),
@@ -7543,6 +7538,7 @@ pub fn seed_dev_data(ctx: &ReducerContext) -> Result<(), String> {
     });
 
     ctx.db.document().insert(Document {
+        index_content: None,
         id: 0,
         organization_id: org_id,
         name: "Q1 Product Deck".to_string(),
@@ -7551,7 +7547,6 @@ pub fn seed_dev_data(ctx: &ReducerContext) -> Result<(), String> {
         file_size: 8_120_000,
         mimetype: "application/pdf".to_string(),
         checksum: None,
-        index_content: Some("Q1 Product Deck".to_string()),
         index_language: Some("en".to_string()),
         access_token: None,
         url: Some("https://storage.lumiere.demo/docs/q1-deck.pdf".to_string()),
@@ -7613,7 +7608,7 @@ pub fn seed_dev_data(ctx: &ReducerContext) -> Result<(), String> {
         sort_order: None,
         limit: None,
         refresh_interval: Some(3600),
-        configuration: Some("{\"currency\":\"USD\"}".to_string()),
+        configuration: Some(r#"{"version":1,"timeField":null,"measureField":"amount_total","missingTimestampPolicy":"reject","missingMeasurePolicy":"reject"}"#.to_string()),
         position_x: 0,
         position_y: 0,
         width: 4,
@@ -7641,7 +7636,7 @@ pub fn seed_dev_data(ctx: &ReducerContext) -> Result<(), String> {
         sort_order: Some("{\"probability\":\"desc\"}".to_string()),
         limit: Some(10),
         refresh_interval: Some(1800),
-        configuration: Some("{\"stacked\":true}".to_string()),
+        configuration: Some(r#"{"version":1,"timeField":null,"measureField":"expected_revenue","missingTimestampPolicy":"reject","missingMeasurePolicy":"reject"}"#.to_string()),
         position_x: 4,
         position_y: 0,
         width: 8,
@@ -7673,7 +7668,7 @@ pub fn seed_dev_data(ctx: &ReducerContext) -> Result<(), String> {
         sort_order: Some("{\"priority\":\"desc\"}".to_string()),
         limit: Some(20),
         refresh_interval: Some(300),
-        configuration: Some("{\"pagination\":true}".to_string()),
+        configuration: None,
         position_x: 0,
         position_y: 3,
         width: 4,
@@ -7712,14 +7707,14 @@ pub fn seed_dev_data(ctx: &ReducerContext) -> Result<(), String> {
     // =========================================================================
 
     // ── 14.1 AI Agent Configuration ───────────────────────────────────────────
-    let agent_mistral = ctx.db.ai_agent().insert(AiAgent {
+    let agent_ollama = ctx.db.ai_agent().insert(AiAgent {
         id: 0,
         organization_id: org_id,
-        name: "Mistral Assistant".to_string(),
-        description: Some("Mistral small model for general ERP assistance".to_string()),
-        model: "mistral-small-latest".to_string(),
-        provider: "Mistral".to_string(),
-        api_key_reference: Some("MISTRAL_API_KEY".to_string()),
+        name: "Ollama Assistant".to_string(),
+        description: Some("Local Ollama model for general ERP assistance".to_string()),
+        model: "gemma4:e2b-mlx".to_string(),
+        provider: "Ollama".to_string(),
+        api_key_reference: None,
         temperature: 0.3,
         max_tokens: 4096,
         top_p: 1.0,
@@ -7729,7 +7724,7 @@ pub fn seed_dev_data(ctx: &ReducerContext) -> Result<(), String> {
         context_window: 128_000,
         is_active: true,
         is_default: true,
-        allowed_models: vec!["mistral-small-latest".to_string()],
+        allowed_models: vec!["gemma4:e2b-mlx".to_string()],
         allowed_actions: vec![
             "chat".to_string(),
             "live_read".to_string(),
@@ -7742,7 +7737,7 @@ pub fn seed_dev_data(ctx: &ReducerContext) -> Result<(), String> {
             "web_search".to_string(),
         ],
         rate_limit_per_minute: 60,
-        cost_per_1k_tokens: 0.003,
+        cost_per_1k_tokens: 0.0,
         monthly_budget: Some(500.0),
         monthly_spend: 0.0,
         company_id: Some(company_id),
@@ -7758,7 +7753,7 @@ pub fn seed_dev_data(ctx: &ReducerContext) -> Result<(), String> {
         id: 0,
         organization_id: org_id,
         name: "Lumiere Assistant".to_string(),
-        ai_agent_id: agent_mistral.id,
+        ai_agent_id: agent_ollama.id,
         role: "Assistant".to_string(),
         responsibilities: vec![
             "Answer user questions about Lumiere ERP".to_string(),
@@ -7881,7 +7876,7 @@ Focus on credibility, region fit, and category relevance. Always cite URLs from 
         vec![],
     );
 
-    let daily_briefing = seed_system_skill(
+    seed_system_skill(
         ctx,
         "daily_briefing",
         "Daily Briefing",
@@ -7896,7 +7891,7 @@ Use activity search results and semantic ERP hits. Group by module. Highlight it
         vec![],
     );
 
-    let import_mapping = seed_system_skill(
+    seed_system_skill(
         ctx,
         "import_mapping",
         "Import Mapping",
@@ -7911,7 +7906,7 @@ Explain mapping confidence, unmapped columns, and validation warnings."#,
         vec![],
     );
 
-    let insights_scan = seed_system_skill(
+    seed_system_skill(
         ctx,
         "insights_scan",
         "Insights Scan",
@@ -7924,70 +7919,6 @@ Explain mapping confidence, unmapped columns, and validation warnings."#,
 Prioritize high-severity findings and cite related records."#,
         None,
         vec![],
-    );
-
-    seed_active_release_for_skill(
-        ctx,
-        org_id,
-        seeder,
-        &report_analysis,
-        "analytics.report_analysis.v1",
-        "analytics.report_analysis.result.v1",
-        '1',
-    );
-    seed_active_release_for_skill(
-        ctx,
-        org_id,
-        seeder,
-        &process_research,
-        "operations.process_research.v1",
-        "operations.process_research.result.v1",
-        '2',
-    );
-    seed_active_release_for_skill(
-        ctx,
-        org_id,
-        seeder,
-        &price_search,
-        "procurement.price_search.v1",
-        "procurement.price_search.result.v1",
-        '3',
-    );
-    seed_active_release_for_skill(
-        ctx,
-        org_id,
-        seeder,
-        &supplier_discovery,
-        "procurement.supplier_discovery.v1",
-        "procurement.supplier_discovery.result.v1",
-        '4',
-    );
-    seed_active_release_for_skill(
-        ctx,
-        org_id,
-        seeder,
-        &daily_briefing,
-        "operations.daily_briefing.v1",
-        "operations.daily_briefing.result.v1",
-        '5',
-    );
-    seed_active_release_for_skill(
-        ctx,
-        org_id,
-        seeder,
-        &import_mapping,
-        "data.import_mapping.v1",
-        "data.import_mapping.result.v1",
-        '6',
-    );
-    seed_active_release_for_skill(
-        ctx,
-        org_id,
-        seeder,
-        &insights_scan,
-        "analytics.insights_scan.v1",
-        "analytics.insights_scan.result.v1",
-        '7',
     );
 
     ctx.db.ai_skill_config().insert(AiSkillConfig {
@@ -8087,36 +8018,6 @@ Prioritize high-severity findings and cite related records."#,
         None,
         vec![],
     );
-
-    let report_composer_source_hash =
-        "sha256:e0dd18d042e585ae5dbb7ee37064b24506b126b024fabe80b449a74232d28add";
-    let report_composer_manifest = format!(
-        r#"{{"limits":{{"max_steps":1,"max_tool_calls":1}},"output_types":["reports.daily_business_summary.summary.v1"],"permissions":["report:read"],"resources":["reports.daily_business_summary.v1"],"risk":"green","schema_version":1,"skill_key":"report_composer","source_hash":"{report_composer_source_hash}","version":"1.0.0"}}"#
-    );
-
-    let report_composer_version = ctx.db.ai_skill_version().insert(AiSkillVersion {
-        id: 0,
-        version_key: format!("{}:{}:1.0.0", org_id, report_composer.id),
-        organization_id: org_id,
-        skill_id: report_composer.id,
-        skill_key: "report_composer".to_string(),
-        version: "1.0.0".to_string(),
-        manifest_schema_version: 1,
-        manifest_json: report_composer_manifest,
-        source_hash: report_composer_source_hash.to_string(),
-        risk: AiSkillRisk::Green,
-        max_steps: 1,
-        max_tool_calls: 1,
-        permissions: vec!["report:read".to_string()],
-        resources: vec!["reports.daily_business_summary.v1".to_string()],
-        output_types: vec!["reports.daily_business_summary.summary.v1".to_string()],
-        reviewed_by: seeder,
-        reviewed_at: ctx.timestamp,
-        review_notes: Some("Seeded Phase 1 green report composer".to_string()),
-        created_by: seeder,
-        created_at: ctx.timestamp,
-        metadata: Some("{\"seed\":true,\"purpose\":\"harness_report_composer\"}".to_string()),
-    });
 
     let report_composer_expected_output = serde_json::json!({
         "reportKey": "daily_business_summary_v1",
@@ -8220,21 +8121,6 @@ Prioritize high-severity findings and cite related records."#,
         "synthetic-report-preview-v1",
     );
 
-    let _ = ctx.db.ai_skill_release().insert(AiSkillRelease {
-        id: 0,
-        organization_id: org_id,
-        skill_id: report_composer.id,
-        skill_version_id: report_composer_version.id,
-        release_number: 1,
-        is_active: true,
-        action: "promote".to_string(),
-        previous_release_id: None,
-        rollback_target_release_id: None,
-        released_by: seeder,
-        released_at: ctx.timestamp,
-        reason: Some("Seeded Phase 1 harness release".to_string()),
-    });
-
     // ── Phase 1 harness skill registry (low_stock) ──────────────────────────
     let low_stock = seed_system_skill(
         ctx,
@@ -8248,36 +8134,6 @@ Prioritize high-severity findings and cite related records."#,
         None,
         vec![],
     );
-
-    let low_stock_source_hash =
-        "sha256:3317b1a5bd83c522f3c5f020965cf2959fcc629d38a75c40034cd31756be13b3";
-    let low_stock_manifest = format!(
-        r#"{{"limits":{{"max_steps":1,"max_tool_calls":1}},"output_types":["inventory.low_stock.result.v1"],"permissions":["inventory:read"],"resources":["inventory.low_stock.v1"],"risk":"green","schema_version":1,"skill_key":"low_stock","source_hash":"{low_stock_source_hash}","version":"1.0.0"}}"#
-    );
-
-    let low_stock_version = ctx.db.ai_skill_version().insert(AiSkillVersion {
-        id: 0,
-        version_key: format!("{}:{}:1.0.0", org_id, low_stock.id),
-        organization_id: org_id,
-        skill_id: low_stock.id,
-        skill_key: "low_stock".to_string(),
-        version: "1.0.0".to_string(),
-        manifest_schema_version: 1,
-        manifest_json: low_stock_manifest,
-        source_hash: low_stock_source_hash.to_string(),
-        risk: AiSkillRisk::Green,
-        max_steps: 1,
-        max_tool_calls: 1,
-        permissions: vec!["inventory:read".to_string()],
-        resources: vec!["inventory.low_stock.v1".to_string()],
-        output_types: vec!["inventory.low_stock.result.v1".to_string()],
-        reviewed_by: seeder,
-        reviewed_at: ctx.timestamp,
-        review_notes: Some("Seeded Phase 1 green low stock scanner".to_string()),
-        created_by: seeder,
-        created_at: ctx.timestamp,
-        metadata: Some("{\"seed\":true,\"purpose\":\"harness_low_stock\"}".to_string()),
-    });
 
     let low_stock_expected_output = serde_json::json!({
         "items": [{
@@ -8340,47 +8196,24 @@ Prioritize high-severity findings and cite related records."#,
         "synthetic-low-stock-v1",
     );
 
-    let _ = ctx.db.ai_skill_release().insert(AiSkillRelease {
-        id: 0,
-        organization_id: org_id,
-        skill_id: low_stock.id,
-        skill_version_id: low_stock_version.id,
-        release_number: 1,
-        is_active: true,
-        action: "promote".to_string(),
-        previous_release_id: None,
-        rollback_target_release_id: None,
-        released_by: seeder,
-        released_at: ctx.timestamp,
-        reason: Some("Seeded Phase 1 harness low stock release".to_string()),
-    });
-
     // ── Phase 5 distributor read-only controls ────────────────────────────
-    seed_promoted_harness_skill(
+    seed_builtin_harness_skill(
         ctx,
         org_id,
-        company_id,
         seeder,
         "credit_hold_summary",
         "Credit Exposure Review",
         "Summarize outstanding customer receivables for a human credit-hold review; it cannot release a hold or change an order.",
-        "distributor.credit_exposure.v1",
-        "distributor.credit_exposure.result.v1",
-        'c',
         r#"{"minimum_outstanding":0.01}"#,
         r#"{"items":[]}"#,
     );
-    seed_promoted_harness_skill(
+    seed_builtin_harness_skill(
         ctx,
         org_id,
-        company_id,
         seeder,
         "delivery_run_summary",
         "Delivery Run Review",
         "Summarize scoped outgoing pickings for a human delivery review; it cannot assign, validate, or cancel a picking.",
-        "distributor.delivery_run.v1",
-        "distributor.delivery_run.result.v1",
-        'd',
         r#"{"include_done":false}"#,
         r#"{"items":[]}"#,
     );
@@ -9309,7 +9142,7 @@ Prioritize high-severity findings and cite related records."#,
         related_id: Some(proposal.id),
         confidence: 0.84,
         generated_at: ctx.timestamp,
-        generated_by: Some(agent_mistral.id),
+        generated_by: Some(agent_ollama.id),
         is_acknowledged: false,
         acknowledged_by: None,
         acknowledged_at: None,
@@ -9335,7 +9168,7 @@ Prioritize high-severity findings and cite related records."#,
             document_type: "contract".to_string(),
             job_type: "classification".to_string(),
             status: JobStatus::Completed,
-            ai_agent_id: Some(agent_mistral.id),
+            ai_agent_id: Some(agent_ollama.id),
             model_used: Some("claude-3-5-sonnet-20241022".to_string()),
             input_data: Some(format!("{{\"document_id\":{}}}", folder_contracts.id)),
             extracted_data: Some("{\"document_class\":\"msa\"}".to_string()),
@@ -9357,28 +9190,6 @@ Prioritize high-severity findings and cite related records."#,
             write_date: ctx.timestamp,
             metadata: Some("{\"seed\":true,\"coverage\":true}".to_string()),
         });
-    ctx.db.search_embedding().insert(SearchEmbedding {
-        id: 0,
-        organization_id: org_id,
-        content_type: "document".to_string(),
-        content_id: folder_contracts.id,
-        text: "Master services agreement and pricing schedule".to_string(),
-        embedding: vec![0.01, 0.02, 0.03, 0.04],
-        embedding_hash: Some("seed-embedding-hash".to_string()),
-        sync_status: "synced".to_string(),
-        vector_db_id: Some("seed-doc-1".to_string()),
-        embedding_model: Some("nomic-embed-text".to_string()),
-        embedding_dim: Some(4),
-        last_synced_at: Some(ctx.timestamp),
-        sync_error: None,
-        company_id: Some(company_id),
-        create_uid: seeder,
-        create_date: ctx.timestamp,
-        write_uid: seeder,
-        write_date: ctx.timestamp,
-        metadata: Some("{\"seed\":true,\"coverage\":true}".to_string()),
-    });
-
     // ── Coverage: operational POS, inventory, purchasing, and manufacturing ──
     let loc_vendor = ctx.db.stock_location().insert(StockLocation {
         id: 0,
@@ -9443,58 +9254,39 @@ Prioritize high-severity findings and cite related records."#,
         metadata: Some("{\"seed\":true,\"coverage\":true}".to_string()),
     });
 
-    let pos_cash_method = ctx.db.pos_payment_method().insert(PosPaymentMethod {
-        id: 0,
-        organization_id: org_id,
-        name: "Cash Drawer".to_string(),
-        outstanding_account_id: Some(acc_bank.id),
-        receivable_account_id: Some(acc_ar.id),
-        journal_id: Some(journal_bank.id),
-        company_id,
-        config_ids: vec![],
-        is_cash_count: true,
-        is_card_payment: false,
-        use_payment_terminal: None,
-        hide_use_payment_terminal: false,
-        open_cashbox: true,
-        cash_journal_id: Some(journal_bank.id),
-        split_transactions: false,
-        payment_method_type: PaymentMethodType::Cash,
-        image: None,
-        sequence: 1,
-        active: true,
-        create_uid: seeder,
-        create_date: ctx.timestamp,
-        write_uid: seeder,
-        write_date: ctx.timestamp,
-        metadata: Some("{\"seed\":true,\"coverage\":true}".to_string()),
-    });
-    let pos_card_method = ctx.db.pos_payment_method().insert(PosPaymentMethod {
-        id: 0,
-        organization_id: org_id,
-        name: "Card Terminal".to_string(),
-        outstanding_account_id: Some(acc_bank.id),
-        receivable_account_id: Some(acc_ar.id),
-        journal_id: Some(journal_bank.id),
-        company_id,
-        config_ids: vec![],
-        is_cash_count: false,
-        is_card_payment: true,
-        use_payment_terminal: Some("simulated".to_string()),
-        hide_use_payment_terminal: false,
-        open_cashbox: false,
-        cash_journal_id: None,
-        split_transactions: true,
-        payment_method_type: PaymentMethodType::Card,
-        image: None,
-        sequence: 2,
-        active: true,
-        create_uid: seeder,
-        create_date: ctx.timestamp,
-        write_uid: seeder,
-        write_date: ctx.timestamp,
-        metadata: Some("{\"seed\":true,\"coverage\":true}".to_string()),
-    });
+    let insert_pos_method = |name: &str, payment_method_type: PaymentMethodType, sequence| {
+        let cash = payment_method_type == PaymentMethodType::Cash;
+        let card = payment_method_type == PaymentMethodType::Card;
+        ctx.db.pos_payment_method().insert(PosPaymentMethod {
+            id: 0,
+            organization_id: org_id,
+            name: name.to_string(),
+            outstanding_account_id: Some(acc_bank.id),
+            receivable_account_id: Some(acc_ar.id),
+            journal_id: Some(journal_bank.id),
+            company_id,
+            config_ids: vec![],
+            is_cash_count: cash,
+            is_card_payment: card,
+            use_payment_terminal: card.then(|| "simulated".to_string()),
+            hide_use_payment_terminal: payment_method_type == PaymentMethodType::DigitalWallet,
+            open_cashbox: cash,
+            cash_journal_id: cash.then_some(journal_bank.id),
+            split_transactions: !cash,
+            payment_method_type,
+            image: None,
+            sequence,
+            active: true,
+            create_uid: seeder,
+            create_date: ctx.timestamp,
+            write_uid: seeder,
+            write_date: ctx.timestamp,
+            metadata: Some("{\"seed\":true,\"coverage\":true}".to_string()),
+        })
+    };
+    let pos_cash_method = insert_pos_method("Cash Drawer", PaymentMethodType::Cash, 1);
+    let pos_card_method = insert_pos_method("Card Terminal", PaymentMethodType::Card, 2);
+    let pos_wallet_method = insert_pos_method("Mobile Money", PaymentMethodType::DigitalWallet, 3);
     let pos_config_frontdesk = ctx.db.pos_config().insert(PosConfig {
         id: 0,
         organization_id: org_id,
@@ -9560,7 +9352,7 @@ Prioritize high-severity findings and cite related records."#,
         update_stock_quantities: "manual".to_string(),
         auto_validate_terminal_payment: true,
         trusted_config_ids: vec![],
-        payment_method_ids: vec![pos_cash_method.id, pos_card_method.id],
+        payment_method_ids: vec![pos_cash_method.id, pos_card_method.id, pos_wallet_method.id],
         sequence_number: 1,
         cash_journal_id: Some(journal_bank.id),
         cash_register_id: None,
@@ -9570,18 +9362,15 @@ Prioritize high-severity findings and cite related records."#,
         write_date: ctx.timestamp,
         metadata: Some("{\"seed\":true,\"coverage\":true}".to_string()),
     });
-    ctx.db.pos_payment_method().id().update(PosPaymentMethod {
-        config_ids: vec![pos_config_frontdesk.id],
-        write_uid: seeder,
-        write_date: ctx.timestamp,
-        ..pos_cash_method
-    });
-    ctx.db.pos_payment_method().id().update(PosPaymentMethod {
-        config_ids: vec![pos_config_frontdesk.id],
-        write_uid: seeder,
-        write_date: ctx.timestamp,
-        ..pos_card_method
-    });
+    let pos_card_method_id = pos_card_method.id;
+    for method in [pos_cash_method, pos_card_method, pos_wallet_method] {
+        ctx.db.pos_payment_method().id().update(PosPaymentMethod {
+            config_ids: vec![pos_config_frontdesk.id],
+            write_uid: seeder,
+            write_date: ctx.timestamp,
+            ..method
+        });
+    }
     let _ = ctx.db.pos_loyalty_program().insert(PosLoyaltyProgram {
         id: 0,
         organization_id: org_id,
@@ -9626,6 +9415,7 @@ Prioritize high-severity findings and cite related records."#,
         write_date: ctx.timestamp,
         metadata: Some("{\"seed\":true,\"coverage\":true}".to_string()),
     });
+    let pos_loyalty_card_demo_id = pos_loyalty_card_demo.id;
     let pos_session_history = ctx.db.pos_session().insert(PosSession {
         id: 0,
         organization_id: org_id,
@@ -9665,6 +9455,7 @@ Prioritize high-severity findings and cite related records."#,
         write_date: ctx.timestamp,
         metadata: Some("{\"seed\":true,\"coverage\":true}".to_string()),
     });
+    let pos_session_history_id = pos_session_history.id;
     let pos_order_line_demo = ctx.db.pos_order_line().insert(PosOrderLine {
         id: 0,
         organization_id: org_id,
@@ -9705,7 +9496,7 @@ Prioritize high-severity findings and cite related records."#,
         id: 0,
         organization_id: org_id,
         order_id: 0,
-        payment_method_id: pos_card_method.id,
+        payment_method_id: pos_card_method_id,
         session_id: pos_session_history.id,
         company_id,
         currency_id: usd_currency_id,
@@ -9808,6 +9599,15 @@ Prioritize high-severity findings and cite related records."#,
         write_date: ctx.timestamp,
         ..pos_loyalty_card_demo
     });
+    record_pos_order_projection_commit(
+        ctx,
+        org_id,
+        pos_session_history_id,
+        pos_order_demo.id,
+        Some(pos_loyalty_card_demo_id),
+        &[],
+        Vec::new(),
+    )?;
 
     let _ = ctx.db.res_partner_bank().insert(ResPartnerBank {
         id: 0,

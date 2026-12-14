@@ -1,8 +1,6 @@
 # Signed offline category read grants
 
-Status: implementation candidate stacked on category-app PR #140. No production
-grant policy is enabled by default. The live API/STDB/Next/Kong/Docker completion
-gate remains for the local pass.
+This component is part of the [combined sync pilot](sync-pilot.md). Signed cold reads require explicit configuration.
 
 ## Behavior and contract
 

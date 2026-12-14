@@ -2,11 +2,10 @@
 //!
 //! Writes go through the gateway principal (`STDB_TOKEN`), which must hold the
 //! separately provisioned `ai_spend/reserve` and `ai_spend/settle` grants.
-//! The spend, price and draft-request tables are private, so reads use a
-//! dedicated read principal (`AI_SPEND_READ_STDB_TOKEN`), following the
-//! api-server `workflow_reads` pattern: fixed column lists, numeric-only SQL
-//! filters, and every string binding (request key, provider, model, currency,
-//! billing period) matched here rather than interpolated into SQL.
+//! The spend, price and draft-request tables are private, so reads use narrow
+//! sender-scoped views and a dedicated principal (`AI_SPEND_READ_STDB_TOKEN`).
+//! Queries keep fixed column lists and numeric-only SQL filters; every string
+//! binding is matched here rather than interpolated into SQL.
 //!
 //! Recovering an existing reservation does not authorize dispatching the same
 //! provider attempt again; attempt dispatch state is a separate H5 gate.
@@ -17,7 +16,7 @@ use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
 use stdb_client::StdbClient;
 
-use crate::wire_decode::row_u64;
+use crate::wire_decode::{row_string_with_alias as optional_row_string, row_u64, sats_option};
 
 /// `ai_action_draft_request.request_key` limit; spend keys share it so one key
 /// shape is valid for both reducers.
@@ -27,6 +26,7 @@ pub const MAX_ALLOWANCE_TOKENS: u32 = 10_000_000;
 
 pub const STATUS_RESERVED: &str = "reserved";
 pub const STATUS_SETTLED: &str = "settled";
+pub const STATUS_RELEASED: &str = "released";
 
 /// `ai_provider_attempt.status` values, mirroring the module's transitions.
 pub const ATTEMPT_ACCEPTED: &str = "accepted";
@@ -34,11 +34,12 @@ pub const ATTEMPT_DISPATCHED: &str = "dispatched";
 pub const ATTEMPT_SUCCEEDED: &str = "succeeded";
 pub const ATTEMPT_FAILED: &str = "failed";
 pub const ATTEMPT_OUTCOME_UNKNOWN: &str = "outcome_unknown";
+pub const ATTEMPT_ABANDONED: &str = "abandoned";
 /// Mirrors `MAX_ATTEMPT_NOTE_LEN` in the module.
 pub const ATTEMPT_NOTE_MAX_LEN: usize = 1_024;
 
 const PRICE_SNAPSHOT_COLS: &str = "id, organization_id, agent_id, provider, model, currency, \
-input_units_per_1k, output_units_per_1k, version";
+input_units_per_1_k, output_units_per_1_k, version";
 const BUDGET_COLS: &str = "id, organization_id, agent_id, billing_period, currency, limit_units, \
 settled_units, outstanding_units";
 const RESERVATION_COLS: &str = "id, organization_id, company_id, agent_id, run_id, request_key, \
@@ -47,7 +48,8 @@ input_token_allowance, output_token_allowance, status, settled_input_tokens, set
 const DRAFT_REQUEST_COLS: &str =
     "id, organization_id, company_id, run_id, request_key, draft_id, creation_payload_hash";
 const ATTEMPT_COLS: &str = "id, organization_id, company_id, agent_id, run_id, reservation_id, \
-request_key, provider, model, status, input_tokens, output_tokens, failure_reason";
+request_key, provider, model, status, input_tokens, output_tokens, failure_reason, resolution, \
+recovery_actor, recovery_approval_id, reconciliation_actor, reconciliation_approval_id";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RequestKind {
@@ -182,6 +184,8 @@ pub struct Reservation {
     pub input_token_allowance: u32,
     pub output_token_allowance: u32,
     pub status: String,
+    pub settled_input_tokens: u32,
+    pub settled_output_tokens: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -205,6 +209,51 @@ pub struct ProviderAttempt {
     pub input_tokens: u32,
     pub output_tokens: u32,
     pub failure_reason: Option<String>,
+    pub resolution: Option<String>,
+    pub recovery_actor: Option<String>,
+    pub recovery_approval_id: Option<String>,
+    pub reconciliation_actor: Option<String>,
+    pub reconciliation_approval_id: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecoveryAttribution {
+    pub actor_identity: String,
+    pub approval_id: String,
+    pub resolution: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProviderRecoveryAction {
+    MarkOutcomeUnknown,
+    AbandonAccepted,
+}
+
+impl ProviderRecoveryAction {
+    fn label(self) -> &'static str {
+        match self {
+            Self::MarkOutcomeUnknown => "mark_outcome_unknown",
+            Self::AbandonAccepted => "abandon_accepted",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecoverAttemptRequest {
+    pub organization_id: u64,
+    pub attempt_id: u64,
+    pub action: ProviderRecoveryAction,
+    pub attribution: RecoveryAttribution,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReconcileAttemptRequest {
+    pub organization_id: u64,
+    pub attempt_id: u64,
+    pub status: &'static str,
+    pub input_tokens: u32,
+    pub output_tokens: u32,
+    pub attribution: RecoveryAttribution,
 }
 
 /// Exact binding for an accepted attempt, mirroring
@@ -305,14 +354,14 @@ impl<'a> SpendReader<'a> {
         billing_period: &str,
     ) -> Result<Option<SpendBudget>> {
         let sql = format!(
-            "SELECT {BUDGET_COLS} FROM ai_spend_budget \
+            "SELECT {BUDGET_COLS} FROM ai_spend_budget_read \
              WHERE organization_id = {organization_id} AND agent_id = {agent_id}"
         );
         let rows = self
             .stdb
             .query_sql(&sql)
             .await
-            .context("read ai_spend_budget")?;
+            .context("read ai_spend_budget_read")?;
         select_budget(&rows, organization_id, agent_id, billing_period)
     }
 
@@ -325,14 +374,14 @@ impl<'a> SpendReader<'a> {
         currency: &str,
     ) -> Result<Option<PriceSnapshot>> {
         let sql = format!(
-            "SELECT {PRICE_SNAPSHOT_COLS} FROM ai_price_snapshot \
+            "SELECT {PRICE_SNAPSHOT_COLS} FROM ai_spend_price_snapshot_read \
              WHERE organization_id = {organization_id} AND agent_id = {agent_id}"
         );
         let rows = self
             .stdb
             .query_sql(&sql)
             .await
-            .context("read ai_price_snapshot")?;
+            .context("read ai_spend_price_snapshot_read")?;
         select_latest_snapshot(&rows, organization_id, agent_id, provider, model, currency)
     }
 
@@ -344,14 +393,14 @@ impl<'a> SpendReader<'a> {
     ) -> Result<Option<Reservation>> {
         validate_request_key(request_key)?;
         let sql = format!(
-            "SELECT {RESERVATION_COLS} FROM ai_spend_reservation \
+            "SELECT {RESERVATION_COLS} FROM ai_spend_reservation_read \
              WHERE organization_id = {organization_id} AND run_id = {run_id}"
         );
         let rows = self
             .stdb
             .query_sql(&sql)
             .await
-            .context("read ai_spend_reservation")?;
+            .context("read ai_spend_reservation_read")?;
         find_reservation(&rows, organization_id, run_id, request_key)
     }
 
@@ -364,14 +413,14 @@ impl<'a> SpendReader<'a> {
     ) -> Result<Option<DraftRequest>> {
         validate_request_key(request_key)?;
         let sql = format!(
-            "SELECT {DRAFT_REQUEST_COLS} FROM ai_action_draft_request \
+            "SELECT {DRAFT_REQUEST_COLS} FROM ai_action_draft_request_read \
              WHERE organization_id = {organization_id} AND run_id = {run_id}"
         );
         let rows = self
             .stdb
             .query_sql(&sql)
             .await
-            .context("read ai_action_draft_request")?;
+            .context("read ai_action_draft_request_read")?;
         find_draft_request(&rows, organization_id, company_id, run_id, request_key)
     }
 
@@ -385,14 +434,14 @@ impl<'a> SpendReader<'a> {
     ) -> Result<Option<ProviderAttempt>> {
         validate_request_key(request_key)?;
         let sql = format!(
-            "SELECT {ATTEMPT_COLS} FROM ai_provider_attempt \
+            "SELECT {ATTEMPT_COLS} FROM ai_provider_attempt_read \
              WHERE organization_id = {organization_id} AND run_id = {run_id}"
         );
         let rows = self
             .stdb
             .query_sql(&sql)
             .await
-            .context("read ai_provider_attempt")?;
+            .context("read ai_provider_attempt_read")?;
         find_attempt(&rows, organization_id, run_id, request_key)
     }
 }
@@ -524,11 +573,84 @@ pub async fn record_provider_attempt_result(
     .context("record_ai_provider_attempt_result reducer failed")
 }
 
-fn sats_option(value: Option<Value>) -> Value {
-    match value {
-        Some(value) => json!({ "some": value }),
-        None => json!({ "none": [] }),
+/// Recover a stranded provider attempt without authorizing provider I/O.
+/// `MarkOutcomeUnknown` is only valid after dispatch; `AbandonAccepted` is
+/// only valid before dispatch and atomically releases its reservation.
+pub async fn recover_provider_attempt(
+    stdb: &StdbClient,
+    request: &RecoverAttemptRequest,
+) -> Result<()> {
+    validate_recovery_attribution(&request.attribution)?;
+    if request.attempt_id == 0 {
+        bail!("provider attempt recovery requires an attempt id");
     }
+    stdb.call_reducer(stdb_client::reducer_call!(
+        "recover_ai_provider_attempt",
+        json!([
+            request.organization_id,
+            {
+                "attempt_id": request.attempt_id,
+                "action": request.action.label(),
+                "resolution": request.attribution.resolution,
+                "actor_identity": request.attribution.actor_identity,
+                "approval_id": request.attribution.approval_id,
+            }
+        ]),
+    ))
+    .await
+    .context("recover_ai_provider_attempt reducer failed")
+}
+
+/// Resolve an outcome_unknown attempt through the separately permissioned
+/// reconciliation reducer. Settlement remains a distinct idempotent step.
+pub async fn reconcile_provider_attempt(
+    stdb: &StdbClient,
+    request: &ReconcileAttemptRequest,
+) -> Result<()> {
+    validate_recovery_attribution(&request.attribution)?;
+    if request.attempt_id == 0 {
+        bail!("provider attempt reconciliation requires an attempt id");
+    }
+    if !matches!(request.status, ATTEMPT_SUCCEEDED | ATTEMPT_FAILED) {
+        bail!("provider attempt reconciliation requires succeeded or failed");
+    }
+    stdb.call_reducer(stdb_client::reducer_call!(
+        "reconcile_ai_provider_attempt",
+        json!([
+            request.organization_id,
+            {
+                "attempt_id": request.attempt_id,
+                "status": request.status,
+                "input_tokens": request.input_tokens,
+                "output_tokens": request.output_tokens,
+                "resolution": request.attribution.resolution,
+                "actor_identity": request.attribution.actor_identity,
+                "approval_id": request.attribution.approval_id,
+            }
+        ]),
+    ))
+    .await
+    .context("reconcile_ai_provider_attempt reducer failed")
+}
+
+fn validate_recovery_attribution(attribution: &RecoveryAttribution) -> Result<()> {
+    for (label, value, max) in [
+        ("actor identity", attribution.actor_identity.as_str(), 160),
+        ("approval id", attribution.approval_id.as_str(), 160),
+        (
+            "resolution",
+            attribution.resolution.as_str(),
+            ATTEMPT_NOTE_MAX_LEN,
+        ),
+    ] {
+        if value.trim().is_empty() {
+            bail!("recovery {label} is required");
+        }
+        if value != value.trim() || value.len() > max || value.chars().any(char::is_control) {
+            bail!("recovery {label} is invalid");
+        }
+    }
+    Ok(())
 }
 
 /// Create a run-correlated draft. `params` is the `CreateAiActionDraftParams`
@@ -545,15 +667,38 @@ pub async fn create_run_action_draft(
         bail!("run-correlated drafts require a durable nonzero run_id");
     }
     validate_request_key(request_key)?;
-    if !params.is_object() {
-        bail!("draft params must be an object");
-    }
+    let params = draft_params_with_sats_options(params)?;
     stdb.call_reducer(stdb_client::reducer_call!(
         "create_ai_run_action_draft",
         json!([organization_id, company_id, run_id, request_key, params]),
     ))
     .await
     .context("create_ai_run_action_draft reducer failed")
+}
+
+fn draft_params_with_sats_options(params: Value) -> Result<Value> {
+    let mut params = params
+        .as_object()
+        .cloned()
+        .context("draft params must be an object")?;
+    for field in [
+        "warnings_json",
+        "source_query",
+        "ui_context_json",
+        "expires_at",
+        "metadata",
+    ] {
+        let value = params.remove(field).unwrap_or(Value::Null);
+        let encoded = if value.get("some").is_some() || value.get("none").is_some() {
+            value
+        } else if value.is_null() {
+            json!({ "none": [] })
+        } else {
+            json!({ "some": value })
+        };
+        params.insert(field.to_string(), encoded);
+    }
+    Ok(Value::Object(params))
 }
 
 fn select_budget(
@@ -596,7 +741,7 @@ fn select_latest_snapshot(
     for row in rows {
         require_owner(row, organization_id)?;
         if req_u64(row, "agentId", "agent_id")? != agent_id
-            || req_str(row, "provider", "provider")? != provider
+            || !req_str(row, "provider", "provider")?.eq_ignore_ascii_case(provider)
             || req_str(row, "model", "model")? != model
             || req_str(row, "currency", "currency")? != currency
         {
@@ -605,8 +750,8 @@ fn select_latest_snapshot(
         let snapshot = PriceSnapshot {
             id: req_u64(row, "id", "id")?,
             version: req_u64(row, "version", "version")?,
-            input_units_per_1k: req_u64(row, "inputUnitsPer1k", "input_units_per_1k")?,
-            output_units_per_1k: req_u64(row, "outputUnitsPer1k", "output_units_per_1k")?,
+            input_units_per_1k: req_u64(row, "inputUnitsPer1K", "input_units_per_1_k")?,
+            output_units_per_1k: req_u64(row, "outputUnitsPer1K", "output_units_per_1_k")?,
         };
         match &latest {
             Some(current) if current.version == snapshot.version => {
@@ -637,7 +782,10 @@ fn find_reservation(
             bail!("multiple reservations share one request key");
         }
         let status = req_str(row, "status", "status")?;
-        if status != STATUS_RESERVED && status != STATUS_SETTLED {
+        if !matches!(
+            status.as_str(),
+            STATUS_RESERVED | STATUS_SETTLED | STATUS_RELEASED
+        ) {
             bail!("reservation has unknown status '{status}'");
         }
         found = Some(Reservation {
@@ -652,6 +800,8 @@ fn find_reservation(
             input_token_allowance: req_u32(row, "inputTokenAllowance", "input_token_allowance")?,
             output_token_allowance: req_u32(row, "outputTokenAllowance", "output_token_allowance")?,
             status,
+            settled_input_tokens: req_u32(row, "settledInputTokens", "settled_input_tokens")?,
+            settled_output_tokens: req_u32(row, "settledOutputTokens", "settled_output_tokens")?,
         });
     }
     Ok(found)
@@ -716,6 +866,7 @@ fn find_attempt(
                 | ATTEMPT_SUCCEEDED
                 | ATTEMPT_FAILED
                 | ATTEMPT_OUTCOME_UNKNOWN
+                | ATTEMPT_ABANDONED
         ) {
             bail!("provider attempt has unknown status '{status}'");
         }
@@ -739,6 +890,23 @@ fn find_attempt(
                 .or_else(|| row.get("failure_reason"))
                 .and_then(Value::as_str)
                 .map(str::to_string),
+            resolution: optional_row_string(row, "resolution", "resolution"),
+            recovery_actor: optional_row_string(row, "recoveryActor", "recovery_actor"),
+            recovery_approval_id: optional_row_string(
+                row,
+                "recoveryApprovalId",
+                "recovery_approval_id",
+            ),
+            reconciliation_actor: optional_row_string(
+                row,
+                "reconciliationActor",
+                "reconciliation_actor",
+            ),
+            reconciliation_approval_id: optional_row_string(
+                row,
+                "reconciliationApprovalId",
+                "reconciliation_approval_id",
+            ),
         });
     }
     Ok(found)
@@ -794,9 +962,9 @@ mod tests {
 
     fn snapshot_row(id: u64, org: u64, version: u64, model: &str) -> Value {
         json!({
-            "id": id, "organization_id": org, "agent_id": 7, "provider": "mistral",
-            "model": model, "currency": "EUR", "input_units_per_1k": 200,
-            "output_units_per_1k": 600, "version": version
+            "id": id, "organization_id": org, "agent_id": 7, "provider": "Mistral",
+            "model": model, "currency": "EUR", "input_units_per_1_k": 200,
+            "output_units_per_1_k": 600, "version": version
         })
     }
 
@@ -841,6 +1009,23 @@ mod tests {
             input_request_key(RequestKind::Draft, 43, &input).unwrap()
         );
         assert!(input_request_key(RequestKind::Draft, 0, &input).is_err());
+    }
+
+    #[test]
+    fn draft_params_encode_nested_sats_options_once() {
+        let encoded = draft_params_with_sats_options(json!({
+            "warnings_json": "[]",
+            "source_query": null,
+            "ui_context_json": { "some": "{}" },
+            "expires_at": { "none": [] },
+            "metadata": "{}",
+        }))
+        .unwrap();
+        assert_eq!(encoded["warnings_json"], json!({ "some": "[]" }));
+        assert_eq!(encoded["source_query"], json!({ "none": [] }));
+        assert_eq!(encoded["ui_context_json"], json!({ "some": "{}" }));
+        assert_eq!(encoded["expires_at"], json!({ "none": [] }));
+        assert_eq!(encoded["metadata"], json!({ "some": "{}" }));
     }
 
     #[test]
@@ -950,6 +1135,23 @@ mod tests {
     }
 
     #[test]
+    fn draft_request_lookup_rejects_ambiguous_exact_matches() {
+        let key = "h5:draft:run:42:step:4:attempt:0";
+        let row = |id: u64, draft_id: u64| {
+            json!({
+                "id": id, "organization_id": 9, "company_id": 3, "run_id": 42,
+                "request_key": key, "draft_id": draft_id, "creation_payload_hash": "abc"
+            })
+        };
+
+        let error = find_draft_request(&[row(5, 77), row(6, 78)], 9, 3, 42, key)
+            .expect_err("duplicate exact effects must fail closed");
+        assert!(error
+            .to_string()
+            .contains("multiple draft requests share one request key"));
+    }
+
+    #[test]
     fn attempt_lookup_is_exact_and_fails_closed() {
         let key = "h5:spend:run:42:step:1:attempt:0";
         let row = |org: u64, run: u64, key: &str, status: &str, reservation: u64| {
@@ -1027,6 +1229,28 @@ mod tests {
             json!({"some": "provider timeout"})
         );
         assert_eq!(sats_option(None), json!({"none": []}));
+    }
+
+    #[test]
+    fn recovery_attribution_is_required_and_bounded() {
+        let valid = RecoveryAttribution {
+            actor_identity: "actor:operator-1".into(),
+            approval_id: "approval:spend-1".into(),
+            resolution: "verified in provider request log".into(),
+        };
+        assert!(validate_recovery_attribution(&valid).is_ok());
+        let mut invalid = valid.clone();
+        invalid.approval_id.clear();
+        assert!(validate_recovery_attribution(&invalid).is_err());
+        invalid = valid;
+        invalid.resolution = "x".repeat(ATTEMPT_NOTE_MAX_LEN + 1);
+        assert!(validate_recovery_attribution(&invalid).is_err());
+        let whitespace_padded = RecoveryAttribution {
+            actor_identity: " actor:operator-1".into(),
+            approval_id: "approval:spend-1".into(),
+            resolution: "verified".into(),
+        };
+        assert!(validate_recovery_attribution(&whitespace_padded).is_err());
     }
 
     #[test]

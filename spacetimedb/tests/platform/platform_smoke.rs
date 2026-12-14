@@ -3,6 +3,7 @@ use spacetimedb::{Identity, ReducerContext, Table};
 use crate::accounting::chart_of_accounts::{
     account_journal, create_account_journal, CreateAccountJournalParams,
 };
+use crate::ai::evidence_source::ai_evidence_passage;
 use crate::ai::intelligence::{
     ai_document_processing_job, approve_document_processing_job, complete_document_processing_job,
     create_document_processing_job, CompleteDocumentProcessingJobParams,
@@ -14,9 +15,9 @@ use crate::core::country_pack::{
 use crate::documents::documents::{
     add_document_version, create_document, create_document_folder, delete_document,
     delete_document_folder, doc_folder, document, document_version, lock_document,
-    restore_document, update_document, update_document_folder, AddDocumentVersionParams,
-    CreateDocumentFolderParams, CreateDocumentParams, Document, DocumentFolder,
-    UpdateDocumentFolderParams, UpdateDocumentParams,
+    restore_document, unlock_document, update_document, update_document_folder,
+    AddDocumentVersionParams, CreateDocumentFolderParams, CreateDocumentParams, Document,
+    DocumentFolder, UpdateDocumentFolderParams, UpdateDocumentParams,
 };
 use crate::documents::drive_sync::{
     document_external_ref, set_google_drive_conflict_policy, sync_external_file_to_document,
@@ -38,7 +39,8 @@ use crate::documents::presence::{
     clear_document_presence, document_presence, update_document_presence,
 };
 use crate::documents::regional::{
-    purge_expired_documents, set_document_retention, SetDocumentRetentionParams,
+    purge_expired_documents, purge_reviewed_expired_documents, set_document_retention,
+    SetDocumentRetentionParams,
 };
 use crate::helpdesk::tickets::{
     create_helpdesk_stage, create_helpdesk_team, create_ticket, helpdesk_stage, helpdesk_team,
@@ -429,6 +431,7 @@ pub fn test_documents_create_and_lock(ctx: &ReducerContext) -> Result<(), String
     let fixture = OrgFixture::seed_minimal(ctx)?;
     let org_id = fixture.organization_id;
     let checksum = "a".repeat(64);
+    let initial_metadata = r#"{"generatedQuotation":{"schemaVersion":1,"revision":"reviewed","templateSnapshot":{"name":"Original layout"}}}"#.to_string();
 
     create_document_folder(
         ctx,
@@ -480,7 +483,7 @@ pub fn test_documents_create_and_lock(ctx: &ReducerContext) -> Result<(), String
             retention_days: None,
             fiscal_kind: None,
             residency_region: None,
-            metadata: None,
+            metadata: Some(initial_metadata.clone()),
         },
     )?;
 
@@ -505,6 +508,45 @@ pub fn test_documents_create_and_lock(ctx: &ReducerContext) -> Result<(), String
     if version.organization_id != org_id {
         return Err("version organization_id mismatch".to_string());
     }
+    if version.metadata.as_deref() != Some(initial_metadata.as_str()) {
+        return Err("initial document version lost its captured provenance".to_string());
+    }
+
+    update_document(
+        ctx,
+        org_id,
+        doc.id,
+        UpdateDocumentParams {
+            name: None,
+            description: None,
+            folder_id: None,
+            tag_ids: None,
+            is_favorite: None,
+            res_model: None,
+            res_id: None,
+            partner_id: None,
+            metadata: Some(r#"{"userNote":"A later document edit"}"#.to_string()),
+        },
+    )?;
+    let edited_document = ctx
+        .db
+        .document()
+        .id()
+        .find(&doc.id)
+        .ok_or("document gone after metadata edit")?;
+    let preserved_version = ctx
+        .db
+        .document_version()
+        .id()
+        .find(&version.id)
+        .ok_or("initial version gone after metadata edit")?;
+    if edited_document.metadata == version.metadata
+        || preserved_version.metadata.as_deref() != Some(initial_metadata.as_str())
+        || preserved_version.checksum != version.checksum
+        || preserved_version.url != version.url
+    {
+        return Err("editable document metadata changed its immutable initial version".to_string());
+    }
 
     lock_document(ctx, org_id, doc.id, None)?;
     let locked = ctx
@@ -515,6 +557,137 @@ pub fn test_documents_create_and_lock(ctx: &ReducerContext) -> Result<(), String
         .ok_or("doc gone after lock")?;
     if !locked.is_locked {
         return Err("expected locked".to_string());
+    }
+    if locked.locked_by != Some(ctx.sender()) || locked.locked_at.is_none() {
+        return Err("lock holder/time not recorded".to_string());
+    }
+
+    // COV-18: a replayed lock is rejected and leaves the lock row untouched.
+    let replay_lock = lock_document(ctx, org_id, doc.id, None)
+        .err()
+        .ok_or("expected replayed lock to be rejected")?;
+    if !replay_lock.contains("already locked") {
+        return Err(format!("unexpected replay lock error: {replay_lock}"));
+    }
+    let after_replay = ctx
+        .db
+        .document()
+        .id()
+        .find(&doc.id)
+        .ok_or("doc gone after replayed lock")?;
+    if after_replay.locked_at != locked.locked_at || after_replay.write_date != locked.write_date {
+        return Err("replayed lock changed the lock row".to_string());
+    }
+
+    unlock_document(ctx, org_id, doc.id)?;
+    let unlocked = ctx
+        .db
+        .document()
+        .id()
+        .find(&doc.id)
+        .ok_or("doc gone after unlock")?;
+    if unlocked.is_locked || unlocked.locked_by.is_some() || unlocked.locked_at.is_some() {
+        return Err("expected unlocked with holder cleared".to_string());
+    }
+
+    // COV-18: a replayed unlock is rejected and leaves the row untouched.
+    let replay_unlock = unlock_document(ctx, org_id, doc.id)
+        .err()
+        .ok_or("expected replayed unlock to be rejected")?;
+    if !replay_unlock.contains("not locked") {
+        return Err(format!("unexpected replay unlock error: {replay_unlock}"));
+    }
+    let after_unlock_replay = ctx
+        .db
+        .document()
+        .id()
+        .find(&doc.id)
+        .ok_or("doc gone after replayed unlock")?;
+    if after_unlock_replay.write_date != unlocked.write_date {
+        return Err("replayed unlock changed the row".to_string());
+    }
+
+    // COV-18: a new version becomes the single current version and bumps the count.
+    let v2_url = "/api/documents/blobs/object/1/default/wave-a-v2".to_string();
+    add_document_version(
+        ctx,
+        org_id,
+        doc.id,
+        AddDocumentVersionParams {
+            file_name: "wave-a-v2.pdf".to_string(),
+            file_size: 256,
+            mimetype: "application/pdf".to_string(),
+            url: v2_url.clone(),
+            checksum: "C".repeat(64),
+            changes_description: Some("COV-18 v2".to_string()),
+        },
+    )?;
+    let versioned = ctx
+        .db
+        .document()
+        .id()
+        .find(&doc.id)
+        .ok_or("doc gone after version")?;
+    if versioned.version_count != doc.version_count + 1 {
+        return Err("version_count not incremented".to_string());
+    }
+    let versions: Vec<_> = ctx
+        .db
+        .document_version()
+        .iter()
+        .filter(|v| v.document_id == doc.id)
+        .collect();
+    let current: Vec<_> = versions.iter().filter(|v| v.is_current).collect();
+    if current.len() != 1 || Some(current[0].id) != versioned.current_version_id {
+        return Err("expected exactly one current version matching the document".to_string());
+    }
+    if current[0].url != v2_url || current[0].checksum.as_deref() != Some("c".repeat(64).as_str()) {
+        return Err(
+            "current version must carry the uploaded blob (checksum lowercased)".to_string(),
+        );
+    }
+    if versioned.url.as_deref() != Some(v2_url.as_str()) {
+        return Err("document must mirror the current version blob".to_string());
+    }
+    let original = versions
+        .iter()
+        .find(|candidate| candidate.id == version.id)
+        .ok_or("initial version missing after new upload")?;
+    if original.metadata.as_deref() != Some(initial_metadata.as_str())
+        || original.url != version.url
+        || original.checksum != version.checksum
+        || original.is_current
+    {
+        return Err("new upload changed the initial output bytes or provenance".to_string());
+    }
+
+    // COV-18: a deleted document can be neither locked nor versioned.
+    delete_document(ctx, org_id, doc.id)?;
+    let lock_deleted = lock_document(ctx, org_id, doc.id, None)
+        .err()
+        .ok_or("expected lock on a deleted document to be rejected")?;
+    if !lock_deleted.contains("deleted") {
+        return Err(format!("unexpected lock-on-deleted error: {lock_deleted}"));
+    }
+    let version_deleted = add_document_version(
+        ctx,
+        org_id,
+        doc.id,
+        AddDocumentVersionParams {
+            file_name: "wave-a-v3.pdf".to_string(),
+            file_size: 300,
+            mimetype: "application/pdf".to_string(),
+            url: "/api/documents/blobs/object/1/default/wave-a-v3".to_string(),
+            checksum: "d".repeat(64),
+            changes_description: None,
+        },
+    )
+    .err()
+    .ok_or("expected version on a deleted document to be rejected")?;
+    if !version_deleted.contains("deleted") {
+        return Err(format!(
+            "unexpected version-on-deleted error: {version_deleted}"
+        ));
     }
 
     Ok(())
@@ -756,7 +929,7 @@ pub fn test_subscription_plan_create(ctx: &ReducerContext) -> Result<(), String>
             name: "Harness Subscription Journal".to_string(),
             code: journal_code.clone(),
             type_: JournalType::Sale,
-            currency_id: Some(1),
+            currency_id: Some(fixture.currency_id),
             default_account_id: Some(revenue_id),
             suspense_account_id: None,
             loss_account_id: None,
@@ -802,7 +975,7 @@ pub fn test_subscription_plan_create(ctx: &ReducerContext) -> Result<(), String>
             name: "Harness Monthly".to_string(),
             code: "H-MONTH".to_string(),
             description: Some("Domain test plan".to_string()),
-            currency_id: 1,
+            currency_id: fixture.currency_id,
             journal_id,
             product_id: fixture.product_id,
             billing_period: "month".to_string(),
@@ -1238,13 +1411,6 @@ pub fn test_documents_wave_c_index_retention_fiscal(ctx: &ReducerContext) -> Res
         .iter()
         .find(|d| d.organization_id == org_id && d.name == "Wave C Indexed")
         .ok_or("wave c doc missing")?;
-    let index = doc
-        .index_content
-        .as_deref()
-        .ok_or("expected default index_content")?;
-    if !index.contains("Wave C Indexed") || !index.contains("searchable body phrase") {
-        return Err(format!("index_content incomplete: {index}"));
-    }
     if doc.index_language.as_deref() != Some("en") {
         return Err(format!(
             "expected index_language en, got {:?}",
@@ -1297,6 +1463,153 @@ pub fn test_documents_wave_c_index_retention_fiscal(ctx: &ReducerContext) -> Res
         return Err("expected hard purge of expired document".to_string());
     }
 
+    test_reviewed_document_purge_boundaries(ctx, &fixture)?;
+
+    Ok(())
+}
+
+fn seed_reviewed_purge_document(
+    ctx: &ReducerContext,
+    fixture: &OrgFixture,
+    name: &str,
+    held: bool,
+) -> Result<u64, String> {
+    create_document(
+        ctx,
+        fixture.organization_id,
+        Some(fixture.company_id),
+        CreateDocumentParams {
+            name: name.into(),
+            description: None,
+            file_name: format!("{name}.pdf"),
+            file_size: 48,
+            mimetype: "application/pdf".into(),
+            url: format!(
+                "/api/documents/blobs/object/{}/default/{name}",
+                fixture.organization_id
+            ),
+            checksum: "e".repeat(64),
+            folder_id: None,
+            res_model: None,
+            res_id: None,
+            partner_id: None,
+            tag_ids: vec![],
+            is_favorite: false,
+            classification_id: None,
+            retention_days: Some(7),
+            fiscal_kind: None,
+            residency_region: None,
+            metadata: None,
+        },
+    )?;
+    let doc = ctx
+        .db
+        .document()
+        .iter()
+        .find(|doc| doc.organization_id == fixture.organization_id && doc.name == name)
+        .ok_or("reviewed purge fixture document missing")?;
+    if held {
+        apply_document_legal_hold(
+            ctx,
+            fixture.organization_id,
+            doc.id,
+            ApplyDocumentLegalHoldParams {
+                reason: "Reviewed purge hold regression".into(),
+                metadata: None,
+            },
+        )?;
+    } else {
+        delete_document(ctx, fixture.organization_id, doc.id)?;
+    }
+    let doc = ctx
+        .db
+        .document()
+        .id()
+        .find(&doc.id)
+        .ok_or("reviewed purge document disappeared before eligibility")?;
+    let id = doc.id;
+    ctx.db.document().id().update(Document {
+        is_deleted: true,
+        deleted_at: Some(ctx.timestamp),
+        purge_after: Some(ctx.timestamp),
+        ..doc
+    });
+    Ok(id)
+}
+
+fn test_reviewed_document_purge_boundaries(
+    ctx: &ReducerContext,
+    fixture: &OrgFixture,
+) -> Result<(), String> {
+    let org = fixture.organization_id;
+    let first = seed_reviewed_purge_document(ctx, fixture, "Reviewed purge first", false)?;
+    let second =
+        seed_reviewed_purge_document(ctx, fixture, "Reviewed purge newly eligible", false)?;
+    let held = seed_reviewed_purge_document(ctx, fixture, "Reviewed purge legal hold", true)?;
+    let foreign = OrgFixture::seed_minimal(ctx)?;
+    let foreign_doc = seed_reviewed_purge_document(ctx, &foreign, "Reviewed purge foreign", false)?;
+    let versions = |document_id: u64| {
+        ctx.db
+            .document_version()
+            .iter()
+            .filter(|version| version.document_id == document_id)
+            .map(|version| version.id)
+            .collect::<Vec<_>>()
+    };
+    let first_versions = versions(first);
+    let second_versions = versions(second);
+    let held_versions = versions(held);
+    let foreign_versions = versions(foreign_doc);
+    if first_versions.is_empty()
+        || second_versions.is_empty()
+        || held_versions.is_empty()
+        || foreign_versions.is_empty()
+    {
+        return Err("reviewed purge requires genuine saved document versions".into());
+    }
+    for (label, ids) in [
+        ("stale", vec![first]),
+        ("duplicate", vec![first, first, second]),
+        ("foreign", vec![first, second, foreign_doc]),
+        ("held", vec![first, second, held]),
+        ("wrong", vec![u64::MAX]),
+    ] {
+        if purge_reviewed_expired_documents(ctx, org, ids).is_ok() {
+            return Err(format!("{label} reviewed purge scope was accepted"));
+        }
+        for id in [first, second, held, foreign_doc] {
+            if ctx.db.document().id().find(id).is_none() {
+                return Err(format!(
+                    "rejected {label} reviewed purge deleted document {id}"
+                ));
+            }
+        }
+        if versions(first) != first_versions
+            || versions(second) != second_versions
+            || versions(held) != held_versions
+            || versions(foreign_doc) != foreign_versions
+        {
+            return Err(format!(
+                "rejected {label} reviewed purge changed saved versions"
+            ));
+        }
+    }
+    purge_reviewed_expired_documents(ctx, org, vec![second, first])?;
+    if [first, second]
+        .iter()
+        .any(|id| ctx.db.document().id().find(id).is_some())
+        || !versions(first).is_empty()
+        || !versions(second).is_empty()
+    {
+        return Err("exact reviewed purge did not delete its documents and versions".into());
+    }
+    if ctx.db.document().id().find(held).is_none()
+        || ctx.db.document().id().find(foreign_doc).is_none()
+        || versions(held) != held_versions
+        || versions(foreign_doc) != foreign_versions
+    {
+        return Err("reviewed purge changed a held or foreign document".into());
+    }
     Ok(())
 }
 
@@ -1307,6 +1620,16 @@ pub fn test_documents_wave_d_hold_ocr_drive_esign_presence(
     let fixture = OrgFixture::seed_minimal(ctx)?;
     let org_id = fixture.organization_id;
     use crate::core::persistence::{organization_commit, organization_row_change};
+    set_company_country_pack(
+        ctx,
+        org_id,
+        fixture.company_id,
+        SetCompanyCountryPackParams {
+            pack_key: "au".into(),
+            enabled: true,
+            configuration: None,
+        },
+    )?;
     let checksum = "d".repeat(64);
 
     create_document(
@@ -1354,6 +1677,40 @@ pub fn test_documents_wave_d_hold_ocr_drive_esign_presence(
             changes_description: Some("C2 version".to_string()),
         },
     )?;
+    // COV-18: re-registering the current blob is rejected and adds no version.
+    let versions_before = ctx
+        .db
+        .document_version()
+        .iter()
+        .filter(|v| v.document_id == doc.id)
+        .count();
+    let replay_version = add_document_version(
+        ctx,
+        org_id,
+        doc.id,
+        AddDocumentVersionParams {
+            file_name: "hold-v2.pdf".to_string(),
+            file_size: 96,
+            mimetype: "application/pdf".to_string(),
+            url: "/api/documents/blobs/object/1/default/hold-v2".to_string(),
+            checksum: "e".repeat(64),
+            changes_description: Some("C2 replay".to_string()),
+        },
+    )
+    .err()
+    .ok_or("expected conflicting version replay to be rejected")?;
+    if !replay_version.contains("already registered with different version details") {
+        return Err(format!("unexpected replay version error: {replay_version}"));
+    }
+    let versions_after = ctx
+        .db
+        .document_version()
+        .iter()
+        .filter(|v| v.document_id == doc.id)
+        .count();
+    if versions_after != versions_before {
+        return Err("replayed version registration added a version row".to_string());
+    }
     let commits: Vec<_> = ctx
         .db
         .organization_commit()
@@ -1364,9 +1721,9 @@ pub fn test_documents_wave_d_hold_ocr_drive_esign_presence(
                 && commit.correlation_id == format!("document:{}:version:2", doc.id)
         })
         .collect();
-    if commits.len() != 1 || commits[0].row_change_count != 3 {
+    if commits.len() != 1 || commits[0].row_change_count != 5 {
         return Err(format!(
-            "document version should emit one three-row organization commit, got {} / {:?}",
+            "document version should emit one five-row organization commit, got {} / {:?}",
             commits.len(),
             commits.first().map(|commit| commit.row_change_count)
         ));
@@ -1385,7 +1742,19 @@ pub fn test_documents_wave_d_hold_ocr_drive_esign_presence(
         .iter()
         .map(|change| change.table_name.as_str())
         .collect();
-    if tables != ["document", "document_version", "document_version"] {
+    if tables
+        != [
+            "document",
+            "document_version",
+            "document_version",
+            "audit_log",
+            if doc.company_id.is_some() {
+                "business_change"
+            } else {
+                "organization_business_change"
+            },
+        ]
+    {
         return Err(format!(
             "document version commit row order mismatch: {tables:?}"
         ));
@@ -1518,13 +1887,32 @@ pub fn test_documents_wave_d_hold_ocr_drive_esign_presence(
         .id()
         .find(&doc_id)
         .ok_or("doc gone after OCR approve")?;
-    if !indexed
-        .index_content
-        .as_deref()
-        .unwrap_or("")
-        .contains("Acme")
-    {
-        return Err("approved OCR should populate index_content".to_string());
+    if indexed.index_language.as_deref() != Some("en") {
+        return Err("approved OCR should retain the derived index language".to_string());
+    }
+    let canonical_passage = ctx
+        .db
+        .ai_evidence_passage()
+        .ai_evidence_passage_by_source()
+        .filter((
+            &org_id,
+            &fixture.company_id,
+            &"document".to_string(),
+            &format!("document:{doc_id}"),
+        ))
+        .find(|passage| passage.status == "current" && passage.text_state == "present")
+        .ok_or("approved OCR should create a canonical evidence passage")?;
+    if !canonical_passage.passage_text.contains("Acme") {
+        return Err("canonical OCR passage does not contain the approved text".to_string());
+    }
+    let approved_job = ctx
+        .db
+        .ai_document_processing_job()
+        .id()
+        .find(&job.id)
+        .ok_or("approved OCR job disappeared")?;
+    if approved_job.extracted_data.is_some() {
+        return Err("approved OCR job retained duplicate extracted text".to_string());
     }
 
     create_document_signature_request(
@@ -1604,64 +1992,179 @@ pub fn test_documents_wave_d_hold_ocr_drive_esign_presence(
         },
     )?;
 
-    let sync_checksum = "f".repeat(64);
-    sync_external_file_to_document(
+    use crate::integrations::update_integration_status;
+    use crate::types::{IntegrationStatus, IntegrationType, SyncStatus};
+
+    let initial = SyncExternalFileToDocumentParams {
+        provider: "google_drive".into(),
+        connection_id: Some(conn.id),
+        external_id: "gfile-1".into(),
+        etag: Some("etag-1".into()),
+        name: "Imported Drive File".into(),
+        file_name: "imported.pdf".into(),
+        file_size: 100,
+        mimetype: "application/pdf".into(),
+        url: "/api/documents/blobs/object/1/default/imported".into(),
+        checksum: "f".repeat(64),
+        folder_id: None,
+        company_id: Some(fixture.company_id),
+        metadata: None,
+    };
+    let reject = |params| {
+        if sync_external_file_to_document(ctx, org_id, params).is_ok() {
+            return Err("invalid external document binding accepted".to_string());
+        }
+        Ok(())
+    };
+    // Connection creation alone cannot authorize an import.
+    reject(initial.clone())?;
+    update_integration_status(
         ctx,
         org_id,
-        SyncExternalFileToDocumentParams {
-            provider: "google_drive".to_string(),
-            connection_id: Some(conn.id),
-            external_id: "gfile-1".to_string(),
-            etag: Some("etag-1".to_string()),
-            name: "Imported Drive File".to_string(),
-            file_name: "imported.pdf".to_string(),
-            file_size: 100,
-            mimetype: "application/pdf".to_string(),
-            url: "/api/documents/blobs/object/1/default/imported".to_string(),
-            checksum: sync_checksum.clone(),
-            folder_id: None,
-            company_id: Some(fixture.company_id),
-            metadata: None,
-        },
+        conn.id,
+        IntegrationType::GoogleDrive,
+        IntegrationStatus::Active,
+        SyncStatus::Connected,
+        None,
     )?;
+    reject(SyncExternalFileToDocumentParams {
+        provider: "sharepoint".into(),
+        ..initial.clone()
+    })?;
+    reject(SyncExternalFileToDocumentParams {
+        company_id: None,
+        ..initial.clone()
+    })?;
+    let foreign = OrgFixture::seed_minimal(ctx)?;
+    if sync_external_file_to_document(
+        ctx,
+        foreign.organization_id,
+        SyncExternalFileToDocumentParams {
+            company_id: Some(foreign.company_id),
+            ..initial.clone()
+        },
+    )
+    .is_ok()
+    {
+        return Err("foreign Drive connection accepted".into());
+    }
+    sync_external_file_to_document(ctx, org_id, initial.clone())?;
     let xref = ctx
         .db
         .document_external_ref()
         .iter()
-        .find(|r| r.organization_id == org_id && r.external_id == "gfile-1")
+        .find(|r| {
+            r.organization_id == org_id
+                && r.external_id == initial.external_id
+                && r.connection_id == Some(conn.id)
+        })
         .ok_or("external ref missing")?;
-    // Second sync with new etag should version.
+    reject(SyncExternalFileToDocumentParams {
+        checksum: "c".repeat(64),
+        ..initial.clone()
+    })?;
+    reject(SyncExternalFileToDocumentParams {
+        etag: None,
+        ..initial.clone()
+    })?;
+
+    // A rename must not overwrite the version that was just appended.
+    let second = SyncExternalFileToDocumentParams {
+        name: "Renamed Drive File".into(),
+        etag: Some("etag-2".into()),
+        file_name: "imported-v2.pdf".into(),
+        url: "/api/documents/blobs/object/1/default/imported-v2".into(),
+        file_size: 120,
+        checksum: "a".repeat(64),
+        ..initial.clone()
+    };
+    sync_external_file_to_document(ctx, org_id, second.clone())?;
+    sync_external_file_to_document(ctx, org_id, second.clone())?;
     sync_external_file_to_document(
         ctx,
         org_id,
         SyncExternalFileToDocumentParams {
-            provider: "google_drive".to_string(),
-            connection_id: Some(conn.id),
-            external_id: "gfile-1".to_string(),
-            etag: Some("etag-2".to_string()),
-            name: "Imported Drive File".to_string(),
-            file_name: "imported-v2.pdf".to_string(),
-            file_size: 120,
-            mimetype: "application/pdf".to_string(),
-            url: "/api/documents/blobs/object/1/default/imported-v2".to_string(),
-            checksum: "a".repeat(64),
-            folder_id: None,
-            company_id: Some(fixture.company_id),
-            metadata: None,
+            etag: Some("metadata-only".into()),
+            ..second.clone()
         },
     )?;
-    let synced_doc = ctx
-        .db
-        .document()
-        .id()
-        .find(&xref.document_id)
-        .ok_or("synced doc missing")?;
-    if synced_doc.version_count < 2 {
-        return Err(format!(
-            "expected version bump after PreferRemote sync, got {}",
-            synced_doc.version_count
-        ));
+    let read = || {
+        ctx.db
+            .document()
+            .id()
+            .find(&xref.document_id)
+            .ok_or("synced doc missing")
+    };
+    let synced_doc = read()?;
+    if synced_doc.version_count != 2
+        || synced_doc.name != second.name
+        || synced_doc.checksum.as_ref() != Some(&second.checksum)
+        || synced_doc.url.as_ref() != Some(&second.url)
+    {
+        return Err("rename or replay corrupted the new Drive version".into());
     }
+    let latest = SyncExternalFileToDocumentParams {
+        name: "Latest".into(),
+        etag: Some("etag-3".into()),
+        url: "/api/documents/blobs/object/1/default/imported-v3".into(),
+        checksum: "b".repeat(64),
+        ..second.clone()
+    };
+    sync_external_file_to_document(ctx, org_id, latest.clone())?;
+    reject(second)?;
+    let link = ctx
+        .db
+        .document_external_ref()
+        .id()
+        .find(&xref.id)
+        .ok_or("missing link")?;
+    if read()?.name != latest.name || read()?.version_count != 3 || link.etag != latest.etag {
+        return Err("superseded replay changed the current Drive binding".into());
+    }
+
+    // Same external ID and bytes can occur in different credential-free scopes.
+    for (provider, company_id) in [
+        ("google_drive", initial.company_id),
+        ("google_drive", None),
+        ("sharepoint", initial.company_id),
+    ] {
+        let manual = SyncExternalFileToDocumentParams {
+            provider: provider.into(),
+            connection_id: None,
+            company_id,
+            etag: None,
+            ..initial.clone()
+        };
+        sync_external_file_to_document(ctx, org_id, manual.clone())?;
+        sync_external_file_to_document(ctx, org_id, manual)?;
+    }
+    let ids: std::collections::BTreeSet<_> = ctx
+        .db
+        .document_external_ref()
+        .iter()
+        .filter(|r| r.organization_id == org_id && r.external_id == initial.external_id)
+        .map(|r| r.document_id)
+        .collect();
+    if ids.len() != 4 || read()?.version_count != 3 {
+        return Err("manual imports were conflated with a connected source".into());
+    }
+    // Fail closed on ambiguous historical bindings, including a no-op replay.
+    let duplicate = ctx
+        .db
+        .document_external_ref()
+        .insert(crate::documents::drive_sync::DocumentExternalRef { id: 0, ..link });
+    reject(latest.clone())?;
+    ctx.db.document_external_ref().id().delete(&duplicate.id);
+    update_integration_status(
+        ctx,
+        org_id,
+        conn.id,
+        IntegrationType::GoogleDrive,
+        IntegrationStatus::Suspended,
+        SyncStatus::Error,
+        None,
+    )?;
+    reject(latest)?;
 
     Ok(())
 }
@@ -2380,6 +2883,111 @@ pub fn test_documents_upload_rejects_oversized_and_disallowed_mimetype(
         .any(|d| d.organization_id == fixture.organization_id && d.name == "DOC-008 Valid")
     {
         return Err("valid document was not persisted".to_string());
+    }
+    Ok(())
+}
+
+/// Replay evidence must survive live metadata edits and removal of every document row.
+pub fn test_documents_submission_receipt_replay(ctx: &ReducerContext) -> Result<(), String> {
+    use crate::core::persistence::{organization_commit, organization_row_change};
+    use crate::forms::record_creation::record_creation_receipt;
+    ensure_test_superuser(ctx)?;
+    let fixture = OrgFixture::seed_minimal(ctx)?;
+    let org = fixture.organization_id;
+    let company = fixture.company_id;
+    let key = "a".repeat(32);
+    let params = CreateDocumentParams {
+        name: "Receipt source".into(),
+        description: None,
+        file_name: "farm.csv".into(),
+        file_size: 4,
+        mimetype: "text/csv".into(),
+        url: format!(
+            "/api/documents/blobs/object/{org}/default/{}",
+            "b".repeat(32)
+        ),
+        checksum: "c".repeat(64),
+        folder_id: None,
+        res_model: None,
+        res_id: None,
+        partner_id: None,
+        tag_ids: vec![],
+        is_favorite: false,
+        classification_id: None,
+        retention_days: None,
+        fiscal_kind: None,
+        residency_region: None,
+        metadata: Some(serde_json::json!({"uploadSubmissionId":key}).to_string()),
+    };
+    let before = ctx.db.document().document_by_org().filter(&org).count();
+    create_document(ctx, org, Some(company), params.clone())?;
+    let receipt_key = format!("{org}:{company}:document:{key}");
+    let receipt = ctx
+        .db
+        .record_creation_receipt()
+        .id()
+        .find(&receipt_key)
+        .ok_or("missing canonical document creation receipt")?;
+    if receipt.created_by != ctx.sender() || receipt.payload_hash.is_empty() {
+        return Err("invalid document receipt provenance".into());
+    }
+    create_document(ctx, org, Some(company), params.clone())?;
+    if ctx.db.document().document_by_org().filter(&org).count() != before + 1 {
+        return Err("document replay created another record".into());
+    }
+    let doc = ctx
+        .db
+        .document()
+        .id()
+        .find(&receipt.record_id)
+        .ok_or("created document missing")?;
+    ctx.db.document().id().update(Document {
+        metadata: Some("{\"note\":\"later edit\"}".into()),
+        ..doc
+    });
+    create_document(ctx, org, Some(company), params.clone())?;
+    let mut changed = params.clone();
+    changed.name = "Changed request".into();
+    if create_document(ctx, org, Some(company), changed).is_ok() {
+        return Err("changed submission request was accepted".into());
+    }
+    let commits: Vec<_> = ctx
+        .db
+        .organization_commit()
+        .organization_commit_by_organization()
+        .filter(&org)
+        .filter(|row| row.correlation_id == receipt_key)
+        .collect();
+    if commits.len() != 1 {
+        return Err("document receipt replay changed durable commit count".into());
+    }
+    let changes: Vec<_> = ctx
+        .db
+        .organization_row_change()
+        .organization_row_change_by_organization()
+        .filter(&org)
+        .filter(|row| row.commit_sequence == commits[0].sequence)
+        .collect();
+    for table in ["document", "document_version", "record_creation_receipt"] {
+        if changes.iter().filter(|row| row.table_name == table).count() != 1 {
+            return Err(format!("document save omitted durable {table}"));
+        }
+    }
+    let versions: Vec<_> = ctx
+        .db
+        .document_version()
+        .version_by_document()
+        .filter(&receipt.record_id)
+        .collect();
+    for version in versions {
+        ctx.db.document_version().id().delete(&version.id);
+    }
+    ctx.db.document().id().delete(&receipt.record_id);
+    if create_document(ctx, org, Some(company), params).is_ok() {
+        return Err("purged document freed its submission key".into());
+    }
+    if ctx.db.document().document_by_org().filter(&org).count() != before {
+        return Err("purged submission was recreated".into());
     }
     Ok(())
 }

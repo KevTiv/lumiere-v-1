@@ -27,11 +27,15 @@ export function revokeOfflineReaders(): void {
 
 /** Invalidates synchronously; the owner then clears its scoped rows and checkpoint. */
 export function watchOfflineRevocation(revoke: () => void): () => void {
-  const channel =
-    typeof BroadcastChannel === "undefined"
-      ? null
-      : new BroadcastChannel(CHANNEL);
-  if (channel) channel.onmessage = revoke;
+  let channel: BroadcastChannel | undefined;
+  try {
+    if (typeof BroadcastChannel !== "undefined") {
+      channel = new BroadcastChannel(CHANNEL);
+      channel.onmessage = revoke;
+    }
+  } catch {
+    // Storage and same-window events remain available in restricted profiles.
+  }
   const storage = (event: StorageEvent) => {
     if (
       event.key === null ||

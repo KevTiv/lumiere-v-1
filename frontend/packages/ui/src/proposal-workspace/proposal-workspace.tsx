@@ -1,11 +1,17 @@
 "use client"
 
-import { useState, useCallback, useRef, useEffect, useMemo } from "react"
-import { ArrowLeft, Download, ChevronDown, Upload } from "lucide-react"
+import { useState, useCallback, useRef, useEffect, useMemo, useId } from "react"
+import { ArrowLeft, Download, ChevronDown, Upload, X } from "lucide-react"
 import Link from "next/link"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
 import type {
   AIAnalysis,
@@ -24,7 +30,27 @@ import { VersionHistoryBar, SaveVersionButton } from "./version-history-bar"
 import { PresenceBar } from "./presence-bar"
 import { DocumentInputPanel } from "./document-input-panel"
 import { ComplianceChecklist } from "./compliance-checklist"
+import { parseBidDecisionInput } from "./bid-decision"
+import { parseProcurementScoreInput, procurementScoresForProposal, type ProcurementScoreView } from "./procurement-score"
+import { moveLineItemOrder, proposalLineItemsInOrder, type LineItemMoveDirection } from "./line-item-order"
+import {
+  DEFAULT_TEMPLATE_CATEGORY,
+  DEFAULT_TEMPLATE_LOCALE,
+  parseSectionTemplateInput,
+} from "./section-template"
+import { ProcurementScoresPanel } from "./procurement-scores-panel"
+import { PROJECT_BILL_TYPES, PROJECT_PRICING_TYPES, parseProjectConversionInput } from "./project-conversion"
+import { useFormDialog } from "../forms/use-form-dialog"
+import { showWorkflowToast } from "../lib/workflow-toast"
 import { rowBool, rowNumber, rowString } from "./row-field-utils"
+import {
+  buildSectionConflictView,
+  readSectionConflictError,
+  sectionResolveParams,
+  updateConflictDraft,
+  type SectionConflict,
+  type SectionDraft,
+} from "./section-conflict"
 
 /** Stable fallback when query hooks return undefined — inline `= []` creates a new ref each render. */
 const EMPTY_QUERY_ROWS: Record<string, unknown>[] = []
@@ -111,7 +137,13 @@ export type UseQueryHookWithId<T = unknown> = (
 ) => QueryResult<T>
 
 export type MutationResult<T> = {
-  mutate: (params: T, options?: { onSettled?: () => void }) => void
+  mutate: (params: T, options?: { onSettled?: () => void; onError?: (error: unknown) => void }) => void
+  isPending?: boolean
+}
+
+/** A mutation the caller awaits, so the workspace can report success or failure itself. */
+export type AsyncMutationResult<T> = {
+  mutateAsync: (params: T) => Promise<unknown>
   isPending?: boolean
 }
 
@@ -137,7 +169,7 @@ export interface ProposalWorkspaceHooks {
     aiSuggestion?: string | null
   }>
   useDeleteProposalSection: () => MutationResult<{ sectionId: bigint | number | string }>
-  useAddProposalSourceDoc: () => MutationResult<{
+  useAddProposalSourceDoc: () => AsyncMutationResult<{
     proposalId: bigint | number | string
     name: string
     content: string
@@ -145,7 +177,7 @@ export interface ProposalWorkspaceHooks {
     wordCount: number
   }>
   useDeleteProposalSourceDoc: () => MutationResult<{ docId: bigint | number | string }>
-  useUpdateProposalSourceDoc: () => MutationResult<{
+  useUpdateProposalSourceDoc: () => AsyncMutationResult<{
     docId: bigint | number | string
     name?: string
     content?: string
@@ -199,6 +231,7 @@ export interface ProposalWorkspaceHooks {
   useResolveProposalComment: () => MutationResult<bigint | number | string>
   useProposalTemplates: UseQueryHook<unknown>
   useProposalComplianceRequirements: UseQueryHook<unknown>
+  useProposalProcurementScores: UseQueryHook<unknown>
   useApplyProposalTemplate: () => MutationResult<{
     proposalId: bigint | number | string
     templateId: bigint | number | string
@@ -224,6 +257,46 @@ export interface ProposalWorkspaceHooks {
     payload: string
     metadata?: string | null
   }>
+  useRecordProposalBidDecision: () => AsyncMutationResult<{
+    proposalId: bigint | number | string
+    decision: string
+    rationale: string
+  }>
+  useConvertProposalToProject: () => AsyncMutationResult<{
+    proposalId: bigint | number | string
+    billType: string
+    pricingType: string
+  }>
+  useCreateProposalTemplate: () => AsyncMutationResult<{
+    name: string
+    category: string
+    locale: string
+    countryPackKey?: string | null
+    sectionsJson: string
+    isActive: boolean
+    metadata?: string | null
+  }>
+  useReorderProposalLineItems: () => AsyncMutationResult<{
+    proposalId: bigint | number | string
+    orderedIds: Array<bigint | number | string>
+  }>
+  useResolveProposalSectionConflict: () => AsyncMutationResult<{
+    proposalId: bigint | number | string
+    sectionId: bigint | number | string
+    title: string
+    content: string
+    status: string
+    sequence?: number
+    aiSuggestion?: string | null
+  }>
+  useUpsertProposalProcurementScore: () => AsyncMutationResult<{
+    proposalId: bigint | number | string
+    countryPackKey: string
+    scoreKind: string
+    scoreValue: number
+    maxValue: number
+    notes?: string | null
+  }>
 }
 
 // ─── Props ────────────────────────────────────────────────────────────────────
@@ -237,6 +310,20 @@ interface ProposalWorkspaceProps {
   currentUserId?: string
   currentUserName?: string
   onAnalyze: (text: string) => Promise<AIAnalysis>
+  /** Shows the bid / no-bid action; the caller passes the user's `proposal:write` permission. */
+  canRecordBidDecision?: boolean
+  /** Shows the "Convert to project" action; the caller passes the user's `proposal:write` and `project_project:create` permissions. */
+  canConvertToProject?: boolean
+  /** Enables it: the proposal is Awarded and has no project yet (see `canConvertProposalToProject`). */
+  convertToProjectReady?: boolean
+  /** Shows the procurement score add / edit actions; the caller passes the user's `proposal:write` permission. */
+  canManageProcurementScores?: boolean
+  /** Shows the line item move up / down controls; the caller passes the user's `proposal:write` permission. */
+  canReorderLineItems?: boolean
+  /** Shows "Save as template"; the caller passes the user's `proposal:write` permission. */
+  canSaveAsTemplate?: boolean
+  /** Enables "Keep mine" on a section revision conflict; the caller passes the user's `proposal:write` permission. */
+  canResolveSectionConflict?: boolean
   hooks: ProposalWorkspaceHooks
 }
 
@@ -251,6 +338,13 @@ export function ProposalWorkspace({
   currentUserId,
   currentUserName,
   onAnalyze,
+  canRecordBidDecision = false,
+  canConvertToProject = false,
+  convertToProjectReady = false,
+  canManageProcurementScores = false,
+  canReorderLineItems = false,
+  canSaveAsTemplate = false,
+  canResolveSectionConflict = false,
   hooks,
 }: ProposalWorkspaceProps) {
   const { t } = useTranslation()
@@ -269,6 +363,11 @@ export function ProposalWorkspace({
   // ── Local UI state ──────────────────────────────────────────────────────────
   const [activeSectionId, setActiveSectionId] = useState<bigint | null>(null)
   const [aiPanelCollapsed, setAiPanelCollapsed] = useState(false)
+  const [compactPane, setCompactPane] = useState<"sections" | "ai" | "history" | null>(null)
+  const layoutId = useId()
+  const editorRegion = useRef<HTMLDivElement>(null)
+  const aiPaneToggle = useRef<HTMLButtonElement>(null)
+  const desktopAiToggle = useRef<HTMLButtonElement>(null)
   const [showDocInput, setShowDocInput] = useState(false)
   const [analysis, setAnalysis] = useState<AIAnalysis | null>(null)
   const [isAnalyzing, setIsAnalyzing] = useState(false)
@@ -306,6 +405,13 @@ export function ProposalWorkspace({
     useApplyProposalTemplate,
     useUpsertProposalComplianceRequirement,
     useCreateProposalIntegrationIntent,
+    useRecordProposalBidDecision,
+    useConvertProposalToProject,
+    useProposalProcurementScores,
+    useUpsertProposalProcurementScore,
+    useResolveProposalSectionConflict,
+    useReorderProposalLineItems,
+    useCreateProposalTemplate,
   } = hooks
 
   // ── Data queries ──────────────────────────────────────────────────────────────
@@ -318,6 +424,7 @@ export function ProposalWorkspace({
   const { data: products } = useProducts(organizationId)
   const { data: templates } = useProposalTemplates(organizationId)
   const { data: complianceRows } = useProposalComplianceRequirements(organizationId)
+  const { data: procurementScoreRows } = useProposalProcurementScores(organizationId)
   const sectionsList = sections ?? EMPTY_QUERY_ROWS
   const sourceDocsList = sourceDocs ?? EMPTY_QUERY_ROWS
   const versionsList = versions ?? EMPTY_QUERY_ROWS
@@ -327,6 +434,7 @@ export function ProposalWorkspace({
   const lineItemsList = lineItems ?? EMPTY_QUERY_ROWS
   const templatesList = templates ?? EMPTY_QUERY_ROWS
   const complianceList = complianceRows ?? EMPTY_QUERY_ROWS
+  const procurementScoreList = procurementScoreRows ?? EMPTY_QUERY_ROWS
 
   // Filter to this proposal (memoized so effect/callback deps stay referentially
   // stable across renders — otherwise fresh arrays each render trigger setState
@@ -368,11 +476,53 @@ export function ProposalWorkspace({
     [complianceList, proposalId],
   )
 
-  const [draftSources, setDraftSources] = useState<SourceDocument[]>([])
+  const procurementScores = useMemo(
+    () => procurementScoresForProposal(procurementScoreList as Record<string, unknown>[], proposalId),
+    [procurementScoreList, proposalId],
+  )
+
+  // Keep editable drafts separate from query snapshots. Creating a source has no
+  // returned ID, so a new draft is saved explicitly and never guessed onto a row.
+  const sourceScope = `${organizationId}:${_companyId}:${proposalId}`
+  const currentSourceScope = useRef(sourceScope)
+  currentSourceScope.current = sourceScope
+  const [sourceDraftState, setSourceDraftState] = useState<{
+    scope: string
+    drafts: Record<string, { source: SourceDocument; saved: boolean; contentEdited: boolean }>
+  }>({ scope: sourceScope, drafts: {} })
+  const [savingSource, setSavingSource] = useState<{ scope: string; id: string } | null>(null)
+  const sourceSaveInFlight = useRef(false)
+  const [sourceSaveError, setSourceSaveError] = useState<{ scope: string; message: string } | null>(null)
+  const persistedSources = useMemo(() => proposalSourceDocs.map(mapSourceDocRow), [proposalSourceDocs])
+  const sourceDrafts = useMemo(
+    () => sourceDraftState.scope === sourceScope ? sourceDraftState.drafts : {},
+    [sourceDraftState, sourceScope],
+  )
+  const draftSources = useMemo(() => [
+    ...persistedSources.map((source) => sourceDrafts[source.id]?.source ?? source),
+    ...Object.values(sourceDrafts)
+      .filter(({ source }) => !persistedSources.some((row) => row.id === source.id))
+      .map(({ source }) => source),
+  ], [persistedSources, sourceDrafts])
 
   useEffect(() => {
-    setDraftSources(proposalSourceDocs.map(mapSourceDocRow))
-  }, [proposalSourceDocs])
+    // A successful update can finish before the refreshed query arrives. Keep its
+    // content until the saved row is read back, without clearing newer local edits.
+    const acknowledged = persistedSources.filter((row) => {
+      const draft = sourceDrafts[row.id]
+      return draft?.saved && draft.source.name === row.name
+        && draft.source.content === row.content && draft.source.type === row.type
+    })
+    if (acknowledged.length === 0) return
+    setSourceDraftState((previous) => {
+      if (previous.scope !== sourceScope) return previous
+      const drafts = { ...previous.drafts }
+      for (const row of acknowledged) {
+        if (drafts[row.id] === sourceDrafts[row.id]) delete drafts[row.id]
+      }
+      return { scope: sourceScope, drafts }
+    })
+  }, [persistedSources, sourceDrafts, sourceScope])
 
   // Active section data
   const activeSection = activeSectionId
@@ -381,7 +531,13 @@ export function ProposalWorkspace({
 
   const effectiveActiveSectionId = (activeSection as { id?: bigint } | null)?.id ?? null
 
-  const activeSectionLineItems = lineItemsList.filter(
+  // The line items query is org-wide; reorder needs this proposal's complete, ordered set.
+  const proposalLineItems = useMemo(
+    () => proposalLineItemsInOrder(lineItemsList as Record<string, unknown>[], proposalId),
+    [lineItemsList, proposalId],
+  )
+
+  const activeSectionLineItems = proposalLineItems.filter(
     (item) => effectiveActiveSectionId && String((item as { sectionId?: unknown }).sectionId) === String(effectiveActiveSectionId)
   )
 
@@ -405,8 +561,8 @@ export function ProposalWorkspace({
     return map
   }, [proposalPresence])
 
-  // Total proposal value from all line items
-  const totalValue = lineItemsList.reduce((sum: number, item) => {
+  // Total proposal value across this proposal's sections
+  const totalValue = proposalLineItems.reduce((sum: number, item) => {
     const quantity = (item as { quantity?: number }).quantity ?? 1
     const priceUnit = (item as { priceUnit?: number }).priceUnit ?? 0
     const discount = (item as { discount?: number }).discount ?? 0
@@ -432,6 +588,16 @@ export function ProposalWorkspace({
   const applyTemplate = useApplyProposalTemplate()
   const upsertCompliance = useUpsertProposalComplianceRequirement()
   const createIntent = useCreateProposalIntegrationIntent()
+  const recordBidDecision = useRecordProposalBidDecision()
+  const convertToProject = useConvertProposalToProject()
+  const upsertProcurementScore = useUpsertProposalProcurementScore()
+  const resolveSectionConflict = useResolveProposalSectionConflict()
+  const reorderLineItems = useReorderProposalLineItems()
+  const createTemplate = useCreateProposalTemplate()
+  const { askForm, formDialog } = useFormDialog()
+
+  // Revision conflict on the active section: the rejected draft is kept ("mine"); the live row is "theirs".
+  const [sectionConflict, setSectionConflict] = useState<SectionConflict | null>(null)
 
   const libraryTemplates = useMemo(
     () =>
@@ -447,59 +613,79 @@ export function ProposalWorkspace({
     [templatesList, _companyId],
   )
 
-  const sourceDispatch = useCallback(
-    (action: WorkspaceAction) => {
-      switch (action.type) {
-        case "ADD_SOURCE":
-          addSourceDoc.mutate({
-            proposalId: proposalIdBig,
-            name: action.source.name,
-            content: action.source.content,
-            docType: action.source.type,
-            wordCount: action.source.wordCount,
-          })
-          break
-        case "REMOVE_SOURCE": {
-          const id = action.id
-          if (/^\d+$/.test(id)) {
-            deleteSourceDoc.mutate({ docId: BigInt(id) })
-          }
-          break
-        }
-        case "UPDATE_SOURCE_CONTENT": {
-          const id = action.id
-          if (/^\d+$/.test(id)) {
-            updateSourceDoc.mutate({
-              docId: BigInt(id),
-              content: action.content,
-              wordCount: countWords(action.content),
-            })
-          }
-          break
-        }
-        default:
-          break
-      }
+  const editSource = useCallback((source: SourceDocument, contentEdited = false) => {
+    setSourceDraftState((previous) => ({
+      scope: sourceScope,
+      drafts: {
+        ...(previous.scope === sourceScope ? previous.drafts : {}),
+        [source.id]: {
+          source,
+          saved: false,
+          contentEdited: contentEdited || (previous.scope === sourceScope && previous.drafts[source.id]?.contentEdited === true),
+        },
+      },
+    }))
+  }, [sourceScope])
 
-      setDraftSources((prev) => {
-        switch (action.type) {
-          case "ADD_SOURCE":
-            return [...prev, action.source]
-          case "REMOVE_SOURCE":
-            return prev.filter((s) => s.id !== action.id)
-          case "UPDATE_SOURCE_CONTENT":
-            return prev.map((s) =>
-              s.id === action.id
-                ? { ...s, content: action.content, wordCount: countWords(action.content) }
-                : s,
-            )
-          default:
-            return prev
-        }
+  const sourceDispatch = useCallback((action: WorkspaceAction) => {
+    if (action.type === "ADD_SOURCE") {
+      editSource(action.source)
+    } else if (action.type === "REMOVE_SOURCE") {
+      if (/^\d+$/.test(action.id)) deleteSourceDoc.mutate({ docId: BigInt(action.id) })
+      setSourceDraftState((previous) => {
+        if (previous.scope !== sourceScope) return previous
+        const drafts = { ...previous.drafts }
+        delete drafts[action.id]
+        return { scope: sourceScope, drafts }
       })
-    },
-    [addSourceDoc, deleteSourceDoc, updateSourceDoc, proposalIdBig],
-  )
+    } else if (action.type === "UPDATE_SOURCE_CONTENT") {
+      const source = draftSources.find((row) => row.id === action.id)
+      if (source) editSource({ ...source, content: action.content, wordCount: countWords(action.content) }, true)
+    }
+  }, [deleteSourceDoc, draftSources, editSource, sourceScope])
+
+  const handleSaveSource = useCallback(async (source: SourceDocument) => {
+    if (sourceSaveInFlight.current) return
+    sourceSaveInFlight.current = true
+    setSavingSource({ scope: sourceScope, id: source.id })
+    setSourceSaveError(null)
+    const isPersisted = /^\d+$/.test(source.id)
+    const params = {
+      name: source.name,
+      content: source.content,
+      docType: source.type,
+      wordCount: source.wordCount,
+    }
+    try {
+      if (isPersisted) {
+        const contentEdited = sourceDrafts[source.id]?.contentEdited
+        await updateSourceDoc.mutateAsync({
+          docId: BigInt(source.id),
+          name: source.name,
+          ...(contentEdited ? { content: source.content, wordCount: source.wordCount } : {}),
+        })
+      } else {
+        await addSourceDoc.mutateAsync({ proposalId: proposalIdBig, ...params })
+      }
+      setSourceDraftState((previous) => {
+        if (previous.scope !== sourceScope || previous.drafts[source.id]?.source !== source) return previous
+        const drafts = { ...previous.drafts }
+        if (isPersisted) drafts[source.id] = { source, saved: true, contentEdited: false }
+        else delete drafts[source.id]
+        return { scope: sourceScope, drafts }
+      })
+      if (currentSourceScope.current === sourceScope) {
+        showWorkflowToast({ kind: "success", title: t("common.actionCompleted", { action: t("common.save") }) })
+      }
+    } catch (error) {
+      if (currentSourceScope.current === sourceScope) {
+        setSourceSaveError({ scope: sourceScope, message: error instanceof Error ? error.message : t("common.error.generic") })
+      }
+    } finally {
+      sourceSaveInFlight.current = false
+      setSavingSource(null)
+    }
+  }, [addSourceDoc, updateSourceDoc, proposalIdBig, sourceDrafts, sourceScope, t])
 
   // ── Presence cleanup on unmount ─────────────────────────────────────────────
   const clearPresenceMutateRef = useRef(clearPresence.mutate)
@@ -551,38 +737,120 @@ export function ProposalWorkspace({
     })
   }, [proposalIdBig, proposalSections, upsertSection])
 
+  /** Sends a section save; on a revision conflict keeps the rejected draft instead of dropping it. */
+  const saveSectionWithConflictCapture = useCallback(
+    (
+      sectionId: bigint,
+      expectedRevision: number,
+      draft: SectionDraft,
+      options?: { onSettled?: () => void },
+    ) => {
+      upsertSection.mutate(
+        {
+          proposalId: proposalIdBig,
+          sectionId,
+          expectedRevision,
+          title: draft.title,
+          content: draft.content,
+          status: draft.status,
+          sequence: draft.sequence,
+          aiSuggestion: draft.aiSuggestion ?? undefined,
+        },
+        {
+          ...options,
+          onError: (error) => {
+            const revisions = readSectionConflictError(error)
+            if (revisions) setSectionConflict({ sectionId: String(sectionId), draft, ...revisions })
+          },
+        },
+      )
+    },
+    [proposalIdBig, upsertSection],
+  )
+
   const handleSaveContent = useCallback((content: string, sectionStatus: SectionStatus) => {
     if (!effectiveActiveSectionId) return
+    if (sectionConflict && String(effectiveActiveSectionId) === sectionConflict.sectionId) {
+      // Unresolved conflict: keep the latest edit in the draft rather than sending another stale save.
+      setSectionConflict(updateConflictDraft(sectionConflict, { content, status: sectionStatus }))
+      return
+    }
     setIsSaving(true)
     const wordCount = countWords(content)
-    upsertSection.mutate(
+    saveSectionWithConflictCapture(
+      effectiveActiveSectionId,
+      (activeSection as { revision?: number })?.revision ?? 0,
       {
-        proposalId: proposalIdBig,
-        sectionId: effectiveActiveSectionId,
-        expectedRevision: (activeSection as { revision?: number })?.revision ?? 0,
         title: (activeSection as { title?: string })?.title ?? "",
         content,
         status: sectionStatus,
         sequence: (activeSection as { sequence?: number })?.sequence ?? 0,
-        aiSuggestion: (activeSection as { aiSuggestion?: string })?.aiSuggestion ?? undefined,
+        aiSuggestion: (activeSection as { aiSuggestion?: string })?.aiSuggestion ?? null,
       },
-      { onSettled: () => setIsSaving(false) }
+      { onSettled: () => setIsSaving(false) },
     )
     void wordCount // used server-side
-  }, [proposalIdBig, effectiveActiveSectionId, activeSection, upsertSection])
+  }, [effectiveActiveSectionId, activeSection, sectionConflict, saveSectionWithConflictCapture])
 
   const handleSaveTitle = useCallback((title: string) => {
     if (!effectiveActiveSectionId) return
-    upsertSection.mutate({
-      proposalId: proposalIdBig,
-      sectionId: effectiveActiveSectionId,
-      expectedRevision: (activeSection as { revision?: number })?.revision ?? 0,
-      title,
-      content: (activeSection as { content?: string })?.content ?? "",
-      status: ((activeSection as { status?: string })?.status as string)?.toLowerCase() ?? "draft",
-      sequence: (activeSection as { sequence?: number })?.sequence ?? 0,
+    if (sectionConflict && String(effectiveActiveSectionId) === sectionConflict.sectionId) {
+      setSectionConflict(updateConflictDraft(sectionConflict, { title }))
+      return
+    }
+    saveSectionWithConflictCapture(
+      effectiveActiveSectionId,
+      (activeSection as { revision?: number })?.revision ?? 0,
+      {
+        title,
+        content: (activeSection as { content?: string })?.content ?? "",
+        status: ((activeSection as { status?: string })?.status as string)?.toLowerCase() ?? "draft",
+        sequence: (activeSection as { sequence?: number })?.sequence ?? 0,
+        aiSuggestion: null,
+      },
+    )
+  }, [effectiveActiveSectionId, activeSection, sectionConflict, saveSectionWithConflictCapture])
+
+  const [isResolvingConflict, setIsResolvingConflict] = useState(false)
+
+  const handleKeepMine = useCallback(async () => {
+    if (!sectionConflict) return
+    setIsResolvingConflict(true)
+    try {
+      await resolveSectionConflict.mutateAsync(
+        sectionResolveParams(proposalIdBig, sectionConflict.sectionId, sectionConflict.draft),
+      )
+      setSectionConflict(null)
+      showWorkflowToast({
+        kind: "success",
+        title: t("proposalWorkspace.sectionConflict.resolved", { defaultValue: "Your version was saved" }),
+      })
+    } catch (error) {
+      showWorkflowToast({
+        kind: "error",
+        title: t("proposalWorkspace.sectionConflict.resolveFailed", { defaultValue: "Could not save your version" }),
+        description: error instanceof Error ? error.message : String(error),
+      })
+    } finally {
+      setIsResolvingConflict(false)
+    }
+  }, [proposalIdBig, resolveSectionConflict, sectionConflict, t])
+
+  const handleKeepTheirs = useCallback(() => {
+    setSectionConflict(null)
+    showWorkflowToast({
+      kind: "success",
+      title: t("proposalWorkspace.sectionConflict.discarded", { defaultValue: "Your edits were discarded; showing the server version" }),
     })
-  }, [proposalIdBig, effectiveActiveSectionId, activeSection, upsertSection])
+  }, [t])
+
+  const sectionConflictView = useMemo(
+    () =>
+      sectionConflict && String(effectiveActiveSectionId) === sectionConflict.sectionId
+        ? buildSectionConflictView(sectionConflict, activeSection as Record<string, unknown> | null)
+        : null,
+    [sectionConflict, effectiveActiveSectionId, activeSection],
+  )
 
   const handleApplyStructure = useCallback(() => {
     if (!analysis) return
@@ -623,6 +891,314 @@ export function ProposalWorkspace({
     setStatus(newStatus)
     updateStatus.mutate({ proposalId: proposalIdBig, status: newStatus })
   }, [proposalIdBig, updateStatus])
+
+  const handleRecordBidDecision = useCallback(async () => {
+    const title = t("proposalWorkspace.bidDecision.title", { defaultValue: "Record bid decision" })
+    const values = await askForm({
+      title,
+      description: t("proposalWorkspace.bidDecision.description", {
+        defaultValue: "A bid decision is required before this proposal can be submitted.",
+      }),
+      fields: [
+        {
+          id: "decision",
+          name: "decision",
+          label: t("proposalWorkspace.bidDecision.decision", { defaultValue: "Decision" }),
+          type: "select",
+          required: true,
+          options: [
+            { value: "bid", label: t("proposalWorkspace.bidDecision.bid", { defaultValue: "Bid" }) },
+            { value: "no_bid", label: t("proposalWorkspace.bidDecision.noBid", { defaultValue: "No bid" }) },
+          ],
+        },
+        {
+          id: "rationale",
+          name: "rationale",
+          label: t("proposalWorkspace.bidDecision.rationale", { defaultValue: "Rationale" }),
+          type: "textarea",
+          required: true,
+        },
+      ],
+    })
+    if (values == null) return
+    const failed = t("proposalWorkspace.bidDecision.failed", { defaultValue: "Record bid decision failed" })
+    const input = parseBidDecisionInput(values)
+    if (input == null) {
+      showWorkflowToast({
+        kind: "error",
+        title: failed,
+        description: t("proposalWorkspace.bidDecision.invalid", {
+          defaultValue: "Choose bid or no bid and give a rationale.",
+        }),
+      })
+      return
+    }
+    try {
+      await recordBidDecision.mutateAsync({ proposalId: proposalIdBig, ...input })
+      showWorkflowToast({
+        kind: "success",
+        title: t("proposalWorkspace.bidDecision.done", { defaultValue: "Bid decision recorded" }),
+      })
+    } catch (error) {
+      showWorkflowToast({
+        kind: "error",
+        title: failed,
+        description: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }, [askForm, proposalIdBig, recordBidDecision, t])
+
+  const handleConvertToProject = useCallback(async () => {
+    const title = t("proposalWorkspace.convertToProject.title", { defaultValue: "Convert to project" })
+    const values = await askForm({
+      title,
+      description: t("proposalWorkspace.convertToProject.description", {
+        defaultValue: "Creates a project from this awarded proposal. A proposal can only be converted once.",
+      }),
+      fields: [
+        {
+          id: "billType",
+          name: "billType",
+          label: t("proposalWorkspace.convertToProject.billType", { defaultValue: "Billing" }),
+          type: "select",
+          required: true,
+          defaultValue: "customer_task",
+          width: "1/2",
+          options: PROJECT_BILL_TYPES.map((value) => ({
+            value,
+            label: t(`proposalWorkspace.convertToProject.billTypes.${value}`, {
+              defaultValue: { customer_task: "Billed by task", customer_project: "Billed by project", no: "Not billable" }[value],
+            }),
+          })),
+        },
+        {
+          id: "pricingType",
+          name: "pricingType",
+          label: t("proposalWorkspace.convertToProject.pricingType", { defaultValue: "Pricing" }),
+          type: "select",
+          required: true,
+          defaultValue: "task_rate",
+          width: "1/2",
+          options: PROJECT_PRICING_TYPES.map((value) => ({
+            value,
+            label: t(`proposalWorkspace.convertToProject.pricingTypes.${value}`, {
+              defaultValue: { task_rate: "Task rate", fixed_rate: "Fixed rate", employee_rate: "Employee rate" }[value],
+            }),
+          })),
+        },
+      ],
+    })
+    if (values == null) return
+    const failed = t("proposalWorkspace.convertToProject.failed", { defaultValue: "Convert to project failed" })
+    const input = parseProjectConversionInput(values)
+    if (input == null) {
+      showWorkflowToast({
+        kind: "error",
+        title: failed,
+        description: t("proposalWorkspace.convertToProject.invalid", {
+          defaultValue: "Choose a billing type and a pricing type.",
+        }),
+      })
+      return
+    }
+    try {
+      await convertToProject.mutateAsync({ proposalId: proposalIdBig, ...input })
+      showWorkflowToast({
+        kind: "success",
+        title: t("proposalWorkspace.convertToProject.done", { defaultValue: "Project created from proposal" }),
+      })
+    } catch (error) {
+      showWorkflowToast({
+        kind: "error",
+        title: failed,
+        description: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }, [askForm, convertToProject, proposalIdBig, t])
+
+  const handleEditProcurementScore = useCallback(
+    async (existing?: ProcurementScoreView) => {
+      const values = await askForm({
+        title: existing
+          ? t("proposalWorkspace.procurementScores.editTitle", { defaultValue: "Edit procurement score" })
+          : t("proposalWorkspace.procurementScores.addTitle", { defaultValue: "Add procurement score" }),
+        description: t("proposalWorkspace.procurementScores.description", {
+          defaultValue: "A score is identified by its country pack and score kind; saving an existing pair updates it.",
+        }),
+        fields: [
+          {
+            id: "countryPackKey",
+            name: "countryPackKey",
+            label: t("proposalWorkspace.procurementScores.countryPackKey", { defaultValue: "Country pack key" }),
+            type: "text",
+            required: true,
+            defaultValue: existing?.countryPackKey,
+            width: "1/2",
+          },
+          {
+            id: "scoreKind",
+            name: "scoreKind",
+            label: t("proposalWorkspace.procurementScores.scoreKind", { defaultValue: "Score kind" }),
+            type: "text",
+            required: true,
+            defaultValue: existing?.scoreKind,
+            width: "1/2",
+          },
+          {
+            id: "scoreValue",
+            name: "scoreValue",
+            label: t("proposalWorkspace.procurementScores.scoreValue", { defaultValue: "Score" }),
+            type: "number",
+            required: true,
+            defaultValue: existing?.scoreValue,
+            width: "1/2",
+          },
+          {
+            id: "maxValue",
+            name: "maxValue",
+            label: t("proposalWorkspace.procurementScores.maxValue", { defaultValue: "Maximum" }),
+            type: "number",
+            required: true,
+            defaultValue: existing?.maxValue,
+            width: "1/2",
+          },
+          {
+            id: "notes",
+            name: "notes",
+            label: t("proposalWorkspace.procurementScores.notes", { defaultValue: "Notes" }),
+            type: "textarea",
+            defaultValue: existing?.notes,
+          },
+        ],
+      })
+      if (values == null) return
+      const failed = t("proposalWorkspace.procurementScores.failed", { defaultValue: "Save procurement score failed" })
+      const parsed = parseProcurementScoreInput(values)
+      if (!parsed.ok) {
+        showWorkflowToast({
+          kind: "error",
+          title: failed,
+          description:
+            parsed.reason === "required"
+              ? t("proposalWorkspace.procurementScores.invalidKeys", {
+                  defaultValue: "Country pack key and score kind are required.",
+                })
+              : t("proposalWorkspace.procurementScores.invalidNumbers", {
+                  defaultValue: "Score and maximum must be numbers.",
+                }),
+        })
+        return
+      }
+      try {
+        await upsertProcurementScore.mutateAsync({ proposalId: proposalIdBig, ...parsed.value })
+        showWorkflowToast({
+          kind: "success",
+          title: t("proposalWorkspace.procurementScores.done", { defaultValue: "Procurement score saved" }),
+        })
+      } catch (error) {
+        showWorkflowToast({
+          kind: "error",
+          title: failed,
+          description: error instanceof Error ? error.message : String(error),
+        })
+      }
+    },
+    [askForm, proposalIdBig, upsertProcurementScore, t],
+  )
+
+  const handleSaveAsTemplate = useCallback(async () => {
+    const values = await askForm({
+      title: t("proposalWorkspace.saveAsTemplate.title", { defaultValue: "Save as template" }),
+      description: t("proposalWorkspace.saveAsTemplate.description", {
+        defaultValue: "Saves this proposal's sections (titles and content) to the template library.",
+      }),
+      fields: [
+        {
+          id: "name",
+          name: "name",
+          label: t("proposalWorkspace.saveAsTemplate.name", { defaultValue: "Template name" }),
+          type: "text",
+          required: true,
+          defaultValue: proposalTitle,
+        },
+        {
+          id: "category",
+          name: "category",
+          label: t("proposalWorkspace.saveAsTemplate.category", { defaultValue: "Category" }),
+          type: "text",
+          required: true,
+          defaultValue: DEFAULT_TEMPLATE_CATEGORY,
+          width: "1/2",
+        },
+        {
+          id: "locale",
+          name: "locale",
+          label: t("proposalWorkspace.saveAsTemplate.locale", { defaultValue: "Locale" }),
+          type: "text",
+          required: true,
+          defaultValue: DEFAULT_TEMPLATE_LOCALE,
+          width: "1/2",
+        },
+        {
+          id: "countryPackKey",
+          name: "countryPackKey",
+          label: t("proposalWorkspace.saveAsTemplate.countryPackKey", { defaultValue: "Country pack key (optional)" }),
+          type: "text",
+        },
+      ],
+    })
+    if (values == null) return
+    const failed = t("proposalWorkspace.saveAsTemplate.failed", { defaultValue: "Save as template failed" })
+    const parsed = parseSectionTemplateInput(values, proposalSections as Record<string, unknown>[])
+    if (!parsed.ok) {
+      showWorkflowToast({
+        kind: "error",
+        title: failed,
+        description:
+          parsed.reason === "sections"
+            ? t("proposalWorkspace.saveAsTemplate.noSections", { defaultValue: "Add at least one section first." })
+            : t("proposalWorkspace.saveAsTemplate.invalid", {
+                defaultValue: "Template name, category and locale are required.",
+              }),
+      })
+      return
+    }
+    try {
+      await createTemplate.mutateAsync(parsed.value)
+      showWorkflowToast({
+        kind: "success",
+        title: t("proposalWorkspace.saveAsTemplate.done", { defaultValue: "Template saved" }),
+      })
+    } catch (error) {
+      showWorkflowToast({
+        kind: "error",
+        title: failed,
+        description: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }, [askForm, createTemplate, proposalSections, proposalTitle, t])
+
+  const handleMoveLineItem = useCallback(
+    async (id: bigint, direction: LineItemMoveDirection) => {
+      const orderedIds = moveLineItemOrder(
+        proposalLineItems,
+        activeSectionLineItems.map((item) => String((item as { id?: unknown }).id)),
+        String(id),
+        direction,
+      )
+      if (orderedIds == null) return
+      try {
+        await reorderLineItems.mutateAsync({ proposalId: proposalIdBig, orderedIds })
+      } catch (error) {
+        showWorkflowToast({
+          kind: "error",
+          title: t("proposalWorkspace.reorderLineItems.failed", { defaultValue: "Reorder line items failed" }),
+          description: error instanceof Error ? error.message : String(error),
+        })
+      }
+    },
+    [activeSectionLineItems, proposalIdBig, proposalLineItems, reorderLineItems, t],
+  )
 
   const handleSaveVersion = useCallback((message: string) => {
     saveVersion.mutate({ proposalId: proposalIdBig, message })
@@ -707,6 +1283,20 @@ export function ProposalWorkspace({
     }
   })
 
+  const compactPanels = [
+    { id: "sections", label: t("proposalWorkspace.sectionSidebar.sections") },
+    { id: "ai", label: t("proposalWorkspace.aiPanel.aiAnalysis") },
+    { id: "history", label: t("proposalWorkspace.versionHistoryBar.title") },
+  ] as const
+
+  function closeAiPane() {
+    setAiPanelCollapsed(true)
+    setCompactPane(null)
+    // Both controls are mounted. Only the control for the current layout can receive focus.
+    desktopAiToggle.current?.focus()
+    aiPaneToggle.current?.focus()
+  }
+
   return (
     <>
       {/* Print styles */}
@@ -721,6 +1311,8 @@ export function ProposalWorkspace({
         }
       `}</style>
 
+      {formDialog}
+
       {/* Hidden print target */}
       <div id="proposal-print-root" className="hidden print:block">
         <h1>{proposalTitle}</h1>
@@ -732,16 +1324,16 @@ export function ProposalWorkspace({
         ))}
       </div>
 
-      <div className="flex flex-col h-full bg-background no-print">
+      <div className="@container/proposal flex h-full min-h-0 min-w-0 flex-col bg-background no-print" data-testid="proposal-workspace">
         {/* ── Top bar ─────────────────────────────────────────────────────── */}
-        <header className="flex items-center gap-3 px-4 py-2.5 border-b border-border bg-background shrink-0 z-10">
+        <header className="z-10 flex max-h-[45dvh] shrink-0 flex-wrap items-center gap-3 overflow-y-auto border-b border-border bg-background px-4 py-2.5">
           <Link href="/proposals" className="p-1.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors">
             <ArrowLeft className="h-4 w-4" />
           </Link>
 
-          <h1 data-testid="proposal-workspace-title" className="text-sm font-medium text-foreground truncate">{proposalTitle}</h1>
+          <h1 data-testid="proposal-workspace-title" className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{proposalTitle}</h1>
 
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
             <PresenceBar
               presenceRows={proposalPresence as ProposalPresence[]}
               sections={proposalSections as Record<string, unknown>[]}
@@ -774,60 +1366,163 @@ export function ProposalWorkspace({
               />
             </div>
 
-            <div className="relative group">
-              <Button variant="outline" size="sm" className="gap-1">
-                {t("proposalWorkspace.status.label")}
-                <ChevronDown className="h-3.5 w-3.5" />
+            {canRecordBidDecision ? (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={recordBidDecision.isPending || proposalIdBig === 0n}
+                data-testid="proposal-bid-decision"
+                onClick={() => void handleRecordBidDecision()}
+              >
+                {t("proposalWorkspace.bidDecision.button", { defaultValue: "Bid / no bid" })}
               </Button>
-              <div className="absolute right-0 top-full mt-1 w-40 bg-popover border border-border rounded shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-20">
+            ) : null}
+
+            {canConvertToProject ? (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!convertToProjectReady || convertToProject.isPending || proposalIdBig === 0n}
+                title={
+                  convertToProjectReady
+                    ? undefined
+                    : t("proposalWorkspace.convertToProject.unavailable", {
+                        defaultValue: "Only an awarded proposal without a project can be converted.",
+                      })
+                }
+                data-testid="proposal-convert-to-project"
+                onClick={() => void handleConvertToProject()}
+              >
+                {t("proposalWorkspace.convertToProject.button", { defaultValue: "Convert to project" })}
+              </Button>
+            ) : null}
+
+            {canSaveAsTemplate ? (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={createTemplate.isPending || proposalSections.length === 0}
+                data-testid="proposal-save-as-template"
+                onClick={() => void handleSaveAsTemplate()}
+              >
+                {t("proposalWorkspace.saveAsTemplate.button", { defaultValue: "Save as template" })}
+              </Button>
+            ) : null}
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="gap-1">
+                  {t("proposalWorkspace.status.label")}
+                  <ChevronDown className="h-3.5 w-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-40">
                 {getStatusOptions(t).map((opt) => (
-                  <button
+                  <DropdownMenuItem
                     key={opt.value}
-                    className={cn(
-                      "w-full text-left px-3 py-2 text-sm hover:bg-accent hover:text-accent-foreground first:rounded-t last:rounded-b",
-                      status === opt.value && "bg-accent"
-                    )}
+                    className={cn(status === opt.value && "bg-accent")}
                     onClick={() => handleStatusChange(opt.value)}
                   >
                     {opt.label}
-                  </button>
+                  </DropdownMenuItem>
                 ))}
-              </div>
-            </div>
+              </DropdownMenuContent>
+            </DropdownMenu>
 
-            <Button variant="default" size="sm" onClick={() => setAiPanelCollapsed((v) => !v)}>
+            <Button
+              ref={desktopAiToggle}
+              variant="default"
+              size="sm"
+              className="hidden @min-[80rem]/proposal:inline-flex"
+              aria-expanded={!aiPanelCollapsed}
+              aria-controls={`${layoutId}-ai`}
+              onClick={() => setAiPanelCollapsed((value) => !value)}
+            >
               {aiPanelCollapsed ? t("proposalWorkspace.showAiPanel") : t("proposalWorkspace.hideAiPanel")}
             </Button>
           </div>
         </header>
 
-        {/* ── Main workspace ─────────────────────────────────────────────────── */}
-        <div className="flex flex-1 overflow-hidden">
-          <SectionSidebar
-            sections={proposalSections as Record<string, unknown>[]}
-            sourceDocs={proposalSourceDocs as ProposalSourceDoc[]}
-            activeSectionId={effectiveActiveSectionId}
-            presenceBySection={presenceBySection}
-            totalValue={totalValue}
-            libraryTemplates={libraryTemplates}
-            onSelectSection={handleSelectSection}
-            onAddSection={handleAddSection}
-            onApplyLibraryTemplate={(templateId) =>
-              applyTemplate.mutate({ proposalId: proposalIdBig, templateId })
-            }
-            onDeleteSection={(id) => deleteSection.mutate({ sectionId: id })}
-            onAddSourceDoc={() => setShowDocInput(true)}
-            onDeleteSourceDoc={(id) => deleteSourceDoc.mutate({ docId: id })}
-            complianceSlot={
-              <ComplianceChecklist
-                rows={proposalCompliance as Record<string, unknown>[]}
-                proposalId={proposalIdBig}
-                onToggleComplete={handleToggleCompliance}
-              />
-            }
-          />
+        <div className="flex shrink-0 flex-wrap gap-1 border-b border-border px-3 py-2 @min-[80rem]/proposal:hidden">
+          {compactPanels.map(({ id, label }) => (
+            <Button
+              key={id}
+              ref={id === "ai" ? aiPaneToggle : undefined}
+              type="button"
+              size="sm"
+              variant={compactPane === id ? "secondary" : "ghost"}
+              className="h-auto min-h-9 max-w-full whitespace-normal"
+              aria-expanded={compactPane === id}
+              aria-controls={`${layoutId}-${id}`}
+              onClick={() => setCompactPane((current) => current === id ? null : id)}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
 
-          <div className="flex-1 flex overflow-hidden">
+        {/* Keep the editor and its auxiliary panels mounted across layout changes. */}
+        <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+          <div
+            id={`${layoutId}-sections`}
+            className={cn(
+              "min-h-0 min-w-0 flex-1 flex-col overflow-hidden @min-[80rem]/proposal:flex @min-[80rem]/proposal:w-56 @min-[80rem]/proposal:flex-none @min-[80rem]/proposal:border-r",
+              compactPane === "sections" ? "flex" : "hidden",
+            )}
+          >
+            <SectionSidebar
+              sections={proposalSections as Record<string, unknown>[]}
+              sourceDocs={proposalSourceDocs as ProposalSourceDoc[]}
+              activeSectionId={effectiveActiveSectionId}
+              presenceBySection={presenceBySection}
+              totalValue={totalValue}
+              libraryTemplates={libraryTemplates}
+              onSelectSection={(id) => {
+                handleSelectSection(id)
+                if (compactPane === "sections") {
+                  setCompactPane(null)
+                  requestAnimationFrame(() => editorRegion.current?.focus())
+                }
+              }}
+              onAddSection={handleAddSection}
+              onApplyLibraryTemplate={(templateId) =>
+                applyTemplate.mutate({ proposalId: proposalIdBig, templateId })
+              }
+              onDeleteSection={(id) => deleteSection.mutate({ sectionId: id })}
+              onAddSourceDoc={() => {
+                setShowDocInput(true)
+                setAiPanelCollapsed(false)
+                setCompactPane("ai")
+                requestAnimationFrame(() => aiPaneToggle.current?.focus())
+              }}
+              onDeleteSourceDoc={(id) => deleteSourceDoc.mutate({ docId: id })}
+              complianceSlot={
+                <>
+                  <ComplianceChecklist
+                    rows={proposalCompliance as Record<string, unknown>[]}
+                    proposalId={proposalIdBig}
+                    onToggleComplete={handleToggleCompliance}
+                  />
+                  <ProcurementScoresPanel
+                    scores={procurementScores}
+                    canEdit={canManageProcurementScores}
+                    disabled={upsertProcurementScore.isPending || proposalIdBig === 0n}
+                    onAdd={() => void handleEditProcurementScore()}
+                    onEdit={(score) => void handleEditProcurementScore(score)}
+                  />
+                </>
+              }
+            />
+          </div>
+
+          <div
+            ref={editorRegion}
+            tabIndex={-1}
+            className={cn(
+              "min-h-0 min-w-0 flex-1 overflow-hidden outline-none @min-[80rem]/proposal:flex",
+              compactPane ? "hidden" : "flex",
+            )}
+          >
             <SectionEditor
               section={activeSection as unknown as TenderSection | null}
               lineItems={activeSectionLineItems as unknown as { id: string; productName: string; quantity: number; priceUnit: number; discount: number; subtotal: number }[]}
@@ -837,6 +1532,17 @@ export function ProposalWorkspace({
               onSaveContent={handleSaveContent}
               onSaveTitle={handleSaveTitle}
               onFocus={handleEditorFocus}
+              conflict={
+                sectionConflictView
+                  ? {
+                      view: sectionConflictView,
+                      canKeepMine: canResolveSectionConflict,
+                      isResolving: isResolvingConflict || Boolean(resolveSectionConflict.isPending),
+                      onKeepMine: () => void handleKeepMine(),
+                      onKeepTheirs: handleKeepTheirs,
+                    }
+                  : null
+              }
               onAddLineItem={(productId, productName, priceUnit) =>
                 addLineItem.mutate({
                   proposalId: proposalIdBig,
@@ -859,6 +1565,8 @@ export function ProposalWorkspace({
                 })
               }
               onDeleteLineItem={(id) => deleteLineItem.mutate({ lineItemId: id })}
+              onMoveLineItem={canReorderLineItems ? (id, direction) => void handleMoveLineItem(id, direction) : undefined}
+              isReorderingLineItems={reorderLineItems.isPending || proposalIdBig === 0n}
               onAddComment={(content) => {
                 if (!effectiveActiveSectionId) return
                 addComment.mutate({
@@ -871,72 +1579,92 @@ export function ProposalWorkspace({
               }}
               onResolveComment={(id) => resolveComment.mutate(id)}
             />
-
-            {aiPanelCollapsed ? null : (
-              <div className="w-80 border-l border-border bg-muted/20 flex flex-col">
-                <div className="px-3 py-2 border-b border-border flex items-center justify-between">
-                  <span className="text-sm font-medium">{t("proposalWorkspace.aiPanel.aiAnalysis")}</span>
-                  <Button variant="ghost" size="sm" onClick={() => setAiPanelCollapsed(true)}>✕</Button>
-                </div>
-
-                <div className="flex-1 overflow-y-auto p-3 space-y-3">
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="gap-1"
-                      onClick={() => setShowDocInput((v) => !v)}
-                    >
-                      <Upload className="h-4 w-4" />
-                      {showDocInput ? t("proposalWorkspace.hideSourceDocs") : t("proposalWorkspace.sourceDocs")}
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={handleAnalyze}
-                      disabled={isAnalyzing || proposalSourceDocs.length === 0}
-                    >
-                      {isAnalyzing ? t("proposalWorkspace.analyzing") : t("proposalWorkspace.analyze")}
-                    </Button>
-                  </div>
-
-                  {showDocInput && (
-                    <DocumentInputPanel
-                      sources={draftSources}
-                      dispatch={sourceDispatch}
-                      onAnalyze={handleAnalyze}
-                      isAnalyzing={isAnalyzing}
-                    />
-                  )}
-
-                  {analyzeError && (
-                    <div className="text-xs text-destructive bg-destructive/10 p-2 rounded">
-                      {analyzeError}
-                    </div>
-                  )}
-
-                  <AIPanel
-                    analysis={analysis}
-                    isAnalyzing={isAnalyzing}
-                    analyzeError={analyzeError}
-                    onApplyStructure={handleApplyStructure}
-                    collapsed={false}
-                    onToggleCollapse={() => setAiPanelCollapsed(true)}
-                  />
-                </div>
-              </div>
-            )}
           </div>
 
-          {/* ── Version history (right sidebar) ───────────────────────────── */}
-          <div className="w-64 border-l border-border bg-muted/10 flex flex-col">
+          <aside
+            id={`${layoutId}-ai`}
+            aria-label={t("proposalWorkspace.aiPanel.aiAnalysis")}
+            className={cn(
+              "min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-muted/20 @min-[80rem]/proposal:w-80 @min-[80rem]/proposal:flex-none @min-[80rem]/proposal:border-l",
+              compactPane === "ai" ? "flex" : "hidden",
+              aiPanelCollapsed ? "@min-[80rem]/proposal:hidden" : "@min-[80rem]/proposal:flex",
+            )}
+          >
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 py-2">
+              <span className="text-sm font-medium">{t("proposalWorkspace.aiPanel.aiAnalysis")}</span>
+              <Button variant="ghost" size="icon-sm" aria-label={t("proposalWorkspace.hideAiPanel")} onClick={closeAiPane}>
+                <X aria-hidden="true" />
+              </Button>
+            </div>
+
+            <div className="min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 [overflow-wrap:anywhere]">
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-auto min-h-8 max-w-full gap-1 whitespace-normal"
+                  onClick={() => setShowDocInput((v) => !v)}
+                >
+                  <Upload className="h-4 w-4" />
+                  {showDocInput ? t("proposalWorkspace.hideSourceDocs") : t("proposalWorkspace.sourceDocs")}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="h-auto min-h-8 max-w-full whitespace-normal"
+                  onClick={handleAnalyze}
+                  disabled={isAnalyzing || proposalSourceDocs.length === 0}
+                >
+                  {isAnalyzing ? t("proposalWorkspace.analyzing") : t("proposalWorkspace.analyze")}
+                </Button>
+              </div>
+
+              {showDocInput && (
+                <DocumentInputPanel
+                  sources={draftSources}
+                  dispatch={sourceDispatch}
+                  onAnalyze={handleAnalyze}
+                  isAnalyzing={isAnalyzing}
+                  onRenameSource={(source, name) => editSource({ ...source, name })}
+                  onSaveSource={(source) => void handleSaveSource(source)}
+                  savingSourceId={savingSource?.scope === sourceScope ? savingSource.id : null}
+                  dirtySourceIds={Object.keys(sourceDrafts).filter((id) => !sourceDrafts[id].saved)}
+                  saveError={sourceSaveError?.scope === sourceScope ? sourceSaveError.message : null}
+                />
+              )}
+
+              {analyzeError && (
+                <div className="text-xs text-destructive bg-destructive/10 p-2 rounded">
+                  {analyzeError}
+                </div>
+              )}
+
+              <AIPanel
+                analysis={analysis}
+                isAnalyzing={isAnalyzing}
+                analyzeError={analyzeError}
+                onApplyStructure={handleApplyStructure}
+                collapsed={false}
+                onToggleCollapse={closeAiPane}
+              />
+            </div>
+          </aside>
+
+          <aside
+            id={`${layoutId}-history`}
+            aria-label={t("proposalWorkspace.versionHistoryBar.title")}
+            className={cn(
+              "min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain bg-muted/10 @min-[80rem]/proposal:flex @min-[80rem]/proposal:w-64 @min-[80rem]/proposal:flex-none @min-[80rem]/proposal:border-l",
+              compactPane === "history" ? "flex" : "hidden",
+            )}
+          >
             <VersionHistoryBar
               versions={localVersions}
               activeVersionId={null}
               currentSections={proposalSections as unknown as TenderSection[]}
               onRestoreVersion={handleRestoreVersion}
             />
-          </div>
+          </aside>
         </div>
       </div>
     </>

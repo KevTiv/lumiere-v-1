@@ -2,22 +2,24 @@
 //! Non-registry virtual resources are allowlisted in crates/stdb-auth/assets/query_exec_non_registry.json.
 
 use serde_json::Value;
-#[cfg(test)]
-use std::collections::HashSet;
 
 use crate::error::ApiError;
-use stdb_auth::{
-    identity_sql_literal, is_hr_pii_resource, registry_get, resolve_http_sql_columns,
-    FieldAccessContext,
-};
+use stdb_auth::{is_hr_pii_resource, registry_get, resolve_http_sql_columns, FieldAccessContext};
 use stdb_client::StdbClient;
 
 mod access_control;
 mod accounting;
 mod ai;
 mod authoritative;
+mod authoritative_search;
+mod authoritative_workspace;
+pub(crate) use authoritative_search::{
+    execute_authorized_resource_search, AuthoritativeSearchQuery,
+};
 mod company_scope;
+pub(crate) use company_scope::membership_company_id;
 mod crm;
+mod dashboard_access;
 mod documents;
 mod forms;
 mod hr;
@@ -29,20 +31,22 @@ mod registered;
 mod row_values;
 mod worklists;
 
-use access_control::{read_roles, read_user_organization, read_user_roles};
+use access_control::{
+    read_roles, read_user_organization, read_user_roles, require_ui_child_read_permission,
+};
 use ai::{
-    read_ai_action_drafts, read_ai_action_drafts_inbox, read_ai_agent_runs, read_ai_chat_messages,
-    read_ai_chat_sessions, read_ai_skill_fixtures, read_ai_skill_releases, read_ai_skill_test_runs,
-    read_ai_skill_versions,
+    read_ai_action_drafts, read_ai_agent_runs, read_ai_skill_fixtures, read_ai_skill_releases,
+    read_ai_skill_test_runs, read_ai_skill_versions,
 };
 pub use authoritative::execute_authorized_resource_record;
-#[cfg(test)]
-use authoritative::{authoritative_record_sql, AuthoritativeResourceScope};
+pub(crate) use authoritative::{
+    enrich_authoritative_currency, execute_authorized_resource_relations,
+};
 #[cfg(test)]
 pub(crate) use company_scope::enforce_requested_company;
 pub(crate) use company_scope::{
-    accounting_resource, authorize_membership_company_ids, crm_resource, inventory_resource,
-    iot_resource, optional_company_accounting_resource, purchasing_resource,
+    accounting_child_resource, accounting_resource, authorize_membership_company_ids, crm_resource,
+    inventory_resource, iot_resource, optional_company_accounting_resource, purchasing_resource,
     resolve_membership_company_id,
 };
 pub use company_scope::{
@@ -51,35 +55,18 @@ pub use company_scope::{
     resolve_sales_company_id,
 };
 use crm::filter_crm_company_rows;
-#[cfg(test)]
-use crm::filter_direct_crm_company_rows;
-#[cfg(test)]
-use crm::visible_parent_ids_from_rows;
+pub(crate) use documents::{
+    read_authoritative_document_metadata, read_document_versions, read_documents,
+    read_spreadsheet_document_rows, DocumentReadProjection,
+};
 use documents::{read_document_templates, read_mail_templates};
 use hr::{maybe_log_hr_pii_read, read_direct_reports, read_employees, read_my_employee};
 use messaging::read_queued_mail_messages;
+use row_values::row_company_matches;
 pub(crate) use row_values::{
-    filter_and_strip_archived, filter_and_strip_soft_deleted, has_iot_read_permission, row_u64,
+    filter_and_strip_soft_deleted, filter_resource_archived_rows, has_iot_read_permission,
+    plain_row_u64, plain_u64, preserve_query_timestamp_precision, row_id, row_id_u64, row_u64,
 };
-#[cfg(test)]
-use row_values::{
-    optional_u64, row_enum_tag_is, row_id_u64_strict, row_identity_option_is, row_not_soft_deleted,
-};
-
-fn row_company_matches(row: &Value, company_id: u64, allow_shared: bool) -> bool {
-    match row_u64(row, "companyId", "company_id") {
-        Ok(Some(id)) => id == company_id,
-        Ok(None) => allow_shared,
-        Err(_) => false,
-    }
-}
-
-fn filter_inventory_company_rows(resource: &str, company_id: u64, rows: &mut Vec<Value>) {
-    // product-categories with no company_id are org-shared and visible to all
-    // company members within the organization.
-    let allow_shared = matches!(resource, "product-categories");
-    rows.retain(|row| row_company_matches(row, company_id, allow_shared));
-}
 
 pub async fn execute_resource_query(
     client: &StdbClient,
@@ -107,7 +94,45 @@ pub async fn execute_resource_query_for_company(
     field_access: Option<&FieldAccessContext>,
     requested_company_id: Option<u64>,
 ) -> Result<Vec<Value>, ApiError> {
+    let mut rows = read_resource_query_for_company(
+        client,
+        resource,
+        organization_id,
+        identity_hex,
+        field_access,
+        requested_company_id,
+    )
+    .await?;
+    if resource == "message-batches" {
+        // Only the dedicated, reauthorized evidence route may attest why a
+        // recipient was excluded. Legacy caller metadata is never evidence.
+        messaging::strip_untrusted_batch_exclusions(&mut rows);
+    }
+    row_values::preserve_query_timestamp_precision(&mut rows);
+    Ok(rows)
+}
+
+async fn read_resource_query_for_company(
+    client: &StdbClient,
+    resource: &str,
+    organization_id: u64,
+    identity_hex: &str,
+    field_access: Option<&FieldAccessContext>,
+    requested_company_id: Option<u64>,
+) -> Result<Vec<Value>, ApiError> {
     let fa = field_access;
+    require_ui_child_read_permission(resource, organization_id, identity_hex, fa)?;
+    if matches!(resource, "dashboards" | "dashboard-widgets") {
+        return dashboard_access::read(
+            client,
+            resource,
+            organization_id,
+            identity_hex,
+            fa,
+            requested_company_id,
+        )
+        .await;
+    }
     if iot_resource(resource) && !has_iot_read_permission(fa, resource) {
         return Err(ApiError::Forbidden(format!(
             "Read permission denied for IoT resource '{resource}'"
@@ -134,6 +159,19 @@ pub async fn execute_resource_query_for_company(
     } else {
         None
     };
+    let map_company_id = match (resource, requested_company_id) {
+        ("fleet-vehicles" | "pos-terminals", Some(company_id)) => Some(
+            resolve_membership_company_id(
+                client,
+                organization_id,
+                identity_hex,
+                Some(company_id),
+                "Cannot query another company's map records",
+            )
+            .await?,
+        ),
+        _ => None,
+    };
     let purchasing_company_id = if purchasing_resource(resource) {
         Some(
             resolve_purchasing_company_id(
@@ -147,20 +185,22 @@ pub async fn execute_resource_query_for_company(
     } else {
         None
     };
-    let accounting_company_id =
-        if accounting_resource(resource) || optional_company_accounting_resource(resource) {
-            Some(
-                resolve_accounting_company_id(
-                    client,
-                    organization_id,
-                    identity_hex,
-                    requested_company_id,
-                )
-                .await?,
+    let accounting_company_id = if accounting_resource(resource)
+        || accounting_child_resource(resource)
+        || optional_company_accounting_resource(resource)
+    {
+        Some(
+            resolve_accounting_company_id(
+                client,
+                organization_id,
+                identity_hex,
+                requested_company_id,
             )
-        } else {
-            None
-        };
+            .await?,
+        )
+    } else {
+        None
+    };
     let iot_company_id = if iot_resource(resource) {
         Some(
             resolve_iot_company_id(client, organization_id, identity_hex, requested_company_id)
@@ -170,7 +210,18 @@ pub async fn execute_resource_query_for_company(
         None
     };
 
-    if let Some(rows) = crate::workflow_reads::execute_private_workflow_query(
+    if accounting_child_resource(resource) {
+        return accounting::read_accounting_child_rows(
+            client,
+            resource,
+            organization_id,
+            fa,
+            accounting_company_id,
+        )
+        .await;
+    }
+
+    if let Some(mut rows) = crate::workflow_reads::execute_private_workflow_query(
         client,
         resource,
         organization_id,
@@ -179,12 +230,39 @@ pub async fn execute_resource_query_for_company(
     )
     .await?
     {
+        if resource == "workflow-human-tasks-inbox" {
+            if let Some(company_id) = requested_company_id {
+                rows.retain(|row| row_company_matches(row, company_id, false));
+            }
+        }
         return Ok(rows);
     }
 
     match resource {
+        "hr-leave-allocations" | "hr-offboarding-checklists" | "hr-statutory-ids" => {
+            return hr::read_hr_child_rows(
+                client,
+                resource,
+                organization_id,
+                identity_hex,
+                fa,
+                requested_company_id,
+            )
+            .await;
+        }
+        "document-signature-requests" | "document-legal-holds" | "document-external-refs" => {
+            return documents::read_document_child_rows(
+                client,
+                resource,
+                organization_id,
+                identity_hex,
+                fa,
+                requested_company_id,
+            )
+            .await;
+        }
         "roles" => {
-            return read_roles(client, fa).await;
+            return read_roles(client, organization_id, fa).await;
         }
         "user-roles" => {
             return read_user_roles(client, identity_hex, fa).await;
@@ -193,17 +271,19 @@ pub async fn execute_resource_query_for_company(
             return read_user_organization(client, resource, organization_id, identity_hex, fa)
                 .await;
         }
-        "ai-chat-sessions" => {
-            return read_ai_chat_sessions(client, organization_id, identity_hex).await;
-        }
-        "ai-chat-messages" => {
-            return read_ai_chat_messages(client, organization_id, identity_hex).await;
-        }
         "ai-action-drafts" => {
             return read_ai_action_drafts(client, organization_id, identity_hex).await;
         }
         "ai-agent-runs" => {
-            return read_ai_agent_runs(client, organization_id).await;
+            let company_id = resolve_membership_company_id(
+                client,
+                organization_id,
+                identity_hex,
+                requested_company_id,
+                "Cannot read another company's AI agent runs",
+            )
+            .await?;
+            return read_ai_agent_runs(client, organization_id, company_id).await;
         }
         "ai-skill-versions" => {
             return read_ai_skill_versions(client, organization_id).await;
@@ -218,7 +298,9 @@ pub async fn execute_resource_query_for_company(
             return read_ai_skill_test_runs(client, organization_id, fa).await;
         }
         "ai-action-drafts-inbox" => {
-            return read_ai_action_drafts_inbox(client, organization_id).await;
+            return Err(ApiError::Forbidden(
+                "AI action draft inbox requires current session authority".into(),
+            ));
         }
         // Wave 4 DQ / legacy approval keys — served by `workflow_reads` before this match.
         // Arms remain so `lumiere-codegen` query_exec audit stays green.
@@ -234,13 +316,21 @@ pub async fn execute_resource_query_for_company(
         | "workflow-migration-plans"
         | "workflow-migration-preflights"
         | "workflow-migration-results"
+        | "workflow-subject-snapshots"
         | "workflow-activities"
         | "workflow-transitions"
         | "workflow-workitems" => {
             return Ok(Vec::new());
         }
         "document-templates" => {
-            return read_document_templates(client, organization_id).await;
+            let company_ids = company_scope::resolve_template_company_ids(
+                client,
+                organization_id,
+                identity_hex,
+                requested_company_id,
+            )
+            .await?;
+            return read_document_templates(client, organization_id, &company_ids, fa).await;
         }
         "mail-templates" => {
             return read_mail_templates(client, organization_id).await;
@@ -348,7 +438,15 @@ pub async fn execute_resource_query_for_company(
         | "delivery-price-rules"
         | "shipping-methods"
         | "pos-payment-methods" => {
-            return inventory::read_delivery_carriers(client, resource, organization_id, fa).await;
+            return inventory::read_delivery_carriers(
+                client,
+                resource,
+                organization_id,
+                identity_hex,
+                requested_company_id,
+                fa,
+            )
+            .await;
         }
         "picking-batches" => {
             return inventory::read_picking_batches(client, resource, fa, inventory_company_id)
@@ -404,43 +502,41 @@ pub async fn execute_resource_query_for_company(
         return read_employees(client, organization_id, identity_hex, fa).await;
     }
 
-    // Pilot ACL = owner-only on both WS and HTTP (match erp_subscriptions.rs; not full
-    // `read_access_ids`). Documents/folders/versions must not fall through to org-only SQL.
-    if resource == "document-folders" {
-        let id = identity_sql_literal(identity_hex).map_err(ApiError::Internal)?;
-        let cols = resolve_http_sql_columns("document-folders", fa).map_err(ApiError::Internal)?;
-        let col_part = cols.join(", ");
-        let sql = format!(
-            "SELECT {col_part} FROM doc_folder WHERE organization_id = {organization_id} AND (is_access_restricted = false OR owner_id = {id})"
-        );
-        return client.query_sql(&sql).await.map_err(ApiError::internal);
+    if resource == "document-folders" || resource == "document-folders-deleted" {
+        return documents::read_document_folders(
+            client,
+            resource,
+            organization_id,
+            identity_hex,
+            fa,
+            requested_company_id,
+        )
+        .await;
     }
 
     if resource == "documents" || resource == "documents-deleted" {
-        let id = identity_sql_literal(identity_hex).map_err(ApiError::Internal)?;
-        let cols = resolve_http_sql_columns(resource, fa).map_err(ApiError::Internal)?;
-        let col_part = cols.join(", ");
-        let deleted = if resource == "documents-deleted" {
-            "true"
-        } else {
-            "false"
-        };
-        let sql = format!(
-            "SELECT {col_part} FROM document WHERE organization_id = {organization_id} AND is_deleted = {deleted} AND owner_id = {id}"
-        );
-        return client.query_sql(&sql).await.map_err(ApiError::internal);
+        return documents::read_documents(
+            client,
+            resource,
+            organization_id,
+            identity_hex,
+            fa,
+            requested_company_id,
+            DocumentReadProjection::List,
+        )
+        .await;
     }
 
-    // Pilot ACL = owner-only. `document_version` has no `owner_id`; SpacetimeDB SQL cannot
-    // JOIN/subquery parent `document.owner_id`. Filter by `created_by` (same as WS).
     if resource == "document-versions" {
-        let id = identity_sql_literal(identity_hex).map_err(ApiError::Internal)?;
-        let cols = resolve_http_sql_columns("document-versions", fa).map_err(ApiError::Internal)?;
-        let col_part = cols.join(", ");
-        let sql = format!(
-            "SELECT {col_part} FROM document_version WHERE organization_id = {organization_id} AND created_by = {id}"
-        );
-        return client.query_sql(&sql).await.map_err(ApiError::internal);
+        return documents::read_document_versions(
+            client,
+            organization_id,
+            identity_hex,
+            fa,
+            requested_company_id,
+            DocumentReadProjection::List,
+        )
+        .await;
     }
 
     let Some(reg) = registry_get(resource) else {
@@ -466,19 +562,23 @@ pub async fn execute_resource_query_for_company(
         filter_crm_company_rows(client, resource, organization_id, company_id, &mut rows).await?;
     }
     if let Some(company_id) = inventory_company_id {
-        filter_inventory_company_rows(resource, company_id, &mut rows);
+        if matches!(resource, "warehouse-3d-zones" | "warehouse-geo") {
+            inventory::filter_warehouse_owned_company_rows(
+                client,
+                organization_id,
+                company_id,
+                &mut rows,
+            )
+            .await?;
+        } else {
+            inventory::filter_inventory_company_rows(resource, company_id, &mut rows);
+        }
     }
-    if let Some(company_id) = purchasing_company_id {
+    if let Some(company_id) = purchasing_company_id.or(map_company_id) {
         rows.retain(|row| row_company_matches(row, company_id, false));
     }
     if let Some(company_id) = accounting_company_id {
-        rows.retain(|row| {
-            row_company_matches(
-                row,
-                company_id,
-                optional_company_accounting_resource(resource),
-            )
-        });
+        accounting::filter_accounting_company_rows(resource, company_id, &mut rows);
     }
     if let Some(company_id) = iot_company_id {
         rows.retain(|row| row_company_matches(row, company_id, false));
@@ -497,9 +597,7 @@ pub async fn execute_resource_query_for_company(
         filter_and_strip_soft_deleted(&mut rows);
     }
 
-    if resource == "contact-phone-identities" || resource == "payment-accounts" {
-        filter_and_strip_archived(&mut rows);
-    }
+    filter_resource_archived_rows(resource, &mut rows);
 
     registered::sort_registered_rows(resource, &mut rows);
 
@@ -521,650 +619,14 @@ pub async fn execute_resource_query_for_company(
         .await;
     }
 
-    match resource {
-        "contact-tags" | "contact-categories" | "contact-segments" => {
-            rows.sort_by(|a, b| {
-                let an = a.get("name").and_then(|v| v.as_str()).unwrap_or("");
-                let bn = b.get("name").and_then(|v| v.as_str()).unwrap_or("");
-                an.cmp(bn)
-            });
-        }
-        "opportunity-stages" => {
-            rows.sort_by(|a, b| {
-                let asq = a.get("sequence").and_then(|v| v.as_i64()).unwrap_or(0);
-                let bsq = b.get("sequence").and_then(|v| v.as_i64()).unwrap_or(0);
-                asq.cmp(&bsq)
-            });
-        }
-        "activities" | "landed-costs" => {
-            rows.sort_by(|a, b| {
-                let ai = a.get("id").and_then(|v| v.as_u64()).unwrap_or(0);
-                let bi = b.get("id").and_then(|v| v.as_u64()).unwrap_or(0);
-                bi.cmp(&ai)
-            });
-        }
-        "pricelist-items" => {
-            rows.sort_by(|a, b| {
-                let apl = a
-                    .get("pricelistId")
-                    .or_else(|| a.get("pricelist_id"))
-                    .and_then(|v| v.as_u64())
-                    .unwrap_or(0);
-                let bpl = b
-                    .get("pricelistId")
-                    .or_else(|| b.get("pricelist_id"))
-                    .and_then(|v| v.as_u64())
-                    .unwrap_or(0);
-                let asq = a.get("sequence").and_then(|v| v.as_i64()).unwrap_or(0);
-                let bsq = b.get("sequence").and_then(|v| v.as_i64()).unwrap_or(0);
-                apl.cmp(&bpl).then(asq.cmp(&bsq))
-            });
-        }
-        "quality-alerts" => {
-            rows.sort_by(|a, b| {
-                let ai = a.get("id").and_then(|v| v.as_u64()).unwrap_or(0);
-                let bi = b.get("id").and_then(|v| v.as_u64()).unwrap_or(0);
-                bi.cmp(&ai)
-            });
-        }
-        _ => {}
-    }
+    crm::sort_crm_rows(resource, &mut rows);
+    purchasing::sort_purchasing_rows(resource, &mut rows);
+    inventory::sort_inventory_rows(resource, &mut rows);
 
     Ok(rows)
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    fn authoritative_access(permission: &str) -> FieldAccessContext {
-        FieldAccessContext {
-            organization_id: 42,
-            role_id: 7,
-            role_name: "member".into(),
-            is_superuser: false,
-            role_permissions: vec![permission.into()],
-            identity_hex: "actor".into(),
-            field_permissions: Vec::new(),
-        }
-    }
-
-    #[test]
-    fn authoritative_company_sql_is_bounded_by_scope_and_id() {
-        let access = authoritative_access("sale_order:read");
-        let (sql, scope) = authoritative_record_sql("sale-orders", 42, 7, 99, Some(&access))
-            .expect("authorized SQL");
-        assert_eq!(scope, AuthoritativeResourceScope::OrganizationAndCompany);
-        assert!(sql.contains("organization_id = 42"));
-        assert!(sql.contains("company_id = 7"));
-        assert!(sql.contains("id = 99"));
-        assert!(!sql.contains("LIMIT"));
-    }
-
-    #[test]
-    fn authoritative_sql_fails_closed_without_read_permission() {
-        let access = authoritative_access("sale_order:write");
-        assert!(authoritative_record_sql("sale-orders", 42, 7, 99, Some(&access)).is_err());
-        assert!(authoritative_record_sql("sale-orders", 42, 7, 99, None).is_err());
-        assert!(authoritative_record_sql("unknown", 42, 7, 99, Some(&access)).is_err());
-    }
-
-    #[test]
-    fn authoritative_read_rejects_zero_or_forged_scope_ids() {
-        let access = authoritative_access("sale_order:read");
-        for (organization_id, company_id, record_id) in [(0, 7, 99), (42, 0, 99), (42, 7, 0)] {
-            assert!(
-                authoritative_record_sql(
-                    "sale-orders",
-                    organization_id,
-                    company_id,
-                    record_id,
-                    Some(&access),
-                )
-                .is_err(),
-                "invalid scope tuple must fail closed: {organization_id}/{company_id}/{record_id}"
-            );
-        }
-    }
-
-    #[test]
-    fn company_bound_actor_cannot_request_another_company() {
-        assert!(enforce_requested_company(7, Some(8), "cross-company").is_err());
-        assert_eq!(
-            enforce_requested_company(7, Some(7), "cross-company").expect("same company"),
-            7
-        );
-    }
-
-    #[test]
-    fn enum_post_filter_matches_only_expected_sats_tags() {
-        assert!(row_enum_tag_is(
-            &json!({ "state": "ToApprove" }),
-            "state",
-            &["ToApprove"]
-        ));
-        assert!(row_enum_tag_is(
-            &json!({ "state": "ValidatedOne" }),
-            "state",
-            &["Confirm", "ValidatedOne"]
-        ));
-        assert!(!row_enum_tag_is(
-            &json!({ "state": "Approved" }),
-            "state",
-            &["ToApprove"]
-        ));
-    }
-
-    #[test]
-    fn identity_post_filter_accepts_sats_option_encodings() {
-        let target = "abcdef";
-        for row in [
-            json!({ "userId": ["0xABCDEF"] }),
-            json!({ "user_id": { "some": ["0xabcdef"] } }),
-            json!({ "userId": "ABCDEF" }),
-        ] {
-            assert!(row_identity_option_is(&row, "userId", "user_id", target));
-        }
-        assert!(!row_identity_option_is(
-            &json!({ "userId": { "none": [] } }),
-            "userId",
-            "user_id",
-            target
-        ));
-        assert!(!row_identity_option_is(
-            &json!({ "userId": ["0x123456"] }),
-            "userId",
-            "user_id",
-            target
-        ));
-    }
-
-    #[test]
-    fn row_not_soft_deleted_treats_missing_and_null_as_live() {
-        assert!(row_not_soft_deleted(&json!({ "id": 1 })));
-        assert!(row_not_soft_deleted(&json!({ "id": 1, "deletedAt": null })));
-        assert!(row_not_soft_deleted(
-            &json!({ "id": 1, "deleted_at": { "none": [] } })
-        ));
-    }
-
-    #[test]
-    fn row_not_soft_deleted_rejects_timestamp() {
-        assert!(!row_not_soft_deleted(&json!({
-            "id": 1,
-            "deletedAt": { "__timestamp_micros_since_unix_epoch__": 1 }
-        })));
-    }
-
-    #[test]
-    fn filter_and_strip_soft_deleted_removes_deleted_rows_and_field() {
-        let mut rows = vec![
-            json!({ "id": 1, "deletedAt": null }),
-            json!({ "id": 2, "deletedAt": { "__timestamp_micros_since_unix_epoch__": 1 } }),
-        ];
-        filter_and_strip_soft_deleted(&mut rows);
-        assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].get("id").and_then(|v| v.as_u64()), Some(1));
-        assert!(rows[0].get("deletedAt").is_none());
-    }
-
-    #[test]
-    fn crm_company_match_distinguishes_owned_shared_and_cross_company_rows() {
-        let owned = json!({ "companyId": 7 });
-        let shared = json!({ "companyId": null });
-        let tagged = json!({ "company_id": { "some": [7] } });
-
-        assert!(row_company_matches(&owned, 7, false));
-        assert!(row_company_matches(&tagged, 7, false));
-        assert!(!row_company_matches(&owned, 8, true));
-        assert!(row_company_matches(&shared, 7, true));
-        assert!(!row_company_matches(&shared, 7, false));
-    }
-
-    #[test]
-    fn direct_company_owned_crm_resources_exclude_null_and_cross_company_rows() {
-        for resource in [
-            "contacts",
-            "opportunities",
-            "contact-phone-identities",
-            "contact-role-assignments",
-            "contact-communication-preferences",
-        ] {
-            let mut rows = vec![
-                json!({ "id": 1, "companyId": 7 }),
-                json!({ "id": 2, "companyId": null }),
-                json!({ "id": 3, "companyId": 8 }),
-            ];
-
-            assert!(filter_direct_crm_company_rows(resource, 7, &mut rows));
-            assert_eq!(rows, vec![json!({ "id": 1, "companyId": 7 })]);
-        }
-    }
-
-    #[test]
-    fn parent_visibility_excludes_null_cross_company_and_deleted_rows() {
-        let rows = vec![
-            json!({ "id": 1, "companyId": 7, "deletedAt": null }),
-            json!({ "id": 2, "companyId": null, "deletedAt": null }),
-            json!({ "id": 3, "companyId": 8, "deletedAt": null }),
-            json!({ "id": 4, "companyId": 7, "deletedAt": { "some": [1] } }),
-        ];
-
-        assert_eq!(visible_parent_ids_from_rows(&rows, 7), HashSet::from([1]));
-    }
-
-    #[test]
-    fn explicitly_organization_shared_resources_are_not_direct_company_filtered() {
-        let mut rows = vec![json!({ "id": 1, "organizationId": 9 })];
-
-        assert!(!filter_direct_crm_company_rows(
-            "contact-tags",
-            7,
-            &mut rows
-        ));
-        assert_eq!(rows, vec![json!({ "id": 1, "organizationId": 9 })]);
-
-        let mut rows = vec![json!({ "id": 1, "organizationId": 9 })];
-        assert!(!filter_direct_crm_company_rows(
-            "contact-categories",
-            7,
-            &mut rows
-        ));
-        assert_eq!(rows, vec![json!({ "id": 1, "organizationId": 9 })]);
-    }
-
-    #[test]
-    fn realtime_exact_company_resources_project_company_id() {
-        for resource in [
-            "contacts",
-            "opportunities",
-            "opportunity-lines",
-            "opportunity-presence",
-            "contact-phone-identities",
-            "contact-role-assignments",
-            "contact-communication-preferences",
-            "contact-tag-assignments",
-            "contact-category-assignments",
-            "segment-members",
-            "privacy-consent",
-            "contact-relationship-insights",
-            "contact-relationships",
-            "contact-duplicate-candidates",
-            "crm-forecast-snapshots",
-            "crm-conversations",
-            "crm-conversation-messages",
-        ] {
-            let entry = registry_get(resource).expect("CRM resource must be registered");
-            assert!(
-                entry.mandatory.iter().any(|field| field == "company_id"),
-                "{resource} must project company_id for exact realtime filtering"
-            );
-        }
-
-        for resource in [
-            "leads",
-            "lead-sources",
-            "lead-lost-reasons",
-            "opportunity-stages",
-            "contact-tags",
-            "contact-categories",
-            "contact-segments",
-            "assignment-rules",
-            "activities",
-            "calendar-events",
-            "utm-campaigns",
-            "utm-media",
-            "utm-sources",
-            "lead-scores",
-            "lead-score-factors",
-            "contact-segment-rules",
-        ] {
-            let entry = registry_get(resource).expect("shared CRM resource must be registered");
-            assert!(
-                !entry.mandatory.iter().any(|field| field == "company_id"),
-                "{resource} is explicitly organization-shared"
-            );
-        }
-    }
-
-    #[test]
-    fn crm_resource_classification_is_narrow() {
-        assert!(crm_resource("contacts"));
-        assert!(crm_resource("crm-conversation-messages"));
-        assert!(!crm_resource("account-moves"));
-    }
-
-    #[test]
-    fn row_id_u64_strict_roundtrips_boundary_values() {
-        // 2^53 — largest JS-safe integer
-        let at_boundary = json!({ "id": "9007199254740992" });
-        assert_eq!(
-            row_id_u64_strict(&at_boundary).unwrap(),
-            9007199254740992u64
-        );
-
-        // 2^53 + 1 — first value that JS Number silently truncates
-        let above_boundary = json!({ "id": "9007199254740993" });
-        assert_eq!(
-            row_id_u64_strict(&above_boundary).unwrap(),
-            9007199254740993u64
-        );
-
-        // near u64::MAX
-        let near_max = json!({ "id": "18446744073709551614" });
-        assert_eq!(
-            row_id_u64_strict(&near_max).unwrap(),
-            18446744073709551614u64
-        );
-
-        // numeric form also accepted
-        let numeric = json!({ "id": 42u64 });
-        assert_eq!(row_id_u64_strict(&numeric).unwrap(), 42u64);
-    }
-
-    #[test]
-    fn row_id_u64_strict_rejects_bad_inputs() {
-        assert!(row_id_u64_strict(&json!({})).is_err(), "missing id field");
-        assert!(
-            row_id_u64_strict(&json!({ "id": null })).is_err(),
-            "null id"
-        );
-        assert!(
-            row_id_u64_strict(&json!({ "id": "" })).is_err(),
-            "empty string"
-        );
-        assert!(
-            row_id_u64_strict(&json!({ "id": "-1" })).is_err(),
-            "negative string"
-        );
-        assert!(
-            row_id_u64_strict(&json!({ "id": "3.14" })).is_err(),
-            "float string"
-        );
-        assert!(
-            row_id_u64_strict(&json!({ "id": "not_a_number" })).is_err(),
-            "non-numeric string"
-        );
-    }
-
-    #[test]
-    fn optional_u64_returns_ok_none_for_absent_and_null() {
-        assert_eq!(optional_u64(None).unwrap(), None);
-        assert_eq!(optional_u64(Some(&json!(null))).unwrap(), None);
-        assert_eq!(optional_u64(Some(&json!({ "none": [] }))).unwrap(), None);
-    }
-
-    #[test]
-    fn optional_u64_parses_string_at_boundary_values() {
-        let v = json!("9007199254740993");
-        assert_eq!(optional_u64(Some(&v)).unwrap(), Some(9007199254740993u64));
-
-        let v2 = json!({ "some": ["18446744073709551614"] });
-        assert_eq!(
-            optional_u64(Some(&v2)).unwrap(),
-            Some(18446744073709551614u64)
-        );
-    }
-
-    #[test]
-    fn optional_u64_errors_on_present_but_unparseable_value() {
-        assert!(
-            optional_u64(Some(&json!("not_a_number"))).is_err(),
-            "non-numeric string should be an error"
-        );
-        assert!(
-            optional_u64(Some(&json!("-5"))).is_err(),
-            "negative string should be an error"
-        );
-        assert!(
-            optional_u64(Some(&json!({ "some": ["bad"] }))).is_err(),
-            "invalid some value should be an error"
-        );
-    }
-
-    #[test]
-    fn inventory_resource_classification_covers_expected_resources() {
-        assert!(inventory_resource("stock-quants"));
-        assert!(inventory_resource("stock-pickings"));
-        assert!(inventory_resource("warehouses"));
-        assert!(inventory_resource("quality-checks"));
-        assert!(!inventory_resource("quality-teams"));
-        assert!(inventory_resource("replenishment-rules"));
-        assert!(inventory_resource("picking-batches"));
-        assert!(!inventory_resource("account-moves"));
-        assert!(!inventory_resource("contacts"));
-    }
-
-    #[test]
-    fn accounting_resource_classification_covers_company_scoped_tables() {
-        for resource in [
-            "account-accounts",
-            "account-assets",
-            "account-groups",
-            "account-journals",
-            "account-move-lines",
-            "account-moves",
-            "account-payments",
-            "account-periods",
-            "account-reconciliation-widgets",
-            "account-taxes",
-            "amortization-lines",
-            "amortization-schedules",
-            "analytic-accounts",
-            "analytic-distribution-models",
-            "analytic-lines",
-            "bank-statements",
-            "budgets",
-            "budget-lines",
-            "budget-posts",
-            "consolidation-elimination-entries",
-            "depreciation-lines",
-            "fiscal-years",
-            "fixed-assets",
-            "fx-revaluation-runs",
-            "partner-credit-controls",
-            "partner-credit-holds",
-            "payment-accounts",
-            "payment-fees",
-            "payment-reconciliations",
-            "payment-reversals",
-            "payment-transactions",
-            "tax-deadlines",
-            "tax-groups",
-            "tax-schedules",
-        ] {
-            assert!(
-                accounting_resource(resource),
-                "{resource} backs a required company_id column and must be scoped"
-            );
-        }
-    }
-
-    #[test]
-    fn accounting_resource_distinguishes_optional_company_and_org_wide_tables() {
-        assert!(!accounting_resource("account-account-types"));
-        assert!(optional_company_accounting_resource(
-            "account-account-types"
-        ));
-        // These tables carry no company_id column and remain org-wide.
-        assert!(!accounting_resource("account-payment-terms"));
-        assert!(!accounting_resource("account-payment-term-lines"));
-        assert!(!optional_company_accounting_resource(
-            "account-payment-terms"
-        ));
-        // Sanity: not misclassified as another domain's resource.
-        assert!(!accounting_resource("contacts"));
-        assert!(!accounting_resource("stock-quants"));
-        assert!(!crm_resource("account-accounts"));
-        assert!(!inventory_resource("account-journals"));
-        assert!(!purchasing_resource("account-moves"));
-    }
-
-    #[test]
-    fn accounting_resources_project_company_id_for_row_filtering() {
-        for resource in [
-            "account-accounts",
-            "account-assets",
-            "account-groups",
-            "account-journals",
-            "account-move-lines",
-            "account-moves",
-            "account-payments",
-            "account-periods",
-            "account-reconciliation-widgets",
-            "account-taxes",
-            "amortization-lines",
-            "amortization-schedules",
-            "analytic-accounts",
-            "analytic-distribution-models",
-            "analytic-lines",
-            "bank-statements",
-            "budgets",
-            "budget-lines",
-            "budget-posts",
-            "consolidation-elimination-entries",
-            "depreciation-lines",
-            "fiscal-years",
-            "fixed-assets",
-            "fx-revaluation-runs",
-            "partner-credit-controls",
-            "partner-credit-holds",
-            "payment-accounts",
-            "payment-fees",
-            "payment-reconciliations",
-            "payment-reversals",
-            "payment-transactions",
-            "tax-deadlines",
-            "tax-groups",
-            "tax-schedules",
-        ] {
-            let entry = registry_get(resource).expect("accounting resource must be registered");
-            let projects_company_id = entry.mandatory.iter().any(|f| f == "company_id")
-                || entry.default_restricted.iter().any(|f| f == "company_id");
-            assert!(
-                projects_company_id,
-                "{resource} must project company_id by default for row_company_matches to work"
-            );
-        }
-    }
-
-    #[test]
-    fn accounting_company_scoped_rows_filtered_strictly_no_shared_fallback() {
-        let mut rows = vec![
-            json!({ "id": 1, "companyId": 7 }),
-            json!({ "id": 2, "companyId": null }),
-            json!({ "id": 3, "companyId": 8 }),
-        ];
-        rows.retain(|row| row_company_matches(row, 7, false));
-        assert_eq!(rows, vec![json!({ "id": 1, "companyId": 7 })]);
-    }
-
-    #[test]
-    fn malformed_company_fields_fail_closed_even_for_shared_scope() {
-        for row in [
-            json!({ "companyId": "not-a-number" }),
-            json!({ "companyId": -1 }),
-        ] {
-            assert!(!row_company_matches(&row, 7, true));
-        }
-        assert!(row_company_matches(&json!({ "companyId": null }), 7, true));
-    }
-
-    #[test]
-    fn accounting_optional_company_rows_include_selected_and_shared_only() {
-        let entry = registry_get("account-account-types")
-            .expect("optional-company accounting resource must be registered");
-        assert!(entry
-            .default_restricted
-            .iter()
-            .any(|field| field == "company_id"));
-
-        let mut rows = vec![
-            json!({ "id": 1, "companyId": 7 }),
-            json!({ "id": 2, "companyId": null }),
-            json!({ "id": 3, "companyId": 8 }),
-        ];
-        rows.retain(|row| row_company_matches(row, 7, true));
-        assert_eq!(
-            rows,
-            vec![
-                json!({ "id": 1, "companyId": 7 }),
-                json!({ "id": 2, "companyId": null }),
-            ]
-        );
-    }
-
-    #[test]
-    fn iot_resource_classification_covers_every_company_owned_table() {
-        for resource in [
-            "iot-actions",
-            "iot-alerts",
-            "iot-devices",
-            "iot-hubs",
-            "iot-pairing-tokens",
-            "iot-telemetry",
-            "iot-thresholds",
-        ] {
-            assert!(iot_resource(resource), "{resource} must be company-scoped");
-        }
-        assert!(!iot_resource("contacts"));
-        assert!(!iot_resource("pos-configs"));
-    }
-
-    #[test]
-    fn iot_read_permission_accepts_module_and_resource_permissions() {
-        let module_reader = authoritative_access("module:iot:read");
-        for resource in [
-            "iot-actions",
-            "iot-alerts",
-            "iot-devices",
-            "iot-hubs",
-            "iot-pairing-tokens",
-            "iot-telemetry",
-            "iot-thresholds",
-        ] {
-            assert!(
-                has_iot_read_permission(Some(&module_reader), resource),
-                "{resource} must accept the checked-in Manager module permission"
-            );
-        }
-
-        let resource_reader = authoritative_access("iot_hub:read");
-        assert!(has_iot_read_permission(Some(&resource_reader), "iot-hubs"));
-
-        let writer = authoritative_access("module:iot:write");
-        assert!(!has_iot_read_permission(Some(&writer), "iot-hubs"));
-        assert!(!has_iot_read_permission(None, "iot-hubs"));
-    }
-
-    #[test]
-    fn iot_resources_project_company_id_for_defense_in_depth() {
-        for resource in [
-            "iot-actions",
-            "iot-alerts",
-            "iot-devices",
-            "iot-hubs",
-            "iot-pairing-tokens",
-            "iot-telemetry",
-            "iot-thresholds",
-        ] {
-            let columns = resolve_http_sql_columns(resource, None).expect("IoT HTTP projection");
-            assert!(
-                columns.iter().any(|column| column == "company_id"),
-                "{resource} must project company_id for post-fetch verification"
-            );
-        }
-    }
-
-    #[test]
-    fn iot_company_scoped_rows_exclude_null_and_cross_company_values() {
-        let mut rows = vec![
-            json!({ "id": 1, "companyId": 7 }),
-            json!({ "id": 2, "companyId": null }),
-            json!({ "id": 3, "companyId": 8 }),
-        ];
-        rows.retain(|row| row_company_matches(row, 7, false));
-        assert_eq!(rows, vec![json!({ "id": 1, "companyId": 7 })]);
-    }
-}
+mod company_configuration_tests;
+#[cfg(test)]
+mod tests;

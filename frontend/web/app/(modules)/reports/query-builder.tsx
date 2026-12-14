@@ -1,8 +1,10 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useId, useMemo, useRef, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
-import { Button, Input, Label, DashboardWidgetRenderer, resolveStoredDashboardWidgets } from "@lumiere/ui"
+import { useErpSession } from "@lumiere/erp-session"
+import type { HistoryBounds } from "@lumiere/erp-shared/history-period"
+import { Button, Input, Label, DashboardWidgetRenderer, resolveStoredDashboard } from "@lumiere/ui"
 import { Checkbox } from "@lumiere/ui/components/checkbox"
 import {
   Card,
@@ -26,25 +28,44 @@ import {
   useAddWidgetToDashboard,
   useCreateDashboardWidget,
 } from "@lumiere/query-hooks/hooks/reports"
-import { apiFetch } from "@lumiere/query-hooks/http"
+import { SHOP_SALES_MODEL } from "@lumiere/ui/lib/stored-dashboard-drill-target"
+import { useDashboardDrill } from "@/hooks/use-dashboard-drill"
 import { useStoredDashboardDataSources } from "@/hooks/use-stored-dashboard-data-sources"
 import { Plus, Save, Trash2 } from "lucide-react"
+import { queryBuilderSourceState } from "./query-builder-source-state"
+import type { QueryBuilderDraft } from "./query-builder-definition"
+import {
+  humanize,
+  buildQueryBuilderDomain,
+  discoverQueryBuilderFields,
+  storedDashboardBindingConfiguration,
+  type QueryBuilderFilterOp,
+  type QueryBuilderFilterRow,
+} from "./query-builder-semantics"
 
-type QueryBuilderProps = {
+export type QueryBuilderStatus = {
+  kind: "ok" | "error"
+  message: string
+  href?: string
+}
+
+export type QueryBuilderProps = {
   organizationId: bigint
-  dashboards: Record<string, unknown>[]
+  companyId?: bigint
+  dashboards: readonly { id: string | number | bigint; name?: string }[]
+  status: QueryBuilderStatus | null
+  onStatusChange: (status: QueryBuilderStatus | null) => void
+  /** Remount the editor for a new request; initial settings never replace dirty edits. */
+  initialDraft?: QueryBuilderDraft
+  initialModel?: string
+  pageTitle?: string
+  historyBounds?: HistoryBounds | null
+  timeZone?: string
+  onCreated?: (widgetId: string) => void | Promise<void>
 }
 
 type WidgetKind = "kpi" | "chart" | "table"
-type FilterOp = "eq" | "ne" | "gt" | "gte" | "lt" | "lte" | "in"
-
-interface FilterRow {
-  field: string
-  op: FilterOp
-  value: string
-}
-
-const FILTER_OPS: Array<{ value: FilterOp; label: string }> = [
+const FILTER_OPS: Array<{ value: QueryBuilderFilterOp; label: string }> = [
   { value: "eq", label: "=" },
   { value: "ne", label: "≠" },
   { value: "gt", label: ">" },
@@ -58,117 +79,84 @@ const AGGREGATIONS = ["count", "sum", "avg", "min", "max"] as const
 const CHART_TYPES = ["bar", "line", "area", "pie"] as const
 
 /** Tables that make no sense as self-serve widget sources. */
-const EXCLUDED_TABLES = new Set(["field_permission", "ai_reducer_allowlist"])
+const EXCLUDED_TABLES = new Set(["field_permission", "ai_reducer_allowlist", "record_custom_field_value"])
 
-function camelToSnake(key: string): string {
-  return key.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`)
-}
-
-function humanize(name: string): string {
-  return name
-    .replace(/[_-]+/g, " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase())
-}
-
-/** Scalar value extraction matching the stored-dashboard resolver conventions. */
-function scalarish(value: unknown): string | number | null {
-  if (value == null) return null
-  if (typeof value === "number" || typeof value === "string") return value
-  if (typeof value === "boolean" || typeof value === "bigint") return String(value)
-  if (typeof value === "object" && !Array.isArray(value)) {
-    const obj = value as Record<string, unknown>
-    if ("tag" in obj && typeof obj.tag === "string") return obj.tag
-    if ("some" in obj) return scalarish(obj.some)
-  }
-  return null
-}
-
-interface FieldInfo {
-  /** snake_case field name persisted on the widget row */
-  field: string
-  label: string
-  numeric: boolean
-}
-
-function discoverFields(rows: Record<string, unknown>[]): FieldInfo[] {
-  const sample = rows.slice(0, 50)
-  const numeric = new Map<string, boolean>()
-
-  for (const row of sample) {
-    for (const [key, raw] of Object.entries(row)) {
-      const value = scalarish(raw)
-      if (value == null) {
-        if (!numeric.has(key) && raw != null) continue
-        if (!numeric.has(key)) numeric.set(key, true)
-        continue
-      }
-      const isNum = typeof value === "number" || (value !== "" && Number.isFinite(Number(value)))
-      numeric.set(key, (numeric.get(key) ?? true) && isNum)
-    }
-  }
-
-  return [...numeric.entries()]
-    .map(([key, isNumeric]) => {
-      const snake = camelToSnake(key)
-      return { field: snake, label: humanize(snake), numeric: isNumeric }
-    })
-    .sort((a, b) => a.label.localeCompare(b.label))
-}
-
-function buildDomain(filters: FilterRow[]): string | undefined {
-  const domain: Record<string, unknown> = {}
-  for (const { field, op, value } of filters) {
-    if (!field || value.trim() === "") continue
-    if (op === "eq") {
-      domain[field] = value.trim()
-    } else if (op === "in") {
-      domain[field] = { $in: value.split(",").map((v) => v.trim()).filter(Boolean) }
-    } else {
-      const n = Number(value)
-      domain[field] = { [`$${op}`]: Number.isFinite(n) ? n : value.trim() }
-    }
-  }
-  return Object.keys(domain).length > 0 ? JSON.stringify(domain) : undefined
-}
-
-export function QueryBuilder({ organizationId, dashboards }: QueryBuilderProps) {
+export function QueryBuilder({
+  organizationId,
+  companyId,
+  dashboards,
+  status,
+  onStatusChange,
+  initialDraft,
+  initialModel,
+  pageTitle,
+  historyBounds,
+  timeZone,
+  onCreated,
+}: QueryBuilderProps) {
   const { t } = useTranslation()
+  const id = useId()
+  const { identity } = useErpSession()
 
-  const [model, setModel] = useState("")
-  const [widgetKind, setWidgetKind] = useState<WidgetKind>("chart")
-  const [aggregation, setAggregation] = useState<string>("count")
-  const [aggField, setAggField] = useState("")
-  const [groupBy, setGroupBy] = useState("")
-  const [chartType, setChartType] = useState<string>("bar")
-  const [displayFields, setDisplayFields] = useState<string[]>([])
-  const [filters, setFilters] = useState<FilterRow[]>([])
-  const [sortField, setSortField] = useState("")
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc")
-  const [limit, setLimit] = useState("10")
-  const [name, setName] = useState("")
+  const [model, setModel] = useState(initialDraft?.model ?? initialModel ?? "")
+  const [widgetKind, setWidgetKind] = useState<WidgetKind>(initialDraft?.kind ?? "chart")
+  const [aggregation, setAggregation] = useState<string>(initialDraft?.aggregation ?? "count")
+  const [aggField, setAggField] = useState(initialDraft?.measureField ?? "")
+  const [groupBy, setGroupBy] = useState(initialDraft?.groupBy ?? "")
+  const [chartType, setChartType] = useState<string>(initialDraft?.chartType ?? "bar")
+  const [displayFields, setDisplayFields] = useState<string[]>(initialDraft?.fields ?? [])
+  const [filters, setFilters] = useState<QueryBuilderFilterRow[]>(initialDraft?.filters ?? [])
+  const [timeField, setTimeField] = useState(initialDraft?.timeField ?? "")
+  const [sortField, setSortField] = useState(initialDraft?.sortField ?? "")
+  const [sortDir, setSortDir] = useState<"asc" | "desc">(initialDraft?.sortDirection ?? "desc")
+  const [limit, setLimit] = useState(initialDraft?.limit ?? "10")
+  const [name, setName] = useState(initialDraft?.name ?? "")
   const [attachDashboardId, setAttachDashboardId] = useState("")
-  const [status, setStatus] = useState<{ kind: "ok" | "error"; message: string } | null>(null)
+  const saveAttemptRef = useRef<{ fingerprint: string; requestId: string } | null>(null)
+  const savingRef = useRef(false)
+  const [isSaving, setIsSaving] = useState(false)
 
   const createWidget = useCreateDashboardWidget(organizationId)
   const addWidgetToDashboard = useAddWidgetToDashboard(organizationId)
 
   const modelOptions = useMemo(
     () =>
-      QUERY_RESOURCE_KEYS.map((key) => RESOURCE_REGISTRY[key]?.table ?? "")
-        .filter((table) => table && !EXCLUDED_TABLES.has(table))
+      [...new Set(
+        QUERY_RESOURCE_KEYS.map((key) => RESOURCE_REGISTRY[key]?.table ?? "")
+          .filter((table) => table && !EXCLUDED_TABLES.has(table)),
+      )]
         .sort()
         .map((table) => ({ value: table, label: humanize(table) })),
     [],
   )
 
   const models = useMemo(() => (model ? [model] : []), [model])
-  const { dataSources, isLoading } = useStoredDashboardDataSources(organizationId, models)
+  const modelTriggerRef = useRef<HTMLButtonElement>(null)
+  const { dataSources, sourceStates, customDimensions, canReadShopSales, saleOrderCustomFields = [], isRefreshing, retry } =
+    useStoredDashboardDataSources(organizationId, models, {
+      companyId: companyId?.toString(),
+      identity: identity ?? undefined,
+      includeSaleOrderCustomFields: true,
+    })
   const rows = useMemo(() => (model ? dataSources[model] ?? [] : []), [dataSources, model])
+  const sourceState = queryBuilderSourceState(
+    model,
+    sourceStates[model],
+    isRefreshing,
+  )
+  const sourceMessage = model ? sourceStates[model]?.message : undefined
 
-  const fields = useMemo(() => discoverFields(rows), [rows])
-  const numericFields = useMemo(() => fields.filter((f) => f.numeric), [fields])
+  const fields = useMemo(() => discoverQueryBuilderFields(rows), [rows])
+  const groupFields = aggregation === "count"
+    ? [...fields, ...saleOrderCustomFields.map(({ key, label }) => ({ field: key, label }))]
+    : fields
+  const numericFields = useMemo(() => fields.filter((field) => field.kind === "measure"), [fields])
+  const timestampFields = useMemo(
+    () => fields.filter((field) => field.kind === "timestamp"),
+    [fields],
+  )
 
-  const domain = useMemo(() => buildDomain(filters), [filters])
+  const domain = useMemo(() => buildQueryBuilderDomain(filters), [filters])
 
   const sortOrder = useMemo(() => {
     if (!sortField) return undefined
@@ -181,8 +169,14 @@ export function QueryBuilder({ organizationId, dashboards }: QueryBuilderProps) 
     return []
   }, [widgetKind, displayFields, aggregation, aggField])
 
-  const previewWidget = useMemo(() => {
-    if (!model) return null
+  const bindingConfiguration = useMemo(
+    () => storedDashboardBindingConfiguration(timeField, aggregation === "count" ? "" : aggField),
+    [timeField, aggregation, aggField],
+  )
+
+  const { drillScope } = useDashboardDrill(identity, organizationId.toString(), companyId?.toString())
+  const previewResolution = useMemo(() => {
+    if (!model || historyBounds === null) return null
     if (widgetKind === "chart" && !groupBy) return null
     if (widgetKind === "table" && displayFields.length === 0) return null
 
@@ -195,6 +189,7 @@ export function QueryBuilder({ organizationId, dashboards }: QueryBuilderProps) 
       groupBy: groupBy || undefined,
       aggregation,
       chartType: widgetKind === "chart" ? chartType : undefined,
+      configuration: bindingConfiguration,
       domain,
       sortOrder,
       limit: Number(limit) > 0 ? Number(limit) : 10,
@@ -204,8 +199,14 @@ export function QueryBuilder({ organizationId, dashboards }: QueryBuilderProps) 
       isActive: true,
     }
 
-    const resolved = resolveStoredDashboardWidgets([syntheticRow], [0], dataSources)
-    return resolved[0] ?? null
+    return resolveStoredDashboard([syntheticRow], [0], dataSources, {
+      drillScope: model === SHOP_SALES_MODEL ? drillScope : undefined,
+      sourceStates,
+      customDimensions,
+      timeZone,
+      startMs: historyBounds?.startMs ?? undefined,
+      endMs: historyBounds?.endMs ?? undefined,
+    })
   }, [
     model,
     widgetKind,
@@ -215,14 +216,29 @@ export function QueryBuilder({ organizationId, dashboards }: QueryBuilderProps) 
     widgetFields,
     aggregation,
     chartType,
+    bindingConfiguration,
     domain,
     sortOrder,
     limit,
     dataSources,
+    sourceStates,
+    customDimensions,
+    historyBounds,
+    timeZone,
+    drillScope,
     t,
   ])
 
-  const canSave = Boolean(name.trim() && previewWidget && !createWidget.isPending)
+  const previewWidget = previewResolution?.widgets[0] ?? null
+
+  const canSave = Boolean(
+    name.trim() &&
+    previewWidget &&
+    (aggregation === "count" || Boolean(aggField)) &&
+    (sourceState === "ready" || sourceState === "empty") &&
+    (previewResolution?.state === "ready" || previewResolution?.state === "empty") &&
+    !createWidget.isPending && !isSaving,
+  )
 
   const handleModelChange = (next: string) => {
     setModel(next)
@@ -230,8 +246,23 @@ export function QueryBuilder({ organizationId, dashboards }: QueryBuilderProps) 
     setGroupBy("")
     setDisplayFields([])
     setFilters([])
+    setTimeField("")
     setSortField("")
-    setStatus(null)
+    if (next === SHOP_SALES_MODEL) {
+      setName(t("reports.chartRecords.daily"))
+      setWidgetKind("chart")
+      setChartType("bar")
+      setAggregation("sum")
+      setAggField("amount_rwf")
+      setGroupBy("day_product")
+      setTimeField("sale_date")
+      setSortField("day_product")
+      setSortDir("desc")
+    } else if (model === SHOP_SALES_MODEL) {
+      setAggregation("count")
+      setName("")
+    }
+    onStatusChange(null)
   }
 
   const toggleDisplayField = (field: string) => {
@@ -240,66 +271,98 @@ export function QueryBuilder({ organizationId, dashboards }: QueryBuilderProps) 
     )
   }
 
+  const handleSourceRetry = async () => {
+    await retry()
+    modelTriggerRef.current?.focus()
+  }
+
   const handleSave = async () => {
-    setStatus(null)
+    if (!canSave || savingRef.current) return
+    savingRef.current = true
+    setIsSaving(true)
+    onStatusChange(null)
+    const widgetInput = {
+      name: name.trim(),
+      companyId: companyId?.toString() ?? "",
+      widgetType: widgetKind,
+      dataSource: model,
+      fields: widgetFields,
+      domain,
+      groupBy: groupBy || undefined,
+      aggregation,
+      config: bindingConfiguration,
+      chartType: widgetKind === "chart" ? chartType : undefined,
+      sortOrder,
+      limit,
+      width: 6,
+      height: 300,
+    }
+    const fingerprint = JSON.stringify(widgetInput)
+    const priorAttempt = saveAttemptRef.current
+    const requestId =
+      priorAttempt?.fingerprint === fingerprint
+        ? priorAttempt.requestId
+        : globalThis.crypto.randomUUID()
+    saveAttemptRef.current = { fingerprint, requestId }
+
     try {
-      await createWidget.mutateAsync({
-        name: name.trim(),
-        widgetType: widgetKind,
-        dataSource: model,
-        fields: widgetFields,
-        domain,
-        groupBy: groupBy || undefined,
-        aggregation,
-        chartType: widgetKind === "chart" ? chartType : undefined,
-        sortOrder,
-        limit,
-        width: 6,
-        height: 300,
+      const created = await createWidget.mutateAsync({
+        ...widgetInput,
+        creationRequestId: requestId,
       })
 
-      if (attachDashboardId) {
-        const response = await apiFetch("/api/query/dashboard-widgets")
-        if (response.ok) {
-          const json = (await response.json()) as { data?: Record<string, unknown>[] }
-          const match = (json.data ?? [])
-            .filter((row) => String(row.name ?? "") === name.trim())
-            .sort((a, b) => Number(b.id ?? 0) - Number(a.id ?? 0))[0]
-          if (match?.id != null) {
-            await addWidgetToDashboard.mutateAsync({
-              dashboardId: attachDashboardId,
-              widgetId: String(match.id),
-            })
-            setStatus({
-              kind: "ok",
-              message: t("reports.queryBuilder.savedAttached", { name: name.trim() }),
-            })
-            return
-          }
-        }
+      if (onCreated) {
+        await onCreated(String(created.ref.id))
+        saveAttemptRef.current = null
+        return
       }
-      setStatus({ kind: "ok", message: t("reports.queryBuilder.saved", { name: name.trim() }) })
+
+      if (attachDashboardId) {
+        const attached = await addWidgetToDashboard.mutateAsync({
+          dashboardId: attachDashboardId,
+          widgetId: created.ref.id,
+        })
+        saveAttemptRef.current = null
+        onStatusChange({
+          kind: "ok",
+          message: t("reports.queryBuilder.savedAttached", { name: name.trim() }),
+          href: attached.ref.href,
+        })
+        return
+      }
+      saveAttemptRef.current = null
+      onStatusChange({
+        kind: "ok",
+        message: t("reports.queryBuilder.saved", { name: name.trim() }),
+        href: created.ref.href,
+      })
     } catch (e) {
-      setStatus({ kind: "error", message: e instanceof Error ? e.message : String(e) })
+      onStatusChange({ kind: "error", message: e instanceof Error ? e.message : String(e) })
+    } finally {
+      savingRef.current = false
+      setIsSaving(false)
     }
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2" data-testid="query-builder">
+    <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,30rem),1fr))] gap-4" data-testid="query-builder">
       <Card>
         <CardHeader>
           <CardTitle>{t("reports.queryBuilder.title")}</CardTitle>
           <CardDescription>{t("reports.queryBuilder.description")}</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+        <CardContent className="@container/query-form min-w-0 space-y-4">
+          <div className="grid min-w-0 gap-4 @min-[26rem]/query-form:grid-cols-2">
             <div className="space-y-1.5">
-              <Label>{t("reports.queryBuilder.model")}</Label>
+              <Label htmlFor={`${id}-model`}>{t("reports.queryBuilder.model")}</Label>
               <Select value={model} onValueChange={handleModelChange}>
-                <SelectTrigger data-testid="qb-model">
+                <SelectTrigger id={`${id}-model`} ref={modelTriggerRef} data-testid="qb-model">
                   <SelectValue placeholder={t("reports.queryBuilder.modelPlaceholder")} />
                 </SelectTrigger>
                 <SelectContent className="max-h-72">
+                  {canReadShopSales && (
+                    <SelectItem value={SHOP_SALES_MODEL}>{t("reports.chartRecords.daily")}</SelectItem>
+                  )}
                   {modelOptions.map((option) => (
                     <SelectItem key={option.value} value={option.value}>
                       {option.label}
@@ -307,18 +370,65 @@ export function QueryBuilder({ organizationId, dashboards }: QueryBuilderProps) 
                   ))}
                 </SelectContent>
               </Select>
-              {model ? (
-                <p className="text-xs text-muted-foreground">
-                  {isLoading
-                    ? "…"
-                    : t("reports.queryBuilder.rowsLoaded", { count: rows.length })}
+              {sourceState === "loading" ? (
+                <p
+                  className="text-xs text-muted-foreground"
+                  role="status"
+                  data-testid="qb-source-loading"
+                >
+                  {t("common.loading", "Loading…")}
+                </p>
+              ) : sourceState === "refreshing" ? (
+                <p
+                  className="text-xs text-muted-foreground"
+                  role="status"
+                  data-testid="qb-source-refreshing"
+                >
+                  {t("reports.queryBuilder.sourceRefreshing")}
+                </p>
+              ) : sourceState === "denied" || sourceState === "error" || sourceState === "unavailable" ? (
+                <div
+                  className="space-y-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm"
+                  role="alert"
+                  data-testid={sourceState === "denied" ? "qb-source-denied" : "qb-source-error"}
+                >
+                  <p>
+                    {sourceState === "denied"
+                      ? t("reports.queryBuilder.sourceDenied")
+                      : sourceMessage ?? t("reports.queryBuilder.sourceError")}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void handleSourceRetry()}
+                    data-testid="qb-source-retry"
+                  >
+                    {t("reports.queryBuilder.retrySource")}
+                  </Button>
+                </div>
+              ) : sourceState === "partial" ? (
+                <p
+                  className="text-xs text-destructive"
+                  role="alert"
+                  data-testid={`qb-source-${sourceState}`}
+                >
+                  {sourceMessage ?? t(`reports.queryBuilder.sourceStates.${sourceState}`)}
+                </p>
+              ) : sourceState === "empty" || sourceState === "ready" ? (
+                <p
+                  className="text-xs text-muted-foreground"
+                  role="status"
+                  data-testid="qb-source-row-count"
+                >
+                  {t("reports.queryBuilder.rowsLoaded", { count: rows.length })}
                 </p>
               ) : null}
             </div>
             <div className="space-y-1.5">
-              <Label>{t("reports.queryBuilder.widgetType")}</Label>
+              <Label htmlFor={`${id}-widget-type`}>{t("reports.queryBuilder.widgetType")}</Label>
               <Select value={widgetKind} onValueChange={(v) => setWidgetKind(v as WidgetKind)}>
-                <SelectTrigger data-testid="qb-widget-type">
+                <SelectTrigger id={`${id}-widget-type`} data-testid="qb-widget-type">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -331,11 +441,14 @@ export function QueryBuilder({ organizationId, dashboards }: QueryBuilderProps) 
           </div>
 
           {widgetKind !== "table" ? (
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid min-w-0 gap-4 @min-[26rem]/query-form:grid-cols-2">
               <div className="space-y-1.5">
-                <Label>{t("reports.queryBuilder.aggregation")}</Label>
-                <Select value={aggregation} onValueChange={setAggregation}>
-                  <SelectTrigger data-testid="qb-aggregation">
+                <Label htmlFor={`${id}-aggregation`}>{t("reports.queryBuilder.aggregation")}</Label>
+                <Select value={aggregation} onValueChange={(value) => {
+                  setAggregation(value)
+                  if (value !== "count" && groupBy.startsWith("custom:")) setGroupBy("")
+                }}>
+                  <SelectTrigger id={`${id}-aggregation`} data-testid="qb-aggregation">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -349,9 +462,9 @@ export function QueryBuilder({ organizationId, dashboards }: QueryBuilderProps) 
               </div>
               {aggregation !== "count" ? (
                 <div className="space-y-1.5">
-                  <Label>{t("reports.queryBuilder.aggregationField")}</Label>
+                  <Label htmlFor={`${id}-agg-field`}>{t("reports.queryBuilder.aggregationField")}</Label>
                   <Select value={aggField} onValueChange={setAggField}>
-                    <SelectTrigger data-testid="qb-agg-field">
+                    <SelectTrigger id={`${id}-agg-field`} data-testid="qb-agg-field">
                       <SelectValue placeholder="—" />
                     </SelectTrigger>
                     <SelectContent className="max-h-72">
@@ -367,16 +480,39 @@ export function QueryBuilder({ organizationId, dashboards }: QueryBuilderProps) 
             </div>
           ) : null}
 
+          <div className="space-y-1.5">
+            <Label htmlFor={`${id}-time-field`}>{t("reports.queryBuilder.timeField")}</Label>
+            <Select
+              value={timeField || "__none__"}
+              onValueChange={(value) => setTimeField(value === "__none__" ? "" : value)}
+            >
+              <SelectTrigger id={`${id}-time-field`} data-testid="qb-time-field">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="max-h-72">
+                <SelectItem value="__none__">{t("reports.queryBuilder.timeFieldNone")}</SelectItem>
+                {timestampFields.map((field) => (
+                  <SelectItem key={field.field} value={field.field}>
+                    {field.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              {t("reports.queryBuilder.timeFieldDescription")}
+            </p>
+          </div>
+
           {widgetKind === "chart" ? (
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid min-w-0 gap-4 @min-[26rem]/query-form:grid-cols-2">
               <div className="space-y-1.5">
-                <Label>{t("reports.queryBuilder.groupBy")}</Label>
+                <Label htmlFor={`${id}-group-by`}>{t("reports.queryBuilder.groupBy")}</Label>
                 <Select value={groupBy} onValueChange={setGroupBy}>
-                  <SelectTrigger data-testid="qb-group-by">
+                  <SelectTrigger id={`${id}-group-by`} data-testid="qb-group-by">
                     <SelectValue placeholder="—" />
                   </SelectTrigger>
                   <SelectContent className="max-h-72">
-                    {fields.map((f) => (
+                    {groupFields.map((f) => (
                       <SelectItem key={f.field} value={f.field}>
                         {f.label}
                       </SelectItem>
@@ -385,9 +521,9 @@ export function QueryBuilder({ organizationId, dashboards }: QueryBuilderProps) 
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label>{t("reports.queryBuilder.chartType")}</Label>
+                <Label htmlFor={`${id}-chart-type`}>{t("reports.queryBuilder.chartType")}</Label>
                 <Select value={chartType} onValueChange={setChartType}>
-                  <SelectTrigger data-testid="qb-chart-type">
+                  <SelectTrigger id={`${id}-chart-type`} data-testid="qb-chart-type">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -404,8 +540,8 @@ export function QueryBuilder({ organizationId, dashboards }: QueryBuilderProps) 
 
           {widgetKind === "table" && fields.length > 0 ? (
             <div className="space-y-1.5">
-              <Label>{t("reports.queryBuilder.displayFields")}</Label>
-              <div className="grid max-h-48 gap-1.5 overflow-y-auto rounded-md border p-3 sm:grid-cols-2">
+              <p id={`${id}-display-fields`} className="text-sm font-medium">{t("reports.queryBuilder.displayFields")}</p>
+              <div role="group" aria-labelledby={`${id}-display-fields`} className="grid max-h-48 gap-1.5 overflow-y-auto rounded-md border p-3 @min-[26rem]/query-form:grid-cols-2">
                 {fields.map((f) => (
                   <label key={f.field} className="flex items-center gap-2 text-sm">
                     <Checkbox
@@ -419,9 +555,9 @@ export function QueryBuilder({ organizationId, dashboards }: QueryBuilderProps) 
             </div>
           ) : null}
 
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label>{t("reports.queryBuilder.filters")}</Label>
+          <div className="@container/filters space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-medium">{t("reports.queryBuilder.filters")}</p>
               <Button
                 type="button"
                 variant="outline"
@@ -435,56 +571,73 @@ export function QueryBuilder({ organizationId, dashboards }: QueryBuilderProps) 
               </Button>
             </div>
             {filters.map((filter, index) => (
-              <div key={index} className="flex items-center gap-2">
-                <Select
-                  value={filter.field}
-                  onValueChange={(v) =>
-                    setFilters((prev) => prev.map((f, i) => (i === index ? { ...f, field: v } : f)))
-                  }
-                >
-                  <SelectTrigger className="flex-1">
-                    <SelectValue placeholder="—" />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-72">
-                    {fields.map((f) => (
-                      <SelectItem key={f.field} value={f.field}>
-                        {f.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select
-                  value={filter.op}
-                  onValueChange={(v) =>
-                    setFilters((prev) =>
-                      prev.map((f, i) => (i === index ? { ...f, op: v as FilterOp } : f)),
-                    )
-                  }
-                >
-                  <SelectTrigger className="w-40">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {FILTER_OPS.map((op) => (
-                      <SelectItem key={op.value} value={op.value}>
-                        {op.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Input
-                  className="flex-1"
-                  value={filter.value}
-                  onChange={(e) =>
-                    setFilters((prev) =>
-                      prev.map((f, i) => (i === index ? { ...f, value: e.target.value } : f)),
-                    )
-                  }
-                />
+              <div
+                key={index}
+                className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-2 @xl/filters:grid-cols-[minmax(0,1fr)_10rem_minmax(0,1fr)_auto]"
+                data-testid="qb-filter-row"
+              >
+                <div className="min-w-0 space-y-1.5 col-span-2 @xl/filters:col-span-1">
+                  <Label htmlFor={`${id}-filter-${index}-field`}>{t("reports.queryBuilder.filterField")}</Label>
+                  <Select
+                    value={filter.field}
+                    onValueChange={(v) =>
+                      setFilters((prev) => prev.map((f, i) => (i === index ? { ...f, field: v } : f)))
+                    }
+                  >
+                    <SelectTrigger id={`${id}-filter-${index}-field`}>
+                      <SelectValue placeholder="—" />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-72">
+                      {fields.map((f) => (
+                        <SelectItem key={f.field} value={f.field}>
+                          {f.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="min-w-0 space-y-1.5 col-span-2 @xl/filters:col-span-1">
+                  <Label htmlFor={`${id}-filter-${index}-operator`}>{t("reports.queryBuilder.filterOperator")}</Label>
+                  <Select
+                    value={filter.op}
+                    onValueChange={(v) =>
+                      setFilters((prev) =>
+                        prev.map((f, i) =>
+                          i === index ? { ...f, op: v as QueryBuilderFilterOp } : f,
+                        ),
+                      )
+                    }
+                  >
+                    <SelectTrigger id={`${id}-filter-${index}-operator`}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {FILTER_OPS.map((op) => (
+                        <SelectItem key={op.value} value={op.value}>
+                          {op.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="min-w-0 space-y-1.5">
+                  <Label htmlFor={`${id}-filter-${index}-value`}>{t("reports.queryBuilder.filterValue")}</Label>
+                  <Input
+                    id={`${id}-filter-${index}-value`}
+                    className="min-w-0"
+                    value={filter.value}
+                    onChange={(e) =>
+                      setFilters((prev) =>
+                        prev.map((f, i) => (i === index ? { ...f, value: e.target.value } : f)),
+                      )
+                    }
+                  />
+                </div>
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
+                  aria-label={t("reports.queryBuilder.removeFilter")}
                   onClick={() => setFilters((prev) => prev.filter((_, i) => i !== index))}
                 >
                   <Trash2 className="h-4 w-4" />
@@ -494,14 +647,14 @@ export function QueryBuilder({ organizationId, dashboards }: QueryBuilderProps) 
           </div>
 
           {widgetKind !== "kpi" ? (
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid min-w-0 gap-4 @min-[28rem]/query-form:grid-cols-3">
               <div className="space-y-1.5">
-                <Label>{t("reports.queryBuilder.sortBy")}</Label>
+                <Label htmlFor={`${id}-sort-field`}>{t("reports.queryBuilder.sortBy")}</Label>
                 <Select
                   value={sortField || "__none__"}
                   onValueChange={(v) => setSortField(v === "__none__" ? "" : v)}
                 >
-                  <SelectTrigger data-testid="qb-sort-field">
+                  <SelectTrigger id={`${id}-sort-field`} data-testid="qb-sort-field">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="max-h-72">
@@ -518,9 +671,9 @@ export function QueryBuilder({ organizationId, dashboards }: QueryBuilderProps) 
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label>&nbsp;</Label>
+                <Label htmlFor={`${id}-sort-direction`}>{t("reports.queryBuilder.sortDirection")}</Label>
                 <Select value={sortDir} onValueChange={(v) => setSortDir(v as "asc" | "desc")}>
-                  <SelectTrigger>
+                  <SelectTrigger id={`${id}-sort-direction`}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -530,8 +683,9 @@ export function QueryBuilder({ organizationId, dashboards }: QueryBuilderProps) 
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label>{t("reports.queryBuilder.limit")}</Label>
+                <Label htmlFor={`${id}-limit`}>{t("reports.queryBuilder.limit")}</Label>
                 <Input
+                  id={`${id}-limit`}
                   type="number"
                   min={1}
                   max={100}
@@ -543,23 +697,24 @@ export function QueryBuilder({ organizationId, dashboards }: QueryBuilderProps) 
           ) : null}
 
           <div className="space-y-4 border-t pt-4">
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid min-w-0 gap-4 @min-[26rem]/query-form:grid-cols-2">
               <div className="space-y-1.5">
-                <Label>{t("reports.queryBuilder.widgetName")}</Label>
+                <Label htmlFor={`${id}-name`}>{t("reports.queryBuilder.widgetName")}</Label>
                 <Input
+                  id={`${id}-name`}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder={t("reports.queryBuilder.widgetNamePlaceholder")}
                   data-testid="qb-name"
                 />
               </div>
-              <div className="space-y-1.5">
-                <Label>{t("reports.queryBuilder.attachDashboard")}</Label>
+              {!onCreated && <div className="space-y-1.5">
+                <Label htmlFor={`${id}-attach-dashboard`}>{t("reports.queryBuilder.attachDashboard")}</Label>
                 <Select
                   value={attachDashboardId || "__none__"}
                   onValueChange={(v) => setAttachDashboardId(v === "__none__" ? "" : v)}
                 >
-                  <SelectTrigger data-testid="qb-attach-dashboard">
+                  <SelectTrigger id={`${id}-attach-dashboard`} data-testid="qb-attach-dashboard">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="max-h-72">
@@ -571,7 +726,7 @@ export function QueryBuilder({ organizationId, dashboards }: QueryBuilderProps) 
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
+              </div>}
             </div>
             <Button
               type="button"
@@ -581,15 +736,23 @@ export function QueryBuilder({ organizationId, dashboards }: QueryBuilderProps) 
               data-testid="qb-save"
             >
               <Save className="h-4 w-4" />
-              {t("reports.queryBuilder.save")}
+              {onCreated ? t("pageComposition.saveAndAdd", { defaultValue: "Save and add to page" }) : t("reports.queryBuilder.save")}
             </Button>
+            {pageTitle && <p className="text-xs text-muted-foreground">{t("pageComposition.addingTo", { defaultValue: "Adding to {{page}}", page: pageTitle })}</p>}
             {status ? (
               <p
+                role={status.kind === "ok" ? "status" : "alert"}
                 className={
                   status.kind === "ok" ? "text-sm text-emerald-600" : "text-sm text-destructive"
                 }
               >
-                {status.message}
+                {status.href ? (
+                  <a className="underline" href={status.href} data-testid="qb-result-link">
+                    {status.message}
+                  </a>
+                ) : (
+                  status.message
+                )}
               </p>
             ) : null}
           </div>
@@ -601,7 +764,42 @@ export function QueryBuilder({ organizationId, dashboards }: QueryBuilderProps) 
           <CardTitle>{t("reports.queryBuilder.preview")}</CardTitle>
         </CardHeader>
         <CardContent>
-          {previewWidget ? (
+          {historyBounds === null ? (
+            <p className="text-sm text-muted-foreground" role="status">
+              {t("pageComposition.invalidPeriod", { defaultValue: "Choose a valid page date range to display this widget." })}
+            </p>
+          ) : sourceState === "loading" ? (
+            <p
+              className="text-sm text-muted-foreground"
+              role="status"
+              data-testid="qb-preview-loading"
+            >
+              {t("common.loading", "Loading…")}
+            </p>
+          ) : sourceState === "refreshing" ? (
+            <p
+              className="text-sm text-muted-foreground"
+              role="status"
+              data-testid="qb-preview-refreshing"
+            >
+              {t("reports.queryBuilder.sourceRefreshing")}
+            </p>
+          ) : sourceState === "error" ? (
+            <p className="text-sm text-muted-foreground" data-testid="qb-preview-unavailable">
+              {t("reports.queryBuilder.previewUnavailable")}
+            </p>
+          ) : sourceState === "empty" ? (
+            <p
+              className="text-sm text-muted-foreground"
+              data-testid="qb-preview-empty"
+            >
+              {t("reports.queryBuilder.previewNoRows")}
+            </p>
+          ) : sourceState === "denied" || sourceState === "unavailable" || sourceState === "partial" ? (
+            <p className="text-sm text-destructive" role="alert" data-testid={`qb-preview-${sourceState}`}>
+              {sourceMessage ?? t(`reports.queryBuilder.sourceStates.${sourceState}`)}
+            </p>
+          ) : previewWidget ? (
             <div className="grid grid-cols-1 gap-4">
               <DashboardWidgetRenderer
                 widget={previewWidget}
@@ -611,9 +809,7 @@ export function QueryBuilder({ organizationId, dashboards }: QueryBuilderProps) 
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">
-              {model && rows.length === 0 && !isLoading
-                ? t("reports.queryBuilder.previewNoRows")
-                : t("reports.queryBuilder.previewEmpty")}
+              {t("reports.queryBuilder.previewEmpty")}
             </p>
           )}
         </CardContent>

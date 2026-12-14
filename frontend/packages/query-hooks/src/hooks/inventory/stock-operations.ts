@@ -1,20 +1,29 @@
 "use client"
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useErpSession } from '@lumiere/erp-session'
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
 import { apiFetch, fetchQueryList, coalesceQueryInitialData, type QueryRows, rqBigIntKey } from "../../http"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 import { workflowErrorFromResponse } from "@lumiere/erp-workflows"
+import { callStdbOperation } from "../stdb"
 import { scalarToU64 as toScalarU64, type ScalarId } from "@lumiere/erp-shared/u64"
 
+import { dispatchNamedOperation } from '../../operation-dispatch'
+import {
+  executeOperationWithCanonicalReadback,
+  requireResolvedOperationEffect,
+} from '../operation-effect'
+import { resolveReplenishmentScheduleEffect } from '../partial-slice-effects'
 
 // ── Shared helpers ───────────────────────────────────────────────────────────
 import {
   toCreateReplenishmentRuleParams,
 } from "@lumiere/erp-shared/inventory-create-params"
 import {
+  inventoryInitialData,
+  inventoryListQueryOptions,
   companyScopeParams,
-  mergeReducerParams,
   CREATE_PRODUCT_DEFAULTS,
   CREATE_STOCK_QUANT_DEFAULTS,
   CREATE_STOCK_PICKING_DEFAULTS,
@@ -22,6 +31,7 @@ import {
   invalidateFulfillmentQueries,
   invalidateInventoryQueries,
 } from "./shared"
+import { mergeReducerParams } from "../params-merge-utils"
 
 
 import type {
@@ -113,20 +123,19 @@ import type {
   CreateStockQuantParams,
 } from '@lumiere/stdb/types';
 
-export const stockQuantsQueryOptions = (organizationId: bigint) => ({
-  queryKey: ['stock-quants', rqBigIntKey(organizationId)] as const,
-  queryFn: () =>
-    fetchQueryList('/api/query/stock-quants', 'Failed to fetch stock quants'),
-  staleTime: 30_000,
-});
+export const stockQuantsQueryOptions = (organizationId: bigint, companyId?: bigint) =>
+  inventoryListQueryOptions('stock-quants', organizationId, 'Failed to fetch stock quants', companyId);
 
 export function useStockQuants(
   organizationId: bigint,
   initialData?: StockQuant[],
+  enabled = true,
+  companyId?: bigint,
 ) {
   return useQuery<StockQuant[]>({
-    ...stockQuantsQueryOptions(organizationId),
-    initialData: coalesceQueryInitialData(initialData),
+    enabled,
+    ...stockQuantsQueryOptions(organizationId, companyId),
+    initialData: inventoryInitialData(initialData, companyId),
   });
 }
 
@@ -176,129 +185,140 @@ export async function validateStockPickingWithQuantitiesCommand(
   await validateStockPickingCommand(companyId, input.pickingId, input.createBackorder);
 }
 
-export const stockPickingsQueryOptions = (organizationId: bigint) => ({
-  queryKey: ['stock-pickings', rqBigIntKey(organizationId)] as const,
-  queryFn: () =>
-    fetchQueryList('/api/query/stock-pickings', 'Failed to fetch stock pickings'),
-  staleTime: 30_000,
-});
+export const stockPickingsQueryOptions = (organizationId: bigint, companyId?: bigint) =>
+  inventoryListQueryOptions('stock-pickings', organizationId, 'Failed to fetch stock pickings', companyId);
 
 export function useStockPickings(
   organizationId: bigint,
   initialData?: StockPicking[],
+  enabled = true,
+  companyId?: bigint,
 ) {
   return useQuery<StockPicking[]>({
-    ...stockPickingsQueryOptions(organizationId),
-    initialData: coalesceQueryInitialData(initialData),
+    enabled,
+    ...stockPickingsQueryOptions(organizationId, companyId),
+    initialData: inventoryInitialData(initialData, companyId),
   });
 }
 
 
 export function useStockLocations(
   organizationId: bigint,
-  initialData?: StockLocation[],
+  _initialData?: StockLocation[],
+  enabled = true,
+  selectedCompanyId?: bigint,
 ) {
+  const { activeCompanyId, activeCompanyReady } = useErpSession()
+  const companyId = selectedCompanyId ?? (
+    activeCompanyReady && activeCompanyId != null ? BigInt(activeCompanyId) : undefined
+  )
+  const options = inventoryListQueryOptions('stock-locations', organizationId, 'Failed to fetch stock locations', companyId)
   return useQuery<StockLocation[]>({
-    queryKey: ['stock-locations', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList(
-        '/api/query/stock-locations',
-        'Failed to fetch stock locations',
-      ),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    ...options,
+    queryFn: () => {
+      if (companyId == null || companyId <= 0n) {
+        throw new Error('An active company is required to query stock locations')
+      }
+      return options.queryFn()
+    },
+    enabled: enabled && organizationId > 0n && companyId != null && companyId > 0n,
   });
 }
 
 
-export const stockMovesQueryOptions = (organizationId: bigint) => ({
-  queryKey: ['stock-moves', rqBigIntKey(organizationId)] as const,
-  queryFn: () =>
-    fetchQueryList('/api/query/stock-moves', 'Failed to fetch stock moves'),
-  staleTime: 30_000,
-});
+export const stockMovesQueryOptions = (organizationId: bigint, companyId?: bigint) =>
+  inventoryListQueryOptions('stock-moves', organizationId, 'Failed to fetch stock moves', companyId);
 
 export function useStockMoves(
   organizationId: bigint,
   initialData?: StockMove[],
+  enabled = true,
+  companyId?: bigint,
 ) {
   return useQuery<StockMove[]>({
-    ...stockMovesQueryOptions(organizationId),
-    initialData: coalesceQueryInitialData(initialData),
+    enabled,
+    ...stockMovesQueryOptions(organizationId, companyId),
+    initialData: inventoryInitialData(initialData, companyId),
+  });
+}
+
+/** Read-only list served by the authorized HTTP query path (`/api/query/stock-move-lines`). */
+export function useStockMoveLines(organizationId: bigint, companyId?: bigint) {
+  return useQuery<QueryRows>({
+    ...inventoryListQueryOptions(
+      'stock-move-lines',
+      organizationId,
+      'Failed to read stock move lines',
+      companyId,
+    ),
   });
 }
 
 export function useStockRoutes(
   organizationId: bigint,
   initialData?: StockRoute[],
+  enabled = true,
+  companyId?: bigint,
 ) {
   return useQuery<StockRoute[]>({
-    queryKey: ['stock-routes', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList('/api/query/stock-routes', 'Failed to fetch stock routes'),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    enabled,
+    ...inventoryListQueryOptions('stock-routes', organizationId, 'Failed to fetch stock routes', companyId),
+    initialData: inventoryInitialData(initialData, companyId),
   });
 }
 
 export function useStockRules(
   organizationId: bigint,
   initialData?: StockRule[],
+  enabled = true,
+  companyId?: bigint,
 ) {
   return useQuery<StockRule[]>({
-    queryKey: ['stock-rules', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList('/api/query/stock-rules', 'Failed to fetch stock rules'),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    enabled,
+    ...inventoryListQueryOptions('stock-rules', organizationId, 'Failed to fetch stock rules', companyId),
+    initialData: inventoryInitialData(initialData, companyId),
   });
 }
 
 export function usePickingWaves(
   organizationId: bigint,
   initialData?: PickingWave[],
+  enabled = true,
+  companyId?: bigint,
 ) {
   return useQuery<PickingWave[]>({
-    queryKey: ['picking-waves', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList(
-        '/api/query/picking-waves',
-        'Failed to fetch picking waves',
-      ),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    enabled,
+    ...inventoryListQueryOptions('picking-waves', organizationId, 'Failed to fetch picking waves', companyId),
+    initialData: inventoryInitialData(initialData, companyId),
   });
 }
 
 export function useWarehouseTasks(
   organizationId: bigint,
   initialData?: WarehouseTask[],
+  enabled = true,
+  companyId?: bigint,
 ) {
   return useQuery<WarehouseTask[]>({
-    queryKey: ['warehouse-tasks', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList(
-        '/api/query/warehouse-tasks',
-        'Failed to fetch warehouse tasks',
-      ),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    enabled,
+    ...inventoryListQueryOptions('warehouse-tasks', organizationId, 'Failed to fetch warehouse tasks', companyId),
+    initialData: inventoryInitialData(initialData, companyId),
   });
 }
+
+export const replenishmentRulesQueryOptions = (organizationId: bigint, companyId?: bigint) =>
+  inventoryListQueryOptions('replenishment-rules', organizationId, 'Failed to fetch replenishment rules', companyId);
 
 export function useReplenishmentRules(
   organizationId: bigint,
   initialData?: ReplenishmentRule[],
+  enabled = true,
+  companyId?: bigint,
 ) {
   return useQuery<ReplenishmentRule[]>({
-    queryKey: ['replenishment-rules', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList(
-        '/api/query/replenishment-rules',
-        'Failed to fetch replenishment rules',
-      ),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    enabled,
+    ...replenishmentRulesQueryOptions(organizationId, companyId),
+    initialData: inventoryInitialData(initialData, companyId),
   });
 }
 
@@ -339,7 +359,7 @@ export function useCreateStockPicking(
     mutationFn: async (params) => {
       const base = mergeReducerParams(
         CREATE_STOCK_PICKING_DEFAULTS,
-        scopedCompanyId != null ? { companyId: Number(scopedCompanyId) } : {},
+        scopedCompanyId != null ? { companyId: scopedCompanyId } : {},
       );
       const merged = mergeReducerParams(base, params);
       const { urlPath, init } = stdbBffCommandPost('create_stock_picking', {
@@ -461,14 +481,21 @@ export function useUnreserveStockQuant(
 }
 
 
-export function useCreateStockLocation(organizationId: bigint) {
+export function useCreateStockLocation(organizationId: bigint, companyId?: bigint) {
   const qc = useQueryClient();
   return useMutation<void, Error, CreateStockLocationParams>({
     mutationFn: async (params) => {
       const merged = mergeReducerParams(CREATE_STOCK_LOCATION_DEFAULTS, params);
-      const { urlPath, init } = stdbBffCommandPost('create_stock_location', {
-        params: stdbParamsToJson(merged as object, 'CreateStockLocationParams'),
-      });
+      const paramsJson = stdbParamsToJson(merged as object, 'CreateStockLocationParams');
+      if (companyId != null) {
+        await dispatchNamedOperation(
+          'create_company_stock_location',
+          { companyId, params: paramsJson },
+          'Failed to create stock location',
+        );
+        return;
+      }
+      const { urlPath, init } = stdbBffCommandPost('create_stock_location', { params: paramsJson });
       const r = await apiFetch(urlPath, init);
       if (!r.ok) throw new Error('Failed to create stock location');
     },
@@ -820,16 +847,13 @@ export function useExecuteDirectedPutaway(
 export function useStockPackages(
   organizationId: bigint,
   initialData?: StockPackage[],
+  enabled = true,
+  companyId?: bigint,
 ) {
   return useQuery<StockPackage[]>({
-    queryKey: ['stock-packages', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList(
-        '/api/query/stock-packages',
-        'Failed to fetch stock packages',
-      ),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    enabled,
+    ...inventoryListQueryOptions('stock-packages', organizationId, 'Failed to fetch stock packages', companyId),
+    initialData: inventoryInitialData(initialData, companyId),
   });
 }
 
@@ -1153,6 +1177,42 @@ export async function executeReplenishmentRuleCommand(
   }
 }
 
+/** Schedule the exact replenishment rule through the generated session operation. */
+export async function scheduleReplenishmentRunCommand(
+  companyId: bigint,
+  ruleId: ScalarId,
+): Promise<void> {
+  const r = await callStdbOperation('schedule_replenishment_run', {
+    companyId,
+    ruleId: toScalarU64(ruleId),
+  });
+  if (!r.ok) {
+    throw workflowErrorFromResponse(
+      r.status,
+      await r.text().catch(() => ''),
+      'Failed to schedule replenishment run',
+    );
+  }
+}
+
+/** Cancel the exact replenishment rule's pending scheduled run. */
+export async function cancelReplenishmentRunCommand(
+  companyId: bigint,
+  ruleId: ScalarId,
+): Promise<void> {
+  const r = await callStdbOperation('cancel_replenishment_run', {
+    companyId,
+    ruleId: toScalarU64(ruleId),
+  });
+  if (!r.ok) {
+    throw workflowErrorFromResponse(
+      r.status,
+      await r.text().catch(() => ''),
+      'Failed to cancel replenishment run',
+    );
+  }
+}
+
 
 export function useCreateStockQuant(
   organizationId: bigint,
@@ -1164,7 +1224,7 @@ export function useCreateStockQuant(
     mutationFn: async (params) => {
       const base = mergeReducerParams(
         CREATE_STOCK_QUANT_DEFAULTS,
-        scopedCompanyId != null ? { companyId: Number(scopedCompanyId) } : {},
+        scopedCompanyId != null ? { companyId: scopedCompanyId } : {},
       );
       const merged = mergeReducerParams(base, params);
       const { urlPath, init } = stdbBffCommandPost('create_stock_quant', {
@@ -1252,5 +1312,92 @@ export function useCreateReplenishmentRule(
   });
 }
 
-// ── Picking Wave ─────────────────────────────────────────────────────────────
+export function useReplenishmentRunJobs(organizationId: bigint) {
+  return useQuery<QueryRows>({
+    queryKey: ['replenishment-run-jobs', rqBigIntKey(organizationId)],
+    queryFn: () =>
+      fetchQueryList(
+        '/api/query/replenishment-run-jobs',
+        'Failed to fetch replenishment run jobs',
+      ),
+    staleTime: 30_000,
+  });
+}
 
+export function useScheduleReplenishmentRun(
+  organizationId: bigint,
+  companyId: bigint,
+) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (rawRuleId: ScalarId) => {
+      if (companyId <= 0n) throw new Error('A selected company is required');
+      const ruleId = toScalarU64(rawRuleId);
+      const outcome = await executeOperationWithCanonicalReadback({
+        resolveEffect: async () =>
+          resolveReplenishmentScheduleEffect(
+            await fetchQueryList(
+              '/api/query/replenishment-run-jobs',
+              'Failed to read replenishment schedule',
+            ),
+            organizationId,
+            companyId,
+            ruleId,
+          ),
+        dispatch: async () => {
+          return dispatchNamedOperation(
+            'schedule_replenishment_run',
+            { companyId, ruleId },
+            'Failed to schedule replenishment run',
+          );
+        },
+        afterDispatch: () =>
+          qc.invalidateQueries({
+            queryKey: ['replenishment-run-jobs', rqBigIntKey(organizationId)],
+          }),
+        readbackAttempts: 6,
+        readbackDelayMs: 150,
+      });
+      return requireResolvedOperationEffect(outcome);
+    },
+  });
+}
+
+export function useCancelReplenishmentRun(
+  organizationId: bigint,
+  companyId: bigint,
+) {
+  const qc = useQueryClient();
+  return useMutation<void, Error, ScalarId>({
+    mutationFn: async (rawRuleId) => {
+      if (companyId <= 0n) throw new Error('A selected company is required');
+      const ruleId = toScalarU64(rawRuleId);
+      await dispatchNamedOperation(
+        'cancel_replenishment_run',
+        { companyId, ruleId },
+        'Failed to cancel replenishment run',
+      );
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        const effect = resolveReplenishmentScheduleEffect(
+          await fetchQueryList(
+            '/api/query/replenishment-run-jobs',
+            'Failed to read replenishment schedule',
+          ),
+          organizationId,
+          companyId,
+          ruleId,
+        );
+        if (!effect) return;
+        if (attempt < 5)
+          await new Promise((resolve) => setTimeout(resolve, 150));
+      }
+      throw new Error('Replenishment schedule cancellation is not yet visible');
+    },
+    onSuccess: () =>
+      qc.invalidateQueries({
+        queryKey: ['replenishment-run-jobs', rqBigIntKey(organizationId)],
+      }),
+  });
+}
+
+// ── Picking Wave ─────────────────────────────────────────────────────────────
