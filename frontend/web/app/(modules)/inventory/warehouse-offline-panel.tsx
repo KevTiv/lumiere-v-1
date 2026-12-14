@@ -9,6 +9,7 @@ import {
 } from "@lumiere/query-hooks/hooks/ai-memory";
 import { WhatsAppReviewReminder } from "../../../components/whatsapp-review-reminder";
 import { WarehouseCountReviews } from "./warehouse-count-reviews";
+import { ReviewedCountPosting } from "./reviewed-count-posting";
 import { useTranslation } from "@lumiere/i18n";
 import { identityHex } from "@lumiere/query-hooks/hooks/identity-hex";
 import { useWarehouseSyncTransport } from "@lumiere/query-hooks/hooks/inventory";
@@ -53,7 +54,8 @@ export function WarehouseOfflinePanel(props: Props) {
   const { t } = useTranslation();
   const { checkPermission, permissionsReady, currentUser } = useRBAC();
   const actor = identityHex(props.actorIdentity);
-  const canReview = checkPermission("stock_cycle_count", "write").allowed &&
+  const canReview =
+    checkPermission("stock_cycle_count", "write").allowed &&
     checkPermission("stock_picking", "write").allowed;
   const scan = checkPermission("barcode_scan", "create").allowed;
   const count =
@@ -82,7 +84,10 @@ export function WarehouseOfflinePanel(props: Props) {
   }
   // Never reuse a previous user's rows, inputs or pending callbacks across access changes.
   return (
-    <div className="space-y-4" key={[actor, props.organizationId, props.companyId].join(":")}>
+    <div
+      className="space-y-4"
+      key={[actor, props.organizationId, props.companyId].join(":")}
+    >
       {canReview && (
         <WarehouseCountReviews
           actorIdentity={actor}
@@ -143,8 +148,10 @@ function ScopedCapture(props: Props & { scan: boolean; count: boolean }) {
   const origin =
     search.get("countOrigin") === "chat" &&
     search.get("assistantCompany") === String(companyId) &&
-    sessionKey && /^[A-Za-z0-9_-]{1,150}$/.test(sessionKey) &&
-    messageId && /^[1-9][0-9]{0,19}$/.test(messageId)
+    sessionKey &&
+    /^[A-Za-z0-9_-]{1,150}$/.test(sessionKey) &&
+    messageId &&
+    /^[1-9][0-9]{0,19}$/.test(messageId)
       ? { sessionKey, messageId }
       : undefined;
   const [requestReview, setRequestReview] = useState(false);
@@ -306,9 +313,15 @@ function ScopedCapture(props: Props & { scan: boolean; count: boolean }) {
           ),
         );
         if (result.syncState === "unknown") setError("sync");
-        if (result.syncState === "synced" && result.opType === "cycle_count_line" && result.chatOrigin) {
+        if (
+          result.syncState === "synced" &&
+          result.opType === "cycle_count_line" &&
+          result.chatOrigin
+        ) {
           const org = Number(organizationId);
-          void queryClient.invalidateQueries({ queryKey: aiChatSessionsQueryKey(org) });
+          void queryClient.invalidateQueries({
+            queryKey: aiChatSessionsQueryKey(org),
+          });
           void queryClient.invalidateQueries({
             queryKey: aiChatMessagesQueryKey(org, result.chatOrigin.sessionKey),
           });
@@ -441,16 +454,25 @@ function ScopedCapture(props: Props & { scan: boolean; count: boolean }) {
           {counting && (
             <fieldset disabled={!!busy} className="space-y-2">
               <label className="flex items-center gap-2">
-                <input type="checkbox" checked={requestReview} onChange={(event) => {
-                  setRequestReview(event.target.checked);
-                  setReturnAddress("");
-                }} />
+                <input
+                  type="checkbox"
+                  checked={requestReview}
+                  onChange={(event) => {
+                    setRequestReview(event.target.checked);
+                    setReturnAddress("");
+                  }}
+                />
                 {t("inventory.offlineWarehouse.requestReview")}
               </label>
               {requestReview && origin && (
                 <label className="flex items-center gap-2">
-                  <input type="checkbox" checked={returnAddress === address}
-                    onChange={(event) => setReturnAddress(event.target.checked ? address : "")} />
+                  <input
+                    type="checkbox"
+                    checked={returnAddress === address}
+                    onChange={(event) =>
+                      setReturnAddress(event.target.checked ? address : "")
+                    }
+                  />
                   {t("inventory.offlineWarehouse.returnToChat")}
                 </label>
               )}
@@ -539,14 +561,28 @@ function ScopedCapture(props: Props & { scan: boolean; count: boolean }) {
                   </>
                 ) : (
                   <>
-                    {online && item.syncState === "awaiting_approval" && item.intentId && (
-                      <WhatsAppReviewReminder
-                        kind="warehouse"
-                        id={item.intentId}
-                        companyId={String(companyId)}
-                        organizationId={String(organizationId)}
-                      />
-                    )}
+                    {online &&
+                      item.syncState === "synced" &&
+                      item.opType === "cycle_count_line" &&
+                      item.requestReview &&
+                      item.intentId && (
+                        <ReviewedCountPosting
+                          item={item}
+                          organizationId={organizationId}
+                          companyId={companyId}
+                          actorIdentity={actorIdentity}
+                        />
+                      )}
+                    {online &&
+                      item.syncState === "awaiting_approval" &&
+                      item.intentId && (
+                        <WhatsAppReviewReminder
+                          kind="warehouse"
+                          id={item.intentId}
+                          companyId={String(companyId)}
+                          organizationId={String(organizationId)}
+                        />
+                      )}
                     {canSyncObservation(item) && (
                       <Button
                         type="button"

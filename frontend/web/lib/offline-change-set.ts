@@ -52,7 +52,7 @@ interface ChangeSetTransport {
   apply(id: string): Promise<void>
 }
 
-function matches(change: ChangeSet, row: SavedChange, intentId?: string) {
+export function matchesChangeSet(change: ChangeSet, row: SavedChange, intentId?: string) {
   return (
     (!intentId || row.id === intentId) &&
     row.actorIdentity === change.actorIdentity &&
@@ -100,7 +100,8 @@ export async function executeChangeSet<Op extends string>(
         return !intentId && !eligible ? conflict("The proposal requires a fresh baseline") : unavailable()
       }
       const row = rows.length === 1 ? transport.decode(rows[0]) : undefined
-      if (!row || !matches(change, row, intentId)) return conflict("The receipt does not match this proposal")
+      if (!row || !matchesChangeSet(change, row, intentId))
+        return conflict("The receipt does not match this proposal")
       intentId = row.id
       if (row.status === "applied") return { syncState: "synced", intentId }
       if (row.status === "failed") {

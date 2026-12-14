@@ -4,6 +4,7 @@ use super::*;
 use crate::core::permissions::role;
 use crate::core::users::user_organization;
 use crate::hr::employees::hr_employee;
+use crate::inventory::cycle_count::StockCountSheet;
 use crate::workflow::authorization::{require_actor_permission, validate_workflow_sod};
 use serde_json::Value;
 
@@ -120,11 +121,96 @@ pub(super) fn same_request(saved: Option<&str>, proposed: Option<&str>) -> Resul
     let Some(mut original) = saved.and_then(|s| serde_json::from_str::<Value>(s).ok()) else {
         return Ok(false);
     };
-    Ok(original
-        .as_object_mut()
-        .and_then(|m| m.remove("reviewer"))
-        .is_some()
-        && original == value)
+    let Some(fields) = original.as_object_mut() else {
+        return Ok(false);
+    };
+    fields.remove("countSheetId");
+    Ok(fields.remove("reviewer").is_some() && original == value)
+}
+
+pub(super) fn write_count_line(
+    ctx: &ReducerContext,
+    mut line: PreparedCountLine,
+    intent: &mut WarehouseSyncIntent,
+) -> AuditLogParams {
+    let metadata = intent
+        .metadata
+        .as_deref()
+        .filter(|_| intent.status == APPROVED)
+        .and_then(|value| serde_json::from_str::<Value>(value).ok())
+        .filter(|value| value["chatOrigin"].is_object());
+    let linked = metadata.is_some() && line.link_reviewed_intent(intent.id);
+    let audit = write_cycle_count_line(ctx, line);
+    if let Some(mut metadata) = metadata.filter(|_| linked) {
+        metadata["countSheetId"] = audit.record_id.into();
+        intent.metadata = Some(metadata.to_string());
+    }
+    audit
+}
+
+/// Only the posting transaction has the processed rows. A sheet's optional
+/// metadata alone cannot identify a valid receipt, even when supplied online.
+pub(in crate::inventory) fn notify_posted_count(
+    ctx: &ReducerContext,
+    company: u64,
+    sheet: &StockCountSheet,
+) {
+    if sheet.counted_by != Some(ctx.sender())
+        || !sheet.is_processed
+        || sheet.processed_at != Some(ctx.timestamp)
+    {
+        return;
+    }
+    let Some(id) = sheet
+        .metadata
+        .as_deref()
+        .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+        .and_then(|data| data["warehouseIntentId"].as_u64())
+    else {
+        return;
+    };
+    let Ok(intent) = scoped_intent(ctx, sheet.organization_id, company, id) else {
+        return;
+    };
+    let Some(saved) = intent
+        .metadata
+        .as_deref()
+        .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+    else {
+        return;
+    };
+    if intent.create_uid != ctx.sender()
+        || intent.applied_at != sheet.counted_at
+        || saved["countSheetId"].as_u64() != Some(sheet.id)
+        || saved["reviewer"].as_str().is_none_or(|reviewer| {
+            reviewer.len() != 64 || reviewer == ctx.sender().to_hex().to_string()
+        })
+    {
+        return;
+    }
+    let Ok(Command::Count {
+        cycle_id,
+        params,
+        base_expected_qty: Some(expected),
+        ..
+    }) = parse_command(
+        &intent.op_type,
+        &intent.payload,
+        intent.device_id.as_deref(),
+    )
+    else {
+        return;
+    };
+    if cycle_id == sheet.cycle_count_id
+        && params.location_id == sheet.location_id
+        && params.product_id == sheet.product_id
+        && params.lot_id == sheet.lot_id
+        && params.uom_id == sheet.uom_id
+        && params.qty_counted == sheet.counted_qty
+        && expected == sheet.expected_qty
+    {
+        crate::ai::chat::append_count_receipt(ctx, &intent, Some(sheet));
+    }
 }
 
 pub(super) fn assign(
@@ -237,6 +323,9 @@ mod tests {
         let original = r#"{"review":"manager","reviewer":"ab","chatOrigin":{"sessionKey":"one","messageId":"1"}}"#;
         let correct = r#"{"review":"manager","chatOrigin":{"sessionKey":"one","messageId":"1"}}"#;
         assert!(same_request(Some(original), Some(correct)).unwrap());
+        let bound = original.replace("\"reviewer\"", "\"countSheetId\":77,\"reviewer\"");
+        assert!(same_request(Some(&bound), Some(correct)).unwrap());
+        assert!(request(Some(r#"{"review":"manager","countSheetId":77}"#)).is_err());
         assert!(!same_request(Some(original), None).unwrap());
         assert!(!same_request(Some(original), Some(&correct.replace("one", "two"))).unwrap());
         assert!(same_request(Some(original), Some(original)).is_err());

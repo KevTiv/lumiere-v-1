@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { warehouseCountReviews } from "../../../lib/warehouse-sync-outbox";
+import {
+  advanceReviewedCount,
+  isReviewedCount,
+  matchesReviewedReceipt,
+  reviewedCountSnapshot,
+  type ReviewedCount,
+} from "./reviewed-count-posting-model";
 import { checkCountReviews, reviewTarget } from "./warehouse-count-reviews";
 import {
   canSyncObservation,
@@ -469,4 +476,177 @@ test("revoked and already decided reviews never execute, and missing receipts ne
     /count changed/,
   );
   assert.equal(writes, 1);
+});
+
+const postingScope = { ...scope, actorIdentity: assignment.createUid };
+const item: ReviewedCount = {
+  schemaVersion: 1,
+  opType: "cycle_count_line",
+  requestReview: true,
+  intentId: assignment.id,
+  syncState: "synced",
+  organizationId: assignment.organizationId,
+  companyId: assignment.companyId,
+  actorIdentity: postingScope.actorIdentity,
+  warehouseId: assignment.warehouseId,
+  deviceId: "phone",
+  idempotencyKey: "count-1",
+  createdAt: "2026-01-01T10:00:00Z",
+  payload: warehouseCountReviews([assignment], reviewer)[0].count,
+};
+const data = {
+  id: session.id,
+  organizationId: 7,
+  companyId: 4097,
+  locationId: 11,
+  state: "in_progress",
+};
+const sheet = {
+  id: 55,
+  organizationId: 7,
+  cycleCountId: data.id,
+  productId: 44,
+  locationId: 11,
+  lotId: null,
+  uomId: 5,
+  expectedQty: 75.5,
+  countedQty: 0,
+  isProcessed: false,
+};
+const snapshot = (state: string) =>
+  reviewedCountSnapshot(item, {
+    data: { ...data, state },
+    relations: { lines: [{ ...sheet, isProcessed: state === "posted" }] },
+  });
+
+test("only the original actor's synced, reviewed, untracked count can be inspected", () => {
+  assert.ok(isReviewedCount(item, postingScope));
+  assert.equal(
+    isReviewedCount(item, { ...postingScope, companyId: 41n }),
+    false,
+  );
+  assert.equal(
+    isReviewedCount(item, { ...postingScope, actorIdentity: "b".repeat(64) }),
+    false,
+  );
+  assert.ok(!isReviewedCount({ ...item, requestReview: false }, postingScope));
+  assert.ok(!isReviewedCount({ ...item, intentId: undefined }, postingScope));
+  assert.ok(
+    !isReviewedCount({ ...item, syncState: "awaiting_approval" }, postingScope),
+  );
+  assert.ok(
+    !isReviewedCount(
+      { ...item, payload: { ...item.payload, lot_id: "6" } },
+      postingScope,
+    ),
+  );
+});
+
+test("requires exactly one matching applied manager receipt before opening the count", () => {
+  const receipt = {
+    ...item,
+    id: item.intentId,
+    status: "applied",
+    createUid: postingScope.actorIdentity,
+    payload: JSON.stringify(item.payload),
+    metadata: '{"review":"manager"}',
+  };
+  assert.ok(matchesReviewedReceipt(item, [receipt]));
+  assert.ok(!matchesReviewedReceipt(item, [receipt, receipt]));
+  for (const change of [
+    { id: "24" },
+    { createUid: "b".repeat(64) },
+    { payload: "{}" },
+    { status: "approved" },
+    { metadata: null },
+    { deviceId: "other" },
+  ]) {
+    assert.ok(!matchesReviewedReceipt(item, [{ ...receipt, ...change }]));
+  }
+});
+
+test("binds the exact authorized count and its only unprocessed sheet, preserving zero and large IDs", () => {
+  assert.equal(snapshot("in_progress").line.countedQty, 0);
+  for (const change of [
+    { id: 9007199254740992 },
+    { organizationId: 8 },
+    { companyId: 43 },
+    { locationId: 42 },
+    { state: "cancelled" },
+    { lineIds: [56] },
+    { lineIds: [55, 56] },
+  ]) {
+    assert.throws(() =>
+      reviewedCountSnapshot(item, {
+        data: { ...data, ...change },
+        relations: { lines: [sheet] },
+      }),
+    );
+  }
+  for (const lines of [undefined, [], [sheet, sheet]]) {
+    assert.throws(() =>
+      reviewedCountSnapshot(item, { data, relations: { lines } }),
+    );
+  }
+  for (const change of [
+    { organizationId: 8 },
+    { cycleCountId: "3" },
+    { locationId: 42 },
+    { productId: 6 },
+    { uomId: 4 },
+    { lotId: 9 },
+    { lotId: undefined },
+    { expectedQty: 2 },
+    { countedQty: 1 },
+    { isProcessed: true },
+  ]) {
+    assert.throws(() =>
+      reviewedCountSnapshot(item, {
+        data,
+        relations: { lines: [{ ...sheet, ...change }] },
+      }),
+    );
+  }
+  assert.throws(() =>
+    reviewedCountSnapshot(item, {
+      data: { ...data, state: "posted" },
+      relations: { lines: [sheet] },
+    }),
+  );
+});
+
+test("one explicit action per transition, including lost responses and verified posting", async () => {
+  let current = snapshot("in_progress");
+  let commands = 0;
+  for (const target of ["validated", "posted"]) {
+    const confirmed = await advanceReviewedCount(
+      current,
+      async () => current,
+      async () => {
+        commands++;
+        current = snapshot(target);
+        throw new Error("Response lost");
+      },
+    );
+    assert.equal(confirmed.state, target);
+    assert.equal(confirmed.line.isProcessed, target === "posted");
+  }
+  assert.equal(commands, 2);
+});
+
+test("a stale preview cannot authorize another sheet or skip validation, and an acknowledgment is not proof", async () => {
+  const displayed = snapshot("in_progress");
+  let commands = 0;
+  const submit = async () => ++commands;
+  const replaced = { ...displayed, line: { ...displayed.line, id: "56" } };
+  for (const fresh of [snapshot("validated"), snapshot("posted"), replaced]) {
+    await assert.rejects(
+      advanceReviewedCount(displayed, async () => fresh, submit),
+    );
+  }
+  assert.equal(commands, 0);
+  await assert.rejects(
+    advanceReviewedCount(displayed, async () => displayed, submit),
+  );
+  assert.equal(commands, 1);
 });

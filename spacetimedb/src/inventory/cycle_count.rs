@@ -347,6 +347,25 @@ pub(super) struct PreparedCountLine {
 }
 
 impl PreparedCountLine {
+    /// Keep chat and device identifiers off the public count sheet. Its
+    /// numeric pointer is only a lookup hint: posting checks the reverse link.
+    pub(super) fn link_reviewed_intent(&mut self, intent_id: u64) -> bool {
+        let mut fields = match self.params.metadata.as_deref() {
+            None => serde_json::Map::new(),
+            Some(raw) => match serde_json::from_str(raw) {
+                Ok(serde_json::Value::Object(fields))
+                    if !fields.contains_key("warehouseIntentId") =>
+                {
+                    fields
+                }
+                _ => return false, // Never overwrite opaque or ambiguous custom metadata.
+            },
+        };
+        fields.insert("warehouseIntentId".into(), intent_id.into());
+        self.params.metadata = Some(serde_json::Value::Object(fields).to_string());
+        true
+    }
+
     pub(super) fn check_baseline(
         &self,
         base_cycle_updated_at_micros: Option<i64>,
@@ -705,5 +724,8 @@ pub fn post_cycle_count_adjustments(
         },
     )?;
 
+    for sheet in &processed_sheets {
+        super::warehouse_sync::notify_posted_count(ctx, company_id, sheet);
+    }
     Ok(())
 }

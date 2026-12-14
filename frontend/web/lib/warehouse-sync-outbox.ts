@@ -328,7 +328,7 @@ const receiptSchema = z.object({
   lastError: z.string().nullish(),
 })
 
-function decodeReceipt(value: unknown) {
+export function decodeWarehouseReceipt(value: unknown) {
   const parsed = receiptSchema.safeParse(value)
   if (!parsed.success) return undefined
   const { warehouseId, createUid, metadata, ...row } = parsed.data
@@ -369,7 +369,7 @@ export async function syncWarehouseOutboxItem(
     {
       isCurrent,
       lookup: (key) => transport.lookup(key),
-      decode: decodeReceipt,
+      decode: decodeWarehouseReceipt,
       create: () =>
         transport.create({
           warehouseId: BigInt(proposal.targetId),

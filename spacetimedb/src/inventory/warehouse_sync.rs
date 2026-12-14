@@ -23,6 +23,7 @@ use serde::Deserialize;
 use std::collections::HashSet;
 
 mod review;
+pub(super) use review::notify_posted_count;
 
 // ── Tables ───────────────────────────────────────────────────────────────────
 
@@ -488,7 +489,7 @@ fn finish(
     intent.write_date = ctx.timestamp;
     let saved = ctx.db.warehouse_sync_intent().id().update(intent);
     if reviewed {
-        crate::ai::chat::append_count_receipt(ctx, &saved);
+        crate::ai::chat::append_count_receipt(ctx, &saved, None);
     }
     audit
 }
@@ -598,7 +599,7 @@ pub fn apply_warehouse_sync_intent(
     company_id: u64,
     intent_id: u64,
 ) -> Result<(), String> {
-    let intent = scoped_intent(ctx, organization_id, company_id, intent_id)?;
+    let mut intent = scoped_intent(ctx, organization_id, company_id, intent_id)?;
     if intent.create_uid != ctx.sender() {
         return review::decide(ctx, intent, true);
     }
@@ -625,7 +626,7 @@ pub fn apply_warehouse_sync_intent(
             None
         }
         Ok(Prepared::Count(line)) => {
-            let audit = write_cycle_count_line(ctx, line);
+            let audit = review::write_count_line(ctx, line, &mut intent);
             write_business_audit(ctx, organization_id, "record_cycle_count_line", audit)?;
             None
         }

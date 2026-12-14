@@ -1,10 +1,11 @@
 //! Exercise the real warehouse reducers and receipts within the inventory harness.
 use crate::inventory::barcode::barcode_scan;
 use crate::inventory::cycle_count::{
-    create_cycle_count_plan, start_cycle_count_session, stock_count_sheet, stock_cycle_count,
-    CreateCycleCountPlanParams,
+    create_cycle_count_plan, post_cycle_count_adjustments, start_cycle_count_session,
+    stock_count_sheet, stock_cycle_count, validate_cycle_count, CreateCycleCountPlanParams,
 };
 use crate::inventory::product::product;
+use crate::inventory::stock::stock_quant;
 use crate::inventory::warehouse::warehouse;
 use crate::inventory::warehouse_sync::{
     apply_warehouse_sync_intent, create_warehouse_sync_intent, fail_warehouse_sync_intent,
@@ -340,6 +341,38 @@ pub(super) fn test_warehouse_guards(ctx: &ReducerContext) -> Result<(), String> 
     let line = lines.next().ok_or("missing count sheet")?;
     if lines.next().is_some() || line.expected_qty != 100.0 || line.counted_qty != 90.0 {
         return Err("stale or competing count changed the committed count".into());
+    }
+    let stock = || {
+        ctx.db
+            .stock_quant()
+            .quant_by_product()
+            .filter(fixture.product_id)
+            .filter(|q| {
+                q.organization_id == org
+                    && q.company_id == company
+                    && q.location_id == fixture.location_id
+            })
+            .map(|q| (q.id, q.quantity))
+            .collect::<Vec<_>>()
+    };
+    validate_cycle_count(ctx, org, company, cycle_id)?;
+    let before = stock();
+    let [(quant_id, 100.0)] = before.as_slice() else {
+        return Err("count or validation changed stock before posting".into());
+    };
+    post_cycle_count_adjustments(ctx, org, company, cycle_id)?;
+    apply(receipt("review")?.id)?;
+    if post_cycle_count_adjustments(ctx, org, company, cycle_id).is_ok()
+        || stock() != vec![(*quant_id, 90.0)]
+        || !ctx
+            .db
+            .stock_count_sheet()
+            .id()
+            .find(line.id)
+            .is_some_and(|s| s.is_processed)
+        || receipt("review")?.attempt_count != 1
+    {
+        return Err("a reviewed count must adjust the original quant exactly once".into());
     }
     Ok(())
 }

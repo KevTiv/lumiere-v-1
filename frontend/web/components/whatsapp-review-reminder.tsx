@@ -48,7 +48,13 @@ export function WhatsAppReviewReminder(props: Props) {
   )
 }
 
-function ScopedReminder({ kind, id, companyId, organizationId, expectedActor }: Props & { expectedActor: string }) {
+function ScopedReminder({
+  kind,
+  id,
+  companyId,
+  organizationId,
+  expectedActor,
+}: Props & { expectedActor: string }) {
   const { t } = useTranslation()
   const pending = useRef(false)
   const [busy, setBusy] = useState(false)
@@ -61,10 +67,14 @@ function ScopedReminder({ kind, id, companyId, organizationId, expectedActor }: 
     setBusy(true)
     setFailure(false)
     try {
-      const row = await whatsappRequest(`/api/whatsapp/reminders/${kind}/${encodeURIComponent(id)}`, receipt, {
-        method: "POST",
-        body: JSON.stringify({ organizationId, companyId, expectedActor }),
-      })
+      const row = await whatsappRequest(
+        `/api/whatsapp/reminders/${kind}/${encodeURIComponent(id)}`,
+        receipt,
+        {
+          method: "POST",
+          body: JSON.stringify({ organizationId, companyId, expectedActor }),
+        },
+      )
       if (row.companyId !== companyId) throw new Error("Company mismatch")
       setQueued(row)
     } catch {
@@ -78,7 +88,11 @@ function ScopedReminder({ kind, id, companyId, organizationId, expectedActor }: 
   return (
     <div className="min-w-0 space-y-2">
       {queued ? (
-        <WhatsAppDispatchAction companyId={companyId} messageId={queued.messageId} expectedBody={queued.body} />
+        <WhatsAppDispatchAction
+          companyId={companyId}
+          messageId={queued.messageId}
+          expectedBody={queued.body}
+        />
       ) : (
         <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void queue()}>
           {t("crm.whatsapp.queueReminder")}

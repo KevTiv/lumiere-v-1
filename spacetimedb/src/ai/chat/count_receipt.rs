@@ -5,7 +5,10 @@ use super::{
     ai_chat_message, authorize_chat_company, check_permission, owned_session, persist_message,
     valid_session_key, AiChatSession, AppendAiChatMessageParams,
 };
-use crate::inventory::warehouse_sync::{CreateWarehouseSyncIntentParams, WarehouseSyncIntent};
+use crate::inventory::{
+    cycle_count::StockCountSheet,
+    warehouse_sync::{CreateWarehouseSyncIntentParams, WarehouseSyncIntent},
+};
 use spacetimedb::{Identity, ReducerContext};
 
 #[derive(serde::Deserialize)]
@@ -92,8 +95,12 @@ fn receipt_turn(intent: &WarehouseSyncIntent, actor: Identity) -> Option<String>
 
 /// Called with the saved receipt in the same transaction as the count. Lost
 /// access or an archived thread suppresses delivery without undoing inventory.
-pub(crate) fn append_count_receipt(ctx: &ReducerContext, intent: &WarehouseSyncIntent) {
-    let Some(turn_id) = receipt_turn(intent, ctx.sender()) else {
+pub(crate) fn append_count_receipt(
+    ctx: &ReducerContext,
+    intent: &WarehouseSyncIntent,
+    posted: Option<&StockCountSheet>,
+) {
+    let Some(mut turn_id) = receipt_turn(intent, ctx.sender()) else {
         return;
     };
     let Ok(Some((key, message_id))) = origin(&intent.op_type, intent.metadata.as_deref()) else {
@@ -104,34 +111,50 @@ pub(crate) fn append_count_receipt(ctx: &ReducerContext, intent: &WarehouseSyncI
     let Ok(session) = destination(ctx, org, company, &key, message_id) else {
         return;
     };
-    if ctx
-        .db
-        .ai_chat_message()
-        .ai_chat_message_by_turn()
-        .filter((org, company, ctx.sender(), &key, &turn_id, "assistant"))
-        .next()
-        .is_some()
-    {
+    let delivered = |turn: &str| {
+        ctx.db
+            .ai_chat_message()
+            .ai_chat_message_by_turn()
+            .filter((org, company, ctx.sender(), &key, turn, "assistant"))
+            .next()
+            .is_some()
+    };
+    let mut details = serde_json::json!({
+        "intentId": intent.id.to_string(),
+        "originMessageId": message_id.to_string(),
+    });
+    let content = if let Some(sheet) = posted {
+        if !delivered(&turn_id)
+            || check_permission(ctx, org, "stock_count_sheet", "read").is_err()
+            || check_permission(ctx, org, "stock_cycle_count", "read").is_err()
+        {
+            return;
+        }
+        turn_id.push_str(":posted");
+        details["cycleId"] = sheet.cycle_count_id.to_string().into();
+        details["sheetId"] = sheet.id.to_string().into();
+        details["status"] = "posted".into();
+        format!("Stock adjustments posted for cycle #{}. Warehouse receipt #{} is included in count sheet #{}.",
+            sheet.cycle_count_id, intent.id, sheet.id)
+    } else {
+        format!(
+            "Count observation recorded after review (warehouse receipt #{}). Stock adjustments still require posting.",
+            intent.id
+        )
+    };
+    if delivered(&turn_id) {
         return;
     }
     let params = AppendAiChatMessageParams {
         session_key: key,
         role: "assistant".into(),
-        content: format!(
-            "Count observation recorded after review (warehouse receipt #{}). Stock adjustments still require posting.",
-            intent.id
-        ),
+        content,
         sources_json: None,
         ui_context_json: None,
         model: None,
         duration_ms: None,
         status: "completed".into(),
-        metadata: Some(serde_json::json!({
-            "warehouseCountReceipt": {
-                "intentId": intent.id.to_string(),
-                "originMessageId": message_id.to_string(),
-            }
-        }).to_string()),
+        metadata: Some(serde_json::json!({"warehouseCountReceipt": details}).to_string()),
     };
     persist_message(ctx, session, params, turn_id);
 }
