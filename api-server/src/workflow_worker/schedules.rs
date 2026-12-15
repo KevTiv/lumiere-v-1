@@ -42,7 +42,9 @@ fn select(
             continue;
         }
         let (Some(org), Some(id), Some(raw)) = (
-            super::u64_field(&row, "organizationId", "organization_id"),
+            row.get("organizationId")
+                .or_else(|| row.get("organization_id"))
+                .and_then(Value::as_u64),
             row["id"].as_u64(),
             row["metadata"].as_str(),
         ) else {

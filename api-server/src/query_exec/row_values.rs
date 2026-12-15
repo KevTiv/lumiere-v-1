@@ -109,15 +109,24 @@ pub(crate) fn filter_resource_archived_rows(resource: &str, rows: &mut Vec<Value
     }
 }
 
+/// Plain SQL scalars accept numbers and integer strings. SATS options use `optional_u64`.
+pub(crate) fn plain_u64(value: &Value) -> Option<u64> {
+    value.as_u64().or_else(|| value.as_str()?.parse().ok())
+}
+
+pub(crate) fn plain_row_u64(row: &Value, camel: &str, snake: &str) -> Option<u64> {
+    row.get(camel)
+        .or_else(|| row.get(snake))
+        .and_then(plain_u64)
+}
+
+pub(crate) fn row_id(row: &Value) -> Option<u64> {
+    row.get("id").and_then(plain_u64)
+}
+
+/// Sort key with a zero fallback for missing or malformed IDs.
 pub(crate) fn row_id_u64(row: &Value) -> u64 {
-    row.get("id")
-        .and_then(|v| v.as_u64())
-        .or_else(|| {
-            row.get("id")
-                .and_then(|v| v.as_str())
-                .and_then(|s| s.parse().ok())
-        })
-        .unwrap_or(0)
+    row_id(row).unwrap_or_default()
 }
 
 /// Strict variant of `row_id_u64` that surfaces parse failures instead of
@@ -130,9 +139,7 @@ pub(crate) fn row_id_u64_strict(row: &Value) -> Result<u64, String> {
     if v.is_null() {
         return Err("row id is null".to_string());
     }
-    v.as_u64()
-        .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
-        .ok_or_else(|| format!("row id is not a valid u64: {v}"))
+    plain_u64(v).ok_or_else(|| format!("row id is not a valid u64: {v}"))
 }
 
 pub(crate) fn optional_u64(value: Option<&Value>) -> Result<Option<u64>, String> {
@@ -154,16 +161,12 @@ pub(crate) fn optional_u64(value: Option<&Value>) -> Result<Option<u64>, String>
                 .as_array()
                 .and_then(|arr| arr.first())
                 .unwrap_or(some_val);
-            let parsed = inner
-                .as_u64()
-                .or_else(|| inner.as_str().and_then(|s| s.parse().ok()))
+            let parsed = plain_u64(inner)
                 .ok_or_else(|| format!("cannot parse Some value as u64: {inner}"))?;
             return Ok(Some(parsed));
         }
     }
-    value
-        .as_u64()
-        .or_else(|| value.as_str().and_then(|s| s.parse().ok()))
+    plain_u64(value)
         .ok_or_else(|| format!("cannot parse value as u64: {value}"))
         .map(Some)
 }
@@ -213,6 +216,35 @@ pub(crate) fn sort_rows_by_id_desc(rows: &mut [Value]) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn plain_rows_preserve_camel_case_precedence_and_exact_integer_strings() {
+        let read = |row: &Value| plain_row_u64(row, "taskId", "task_id");
+        assert_eq!(read(&json!({"taskId": 0, "task_id": 7})), Some(0));
+        assert_eq!(
+            read(&json!({"task_id": u64::MAX.to_string()})),
+            Some(u64::MAX)
+        );
+        assert_eq!(read(&json!({"taskId": null, "task_id": 7})), None);
+        let wrapped = json!({"taskId":{"some":["7"]}});
+        assert_eq!(read(&wrapped), None);
+        assert_eq!(row_u64(&wrapped, "taskId", "task_id"), Ok(Some(7)));
+    }
+
+    #[test]
+    fn only_sorting_defaults_missing_ids_to_zero() {
+        for row in [
+            json!({}),
+            json!({"id": null}),
+            json!({"id": 2.5}),
+            json!({"id": "18446744073709551616"}),
+        ] {
+            assert_eq!(row_id(&row), None);
+            assert_eq!(row_id_u64(&row), 0);
+            assert!(row_id_u64_strict(&row).is_err());
+        }
+        assert_eq!(row_id(&json!({"id":"07"})), Some(7));
+    }
 
     #[test]
     fn query_timestamp_precision_preserves_exact_unsafe_i64_values() {

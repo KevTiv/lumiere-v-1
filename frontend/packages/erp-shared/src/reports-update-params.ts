@@ -4,16 +4,8 @@
  */
 
 import type { UpdateFinancialReportParams } from "@lumiere/stdb/types"
-import type { Timestamp } from "spacetimedb"
 
-import { stbTimestampFromDate } from "./stb-timestamp"
-
-function timestampFromDateField(v: unknown): Timestamp | null {
-  if (v == null || String(v).trim() === "") return null
-  const d = new Date(String(v))
-  if (Number.isNaN(d.getTime())) return null
-  return stbTimestampFromDate(d)
-}
+import { stbTimestampFromValue } from "./stb-timestamp"
 
 function parseHierarchyLevelU8(v: unknown): number | null {
   const n = Number(v)
@@ -37,8 +29,8 @@ export function toUpdateFinancialReportParams(
     out.name = nameRaw
   }
 
-  const dateFrom = timestampFromDateField(formData.dateFrom)
-  const dateTo = timestampFromDateField(formData.dateTo)
+  const dateFrom = stbTimestampFromValue(formData.dateFrom)
+  const dateTo = stbTimestampFromValue(formData.dateTo)
   if (dateFrom) out.dateFrom = dateFrom
   if (dateTo) out.dateTo = dateTo
 

@@ -1,9 +1,10 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import {
-  amountMinor, amountText, changeTrigger, designCommand, issue, makeStep, matchesSavedDesign, needsApproval,
-  newDraft, nextRuns, previewNext, readDesign, triggerOf, type Draft,
+  amountMinor, amountText, changeTrigger, conditionMatches, designCommand, issue, makeStep, matchesSavedDesign, needsApproval,
+  newDraft, nextRuns, previewNext, readDesign, remapModel, triggerOf, type Draft,
 } from "./workflow-design"
+import { draftStorageKey, recoverDraft } from "./workflow-draft-cache"
 
 test("UTC cron preview starts strictly after now, including a weekend rollover", () => {
   const now = new Date("2026-03-06T09:00:00Z")
@@ -47,7 +48,7 @@ test("a draft produces one scope- and revision-bound operation with explicit SAT
   assert.throws(() => designCommand(42, { ...draft, schedule: { ...schedule, subject_id: 0 } }))
   assert.equal(readDesign("unrelated metadata"), null)
   assert.deepEqual(readDesign(JSON.stringify({ automation_v1: { steps: draft.steps, schedule } })), {
-    steps: draft.steps, schedule, purchase_gate: null, sales_shortage: false, layout: [],
+    steps: draft.steps, schedule, purchase_gate: null, sales_shortage: false, record_event: false, layout: [],
   })
 })
 
@@ -161,4 +162,64 @@ test("timezone survives save and readback, with UTC for legacy schedules", () =>
   assert.deepEqual(designCommand(1, draft).params.design.schedule, { some: draft.schedule })
   assert.equal(matchesSavedDesign(draft, { automation_v1: old }), false)
   assert.equal(matchesSavedDesign(draft, { automation_v1: draft }), true)
+})
+
+test("ERP events, typed conditions and field mappings round-trip and are bound to their record type", () => {
+  const match = { ...makeStep("Condition", "check"), condition_value: "Sale" }
+  const webhook = { ...makeStep("External", "notify"), mapped_fields: ["state", "amount_total"] }
+  const draft: Draft = { ...newDraft(), name: "Sales confirmation", model: "sale_order", steps: [match, webhook], record_event: true }
+  assert.equal(triggerOf(draft), "record_event")
+  const wire = designCommand(5, draft).params.design
+  assert.equal(wire.record_event, true)
+  assert.deepEqual(wire.steps[0]!.kind, { condition: [] })
+  assert.deepEqual(wire.steps[1]!.kind, { external: [] })
+  assert.deepEqual(wire.steps[1]!.mapped_fields, ["state", "amount_total"])
+  assert.equal(matchesSavedDesign(draft, { automation_v1: draft }), true)
+  assert.equal(matchesSavedDesign(draft, { automation_v1: { ...draft, record_event: false } }), false)
+  assert.equal(matchesSavedDesign(draft, { automation_v1: { ...draft, steps: [match, { ...webhook, mapped_fields: [] }] } }), false)
+  assert.equal(conditionMatches(match, { state: "Sale", currency: "", amountMinor: 0 }), true)
+  assert.equal(conditionMatches(match, { state: "Draft", currency: "", amountMinor: 0 }), false)
+  assert.equal(previewNext(draft.steps, 0, true), 2)
+  assert.equal(previewNext(draft.steps, 0, false), 1)
+  assert.match(issue({ ...draft, model: "account_payment" })!, /event/)
+  assert.match(issue({ ...draft, steps: [{ ...webhook, mapped_fields: ["password"] }] })!, /supported fields/)
+  assert.deepEqual(remapModel(draft, "account_payment").steps?.[1]?.mapped_fields, ["state", "amount"])
+})
+
+test("money comparison previews handle boundaries and route mismatched currencies to false", () => {
+  const step = { ...makeStep("Condition", "check"), condition_field: "amount", condition_op: "gte", condition_currency: "EUR", condition_value: "123" }
+  const draft: Draft = { ...newDraft(), model: "account_payment", steps: [step], name: "Inspect amount" }
+  assert.equal(issue(draft), null)
+  for (const [amountMinor, currency, result] of [[123, "EUR", true], [122, "EUR", false], [999, "USD", false]] as const) {
+    assert.equal(conditionMatches(step, { amountMinor, currency, state: "" }), result)
+  }
+  assert.match(issue({ ...draft, steps: [{ ...step, condition_value: "123.00" }] })!, /amount/)
+})
+
+test("parallel tasks require distinct roles, including the escalation role", () => {
+  const task = { ...makeStep("Task", "inspect"), role_id: 7, parallel_role_ids: [8, 9], escalation_role_id: 10, escalate_after_minutes: 30 }
+  const draft = { ...newDraft(), name: "Review", steps: [task] }
+  const saved = designCommand(5, draft).params.design.steps[0]!
+  assert.deepEqual(saved.parallel_role_ids, [8, 9])
+  assert.equal(saved.escalation_role_id, 10)
+  assert.equal(saved.escalate_after_minutes, 30)
+  assert.match(issue({ ...draft, steps: [{ ...task, parallel_role_ids: [7] }] })!, /distinct/)
+  assert.match(issue({ ...draft, steps: [{ ...task, escalation_role_id: 8 }] })!, /another role/)
+  assert.match(issue({ ...draft, steps: [{ ...task, escalate_after_minutes: 0 }] })!, /time/)
+  assert.match(issue({ ...draft, steps: [{ ...task, parallel_role_ids: [15, 16, 17, 18] }] })!, /distinct/)
+})
+
+test("tab recovery isolates users, companies and revisions while retaining incomplete schedules", () => {
+  const base = { ...newDraft(), workflowKey: "review", versionId: 7, revision: 3 }
+  const key = draftStorageKey("1:2", "alice", base)
+  assert.equal(draftStorageKey("1:2", undefined, base), null)
+  assert.notEqual(draftStorageKey("1:2", "bob", base), key)
+  assert.notEqual(draftStorageKey("1:3", "alice", base), key)
+  assert.notEqual(draftStorageKey("1:2", "alice", { ...base, revision: 4 }), key)
+  const pending = { ...base, ...changeTrigger(base, "schedule"), name: "Pending" }
+  const json = JSON.stringify(pending)
+  assert.deepEqual(recoverDraft(json, base), pending)
+  assert.equal(recoverDraft(json, { ...base, revision: 4 }), null)
+  assert.equal(recoverDraft("not valid", base), null)
+  assert.equal(recoverDraft(JSON.stringify({ ...pending, steps: [{ kind: "Unknown" }] }), base), null)
 })

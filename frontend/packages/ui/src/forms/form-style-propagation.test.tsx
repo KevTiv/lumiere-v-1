@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import type { FormConfig } from "../lib/form-types"
+import { fieldWidthClasses, type FormConfig } from "../lib/form-types"
 import type { MergedFormConfiguration, ParsedFormField } from "./config/types"
 import { workspaceStyles } from "../lib/workspace-styles"
+import { modalSurfaceClass } from "../components/erp-modal-styles"
 import { ModularForm } from "./modular-form"
 import { RuntimeFormModal } from "./runtime-form-modal"
 
@@ -47,9 +48,10 @@ describe("renderer-owned form styling", () => {
     const input = screen.getByTestId("form-field-reference")
     expect(input.classList.contains("focus-visible:ring-ring")).toBe(true)
     expect(input.classList.contains("focus-visible:ring-ring/20")).toBe(false)
-    const fieldContainer = input.parentElement!
-    expect(fieldContainer.classList.contains("col-span-12")).toBe(true)
-    expect(fieldContainer.classList.contains("@min-[32rem]/form-fields:col-span-6")).toBe(true)
+    const fieldContainer = input.closest("[data-form-field=reference]")
+    expect(fieldContainer).toBeTruthy()
+    expectStyle(fieldContainer!, fieldWidthClasses["1/2"])
+    expectStyle(fieldContainer!.parentElement!, "gap-x-(--section-gap) gap-y-(--form-row-gap)")
     if (layout === "card") expectStyle(container.querySelector('[data-slot="card"]')!, workspaceStyles.surface)
   })
 
@@ -57,9 +59,15 @@ describe("renderer-owned form styling", () => {
     const onSubmit = vi.fn()
     render(<RuntimeFormModal open onOpenChange={vi.fn()} staticConfig={staticConfig} moduleId="accounting" organizationId={1} onSubmit={onSubmit} closeOnSubmit={false} showSubmitSuccessToast={false} />)
     const dialog = screen.getByTestId("form-modal-style-contract")
-    expectStyle(dialog, workspaceStyles.surface)
+    expectStyle(dialog, modalSurfaceClass)
+    expect(dialog.hasAttribute("data-erp-modal")).toBe(true)
+    expect(dialog.querySelectorAll("[data-form-body]")).toHaveLength(1)
+    expect(dialog.querySelectorAll('[data-modal-region="footer"]')).toHaveLength(1)
+    const regions = dialog.querySelectorAll('[data-modal-region="header"], [data-form-body], [data-modal-region="footer"]')
+    expect(regions).toHaveLength(3)
+    for (const region of regions) expectStyle(region, "px-4 sm:px-(--modal-padding-inline)")
     expectStyle(screen.getByTestId("form-modal-title"), workspaceStyles.sectionTitle)
-    expect(screen.getByTestId("form-modal-title").closest(".ui-page-header")).toBeTruthy()
+    expect(screen.getByTestId("form-modal-title").closest('[data-modal-region="header"]')).toBeTruthy()
     expect(screen.getByText("Customer reference")).toBeTruthy()
     expect(screen.getByTestId("form-field-reference").classList.contains("focus-visible:ring-ring")).toBe(true)
     expectStyle(screen.getByText("Additional fields"), workspaceStyles.sectionTitle)

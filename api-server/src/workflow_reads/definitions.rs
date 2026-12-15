@@ -39,6 +39,16 @@ pub(super) fn attach_controls(versions: &mut [Value], controls: Vec<Value>) {
     }
 }
 
+pub(super) fn project_workflow_edge(mut row: Value) -> Value {
+    if let Some(fields) = row.as_object_mut() {
+        let has_condition = fields
+            .remove("condition")
+            .is_some_and(|value| !value.is_null());
+        fields.insert("hasCondition".into(), Value::Bool(has_condition));
+    }
+    row
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -57,5 +67,21 @@ mod tests {
         assert_eq!(rows[0]["scheduleRevision"], 7);
         assert_eq!(rows[0]["schedulePaused"], true);
         assert!(rows[1].get("schedulePaused").is_none());
+    }
+
+    #[test]
+    fn workflow_edge_marks_guards_without_exposing_the_condition_program() {
+        let source = json!({
+            "edgeKey": "review",
+            "condition": {"instructions": [{"LoadField": "total"}]},
+        });
+        assert_eq!(
+            project_workflow_edge(source),
+            json!({"edgeKey": "review", "hasCondition": true})
+        );
+        assert_eq!(
+            project_workflow_edge(json!({"edgeKey": "review", "condition": null})),
+            json!({"edgeKey": "review", "hasCondition": false})
+        );
     }
 }

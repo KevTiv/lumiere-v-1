@@ -284,7 +284,7 @@ fn ai_skill_certification_request_args(
     ]
 }
 
-/// Admit only an enqueue request from the protected certification route.
+/// Admit only a draft test request from the protected certification route.
 /// Claim/completion reducers stay private; membership is checked with the
 /// session credential before the module derives the requester from ctx.sender().
 pub(crate) async fn dispatch_ai_skill_certification_request(
@@ -1559,12 +1559,15 @@ mod tests {
             "design": {
                 "steps": [{
                     "key": "inspect", "name": "Inspect", "kind": {"task": []},
-                    "role_id": 9, "delay_minutes": 0, "reject_to": ""
+                    "role_id": 9, "delay_minutes": 0, "reject_to": "",
+                    "parallel_role_ids": [11], "escalate_after_minutes": 60,
+                    "escalation_role_id": 12, "condition_field": "", "condition_op": "",
+                    "condition_value": "", "condition_currency": "", "mapped_fields": []
                 }],
                 "layout": [],
-                "sales_shortage": false,
+                "sales_shortage": false, "record_event": false,
                 "purchase_gate": {"none": []},
-                "schedule": {"some": {"cron": "0 9 * * 1-5", "subject_id": 23}}
+                "schedule": {"some": {"cron": "0 9 * * 1-5", "timezone": "UTC", "subject_id": 23}}
             }
         });
         let mut body = json!({

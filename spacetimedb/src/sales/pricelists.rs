@@ -1,4 +1,4 @@
-use crate::core::business_changes::write_business_audit;
+use crate::core::business_changes::history_fields;
 /// Pricelists — ProductPricelist & ProductPricelistItem
 ///
 /// Backs the `pricelist_id` foreign key on SaleOrder, Product, Opportunity,
@@ -191,17 +191,17 @@ pub fn create_pricelist(
         is_active: true,
         created_at: ctx.timestamp,
     });
-    write_business_audit(
+    write_private_business_audit(
         ctx,
         organization_id,
         "create_pricelist",
         AuditLogParams {
-            company_id: None,
+            company_id: pl.company_id,
             table_name: "product_pricelist",
             record_id: pl.id,
             action: "CREATE",
             old_values: None,
-            new_values: None,
+            new_values: Some(history_fields!(pl, name, is_active, currency_id)),
             changed_fields: vec![],
             metadata: None,
         },

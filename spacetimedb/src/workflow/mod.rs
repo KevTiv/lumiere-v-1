@@ -23,6 +23,7 @@ pub mod cancellation_repair;
 pub mod definitions;
 pub mod delivery;
 pub mod designer;
+mod encoding;
 pub mod evaluator;
 mod finance_effects;
 mod finance_persistence;

@@ -22,6 +22,7 @@ pub(super) fn test_scheduled_design(ctx: &ReducerContext) -> Result<(), String> 
         .filter(&org)
         .find(|r| r.is_active)
         .ok_or("missing role")?;
+    let currency = crate::core::reference::require_currency_by_id(ctx, fixture.currency_id)?;
     let params = SaveWorkflowDesignParams {
         name: "Scheduled purchase review".into(),
         workflow_key: "scheduled_review".into(),
@@ -30,6 +31,7 @@ pub(super) fn test_scheduled_design(ctx: &ReducerContext) -> Result<(), String> 
             layout: vec![],
             purchase_gate: None,
             sales_shortage: false,
+            record_event: false,
             schedule: Some(WorkflowDesignSchedule {
                 timezone: "UTC".into(),
                 cron: "* * * * *".into(),
@@ -37,12 +39,40 @@ pub(super) fn test_scheduled_design(ctx: &ReducerContext) -> Result<(), String> 
             }),
             steps: vec![
                 WorkflowDesignStep {
+                    key: "amount".into(),
+                    kind: DesignStepKind::Condition,
+                    name: "Non-negative order total".into(),
+                    condition_field: "amount_total".into(),
+                    condition_op: "gte".into(),
+                    condition_value: "0".into(),
+                    condition_currency: currency.code,
+                    reject_to: "end".into(),
+                    ..Default::default()
+                },
+                WorkflowDesignStep {
                     key: "wait".into(),
                     name: "Wait".into(),
                     kind: DesignStepKind::Delay,
                     role_id: 0,
                     delay_minutes: 1,
                     reject_to: String::new(),
+                    ..Default::default()
+                },
+                WorkflowDesignStep {
+                    key: "status".into(),
+                    kind: DesignStepKind::Condition,
+                    name: "Is the order already confirmed?".into(),
+                    condition_field: "state".into(),
+                    condition_op: "eq".into(),
+                    condition_value: "Purchase".into(),
+                    reject_to: "check".into(),
+                    ..Default::default()
+                },
+                WorkflowDesignStep {
+                    key: "already-confirmed".into(),
+                    name: "Unexpected task".into(),
+                    role_id: role.id,
+                    ..Default::default()
                 },
                 WorkflowDesignStep {
                     key: "check".into(),
@@ -51,6 +81,7 @@ pub(super) fn test_scheduled_design(ctx: &ReducerContext) -> Result<(), String> 
                     role_id: role.id,
                     delay_minutes: 0,
                     reject_to: "end".into(),
+                    ..Default::default()
                 },
                 WorkflowDesignStep {
                     key: "follow_up".into(),
@@ -59,6 +90,7 @@ pub(super) fn test_scheduled_design(ctx: &ReducerContext) -> Result<(), String> 
                     role_id: role.id,
                     delay_minutes: 0,
                     reject_to: String::new(),
+                    ..Default::default()
                 },
             ],
         },
@@ -204,6 +236,7 @@ pub(super) fn test_purchase_gate(ctx: &ReducerContext) -> Result<(), String> {
             }),
             schedule: None,
             sales_shortage: false,
+            record_event: false,
             layout: vec![WorkflowDesignPosition {
                 key: "start".into(),
                 x: -120,
@@ -216,6 +249,7 @@ pub(super) fn test_purchase_gate(ctx: &ReducerContext) -> Result<(), String> {
                 role_id: role.id,
                 delay_minutes: 0,
                 reject_to: "end".into(),
+                ..Default::default()
             }],
         },
     };

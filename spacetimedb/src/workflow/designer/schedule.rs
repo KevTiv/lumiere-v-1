@@ -121,7 +121,7 @@ pub(super) fn run_slot(
         start_if_available(
             ctx,
             &workflow,
-            version.id,
+            version,
             publisher,
             schedule.subject_id,
             slot,
@@ -142,7 +142,7 @@ pub(super) fn run_slot(
             continue;
         }
         let key = format!("{slot}:{}", invoice.id);
-        if start_if_available(ctx, &workflow, version.id, publisher, invoice.id, key)? {
+        if start_if_available(ctx, &workflow, version, publisher, invoice.id, key)? {
             started += 1;
             // Each worker poll within the minute can pick up the next batch.
             // Replayed and already-open records don't consume this budget.
@@ -174,11 +174,12 @@ fn overdue_invoice(invoice: &AccountMove, today: chrono::NaiveDate) -> bool {
 fn start_if_available(
     ctx: &ReducerContext,
     workflow: &Workflow,
-    version_id: u64,
+    version: &WorkflowVersion,
     publisher: Identity,
     subject_id: u64,
     key: String,
 ) -> Result<bool, String> {
+    let version_id = version.id;
     let org = workflow.organization_id;
     let company = workflow.company_id.ok_or("missing schedule company")?;
     let scope = receipt_scope_key(org, &WorkflowCommandKind::Start, &key);
@@ -206,7 +207,15 @@ fn start_if_available(
     {
         return Ok(false);
     }
-    let revision = check_source(ctx, org, company, &workflow.model, publisher, subject_id)?;
+    let revision = check_source(
+        ctx,
+        org,
+        company,
+        &workflow.model,
+        publisher,
+        subject_id,
+        &version.snapshot_fields,
+    )?;
     start_workflow_internal(
         ctx,
         org,

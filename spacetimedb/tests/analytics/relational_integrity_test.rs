@@ -528,6 +528,33 @@ pub fn test_record_report_run_is_exact_and_replay_safe(ctx: &ReducerContext) -> 
         return Err("rejected replay changed the schedule".to_string());
     }
 
+    let runs = ctx
+        .db
+        .business_change()
+        .business_change_by_record()
+        .filter((&org_id, &"scheduled_report".to_owned(), &daily.id))
+        .filter(|row| row.operation == "record_report_run")
+        .collect::<Vec<_>>();
+    let [event] = runs.as_slice() else {
+        return Err("stale retries must not append another report history row".into());
+    };
+    let changes: serde_json::Value =
+        serde_json::from_str(&event.changes_json).map_err(|e| e.to_string())?;
+    let old_date = first_next.to_rfc3339().map_err(|e| e.to_string())?;
+    let new_date = second_next.to_rfc3339().map_err(|e| e.to_string())?;
+    if event.company_id != fixture.company_id
+        || !changes.as_array().is_some_and(|values| {
+            values.iter().any(|delta| {
+                delta == &serde_json::json!({"field":"next_run","before":old_date,"after":new_date})
+            })
+        })
+        || event.changes_json.contains("ops@example.test")
+    {
+        return Err(
+            "report schedule history lost its company, next run, or recipient privacy".into(),
+        );
+    }
+
     let paused = find("COV-20 paused")?;
     let err = record_report_run(ctx, org_id, paused.id, second_next)
         .err()

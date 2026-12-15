@@ -1,0 +1,23 @@
+{
+  "rows": [
+    {"state":"draft","amountMinorUnits":12345,"missingReceipt":true,"onHold":false,"postedEntry":false},
+    {"state":"submitted","amountMinorUnits":-2020,"missingReceipt":false,"onHold":true,"postedEntry":false},
+    {"state":"approved","amountMinorUnits":3100,"missingReceipt":false,"onHold":false,"postedEntry":false},
+    {"state":"posted","amountMinorUnits":4299,"missingReceipt":false,"onHold":false,"postedEntry":true},
+    {"state":"done","amountMinorUnits":1122,"missingReceipt":false,"onHold":true,"postedEntry":false},
+    {"state":"posted","amountMinorUnits":567,"missingReceipt":true,"onHold":false,"postedEntry":false},
+    {"state":"refused","amountMinorUnits":-200,"missingReceipt":false,"onHold":false,"postedEntry":false}
+  ],
+  "report": {
+    "expenseCount":7,"totalMinorUnits":19213,
+    "states":[
+      {"state":"draft","count":1,"amountMinorUnits":12345},
+      {"state":"submitted","count":1,"amountMinorUnits":-2020},
+      {"state":"approved","count":1,"amountMinorUnits":3100},
+      {"state":"posted","count":2,"amountMinorUnits":4866},
+      {"state":"done","count":1,"amountMinorUnits":1122},
+      {"state":"refused","count":1,"amountMinorUnits":-200}
+    ],
+    "missingReceiptCount":2,"holdCount":2,"postedEvidenceCount":1,"missingPostingCount":2
+  }
+}

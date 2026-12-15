@@ -25,6 +25,13 @@ use stdb_client::StdbClient;
 const LEASE_TTL_MICROS: u64 = 5 * 60 * 1_000_000;
 const MAX_RETRY_JITTER_MICROS: u64 = 60 * 1_000_000;
 
+fn failure_summary(error: &anyhow::Error) -> &'static str {
+    if error.is::<crate::providers::privacy::DisclosureDenied>() {
+        return "tenant privacy policy blocks document embedding";
+    }
+    crate::non_llm_spend::classify_metered_error(error).detail
+}
+
 pub async fn run(
     config: Arc<Config>,
     embedder: Arc<dyn EmbedProvider>,
@@ -46,7 +53,10 @@ pub async fn run(
                 tracing::info!(count = processed, "processed embedding jobs");
             }
             Ok(_) => {}
-            Err(error) => tracing::error!(%error, "embedding worker batch failed"),
+            Err(error) => tracing::error!(
+                reason = failure_summary(&error),
+                "embedding worker batch failed"
+            ),
         }
     }
 }
@@ -80,7 +90,11 @@ async fn process_batch(
                     worker_id
                 }
                 Err(error) => {
-                    tracing::error!(job_id = job.job_id, %error, "worker registration failed");
+                    tracing::error!(
+                        job_id = job.job_id,
+                        reason = failure_summary(&error),
+                        "worker registration failed"
+                    );
                     continue;
                 }
             },
@@ -102,7 +116,11 @@ async fn process_batch(
         {
             Ok(lease) => lease,
             Err(error) => {
-                tracing::warn!(job_id = job.job_id, %error, "embedding job claim failed");
+                tracing::warn!(
+                    job_id = job.job_id,
+                    reason = failure_summary(&error),
+                    "embedding job claim failed"
+                );
                 continue;
             }
         };
@@ -115,7 +133,7 @@ async fn process_batch(
             &model,
             &job.payload,
             spend_reader.as_ref(),
-            config.ollama_supports_tool_calling,
+            config,
         )
         .await;
 
@@ -152,47 +170,53 @@ async fn process_batch(
                     // authoritative synchronization transaction failed.
                     tracing::error!(
                         job_id = job.job_id,
-                        %error,
+                        reason = failure_summary(&error),
                         "embedding job finalization failed; job was not completed"
                     );
                 }
             }
             Err(error) => {
-                tracing::error!(job_id = job.job_id, %error, "embedding job failed");
+                let error_summary = failure_summary(&error);
+                tracing::error!(
+                    job_id = job.job_id,
+                    reason = error_summary,
+                    "embedding job failed"
+                );
                 if error.downcast_ref::<MeteredRecoveryRequired>().is_some() {
                     // Terminal queue cancellation preserves the financial hold and
                     // requires an operator to reconcile before explicitly rebuilding.
                     let result = stdb
                         .call_reducer(stdb_client::reducer_call!(
-                            "cancel_queue_job",
-                            serde_json::json!([job.organization_id, job.job_id, {
-                                "expected_revision":lease.claimed_revision,
-                                "reason":"metered embedding needs explicit financial reconciliation"
-                            }])
+                            "cancel_ai_embedding_job",
+                            serde_json::json!([
+                                job.organization_id,
+                                job.job_id,
+                                lease.worker_id,
+                                lease.claimed_revision,
+                                lease.token,
+                                "metered embedding needs explicit financial reconciliation"
+                            ])
                         ))
                         .await;
                     if let Err(cancel_error) = result {
-                        tracing::error!(job_id=job.job_id, %cancel_error,
+                        tracing::error!(job_id=job.job_id, reason = failure_summary(&cancel_error.into()),
                             "could not cancel uncertain embedding; durable dispatch guard prevents another paid call");
                     }
                     continue;
                 }
-                let error_summary = error.to_string();
                 if let Err(completion_error) = stdb
                     .complete_queue_job(
                         job.organization_id,
                         job.job_id,
                         &lease,
-                        QueueCompletion::Failed {
-                            error_summary: &error_summary,
-                        },
+                        QueueCompletion::Failed { error_summary },
                         retry_jitter_micros(job.job_id),
                     )
                     .await
                 {
                     tracing::warn!(
                         job_id = job.job_id,
-                        %completion_error,
+                        reason = failure_summary(&completion_error),
                         "failed to schedule embedding job retry"
                     );
                 }
@@ -217,14 +241,16 @@ async fn process_claimed_job(
     embedding_model: &str,
     payload: &EmbedJobPayload,
     spend_reader: Option<&StdbClient>,
-    ollama_supports_tool_calling: bool,
+    config: &Config,
 ) -> anyhow::Result<ProcessedEmbedding> {
     let index_state = embedding_index_state_for_job(stdb, organization_id, payload)
         .await
         .context("failed to load embedding index state")?;
     match payload.operation.as_str() {
         "upsert" => {
-            let passage = canonical_passage_for_job(stdb, organization_id, payload)
+            let reader =
+                spend_reader.context("document indexing requires the private spend reader")?;
+            let passage = canonical_passage_for_job(reader, organization_id, payload)
                 .await
                 .context("failed to load canonical passage")?;
             if embedder.name() != "mistral" {
@@ -237,8 +263,6 @@ async fn process_claimed_job(
                 .check_ready()
                 .await
                 .context("semantic index readiness is required before paid embedding")?;
-            let reader =
-                spend_reader.context("document indexing requires the private spend reader")?;
             let agent = crate::ai_agent::resolve_surface_agent(
                 stdb,
                 organization_id,
@@ -246,7 +270,7 @@ async fn process_claimed_job(
                 "document_embeddings",
                 None,
                 None,
-                ollama_supports_tool_calling,
+                config.ollama_supports_tool_calling,
             )
             .await?;
             crate::ai_agent::ensure_allowed_action(&agent, "embedding_index")?;
@@ -269,6 +293,8 @@ async fn process_claimed_job(
             ))?;
             let digest = format!("{:x}", Sha256::digest(identity));
             let inputs = vec![passage.text.clone()];
+            crate::providers::privacy::require_service_embedding(stdb, config, organization_id)
+                .await?;
             let vector = execute_metered(
                 stdb,
                 reader,
@@ -284,6 +310,12 @@ async fn process_claimed_job(
                     allowance,
                 },
                 || async {
+                    crate::providers::privacy::require_service_embedding(
+                        stdb,
+                        config,
+                        organization_id,
+                    )
+                    .await?;
                     let result = embedder.embed_batch_with_usage(&inputs).await?;
                     let units = result
                         .input_tokens
@@ -370,6 +402,17 @@ fn retry_jitter_micros(job_id: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn durable_embedding_errors_never_copy_the_upstream_message() {
+        let marker = "protected-embedding-worker-fixture";
+        let error = anyhow::anyhow!("upstream returned {marker}");
+        assert!(!failure_summary(&error).contains(marker));
+        assert_eq!(
+            failure_summary(&crate::providers::privacy::DisclosureDenied.into()),
+            "tenant privacy policy blocks document embedding"
+        );
+    }
 
     #[test]
     fn retry_uses_a_bounded_deterministic_jitter() {

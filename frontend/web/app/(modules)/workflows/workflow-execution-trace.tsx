@@ -1,4 +1,4 @@
-import { Check, CircleDot, Clock3, Play, X } from "lucide-react"
+import { ArrowUp, Check, CircleDot, Clock3, GitBranch, ListChecks, Play, Webhook, X } from "lucide-react"
 import { executionTrace, type ExecutionInput } from "./workflow-execution-model"
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
@@ -8,8 +8,14 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
 function marker(label: string) {
   switch (label) {
     case "Run started": return { Icon: Play, color: "bg-sky-500/10 text-sky-700 dark:text-sky-300" }
-    case "Approved": case "Task completed": case "Purchase order confirmed":
+    case "Approved": case "Task completed": case "Purchase order confirmed": case "All parallel tasks completed":
       return { Icon: Check, color: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" }
+    case "Condition checked": case "Condition matched": case "Condition did not match":
+      return { Icon: GitBranch, color: "bg-sky-500/10 text-sky-700 dark:text-sky-300" }
+    case "Parallel tasks started":
+      return { Icon: ListChecks, color: "bg-sky-500/10 text-sky-700 dark:text-sky-300" }
+    case "Webhook delivered": return { Icon: Webhook, color: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" }
+    case "Task escalated": return { Icon: ArrowUp, color: "bg-amber-500/10 text-amber-700 dark:text-amber-300" }
     case "Rejected": case "Run cancelled": case "Permission denied":
       return { Icon: X, color: "bg-rose-500/10 text-rose-700 dark:text-rose-300" }
     case "Delay elapsed": return { Icon: Clock3, color: "bg-amber-500/10 text-amber-700 dark:text-amber-300" }

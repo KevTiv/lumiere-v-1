@@ -1342,6 +1342,13 @@ pub fn post_invoice(
                 sale_order_id,
             )?;
         }
+        crate::workflow::designer::events::dispatch(
+            ctx,
+            organization_id,
+            move_record.company_id,
+            move_id,
+            crate::workflow::designer::events::RecordEvent::CustomerInvoicePosted,
+        )?;
     }
 
     Ok(())
@@ -2552,6 +2559,7 @@ pub fn post_account_move_impl(
 
     // Update move to posted
     let move_record = load_account_move_in_scope(ctx, organization_id, move_id)?;
+    let is_customer_invoice = move_record.move_type == MoveType::OutInvoice;
     ctx.db.account_move().id().update(AccountMove {
         state: AccountMoveState::Posted,
         name,
@@ -2666,6 +2674,15 @@ pub fn post_account_move_impl(
         }
     }
 
+    if is_customer_invoice {
+        crate::workflow::designer::events::dispatch(
+            ctx,
+            organization_id,
+            move_company_id,
+            move_id,
+            crate::workflow::designer::events::RecordEvent::CustomerInvoicePosted,
+        )?;
+    }
     Ok(())
 }
 
@@ -3639,6 +3656,46 @@ pub fn delete_account_move_line(
 
 // ── Billing flow reducers ─────────────────────────────────────────────────────
 
+// A Production & Jobs retry must never invoice a later delivery on the same
+// order. Check the original invoice set in the reducer transaction, including
+// when two API calls overlap after a lost response. Other callers are unchanged.
+fn validate_job_invoice_baseline(
+    metadata: Option<&str>,
+    company: u64,
+    order: u64,
+    invoices: &[u64],
+) -> Result<(), String> {
+    let Some(value) = metadata.and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+    else {
+        return Ok(());
+    };
+    let Some(job) = value.get("productionJobInvoice") else {
+        return Ok(());
+    };
+    if job["companyId"].as_u64() != Some(company)
+        || job["orderId"].as_u64() != Some(order)
+        || job["key"].as_str().is_none_or(str::is_empty)
+        || job["invoiceIds"] != serde_json::json!(invoices)
+    {
+        return Err(
+            "Job invoicing requires the original company, order and invoice history".into(),
+        );
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn job_invoice_guard_rejects_rebilling_later_deliveries() {
+    let marker =
+        r#"{"productionJobInvoice":{"key":"once","companyId":2,"orderId":8,"invoiceIds":[1]}}"#;
+    assert!(validate_job_invoice_baseline(Some(marker), 2, 8, &[1]).is_ok());
+    assert!(validate_job_invoice_baseline(Some(marker), 2, 8, &[1, 2]).is_err());
+    assert!(validate_job_invoice_baseline(Some(marker), 3, 8, &[1]).is_err());
+    assert!(validate_job_invoice_baseline(Some(marker), 2, 9, &[1]).is_err());
+    assert!(validate_job_invoice_baseline(Some("Order note"), 2, 8, &[1, 2]).is_ok());
+}
+
 /// Create a customer invoice (OutInvoice) from a confirmed Sale Order.
 ///
 /// Returns an error if there are no lines to invoice.
@@ -3667,6 +3724,13 @@ pub fn create_invoice_from_sale_order(
     if order.state != SaleState::Sale && order.state != SaleState::Done {
         return Err("Sale order must be confirmed before invoicing".to_string());
     }
+
+    validate_job_invoice_baseline(
+        params.metadata.as_deref(),
+        order.company_id,
+        order.id,
+        &order.invoice_ids,
+    )?;
 
     // Delivery-based policy: refresh qty_to_invoice from delivered residual before selecting lines.
     if order.invoice_policy == "delivery" {

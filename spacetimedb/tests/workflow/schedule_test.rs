@@ -34,6 +34,7 @@ pub(super) fn test_overdue_receivables_schedule(ctx: &ReducerContext) -> Result<
             layout: vec![],
             purchase_gate: None,
             sales_shortage: false,
+            record_event: false,
             schedule: Some(WorkflowDesignSchedule {
                 timezone: "UTC".into(),
                 cron: "* * * * *".into(),
@@ -46,6 +47,7 @@ pub(super) fn test_overdue_receivables_schedule(ctx: &ReducerContext) -> Result<
                 role_id: role.id,
                 delay_minutes: 0,
                 reject_to: String::new(),
+                ..Default::default()
             }],
         },
     };

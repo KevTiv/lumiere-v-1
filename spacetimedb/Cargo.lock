@@ -529,6 +529,8 @@ name = "lumiere-policy-core"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -538,6 +540,14 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "lumiere-report-schedule"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
 ]
 
 [[package]]
@@ -551,6 +561,7 @@ dependencies = [
  "lumiere-file-inspection",
  "lumiere-policy-core",
  "lumiere-presentation-core",
+ "lumiere-report-schedule",
  "phonenumber",
  "serde",
  "serde_json",

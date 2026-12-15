@@ -4,6 +4,7 @@
 
 use super::actions::{may_read_command_evidence, WorkAction};
 use super::*;
+use crate::wire_format::{lower_hex, sha256_hex};
 
 const RECEIPT_COLUMNS: &str = "scope_key, organization_id, company_id, task_id, command_kind, \
 idempotency_key, input_hash, result_status, result_revision, created_by";
@@ -114,12 +115,9 @@ impl WorkTaskReadbackRequest {
                 })
                 .ok_or_else(|| ApiError::BadRequest("invalid command idempotencyKey".into()))?;
             let input_hash = input_hash
-                .filter(|hash| {
-                    hash.strip_prefix("sha256:")
-                        .is_some_and(|hex| canonical_hex(hex))
-                })
+                .filter(|hash| hash.strip_prefix("sha256:").is_some_and(sha256_hex))
                 .ok_or_else(|| ApiError::BadRequest("invalid command inputHash".into()))?;
-            if acting_for.is_some_and(|identity| !canonical_hex(identity)) {
+            if acting_for.is_some_and(|identity| !lower_hex(identity, 64)) {
                 return Err(ApiError::BadRequest(
                     "invalid command actingFor identity".into(),
                 ));
@@ -140,13 +138,6 @@ impl WorkTaskReadbackRequest {
         };
         Ok(Some(Self { task_id, attempt }))
     }
-}
-
-fn canonical_hex(value: &str) -> bool {
-    value.len() == 64
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 pub(super) fn sql_text(value: &str) -> String {

@@ -8,14 +8,16 @@ import {
 import "@xyflow/react/dist/base.css"
 import {
   Check, ChevronLeft, ChevronRight, CircleCheckBig, ClipboardCheck, Clock3, Flag, GitBranch, ListChecks, Maximize, Minus, MousePointerClick,
-  Plus, Timer, Workflow,
+  Plus, Timer, UsersRound, Webhook, Workflow,
 } from "lucide-react"
 import { Button } from "@lumiere/ui/components/button"
-import { type Draft, type NodeLayout, type Step, type StepKind } from "./workflow-design"
+import { type Currency, type Draft, type NodeLayout, type Step, type StepKind } from "./workflow-design"
 import { canvasGraph, cardHeight, cardWidth, reconnectSteps, type Card } from "./workflow-canvas-model"
 
 const styles = {
   Task: { icon: ListChecks, color: "bg-sky-500/10 text-sky-700 dark:text-sky-300" },
+  Parallel: { icon: UsersRound, color: "bg-sky-500/10 text-sky-700 dark:text-sky-300" },
+  External: { icon: Webhook, color: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300" },
   Approval: { icon: CircleCheckBig, color: "bg-violet-500/10 text-violet-700 dark:text-violet-300" },
   Delay: { icon: Timer, color: "bg-amber-500/10 text-amber-700 dark:text-amber-300" },
   Trigger: { icon: MousePointerClick, color: "bg-teal-500/10 text-teal-700 dark:text-teal-300" },
@@ -36,6 +38,8 @@ interface Props {
   layout: NodeLayout
   onLayout: (layout: NodeLayout) => void
   currencyScale: number
+  currencies?: Currency[]
+  canDispatch?: boolean
   selected: string
   path: string[] | null
   outcomes?: Record<string, "approved" | "rejected">
@@ -50,7 +54,7 @@ type FlowNode = Node<{
   gate: boolean
   active: boolean
   visited: boolean
-  rejectedInto: boolean
+  targetColor?: string
   onSelect?: () => void
 }, "step">
 
@@ -73,10 +77,11 @@ function Port({ id, position, label, color = neutral, target = false, left, hidd
 }
 
 function StepCard({ data, selected }: NodeProps<FlowNode>) {
-  const { card: { id, kind, title, detail }, active, visited, onSelect, gate, rejectedInto } = data
+  const { card: { id, kind, title, detail, parallel }, active, visited, onSelect, gate, targetColor } = data
+  const description = parallel ? `${detail} · ${parallel.join(", ")}` : detail
   const approval = kind === "Approval"
   const updateHandles = useUpdateNodeInternals()
-  useEffect(() => { updateHandles(id) }, [id, kind, gate, rejectedInto, updateHandles])
+  useEffect(() => { updateHandles(id) }, [id, kind, gate, targetColor, updateHandles])
   return (
     <div data-flow-node={id} aria-current={active ? "step" : undefined}
       className={`relative flex h-full w-full items-center rounded-xl border bg-card text-card-foreground shadow-sm
@@ -84,11 +89,11 @@ function StepCard({ data, selected }: NodeProps<FlowNode>) {
       {id !== "start" && <Port target id="in" position={kind === "Confirm" ? Position.Top : Position.Left}
         left={kind === "Confirm" ? "74%" : undefined} />}
       {kind === "Confirm" && <Port target id="direct" position={Position.Top} left="50%" />}
-      {id !== "start" && <Port target id="rejected" hidden={!rejectedInto} color={negative} position={gate ? Position.Right : Position.Bottom}
-        left={approval ? "25%" : undefined} />}
+      {id !== "start" && <Port target id="rejected" hidden={!targetColor} color={targetColor} position={gate ? Position.Right : Position.Bottom}
+        left={approval || kind === "Condition" ? "25%" : undefined} />}
       <button type="button" className="flex h-full min-w-0 flex-1 cursor-[inherit] items-center gap-2.5 rounded-xl px-3 text-left outline-offset-2 enabled:hover:bg-muted/40 disabled:pointer-events-none"
-        disabled={!onSelect} onClick={onSelect} aria-label={`${title}, ${detail}`} title={`${title} · ${detail}`}>
-        <StepIcon kind={kind} />
+        disabled={!onSelect} onClick={onSelect} aria-label={`${title}, ${description}`} title={`${title} · ${description}`}>
+        <StepIcon kind={parallel ? "Parallel" : kind} />
         <span className="min-w-0">
           <span className="block truncate text-sm font-semibold">{title}</span>
           <span className="mt-1 line-clamp-2 text-xs leading-4 text-muted-foreground">{detail}</span>
@@ -99,13 +104,13 @@ function StepCard({ data, selected }: NodeProps<FlowNode>) {
         color={approval || kind === "Condition" ? positive : neutral}
         label={approval ? "Approve" : kind === "Condition" ? "Yes" : undefined} />}
       {approval && <Port id="reject" position={gate ? Position.Right : Position.Bottom} color={negative} label="Reject" />}
-      {kind === "Condition" && <Port id="bypass" position={Position.Bottom} label="No" />}
+      {kind === "Condition" && <Port id={gate ? "bypass" : "reject"} position={Position.Bottom} label="No" />}
     </div>
   )
 }
 
 const nodeTypes = { step: StepCard }
-const stepKinds = ["Task", "Approval", "Delay"] as const
+const stepKinds = ["Task", "Approval", "Condition", "Delay", "External"] as const
 const dropType = "application/x-lumiere-step"
 const fitOptions = { padding: 0.18, maxZoom: 1.15 }
 
@@ -124,7 +129,7 @@ function ViewTools({ arrange }: { arrange?: () => void }) {
   </Panel>
 }
 
-function Canvas({ draft, roles, selected, path, outcomes, editable, select, reorder, add, layout, onLayout, currencyScale }: Props) {
+function Canvas({ draft, roles, selected, path, outcomes, editable, select, reorder, add, layout, onLayout, currencyScale, currencies, canDispatch }: Props) {
   const flow = useReactFlow<FlowNode>()
   const viewport = useRef<HTMLDivElement>(null)
   const [offsets, setOffsets] = useState<NodeLayout>({})
@@ -133,14 +138,19 @@ function Canvas({ draft, roles, selected, path, outcomes, editable, select, reor
   const canMove = editable && !path
   const canWire = canMove && !draft.purchase_gate && !draft.sales_shortage
   const canAdd = canWire && draft.steps.length < 32
-  const { cards, links } = useMemo(() => canvasGraph(draft, roles, layout, currencyScale), [draft, roles, layout, currencyScale])
+  const palette = stepKinds.filter(kind => kind !== "External" || canDispatch)
+  const { cards, links } = useMemo(() => canvasGraph(draft, roles, layout, currencyScale, currencies),
+    [draft, roles, layout, currencyScale, currencies])
+  const approvalIds = new Set(draft.steps.filter(s => s.kind === "Approval").map(s => s.key))
+  const targetColors = new Map(links.filter(edge => edge.port === "reject").map(edge =>
+    [edge.target, approvalIds.has(edge.source) ? negative : neutral]))
   const index = cards.findIndex(c => c.id === selected)
   const trace = path && [...path, selected]
   const nodes: FlowNode[] = cards.map(card => ({
     id: card.id, type: "step", width: cardWidth, height: cardHeight, measured: { width: cardWidth, height: cardHeight }, position: offsets[card.id] ?? card.position,
     selected: group.length > 1 && canMove && group.includes(card.id), data: {
       card, gate: !!draft.purchase_gate, active: selected === card.id, visited: !!path?.includes(card.id),
-      rejectedInto: links.some(edge => edge.port === "reject" && edge.target === card.id),
+      targetColor: targetColors.get(card.id),
       onSelect: path || card.id === "end" ? undefined : () => select(card.id),
     },
   }))
@@ -149,7 +159,7 @@ function Canvas({ draft, roles, selected, path, outcomes, editable, select, reor
     const reject = port === "reject"
     const active = trace?.some((key, i) => key === source && trace[i + 1] === target)
       && (!outcomes?.[source] || reject === (outcomes[source] === "rejected"))
-    const color = reject ? negative : active || outcomes?.[source] === "approved" ? positive : neutral
+    const color = reject && approvalIds.has(source) ? negative : active ? positive : neutral
     return {
       id: source + ":" + port, source, target, sourceHandle: port,
       targetHandle: reject ? "rejected" : port === "bypass" ? "direct" : "in",
@@ -213,9 +223,9 @@ function Canvas({ draft, roles, selected, path, outcomes, editable, select, reor
   }
 
   return <div className="flex min-h-0 min-w-0 flex-col">
-    {canWire && <div className="flex flex-wrap items-center gap-1 border-b bg-background p-2 sm:gap-2">
+    {canWire && <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b bg-background p-2 sm:gap-2">
       <span className="mx-2 hidden text-xs font-medium text-muted-foreground lg:inline">Add step</span>
-      {stepKinds.map(kind => {
+      {palette.map(kind => {
         const { icon: Icon, color } = styles[kind]
         return <Button key={kind} size="sm" variant="outline" aria-label={`Add ${kind.toLowerCase()}`}
           className="cursor-grab active:cursor-grabbing" draggable={canAdd}
@@ -234,7 +244,7 @@ function Canvas({ draft, roles, selected, path, outcomes, editable, select, reor
         }
       }}
       onDrop={event => {
-        const kind = stepKinds.find(k => k === event.dataTransfer.getData(dropType))
+        const kind = palette.find(k => k === event.dataTransfer.getData(dropType))
         if (!canAdd || !kind) return
         event.preventDefault()
         const point = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY })
@@ -249,14 +259,14 @@ function Canvas({ draft, roles, selected, path, outcomes, editable, select, reor
         isValidConnection={connection => !!result(connection)}
         onConnectStart={() => setMessage("")}
         onConnectEnd={(_, state) => {
-          if (state.toNode && !state.isValid) setMessage("Choose a different step. Rejection can only go forward.")
+          if (state.toNode && !state.isValid) setMessage("Choose a different step. Branches can only go forward.")
         }}
         onPaneClick={() => setMessage("")}
         aria-label="Workflow canvas">
         <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} color="hsl(var(--muted-foreground) / 0.3)" />
         {canWire && <Panel position="top-center" style={{ marginTop: 10 }} className="pointer-events-none hidden w-max max-w-[85%] text-center text-xs text-muted-foreground lg:block">
           <span role="status" className="rounded-md bg-background/90 px-2 py-1">
-            {message || "Drag to position steps · Connect ports to change the order or rejection path"}
+            {message || "Drag to position steps · Connect ports to change the order or branch destination"}
           </span>
         </Panel>}
         {!path && <Panel position="top-left" style={{ margin: 8 }} className="flex items-center rounded-lg border bg-background shadow-sm lg:hidden">

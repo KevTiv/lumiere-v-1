@@ -37,18 +37,15 @@ pub(super) fn test_sales_event(ctx: &ReducerContext) -> Result<(), String> {
             model: "sale_order".into(),
             workflow_key: "sales_shortfall".into(),
             design: WorkflowDesign {
-                schedule: None,
-                purchase_gate: None,
                 sales_shortage: true,
-                layout: vec![],
                 steps: vec![WorkflowDesignStep {
                     key: "replenish".into(),
                     kind: DesignStepKind::Task,
                     name: "Review replenishment".into(),
                     role_id: role.id,
-                    delay_minutes: 0,
-                    reject_to: String::new(),
+                    ..Default::default()
                 }],
+                ..Default::default()
             },
         },
     )?;
@@ -126,7 +123,7 @@ pub(super) fn test_sales_event(ctx: &ReducerContext) -> Result<(), String> {
     }
 
     // Event replay must not start another task. Manual starts cannot forge the event.
-    on_sale_confirmed(ctx, org, company, short)?;
+    on_sale_confirmed(ctx, org, company, short, true)?;
     if start_workflow(
         ctx,
         org,

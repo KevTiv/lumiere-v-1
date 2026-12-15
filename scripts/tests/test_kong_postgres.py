@@ -71,7 +71,8 @@ def start_gateway(suffix, template):
            '-e', 'LUMIERE_ENV=production',
            '-e', 'LUMIERE_GATEWAY_RATE_LIMIT_SCOPE=service',
            '-e', 'KONG_TRUSTED_IPS=0.0.0.0/0',
-           '-e', 'WEB_UPSTREAM_PORT=8080', '-e', 'KONG_ADMIN_LISTEN=0.0.0.0:8001',
+           '-e', 'WEB_UPSTREAM_PORT=8080', '-e', f'API_SERVER_UPSTREAM_HOST={UPSTREAM}',
+           '-e', 'API_SERVER_UPSTREAM_PORT=8080', '-e', 'KONG_ADMIN_LISTEN=0.0.0.0:8001',
            IMAGE)
     ports = json.loads(docker('inspect', '--format', '{{json .NetworkSettings.Ports}}', name))
     proxy = int(ports['8000/tcp'][0]['HostPort'])
@@ -98,8 +99,11 @@ def main():
                'from http.server import BaseHTTPRequestHandler, HTTPServer\n'
                'class Handler(BaseHTTPRequestHandler):\n'
                ' def do_GET(self):\n'
-               '  self.send_response(200); self.end_headers(); self.wfile.write(b"ok")\n'
+               '  self.send_response(200); self.send_header("X-Upstream-Path", self.path)\n'
+               '  self.end_headers(); self.wfile.write(b"ok")\n'
                ' do_POST = do_GET\n'
+               ' do_PUT = do_GET\n'
+               ' do_PATCH = do_GET\n'
                'HTTPServer(("0.0.0.0",8080),Handler).serve_forever()')
         with tempfile.TemporaryDirectory() as directory:
             template = Path(directory, 'kong.yml')
@@ -122,7 +126,8 @@ def main():
                     for suffix in ['/', '/extra']:
                         assert request(port, path + suffix, method=method)[0] == 503, (path, suffix)
                     for unsupported in ['PUT', 'PATCH', 'DELETE']:
-                        assert request(port, path, method=unsupported)[0] == 503, (unsupported, path)
+                        if path not in fixture.get(unsupported.lower(), []):
+                            assert request(port, path, method=unsupported)[0] == 503, (unsupported, path)
                     prefixed = '/prefix' + path
                     status, headers = request(port, prefixed, method=method)
                     assert status == 200, (method, prefixed, status)
@@ -132,16 +137,38 @@ def main():
                 ('GET', '/api/ai/evidence/runs/history'),
                 ('POST', '/api/ai/skills/finance/unknown_review'),
                 ('POST', '/api/ai/skills/run'),
+                ('POST', '/api/ai/skills/sync'),
+                ('GET', '/api/ai/skills/config'),
+                ('POST', '/api/ai/skills/config'),
+                ('POST', '/api/ai/local-runner/devices'),
+                ('POST', '/api/ai/local-runner/pair'),
+                ('GET', '/api/ai/import/analyze'),
+                ('GET', '/api/ai/skills/import-mapping'),
                 ('GET', '/api/ai/rag'),
                 ('GET', '/api/ai/rag/stream'),
+                ('GET', '/api/ai/acceptance/session'),
                 ('GET', '/api/ai/context/ingest'),
+                ('POST', '/api/ai/context/document'),
                 ('GET', '/api/ai/evidence/ingestion/documents'),
                 ('POST', '/api/ai/search'),
+                ('POST', '/api/ai/skills/price-search'),
                 ('POST', '/api/ai/knowledge/skill-promotions/0/review'),
                 ('GET', '/api/ai/knowledge/skill-promotions/company/01'),
             ]:
                 assert request(port, path, method=method)[0] == 503, (method, path)
             print('Exact Alpha workbench route admission verified', flush=True)
+            status, headers = request(port, '/health/api?probe=1')
+            assert status == 200, status
+            assert headers.get('X-Upstream-Path') == '/health/ready?probe=1', dict(headers)
+            assert headers.get('RateLimit-Limit') == '60', dict(headers)
+            # Anything else under /health stays with the gateway-owned answer.
+            for method, path in [('POST', '/health/api'), ('GET', '/health/api/'),
+                                 ('GET', '/health/api/extra'), ('GET', '/health/apix'),
+                                 ('GET', '/health/ready')]:
+                status, headers = request(port, path, method=method)
+                assert status == 200, (method, path, status)
+                assert headers.get('X-Upstream-Path') is None, (method, path, dict(headers))
+            print('API server readiness route admission verified', flush=True)
             for i in range(10):
                 status, _ = request(port, '/api/auth/signin', {
                     'X-Forwarded-For': f'198.51.100.{i + 1}',

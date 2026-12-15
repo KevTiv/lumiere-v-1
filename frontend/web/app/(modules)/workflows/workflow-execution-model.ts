@@ -1,6 +1,6 @@
 import { isoToDate, stdbTimestampToDate } from "@lumiere/erp-shared/timestamp-values"
 import { instanceStateTag } from "../../../lib/workflow-enum"
-import type { Design } from "./workflow-design"
+import type { Design, Step } from "./workflow-design"
 
 type Row = Record<string, unknown>
 export interface ExecutionInput {
@@ -56,65 +56,143 @@ function humanOutcome(design: Design, edges: readonly Row[], from: string, to: s
   return "Decision recorded"
 }
 
-function summary(command: string, event: Row, design: Design, edges: readonly Row[], from: string, to: string) {
+function commandOf(event: Row) {
+  return tag(field(event, "commandKindTag") ?? field(event, "commandKind"))
+}
+
+function hasReceipt(event: Row) {
+  const flag = field(event, "hasDomainReceipt")
+  return typeof flag === "boolean" ? flag : !!key(field(event, "domainReceipt")).trim()
+}
+
+function summary(event: Row, design: Design, edges: readonly Row[], from: string, to: string, role?: Step) {
   if (tag(field(event, "authorizationOutcome")) === "Denied") return "Permission denied"
+  const command = commandOf(event)
+  const step = design.steps.find(s => s.key === from)
+  // A transition into a fork is recorded as Branch, including the result of
+  // the preceding decision, delay or action on each child.
+  if (command === "Branch" || command === "Signal") {
+    const result = field(event, "conditionResult")
+    if (typeof result === "boolean") return result ? "Condition matched" : "Condition did not match"
+    if (step?.kind === "Condition") {
+      const next = design.steps[design.steps.indexOf(step) + 1]?.key ?? "end"
+      if (next !== step.reject_to && (to === next || to === step.reject_to)) {
+        return to === next ? "Condition matched" : "Condition did not match"
+      }
+      return "Condition checked"
+    }
+  }
+  if (command === "ActionResult" || command === "Branch") {
+    const action = field(event, "actionKey")
+    if (hasReceipt(event) && action === "confirm_purchase_order") return "Purchase order confirmed"
+    if (hasReceipt(event) && action === "workflow.record_reference") return "Webhook delivered"
+    if (command === "ActionResult" || action) return "Action result recorded"
+  }
   switch (command) {
     case "Start": return "Run started"
-    case "Timer": return "Delay elapsed"
+    case "Timer": return from === to && step?.escalate_after_minutes ? "Task escalated" : "Delay elapsed"
     case "Cancel": return "Run cancelled"
     case "Migration": return "Version changed"
     case "Signal": return "Route selected"
-    case "HumanDecision": return humanOutcome(design, edges, from, to)
-    case "ActionResult":
-      return field(event, "actionKey") === "confirm_purchase_order" && key(field(event, "domainReceipt"))
-        ? "Purchase order confirmed" : "Action result recorded"
+    case "HumanDecision": return role ? "Task completed" : humanOutcome(design, edges, from, to)
+    case "Branch":
+      if (role) return "All parallel tasks completed"
+      if (step?.kind === "Delay") return "Delay elapsed"
+      if (step?.kind === "Approval" || step?.kind === "Task") return humanOutcome(design, edges, from, to)
+      return design.steps.some(s => s.key === to && s.parallel_role_ids.length)
+        ? "Parallel tasks started" : "Route selected"
     default: return "Transition recorded"
   }
+}
+
+// All children of a single fork share a revision. A missing child, duplicate
+// destination or conflicting outcome is incomplete history, not a full fork.
+function completeFork(rows: Row[], roles: Map<string, Step>) {
+  const first = rows[0]
+  const destinations = rows.map(row => key(field(row, "nextNodeKey")))
+  const step = roles.get(destinations[0])
+  if (!step || rows.length !== step.parallel_role_ids.length + 1 || new Set(destinations).size !== rows.length) return
+  if (rows.every((row, i) => commandOf(row) === "Branch" && roles.get(destinations[i]) === step &&
+    field(row, "priorNodeKey") === field(first, "priorNodeKey") &&
+    revisionNumber(field(row, "priorRevision")) === revisionNumber(field(first, "priorRevision")) &&
+    field(row, "conditionResult") === field(first, "conditionResult") &&
+    field(row, "actionKey") === field(first, "actionKey") && hasReceipt(row) === hasReceipt(first) &&
+    tag(field(row, "authorizationOutcome")) === tag(field(first, "authorizationOutcome")))) return step
 }
 
 export function executionTrace({ design, instance, events, nodes, edges }: ExecutionInput) {
   const scope = (row: Row) => ["organizationId", "companyId", "workflowVersionId"]
     .every(name => sameId(field(instance, name), field(row, name)))
   const names = new Map<string, string>([["start", "Start"], ["end", "Finish"]])
-  for (const step of design.steps) names.set(step.key, step.name)
+  const roles = new Map<string, Step>()
+  for (const step of design.steps) {
+    names.set(step.key, step.name)
+    if (step.parallel_role_ids.length) {
+      names.set(`${step.key}:join`, "Wait for all tasks")
+      for (let i = 0; i <= step.parallel_role_ids.length; i++) roles.set(`${step.key}:role:${i}`, step)
+    }
+  }
   for (const node of nodes) {
     const id = key(field(node, "nodeKey"))
     if (scope(node) && id && key(node.name)) names.set(id, key(node.name))
+  }
+  for (const [id, step] of roles) {
+    const position = Number(id.split(":").at(-1)) + 1
+    names.set(id, `${names.get(id) || step.name} · Task ${position} of ${step.parallel_role_ids.length + 1}`)
   }
   const graph = edges.filter(scope)
   const ordered = events
     .filter(row => scope(row) && sameId(field(row, "instanceId"), instance.id))
     .sort((a, b) => revisionNumber(field(a, "nextRevision")) - revisionNumber(field(b, "nextRevision")))
   const revision = revisionNumber(instance.revision)
+  const state = instanceStateTag(instance.state) || instanceStateTag(instance.stateTag)
+  const active = revisionNumber(field(instance, "activeTokenCount"))
+  const groups = new Map<number, Row[]>()
+  for (const event of ordered) {
+    const next = revisionNumber(field(event, "nextRevision"))
+    if (!groups.has(next)) groups.set(next, [])
+    groups.get(next)!.push(event)
+  }
   let previous = 0
   let partial = !ordered.length
-  const entries = ordered.map(event => {
-    const from = key(field(event, "priorNodeKey"))
-    const to = key(field(event, "nextNodeKey"))
-    const prior = revisionNumber(field(event, "priorRevision"))
-    const next = revisionNumber(field(event, "nextRevision"))
-    const command = tag(event.commandKindTag ?? field(event, "commandKind"))
-    const gap = previous !== prior || next !== prior + 1
-    if (gap || (previous === 0 && command !== "Start") || (to && !names.has(to)) || (from && !names.has(from))) {
-      partial = true
+  let waiting: { name: string; status: string } | null = null
+  const entries = []
+  for (const [next, rows] of groups) {
+    const fork = completeFork(rows, roles)
+    const ambiguous = !fork && (rows.length !== 1 || roles.has(key(field(rows[0], "nextNodeKey"))))
+    for (const event of fork ? [rows[0]] : rows) {
+      const from = key(field(event, "priorNodeKey"))
+      const to = fork?.key ?? key(field(event, "nextNodeKey"))
+      const prior = revisionNumber(field(event, "priorRevision"))
+      const command = commandOf(event)
+      const gap = previous !== prior || next !== prior + 1
+      if (ambiguous || gap || (previous === 0 && command !== "Start") || (to && !names.has(to)) || (from && !names.has(from))) {
+        partial = true
+      }
+      const role = roles.get(from)
+      const label = summary(event, design, graph, from, to, role)
+      entries.push({
+        from: from === to ? undefined : names.get(from),
+        to: fork ? `${fork.name} · ${rows.length} parallel tasks` : names.get(to), gap,
+        summary: label,
+        at: time(field(event, "recordedAt")) ?? (command === "Start" ? time(field(instance, "startedAt")) : null),
+      })
+      if (ambiguous || next !== revision || next < 1 || state !== "Active" || label === "Permission denied") continue
+      const joining = role && command === "HumanDecision" && (!to || to === `${role.key}:join`) ? role : undefined
+      const step = design.steps.find(s => s.key === to)
+      if ((fork && active === rows.length) || (joining && active > 0 && active <= joining.parallel_role_ids.length)) {
+        waiting = { name: (fork ?? joining)!.name, status: `Awaiting ${active} parallel task${active === 1 ? "" : "s"}` }
+      } else if (step && !step.parallel_role_ids.length && active === 1) {
+        waiting = {
+          name: step.name,
+          status: {
+            Task: "Awaiting completion", Delay: "Waiting for timer", Approval: "Awaiting approval",
+            Condition: "Checking condition", External: "Awaiting webhook delivery",
+          }[step.kind],
+        }
+      }
     }
     previous = next
-    return {
-      from: names.get(from), to: names.get(to), gap,
-      summary: summary(command, event, design, graph, from, to),
-      at: time(field(event, "recordedAt")) ?? (command === "Start" ? time(field(instance, "startedAt")) : null),
-    }
-  })
-  const latest = ordered[ordered.length - 1]
-  const current = revision > 0 && previous === revision && !!latest
-    && (ordered.length === 1 || revisionNumber(field(ordered[ordered.length - 2], "nextRevision")) !== revision)
-  const state = instanceStateTag(instance.state) || instanceStateTag(instance.stateTag)
-  const step = current && state === "Active" && field(instance, "activeTokenCount")?.toString() === "1"
-    && tag(field(latest, "authorizationOutcome")) !== "Denied"
-    ? design.steps.find(s => s.key === field(latest, "nextNodeKey")) : undefined
-  const waiting = step ? {
-    name: step.name,
-    status: { Task: "Awaiting completion", Delay: "Waiting for timer", Approval: "Awaiting approval" }[step.kind],
-  } : null
-  return { entries, partial: partial || !current, waiting }
+  }
+  return { entries, partial: partial || previous !== revision, waiting }
 }

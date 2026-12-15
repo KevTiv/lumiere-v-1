@@ -11,8 +11,15 @@ mod access_control;
 mod accounting;
 mod ai;
 mod authoritative;
+mod authoritative_search;
+mod authoritative_workspace;
+pub(crate) use authoritative_search::{
+    execute_authorized_resource_search, AuthoritativeSearchQuery,
+};
 mod company_scope;
+pub(crate) use company_scope::membership_company_id;
 mod crm;
+mod dashboard_access;
 mod documents;
 mod forms;
 mod hr;
@@ -28,11 +35,13 @@ use access_control::{
     read_roles, read_user_organization, read_user_roles, require_ui_child_read_permission,
 };
 use ai::{
-    read_ai_action_drafts, read_ai_action_drafts_inbox, read_ai_agent_runs, read_ai_chat_messages,
-    read_ai_chat_sessions, read_ai_skill_fixtures, read_ai_skill_releases, read_ai_skill_test_runs,
-    read_ai_skill_versions,
+    read_ai_action_drafts, read_ai_agent_runs, read_ai_skill_fixtures, read_ai_skill_releases,
+    read_ai_skill_test_runs, read_ai_skill_versions,
 };
 pub use authoritative::execute_authorized_resource_record;
+pub(crate) use authoritative::{
+    enrich_authoritative_currency, execute_authorized_resource_relations,
+};
 #[cfg(test)]
 pub(crate) use company_scope::enforce_requested_company;
 pub(crate) use company_scope::{
@@ -46,16 +55,17 @@ pub use company_scope::{
     resolve_sales_company_id,
 };
 use crm::filter_crm_company_rows;
-use documents::{read_document_templates, read_mail_templates};
 pub(crate) use documents::{
-    read_document_versions, read_documents, read_spreadsheet_document_rows, DocumentReadProjection,
+    publication_folders, read_authoritative_document_metadata, read_document_versions,
+    read_documents, read_spreadsheet_document_rows, DocumentReadProjection,
 };
+use documents::{read_document_templates, read_mail_templates};
 use hr::{maybe_log_hr_pii_read, read_direct_reports, read_employees, read_my_employee};
 use messaging::read_queued_mail_messages;
 use row_values::row_company_matches;
 pub(crate) use row_values::{
     filter_and_strip_soft_deleted, filter_resource_archived_rows, has_iot_read_permission,
-    preserve_query_timestamp_precision, row_u64,
+    plain_row_u64, plain_u64, preserve_query_timestamp_precision, row_id, row_id_u64, row_u64,
 };
 
 pub async fn execute_resource_query(
@@ -112,6 +122,17 @@ async fn read_resource_query_for_company(
 ) -> Result<Vec<Value>, ApiError> {
     let fa = field_access;
     require_ui_child_read_permission(resource, organization_id, identity_hex, fa)?;
+    if matches!(resource, "dashboards" | "dashboard-widgets") {
+        return dashboard_access::read(
+            client,
+            resource,
+            organization_id,
+            identity_hex,
+            fa,
+            requested_company_id,
+        )
+        .await;
+    }
     if iot_resource(resource) && !has_iot_read_permission(fa, resource) {
         return Err(ApiError::Forbidden(format!(
             "Read permission denied for IoT resource '{resource}'"
@@ -137,6 +158,19 @@ async fn read_resource_query_for_company(
         )
     } else {
         None
+    };
+    let map_company_id = match (resource, requested_company_id) {
+        ("fleet-vehicles" | "pos-terminals", Some(company_id)) => Some(
+            resolve_membership_company_id(
+                client,
+                organization_id,
+                identity_hex,
+                Some(company_id),
+                "Cannot query another company's map records",
+            )
+            .await?,
+        ),
+        _ => None,
     };
     let purchasing_company_id = if purchasing_resource(resource) {
         Some(
@@ -238,17 +272,19 @@ async fn read_resource_query_for_company(
             return read_user_organization(client, resource, organization_id, identity_hex, fa)
                 .await;
         }
-        "ai-chat-sessions" => {
-            return read_ai_chat_sessions(client, organization_id, identity_hex).await;
-        }
-        "ai-chat-messages" => {
-            return read_ai_chat_messages(client, organization_id, identity_hex).await;
-        }
         "ai-action-drafts" => {
             return read_ai_action_drafts(client, organization_id, identity_hex).await;
         }
         "ai-agent-runs" => {
-            return read_ai_agent_runs(client, organization_id).await;
+            let company_id = resolve_membership_company_id(
+                client,
+                organization_id,
+                identity_hex,
+                requested_company_id,
+                "Cannot read another company's AI agent runs",
+            )
+            .await?;
+            return read_ai_agent_runs(client, organization_id, company_id).await;
         }
         "ai-skill-versions" => {
             return read_ai_skill_versions(client, organization_id).await;
@@ -263,7 +299,9 @@ async fn read_resource_query_for_company(
             return read_ai_skill_test_runs(client, organization_id, fa).await;
         }
         "ai-action-drafts-inbox" => {
-            return read_ai_action_drafts_inbox(client, organization_id).await;
+            return Err(ApiError::Forbidden(
+                "AI action draft inbox requires current session authority".into(),
+            ));
         }
         // Wave 4 DQ / legacy approval keys — served by `workflow_reads` before this match.
         // Arms remain so `lumiere-codegen` query_exec audit stays green.
@@ -402,7 +440,15 @@ async fn read_resource_query_for_company(
         | "delivery-price-rules"
         | "shipping-methods"
         | "pos-payment-methods" => {
-            return inventory::read_delivery_carriers(client, resource, organization_id, fa).await;
+            return inventory::read_delivery_carriers(
+                client,
+                resource,
+                organization_id,
+                identity_hex,
+                requested_company_id,
+                fa,
+            )
+            .await;
         }
         "picking-batches" => {
             return inventory::read_picking_batches(client, resource, fa, inventory_company_id)
@@ -518,9 +564,19 @@ async fn read_resource_query_for_company(
         filter_crm_company_rows(client, resource, organization_id, company_id, &mut rows).await?;
     }
     if let Some(company_id) = inventory_company_id {
-        inventory::filter_inventory_company_rows(resource, company_id, &mut rows);
+        if matches!(resource, "warehouse-3d-zones" | "warehouse-geo") {
+            inventory::filter_warehouse_owned_company_rows(
+                client,
+                organization_id,
+                company_id,
+                &mut rows,
+            )
+            .await?;
+        } else {
+            inventory::filter_inventory_company_rows(resource, company_id, &mut rows);
+        }
     }
-    if let Some(company_id) = purchasing_company_id {
+    if let Some(company_id) = purchasing_company_id.or(map_company_id) {
         rows.retain(|row| row_company_matches(row, company_id, false));
     }
     if let Some(company_id) = accounting_company_id {
@@ -572,5 +628,7 @@ async fn read_resource_query_for_company(
     Ok(rows)
 }
 
+#[cfg(test)]
+mod company_configuration_tests;
 #[cfg(test)]
 mod tests;

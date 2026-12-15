@@ -101,6 +101,7 @@ export const StoredDashboardView = forwardRef<HTMLDivElement, StoredDashboardVie
     if (
       sections.length === 0 &&
       (resolution.state === "invalid-definition" ||
+        resolution.state === "partial" ||
         resolution.state === "denied" ||
         resolution.state === "unavailable")
     ) {

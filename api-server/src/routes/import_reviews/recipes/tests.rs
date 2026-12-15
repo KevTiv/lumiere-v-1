@@ -1,6 +1,22 @@
 use super::*;
 use anyhow::{ensure, Result};
 
+#[test]
+fn persisted_recipe_request_preserves_struct_field_order_and_utf8() {
+    let request = SaveBody {
+        company_id: 9,
+        request_id: "a".repeat(32),
+        source_request_id: "b".repeat(32),
+        key: "sales".into(),
+        name: "Café".into(),
+        expected_version: 2,
+    };
+    assert_eq!(
+        model::json_digest(&request).unwrap(),
+        "efef8af8d7e9e693c606f4a2cbd311487a91219a8f0c1ee5fdc1aef46c2f1b9c"
+    );
+}
+
 fn source() -> Source {
     Source {
         ordinal: 2,
@@ -31,6 +47,32 @@ fn recipe_snapshots_keep_typed_rules_and_pin_accepted_source_layout() -> Result<
     ensure!(rules["sections"][0]["aliases"][0]["from"] == "umuriro");
     ensure!(rules.get("fileName").is_none() && rules.get("sourceSha256").is_none());
     ensure!(rules.get("confirmedFields").is_none());
+    Ok(())
+}
+
+#[test]
+fn workbook_recipe_pins_all_selected_sheets_as_one_source() -> Result<()> {
+    let source = Source {
+        name: "farm.xlsx".into(),
+        ..source()
+    };
+    let options = json!({"version":1, "files":[{"fileName":"farm.xlsx",
+        "sourceSha256":"a".repeat(64), "worksheetNames":["Intake","Growth"]}]});
+    let covered_sheet = |name: &str| {
+        json!({"fileName":"farm.xlsx","sourceSha256":"a".repeat(64),"status":"prepared",
+            "worksheet":name,"layoutSha256":"b".repeat(64),"workbookLayoutSha256":"d".repeat(64),
+            "sections":[{"headerSha256":"c".repeat(64)}]})
+    };
+    let mut coverage = json!({"version":1,"complete":true,
+        "files":[covered_sheet("Intake"),covered_sheet("Growth")]});
+    let sources = [source];
+    let document = recipe_document(&options, &coverage, &sources)?;
+    let slot = &document.slots[0].options;
+    let worksheets = ["Intake".to_owned(), "Growth".to_owned()];
+    ensure!(slot.worksheet_names.as_deref() == Some(worksheets.as_slice()));
+    ensure!(slot.expected_layout_sha256 == Some("d".repeat(64)));
+    coverage["files"][1] = covered_sheet("Intake");
+    ensure!(recipe_document(&options, &coverage, &sources).is_err());
     Ok(())
 }
 

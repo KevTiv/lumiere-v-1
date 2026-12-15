@@ -6,7 +6,7 @@
 /// | **PurchaseOrder** | Purchase orders and quotations |
 /// | **PurchaseOrderLine** | Purchase order lines with products, quantities, and pricing |
 /// | **PurchaseRequisition** | Internal purchase requests/RFQs |
-use crate::core::business_changes::write_business_audit;
+use crate::core::business_changes::{history_fields, write_business_audit};
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::accounting::payment_terms::account_payment_term;
@@ -1190,6 +1190,13 @@ pub fn confirm_purchase_order_impl(
         },
     )?;
 
+    crate::workflow::designer::events::dispatch(
+        ctx,
+        organization_id,
+        company_id,
+        order_id,
+        crate::workflow::designer::events::RecordEvent::PurchaseConfirmed,
+    )?;
     log::info!("Purchase order {} confirmed", order_id);
     Ok(())
 }
@@ -1449,7 +1456,9 @@ pub fn cancel_purchase_order(
         return Err("Cannot cancel a completed or already cancelled purchase order".to_string());
     }
 
-    ctx.db.purchase_order().id().update(PurchaseOrder {
+    let history = |source: &PurchaseOrder| history_fields!(source, state);
+    let history_before = history(&order);
+    let saved = ctx.db.purchase_order().id().update(PurchaseOrder {
         state: PoState::Cancelled,
         write_uid: ctx.sender(),
         write_date: ctx.timestamp,
@@ -1471,11 +1480,24 @@ pub fn cancel_purchase_order(
             new_values: Some("Cancelled".to_string()),
             changed_fields: vec!["state".to_string()],
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&saved)),
     )?;
 
     log::info!("Purchase order {} cancelled", order_id);
     Ok(())
+}
+
+fn order_header_history(source: &PurchaseOrder) -> String {
+    history_fields!(
+        source,
+        origin,
+        partner_ref,
+        date_planned,
+        partner_id,
+        currency_id,
+        payment_term_id
+    )
 }
 
 /// Update header fields on a draft purchase order (company-scoped).
@@ -1514,6 +1536,7 @@ pub fn update_purchase_order(
         params.incoterm_id.or(order.incoterm_id),
     )?;
 
+    let history_before = order_header_history(&order);
     let mut updated = order;
 
     if let Some(ref o) = params.origin {
@@ -1565,7 +1588,7 @@ pub fn update_purchase_order(
     updated.write_uid = ctx.sender();
     updated.write_date = ctx.timestamp;
 
-    ctx.db.purchase_order().id().update(updated);
+    let saved = ctx.db.purchase_order().id().update(updated);
 
     write_business_audit(
         ctx,
@@ -1580,7 +1603,8 @@ pub fn update_purchase_order(
             new_values: Some("updated".to_string()),
             changed_fields: vec!["write_date".to_string()],
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, order_header_history(&saved)),
     )?;
 
     Ok(())
@@ -1603,6 +1627,7 @@ pub fn clear_purchase_order_field(
     if order.is_locked || order.state != PoState::Draft {
         return Err("Only unlocked draft purchase orders can be cleared".to_string());
     }
+    let history_before = order_header_history(&order);
     match field.trim() {
         "origin" => order.origin = None,
         "partner_ref" => order.partner_ref = None,
@@ -1619,7 +1644,7 @@ pub fn clear_purchase_order_field(
     }
     order.write_uid = ctx.sender();
     order.write_date = ctx.timestamp;
-    ctx.db.purchase_order().id().update(order);
+    let saved = ctx.db.purchase_order().id().update(order);
     write_business_audit(
         ctx,
         organization_id,
@@ -1633,7 +1658,8 @@ pub fn clear_purchase_order_field(
             new_values: Some(format!(r#"{{"cleared":"{field:?}"}}"#)),
             changed_fields: vec![format!("{field:?}")],
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, order_header_history(&saved)),
     )?;
     Ok(())
 }
@@ -2116,6 +2142,21 @@ pub fn update_purchase_order_line(
     let old_qty = line.product_qty;
     let old_price = line.price_unit;
 
+    let history = |source: &PurchaseOrderLine| {
+        history_fields!(
+            source,
+            product_id,
+            product_qty,
+            product_uom,
+            price_unit,
+            date_planned,
+            price_subtotal,
+            price_tax,
+            price_total,
+            qty_to_invoice
+        )
+    };
+    let history_before = history(&line);
     ctx.db.purchase_order_line().id().update(PurchaseOrderLine {
         product_id,
         product_qty: quantity,
@@ -2143,6 +2184,12 @@ pub fn update_purchase_order_line(
     update_po_receipt_status(ctx, organization_id, order_id)?;
     update_po_invoice_status(ctx, organization_id, order_id)?;
 
+    let saved = ctx
+        .db
+        .purchase_order_line()
+        .id()
+        .find(&line_id)
+        .ok_or("Purchase line missing after totals")?;
     write_business_audit(
         ctx,
         organization_id,
@@ -2173,7 +2220,8 @@ pub fn update_purchase_order_line(
                 "product_id".to_string(),
             ],
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&saved)),
     )?;
 
     log::info!("Purchase order line {} updated", line_id);

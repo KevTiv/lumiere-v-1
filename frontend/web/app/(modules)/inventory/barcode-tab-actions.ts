@@ -1,6 +1,7 @@
 'use client';
+import { recordIdFromForm } from '@lumiere/erp-shared/u64';
 import { useTranslation } from '@lumiere/i18n';
-import { formNumber, formText, useFormDialog } from '@lumiere/ui';
+import { formText, useFormDialog } from '@lumiere/ui';
 import type { EntityTableConfig, SelectField } from '@lumiere/ui';
 import {
   useDeleteBarcodeRule,
@@ -271,7 +272,7 @@ export function useBarcodeTabActions({
                       },
                     ],
                   });
-                  const ruleId = formNumber(values?.ruleId);
+                  const ruleId = recordIdFromForm(values?.ruleId);
                   if (ruleId == null) return;
                   await removeRuleFromNomenclature.mutateAsync({
                     nomenclatureId,

@@ -7,15 +7,21 @@ import { z } from "zod"
 
 import type { QueryResourceState } from "@lumiere/api-client"
 import * as uiContext from "@lumiere/erp-shared/ai-ui-context"
+import * as chatAttachments from "@lumiere/erp-shared/ai-chat-attachments"
 import * as assistantActions from "@lumiere/query-hooks/assistant-actions"
 import type { ApiSession } from "@/lib/api-session"
 import * as agentSelection from "../rag/agent-selection"
 import * as guideReferences from "./guide-references"
+import * as historyReferences from "./history-references"
 import * as importTaskReferences from "./import-task-references"
 import { positiveInteger } from "./positive-integer"
 import * as uiActions from "./rag-ui-actions"
 
-function loadModule<T>(file: string, dependencies: Record<string, unknown>): T {
+function loadModule<T>(
+  file: string,
+  dependencies: Record<string, unknown>,
+  globals: Record<string, unknown> = {},
+): T {
   const compiled = ts.transpileModule(
     readFileSync(new URL(file, import.meta.url), "utf8"),
     {
@@ -27,8 +33,10 @@ function loadModule<T>(file: string, dependencies: Record<string, unknown>): T {
   ).outputText
   const module = { exports: {} as T }
   runInNewContext(compiled, {
+    ...globals,
     module,
     exports: module.exports,
+    TextEncoder,
     require: (name: string) => {
       assert.ok(name in dependencies, `Unexpected dependency ${name}`)
       return dependencies[name]
@@ -67,6 +75,28 @@ const baseRow = {
   name: "Orders by status",
 }
 const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
+
+test("company add-ons require delegated access without a pack lookup", async () => {
+  const permissions = new Set<string>()
+  const { serverAssistantPacks } = loadModule<typeof import("@/lib/server-assistant-packs")>(
+    "../../../../lib/server-assistant-packs.ts",
+    {
+      "server-only": {},
+      "@/lib/session-permissions": {
+        sessionAllowsPermission: (_session: ApiSession, resource: string, action: string) =>
+          permissions.has(`${resource}:${action}`),
+      },
+    },
+  )
+  const packs = () => plain(serverAssistantPacks(session, 12))
+  permissions.add("module:inventory:read")
+  assert.deepEqual(packs(), { farmOperations: false, distributor: false })
+  permissions.add("sale_order:read")
+  assert.deepEqual(packs(), { farmOperations: false, distributor: true })
+  permissions.add("farm_batch:read")
+  assert.deepEqual(packs(), { farmOperations: true, distributor: true })
+  assert.deepEqual(plain(serverAssistantPacks(session, 0)), { farmOperations: false, distributor: false })
+})
 
 function catalogHarness(read: () => Promise<QueryResourceState<unknown>>) {
   const requests: Array<{ session: ApiSession; resource: string }> = []
@@ -173,6 +203,29 @@ test("untrusted, malformed or unauthorized page scope cannot cause widget discov
   assert.deepEqual(requests, [])
 })
 
+test("all privileged Alpha action offers satisfy the Gateway identifier and count limits", () => {
+  const offers = uiActions.serverRagUiActionOffers(
+    {
+      ...session,
+      fieldAccess: { ...session.fieldAccess!, isSuperuser: true },
+    },
+    { moduleId: "overview", pageId: "dashboard", widgets: [] },
+  )
+  const keys = offers.map((offer) => offer.capability_key)
+  const identifier = /^[a-z][a-z0-9_.]{0,159}$/
+
+  assert.ok(offers.length <= 128)
+  assert.equal(new Set(keys).size, keys.length)
+  for (const offer of offers) {
+    assert.match(offer.capability_key, identifier)
+    if (offer.entity_type) assert.match(offer.entity_type, identifier)
+  }
+  assert.ok(keys.includes("accounting.overdue_invoices.navigate"))
+  assert.ok(keys.includes("accounting.draft_bills.navigate"))
+  assert.ok(keys.includes("warehouse.low_stock.navigate"))
+  assert.ok(keys.includes("overview.widget.add"))
+})
+
 test("empty, denied and unavailable saved-widget reads preserve bare edit and add actions", async () => {
   const reads: Array<() => Promise<QueryResourceState<unknown>>> = [
     async () => ({ status: "empty", rows: [] }),
@@ -236,12 +289,21 @@ test("shared JSON and SSE preparation preserves scoped import selectors and auth
     rows: [baseRow],
   }))
   const scopeChecks: number[] = []
+  const packChecks: number[] = []
   const request = loadModule<typeof import("./rag-request")>(
     "./rag-request.ts",
     {
       "next/server": { NextResponse: Response },
       zod: { z },
       "@lumiere/erp-shared/ai-ui-context": uiContext,
+      "@lumiere/erp-shared/ai-chat-attachments": chatAttachments,
+      "@/lib/server-assistant-packs": {
+        serverAssistantPacks: async (actualSession: ApiSession, company: number) => {
+          assert.equal(actualSession, session)
+          packChecks.push(company)
+          return { farmOperations: false, distributor: false }
+        },
+      },
       "./route-helpers": {
         positiveInteger,
         boundedInteger: () => 20,
@@ -257,6 +319,7 @@ test("shared JSON and SSE preparation preserves scoped import selectors and auth
         },
       },
       "./guide-references": guideReferences,
+      "./history-references": historyReferences,
       "./import-task-references": importTaskReferences,
       "./rag-ui-actions": uiActions,
       "./rag-page-catalog": api,
@@ -265,6 +328,7 @@ test("shared JSON and SSE preparation preserves scoped import selectors and auth
   )
   const body = {
     query: "Show sales trends and add a chart",
+    attachments: [{ name: "notes.txt", text: "User-supplied observations", org_id: 999 }],
     company_id: 12,
     org_id: 99,
     import_task_refs: [
@@ -289,11 +353,31 @@ test("shared JSON and SSE preparation preserves scoped import selectors and auth
       },
     ],
   }
-  const result = await request.prepareRagPayload({ body, session, orgId: 7 })
+  const historyReference = {
+    kind: "decision",
+    sessionKey: "previous-thread",
+    messageId: "9007199254740993",
+    decisionId: "a".repeat(32),
+    revision: 2,
+  }
+  const result = await request.prepareRagPayload({
+    body: { ...body, chat_session_key: "active-thread", history_refs: [historyReference] },
+    session,
+    orgId: 7,
+  })
   assert.equal(result.ok, true)
   if (!result.ok) throw new Error("Expected a prepared RAG request")
   assert.equal(result.payload.org_id, 7)
   assert.equal(result.payload.company_id, 12)
+  assert.deepEqual(plain(result.payload.attachments), [{ name: "notes.txt", text: "User-supplied observations" }])
+  for (const attachments of [null, {}, [{ name: "a.pdf", text: "text" }], [{ name: "a.txt", text: "é".repeat(2049) }], Array(4).fill({ name: "a.txt", text: "text" })]) {
+    const invalid = await request.prepareRagPayload({ body: { ...body, attachments }, session, orgId: 7 })
+    assert.equal(invalid.ok, false)
+    if (invalid.ok) throw new Error("Expected attachment validation failure")
+    assert.equal(invalid.response.status, 400)
+  }
+  assert.equal(result.payload.chat_session_key, "active-thread")
+  assert.deepEqual(plain(result.payload.history_refs), [historyReference])
   assert.deepEqual(plain(result.payload.import_task_refs), [
     { taskId: "b".repeat(32), companyId: "12" },
   ])
@@ -330,7 +414,18 @@ test("shared JSON and SSE preparation preserves scoped import selectors and auth
   if (rejected.ok) throw new Error("Expected company authorization to fail")
   assert.equal(rejected.response.status, 403)
   assert.deepEqual(scopeChecks, [12, 13])
+  assert.deepEqual(packChecks, [12])
   assert.equal(requests.length, 1)
+
+  const oversized = await request.prepareRagPayload({
+    body: { ...body, query: "é".repeat(4097) },
+    session,
+    orgId: 7,
+  })
+  assert.ok(!oversized.ok)
+  assert.equal(oversized.response.status, 413)
+  assert.equal((await oversized.response.json()).code, "ai_chat_input_too_large")
+  assert.deepEqual(scopeChecks, [12, 13])
 
   const spreadsheetSelection = {
     documentId: "9007199254740993",
@@ -348,6 +443,7 @@ test("shared JSON and SSE preparation preserves scoped import selectors and auth
   }
   const spreadsheetBody = {
     ...body,
+    attachments: undefined,
     query: "Check the selected spreadsheet cells for issues.",
     spreadsheet_selection: spreadsheetSelection,
   }
@@ -367,6 +463,7 @@ test("shared JSON and SSE preparation preserves scoped import selectors and auth
   assert.equal(requests.length, 1)
 
   for (const badBody of [
+    { ...spreadsheetBody, attachments: body.attachments },
     { ...spreadsheetBody, query: "Create a product." },
     {
       ...spreadsheetBody,

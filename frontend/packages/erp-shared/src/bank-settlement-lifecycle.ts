@@ -66,7 +66,7 @@ interface BankSettlementMetadata {
 const record = (value: unknown): BankSettlementMetadata | null => value != null && typeof value === "object" && !Array.isArray(value) ? value as BankSettlementMetadata : null
 const exactId = (value: unknown): string | null => { const id = parseStrictU64(value); return id != null && id > 0n ? String(id) : null }
 const boundedText = (value: unknown, maximum = 256): string | null => typeof value === "string" && value.trim() !== "" && value.length <= maximum ? value : null
-const finiteAmount = (value: unknown): number | null => {
+export const finiteAmount = (value: unknown): number | null => {
   if ((typeof value !== "number" && typeof value !== "string") || String(value).trim() === "") return null
   const amount = Number(value)
   return Number.isFinite(amount) ? amount : null

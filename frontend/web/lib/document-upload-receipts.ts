@@ -25,7 +25,14 @@ export const documentRegistrationSchema = z.object({
   }, "Document metadata must be a JSON object").nullish(),
   versionDocumentId: optionalId,
   changesDescription: z.string().max(8_000).nullish(),
-}).strict()
+  restoreFromVersionId: optionalId,
+  restoreBaseVersionId: optionalId,
+}).strict().refine((registration) => {
+  const { restoreFromVersionId: source, restoreBaseVersionId: base } = registration
+  if (!source && !base) return true
+  return Boolean(source && base && source !== base &&
+    registration.versionDocumentId && registration.changesDescription?.trim())
+}, "Restoring requires a document, an earlier version, a reviewed base and a reason")
 
 export type DocumentRegistration = z.infer<typeof documentRegistrationSchema>
 
@@ -198,12 +205,18 @@ export function documentRegistrationParams(receipt: DocumentUploadReceipt): Crea
   }
 }
 
-export function documentVersionParams(receipt: DocumentUploadReceipt): AddDocumentVersionParams {
+export function documentVersionParams(receipt: DocumentUploadReceipt): AddDocumentVersionParams & {
+  restoreFromVersionId?: bigint
+  restoreBaseVersionId?: bigint
+} {
   if (!receipt.registration.versionDocumentId) throw new Error("A document submission cannot create a version")
+  const { restoreFromVersionId, restoreBaseVersionId } = documentRegistrationSchema.parse(receipt.registration)
   return {
     fileName: receipt.fileName, fileSize: BigInt(receipt.fileSize), mimetype: receipt.mimetype,
     url: receipt.url, checksum: receipt.checksum,
     changesDescription: receipt.registration.changesDescription ?? undefined,
+    restoreFromVersionId: restoreFromVersionId ? BigInt(restoreFromVersionId) : undefined,
+    restoreBaseVersionId: restoreBaseVersionId ? BigInt(restoreBaseVersionId) : undefined,
   }
 }
 

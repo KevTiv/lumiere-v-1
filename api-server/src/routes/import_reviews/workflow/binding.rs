@@ -62,7 +62,7 @@ pub(super) async fn read_saved_binding(
          JOIN lumiere_platform.import_workflow_proposal proposal
            ON proposal.organization_id=receipt.organization_id AND proposal.company_id=receipt.company_id AND proposal.id=receipt.proposal_id
          WHERE receipt.organization_id=$1::text::numeric AND receipt.company_id=$2::text::numeric
-           AND proposal.actor_identity=$3 AND receipt.request_id=$4 AND receipt.phase=$5 AND receipt.content_sha256=$6
+           AND COALESCE(proposal.dispatched_by,proposal.actor_identity)=$3 AND receipt.request_id=$4 AND receipt.phase=$5 AND receipt.content_sha256=$6
            AND receipt.receipt_json->>'jobId'=$7 AND proposal.approved_at IS NOT NULL",
         &[&org.to_string(),&company.to_string(),&actor,&request,&phase,&content_hash,&job.to_string()]
     ).await.map_err(ApiError::internal)?;
@@ -97,9 +97,14 @@ pub(super) async fn read_saved_binding(
     } else {
         "journal_credit"
     };
+    let mut source =
+        json!({"file":entry.source_file,"row":entry.source_row,"sha256":entry.source_sha256});
+    if let Some(sheet) = &entry.source_sheet {
+        source["sheet"] = json!(sheet);
+    }
     Ok(Some(json!({
         "batchId":entry.batch_id,"itemId":entry.item_id,"revision":entry.source_revision,
         "taskRequestId":row.get::<_,String>("task_request_id"),"proposalId":row.get::<_,i64>("id").to_string(),"proposalDigest":row.get::<_,String>("proposal_sha256"),
-        "source":{"file":entry.source_file,"row":entry.source_row,"sha256":entry.source_sha256},"role":role,
+        "source":source,"role":role,
     })))
 }

@@ -1,101 +1,479 @@
 "use client"
 
-import { useEffect, useRef } from "react"
-import { useQueryClient } from "@tanstack/react-query"
-import { decodeOperationDispatch } from "@lumiere/api-client"
-import { executeOperationWithCanonicalReadback, resolveUniqueRow } from "@lumiere/query-hooks/hooks/operation-effect"
-import { apiFetch, fetchQueryList } from "@lumiere/query-hooks/http"
-import { useSettingsRoles } from "@lumiere/query-hooks/hooks/auth"
-import { useCurrencies } from "@lumiere/query-hooks/hooks/settings"
-import { usePermission } from "@lumiere/ui/lib/rbac-context"
-import { versionStatusTag } from "@/lib/workflow-enum"
-import { designCommand, matchesSavedDesign, models, type Draft, type Model } from "./workflow-design"
-import { WorkflowDesigner } from "./workflow-designer"
+import { useState } from "react"
+import Link from "next/link"
+import { useSearchParams } from "next/navigation"
+import { ArrowDown, ArrowUp, Copy, Plus, Redo2, Trash2, Undo2 } from "lucide-react"
+import { useTranslation } from "@lumiere/i18n"
+import { Button, buttonVariants } from "@lumiere/ui/components/button"
+import { Input } from "@lumiere/ui/components/input"
+import {
+  builderModels,
+  builderRevisions,
+  DraftConflict,
+  fetchWorkflowDraft,
+  isBuilderModel,
+  useSaveWorkflowBuilderDraft,
+  type BuilderDraft,
+  type BuilderEdge,
+  type BuilderNode,
+  type BuilderRevision,
+  type BuilderWorkflowRow,
+  type BuilderVersionRow,
+} from "@lumiere/query-hooks/hooks/workflow-builder"
+import {
+  modelStates,
+  connectionAllowed,
+  decodeDraft,
+  newStep,
+  prepareDraft,
+  removeNode,
+  templateDraft,
+  templateLabel,
+  templates,
+  validateDraft,
+  type NodeKind,
+  type Template,
+} from "./builder-graph"
+import BuilderCanvas from "./builder-canvas"
+import { BuilderDraftReview } from "./builder-draft-review"
+import { BuilderSelect } from "./builder-select"
 
-type Row = Record<string, unknown>
+const uid = () => crypto.randomUUID()
+const small = { type: "button", size: "sm", variant: "outline" } as const
+const icon = { ...small, size: "icon-sm", variant: "ghost" } as const
 
-export async function workflowRecordChoices(organizationId: bigint, companyId: number, model: Model) {
-  const rows: Row[] = await fetchQueryList(`/api/query/${models[model].resource}`, "Unable to load records")
-  return rows.filter(r => String(r.companyId ?? r.company_id) === String(companyId) &&
-    String(r.organizationId ?? r.organization_id) === String(organizationId) && Number.isSafeInteger(Number(r.id)))
-    .map(r => ({
-      id: String(r.id),
-      name: String(r.name || r.reference || r.ref || r.clientOrderRef || r.origin || `${models[model].label} #${r.id}`),
-      amount: String(r.amountTotal ?? r.amount_total ?? ""),
-      currencyId: String(r.currencyId ?? r.currency_id ?? ""),
-    }))
+interface Props {
+  org: bigint
+  company: number
+  identity: string
+  workflows: readonly BuilderWorkflowRow[]
+  versions: readonly BuilderVersionRow[]
+  canCreate: boolean
 }
 
-export function WorkflowBuilder({ organizationId, companyId, initial, editable, onClose, onSaved }: {
-  organizationId: bigint
-  companyId: number
-  initial: Draft
-  editable: boolean
-  onClose: () => void
-  onSaved: (row: Row) => void
-}) {
-  const scope = `${organizationId}:${companyId}`
-  const activeScope = useRef<string | null>(null)
-  useEffect(() => {
-    activeScope.current = scope
-    return () => { activeScope.current = null }
-  }, [scope])
-  const roles = useSettingsRoles(organizationId)
-  const currencies = useCurrencies()
-  const client = useQueryClient()
-  const canSchedule = usePermission("workflow_instance", "create").allowed
-  const canWriteOrder = usePermission("purchase_order", "write").allowed
-  const canReadStock = usePermission("stock_quant", "read").allowed
-  const canReadSales = usePermission("sale_order", "read").allowed
-  const currencyChoices = currencies.isError ? [] : (currencies.data ?? []).flatMap(row => {
-    const code = String(row.code)
-    const scale = Number(row.decimalPlaces ?? row.decimal_places)
-    return /^[A-Z]{3}$/.test(code) && Number.isInteger(scale) && scale >= 0 && scale <= 18
-      ? [{ id: String(row.id), code, scale }] : []
-  })
-  async function save(draft: Draft) {
-    if (activeScope.current !== scope) throw new Error("Company changed. Reopen the designer.")
-    const command = designCommand(companyId, draft)
-    const inScope = (row: Row) => String(row.organizationId ?? row.organization_id) === String(organizationId)
-      && String(row.companyId ?? row.company_id) === String(companyId)
-    const result = await executeOperationWithCanonicalReadback({
-      resolveBeforeDispatch: false,
-      dispatch: async () => decodeOperationDispatch(await apiFetch("/api/operations/erp.save_workflow_design", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-lumiere-organization-id": String(organizationId) },
-        body: JSON.stringify(command),
-      }), "Could not save this draft. Check your access and revision."),
-      resolveEffect: async () => {
-        if (activeScope.current !== scope) return null
-        const [workflows, versions] = await Promise.all([
-          fetchQueryList("/api/query/workflows", "Could not verify the saved workflow"),
-          fetchQueryList("/api/query/workflow-versions", "Could not verify the draft revision"),
-        ])
-        const workflow = resolveUniqueRow(workflows, w => inScope(w)
-          && w.workflowKey === command.params.workflow_key && w.model === draft.model)
-        if (!workflow) return null
-        const row = resolveUniqueRow(versions, v => inScope(v) && String(v.workflowId) === String(workflow.id)
-          && (draft.versionId === null || String(v.id) === String(draft.versionId))
-          && Number(v.draftRevision) === draft.revision + 1
-          && versionStatusTag(v.status) === "Draft" && v.name === command.params.name
-          && matchesSavedDesign(draft, v.metadata))
-        return row ? { resource: "workflow-versions", id: String(row.id), row } : null
-      },
-      afterDispatch: async () => {
-        await Promise.all(["workflows", "workflow-versions", "workflow-nodes", "workflow-edges"].map(resource =>
-          client.invalidateQueries({ queryKey: [resource, String(organizationId)] })))
-      },
-    })
-    if (result.kind === "rejected") throw result.error
-    if (result.kind === "outcome-unknown") throw new Error("Save could not be verified. Check Versions before trying again.")
-    if (activeScope.current !== scope) return
-    onSaved({ ...result.ref.row, model: draft.model, workflowKey: command.params.workflow_key, statusTag: "Draft" })
-  }
+interface EditHistory {
+  prior: BuilderDraft[]
+  draft: BuilderDraft
+  future: BuilderDraft[]
+}
 
-  return <WorkflowDesigner initial={initial} roles={roles.isError ? [] : roles.data ?? []}
-    currencies={currencyChoices}
-    canPurchase={canSchedule && canWriteOrder}
-    canStock={canSchedule && canReadStock && canReadSales}
-    scope={scope} loadRecords={model => workflowRecordChoices(organizationId, companyId, model)} canSchedule={canSchedule}
-    onClose={onClose} onSave={editable ? save : undefined} />
+function start(draft: BuilderDraft): EditHistory {
+  return { draft, prior: [], future: [] }
+}
+
+export default function WorkflowBuilder({ org, company, identity, workflows, versions, canCreate }: Props) {
+  const query = useSearchParams()
+  const { t } = useTranslation()
+  const label = (kind: NodeKind) => t(`workflows.builder.${kind}`)
+  const choices = builderRevisions(workflows, versions, org, company)
+  const [history, setHistory] = useState(() => {
+    const template = templates.find((key) => key === query?.get("template")) ?? "signal"
+    return start(templateDraft(template, uid(), label, query ?? undefined))
+  })
+  const { draft, prior, future } = history
+  const [base, setBase] = useState<BuilderRevision | null>(null)
+  const [original, setOriginal] = useState(draft)
+  const [selected, setSelected] = useState("start")
+  const [opening, setOpening] = useState(false)
+  const [pending, setPending] = useState<BuilderRevision | Template | null>(null)
+  const [error, setError] = useState("")
+  const [filter, setFilter] = useState("")
+  const save = useSaveWorkflowBuilderDraft(org, company)
+  const busy = opening || save.isPending
+  const dirty = draft !== original
+  const problem = validateDraft(draft)
+  const stale =
+    !!base && !choices.some((ref) => ref.versionId === base.versionId && ref.revision === base.revision)
+  const issue = stale ? t("workflows.builder.conflict") : error
+  const selectedNode = draft.nodes.find((node) => node.key === selected) ?? draft.nodes[0]!
+  const nodeIndex = draft.nodes.indexOf(selectedNode)
+  const outgoing = draft.edges.filter((edge) => edge.source === selectedNode.key)
+  const canBranch = !draft.automatic || selectedNode.kind === "Decision" || outgoing.length === 0
+  const palette: NodeKind[] = draft.automatic ? ["Decision", "Timer", "Action", "End"] : ["Decision", "End"]
+
+  const replace = (next: BuilderDraft, ref: BuilderRevision | null) => {
+    setBase(ref)
+    setOriginal(next)
+    setHistory(start(next))
+    setSelected(next.nodes[0]!.key)
+    setError("")
+  }
+  const open = async (target: BuilderRevision | Template) => {
+    setPending(null)
+    if (typeof target === "string") {
+      replace(templateDraft(target, uid(), label), null)
+      return
+    }
+    setOpening(true)
+    try {
+      replace(decodeDraft(await fetchWorkflowDraft(company, target), target, company), target)
+    } catch (cause) {
+      setError(
+        cause instanceof DraftConflict ? t("workflows.builder.conflict") : t("workflows.builder.unavailable"),
+      )
+    } finally {
+      setOpening(false)
+    }
+  }
+  const choose = (target: BuilderRevision | Template) => {
+    if (dirty) setPending(target)
+    else void open(target)
+  }
+  const persist = async () => {
+    if (problem || busy || stale || (!base && !canCreate)) return
+    setError("")
+    const expected = prepareDraft(draft)
+    try {
+      const { ref, detail } = await save.mutateAsync({ draft: expected, base })
+      const readback = decodeDraft(detail, ref, company)
+      if (JSON.stringify(readback) !== JSON.stringify(expected)) throw new DraftConflict()
+      replace(readback, ref)
+    } catch (cause) {
+      setError(
+        cause instanceof DraftConflict ? t("workflows.builder.conflict") : t("workflows.builder.saveError"),
+      )
+    }
+  }
+  const edit = (changes: Partial<BuilderDraft>) => {
+    if (busy) return
+    setError("")
+    setHistory({ prior: [...prior.slice(-39), draft], draft: { ...draft, ...changes }, future: [] })
+  }
+  const add = (node: BuilderNode) => {
+    edit({ nodes: [...draft.nodes, node] })
+    setSelected(node.key)
+  }
+  const move = (step: number) => {
+    const nodes = [...draft.nodes]
+    nodes.splice(nodeIndex, 1)
+    nodes.splice(nodeIndex + step, 0, selectedNode)
+    edit({ nodes })
+  }
+  const patchNode = (patch: Partial<BuilderNode>) =>
+    edit({ nodes: draft.nodes.map((node) => (node === selectedNode ? { ...node, ...patch } : node)) })
+  const patchEdge = (edge: BuilderEdge, patch: Partial<BuilderEdge>) =>
+    edit({ edges: draft.edges.map((item) => (item === edge ? { ...item, ...patch } : item)) })
+  const connect = (source: string, target: string) => {
+    const edges = draft.edges.filter((edge) => edge.source === source)
+    if (
+      !connectionAllowed(draft, source, target) ||
+      (draft.automatic && edges.length > 0 && draft.nodes.find((n) => n.key === source)?.kind !== "Decision")
+    ) {
+      setError(t("workflows.builder.errors.connection"))
+      return
+    }
+    edit({
+      edges: [
+        ...draft.edges,
+        { key: uid(), source, target, signal: draft.automatic ? "" : `next_${edges.length + 1}`, state: "" },
+      ],
+    })
+    setSelected(source)
+  }
+  return (
+    <section className="@container space-y-3 text-sm" aria-label={t("workflows.builder.title")}>
+      <div className="flex flex-wrap items-center gap-2">
+        {canCreate &&
+          templates.map((key) => (
+            <Button {...small} key={key} disabled={busy} onClick={() => choose(key)}>
+              <Plus />
+              {templateLabel(key, (part) => t(`workflows.builder.${part}`))}
+            </Button>
+          ))}
+        <BuilderSelect
+          className="max-w-64"
+          disabled={busy}
+          label={t("workflows.builder.open")}
+          options={choices.map((ref) => ({ value: ref.versionId, label: ref.name + " · r" + ref.revision }))}
+          onChange={(value) => {
+            const target = choices.find((ref) => ref.versionId === value)
+            if (target) choose(target)
+          }}
+        />
+      </div>
+      {pending && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border p-3" role="alert">
+          {t("workflows.builder.discard")}
+          <Button {...small} onClick={() => setPending(null)}>
+            {t("common.cancel")}
+          </Button>
+          <Button {...small} variant="destructive" onClick={() => void open(pending)}>
+            {t("workflows.builder.replace")}
+          </Button>
+        </div>
+      )}
+      {issue && (
+        <p role="alert" className="text-destructive">
+          {issue}
+        </p>
+      )}
+      {canCreate || base ? (
+        <fieldset disabled={busy || !!pending} className="min-w-0 space-y-3">
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="min-w-36 flex-1 space-y-1">
+              {t("workflows.forms.newWorkflow.fields.name")}
+              <Input
+                maxLength={100}
+                value={draft.name}
+                onChange={(event) => edit({ name: event.target.value })}
+              />
+            </label>
+            <label className="grid gap-1">
+              {t("workflows.builder.subject")}
+              <BuilderSelect
+                label={t("workflows.builder.subject")}
+                value={draft.model}
+                disabled={!!base}
+                onChange={(model) => {
+                  if (isBuilderModel(model)) edit({ model })
+                }}
+                options={builderModels.map((value) => ({ value, label: t(`workflows.builder.${value}`) }))}
+              />
+            </label>
+            <div className="flex flex-wrap items-center gap-1">
+              <Button
+                {...icon}
+                aria-label={t("workflows.builder.undo")}
+                disabled={!prior.length}
+                onClick={() =>
+                  setHistory({ prior: prior.slice(0, -1), draft: prior.at(-1)!, future: [draft, ...future] })
+                }
+              >
+                <Undo2 />
+              </Button>
+              <Button
+                {...icon}
+                aria-label={t("workflows.builder.redo")}
+                disabled={!future.length}
+                onClick={() =>
+                  setHistory({ prior: [...prior, draft], draft: future[0]!, future: future.slice(1) })
+                }
+              >
+                <Redo2 />
+              </Button>
+              <Button
+                size="sm"
+                type="button"
+                disabled={!!problem || stale || !dirty}
+                onClick={() => void persist()}
+              >
+                {t("workflows.builder.save")}
+              </Button>
+              {base && !dirty && !stale && (
+                <Link
+                  className={buttonVariants({ size: "sm", variant: "outline" })}
+                  href={`/workflows?tab=versions&highlight=${base.versionId}`}
+                >
+                  {t("workflows.builder.review")}
+                </Link>
+              )}
+            </div>
+          </div>
+          <p className="text-muted-foreground" role="status">
+            {t(draft.automatic ? "workflows.builder.autoHint" : "workflows.builder.signalHint")} ·{" "}
+            {busy
+              ? t("common.loading")
+              : dirty || !base
+                ? t("workflows.builder.unsaved")
+                : t("workflows.builder.saved", { revision: base.revision })}
+          </p>
+          {problem && (
+            <button
+              type="button"
+              className="text-start text-amber-700 hover:underline dark:text-amber-400"
+              onClick={() => problem.node && setSelected(problem.node)}
+            >
+              {problem.node && draft.nodes.find((n) => n.key === problem.node)?.name}{" "}
+              {t(`workflows.builder.errors.${problem.reason}`)}
+            </button>
+          )}
+          <BuilderDraftReview
+            key={JSON.stringify([
+              org.toString(),
+              company,
+              identity,
+              draft.workflowKey,
+              draft.model,
+              base?.revision,
+            ])}
+            original={original}
+            draft={draft}
+            onSelect={setSelected}
+          />
+          <div className="grid min-w-0 gap-3 @3xl:grid-cols-[minmax(0,1fr)_17rem]">
+            <div className="min-w-0 space-y-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Input
+                  type="search"
+                  className="max-w-40"
+                  aria-label={t("workflows.builder.add")}
+                  placeholder={t("workflows.builder.add")}
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                />
+                {palette
+                  .filter((kind) => label(kind).toLowerCase().includes(filter.toLowerCase()))
+                  .map((kind) => (
+                    <Button
+                      key={kind}
+                      {...small}
+                      disabled={draft.nodes.length >= 64}
+                      onClick={() => add(newStep(kind, uid(), label))}
+                    >
+                      <Plus />
+                      {label(kind)}
+                    </Button>
+                  ))}
+              </div>
+              <div className="hidden @2xl:block">
+                <BuilderCanvas
+                  key={draft.workflowKey}
+                  draft={draft}
+                  active={selectedNode.key}
+                  select={setSelected}
+                  connect={connect}
+                  scope={JSON.stringify([
+                    "workflow-layout-v1",
+                    identity,
+                    String(org),
+                    company,
+                    draft.workflowKey,
+                  ])}
+                />
+              </div>
+              <div className="flex flex-wrap gap-1" role="group" aria-label={t("workflows.diagram.step")}>
+                {draft.nodes.map((node, index) => (
+                  <Button
+                    {...small}
+                    className="max-w-full"
+                    variant={node === selectedNode ? "secondary" : "outline"}
+                    key={node.key}
+                    aria-pressed={node === selectedNode}
+                    onClick={() => setSelected(node.key)}
+                  >
+                    <span className="truncate">
+                      {index + 1}. {node.name || label(node.kind)}
+                    </span>
+                  </Button>
+                ))}
+              </div>
+            </div>
+            <aside className="min-w-0 space-y-3 rounded-lg border p-3">
+              <div className="flex items-center justify-between gap-1">
+                <strong>{label(selectedNode.kind)}</strong>
+                <div className="flex">
+                  <Button
+                    {...icon}
+                    aria-label={t("workflows.builder.up")}
+                    disabled={!nodeIndex}
+                    onClick={() => move(-1)}
+                  >
+                    <ArrowUp />
+                  </Button>
+                  <Button
+                    {...icon}
+                    aria-label={t("workflows.builder.down")}
+                    disabled={nodeIndex === draft.nodes.length - 1}
+                    onClick={() => move(1)}
+                  >
+                    <ArrowDown />
+                  </Button>
+                  <Button
+                    {...icon}
+                    aria-label={t("workflows.builder.copy")}
+                    disabled={selectedNode.kind === "Start" || draft.nodes.length >= 64}
+                    onClick={() => add({ ...selectedNode, key: uid() })}
+                  >
+                    <Copy />
+                  </Button>
+                  <Button
+                    {...icon}
+                    aria-label={t("workflows.builder.remove")}
+                    disabled={selectedNode.kind === "Start"}
+                    onClick={() => edit(removeNode(draft, selectedNode.key))}
+                  >
+                    <Trash2 />
+                  </Button>
+                </div>
+              </div>
+              <label className="grid gap-1">
+                {t("workflows.diagram.step")}
+                <Input
+                  maxLength={100}
+                  value={selectedNode.name}
+                  onChange={(event) => patchNode({ name: event.target.value })}
+                />
+              </label>
+              {selectedNode.kind === "Timer" && (
+                <label className="grid gap-1">
+                  {t("workflows.builder.delay")}
+                  <Input
+                    type="number"
+                    min={1}
+                    max={31536000}
+                    value={selectedNode.delaySeconds || ""}
+                    onChange={(event) => patchNode({ delaySeconds: Number(event.target.value) })}
+                  />
+                </label>
+              )}
+              {outgoing.map((edge) => (
+                <div key={edge.key} className="space-y-2 border-t pt-2">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="truncate">
+                      {t("workflows.diagram.to")} · {draft.nodes.find((n) => n.key === edge.target)?.name}
+                    </span>
+                    <Button
+                      {...icon}
+                      aria-label={t("workflows.builder.disconnect")}
+                      onClick={() => edit({ edges: draft.edges.filter((e) => e !== edge) })}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </div>
+                  {(!draft.automatic || selectedNode.kind === "Decision") && (
+                    <label className="grid gap-1">
+                      {draft.automatic ? t("workflows.builder.guard") : t("workflows.diagram.signal")}
+                      {draft.automatic ? (
+                        <BuilderSelect
+                          label={t("workflows.builder.guard")}
+                          value={edge.state}
+                          onChange={(state) => patchEdge(edge, { state })}
+                          options={[
+                            { value: "", label: t("workflows.builder.fallback") },
+                            ...(edge.state && !modelStates[draft.model].includes(edge.state)
+                              ? [{ value: edge.state, disabled: true }]
+                              : []),
+                            ...modelStates[draft.model].map((value) => ({ value })),
+                          ]}
+                        />
+                      ) : (
+                        <Input
+                          maxLength={128}
+                          value={edge.signal}
+                          onChange={(event) => patchEdge(edge, { signal: event.target.value })}
+                        />
+                      )}
+                    </label>
+                  )}
+                </div>
+              ))}
+              {selectedNode.kind !== "End" && canBranch && (
+                <BuilderSelect
+                  disabled={draft.edges.length >= 128}
+                  label={t("workflows.builder.connect")}
+                  onChange={(target) => connect(selectedNode.key, target)}
+                  options={draft.nodes
+                    .filter((node) => connectionAllowed(draft, selectedNode.key, node.key))
+                    .map((node) => ({ value: node.key, label: node.name }))}
+                />
+              )}
+            </aside>
+          </div>
+        </fieldset>
+      ) : (
+        <p>{t("workflows.builder.open")}</p>
+      )}
+    </section>
+  )
 }

@@ -777,6 +777,20 @@ pub fn generate_financial_report(
     let organization_id = report.organization_id;
     let company_id = report.company_id;
 
+    let vat = if report.report_type == ReportType::VatReturn {
+        let metadata = report
+            .metadata
+            .as_deref()
+            .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok());
+        let locale = metadata
+            .as_ref()
+            .and_then(|data| data["locale"].as_str())
+            .unwrap_or("EU");
+        Some(super::vat::calculate(ctx, &report, locale)?)
+    } else {
+        None
+    };
+
     // Remove existing trial balance rows for this report before regenerating
     let existing_entries: Vec<_> = ctx
         .db
@@ -974,7 +988,7 @@ pub fn generate_financial_report(
         }
     };
 
-    let report_data = serde_json::json!({
+    let mut report_data = serde_json::json!({
         "report_type": format!("{:?}", report.report_type),
         "period": {
             "from": report.date_from.to_string(),
@@ -995,8 +1009,18 @@ pub fn generate_financial_report(
             "trial_balance_report_id": report_id,
             "source": "account_move_line"
         }
-    })
-    .to_string();
+    });
+    if let Some(vat) = vat {
+        report_data["boxes"] = vat["boxes"].clone();
+        report_data["locale"] = vat["locale"].clone();
+        if let (Some(summary), Some(vat_summary)) = (
+            report_data["summary"].as_object_mut(),
+            vat["summary"].as_object(),
+        ) {
+            summary.extend(vat_summary.clone());
+        }
+    }
+    let report_data = report_data.to_string();
 
     report.state = ReportState::Generated;
     report.generated_by = Some(ctx.sender());
@@ -1713,7 +1737,7 @@ pub struct GenerateEuVatReportParams {
     pub locale: String,
 }
 
-/// Generate an EU VAT return summary from posted customer/vendor invoices in the period.
+/// Generate VAT boxes from posted invoices and direct register journals.
 #[spacetimedb::reducer]
 pub fn generate_eu_vat_report(
     ctx: &ReducerContext,
@@ -1729,7 +1753,7 @@ pub fn generate_eu_vat_report(
         return Err("End date must be after start date".to_string());
     }
 
-    let report = ctx.db.financial_report().insert(FinancialReport {
+    let mut report = FinancialReport {
         id: 0,
         organization_id,
         name: params.name.clone(),
@@ -1760,67 +1784,13 @@ pub fn generate_eu_vat_report(
         create_date: Some(ctx.timestamp),
         write_uid: Some(ctx.sender()),
         write_date: Some(ctx.timestamp),
-        metadata: Some(format!(r#"{{"locale":"{}"}}"#, params.locale)),
-    });
-
-    let report_id = report.id;
-
-    let mut sales_base = 0.0f64;
-    let mut sales_tax = 0.0f64;
-    let mut purchase_base = 0.0f64;
-    let mut purchase_tax = 0.0f64;
-
-    for mv in ctx.db.account_move().iter() {
-        if mv.organization_id != organization_id || mv.company_id != company_id {
-            continue;
-        }
-        if mv.state != AccountMoveState::Posted {
-            continue;
-        }
-        if mv.date < params.date_from || mv.date > params.date_to {
-            continue;
-        }
-        match mv.move_type {
-            crate::types::MoveType::OutInvoice | crate::types::MoveType::OutRefund => {
-                sales_base += mv.amount_untaxed;
-                sales_tax += mv.amount_tax;
-            }
-            crate::types::MoveType::InInvoice | crate::types::MoveType::InRefund => {
-                purchase_base += mv.amount_untaxed;
-                purchase_tax += mv.amount_tax;
-            }
-            _ => {}
-        }
-    }
-
-    let report_data = serde_json::json!({
-        "locale": params.locale,
-        "boxes": {
-            "box_01_taxable_supplies": sales_base,
-            "box_02_vat_due_on_sales": sales_tax,
-            "box_03_taxable_purchases": purchase_base,
-            "box_04_vat_deductible": purchase_tax,
-            "box_71_vat_payable": (sales_tax - purchase_tax).max(0.0),
-            "box_72_vat_refundable": (purchase_tax - sales_tax).max(0.0),
-        },
-        "summary": {
-            "sales_base": sales_base,
-            "sales_tax": sales_tax,
-            "purchase_base": purchase_base,
-            "purchase_tax": purchase_tax,
-            "net_vat": sales_tax - purchase_tax,
-        }
-    })
-    .to_string();
-
-    let mut updated = report;
-    updated.state = ReportState::Generated;
-    updated.generated_by = Some(ctx.sender());
-    updated.generated_at = Some(ctx.timestamp);
-    updated.report_data = Some(report_data);
-    updated.write_uid = Some(ctx.sender());
-    updated.write_date = Some(ctx.timestamp);
-    ctx.db.financial_report().id().update(updated);
+        metadata: Some(serde_json::json!({ "locale": params.locale }).to_string()),
+    };
+    report.report_data = Some(super::vat::calculate(ctx, &report, &params.locale)?.to_string());
+    report.state = ReportState::Generated;
+    report.generated_by = Some(ctx.sender());
+    report.generated_at = Some(ctx.timestamp);
+    let report_id = ctx.db.financial_report().insert(report).id;
 
     write_business_audit(
         ctx,

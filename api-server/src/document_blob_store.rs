@@ -80,7 +80,7 @@ fn local_path(root: &std::path::Path, key: &str) -> Result<PathBuf, ApiError> {
     Ok(root.join(key))
 }
 
-fn bucket(config: &DocumentBlobS3Config) -> Result<Box<s3::Bucket>, ApiError> {
+pub(crate) fn bucket(config: &DocumentBlobS3Config) -> Result<Box<s3::Bucket>, ApiError> {
     let credentials = s3::creds::Credentials::new(
         Some(&config.access_key_id),
         Some(&config.secret_access_key),
@@ -525,6 +525,87 @@ mod tests {
             });
             Self { store, state, task }
         }
+    }
+
+    #[tokio::test]
+    async fn s3_backup_publishes_manifest_last_and_restores_without_source() {
+        use crate::document_blob_migration::{backup, MigrationReference};
+        use sha2::{Digest, Sha256};
+        use std::sync::atomic::Ordering;
+        let backup = MockS3::new().await;
+        let source = Fixture::new();
+        let target = Fixture::new();
+        let content = b"original";
+        let digest = hex::encode(Sha256::digest(content));
+        let metadata = serde_json::json!({
+            "organizationId":7, "objectKey":BINARY.trim_end_matches(".bin"),
+            "createdBy":"owner", "completed":true,
+            "actualSize":content.len(), "actualChecksum":digest,
+        });
+        put_immutable(&source.store, BINARY, content, "text/plain")
+            .await
+            .unwrap();
+        write_metadata(
+            &source.store,
+            METADATA,
+            &serde_json::to_vec(&metadata).unwrap(),
+        )
+        .await
+        .unwrap();
+        let reference = MigrationReference {
+            kind: "document".into(),
+            record_id: "12".into(),
+            key: BINARY.into(),
+            sha256: digest,
+        };
+        let manifest = "/documents/document-blobs/backups/db-1/manifest.json";
+        backup
+            .state
+            .reject_conditionals
+            .store(true, Ordering::SeqCst);
+        assert!(backup::capture(
+            source.root.clone(),
+            vec![reference.clone()],
+            &backup.store,
+            "db-1"
+        )
+        .await
+        .is_err());
+        assert!(!backup.state.objects.lock().await.contains_key(manifest));
+        backup
+            .state
+            .reject_conditionals
+            .store(false, Ordering::SeqCst);
+        let report = backup::capture(source.root.clone(), vec![reference], &backup.store, "db-1")
+            .await
+            .unwrap();
+        assert!(backup.state.objects.lock().await.contains_key(manifest));
+        assert_eq!(backup.state.conditional_puts.load(Ordering::SeqCst), 4);
+        drop(source);
+        let restored = backup::check_or_restore(
+            &backup.store,
+            "db-1",
+            &report.snapshot_sha256,
+            Some(target.root.clone()),
+        )
+        .await
+        .unwrap();
+        assert!(restored.verification.complete_local_inventory);
+        assert_eq!(
+            read(&target.store, BINARY, 100).await.unwrap().unwrap(),
+            content
+        );
+        backup
+            .state
+            .objects
+            .lock()
+            .await
+            .insert(manifest.into(), b"{}".to_vec());
+        assert!(
+            backup::check_or_restore(&backup.store, "db-1", &report.snapshot_sha256, None)
+                .await
+                .is_err()
+        );
     }
 
     #[tokio::test]

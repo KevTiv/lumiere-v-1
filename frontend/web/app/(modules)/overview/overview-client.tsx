@@ -7,6 +7,7 @@ import Link from "next/link"
 import { useHistoryPeriod } from "@/lib/use-history-period"
 import { useRouter } from "next/navigation"
 import { useTranslation } from "@lumiere/i18n"
+import { useErpSession } from "@lumiere/erp-session"
 import {
   Button,
   DashboardGrid,
@@ -18,6 +19,13 @@ import {
   previousPeriodMs,
   timeRangeToMs,
 } from "@lumiere/ui"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@lumiere/ui/components/dropdown-menu"
+import { ChevronDown, FileSpreadsheet, Plus, Receipt, ShoppingCart, UserPlus } from "lucide-react"
 import { Skeleton } from "@lumiere/ui/components/skeleton"
 import { ModulePageComposition, usePageCompositionActionSlot } from "@lumiere/ui/pages/page-composition-host"
 import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
@@ -29,7 +37,7 @@ import { hasValidOrganizationId, orgBigInts } from "@/lib/org-scoped"
 import { useSaleOrders, type SaleOrder } from "@lumiere/query-hooks/hooks/sales"
 import { useAccountMoves } from "@lumiere/query-hooks/hooks/accounting"
 import { usePaymentReconciliations, usePaymentTransactions } from "@lumiere/query-hooks/hooks/accounting"
-import { useStockQuants, useProducts } from "@lumiere/query-hooks/hooks/inventory"
+import { useStockQuants, useReplenishmentRules } from "@lumiere/query-hooks/hooks/inventory"
 import { usePurchaseOrders, type PurchaseOrder } from "@lumiere/query-hooks/hooks/purchasing"
 import { useTasks, useProjects, type ProjectTask, type ProjectProject } from "@lumiere/query-hooks/hooks/projects"
 import { useContacts, type Contact } from "@lumiere/query-hooks/hooks/crm"
@@ -41,21 +49,20 @@ import { useExpenseSheetsToApprove } from "@lumiere/query-hooks/hooks/expenses"
 import { useMessageBatches } from "@lumiere/query-hooks/hooks/messages"
 import { useCurrencies } from "@lumiere/query-hooks/hooks/settings"
 import { currencyCodeMap } from "@lumiere/ui/lib/kpi-tiles"
-import { isDraftVendorBill, lowStockQuants, overduePostedInvoices } from "@/lib/owner-queues"
+import { stockReorderQueue } from "@lumiere/erp-shared/replenishment-stock"
+import { isDraftVendorBill, overduePostedInvoices } from "@/lib/owner-queues"
 import { OwnerControlLoop } from "./owner-control-loop"
 import { ActivationChecklistPanel } from "./activation-checklist-panel"
 import { useProductivitySections } from "@/lib/use-productivity-sections"
 import { DailyWorkWorkspace } from "../../../components/daily-work-workspace"
 import { overviewResourceStatus, resourceStatusLabel, combinedResourceStatus, type OverviewInitialStates } from "./resource-state"
-import type { StockQuant, Product } from "@lumiere/stdb/types"
 import { confirmedOrder, confirmedOrderTrend, orderDate, overviewFinancialInputsComplete, overviewMoneySummary } from "./financial-summary"
+import { overviewTaskMetrics } from "./task-metrics"
 
 interface OverviewClientProps {
   organizationId?: number
   initialResourceStates?: OverviewInitialStates
   initialOrders?: SaleOrder[]
-  initialStockQuants?: StockQuant[]
-  initialProducts?: Product[]
   initialTasks?: ProjectTask[]
   initialProjects?: ProjectProject[]
   initialPurchaseOrders?: PurchaseOrder[]
@@ -109,8 +116,6 @@ function OverviewClientLoaded({
   organizationId,
   initialResourceStates,
   initialOrders,
-  initialStockQuants,
-  initialProducts,
   initialTasks,
   initialProjects,
   initialPurchaseOrders,
@@ -122,14 +127,16 @@ function OverviewClientLoaded({
   const { target: compositionTarget, slot: compositionSlot } = usePageCompositionActionSlot()
   const historyBounds = useMemo(() => invalidPeriod ? null : resolveHistoryPeriod(timeRange, { timeZone: "UTC" }), [invalidPeriod, timeRange])
   const { orgId } = orgBigInts(organizationId)
+  const { activeCompanyReady, identity } = useErpSession()
   const operatingCompanyId = useOperatingCompanyId(organizationId)
   const companies = useCompanies(organizationId, true)
   const companyName = companies.data?.find((company) => String(company.id) === String(operatingCompanyId))?.name
 
   const ordersQuery = useSaleOrders(orgId, initialOrders)
   const movesQuery = useAccountMoves(orgId)
-  const stockQuantsQuery = useStockQuants(orgId, initialStockQuants)
-  const productsQuery = useProducts(orgId, initialProducts)
+  const stockCompanyId = activeCompanyReady && operatingCompanyId ? BigInt(operatingCompanyId) : undefined
+  const stockQuantsQuery = useStockQuants(orgId, undefined, stockCompanyId != null, stockCompanyId)
+  const reorderRulesQuery = useReplenishmentRules(orgId, undefined, stockCompanyId != null, stockCompanyId)
   const tasksQuery = useTasks(orgId, initialTasks)
   const projectsQuery = useProjects(orgId, initialProjects)
   const purchaseOrdersQuery = usePurchaseOrders(orgId, initialPurchaseOrders)
@@ -142,13 +149,15 @@ function OverviewClientLoaded({
   const expenseApprovalsQuery = useExpenseSheetsToApprove(orgId)
   const aiDraftsQuery = useAiActionDraftInboxCount(
     organizationId,
-    operatingCompanyId != null && operatingCompanyId > 0,
+    activeCompanyReady && Boolean(identity) && operatingCompanyId != null && operatingCompanyId > 0,
+    identity ?? undefined,
+    operatingCompanyId ?? undefined,
   )
   // Arrays are calculation inputs only; canonical statuses gate every displayed value.
   const orders = ordersQuery.data ?? []
   const moves = movesQuery.data ?? []
   const stockQuants = stockQuantsQuery.data ?? []
-  const products = productsQuery.data ?? []
+  const reorderRules = reorderRulesQuery.data ?? []
   const tasks = tasksQuery.data ?? []
   const contacts = contactsQuery.data ?? []
   const paymentTransactions = paymentTransactionsQuery.data ?? []
@@ -158,8 +167,8 @@ function OverviewClientLoaded({
   const resourceStates = {
     "sale-orders": overviewResourceStatus(ordersQuery, initialResourceStates?.["sale-orders"]),
     "account-moves": overviewResourceStatus(movesQuery),
-    "stock-quants": overviewResourceStatus(stockQuantsQuery, initialResourceStates?.["stock-quants"]),
-    products: overviewResourceStatus(productsQuery, initialResourceStates?.products),
+    "stock-quants": overviewResourceStatus(stockQuantsQuery),
+    "replenishment-rules": overviewResourceStatus(reorderRulesQuery),
     tasks: overviewResourceStatus(tasksQuery, initialResourceStates?.tasks),
     projects: overviewResourceStatus(projectsQuery, initialResourceStates?.projects),
     "purchase-orders": overviewResourceStatus(purchaseOrdersQuery, initialResourceStates?.["purchase-orders"]),
@@ -179,7 +188,7 @@ function OverviewClientLoaded({
   const currencyState = resourceStatusLabel(resourceStates.currencies)
   const aiState = resourceStatusLabel(resourceStates["ai-action-drafts"])
   const paymentsState = companyState ?? resourceStatusLabel(combinedResourceStatus(resourceStates["payment-transactions"], resourceStates["payment-reconciliations"]))
-  const stockState = companyState ?? resourceStatusLabel(combinedResourceStatus(resourceStates["stock-quants"], resourceStates.products))
+  const stockState = companyState ?? resourceStatusLabel(combinedResourceStatus(resourceStates["stock-quants"], resourceStates["replenishment-rules"]))
   const messagesState = companyState ?? resourceStatusLabel(resourceStates["message-batches"])
   const [isHydrated, setIsHydrated] = useState(false)
 
@@ -240,19 +249,13 @@ function OverviewClientLoaded({
   const salesTrendValues = useMemo(() => confirmedOrderTrend(scopedOrders, new Date(), i18n.language, timeRange), [scopedOrders, i18n.language, timeRange])
 
   const liveSections = useMemo(() => {
-    const openTasks = scopedTasks.filter((task) => !task.isClosed).length
+    const taskMetrics = overviewTaskMetrics(scopedTasks, resourceStates.tasks)
+    const incompleteTaskData = t("overview.financial.incompleteTasks", { defaultValue: "Required task fields unavailable" })
     const { currentOrders, currentOpenOrders, openOrdersChange } = periodMetrics
-    const nowMs = Date.now()
     const overdueInvoices = overduePostedInvoices(scopedMoves)
     const unavailableMoney = t("overview.financial.incompleteMoney", { defaultValue: "Amount or currency unavailable" })
     const orderTotal = overviewMoneySummary(currentOrders, currencyCodes, "amountTotal", i18n.language)
     const overdueTotal = overviewMoneySummary(overdueInvoices, currencyCodes, "amountResidual", i18n.language)
-
-    const overdueTaskCount = scopedTasks.filter((task) => {
-      if (task.isClosed) return false
-      const deadlineMs = Number(task.dateDeadline ?? 0) / 1000
-      return deadlineMs > 0 && deadlineMs < nowMs
-    }).length
 
     const needsAttentionRows = [
       {
@@ -267,7 +270,7 @@ function OverviewClientLoaded({
       },
       {
         reference: t("projects.dashboard.overdueTasks"),
-        amount: tasksState ?? String(overdueTaskCount),
+        amount: tasksState ?? (taskMetrics.overdueCount == null ? incompleteTaskData : String(taskMetrics.overdueCount)),
         status: t("overview.dashboard.actions.projects"),
       },
     ]
@@ -278,7 +281,7 @@ function OverviewClientLoaded({
           value: salesState ?? currencyState ?? (!ordersComplete ? incompleteFinancialData : orderTotal == null ? unavailableMoney : orderTotal || t("overview.financial.noConfirmedOrders", { defaultValue: "No confirmed orders" })),
         },
         "open-sales-orders": { value: salesState ?? (!ordersComplete ? incompleteFinancialData : String(currentOpenOrders)), change: salesState || !ordersComplete ? undefined : openOrdersChange },
-        "open-tasks": { value: tasksState ?? String(openTasks) },
+        "open-tasks": { value: tasksState ?? (taskMetrics.openCount == null ? incompleteTaskData : String(taskMetrics.openCount)) },
         contacts: { value: contactsState ?? String(scopedContacts.length) },
       },
       series: {
@@ -298,7 +301,7 @@ function OverviewClientLoaded({
       ? t("overview.financial.confirmedOrderValue", { defaultValue: "Confirmed order value · by currency" })
       : key === "overview.dashboard.widgets.salesTrend"
         ? t("overview.financial.selectedOrderTrend", { defaultValue: "Confirmed orders · selected period" }) : t(key), overviewDashboardWebOptions)
-  }, [scopedMoves, scopedTasks, scopedContacts, pendingAiDrafts, salesTrendValues, periodMetrics, salesState, tasksState, contactsState, movesState, aiState, currencyState, currencyCodes, i18n.language, ordersComplete, invoicesComplete, incompleteFinancialData, t])
+  }, [scopedMoves, scopedTasks, resourceStates.tasks, scopedContacts, pendingAiDrafts, salesTrendValues, periodMetrics, salesState, tasksState, contactsState, movesState, aiState, currencyState, currencyCodes, i18n.language, ordersComplete, invoicesComplete, incompleteFinancialData, t])
 
   const ownerControlLoop = useMemo(() => {
     const reconciledTransactionIds = new Set(paymentReconciliations.map((row) => String((row as Record<string, unknown>).paymentTransactionId ?? "")))
@@ -306,12 +309,13 @@ function OverviewClientLoaded({
       const payment = row as Record<string, unknown>
       return matchesCompany(payment, operatingCompanyId) && enumTag(payment.status) === "Posted" && !reconciledTransactionIds.has(String(payment.id))
     }).length
-    const lowStockProducts = lowStockQuants(stockQuants, products, { organizationId: orgId, companyId: operatingCompanyId }).length
+    const lowStock = stockReorderQueue(stockQuants, reorderRules, { organizationId: orgId, companyId: operatingCompanyId })
+    const lowStockProducts = lowStock.incomplete ? t("inventory.stockReadIncomplete", { defaultValue: "Stock data incomplete" }) : lowStock.entries.length
     const pendingMessageApprovals = messageBatches.filter((row) => matchesCompany(row as Record<string, unknown>, operatingCompanyId) && enumTag((row as Record<string, unknown>).status) === "PendingApproval").length
     const overdueInvoices = invoicesComplete ? overduePostedInvoices(scopedMoves).length : incompleteFinancialData
     const draftBills = scopedMoves.filter(isDraftVendorBill).length
     return { overdueInvoices, unreconciledPayments, lowStockProducts, pendingMessageApprovals, draftBills }
-  }, [messageBatches, operatingCompanyId, orgId, paymentReconciliations, paymentTransactions, products, scopedMoves, stockQuants, invoicesComplete, incompleteFinancialData])
+  }, [messageBatches, operatingCompanyId, orgId, paymentReconciliations, paymentTransactions, reorderRules, scopedMoves, stockQuants, invoicesComplete, incompleteFinancialData, t])
 
   const router = useRouter()
   const workspaceProfile = useWorkspaceProfile()
@@ -366,11 +370,56 @@ function OverviewClientLoaded({
     createPageContentSection({ id: "overview-activation", title: t("activation.title", { defaultValue: "Getting started" }), content: activationContent }),
   ]
 
+  const createMenuItems = useMemo(
+    () => [
+      ...(isWorkspaceSurfaceVisible(workspaceProfile, "purchasing")
+        ? [{ id: "purchase-order", label: t("overview.createMenu.purchaseOrder", { defaultValue: "Purchase order" }), href: "/purchasing?tab=orders", icon: ShoppingCart }]
+        : []),
+      ...(isWorkspaceSurfaceVisible(workspaceProfile, "sales")
+        ? [{ id: "sales-quotation", label: t("overview.createMenu.salesQuotation", { defaultValue: "Sales quotation" }), href: "/sales?tab=orders", icon: FileSpreadsheet }]
+        : []),
+      ...(isWorkspaceSurfaceVisible(workspaceProfile, "accounting")
+        ? [{ id: "invoice", label: t("overview.createMenu.invoice", { defaultValue: "Invoice" }), href: "/accounting?tab=invoices", icon: Receipt }]
+        : []),
+      ...(isWorkspaceSurfaceVisible(workspaceProfile, "crm")
+        ? [{ id: "lead", label: t("overview.createMenu.lead", { defaultValue: "Lead" }), href: "/crm?tab=leads", icon: UserPlus }]
+        : []),
+    ],
+    [t, workspaceProfile],
+  )
+  const createPrimaryAction = createMenuItems.length > 0 ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" size="sm" data-testid="overview-create-menu">
+          <Plus className="size-3.5" aria-hidden="true" />
+          <span>{t("common.create", { defaultValue: "Create" })}</span>
+          <ChevronDown className="size-3.5 opacity-75" aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48">
+        {createMenuItems.map((item) => {
+          const Icon = item.icon
+          return (
+            <DropdownMenuItem
+              key={item.id}
+              data-testid={`overview-create-${item.id}`}
+              onClick={() => router.push(item.href)}
+            >
+              <Icon className="size-3.5 text-muted-foreground" aria-hidden="true" />
+              <span>{item.label}</span>
+            </DropdownMenuItem>
+          )
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : undefined
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       <DashboardHeader
         title={t(overviewDashboardDefinition.titleKey)}
         description={companyName ? t("overview.financial.companyContext", { defaultValue: "Overview for {{company}}", company: companyName }) : t(overviewDashboardDefinition.descriptionKey)}
+        primaryAction={createPrimaryAction}
         secondaryAction={compositionSlot}
         timeZone="UTC"
         timeRange={timeRange}
@@ -379,7 +428,7 @@ function OverviewClientLoaded({
       />
       {invalidPeriod && <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive"><p>{salesState}</p><Button type="button" variant="outline" onClick={() => setTimeRange("all")}>{t("common.historyPeriod.clear", { defaultValue: "Clear date range" })}</Button></div>}
       {isHydrated ? (
-        <div ref={dashboardGridRef} data-testid="overview-dashboard" className="flex flex-col gap-6">
+        <div ref={dashboardGridRef} data-testid="overview-dashboard" className="flex flex-col gap-(--group-gap)">
           <section aria-label="Dashboard resource status" data-testid="overview-resource-status" className="space-y-1 text-sm">
             {Object.entries(resourceStates).flatMap(([resource, state]) => {
               const label = resourceStatusLabel(state)
@@ -396,13 +445,15 @@ function OverviewClientLoaded({
             historyBounds={historyBounds}
             savedWidgetScopeNote={t("pageComposition.overviewScope", { defaultValue: "Saved widgets follow the operating company and selected date range. Open work and other current-state totals use the period stated on each built-in section." })}
           >
-            <div className="flex flex-col gap-6">
-              {ownerContent}
+            <div className="flex flex-col gap-(--group-gap)">
+              <div className="grid items-start gap-4 lg:grid-cols-3">
+                <div className="min-w-0 lg:col-span-2">{ownerContent}</div>
+                <div className="min-w-0">{activationContent}</div>
+              </div>
               <DashboardGrid sections={keyMetrics} testId="overview-key-metrics" widgetTestIdPrefix="overview-widget" />
               <DashboardGrid sections={analysisSections} testId="overview-analysis" widgetTestIdPrefix="overview-widget" />
               {dailyWorkContent}
               <DashboardGrid sections={workSections} testId="overview-my-work" widgetTestIdPrefix="overview-widget" />
-              {activationContent}
             </div>
           </ModulePageComposition>
           <details className="border-t pt-3 text-sm">

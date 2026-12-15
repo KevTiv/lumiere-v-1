@@ -4,7 +4,7 @@
 //! Task policy comes from an immutable workflow version, while authorization and
 //! subject freshness are re-evaluated when a decision is committed.
 
-use sha2::{Digest, Sha256};
+use super::encoding::hash_fields;
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::permissions::{effective_roles, role};
@@ -695,6 +695,7 @@ pub(crate) fn decide_workflow_human_task_for_actor(
     if token.state != WorkflowTokenState::Active {
         return Err("workflow task token is no longer active".to_string());
     }
+    super::runtime::designed::cancel_escalation(ctx, &task)?;
     let mut updated_instance = apply_runtime_event(
         ctx,
         &instance,
@@ -767,8 +768,8 @@ pub(crate) fn decide_workflow_human_task_for_actor(
         ctx,
         &updated,
         WorkflowHumanTaskCommandKind::Decision,
-        params.idempotency_key,
-        input_hash,
+        params.idempotency_key.clone(),
+        input_hash.clone(),
         domain_receipt.clone(),
         actor,
     )?;
@@ -779,6 +780,7 @@ pub(crate) fn decide_workflow_human_task_for_actor(
     if updated_instance.revision != expected_runtime_revision {
         return Err("workflow decision advanced an unexpected number of revisions".to_string());
     }
+    super::runtime::designed::resume(ctx, updated_instance, &params.idempotency_key, &input_hash)?;
     crate::accounting::bank_settlement_lifecycle::synchronize_bank_task(ctx, &updated)?;
     Ok(updated)
 }
@@ -928,6 +930,7 @@ pub(crate) fn invalidate_workflow_human_task_internal(
     if params.observed_subject_revision_hash == task.subject_revision_hash {
         return Err("task cannot be invalidated with an unchanged subject revision".to_string());
     }
+    super::runtime::designed::cancel_escalation(ctx, &task)?;
     let next_revision = next_revision(task.revision)?;
     let updated = ctx.db.workflow_human_task().id().update(WorkflowHumanTask {
         status: WorkflowHumanTaskStatus::Invalidated,
@@ -1886,15 +1889,6 @@ fn decision_input_hash(
         identity_text(params.acting_for),
         comment.unwrap_or_default().to_string(),
     ])
-}
-
-pub(super) fn hash_fields(fields: &[String]) -> String {
-    let mut hasher = Sha256::new();
-    for field in fields {
-        hasher.update((field.len() as u64).to_be_bytes());
-        hasher.update(field.as_bytes());
-    }
-    format!("sha256:{:x}", hasher.finalize())
 }
 
 fn command_tag(kind: &WorkflowHumanTaskCommandKind) -> &'static str {

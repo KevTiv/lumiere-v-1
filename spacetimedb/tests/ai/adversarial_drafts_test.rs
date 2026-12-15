@@ -24,7 +24,14 @@ use crate::ai::capability_execution::{
 use crate::ai::reducer_allowlist::{
     ai_reducer_allowlist, create_ai_reducer_allowlist, CreateAiReducerAllowlistParams,
 };
-use crate::ai::skills::{ai_agent_run, AiAgentRun};
+use crate::ai::run_lifecycle::{
+    ai_run_lifecycle_event, ai_run_lifecycle_state, initialize_ai_run_lifecycle,
+    resume_ai_run_checked, InitializeAiRunLifecycleParams, ResumeAiRunParams,
+    RunContinuationParams,
+};
+use crate::ai::skills::{
+    ai_agent_run, set_ai_agent_run_wait_state, AiAgentRun, SetAiAgentRunWaitStateParams,
+};
 use crate::core::audit::audit_log;
 use crate::core::permissions::{role, Role};
 use crate::projects::tasks::project_task;
@@ -213,6 +220,153 @@ pub fn test_correlated_draft_replay(ctx: &ReducerContext) -> Result<(), String> 
             != initial_audits
     {
         return Err("AG-04 draft-only replay executed a task or duplicated audit effects".into());
+    }
+    checked_approval_resume(ctx, false)?;
+    checked_approval_resume(ctx, true)
+}
+
+fn checked_approval_resume(ctx: &ReducerContext, edit_during_wait: bool) -> Result<(), String> {
+    let fixture = OrgFixture::seed_minimal(ctx)?;
+    let (org, company) = (fixture.organization_id, fixture.company_id);
+    allow_task(ctx, &fixture)?;
+    let id = seed_run(ctx, &fixture).id;
+    let checkpoint = "c".repeat(64);
+    initialize_ai_run_lifecycle(
+        ctx,
+        org,
+        company,
+        id,
+        InitializeAiRunLifecycleParams {
+            checkpoint_hash: checkpoint.clone(),
+            cursor: 0,
+            idempotency_key: "start".into(),
+        },
+    )?;
+    create_ai_run_action_draft(
+        ctx,
+        org,
+        company,
+        id,
+        "request".into(),
+        task_params("Count follow-up"),
+    )?;
+    let draft_id = ctx
+        .db
+        .ai_action_draft_request()
+        .ai_action_draft_request_by_run()
+        .filter(&id)
+        .next()
+        .ok_or("approval request missing")?
+        .draft_id;
+    let set = |status: &str| {
+        set_ai_agent_run_wait_state(
+            ctx,
+            org,
+            company,
+            id,
+            SetAiAgentRunWaitStateParams {
+                status: status.into(),
+            },
+        )
+    };
+    set("awaiting_approval")?;
+    set("awaiting_approval")?;
+    let state = ctx
+        .db
+        .ai_run_lifecycle_state()
+        .run_id()
+        .find(id)
+        .ok_or("lifecycle missing")?;
+    if state.state != "waiting_approval" || state.concurrency_version != 2 {
+        return Err("runtime failed to park the exact checked continuation once".into());
+    }
+    let resume = |version| {
+        resume_ai_run_checked(
+            ctx,
+            org,
+            company,
+            id,
+            ResumeAiRunParams {
+                continuation: RunContinuationParams {
+                    checkpoint_hash: checkpoint.clone(),
+                    cursor: 0,
+                    concurrency_version: version,
+                },
+                idempotency_key: "resume".into(),
+            },
+        )
+    };
+    if set("running").is_ok() || resume(2).is_ok() {
+        return Err("pending draft resumed without approval".into());
+    }
+    if edit_during_wait {
+        update_ai_action_draft_params(
+            ctx,
+            org,
+            company,
+            draft_id,
+            UpdateAiActionDraftParamsParams {
+                params_json: task_params("Changed proposal").params_json,
+                summary: None,
+            },
+        )?;
+    }
+    approve_ai_action_draft(ctx, org, company, draft_id)?;
+    if resume(1).is_ok() {
+        return Err("stale continuation resumed a reviewed run".into());
+    }
+    if edit_during_wait {
+        if resume(2).is_ok() {
+            return Err("changed draft authorized the original proposal".into());
+        }
+        return Ok(());
+    }
+    resume(2)?;
+    resume(2)?;
+    if set("awaiting_approval").is_ok() {
+        return Err("a new wait reused an already consumed approval".into());
+    }
+    let draft = ctx
+        .db
+        .ai_action_draft()
+        .id()
+        .find(draft_id)
+        .ok_or("draft missing")?;
+    let record_id = draft
+        .execution_record_id
+        .ok_or("execution record missing")?;
+    let receipt =
+        serde_json::json!({"draft_execution_records": {(draft_id.to_string()):record_id}})
+            .to_string();
+    let event_count = ctx
+        .db
+        .ai_run_lifecycle_event()
+        .ai_run_lifecycle_event_by_run()
+        .filter(&id)
+        .filter(|row| row.event_kind == "resumed" && row.payload_json.as_ref() == Some(&receipt))
+        .count();
+    if event_count != 1
+        || ctx
+            .db
+            .ai_agent_run()
+            .id()
+            .find(id)
+            .is_none_or(|run| run.status != "running")
+        || !ctx
+            .db
+            .project_task()
+            .id()
+            .find(record_id)
+            .is_some_and(|task| task.company_id == company && task.name == "Count follow-up")
+        || ctx
+            .db
+            .project_task()
+            .task_by_company()
+            .filter(&company)
+            .count()
+            != 1
+    {
+        return Err("checked resumption lost or duplicated the approved effect".into());
     }
     Ok(())
 }

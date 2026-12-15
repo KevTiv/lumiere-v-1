@@ -87,6 +87,8 @@ describe("FileBrowser", () => {
 
     fireEvent.click(screen.getByTestId("file-browser-folder-5"))
     expect(shownFolderIds()).toEqual(["7"])
+    expect(screen.getByTestId("file-browser-folder-7").textContent).toContain("1 loaded file ·")
+    expect(screen.getByRole("heading", { name: /^Files 2$/ })).toBeTruthy()
     expect(shownFileIds()).toEqual(["1", "2"])
     fireEvent.click(screen.getByTestId("file-browser-folder-7"))
     expect(shownFolderIds()).toEqual(["8"])
@@ -210,6 +212,31 @@ describe("FileBrowser", () => {
     fireEvent.click(open[0]!)
     expect(onOpenFile).toHaveBeenLastCalledWith("9007199254740993")
     expect(screen.queryByRole("button", { name: /retry/i })).toBeNull()
+  })
+
+  it("declines a second file drop while preserving the first batch’s receipts", async () => {
+    let finish!: (fileId: string) => void
+    const onUpload = vi.fn(() => new Promise<string>((resolve) => { finish = resolve }))
+    render(<FileBrowser folders={folders} files={files} onUpload={onUpload} />)
+    const area = screen.getByTestId("file-browser").querySelector('[aria-labelledby="file-browser-files"]')!
+    const first = new File(["1"], "first.pdf")
+    const second = new File(["2"], "second.pdf")
+    fireEvent.drop(area, { dataTransfer: { files: [first] } })
+    expect(screen.getByTestId<HTMLButtonElement>("file-browser-upload").disabled).toBe(true)
+    expect(screen.getByText("Uploading…")).toBeTruthy()
+
+    const transfer = { types: ["Files"], files: [second], dropEffect: "copy" }
+    fireEvent.dragOver(area, { dataTransfer: transfer })
+    expect(transfer.dropEffect).toBe("none")
+    expect(area.classList.contains("ring-dashed")).toBe(false)
+    fireEvent.drop(area, { dataTransfer: transfer })
+    expect(screen.getByText(/drop these files again/i)).toBeTruthy()
+    expect(onUpload).toHaveBeenCalledTimes(1)
+
+    finish("42")
+    expect((await screen.findByTestId("file-browser-upload-results")).textContent).toContain("first.pdf")
+    expect(screen.getByTestId<HTMLButtonElement>("file-browser-upload").disabled).toBe(false)
+    expect(onUpload).toHaveBeenCalledTimes(1)
   })
 
   it("lets a keyboard user open a file from the list view", () => {

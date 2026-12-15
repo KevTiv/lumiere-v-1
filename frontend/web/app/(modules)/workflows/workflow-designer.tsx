@@ -1,9 +1,11 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { CircleAlert, CircleCheck, LayoutTemplate, Play, Redo2, Save, Undo2, Workflow } from "lucide-react"
 import { Button } from "@lumiere/ui/components/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@lumiere/ui/components/dialog"
+import { draftStorageKey, recoverDraft } from "./workflow-draft-cache"
+import { BuilderSelect } from "./builder-select"
 import { WorkflowCanvas } from "./workflow-canvas"
 import { StepInspector, TriggerInspector, type DesignerOptions } from "./workflow-inspector"
 import { PreviewInspector, startPreview, type Preview } from "./workflow-preview"
@@ -19,6 +21,8 @@ interface Props extends Pick<DesignerOptions, "roles" | "scope" | "loadRecords" 
   currencies?: Currency[]
   canPurchase?: boolean
   canStock?: boolean
+  canDispatch?: boolean
+  actorId?: string
 }
 
 type History = { past: Draft[]; current: Draft; future: Draft[] }
@@ -37,11 +41,28 @@ function applyTemplate(key: string, currency: Currency | undefined) {
   }
 }
 
-export function WorkflowDesigner({
-  initial, scope, roles, loadRecords, onClose, onSave, canSchedule,
-  currencies = [], canPurchase = false, canStock = false,
-}: Props) {
-  const options = { scope, roles, loadRecords, canSchedule, currencies, canPurchase, canStock }
+export function WorkflowDesigner(props: Props) {
+  const storage = props.onSave ? draftStorageKey(props.scope, props.actorId, props.initial) : null
+  return <Editor key={storage ?? props.scope} storage={storage} {...props} />
+}
+
+function Editor({
+  initial, scope, roles, loadRecords, onClose, onSave, canSchedule, storage,
+  currencies = [], canPurchase = false, canStock = false, canDispatch = false,
+}: Props & { storage: string | null }) {
+  const options = { scope, roles, loadRecords, canSchedule, currencies, canPurchase, canStock, canDispatch }
+  const [backup, setBackup] = useState(() => {
+    try { return storage ? recoverDraft(sessionStorage.getItem(storage), initial) : null }
+    catch { return null }
+  })
+  const [savedLocally, setSavedLocally] = useState(false)
+  const clearBackup = () => {
+    if (storage) {
+      try { sessionStorage.removeItem(storage) } catch { /* Tab storage can be disabled. */ }
+    }
+    setBackup(null)
+    setSavedLocally(false)
+  }
   const [history, setHistory] = useState<History>({ past: [], current: initial, future: [] })
   const { current: draft, past, future } = history
   const [selection, select] = useState("start")
@@ -49,15 +70,27 @@ export function WorkflowDesigner({
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
   const [discard, setDiscard] = useState(false)
-  const editable = !!onSave && !pending && !preview
+  useEffect(() => {
+    if (!storage || backup) return
+    try {
+      if (draft === initial) sessionStorage.removeItem(storage)
+      else sessionStorage.setItem(storage, JSON.stringify(draft))
+      setSavedLocally(draft !== initial)
+    } catch { setSavedLocally(false) }
+  }, [draft, initial, storage, backup])
+  const editable = !!onSave && !pending && !preview && !backup
   const { steps } = draft
   const selected = preview?.selected ?? selection
   const index = steps.findIndex(s => s.key === selected)
   const layout = useMemo(() => Object.fromEntries(draft.layout.map(({ key, x, y }) => [key, { x, y }])), [draft.layout])
   const currency = currencies.find(row => row.code === draft.purchase_gate?.currency)
-  const blocked = (draft.purchase_gate && !canPurchase) || (draft.sales_shortage && !canStock) || (draft.schedule && !canSchedule)
+  const blocked = (draft.purchase_gate && !canPurchase) || (draft.sales_shortage && !canStock) ||
+    ((draft.schedule || draft.record_event) && !canSchedule)
   const problem = blocked && !!onSave ? "You do not have permission to configure this trigger."
+    : !canDispatch && !!onSave && steps.some(step => step.kind === "External") ? "Sending record data requires workflow delivery permission."
     : draft.purchase_gate && !currency ? "Choose an active threshold currency."
+    : steps.some(step => step.kind === "Condition" && step.condition_field !== "state"
+      && !currencies.some(row => row.code === step.condition_currency)) ? "Choose an active condition currency."
     : issue(draft)
   const patch = (update: Partial<Draft>) => {
     if (!editable) return
@@ -94,7 +127,7 @@ export function WorkflowDesigner({
     if (problem || !editable || !onSave) return
     setPending(true)
     setError("")
-    try { await onSave(draft) }
+    try { await onSave(draft); clearBackup() }
     catch (e) { setError(e instanceof Error ? e.message : "Could not save this workflow.") }
     finally { setPending(false) }
   }
@@ -112,23 +145,24 @@ export function WorkflowDesigner({
         <div className="min-w-0 flex-1">
           <DialogTitle className="w-fit focus:outline-none">Workflow builder</DialogTitle>
           <DialogDescription className="mt-1 truncate text-xs">
-            {draft.name || "New workflow"} · {models[draft.model].label} · {onSave ? "Draft" : "Read only"}
+            {draft.name || "New workflow"} · {models[draft.model].label} · {onSave ? savedLocally ? "Backed up in this tab" : "Draft" : "Read only"}
           </DialogDescription>
         </div>
         {editable && <div className="flex items-center gap-1">
           {draft.versionId === null && <div className="relative grid size-8 place-items-center rounded-lg focus-within:ring-2 focus-within:ring-ring sm:me-2 sm:size-auto">
             <LayoutTemplate aria-hidden className="size-4 sm:hidden" />
-            <select aria-label="Apply a template" value="" className="absolute inset-0 w-full cursor-pointer rounded-lg border bg-background px-2 text-xs opacity-0 sm:static sm:h-8 sm:max-w-48 sm:opacity-100"
-              onChange={event => {
-                patch(applyTemplate(event.target.value, currencies.length === 1 ? currencies[0] : undefined))
+            <BuilderSelect label="Apply a template" value="" className="absolute inset-0 w-full cursor-pointer rounded-lg border bg-background px-2 text-xs opacity-0 sm:static sm:h-8 sm:max-w-48 sm:opacity-100"
+              onChange={value => {
+                patch(applyTemplate(value, currencies.length === 1 ? currencies[0] : undefined))
                 select("start")
-              }}>
-              <option value="" disabled>Use template</option>
-              <option value="purchase" disabled={!canPurchase}>Purchase order approval</option>
-              <option value="sales" disabled={!canStock}>Warehouse shortfall</option>
-              <option value="collections" disabled={!canSchedule}>Overdue invoices</option>
-              <option value="reset">Start over</option>
-            </select>
+              }}
+              options={[
+                { value: "", label: "Use template", disabled: true },
+                { value: "purchase", label: "Purchase order approval", disabled: !canPurchase },
+                { value: "sales", label: "Warehouse shortfall", disabled: !canStock },
+                { value: "collections", label: "Overdue invoices", disabled: !canSchedule },
+                { value: "reset", label: "Start over" },
+              ]} />
           </div>}
           <Button size="icon-sm" variant="ghost" aria-label="Undo" title="Undo" onClick={() => restore(false)} disabled={!past.length}><Undo2 /></Button>
           <Button size="icon-sm" variant="ghost" aria-label="Redo" title="Redo" onClick={() => restore(true)} disabled={!future.length}><Redo2 /></Button>
@@ -136,6 +170,7 @@ export function WorkflowDesigner({
       </DialogHeader>
       <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[45%_55%] md:grid-cols-[minmax(0,1fr)_20rem] md:grid-rows-1 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <WorkflowCanvas key={triggerOf(draft)} draft={draft} roles={roles} selected={selected} select={select} editable={editable}
+          canDispatch={canDispatch} currencies={currencies}
           reorder={steps => patch({ steps })} path={preview?.path ?? null} outcomes={preview?.outcomes}
           add={insert} layout={layout} currencyScale={currency?.scale ?? -1}
           onLayout={positions => patch({ layout: designLayout(draft, positions) })} />
@@ -144,7 +179,7 @@ export function WorkflowDesigner({
             <>
               <fieldset disabled={!editable} className="min-w-0 space-y-4">
                 {index >= 0 ?
-                  <StepInspector draft={draft} index={index} roles={roles} editable={editable} patch={patch}
+                  <StepInspector draft={draft} index={index} roles={roles} currencies={currencies} editable={editable} patch={patch}
                     select={select} duplicate={step => insert(step.kind, undefined, step)} /> :
                   <TriggerInspector draft={draft} options={options} editable={editable} patch={patch} />}
               </fieldset>
@@ -153,10 +188,18 @@ export function WorkflowDesigner({
         </div>
       </div>
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t p-3 sm:px-5">
-        {discard ? <>
+        {backup ? <>
+          <p className="me-auto text-sm">Recover unsaved changes from this tab?</p>
+          <Button variant="outline" onClick={clearBackup}>Discard backup</Button>
+          <Button onClick={() => {
+            setHistory({ past: [initial], current: backup, future: [] })
+            setBackup(null)
+          }}>Recover changes</Button>
+        </> : discard ? <>
           <p className="me-auto text-sm">Discard unsaved changes?</p>
           <Button variant="outline" onClick={() => setDiscard(false)}>Keep editing</Button>
-          <Button variant="destructive" onClick={onClose}>Discard</Button>
+          {savedLocally && <Button variant="outline" onClick={onClose}>Keep in this tab</Button>}
+          <Button variant="destructive" onClick={() => { clearBackup(); onClose() }}>Discard</Button>
         </> : <>
           <p role={error ? "alert" : "status"} className={`me-auto flex max-h-14 min-w-0 basis-full items-center gap-2 overflow-auto text-xs sm:flex-1 ${error ? "text-destructive" : "text-muted-foreground"}`}>
             {(error || (onSave && !preview && problem)) ? <CircleAlert className="size-4 shrink-0 text-amber-600 dark:text-amber-400" /> :

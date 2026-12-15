@@ -2,6 +2,7 @@
 export * from "./components/missing-organization";
 export * from "./components/button";
 export * from "./components/dialog";
+export * from "./components/erp-modal";
 export * from "./components/input";
 export * from "./components/label";
 export * from "./components/theme-provider";
@@ -13,6 +14,10 @@ export { Form, FormItem, FormLabel, FormControl, FormDescription, FormMessage } 
 export * from "./components/toast";
 export * from "./components/toaster";
 export { Toaster as SonnerToaster } from "./components/sonner";
+export * from "./components/contextual-help";
+export * from "./components/workflow-progress-bar";
+export * from "./components/document-chain";
+export * from "./reports/report-context-bar";
 export * from "./hooks/use-mobile";
 export * from "./lib/utils";
 export * from "./lib/theme-colors";
@@ -217,6 +222,7 @@ export { mlSnippets, reportTemplates as notebookReportTemplates } from "./lib/no
 
 // Feature components
 export * from "./ai-chat/ai-chat-panel";
+export * from "./ai-chat/chat-history-panel";
 export * from "./ai-chat/action-skill-list";
 export * from "./ai-chat/chat-decision-card";
 export * from "./lib/chat-decision-types";

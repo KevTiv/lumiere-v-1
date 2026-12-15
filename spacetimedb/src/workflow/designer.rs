@@ -1,7 +1,11 @@
 //! Atomic authoring and execution of company-scoped task, approval and delay flows.
 //! Only the designer's closed graph subset opts in to automatic node entry.
 
+mod conditions;
 pub mod control;
+pub(crate) mod events;
+pub(crate) mod external;
+pub(super) use conditions::choose_transition;
 pub(crate) mod sales;
 mod schedule;
 
@@ -20,15 +24,19 @@ use serde::{Deserialize, Serialize};
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 /// A review records a decision. It never directly posts or confirms an ERP record.
-#[derive(SpacetimeType, Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(SpacetimeType, Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub enum DesignStepKind {
+    #[default]
     Task,
     Approval,
     Delay,
+    Condition,
+    External,
 }
 
 /// Stable keys keep the rejection target attached to the same step after reordering.
-#[derive(SpacetimeType, Clone, Debug, Serialize, Deserialize)]
+#[derive(SpacetimeType, Clone, Debug, Serialize, Deserialize, Default)]
+#[serde(default)]
 pub struct WorkflowDesignStep {
     pub key: String,
     pub name: String,
@@ -36,6 +44,14 @@ pub struct WorkflowDesignStep {
     pub role_id: u64,
     pub delay_minutes: u32,
     pub reject_to: String,
+    pub parallel_role_ids: Vec<u64>,
+    pub escalate_after_minutes: u32,
+    pub escalation_role_id: u64,
+    pub condition_field: String,
+    pub condition_op: String,
+    pub condition_value: String,
+    pub condition_currency: String,
+    pub mapped_fields: Vec<String>,
 }
 
 /// Record zero denotes a live overdue customer invoice search.
@@ -65,7 +81,7 @@ fn utc() -> String {
 }
 
 /// Ordered steps follow the success path. Rejection can branch forward or finish.
-#[derive(SpacetimeType, Clone, Debug, Serialize, Deserialize)]
+#[derive(SpacetimeType, Clone, Debug, Serialize, Deserialize, Default)]
 pub struct WorkflowDesign {
     pub steps: Vec<WorkflowDesignStep>,
     pub schedule: Option<WorkflowDesignSchedule>,
@@ -74,6 +90,8 @@ pub struct WorkflowDesign {
     pub purchase_gate: Option<WorkflowPurchaseGate>,
     #[serde(default)]
     pub sales_shortage: bool,
+    #[serde(default)]
+    pub record_event: bool,
 }
 
 /// The workflow key and model are immutable after initial creation.
@@ -104,7 +122,7 @@ impl WorkflowDesign {
     fn trigger(&self) -> WorkflowTrigger {
         if self.purchase_gate.is_some() {
             WorkflowTrigger::Signal
-        } else if self.sales_shortage {
+        } else if self.sales_shortage || self.record_event {
             WorkflowTrigger::RecordChanged
         } else {
             WorkflowTrigger::Manual
@@ -113,7 +131,7 @@ impl WorkflowDesign {
 
     fn fields(&self) -> Vec<ConditionFieldDefinition> {
         if self.purchase_gate.is_none() {
-            return vec![];
+            return conditions::fields(self);
         }
         // Exactly the fields produced by the purchase confirmation adapter.
         vec![
@@ -134,6 +152,11 @@ impl WorkflowDesign {
 fn validate_design(design: &WorkflowDesign) -> Result<(), String> {
     if !(1..=32).contains(&design.steps.len()) {
         return Err("include 1 to 32 workflow steps".into());
+    }
+    if design.record_event
+        && (design.sales_shortage || design.purchase_gate.is_some() || design.schedule.is_some())
+    {
+        return Err("select one workflow trigger".into());
     }
     let mut keys = std::collections::BTreeSet::from(["start", "end"]);
     if let Some(gate) = &design.purchase_gate {
@@ -156,10 +179,60 @@ fn validate_design(design: &WorkflowDesign) -> Result<(), String> {
         return Err("a sales shortfall creates one assigned task".into());
     }
     for step in design.steps.iter().rev() {
-        if step.name.trim().is_empty() || step.name.len() > 160 || step.key.len() > 80 {
+        if step.name.trim().is_empty()
+            || step.name.len() > 160
+            || step.key.len() > 80
+            || step.key.trim().is_empty()
+            || step.key.contains(':')
+        {
             return Err("invalid step name or key".into());
         }
+        let escalates = step.escalate_after_minutes != 0 || step.escalation_role_id != 0;
+        if escalates
+            && (!(1..=525600).contains(&step.escalate_after_minutes)
+                || step.escalation_role_id == 0
+                || step.escalation_role_id == step.role_id
+                || !matches!(step.kind, DesignStepKind::Approval | DesignStepKind::Task)
+                || step.parallel_role_ids.contains(&step.escalation_role_id)
+                || design.purchase_gate.is_some()
+                || design.sales_shortage)
+        {
+            return Err("choose a separate escalation role and a valid deadline".into());
+        }
+        if !step.parallel_role_ids.is_empty() {
+            let mut roles = std::collections::BTreeSet::from([step.role_id]);
+            if step.kind != DesignStepKind::Task
+                || design.sales_shortage
+                || step.parallel_role_ids.len() > 3
+                || step
+                    .parallel_role_ids
+                    .iter()
+                    .any(|&id| id == 0 || !roles.insert(id))
+            {
+                return Err("parallel tasks require two to four distinct roles".into());
+            }
+        }
+        if step.kind != DesignStepKind::External && !step.mapped_fields.is_empty() {
+            return Err("only a webhook can export record fields".into());
+        }
+        if step.kind != DesignStepKind::Condition
+            && [
+                &step.condition_field,
+                &step.condition_op,
+                &step.condition_value,
+                &step.condition_currency,
+            ]
+            .iter()
+            .any(|v| !v.is_empty())
+        {
+            return Err("only a condition can have a comparison".into());
+        }
         match step.kind {
+            DesignStepKind::Condition | DesignStepKind::External
+                if step.role_id != 0 || step.delay_minutes != 0 =>
+            {
+                return Err("conditions and webhooks cannot assign tasks or wait".into());
+            }
             DesignStepKind::Delay
                 if !(1..=525600).contains(&step.delay_minutes) || step.role_id != 0 =>
             {
@@ -172,12 +245,15 @@ fn validate_design(design: &WorkflowDesign) -> Result<(), String> {
             }
             _ => {}
         }
-        if step.kind == DesignStepKind::Approval {
+        if matches!(
+            step.kind,
+            DesignStepKind::Approval | DesignStepKind::Condition
+        ) {
             if step.reject_to == "start" || !keys.contains(step.reject_to.as_str()) {
                 return Err("rejection must go to a later step or finish".into());
             }
         } else if !step.reject_to.is_empty() {
-            return Err("only approvals can route rejection".into());
+            return Err("only approvals or conditions have alternate paths".into());
         }
         if !keys.insert(&step.key) {
             return Err("duplicate or reserved step key".into());
@@ -202,6 +278,21 @@ fn validate_design(design: &WorkflowDesign) -> Result<(), String> {
         return Err("invalid or duplicate canvas position".into());
     }
     Ok(())
+}
+
+fn task_policy(role_id: u64, approval: bool) -> WorkflowTaskPolicy {
+    WorkflowTaskPolicy {
+        kind: if approval {
+            WorkflowHumanTaskKind::ApproveReject
+        } else {
+            WorkflowHumanTaskKind::Complete
+        },
+        assignment: WorkflowTaskAssignment::AnyCandidate,
+        candidate_role_ids: vec![role_id],
+        candidate_group_ids: vec![],
+        candidate_unit_ids: vec![],
+        require_comment_on_reject: approval,
+    }
 }
 
 fn compile(
@@ -243,11 +334,15 @@ fn compile(
                 company_id: version.company_id,
                 workflow_id: version.workflow_id,
                 workflow_version_id: version.id,
-                edge_key: format!(
-                    "{}:{}",
-                    from,
-                    signal.unwrap_or(if condition.is_some() { "above" } else { "next" })
-                ),
+                edge_key: if to.contains(":role:") {
+                    format!("branch:{to}")
+                } else {
+                    format!(
+                        "{}:{}",
+                        from,
+                        signal.unwrap_or(if condition.is_some() { "above" } else { "next" })
+                    )
+                },
                 from_node_key: from.to_owned(),
                 to_node_key: to.to_owned(),
                 sequence: edges.len() as u32 + 1,
@@ -294,8 +389,64 @@ fn compile(
             .steps
             .get(index + 1)
             .map_or("end", |s| s.key.as_str());
-        let sequence = nodes.len() as u32;
-        if step.kind == DesignStepKind::Delay {
+        let sequence = index as u32 + 1 + u32::from(design.purchase_gate.is_some());
+        for id in std::iter::once(step.role_id)
+            .chain(step.parallel_role_ids.iter().copied())
+            .chain(std::iter::once(step.escalation_role_id))
+            .filter(|id| *id != 0)
+        {
+            if !ctx.db.role().id().find(&id).is_some_and(|role| {
+                role.organization_id == version.organization_id && role.is_active
+            }) {
+                return Err("select an active role in this organization".into());
+            }
+        }
+        if step.kind == DesignStepKind::Condition {
+            nodes.push(node(
+                &step.key,
+                &step.name,
+                WorkflowNodeKind::Decision,
+                sequence,
+            ));
+            connect(&step.key, next, None, Some(conditions::program(step)?));
+            connect(&step.key, &step.reject_to, None, None);
+        } else if step.kind == DesignStepKind::External {
+            let mut action = node(&step.key, &step.name, WorkflowNodeKind::Action, sequence);
+            external::configure(&mut action);
+            nodes.push(action);
+            connect(&step.key, next, None, None);
+        } else if !step.parallel_role_ids.is_empty() {
+            let mut fork = node(&step.key, &step.name, WorkflowNodeKind::Fork, sequence);
+            fork.split_kind = WorkflowBranchKind::And;
+            nodes.push(fork);
+            let join_key = format!("{}:join", step.key);
+            let seq = 100 + 5 * index as u32;
+            for (i, role) in std::iter::once(step.role_id)
+                .chain(step.parallel_role_ids.iter().copied())
+                .enumerate()
+            {
+                let key = format!("{}:role:{i}", step.key);
+                let mut task = node(
+                    &key,
+                    &step.name,
+                    WorkflowNodeKind::HumanTask,
+                    seq + i as u32,
+                );
+                task.task_policy = Some(task_policy(role, false));
+                nodes.push(task);
+                connect(&step.key, &key, None, None);
+                connect(&key, &join_key, Some("completed"), None);
+            }
+            let mut join = node(
+                &join_key,
+                "Wait for all tasks",
+                WorkflowNodeKind::Join,
+                seq + 4,
+            );
+            join.join_kind = WorkflowBranchKind::And;
+            nodes.push(join);
+            connect(&join_key, next, None, None);
+        } else if step.kind == DesignStepKind::Delay {
             let mut timer = node(&step.key, &step.name, WorkflowNodeKind::Timer, sequence);
             timer.timer_policy = Some(WorkflowTimerPolicy {
                 kind: WorkflowTimerKind::Delay,
@@ -305,25 +456,9 @@ fn compile(
             nodes.push(timer);
             connect(&step.key, next, None, None);
         } else {
-            if !ctx.db.role().id().find(&step.role_id).is_some_and(|role| {
-                role.organization_id == version.organization_id && role.is_active
-            }) {
-                return Err("select an active role in this organization".into());
-            }
             let approval = step.kind == DesignStepKind::Approval;
             let mut task = node(&step.key, &step.name, WorkflowNodeKind::HumanTask, sequence);
-            task.task_policy = Some(WorkflowTaskPolicy {
-                kind: if approval {
-                    WorkflowHumanTaskKind::ApproveReject
-                } else {
-                    WorkflowHumanTaskKind::Complete
-                },
-                assignment: WorkflowTaskAssignment::AnyCandidate,
-                candidate_role_ids: vec![step.role_id],
-                candidate_group_ids: vec![],
-                candidate_unit_ids: vec![],
-                require_comment_on_reject: approval,
-            });
+            task.task_policy = Some(task_policy(step.role_id, approval));
             nodes.push(task);
             if approval {
                 connect(
@@ -377,11 +512,12 @@ fn check_source(
     model: &str,
     actor: Identity,
     subject_id: u64,
+    fields: &[ConditionFieldDefinition],
 ) -> Result<String, String> {
     require_workflow_company_access(ctx, org, company, actor)?;
     require_workflow_subject_read(ctx, org, actor, model)?;
     let row = load_subject_row(ctx, org, company, model, subject_id)?;
-    Ok(build_condition_snapshot(model, subject_id, &row, &[])?.subject_revision_hash)
+    Ok(build_condition_snapshot(model, subject_id, &row, fields)?.subject_revision_hash)
 }
 
 fn check_design_scope(
@@ -399,8 +535,29 @@ fn check_design_scope(
         return Err("unsupported workflow designer model".into());
     }
     require_workflow_subject_read(ctx, org, ctx.sender(), model)?;
-    if design.schedule.is_some() || design.sales_shortage || design.purchase_gate.is_some() {
+    if design.schedule.is_some()
+        || design.sales_shortage
+        || design.purchase_gate.is_some()
+        || design.record_event
+        || design
+            .steps
+            .iter()
+            .any(|step| step.kind == DesignStepKind::External)
+    {
         check_permission(ctx, org, "workflow_instance", "create")?;
+    }
+    if design.record_event && !matches!(model, "sale_order" | "purchase_order" | "account_move") {
+        return Err("this model has no registered record event".into());
+    }
+    validate_design(design)?;
+    for step in &design.steps {
+        match step.kind {
+            DesignStepKind::External => {
+                external::validate_inputs(ctx, org, model, ctx.sender(), &step.mapped_fields)?
+            }
+            DesignStepKind::Condition => conditions::validate_source(ctx, org, model, step)?,
+            _ => {}
+        }
     }
     if let Some(gate) = &design.purchase_gate {
         check_permission(ctx, org, "purchase_order", "write")?;
@@ -429,7 +586,15 @@ fn check_design_scope(
                 );
             }
         } else {
-            check_source(ctx, org, company, model, ctx.sender(), schedule.subject_id)?;
+            check_source(
+                ctx,
+                org,
+                company,
+                model,
+                ctx.sender(),
+                schedule.subject_id,
+                &design.fields(),
+            )?;
         }
     }
     Ok(())
@@ -600,7 +765,7 @@ pub(super) fn check_publication(
             }
         }
     }
-    if spec.schedule.is_some() || spec.sales_shortage {
+    if spec.schedule.is_some() || spec.sales_shortage || spec.record_event {
         for other in ctx
             .db
             .workflow_version()
@@ -608,7 +773,8 @@ pub(super) fn check_publication(
             .filter(&workflow.id)
         {
             if other.status == WorkflowVersionStatus::Published
-                && design(&other)?.is_some_and(|d| d.schedule.is_some() || d.sales_shortage)
+                && design(&other)?
+                    .is_some_and(|d| d.schedule.is_some() || d.sales_shortage || d.record_event)
             {
                 return Err(
                     "retire the previous automated version before publishing another".into(),
@@ -626,14 +792,19 @@ pub(super) fn entry_node(
     version: &WorkflowVersion,
     params: &StartWorkflowParams,
 ) -> Result<Option<WorkflowNode>, String> {
-    if design(version)?.is_none_or(|d| d.purchase_gate.is_some()) {
+    let Some(spec) = design(version)? else {
+        return Ok(None);
+    };
+    if spec.purchase_gate.is_some() {
         return Ok(None);
     }
-    let actor = if crate::core::cold_tier_identity::is_active_cold_tier_service_identity(
-        ctx,
-        version.organization_id,
-        WORKFLOW_WORKER_SERVICE,
-    ) {
+    let actor = if spec.record_event
+        || spec.sales_shortage
+        || crate::core::cold_tier_identity::is_active_cold_tier_service_identity(
+            ctx,
+            version.organization_id,
+            WORKFLOW_WORKER_SERVICE,
+        ) {
         version.published_uid.ok_or("schedule has no publisher")?
     } else {
         ctx.sender()
@@ -645,6 +816,7 @@ pub(super) fn entry_node(
         &params.subject_model,
         actor,
         params.subject_id,
+        &version.snapshot_fields,
     )?;
     if hash != params.subject_revision_hash {
         return Err("workflow subject changed".into());
@@ -721,6 +893,7 @@ pub(super) fn enter_wait(
                 },
             )?;
         }
+        WorkflowNodeKind::Action => external::enqueue(ctx, instance, token)?,
         _ => return Err("unsupported workflow wait".into()),
     }
     Ok(())
@@ -735,39 +908,4 @@ pub fn run_workflow_schedule(
     workflow_version_id: u64,
 ) -> Result<(), String> {
     schedule::run_workflow_schedule(ctx, organization_id, workflow_version_id)
-}
-
-/// Prevent an abandoned delay from consuming a worker polling slot forever.
-/// Leave unrelated timers on non-designer workflows to their existing owners.
-pub(super) fn cancel_delays(
-    ctx: &ReducerContext,
-    instance: &WorkflowInstance,
-) -> Result<(), String> {
-    use super::delivery::{
-        cancel_workflow_timer_internal, workflow_timer, CancelWorkflowTimerParams,
-        WorkflowTimerStatus,
-    };
-    let pending = ctx
-        .db
-        .workflow_timer()
-        .workflow_timer_by_instance()
-        .filter(&instance.id)
-        .filter(|t| {
-            t.status == WorkflowTimerStatus::Pending && t.semantic_key.starts_with("design-delay:")
-        })
-        .collect::<Vec<_>>();
-    for timer in pending {
-        cancel_workflow_timer_internal(
-            ctx,
-            instance.organization_id,
-            CancelWorkflowTimerParams {
-                company_id: instance.company_id,
-                timer_id: timer.id,
-                expected_timer_revision: timer.revision,
-                idempotency_key: format!("cancel-delay:{}", timer.id),
-                reason: "Workflow cancelled".into(),
-            },
-        )?;
-    }
-    Ok(())
 }

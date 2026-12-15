@@ -47,6 +47,7 @@ function memberMutation() {
     useUpdateUserProfile(org: bigint): Mutation & { onSuccess(): Promise<void> }
     useSetMemberAccess(org: bigint): Mutation
     useCreateRole(org: bigint): Mutation
+    useCreateUserInvite(org: bigint): Mutation
     useUpdateRole(org: bigint): Mutation
     useAddOrgMember(org: bigint): Mutation
     useAddUserToOrganization(org: bigint): Mutation
@@ -123,6 +124,47 @@ test("role creation and permission edits send the distinct required and optional
   ])
 })
 
+
+test("Settings role and default membership forms encode metadata and identity without a setup lease", async () => {
+  const { calls, hooks } = memberMutation()
+  const permissions = ["dashboard:settings:read"]
+  const metadata = JSON.stringify({ color: "blue", uiPermissions: permissions })
+  const identity = "ab".repeat(32)
+  await hooks.useCreateRole(1n).mutationFn({ name: "Viewer", permissions, metadata })
+  await hooks.useAddUserToOrganization(1n).mutationFn({
+    userIdentity: identity, roleId: "7", companyId: "12", isDefault: true,
+  })
+  assert.deepEqual(calls, [
+    {
+      url: "/api/operations/erp.create_role",
+      body: { params: {
+        name: "Viewer", permissions, metadata: { some: metadata }, is_active: true,
+        description: { none: [] }, parent_id: { none: [] },
+      } },
+    },
+    {
+      url: "/api/operations/erp.add_user_to_organization",
+      body: {
+        userIdentity: { __identity__: `0x${identity}` },
+        params: {
+          role_id: 7, company_id: { some: 12 }, is_active: true, is_default: true,
+          metadata: { none: [] }, job_title: { none: [] }, department_id: { none: [] }, employee_id: { none: [] },
+        },
+      },
+    },
+  ])
+})
+
+test("Settings invitations require one initial role and send the scoped request without client credentials", async () => {
+  const { calls, hooks } = memberMutation()
+  const invitation = hooks.useCreateUserInvite(9n)
+  const email = "operator@example.test"
+  await assert.rejects(invitation.mutationFn({ email }), /roleId is required/)
+  await assert.rejects(invitation.mutationFn({ email, roleId: "0" }), /positive number/)
+  assert.equal(calls.length, 0)
+  await invitation.mutationFn({ email: ` ${email} `, roleId: "7", organizationId: "999" })
+  assert.deepEqual(calls, [{ url: "/api/auth/invite", body: { email, roleId: 7, organizationId: 9 } }])
+})
 
 test("both member entry paths encode one-hour company-scoped setup leases", async () => {
   const { calls, hooks } = memberMutation()

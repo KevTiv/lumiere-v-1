@@ -87,16 +87,34 @@ const equalsFilterValue: FilterFn<EntityTableFeatures, EntityRow> = (row, column
   return decodeFacetValues(String(filterValue)).some((value) => value.toLowerCase() === cell)
 }
 
-/** True when any of `keys` contains `query` (case-insensitive). An empty query matches everything. */
-export function matchesSearch(row: EntityRow, keys: readonly string[], query: string): boolean {
+type SearchQuery = string | { text: string; matches: { key: string; values: readonly string[] }[] }
+
+/** Resolve each permitted column once per search, never once per row. */
+export function prepareSearch(
+  columns: ReadonlyArray<Pick<EntityColumn, "key" | "searchValues">>,
+  text: string,
+): SearchQuery {
+  if (!text) return ""
+  const matches = columns.flatMap(({ key, searchValues }) => {
+    const values = searchValues?.(text)
+    return values?.length ? [{ key, values }] : []
+  })
+  return matches.length ? { text, matches } : text
+}
+
+/** Text keys support substrings. Resolved IDs only match their own column, exactly. */
+export function matchesSearch(row: EntityRow, keys: readonly string[], query: SearchQuery): boolean {
   if (!query) return true
-  const needle = query.toLowerCase()
-  return keys.some((key) => String(row[key] ?? "").toLowerCase().includes(needle))
+  const needle = (typeof query === "string" ? query : query.text).toLowerCase()
+  if (keys.some((key) => String(row[key] ?? "").toLowerCase().includes(needle))) return true
+  return (
+    typeof query !== "string" && query.matches.some(({ key, values }) => values.includes(rowFilterValue(row, key)))
+  )
 }
 
 /** Global filter over the given row keys, whatever column it is evaluated for. */
 export function searchFilterFn(keys: readonly string[]): FilterFn<EntityTableFeatures, EntityRow> {
-  return (row, _columnId, filterValue) => matchesSearch(row.original, keys, String(filterValue ?? ""))
+  return (row, _columnId, filterValue: SearchQuery) => matchesSearch(row.original, keys, filterValue)
 }
 
 function engineColumn(key: string, header: string): EntityEngineColumn {

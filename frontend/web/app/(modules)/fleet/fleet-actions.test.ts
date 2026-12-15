@@ -4,6 +4,7 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { parseStrictU64 } from "@lumiere/erp-shared/u64";
+import * as fleetState from "@lumiere/ui/lib/fleet-state";
 import * as requestModel from "./fleet-request";
 
 type Input = {
@@ -104,6 +105,7 @@ function harness(
       }),
     },
     "@lumiere/query-hooks/hooks/fleet": hooks,
+    "@lumiere/ui/lib/fleet-state": fleetState,
     "./fleet-request": requestModel,
   };
   const exports: Record<string, unknown> = {};
@@ -305,4 +307,19 @@ test("available employee selections remain supported and revocation during inspe
   release();
   await assert.rejects(pending, /Employee choices/);
   assert.equal(posts, 0);
+});
+
+test("inspection submissions require a selected reducer value even when an SDK tag would decode", async () => {
+  for (const outcome of ["Passed", "Réussi", "attentionrequired", { tag: "Passed" }]) {
+    const owner = harness();
+    await assert.rejects(
+      owner.result.submit("recordFleetInspection", {
+        vehicle_id: "41",
+        inspector_id: "none",
+        outcome,
+      }),
+      /Select an inspection outcome/,
+    );
+    assert.equal(owner.calls.length, 0);
+  }
 });

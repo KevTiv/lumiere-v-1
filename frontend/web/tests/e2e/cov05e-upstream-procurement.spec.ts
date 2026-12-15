@@ -4,6 +4,7 @@ import { stdbBffCommandPost } from "@lumiere/stdb/commands"
 import {
   activeTabEntityTable,
   chooseSelectOptionByLabel,
+  expectModuleTabSurface,
   fillField,
   gotoModule,
   openEntityCreate,
@@ -73,13 +74,14 @@ async function requisitionApprovalRequest(page: Page, requisitionId: number) {
 }
 
 async function selectRow(page: Page, tab: string, recordId: number) {
-  await gotoModule(page, "/purchasing", "purchasing")
-  await selectModuleTab(page, "purchasing", tab)
-  // Focus by the exact identity so pagination and other tests' records do not
-  // decide which request the operator selects.
-  await page.goto(`/purchasing?tab=${tab}&filter=id:${recordId}`)
-  await expect(activeTabEntityTable(page).getByTestId(`entity-row-${recordId}`)).toBeVisible()
+  // Wait for the filtered route to hydrate before selecting. A tab change can
+  // otherwise clear the selection between checking the row and using the action.
+  await gotoModule(page, `/purchasing?tab=${tab}&filter=id:${recordId}`, "purchasing")
+  await expectModuleTabSurface(page, "purchasing", tab)
+  const table = activeTabEntityTable(page)
+  await expect(table.getByTestId("entity-active-filter-id")).toContainText(`id: ${recordId}`)
   await selectEntityRowById(page, recordId)
+  await expect(table.getByTestId("entity-selection-actions")).toBeVisible()
 }
 
 async function rowAction(page: Page, tab: string, recordId: number, action: string, reducer: string) {

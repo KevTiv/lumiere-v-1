@@ -64,3 +64,11 @@ test("duplicate canonical rows fail closed instead of selecting one", () => {
     AmbiguousOperationEffectError,
   )
 })
+
+test("SATS production states match exact known expectations only", () => {
+  const resolve = (state: unknown, expected = "Confirmed") =>
+    resolveManufacturingOrderState([{ id: 41, companyId: 7, state, bomId: 12 }], 41n, 7n, expected)
+  assert.ok(resolve({ confirmed: [] }))
+  assert.equal(resolve({ tag: "Confirmed", other: [] }), null)
+  assert.equal(resolve("Future", "Future"), null)
+})

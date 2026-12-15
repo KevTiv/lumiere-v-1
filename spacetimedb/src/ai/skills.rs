@@ -1094,6 +1094,7 @@ pub fn set_ai_agent_run_wait_state(
         return Err("only a running or pending run can enter a wait state".to_string());
     }
 
+    crate::ai::run_lifecycle::record_runtime_wait(ctx, &run, &status)?;
     let previous_status = run.status.clone();
     ctx.db.ai_agent_run().id().update(AiAgentRun {
         status: status.clone(),

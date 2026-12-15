@@ -26,7 +26,7 @@
       "operation_id": "erp.import_csv_tracked",
       "classification": "partial-control-flow-not-universal-C2-coverage",
       "target_selector": "job.table_name",
-      "targets": ["product", "contact", "stock_location", "account_move", "account_move_line"],
+      "targets": ["product", "contact", "stock_location", "account_move", "account_move_line", "sale_order"],
       "change_constructors": ["upsert_stdb_row"],
       "change_helpers": ["source_changes"]
     }
@@ -39,6 +39,48 @@
       "operation_id": "erp.control_workflow_schedule",
       "change_constructors": [
         "upsert_stdb_row"
+      ]
+    },
+    {
+      "source": "spacetimedb/src/hr/leaves/cancellation.rs",
+      "function": "cancel",
+      "operation": "cancel_approved_leave",
+      "operation_id": "erp.cancel_approved_leave",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ]
+    },
+    {
+      "source": "spacetimedb/src/sales/pos_close.rs",
+      "function": "set_limit",
+      "operation": "set_pos_cash_variance_limit",
+      "operation_id": "erp.set_pos_cash_variance_limit",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ]
+    },
+    {
+      "source": "spacetimedb/src/sales/pos_close.rs",
+      "function": "commit_close_request",
+      "operation": "request_pos_session_close",
+      "operation_id": "erp.request_pos_session_close",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ],
+      "change_helpers": [
+        "save"
+      ]
+    },
+    {
+      "source": "spacetimedb/src/sales/pos_close.rs",
+      "function": "commit_close_review",
+      "operation": "review_pos_session_close",
+      "operation_id": "erp.review_pos_session_close",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ],
+      "change_helpers": [
+        "save"
       ]
     },
     {
@@ -55,6 +97,13 @@
       "function": "update_account_move_line",
       "operation": "update_account_move_line",
       "operation_id": "erp.update_account_move_line",
+      "change_constructors": ["upsert_stdb_row"]
+    },
+    {
+      "source": "spacetimedb/src/inventory/product.rs",
+      "function": "update_product_variant",
+      "operation": "update_product_variant",
+      "operation_id": "erp.update_product_variant",
       "change_constructors": ["upsert_stdb_row"]
     },
     {
@@ -286,16 +335,6 @@
       "operation": "release_blanket_to_po",
       "operation_id": "erp.release_blanket_to_po",
       "change_constructors": ["upsert_stdb_row"]
-    },
-    {
-      "source": "spacetimedb/src/sales/pos_transactions.rs",
-      "function": "create_pos_order",
-      "operation": "create_pos_order",
-      "operation_id": "erp.create_pos_order",
-      "change_constructors": ["upsert_stdb_row"],
-      "change_helpers": [
-        "pos_order_projection_changes"
-      ]
     },
     {
       "source": "spacetimedb/src/sales/pos_transactions.rs",
@@ -537,9 +576,88 @@
       "change_helpers": [
         "audited_changes"
       ]
+    },
+    {
+      "source": "spacetimedb/src/inventory/product_category.rs",
+      "function": "create_product_category",
+      "operation": "create_product_category",
+      "operation_id": "erp.create_product_category",
+      "change_constructors": ["upsert_stdb_row"],
+      "change_helpers": ["category_outcome"]
+    },
+    {
+      "source": "spacetimedb/src/inventory/product_category.rs",
+      "function": "update_product_category",
+      "operation": "update_product_category",
+      "operation_id": "erp.update_product_category",
+      "change_constructors": ["upsert_stdb_row"],
+      "change_helpers": ["category_outcome"]
+    },
+    {
+      "source": "spacetimedb/src/inventory/product_category.rs",
+      "function": "delete_product_category",
+      "operation": "delete_product_category",
+      "operation_id": "erp.delete_product_category",
+      "change_constructors": ["upsert_stdb_row"],
+      "change_helpers": ["category_outcome"]
+    },
+    {
+      "source": "spacetimedb/src/inventory/product_category.rs",
+      "function": "restore_product_category",
+      "operation": "restore_product_category",
+      "operation_id": "erp.restore_product_category",
+      "change_constructors": ["upsert_stdb_row"],
+      "change_helpers": ["category_outcome"]
+    },
+    {
+      "source": "spacetimedb/src/data_ops/inventory_imports.rs",
+      "function": "import_product_category_csv",
+      "operation": "import_product_category_csv",
+      "operation_id": "erp.import_product_category_csv",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ]
+    },
+    {
+      "source": "spacetimedb/src/inventory/product_category.rs",
+      "function": "record_seed_categories",
+      "operation": "seed_dev_data",
+      "operation_id": "erp.seed_dev_data",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ]
     }
   ],
   "dynamic_commit_helpers": [
+    {
+      "source": "spacetimedb/src/documents/regional.rs",
+      "function": "record_document_purge",
+      "operation_id_parameter": "operation_id",
+      "snapshot_type": "DocumentPurge",
+      "method": "record_document_purge",
+      "change_constructors": ["delete"],
+      "change_helpers": [],
+      "callers": [
+        {
+          "source": "spacetimedb/src/documents/regional.rs",
+          "function": "purge_expired_documents",
+          "argument": "\"erp.purge_expired_documents\"",
+          "operations": {"purge_expired_documents": "erp.purge_expired_documents"}
+        },
+        {
+          "source": "spacetimedb/src/documents/regional.rs",
+          "function": "purge_reviewed_expired_documents",
+          "argument": "\"erp.purge_reviewed_expired_documents\"",
+          "operations": {"purge_reviewed_expired_documents": "erp.purge_reviewed_expired_documents"}
+        },
+        {
+          "source": "spacetimedb/src/documents/regional.rs",
+          "function": "run_document_retention_purge",
+          "argument": "\"erp.run_document_retention_purge\"",
+          "operations": {"run_document_retention_purge": "erp.run_document_retention_purge"}
+        }
+      ]
+    },
     {
       "source": "spacetimedb/src/documents/folder_operations.rs",
       "function": "record_folder_commit",
@@ -616,6 +734,22 @@
           "argument": "\"erp.confirm_manufacturing_order\"",
           "operations": {
             "confirm_manufacturing_order": "erp.confirm_manufacturing_order"
+          }
+        },
+        {
+          "source": "spacetimedb/src/manufacturing/manufacturing_orders.rs",
+          "function": "check_mo_availability",
+          "argument": "\"erp.check_mo_availability\"",
+          "operations": {
+            "check_mo_availability": "erp.check_mo_availability"
+          }
+        },
+        {
+          "source": "spacetimedb/src/manufacturing/manufacturing_orders.rs",
+          "function": "cancel_manufacturing_order",
+          "argument": "\"erp.cancel_manufacturing_order\"",
+          "operations": {
+            "cancel_manufacturing_order": "erp.cancel_manufacturing_order"
           }
         },
         {
@@ -851,6 +985,14 @@
         "append_guarded_receipts"
       ],
       "callers": [
+        {
+          "source": "spacetimedb/src/workflow/finance_persistence.rs",
+          "function": "record_payment_review",
+          "argument": "\"erp.post_payment_transaction\"",
+          "operations": {
+            "post_payment_transaction": "erp.post_payment_transaction"
+          }
+        },
         {
           "source": "spacetimedb/src/workflow/finance_persistence.rs",
           "function": "record_claim",

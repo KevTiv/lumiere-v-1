@@ -7,6 +7,7 @@ import { stdbBffCommandPost } from "@lumiere/stdb/commands"
  */
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import type { JsonObject } from "@lumiere/api-client/json-object"
 import { responseErrorMessage } from "@lumiere/api-client/response-error"
 
 import {
@@ -85,19 +86,51 @@ export function useWorkflowVersions(organizationId: bigint, initialData?: QueryR
   })
 }
 
-export function useWorkflowNodes(organizationId: bigint, initialData?: QueryRows) {
-  return useQuery<QueryRows>({
+export interface WorkflowDefinitionRow {
+  workflowVersionId?: unknown
+  workflow_version_id?: unknown
+  sequence?: unknown
+}
+
+export interface WorkflowNodeReadRow extends WorkflowDefinitionRow {
+  nodeKey?: unknown
+  node_key?: unknown
+  name?: unknown
+  kind?: unknown
+  splitKind?: unknown
+  split_kind?: unknown
+  joinKind?: unknown
+  join_kind?: unknown
+}
+
+export interface WorkflowEdgeReadRow extends WorkflowDefinitionRow {
+  edgeKey?: unknown
+  edge_key?: unknown
+  fromNodeKey?: unknown
+  from_node_key?: unknown
+  toNodeKey?: unknown
+  to_node_key?: unknown
+  signalKey?: unknown
+  signal_key?: unknown
+  hasCondition?: unknown
+  has_condition?: unknown
+}
+
+export function useWorkflowNodes(organizationId: bigint, initialData?: WorkflowNodeReadRow[]) {
+  return useQuery<WorkflowNodeReadRow[]>({
     queryKey: ["workflow-nodes", wfKeys(organizationId)],
-    queryFn: () => fetchQueryList("/api/query/workflow-nodes", "Failed to fetch workflow nodes"),
+    queryFn: (): Promise<WorkflowNodeReadRow[]> =>
+      fetchQueryList("/api/query/workflow-nodes", "Failed to fetch workflow nodes") as Promise<WorkflowNodeReadRow[]>,
     staleTime: 30_000,
     ...(initialData != null ? { initialData } : {}),
   })
 }
 
-export function useWorkflowEdges(organizationId: bigint, initialData?: QueryRows) {
-  return useQuery<QueryRows>({
+export function useWorkflowEdges(organizationId: bigint, initialData?: WorkflowEdgeReadRow[]) {
+  return useQuery<WorkflowEdgeReadRow[]>({
     queryKey: ["workflow-edges", wfKeys(organizationId)],
-    queryFn: () => fetchQueryList("/api/query/workflow-edges", "Failed to fetch workflow edges"),
+    queryFn: (): Promise<WorkflowEdgeReadRow[]> =>
+      fetchQueryList("/api/query/workflow-edges", "Failed to fetch workflow edges") as Promise<WorkflowEdgeReadRow[]>,
     staleTime: 30_000,
     ...(initialData != null ? { initialData } : {}),
   })
@@ -397,16 +430,25 @@ export function useCancelWorkflow(organizationId: bigint) {
   })
 }
 
+export type WorkflowSimulationInput = {
+  workflowVersionId: bigint | number | string
+  params: SimulateWorkflowParams
+  sampleFields?: { fieldKey: string; value: JsonObject }[]
+}
+
 export function useSimulateWorkflow(organizationId: bigint) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (input: {
-      workflowVersionId: bigint | number | string
-      params: SimulateWorkflowParams
-    }) => {
-      const { urlPath, init } = stdbBffCommandPost("simulate_workflow", { workflowVersionId: input.workflowVersionId, params: stdbParamsToJson(input.params as object, "SimulateWorkflowParams") })
+    mutationFn: async ({ workflowVersionId, params, sampleFields }: WorkflowSimulationInput) => {
+      const payload = stdbParamsToJson(params, "SimulateWorkflowParams")
+      if (sampleFields) {
+        const snapshot = stdbParamsToJson(params.snapshot)
+        snapshot.fields = sampleFields.map(({ fieldKey, value }) => ({ field_key: fieldKey, value }))
+        payload.snapshot = snapshot
+      }
+      const { urlPath, init } = stdbBffCommandPost("simulate_workflow", { workflowVersionId, params: payload })
       const r = await apiFetch(urlPath, init)
-      if (!r.ok) throw new Error("Failed to simulate workflow")
+      if (!r.ok) throw new Error(await responseErrorMessage(r, "Failed to simulate workflow"))
     },
     onSuccess: () => invalidateAllWorkflowQueries(qc, organizationId),
   })

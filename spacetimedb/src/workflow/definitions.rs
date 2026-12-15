@@ -5,6 +5,9 @@
 //! publishing validates the complete graph and seals it with a canonical
 //! SHA-256 content hash.
 
+mod builder;
+pub use builder::*;
+
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use sha2::{Digest, Sha256};
@@ -14,6 +17,7 @@ use crate::ai::workflow_provenance::{
     carry_generation_to_clone, enforce_on_publish as enforce_provenance_on_publish,
     retire_node_provenance,
 };
+use crate::core::business_changes::write_private_business_audit;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 
 const MAX_CONDITION_INSTRUCTIONS: usize = 64;
@@ -762,9 +766,9 @@ pub fn publish_workflow_version(
         .map_err(|errors| format!("workflow graph is invalid: {}", errors.join("; ")))?;
     let content_hash = canonical_definition_hash(&workflow, &version, &nodes, &edges)?;
     super::designer::check_publication(ctx, &workflow, &version, &content_hash)?;
-    // A harness-generated draft publishes only with complete, current
-    // provenance; a failed binding returns Err and rolls the publication back.
-    enforce_provenance_on_publish(ctx, &version, &nodes)?;
+    // A harness-generated draft needs current provenance and a complete
+    // simulation of this graph before the reducer publishes it.
+    enforce_provenance_on_publish(ctx, &version, &nodes, &content_hash)?;
 
     ctx.db.workflow_version().id().update(WorkflowVersion {
         status: WorkflowVersionStatus::Published,
@@ -773,15 +777,21 @@ pub fn publish_workflow_version(
         published_date: Some(ctx.timestamp),
         ..version.clone()
     });
-    audit_definition_change(
+    write_private_business_audit(
         ctx,
         organization_id,
-        version.company_id,
-        "workflow_version",
-        version.id,
-        "publish",
-        "published",
-    );
+        "publish_workflow_version",
+        AuditLogParams {
+            company_id: version.company_id,
+            table_name: "workflow_version",
+            record_id: version.id,
+            action: "publish",
+            old_values: Some(serde_json::json!({ "status": "Draft" }).to_string()),
+            new_values: Some(serde_json::json!({ "status": "Published" }).to_string()),
+            changed_fields: vec!["published".to_string()],
+            metadata: None,
+        },
+    )?;
     Ok(())
 }
 
@@ -894,7 +904,11 @@ pub fn retire_workflow_version(
         ));
     }
     if let Some(design) = super::designer::design(&version)? {
-        if design.purchase_gate.is_some() || design.sales_shortage || design.schedule.is_some() {
+        if design.purchase_gate.is_some()
+            || design.sales_shortage
+            || design.schedule.is_some()
+            || design.record_event
+        {
             check_permission(ctx, organization_id, "workflow_instance", "create")?;
         }
         if design.purchase_gate.is_some() {
@@ -919,15 +933,21 @@ pub fn retire_workflow_version(
         retired_date: Some(ctx.timestamp),
         ..version.clone()
     });
-    audit_definition_change(
+    write_private_business_audit(
         ctx,
         organization_id,
-        version.company_id,
-        "workflow_version",
-        version.id,
-        "retire",
-        "retired",
-    );
+        "retire_workflow_version",
+        AuditLogParams {
+            company_id: version.company_id,
+            table_name: "workflow_version",
+            record_id: version.id,
+            action: "retire",
+            old_values: Some(serde_json::json!({ "status": "Published" }).to_string()),
+            new_values: Some(serde_json::json!({ "status": "Retired" }).to_string()),
+            changed_fields: vec!["retired".to_string()],
+            metadata: None,
+        },
+    )?;
     Ok(())
 }
 
@@ -1209,6 +1229,7 @@ pub fn canonical_definition_hash(
     validate_workflow_graph(&version.snapshot_fields, nodes, edges)
         .map_err(|errors| format!("cannot hash invalid workflow graph: {}", errors.join("; ")))?;
 
+    super::runtime::automatic::validate(&workflow.model, version, nodes, edges)?;
     let mut bytes = Vec::with_capacity(1024);
     put_string(&mut bytes, "lumiere.workflow-definition");
     put_u32(&mut bytes, version.schema_version);
@@ -1256,7 +1277,11 @@ pub fn canonical_definition_hash(
         encode_edge(&mut bytes, edge)?;
     }
 
-    put_optional_string(&mut bytes, version.metadata.as_deref());
+    let metadata = version
+        .metadata
+        .as_deref()
+        .map(builder::executable_metadata);
+    put_optional_string(&mut bytes, metadata.as_deref());
     let digest = Sha256::digest(bytes);
     Ok(format!("sha256:{digest:x}"))
 }
@@ -1561,6 +1586,14 @@ fn validate_node_configuration(
 
 fn validate_action(action: &WorkflowActionReference) -> Result<(), String> {
     validate_stable_key("action key", &action.action_key)?;
+    if action.action_key == super::runtime::automatic::NOTIFY_STARTER
+        || action.action_key == super::designer::external::RECORD_REFERENCE
+    {
+        if action.input_schema_version != 1 || !action.input.is_empty() {
+            return Err(format!("{} v1 accepts no arguments", action.action_key));
+        }
+        return Ok(());
+    }
     super::action_registry::resolve_guarded_action(
         &action.action_key,
         action.input_schema_version,

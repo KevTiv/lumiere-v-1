@@ -1206,7 +1206,7 @@ export const newReplenishmentRuleForm = (t: TFunction): FormConfig => ({
           label: t("inventory.forms.newReplenishmentRule.fields.uomId"),
           placeholder: t("inventory.forms.newReplenishmentRule.fields.uomPlaceholder"),
           required: true,
-          width: "1/2",
+          width: "full",
           options: emptySelect,
         },
         {
@@ -1248,7 +1248,7 @@ export const newReplenishmentRuleForm = (t: TFunction): FormConfig => ({
           name: "trigger",
           type: "select",
           label: t("inventory.forms.newReplenishmentRule.fields.trigger"),
-          width: "1/2",
+          width: "1/3",
           defaultValue: "auto",
           options: [
             { value: "auto", label: t("inventory.forms.newReplenishmentRule.fields.triggers.auto") },

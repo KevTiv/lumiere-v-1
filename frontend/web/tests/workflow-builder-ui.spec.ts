@@ -1,4 +1,9 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Page } from "@playwright/test"
+
+async function choose(page: Page, label: string, option: string) {
+  await page.getByRole("combobox", { name: label, exact: true }).click()
+  await page.getByRole("option", { name: option, exact: true }).click()
+}
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/workflow-builder")
@@ -6,12 +11,12 @@ test.beforeEach(async ({ page }) => {
 })
 
 test("purchase approval preview routes rejection without saving or confirming", async ({ page }) => {
-  await page.getByLabel("Apply a template").selectOption("purchase")
+  await choose(page, "Apply a template", "Purchase order approval")
   await page.getByLabel("Order threshold").fill("5000")
   await page.locator('[data-flow-node="review"] button').first().click()
-  await page.getByLabel("Assigned role").selectOption("1")
+  await choose(page, "Assigned role", "Purchasing manager")
   await page.getByRole("button", { name: "Preview", exact: true }).click()
-  await page.getByLabel("Preview input").selectOption("27")
+  await choose(page, "Preview input", "PO-0027")
   await page.getByRole("button", { name: "Request approval" }).click()
   await page.getByRole("button", { name: "Reject", exact: true }).click()
   await expect(page.getByText("Rejected. The order stays unconfirmed.")).toBeVisible()
@@ -26,21 +31,21 @@ test("purchase approval preview routes rejection without saving or confirming", 
 })
 
 test("schedule rejects invalid dates and reopens the saved receivables selector", async ({ page }) => {
-  await page.getByLabel("Apply a template").selectOption("collections")
+  await choose(page, "Apply a template", "Overdue invoices")
   await page.getByLabel("Cron expression").fill("0 10 31 2 *")
   await expect(page.getByRole("button", { name: "Save draft" })).toBeDisabled()
   await page.getByLabel("Cron expression").fill("15 8 * * 1-5")
   await expect(page.getByText("Next scheduled times · UTC")).toBeVisible()
-  await page.getByLabel("Time zone").selectOption("America/New_York")
+  await choose(page, "Time zone", "America/New York")
   await expect(page.getByText("Next scheduled times · America/New_York")).toBeVisible()
   await expect(page.locator("time")).toHaveCount(3)
   await page.locator('[data-flow-node="review"] button').first().click()
-  await page.getByLabel("Assigned role").selectOption("2")
+  await choose(page, "Assigned role", "Accounts receivable")
   await page.getByRole("button", { name: "Save draft" }).click()
   await expect(page.getByTestId("saved-design")).toContainText('"subject_id":0')
   await page.getByRole("button", { name: "Open draft" }).click()
   await expect(page.getByLabel("Cron expression")).toHaveValue("15 8 * * 1-5")
-  await expect(page.getByLabel("Time zone")).toHaveValue("America/New_York")
+  await expect(page.getByRole("combobox", { name: "Time zone" })).toContainText("America/New York")
 })
 
 test("an editor can undo and redo a delay and discard changes on mobile", async ({ page }) => {
@@ -60,7 +65,7 @@ test("canvas positions persist after moving a node and reopening a saved workflo
   await page.getByLabel("Workflow name").fill("Purchase review")
   const approval = page.locator('[data-flow-node="review"]')
   await approval.locator("button").first().click()
-  await page.getByLabel("Assigned role").selectOption("1")
+  await choose(page, "Assigned role", "Purchasing manager")
   const box = await approval.boundingBox()
   if (!box) throw new Error("Approval node is missing")
   const x = box.x + box.width / 2
@@ -106,4 +111,35 @@ test("a pause with an unrelated readback prevents repeat submissions", async ({ 
   await expect(page.getByRole("alert").filter({ hasText: /Schedule change unverified/ })).toBeVisible()
   await expect(pause).toBeDisabled()
   await expect(page.getByRole("button", { name: "Run now" })).toBeDisabled()
+})
+
+test("purchase events route matching orders to a parallel review with an escalation on the following approval", async ({ page }) => {
+  await page.getByLabel("Workflow name").fill("Confirmed orders")
+  await choose(page, "Start this workflow", "On an ERP event")
+  await expect(page.locator('[data-flow-node="start"]')).toContainText("Purchase order confirmed")
+  await expect(page.getByRole("button", { name: "Add external" })).toHaveCount(0)
+
+  await page.locator('[data-flow-node="review"] button').click()
+  await choose(page, "Assigned role", "Purchasing manager")
+  await page.getByLabel("Escalate if overdue").check()
+  await choose(page, "Escalation role", "Accounts receivable")
+  await page.getByRole("button", { name: "Add condition" }).click()
+  await choose(page, "Compare with status", "Confirmed")
+  await page.getByRole("button", { name: "Move step up" }).click()
+  await page.getByRole("button", { name: "Add task" }).click()
+  await choose(page, "Assigned role", "Accounts receivable")
+  await page.getByRole("button", { name: "Add parallel role" }).click()
+  await choose(page, "Additional role 1", "Purchasing manager")
+  await expect(page.getByText("2 roles in parallel", { exact: true })).toBeVisible()
+
+  await page.getByRole("button", { name: "Save draft" }).click()
+  const snapshot = JSON.parse(await page.getByTestId("saved-design").innerText())
+  expect(snapshot.record_event).toBe(true)
+  expect(snapshot.steps).toMatchObject([
+    { kind: "Condition", condition_value: "Purchase", reject_to: "end" },
+    { kind: "Task", role_id: 2, parallel_role_ids: [1] },
+    { kind: "Approval", escalation_role_id: 2, escalate_after_minutes: 1440 },
+  ])
+  await page.getByRole("button", { name: "Open draft" }).click()
+  await expect(page.getByText("2 roles in parallel", { exact: true })).toBeVisible()
 })

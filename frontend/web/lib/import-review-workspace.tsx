@@ -1,7 +1,7 @@
 "use client"
 
+import { supportsSavedNativeImport } from "@lumiere/query-hooks/hooks/csv-import-request"
 import {
-  Fragment,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -16,6 +16,7 @@ import {
 import { useErpSession } from "@lumiere/erp-session"
 import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { useTranslation } from "@lumiere/i18n"
+import { HistoryFieldDiff } from "@lumiere/ui/entity-views/history-field-diff"
 import { useIdentityLabelMap } from "@lumiere/ui/hooks/use-identity-label-map"
 import { resolveIdentityLabel } from "@lumiere/ui/lib/identity-label"
 import { Button } from "@/components/ui/button"
@@ -42,6 +43,7 @@ import {
 import { apiFetch } from "@/lib/api-fetch"
 import {
   reviewedImportSource,
+  unsubmittedReviewRows,
   type ReviewBatch,
   type ReviewDetail,
   type ReviewHistory,
@@ -54,6 +56,7 @@ import {
   type ProductReviewReference,
 } from "./import-review-product-references"
 import {
+  canUndoReviewDecision,
   confirmedReviewFields,
   reviewIssueGroups,
   undoReviewDecision,
@@ -61,11 +64,17 @@ import {
   verifyReviewReceipt,
   type ReviewDecision,
 } from "./import-review-uncertainty"
+import { ReviewVocabulary } from "./product-vocabulary-panel"
 import { ImportReviewEditor, ReviewRequestError } from "./import-review-editor"
 import { ImportReviewBulk } from "./import-review-bulk"
+import { ModuleBackfillAction } from "./module-backfill-action"
+import { FarmImportAction } from "./farm-import-action"
+import { reviewDecisionDiff, reviewSourceDate, reviewSourceLabel } from "./import-review-decision-diff"
 import { ImportReviewDecisionSummary } from "./import-review-decision-summary"
+import { importReviewCheckpointKey, resolveImportReviewCheckpoint, saveImportReviewCheckpoint, useImportReviewCheckpoint } from "./use-import-review-checkpoint"
 import { resetHistoryQueries } from "./history-data"
 import { sourceHistoryLink } from "./source-observation"
+import { useReferenceInNewErpAiChat } from "./erp-ai-context"
 import { exactSourceReviewRevision, pinnedSourceReview, sourceReviewBeforeRevision, type PinnedSourceReview } from "@lumiere/query-hooks/hooks/source-review-navigation"
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -101,22 +110,28 @@ export function ImportReviewWorkspace({
   onContinue,
   continuationBlock,
   allowImport = true,
+  nativeClaimedItemIds,
   allowedReviewIds,
   allowUpload = true,
   syncUrl = true,
   onSelectedIdChange,
   onChanged,
+  historySource,
+  resumeCheckpoint = false,
 }: {
   organizationId: number
   selectedId?: string
   onContinue: (source: ReviewedImportSource) => void
   continuationBlock?: "busy" | "unresolved" | null
   allowImport?: boolean
+  nativeClaimedItemIds?: readonly string[]
   allowedReviewIds?: readonly string[]
   allowUpload?: boolean
   syncUrl?: boolean
   onSelectedIdChange?: (id: string) => void
   onChanged?: () => void
+  historySource?: { taskId: string; sessionKey: string }
+  resumeCheckpoint?: boolean
 }) {
   const companyId = useOperatingCompanyId(organizationId)
   const { t } = useTranslation()
@@ -129,11 +144,14 @@ export function ImportReviewWorkspace({
       onContinue={onContinue}
       continuationBlock={continuationBlock}
       allowImport={allowImport}
+      nativeClaimedItemIds={nativeClaimedItemIds}
       allowedReviewIds={allowedReviewIds}
       allowUpload={allowUpload}
       syncUrl={syncUrl}
       onSelectedIdChange={onSelectedIdChange}
       onChanged={onChanged}
+      historySource={historySource}
+      resumeCheckpoint={resumeCheckpoint}
     />
   )
 }
@@ -145,11 +163,14 @@ export function ImportReviewPanel(props: {
   onContinue: (source: ReviewedImportSource) => void
   continuationBlock?: "busy" | "unresolved" | null
   allowImport?: boolean
+  nativeClaimedItemIds?: readonly string[]
   allowedReviewIds?: readonly string[]
   allowUpload?: boolean
   syncUrl?: boolean
   onSelectedIdChange?: (id: string) => void
   onChanged?: () => void
+  historySource?: { taskId: string; sessionKey: string }
+  resumeCheckpoint?: boolean
 }) {
   const { identity } = useErpSession()
   const { t } = useTranslation()
@@ -172,11 +193,14 @@ function ReviewWorkspace({
   onContinue,
   continuationBlock,
   allowImport = true,
+  nativeClaimedItemIds,
   allowedReviewIds,
   allowUpload = true,
   syncUrl = true,
   onSelectedIdChange,
   onChanged,
+  historySource,
+  resumeCheckpoint = false,
 }: {
   actor: string
   organizationId: number
@@ -185,11 +209,14 @@ function ReviewWorkspace({
   onContinue: (source: ReviewedImportSource) => void
   continuationBlock?: "busy" | "unresolved" | null
   allowImport?: boolean
+  nativeClaimedItemIds?: readonly string[]
   allowedReviewIds?: readonly string[]
   allowUpload?: boolean
   syncUrl?: boolean
   onSelectedIdChange?: (id: string) => void
   onChanged?: () => void
+  historySource?: { taskId: string; sessionKey: string }
+  resumeCheckpoint?: boolean
 }) {
   const { t } = useTranslation()
   const mounted = useRef(true)
@@ -207,9 +234,19 @@ function ReviewWorkspace({
       )
   }
   const cache = useQueryClient()
+  const checkpointScope = { identity: actor, organizationId, companyId }
+  const checkpointTask = historySource?.taskId ?? ""
+  const checkpoint = useImportReviewCheckpoint(checkpointScope, checkpointTask, !!historySource)
+  const [checkpointBusy, setCheckpointBusy] = useState(false)
+  const [checkpointState, setCheckpointState] = useState<"saved" | "stale" | "failed" | "conflict" | null>(null)
+  const resumed = useRef(false)
   const identityLabels = useIdentityLabelMap(organizationId)
+  const referenceInChat = useReferenceInNewErpAiChat()
   const [selectedId, setSelectedId] = useState(initialId && (!allowedReviewIds || allowedReviewIds.includes(initialId)) ? initialId : "")
   const [selected, setSelected] = useState<ReviewRow | null>(null)
+  const queue = useRef<HTMLDivElement>(null)
+  const queueViewport = useRef<HTMLDivElement>(null)
+  const restoreFocus = useRef<string | null>(null)
   const [checked, setChecked] = useState<Set<string>>(new Set())
   const [historyId, setHistoryId] = useState("")
   const [pinnedReview, setPinnedReview] = useState<PinnedSourceReview | null>(null)
@@ -305,27 +342,56 @@ function ReviewWorkspace({
     () => reviewIssueGroups(detail.data?.items ?? []),
     [detail.data],
   )
-  const activeGroup = groups.find((entry) => entry.key === group)
-  const matching = useMemo(
-    () =>
-      (detail.data?.items ?? []).filter(
-        (item) =>
-          (filter === "all" || item.state === filter) &&
-          (group === "all" ||
-            !activeGroup ||
-            activeGroup.itemIds.includes(item.id)) &&
-          `${item.source.label} ${item.source.source.file} ${item.source.issue}`
+  const activeGroupIndex = groups.findIndex((entry) => entry.key === group)
+  const activeGroup = groups[activeGroupIndex]
+  const nextGroup =
+    groups[activeGroupIndex + 1] ?? (groups.length > 1 ? groups[0] : undefined)
+  const matching = useMemo(() => {
+    const groupItems = activeGroup && new Set(activeGroup.itemIds)
+    const query = search.trim().toLocaleLowerCase()
+    return (detail.data?.items ?? []).filter(
+      (item) =>
+        (filter === "all" || item.state === filter) &&
+        (!groupItems || groupItems.has(item.id)) &&
+        (!query ||
+          `${item.source.label} ${item.source.source.file} ${item.source.source.sheet ?? ""} ${item.source.issue}`
             .toLocaleLowerCase()
-            .includes(search.trim().toLocaleLowerCase()),
-      ),
-    [detail.data, filter, group, activeGroup, search],
-  )
+            .includes(query)),
+    )
+  }, [detail.data, filter, activeGroup, search])
   const pages = Math.max(1, Math.ceil(matching.length / 50))
-  const currentPage = Math.min(page, pages - 1)
+  const selectedIndex = selected
+    ? matching.findIndex((item) => item.id === selected.id)
+    : -1
+  const currentPage =
+    selectedIndex >= 0 ? Math.floor(selectedIndex / 50) : Math.min(page, pages - 1)
   const visible = matching.slice(currentPage * 50, currentPage * 50 + 50)
-  const unavailable = busy || locked || uncertainUndo
-  const sourceLabel = (item: ReviewRow) =>
-    `${item.source.source.file} · ${t(item.source.source.rowBasis === "import_row" ? "settings.importReview.importRow" : "settings.importReview.sourceLine", { row: item.source.source.row })}`
+  const unavailable = busy || locked || uncertainUndo || checkpointBusy
+  const editing = !!selected && !!detail.data && !detail.error
+  useLayoutEffect(() => {
+    const viewport = queueViewport.current
+    const row = viewport?.querySelector('[data-state="selected"]')
+    if (!viewport || !row || !viewport.clientHeight) return
+    const { top, height } = row.getBoundingClientRect()
+    viewport.scrollTop +=
+      top - viewport.getBoundingClientRect().top - (viewport.clientHeight - height) / 2
+  }, [selected, currentPage])
+  useLayoutEffect(() => {
+    const itemId = restoreFocus.current
+    if (!itemId || selected || unavailable || !queue.current) return
+    restoreFocus.current = null
+    const target =
+      queue.current.querySelector<HTMLButtonElement>(
+        `[data-correct-item="${CSS.escape(itemId)}"]`,
+      ) ?? queue.current.querySelector<HTMLInputElement>("#review-search")
+    target?.focus()
+  }, [selected, unavailable])
+  const chooseGroup = (key: string) => {
+    setGroup(key)
+    setPage(0)
+    setChecked(new Set())
+    if (key !== "all") setFilter("needs_review")
+  }
   const chooseBatch = (id: string) => {
     requireCurrentScope()
     if (allowedReviewIds && !allowedReviewIds.includes(id)) return
@@ -431,9 +497,74 @@ function ReviewWorkspace({
     setChecked(new Set())
     setError(null)
   }
-  const nextItem = selected
-    ? matching[matching.findIndex((item) => item.id === selected.id) + 1]
-    : undefined
+  const restoreCheckpoint = async () => {
+    if (selected || unavailable || !checkpointTask) return
+    setCheckpointBusy(true)
+    setCheckpointState(null)
+    try {
+      const [position, current] = await Promise.all([checkpoint.refetch(), detail.refetch()])
+      requireCurrentScope()
+      if (position.isError || current.isError) {
+        setCheckpointState("failed")
+        return
+      }
+      const saved = position.data?.checkpoint
+      const items = current.data?.items ?? []
+      const target = saved && position.data?.status === "saved"
+        ? resolveImportReviewCheckpoint(saved, current.data?.id ?? "", items, reviewIssueGroups(items)) : null
+      if (!target) {
+        setCheckpointState("stale")
+        return
+      }
+      setFilter("needs_review")
+      chooseGroup(target.group)
+      setSearch("")
+      if (target.item) open(target.item)
+    } catch {
+      if (mounted.current) setCheckpointState("failed")
+    } finally {
+      if (mounted.current) setCheckpointBusy(false)
+    }
+  }
+  useEffect(() => {
+    if (!resumeCheckpoint || resumed.current || unavailable || !detail.isSuccess || detail.isFetching || checkpoint.isFetching
+      || checkpoint.data?.status !== "saved" || checkpoint.data?.checkpoint?.reviewId !== selectedId || selected) return
+    resumed.current = true
+    void restoreCheckpoint()
+  })
+  const canSaveCheckpoint = !!checkpointTask && !!checkpoint.data && !checkpoint.isFetching && !checkpoint.isError
+    && detail.data?.id === selectedId && !unavailable && filter === "needs_review" && groups.length > 0
+    && (!selected || selected.state === "needs_review")
+  const saveCheckpoint = async () => {
+    if (!canSaveCheckpoint || !checkpoint.data) return
+    setCheckpointBusy(true)
+    setCheckpointState(null)
+    try {
+      const saved = await saveImportReviewCheckpoint(checkpointScope, checkpointTask, {
+        reviewId: selectedId,
+        group: activeGroup?.key ?? "all",
+        itemId: selected?.id ?? null,
+        itemRevision: selected?.revision ?? null,
+        expectedRevision: checkpoint.data.checkpoint?.revision ?? 0,
+      })
+      requireCurrentScope()
+      cache.setQueryData(importReviewCheckpointKey(checkpointScope, checkpointTask), saved)
+      setCheckpointState("saved")
+    } catch (error) {
+      if (!mounted.current) return
+      const conflict = !!error && typeof error === "object" && "status" in error && error.status === 409
+      setCheckpointState(conflict ? "conflict" : "failed")
+      if (conflict) void checkpoint.refetch()
+    } finally {
+      if (mounted.current) setCheckpointBusy(false)
+    }
+  }
+  const nextItem = selectedIndex >= 0 ? matching[selectedIndex + 1] : undefined
+  const closeEditor = (itemId: string) => {
+    restoreFocus.current = itemId
+    setPage(currentPage)
+    setSelected(null)
+  }
   const save = async (
     decision: ReviewDecision,
     requestKey: string,
@@ -446,12 +577,8 @@ function ReviewWorkspace({
       next && nextItem
         ? (fresh?.items.find((item) => item.id === nextItem.id) ?? nextItem)
         : null
-    setSelected(nextRow)
-    setHistoryId(nextRow?.id ?? decision.itemId)
-    if (nextRow)
-      setPage(
-        Math.floor(matching.findIndex((item) => item.id === nextRow.id) / 50),
-      )
+    if (nextRow) open(nextRow)
+    else closeEditor(decision.itemId)
   }
   const saveBulk = async (decisions: ReviewDecision[], requestKey: string) => {
     requireCurrentScope()
@@ -530,10 +657,9 @@ function ReviewWorkspace({
       if (mounted.current) setBusy(false)
     }
   }
-  const confirmedRows =
-    detail.data?.items.filter((item) => item.state === "confirmed") ?? []
+  const confirmedRows = unsubmittedReviewRows(detail.data?.items ?? [], nativeClaimedItemIds)
   const confirmed = confirmedRows.length
-  const canPrepareImport = ["product", "stock_location", "contact"].includes(
+  const canPrepareImport = supportsSavedNativeImport(
     detail.data?.targetEntity ?? "",
   )
   const continueImport = async () => {
@@ -547,7 +673,7 @@ function ReviewWorkspace({
     try {
       const fresh = (await detail.refetch({ throwOnError: true })).data
       requireCurrentScope()
-      const rows = fresh?.items.filter((item) => item.state === "confirmed")
+      const rows = fresh && unsubmittedReviewRows(fresh.items, nativeClaimedItemIds)
       if (
         !fresh ||
         !rows ||
@@ -566,7 +692,7 @@ function ReviewWorkspace({
           )
       }
       requireCurrentScope()
-      onContinue(reviewedImportSource(fresh))
+      onContinue(reviewedImportSource({ ...fresh, items: rows }))
     } catch (failure) {
       if (mounted.current)
         setError(failure instanceof Error ? failure.message : String(failure))
@@ -579,11 +705,123 @@ function ReviewWorkspace({
     : (detail.data?.history ?? [])
   const pinnedEntry = pinnedReview ? exactSourceReviewRevision(loadedHistoryEntries, pinnedReview) : undefined
   const historyEntries = pinnedReview ? (pinnedEntry ? [pinnedEntry] : []) : loadedHistoryEntries
-  return (
-    <section
-      className="flex min-w-0 flex-col gap-4"
-      aria-label={t("settings.importReview.title")}
-    >
+  const compactQueueCell = selected ? "hidden" : undefined
+  const reviewHistory = detail.data && !detail.error ? (
+    <details id="source-review-history" open={pinnedReview ? true : undefined}>
+      <summary className="cursor-pointer text-sm font-medium">
+        {historyId
+          ? t("settings.importReview.grouped.itemHistory")
+          : t("settings.importReview.history")}
+      </summary>
+      {history.error ? <p role="alert">{history.error.message}</p> : null}
+      {pinnedReview && history.isPending ? <p role="status">{t("businessHistory.savedReviewLoading")}</p> : null}
+      {pinnedReview && !history.isPending && !history.error && !pinnedEntry ? <p role="status">{t("businessHistory.savedReviewUnavailable")}</p> : null}
+      <ul className="mt-2 flex flex-col gap-3 text-sm">
+        {historyEntries.map((entry) => {
+          const item = detail.data.items.find((item) => item.id === entry.itemId)
+          const fields = reviewDecisionDiff(
+            {
+              values: entry.previousValues,
+              confirmedFields: entry.previousConfirmedFields,
+              state: entry.previousState,
+            },
+            entry,
+            item?.source.fields ?? [],
+            t,
+          )
+          const changedFields = new Set(fields.map(({ id }) => id))
+          const savedValues = pinnedReview
+            ? Object.entries(entry.values).filter(([key]) => !changedFields.has(`value:${key}`))
+            : []
+          return (
+            <li
+              className="min-w-0 space-y-2 rounded-lg border p-3"
+              key={`${entry.itemId}:${entry.revision}`}
+            >
+              <details open={pinnedReview || historyId ? true : undefined}>
+                <summary className="cursor-pointer break-words">
+                  <span className="font-medium">
+                    {t("businessHistory.reviewReference", { item: entry.itemId, revision: entry.revision })}
+                  </span>
+                  {item && <span className="text-muted-foreground"> · {item.source.label}</span>}
+                </summary>
+                <div className="mt-3 space-y-2">
+                  <p className="break-words text-muted-foreground">
+                    {item && <>{reviewSourceLabel(item, t)} · </>}
+                    <time dateTime={entry.createdAt}>{entry.createdAt}</time>
+                    {" · "}{resolveIdentityLabel(entry.actor, identityLabels)}
+                  </p>
+                  {item?.source.businessDate && (
+                    <p className="text-muted-foreground">
+                      {t("availableHistory.businessDate")}{" · "}{reviewSourceDate(item.source.businessDate, t)}
+                    </p>
+                  )}
+                  {entry.reason && (
+                    <p className="whitespace-pre-wrap break-words">
+                      <span className="font-medium">{t("settings.importReview.reason")}</span>{" · "}{entry.reason}
+                    </p>
+                  )}
+                  {fields.length > 0 ? (
+                    <HistoryFieldDiff fields={fields} />
+                  ) : (
+                    <p className="text-muted-foreground">
+                      {t("settings.importReview.grouped.noDecisionChanges")}
+                    </p>
+                  )}
+                  {savedValues.length > 0 && (
+                    <details>
+                      <summary className="cursor-pointer text-muted-foreground">
+                        {t("settings.importReview.grouped.reviewValues", { count: savedValues.length })}
+                      </summary>
+                      <dl className="mt-2 space-y-2">
+                        {savedValues.map(([key, value]) => (
+                          <div key={key} className="grid min-w-0 gap-1 sm:grid-cols-2">
+                            <dt>{item?.source.fields.find((field) => field.key === key)?.label ?? key}</dt>
+                            <dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                              {value === null ? t("recordChanges.noValue") : value === "" ? t("recordChanges.emptyText") : value}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </details>
+                  )}
+                </div>
+              </details>
+              {historySource && referenceInChat && selectedId && detail.data.targetEntity === "product" && entry.state === "confirmed" && (
+                <Button type="button" variant="ghost" size="sm" onClick={() => referenceInChat({
+                  kind: "import_mapping", ...historySource, batchId: selectedId,
+                  itemId: entry.itemId, revision: entry.revision,
+                }, companyId)}>
+                  {t("aiChat.history.useInNewChat", { defaultValue: "Use in new chat" })}
+                </Button>
+              )}
+              {!pinnedReview && item && canUndoReviewDecision(item, entry) ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={unavailable || !!selected}
+                  onClick={() => void undo(entry)}
+                >
+                  {t("settings.importReview.grouped.undo")}
+                </Button>
+              ) : null}
+            </li>
+          )
+        })}
+      </ul>
+      {!pinnedReview && historyId && history.hasNextPage ? (
+        <Button
+          variant="outline"
+          disabled={history.isFetchingNextPage}
+          onClick={() => void history.fetchNextPage()}
+        >
+          {t("settings.importReview.grouped.olderHistory")}
+        </Button>
+      ) : null}
+    </details>
+  ) : null
+  const queueContent = (
+    <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">
@@ -645,7 +883,7 @@ function ReviewWorkspace({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-medium">{detail.data.title}</h3>
             <div className="flex flex-wrap gap-2">
-              {allowImport ? <Button
+              {allowImport && detail.data.targetEntity !== "farm_event" ? <Button
                 variant="outline"
                 disabled={
                   !confirmed ||
@@ -670,6 +908,30 @@ function ReviewWorkspace({
               </Button>
             </div>
           </div>
+          {checkpointTask && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => void saveCheckpoint()} disabled={!canSaveCheckpoint}>
+                {t("settings.importReview.checkpoint.save")}
+              </Button>
+              {selected && <span className="text-sm text-muted-foreground">{t("settings.importReview.checkpoint.boundary")}</span>}
+              {checkpoint.data?.status === "saved" && checkpoint.data.checkpoint?.reviewId === selectedId && (
+                <Button type="button" size="sm" variant="outline" disabled={unavailable || !!selected}
+                  onClick={() => void restoreCheckpoint()}>
+                  {t("settings.importReview.checkpoint.resume")}
+                </Button>
+              )}
+              {checkpoint.isError && <Button type="button" size="sm" variant="outline" onClick={() => void checkpoint.refetch()}>
+                {t("common.retry")}
+              </Button>}
+              <span role="status" className="text-sm text-muted-foreground">
+                {checkpointState === "saved" ? t("settings.importReview.checkpoint.saved")
+                  : checkpointState === "conflict" ? t("settings.importReview.checkpoint.conflict")
+                    : checkpointState === "failed" || checkpoint.isError ? t("settings.importReview.checkpoint.failed")
+                      : checkpointState === "stale" || checkpoint.data?.status === "stale" ? t("settings.importReview.checkpoint.stale")
+                        : null}
+              </span>
+            </div>
+          )}
           {allowImport && continuationBlock ? (
             <p role="status" data-testid="import-review-handoff-status">
               {continuationBlock === "busy"
@@ -680,14 +942,22 @@ function ReviewWorkspace({
                   })}
             </p>
           ) : null}
-          <ImportReviewDecisionSummary
+          {allowImport ? (
+            <ModuleBackfillAction detail={detail.data} taskId={historySource?.taskId} companyId={companyId}
+              organizationId={organizationId} actor={actor} disabled={unavailable || !!selected || !!continuationBlock} />
+          ) : null}
+          {allowImport && detail.data.targetEntity === "farm_event" ? (
+            <FarmImportAction key={detail.data.id} detail={detail.data} companyId={companyId}
+              disabled={unavailable || !!selected || !!continuationBlock} />
+          ) : null}
+          {detail.data.targetEntity !== "farm_event" ? <ImportReviewDecisionSummary
             detail={detail.data}
             organizationId={organizationId}
             companyId={companyId}
             canPrepareImport={canPrepareImport}
             allowImport={allowImport}
-          />
-          {allowImport && !canPrepareImport && !selected && !unavailable ? (
+          /> : null}
+          {allowImport && detail.data.targetEntity !== "farm_event" && !canPrepareImport && !selected && !unavailable ? (
             <a
               className="text-sm font-medium underline underline-offset-4"
               href={sourceHistoryLink(companyId, detail.data.id)}
@@ -742,11 +1012,7 @@ function ReviewWorkspace({
               </FieldLabel>
               <Select
                 value={activeGroup ? group : "all"}
-                onValueChange={(value) => {
-                  setGroup(value)
-                  setPage(0)
-                  setChecked(new Set())
-                }}
+                onValueChange={chooseGroup}
                 disabled={unavailable || !!selected}
               >
                 <SelectTrigger
@@ -767,6 +1033,66 @@ function ReviewWorkspace({
               </Select>
             </Field>
           </div>
+          {nextGroup ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={unavailable || !!selected}
+              onClick={() => {
+                setSearch("")
+                chooseGroup(nextGroup.key)
+              }}
+            >
+              {t(
+                activeGroup
+                  ? "settings.importReview.grouped.nextIssue"
+                  : "settings.importReview.grouped.reviewNextIssue",
+                {
+                  defaultValue: activeGroup
+                    ? "Next unresolved issue"
+                    : "Review next unresolved issue",
+                },
+              )}
+            </Button>
+          ) : null}
+          {activeGroup?.fieldKey && matching.length ? (
+            <details className="rounded-md border p-3 text-sm">
+              <summary className="cursor-pointer font-medium">
+                {t("settings.importReview.grouped.issueExamples", {
+                  defaultValue: "Source examples · {{count}} to review",
+                  count: matching.length,
+                })}
+              </summary>
+              <ul className="mt-2 space-y-2">
+                {matching.slice(0, 3).map((item) => {
+                  const field = item.source.fields.find(
+                    ({ key }) => key === activeGroup.fieldKey,
+                  )
+                  if (!field) return null
+                  const unknown = t("settings.importReview.unknown")
+                  return (
+                    <li
+                      key={item.id}
+                      className="whitespace-pre-wrap break-words"
+                    >
+                      <span className="font-medium">
+                        {reviewSourceLabel(item, t)}
+                      </span>
+                      <p>
+                        {t("settings.importReview.grouped.issueExample", {
+                          defaultValue:
+                            "Original {{original}} · proposed {{proposed}}",
+                          original: field.sourceValue || unknown,
+                          proposed: item.values[field.key] || unknown,
+                        })}
+                      </p>
+                    </li>
+                  )
+                })}
+              </ul>
+            </details>
+          ) : null}
           {!matching.length ? (
             <p className="text-sm text-muted-foreground">
               {t("settings.importReview.decisionSummary.noMatches")}
@@ -814,10 +1140,15 @@ function ReviewWorkspace({
               onLockChange={setLocked}
             />
           ) : null}
-          <Table>
+          <Table
+            pagination={false}
+            viewportRef={queueViewport}
+            bounded={!!selected}
+            className={selected ? "table-fixed" : undefined}
+          >
             <TableHeader>
               <TableRow>
-                <TableHead>
+                <TableHead className={compactQueueCell}>
                   <Checkbox
                     aria-label={t("settings.importReview.grouped.selectPage")}
                     disabled={unavailable || !!selected || !visible.length}
@@ -838,104 +1169,84 @@ function ReviewWorkspace({
                   />
                 </TableHead>
                 <TableHead>{t("settings.importReview.item")}</TableHead>
-                <TableHead>{t("settings.importReview.source")}</TableHead>
-                <TableHead>{t("settings.importReview.question")}</TableHead>
+                <TableHead className={compactQueueCell}>
+                  {t("settings.importReview.source")}
+                </TableHead>
+                <TableHead className={compactQueueCell}>
+                  {t("settings.importReview.question")}
+                </TableHead>
                 <TableHead>{t("settings.importReview.status")}</TableHead>
-                <TableHead>{t("settings.importReview.actions")}</TableHead>
+                <TableHead className={compactQueueCell}>
+                  {t("settings.importReview.actions")}
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {visible.map((item) => (
-                <Fragment key={item.id}>
-                  <TableRow>
-                    <TableCell>
-                      <Checkbox
-                        aria-label={t(
-                          "settings.importReview.grouped.selectItem",
-                          {
-                            name: item.source.label,
-                            row: item.source.source.row,
-                          },
-                        )}
-                        disabled={unavailable || !!selected}
-                        checked={checked.has(item.id)}
-                        onCheckedChange={(value) =>
-                          setChecked((current) => {
-                            const next = new Set(current)
-                            if (value) next.add(item.id)
-                            else next.delete(item.id)
-                            return next
-                          })
-                        }
-                      />
-                    </TableCell>
-                    <TableCell>{item.source.label}</TableCell>
-                    <TableCell>{sourceLabel(item)}</TableCell>
-                    <TableCell className="max-w-sm whitespace-normal">
-                      {item.source.issue}
-                    </TableCell>
-                    <TableCell>
-                      {t(`settings.importReview.filter.${item.state}`)}
-                      {confirmedReviewFields(item).length ? (
-                        <p className="text-xs text-muted-foreground">
-                          {t("settings.importReview.grouped.fieldsConfirmed", {
-                            count: confirmedReviewFields(item).length,
-                          })}
-                        </p>
-                      ) : null}
-                    </TableCell>
-                    <TableCell>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={
-                          unavailable || (!!selected && selected.id !== item.id)
-                        }
-                        onClick={() => open(item)}
-                      >
-                        {t("settings.importReview.correct")}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={unavailable || !!selected}
-                        onClick={() => { setPinnedReview(null); setHistoryId(item.id) }}
-                      >
-                        {t("settings.importReview.grouped.historyAction")}
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                  {selected?.id === item.id ? (
-                    <TableRow>
-                      <TableCell colSpan={6}>
-                        <ImportReviewEditor
-                          key={`${selected.id}:${selected.revision}`}
-                          item={selected}
-                          product={productReview}
-                          organizationId={organizationId}
-                          references={productReferences.data}
-                          referenceError={productReferences.error?.message}
-                          hasNext={!!nextItem}
-                          onNext={() => {
-                            if (nextItem) {
-                              open(nextItem)
-                              setPage(
-                                Math.floor(
-                                  matching.findIndex(
-                                    (item) => item.id === nextItem.id,
-                                  ) / 50,
-                                ),
-                              )
-                            }
-                          }}
-                          onSave={save}
-                          onClose={() => setSelected(null)}
-                          onLockChange={setLocked}
-                        />
-                      </TableCell>
-                    </TableRow>
-                  ) : null}
-                </Fragment>
+                <TableRow
+                  key={item.id}
+                  data-state={selected?.id === item.id ? "selected" : undefined}
+                >
+                  <TableCell className={compactQueueCell}>
+                    <Checkbox
+                      aria-label={t(
+                        "settings.importReview.grouped.selectItem",
+                        {
+                          name: item.source.label,
+                          row: item.source.source.row,
+                        },
+                      )}
+                      disabled={unavailable || !!selected}
+                      checked={checked.has(item.id)}
+                      onCheckedChange={(value) =>
+                        setChecked((current) => {
+                          const next = new Set(current)
+                          if (value) next.add(item.id)
+                          else next.delete(item.id)
+                          return next
+                        })
+                      }
+                    />
+                  </TableCell>
+                  <TableCell className="whitespace-normal break-words">
+                    {item.source.label}
+                  </TableCell>
+                  <TableCell className={compactQueueCell}>
+                    {reviewSourceLabel(item, t)}
+                  </TableCell>
+                  <TableCell className={compactQueueCell ?? "max-w-sm whitespace-normal"}>
+                    {item.source.issue}
+                  </TableCell>
+                  <TableCell className="whitespace-normal break-words">
+                    {t(`settings.importReview.filter.${item.state}`)}
+                    {confirmedReviewFields(item).length ? (
+                      <p className="text-xs text-muted-foreground">
+                        {t("settings.importReview.grouped.fieldsConfirmed", {
+                          count: confirmedReviewFields(item).length,
+                        })}
+                      </p>
+                    ) : null}
+                  </TableCell>
+                  <TableCell className={compactQueueCell}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      data-correct-item={item.id}
+                      disabled={unavailable || !!selected}
+                      onClick={() => open(item)}
+                    >
+                      {t("settings.importReview.correct")}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={unavailable || !!selected}
+                      onClick={() => { setPinnedReview(null); setHistoryId(item.id) }}
+                    >
+                      {t("settings.importReview.grouped.historyAction")}
+                    </Button>
+                  </TableCell>
+                </TableRow>
               ))}
             </TableBody>
           </Table>
@@ -957,60 +1268,69 @@ function ReviewWorkspace({
               {t("settings.importReview.grouped.nextPage")}
             </Button>
           </div>
-          <details id="source-review-history" open={pinnedReview ? true : undefined}>
-            <summary className="cursor-pointer text-sm font-medium">
-              {historyId
-                ? t("settings.importReview.grouped.itemHistory")
-                : t("settings.importReview.history")}
-            </summary>
-            {history.error ? <p role="alert">{history.error.message}</p> : null}
-            {pinnedReview && history.isPending ? <p role="status">{t("businessHistory.savedReviewLoading")}</p> : null}
-            {pinnedReview && !history.isPending && !history.error && !pinnedEntry ? <p role="status">{t("businessHistory.savedReviewUnavailable")}</p> : null}
-            <ul className="mt-2 flex flex-col gap-2 text-sm">
-              {historyEntries.map((entry) => {
-                const item = detail.data.items.find(
-                  (item) => item.id === entry.itemId,
-                )
-                return (
-                  <li
-                    className="flex flex-wrap items-center gap-2"
-                    key={`${entry.itemId}:${entry.revision}`}
-                  >
-                    <span>
-                      {pinnedReview ? `${t("businessHistory.reviewReference", { item: entry.itemId, revision: entry.revision })} · ` : ""}
-                      {item?.source.label} · {entry.createdAt} ·{" "}
-                      {resolveIdentityLabel(entry.actor, identityLabels)} ·{" "}
-                      {entry.reason}
-                    </span>
-                    {pinnedReview && <dl className="w-full space-y-2 rounded border p-3">{Object.entries(entry.values).map(([field, value]) => <div key={field} className="grid min-w-0 gap-1 sm:grid-cols-2"><dt className="break-words text-muted-foreground">{item?.source.fields.find((sourceField) => sourceField.key === field)?.label ?? field}</dt><dd className="whitespace-pre-wrap break-all">{value === null ? t("recordChanges.noValue") : value === "" ? t("recordChanges.emptyText") : value}</dd></div>)}</dl>}
-                    {!pinnedReview && item &&
-                    entry.previousValues &&
-                    item.revision === entry.revision ? (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={unavailable || !!selected}
-                        onClick={() => void undo(entry)}
-                      >
-                        {t("settings.importReview.grouped.undo")}
-                      </Button>
-                    ) : null}
-                  </li>
-                )
-              })}
-            </ul>
-            {!pinnedReview && historyId && history.hasNextPage ? (
-              <Button
-                variant="outline"
-                disabled={history.isFetchingNextPage}
-                onClick={() => void history.fetchNextPage()}
-              >
-                {t("settings.importReview.grouped.olderHistory")}
-              </Button>
-            ) : null}
-          </details>
         </>
       ) : null}
+    </>
+  )
+  return (
+    <section
+      className="@container/review min-w-0"
+      aria-label={t("settings.importReview.title")}
+    >
+      <div
+        className={
+          editing
+            ? "grid items-start gap-(--section-gap) @5xl/review:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+            : undefined
+        }
+      >
+        {editing && selected ? (
+          <div className="min-w-0 @5xl/review:col-start-2 @5xl/review:row-start-1">
+            {selected.source.proposed.observation_kind === "historical_shop_sale" && (
+              <ReviewVocabulary
+                key={`${selected.id}:${selected.revision}:vocabulary`}
+                source={selected.source}
+                organizationId={organizationId}
+                companyId={companyId}
+              />
+            )}
+            <ImportReviewEditor
+              key={`${selected.id}:${selected.revision}`}
+              item={selected}
+              product={productReview}
+              organizationId={organizationId}
+              references={productReferences.data}
+              referenceError={productReferences.error?.message}
+              hasNext={!!nextItem}
+              onNext={() => {
+                if (nextItem) open(nextItem)
+              }}
+              onSave={save}
+              onClose={() => closeEditor(selected.id)}
+              onLockChange={setLocked}
+            />
+          </div>
+        ) : null}
+        <div
+          className={
+            editing
+              ? "contents @5xl/review:col-start-1 @5xl/review:row-start-1 @5xl/review:flex @5xl/review:min-w-0 @5xl/review:flex-col @5xl/review:gap-(--section-gap)"
+              : "flex min-w-0 flex-col gap-(--section-gap)"
+          }
+        >
+          <div
+            ref={queue}
+            className={
+              editing
+                ? "hidden min-w-0 flex-col gap-(--section-gap) @5xl/review:flex"
+                : "flex min-w-0 flex-col gap-(--section-gap)"
+            }
+          >
+            {queueContent}
+          </div>
+          {reviewHistory}
+        </div>
+      </div>
     </section>
   )
 }

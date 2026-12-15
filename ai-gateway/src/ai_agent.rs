@@ -567,7 +567,9 @@ mod tests {
                 if case == "unprovisioned" {
                     vec![]
                 } else {
-                    vec![json!({ "id": 8, "skill_key": "rag_generation" })]
+                    vec![json!({
+                        "id": 8, "skill_key": "rag_generation", "organization_id": 1, "is_active": true
+                    })]
                 }
             } else if statement.contains("FROM ai_team_member ") {
                 vec![json!({ "id": 9, "ai_agent_id": 55 })]

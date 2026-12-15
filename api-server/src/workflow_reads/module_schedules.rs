@@ -51,7 +51,10 @@ const SOURCES: &[Source] = &[
 
 impl Source {
     fn permitted(&self, access: &FieldAccessContext) -> bool {
-        if !has_resource_read_permission(Some(access), self.resource) {
+        if resource_read_denied(access, "workflows")
+            || resource_read_denied(access, "workflow-module-schedules")
+            || !has_resource_read_permission(Some(access), self.resource)
+        {
             return false;
         }
         let visible = |resource, field| {
@@ -209,6 +212,19 @@ mod tests {
         assert!(SOURCES
             .iter()
             .all(|source| source.permitted(&access("*:*"))));
+    }
+
+    #[test]
+    fn explicit_aggregate_denial_takes_precedence_over_module_access() {
+        for resource in ["workflow", "workflow-module-schedules"] {
+            let mut actor = access("*:*");
+            actor.org_permissions.push(stdb_auth::ActionPermission {
+                resource: resource.into(),
+                action: "read".into(),
+                allow: false,
+            });
+            assert!(SOURCES.iter().all(|source| !source.permitted(&actor)));
+        }
     }
 
     #[test]

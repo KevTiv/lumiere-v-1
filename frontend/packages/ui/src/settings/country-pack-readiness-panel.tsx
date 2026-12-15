@@ -16,6 +16,8 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Switch } from "@/components/ui/switch"
+import type { ModuleDataState } from "../lib/module-data-state"
+import { ModuleDataNotice } from "../pages/module-data-notice"
 
 import {
   countryPackReadiness,
@@ -26,7 +28,7 @@ export interface CountryPackReadinessPanelProps {
   definitions: CountryPackDefinitionRow[]
   activations: CompanyCountryPackRow[]
   companyCountryCode?: string | null
-  isLoading?: boolean
+  dataState?: ModuleDataState
   isPending?: boolean
   now?: Date
   title?: string
@@ -66,7 +68,7 @@ export function CountryPackReadinessPanel({
   definitions,
   activations,
   companyCountryCode,
-  isLoading = false,
+  dataState = { status: "ready" },
   isPending = false,
   now,
   title,
@@ -93,14 +95,16 @@ export function CountryPackReadinessPanel({
         </CardDescription>
       </CardHeader>
       <CardContent className="max-w-2xl space-y-4">
-        {isLoading ? (
-          <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
+        {dataState.status === "loading" ? (
+          <p role="status" className="text-sm text-muted-foreground">{t("common.loading")}</p>
+        ) : dataState.status !== "ready" ? (
+          <ModuleDataNotice state={dataState} />
         ) : rows.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             {t("settings.organization.countryPacks.emptyCatalog")}
           </p>
         ) : (
-          <ul className="divide-y rounded-md border">
+          <ul className="divide-y divide-divider rounded-lg border border-border">
             {rows.map((pack) => {
               const countryMismatch = Boolean(
                 normalizedCompanyCountry &&
@@ -181,7 +185,7 @@ export function CountryPackReadinessPanel({
                   </div>
                   {pack.activationBlock ? (
                     <p
-                      className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-300"
+                      className="rounded-md bg-warning/10 px-3 py-2 text-xs text-warning"
                       data-testid={`country-pack-block-${pack.packKey}`}
                     >
                       {blockLabel(pack.activationBlock, t)}
@@ -189,7 +193,7 @@ export function CountryPackReadinessPanel({
                   ) : null}
                   {pack.complianceEvidence.officialSources.length > 0 ? (
                     <div
-                      className="space-y-2 rounded-md border px-3 py-2 text-xs"
+                      className="space-y-2 rounded-md border border-divider px-3 py-2 text-xs"
                       data-testid={`country-pack-evidence-${pack.packKey}`}
                     >
                       <p className="font-medium">
@@ -220,7 +224,7 @@ export function CountryPackReadinessPanel({
                       </ul>
                       {pack.complianceEvidence.confirmationRequired.length >
                       0 ? (
-                        <p className="text-amber-700 dark:text-amber-300">
+                        <p className="text-warning">
                           {t(
                             "settings.organization.countryPacks.decisionsRemaining",
                             {
@@ -234,7 +238,7 @@ export function CountryPackReadinessPanel({
                     </div>
                   ) : null}
                   {countryMismatch ? (
-                    <p className="text-xs text-amber-600 dark:text-amber-500">
+                    <p className="text-xs text-warning">
                       {t("settings.organization.countryPacks.countryMismatch", {
                         companyCountry: normalizedCompanyCountry,
                         packCountry: pack.countryCode,

@@ -6,6 +6,7 @@ use crate::organization_placement::{
 
 pub(crate) fn test_config(server_token: Option<&str>) -> Config {
     Config {
+        offline_grants: None,
         port: 8082,
         stdb_host: "http://127.0.0.1:3000".into(),
         stdb_module: "test-module".into(),
@@ -31,6 +32,7 @@ pub(crate) fn test_config(server_token: Option<&str>) -> Config {
         report_artifact_store: ReportArtifactStoreConfig::Local {
             root: std::env::temp_dir().join("lumiere-owner-reports-test"),
         },
+        document_git_exports: Default::default(),
         document_blob_store: crate::config::DocumentBlobStoreConfig::Local {
             root: std::env::temp_dir().join("lumiere-document-blobs-test"),
         },

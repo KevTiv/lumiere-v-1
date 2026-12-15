@@ -111,6 +111,7 @@ export function useWarehouseTaskTabActions({
                   if (id == null) return;
                   const values = await askForm({
                     title: t('inventory.taskActions.setStatus'),
+                    size: 'sm',
                     fields: [
                       {
                         id: 'status',

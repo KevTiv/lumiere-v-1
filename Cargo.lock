@@ -80,6 +80,7 @@ dependencies = [
  "lumiere-contracts",
  "lumiere-file-inspection",
  "lumiere-finance-review-core",
+ "lumiere-policy-core",
  "qdrant-client",
  "reqwest",
  "serde",
@@ -93,6 +94,7 @@ dependencies = [
  "tower-http 0.5.2",
  "tracing",
  "tracing-subscriber",
+ "unicode-normalization",
  "urlencoding",
  "uuid",
 ]
@@ -160,6 +162,7 @@ dependencies = [
  "cookie",
  "deadpool-postgres",
  "dotenvy",
+ "flate2",
  "futures-util",
  "hex",
  "jsonwebtoken",
@@ -169,11 +172,13 @@ dependencies = [
  "lumiere-finance-review-core",
  "lumiere-policy-core",
  "lumiere-presentation-core",
+ "lumiere-report-schedule",
  "openssl",
  "printpdf",
  "pulldown-cmark",
  "rand 0.8.5",
  "reqwest",
+ "ring",
  "rsa",
  "rust-s3",
  "rust_xlsxwriter",
@@ -196,7 +201,10 @@ dependencies = [
  "tower-http 0.5.2",
  "tracing",
  "tracing-subscriber",
+ "unicode-normalization",
+ "url",
  "urlencoding",
+ "zip",
 ]
 
 [[package]]
@@ -2157,7 +2165,7 @@ dependencies = [
 
 [[package]]
 name = "lumiere-contracts"
-version = "0.3.178"
+version = "0.3.197"
 dependencies = [
  "serde_json",
  "sha2 0.10.9",
@@ -2190,6 +2198,8 @@ name = "lumiere-policy-core"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -2200,6 +2210,14 @@ dependencies = [
  "schemars 1.2.1",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "lumiere-report-schedule"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
 ]
 
 [[package]]
@@ -4136,6 +4154,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "lumiere-policy-core",
  "reqwest",
  "serde",
  "serde_json",

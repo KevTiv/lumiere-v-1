@@ -5,13 +5,17 @@ import {
   DocumentCsvError,
   DocumentViewerError,
   documentPreview,
+  documentViewerCompanyId,
   parseDocumentCsv,
   readDocumentOfficePreview,
+  readDocumentPdfText,
   readDocumentViewerFile,
   readDocumentViewerManifest,
   resolveDocumentViewerManifest,
   type DocumentViewerFetch,
 } from "./document-viewer"
+
+import { documentImportSource } from "./document-import-source"
 
 const bytes = new TextEncoder().encode("Name,Amount\nCoffee,1200\n")
 const checksum = createHash("sha256").update(bytes).digest("hex")
@@ -118,6 +122,30 @@ test("viewer rejects missing, deleted, foreign and ambiguous document scope", ()
   assert.throws(
     () => resolve({ scope: { organizationId: 7n, companyId: null } }),
     errorCode("unavailable"),
+  )
+})
+
+test("a listed document can resolve in its own company or explicit organization scope", () => {
+  const listed = { ...document, companyId: 4 }
+  const companyId = documentViewerCompanyId(listed)
+  assert.equal(companyId, 4n)
+  assert.equal(documentViewerCompanyId({ company_id: "4" }), 4n)
+  assert.equal(documentViewerCompanyId({ companyId: null }), null)
+  assert.equal(documentViewerCompanyId({}), undefined)
+  assert.equal(documentViewerCompanyId({ companyId: 0 }), undefined)
+  assert.equal(
+    resolve({
+      scope: { ...scope, companyId: 4n },
+      documents: [listed],
+    }).source.versionId,
+    "11",
+  )
+  assert.equal(
+    resolve({
+      scope: { ...scope, companyId: null },
+      documents: [{ ...document, companyId: null }],
+    }).source.url,
+    url,
   )
 })
 
@@ -555,4 +583,66 @@ test("Office preview requests the exact historical source and validates its resp
       errorCode(code),
     )
   }
+})
+
+test("PDF text is bound to the exact readable file and approved version", async () => {
+  const selected = {
+    ...resolve({ versionId: "10" }).source,
+    fileName: "report.pdf",
+    mimeType: "application/pdf",
+  }
+  const signal = new AbortController().signal
+  const body = {
+    sourceSha256: selected.checksum,
+    sourceSize: selected.size,
+    preview: { kind: "pdf", text: "Payment in 60 days" },
+  }
+  assert.equal(
+    await readDocumentPdfText(
+      selected,
+      scope,
+      async (url, init) => {
+        assert.equal(
+          url,
+          `${oldVersion.url}?sha256=${checksum}&preview=true&documentId=1&versionId=10&companyId=3`,
+        )
+        assert.equal(init.cache, "no-store")
+        assert.equal(init.signal, signal)
+        return Response.json(body)
+      },
+      signal,
+    ),
+    body.preview.text,
+  )
+  for (const [response, code] of [
+    [new Response("", { status: 403 }), "denied"],
+    [Response.json({ ...body, sourceSize: selected.size + 1 }), "integrity"],
+    [Response.json({ ...body, preview: { kind: "docx" } }), "invalid"],
+    [
+      Response.json({
+        ...body,
+        preview: { kind: "pdf", text: "x".repeat(65_537) },
+      }),
+      "invalid",
+    ],
+  ] as const) {
+    await assert.rejects(
+      readDocumentPdfText(selected, scope, async () => response, signal),
+      errorCode(code),
+    )
+  }
+})
+
+test("document import actions pin exact current and historical spreadsheet versions", () => {
+  assert.deepEqual(documentImportSource(scope, "1", document), {
+    documentId: "1", versionId: "11", checksum, current: true,
+  })
+  assert.deepEqual(documentImportSource(scope, "1", document, { id: "10", row: oldVersion }), {
+    documentId: "1", versionId: "10", checksum, current: false,
+  })
+  assert.equal(documentImportSource(scope, "1", { ...document, currentVersionId: null }), null)
+  assert.equal(documentImportSource({ ...scope, companyId: 4n }, "1", document), null)
+  assert.equal(documentImportSource(scope, "1", { ...document, fileName: "farm.pdf", mimetype: "application/pdf" }), null)
+  assert.equal(documentImportSource(scope, "1", { ...document, fileSize: 5_000_001 }), null)
+  assert.equal(documentImportSource(scope, "1", document, { id: "10", row: { ...oldVersion, documentId: 2 } }), null)
 })

@@ -40,7 +40,7 @@ export function AssistantGuidesLibrary() {
     return () => { controller.abort(); clearTimeout(timer) }
   }, [companyId, inCompany, module, query, scope])
 
-  return <section className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
+  return <section className="mx-auto w-full max-w-6xl space-y-(--group-gap) p-(--panel-padding) sm:p-(--group-gap)">
     <header className="space-y-2">
       <Link href="/documents?tab=knowledge-base" className="text-sm text-muted-foreground underline underline-offset-4">{t("aiChat.guide.backToDocuments", { defaultValue: "Documents and knowledge" })}</Link>
       <h1 className="mt-2 text-2xl font-semibold">{t("aiChat.guide.savedGuides", { defaultValue: "Saved guides" })}</h1>

@@ -2,6 +2,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { elementName, normalizeIdentity, unwrapSats } from './lib/stdb-identity.mjs'
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const envPath = path.resolve(process.argv[2] ?? path.join(root, '.env.docker'))
@@ -26,33 +27,6 @@ function readEnv(file) {
 function required(values, name) {
   const value = values.get(name)?.trim()
   if (!value || value.startsWith('replace-with-')) fail(`${name} is not configured`)
-  return value
-}
-
-function normalizeIdentity(value) {
-  if (Array.isArray(value) && value.length === 1) return normalizeIdentity(value[0])
-  if (typeof value === 'string') {
-    const normalized = value.replace(/^0x/iu, '').toLowerCase()
-    return /^[0-9a-f]{64}$/u.test(normalized) ? normalized : ''
-  }
-  if (value && typeof value === 'object' && '__identity__' in value) {
-    return normalizeIdentity(value.__identity__)
-  }
-  return ''
-}
-
-function elementName(element) {
-  const name = element?.name
-  return name && typeof name === 'object' && typeof name.some === 'string' ? name.some : ''
-}
-
-function unwrapSats(value) {
-  if (Array.isArray(value) && value.length === 2 && value[0] === 0) return unwrapSats(value[1])
-  if (Array.isArray(value) && value.length === 1 && value[0] === 1) return undefined
-  if (value && typeof value === 'object' && !Array.isArray(value)) {
-    if ('some' in value) return unwrapSats(value.some)
-    if ('none' in value) return undefined
-  }
   return value
 }
 
@@ -91,6 +65,7 @@ const services = [
   ['STDB_PROJECT_WORKER_TOKEN', 'project_integration_worker'],
   ['STDB_IOT_GATEWAY_TOKEN', 'iot_gateway'],
   ['AI_SPEND_READ_STDB_TOKEN', 'ai_spend_reader'],
+  ['STDB_TOKEN', 'ai_spend_writer'],
 ].map(([tokenName, service]) => ({ tokenName, service, token: required(values, tokenName) }))
 
 const distinctTokens = new Set([adminToken, ...services.map(({ token }) => token)])
@@ -167,6 +142,32 @@ try {
         { __identity__: `0x${identity}` },
       ])
       changed += 1
+    }
+    const writerIdentity = identityByTokenName.get('STDB_TOKEN')
+    if (writerIdentity) {
+      const companies = (
+        await sql(adminToken, `SELECT id FROM company WHERE organization_id = ${organizationId} LIMIT 1`)
+      ).rows
+      const defaultCompanyId = companies.length ? Number(companies[0].id) : null
+      try {
+        await reducer(adminToken, 'add_org_member', [
+          { __identity__: `0x${writerIdentity}` },
+          organizationId,
+          {
+            role_name: 'admin',
+            company_id: defaultCompanyId ? { some: defaultCompanyId } : { none: [] },
+            job_title: { some: 'AI Gateway Service' },
+            department_id: { none: [] },
+            employee_id: { none: [] },
+            is_active: true,
+            is_default: true,
+            metadata: { none: [] },
+          },
+        ])
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        if (!message.toLowerCase().includes('already')) throw error
+      }
     }
   }
 

@@ -1,14 +1,15 @@
 "use client"
 
-import { useEffect, useMemo, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useState, type ReactNode, type ComponentProps } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowDown, ArrowUp, Clock3, Copy, Trash2 } from "lucide-react"
 import { Button } from "@lumiere/ui/components/button"
 import { Input } from "@lumiere/ui/components/input"
+import { BuilderSelect } from "./builder-select"
 import { StepIcon } from "./workflow-canvas"
 import { workflowZones } from "./workflow-timezone"
 import {
-  amountMinor, amountText, changeTrigger, models, nextRuns, triggerOf, workflowKey,
+  amountField, amountMinor, amountText, changeTrigger, eventLabels, models, nextRuns, operators, remapModel, stateLabels, triggerOf, workflowKey,
   type Currency, type Draft, type Model, type RecordChoice, type Step, type Trigger,
 } from "./workflow-design"
 
@@ -20,6 +21,7 @@ export interface DesignerOptions {
   canSchedule: boolean
   canPurchase: boolean
   canStock: boolean
+  canDispatch: boolean
 }
 
 type Patch = (update: Partial<Draft>) => void
@@ -33,9 +35,15 @@ const presets = [
   ["First of the month", "0 9 1 * *"],
 ] as const
 
-export const selectClass = "h-9 w-full min-w-0 rounded-lg border border-input bg-background px-2 text-sm font-normal shadow-xs focus-visible:outline-ring disabled:opacity-70 pointer-coarse:min-h-11"
+const selectClass = "h-9 w-full min-w-0 rounded-lg border border-input bg-background px-2 text-sm font-normal shadow-xs focus-visible:outline-ring disabled:opacity-70 pointer-coarse:min-h-11"
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="grid min-w-0 gap-1.5 text-xs font-medium">{label}{children}</label>
+}
+
+export function Choice(props: ComponentProps<typeof BuilderSelect>) {
+  return <div className="grid min-w-0 gap-1.5 text-xs font-medium">
+    {props.label}<BuilderSelect {...props} className={selectClass} />
+  </div>
 }
 
 function Hint({ children }: { children: ReactNode }) {
@@ -74,32 +82,24 @@ function Schedule({ draft, patch, options, editable }: {
   const overdue = model === "account_move" && schedule.subject_id === 0
   const clock = /^(\d{1,2}) (\d{1,2}) (.+)$/.exec(schedule.cron)
   return <>
-    <Field label="Record to review">
-      <select className={selectClass} value={schedule.subject_id} onChange={event => patch({ schedule: { ...schedule, subject_id: Number(event.target.value) } })}>
-        <option value="-1" disabled>{records.isLoading ? "Loading…" : "Select record"}</option>
-        {model === "account_move" && <option value="0">All overdue customer invoices</option>}
-        {schedule.subject_id > 0 && !records.data?.some(r => r.id === String(schedule.subject_id)) && <option value={schedule.subject_id}>#{schedule.subject_id}</option>}
-        {!records.isError && records.data?.map(record => <option key={record.id} value={record.id}>{record.name}</option>)}
-      </select>
-    </Field>
+    <Choice label="Record to review" value={String(schedule.subject_id)}
+      onChange={value => patch({ schedule: { ...schedule, subject_id: Number(value) } })}
+      options={[
+        { value: "-1", disabled: true, label: records.isLoading ? "Loading…" : "Select record" },
+        ...(model === "account_move" ? [{ value: "0", label: "All overdue customer invoices" }] : []),
+        ...(schedule.subject_id > 0 && !records.data?.some(r => r.id === String(schedule.subject_id))
+          ? [{ value: String(schedule.subject_id), label: "#" + schedule.subject_id }] : []),
+        ...(records.isError ? [] : records.data ?? []).map(record => ({ value: record.id, label: record.name })),
+      ]} />
     {overdue && <Hint>The worker checks posted customer invoices past their due date in the selected time zone with a balance still outstanding. It starts up to 32 reviews per check during the scheduled minute. Remaining invoices wait for the next run.</Hint>}
     {editable && !overdue && (records.isError || records.data?.length === 0) && <Hint>
       {records.isError ? "Unable to load records. Check your access." : "No records available for this company."}
     </Hint>}
-    <Field label="Time zone">
-      <select className={selectClass} value={schedule.timezone}
-        onChange={event => patch({ schedule: { ...schedule, timezone: event.target.value } })}>
-        {!workflowZones.includes(schedule.timezone) && <option value={schedule.timezone}>{schedule.timezone}</option>}
-        {workflowZones.map(zone => <option key={zone} value={zone}>{zone.replaceAll("_", " ")}</option>)}
-      </select>
-    </Field>
-    <Field label="Schedule preset">
-      <select className={selectClass} value={presets.some(([, cron]) => cron === schedule.cron) ? schedule.cron : ""}
-        onChange={e => setCron(e.target.value)}>
-        <option value="">Custom cron</option>
-        {presets.map(([label, cron]) => <option key={cron} value={cron}>{label}</option>)}
-      </select>
-    </Field>
+    <Choice label="Time zone" value={schedule.timezone}
+      onChange={timezone => patch({ schedule: { ...schedule, timezone } })}
+      options={Array.from(new Set([schedule.timezone, ...workflowZones]), value => ({ value, label: value.replaceAll("_", " ") }))} />
+    <Choice label="Schedule preset" value={presets.some(([, cron]) => cron === schedule.cron) ? schedule.cron : ""}
+      onChange={setCron} options={[{ value: "", label: "Custom cron" }, ...presets.map(([label, value]) => ({ value, label }))]} />
     {clock && <Field label="Run at">
       <Input type="time" value={clock[2]!.padStart(2, "0") + ":" + clock[1]!.padStart(2, "0")}
         onChange={event => {
@@ -131,16 +131,14 @@ function Threshold({ gate, currencies, patch }: {
   const value = amountMinor(text, scale) === gate.amount_minor ? text : amountText(gate.amount_minor, scale)
   return <>
     <h3 className="border-t pt-4 font-medium">When confirmation is requested</h3>
-    <Field label="Threshold currency">
-      <select className={selectClass} value={gate.currency} onChange={e => {
-        setText("")
-        patch({ purchase_gate: { currency: e.target.value, amount_minor: -1 } })
-      }}>
-        <option value="" disabled>Choose currency</option>
-        {!currency && gate.currency && <option value={gate.currency}>{gate.currency} · Unavailable</option>}
-        {currencies.map(row => <option key={row.id} value={row.code}>{row.code}</option>)}
-      </select>
-    </Field>
+    <Choice label="Threshold currency" value={gate.currency} onChange={value => {
+      setText("")
+      patch({ purchase_gate: { currency: value, amount_minor: -1 } })
+    }} options={[
+      { value: "", label: "Choose currency", disabled: true },
+      ...(!currency && gate.currency ? [{ value: gate.currency, label: gate.currency + " · Unavailable" }] : []),
+      ...currencies.map(row => ({ value: row.code })),
+    ]} />
     <Field label="Order threshold">
       <Input value={currency ? value : ""} inputMode="decimal" maxLength={32} placeholder="5000"
         disabled={!currency} aria-invalid={Boolean(text && gate.amount_minor < 0)} onChange={e => {
@@ -164,26 +162,22 @@ export function TriggerInspector({ draft, patch, options, editable }: {
     <Field label="Workflow name">
       <Input placeholder="Purchase order review" value={draft.name} maxLength={160} onChange={e => patch({ name: e.target.value })} />
     </Field>
-    <Field label="Start this workflow">
-      <select className={selectClass} value={triggerOf(draft)}
-        onChange={e => patch(changeTrigger(draft, e.target.value as Trigger, options.currencies.length === 1 ? options.currencies[0] : undefined))}>
-        <option value="manual">Manually</option>
-        <option value="schedule" disabled={!options.canSchedule}>On a schedule</option>
-        {(!locked || model === "purchase_order") &&
-          <option value="purchase_gate" disabled={!options.canPurchase}>Purchase order confirmation requested</option>}
-        {(!locked || model === "sale_order") &&
-          <option value="sales_shortage" disabled={!options.canStock}>Primary warehouse shortfall on confirmation</option>}
-      </select>
-    </Field>
+    <Choice label="Start this workflow" value={triggerOf(draft)}
+      onChange={value => patch(changeTrigger(draft, value as Trigger, options.currencies.length === 1 ? options.currencies[0] : undefined))}
+      options={[
+        { value: "manual", label: "Manually" },
+        { value: "schedule", label: "On a schedule", disabled: !options.canSchedule },
+        { value: "record_event", label: "On an ERP event", disabled: !options.canSchedule || !eventLabels[model] },
+        ...(!locked || model === "purchase_order" ? [{ value: "purchase_gate", label: "Purchase order confirmation requested", disabled: !options.canPurchase }] : []),
+        ...(!locked || model === "sale_order" ? [{ value: "sales_shortage", label: "Primary warehouse shortfall on confirmation", disabled: !options.canStock }] : []),
+      ]} />
     {purchase_gate ? <Threshold gate={purchase_gate} currencies={options.currencies} patch={patch} /> :
       sales_shortage ? <Hint>When a sales order is confirmed using stock across warehouses, a shortfall at the primary warehouse opens a single follow-up task. The task leaves stock quantities unchanged.</Hint> : <>
-        <Field label="ERP record type">
-          <select className={selectClass} value={model} disabled={locked}
-            onChange={e => patch({ model: e.target.value as Model, schedule: draft.schedule && { ...draft.schedule, subject_id: -1 } })}>
-            {Object.entries(models).map(([id, model]) => <option key={id} value={id}>{model.label}</option>)}
-          </select>
-        </Field>
-        {draft.schedule ? <Schedule draft={draft} patch={patch} options={options} editable={editable} /> :
+        <Choice label={draft.record_event ? "ERP event" : "ERP record type"} value={model} disabled={locked}
+          onChange={value => patch(remapModel(draft, value as Model))}
+          options={draft.record_event ? Object.entries(eventLabels).map(([value, label]) => ({ value, label }))
+            : Object.entries(models).map(([value, model]) => ({ value, label: model.label }))} />
+        {draft.record_event ? <Hint>Publishing starts this workflow automatically for new matching events in this company.</Hint> : draft.schedule ? <Schedule draft={draft} patch={patch} options={options} editable={editable} /> :
           <Hint>After publishing, open the version and choose a record to start a run. Select any step to configure it.</Hint>}
       </>}
     {editable && !locked && <details className="border-t pt-3">
@@ -196,8 +190,106 @@ export function TriggerInspector({ draft, patch, options, editable }: {
   </>
 }
 
-export function StepInspector({ draft, index, roles, editable, patch, select, duplicate }: {
-  draft: Draft; index: number; roles: DesignerOptions["roles"]; editable: boolean; patch: Patch
+interface StepSettings {
+  step: Step
+  change: (update: Partial<Step>) => void
+}
+
+function TaskSettings({ step, change, roles }: StepSettings & Pick<DesignerOptions, "roles">) {
+  const parallel = step.parallel_role_ids
+  const timed = step.escalate_after_minutes !== 0 || step.escalation_role_id !== 0
+  const roleOptions = (selected: number) => [
+    { value: "", label: "Choose role" },
+    ...roles.map(role => ({ value: role.id, label: role.name, disabled: role.id !== String(selected)
+      && [step.role_id, ...parallel, step.escalation_role_id].includes(Number(role.id)) })),
+  ]
+  return <>
+    {step.kind === "Task" && <div className="space-y-3 rounded-lg border p-3">
+      <h4 className="text-sm font-medium">Parallel review</h4>
+      {parallel.map((role, i) => <div key={i} className="flex items-end gap-2">
+        <div className="min-w-0 flex-1">
+          <Choice label={`Additional role ${i + 1}`} value={String(role || "")} options={roleOptions(role)}
+            onChange={value => change({ parallel_role_ids: parallel.map((entry, j) => i === j ? Number(value) : entry) })} />
+        </div>
+        <Button size="icon-sm" variant="ghost" aria-label={`Remove role ${i + 1}`}
+          onClick={() => change({ parallel_role_ids: parallel.filter((_, j) => j !== i) })}><Trash2 /></Button>
+      </div>)}
+      {parallel.length < 3 && <Button variant="outline" size="sm" onClick={() => change({ parallel_role_ids: [...parallel, 0] })}>Add parallel role</Button>}
+      <Hint>Each role receives a separate task. All tasks must finish before the next step.</Hint>
+    </div>}
+    <div className="space-y-3 rounded-lg border p-3">
+      <label className="flex items-center gap-2 font-medium">
+        <input type="checkbox" checked={timed} onChange={e => change({
+          escalate_after_minutes: e.target.checked ? 1440 : 0, escalation_role_id: 0,
+        })} />Escalate if overdue
+      </label>
+      {timed && <>
+        <Field label="Escalate after (minutes)">
+          <Input type="number" min={1} max={525600} value={step.escalate_after_minutes > 0 ? step.escalate_after_minutes : ""}
+            onChange={e => change({ escalate_after_minutes: Number(e.target.value) || -1 })} />
+        </Field>
+        <Choice label="Escalation role" value={String(step.escalation_role_id || "")} options={roleOptions(step.escalation_role_id)}
+          onChange={value => change({ escalation_role_id: Number(value) })} />
+        <Hint>After this many elapsed minutes, the additional role can act on pending tasks. Claimed tasks reopen.</Hint>
+      </>}
+    </div>
+  </>
+}
+
+function ConditionSettings({ step, change, model, currencies }: StepSettings & { model: Model; currencies: Currency[] }) {
+  const [text, setText] = useState("")
+  const money = step.condition_field !== "state"
+  const currency = currencies.find(row => row.code === step.condition_currency)
+  const scale = currency?.scale ?? 0
+  const minor = step.condition_value ? Number(step.condition_value) : -1
+  const value = amountMinor(text, scale) === minor ? text : amountText(minor, scale)
+  return <>
+    <Choice label="Record field" value={step.condition_field}
+      options={[{ value: "state", label: "Status" }, { value: amountField(model), label: model === "account_payment" ? "Payment amount" : "Total amount" }]}
+      onChange={value => {
+        setText("")
+        change({ condition_field: value, condition_value: "", condition_op: money ? "eq" : "gt",
+          condition_currency: !money && currencies.length === 1 ? currencies[0]!.code : "" })
+      }} />
+    <Choice label="Comparison" value={step.condition_op} onChange={value => change({ condition_op: value })}
+      options={Object.entries(operators).filter(([id]) => money || id === "eq" || id === "ne").map(([value, label]) => ({ value, label }))} />
+    {money ? <>
+      <Choice label="Condition currency" value={step.condition_currency} onChange={currency => {
+        setText("")
+        change({ condition_currency: currency, condition_value: "" })
+      }} options={[{ value: "", label: "Choose currency" }, ...currencies.map(row => ({ value: row.code }))]} />
+      <Field label="Compare with amount">
+        <Input disabled={!currency} value={value} inputMode="decimal" maxLength={32} placeholder="5000"
+          onChange={e => {
+            setText(e.target.value)
+            const parsed = amountMinor(e.target.value, scale)
+            change({ condition_value: parsed < 0 ? "" : String(parsed) })
+          }} />
+      </Field>
+      <Hint>Amounts in any other currency follow the false branch.</Hint>
+    </> : <Choice label="Compare with status" value={step.condition_value} onChange={value => change({ condition_value: value })}
+      options={[{ value: "", label: "Choose status" }, ...Object.entries(stateLabels[model]).map(([value, label]) => ({ value, label }))]} />}
+  </>
+}
+
+function DispatchSettings({ step, change, model }: StepSettings & { model: Model }) {
+  return <>
+    <div className="space-y-2 rounded-lg border p-3">
+      <h4 className="font-medium">Send record reference</h4>
+      <Hint>The registered webhook receives the record type and ID. Select additional fields to share.</Hint>
+      {[["state", "Status"], [amountField(model), "Amount and currency"]].map(([key, label]) =>
+        <label key={key} className="flex items-center gap-2">
+          <input type="checkbox" checked={step.mapped_fields.includes(key!)}
+            onChange={e => change({ mapped_fields: e.target.checked ? [...step.mapped_fields, key!] : step.mapped_fields.filter(f => f !== key) })} />
+          {label}
+        </label>)}
+    </div>
+    <Hint>Delivery uses the administrator’s configured destination. Failed requests can be tried up to three times in total.</Hint>
+  </>
+}
+
+export function StepInspector({ draft, index, roles, currencies, editable, patch, select, duplicate }: {
+  draft: Draft; index: number; roles: DesignerOptions["roles"]; currencies: Currency[]; editable: boolean; patch: Patch
   select: (key: string) => void; duplicate: (step: Step) => void
 }) {
   const { steps } = draft
@@ -212,30 +304,32 @@ export function StepInspector({ draft, index, roles, editable, patch, select, du
   return <>
     <h3 className="flex items-center gap-2 font-semibold"><StepIcon kind={step.kind} />{step.kind} · Step {index + 1}</h3>
     <Field label="Step name"><Input value={step.name} maxLength={160} onChange={e => change({ name: e.target.value })} /></Field>
-    {step.kind === "Delay" ?
+    {step.kind === "Condition" ? <ConditionSettings step={step} model={draft.model} change={change} currencies={currencies} /> :
+      step.kind === "External" ? <DispatchSettings step={step} model={draft.model} change={change} /> :
+      step.kind === "Delay" ?
       <Field label="Wait time in minutes"><Input type="number" min={1} max={525600} value={step.delay_minutes || ""} onChange={e => change({ delay_minutes: Number(e.target.value) })} /></Field> :
       <>
-        <Field label="Assigned role">
-          <select className={selectClass} value={step.role_id || ""} onChange={e => change({ role_id: Number(e.target.value) })}>
-            <option value="">{roles.length ? "Choose role" : "No roles available"}</option>
-            {step.role_id > 0 && !roles.some(role => role.id === String(step.role_id)) &&
-              <option value={step.role_id} disabled>Assigned role unavailable</option>}
-            {roles.map(role => <option key={role.id} value={role.id}>{role.name}</option>)}
-          </select>
-        </Field>
+        <Choice label="Assigned role" value={String(step.role_id || "")} onChange={value => change({ role_id: Number(value) })}
+          options={[
+            { value: "", label: roles.length ? "Choose role" : "No roles available" },
+            ...(step.role_id > 0 && !roles.some(role => role.id === String(step.role_id))
+              ? [{ value: String(step.role_id), disabled: true, label: "Assigned role unavailable" }] : []),
+            ...roles.map(role => ({ value: role.id, label: role.name })),
+          ]} />
         {editable && roles.length === 0 && <Hint>Role selection requires access to the organization’s roles.</Hint>}
         <Hint>{draft.purchase_gate ? "Approving confirms the purchase order. Rejecting requires a comment and leaves the order unconfirmed."
           : "One eligible member can act in Approvals. The decision only advances this workflow."}</Hint>
+        {!draft.purchase_gate && !draft.sales_shortage && <TaskSettings step={step} change={change} roles={roles} />}
       </>}
-    {step.kind === "Approval" && !draft.purchase_gate && <>
-      <Field label="If rejected">
-        <select className={selectClass} value={step.reject_to} onChange={e => change({ reject_to: e.target.value })}>
-          {step.reject_to !== "end" && !steps.slice(index + 1).some(s => s.key === step.reject_to) && <option value={step.reject_to} disabled>Choose destination</option>}
-          <option value="end">Finish this run</option>
-          {steps.slice(index + 1).map(s => <option key={s.key} value={s.key}>{s.name}</option>)}
-        </select>
-      </Field>
-      <Hint>Approval continues to the next step. Rejection requires a comment.</Hint>
+    {(step.kind === "Approval" || step.kind === "Condition") && !draft.purchase_gate && <>
+      <Choice label={step.kind === "Condition" ? "If false" : "If rejected"} value={step.reject_to} onChange={value => change({ reject_to: value })}
+        options={[
+          ...(step.reject_to !== "end" && !steps.slice(index + 1).some(s => s.key === step.reject_to)
+            ? [{ value: step.reject_to, disabled: true, label: "Choose destination" }] : []),
+          { value: "end", label: "Finish this run" },
+          ...steps.slice(index + 1).map(s => ({ value: s.key, label: s.name })),
+        ]} />
+      <Hint>{step.kind === "Condition" ? "Matching records continue to the next step." : "Approval continues to the next step. Rejection requires a comment."}</Hint>
     </>}
     {editable && !draft.purchase_gate && !draft.sales_shortage && <div className="flex flex-wrap gap-2 border-t pt-4">
       <Button size="icon-sm" variant="outline" aria-label="Move step up" disabled={index === 0} onClick={() => move(-1)}><ArrowUp /></Button>

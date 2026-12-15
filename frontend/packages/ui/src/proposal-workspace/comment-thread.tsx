@@ -1,5 +1,6 @@
 "use client"
 
+import { avatarColor } from "./avatar-color"
 import { useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import { CheckCheck, MessageSquare, Reply } from "lucide-react"
@@ -36,13 +37,6 @@ function formatDate(ts: unknown): string {
   }
 }
 
-function avatarColor(userId: string): string {
-  let hash = 0
-  for (let i = 0; i < userId.length; i++) hash = userId.charCodeAt(i) + ((hash << 5) - hash)
-  const h = Math.abs(hash) % 360
-  return `hsl(${h}, 60%, 50%)`
-}
-
 function CommentCard({ comment, replies, currentUserId, onReply, onResolve }: CommentCardProps) {
   const { t } = useTranslation()
   const isResolved = rowBool(comment.isResolved)
@@ -53,7 +47,7 @@ function CommentCard({ comment, replies, currentUserId, onReply, onResolve }: Co
     <div className={cn("space-y-2", isResolved ? "opacity-50" : undefined)}>
       <div className="flex items-start gap-2">
         <div
-          className="w-6 h-6 rounded-full text-[10px] font-bold text-white flex items-center justify-center shrink-0 mt-0.5"
+          className="w-6 h-6 rounded-full text-[11px] font-bold text-white flex items-center justify-center shrink-0 mt-0.5"
           style={{ backgroundColor: avatarColor(userId) }}
         >
           {initials}
@@ -61,9 +55,9 @@ function CommentCard({ comment, replies, currentUserId, onReply, onResolve }: Co
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="text-xs font-medium">{rowString(comment.authorName)}</span>
-            <span className="text-[10px] text-muted-foreground">{formatDate(comment.createDate)}</span>
+            <span className="text-xs text-muted-foreground">{formatDate(comment.createDate)}</span>
             {isResolved && (
-              <span className="text-[10px] text-success flex items-center gap-0.5">
+              <span className="text-xs text-success flex items-center gap-0.5">
                 <CheckCheck className="h-2.5 w-2.5" /> {t("proposalWorkspace.commentThread.resolved")}
               </span>
             )}
@@ -76,7 +70,7 @@ function CommentCard({ comment, replies, currentUserId, onReply, onResolve }: Co
             <div className="flex items-center gap-2 mt-1">
               <button
                 onClick={() => onReply(rowBigint(comment.id))}
-                className="text-[10px] text-muted-foreground hover:text-foreground flex items-center gap-0.5 transition-colors"
+                className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-0.5 transition-colors"
               >
                 <Reply className="h-2.5 w-2.5" />
                 {t("proposalWorkspace.commentThread.reply")}
@@ -84,7 +78,7 @@ function CommentCard({ comment, replies, currentUserId, onReply, onResolve }: Co
               {(userId === currentUserId || !currentUserId) && (
                 <button
                   onClick={() => onResolve(rowBigint(comment.id))}
-                  className="text-[10px] text-muted-foreground hover:text-success flex items-center gap-0.5 transition-colors"
+                  className="text-xs text-muted-foreground hover:text-success flex items-center gap-0.5 transition-colors"
                 >
                   <CheckCheck className="h-2.5 w-2.5" />
                   {t("proposalWorkspace.commentThread.resolve")}
@@ -101,7 +95,7 @@ function CommentCard({ comment, replies, currentUserId, onReply, onResolve }: Co
           {replies.map((reply) => (
             <div key={String(reply.id)} className="flex items-start gap-2">
               <div
-                className="w-5 h-5 rounded-full text-[9px] font-bold text-white flex items-center justify-center shrink-0 mt-0.5"
+                className="w-5 h-5 rounded-full text-[11px] font-bold text-white flex items-center justify-center shrink-0 mt-0.5"
                 style={{ backgroundColor: avatarColor(rowString(reply.authorId)) }}
               >
                 {rowString(reply.authorName, "?").slice(0, 2).toUpperCase()}
@@ -109,7 +103,7 @@ function CommentCard({ comment, replies, currentUserId, onReply, onResolve }: Co
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5">
                   <span className="text-xs font-medium">{rowString(reply.authorName)}</span>
-                  <span className="text-[10px] text-muted-foreground">{formatDate(reply.createDate)}</span>
+                  <span className="text-xs text-muted-foreground">{formatDate(reply.createDate)}</span>
                 </div>
                 <MarkdownView value={rowString(reply.content)} className="mt-0.5 [&_.ProseMirror]:text-xs" />
               </div>
@@ -154,7 +148,7 @@ export function CommentThread({ comments, currentUserId, onAdd, onResolve }: Com
         <MessageSquare className="h-3.5 w-3.5" />
         <span>{openCount > 0 ? (openCount === 1 ? t("proposalWorkspace.commentThread.commentsCount", { count: openCount }) : t("proposalWorkspace.commentThread.commentsCountPlural", { count: openCount })) : t("proposalWorkspace.commentThread.comments")}</span>
         {openCount > 0 && (
-          <span className="w-4 h-4 rounded-full bg-primary text-primary-foreground text-[10px] flex items-center justify-center font-medium">
+          <span className="w-4 h-4 rounded-full bg-primary text-primary-foreground text-[11px] flex items-center justify-center font-medium">
             {openCount}
           </span>
         )}
@@ -185,7 +179,7 @@ export function CommentThread({ comments, currentUserId, onAdd, onResolve }: Com
           {/* Reply input */}
           {replyingTo && (
             <div className="ml-8 space-y-1">
-              <p className="text-[10px] text-muted-foreground">{t("proposalWorkspace.commentThread.replyingToComment")}</p>
+              <p className="text-xs text-muted-foreground">{t("proposalWorkspace.commentThread.replyingToComment")}</p>
               <Textarea
                 value={replyContent}
                 onChange={(e) => setReplyContent(e.target.value)}

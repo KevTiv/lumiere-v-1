@@ -1,4 +1,5 @@
 'use client';
+import { requiredFormId } from '@lumiere/erp-shared/u64';
 import { useTranslation } from '@lumiere/i18n';
 import { formText, useFormDialog } from '@lumiere/ui';
 import type { EntityTableConfig, SelectField } from '@lumiere/ui';
@@ -36,8 +37,8 @@ export function useProductionSerialTabActions({
   );
   const updateStockProductionSerial = useUpdateStockProductionSerial(orgId);
   const deleteStockProductionSerial = useDeleteStockProductionSerial(orgId);
-  const reserveSerial = useSerialReserveWorkflow(orgId, workflowSurface);
-  const useSerial = useSerialUseWorkflow(orgId, workflowSurface);
+  const reserveSerial = useSerialReserveWorkflow(orgId, workflowSurface, operatingCompanyId);
+  const useSerial = useSerialUseWorkflow(orgId, workflowSurface, operatingCompanyId);
   function configureTab(tab: InventoryTab): InventoryTab {
     if (
       tab.type !== 'entity' ||
@@ -92,9 +93,9 @@ export function useProductionSerialTabActions({
                   )
                     return;
                   await createStockProductionSerial.mutateAsync({
-                    companyId: BigInt(operatingCompanyId),
+                    companyId: requiredFormId(operatingCompanyId),
                     name,
-                    productId: BigInt(Number(productId)),
+                    productId: requiredFormId(values.productId),
                     productVariantId: undefined,
                     lotId: undefined,
                     ref: undefined,

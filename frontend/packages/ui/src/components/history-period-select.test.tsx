@@ -5,6 +5,11 @@ import type { HistoryPeriod } from "@lumiere/erp-shared/history-period"
 import { HistoryPeriodSelect, type HistoryPeriodSelectProps } from "./history-period-select"
 import { chooseSelectValue } from "./select-test-utils"
 
+// Base UI's switch reads `PointerEvent`, which jsdom does not provide.
+if (typeof globalThis.PointerEvent === "undefined") {
+  Object.defineProperty(globalThis, "PointerEvent", { value: MouseEvent, configurable: true })
+}
+
 afterEach(cleanup)
 
 function Harness({
@@ -99,5 +104,62 @@ describe("HistoryPeriodSelect", () => {
     fireEvent.keyDown(input("Through"), { key: "Enter" })
     expect(change).toHaveBeenCalledOnce()
     expect(submit).not.toHaveBeenCalled()
+  })
+
+  it("maps quick calendar granularity presets to valid calendar ranges and steps windows cleanly", () => {
+    const change = vi.fn()
+    render(<Harness onChange={change} enableShortcuts />)
+    select("cal:month")
+    const monthPeriod = change.mock.calls.at(-1)?.[0]
+    expect(monthPeriod).toEqual(expect.objectContaining({ kind: "custom" }))
+    expect(monthPeriod.from).toMatch(/^\d{4}-\d{2}-01$/)
+    expect(screen.queryByLabelText("From")).toBeNull()
+    expect(screen.getByRole("combobox", { name: "Date range" }).textContent).toContain("This month")
+
+    fireEvent.click(screen.getByTestId("history-period-prev"))
+    const prevMonth = change.mock.calls.at(-1)?.[0]
+    expect(prevMonth).toEqual(expect.objectContaining({ kind: "custom" }))
+    expect(prevMonth.from < monthPeriod.from).toBe(true)
+    expect(screen.queryByLabelText("From")).toBeNull()
+
+    select("cal:quarter")
+    const quarterPeriod = change.mock.calls.at(-1)?.[0]
+    expect(quarterPeriod).toEqual(expect.objectContaining({ kind: "custom" }))
+    expect(screen.getByRole("combobox", { name: "Date range" }).textContent).toContain("This quarter")
+
+    fireEvent.keyDown(window, { key: "[" })
+    const prevQuarter = change.mock.calls.at(-1)?.[0]
+    expect(prevQuarter).toEqual(expect.objectContaining({ kind: "custom" }))
+    expect(prevQuarter.from < quarterPeriod.from).toBe(true)
+  })
+
+  it("renders an optional comparison toggle without breaking accessible label queries", () => {
+    const onCompareChange = vi.fn()
+    const view = render(
+      <HistoryPeriodSelect
+        value="all"
+        onChange={vi.fn()}
+        label="moduleInsights.period"
+        showCompare
+        compare={false}
+        onCompareChange={onCompareChange}
+      />,
+    )
+    expect(screen.getByLabelText("moduleInsights.period")).toBeTruthy()
+    const toggle = screen.getByTestId("history-period-compare")
+    expect(toggle.getAttribute("aria-disabled") ?? (toggle as HTMLButtonElement).disabled).toBeTruthy()
+
+    view.rerender(
+      <HistoryPeriodSelect
+        value="30d"
+        onChange={vi.fn()}
+        label="moduleInsights.period"
+        showCompare
+        compare={false}
+        onCompareChange={onCompareChange}
+      />,
+    )
+    fireEvent.click(screen.getByTestId("history-period-compare"))
+    expect(onCompareChange).toHaveBeenCalledWith(true)
   })
 })

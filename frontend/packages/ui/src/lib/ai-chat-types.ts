@@ -2,7 +2,9 @@
 
 import type { AssistantAction } from "@lumiere/query-hooks/assistant-actions"
 import type { GuideReference, OpenGuideRequest } from "./assistant-guide-types"
+import type { ChatOutputRequest } from "./chat-outputs"
 import type { ChatImportTaskStatus } from "./import-task-status"
+import type { AssistantNativeFormPresentationOutcome } from "../components/assistant-native-form-provider"
 
 export type CitationKind = "live" | "passage" | "activity" | "web"
 export type CitationTrust = "authoritative" | "persisted" | "retrieved"
@@ -29,6 +31,8 @@ export interface ChatMessageSourceRef {
   label?: string
 
   score?: number
+  /** Read this turn through the previous answer's records, not the question itself. */
+  from_anchor?: boolean
   excerpt?: string
   /** In-app route when content/entity type maps to an ERP screen */
   href?: string
@@ -40,10 +44,14 @@ export interface ChatMessageSourceRef {
   fetched_at?: string
 }
 
+export type ChatContextRecovery = "missing_context" | "record_unavailable" | "ambiguous_record" | "saved_import"
+
 export interface ChatMessage {
   id: string
   role: "user" | "assistant" | "system"
   content: string
+  recoveryPath?: "/ai-skills"
+  contextRecovery?: ChatContextRecovery
   timestamp: Date
   actions?: ChatAction[]
   /** Retrieved memory / RAG citations (assistant messages) */
@@ -52,11 +60,19 @@ export interface ChatMessage {
   guides?: GuideReference[]
   /** Fresh, deterministic server status cards; never restored as current from chat text. */
   importTasks?: ChatImportTaskStatus[]
+  /** Display names only; attachment contents are scoped to the submitted turn. */
+  attachmentNames?: string[]
+  /** Saved selectors whose current status must be checked by the import workspace. */
+  importTaskIds?: string[]
   metadata?: {
     model?: string
     tokens?: number
     duration?: number
     runId?: number
+    turnId?: string
+    historyTruncated?: boolean
+    outputRequest?: ChatOutputRequest
+    outputUnavailable?: boolean
     companyId?: number
   }
 }
@@ -74,6 +90,10 @@ export interface ChatActionDraftPayload {
   executionRecordId?: number | string | null
   executionRecordHref?: string
   expiresAt?: string | null
+  proposedBy?: string
+  proposedAt?: string | null
+  reviewedAt?: string | null
+  executedAt?: string | null
   sourceQuery?: string | null
   companyId?: number
   workflowInstanceId?: number | string
@@ -90,6 +110,9 @@ export interface ChatAction {
   nativeAction?: AssistantAction
   draft?: ChatActionDraftPayload
 }
+
+/** Acknowledgement of a native UI handoff. It has no authority over saved effects. */
+export type ChatNativeActionOutcome = AssistantNativeFormPresentationOutcome | "editor_opened" | "requested"
 
 export interface AtCommand {
   id: string
@@ -129,7 +152,10 @@ export interface AIChatConfig {
   onApproveActionDraft?: (draft: ChatActionDraftPayload) => Promise<ChatActionDraftPayload | void>
   onRejectActionDraft?: (draft: ChatActionDraftPayload, reason?: string) => Promise<ChatActionDraftPayload | void>
   onUpdateActionDraft?: (draft: ChatActionDraftPayload) => Promise<ChatActionDraftPayload | void>
-  onNativeAction?: (action: AssistantAction) => Promise<void> | void
+  onNativeAction?: (
+    action: AssistantAction,
+    messageId: string,
+  ) => ChatNativeActionOutcome | void | Promise<ChatNativeActionOutcome | void>
   onRefreshActionDraft?: (draft: ChatActionDraftPayload) => Promise<ChatActionDraftPayload>
   /** User asserts they're relying on a cited passage as evidence (AIH-13/14). */
   onCiteSource?: (args: { messageId: string; source: ChatMessageSourceRef }) => Promise<void>
@@ -137,9 +163,13 @@ export interface AIChatConfig {
   /** Opens a prepared preview or reauthorizes a saved guide in the host workspace. */
   onOpenGuide?: (request: OpenGuideRequest) => void | Promise<void>
   guideLibraryHref?: string
+  /** Stop carrying the previous answer's records into the next question. */
+  onClearFollowUpAnchors?: () => void
 }
 
 export interface ChatSkill {
+  /** Host-provided reason when this instruction is no longer available. */
+  unavailableReason?: string
   id: string
   label: string
   description?: string
@@ -147,6 +177,15 @@ export interface ChatSkill {
   /** An icon name from the chat icon registry. */
   icon?: string
   keywords?: readonly string[]
+}
+
+/** Structured, versioned invocations are independent of free-form instructions. */
+export type ChatSkillTurn = {
+  skillKey: "low_stock"
+  version: 1
+  inputs: { threshold: number }
+  /** Human-readable history text. It never determines what gets executed. */
+  question: string
 }
 
 export interface ContextProvider {

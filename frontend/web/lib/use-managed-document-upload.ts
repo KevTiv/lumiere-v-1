@@ -18,7 +18,7 @@ import type { DocumentUploadReceipt } from "./document-upload-receipts"
 export function useManagedDocumentUpload(
   organizationId: bigint,
   companyId: bigint,
-  options: { enabled?: boolean; contextKey?: string } = {},
+  options: { enabled?: boolean; contextKey?: string; listReceipts?: boolean } = {},
 ) {
   const session = useErpSession()
   const { permissionsReady, currentUser, checkPermission } = useRBAC()
@@ -52,6 +52,7 @@ export function useManagedDocumentUpload(
   const receipts = useDocumentUploadReceipts({
     scope: { organizationId, companyId, actorId: session.identity ?? "" },
     allowed: canCreate || canVersion,
+    listReceipts: options.listReceipts,
     assertCurrent,
     create: (params) => { assertCurrent("create"); return create.mutateAsync(params) },
     addVersion: (documentId, params) => { assertCurrent("version"); return version.mutateAsync({ documentId, params: { ...params } }) },

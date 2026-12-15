@@ -13,12 +13,22 @@ pub(crate) mod bounded_windows;
 mod candidate_scope;
 mod company_scope;
 mod definitions;
+mod draft;
 mod human_tasks;
 mod module_schedules;
 mod operations;
+mod simulation;
 mod work_boards;
 
 pub(crate) use company_scope::allowed_company_ids;
+pub(crate) use draft::{read_workflow_draft, DRAFT_RESOURCES};
+pub(crate) use simulation::read_workflow_simulation_trace;
+
+pub(crate) struct WorkflowReadback {
+    pub company_id: Option<u64>,
+    pub response: Value,
+}
+
 pub(crate) use work_boards::{
     read_work_board, work_source_for_model, WorkBoardRequest, WorkScope, WorkSource,
     WorkTaskReadbackRequest,
@@ -26,7 +36,7 @@ pub(crate) use work_boards::{
 
 use candidate_scope::query_human_task_inbox;
 use company_scope::{row_company_allowed, row_optional_company_allowed};
-use definitions::project_workflow_version;
+use definitions::{project_workflow_edge, project_workflow_version};
 use human_tasks::{project_human_task, project_task_event};
 use operations::{
     project_decision_event, project_migration_plan, project_migration_preflight,
@@ -62,7 +72,7 @@ write_date, metadata";
 
 const WORKFLOW_EDGE_COLS: &str =
     "id, organization_id, company_id, workflow_id, workflow_version_id, \
-edge_key, from_node_key, to_node_key, sequence, signal_key, create_uid, create_date, write_uid, \
+edge_key, from_node_key, to_node_key, sequence, signal_key, condition, create_uid, create_date, write_uid, \
 write_date, metadata";
 
 const WORKFLOW_INSTANCE_COLS: &str =
@@ -82,7 +92,7 @@ status, revision, error_summary, completed_at, correlation_id, created_at";
 const DECISION_EVENT_COLS: &str =
     "id, organization_id, company_id, workflow_id, workflow_version_id, \
 instance_id, token_id, result_token_id, prior_node_key, next_node_key, command_kind, \
-prior_instance_state, next_instance_state, actor, authorization_outcome, action_key, \
+prior_instance_state, next_instance_state, actor, authorization_outcome, condition_result, action_key, \
 prior_revision, next_revision, idempotency_key, domain_receipt, reason, correlation_id, \
 recorded_at";
 
@@ -235,6 +245,7 @@ pub async fn execute_private_workflow_query(
             let mut rows: Vec<Value> = rows
                 .into_iter()
                 .filter(|r| row_optional_company_allowed(r, &company_ids))
+                .map(project_workflow_edge)
                 .collect();
             sort_rows_by_id_desc(&mut rows);
             Ok(Some(rows))

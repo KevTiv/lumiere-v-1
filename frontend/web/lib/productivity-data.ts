@@ -1,3 +1,4 @@
+import { projectTaskState } from '@lumiere/erp-shared/state-registry';
 import type { AgendaItem, ProjectProgressItem, RecentNoteItem, WorkTaskItem } from '@lumiere/ui';
 import { formatTimestampLike } from '@lumiere/ui/lib/entity-row-values';
 import { identityToHex, resolveIdentityLabel } from '@lumiere/ui/lib/identity-label';
@@ -6,13 +7,6 @@ import { TASK_PRIORITY_TONES } from '@lumiere/ui/lib/task-priority';
 const DAY_MS = 86_400_000;
 
 const epochMs = (value: unknown): number | null => formatTimestampLike(value)?.getTime() ?? null;
-
-/** Lower-cased tag of an enum cell (`{ tag }`) or plain string. */
-function stateTag(value: unknown): string {
-  if (typeof value === 'string') return value;
-  if (value && typeof value === 'object' && 'tag' in value && typeof value.tag === 'string') return value.tag;
-  return '';
-}
 
 /** The task fields the widgets read; generated `ProjectTask` rows satisfy it. */
 export interface WorkTaskRow {
@@ -50,7 +44,7 @@ export interface WorkEventRow {
 }
 
 export function isTaskDone(task: Pick<WorkTaskRow, 'state' | 'isClosed'>): boolean {
-  const tag = stateTag(task.state);
+  const tag = projectTaskState.id(task.state);
   return task.isClosed || tag === 'Done' || tag === 'Cancelled';
 }
 
@@ -87,6 +81,7 @@ export function myWorkTasks(
         projectName: projectId ? options.projectNames.get(projectId) : undefined,
         dueAt,
         done,
+        readOnly: projectTaskState.id(task.state) === undefined,
         priority: { label: options.priorityLabel(priority), tone: TASK_PRIORITY_TONES[priority] ?? 'neutral' },
         href: projectId ? `/projects/${projectId}?tab=tasks` : '/tasks',
       };

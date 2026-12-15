@@ -352,7 +352,9 @@
     "metadata": "string"
   },
   "AddDocumentVersionParams": {
-    "changes_description": "string"
+    "changes_description": "string",
+    "restore_from_version_id": "u64",
+    "restore_base_version_id": "u64"
   },
   "AddLandedCostLineParams": {
     "metadata": "string"

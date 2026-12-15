@@ -88,3 +88,137 @@ test("uses the current revision for active approvals and timers, and handles con
   assert.equal(conflict.waiting, null)
   assert.equal(conflict.partial, true)
 })
+
+const check = makeStep("Condition", "check")
+const send = makeStep("External", "send")
+const route = { ...decision, commandKindTag: "Branch", priorNodeKey: "check", nextNodeKey: "send" }
+
+test("shows recorded condition outcomes, including false, and handles older routes without a result", () => {
+  const input = {
+    ...base, design: { ...design, steps: [check, send] }, instance: { ...instance, revision: 2 },
+    events: [{ ...start, next_node_key: "check" }, route],
+  }
+  const result = executionTrace(input)
+  assert.equal(result.entries[1].summary, "Condition matched")
+  assert.deepEqual(result.waiting, { name: send.name, status: "Awaiting webhook delivery" })
+  const shared = { ...input, design: { ...design, steps: [{ ...check, reject_to: "send" }, send] } }
+  assert.equal(executionTrace(shared).entries[1].summary, "Condition checked")
+  const recorded = (value: boolean) => executionTrace({
+    ...shared, events: [input.events[0], { ...route, condition_result: { some: value } }],
+  })
+  assert.equal(recorded(false).entries[1].summary, "Condition did not match")
+  assert.equal(recorded(true).entries[1].summary, "Condition matched")
+})
+
+test("uses redacted receipt flags for external and purchase actions without exposing delivery data", () => {
+  const event = {
+    ...timer, commandKind: "ActionResult", priorNodeKey: send.key, nextNodeKey: "end",
+    actionKey: "workflow.record_reference", reason: "private response",
+  }
+  const input = { ...base, design: { ...design, steps: [check, send] } }
+  const delivered = executionTrace({ ...input, events: [{ ...event, hasDomainReceipt: true }] })
+  assert.equal(delivered.entries[0].summary, "Webhook delivered")
+  assert.doesNotMatch(JSON.stringify(delivered), /private/)
+  assert.equal(executionTrace({ ...input, events: [event] }).entries[0].summary, "Action result recorded")
+  const denied = { ...event, hasDomainReceipt: true, authorizationOutcome: { tag: "Denied" } }
+  assert.equal(executionTrace({ ...input, events: [denied] }).entries[0].summary, "Permission denied")
+  const purchase = { ...event, has_domain_receipt: true, actionKey: "confirm_purchase_order", priorNodeKey: "confirm" }
+  assert.equal(executionTrace({ ...base, events: [purchase] }).entries[0].summary, "Purchase order confirmed")
+})
+
+const parallel = { ...makeStep("Task", "review"), role_id: 3, parallel_role_ids: [4, 9] }
+const split = [2, 0, 1].map(i => ({ ...route, priorNodeKey: "start", nextNodeKey: `review:role:${i}` }))
+const parallelInput = {
+  ...base, design: { ...design, steps: [parallel, send] },
+  instance: { ...instance, revision: 2, activeTokenCount: 3 },
+  events: [{ ...start, next_node_key: "start" }, ...split],
+}
+
+test("groups one fork revision and follows individual arrivals until the final task releases the join", () => {
+  const fork = executionTrace(parallelInput)
+  assert.equal(fork.partial, false)
+  assert.equal(fork.entries.length, 2)
+  assert.equal(fork.entries[1].summary, "Parallel tasks started")
+  assert.equal(fork.waiting?.status, "Awaiting 3 parallel tasks")
+  const first = {
+    ...decision, priorRevision: 2, nextRevision: 3, priorNodeKey: "review:role:2", nextNodeKey: undefined,
+  }
+  const intermediate = { ...parallelInput, instance: { ...instance, activeTokenCount: 2 }, events: [...parallelInput.events, first] }
+  const joined = executionTrace(intermediate)
+  assert.equal(joined.entries[2].from, "Review record · Task 3 of 3")
+  assert.equal(joined.entries[2].summary, "Task completed")
+  assert.equal(joined.waiting?.status, "Awaiting 2 parallel tasks")
+  const second = { ...first, priorRevision: 3, nextRevision: 4, priorNodeKey: "review:role:0", nextNodeKey: "review:join" }
+  const last = { ...route, priorRevision: 4, nextRevision: 5, priorNodeKey: "review:role:1" }
+  const complete = executionTrace({
+    ...parallelInput, instance: { ...instance, revision: 5 }, events: [...intermediate.events, second, last],
+  })
+  assert.equal(complete.partial, false)
+  assert.equal(complete.entries[3].to, "Wait for all tasks")
+  assert.equal(complete.entries[4].summary, "All parallel tasks completed")
+  assert.equal(complete.waiting?.status, "Awaiting webhook delivery")
+  assert.doesNotMatch(JSON.stringify(complete), /:role:|:join/)
+})
+
+test("partial and contradictory forks never establish a current parallel wait", () => {
+  const [begin, one, two, three] = parallelInput.events
+  for (const events of [
+    [begin, one], [begin, one, two, two], [begin, one, two, { ...three, companyId: 99 }],
+    [begin, one, two, { ...three, conditionResult: false }],
+  ]) {
+    const trace = executionTrace({ ...parallelInput, events })
+    assert.equal(trace.partial, true)
+    assert.equal(trace.waiting, null)
+  }
+})
+
+test("a condition feeding a fork preserves the condition outcome once", () => {
+  const trace = executionTrace({
+    ...parallelInput, design: { ...design, steps: [check, parallel] },
+    events: [{ ...start, next_node_key: "check" }, ...split.map(row => ({ ...row, priorNodeKey: "check", conditionResult: true }))],
+  })
+  assert.deepEqual(trace.entries.map(e => e.summary), ["Run started", "Condition matched"])
+  assert.equal(trace.entries[1].to, "Review record · 3 parallel tasks")
+})
+
+test("the join of one parallel group can start the next group without inventing a missing revision", () => {
+  const second = { ...parallel, key: "stock", name: "Check stock", parallel_role_ids: [4] }
+  const arrivals = [0, 1, 2].map(i => ({
+    ...decision, priorRevision: i + 2, nextRevision: i + 3, priorNodeKey: `review:role:${i}`,
+    nextNodeKey: i === 2 ? "review:join" : undefined, commandKindTag: i === 2 ? "Branch" : "HumanDecision",
+  }))
+  const tasks = [0, 1].map(i => ({
+    ...route, priorRevision: 5, nextRevision: 6, priorNodeKey: "review:join", nextNodeKey: `stock:role:${i}`,
+  }))
+  const result = executionTrace({
+    ...base, design: { ...design, steps: [parallel, second] },
+    instance: { ...instance, revision: 6, activeTokenCount: 2 },
+    events: [...parallelInput.events, ...arrivals, ...tasks],
+  })
+  assert.equal(result.partial, false)
+  assert.equal(result.entries[4].summary, "All parallel tasks completed")
+  assert.equal(result.entries[5].from, "Wait for all tasks")
+  assert.equal(result.entries[5].summary, "Parallel tasks started")
+  assert.deepEqual(result.waiting, { name: second.name, status: "Awaiting 2 parallel tasks" })
+})
+
+test("a successful webhook can release a parallel group", () => {
+  const result = executionTrace({
+    ...parallelInput, design: { ...design, steps: [send, parallel] },
+    events: [{ ...start, next_node_key: "send" }, ...split.map(row => ({
+      ...row, priorNodeKey: "send", action_key: "workflow.record_reference", hasDomainReceipt: true,
+    }))],
+  })
+  assert.deepEqual(result.entries.map(e => e.summary), ["Run started", "Webhook delivered"])
+  assert.equal(result.waiting?.status, "Awaiting 3 parallel tasks")
+})
+
+test("an escalation timer keeps the review open", () => {
+  const review = { ...steps[0], escalation_role_id: 3, escalate_after_minutes: 20 }
+  const trace = executionTrace({
+    ...base, instance: { ...instance, revision: 2 }, design: { ...design, steps: [review] },
+    events: [start, { ...decision, commandKindTag: "Timer", nextNodeKey: "review" }],
+  })
+  assert.equal(trace.entries[1].summary, "Task escalated")
+  assert.equal(trace.waiting?.status, "Awaiting approval")
+})

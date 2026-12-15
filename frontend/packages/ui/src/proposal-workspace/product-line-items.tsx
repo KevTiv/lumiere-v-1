@@ -92,7 +92,7 @@ function LineItemRow({ item, product, onUpdate, onDelete, onMove, isReordering, 
           <div className="flex items-center gap-2">
             <span className="text-xs font-medium truncate">{rowString(item.productName)}</span>
             {productType && (
-              <span className={cn("text-[10px] px-1.5 py-0.5 rounded-full font-medium", typeBadgeClass)}>
+              <span className={cn("text-[11px] px-1.5 py-0.5 rounded-full font-medium", typeBadgeClass)}>
                 {productType}
               </span>
             )}
@@ -101,7 +101,7 @@ function LineItemRow({ item, product, onUpdate, onDelete, onMove, isReordering, 
 
         {/* Qty */}
         <div className="flex items-center gap-1 shrink-0">
-          <span className="text-[10px] text-muted-foreground">{t("proposalWorkspace.productLineItems.qty")}</span>
+          <span className="text-xs text-muted-foreground">{t("proposalWorkspace.productLineItems.qty")}</span>
           <input
             type="number"
             min={0}
@@ -115,7 +115,7 @@ function LineItemRow({ item, product, onUpdate, onDelete, onMove, isReordering, 
 
         {/* Unit price */}
         <div className="flex items-center gap-1 shrink-0">
-          <span className="text-[10px] text-muted-foreground">{t("proposalWorkspace.productLineItems.unitPrice")}</span>
+          <span className="text-xs text-muted-foreground">{t("proposalWorkspace.productLineItems.unitPrice")}</span>
           <input
             type="number"
             min={0}
@@ -136,7 +136,7 @@ function LineItemRow({ item, product, onUpdate, onDelete, onMove, isReordering, 
         <div className="flex items-center gap-1 shrink-0">
           <button
             onClick={() => setExpanded((v) => !v)}
-            className="text-[10px] text-muted-foreground hover:text-foreground transition-colors px-1"
+            className="text-xs text-muted-foreground hover:text-foreground transition-colors px-1"
           >
             {expanded ? t("proposalWorkspace.productLineItems.collapse") : t("proposalWorkspace.productLineItems.expand")}
           </button>
@@ -153,7 +153,7 @@ function LineItemRow({ item, product, onUpdate, onDelete, onMove, isReordering, 
       {expanded && (
         <div className="border-t border-border px-3 py-2 space-y-1.5">
           <div className="flex items-center gap-2">
-            <span className="text-[10px] text-muted-foreground w-16 shrink-0">{t("proposalWorkspace.productLineItems.discountPercent")}</span>
+            <span className="text-xs text-muted-foreground w-16 shrink-0">{t("proposalWorkspace.productLineItems.discountPercent")}</span>
             <input
               type="number"
               min={0}
@@ -165,13 +165,13 @@ function LineItemRow({ item, product, onUpdate, onDelete, onMove, isReordering, 
               className="w-16 text-xs text-right border border-border rounded px-1.5 py-0.5 bg-background focus:outline-none focus:ring-1 focus:ring-ring"
             />
             {discount > 0 && (
-              <span className="text-[10px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 = {formatCurrency(subtotal)} ({t("proposalWorkspace.productLineItems.saved", { amount: formatCurrency(qty * price * discount / 100) })})
               </span>
             )}
           </div>
           <div className="flex items-start gap-2">
-            <span className="text-[10px] text-muted-foreground w-16 shrink-0 pt-1">{t("proposalWorkspace.productLineItems.notes")}</span>
+            <span className="text-xs text-muted-foreground w-16 shrink-0 pt-1">{t("proposalWorkspace.productLineItems.notes")}</span>
             <Textarea variant="plain"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}

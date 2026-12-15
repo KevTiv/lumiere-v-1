@@ -1,4 +1,4 @@
-import { variantTag } from '@lumiere/erp-workflows';
+import { purchaseOrderState } from '@lumiere/erp-shared/state-registry';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 type OrderRow = Record<string, unknown>;
@@ -16,7 +16,7 @@ export function purchaseOrderStatusBar(
   order: OrderRow,
   t: Translate,
 ): { steps: PurchaseOrderStatusStep[]; current: string; terminal?: { label: string } } {
-  const state = variantTag(order.state);
+  const state = purchaseOrderState.id(order.state);
   const steps: PurchaseOrderStatusStep[] = [
     { id: 'Draft', label: t('purchasing.order.status.rfq', { defaultValue: 'RFQ' }) },
     { id: 'Sent', label: t('purchasing.order.status.sent', { defaultValue: 'RFQ sent' }) },
@@ -26,12 +26,12 @@ export function purchaseOrderStatusBar(
     { id: 'Purchase', label: t('purchasing.order.status.purchase', { defaultValue: 'Purchase order' }) },
     { id: 'Done', label: t('purchasing.order.status.done', { defaultValue: 'Done' }) },
   ];
-  if (state === 'Cancelled' || state === 'Cancel') {
+  if (state === 'Cancelled') {
     return {
       steps,
       current: '',
       terminal: { label: t('purchasing.order.status.cancelled', { defaultValue: 'Cancelled' }) },
     };
   }
-  return { steps, current: state };
+  return { steps, current: state ?? '' };
 }

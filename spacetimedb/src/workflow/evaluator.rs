@@ -448,9 +448,11 @@ pub(super) fn evaluate_workflow_condition(
         Ok(result) => Ok(result),
         Err(error)
             if error.kind == ConditionEvaluationErrorKind::CurrencyMismatch
-                && super::designer::design(version)?.is_some_and(|d| d.purchase_gate.is_some()) =>
+                && super::designer::design(version)?.is_some() =>
         {
-            Ok(true)
+            // Fixed purchase gates require review. Other typed comparisons
+            // take their fallback edge when the currencies are incomparable.
+            Ok(super::designer::design(version)?.is_some_and(|d| d.purchase_gate.is_some()))
         }
         Err(error) => Err(error.to_string()),
     }

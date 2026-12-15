@@ -8,6 +8,7 @@ use axum::{
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
+use super::validate_harness_scope;
 use crate::{
     error::{AppError, AppResult},
     harness::{
@@ -31,11 +32,12 @@ use crate::{
         },
         manifest::OrgPrivacyPolicy,
         policy_engine::PolicyEngine,
-        release_registry::load_active_manifest,
+        release_registry::load_builtin_execution_manifest,
         skill_registry::SkillRegistry,
         ActorCredentials,
     },
     orchestrator::governed_bootstrap::{bootstrap_governed_intelligence, GovernedBootstrapResult},
+    orchestrator::skill_access::ActorSkillAccess,
     state::AppState,
 };
 
@@ -96,7 +98,27 @@ pub async fn post_governed_readiness(
         &req.intelligence_policy_ref,
     )
     .await
-    .map_err(|error| AppError::Unavailable(error.to_string()))?;
+    .map_err(|error| {
+        let code = error
+            .downcast_ref::<crate::orchestrator::governed_bootstrap::ReportReadinessBlocker>()
+            .copied()
+            .unwrap_or(
+                crate::orchestrator::governed_bootstrap::ReportReadinessBlocker::ReadinessUnavailable,
+            );
+        let diagnostic =
+            crate::orchestrator::governed_bootstrap::readiness_blocker_diagnostic(code, &error);
+        tracing::warn!(
+            org_id = req.org_id,
+            company_id = req.company_id,
+            agent_id = req.agent_id,
+            blocker = ?code,
+            reason = diagnostic.reason,
+            stdb_status = diagnostic.stdb_status,
+            detail = diagnostic.detail,
+            "Governed readiness check blocked"
+        );
+        AppError::Unavailable(error.to_string())
+    })?;
     Ok(Json(serde_json::json!({
         "configuration": readiness,
         "database": state.config.stdb_module,
@@ -143,14 +165,14 @@ pub async fn post_report_readiness(
         ));
     }
     let actor = report_readiness_actor(&headers, &req)?;
-    crate::routes::evidence::require_scoped_capability_grant(
+    ActorSkillAccess::new(
         &state,
-        &actor.identity,
-        &actor.token,
         actor.organization_id,
         actor.company_id,
-        crate::routes::harness_descriptor::DESCRIPTOR_CAPABILITY,
-    )
+        &actor.token,
+        &actor.identity,
+    )?
+    .require(REPORT_ANALYSIS_SKILL_KEY)
     .await?;
     let blocker = if state.config.kong_llm_url.is_some() {
         Some(ReportReadinessBlocker::ModelPolicy)
@@ -213,11 +235,21 @@ pub async fn post_import_mapping(
     State(state): State<AppState>,
     Json(req): Json<GatewayImportMappingRequest>,
 ) -> AppResult<Json<ImportMappingResult>> {
-    validate_scope(req.org_id, req.company_id, &req.stdb_token)?;
-    let identity_hex = identity_or(req.identity_hex, "import-mapping");
+    validate_harness_scope(req.org_id, req.company_id, &req.stdb_token)?;
+    let identity_hex = req.identity_hex.unwrap_or_default();
+    ActorSkillAccess::new(
+        &state,
+        req.org_id,
+        req.company_id,
+        &req.stdb_token,
+        &identity_hex,
+    )?
+    .require(IMPORT_MAPPING_SKILL_KEY)
+    .await?;
     let policy = policy_for(
         &state,
         req.org_id,
+        req.company_id,
         IMPORT_MAPPING_SKILL_KEY,
         IMPORT_MAPPING_SKILL_VERSION,
         req.org_privacy_policy,
@@ -261,11 +293,21 @@ pub async fn post_insights_scan(
     State(state): State<AppState>,
     Json(req): Json<GatewayInsightsScanRequest>,
 ) -> AppResult<Json<InsightsScanHarnessResult>> {
-    validate_scope(req.org_id, req.company_id, &req.stdb_token)?;
-    let identity_hex = identity_or(req.identity_hex, "insights-scan");
+    validate_harness_scope(req.org_id, req.company_id, &req.stdb_token)?;
+    let identity_hex = req.identity_hex.unwrap_or_default();
+    ActorSkillAccess::new(
+        &state,
+        req.org_id,
+        req.company_id,
+        &req.stdb_token,
+        &identity_hex,
+    )?
+    .require(INSIGHTS_SCAN_SKILL_KEY)
+    .await?;
     let policy = policy_for(
         &state,
         req.org_id,
+        req.company_id,
         INSIGHTS_SCAN_SKILL_KEY,
         INSIGHTS_SCAN_SKILL_VERSION,
         req.org_privacy_policy,
@@ -308,12 +350,22 @@ pub async fn post_daily_briefing(
     State(state): State<AppState>,
     Json(req): Json<GatewayDailyBriefingRequest>,
 ) -> AppResult<Json<DailyBriefingResult>> {
-    validate_scope(req.org_id, req.company_id, &req.stdb_token)?;
+    validate_harness_scope(req.org_id, req.company_id, &req.stdb_token)?;
     let actor = ActorCredentials::new(req.stdb_token.clone(), req.identity_hex)
         .map_err(|error| AppError::Forbidden(error.to_string()))?;
+    ActorSkillAccess::new(
+        &state,
+        req.org_id,
+        req.company_id,
+        &actor.stdb_token,
+        &actor.identity_hex,
+    )?
+    .require(DAILY_BRIEFING_SKILL_KEY)
+    .await?;
     let policy = policy_for(
         &state,
         req.org_id,
+        req.company_id,
         DAILY_BRIEFING_SKILL_KEY,
         DAILY_BRIEFING_SKILL_VERSION,
         req.org_privacy_policy,
@@ -444,17 +496,12 @@ async fn run_llm_route(
     req: GatewayGovernedLlmSkillRequest,
     skill_key: &str,
 ) -> AppResult<Json<GovernedLlmSkillResult>> {
-    validate_scope(req.org_id, req.company_id, &req.stdb_token)?;
-    let identity_hex = identity_or(req.identity_hex, &skill_key.replace('_', "-"));
+    validate_harness_scope(req.org_id, req.company_id, &req.stdb_token)?;
+    let identity_hex = req.identity_hex.unwrap_or_default();
     run_llm_with_context(
         state,
         skill_key,
-        TrustedActorContext {
-            organization_id: req.org_id,
-            company_id: req.company_id,
-            identity: identity_hex,
-            token: req.stdb_token,
-        },
+        TrustedActorContext::new(&identity_hex, &req.stdb_token, req.org_id, req.company_id)?,
         GovernedLlmSkillInput {
             inputs: req.inputs,
             agent_id: req.agent_id,
@@ -474,9 +521,19 @@ async fn run_llm_with_context(
     input: GovernedLlmSkillInput,
     org_privacy_policy: OrgPrivacyPolicy,
 ) -> AppResult<Json<GovernedLlmSkillResult>> {
+    let org_id = actor.organization_id;
+    let company_id = actor.company_id;
+    tracing::info!(
+        stage = "harness_admission_started",
+        org_id,
+        company_id,
+        skill_key,
+        resume_run_id = ?input.resume_run_id
+    );
     let policy = policy_for(
         state,
         actor.organization_id,
+        actor.company_id,
         skill_key,
         LLM_BUNDLED_SKILL_VERSION,
         org_privacy_policy,
@@ -493,41 +550,53 @@ async fn run_llm_with_context(
         policy,
     )
     .await
-    .map_err(AppError::Internal)?;
+    .map_err(AppError::from_generation)
+    .inspect_err(|_| {
+        tracing::warn!(
+            stage = "harness_execution_failed",
+            org_id,
+            company_id,
+            skill_key
+        );
+    })?;
+    if let Some(run) = &result.run {
+        tracing::info!(
+            stage = "harness_run_returned",
+            org_id,
+            company_id,
+            skill_key,
+            run_id = run.run_id,
+            status = run.status.as_str(),
+            step_count = run.steps.len(),
+            citation_count = run.citations.len()
+        );
+    } else {
+        tracing::info!(
+            stage = "harness_policy_denied",
+            org_id,
+            company_id,
+            skill_key
+        );
+    }
     Ok(Json(result))
 }
 
 async fn policy_for(
     state: &AppState,
     org_id: u64,
+    company_id: u64,
     skill_key: &str,
     skill_version: u32,
     org_privacy_policy: OrgPrivacyPolicy,
 ) -> AppResult<PolicyEngine> {
-    let manifest = load_active_manifest(&state.stdb, org_id, skill_key, skill_version)
-        .await
-        .map_err(AppError::Forbidden)?;
+    let manifest =
+        load_builtin_execution_manifest(&state.stdb, org_id, company_id, skill_key, skill_version)
+            .await
+            .map_err(AppError::Forbidden)?;
     Ok(
         PolicyEngine::new(SkillRegistry::exact(manifest), ResourceRegistry::built_in())
             .with_org_privacy(org_privacy_policy),
     )
-}
-
-fn identity_or(identity_hex: Option<String>, fallback: &str) -> String {
-    identity_hex.unwrap_or_else(|| fallback.to_string())
-}
-
-fn validate_scope(org_id: u64, company_id: u64, stdb_token: &str) -> AppResult<()> {
-    if org_id == 0 {
-        return Err(AppError::BadRequest("org_id is required".into()));
-    }
-    if company_id == 0 {
-        return Err(AppError::BadRequest("company_id is required".into()));
-    }
-    if stdb_token.trim().is_empty() {
-        return Err(AppError::BadRequest("stdb_token is required".into()));
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -596,6 +665,70 @@ mod tests {
 #[cfg(test)]
 mod report_readiness_actor_tests {
     use super::*;
+
+    #[tokio::test]
+    async fn readiness_checks_the_same_skill_access_as_execution() {
+        use crate::routes::harness_descriptor::test_support;
+        use axum::{extract::Query, routing::get, Router};
+        use std::collections::HashMap;
+
+        let identity = "a".repeat(64);
+        let stub_identity = identity.clone();
+        let app = Router::new().route(
+            "/v1/ai/skills/access/check",
+            get(
+                move |Query(query): Query<HashMap<String, String>>, headers: HeaderMap| {
+                    let identity = stub_identity.clone();
+                    async move {
+                        assert_eq!(query["companyId"], "13");
+                        assert_eq!(query["skillKey"], REPORT_ANALYSIS_SKILL_KEY);
+                        assert_eq!(headers["x-stdb-identity"].to_str().unwrap(), identity);
+                        Json(serde_json::json!({
+                            "organizationId": 11,
+                            "companyId": 13,
+                            "actorIdentity": identity,
+                            "skillKey": REPORT_ANALYSIS_SKILL_KEY,
+                            "allowed": headers["authorization"] == "Bearer allowed",
+                        }))
+                    }
+                },
+            ),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut config = test_support::config();
+        config.api_server_url = Some(format!("http://{}", listener.local_addr().unwrap()));
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let state = test_support::state(config).await;
+        let request = || {
+            Json(ReportReadinessRequest {
+                org_id: 11,
+                company_id: 13,
+                agent_id: 7,
+            })
+        };
+        let headers = |token| {
+            lumiere_auth_context::ActorContext::new(&identity, token, 11, 13)
+                .unwrap()
+                .headers()
+                .unwrap()
+        };
+
+        let denied =
+            post_report_readiness(State(state.clone()), headers("revoked"), request()).await;
+        assert!(matches!(denied, Err(AppError::Forbidden(_))));
+        let allowed = post_report_readiness(State(state), headers("allowed"), request())
+            .await
+            .unwrap();
+        // The actor can run the skill without a descriptor grant; configuration
+        // still blocks this fixture before any paid dispatch.
+        assert!(matches!(
+            allowed.0.code,
+            Some(crate::orchestrator::governed_bootstrap::ReportReadinessBlocker::ProviderUnavailable)
+        ));
+        assert_eq!(allowed.0.billable_calls, 0);
+        server.abort();
+    }
+
     #[test]
     fn readiness_rejects_missing_actor_and_foreign_requested_scope() {
         let req = ReportReadinessRequest {

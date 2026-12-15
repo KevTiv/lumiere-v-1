@@ -18,7 +18,7 @@ function camelToSnake(key: string): string {
   return key.replace(/[A-Z]/g, (match) => `_${match.toLowerCase()}`)
 }
 
-function humanize(name: string): string {
+export function humanize(name: string): string {
   return name
     .replace(/[_-]+/g, " ")
     .replace(/\b\w/g, (character) => character.toUpperCase())
@@ -66,6 +66,7 @@ export function discoverQueryBuilderFields(
 
   for (const row of rows.slice(0, 50)) {
     for (const [key, raw] of Object.entries(row)) {
+      if (key.startsWith("custom:")) continue
       const nextKind = valueKind(raw)
       if (nextKind == null) continue
       const currentKind = kinds.get(key)

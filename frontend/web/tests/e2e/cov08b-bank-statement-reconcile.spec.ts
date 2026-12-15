@@ -185,15 +185,20 @@ test.describe("COV-08b exact bank statement reconciliation", { tag: ["@p0", "@co
     await expect(row).toContainText(statementName)
     await row.click()
     await page.getByRole("tab", { name: "Reconcile", exact: true }).click()
+    await page.setViewportSize({ width: 640, height: 460 })
     await page.getByRole("button", { name: "Manual reconcile", exact: true }).click()
     const dialog = page.getByRole("dialog", { name: /Bank statement/ })
-    await expect(dialog).toBeVisible()
+    await expect(dialog).toHaveAttribute("data-layout", "bounded")
+    const close = dialog.locator('[data-slot="dialog-footer"]').getByRole("button", { name: "Close" })
+    await expect(close).toBeInViewport({ ratio: 1 })
     await dialog.getByRole("button", { name: "Focus line" }).click()
     const desk = dialog.getByTestId("reconciliation-workbench")
     await expect(desk.getByTestId(`reconciliation-candidate-${moveLineId}`)).toBeVisible()
     await desk.getByTestId(`reconciliation-candidate-${moveLineId}`).getByRole("checkbox").check()
     await desk.getByRole("checkbox", { name: /I reviewed the statement/ }).check()
     await expect(desk.getByTestId("reconciliation-confirm")).toBeEnabled()
+    await expect.poll(() => dialog.locator('[data-slot="dialog-body"]').evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+    await expect(close).toBeInViewport({ ratio: 1 })
 
     const [accepted] = await Promise.all([
       page.waitForResponse(
