@@ -310,12 +310,7 @@ pub fn test_trial_balance_summary_balances(ctx: &ReducerContext) -> Result<(), S
         .company_id
         .checked_add(1)
         .ok_or("company id overflow in financial-report archive test")?;
-    match archive_financial_report(
-        ctx,
-        fixture.organization_id,
-        wrong_company_id,
-        report_id,
-    ) {
+    match archive_financial_report(ctx, fixture.organization_id, wrong_company_id, report_id) {
         Err(error) if error.contains("company") => {}
         Err(error) => {
             return Err(format!(
@@ -336,12 +331,7 @@ pub fn test_trial_balance_summary_balances(ctx: &ReducerContext) -> Result<(), S
         return Err("scope-denied archive changed the financial report".to_string());
     }
 
-    archive_financial_report(
-        ctx,
-        fixture.organization_id,
-        fixture.company_id,
-        report_id,
-    )?;
+    archive_financial_report(ctx, fixture.organization_id, fixture.company_id, report_id)?;
     let archived = ctx
         .db
         .financial_report()
@@ -352,12 +342,7 @@ pub fn test_trial_balance_summary_balances(ctx: &ReducerContext) -> Result<(), S
         return Err("financial report did not transition to Archived".to_string());
     }
 
-    match archive_financial_report(
-        ctx,
-        fixture.organization_id,
-        fixture.company_id,
-        report_id,
-    ) {
+    match archive_financial_report(ctx, fixture.organization_id, fixture.company_id, report_id) {
         Err(error) if error.contains("exported before archiving") => {}
         Err(error) => {
             return Err(format!(

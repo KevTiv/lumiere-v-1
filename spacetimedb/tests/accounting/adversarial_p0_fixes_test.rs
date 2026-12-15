@@ -97,11 +97,7 @@ fn journal_params(fixture: &OrgFixture, code: &str) -> CreateAccountJournalParam
 }
 
 fn seed_journal(ctx: &ReducerContext, fixture: &OrgFixture, code: &str) -> Result<u64, String> {
-    create_account_journal(
-        ctx,
-        fixture.organization_id,
-        journal_params(fixture, code),
-    )?;
+    create_account_journal(ctx, fixture.organization_id, journal_params(fixture, code))?;
     ctx.db
         .account_journal()
         .iter()
