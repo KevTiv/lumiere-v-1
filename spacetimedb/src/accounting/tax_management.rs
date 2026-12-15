@@ -1106,7 +1106,7 @@ pub fn update_tax_schedule(
 
 const DUE_SOON_MICROS: i64 = 7 * 24 * 60 * 60 * 1_000_000;
 
-fn open_deadline_status(now: Timestamp, due: Timestamp) -> TaxDeadlineStatus {
+pub(crate) fn open_deadline_status(now: Timestamp, due: Timestamp) -> TaxDeadlineStatus {
     let remaining = due
         .to_micros_since_unix_epoch()
         .saturating_sub(now.to_micros_since_unix_epoch());
@@ -1287,10 +1287,7 @@ pub fn create_tax_deadline(
         require_company_in_organization(ctx, organization_id, company_id)?;
     }
     if params.tax_obligation_id.is_some() {
-        return Err(
-            "tax obligation IDs are unsupported until a typed obligation relation exists"
-                .to_string(),
-        );
+        return Err("Link an existing deadline through the formalities register".to_string());
     }
 
     if params.title.trim().is_empty() {

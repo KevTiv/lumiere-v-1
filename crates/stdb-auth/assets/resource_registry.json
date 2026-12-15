@@ -1,4 +1,23 @@
 {
+  "formalities": {
+    "aliases": [
+      "formalities",
+      "formal_occurrence"
+    ],
+    "default_restricted": [
+      "snapshot_json",
+      "owner",
+      "reviewer",
+      "created_by",
+      "company_id",
+      "revision"
+    ],
+    "mandatory": [
+      "id",
+      "organization_id"
+    ],
+    "table": "formal_occurrence"
+  },
   "account-account-types": {
     "aliases": [
       "account-account-types",

@@ -1105,6 +1105,11 @@ pub fn resolve_http_sql_columns(
     resource_key: &str,
     field_access: Option<&FieldAccessContext>,
 ) -> Result<Vec<String>, String> {
+    // This private projection requires participant and live evidence checks
+    // even for privileged clients. Generic list, export and search cannot select it.
+    if matches!(resource_key, "formalities" | "formal_occurrence") {
+        return Err("Use the scoped formalities reader".into());
+    }
     let restricted = resolve_read_columns(resource_key, field_access)?;
     let reg =
         registry_get(resource_key).ok_or_else(|| format!("unknown resource: {resource_key}"))?;

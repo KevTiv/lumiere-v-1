@@ -33,6 +33,15 @@
   ],
   "reducers": [
     {
+      "source": "spacetimedb/src/formalities/mod.rs",
+      "function": "change_formality",
+      "operation": "change_formality",
+      "operation_id": "erp.change_formality",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ]
+    },
+    {
       "source": "spacetimedb/src/hr/leaves/cancellation.rs",
       "function": "cancel",
       "operation": "cancel_approved_leave",

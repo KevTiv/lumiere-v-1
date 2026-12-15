@@ -7,7 +7,7 @@ The [delivery plan](../plans/tenant-formalities-and-contract-lifecycle.md#phase-
 From the repository root, with the Rust WASM target and web dependencies installed, choose a **new** local database name beginning with `formalities-`. Run a local SpacetimeDB server on the specified port.
 
 ```sh
-cargo build --manifest-path spacetimedb/Cargo.toml --locked --target wasm32-unknown-unknown --profile ci-contracts
+LUMIERE_ENABLE_DEV_REDUCERS=1 cargo build --manifest-path spacetimedb/Cargo.toml --locked --target wasm32-unknown-unknown --profile ci-contracts
 spacetime publish formalities-p0 --server http://127.0.0.1:39170 --bin-path spacetimedb/target/wasm32-unknown-unknown/ci-contracts/lumiere_v1.wasm --no-config
 scripts/test-formalities-baseline.sh formalities-p0 39170
 ```

@@ -3371,6 +3371,12 @@
   "FleetVehicleServiceType": {
     "company_id": "u64"
   },
+  "FormalObligation": {
+    "tax_deadline_id": "u64",
+    "original_status": "TaxDeadlineStatus",
+    "original_completed_at": "timestamp",
+    "original_completed_by": "identity"
+  },
   "FxRevaluationRun": {
     "reference": "string",
     "create_uid": "identity",

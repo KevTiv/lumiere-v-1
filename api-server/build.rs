@@ -90,7 +90,11 @@ fn generate_contents(registry_path: &Path, bindings_dir: &Path) -> Result<String
     if let Some(obj) = reg.as_object() {
         for (_k, v) in obj {
             if let Some(t) = v.get("table").and_then(|x| x.as_str()) {
-                tables.insert(t.to_string());
+                // Duty visibility depends on the participant and current proof
+                // access. Only the authenticated register watch may notify it.
+                if t != "formal_occurrence" {
+                    tables.insert(t.to_string());
+                }
             }
         }
     }

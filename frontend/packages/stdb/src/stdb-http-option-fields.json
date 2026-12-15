@@ -3371,6 +3371,12 @@
   "FleetVehicleServiceType": [
     "company_id"
   ],
+  "FormalObligation": [
+    "tax_deadline_id",
+    "original_status",
+    "original_completed_at",
+    "original_completed_by"
+  ],
   "FxRevaluationRun": [
     "reference",
     "create_uid",

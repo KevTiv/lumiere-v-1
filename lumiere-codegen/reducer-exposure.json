@@ -2,6 +2,11 @@
   "version": 1,
   "reducers": [
     {
+      "name": "change_formality",
+      "exposure": "session",
+      "reason": "Company-bound manual formalities with live role, assignment and source checks."
+    },
+    {
       "name": "register_ai_chat_acceptance_fixture",
       "exposure": "denied",
       "reason": "Platform superuser-only native acceptance fixture registration; release CI is read-only."

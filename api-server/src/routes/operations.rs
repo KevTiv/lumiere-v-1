@@ -111,9 +111,39 @@ async fn post_operation_inner(
 
     let correlation_id = context.correlation_id().to_string();
     let index_target = crate::ai_index_queue::indexable_target(contract, &args);
-    let response = execute_reducer_call(&context, contract, args)
+    let formality = if contract.name == "change_formality" {
+        require_expected_account(&headers, organization_id, context.actor_identity())?;
+        let company = args
+            .get(1)
+            .and_then(Value::as_u64)
+            .ok_or_else(|| ApiError::BadRequest("Company required".into()))?;
+        let request = args
+            .get(4)
+            .and_then(Value::as_str)
+            .ok_or_else(|| ApiError::BadRequest("Request ID required".into()))?;
+        Some((company, request.to_owned()))
+    } else {
+        None
+    };
+    let mut response = execute_reducer_call(&context, contract, args)
+        .await
+        .map_err(|err| match err {
+            ApiError::Unprocessable(ref message)
+                if formality.is_some() && message.contains("Conflict:") =>
+            {
+                OperationError::Dispatch(ApiError::Conflict(
+                    "Duty changed. Reload and review before retrying.".into(),
+                ))
+            }
+            _ => OperationError::Dispatch(err),
+        })?;
+    if let Some((company, request)) = formality {
+        response.0["outcome"] = crate::document_blobs::publications::formalities::result(
+            &state, &session, company, &request,
+        )
         .await
         .map_err(OperationError::Dispatch)?;
+    }
     if let Some(target) = index_target {
         enqueue_ai_index_job(&context, target).await;
     }
@@ -276,6 +306,11 @@ pub(crate) async fn post_compat_reducer(
         .await?
         .ok_or(ApiError::Unauthorized)?;
     let contract = session_reducer_contract(&reducer)?;
+    if contract.name == "change_formality" {
+        return Err(ApiError::Forbidden(
+            "Use the named formalities command".into(),
+        ));
+    }
     let client = state.client_with_token(&session.stdb_token);
     let context = TrustedOperationContext::from_session_with_placement(
         &session,

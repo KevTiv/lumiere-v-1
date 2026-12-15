@@ -272,6 +272,12 @@ export function useTaxDeadlineAdministration({
     }
     const actions: EntityAction[] = [
       {
+        id: "open-formalities",
+        label: t("formalities.title", { defaultValue: "Formalities register" }),
+        permission: { resource: "formal_occurrence", action: "read" },
+        onClick: () => { window.location.assign("/formalities") },
+      },
+      {
         id: "tax-deadline-new",
         label: newLabel,
         permission: { resource: "tax_deadline", action: "create" },

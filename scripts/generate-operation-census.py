@@ -39,6 +39,7 @@ DOMAIN_OWNERS = {
     "documents": "COV-18",
     "expenses": "COV-11",
     "fleet": "COV-15",
+    "formalities": "COV-08",
     "forms": "COV-22",
     "helpdesk": "COV-14",
     "hr": "COV-09",

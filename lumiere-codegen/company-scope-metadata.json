@@ -17,6 +17,19 @@
   },
   "reducers": [
     {
+      "name": "change_formality",
+      "company_paths": [
+        {
+          "path": [
+            "company_id"
+          ],
+          "required": true,
+          "nullable": false,
+          "meaning": "Legal entity responsible for this manual duty and its proof"
+        }
+      ]
+    },
+    {
       "name": "finish_manufacturing_order_with_tracking",
       "company_paths": [
         {

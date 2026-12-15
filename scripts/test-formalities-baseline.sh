@@ -8,10 +8,10 @@ if [[ ! "$database" =~ ^formalities-[a-z0-9-]+$ || ! "$port" =~ ^[0-9]{1,5}$ ]];
   echo 'Expected a formalities-* database and numeric localhost port.' >&2
   exit 2
 fi
-python3 -B -m unittest scripts.tests.test_formalities_baseline
+python3 -B -m unittest scripts.tests.test_formalities_baseline scripts.tests.test_formalities_migration_preview
 (
   cd frontend/web
-  node --import tsx --test 'app/(modules)/accounting/tax-deadline-actions.test.ts' 'app/(modules)/documents/'*.test.ts
+  node --import tsx --test 'app/(modules)/formalities/register.test.ts' 'app/(modules)/accounting/tax-deadline-actions.test.ts' 'app/(modules)/documents/'*.test.ts
 )
 failures=0
 for suite in run_all_accounting_tests run_documents_wave_{a,b,c,d,e}_tests \

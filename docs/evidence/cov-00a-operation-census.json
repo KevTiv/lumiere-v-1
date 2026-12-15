@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
   "summary": {
-    "total_operations": 1548,
-    "client_facing_operations": 975,
+    "total_operations": 1549,
+    "client_facing_operations": 976,
     "non_client_operations": 573,
     "unowned_client_facing": 0,
     "review_required": 0,
-    "reconciled_reducer_rows": 1284,
+    "reconciled_reducer_rows": 1285,
     "contract_only_operations": 264,
     "by_owner": {
       "COV-03": 78,
@@ -14,7 +14,7 @@
       "COV-05": 76,
       "COV-06": 145,
       "COV-07": 38,
-      "COV-08": 173,
+      "COV-08": 174,
       "COV-09": 69,
       "COV-10": 50,
       "COV-11": 37,
@@ -37,7 +37,7 @@
       "future-disabled": 76,
       "horizontal": 161,
       "internal-support": 578,
-      "primary-workflow": 733
+      "primary-workflow": 734
     }
   },
   "operations": [
@@ -2116,6 +2116,18 @@
       "reducer": "cancel_workflow_timer",
       "source": "workflow/delivery.rs",
       "basis": "canonical source domain workflow; detected UI caller on horizontal surface"
+    },
+    {
+      "operation": "change_formality",
+      "contract_file": "finance-commercial.json",
+      "semantic_kind": "command",
+      "client_facing": true,
+      "owner": "COV-08",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
+      "reducer": "change_formality",
+      "source": "formalities/mod.rs",
+      "basis": "canonical source domain formalities; detected UI caller"
     },
     {
       "operation": "check_ai_agent_activation",

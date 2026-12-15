@@ -1,5 +1,7 @@
 //! HTTP process lifecycle: environment, tracing, listener and serving.
 mod cors;
+#[cfg(test)]
+mod formalities_test;
 mod router;
 
 use crate::{config::Config, state::AppState};
