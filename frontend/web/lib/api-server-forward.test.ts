@@ -90,6 +90,7 @@ describe("authoritative draft readback gateway URL", () => {
 
   it("forwards the reviewed draft and dashboard endpoints without redirecting other reports", () => {
     const paths = [
+      "/api/authoritative-search/proposals?companyId=7&label=P-17",
       "/api/inventory/reviewed-stock-drafts/9/65f9ec6e-1fe1-4fdb-a72a-fa4b0d1cb4fc?organizationId=12",
       "/api/reports/dashboards/9/8/publish",
     ]

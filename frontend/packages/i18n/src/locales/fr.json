@@ -950,6 +950,18 @@
       "lateDeliveries": {
         "label": "Livraisons en retard",
         "aliases": "livraisons en retard|expéditions en retard"
+      },
+      "reviewApproval": {
+        "label": "Examiner une demande d’approbation",
+        "aliases": "examiner une demande|demande d’approbation|examiner une approbation"
+      },
+      "importJob": {
+        "label": "Ouvrir la tâche d’importation",
+        "aliases": "tâche d’importation|ouvrir la tâche d’importation|import"
+      },
+      "reviewProposal": {
+        "label": "Examiner la proposition",
+        "aliases": "examiner la proposition|ouvrir la proposition|examiner une proposition"
       }
     },
     "recent": {
@@ -972,6 +984,56 @@
       "darkMode": "Passer au thème sombre",
       "comfortableDensity": "Passer à l’affichage confortable",
       "compactDensity": "Passer à l’affichage compact"
+    },
+    "records": {
+      "actions": {
+        "service": {
+          "label": "Historique d’entretien",
+          "aliases": "entretien|entretien du véhicule|historique d’entretien|révision"
+        },
+        "inspect": {
+          "label": "Contrôles techniques",
+          "aliases": "inspecter|contrôle technique|contrôles des véhicules"
+        },
+        "timeEntries": {
+          "label": "Heures saisies",
+          "aliases": "heures saisies|feuilles de temps du projet"
+        },
+        "quality": {
+          "label": "Qualité de fabrication",
+          "aliases": "contrôle qualité|vérifier la qualité"
+        },
+        "closeSession": {
+          "label": "Contrôle de la session de caisse",
+          "aliases": "fermer|fermer la session|fermer la caisse|clôture de caisse"
+        },
+        "reschedule": {
+          "label": "Vérifier l’événement",
+          "aliases": "reprogrammer|reprogrammer un événement|reporter"
+        },
+        "versions": {
+          "label": "Historique des versions",
+          "aliases": "versions|versions du document"
+        }
+      }
+    },
+    "addons": {
+      "weighIn": {
+        "label": "Enregistrer une pesée",
+        "aliases": "peser le troupeau|peser le lot|pesée|peser"
+      },
+      "flockCosts": {
+        "label": "Voir les coûts du lot",
+        "aliases": "coûts du troupeau|coûts du lot"
+      },
+      "creditHold": {
+        "label": "Examiner le blocage de crédit",
+        "aliases": "crédit bloqué|blocage de crédit"
+      },
+      "delivery": {
+        "label": "Examiner l’anomalie de livraison",
+        "aliases": "anomalie de livraison|problème de livraison"
+      }
     }
   },
   "workspaceShell": {

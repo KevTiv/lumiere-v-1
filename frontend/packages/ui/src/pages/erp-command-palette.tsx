@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react"
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactElement } from "react"
 import { useRouter } from "next/navigation"
 import { defaultFilter } from "cmdk"
 import {
@@ -52,6 +52,8 @@ import {
 export { pushRecentCommand, readRecentCommands, recentCommandsStorageKey, type RecentCommandItem }
 
 function filterCommand(value: string, query: string, keywords?: string[]) {
+  // Already ranked by the record source. Register with cmdk for keyboard selection.
+  if (value.startsWith("record:")) return 1
   if (!value.startsWith("workflow:")) return defaultFilter(value, query, keywords)
   // Match complete aliases independently. Concatenating them makes exact phrases rank as fuzzy hits.
   const scores = keywords?.map((term) => scoreSearchMatch(query, term)) ?? []
@@ -64,11 +66,21 @@ export interface ErpCommandPaletteProps {
   onOpenAIChat?: () => void
   onOpenNotebook?: () => void
   onOpenJournal?: () => void
+  onWorkflowSelect?: (key: string, href: string) => void
+  onEmptySearch?: () => void
   /** Apply the fail-closed first-test-organization product admission profile. */
   firstOrgProfile?: boolean
   farmOperationsEnabled?: boolean
   /** Record page of a model (e.g. `recordPageHref`); models with no page fall back to their module tab. */
   recordHref?: (model: string, id: string) => string | undefined
+  /** Return null for ordinary searches. A recognized action owns the lookup, including on denial. */
+  renderWorkflowResults?: (options: {
+    query: string
+    t: (key: string, options: { defaultValue: string }) => string
+    allowedSurfaceIds: ReadonlySet<string>
+    onNavigate: (href: string, workflowKey?: string) => void
+    onSummary: (summary: RecordSearchSummary) => void
+  }) => ReactElement | null
 }
 
 export function ErpCommandPalette({
@@ -77,9 +89,12 @@ export function ErpCommandPalette({
   onOpenAIChat,
   onOpenNotebook,
   onOpenJournal,
+  onWorkflowSelect,
+  onEmptySearch,
   firstOrgProfile = false,
   farmOperationsEnabled = false,
   recordHref,
+  renderWorkflowResults,
 }: ErpCommandPaletteProps) {
   const [internalOpen, setOpenState] = useState(false)
   const open = controlledOpen ?? internalOpen
@@ -87,18 +102,21 @@ export function ErpCommandPalette({
   const deferredSearch = useDeferredValue(search)
   const [recentItems, setRecentItems] = useState<RecentCommandItem[]>([])
   const [recordSummary, setRecordSummary] = useState<RecordSearchSummary | null>(null)
+  const emptyMessage = useRef<HTMLDivElement>(null)
   const { organizationId } = useErpSession()
   const scope = useWorkspaceScope()
   const scopeKey = scope ? JSON.stringify([scope.identity, scope.organizationId, scope.companyId]) : ""
   const themeCtx = useOptionalTheme()
   const setOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
     const value = typeof next === "function" ? next(open) : next
+    // Count once on dismissal, never on a transient prefix or a failed lookup.
+    if (open && !value && search.trim() && emptyMessage.current) onEmptySearch?.()
     setOpenState(value)
     onOpenChange?.(value)
     // The next opening starts from an empty query.
     setSearch("")
     setRecordSummary(null)
-  }, [onOpenChange, open])
+  }, [onOpenChange, open, onEmptySearch, search])
   const router = useRouter()
   const { checkPermission, isAdmin, permissionsReady } = useRBAC()
   const { t } = useTranslation()
@@ -173,7 +191,8 @@ export function ErpCommandPalette({
     (model: string, id: string) => recordHref?.(model, id),
     [recordHref],
   )
-  const showEmpty = !recordSearchActive || (recordSummary != null && !recordSummary.loading && !recordSummary.failed && recordSummary.count === 0)
+  const showEmpty = search === deferredSearch && (!recordSearchActive ||
+    (recordSummary != null && !recordSummary.loading && !recordSummary.failed && recordSummary.count === 0))
 
   const runAction = useCallback((action: () => void) => {
     setOpen(false)
@@ -195,8 +214,17 @@ export function ErpCommandPalette({
     const destination = workflows.find((item) => item.key === key)
     if (!destination || !scopeKey) return
     rememberWorkflow(scopeKey, key)
+    onWorkflowSelect?.(key, destination.href)
     navigate(destination.href)
   }
+
+  const navigateRecord = (href: string, key?: string) => {
+    if (key) onWorkflowSelect?.(key, href)
+    navigate(href)
+  }
+  const workflowResults = recordSearchActive
+    ? renderWorkflowResults?.({ query: deferredSearch, t, allowedSurfaceIds, onNavigate: navigateRecord, onSummary: setRecordSummary })
+    : null
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -273,7 +301,7 @@ export function ErpCommandPalette({
           onValueChange={setSearch}
         />
         <CommandList>
-          {showEmpty ? <CommandEmpty>No results found.</CommandEmpty> : null}
+          {showEmpty ? <CommandEmpty ref={emptyMessage}>No results found.</CommandEmpty> : null}
 
           {!query && (visibleRecents.length > 0 || recentWorkflows.length > 0) ? (
             <>
@@ -319,7 +347,7 @@ export function ErpCommandPalette({
             </CommandGroup>
           ) : null}
 
-          {recordSearchActive && organizationId != null ? (
+          {workflowResults ?? (recordSearchActive && organizationId != null ? (
             <RecordSearchResults
               key={scopeKey}
               organizationId={BigInt(organizationId)}
@@ -327,10 +355,10 @@ export function ErpCommandPalette({
               allowedResources={allowedResources}
               allowedSurfaceIds={allowedSurfaceIds}
               recordHref={resolveRecordHref}
-              onNavigate={(href) => navigate(href)}
+              onNavigate={navigateRecord}
               onSummary={setRecordSummary}
             />
-          ) : null}
+          ) : null)}
 
           {isRecordSearchQuery(search) && workspaceLinks.length > 0 ? (
             <CommandGroup heading={t("commandPalette.workspaces.heading", { defaultValue: "Go to workspace" })}>

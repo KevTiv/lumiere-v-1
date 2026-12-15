@@ -555,6 +555,18 @@
       "lateDeliveries": {
         "label": "Usafirishaji uliochelewa",
         "aliases": "usafirishaji uliochelewa|mizigo iliyochelewa"
+      },
+      "reviewApproval": {
+        "label": "Kagua ombi la idhini",
+        "aliases": "kagua ombi la idhini|ombi la idhini"
+      },
+      "importJob": {
+        "label": "Fungua kazi ya kuingiza data",
+        "aliases": "kazi ya kuingiza data|fungua kazi ya kuingiza data"
+      },
+      "reviewProposal": {
+        "label": "Kagua pendekezo",
+        "aliases": "kagua pendekezo|fungua pendekezo"
       }
     },
     "recent": {
@@ -577,6 +589,56 @@
       "darkMode": "Badili hadi mwonekano wa giza",
       "comfortableDensity": "Ongeza nafasi kati ya safu",
       "compactDensity": "Punguza nafasi kati ya safu"
+    },
+    "records": {
+      "actions": {
+        "service": {
+          "label": "Historia ya matengenezo",
+          "aliases": "matengenezo|matengenezo ya gari|historia ya matengenezo"
+        },
+        "inspect": {
+          "label": "Ukaguzi",
+          "aliases": "kagua|ukaguzi wa magari"
+        },
+        "timeEntries": {
+          "label": "Saa zilizorekodiwa",
+          "aliases": "saa zilizorekodiwa|saa za mradi"
+        },
+        "quality": {
+          "label": "Ubora wa uzalishaji",
+          "aliases": "ukaguzi wa ubora|kagua ubora"
+        },
+        "closeSession": {
+          "label": "Ukaguzi wa kipindi cha kaunta",
+          "aliases": "funga|funga kipindi|funga kaunta"
+        },
+        "reschedule": {
+          "label": "Kagua tukio",
+          "aliases": "panga upya|panga upya tukio"
+        },
+        "versions": {
+          "label": "Historia ya matoleo",
+          "aliases": "matoleo|matoleo ya hati"
+        }
+      }
+    },
+    "addons": {
+      "weighIn": {
+        "label": "Rekodi uzito",
+        "aliases": "pima mifugo|pima kundi|upimaji wa uzito|pima uzito"
+      },
+      "flockCosts": {
+        "label": "Fungua gharama za kundi",
+        "aliases": "gharama za mifugo|gharama za kundi"
+      },
+      "creditHold": {
+        "label": "Kagua zuio la mkopo",
+        "aliases": "mkopo umezuiwa|zuio la mkopo"
+      },
+      "delivery": {
+        "label": "Kagua hitilafu ya usafirishaji",
+        "aliases": "hitilafu ya usafirishaji|tatizo la usafirishaji"
+      }
     }
   },
   "workspaceShell": {
