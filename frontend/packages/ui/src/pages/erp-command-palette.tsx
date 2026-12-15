@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useDeferredValue, useEffect, useMemo, useState, type ReactElement } from "react"
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactElement } from "react"
 import { useRouter } from "next/navigation"
 import { defaultFilter } from "cmdk"
 import {
@@ -66,6 +66,8 @@ export interface ErpCommandPaletteProps {
   onOpenAIChat?: () => void
   onOpenNotebook?: () => void
   onOpenJournal?: () => void
+  onWorkflowSelect?: (key: string, href: string) => void
+  onEmptySearch?: () => void
   /** Apply the fail-closed first-test-organization product admission profile. */
   firstOrgProfile?: boolean
   farmOperationsEnabled?: boolean
@@ -87,6 +89,8 @@ export function ErpCommandPalette({
   onOpenAIChat,
   onOpenNotebook,
   onOpenJournal,
+  onWorkflowSelect,
+  onEmptySearch,
   firstOrgProfile = false,
   farmOperationsEnabled = false,
   recordHref,
@@ -98,18 +102,21 @@ export function ErpCommandPalette({
   const deferredSearch = useDeferredValue(search)
   const [recentItems, setRecentItems] = useState<RecentCommandItem[]>([])
   const [recordSummary, setRecordSummary] = useState<RecordSearchSummary | null>(null)
+  const emptyMessage = useRef<HTMLDivElement>(null)
   const { organizationId } = useErpSession()
   const scope = useWorkspaceScope()
   const scopeKey = scope ? JSON.stringify([scope.identity, scope.organizationId, scope.companyId]) : ""
   const themeCtx = useOptionalTheme()
   const setOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
     const value = typeof next === "function" ? next(open) : next
+    // Count once on dismissal, never on a transient prefix or a failed lookup.
+    if (open && !value && search.trim() && emptyMessage.current) onEmptySearch?.()
     setOpenState(value)
     onOpenChange?.(value)
     // The next opening starts from an empty query.
     setSearch("")
     setRecordSummary(null)
-  }, [onOpenChange, open])
+  }, [onOpenChange, open, onEmptySearch, search])
   const router = useRouter()
   const { checkPermission, isAdmin, permissionsReady } = useRBAC()
   const { t } = useTranslation()
@@ -207,10 +214,14 @@ export function ErpCommandPalette({
     const destination = workflows.find((item) => item.key === key)
     if (!destination || !scopeKey) return
     rememberWorkflow(scopeKey, key)
+    onWorkflowSelect?.(key, destination.href)
     navigate(destination.href)
   }
 
-  const navigateRecord = (href: string) => navigate(href)
+  const navigateRecord = (href: string, key?: string) => {
+    if (key) onWorkflowSelect?.(key, href)
+    navigate(href)
+  }
   const workflowResults = recordSearchActive
     ? renderWorkflowResults?.({ query: deferredSearch, t, allowedSurfaceIds, onNavigate: navigateRecord, onSummary: setRecordSummary })
     : null
@@ -290,7 +301,7 @@ export function ErpCommandPalette({
           onValueChange={setSearch}
         />
         <CommandList>
-          {showEmpty ? <CommandEmpty>No results found.</CommandEmpty> : null}
+          {showEmpty ? <CommandEmpty ref={emptyMessage}>No results found.</CommandEmpty> : null}
 
           {!query && (visibleRecents.length > 0 || recentWorkflows.length > 0) ? (
             <>

@@ -96,6 +96,24 @@ test.describe("Finance Alpha discovery", { tag: ["@p0", "@finance-alpha"] }, () 
     })
   }
 
+  test("finds the low-stock work queue from Reports without dispatching a business action", async ({ page }) => {
+    const writes = observeWrites(page)
+    await gotoModule(page, "/reports", "reports")
+    await page.getByTestId("workspace-search").click()
+    const palette = page.getByRole("dialog", { name: "Command Palette", exact: true })
+    const search = palette.getByRole("combobox")
+    await search.fill("low stock")
+    await expect(palette.getByRole("option", { name: "Low stock" })).toHaveAttribute("aria-selected", "true")
+    await search.press("Enter")
+    await expect(page).toHaveURL((url) => url.pathname === "/warehouse"
+      && url.searchParams.get("tab") === "stock"
+      && url.searchParams.get("ownerQueue") === "low-stock")
+    await expect(page.getByTestId("owner-queue-scope")).toContainText("Low-stock alerts")
+    await page.goBack()
+    await expect(page.getByTestId("module-view-reports")).toBeVisible()
+    expect(writes).toEqual([])
+  })
+
   test("keeps supporting Settings and limits form and import catalogs", async ({ page }) => {
     const writes = observeWrites(page)
     await gotoModule(page, "/settings")

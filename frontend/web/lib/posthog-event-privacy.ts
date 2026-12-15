@@ -1,4 +1,5 @@
 import type { CaptureResult } from "posthog-js"
+import { isWorkflowSearchKey } from "./workflow-search-events"
 
 const productEvents = new Set([
   "$pageview",
@@ -21,6 +22,15 @@ const productEvents = new Set([
   "user_signed_in",
   "user_signed_up",
   "workflow_transition",
+  "workflow_search_selected",
+  "workflow_search_arrived",
+  "workflow_search_empty",
+])
+
+// Only established terminal operations are useful when measuring follow-through after search.
+const transitionKeys = new Set([
+  "inventory.cycle-count.post", "inventory.stock-quant.move", "inventory.replenishment.schedule",
+  "accounting.invoice.post", "accounting.payment.register", "accounting.payment.post", "accounting.payment.reconcile",
 ])
 
 const routeGroups = new Set([
@@ -51,6 +61,8 @@ type ProductEventProperties = {
   ai_mapped?: boolean
   status?: "applied" | "approval_pending" | "failed"
   durationMs?: number
+  workflow_key?: string
+  transition_key?: string
 }
 
 /** Allow explicit business events and their coarse metrics at the SDK send boundary. */
@@ -72,7 +84,13 @@ export function privateProductEvent(event: CaptureResult | null): CaptureResult 
     if (boundedCount(input.rows_imported)) properties.rows_imported = input.rows_imported
     if (boundedCount(input.duplicates_skipped)) properties.duplicates_skipped = input.duplicates_skipped
     if (typeof input.ai_mapped === "boolean") properties.ai_mapped = input.ai_mapped
+  } else if (event.event === "workflow_search_selected" || event.event === "workflow_search_arrived") {
+    if (!isWorkflowSearchKey(input.workflow_key)) return null
+    properties.workflow_key = input.workflow_key
   } else if (event.event === "workflow_transition") {
+    if (typeof input.transitionId === "string" && transitionKeys.has(input.transitionId)) {
+      properties.transition_key = input.transitionId
+    }
     if (input.status === "applied" || input.status === "approval_pending" || input.status === "failed") {
       properties.status = input.status
     }

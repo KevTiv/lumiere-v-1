@@ -148,6 +148,46 @@ function type(text: string) {
 }
 
 describe("Workflow discovery", () => {
+  it("reports selected workflow keys only for workflow entries", () => {
+    const select = vi.fn()
+    render(<ErpCommandPalette onWorkflowSelect={select} recordHref={recordHref} />)
+    const open = () => fireEvent.keyDown(window, { key: "k", ctrlKey: true })
+    open()
+    type("count stock")
+    fireEvent.click(screen.getByRole("option", { name: "Start a cycle count" }))
+    expect(select).toHaveBeenLastCalledWith("cycleCount", "/warehouse?tab=cycle-wizard")
+    open()
+    type("SO001")
+    fireEvent.click(screen.getByTestId("erp-command-palette-record-sale_order-1"))
+    expect(select).toHaveBeenCalledTimes(1)
+    data.rows.project_project = [{ id: 3, name: "PR-24", organizationId, companyId: 11 }]
+    open()
+    type("time entries PR-24")
+    fireEvent.click(screen.getByTestId("erp-command-palette-record-project_project-3"))
+    expect(select).toHaveBeenLastCalledWith("timeEntries", "/projects?tab=timesheets&filter=projectId%3A3")
+  })
+
+  it("counts a dismissed empty search once and ignores loading or failed searches", () => {
+    const empty = vi.fn()
+    render(<ErpCommandPalette onEmptySearch={empty} />)
+    const toggle = () => fireEvent.keyDown(window, { key: "k", ctrlKey: true })
+    toggle()
+    type("zz-no-match")
+    expect(empty).not.toHaveBeenCalled()
+    toggle()
+    expect(empty.mock.calls).toEqual([[]])
+    data.loading = true
+    toggle()
+    type("zz-loading")
+    toggle()
+    data.loading = false
+    data.failed.add("sale_order")
+    toggle()
+    type("zz-error")
+    toggle()
+    expect(empty).toHaveBeenCalledTimes(1)
+  })
+
   it.each([
     ["count stock", "Start a cycle count", "/warehouse?tab=cycle-wizard"],
     ["review count", "Review stock counts", "/warehouse?tab=cycle-counts"],
