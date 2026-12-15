@@ -288,6 +288,9 @@ export function ModuleView({
   const navigationAreas = config.tabNavigation === "areas"
     ? buildModuleNavigationAreas(config.tabs, config.tabGroups, t("common.moduleNavigation.overview", { defaultValue: "Overview" })) : []
   const currentArea = navigationAreas.find((area) => area.tabIds.includes(activeTab)) ?? navigationAreas[0]
+  // Keep the server-rendered trigger linked to the client-only popup across hydration.
+  const areaTriggerId = `module-area-${config.id}`
+  const areaPopupId = `${areaTriggerId}-options`
   const tabAreas = Object.fromEntries(navigationAreas.flatMap((area) => area.tabIds.map((tabId) => [tabId, area.id])))
   const visibleTabs = currentArea ? config.tabs.filter((tab) => currentArea.tabIds.includes(tab.id)) : config.tabs
   const prevActiveTabRef = useRef<string | null>(null)
@@ -574,17 +577,23 @@ export function ModuleView({
         {currentArea ? (
           <>
             <div className="flex flex-wrap items-center gap-2" data-testid={`module-navigation-${config.id}`}>
-              <Label htmlFor={`module-area-${config.id}`}>
+              <Label htmlFor={areaTriggerId}>
                 {t("common.moduleNavigation.area", { defaultValue: "Task area" })}
               </Label>
               <Select value={currentArea.id} onValueChange={(id) => {
                 const area = navigationAreas.find((candidate) => candidate.id === id)
                 if (area?.tabIds[0]) setActiveTab(area.tabIds[0])
               }}>
-                <SelectTrigger id={`module-area-${config.id}`} data-testid={`module-area-${config.id}`} data-tab-areas={JSON.stringify(tabAreas)} className="min-w-[min(100%,10rem)] max-w-full flex-1 sm:max-w-64">
+                <SelectTrigger
+                  id={areaTriggerId}
+                  aria-controls={areaPopupId}
+                  data-testid={areaTriggerId}
+                  data-tab-areas={JSON.stringify(tabAreas)}
+                  className="min-w-[min(100%,10rem)] max-w-full flex-1 sm:max-w-64"
+                >
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent><SelectGroup>
+                <SelectContent id={areaPopupId}><SelectGroup>
                   {navigationAreas.map((area) => <SelectItem key={area.id} value={area.id}>{area.label}</SelectItem>)}
                 </SelectGroup></SelectContent>
               </Select>

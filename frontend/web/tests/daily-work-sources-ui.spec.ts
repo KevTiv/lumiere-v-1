@@ -4,6 +4,7 @@ test("workflow search rechecks access mid-query and opens the exact project’s 
   page,
 }) => {
   const writes: string[] = [];
+  const packLookups: string[] = [];
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const { pathname } = new URL(request.url());
@@ -11,15 +12,7 @@ test("workflow search rechecks access mid-query and opens the exact project’s 
       writes.push(pathname);
       return route.abort();
     }
-    if (pathname === "/api/vertical-packs/11") {
-      return route.fulfill({
-        json: {
-          data: [
-            { companyId: 11, packKey: "distributor_wholesaler", enabled: true },
-          ],
-        },
-      });
-    }
+    if (pathname.startsWith("/api/vertical-packs/")) packLookups.push(pathname);
     if (pathname === "/api/query/projects") {
       return route.fulfill({
         json: {
@@ -51,10 +44,17 @@ test("workflow search rechecks access mid-query and opens the exact project’s 
   await expect(deliveries).toBeVisible();
 
   // Simulate session and policy updates while the modal owns keyboard focus.
+  const secondCompanyRead = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname.startsWith("/api/query/") && url.searchParams.get("companyId") === "22";
+  });
   await page
     .getByText("Switch company", { exact: true })
     .dispatchEvent("click");
-  await expect(deliveries).toHaveCount(0);
+  await secondCompanyRead;
+  // Both companies grant delivery access without requiring a paid pack.
+  await expect(deliveries).toBeVisible();
+  expect(packLookups).toEqual([]);
   await expect(search).toHaveValue("late deliveries");
   await search.fill("approve leave");
   const leave = palette.getByRole("option", { name: "Review leave" });
