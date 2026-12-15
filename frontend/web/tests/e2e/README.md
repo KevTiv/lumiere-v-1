@@ -175,6 +175,26 @@ E2E_CLEAR_DB=1 make e2e-single E2E_SPEC=parity-phase5-chatter-mutations.spec.ts 
 pnpm --dir frontend/web exec playwright test --grep @parity-phase-3
 ```
 
+### Sales provider qualification
+
+This opt-in check uses the [disposable Sales rehearsal](../../../../docs/guides/harness-sales-review.md#rehearse-with-disposable-users) and its synthetic metering. It leaves pending quotation drafts in the demo database. It never approves them. Only run this spec against the isolated stack.
+
+From `frontend/web`, run the budget and endpoint checks offline with `node --import tsx --test tests/e2e/sales-provider-qualification.unit.ts`.
+
+Start the disposable gateway with `OLLAMA_URL=http://127.0.0.1:3975` and no Kong proxy. Set the same loopback addresses in the test shell. Adjust the example ports to match the stack.
+
+```sh
+export LUMIERE_E2E=1 STDB_HOST=http://127.0.0.1:3000
+export LUMIERE_API_SERVER_URL=http://127.0.0.1:3972 LUMIERE_AI_GATEWAY_URL=http://127.0.0.1:3973
+export PLAYWRIGHT_BASE_URL=http://127.0.0.1:3974
+export E2E_SALES_OLLAMA_PORT=3975 OLLAMA_URL=http://127.0.0.1:3975
+E2E_SALES_QUALIFICATION=fixture pnpm exec playwright test tests/e2e/sales-provider-qualification.spec.ts --workers=1
+```
+
+With approval to use a local Ollama endpoint and a token budget, repeat that command with `E2E_SALES_QUALIFICATION=local`, `E2E_SALES_LIVE_OLLAMA_URL` set to the dedicated loopback origin, and `E2E_SALES_MAX_TOKENS` set to the approved total between 4608 and 6144. The seeded model `gemma4:e2b-mlx` must be installed locally. The check reserves 4096 context tokens and limits output to the remaining allowance. CI, redirects, repeat runs and automatic retries are disabled for the live probe.
+
+The `sales-provider-qualification` JSON attachment reports per-case latency and success. Missing warehouse and restricted contact checks exercise gateway preflight. The fixture and optional local model both use the same synthetic quotation and check that recovery returns the original pending draft. The last check compares the Sales order IDs before and after the test. Local mode allows one model request and records token counts and estimated units at the synthetic fixture rate. These units do not measure cash charges.
+
 ## Notes
 
 - Tests create records with a `smoke-` prefix and unique suffixes.

@@ -69,7 +69,17 @@ After settlement, choose **Request return**, select a delivered item, specify th
 
 For a cash or bank refund, choose **Record customer refund** and select the outstanding credit. Enter the amount actually refunded, up to the open credit, the cash or bank journal, payment date and a unique refund reference. Choose **Post refund**, complete any required approval and choose **Apply refund to credit**. Check the outbound customer payment, its link to the posted credit and the remaining credit. For a credit of 50 refunded in two payments of 20 and 30, verify 30 outstanding after the first payment. Repeat with a new reference and verify zero outstanding. Up to 64 payments can be recorded per return. The last must clear the balance. The ERP records the refund in the ledger. The operator handles the actual cash or bank transfer separately.
 
-Use the native workspaces for exchanges, reversals, unlinked external payments and bank differences. If a reversal would undo another payment on the same ledger line, the system stops. Ask Finance to review the allocations.
+### Create a replacement quotation
+
+For an exchange, choose **Create replacement draft** after receiving the goods and before creating the credit. Confirm the original product, unit of measure, returned quantity, price, currency and tax-inclusive total. This path supports a single returned line at the original undiscounted price. A return created through this review can have one replacement across chat and Sales. Ordinary Sales returns still support multiple exchanges. A retry of the same request retrieves the existing quotation.
+
+Follow **Replacement** to review and confirm the draft in Sales. If a replacement was already created outside chat, check the native record. Review any credit and refund against the original order separately. The replacement needs its own stock, delivery and payment review. Use Sales for substitute products or negotiated price differences.
+
+### Correct payment allocations
+
+Open the payment in Finance and verify its journal entry and all affected invoices before cancelling. Cancellation reverses the selected payment across all its invoices. When two receipts share one invoice, the database restores only the cancelled receipt’s applied amount. For example, cancelling a receipt applied as 50 and 40 restores those amounts to their respective invoices. Payments from other receipts keep their own allocations.
+
+After correction, compare the outstanding amounts, the order totals and the reversal entry. Use the bank settlement workflow for a bank-owned payment. An ambiguous legacy allocation or a changed ledger stops the correction. Refer it to Finance. Bank differences, unlinked external payments and corrections to only one part of a combined receipt still require separate review.
 
 ## Recover a lost response
 
@@ -88,11 +98,15 @@ After a verified change, the card offers available follow-up actions on the same
 
 ### Workflow handoffs
 
-For a warehouse task, check the transfer and assignment. Chat accepts an unassigned task or one assigned to you. It rechecks both fields before sending the command and when reading back the result. A hidden assignment or transfer blocks the review. The native warehouse status command has no revision parameter, so these checks cannot prevent simultaneous changes after the last read.
+Review the warehouse assignment and transfer before confirming. Starting a shared task assigns it to you. The database checks the operator, company, assignment, transfer and previous state in the same transaction. A reassignment or competing start invalidates the review. Refresh to see the owner. Start a pending task before marking it done.
 
 Use **Claim workflow task** to claim eligible finance work for yourself. Chat checks the current assignment, task revision, workflow instance revision, company and linked business record. Each decision requires its own permission (`workflow_task:approve`, `workflow_task:reject` or `workflow_task:complete`). Use **Open approval** for delegated work or a decision that requires a comment. A reassignment, disconnect or change in permissions requires a new review.
 
 After a lost response, return to the same conversation in the original browser tab and review the same task and action. Chat checks the saved command receipt without sending a second command. If the receipt remains unavailable, check the task in Approvals before taking further action. Another actor or conversation cannot claim that receipt.
+
+### Review saved product imports
+
+For a saved product batch, load the company currency and review the mapping and source rows. Resolve duplicates and skip products already present. A changed source, mapping or catalog match requires a fresh review. For one batch of up to 1,000 products, a failed-row retry prepares another review containing only confirmed failures. The original task keeps its receipt. Check the original job before confirming rollback. Product rollback deactivates eligible products created by that job. Verify the resulting job status before retrying.
 
 ### What chat can verify
 
@@ -144,6 +158,10 @@ E2E_REQUIRE_AI=1 PLAYWRIGHT_BASE_URL=http://127.0.0.1:3974 \
   pnpm exec playwright test tests/e2e/ai-harness-policy.spec.ts --grep P4-AI-02 --workers=1
 ```
 
-The authenticated cases use a reviewer who can approve an order but cannot propose one. The chat case uses a dedicated test price of 10, splits a delivery between competing operators, partially settles a second invoice, and matches its last 10 against a bank statement. It also checks two returns and two partial refunds. The combined receipt case applies 50 and 40 against balances of 80 and 60, loses the response and checks the original payment and remaining balances of 30 and 20.
+The authenticated cases use a reviewer who can approve an order but cannot propose one. The chat case uses a dedicated test price of 10, splits a delivery between competing operators, partially settles a second invoice, and matches its last 10 against a bank statement. It also checks two returns, recovery of the original replacement draft after a lost response and two partial refunds. The combined receipt case applies 50 and 40 against balances of 80 and 60, loses the response and checks the original payment and remaining balances of 30 and 20.
+
+To test an independent vendor bill correction, run `tests/e2e/cov05-reviewed-purchase.spec.ts` with one Playwright worker on the same disposable stack. The buyer orders eight units, receives three and retries the receipt. An independent reviewer corrects the draft bill before posting. The test checks the three billed units, the outstanding five, the vendor payment and the remaining payable.
+
+For a separate draft-only check, set `E2E_SALES_QUALIFICATION=fixture` and run `tests/e2e/sales-provider-qualification.spec.ts`. This checks clarification, refusal, replay and unchanged Sales order IDs. See the [provider test setup](../../frontend/web/tests/e2e/README.md) for the optional local model configuration.
 
 The local fixture answers only the expected quotation request and checks that retries use one completion. It replaces the language model. Authentication, approval, stock and accounting use the local services. Omit `E2E_SALES_OLLAMA_PORT` to exercise a configured provider. The test creates records, so use a disposable environment.
