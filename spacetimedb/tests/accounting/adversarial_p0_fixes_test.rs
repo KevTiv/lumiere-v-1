@@ -60,13 +60,13 @@ fn ensure_us_country(ctx: &ReducerContext, organization_id: u64) -> Result<(), S
     )
 }
 
-fn journal_params(company_id: u64, code: &str) -> CreateAccountJournalParams {
+fn journal_params(fixture: &OrgFixture, code: &str) -> CreateAccountJournalParams {
     CreateAccountJournalParams {
-        company_id: Some(company_id),
+        company_id: Some(fixture.company_id),
         name: format!("ACC-RI-P0 journal {code}"),
         code: code.to_string(),
         type_: JournalType::Bank,
-        currency_id: Some(1),
+        currency_id: Some(fixture.currency_id),
         default_account_id: None,
         suspense_account_id: None,
         loss_account_id: None,
@@ -100,7 +100,7 @@ fn seed_journal(ctx: &ReducerContext, fixture: &OrgFixture, code: &str) -> Resul
     create_account_journal(
         ctx,
         fixture.organization_id,
-        journal_params(fixture.company_id, code),
+        journal_params(fixture, code),
     )?;
     ctx.db
         .account_journal()
@@ -224,7 +224,7 @@ pub fn test_create_analytic_account_rejects_cross_tenant_parent(
             name: "ACC-RI-021 parent B".to_string(),
             code: None,
             active: true,
-            currency_id: 1,
+            currency_id: fixture_b.currency_id,
             partner_id: None,
             plan_id: None,
             root_id: None,
@@ -252,7 +252,7 @@ pub fn test_create_analytic_account_rejects_cross_tenant_parent(
             name: "ACC-RI-021 child A".to_string(),
             code: None,
             active: true,
-            currency_id: 1,
+            currency_id: fixture_a.currency_id,
             partner_id: None,
             plan_id: None,
             root_id: None,
@@ -298,7 +298,7 @@ pub fn test_create_analytic_account_rejects_cross_tenant_parent(
             name: "ACC-RI-021 child B".to_string(),
             code: None,
             active: true,
-            currency_id: 1,
+            currency_id: fixture_b.currency_id,
             partner_id: None,
             plan_id: None,
             root_id: None,
@@ -345,7 +345,7 @@ pub fn test_bank_statement_reducers_reject_cross_tenant(
             reference: None,
             date: None,
             balance_start: 0.0,
-            currency_id: 1,
+            currency_id: fixture_a.currency_id,
             metadata: None,
         },
     )?;
@@ -401,7 +401,7 @@ pub fn test_bank_statement_reducers_reject_cross_tenant(
             date: ctx.timestamp,
             amount: 42.0,
             amount_currency: 42.0,
-            currency_id: Some(1),
+            currency_id: Some(fixture_a.currency_id),
             foreign_currency_id: None,
             partner_id: None,
             bank_account_id: None,
@@ -411,7 +411,7 @@ pub fn test_bank_statement_reducers_reject_cross_tenant(
             transaction_type: None,
             move_ids: vec![],
             payment_ids: vec![],
-            amount_residual: 0.0,
+            amount_residual: 42.0,
             auto_reconcile_ids: vec![],
             metadata: None,
         },
@@ -476,7 +476,7 @@ pub fn test_bank_statement_reducers_reject_cross_tenant(
             date: ctx.timestamp,
             amount: 42.0,
             amount_currency: 42.0,
-            currency_id: Some(1),
+            currency_id: Some(fixture_a.currency_id),
             foreign_currency_id: None,
             partner_id: None,
             bank_account_id: None,
@@ -486,7 +486,7 @@ pub fn test_bank_statement_reducers_reject_cross_tenant(
             transaction_type: None,
             move_ids: vec![],
             payment_ids: vec![],
-            amount_residual: 0.0,
+            amount_residual: 42.0,
             auto_reconcile_ids: vec![],
             metadata: None,
         },
@@ -517,7 +517,10 @@ pub fn test_bank_statement_reducers_reject_cross_tenant(
         .id()
         .find(&line_a.id)
         .ok_or("line A disappeared after denied reconciliation")?;
-    if line_after_denial.is_reconciled || !line_after_denial.move_ids.is_empty() {
+    if line_after_denial.is_reconciled
+        || !line_after_denial.move_ids.is_empty()
+        || line_after_denial.amount_residual != line_a.amount
+    {
         return Err("denied bank reconciliation changed the statement line".to_string());
     }
 

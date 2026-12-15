@@ -52,6 +52,22 @@
     }
   },
   {
+    "skill_key": "create_purchase_order_draft",
+    "name": "Purchase Order Draft",
+    "description": "Prepare a governed purchase order draft for review.",
+    "category": "purchasing",
+    "prompt_template": "Prepare a governed purchase order draft for review.",
+    "required_tools": [],
+    "optional_tools": [],
+    "default_max_steps": 1,
+    "default_max_tool_calls": 1,
+    "dataset_specs": null,
+    "allowed_action_drafts": [],
+    "metadata": {
+      "source": "gateway_builtin"
+    }
+  },
+  {
     "skill_key": "create_sale_order_draft",
     "name": "Sales Order Draft",
     "description": "Prepare a governed sales order draft for review.",

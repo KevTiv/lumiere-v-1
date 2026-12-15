@@ -1301,3 +1301,356 @@ pub fn test_execution_claim_is_exclusive(ctx: &ReducerContext) -> Result<(), Str
     }
     Ok(())
 }
+
+/// Exercise the same run-linked reducer used by both gateway writers.
+/// The fixture operator reviews a proposal owned by the second organization member.
+pub fn test_sales_draft_review(ctx: &ReducerContext) -> Result<(), String> {
+    use crate::ai::action_drafts::{expire_ai_action_drafts, reject_ai_action_draft};
+    use crate::ai::run_lifecycle::{
+        ai_run_lifecycle_state, initialize_ai_run_lifecycle, resume_ai_run_checked,
+        InitializeAiRunLifecycleParams, ResumeAiRunParams, RunContinuationParams,
+    };
+    use crate::inventory::product::product;
+    use crate::sales::pricelists::{create_pricelist, product_pricelist, CreatePricelistParams};
+    use crate::sales::sales_core::sale_order;
+    use crate::types::{DiscountPolicy, SaleState};
+    use serde_json::json;
+
+    let fixture = OrgFixture::seed_minimal(ctx)?;
+    fixture.seed_additional_admin(ctx)?;
+    let org = fixture.organization_id;
+    let company = fixture.company_id;
+    create_ai_reducer_allowlist(
+        ctx,
+        org,
+        CreateAiReducerAllowlistParams {
+            reducer_name: "create_sale_order".into(),
+            permission_resource: "sale_order".into(),
+            permission_action: "create".into(),
+            enabled: true,
+            metadata: None,
+        },
+    )?;
+    create_pricelist(
+        ctx,
+        org,
+        CreatePricelistParams {
+            company_id: Some(company),
+            name: "AI quotation".into(),
+            currency_id: fixture.currency_id,
+            discount_policy: DiscountPolicy::WithDiscount,
+        },
+    )?;
+    let price = ctx
+        .db
+        .product_pricelist()
+        .iter()
+        .find(|r| r.organization_id == org && r.name == "AI quotation")
+        .ok_or("missing price")?;
+    let mut item = ctx
+        .db
+        .product()
+        .id()
+        .find(fixture.product_id)
+        .ok_or("missing product")?;
+    item.list_price = 10.0;
+    let unit = item.uom_id;
+    ctx.db.product().id().update(item);
+    let orders = || {
+        ctx.db
+            .sale_order()
+            .sale_order_by_company()
+            .filter(&company)
+            .collect::<Vec<_>>()
+    };
+    let initial = orders().len();
+    let mut proposer = ReducerContext::__dummy();
+    proposer.timestamp = ctx.timestamp;
+    for mode in ["approve", "reject", "expire", "self", "stale", "revoked"] {
+        let run = seed_run(ctx, &fixture);
+        let id = run.id;
+        let actor = if mode == "self" {
+            ctx.sender()
+        } else {
+            Identity::__dummy()
+        };
+        ctx.db.ai_agent_run().id().update(AiAgentRun {
+            triggered_by_hex: actor.to_hex().to_string(),
+            inputs_json:
+                json!({"approval_workflow":"draft_review_v1","surface":"action_draft_generation"})
+                    .to_string(),
+            run_key: format!("sales-review-{org}-{mode}"),
+            ..run
+        });
+        initialize_ai_run_lifecycle(
+            ctx,
+            org,
+            company,
+            id,
+            InitializeAiRunLifecycleParams {
+                checkpoint_hash: "b".repeat(64),
+                cursor: 0,
+                idempotency_key: format!("init-{id}"),
+            },
+        )?;
+        let order = json!({
+            "company_id": company, "partner_id": fixture.partner_id, "pricelist_id": price.id,
+            "warehouse_id": fixture.warehouse_id, "currency_id": fixture.currency_id,
+            "order_lines": [{"product_id": fixture.product_id, "uom_id": unit, "quantity": 10.0}]
+        });
+        let metadata = json!({
+            "risk": "red", "skill_key": "create_sale_order_draft", "skill_version": 1,
+            "policy_decision_hash": "policy", "source_snapshot_hash": "input", "diff_hash": "diff",
+            "required_approver_permission": "ai_action_draft:write",
+            "correction_plan": "cancel quotation", "review_batch_size": 1, "run_id": id
+        });
+        let params = CreateAiActionDraftParams {
+            reducer_name: "create_sale_order".into(),
+            elevated: true,
+            params_json: order.to_string(),
+            metadata: Some(metadata.to_string()),
+            expires_at: (mode == "expire").then_some(ctx.timestamp),
+            ..task_params("Reviewed quotation")
+        };
+        let sender = if mode == "self" { ctx } else { &proposer };
+        if mode == "approve" {
+            for (key, value) in [
+                ("price_unit", json!(0)),
+                ("discount", json!(10)),
+                ("tax_ids", json!([])),
+                ("quantity", json!(null)),
+            ] {
+                let mut tampered = order.clone();
+                tampered["order_lines"][0][key] = value;
+                let mut forged = params.clone();
+                forged.params_json = tampered.to_string();
+                if create_ai_run_action_draft(
+                    sender,
+                    org,
+                    company,
+                    id,
+                    format!("sale-{id}"),
+                    forged,
+                )
+                .is_ok()
+                {
+                    return Err(format!("quotation accepted unauthorized {key}"));
+                }
+            }
+        }
+        if mode != "self"
+            && create_ai_run_action_draft(
+                ctx,
+                org,
+                company,
+                id,
+                format!("sale-{id}"),
+                params.clone(),
+            )
+            .is_ok()
+        {
+            return Err("another actor could submit a proposal under the owner's run".into());
+        }
+        let submit = || {
+            create_ai_run_action_draft(
+                sender,
+                org,
+                company,
+                id,
+                format!("sale-{id}"),
+                params.clone(),
+            )
+        };
+        submit()?;
+        submit()?;
+        let read = || {
+            ctx.db
+                .ai_agent_run()
+                .id()
+                .find(&id)
+                .ok_or("missing review run")
+        };
+        let run = read()?;
+        if run.status != "awaiting_approval" || run.action_draft_ids.len() != 1 {
+            return Err("review run must wait for one exact draft".into());
+        }
+        let draft_id = run.action_draft_ids[0];
+        let state = ctx
+            .db
+            .ai_run_lifecycle_state()
+            .run_id()
+            .find(id)
+            .ok_or("missing wait")?;
+        if state.state != "waiting_approval"
+            || resume_ai_run_checked(
+                ctx,
+                org,
+                company,
+                id,
+                ResumeAiRunParams {
+                    continuation: RunContinuationParams {
+                        checkpoint_hash: state.checkpoint_hash,
+                        cursor: state.cursor,
+                        concurrency_version: state.concurrency_version,
+                    },
+                    idempotency_key: "premature".into(),
+                },
+            )
+            .is_ok()
+        {
+            return Err("pending proposal resumed without approval".into());
+        }
+        if update_ai_action_draft_params(
+            ctx,
+            org,
+            company,
+            draft_id,
+            UpdateAiActionDraftParamsParams {
+                params_json: "{}".into(),
+                summary: None,
+            },
+        )
+        .is_ok()
+        {
+            return Err("reviewed proposal could be overwritten".into());
+        }
+        let approve = || approve_ai_action_draft(ctx, org, company, draft_id);
+        if mode == "approve" {
+            approve()?;
+            // Simulate a lost response and another write to this company.
+            let original = orders()
+                .into_iter()
+                .find(|r| r.partner_id == fixture.partner_id)
+                .ok_or("missing first order")?;
+            let first_id = original.id;
+            let mut other =
+                crate::ai::action_drafts::build_create_sale_order_params(company, &order)?;
+            other.client_order_ref = Some("Other order".into());
+            let newer = crate::sales::sales_core::create_sale_order_record(ctx, org, other)?;
+            approve()?;
+            submit()?;
+            let saved = read()?;
+            let draft = ctx
+                .db
+                .ai_action_draft()
+                .id()
+                .find(draft_id)
+                .ok_or("missing approved draft")?;
+            let record = draft.execution_record_id.ok_or("missing order id")?;
+            let order = ctx
+                .db
+                .sale_order()
+                .id()
+                .find(record)
+                .ok_or("missing native order")?;
+            let proof: serde_json::Value =
+                serde_json::from_str(draft.metadata.as_deref().ok_or("missing snapshot")?)
+                    .map_err(|_| "invalid snapshot")?;
+            if proof["policy_input_hash"] != "input"
+                || proof["source_snapshot_hash"].as_str().map(str::len) != Some(64)
+                || proof["sales_review"]["total"].as_f64() != Some(order.amount_total)
+                || record != first_id
+                || record == newer
+                || saved.status != "completed"
+                || saved.completed_at.is_none()
+                || saved.artifacts_json
+                    != Some(
+                        json!({"draft_execution_records":{(draft_id.to_string()):record}})
+                            .to_string(),
+                    )
+                || order.company_id != company
+                || order.state != SaleState::Draft
+                || order.order_line.len() != 1
+                || order.partner_id != fixture.partner_id
+                || draft.proposed_by == ctx.sender()
+            {
+                return Err("incorrect order or run receipt".into());
+            }
+            use crate::core::messaging::mail_message;
+            let addressed = ctx
+                .db
+                .mail_message()
+                .iter()
+                .filter(|row| {
+                    row.model == "ai_action_draft"
+                        && row.res_id == draft_id
+                        && row.subtype.as_deref() == Some("ai.action_draft.approved")
+                        && row
+                            .metadata
+                            .as_deref()
+                            .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+                            .is_some_and(|meta| meta["recipient"] == actor.to_hex().to_string())
+                })
+                .count();
+            if addressed != 1 {
+                return Err("approval must send one receipt to the proposer".into());
+            }
+            crate::sales_tests::o2c_certification_test::settle_reviewed_quotation(
+                ctx, &fixture, record,
+            )?;
+        } else {
+            if mode == "stale" {
+                let mut product = ctx
+                    .db
+                    .product()
+                    .id()
+                    .find(fixture.product_id)
+                    .ok_or("missing product")?;
+                product.list_price += 5.0;
+                ctx.db.product().id().update(product);
+                if approve().is_ok() {
+                    return Err("price changed without fresh approval".into());
+                }
+            }
+            if mode == "revoked" {
+                use crate::core::users::user_organization;
+                let mut membership = ctx
+                    .db
+                    .user_organization()
+                    .user_org_by_user()
+                    .filter(&actor)
+                    .find(|row| row.organization_id == org)
+                    .ok_or("missing proposer")?;
+                membership.is_active = false;
+                ctx.db.user_organization().id().update(membership);
+                if approve().is_ok() {
+                    return Err("revoked proposer was authorized".into());
+                }
+            }
+            if mode == "self" && approve().is_ok() {
+                return Err("self approval succeeded".into());
+            }
+            if mode == "expire" {
+                use crate::ai::action_drafts::{
+                    ai_draft_review_job, fire_ai_draft_review, process_review_job,
+                };
+                let job = ctx
+                    .db
+                    .ai_draft_review_job()
+                    .iter()
+                    .find(|j| j.draft_id == draft_id && !j.reminder)
+                    .ok_or("missing scheduled expiry")?;
+                if fire_ai_draft_review(&proposer, job.clone()).is_ok() {
+                    return Err("user could trigger scheduled expiry".into());
+                }
+                process_review_job(ctx, &job)?;
+                process_review_job(ctx, &job)?;
+                if read()?.status != "cancelled" {
+                    return Err("expiry required inbox activity".into());
+                }
+                expire_ai_action_drafts(ctx, org, company)?;
+            } else {
+                reject_ai_action_draft(ctx, org, company, draft_id, "not approved".into())?;
+            }
+            if read()?.status != "cancelled" || approve().is_ok() {
+                return Err("declined run was executable".into());
+            }
+        }
+        // The approved quotation, the unrelated concurrent order and the
+        // split-billing fixture are the only three native creations.
+        if orders().len() != initial + 3 {
+            return Err("unexpected number of native sales orders".into());
+        }
+    }
+    Ok(())
+}

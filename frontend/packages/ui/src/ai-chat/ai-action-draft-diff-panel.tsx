@@ -133,6 +133,24 @@ export function AiActionDraftDiffPanel({
         </p>
       </div>
 
+      {draft.salesReview && draft.reducerName === "create_sale_order" ? (
+        <div className="space-y-1 py-2 text-sm">
+          <p className="font-medium">{draft.salesReview.customer}</p>
+          {draft.salesReview.invoicePolicy && <p>{draft.salesReview.invoicePolicy === "delivery"
+            ? "Invoice each delivery for the quantities shipped."
+            : "Invoice the quantities ordered."}</p>}
+          {draft.salesReview.lines.map((line, index) => (
+            <p key={index}>{line.name} · {line.quantity} × {line.price}</p>
+          ))}
+          <p className="font-medium">
+            {t("aiChat.draft.quotationTotal", {
+              defaultValue: "Quotation total {{total}} (currency #{{currency}})",
+              total: draft.salesReview.total,
+              currency: draft.salesReview.currencyId,
+            })}
+          </p>
+        </div>
+      ) : null}
       {fields.length > 0 ? (
         <div className={cn("py-2", !nested && "px-2.5")}>
           <HistoryFieldDiff

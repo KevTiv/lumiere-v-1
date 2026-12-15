@@ -3948,9 +3948,10 @@ pub fn test_directed_putaway_moves_stock(ctx: &ReducerContext) -> Result<(), Str
         .find(&fixture.warehouse_id)
         .ok_or("warehouse")?;
 
-    create_stock_location(
+    create_company_stock_location(
         ctx,
         org_id,
+        company_id,
         CreateStockLocationParams {
             name: "Input Stage".to_string(),
             usage: "internal".to_string(),
@@ -3976,9 +3977,10 @@ pub fn test_directed_putaway_moves_stock(ctx: &ReducerContext) -> Result<(), Str
             metadata: None,
         },
     )?;
-    create_stock_location(
+    create_company_stock_location(
         ctx,
         org_id,
+        company_id,
         CreateStockLocationParams {
             name: "Bin-A1".to_string(),
             usage: "internal".to_string(),

@@ -23,12 +23,24 @@ pub(crate) enum AuthoritativeResourceScope {
 
 pub(crate) fn authoritative_resource_scope(resource: &str) -> Option<AuthoritativeResourceScope> {
     match resource {
-        "products" | "leads" | "calendar-events" => Some(AuthoritativeResourceScope::Organization),
+        "activities" | "helpdesk-tickets" | "form-config-fields" | "products" | "leads"
+        | "calendar-events" => Some(AuthoritativeResourceScope::Organization),
         "contacts" => Some(AuthoritativeResourceScope::OrganizationOptionalCompany),
         "opportunities" | "stock-locations" => {
             Some(AuthoritativeResourceScope::OrganizationAndExactOptionalCompany)
         }
         "sale-orders"
+        | "account-assets"
+        | "mrp-workorders"
+        | "quality-checks"
+        | "inventory-exceptions"
+        | "picking-batches"
+        | "financial-reports"
+        | "consignment-agreements"
+        | "iot-alerts"
+        | "pos-configs"
+        | "return-orders"
+        | "bank-statements"
         | "purchase-orders"
         | "tasks"
         | "account-moves"
@@ -61,7 +73,7 @@ pub(crate) fn authoritative_resource_scope(resource: &str) -> Option<Authoritati
 fn soft_deletable(resource: &str) -> bool {
     matches!(
         resource,
-        "contacts" | "leads" | "opportunities" | "leave-requests"
+        "activities" | "contacts" | "leads" | "opportunities" | "leave-requests"
     )
 }
 
@@ -69,22 +81,59 @@ fn authoritative_columns(
     resource: &str,
     field_access: Option<&FieldAccessContext>,
 ) -> Result<Vec<String>, ApiError> {
-    if let Some(spec) = by_resource(resource) {
-        return authoritative_workspace::columns(
+    let mut columns = if let Some(spec) = by_resource(resource) {
+        authoritative_workspace::columns(
             spec,
             field_access
                 .ok_or_else(|| ApiError::NotFound("Authoritative resource not found".into()))?,
-        );
-    }
-    let mut columns =
-        resolve_http_sql_columns(resource, field_access).map_err(ApiError::Internal)?;
+        )?
+    } else {
+        resolve_http_sql_columns(resource, field_access).map_err(ApiError::Internal)?
+    };
     // These native detail fields are absent from their default list projection.
     let detail_fields: &[&str] = match resource {
-        "sale-orders" => &["pricelist_id"],
+        "picking-batches" => &["organization_id"],
+        "iot-alerts" => &["company_id"],
+        "proposals" => &["award_approved_at", "award_approved_by"],
+        "form-config-fields" => &["organization_id", "updated_at"],
         "payment-transactions" => &["updated_at"],
-        "stock-pickings" => &["scheduled_date", "date_done"],
+        "sale-orders" => &[
+            "pricelist_id",
+            "invoice_policy",
+            "partner_invoice_id",
+            "partner_shipping_id",
+            "warehouse_id",
+            "is_locked",
+        ],
+        "sale-order-lines" => &["product_type", "qty_delivered", "qty_invoiced"],
+        "stock-pickings" => &[
+            "scheduled_date",
+            "date_done",
+            "updated_at",
+            "backorder_id",
+            "backorder_ids",
+        ],
+        "return-orders" => &[
+            "company_id",
+            "sale_order_id",
+            "partner_id",
+            "line_ids",
+            "picking_id",
+            "credit_move_id",
+            "return_reason",
+        ],
+        "return-order-lines" => &[
+            "company_id",
+            "product_uom",
+            "sale_order_line_id",
+            "product_id",
+            "product_uom_qty",
+            "price_unit",
+            "to_refund",
+        ],
         "stock-cycle-counts" => &["last_count_date", "next_count_date"],
-        "stock-moves" | "stock-quants" => &["product_variant_id"],
+        "stock-moves" => &["product_variant_id", "sale_line_id", "write_date"],
+        "stock-quants" => &["product_variant_id"],
         "subscription-lines" => &["currency_id"],
         _ => &[],
     };
@@ -115,7 +164,10 @@ pub(crate) fn authoritative_record_sql(
             "Authoritative resource not found".into(),
         ));
     }
-    if !has_resource_read_permission(field_access, resource) {
+    if !has_resource_read_permission(field_access, resource)
+        || (resource == "form-config-fields"
+            && !has_resource_read_permission(field_access, "form-configs"))
+    {
         return Err(ApiError::NotFound(
             "Authoritative resource not found".into(),
         ));
@@ -310,6 +362,16 @@ const COUNT_SHEET_FIELDS: &[&str] = &[
 
 fn related_resources(parent: &str) -> &'static [Relation] {
     match parent {
+        "return-orders" => {
+            const {
+                &[relation(
+                    "lines",
+                    "return-order-lines",
+                    "return_order_id",
+                    "returnOrderId",
+                )]
+            }
+        }
         "sale-orders" => const { &[relation("lines", "sale-order-lines", "order_id", "orderId")] },
         "purchase-orders" => {
             const {
@@ -701,6 +763,17 @@ mod tests {
     #[test]
     fn alpha_authoritative_resources_enforce_exact_id_and_company_scope() {
         for resource in [
+            "return-orders",
+            "bank-statements",
+            "account-assets",
+            "quality-checks",
+            "mrp-workorders",
+            "inventory-exceptions",
+            "picking-batches",
+            "financial-reports",
+            "consignment-agreements",
+            "iot-alerts",
+            "pos-configs",
             "stock-pickings",
             "stock-moves",
             "stock-move-lines",
@@ -859,6 +932,114 @@ mod tests {
         let row = json!({"id": 1, "organization_id": 42, "cycle_count_id": 9});
         assert!(verified_relation_rows(vec![row.clone()], count, 42, 7, 9).is_some());
         assert!(verified_relation_rows(vec![row], count, 42, 7, 10).is_none());
+    }
+
+    #[test]
+    fn sales_continuation_can_verify_links_without_widening_selective_grants() {
+        for (resource, required) in [
+            (
+                "sale-orders",
+                &[
+                    "invoice_policy",
+                    "partner_invoice_id",
+                    "partner_shipping_id",
+                    "is_locked",
+                    "warehouse_id",
+                    "order_line",
+                    "picking_ids",
+                    "invoice_ids",
+                ][..],
+            ),
+            (
+                "sale-order-lines",
+                &[
+                    "qty_delivered",
+                    "qty_invoiced",
+                    "product_type",
+                    "product_uom",
+                    "qty_to_invoice",
+                    "price_unit",
+                    "discount",
+                ],
+            ),
+            (
+                "stock-pickings",
+                &[
+                    "sale_id",
+                    "picking_code",
+                    "is_return",
+                    "updated_at",
+                    "backorder_id",
+                    "backorder_ids",
+                ],
+            ),
+            (
+                "return-orders",
+                &[
+                    "sale_order_id",
+                    "partner_id",
+                    "picking_id",
+                    "credit_move_id",
+                    "line_ids",
+                ],
+            ),
+            (
+                "return-order-lines",
+                &[
+                    "return_order_id",
+                    "sale_order_line_id",
+                    "product_uom_qty",
+                    "product_uom",
+                    "price_unit",
+                    "to_refund",
+                ],
+            ),
+            (
+                "stock-moves",
+                &["sale_line_id", "product_uom", "quantity_done", "write_date"],
+            ),
+            (
+                "account-moves",
+                &[
+                    "sale_order_id",
+                    "amount_total",
+                    "amount_residual",
+                    "payment_state",
+                ],
+            ),
+            (
+                "account-payments",
+                &[
+                    "ref",
+                    "partner_type",
+                    "payment_type",
+                    "reconciled_invoice_ids",
+                    "reconciled_bill_ids",
+                ],
+            ),
+        ] {
+            let grant = format!("{}:read", registry_get(resource).unwrap().table);
+            let mut reader = access(&[&grant]);
+            let columns = authoritative_columns(resource, Some(&reader)).unwrap();
+            for field in required {
+                assert!(
+                    columns.iter().any(|c| c == field),
+                    "{resource} missing {field}"
+                );
+            }
+            reader.field_permissions.push(
+                serde_json::from_value(json!({
+                    "organizationId":42, "roleId":1, "resource":resource,
+                    "action":"read", "allowedFields":["company_id"]
+                }))
+                .unwrap(),
+            );
+            let limited = authoritative_columns(resource, Some(&reader)).unwrap();
+            assert!(
+                limited.iter().all(|c| !required.contains(&c.as_str())),
+                "{resource} leaked {limited:?}"
+            );
+        }
     }
 
     #[test]

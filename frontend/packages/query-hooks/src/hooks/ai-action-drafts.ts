@@ -76,6 +76,14 @@ export type AiActionDraftPayload = {
   executedAt?: string | null
   sourceQuery?: string | null
   companyId?: number
+  reviewLocked?: boolean
+  salesReview?: {
+    customer: string
+    currencyId: number
+    total: number
+    invoicePolicy?: "order" | "delivery"
+    lines: { name: string; quantity: number; price: number; tax?: number }[]
+  }
   workflowInstanceId?: number | string
 }
 
@@ -134,9 +142,16 @@ function normalizeWireParams(value: JsonObject): JsonObject {
 }
 
 export function normalizeGatewayActionDraftResponse(
-  wire: { drafts?: GatewayActionDraftWireDto[] },
-): { drafts: GatewayActionDraft[] } {
-  return { drafts: (wire.drafts ?? []).map(normalizeGatewayActionDraft) }
+  wire: { drafts?: GatewayActionDraftWireDto[]; run_id?: unknown; recovered_draft_id?: unknown },
+): { drafts: GatewayActionDraft[]; runId?: number; recoveredDraftId?: number } {
+  if (wire.recovered_draft_id != null && (wire.run_id == null || wire.drafts?.length)) {
+    throw new Error("Ambiguous draft recovery receipt")
+  }
+  return {
+    drafts: (wire.drafts ?? []).map(normalizeGatewayActionDraft),
+    ...(wire.run_id != null && { runId: safeDraftId(wire.run_id) }),
+    ...(wire.recovered_draft_id != null && { recoveredDraftId: safeDraftId(wire.recovered_draft_id) }),
+  }
 }
 
 function parseWarnings(raw?: string | null): string[] {
@@ -175,13 +190,26 @@ function expiryToIso(raw: unknown): string | null {
   return Number.isNaN(date.getTime()) ? null : date.toISOString()
 }
 
-function parseDraftMetadata(raw?: string | null): { workflowInstanceId?: number | string } {
+function parseDraftMetadata(raw?: string | null): Pick<AiActionDraftPayload, "workflowInstanceId" | "reviewLocked" | "salesReview"> {
   if (!raw?.trim()) return {}
   try {
-    const parsed = JSON.parse(raw) as { workflow_instance_id?: number | string }
-    const id = parseStrictU64(parsed.workflow_instance_id)
-    if (id == null || id <= 0n) return {}
-    return { workflowInstanceId: id <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(id) : String(id) }
+    const parsed = JSON.parse(raw)
+    const id = parseStrictU64(parsed?.workflow_instance_id)
+    const reviewLocked = (parseStrictU64(parsed?.run_id) ?? 0n) > 0n && (parseStrictU64(parsed?.review_batch_size) ?? 0n) > 0n
+    const review = parsed?.sales_review
+    const customer = review?.contacts?.[0]?.name
+    const lines = Array.isArray(review?.lines) ? review.lines.flatMap((line: Record<string, unknown> | null) =>
+      typeof line?.name === "string" && typeof line.quantity === "number" && typeof line.price_unit === "number"
+        ? [{ name: line.name, quantity: line.quantity, price: line.price_unit, ...(typeof line.tax === "number" && { tax: line.tax }) }] : []) : []
+    return {
+      ...(id != null && id > 0n && { workflowInstanceId: id <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(id) : String(id) }),
+      ...(reviewLocked && { reviewLocked: true }),
+      ...(reviewLocked && typeof customer === "string" && Number.isFinite(review?.total) &&
+        Number.isSafeInteger(review?.currency_id) && lines.length > 0 && lines.length === review.lines.length && {
+          salesReview: { customer, currencyId: review.currency_id, total: review.total, lines,
+            ...(["delivery","order"].includes(review.invoice_policy) && { invoicePolicy: review.invoice_policy }) },
+        }),
+    }
   } catch {
     return {}
   }
@@ -203,7 +231,6 @@ export function aiActionDraftRowToPayload(row: AiActionDraftRow): AiActionDraftP
     : null
   const status = row.status ?? "pending"
   if (!["pending", "approved", "rejected", "failed", "expired"].includes(status)) throw new Error("Invalid draft status")
-  const { workflowInstanceId } = parseDraftMetadata(row.metadata ?? null)
 
   return {
     draftId,
@@ -224,7 +251,7 @@ export function aiActionDraftRowToPayload(row: AiActionDraftRow): AiActionDraftP
     executedAt: stbTimestampToExactIso(row.executedAt),
     sourceQuery: row.sourceQuery ?? null,
     companyId: row.companyId != null ? safeDraftId(row.companyId) : undefined,
-    workflowInstanceId,
+    ...parseDraftMetadata(row.metadata),
   }
 }
 

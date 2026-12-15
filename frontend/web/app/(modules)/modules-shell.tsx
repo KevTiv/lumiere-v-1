@@ -47,7 +47,7 @@ import {
 } from "@lumiere/query-hooks/ai-ui-context"
 import {
   chatActionsToMetadata,
-  looksLikeActionDraftRequest,
+  requestedOrderReducer,
   parseStoredChatActions,
   parseStoredChatRunId,
   persistedDraftsToChatActions,
@@ -82,7 +82,9 @@ import { isAssistantErrorQuestion } from "@/lib/assistant-error-help"
 import { AI_WORKSPACE_SCOPES, aiWorkspaceScopesForProfile, assistantThreadTopic, resolveAiWorkspaceScope } from "@/lib/ai-workspace-scope"
 import { useFarmOperationsEnabled } from "@/lib/use-farm-operations-enabled"
 import { parseFarmComparisonRequest, readAssistantFarmMetrics } from "@/lib/assistant-farm-metrics"
+import ReviewedModuleStep from "./reviewed-module-step"
 import { AssistantWorkbookPicker } from "./documents/workbooks/assistant-workbook-picker"
+import { orderTurn } from "@/lib/order-turn"
 import { prepareAssistantWorkbook, requestedWorkbookReview } from "@/lib/assistant-workbook-review"
 import { parseAssistantDomainRead, readAssistantDomainRead } from "@/lib/assistant-domain-reads"
 import { scanLowStock } from "@lumiere/query-hooks/hooks/ai-low-stock"
@@ -92,7 +94,7 @@ import { useErpAiSelectionReporter } from "@lumiere/query-hooks/erp-ai-selection
 import { performSignOut } from "@/lib/auth-sign-out"
 import { revokeOfflineReaders } from "@/lib/offline-lifecycle"
 import {
-  assistantAnswer, assistantHistoryResult, assistantOutputWithheld, assistantRagPath, assistantSetupFailure, coordinateAssistantTurn,
+  turnFailure, assistantAnswer, assistantHistoryResult, assistantOutputWithheld, assistantRagPath, assistantSetupFailure, coordinateAssistantTurn,
   parseStoredAssistantRecovery, parseStoredContextRecovery, readAssistantReply, withAssistantRecoveryMetadata, type AssistantTurnFailure,
 } from "@/lib/assistant-turn"
 import { i18n } from "@lumiere/i18n"
@@ -203,6 +205,8 @@ function storedRunnerReceipt(key: string) {
   try { return readRunnerReceipt(window.sessionStorage, key) }
   catch { return undefined }
 }
+
+const SalesContinuation = dynamic(() => import("./sales-continuation"), { ssr: false })
 
 function readStoredTurnId(raw?: string | null): string | undefined {
   if (!raw) return undefined
@@ -588,27 +592,51 @@ function ErpAiChatPanel({
   )
 
   const resolveActionDrafts = useCallback(
-    async (userText: string, uiContext: unknown): Promise<ChatAction[]> => {
-      if (!orgReady || operatingCompanyId == null || operatingCompanyId <= 0) return []
-      if (!looksLikeActionDraftRequest(userText)) return []
-
+    async (userText: string, reducer: string, turnId: string, recoverOnly: boolean) => {
+      if (!orgReady || !operatingCompanyId) throw new Error("Choose a company before requesting a draft.")
       const draftScope = currentHistoryScope.current
-      const draftResponse = await actionDraft.mutateAsync({
+      if (!actorHistoryScope) throw new Error("Wait for the current conversation to load.")
+      const receipt = await orderTurn(JSON.stringify([actorHistoryScope, orgId, operatingCompanyId, reducer]),
+        userText, turnId, recoverOnly, window.sessionStorage)
+      if (currentHistoryScope.current !== draftScope) throw new Error("Draft scope changed")
+      const response = await actionDraft.mutateAsync({
         companyId: operatingCompanyId,
         query: userText,
-        uiContext: uiContext as Parameters<typeof actionDraft.mutateAsync>[0]["uiContext"],
+        turnId: receipt.id,
+        recoverOnly,
+        allowedReducers: [reducer],
+        ...(requestedAgentId ? { agentId: requestedAgentId } : {}),
+      }).catch(error => {
+        if (!receipt.pending && !recoverOnly && ["failed", "denied"].includes(turnFailure(error))) receipt.finish()
+        throw error
       })
-      if (currentHistoryScope.current !== draftScope) return []
-      const gatewayDrafts = draftResponse.drafts ?? []
-      if (gatewayDrafts.length === 0) return []
+      if (currentHistoryScope.current !== draftScope) throw new Error("Draft scope changed")
+      if (response.recoveredDraftId) {
+        const draft = await fetchAiActionDraftPayload(orgId, operatingCompanyId, response.recoveredDraftId)
+        if (currentHistoryScope.current !== draftScope || !draft.elevated || draft.reducerName !== reducer || draft.sourceQuery !== userText) {
+          throw new Error("The recovered proposal does not match the requested order.")
+        }
+        receipt.finish()
+        return {
+          actions: [{ type: "draft", id: `draft-${draft.draftId}`, label: draft.summary, draft }] as ChatAction[],
+          runId: response.runId,
+        }
+      }
+      if (recoverOnly || response.drafts.length !== 1 || response.drafts.some(draft => !draft.elevated || draft.reducerName !== reducer)) {
+        throw new Error("The returned proposal does not match the requested order.")
+      }
       const persisted = await persistActionDrafts.mutateAsync({
-        drafts: gatewayDrafts,
+        drafts: response.drafts,
         sourceQuery: userText,
-        uiContextJson: JSON.stringify(uiContext ?? null),
+        uiContextJson: null,
       })
-      return persistedDraftsToChatActions(persisted, operatingCompanyId) as ChatAction[]
+      receipt.finish()
+      return {
+        actions: persistedDraftsToChatActions(persisted, operatingCompanyId) as ChatAction[],
+        runId: response.runId,
+      }
     },
-    [actionDraft, operatingCompanyId, orgReady, persistActionDrafts],
+    [actionDraft, actorHistoryScope, operatingCompanyId, orgId, orgReady, persistActionDrafts, requestedAgentId],
   )
 
   const chatConfig = useMemo(
@@ -616,6 +644,10 @@ function ErpAiChatPanel({
       ...props.config,
       enableFileUpload: true,
       actionDraftScopeKey: actorHistoryScope ?? undefined,
+      renderSalesContinuation: (draft: { draftId: number; companyId?: number }) =>
+        actorHistoryScope && draft.companyId === operatingCompanyId && operatingCompanyId
+          ? <SalesContinuation key={`${actorHistoryScope}:${draft.draftId}`} organizationId={orgId} companyId={operatingCompanyId} draftId={draft.draftId} />
+          : null,
       guideLibraryHref: operatingCompanyId ? guideLibraryHref(String(operatingCompanyId), module ?? undefined) : undefined,
       onOpenGuide: (request: OpenGuideRequest) => {
         if (actorHistoryScope) setOpenGuide({ scope: historyScope, request })
@@ -951,7 +983,11 @@ function ErpAiChatPanel({
         await saveReply({ userText, assistantText: content, sources: [], uiContext })
         return { content, sources: [] as ChatMessageSourceRef[] }
       }
-      let presentationResolution = !retryOfTurnId && useDirectReads && !isAssistantErrorQuestion(userText) && actionScope
+      // Explicit order commands have one writer and one run. Attachments and
+      // retries must never dispatch a new proposal.
+      const orderReducer = useDirectReads && !isAssistantErrorQuestion(userText)
+        ? requestedOrderReducer(userText) : undefined
+      let presentationResolution = !orderReducer && !retryOfTurnId && useDirectReads && !isAssistantErrorQuestion(userText) && actionScope
         ? resolveAssistantActionRequest(userText, {
           scope: actionScope,
           module: workspaceScope.usesCurrentPage ? module : workspaceScope.pathname.split("/")[1],
@@ -980,17 +1016,16 @@ function ErpAiChatPanel({
         await saveReply({ userText, assistantText: presentation.content, sources: presentation.sources, uiContext, actions: presentation.actions })
         return presentation
       }
-      // File contents are answer context, not a source for the separate draft writer.
-      const prepareDrafts = !retryOfTurnId && useDirectReads && !isAssistantErrorQuestion(userText) && looksLikeActionDraftRequest(userText)
-      let answerFinished = false
+      let draftRunId: number | undefined
       const turn = await coordinateAssistantTurn({
         isCurrent,
         answer: async () => {
+          if (orderReducer) return undefined
           try {
             if (selectedAgent !== "default" && requestedAgentId == null) {
               throw new Error("The selected AI agent is no longer available. Choose another agent.")
             }
-            setProgress("answering", Boolean(onDelta) && !prepareDrafts)
+            setProgress("answering", Boolean(onDelta))
             if (!onDelta) return assistantAnswer(await rag.mutateAsync({
               query: generationQuery, companyId: operatingCompanyId,
               ...continuity,
@@ -1022,16 +1057,20 @@ function ErpAiChatPanel({
               if (isCurrent()) onDelta(delta)
             })
           } finally {
-            answerFinished = true
-            if (!prepareDrafts) setProgress(undefined)
+            setProgress(undefined)
           }
         },
-        drafts: prepareDrafts ? async () => {
+        drafts: orderReducer ? async () => {
           setProgress("preparing_draft")
           try {
-            return await resolveActionDrafts(userText, uiContext)
+            if (selectedAgent !== "default" && requestedAgentId == null) {
+              throw new Error("The selected AI agent is no longer available. Choose another agent.")
+            }
+            const result = await resolveActionDrafts(userText, orderReducer, retryOfTurnId ?? turnId, Boolean(retryOfTurnId))
+            draftRunId = result.runId
+            return result.actions
           } finally {
-            if (!answerFinished) setProgress("answering")
+            setProgress(undefined)
           }
         } : undefined,
       })
@@ -1053,25 +1092,30 @@ function ErpAiChatPanel({
       if (turn.answer.kind !== "ready" && !turn.answer.setup && turn.drafts.kind === "not_requested") {
         throw new Error(failureText("answer", turn.answer))
       }
-      const parts = [turn.answer.kind === "ready" ? turn.answer.value.answer : failureText("answer", turn.answer)]
+      const parts = turn.answer.kind === "ready" ? (out ? [out.answer] : []) : [failureText("answer", turn.answer)]
       const answerRecovery = turn.answer.kind !== "ready" ? turn.answer.setup : undefined
       const draftRecovery = turn.drafts.kind !== "ready" && turn.drafts.kind !== "not_requested" ? turn.drafts.setup : undefined
       if (turn.drafts.kind === "ready") {
         parts.push(draftActions.length ? i18n.t("aiChat.turn.reviewDrafts") : i18n.t("aiChat.turn.noDraft"))
       } else if (turn.drafts.kind !== "not_requested" && (!draftRecovery || draftRecovery.code !== answerRecovery?.code)) {
-        parts.push(failureText("draft", turn.drafts))
+        parts.push(orderReducer === "create_sale_order" && turn.drafts.kind === "failed" && !turn.drafts.retryMessage
+          ? i18n.t("aiChat.turn.salesOrderFields", {
+              defaultValue: "Use a customer ID or a unique name in double quotes. Include pricelist, currency and warehouse IDs. For each line, use “Add 2 of product ID 47 in sales unit ID 6” with your own values. Sales determines prices and taxes.",
+            })
+          : failureText("draft", turn.drafts))
       }
       const recoveryPath = answerRecovery?.recoveryPath ?? draftRecovery?.recoveryPath
       const content = parts.join("\n\n")
+      const runId = draftRunId ?? out?.run_id
       await saveReply({
         userText, attachmentNames, assistantText: content, sources, uiContext, guides, importTaskIds,
         earlierContextUnavailable: out?.earlierContextUnavailable,
         durationMs: Math.round(performance.now() - started), model: out?.model ?? null,
-        actions: actions.length ? actions : undefined, runId: out?.run_id, recoveryPath,
+        actions: actions.length ? actions : undefined, runId, recoveryPath,
         verification: out?.verification, contextRecovery: out?.contextRecovery,
       })
       if (out && selectedReferences?.length && isCurrent()) clearReferences(sessionKey)
-      return { content, outputRequest, outputUnavailable: !out || assistantOutputWithheld(out.verification), attachmentsConsumed: turn.answer.kind === "ready" && !out?.contextRecovery, runId: out?.run_id, sources, guides, recoveryPath, contextRecovery: out?.contextRecovery, importTaskIds, importTasks: taskStatuses, actions: actions.length ? actions : undefined, earlierContextUnavailable: out?.earlierContextUnavailable }
+      return { content, outputRequest, outputUnavailable: !orderReducer && (!out || assistantOutputWithheld(out.verification)), attachmentsConsumed: turn.answer.kind === "ready" && !out?.contextRecovery, runId, sources, guides, recoveryPath, contextRecovery: out?.contextRecovery, importTaskIds, importTasks: taskStatuses, actions: actions.length ? actions : undefined, earlierContextUnavailable: out?.earlierContextUnavailable }
     },
     [lowStockUnavailable, orgId, orgReady, identity, operatingCompanyId, selectedAgent, requestedAgentId, companiesQuery.isLoading, sessionKey, actorHistoryScope, history.archived, availableHistory, historyRefs, clearReferences, ensureSession, buildRequestContext, rag, resolveActionDrafts, persistExchange, actionScope, workspaceScope, module, allowedActionModules, pageComposition?.page, importTasks.focusedTask, scopedSelectionDraft, farmOperationsEnabled, runnerDiscovery?.enabled, selectedRunner, runnerReceiptKey, historyScope],
   )
@@ -1294,6 +1338,10 @@ function ErpAiChatPanel({
             /workflow
           </Button>
         ) : null}
+        {props.open && actionScope && permissionsReady && identity && operatingCompanyId && !selectedRunner &&
+          !history.archived && !history.unavailable && <ReviewedModuleStep
+            key={historyScope} actorIdentity={identity} organizationId={orgId} companyId={operatingCompanyId}
+            modules={allowedActionModules} />}
         {props.open && actionScope && organizationAdmin && permissionsReady && identity && operatingCompanyId &&
           allowedActionModules.includes("sales") && !selectedRunner && !history.archived ? (
           <AssistantWorkbookPicker

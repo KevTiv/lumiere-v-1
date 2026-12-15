@@ -531,7 +531,7 @@ export function approvalRecordHref(model?: string, resId?: number): string | und
     case "account_payment":
       return accountPaymentHref(resId)
     case "ai_action_draft":
-      return `/ai-action-drafts?draft=${resId}`
+      return `/approvals?view=ai-drafts&draft=${resId}`
     case "hr_expense_sheet":
       return expenseSheetHref(resId)
     default:

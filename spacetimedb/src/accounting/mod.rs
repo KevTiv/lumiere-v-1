@@ -60,6 +60,8 @@ pub mod payment_terms;
 pub mod payments;
 pub(crate) mod pos_posting;
 pub(crate) mod relations;
+pub(crate) mod reviewed_sales;
+mod sales_receipts;
 pub mod tax_management;
 mod vat;
 

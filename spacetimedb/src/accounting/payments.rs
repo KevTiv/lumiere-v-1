@@ -455,6 +455,17 @@ pub fn create_payment(
     organization_id: u64,
     params: CreatePaymentParams,
 ) -> Result<(), String> {
+    if params.idempotency_key.starts_with("reviewed-sales-order:") {
+        return Err("Use the reviewed Sales receipt operation".into());
+    }
+    create_order_payment(ctx, organization_id, params)
+}
+
+pub(super) fn create_order_payment(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    params: CreatePaymentParams,
+) -> Result<(), String> {
     check_permission(ctx, organization_id, "payment", "create")?;
     require_company_in_organization(ctx, organization_id, params.company_id)?;
     let payload_fingerprint = format!("{params:?}");
@@ -473,6 +484,7 @@ pub fn create_payment(
     if params.amount <= 0.0 {
         return Err("Payment amount must be positive".to_string());
     }
+    let sales_target = super::sales_receipts::PaymentTarget::check(ctx, organization_id, &params)?;
     let date = params
         .date
         .ok_or_else(|| "payment date is required".to_string())?;
@@ -551,6 +563,9 @@ pub fn create_payment(
             metadata: None,
         },
     )?;
+    if let Some(target) = sales_target {
+        target.save(ctx, organization_id, params.company_id, payment.id);
+    }
     record_result(
         ctx,
         organization_id,
@@ -595,6 +610,7 @@ pub fn post_payment_impl(
         return Err("Payment is not in draft state".to_string());
     }
     require_company_in_organization(ctx, organization_id, payment.company_id)?;
+    super::sales_receipts::check_payment_target(ctx, &payment, None)?;
     require_active_journal(
         ctx,
         organization_id,
@@ -1304,6 +1320,7 @@ fn register_payment_on_invoice_impl(
         return Err("Only posted payments can be reconciled".to_string());
     }
 
+    super::sales_receipts::check_payment_target(ctx, &payment, Some((&invoice_ids, is_bill)))?;
     let payment_move_id = payment
         .move_id
         .ok_or("Posted payment is missing linked journal move")?;

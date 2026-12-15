@@ -507,6 +507,37 @@ pub async fn create_or_recover_generation_surface_run(
     inputs_json: &str,
     triggered_by_hex: &str,
 ) -> Result<GovernedRunRef> {
+    claim_generation_surface_run(
+        stdb,
+        org_id,
+        company_id,
+        skill_key,
+        agent_id,
+        team_member_id,
+        run_key,
+        inputs_json,
+        triggered_by_hex,
+        false,
+    )
+    .await
+    .map(|(run, _)| run)
+}
+
+/// Only the transaction that inserted the unique run key owns generation.
+/// A replay may read the effect, but cannot reserve or generate again.
+#[allow(clippy::too_many_arguments)]
+pub async fn claim_generation_surface_run(
+    stdb: &StdbClient,
+    org_id: u64,
+    company_id: u64,
+    skill_key: &str,
+    agent_id: u64,
+    team_member_id: Option<u64>,
+    run_key: &str,
+    inputs_json: &str,
+    triggered_by_hex: &str,
+    recover_only: bool,
+) -> Result<(GovernedRunRef, bool)> {
     let skill = load_skill(stdb, org_id, company_id, skill_key).await?;
     if skill.id == 0 {
         anyhow::bail!(
@@ -536,9 +567,12 @@ pub async fn create_or_recover_generation_surface_run(
 
     if let Some(run) = load_exact_generation_surface_run(stdb, &binding).await? {
         initialize_bound_run_lifecycle(stdb, &binding, run.run_id).await?;
-        return Ok(run);
+        return Ok((run, false));
     }
 
+    if recover_only {
+        anyhow::bail!("no matching generation turn to recover");
+    }
     let create_result = create_run_with_program_ref(
         stdb,
         org_id,
@@ -553,11 +587,11 @@ pub async fn create_or_recover_generation_surface_run(
     )
     .await;
     match create_result {
-        Ok(run) => Ok(run),
+        Ok(run) => Ok((run, true)),
         Err(create_error) => match load_exact_generation_surface_run(stdb, &binding).await {
             Ok(Some(run)) => {
                 initialize_bound_run_lifecycle(stdb, &binding, run.run_id).await?;
-                Ok(run)
+                Ok((run, false))
             }
             Ok(None) | Err(_) => Err(create_error),
         },

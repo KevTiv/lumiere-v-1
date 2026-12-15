@@ -26,12 +26,12 @@ function hasValidOrganizationId(value?: number): value is number {
   return value != null && value > 0
 }
 
-export function AiActionDraftsClient({ organizationId }: { organizationId?: number }) {
+export function AiActionDraftsClient({ organizationId, draftId }: { organizationId?: number; draftId?: number }) {
   if (!hasValidOrganizationId(organizationId)) return <MissingOrganization />
-  return <AiActionDraftsLoaded organizationId={organizationId} />
+  return <AiActionDraftsLoaded organizationId={organizationId} draftId={draftId} />
 }
 
-function AiActionDraftsLoaded({ organizationId }: { organizationId: number }) {
+function AiActionDraftsLoaded({ organizationId, draftId }: { organizationId: number; draftId?: number }) {
   const { identity, activeCompanyReady } = useErpSession()
   const { permissionsReady, checkPermission } = useRBAC()
   const resolvedCompanyId = useOperatingCompanyId(organizationId)
@@ -72,11 +72,11 @@ function AiActionDraftsLoaded({ organizationId }: { organizationId: number }) {
         drafts.set(observed.draftId, observed)
       }
     }
-    return [...drafts.values()].sort((a, b) => {
+    return [...drafts.values()].filter(row => draftId == null || row.draftId === draftId).sort((a, b) => {
       if (a.elevated !== b.elevated) return a.elevated ? -1 : 1
       return b.draftId - a.draftId
     })
-  }, [canLoad, inboxQuery.data, inboxQuery.isSuccess, operatingCompanyId, verifiedDrafts, scopeKey])
+  }, [canLoad, inboxQuery.data, inboxQuery.isSuccess, operatingCompanyId, verifiedDrafts, scopeKey, draftId])
 
   const pendingCount = displayDrafts.filter((draft) => draft.status === "pending").length
   const accessDenied = inboxQuery.error instanceof HttpResponseError
@@ -140,7 +140,7 @@ function AiActionDraftsLoaded({ organizationId }: { organizationId: number }) {
 
       <div className="grid min-w-0 gap-4 lg:grid-cols-2">
         {displayDrafts.map((draft) => (
-          <div key={draft.draftId} className="space-y-2">
+          <div key={draft.draftId} className="space-y-2" data-testid={`approval-draft-${draft.draftId}`}>
             {draft.workflowInstanceId && checkPermission("module:workflows", "read").allowed ? (
               <Link
                 href={`/workflows?tab=instances&instance=${draft.workflowInstanceId}`}

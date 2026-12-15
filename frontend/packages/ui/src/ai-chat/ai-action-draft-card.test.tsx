@@ -221,6 +221,45 @@ describe("AI action draft readback", () => {
     expect(sessionStorage.length).toBe(0)
   })
 
+  it("receives an independently approved order without another dispatch", async () => {
+    const requester = "ab".repeat(32)
+    const pending = {
+      ...draft, proposedBy: requester, reviewLocked: true, elevated: true,
+      salesReview: { customer: "Ada", currencyId: 1, total: 10,
+        lines: [{ name: "Paper", quantity: 2, price: 5 }] },
+    }
+    const refresh = vi.fn().mockResolvedValueOnce(pending).mockResolvedValue({
+      ...pending, status: "approved", executionRecordId: 8,
+      executionRecordHref: "/sales/orders/8",
+    })
+    const approve = vi.fn()
+    const card = (watchForApproval: boolean) => (
+      <AiActionDraftCard
+        draft={draft}
+        reviewerIdentity={requester}
+        onApprove={approve}
+        onUpdateDraft={vi.fn()}
+        onRefresh={refresh}
+        watchForApproval={watchForApproval}
+        renderSalesContinuation={row => <span>Continue order {row.executionRecordId}</span>}
+      />
+    )
+    const { rerender } = render(card(false))
+    await screen.findByText("Paper · 2 × 5")
+    expect(screen.queryByText(/Continue order/)).toBeNull()
+    expect(screen.queryByText("Edit")).toBeNull()
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")) })
+    expect(refresh).toHaveBeenCalledTimes(1)
+    rerender(card(true))
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")) })
+    const link = await screen.findByRole("link", { name: "Open created record" })
+    expect(link.getAttribute("href")).toBe("/sales/orders/8")
+    expect(screen.getByText("Continue order 8")).toBeTruthy()
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")) })
+    expect(refresh).toHaveBeenCalledTimes(2)
+    expect(approve).not.toHaveBeenCalled()
+  })
+
   it("renders an exact authoritative result with a full-width record identity", () => {
     render(
       <AiActionDraftCard
@@ -228,7 +267,7 @@ describe("AI action draft readback", () => {
           ...draft,
           status: "approved",
           executionRecordId: "9007199254740993",
-          executionRecordHref: "/sales?tab=orders&filter=id%3A9007199254740993",
+          executionRecordHref: "/sales/orders/9007199254740993",
         }}
       />,
     )
@@ -241,7 +280,7 @@ describe("AI action draft readback", () => {
       screen
         .getByRole("link", { name: "Open created record" })
         .getAttribute("href"),
-    ).toBe("/sales?tab=orders&filter=id%3A9007199254740993")
+    ).toBe("/sales/orders/9007199254740993")
     expect(screen.queryByTestId("ai-action-draft-approve")).toBeNull()
   })
 
@@ -250,7 +289,7 @@ describe("AI action draft readback", () => {
       ...draft,
       status: "approved",
       executionRecordId: "9007199254740993",
-      executionRecordHref: "/sales?tab=orders&filter=id%3A9007199254740993",
+      executionRecordHref: "/sales/orders/9007199254740993",
       executedAt: "2026-09-03T11:12:13.456789Z",
     } as const
     const approved = {

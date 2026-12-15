@@ -462,6 +462,14 @@ pub fn create_task(
     organization_id: u64,
     params: CreateTaskParams,
 ) -> Result<(), String> {
+    create_task_record(ctx, organization_id, params).map(|_| ())
+}
+
+pub(crate) fn create_task_record(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    params: CreateTaskParams,
+) -> Result<u64, String> {
     check_permission(ctx, organization_id, "project_task", "create")?;
 
     let company_id = company_id_from_scope(ctx, organization_id, params.company_id)?;
@@ -805,7 +813,7 @@ pub fn create_task(
     )?;
 
     log::info!("Task created: id={}", task.id);
-    Ok(())
+    Ok(task.id)
 }
 
 #[spacetimedb::reducer]

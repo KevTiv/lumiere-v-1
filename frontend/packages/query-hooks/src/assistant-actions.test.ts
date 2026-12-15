@@ -19,7 +19,7 @@ import {
   type AssistantActionScope,
   type AssistantPageCatalog,
 } from "./assistant-actions"
-import { looksLikeActionDraftRequest } from "./action-draft-intent"
+import { looksLikeActionDraftRequest, requestedOrderReducer } from "./action-draft-intent"
 
 const scope: AssistantActionScope = {
   actorId: "actor-A",
@@ -849,4 +849,12 @@ test("widget proposals reject malformed selectors, stale scope, foreign views an
     ),
     undefined,
   )
+})
+
+test("explicit order commands pin a single governed reducer", () => {
+  assert.equal(requestedOrderReducer("@create sales order for customer 7"), "create_sale_order")
+  assert.equal(requestedOrderReducer(" @CREATE sale order"), "create_sale_order")
+  assert.equal(requestedOrderReducer("@create purchase order"), "create_purchase_order")
+  assert.equal(requestedOrderReducer("create sales order"), undefined)
+  assert.equal(requestedOrderReducer("@create sales orders"), undefined)
 })

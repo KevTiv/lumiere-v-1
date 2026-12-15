@@ -46,6 +46,8 @@ export async function POST(request: NextRequest) {
     org_id: orgId,
     company_id: companyId,
     query,
+    turn_id: body.turnId ?? body.turn_id,
+    recover_only: body.recoverOnly === true || body.recover_only === true,
     stdb_token: session.stdbToken,
     identity_hex: session.identityHex,
     ...(uiContext ? { ui_context: uiContext } : {}),

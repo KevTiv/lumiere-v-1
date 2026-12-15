@@ -1,0 +1,278 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { advanceSales, salesCommands, type SalesStage } from "./sales-continuation"
+import { salesScenario } from "../tests/sales-continuation-fixture"
+
+test("each command uses the exact receipt and a fresh permission check, including a lost payment response", async () => {
+  const { read, write, calls, invoice, payment } = salesScenario()
+  const path = ["confirm", "prepare", "reserve", "deliver", "invoice", "postInvoice", "receive", "postPayment", "reconcile"] as const
+  for (const stage of path) {
+    const [, resource, action] = salesCommands[stage]
+    const current = await read()
+    assert.equal(current.stage, stage)
+    await assert.rejects(advanceSales(current, read, () => false, write), /permission/)
+    const values = { "quantity-25": "2", amount: "40", ref: "Deposit" }
+    await advanceSales(current, read, (r, a) => r === resource && a === action, step => write(step, values), values)
+    await assert.rejects(advanceSales(current, read, () => true, write), /changed/)
+  }
+  assert.deepEqual(calls, path)
+  assert.equal((await read()).stage, "settled")
+  payment.reconciledInvoiceIds = [44]
+  await assert.rejects(read())
+  payment.reconciledInvoiceIds = [71]
+  invoice.amountResidual = 1
+  await assert.rejects(read())
+})
+
+test("a native approval wait or an unchanged record never advances the next command", async () => {
+  const { order, calls, read, write } = salesScenario()
+  await assert.rejects(advanceSales(await read(), read, () => true, async () => {}), /unconfirmed/)
+  const waiting = await advanceSales(await read(), read, () => true, async () => { order.state = "ToApprove" })
+  assert.equal(waiting.stage, "approval")
+  await assert.rejects(advanceSales(waiting, read, () => true, write))
+  assert.deepEqual(calls, [])
+})
+
+test("mismatched and incomplete links stop the workflow before a write", async () => {
+  const scenario = salesScenario()
+  const { draft, order, line, picking, move, invoice, payment, read, write } = scenario
+  async function invalid(row: object, changes: Record<string, unknown>[]) {
+    const original = { ...row }
+    for (const change of changes) {
+      Object.assign(row, change)
+      await assert.rejects(read())
+      Object.assign(row, original)
+    }
+  }
+  const next = async (stage: SalesStage) => {
+    const current = await read()
+    assert.equal(current.stage, stage)
+    await write(current).catch(() => { assert.equal(stage, "receive") })
+  }
+  await invalid(draft, [{ status: "pending" }, { companyId: 5 }, { executionRecordId: 999 }])
+  await invalid(order, [{ companyId: 6 }, { partnerId: 1 }, { clientOrderRef: "unrelated" }, { amountTotal: 45 }, { orderLine: [1, 61] }])
+  await invalid(line, [{ discount: 1 }, { priceUnit: 30 }, { productUomQty: 3 }, { orderId: 9 }])
+  await next("confirm")
+  await invalid(order, [{ pickingIds: [] }, { pickingIds: [15, 16] }])
+  await invalid(picking, [{ saleId: 9 }, { isReturn: true }, { organizationId: 11 }])
+  await invalid(move, [{ quantityDone: 1 }, { saleLineId: 99 }, { productId: 1 }])
+  await next("prepare")
+  await next("reserve")
+  await next("deliver")
+  await next("invoice")
+  await invalid(invoice, [{ saleOrderId: 19 }, { moveType: "OutRefund" }, { amountTotal: 39 }])
+  await next("postInvoice")
+  await next("receive")
+  await invalid(payment, [{ paymentType: "OutBound" }, { currencyId: 3 }, { partnerId: 6 }, { reconciledInvoiceIds: [71] }])
+})
+
+test("resubmitting an unresolved turn recovers its UUID without storing customer data", async () => {
+  const { orderTurn } = await import("./order-turn")
+  const data = new Map<string, string>()
+  const storage = {
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => { data.set(key, value) },
+    removeItem: (key: string) => { data.delete(key) },
+  }
+  const submit = (turn: string, scope = "actor-a", retry = false) => orderTurn(scope, "customer Rosa", turn, retry, storage)
+  const first = await submit("one")
+  assert.equal((await submit("two")).id, first.id)
+  assert.equal((await submit("three", "actor-b")).id, "three")
+  assert.equal(JSON.stringify([...data]).includes("Rosa"), false)
+  first.finish()
+  assert.equal((await submit("four")).id, "four")
+  const retry = await submit("one", "actor-a", true)
+  retry.finish()
+  assert.equal((await submit("five")).id, "four")
+})
+
+test("ten units ship 6 + 4, invoices settle through three independently recovered receipts", async () => {
+  const { read, write, calls, invoices, payments, pickings, order } = salesScenario(true)
+  async function run(stage: SalesStage, values: Record<string, string> = {}) {
+    const current = await read()
+    assert.equal(current.stage, stage)
+    const result = await advanceSales(current, read, () => true, async step => {
+      await write(step, values)
+      throw new Error("Response lost")
+    }, values)
+    await assert.rejects(advanceSales(current, read, () => true, write, values), /changed|unconfirmed/)
+    return result
+  }
+  await run("confirm")
+  for (const [index, amounts] of [[25, 35], [40]].entries()) {
+    await run("prepare")
+    const delivery = await run("reserve")
+    const fields = { [`quantity-${25 + index}`]: index === 0 ? "6" : "4" }
+    if (!index) {
+      await assert.rejects(advanceSales(delivery, read, r => r !== "stock_move", write, fields), /permission/)
+      for (const quantity of ["0", "-1", "11", "1e2"]) {
+        await assert.rejects(advanceSales(delivery, read, () => true, write, { "quantity-25": quantity }), /above zero/)
+      }
+    }
+    const bill = await run("deliver", fields)
+    assert.deepEqual(bill.billing, { companyId: "4", orderId: "24", pickingIds: ["15", "16"],
+      invoiceIds: index ? ["71"] : [], lines: [["61", index ? 4 : 6]] })
+    pickings[1].backorderId = 99
+    await assert.rejects(read())
+    pickings[1].backorderId = 15
+    await run("invoice")
+    await run("postInvoice")
+    for (const [n, amount] of amounts.entries()) {
+      const current = await read()
+      assert.equal(current.balance, index ? 40 : n ? 35 : 60)
+      assert.equal(current.paymentSequence, n + 1)
+      await assert.rejects(advanceSales(current, read, () => true, write, { amount: "61", ref: "bad" }), /above zero/)
+      await run("receive", { amount: String(amount), ref: `Deposit ${amount}` })
+      await run("postPayment")
+      await run("reconcile")
+    }
+  }
+  const done = await read()
+  assert.equal(done.stage, "settled")
+  assert.equal(done.received, 100)
+  assert.deepEqual(invoices.map(i => [i.amountTotal, i.amountResidual]), [[60, 0], [40, 0]])
+  assert.deepEqual(payments.map(p => p.amount), [25, 35, 40])
+  assert.equal(calls.length, 20)
+  order.invoiceIds = [72, 71]
+  await assert.rejects(read())
+  order.invoiceIds = [71, 72]
+  payments[0].target = 72
+  await assert.rejects(read())
+})
+
+test("an interrupted short shipment must be reviewed again with the saved quantity", async () => {
+  const { read, write, move } = salesScenario(true)
+  for (let i = 0; i < 3; i++) await write(await read())
+  const original = await read()
+  await assert.rejects(advanceSales(original, read, () => true, async () => {
+    move.quantityDone = 6
+    throw new Error("Interrupted")
+  }, { "quantity-25": "6" }), /Interrupted/)
+  const saved = await read()
+  assert.equal(saved.shipment[0].recorded, 6)
+  await assert.rejects(advanceSales(original, read, () => true, write, { "quantity-25": "10" }), /changed/)
+  await assert.rejects(advanceSales(saved, read, () => true, write, { "quantity-25": "10" }), /recorded quantity/)
+})
+
+test("order-based services skip Inventory and recover an exact decimal balance after a partial payment", async () => {
+  const { read, write, draft, line, order, payment } = salesScenario()
+  Object.assign(draft.salesReview!, { invoicePolicy: "order", total: 0.3 })
+  draft.salesReview!.lines[0].price = 0.15
+  Object.assign(line, { productType: "service", priceUnit: 0.15, qtyToInvoice: 2 })
+  Object.assign(order, { state: "Sale", invoicePolicy: "order", amountTotal: 0.3 })
+  const bill = await read()
+  assert.equal(bill.stage, "invoice")
+  assert.equal(bill.due, 0.3)
+  await write(bill)
+  await write(await read())
+  const receipt = { amount: "0.1", ref: "first" }
+  await assert.rejects(write(await read(), receipt), /Response lost/)
+  await write(await read())
+  await write(await read())
+  assert.equal((await read()).balance, 0.2)
+  const rest = { amount: "0.2", ref: "second" }
+  await advanceSales(await read(), read, () => true, step => write(step, rest), rest)
+  await write(await read())
+  await write(await read())
+  assert.equal((await read()).stage, "settled")
+  payment.reconciledBillIds = [71]
+  await assert.rejects(read())
+})
+
+test("a late receipt for a different amount cannot confirm the operator's request", async () => {
+  const { read, write } = salesScenario()
+  for (let i = 0; i < 6; i++) await write(await read())
+  await assert.rejects(advanceSales(await read(), read, () => true, async step => {
+    await write(step, { amount: "30", ref: "different" }).catch(() => undefined)
+  }, { amount: "10", ref: "requested" }), /unconfirmed/)
+})
+
+test("a deposit, custom split, cross-invoice receipt, statement match and credit survive fresh reads", async () => {
+  const { read, write, payments, invoices } = salesScenario(true)
+  async function submit(stage: keyof typeof salesCommands, values: Record<string, string> = {}) {
+    const current = await read()
+    assert.ok(stage === current.stage || current.alternatives?.includes(stage), `${current.stage} cannot run ${stage}`)
+    return advanceSales({ ...current, stage }, read, () => true, step => write(step, values), values)
+  }
+  await submit("confirm")
+  await submit("deposit", { amount: "10", ref: "Advance" })
+  await submit("postPayment")
+  for (const stage of ["prepare", "reserve", "deliver"] as const) await submit(stage, { "quantity-25": "10" })
+  await assert.rejects(submit("invoice", { "invoice-61": "11" }), /at most/)
+  await assert.rejects(submit("invoice", { "invoice-61": "0" }), /at least one/)
+  await submit("invoice", { "invoice-61": "3" })
+  await submit("postInvoice")
+  await submit("reconcile")
+  await submit("invoice")
+  await submit("postInvoice")
+  assert.deepEqual((await read()).balances, [["71", 20], ["72", 70]])
+  await submit("receive", { amount: "80", ref: "Combined" })
+  assert.deepEqual((await submit("postPayment")).allocationIds, [71n, 72n])
+  await submit("reconcile")
+  assert.deepEqual(invoices.map(i => i.amountResidual), [0, 10])
+  await submit("bank", { bankLineId: "77" })
+  assert.equal((await read()).bankSettled, true)
+  const bank = payments[2].bankLine as Record<string, unknown>
+  bank.isReconciled = false
+  await assert.rejects(read())
+  bank.isReconciled = true
+  payments[1].reconciledInvoiceIds = [72, 71]
+  await assert.rejects(read())
+  payments[1].reconciledInvoiceIds = [71, 72]
+  await submit("startReturn", { lineId: "61", quantity: "2", reason: "Damaged" })
+  for (const stage of ["confirmReturn", "prepareReturn", "reserveReturn", "receiveReturn", "credit", "postCredit"] as const) await submit(stage)
+  assert.equal((await read()).stage, "credited")
+  assert.equal((await read()).creditValue, 20)
+})
+
+test("a posted deposit waits until enough invoices exist to allocate it once", async () => {
+  const { read, write } = salesScenario(true)
+  await write(await read())
+  await assert.rejects(write({ ...await read(), stage: "deposit" }, { amount: "50" }), /Response lost/)
+  for (const stage of ["postPayment", "prepare", "reserve", "deliver", "invoice", "postInvoice", "invoice", "postInvoice"]) {
+    const step = await read()
+    assert.equal(step.stage, stage)
+    await write(step, step.invoiceIds.length ? {} : { "invoice-61": "3" })
+  }
+  const pending = await read()
+  assert.equal(pending.stage, "reconcile")
+  assert.deepEqual(pending.allocationIds, [71n, 72n])
+})
+
+test("each separate statement settlement uses a fresh bank line and payment", async () => {
+  const { read, write, payments } = salesScenario(true)
+  for (let i = 0; i < 4; i++) await write(await read())
+  for (const [index, bankLineId] of ["81", "82"].entries()) {
+    await write({ ...await read(), stage: "invoice" }, { "invoice-61": index ? "7" : "3" })
+    await write(await read())
+    const values = { bankLineId }
+    const result = await advanceSales({ ...await read(), stage: "bank" }, read, () => true, step => write(step, values), values)
+    assert.equal(result.bankLineId, BigInt(bankLineId))
+    assert.equal(result.bankSettled, true)
+  }
+  assert.equal(payments.length, 2)
+  assert.equal((await read()).stage, "settled")
+})
+
+test("a bank line awaiting approval must retain its exact payment and cannot be replaced", async () => {
+  const { read, write, payments, invoice } = salesScenario()
+  for (let i = 0; i < 6; i++) await write(await read())
+  const values = { bankLineId: "81" }
+  const pending = await advanceSales({ ...await read(), stage: "bank" }, read, () => true, async step => {
+    await write(step, values)
+    Object.assign(payments[0].bankLine as object, { isReconciled: false, amountResidual: 40 })
+    Object.assign(payments[0], { state: "NotPaid", reconciledInvoiceIds: [] })
+    Object.assign(invoice, { amountResidual: 40, paymentState: "NotPaid" })
+  }, values)
+  assert.equal(pending.stage, "bank")
+  assert.equal(pending.paymentId, 82n)
+  await assert.rejects(advanceSales(pending, read, () => true, write, { bankLineId: "99" }), /line changed/)
+  await assert.rejects(advanceSales(pending, read, () => true, async () => {}, values), /unconfirmed/)
+  const result = await advanceSales(pending, read, () => true, async () => {
+    Object.assign(payments[0].bankLine as object, { isReconciled: true, amountResidual: 0 })
+    Object.assign(payments[0], { state: "Paid", reconciledInvoiceIds: [71] })
+    Object.assign(invoice, { amountResidual: 0, paymentState: "Paid" })
+  }, values)
+  assert.equal(result.stage, "settled")
+  assert.deepEqual(result.paymentIds, [82n])
+})

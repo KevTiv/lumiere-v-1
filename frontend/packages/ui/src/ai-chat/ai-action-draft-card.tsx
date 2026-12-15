@@ -31,6 +31,7 @@ interface AiActionDraftCardProps {
   draft: ChatActionDraftPayload
   scopeKey?: string
   reviewerIdentity?: string | null
+  watchForApproval?: boolean
   onApprove?: (
     draft: ChatActionDraftPayload,
   ) => Promise<ChatActionDraftPayload | void>
@@ -41,6 +42,7 @@ interface AiActionDraftCardProps {
   onUpdateDraft?: (
     draft: ChatActionDraftPayload,
   ) => Promise<ChatActionDraftPayload | void>
+  renderSalesContinuation?: (draft: ChatActionDraftPayload) => React.ReactNode
   onRefresh?: (draft: ChatActionDraftPayload) => Promise<ChatActionDraftPayload>
 }
 
@@ -101,6 +103,8 @@ export function AiActionDraftCard({
   draft: initialDraft,
   scopeKey,
   reviewerIdentity,
+  watchForApproval = false,
+  renderSalesContinuation,
   onApprove,
   onReject,
   onUpdateDraft,
@@ -370,6 +374,35 @@ export function AiActionDraftCard({
   const requester = identityHex(draft.proposedBy)
   const needsOtherReviewer =
     draft.elevated && (!requester || !reviewer || requester === reviewer)
+  // Only watch the requester's visible, verified, immutable proposal.
+  // Never replay the command, even when the previous outcome was lost.
+  useEffect(() => {
+    if (!watchForApproval || !observedDraft?.reviewLocked || !isPending || !confirmed || !requester ||
+        requester !== reviewer || !refreshRef.current) return
+    let current = true
+    let checking = false
+    const check = async () => {
+      if (checking || inFlight.current || document.hidden || !refreshRef.current) return
+      checking = true
+      try {
+        const observed = await refreshRef.current(observedDraft)
+        if (!current || currentDraftKey.current !== draftKey || inFlight.current) return
+        if (isTerminalDraft(observed)) receiveReadback(observed)
+      } catch {
+        if (current && !inFlight.current) setReadbackRequired(true)
+      } finally {
+        checking = false
+      }
+    }
+    const timer = window.setInterval(check, 15_000)
+    document.addEventListener("visibilitychange", check)
+    return () => {
+      current = false
+      window.clearInterval(timer)
+      document.removeEventListener("visibilitychange", check)
+    }
+  }, [watchForApproval, observedDraft, draftKey, isPending, confirmed, requester, reviewer])
+
   const canApprove =
     !needsOtherReviewer &&
     isPending &&
@@ -546,6 +579,9 @@ export function AiActionDraftCard({
         </dl>
       ) : null}
 
+      {savedEffect && reducerName === "create_sale_order" && draft.reviewLocked && draft.salesReview
+        ? renderSalesContinuation?.(draft) : null}
+
       {(draft.expiresAt && isPending) ||
       draft.elevated ||
       draft.warnings.length > 0 ||
@@ -649,7 +685,7 @@ export function AiActionDraftCard({
               <ChevronDown className="h-3 w-3" />
             )}
           </button>
-          {isPending && onUpdateDraft ? (
+          {isPending && !draft.reviewLocked && onUpdateDraft ? (
             <Button
               type="button"
               size="sm"

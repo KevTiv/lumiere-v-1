@@ -20,8 +20,8 @@ use crate::test_harness::{chart_keys, ensure_test_superuser, OrgFixture};
 use crate::types::{InvoiceStatus, JournalType};
 
 use super::backorder_certification_test::{
-    backorder_of, company_currency_id, confirmed_order, confirmed_order_with_policy,
-    expect_close, only_move, ready_delivery, record_done, scope,
+    backorder_of, company_currency_id, confirmed_order, confirmed_order_with_policy, expect_close,
+    only_move, ready_delivery, record_done, scope,
 };
 
 fn move_line(
@@ -219,7 +219,11 @@ pub fn test_delivery_policy_invoices_only_what_was_delivered(
     validate_stock_picking_backorder(ctx, org_id, picking_id, scope(&fixture))?;
 
     create_invoice_from_sale_order(ctx, org_id, order_id, invoice_params(ctx, &fixture)?)?;
-    expect_close("invoiced after first invoice", invoiced_qty(ctx, order_id), 4.0)?;
+    expect_close(
+        "invoiced after first invoice",
+        invoiced_qty(ctx, order_id),
+        4.0,
+    )?;
     if invoice_count(ctx, order_id)? != 1 {
         return Err("Expected exactly one invoice after the first billing".to_string());
     }
@@ -245,7 +249,11 @@ pub fn test_delivery_policy_invoices_only_what_was_delivered(
     confirm_stock_picking(ctx, org_id, backorder, scope(&fixture))?;
     assign_stock_picking(ctx, org_id, backorder, scope(&fixture))?;
     validate_stock_picking(ctx, org_id, backorder, scope(&fixture))?;
-    expect_close("billable after delivery", to_invoice_qty(ctx, order_id), 6.0)?;
+    expect_close(
+        "billable after delivery",
+        to_invoice_qty(ctx, order_id),
+        6.0,
+    )?;
     if invoice_status(ctx, order_id)? != InvoiceStatus::ToInvoice {
         return Err(format!(
             "Delivering the rest must make the order ToInvoice again, got {:?}",
@@ -313,4 +321,528 @@ pub fn test_invoice_cross_org_rejected(ctx: &ReducerContext) -> Result<(), Strin
         return Err("A rejected cross-tenant call must not create an invoice".to_string());
     }
     expect_close("invoiced", invoiced_qty(ctx, order_id), 0.0)
+}
+
+/// Follow only the receipt handed back by the approval reducer. A second,
+/// unrelated order is present for the same customer.
+pub(crate) fn settle_reviewed_quotation(
+    ctx: &ReducerContext,
+    fixture: &OrgFixture,
+    order_id: u64,
+) -> Result<(), String> {
+    use super::backorder_certification_test::{delivered, reserved};
+    use crate::accounting::chart_of_accounts::{
+        create_account_account, CreateAccountAccountParams,
+    };
+    use crate::accounting::journal_entries::{account_move, post_invoice};
+    use crate::accounting::payments::{
+        account_payment, create_payment, post_payment, register_payment_on_invoice,
+        CreatePaymentParams,
+    };
+    use crate::accounting_tests::helpers::seed_bank_journal;
+    use crate::sales::sales_core::confirm_sales_order;
+    use crate::test_harness::{find_account_id, seed_account_type};
+    use crate::types::{AccountInternalGroup, PartnerType, PaymentState, PaymentType};
+
+    let org = fixture.organization_id;
+    let company = fixture.company_id;
+    use super::backorder_certification_test::{on_hand, set_on_hand};
+    set_on_hand(ctx, fixture, 10.0)?;
+    confirm_sales_order(ctx, org, company, order_id)?;
+    let order = || ctx.db.sale_order().id().find(order_id).ok_or("lost order");
+    if order()?.invoice_policy != "delivery" || order()?.amount_total != 100.0 {
+        return Err("wrong confirmed terms for ten units".into());
+    }
+    let account = |name: &str, code: &str, group: AccountInternalGroup| {
+        let user_type_id =
+            seed_account_type(ctx, org, company, name, "other", group.clone(), false)?;
+        create_account_account(
+            ctx,
+            org,
+            CreateAccountAccountParams {
+                company_id: Some(company),
+                code: code.into(),
+                name: name.into(),
+                user_type_id,
+                currency_id: None,
+                internal_type: None,
+                internal_group: Some(group),
+                group_id: None,
+                reconcile: false,
+                tax_ids: vec![],
+                note: None,
+                opening_debit: 0.0,
+                opening_credit: 0.0,
+                allowed_journal_ids: vec![],
+                non_trade: false,
+                is_off_balance: false,
+                metadata: None,
+            },
+        )?;
+        find_account_id(ctx, org, company, code)
+    };
+    let cogs = account("Cost of goods sold", "51000", AccountInternalGroup::Expense)?;
+    let inventory = account("Stock", "13000", AccountInternalGroup::Asset)?;
+    let (journal_id, _) = seed_bank_journal(ctx, fixture)?;
+    let mut picking = ready_delivery(ctx, fixture, order_id)?;
+    let mut prior_invoice = None;
+    let mut payment_ids = Vec::new();
+    for (number, shipped, receipts) in [(1usize, 6.0, &[25.0, 35.0][..]), (2, 4.0, &[40.0][..])] {
+        expect_close(
+            "reserved",
+            reserved(ctx, fixture),
+            if number == 1 { 10.0 } else { 4.0 },
+        )?;
+        let (movement, _, _) = only_move(ctx, org, picking)?;
+        let request = shipment(ctx, picking, movement, shipped)?;
+        let dispatch = |q| {
+            crate::accounting::reviewed_sales::execute_reviewed_sale_step(
+                ctx, org, company, order_id, q,
+            )
+        };
+        let mut stale = request.clone();
+        stale["moves"][0]["recorded"] = serde_json::json!(1.0);
+        if dispatch(stale.to_string()).is_ok() {
+            return Err("stale quantity accepted".into());
+        }
+        if number == 1 {
+            use crate::inventory::stock::stock_move;
+            let moves = ctx.db.stock_move();
+            let mut duplicate = moves.id().find(movement).ok_or("missing move")?;
+            duplicate.id = 0;
+            let extra = moves.insert(duplicate);
+            if dispatch(request.to_string()).is_ok() {
+                return Err("changed move membership accepted".into());
+            }
+            let mut repeated = request.clone();
+            let mut second = request["moves"][0].clone();
+            second["id"] = serde_json::json!(extra.id.to_string());
+            repeated["moves"]
+                .as_array_mut()
+                .ok_or("missing reviewed moves")?
+                .push(second);
+            if dispatch(repeated.to_string()).is_ok() {
+                return Err("two moves consumed the same sale line".into());
+            }
+            moves.id().delete(extra.id);
+        }
+        let mut rival = request.clone();
+        rival["moves"][0]["quantity"] = serde_json::json!(shipped - 1.0);
+        dispatch(request.to_string())?;
+        dispatch(request.to_string())?;
+        if dispatch(rival.to_string()).is_ok() {
+            return Err("racing operator changed the shipment".into());
+        }
+        if validate_stock_picking_backorder(ctx, org, picking, scope(fixture)).is_ok() {
+            return Err("delivery retry applied twice".into());
+        }
+        let total = if number == 1 { 6.0 } else { 10.0 };
+        expect_close("released reservation", reserved(ctx, fixture), 0.0)?;
+        expect_close("stock remaining", on_hand(ctx, fixture), 10.0 - total)?;
+        expect_close("shipped", delivered(ctx, order_id), total)?;
+        let saved = order()?;
+        if let Some(first) = prior_invoice.take() {
+            // The first response arrives after the second shipment. It cannot bill it.
+            create_invoice_from_sale_order(ctx, org, order_id, first)?;
+            if invoice_count(ctx, order_id)? != 1 {
+                return Err("late retry billed next shipment".into());
+            }
+        }
+        let mut billing = invoice_params(ctx, fixture)?;
+        let marker =
+            |quantity: f64| {
+                Some(serde_json::json!({"salesBilling":{
+            "companyId":company.to_string(),"orderId":order_id.to_string(),
+            "invoiceIds":saved.invoice_ids.iter().map(u64::to_string).collect::<Vec<_>>(),
+            "pickingIds":saved.picking_ids.iter().map(u64::to_string).collect::<Vec<_>>(),
+            "lines":[[saved.order_line[0].to_string(),quantity]]
+        }}).to_string())
+            };
+        billing.metadata = marker(shipped + 1.0);
+        if create_invoice_from_sale_order(ctx, org, order_id, billing.clone()).is_ok() {
+            return Err("stale quantity authorized".into());
+        }
+        billing.metadata = marker(shipped);
+        create_invoice_from_sale_order(ctx, org, order_id, billing.clone())?;
+        create_invoice_from_sale_order(ctx, org, order_id, billing.clone())?;
+        prior_invoice = Some(billing);
+        if invoice_count(ctx, order_id)? != number {
+            return Err("duplicate invoice".into());
+        }
+        let invoice_id = order()?.invoice_ids[number - 1];
+        expect_close("quantity billed", invoiced_qty(ctx, order_id), total)?;
+        post_invoice(ctx, org, invoice_id, cogs, inventory)?;
+        let invoice = || {
+            ctx.db
+                .account_move()
+                .id()
+                .find(invoice_id)
+                .filter(|m| {
+                    m.organization_id == org
+                        && m.company_id == company
+                        && m.sale_order_id == Some(order_id)
+                })
+                .ok_or("invoice not linked")
+        };
+        let mut remaining = shipped * 10.0;
+        expect_close("invoice total", invoice()?.amount_total, remaining)?;
+        for (nth, &amount) in receipts.iter().enumerate() {
+            let reference = format!("Receipt-{company}-{invoice_id}-{nth}");
+            let payment = CreatePaymentParams {
+                idempotency_key: if nth == 0 {
+                    format!("sales-invoice:{invoice_id}")
+                } else {
+                    format!("sales-invoice:{invoice_id}:{}", nth + 1)
+                },
+                company_id: company,
+                payment_type: PaymentType::InBound,
+                partner_type: PartnerType::Customer,
+                partner_id: fixture.partner_id,
+                amount,
+                currency_id: order()?.currency_id,
+                date: Some(ctx.timestamp),
+                journal_id,
+                ref_: Some(reference.clone()),
+                memo: None,
+            };
+            let mut wrong = payment.clone();
+            wrong.amount = remaining + 1.0;
+            if create_payment(ctx, org, wrong).is_ok() {
+                return Err("overpayment accepted".into());
+            }
+            create_payment(ctx, org, payment.clone())?;
+            create_payment(ctx, org, payment.clone())?;
+            let mut altered = payment.clone();
+            altered.ref_ = Some("changed".into());
+            if create_payment(ctx, org, altered).is_ok() {
+                return Err("conflicting receipt replay accepted".into());
+            }
+            let payments = ctx
+                .db
+                .account_payment()
+                .iter()
+                .filter(|p| {
+                    p.organization_id == org
+                        && p.company_id == company
+                        && p.ref_.as_ref() == Some(&reference)
+                })
+                .collect::<Vec<_>>();
+            let [created] = payments.as_slice() else {
+                return Err("ambiguous receipt after retry".into());
+            };
+            let id = created.id;
+            payment_ids.push(id);
+            if nth == 0 && number == 1 {
+                let mut premature = payment.clone();
+                premature.idempotency_key.push_str(":2");
+                premature.ref_ = Some("second".into());
+                if create_payment(ctx, org, premature).is_ok() {
+                    return Err("second receipt accepted before first allocation".into());
+                }
+            }
+            post_payment(ctx, org, id)?;
+            if register_payment_on_invoice(ctx, org, id, vec![invoice_id + 1], false).is_ok() {
+                return Err("wrong target accepted".into());
+            }
+            register_payment_on_invoice(ctx, org, id, vec![invoice_id], false)?;
+            create_payment(ctx, org, payment)?;
+            let receipt = ctx
+                .db
+                .account_payment()
+                .id()
+                .find(id)
+                .ok_or("missing receipt")?;
+            remaining -= amount;
+            let state = if remaining == 0.0 {
+                PaymentState::Paid
+            } else {
+                PaymentState::Partial
+            };
+            if receipt.reconciled_invoice_ids != [invoice_id]
+                || receipt.state != PaymentState::Paid
+                || invoice()?.payment_state != state
+            {
+                return Err("incorrect receipt allocation".into());
+            }
+            expect_close("balance", invoice()?.amount_residual, remaining)?;
+        }
+        if number == 1 {
+            picking = backorder_of(ctx, org, picking)?;
+            if order()?.picking_ids.get(1) != Some(&picking) {
+                return Err("unlinked backorder".into());
+            }
+            confirm_stock_picking(ctx, org, picking, scope(fixture))?;
+            assign_stock_picking(ctx, org, picking, scope(fixture))?;
+        }
+    }
+    payment_ids.sort_unstable();
+    payment_ids.dedup();
+    if payment_ids.len() != 3
+        || order()?.picking_ids.len() != 2
+        || order()?.invoice_status != InvoiceStatus::Invoiced
+    {
+        return Err("unexpected final delivery, invoice or receipt count".into());
+    }
+    split_collection(ctx, fixture, cogs, inventory, journal_id)
+}
+
+fn shipment(
+    ctx: &ReducerContext,
+    picking: u64,
+    movement: u64,
+    quantity: f64,
+) -> Result<serde_json::Value, String> {
+    use crate::inventory::stock::{stock_move, stock_picking};
+    let mv = ctx
+        .db
+        .stock_move()
+        .id()
+        .find(movement)
+        .ok_or("missing movement")?;
+    let transfer = ctx
+        .db
+        .stock_picking()
+        .id()
+        .find(picking)
+        .ok_or("missing transfer")?;
+    Ok(
+        serde_json::json!({"kind":"delivery","pickingId":picking.to_string(),"revision":transfer.updated_at.to_micros_since_unix_epoch(),
+        "moves":[{"id":movement.to_string(),"lineId":mv.sale_line_id.ok_or("missing line")?.to_string(),
+        "revision":mv.write_date.to_micros_since_unix_epoch(),"demand":mv.product_uom_qty,"recorded":mv.quantity_done,"quantity":quantity}]}),
+    )
+}
+
+fn split_collection(
+    ctx: &ReducerContext,
+    fixture: &OrgFixture,
+    cogs: u64,
+    inventory: u64,
+    journal: u64,
+) -> Result<(), String> {
+    use super::backorder_certification_test::on_hand;
+    use crate::accounting::journal_entries::{account_move, post_invoice};
+    use crate::accounting::payments::{account_payment, post_payment, register_payment_on_invoice};
+    use crate::sales::return_orders::{
+        confirm_return_order, create_credit_note_from_return_order, return_order,
+        CreateCreditNoteFromReturnOrderParams,
+    };
+    let org = fixture.organization_id;
+    let company = fixture.company_id;
+    // A fully shipped quant may have been removed. Restock the warehouse,
+    // never the customer location that now holds the original delivery.
+    crate::inventory::stock::increase_quant_at_location(
+        ctx,
+        org,
+        company,
+        fixture.product_id,
+        fixture.location_id,
+        10.0,
+        10.0,
+    )?;
+    expect_close("restocked warehouse", on_hand(ctx, fixture), 10.0)?;
+    let id = confirmed_order_with_policy(ctx, fixture, 10.0, "split-deposit", Some("delivery"))?;
+    let order = || {
+        ctx.db
+            .sale_order()
+            .id()
+            .find(id)
+            .ok_or("missing split order")
+    };
+    let unit = order()?.amount_total / 10.0;
+    let step = |q: serde_json::Value| {
+        crate::accounting::reviewed_sales::execute_reviewed_sale_step(
+            ctx,
+            org,
+            company,
+            id,
+            q.to_string(),
+        )
+    };
+    let collect = |sequence: u32,
+                   amount: f64,
+                   balances: serde_json::Value|
+     -> Result<u64, String> {
+        let reference = format!("order-{id}-{sequence}");
+        let request = serde_json::json!({"kind":"collection","sequence":sequence,"amount":amount,"journalId":journal.to_string(),
+            "dateMicros":ctx.timestamp.to_micros_since_unix_epoch(),"reference":reference,"deposit":sequence==1,"balances":balances});
+        step(request.clone())?;
+        step(request)?;
+        let ids = ctx
+            .db
+            .account_payment()
+            .payment_by_org()
+            .filter(&org)
+            .filter(|p| p.ref_.as_deref() == Some(&reference))
+            .map(|p| p.id)
+            .collect::<Vec<_>>();
+        let [payment] = ids.as_slice() else {
+            return Err("missing or duplicate payment".into());
+        };
+        post_payment(ctx, org, *payment)?;
+        Ok(*payment)
+    };
+    let deposit = collect(1, unit, serde_json::json!([]))?;
+    let picking = ready_delivery(ctx, fixture, id)?;
+    let (movement, _, _) = only_move(ctx, org, picking)?;
+    step(shipment(ctx, picking, movement, 10.0)?)?;
+    let mut bill = invoice_params(ctx, fixture)?;
+    let marker = |due: f64, qty: f64, so: &crate::sales::sales_core::SaleOrder| {
+        serde_json::json!({"salesBilling":{
+        "companyId":company.to_string(),"orderId":id.to_string(),"invoiceIds":so.invoice_ids.iter().map(u64::to_string).collect::<Vec<_>>(),
+        "pickingIds":[picking.to_string()],"lines":[[so.order_line[0].to_string(),due]],"quantities":[qty]}}).to_string()
+    };
+    bill.metadata = Some(marker(10.0, 11.0, &order()?));
+    if create_invoice_from_sale_order(ctx, org, id, bill.clone()).is_ok() {
+        return Err("overbilling permitted".into());
+    }
+    for (due, qty) in [(10.0, 3.0), (7.0, 7.0)] {
+        bill.metadata = Some(marker(due, qty, &order()?));
+        create_invoice_from_sale_order(ctx, org, id, bill.clone())?;
+        create_invoice_from_sale_order(ctx, org, id, bill.clone())?;
+        let invoice = *order()?.invoice_ids.last().ok_or("missing split invoice")?;
+        post_invoice(ctx, org, invoice, cogs, inventory)?;
+    }
+    let invoices = order()?.invoice_ids;
+    let [first, second] = invoices.as_slice() else {
+        return Err("wrong split invoice count".into());
+    };
+    register_payment_on_invoice(ctx, org, deposit, vec![*first], false)?;
+    let payment = collect(
+        2,
+        unit * 8.0,
+        serde_json::json!([
+            [first.to_string(), unit * 2.0],
+            [second.to_string(), unit * 7.0]
+        ]),
+    )?;
+    if register_payment_on_invoice(ctx, org, payment, vec![*second, *first], false).is_ok() {
+        return Err("reordered allocation allowed".into());
+    }
+    register_payment_on_invoice(ctx, org, payment, invoices.clone(), false)?;
+    use crate::accounting::bank_reconciliation::{
+        account_bank_statement, account_bank_statement_line, create_account_bank_statement,
+        create_account_bank_statement_line, CreateAccountBankStatementLineParams,
+        CreateAccountBankStatementParams,
+    };
+    create_account_bank_statement(
+        ctx,
+        org,
+        company,
+        journal,
+        CreateAccountBankStatementParams {
+            name: Some("Exact bank settlement".to_string()),
+            reference: None,
+            date: Some(ctx.timestamp),
+            balance_start: 0.0,
+            currency_id: order()?.currency_id,
+            metadata: None,
+        },
+    )?;
+    let statement = ctx
+        .db
+        .account_bank_statement()
+        .bank_statement_by_org()
+        .filter(&org)
+        .find(|row| row.journal_id == journal)
+        .ok_or("settlement statement missing")?;
+    create_account_bank_statement_line(
+        ctx,
+        org,
+        company,
+        statement.id,
+        CreateAccountBankStatementLineParams {
+            date: ctx.timestamp,
+            amount: unit,
+            amount_currency: unit,
+            currency_id: Some(order()?.currency_id),
+            foreign_currency_id: None,
+            partner_id: Some(fixture.partner_id),
+            bank_account_id: None,
+            account_number: None,
+            move_id: None,
+            is_reconciled: false,
+            transaction_type: None,
+            move_ids: vec![],
+            payment_ids: vec![],
+            amount_residual: unit,
+            auto_reconcile_ids: vec![],
+            metadata: None,
+        },
+    )?;
+    let bank = ctx
+        .db
+        .account_bank_statement_line()
+        .statement_line_by_statement()
+        .filter(&statement.id)
+        .next()
+        .ok_or("settlement bank line missing")?;
+    let settle = serde_json::json!({"kind":"bank","lineId":bank.id.to_string(),"amount":unit,
+        "sequence":3, "balances":[[second.to_string(),unit]]});
+    step(settle.clone()).map_err(|e| format!("bank match: {e}"))?;
+    step(settle)?;
+    let matched = ctx
+        .db
+        .account_bank_statement_line()
+        .id()
+        .find(bank.id)
+        .ok_or("lost bank line")?;
+    if !matched.is_reconciled || matched.payment_ids.len() != 1 || matched.amount_residual != 0.0 {
+        return Err("unconfirmed bank settlement".into());
+    }
+    for invoice in invoices {
+        expect_close(
+            "split invoice balance",
+            ctx.db
+                .account_move()
+                .id()
+                .find(invoice)
+                .ok_or("invoice")?
+                .amount_residual,
+            0.0,
+        )?;
+    }
+    let rma = serde_json::json!({"kind":"return","sequence":1,"lineId":order()?.order_line[0].to_string(),"quantity":2.0,"reason":"Damaged"});
+    step(rma.clone())?;
+    step(rma)?;
+    let ret = || {
+        ctx.db
+            .return_order()
+            .return_order_by_company()
+            .filter(&company)
+            .find(|r| r.sale_order_id == Some(id))
+            .ok_or("return missing")
+    };
+    let rid = ret()?.id;
+    confirm_return_order(ctx, org, company, rid)?;
+    let transfer = ret()?.picking_id.ok_or("missing return transfer")?;
+    confirm_stock_picking(ctx, org, transfer, scope(fixture))?;
+    assign_stock_picking(ctx, org, transfer, scope(fixture))?;
+    validate_stock_picking(ctx, org, transfer, scope(fixture))?;
+    expect_close("returned stock", on_hand(ctx, fixture), 2.0)?;
+    create_credit_note_from_return_order(
+        ctx,
+        org,
+        company,
+        rid,
+        CreateCreditNoteFromReturnOrderParams {
+            journal_id: bill.journal_id,
+            default_income_account_id: bill.default_income_account_id,
+            receivable_line: bill.receivable_line,
+            income_line: bill.income_line,
+            metadata: None,
+        },
+    )?;
+    let credit = ret()?.credit_move_id.ok_or("missing credit note")?;
+    post_invoice(ctx, org, credit, cogs, inventory)?;
+    expect_close(
+        "credit value",
+        ctx.db
+            .account_move()
+            .id()
+            .find(credit)
+            .ok_or("credit")?
+            .amount_total,
+        unit * 2.0,
+    )?;
+    Ok(())
 }

@@ -538,6 +538,40 @@ pub(crate) async fn lookup_record_candidates(
     let Some((kind, locator)) = parse_lookup(query, ui_module) else {
         return Ok(RecordLookup::NotRequested);
     };
+    lookup_locator(state, actor, organization_id, company_id, kind, locator).await
+}
+
+pub(crate) async fn lookup_named_record(
+    state: &AppState,
+    actor: &ActorCredentials,
+    organization_id: u64,
+    company_id: u64,
+    entity_type: &'static str,
+    label: &str,
+) -> Result<RecordLookup> {
+    lookup_locator(
+        state,
+        actor,
+        organization_id,
+        company_id,
+        kind(entity_type),
+        Locator::Label {
+            label: Some(label.to_owned()),
+            date: None,
+            posted: false,
+        },
+    )
+    .await
+}
+
+async fn lookup_locator(
+    state: &AppState,
+    actor: &ActorCredentials,
+    organization_id: u64,
+    company_id: u64,
+    kind: RecordKind,
+    locator: Locator,
+) -> Result<RecordLookup> {
     let Some(spec) = lookup_entity_spec(kind.entity_type) else {
         return Ok(RecordLookup::NotRequested);
     };

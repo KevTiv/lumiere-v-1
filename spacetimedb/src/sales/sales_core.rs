@@ -423,16 +423,22 @@ fn merge_metadata(existing: &Option<String>, key: &str, value: &Option<String>) 
     Some(serde_json::Value::Object(metadata).to_string())
 }
 
-fn create_sale_order_line_internal(
+pub(crate) struct SaleLineQuote {
+    pub product: crate::inventory::product::Product,
+    pub price_unit: f64,
+    pub price_subtotal: f64,
+    pub price_tax: f64,
+    pub tax_ids: Vec<u64>,
+}
+
+/// Pure pricing read shared by review and the native order writer.
+pub(crate) fn quote_sale_line(
     ctx: &ReducerContext,
-    order_id: u64,
-    params: CreateSaleOrderLineParams,
-    currency_id: u64,
     organization_id: u64,
-    company_id: u64,
-    partner_id: u64,
     pricelist_id: u64,
-) -> Result<SaleOrderLine, String> {
+    order_fiscal: Option<u64>,
+    params: &CreateSaleOrderLineParams,
+) -> Result<SaleLineQuote, String> {
     use crate::sales::oms_extensions::remap_taxes_for_fiscal_position;
     use crate::sales::pricelists::resolve_unit_price;
 
@@ -445,9 +451,6 @@ fn create_sale_order_line_internal(
     if product.organization_id != organization_id {
         return Err("Product does not belong to this organization".to_string());
     }
-    let product_name = product.display_name.clone();
-    let product_type = product.type_.clone();
-    let product_cost = product.standard_price;
     let list_price = product.list_price;
 
     let price_unit = match params.price_unit {
@@ -464,6 +467,29 @@ fn create_sale_order_line_internal(
     let discount_amount = price_unit * params.quantity * (params.discount / 100.0);
     let price_subtotal = price_unit * params.quantity - discount_amount;
 
+    let tax_ids =
+        remap_taxes_for_fiscal_position(ctx, organization_id, order_fiscal, &params.tax_ids)?;
+    let price_tax = calculate_tax(ctx, &tax_ids, price_subtotal);
+
+    Ok(SaleLineQuote {
+        product,
+        price_unit,
+        price_subtotal,
+        price_tax,
+        tax_ids,
+    })
+}
+
+fn create_sale_order_line_internal(
+    ctx: &ReducerContext,
+    order_id: u64,
+    params: CreateSaleOrderLineParams,
+    currency_id: u64,
+    organization_id: u64,
+    company_id: u64,
+    partner_id: u64,
+    pricelist_id: u64,
+) -> Result<SaleOrderLine, String> {
     let order_fiscal = ctx
         .db
         .sale_order()
@@ -471,9 +497,16 @@ fn create_sale_order_line_internal(
         .find(&order_id)
         .map(|o| o.fiscal_position_id)
         .unwrap_or(None);
-    let tax_ids =
-        remap_taxes_for_fiscal_position(ctx, organization_id, order_fiscal, &params.tax_ids)?;
-    let price_tax = calculate_tax(ctx, &tax_ids, price_subtotal);
+    let SaleLineQuote {
+        product,
+        price_unit,
+        price_subtotal,
+        price_tax,
+        tax_ids,
+    } = quote_sale_line(ctx, organization_id, pricelist_id, order_fiscal, &params)?;
+    let product_name = product.display_name.clone();
+    let product_type = product.type_.clone();
+    let product_cost = product.standard_price;
 
     let line = ctx.db.sale_order_line().insert(SaleOrderLine {
         id: 0,
@@ -561,28 +594,12 @@ pub fn create_sale_order(
     create_sale_order_record(ctx, organization_id, params).map(|_| ())
 }
 
-/// Creates a sale order and returns its id, so callers that build on the new order own its
-/// identity instead of rediscovering it by scanning for the newest matching row.
-pub(crate) fn create_sale_order_record(
+pub(crate) fn validate_order_parties(
     ctx: &ReducerContext,
     organization_id: u64,
-    params: CreateSaleOrderParams,
-) -> Result<u64, String> {
-    let company_id = company_id_from_scope(ctx, organization_id, params.company_id)?;
-    check_permission(ctx, organization_id, "sale_order", "create")?;
-
-    let (creation, replay) = crate::forms::record_creation::prepare_creation(
-        ctx,
-        organization_id,
-        company_id,
-        "sale_order",
-        params.metadata.as_deref(),
-        &params,
-    )?;
-    if let Some(id) = replay {
-        return Ok(id);
-    }
-
+    company_id: u64,
+    params: &CreateSaleOrderParams,
+) -> Result<(), String> {
     let partner = ctx
         .db
         .contact()
@@ -652,6 +669,33 @@ pub(crate) fn create_sale_order_record(
     if pl.currency_id != 0 && pl.currency_id != params.currency_id {
         return Err("Currency does not match pricelist currency".to_string());
     }
+
+    Ok(())
+}
+
+/// Creates a sale order and returns its id, so callers that build on the new order own its
+/// identity instead of rediscovering it by scanning for the newest matching row.
+pub(crate) fn create_sale_order_record(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    params: CreateSaleOrderParams,
+) -> Result<u64, String> {
+    let company_id = company_id_from_scope(ctx, organization_id, params.company_id)?;
+    check_permission(ctx, organization_id, "sale_order", "create")?;
+
+    let (creation, replay) = crate::forms::record_creation::prepare_creation(
+        ctx,
+        organization_id,
+        company_id,
+        "sale_order",
+        params.metadata.as_deref(),
+        &params,
+    )?;
+    if let Some(id) = replay {
+        return Ok(id);
+    }
+
+    validate_order_parties(ctx, organization_id, company_id, &params)?;
 
     if let Some(ref sp) = params.shipping_policy {
         ShippingPolicy::from_str(sp)?;

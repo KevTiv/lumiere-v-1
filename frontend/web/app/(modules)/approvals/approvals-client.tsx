@@ -214,6 +214,11 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
         title={t("approvals.review.title", { defaultValue: "Approval inbox" })}
         description={t("approvals.inboxDescription", { defaultValue: "Review requests for the selected company. Open a record before you approve or reject it." })}
       />
+      {permissionsReady && checkPermission("ai_action_draft", "read").allowed && (
+        <Link href="/approvals?view=ai-drafts" className="inline-flex items-center gap-2 text-sm text-primary hover:underline">
+          <Sparkles className="size-4" aria-hidden /> Review AI drafts
+        </Link>
+      )}
       <OperationalPageComposition
         moduleId="approvals"
         title={t("approvals.review.title", { defaultValue: "Approval inbox" })}

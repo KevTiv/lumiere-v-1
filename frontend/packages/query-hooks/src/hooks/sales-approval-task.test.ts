@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { AmbiguousOperationEffectError } from "./operation-effect"
-import { resolveSaleOrderApprovalTask } from "./sales-approval-task"
+import { resolveSaleOrderApprovalTask, resolveSalesApprovalTask } from "./sales-approval-task"
 import type { HumanTaskRow } from "./approvals"
 
 const scope = { organizationId: 1n, companyId: 3n }
@@ -54,4 +54,12 @@ test("duplicate active tasks are invariant failure, never first-row selection", 
     () => resolveSaleOrderApprovalTask([task(), task({ id: "72" })], scope, 42n),
     AmbiguousOperationEffectError,
   )
+})
+
+test("a payment wait only links to the payment in the current company", () => {
+  const payment = task({ id: "73", subjectModel: "account_payment", status: "Claimed" })
+  const rows = [task(), payment, { ...payment, companyId: 4 }]
+  assert.equal(resolveSalesApprovalTask(rows, scope, "account_payment", 42n)?.href, "/approvals?taskId=73")
+  assert.equal(resolveSalesApprovalTask(rows, scope, "account_payment", 43n), null)
+  assert.equal(resolveSaleOrderApprovalTask(rows, scope, 42n)?.href, "/approvals?taskId=71")
 })

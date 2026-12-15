@@ -33,7 +33,7 @@ pub fn test_analytic_account_patch_preserves_and_clears(
             name: "Patch semantics source".to_string(),
             code: Some(code.clone()),
             active: true,
-            currency_id: 1,
+            currency_id: fixture.currency_id,
             partner_id: Some(fixture.partner_id),
             plan_id: None,
             root_id: None,
@@ -119,13 +119,17 @@ pub fn test_analytic_account_patch_preserves_and_clears(
     Ok(())
 }
 
-fn trial_balance_params(name: &str, ctx: &ReducerContext) -> CreateFinancialReportParams {
+fn trial_balance_params(
+    name: &str,
+    ctx: &ReducerContext,
+    currency_id: u64,
+) -> CreateFinancialReportParams {
     CreateFinancialReportParams {
         name: name.to_string(),
         report_type: ReportType::TrialBalance,
         date_from: ctx.timestamp,
         date_to: ctx.timestamp + Duration::from_secs(86_400),
-        currency_id: 1,
+        currency_id,
         target_move: "posted".to_string(),
         comparison_mode: "none".to_string(),
         filter_analytic_account_ids: vec![],
@@ -140,7 +144,7 @@ fn trial_balance_params(name: &str, ctx: &ReducerContext) -> CreateFinancialRepo
         report_data: None,
         export_format: None,
         exported_file_url: None,
-        result_currency_id: 1,
+        result_currency_id: currency_id,
         metadata: None,
     }
 }
@@ -154,7 +158,7 @@ pub fn test_trial_balance_summary_balances(ctx: &ReducerContext) -> Result<(), S
         ctx,
         fixture.organization_id,
         fixture.company_id,
-        trial_balance_params("Harness trial balance", ctx),
+        trial_balance_params("Harness trial balance", ctx, fixture.currency_id),
     )?;
 
     let report_id = ctx
@@ -415,7 +419,7 @@ pub fn test_financial_report_rejects_cross_tenant_sources_and_filters(
             name: "Foreign report analytic account".to_string(),
             code: Some(format!("FRA-{}", fixture_b.company_id)),
             active: true,
-            currency_id: 1,
+            currency_id: fixture_b.currency_id,
             partner_id: Some(fixture_b.partner_id),
             plan_id: None,
             root_id: None,
@@ -465,14 +469,15 @@ pub fn test_financial_report_rejects_cross_tenant_sources_and_filters(
         ctx,
         fixture_a.organization_id,
         fixture_b.company_id,
-        trial_balance_params("Foreign company report", ctx),
+        trial_balance_params("Foreign company report", ctx, fixture_a.currency_id),
     )
     .is_ok()
     {
         return Err("foreign company report creation should fail".to_string());
     }
 
-    let mut foreign_account = trial_balance_params("Foreign account filter", ctx);
+    let mut foreign_account =
+        trial_balance_params("Foreign account filter", ctx, fixture_a.currency_id);
     foreign_account.filter_account_ids = vec![foreign_line.account_id];
     if create_financial_report(
         ctx,
@@ -485,7 +490,8 @@ pub fn test_financial_report_rejects_cross_tenant_sources_and_filters(
         return Err("foreign account filter should fail".to_string());
     }
 
-    let mut foreign_partner = trial_balance_params("Foreign partner filter", ctx);
+    let mut foreign_partner =
+        trial_balance_params("Foreign partner filter", ctx, fixture_a.currency_id);
     foreign_partner.filter_partner_ids = vec![fixture_b.partner_id];
     if create_financial_report(
         ctx,
@@ -498,7 +504,8 @@ pub fn test_financial_report_rejects_cross_tenant_sources_and_filters(
         return Err("foreign partner filter should fail".to_string());
     }
 
-    let mut foreign_journal = trial_balance_params("Foreign journal filter", ctx);
+    let mut foreign_journal =
+        trial_balance_params("Foreign journal filter", ctx, fixture_a.currency_id);
     foreign_journal.filter_journal_ids = vec![foreign_line.journal_id];
     if create_financial_report(
         ctx,
@@ -511,7 +518,8 @@ pub fn test_financial_report_rejects_cross_tenant_sources_and_filters(
         return Err("foreign journal filter should fail".to_string());
     }
 
-    let mut foreign_analytic = trial_balance_params("Foreign analytic filter", ctx);
+    let mut foreign_analytic =
+        trial_balance_params("Foreign analytic filter", ctx, fixture_a.currency_id);
     foreign_analytic.filter_analytic_account_ids = vec![foreign_analytic_id];
     if create_financial_report(
         ctx,
@@ -524,7 +532,8 @@ pub fn test_financial_report_rejects_cross_tenant_sources_and_filters(
         return Err("foreign analytic account filter should fail".to_string());
     }
 
-    let mut unsupported_currency = trial_balance_params("Unsupported currency", ctx);
+    let mut unsupported_currency =
+        trial_balance_params("Unsupported currency", ctx, fixture_a.currency_id);
     unsupported_currency.currency_id = u64::MAX;
     if create_financial_report(
         ctx,
@@ -537,7 +546,8 @@ pub fn test_financial_report_rejects_cross_tenant_sources_and_filters(
         return Err("unsupported currency should fail".to_string());
     }
 
-    let mut unsupported_result_currency = trial_balance_params("Unsupported result currency", ctx);
+    let mut unsupported_result_currency =
+        trial_balance_params("Unsupported result currency", ctx, fixture_a.currency_id);
     unsupported_result_currency.result_currency_id = u64::MAX;
     if create_financial_report(
         ctx,
@@ -558,7 +568,7 @@ pub fn test_financial_report_rejects_cross_tenant_sources_and_filters(
         ctx,
         fixture_a.organization_id,
         fixture_a.company_id,
-        trial_balance_params("Tenant-isolated trial balance", ctx),
+        trial_balance_params("Tenant-isolated trial balance", ctx, fixture_a.currency_id),
     )?;
     let report = ctx
         .db

@@ -1,6 +1,12 @@
 import { expect, test } from "@playwright/test"
 
-import { expectNoAppError, gotoModule, isAiGatewayAvailable, signIn } from "./helpers"
+import {
+  expectNoAppError, fetchDefaultCompanyId, fetchSessionOrganizationId,
+  gotoModule, isAiGatewayAvailable, openErpAiChat, signIn, smokeName,
+} from "./helpers"
+import {
+  callRaw, callRawOk, field, idOf, openActorPages, provisionActor, queryRows, tagOf,
+} from "./pretenant-support"
 
 /**
  * Phase 0 AI harness policy scenarios.
@@ -88,13 +94,13 @@ test.describe("AI harness policy", { tag: "@p0" }, () => {
   })
 
   test("P4-AI-01: red action draft denies network capability before persistence", async ({
-    request,
+    page,
   }) => {
-    const response = await request.post("/api/ai/action-draft/bridge", {
+    const response = await page.request.post("/api/ai/action-draft/bridge", {
       data: {
         execution: {
           skill: { skill_key: "create_sale_order_draft", version: 1 },
-          company_id: 1,
+          company_id: await fetchDefaultCompanyId(page),
           correlation_id: `e2e-red-denied-${Date.now()}`,
           input: { partner_id: 1 },
           plan: {
@@ -121,50 +127,234 @@ test.describe("AI harness policy", { tag: "@p0" }, () => {
     expect(body.draftId).toBeUndefined()
   })
 
-  test("P4-AI-02: red action draft is bridged to a pending approval draft", async ({
-    page,
-    request,
-  }) => {
-    test.setTimeout(120_000)
-
-    // Build a minimal policy-controlled red action request.
-    const bridgeRes = await request.post("/api/ai/action-draft/bridge", {
-      data: {
+  for (const surface of ["bridge", "chat"] as const) {
+    test(`P4-AI-02 ${surface}: independent approval creates one quotation and an exact receipt`, { tag: "@dev-fixture" }, async ({
+      page, browser,
+    }) => {
+      test.setTimeout(300_000)
+      const organizationId = await fetchSessionOrganizationId(page)
+      const companyId = await fetchDefaultCompanyId(page)
+      const scoped = (resource: string) => queryRows(page, `${resource}?companyId=${companyId}`)
+      const customer = (await scoped("contacts")).find(row => field(row, "isCustomer", "is_customer") === true)
+      const product = (await scoped("products")).find(row => field(row, "name") === "Wireless Ergonomic Mouse" && field(row, "active") !== false)
+      const prices = (await scoped("pricelists")).find(row => field(row, "isActive", "is_active") !== false)
+      const warehouse = (await scoped("warehouses")).find(row => idOf(field(row, "companyId", "company_id")) === companyId)
+      const reference = smokeName("reviewed-sales")
+      const input = {
+        partner_id: idOf(customer?.id),
+        pricelist_id: idOf(prices?.id),
+        currency_id: idOf(field(prices, "currencyId", "currency_id")),
+        warehouse_id: idOf(warehouse?.id),
+        client_order_ref: reference,
+        order_lines: [{ product_id: idOf(product?.id), uom_id: idOf(field(product, "uomId", "uom_id")), quantity: 10 }],
+      }
+      expect(JSON.stringify(input)).not.toContain("null")
+      const proposal = {
         execution: {
           skill: { skill_key: "create_sale_order_draft", version: 1 },
-          company_id: 1,
-          correlation_id: `e2e-red-${Date.now()}`,
-          metadata: { actor_id: "e2e-tester" },
-          input: { partner_id: 1 },
+          company_id: companyId,
+          correlation_id: reference,
+          input,
           plan: {
             named_resources: [],
-            tool_calls: [
-              {
-                tool_name: "create_sale_order",
-                capability: "action_draft",
-              },
-            ],
-            steps: 1,
-            expected_rows: 0,
-            output_type: "action_draft.create_sale_order.v1",
+            tool_calls: [{ tool_name: "create_sale_order", capability: "action_draft" }],
+            steps: 1, expected_rows: 0, output_type: "action_draft.create_sale_order.v1",
           },
         },
-        candidateOutput: null,
-      },
+      }
+      const submit = async () => {
+        const response = await page.request.post("/api/ai/action-draft/bridge", { data: proposal })
+        expect(response.ok()).toBe(true)
+        const result = await response.json()
+        expect(result.error).toBeUndefined()
+        expect(result.decision?.outcome).toBe("draft_only")
+        expect(result.decision?.reasons).toContainEqual(expect.objectContaining({ code: "red_approval_required" }))
+        expect(result.draftId).toBeGreaterThan(0)
+        return result.draftId as number
+      }
+      const sendChat = async () => {
+        await gotoModule(page, "/overview")
+        await openErpAiChat(page)
+        await page.getByTestId("erp-ai-chat-input").fill(
+          `@create sales order for customer ID ${input.partner_id}, pricelist ID ${input.pricelist_id}, ` +
+          `currency ID ${input.currency_id}, warehouse ID ${input.warehouse_id}. ` +
+          `Add 10 of product ID ${input.order_lines[0]!.product_id} in sales unit ID ${input.order_lines[0]!.uom_id}. ` +
+          `Use the pricelist price and client_order_ref ${reference}.`,
+        )
+        const [response] = await Promise.all([
+          page.waitForResponse(res => res.url().endsWith("/api/ai/actions/draft"), { timeout: 90_000 }),
+          page.getByTestId("erp-ai-chat-send").click(),
+        ])
+        expect(response.request().postDataJSON().allowed_reducers).toEqual(["create_sale_order"])
+        expect(response.ok()).toBe(true)
+        const result = await response.json()
+        expect(result.run_id).toBeGreaterThan(0)
+        expect(result.drafts).toHaveLength(1)
+        expect(result.drafts[0].reducer_name).toBe("create_sale_order")
+        const id = result.drafts[0].draft_id as number
+        const data = response.request().postDataJSON()
+        expect(data.turn_id).toBeTruthy()
+        for (const recover_only of [false, true]) {
+          const replay = await page.request.post("/api/ai/actions/draft", { data: { ...data, recover_only } })
+          expect(replay.ok()).toBe(true)
+          expect(await replay.json()).toMatchObject({ run_id: result.run_id, recovered_draft_id: id, drafts: [] })
+        }
+        const conflict = await page.request.post("/api/ai/actions/draft", { data: { ...data, query: data.query.replace("Add 10", "Add 3") } })
+        expect(conflict.ok()).toBe(false)
+        await expect(page.getByTestId(`ai-action-draft-card-${id}`)).toBeVisible()
+        return id
+      }
+      const draftId = surface === "bridge" ? await submit() : await sendChat()
+      const read = async () => {
+        const response = await page.request.get(`/api/authoritative/ai-action-drafts/${draftId}?companyId=${companyId}`)
+        expect(response.ok()).toBe(true)
+        return (await response.json()).data
+      }
+      const orders = async () => (await scoped("sale-orders")).filter(row => field(row, "clientOrderRef", "client_order_ref") === reference)
+      const args = [organizationId, companyId, draftId]
+      expect((await read()).status).toBe("pending")
+      expect((await callRaw(page, "approve_ai_action_draft", args)).ok).toBe(false)
+      expect(await orders()).toHaveLength(0)
+      const reviewer = await provisionActor(page, "quotation-reviewer",
+        ["ai_action_draft:read", "ai_action_draft:write", "sale_order:create", "sale_order:read"], companyId)
+      const session = await openActorPages(browser, [reviewer])
+      try {
+        const independent = session.pages[0]!
+        await independent.goto("/approvals?view=ai-drafts")
+        const review = independent.getByTestId(`approval-draft-${draftId}`)
+        await expect(review).toBeVisible()
+        await review.getByTestId("ai-action-draft-reviewed").click()
+        await review.getByRole("checkbox", { name: /reviewed the parameters/i }).click()
+        await review.getByTestId("ai-action-draft-approve").click()
+        await expect.poll(async () => (await read()).status).toBe("approved")
+        // A replay of this exact decision must return the same quotation.
+        await callRawOk(independent, "approve_ai_action_draft", args)
+      } finally {
+        await session.close()
+      }
+      if (surface === "bridge") expect(await submit()).toBe(draftId)
+      const receipt = await read()
+      expect(receipt.status).toBe("approved")
+      const saved = await orders()
+      expect(saved).toHaveLength(1)
+      expect(idOf(saved[0]?.id)).toBe(idOf(field(receipt, "executionRecordId", "execution_record_id")))
+      expect(tagOf(saved[0]?.state)).toBe("draft")
+      expect(field(saved[0], "orderLine", "order_line")).toHaveLength(1)
+      if (surface === "chat") {
+        await page.bringToFront()
+        const card = page.getByTestId(`ai-action-draft-card-${draftId}`)
+        await expect(card.getByRole("link", { name: "Open created record" })).toHaveAttribute(
+          "href", `/sales/orders/${idOf(saved[0]?.id)}`, { timeout: 35_000 },
+        )
+        const workflow = card.getByRole("region", { name: "Sales workflow" })
+        const accounts = await scoped("account-accounts")
+        const journals = await scoped("account-journals")
+        function byCode(rows: typeof accounts, code: string) {
+          const selected = rows.filter(row => field(row, "code") === code && idOf(field(row, "companyId", "company_id")) === companyId)
+          expect(selected).toHaveLength(1)
+          const result = idOf(selected[0]?.id)
+          expect(result).toBeGreaterThan(0)
+          return String(result)
+        }
+        const advance = async (label: string, fields: Record<string, string> = {}) => {
+          await workflow.getByRole("button", { name: `Review · ${label}`, exact: true }).click()
+          for (const [name, value] of Object.entries(fields)) await workflow.locator(`input[name="${name}"]`).fill(value)
+          await workflow.getByRole("checkbox").check()
+          await workflow.getByRole("button", { name: label, exact: true }).click()
+        }
+        await workflow.getByRole("button", { name: "Continue Sales workflow" }).click()
+        await advance("Confirm order")
+        const orderId = idOf(saved[0]?.id)
+        const invoiceIds = []
+        const paymentIds = new Set<number>()
+        let firstShipment = 0
+        for (const index of [0, 1]) {
+          const quantity = index === 0 ? 6 : 10 - firstShipment
+          await advance("Confirm transfer")
+          await advance("Reserve stock")
+          await workflow.getByRole("button", { name: "Review · Validate delivery" }).click()
+          await workflow.locator('input[name^="quantity-"]').fill(String(quantity))
+          await workflow.getByRole("checkbox").check()
+          const validate = () => workflow.getByRole("button", { name: "Validate delivery", exact: true }).click()
+          if (index === 0) {
+            // Race two authenticated operators on the same reviewed revisions.
+            // Both are authorized. Only one quantity can be committed.
+            const operator = await provisionActor(page, "second-shipper", [
+              "sale_order:read", "stock_picking:read", "stock_picking:write", "stock_move:read", "stock_move:write",
+            ], companyId)
+            const second = await openActorPages(browser, [operator])
+            const path = `/api/accounting/reviewed-sales/${companyId}/${orderId}`
+            try {
+              await page.route(`**${path}`, async route => {
+                const reviewed = route.request().postDataJSON()
+                expect(reviewed.kind).toBe("delivery")
+                expect(reviewed.moves).toHaveLength(1)
+                const rival = { ...reviewed, moves: [{ ...reviewed.moves[0], quantity: 5 }] }
+                const [original, competing] = await Promise.all([
+                  route.fetch(), second.pages[0]!.request.post(path, { data: rival }),
+                ])
+                expect(Number(original.ok()) + Number(competing.ok())).toBe(1)
+                firstShipment = original.ok() ? 6 : 5
+                // The losing operator can replay the winner. This rules out
+                // a permission denial passing as a concurrency conflict.
+                const loser = original.ok() ? second.pages[0]! : page
+                expect((await loser.request.post(path, { data: original.ok() ? reviewed : rival })).ok()).toBe(true)
+                await route.fulfill({ response: original })
+              }, { times: 1 })
+              await validate()
+              await expect.poll(() => firstShipment).toBeGreaterThan(0)
+              if (firstShipment === 5) {
+                await expect(workflow.getByRole("alert")).toBeVisible()
+                await workflow.getByRole("button", { name: "Refresh workflow" }).click()
+              }
+              await expect(workflow.getByRole("link", { name: /Delivery #/ })).toHaveCount(2)
+            } finally {
+              await second.close()
+            }
+          } else {
+            await validate()
+          }
+          await expect(workflow.getByRole("button", { name: "Review · Create invoice" })).toBeVisible()
+          await advance("Create invoice", {
+            journalId: byCode(journals, "INV"), defaultIncomeAccountId: byCode(accounts, "4000"),
+            receivableAccountId: byCode(accounts, "1100"),
+          })
+          await advance("Post invoice", { cogsAccountId: byCode(accounts, "5000"), inventoryAccountId: byCode(accounts, "1400") })
+          const invoice = async () => {
+            const response = await page.request.get(`/api/accounting/sales-invoice-results/${companyId}/${orderId}/${index + 1}`)
+            expect(response.ok()).toBe(true)
+            return (await response.json()).data
+          }
+          const bill = await invoice()
+          const invoiceId = idOf(bill.id)
+          invoiceIds.push(invoiceId)
+          const amounts = index === 0 ? ["25", ""] : [""]
+          for (const [n, amount] of amounts.entries()) {
+            await advance("Record customer payment", {
+              journalId: byCode(journals, "BNK"), date: new Date().toISOString().slice(0, 10),
+              ref: `${reference}-${index}-${n}`, ...(amount && { amount }),
+            })
+            await advance("Post payment")
+            await advance("Reconcile payment")
+            const expected = amount ? Number(bill.amountTotal) - Number(amount) : 0
+            await expect.poll(async () => Number((await invoice()).amountResidual)).toBeCloseTo(expected, 6)
+            const payment = await page.request.get(`/api/accounting/sales-payment-results/${companyId}/${invoiceId}?sequence=${n + 1}`)
+            expect(payment.ok()).toBe(true)
+            const row = (await payment.json()).data
+            expect(tagOf(row.state)).toBe("paid")
+            expect(field(row, "reconciledInvoiceIds", "reconciled_invoice_ids")).toEqual([bill.id])
+            const paymentId = idOf(row.id)
+            if (!paymentId) throw new Error("Missing payment ID")
+            paymentIds.add(paymentId)
+          }
+        }
+        await expect(workflow.getByText("Reconciled · Invoice balance 0")).toBeVisible()
+        await expect(workflow.getByRole("link", { name: /Delivery #/ })).toHaveCount(2)
+        const invoices = (await scoped("account-moves")).filter(row => idOf(field(row, "saleOrderId", "sale_order_id")) === orderId)
+        expect(invoices).toHaveLength(2)
+        expect(new Set(invoices.map(row => idOf(row.id)))).toEqual(new Set(invoiceIds))
+        expect(paymentIds.size).toBe(3)
+      }
     })
-
-    expect(bridgeRes.ok()).toBe(true)
-    const bridgeJson = (await bridgeRes.json()) as {
-      decision?: { outcome?: string; reasons?: Array<{ code?: string }> }
-      draftId?: number
-      error?: string
-    }
-
-    expect(bridgeJson.error).toBeUndefined()
-    expect(bridgeJson.decision?.outcome).toBe("draft_only")
-    expect(
-      bridgeJson.decision?.reasons?.some((reason) => reason.code === "red_approval_required"),
-    ).toBe(true)
-    expect(bridgeJson.draftId).toBeGreaterThan(0)
-  })
+  }
 })

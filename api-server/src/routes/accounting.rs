@@ -10,7 +10,7 @@ use axum::{
 };
 use serde::{de::Error as _, Deserialize, Deserializer};
 use serde_json::{json, Value};
-use stdb_auth::has_resource_read_permission;
+use stdb_auth::{has_resource_field_read_permission, has_resource_read_permission};
 use tower_cookies::Cookies;
 
 use crate::commands::{
@@ -235,9 +235,13 @@ fn validate_manual_invoice_idempotency_key(value: &str) -> Result<(), ApiError> 
 }
 
 fn receipt_result_id(rows: &[Value]) -> Result<Option<u64>, ApiError> {
+    operation_result_id(rows, "account_move")
+}
+
+fn operation_result_id(rows: &[Value], expected: &str) -> Result<Option<u64>, ApiError> {
     if rows.len() > 1 {
         return Err(ApiError::Internal(
-            "multiple manual invoice receipts matched one exact request key".into(),
+            "multiple accounting receipts matched one exact request key".into(),
         ));
     }
     let Some(row) = rows.first() else {
@@ -247,21 +251,277 @@ fn receipt_result_id(rows: &[Value]) -> Result<Option<u64>, ApiError> {
         .get("result_table")
         .or_else(|| row.get("resultTable"))
         .and_then(Value::as_str);
-    if table != Some("account_move") {
+    if table != Some(expected) {
         return Err(ApiError::Internal(
-            "manual invoice receipt has an unexpected result resource".into(),
+            "accounting receipt has an unexpected result resource".into(),
         ));
     }
     let value = row
         .get("result_id")
         .or_else(|| row.get("resultId"))
-        .ok_or_else(|| ApiError::Internal("manual invoice receipt has no result id".into()))?;
+        .ok_or_else(|| ApiError::Internal("accounting receipt has no result id".into()))?;
     let id = value
         .as_u64()
         .or_else(|| value.as_str().and_then(|raw| raw.parse().ok()))
         .filter(|id| *id > 0)
-        .ok_or_else(|| ApiError::Internal("manual invoice receipt result id is invalid".into()))?;
+        .ok_or_else(|| ApiError::Internal("accounting receipt result id is invalid".into()))?;
     Ok(Some(id))
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct SalesSequence {
+    sequence: Option<u32>,
+}
+
+#[derive(Clone, Copy)]
+enum SalesResult {
+    Collection,
+    Return,
+    Invoice,
+    Payment,
+}
+
+impl SalesResult {
+    fn key(self, parent_id: u64, sequence: u32) -> Result<String, ApiError> {
+        if parent_id == 0 || sequence == 0 || (!matches!(self, Self::Invoice) && sequence > 64) {
+            return Err(ApiError::BadRequest(
+                "Invalid Sales receipt sequence".into(),
+            ));
+        }
+        Ok(match self {
+            Self::Invoice | Self::Collection | Self::Return => {
+                format!("sales-order:{parent_id}:{sequence}")
+            }
+            Self::Payment if sequence == 1 => format!("sales-invoice:{parent_id}"),
+            Self::Payment => format!("sales-invoice:{parent_id}:{sequence}"),
+        })
+    }
+}
+
+async fn sales_payment_result_get(
+    State(state): State<Arc<AppState>>,
+    Path((company_id, invoice_id)): Path<(u64, u64)>,
+    Query(query): Query<SalesSequence>,
+    session: OrgSession,
+) -> Result<Json<Value>, ApiError> {
+    sales_result(
+        &state,
+        session,
+        company_id,
+        invoice_id,
+        query.sequence.unwrap_or(1),
+        SalesResult::Payment,
+    )
+    .await
+}
+
+async fn sales_invoice_result_get(
+    State(state): State<Arc<AppState>>,
+    Path((company_id, order_id, sequence)): Path<(u64, u64, u32)>,
+    session: OrgSession,
+) -> Result<Json<Value>, ApiError> {
+    sales_result(
+        &state,
+        session,
+        company_id,
+        order_id,
+        sequence,
+        SalesResult::Invoice,
+    )
+    .await
+}
+
+async fn reviewed_sale_post(
+    State(state): State<Arc<AppState>>,
+    Path((company_id, order_id)): Path<(u64, u64)>,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
+    Json(input): Json<Value>,
+) -> Result<Json<Value>, ApiError> {
+    if company_id == 0 || order_id == 0 || !input.is_object() {
+        return Err(ApiError::BadRequest("Invalid Sales request".into()));
+    }
+    dispatch_session_reducer(
+        &state,
+        &session,
+        "execute_reviewed_sale_step",
+        json!([organization_id, company_id, order_id, input.to_string()]),
+    )
+    .await?;
+    Ok(Json(json!({"ok":true})))
+}
+
+async fn sales_order_result_get(
+    State(state): State<Arc<AppState>>,
+    Path((company_id, order_id, kind, sequence)): Path<(u64, u64, String, u32)>,
+    session: OrgSession,
+) -> Result<Json<Value>, ApiError> {
+    let kind = match kind.as_str() {
+        "collections" => SalesResult::Collection,
+        "returns" => SalesResult::Return,
+        _ => return Err(ApiError::NotFound("Unknown Sales result".into())),
+    };
+    sales_result(&state, session, company_id, order_id, sequence, kind).await
+}
+
+/// The receipt binds an ordinal within its parent. Reveal only the exact
+/// result, with fresh membership, placement and field checks on both records.
+async fn sales_result(
+    state: &AppState,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
+    company_id: u64,
+    parent_id: u64,
+    sequence: u32,
+    kind: SalesResult,
+) -> Result<Json<Value>, ApiError> {
+    let (parent, child, action, table) = match kind {
+        SalesResult::Collection => (
+            "sale-orders",
+            "account-payments",
+            "sales_collection",
+            "account_payment",
+        ),
+        SalesResult::Return => (
+            "sale-orders",
+            "return-orders",
+            "sales_return",
+            "return_order",
+        ),
+        SalesResult::Invoice => (
+            "sale-orders",
+            "account-moves",
+            "create_invoice_from_sale_order",
+            "account_move",
+        ),
+        SalesResult::Payment => (
+            "account-moves",
+            "account-payments",
+            "create_payment",
+            "account_payment",
+        ),
+    };
+    let key = kind.key(parent_id, sequence)?;
+    let context = TrustedOperationContext::for_resource_read(state, &session)?;
+    context.require_current_placement(&state.organization_placements)?;
+    let access = Some(context.field_access());
+    if !has_resource_read_permission(access, parent)
+        || (!matches!(kind, SalesResult::Collection | SalesResult::Return)
+            && !has_resource_read_permission(access, child))
+    {
+        return Err(ApiError::Forbidden(
+            "Read access to both Sales records required".into(),
+        ));
+    }
+    let company = resolve_membership_company_id(
+        context.client(),
+        organization_id,
+        context.actor_identity(),
+        Some(company_id),
+        "Sales company scope mismatch",
+    )
+    .await?;
+    if execute_authorized_resource_record(
+        context.client(),
+        parent,
+        organization_id,
+        company,
+        parent_id,
+        access,
+    )
+    .await?
+    .is_none()
+    {
+        return Err(ApiError::NotFound("Sales source unavailable".into()));
+    }
+    // Same primary key as accounting::idempotency::receipt_id. All
+    // interpolated values are native integers or server-owned literals.
+    let id = format!("{organization_id}:{company}:{action}:{}:{key}", key.len());
+    let rows = state.stdb.query_sql(&format!(
+        "SELECT result_table, result_id FROM accounting_operation_receipt WHERE id = '{id}' AND organization_id = {organization_id} AND company_id = {company} AND action_kind = '{action}' AND idempotency_key = '{key}'"
+    )).await.map_err(ApiError::internal)?;
+    let mut result = if let Some(id) = operation_result_id(&rows, table)? {
+        if !has_resource_read_permission(access, child) {
+            return Err(ApiError::Forbidden(
+                "Read access to the linked Sales record is required".into(),
+            ));
+        }
+        Some(
+            execute_authorized_resource_record(
+                context.client(),
+                child,
+                organization_id,
+                company,
+                id,
+                access,
+            )
+            .await?
+            .ok_or_else(|| ApiError::NotFound("Sales result unavailable".into()))?,
+        )
+    } else {
+        None
+    };
+    if let (SalesResult::Collection, Some(payment)) = (kind, &mut result) {
+        // A bank line inherits its company from the statement. Never expose
+        // the private receipt or allow a caller to choose an unrelated line.
+        let bank_key = format!(
+            "{organization_id}:{company}:sales_bank_line:{}:{key}",
+            key.len()
+        );
+        let bank=state.stdb.query_sql(&format!(
+            "SELECT result_table, result_id FROM accounting_operation_receipt WHERE id = '{bank_key}' AND organization_id = {organization_id} AND company_id = {company} AND action_kind = 'sales_bank_line'"
+        )).await.map_err(ApiError::internal)?;
+        if let Some(line_id) = operation_result_id(&bank, "account_bank_statement_line")? {
+            let fields = [
+                "id",
+                "organization_id",
+                "statement_id",
+                "amount",
+                "payment_ids",
+                "is_reconciled",
+                "amount_residual",
+            ];
+            if !has_resource_read_permission(access, "bank-statement-lines")
+                || !has_resource_read_permission(access, "bank-statements")
+                || !fields.iter().all(|field| {
+                    has_resource_field_read_permission(access, "bank-statement-lines", field)
+                })
+            {
+                return Err(ApiError::Forbidden("Bank statement access required".into()));
+            }
+            let rows=context.client().query_sql(&format!("SELECT {} FROM account_bank_statement_line WHERE organization_id = {organization_id} AND id = {line_id}",fields.join(", "))).await.map_err(ApiError::internal)?;
+            let [line] = rows.as_slice() else {
+                return Err(ApiError::NotFound("Missing bank line".into()));
+            };
+            let statement_id = line
+                .get("statementId")
+                .or_else(|| line.get("statement_id"))
+                .and_then(|v| v.as_u64().or_else(|| v.as_str()?.parse().ok()))
+                .filter(|id| *id > 0)
+                .ok_or_else(|| ApiError::NotFound("Missing bank statement".into()))?;
+            if execute_authorized_resource_record(
+                context.client(),
+                "bank-statements",
+                organization_id,
+                company,
+                statement_id,
+                access,
+            )
+            .await?
+            .is_none()
+            {
+                return Err(ApiError::NotFound("Inaccessible bank statement".into()));
+            }
+            payment["bankLine"] = line.clone();
+        }
+    }
+    context.require_current_placement(&state.organization_placements)?;
+    Ok(Json(json!({"data":result})))
 }
 
 async fn manual_invoice_result_get(
@@ -936,6 +1196,22 @@ pub fn router() -> Router<Arc<AppState>> {
             get(historical_payment_allocations_capability_get),
         )
         .route(
+            "/accounting/reviewed-sales/:company_id/:order_id",
+            post(reviewed_sale_post),
+        )
+        .route(
+            "/accounting/reviewed-sales/:company_id/:order_id/:kind/:sequence",
+            get(sales_order_result_get),
+        )
+        .route(
+            "/accounting/sales-invoice-results/:company_id/:order_id/:sequence",
+            get(sales_invoice_result_get),
+        )
+        .route(
+            "/accounting/sales-payment-results/:company_id/:invoice_id",
+            get(sales_payment_result_get),
+        )
+        .route(
             "/accounting/manual-invoice-results/:company_id/:idempotency_key",
             get(manual_invoice_result_get),
         )
@@ -944,6 +1220,27 @@ pub fn router() -> Router<Arc<AppState>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sales_receipts_are_scoped_to_distinct_stable_children() {
+        assert_eq!(SalesResult::Payment.key(8, 1).unwrap(), "sales-invoice:8");
+        assert_eq!(SalesResult::Payment.key(8, 2).unwrap(), "sales-invoice:8:2");
+        assert_eq!(SalesResult::Invoice.key(8, 2).unwrap(), "sales-order:8:2");
+        assert!(SalesResult::Invoice.key(8, 0).is_err());
+        assert!(SalesResult::Payment.key(8, 65).is_err());
+        assert!(SalesResult::Payment.key(0, 1).is_err());
+    }
+
+    #[test]
+    fn sales_payment_receipt_only_accepts_one_payment_id() {
+        let payment = json!({"resultTable":"account_payment","resultId":"42"});
+        assert_eq!(
+            operation_result_id(std::slice::from_ref(&payment), "account_payment").unwrap(),
+            Some(42)
+        );
+        assert!(receipt_result_id(std::slice::from_ref(&payment)).is_err());
+        assert!(operation_result_id(&[payment.clone(), payment], "account_payment").is_err());
+    }
 
     #[test]
     fn manual_invoice_result_key_is_exact_lowercase_hex() {

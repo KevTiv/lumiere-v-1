@@ -228,6 +228,7 @@ pub(super) fn set_on_hand(ctx: &ReducerContext, fixture: &OrgFixture, qty: f64) 
         .filter(&fixture.product_id)
         .find(|q| {
             q.organization_id == fixture.organization_id && q.company_id == fixture.company_id
+                && q.location_id == fixture.location_id
         })
         .ok_or("Stock quant not found")?;
     let available_quantity = (qty - quant.reserved_quantity).max(0.0);

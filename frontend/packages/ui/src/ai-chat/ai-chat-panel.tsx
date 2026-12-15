@@ -1523,6 +1523,8 @@ function AIChatConversation({
                                 key={action.id}
                                 draft={action.draft}
                                 scopeKey={config?.actionDraftScopeKey}
+                                watchForApproval={open && !readOnly}
+                                renderSalesContinuation={open && !readOnly ? config?.renderSalesContinuation : undefined}
                                 onApprove={
                                   !readOnly && config?.onApproveActionDraft ? handleApproveDraft : undefined
                                 }
