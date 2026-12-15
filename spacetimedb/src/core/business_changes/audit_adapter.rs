@@ -329,9 +329,10 @@ pub(crate) fn capture_business_audit(
     ctx: &ReducerContext,
     organization_id: u64,
     operation: &'static str,
-    params: AuditLogParams,
+    params: impl Into<BusinessAudit>,
 ) -> Result<Vec<RowChange>, String> {
-    capture_business_audit_inner(ctx, organization_id, operation, params, false, None)
+    let BusinessAudit { legacy, comparison } = params.into();
+    capture_business_audit_inner(ctx, organization_id, operation, legacy, false, comparison)
 }
 
 pub(crate) fn capture_private_business_audit(

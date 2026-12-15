@@ -5,7 +5,7 @@
  * explicit routes below.
  */
 
-import { parseStrictU64 } from "./u64"
+import { parseRecordId, parseStrictU64 } from "./u64"
 
 /** In-app module tab href; `?tab=` is omitted for the default tab, `filter` entries are `key:value`. */
 export function moduleTabHref(
@@ -35,6 +35,13 @@ export const saleOrderHref = byId("sales", "orders")
 export const returnOrderHref = byId("sales", "returns")
 export const purchaseOrderHref = byId("purchasing", "orders")
 export const stockPickingHref = byId("inventory", "transfers")
+export const farmImportPath = "/farm-batches/import"
+
+export function farmImportHref(companyId: string): string {
+  if (typeof companyId !== "string" || parseRecordId(companyId) === undefined) throw new Error("Invalid farm company")
+  return `${farmImportPath}?companyId=${companyId}#start-import`
+}
+
 /**
  * Any account move (invoice, bill, entry, payment/reimbursement entry). The Accounting
  * "invoices" and "bills" tabs are custom lists that ignore `filter`; "journal-entries"
@@ -123,6 +130,11 @@ export function moduleBackfillRecordHref(
 /** Native worklists shared by My Work, the command palette and Assistant.
  * The operation permission supplements the parent module and active-company checks. */
 export const workspaceQueueRoutes = {
+  openJobs: {
+    module: "farm-batches",
+    href: "/farm-batches?jobs=open",
+    permission: { resource: "farm_batch", action: "read" },
+  },
   proposalReview: {
     module: "proposals",
     href: moduleTabHref("proposals", "proposal-review"),

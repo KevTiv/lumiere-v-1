@@ -15,6 +15,7 @@ import { VendorPerformancePanel } from "./vendor-performance-panel"
 import { PurchaseDiscrepancyPanel } from "./purchase-discrepancy-panel"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { Plus } from "lucide-react"
 import { canUseModuleData, mergeModuleStates, moduleCollection } from "@lumiere/ui/lib/module-data-state"
 import type { QueryResourceState } from "@lumiere/api-client"
 import { useModuleTab } from "@/hooks/use-module-tab"
@@ -1597,7 +1598,7 @@ function PurchasingClientLoaded({
                   title={tooltip}
                   className={
                     status === "over_billed" || status === "over_received"
-                      ? "inline-flex rounded-md ring-2 ring-destructive/40"
+                      ? "inline-flex rounded-sm ring-1 ring-destructive/40"
                       : undefined
                   }
                 >
@@ -1615,7 +1616,7 @@ function PurchasingClientLoaded({
               return (
                 <div className="max-w-xs space-y-1" data-testid={`po-match-recovery-${String(row.id)}`}>
                   <p className="text-sm">{t(`purchasing.orderLines.recovery.${recovery.guidance}`)}</p>
-                  {order ? <a className="text-sm underline" href={purchaseOrderRecordHref(order)}>{t("purchasing.orderLines.recovery.reviewOrder")}</a> : null}
+                  {order ? <a className="text-sm font-medium text-primary underline-offset-4 hover:underline" href={purchaseOrderRecordHref(order)}>{t("purchasing.orderLines.recovery.reviewOrder")}</a> : null}
                 </div>
               )
             },
@@ -1650,6 +1651,10 @@ function PurchasingClientLoaded({
         actions: [
           {
             id: "csv-purchase-order-lines",
+            toolbarGroup: {
+              id: "more-line-actions",
+              label: t("common.moreActions", { defaultValue: "More actions" }),
+            },
             label: t("purchasing.csvImport.toolbarOrderLines"),
             permission: { resource: CSV_IMPORT_CONTRACTS.purchaseOrderLine.resource, action: "create" },
             onClick: () => setCsvKind("orderLine"),
@@ -1662,6 +1667,10 @@ function PurchasingClientLoaded({
           },
           {
             id: "pol-edit-form",
+            toolbarGroup: {
+              id: "more-line-actions",
+              label: t("common.moreActions", { defaultValue: "More actions" }),
+            },
             label: t("purchasing.actions.editLineForm"),
             onClick: () =>
               setQuickActionForm({ form: editLineFormConfig, action: "updatePurchaseOrderLine" }),
@@ -1674,6 +1683,10 @@ function PurchasingClientLoaded({
           },
           {
             id: "pol-invoice-form",
+            toolbarGroup: {
+              id: "more-line-actions",
+              label: t("common.moreActions", { defaultValue: "More actions" }),
+            },
             label: t("purchasing.actions.invoiceQtyForm"),
             onClick: () =>
               setQuickActionForm({ form: invoiceLineFormConfig, action: "invoicePurchaseOrderLine" }),
@@ -1845,18 +1858,30 @@ function PurchasingClientLoaded({
         },
         {
           id: "lc-add-line-form",
+          toolbarGroup: {
+            id: "manage-landed-costs",
+            label: t("common.moreActions", { defaultValue: "More actions" }),
+          },
           label: t("purchasing.actions.addLandedCostLineForm"),
           onClick: () =>
             setQuickActionForm({ form: addLandedCostLineFormConfig, action: "addLandedCostLine" }),
         },
         {
           id: "lc-remove-line-form",
+          toolbarGroup: {
+            id: "manage-landed-costs",
+            label: t("common.moreActions", { defaultValue: "More actions" }),
+          },
           label: t("purchasing.actions.removeLandedCostLineForm"),
           onClick: () =>
             setQuickActionForm({ form: removeLandedCostLineFormConfig, action: "removeLandedCostLine" }),
         },
         {
           id: "lc-edit-form",
+          toolbarGroup: {
+            id: "manage-landed-costs",
+            label: t("common.moreActions", { defaultValue: "More actions" }),
+          },
           label: t("purchasing.actions.editLandedCostForm"),
           onClick: () =>
             setQuickActionForm({ form: editLandedCostFormConfig, action: "updateLandedCost" }),
@@ -1970,12 +1995,20 @@ function PurchasingClientLoaded({
       actions: [
         {
           id: "si-review-form",
+          toolbarGroup: {
+            id: "manage-supplier-intakes",
+            label: t("common.moreActions", { defaultValue: "More actions" }),
+          },
           label: t("purchasing.actions.reviewSupplierIntakeForm"),
           onClick: () =>
             setQuickActionForm({ form: reviewSupplierIntakeFormConfig, action: "reviewSupplierIntake" }),
         },
         {
           id: "si-edit-form",
+          toolbarGroup: {
+            id: "manage-supplier-intakes",
+            label: t("common.moreActions", { defaultValue: "More actions" }),
+          },
           label: t("purchasing.actions.editSupplierIntakeForm"),
           onClick: () =>
             setQuickActionForm({ form: editSupplierIntakeFormConfig, action: "updateSupplierIntake" }),
@@ -2347,18 +2380,51 @@ function PurchasingClientLoaded({
             id: "rfqs",
             label: t("purchasing.rfqs.title"),
             type: "entity",
+            primaryAction: (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setOperationDialogRequest({ kind: "create-rfq" })}
+                data-testid="module-create-purchasing-rfqs"
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                {t("purchasing.actions.createRfq", { defaultValue: "Create RFQ" })}
+              </Button>
+            ),
             entityConfig: purchaseRfqsTableConfig(t),
           },
           {
             id: "rfq-bids",
             label: t("purchasing.rfqBids.title"),
             type: "entity",
+            primaryAction: (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setOperationDialogRequest({ kind: "add-rfq-bid" })}
+                data-testid="module-create-purchasing-rfq-bids"
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                {t("purchasing.ops.addRfqBid", { defaultValue: "Add RFQ bid" })}
+              </Button>
+            ),
             entityConfig: rfqBidsEntityConfig,
           },
           {
             id: "purchase-returns",
             label: t("purchasing.purchaseReturns.title", { defaultValue: "Purchase returns" }),
             type: "entity",
+            primaryAction: (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setOperationDialogRequest({ kind: "create-purchase-return" })}
+                data-testid="module-create-purchasing-purchase-returns"
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                {t("purchasing.ops.createPurchaseReturn", { defaultValue: "Create purchase return" })}
+              </Button>
+            ),
             entityConfig: purchaseReturnsEntityConfig,
           },
           {
@@ -2367,6 +2433,7 @@ function PurchasingClientLoaded({
             type: "entity",
             entityConfig: landedCostsEntityConfig,
             createForm: landedCostFormConfig,
+            createLabel: t("purchasing.actions.newLandedCost", { defaultValue: "Create landed cost" }),
             createAction: "createLandedCost",
           },
           {
@@ -2375,6 +2442,7 @@ function PurchasingClientLoaded({
             type: "entity",
             entityConfig: supplierIntakesEntityConfig,
             createForm: supplierIntakeFormConfig,
+            createLabel: t("purchasing.actions.newSupplierIntake", { defaultValue: "Submit supplier intake" }),
             createAction: "submitSupplierIntake",
           },
         ],
@@ -2491,11 +2559,16 @@ function PurchasingClientLoaded({
   const kpiStrips = useMemo<Record<string, { tiles: KpiTileDef[]; loading?: boolean }>>(
     () => ({
       orders: {
-        tiles: purchaseOrderKpis(enrichedOrders as Record<string, unknown>[], { t, now: new Date(), currencyCodeById: new Map() }),
+        tiles: purchaseOrderKpis(enrichedOrders as Record<string, unknown>[], {
+          t,
+          now: new Date(),
+          locale: financialLocale,
+          currencyCodeById: currencyCodeMap(currencies),
+        }),
         loading: ordersLoading,
       },
     }),
-    [enrichedOrders, ordersLoading, t],
+    [enrichedOrders, currencies, ordersLoading, t, financialLocale],
   )
 
   const dataState = {
@@ -2831,7 +2904,10 @@ function PurchasingClientLoaded({
     <EntityLabelsProvider value={entityLabels}>
       {activeTabUsable && formDialog}
       {contactsReferenceStatus && (
-        <p role="status" className="text-sm text-muted-foreground">
+        <p
+          role="status"
+          className="mb-3 rounded-lg border border-border bg-card px-4 py-2.5 text-sm text-muted-foreground"
+        >
           Contacts reference data: {contactsReferenceStatus}. Supplier selection requires CRM contact read access; existing purchasing records remain available.
         </p>
       )}
@@ -3004,9 +3080,15 @@ function PurchasingClientLoaded({
                   <p className="font-medium">{t("purchasing.landedCostDetail.lines")}</p>
                   <ul className="space-y-1 text-muted-foreground">
                     {landedCostDetailLines.map((line) => (
-                      <li key={String(line.id ?? "")}>
-                        {formatEntityReference(line.id)} · {formatEntityReference(line.productId, { formatId: productLabel })} ·{" "}
-                        {typeof line.priceUnit === "number" && Number.isFinite(line.priceUnit) ? line.priceUnit.toLocaleString() : "—"}
+                      <li key={String(line.id ?? "")} className="flex items-baseline justify-between gap-3 px-3.5 py-2">
+                        <span className="min-w-0 truncate text-foreground">
+                          {formatEntityReference(line.id)} · {formatEntityReference(line.productId, { formatId: productLabel })}
+                        </span>
+                        <span className="shrink-0 font-medium tabular-nums text-foreground">
+                          {typeof line.priceUnit === "number" && Number.isFinite(line.priceUnit)
+                            ? line.priceUnit.toLocaleString(financialLocale)
+                            : "—"}
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -3019,7 +3101,15 @@ function PurchasingClientLoaded({
           <ErpModalFooter>
             <Button
               type="button"
+              size="sm"
               variant="outline"
+              onClick={() => openLandedCostLineForm("removeLandedCostLine")}
+            >
+              {t("purchasing.landedCostDetail.removeLine")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
               onClick={() =>
                 openLandedCostLineForm("addLandedCostLine", String(landedCostDetailRow?.id ?? ""))
               }

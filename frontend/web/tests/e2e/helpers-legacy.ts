@@ -755,7 +755,7 @@ export async function waitForPurchaseOrderState(
 ): Promise<void> {
   const deadline = Date.now() + 30_000
   while (Date.now() < deadline) {
-    const res = await page.request.get("/api/query/purchase-orders")
+    const res = await page.request.get("/api/query/purchase-orders", { maxRetries: 2 })
     if (res.ok()) {
       const json = (await res.json()) as { data?: Record<string, unknown>[] }
       const row = (json.data ?? []).find((r) => scalarQueryId(r.id) === orderId)

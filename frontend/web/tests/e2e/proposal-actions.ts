@@ -1,12 +1,12 @@
 import { expect, type Page } from "@playwright/test"
 
-import { gotoModule, selectEntityRowById, selectModuleTab } from "./helpers"
+import { chooseSelectOptionByValue, fillField, gotoModule, selectEntityRowById, selectModuleTab, submitForm } from "./helpers"
 import { matchesOperationResponse } from "./operation-response"
 
 async function proposalAction(
   page: Page,
   proposalId: number,
-  actionId: "approve-proposal" | "award-proposal" | "convert-proposal-order",
+  actionId: "submit-review" | "submit-proposal" | "approve-proposal" | "award-proposal" | "convert-proposal-order",
 ) {
   await gotoModule(page, `/proposals?tab=proposals&filter=id%3A${proposalId}`, "proposals")
   await selectModuleTab(page, "proposals", "proposals")
@@ -18,6 +18,35 @@ async function proposalAction(
     await expect(action).toBeEnabled({ timeout: 2_000 })
   }).toPass({ timeout: 30_000 })
   return action
+}
+
+/** Use the same visible review and bid gates that an operator must pass. */
+export async function reviewAndSubmitProposal(page: Page, proposalId: number) {
+  const review = await proposalAction(page, proposalId, "submit-review")
+  const [reviewed] = await Promise.all([
+    page.waitForResponse((response) => matchesOperationResponse(response, "update_proposal_status")),
+    review.click(),
+  ])
+  expect(reviewed.ok(), await reviewed.text()).toBe(true)
+
+  await page.goto(`/proposals/${proposalId}`)
+  await page.getByTestId("proposal-bid-decision").click()
+  const modal = page.getByTestId("form-modal-form-dialog")
+  await expect(modal).toBeVisible()
+  await chooseSelectOptionByValue(page, "decision", "bid")
+  await fillField(modal, "rationale", `Verified product bid for proposal ${proposalId}`)
+  const [bid] = await Promise.all([
+    page.waitForResponse((response) => matchesOperationResponse(response, "record_proposal_bid_decision")),
+    submitForm(page, "form-dialog"),
+  ])
+  expect(bid.ok(), await bid.text()).toBe(true)
+
+  const submit = await proposalAction(page, proposalId, "submit-proposal")
+  const [submitted] = await Promise.all([
+    page.waitForResponse((response) => matchesOperationResponse(response, "update_proposal_status")),
+    submit.click(),
+  ])
+  expect(submitted.ok(), await submitted.text()).toBe(true)
 }
 
 export async function approveProposal(page: Page, proposalId: number) {

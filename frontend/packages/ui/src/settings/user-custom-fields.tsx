@@ -318,7 +318,7 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
                         <Badge variant="secondary" className="text-xs capitalize">
                           {field.type}
                         </Badge>
-                        <Badge variant="outline" className="text-[10px]">
+                        <Badge variant="outline" className="text-[11px]">
                           {field.fieldId}
                         </Badge>
                       </div>

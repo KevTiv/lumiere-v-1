@@ -2,8 +2,9 @@ import { expect, test, type Page, type Request } from "@playwright/test"
 import { createHash } from "node:crypto"
 
 import {
+  chooseSelectOptionByValue,
+  fillField,
   selectModuleTab,
-  callReducerBff,
   fetchDefaultCompanyId,
   fetchSessionOrganizationId,
   gotoModule,
@@ -12,13 +13,15 @@ import {
   selectEntityRowById,
   signIn,
   smokeName,
+  submitForm,
 } from "./helpers"
+import { createFixtureDocument } from "./cov18-document-fixture"
+import { createDraftSaleOrder } from "./sales-order-fixtures"
 import { matchesOperationResponse } from "./operation-response"
 
 // COV-18 — see docs/plan/erp-cov18-document-lock-version-status.md.
 const PERSONA_PASSWORD = process.env.E2E_FIRST_ORG_PERSONA_PASSWORD ?? "Password123$"
 
-const none = { none: [] as [] }
 const some = <T,>(value: T) => ({ some: value })
 
 type Row = Record<string, unknown>
@@ -31,10 +34,45 @@ async function replay(page: Page, request: Request, data: string | Row = request
   })
 }
 
-async function documentRows(page: Page): Promise<Row[]> {
-  const response = await page.request.get("/api/query/documents")
-  if (!response.ok()) throw new Error(`documents query failed: ${response.status()}`)
+async function openDocumentsTable(page: Page) {
+  await gotoModule(page, "/documents", "documents")
+  await selectModuleTab(page, "documents", "documents")
+  const table = page.getByTestId("module-view-table-documents")
+  await table.click()
+  await expect(table).toHaveAttribute("aria-pressed", "true")
+}
+
+async function documentRows(page: Page, resource = "documents"): Promise<Row[]> {
+  const response = await page.request.get(`/api/query/${resource}`)
+  if (!response.ok()) throw new Error(`${resource} query failed: ${response.status()}`)
   return ((await response.json()) as { data?: Row[] }).data ?? []
+}
+
+async function operate(page: Page, operation: string, action: () => Promise<void>) {
+  const [response] = await Promise.all([
+    page.waitForResponse((response) => matchesOperationResponse(response, operation), { timeout: 60_000 }),
+    action(),
+  ])
+  expect(response.ok(), await response.text()).toBe(true)
+  return response.request()
+}
+
+function waitForReservation(page: Page) {
+  return page.waitForRequest(
+    (request) => request.method() === "POST" && new URL(request.url()).pathname === "/api/documents/blobs/presign",
+  )
+}
+
+async function registeredReceipt(page: Page, companyId: number, reservation: Request) {
+  const { submissionId, residency } = reservation.postDataJSON() as { submissionId: string; residency?: string }
+  expect(submissionId).toMatch(/^[0-9a-f]{32}$/)
+  const query = new URLSearchParams({ companyId: String(companyId), submissionId })
+  if (residency) query.set("residency", residency)
+  const response = await page.request.get(`/api/documents/blobs/receipt?${query}`)
+  expect(response.ok(), await response.text()).toBe(true)
+  const receipt = (await response.json()) as Row
+  expect(receipt).toMatchObject({ submissionId, registrationState: "registered", fileSaved: true })
+  return receipt
 }
 
 async function documentSnapshot(page: Page, documentId: number) {
@@ -48,35 +86,6 @@ async function documentSnapshot(page: Page, documentId: number) {
     hasHolder: (row.lockedBy ?? row.locked_by ?? null) != null,
     lockedAt: JSON.stringify(row.lockedAt ?? row.locked_at ?? null),
   }
-}
-
-async function createFixtureDocument(page: Page, organizationId: number, companyId: number, name: string) {
-  // Setup only: the document is fixture data; the transitions under test are
-  // driven through the /documents UI.
-  await callReducerBff(page, "create_document", [
-    organizationId,
-    some(companyId),
-    {
-      name,
-      description: some("COV-18 fixture"),
-      file_name: `${name}.txt`,
-      file_size: 42,
-      mimetype: "text/plain",
-      url: "s3://lumiere-docs-test/cov18-fixture.txt",
-      checksum: "b".repeat(64),
-      folder_id: none,
-      res_model: none,
-      res_id: none,
-      partner_id: none,
-      tag_ids: [],
-      is_favorite: false,
-      classification_id: none,
-      retention_days: none,
-      fiscal_kind: none,
-      residency_region: none,
-      metadata: none,
-    },
-  ])
 }
 
 async function versionSnapshot(page: Page, companyId: number, documentId: number) {
@@ -97,7 +106,7 @@ async function versionSnapshot(page: Page, companyId: number, documentId: number
     .sort((a, b) => a.versionNumber - b.versionNumber)
 }
 
-test.describe("COV-18 exact document lock/unlock", { tag: ["@p0", "@cov18"] }, () => {
+test.describe("COV-18 document lifecycle", { tag: ["@p0", "@cov18"] }, () => {
   test("locks and unlocks the selected document and preserves it on stale and denied replay", async ({
     browser,
     page,
@@ -115,9 +124,7 @@ test.describe("COV-18 exact document lock/unlock", { tag: ["@p0", "@cov18"] }, (
     const open = { id: documentId, organizationId, isLocked: false, hasHolder: false, lockedAt: "null" }
     expect(await documentSnapshot(page, documentId)).toEqual(open)
 
-    await gotoModule(page, "/documents", "documents")
-    await selectModuleTab(page, "documents", "documents")
-    await page.getByTestId("module-view-table-documents").click()
+    await openDocumentsTable(page)
     await selectEntityRowById(page, documentId)
     const lock = page.getByTestId("entity-action-lock-document")
     await expect(lock).toBeEnabled()
@@ -199,9 +206,7 @@ test.describe("COV-18 exact document lock/unlock", { tag: ["@p0", "@cov18"] }, (
       },
     ])
 
-    await gotoModule(page, "/documents", "documents")
-    await selectModuleTab(page, "documents", "documents")
-    await page.getByTestId("module-view-table-documents").click()
+    await openDocumentsTable(page)
     await selectEntityRowById(page, documentId)
     await page.getByTestId("entity-action-upload-document-version").click()
     const bytes = Buffer.from(`COV-18 version 2 ${name}`)
@@ -215,21 +220,10 @@ test.describe("COV-18 exact document lock/unlock", { tag: ["@p0", "@cov18"] }, (
       page.waitForResponse((response) => matchesOperationResponse(response, "add_document_version"), {
         timeout: 60_000,
       }),
-      page.waitForRequest(
-        (request) =>
-          request.method() === "POST" && new URL(request.url()).pathname === "/api/documents/blobs/presign",
-      ),
+      waitForReservation(page),
       page.getByRole("button", { name: /^upload version$/i }).click(),
     ])
     expect(accepted.ok()).toBe(true)
-    const { submissionId, residency } = reservation.postDataJSON() as {
-      submissionId: string
-      residency?: string
-    }
-    expect(submissionId).toMatch(/^[0-9a-f]{32}$/)
-    const receiptQuery = new URLSearchParams({ companyId: String(companyId), submissionId })
-    if (residency) receiptQuery.set("residency", residency)
-
     const acceptedRequest = accepted.request()
     const command = acceptedRequest.postDataJSON() as { documentId: number; params: Row & { url: string } }
     const { url } = command.params
@@ -259,15 +253,10 @@ test.describe("COV-18 exact document lock/unlock", { tag: ["@p0", "@cov18"] }, (
     expect(recovered.status()).toBe(200)
     expect(await readVersions()).toEqual(after)
 
-    const receipt = await page.request.get(`/api/documents/blobs/receipt?${receiptQuery}`)
-    expect(receipt.ok(), await receipt.text()).toBe(true)
-    expect(await receipt.json()).toMatchObject({
-      submissionId,
+    expect(await registeredReceipt(page, companyId, reservation)).toMatchObject({
       registration: { versionDocumentId: String(documentId) },
-      registrationState: "registered",
       documentId: String(documentId),
       versionId: after[1]!.id,
-      fileSaved: true,
       checksum,
       url,
     })
@@ -294,6 +283,95 @@ test.describe("COV-18 exact document lock/unlock", { tag: ["@p0", "@cov18"] }, (
     } finally {
       await readerContext.close()
     }
+  })
+
+  test("attaches an upload to its order, reviews a hold, then recycles and restores the same file", async ({ page }) => {
+    test.setTimeout(300_000)
+    const organizationId = await fetchSessionOrganizationId(page)
+    const companyId = await fetchDefaultCompanyId(page)
+    const name = smokeName("cov18-retention")
+    const orderId = await createDraftSaleOrder(page, name)
+    const bytes = Buffer.from(`Attachment for order ${orderId}: ${name}`)
+    const checksum = createHash("sha256").update(bytes).digest("hex")
+
+    await openDocumentsTable(page)
+    await page.getByTestId("module-create-documents-documents").click()
+    const upload = page.getByTestId("form-modal-new-document")
+    await fillField(upload, "name", name)
+    await upload.locator('input[type="file"]').setInputFiles({ name: `${name}.txt`, mimeType: "text/plain", buffer: bytes })
+    await chooseSelectOptionByValue(page, "resModel", "sale_order")
+    await fillField(upload, "resId", String(orderId))
+    const [reservation] = await Promise.all([
+      waitForReservation(page),
+      operate(page, "create_document", () => submitForm(page, "new-document")),
+    ])
+    const receipt = await registeredReceipt(page, companyId, reservation)
+    expect(receipt).toMatchObject({ checksum, registration: { resModel: "sale_order", resId: String(orderId) } })
+    const documentId = scalarQueryId(receipt.documentId)
+    if (documentId == null) throw new Error("Missing registered document id")
+    const versions = await versionSnapshot(page, companyId, documentId)
+    expect(versions).toEqual([{
+      id: expect.stringMatching(/^[1-9]\d*$/),
+      documentId, organizationId, versionNumber: 1, checksum, url: receipt.url, isCurrent: true,
+    }])
+
+    const attachment = async () => (await documentRows(page))
+      .filter((row) => scalarQueryId(row.id) === documentId)
+      .map((row) => ({
+        organizationId: scalarQueryId(row.organizationId ?? row.organization_id),
+        companyId: scalarQueryId(row.companyId ?? row.company_id),
+        model: row.resModel ?? row.res_model,
+        orderId: scalarQueryId(row.resId ?? row.res_id),
+        checksum: row.checksum,
+        retentionDays: scalarQueryId(row.retentionDays ?? row.retention_days),
+      }))
+    const retained = [{ organizationId, companyId, model: "sale_order", orderId, checksum, retentionDays: 30 }]
+    const holds = async () => (await documentRows(page, `document-legal-holds?companyId=${companyId}`))
+      .filter((row) => scalarQueryId(row.documentId ?? row.document_id) === documentId)
+      .map((row) => ({ id: scalarQueryId(row.id), active: row.isActive ?? row.is_active }))
+    await page.goto(`/documents/${documentId}`)
+    const manage = page.getByRole("button", { name: "Manage", exact: true })
+    await manage.click()
+    await page.getByTestId("document-action-retention").click()
+    await fillField(page.getByTestId("form-modal-set-document-retention"), "retentionDays", "30")
+    await operate(page, "set_document_retention", () => submitForm(page, "set-document-retention"))
+    await expect.poll(attachment).toEqual(retained)
+
+    await manage.click()
+    await page.getByTestId("document-action-legal-hold").click()
+    await fillField(page.getByTestId("form-modal-document-legal-hold"), "reason", `Review order ${orderId}`)
+    await operate(page, "apply_document_legal_hold", () => submitForm(page, "document-legal-hold"))
+    await expect(page.getByTestId("document-legal-hold-badge")).toBeVisible()
+    const held = await holds()
+    expect(held).toEqual([{ id: expect.any(Number), active: true }])
+    await manage.click()
+    await expect(page.getByTestId("document-action-delete")).toBeDisabled()
+    await page.getByTestId("document-action-release-hold").click()
+    await page.getByTestId("document-release-hold-note").fill("Review complete")
+    const release = await operate(page, "release_document_legal_hold", () =>
+      page.getByRole("button", { name: "Release hold", exact: true }).click(),
+    )
+    expect(scalarQueryId(release.postDataJSON().holdId)).toBe(held[0]!.id)
+    const released = [{ id: held[0]!.id, active: false }]
+    await expect.poll(holds).toEqual(released)
+    expect((await replay(page, release)).status()).toBe(422)
+    expect(await holds()).toEqual(released)
+
+    await expect(page.getByTestId("document-legal-hold-badge")).toBeHidden()
+    await manage.click()
+    await page.getByTestId("document-action-delete").click()
+    await operate(page, "delete_document", () =>
+      page.getByTestId("document-delete-confirm").getByRole("button", { name: "Delete", exact: true }).click(),
+    )
+    await expect.poll(attachment).toEqual([])
+    const recycled = (await documentRows(page, "documents-deleted")).filter((row) => scalarQueryId(row.id) === documentId)
+    expect(recycled).toHaveLength(1)
+    await operate(page, "restore_document", () => page.getByTestId("document-action-restore").click())
+    await expect.poll(attachment).toEqual(retained)
+    expect(await versionSnapshot(page, companyId, documentId)).toEqual(versions)
+    const source = `/sales/orders/${orderId}`
+    await page.locator(`a[href="${source}"]`).click()
+    await expect(page).toHaveURL(new RegExp(`${source}$`))
   })
 
   test("restores verified earlier bytes as a new version while retaining both originals", async ({ page }) => {

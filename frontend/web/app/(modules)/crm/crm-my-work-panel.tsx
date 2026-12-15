@@ -34,6 +34,8 @@ interface Props {
   canCreateLead: boolean
   onCreateLead: () => void
   onOpenRecord: (kind: CrmRecordKind, id: string) => void
+  /** Omit the inline New lead button when the parent header renders the primary CTA. */
+  hideCreateButton?: boolean
 }
 
 function SourceNotice({ state }: { state: ModuleDataState }) {
@@ -98,13 +100,13 @@ export function CrmMyWorkPanel(props: Props) {
           <h2 className="text-lg font-semibold">{t("crm.myWork.title")}</h2>
           <p className="text-sm text-muted-foreground">{t("crm.myWork.description")}</p>
         </div>
-        {props.canCreateLead && (
-          <Button onClick={props.onCreateLead} disabled={props.leads.state.status !== "ready"}>
+        {props.canCreateLead && !props.hideCreateButton && (
+          <Button size="sm" onClick={props.onCreateLead} disabled={props.leads.state.status !== "ready"}>
             {t("crm.workflow.newLead")}
           </Button>
         )}
       </div>
-      <p className="rounded-lg border bg-muted/20 p-3 text-sm text-muted-foreground">
+      <p className="text-xs leading-5 text-muted-foreground">
         {t("crm.workflow.lifecycle")}
       </p>
       {props.activities.state.status !== "ready" ? (

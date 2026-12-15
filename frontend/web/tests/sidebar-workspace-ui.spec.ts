@@ -67,7 +67,9 @@ test("sidebar edge resizes, snaps both ways, and restores saved width", async ({
   await expect(container(page)).toHaveCSS("width", "256px")
   await dragEdge(page, 64)
   await expect(container(page)).toHaveCSS("width", "320px")
+  expect(await page.evaluate(() => localStorage.getItem("lumiere-sidebar-width"))).toBe("320")
   await page.reload({ waitUntil: "domcontentloaded" })
+  await expect(page.getByTestId("fixture-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 30_000 })
   await expect(container(page)).toHaveCSS("width", "320px")
   // Crossing the threshold snaps to the icon rail; pointer capture survives it.
   await dragEdge(page, -180)

@@ -77,7 +77,7 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
   return (
     <thead
       data-slot="table-header"
-      className={cn("bg-muted/50 [&_tr]:border-b", className)}
+      className={cn("bg-muted/30 [&_tr]:border-b [&_tr]:border-divider", className)}
       {...props}
     />
   )
@@ -98,7 +98,7 @@ function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
     <tfoot
       data-slot="table-footer"
       className={cn(
-        "border-t bg-muted/50 font-medium [&>tr]:last:border-b-0",
+        "border-t border-divider bg-muted/30 font-medium [&>tr]:last:border-b-0",
         className
       )}
       {...props}
@@ -111,7 +111,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "border-b border-border/70 transition-colors hover:bg-muted/35 data-[state=selected]:bg-muted",
+        "border-b border-divider transition-colors hover:bg-muted/40 data-[state=selected]:bg-accent/50",
         className
       )}
       {...props}
@@ -124,7 +124,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
     <th
       data-slot="table-head"
       className={cn(
-        "h-[var(--table-head-height,2.5rem)] px-3 text-left align-middle text-xs font-medium whitespace-nowrap text-muted-foreground [&:has([role=checkbox])]:pr-0",
+        "h-[var(--table-head-height,2.25rem)] px-3 text-left align-middle text-xs font-medium whitespace-nowrap text-muted-foreground [&:has([role=checkbox])]:pr-0",
         className
       )}
       {...props}
@@ -137,7 +137,7 @@ function TableSortButton({ className, ...props }: React.ComponentProps<"button">
     <button
       type="button"
       className={cn(
-        "flex min-h-[var(--table-head-height,2.5rem)] w-full min-w-0 flex-1 items-center gap-1 rounded-sm px-3 text-start font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-11 [&>svg]:shrink-0",
+        "flex min-h-10 w-full min-w-0 flex-1 items-center gap-1 rounded-sm px-3 text-start font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-11 [&>svg]:shrink-0",
         className,
       )}
       {...props}

@@ -5,6 +5,12 @@ export { formatFileSize } from '@lumiere/ui/lib/file-kind';
 
 type Row = Record<string, unknown>;
 
+/** The recycle bin projection may omit isDeleted. Keep mutations blocked while the two lists refresh. */
+export function documentPageRecord(active: readonly Row[], deleted: readonly Row[], id: string): Row | undefined {
+  const recycled = deleted.find((row) => String(row.id) === id);
+  return recycled ? { ...recycled, isDeleted: true } : active.find((row) => String(row.id) === id);
+}
+
 /** Where a document's page lives. */
 export function documentRecordHref(document: Row): string | undefined {
   return document.id == null ? undefined : `/documents/${String(document.id)}`;
@@ -28,12 +34,10 @@ export function legalHoldReason(value: unknown): string | null {
   return reason || null;
 }
 
-/** The active legal hold of a document (newest first when data is inconsistent), or undefined. Rows are `document_legal_hold`. */
+/** The legal hold query rejects ambiguous active holds before they reach this selector. */
 export function activeLegalHold(holds: readonly Row[], documentId: unknown): Row | undefined {
   const wanted = String(documentId ?? '');
-  return holds
-    .filter((hold) => (hold.isActive ?? hold.is_active) === true && String(hold.documentId ?? hold.document_id ?? '') === wanted)
-    .sort((a, b) => Number(b.id ?? 0) - Number(a.id ?? 0))[0];
+  return holds.find((hold) => (hold.isActive ?? hold.is_active) === true && String(hold.documentId ?? hold.document_id ?? '') === wanted);
 }
 
 /** Rows (signature requests, external refs, ...) belonging to one document, newest id first. */

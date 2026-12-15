@@ -28,6 +28,12 @@ jobs:
       - id: scope
         name: Determine validation scope
         run: python3 scripts/ci-change-scope.py --github-output "$GITHUB_OUTPUT"
+      - name: Rehearse the candidate against the actual PR base
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 -B scripts/pr-integration-preflight.py --base "$BASE_SHA" "$HEAD_SHA"
       - name: Preview affected frontend browser groups
         if: github.event_name == 'pull_request' && steps.scope.outputs.run_frontend == 'true'
         env:
@@ -176,6 +182,10 @@ jobs:
       - name: Workspace members (api-server, ai-gateway, lumiere-codegen, stdb-auth)
         run: cargo check --locked -p api-server -p ai-gateway -p lumiere-codegen -p stdb-auth
 
+      - name: Offline category authorization, grants and feed replay
+        run: |
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib offline::
+
       - name: Query authorization and field projection tests
         run: cargo test --locked -p stdb-auth --lib
 
@@ -246,6 +256,20 @@ jobs:
           python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway routes::rag::import_tasks::tests
           python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway routes::rag::tests::import_authority_changes_before_or_during_provenance_withhold_the_answer
           python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway routes::rag::tests::import_task_references_do_not_bypass_generated_claim_review
+
+      - name: WhatsApp transport, policy, and PostgreSQL recovery
+        env:
+          WHATSAPP_TEST_PG: "1"
+          PG_HOST: 127.0.0.1
+          PG_PORT: "5432"
+          PG_DATABASE: lumiere_whatsapp_test
+          PG_USER: lumiere
+          PG_PASSWORD: lumiere
+          PGPASSWORD: lumiere
+          PG_TLS_MODE: disable
+        run: |
+          psql -h 127.0.0.1 -p 5432 -U lumiere -d lumiere -v ON_ERROR_STOP=1 -c 'CREATE DATABASE lumiere_whatsapp_test'
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::whatsapp_meta -- --include-ignored --test-threads=1
 
       - name: Managed document storage and scoped byte access
         run: |
@@ -540,7 +564,16 @@ jobs:
         run: pnpm cov-correctness:check
 
       - name: Enforce COV lifecycle evidence matrix
-        run: pnpm cov-evidence:check
+        run: |
+          pnpm cov-evidence:check --require-complete
+          pnpm cov-launch-manifest:check
+          (cd .. && python3 -B -m unittest scripts.tests.test_lifecycle_evidence scripts.tests.test_operation_census)
+
+      - name: Verify operation ownership against the current contracts and UI
+        working-directory: frontend/web
+        run: |
+          node --import tsx scripts/track-reducer-coverage.ts --check --census-only
+          python3 -B ../../scripts/generate-operation-census.py --check
 
       - name: Enforce COV seed and persona inventory
         run: pnpm cov-seed-inventory:check
@@ -555,6 +588,13 @@ jobs:
       - name: Unit tests (erp-shared)
         run: pnpm --dir packages/erp-shared test
 
+      - name: Unit tests (offline SQLite projection)
+        run: pnpm --dir packages/offline test
+
+      - name: Offline projection emitter tests
+        working-directory: .
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts/tests/test_offline_projection.py
+
       - name: Unit tests (query-hooks params)
         run: pnpm --dir packages/query-hooks test
 
@@ -566,6 +606,9 @@ jobs:
 
       - name: Unit tests (presentation core)
         run: pnpm --dir packages/presentation-core test
+
+      - name: Automation capability evidence
+        run: pnpm --dir web test:automation
 
       - name: Unit tests (web BFF helpers)
         run: pnpm --dir web test:unit
@@ -612,6 +655,10 @@ jobs:
       - name: Install Playwright Chromium
         timeout-minutes: 12
         uses: ./.github/actions/install-playwright-chromium
+
+      - name: Offline reader, OPFS recovery and signed grant browser regressions
+        if: matrix.group == 'work-board'
+        run: pnpm --dir packages/offline test:browser
 
       - name: Shared controls and work-board browser regressions
         if: matrix.group == 'work-board'

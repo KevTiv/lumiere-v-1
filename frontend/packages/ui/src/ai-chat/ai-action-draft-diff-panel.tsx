@@ -163,7 +163,7 @@ export function AiActionDraftDiffPanel({
           <button
             type="button"
             onClick={() => setShowRawJson((value) => !value)}
-            className="flex w-full items-center justify-between text-[10px] text-muted-foreground hover:text-foreground"
+            className="flex w-full items-center justify-between text-xs text-muted-foreground hover:text-foreground"
           >
             <span>Raw JSON</span>
             {showRawJson ? (
@@ -173,7 +173,7 @@ export function AiActionDraftDiffPanel({
             )}
           </button>
           {showRawJson ? (
-            <pre className="mt-1 max-h-32 overflow-auto rounded bg-muted/40 p-2 font-mono text-[9px] leading-relaxed">
+            <pre className="mt-1 max-h-32 overflow-auto rounded bg-muted/40 p-2 font-mono text-[11px] leading-relaxed">
               {rawJson}
             </pre>
           ) : null}

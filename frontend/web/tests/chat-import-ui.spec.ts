@@ -204,6 +204,16 @@ async function approvePreparation(page: Page) {
   await expect(page.getByRole("button", { name: "Review Synthetic farm history", exact: true })).toBeVisible()
 }
 
+async function openFarmReview(page: Page) {
+  // The saved receipt renders above the review button and can move it during a click.
+  const receipt = page.getByRole("region", { name: "Saved import status" })
+  await expect(receipt.getByRole("button", { name: "Check outcome", exact: true })).toBeEnabled()
+  await page.getByRole("button", { name: "Review Synthetic farm history", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByRole("heading", { name: "Review source and prepare import", exact: true })).toBeVisible()
+  return dialog
+}
+
 async function expectPanelBelowImportTabs(workspace: Locator, stage: string) {
   const tabs = workspace.getByRole("tablist", { name: "Import task stages" })
   const panel = workspace.getByRole("tabpanel", { name: stage, exact: true })
@@ -344,9 +354,7 @@ test("a prepared task opens its exact source in the existing review workspace", 
   await mockSourceReview(page)
   await openChat(page)
   await dropCsvFiles(page)
-  await page.getByRole("button", { name: "Review Synthetic farm history", exact: true }).click()
-  const dialog = page.getByRole("dialog")
-  await expect(dialog.getByRole("heading", { name: "Review source and prepare import", exact: true })).toBeVisible()
+  const dialog = await openFarmReview(page)
   await expectPanelBelowImportTabs(dialog.getByTestId("saved-import-workspace"), "Decisions")
   const row = dialog.getByRole("row").filter({ has: page.getByRole("cell", { name: "Synthetic historical sausage", exact: true }) })
   await expect(row).toContainText("Historical observation: actual weight remains unknown.")
@@ -395,7 +403,7 @@ test("Trace held rows opens only the held source revisions from the Shop Sales r
 
   await openChat(page)
   await dropCsvFiles(page)
-  await page.getByRole("button", { name: "Review Synthetic farm history", exact: true }).click()
+  await openFarmReview(page)
   const workspace = page.getByTestId("saved-import-workspace")
   await workspace.getByRole("button", { name: "Trace held rows", exact: true }).click()
   const trace = workspace.getByTestId("saved-import-trace")
@@ -452,8 +460,7 @@ test("assessment explains source product matches and held variants", async ({ pa
     { name: "register.csv", mimeType: "text/csv", buffer: Buffer.from("product,sku\nWhole chicken,000042\nWhole chicken 1 kg,000099\n") },
     { name: "ventes.csv", mimeType: "text/csv", buffer: Buffer.from("produit,code\nPoulet entier,000042\nPoulet entier 2 kg,000099\n") },
   ])
-  await page.getByRole("button", { name: "Review Synthetic farm history", exact: true }).click()
-  const dialog = page.getByRole("dialog")
+  const dialog = await openFarmReview(page)
   await dialog.getByRole("tab", { name: "Sources", exact: true }).click()
   await dialog.getByText("2 source overlap or identity groups", { exact: true }).click()
   const matched = dialog.getByRole("listitem").filter({ has: page.getByText("Matching source SKU 000042", { exact: true }) })
@@ -619,11 +626,7 @@ test("Shop Sales queues only ready rows and resumes the same run after reload", 
     },
   ])
   expect(requests.businessWrites).toBe(0)
-  const receipt = page.getByRole("region", { name: "Saved import status" })
-  await expect(receipt.getByRole("button", { name: "Check outcome", exact: true })).toBeEnabled()
-  await page.getByRole("button", { name: "Review Synthetic farm history", exact: true }).click()
-  const dialog = page.getByRole("dialog")
-  await expect(dialog.getByRole("heading", { name: "Review source and prepare import", exact: true })).toBeVisible()
+  const dialog = await openFarmReview(page)
   await dialog.getByRole("button", { name: "Preview shop sales" }).click()
   await expect(dialog.getByText("Quantity times price differs from the source amount.", { exact: false })).toBeVisible()
   const duplicate = dialog.getByRole("group", { name: "Possible duplicate for Brochette", exact: true })

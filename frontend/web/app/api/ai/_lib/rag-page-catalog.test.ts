@@ -76,60 +76,26 @@ const baseRow = {
 }
 const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
 
-test("assistant pack availability requires both delegated access and enabled rows in the selected company", async () => {
-  const reads: string[] = []
+test("company add-ons require delegated access without a pack lookup", async () => {
   const permissions = new Set<string>()
-  const rows = [
-    { packKey: "distributor_wholesaler", enabled: true, companyId: "13" },
-    { packKey: "distributor_wholesaler", enabled: false, companyId: "12" },
-    { packKey: "farm_operations", enabled: true, companyId: "12" },
-  ]
-  const { serverAssistantPacks } = loadModule<
-    typeof import("@/lib/server-assistant-packs")
-  >(
+  const { serverAssistantPacks } = loadModule<typeof import("@/lib/server-assistant-packs")>(
     "../../../../lib/server-assistant-packs.ts",
     {
       "server-only": {},
-      "@/lib/api-server-forward": {
-        resolveApiServerBaseUrl: () => "https://api.example",
-      },
       "@/lib/session-permissions": {
-        sessionAllowsPermission: (
-          _session: ApiSession,
-          resource: string,
-          action: string,
-        ) => permissions.has(`${resource}:${action}`),
-      },
-    },
-    {
-      AbortSignal,
-      fetch: async (url: string) => {
-        reads.push(url)
-        return { ok: true, json: async () => ({ data: rows }) }
+        sessionAllowsPermission: (_session: ApiSession, resource: string, action: string) =>
+          permissions.has(`${resource}:${action}`),
       },
     },
   )
-  const packs = async (companyId: number) =>
-    plain(await serverAssistantPacks(session, companyId))
-  const unavailable = { farmOperations: false, distributor: false }
+  const packs = () => plain(serverAssistantPacks(session, 12))
   permissions.add("module:inventory:read")
-  assert.deepEqual(await packs(12), unavailable)
-  assert.deepEqual(reads, [])
+  assert.deepEqual(packs(), { farmOperations: false, distributor: false })
   permissions.add("sale_order:read")
-  assert.deepEqual(await packs(12), unavailable)
+  assert.deepEqual(packs(), { farmOperations: false, distributor: true })
   permissions.add("farm_batch:read")
-  assert.deepEqual(await packs(12), {
-    farmOperations: true,
-    distributor: false,
-  })
-  assert.deepEqual(await packs(13), {
-    farmOperations: false,
-    distributor: true,
-  })
-  assert.deepEqual(
-    reads,
-    [12, 12, 13].map((id) => `https://api.example/v1/vertical-packs/${id}`),
-  )
+  assert.deepEqual(packs(), { farmOperations: true, distributor: true })
+  assert.deepEqual(plain(serverAssistantPacks(session, 0)), { farmOperations: false, distributor: false })
 })
 
 function catalogHarness(read: () => Promise<QueryResourceState<unknown>>) {

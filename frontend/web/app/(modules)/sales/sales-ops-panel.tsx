@@ -455,7 +455,16 @@ export function SalesOpsPanel({
   return (
     <div className="flex flex-col gap-(--section-gap) p-(--panel-padding)" data-testid="sales-ops-panel">
       {formDialog}
-      <div><h2 className="text-lg font-semibold">{t('sales.workspace.needsAttention', { defaultValue: 'Needs attention' })}</h2><p className="mt-1 text-sm text-muted-foreground">{t('sales.workspace.attentionHelp', { defaultValue: 'Choose a queue, select a record, then review the available actions.' })}</p></div>
+      <div>
+        <h2 className="text-base font-semibold tracking-[-0.01em] text-foreground">
+          {t('sales.workspace.needsAttention', { defaultValue: 'Needs attention' })}
+        </h2>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          {t('sales.workspace.attentionHelp', {
+            defaultValue: 'Choose a queue, select a record, then review the available actions.',
+          })}
+        </p>
+      </div>
       <div className="flex flex-wrap gap-2" role="group" aria-label={t('sales.workspace.attentionQueues', { defaultValue: 'Sales attention queues' })}>
         {QUEUE_IDS.filter((id) => queueStates?.[id]?.status !== 'denied' || id === activeQueue).map((id) => (
           <Button
@@ -494,7 +503,7 @@ export function SalesOpsPanel({
           <h3 className="text-sm font-medium">
             {queueLabel(activeQueue)} ({queueRows.length})
           </h3>
-          <ul className="divide-y rounded-md border">
+          <ul className="divide-y divide-divider rounded-lg border border-border bg-card">
             {queueRows.length === 0 && (
               <li className="p-3 text-sm text-muted-foreground">
                 {t('sales.ops.emptyQueue', {
@@ -557,7 +566,7 @@ export function SalesOpsPanel({
                       }
                     }}
                   >
-                    <span className="truncate">
+                    <span className="min-w-0 truncate tabular-nums">
                       {isCommissionRow
                         ? `#${id} · SO ${soId} · ${String(row.amount ?? '')}`
                         : isAccrueQueue
@@ -581,7 +590,7 @@ export function SalesOpsPanel({
             })}
           </ul>
           {activeQueue === 'to_approve' && selectedOrderId && (
-            <div className="flex flex-wrap gap-2 border-t px-3 py-2">
+            <div className="flex flex-wrap items-center gap-2 border-t border-divider pt-3">
               <Button
                 size="sm"
                 data-testid="sales-ops-approve-request"
@@ -865,8 +874,8 @@ export function SalesOpsPanel({
           )}
         </div>
 
-        <div className="space-y-3 rounded-md border p-3">
-          <h3 className="text-sm font-medium">
+        <section className="space-y-3 rounded-lg border border-border bg-card p-4 text-card-foreground">
+          <h3 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
             {t('sales.ops.drillTitle', { defaultValue: 'Order drill-down' })}
           </h3>
           {!selectedOrder ? (
@@ -877,7 +886,7 @@ export function SalesOpsPanel({
             </p>
           ) : (
             <>
-              <p className="text-sm">
+              <p className="text-sm tabular-nums text-foreground">
                 <span className="font-medium">
                   {String(
                     selectedOrder.reference ??
@@ -892,56 +901,58 @@ export function SalesOpsPanel({
               </p>
               {poIds.length > 0 && (
                 <p className="text-xs text-muted-foreground">
-                  Dropship POs: {poIds.join(', ')}
+                  Dropship POs: <span className="tabular-nums">{poIds.join(', ')}</span>
                 </p>
               )}
-              <DrillSection
-                title={t('sales.ops.lines', { defaultValue: 'Lines' })}
-                count={drillLines.length}
-                items={drillLines.map(
-                  (l) =>
-                    `${String(l.name ?? l.productId ?? l.product_id)} × ${String(l.productUomQty ?? l.product_uom_qty ?? '')}`,
-                )}
-              />
-              <DrillSection
-                title={t('sales.ops.pickings', { defaultValue: 'Pickings' })}
-                count={drillPickings.length}
-                items={drillPickings.map(
-                  (p) =>
-                    `#${rowId(p)} ${String(p.name ?? '')} (${String(p.state ?? '')})`,
-                )}
-              />
-              <DrillSection
-                title={t('sales.ops.moves', { defaultValue: 'AR moves' })}
-                count={drillMoves.length}
-                items={drillMoves.map(
-                  (m) =>
-                    `#${rowId(m)} ${String(m.name ?? '')} (${String(m.state ?? '')})`,
-                )}
-              />
-              <DrillSection
-                title={t('sales.ops.commissions', {
-                  defaultValue: 'Commissions',
-                })}
-                count={drillCommissions.length}
-                items={drillCommissions.map(
-                  (c) =>
-                    `#${rowId(c)} ${String(c.amount ?? '')} (${String(c.state ?? '')})`,
-                )}
-              />
+              <div className="divide-y divide-divider border-t border-divider">
+                <DrillSection
+                  title={t('sales.ops.lines', { defaultValue: 'Lines' })}
+                  count={drillLines.length}
+                  items={drillLines.map(
+                    (l) =>
+                      `${String(l.name ?? l.productId ?? l.product_id)} × ${String(l.productUomQty ?? l.product_uom_qty ?? '')}`,
+                  )}
+                />
+                <DrillSection
+                  title={t('sales.ops.pickings', { defaultValue: 'Pickings' })}
+                  count={drillPickings.length}
+                  items={drillPickings.map(
+                    (p) =>
+                      `#${rowId(p)} ${String(p.name ?? '')} (${String(p.state ?? '')})`,
+                  )}
+                />
+                <DrillSection
+                  title={t('sales.ops.moves', { defaultValue: 'AR moves' })}
+                  count={drillMoves.length}
+                  items={drillMoves.map(
+                    (m) =>
+                      `#${rowId(m)} ${String(m.name ?? '')} (${String(m.state ?? '')})`,
+                  )}
+                />
+                <DrillSection
+                  title={t('sales.ops.commissions', {
+                    defaultValue: 'Commissions',
+                  })}
+                  count={drillCommissions.length}
+                  items={drillCommissions.map(
+                    (c) =>
+                      `#${rowId(c)} ${String(c.amount ?? '')} (${String(c.state ?? '')})`,
+                  )}
+                />
+              </div>
             </>
           )}
-        </div>
+        </section>
       </div>
 
       }
       <details className="rounded-lg border p-(--panel-padding)" data-testid="sales-ops-tools"><summary className="cursor-pointer text-sm font-medium">{t('sales.workspace.specialistTools', { defaultValue: 'Specialist sales tools' })}</summary><div className="mt-4 space-y-(--section-gap)">
       <div
-        className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-divider bg-muted/20 p-3.5"
         data-testid="sales-ops-promise-atp"
       >
         <div>
-          <h3 className="text-sm font-medium">Delivery promise dates</h3>
+          <h3 className="text-sm font-medium text-foreground">Delivery promise dates</h3>
           <p className="text-xs text-muted-foreground">
             Refresh promised dates using warehouse availability and lead times.
           </p>
@@ -984,10 +995,10 @@ export function SalesOpsPanel({
       </div>
 
       <div
-        className="space-y-2 rounded-md border p-3"
+        className="space-y-2.5 rounded-md border border-divider bg-muted/20 p-3.5"
         data-testid="sales-ops-advanced-oms"
       >
-        <h3 className="text-sm font-medium">
+        <h3 className="text-sm font-medium text-foreground">
           {t('sales.ops.advancedTitle', {
             defaultValue: 'Advanced OMS',
           })}
@@ -1120,14 +1131,14 @@ function DrillSection({
   items: string[]
 }) {
   return (
-    <div>
+    <div className="py-2.5 first:pt-2.5 last:pb-0">
       <p className="text-xs font-medium text-muted-foreground">
-        {title} ({count})
+        {title} <span className="tabular-nums">({count})</span>
       </p>
       {items.length === 0 ? (
-        <p className="text-xs text-muted-foreground">—</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">—</p>
       ) : (
-        <ul className="mt-1 space-y-0.5 text-xs">
+        <ul className="mt-1 space-y-0.5 text-xs tabular-nums text-foreground">
           {items.slice(0, 12).map((item) => (
             <li key={item} className="truncate">
               {item}

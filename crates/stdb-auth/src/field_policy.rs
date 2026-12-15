@@ -278,11 +278,13 @@ const OPERATIONAL_PROJECTIONS: &[(&str, &str, &[&str])] = &[
         &["is_outdated", "product_variant_id"],
     ),
     ("stock-locations", "StockLocation", &["scrap_location"]),
-    // Match the request marker and exact scope before advancing the count wizard.
+    // The wizard matches the plan and an offline observation must carry its
+    // exact revision. An explicit field mask still disables capture.
     (
         "stock-cycle-counts",
         "StockCycleCount",
         &[
+            "updated_at",
             "product_ids",
             "product_category_ids",
             "count_by",
@@ -1585,6 +1587,7 @@ mod tests {
                     "name",
                     "state",
                     "location_id",
+                    "updated_at",
                     "product_ids",
                     "product_category_ids",
                     "count_by",

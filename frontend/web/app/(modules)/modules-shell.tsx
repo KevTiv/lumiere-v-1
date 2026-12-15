@@ -72,7 +72,7 @@ import {
 } from "@lumiere/query-hooks/hooks/ai-action-drafts"
 import { useApprovalInboxCount } from "@lumiere/query-hooks/hooks/approvals"
 import { useRecordEvidenceContribution } from "@lumiere/query-hooks/hooks/ai-evidence-contributions"
-import { useCompanies, useCompanyVerticalPacks } from "@lumiere/query-hooks/hooks/organization-company"
+import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { useAiAgents } from "@lumiere/query-hooks/hooks/ai-agents"
 import { chatAgentOptions } from "@/lib/chat-agent-options"
@@ -90,6 +90,7 @@ import { lowStockReply } from "@/lib/assistant-low-stock"
 import { parseAssistantSupportRecord, readAssistantSupportRecord } from "@/lib/assistant-support-records"
 import { useErpAiSelectionReporter } from "@lumiere/query-hooks/erp-ai-selection-context"
 import { performSignOut } from "@/lib/auth-sign-out"
+import { revokeOfflineReaders } from "@/lib/offline-lifecycle"
 import {
   assistantAnswer, assistantHistoryResult, assistantOutputWithheld, assistantRagPath, assistantSetupFailure, coordinateAssistantTurn,
   parseStoredAssistantRecovery, parseStoredContextRecovery, readAssistantReply, withAssistantRecoveryMetadata, type AssistantTurnFailure,
@@ -116,6 +117,8 @@ import type { ImportPreparation } from "@/lib/import-preparation"
 type SelectionImportHandler = (files: File[], preparation: ImportPreparation) => Promise<void>
 
 import { recordPageHref } from "@/lib/record-page-href"
+import { renderWorkflowResults } from "../../components/command-palette-workflow-results"
+import { useWorkflowSearchEvents } from "../../hooks/use-workflow-search-events"
 import { parseStoredImportTaskIds, scopedImportTaskStatuses } from "@/lib/import-task-status"
 import { canDisplayAssistantAction, dispatchAssistantPresentation } from "@/lib/assistant-presentation-dispatcher"
 import { assistantPresentationReply, modelNativeChatActions, parseNativeChatActions, withNativeActionsMetadata } from "@/lib/assistant-native-actions"
@@ -385,12 +388,8 @@ function ErpAiChatPanel({
     if (navigationGuard) navigationGuard.proceed(open, () => undefined)
     else open()
   }
-  const canCheckDistributor = Boolean(actionScope) && allowedActionModules.includes("distributor")
+  const distributorEnabled = Boolean(actionScope) && allowedActionModules.includes("distributor")
     && checkPermission("sale_order", "read").allowed
-  const packs = useCompanyVerticalPacks(BigInt(operatingCompanyId ?? 0), canCheckDistributor)
-  const distributorEnabled = canCheckDistributor && packs.isSuccess && packs.data.some(pack =>
-    String(pack.companyId) === String(operatingCompanyId) && pack.packKey === "distributor_wholesaler" && pack.enabled === true,
-  )
   const actionContext = useMemo(() => ({
     actionScope, scopeKey: actorHistoryScope, checkPermission, permissionsReady,
     allowedModules: allowedActionModules, distributorEnabled,
@@ -1461,8 +1460,16 @@ function ModulesContent({
   const orgReady = organizationId != null && organizationId > 0
   const operatingCompanyId = useOperatingCompanyId(organizationId)
   const nativeFormScope = assistantHistoryScope(identity, organizationId, operatingCompanyId)
+  const previousReaderScope = useRef(nativeFormScope)
+  useEffect(() => {
+    if (previousReaderScope.current && previousReaderScope.current !== nativeFormScope) {
+      revokeOfflineReaders()
+    }
+    previousReaderScope.current = nativeFormScope
+  }, [nativeFormScope])
   const farmOperationsEnabled = useFarmOperationsEnabled(operatingCompanyId)
   const nativeForms = useAssistantNativeFormController(nativeFormScope)
+  const searchEvents = useWorkflowSearchEvents(nativeFormScope)
   useEffect(() => {
     const status = nativeForms.outcome?.status
     if (status === "opened") toast.info(i18n.t("aiChat.native.formOpened"))
@@ -1594,6 +1601,9 @@ function ModulesContent({
               firstOrgProfile={firstOrgProfile}
               farmOperationsEnabled={farmOperationsEnabled}
               recordHref={recordPageHref}
+              renderWorkflowResults={renderWorkflowResults}
+              onWorkflowSelect={searchEvents.onWorkflowSelect}
+              onEmptySearch={searchEvents.onEmptySearch}
               onOpenAIChat={openAiChat}
               onOpenNotebook={notebookVisible ? openNotebook : undefined}
               onOpenJournal={journalVisible ? () => setIsJournalOpen(true) : undefined}

@@ -53,7 +53,7 @@ export function ReportContextBar({
     <div
       data-testid={testId}
       className={cn(
-        "flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/25 px-3 py-2 text-xs",
+        "flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/25 px-3 py-2 text-xs",
         className,
       )}
     >
@@ -104,8 +104,8 @@ export function ReportContextBar({
           <span
             className={cn(
               "inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium",
-              readiness.tone === "ready" && "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-              readiness.tone === "partial" && "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+              readiness.tone === "ready" && "bg-success/10 text-success",
+              readiness.tone === "partial" && "bg-warning/10 text-warning",
               readiness.tone === "blocked" && "bg-destructive/10 text-destructive",
             )}
           >

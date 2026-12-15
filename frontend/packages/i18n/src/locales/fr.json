@@ -846,9 +846,125 @@
       "lines": "Lignes de commande",
       "trial-balance": "Balance générale",
       "scheduled-reports": "Rapports planifiés"
-    }
+    },
+    "basisLabel": "Base de calcul"
   },
   "commandPalette": {
+    "workflows": {
+      "heading": "Circuits de traitement",
+      "myWork": "Mon travail",
+      "placeholder": "Rechercher des processus, des actions et des enregistrements…",
+      "failed": "La recherche a échoué pour certains processus. Réessayez.",
+      "proposalReview": {
+        "aliases": "offres en attente|propositions en attente|examen des propositions"
+      },
+      "timesheetReview": {
+        "aliases": "valider les heures|feuilles de temps en attente|heures saisies"
+      },
+      "leaveReview": {
+        "aliases": "approuver les congés|congés en attente|demandes de congé"
+      },
+      "deliveryExceptions": {
+        "aliases": "expéditions en attente|crédit bloqué"
+      },
+      "manufacturingOrders": {
+        "aliases": "ordres de travail|ordres de production|contrôle qualité"
+      },
+      "posSessions": {
+        "aliases": "fermer la caisse|clôture de caisse|rapprochement de caisse"
+      },
+      "workflowVersions": {
+        "aliases": "simulation de processus|versions"
+      },
+      "users": {
+        "label": "Inviter des utilisateurs",
+        "aliases": "inviter un utilisateur|gérer les membres"
+      },
+      "roles": {
+        "label": "Gérer les rôles",
+        "aliases": "gérer les rôles|autorisations|permissions"
+      },
+      "approvals": {
+        "label": "Mes approbations",
+        "aliases": "mes approbations|examiner une demande"
+      },
+      "failedRuns": {
+        "label": "Exécutions de processus en échec",
+        "aliases": "exécutions en échec|processus en échec|tâches en échec"
+      },
+      "lowStock": {
+        "label": "Stock faible",
+        "aliases": "stock faible|alertes de stock"
+      },
+      "cycleCount": {
+        "label": "Démarrer un inventaire tournant",
+        "aliases": "compter le stock|inventaire tournant|comptage des stocks"
+      },
+      "reviewCount": {
+        "label": "Vérifier les comptages de stock",
+        "aliases": "vérifier le comptage|approbation des inventaires"
+      },
+      "imports": {
+        "label": "Importer des données",
+        "aliases": "importer des données|tâche d’importation|import de données"
+      },
+      "forms": {
+        "label": "Configurer les formulaires",
+        "aliases": "modifier un modèle|modèles de formulaire"
+      },
+      "payslips": {
+        "label": "Vérifier les fiches de paie",
+        "aliases": "vérifier les bulletins de salaire|paie"
+      },
+      "farmImport": {
+        "label": "Importer un lot d’élevage",
+        "aliases": "importer un troupeau|importer un lot"
+      },
+      "farmBatch": {
+        "label": "Nouveau lot d’élevage",
+        "aliases": "nouveau lot|nouveau troupeau"
+      },
+      "documentHolds": {
+        "label": "Vérifier les mesures de conservation des documents",
+        "aliases": "vérifier la conservation|obligations légales de conservation|gel juridique"
+      },
+      "vehicles": {
+        "label": "Entretien et contrôle des véhicules",
+        "aliases": "entretenir un véhicule|contrôler un véhicule|maintenance|entretien|inspection"
+      },
+      "newEvent": {
+        "label": "Nouvel événement du calendrier",
+        "aliases": "nouvel événement|planifier une réunion"
+      },
+      "reports": {
+        "label": "Générer un rapport",
+        "aliases": "générer un rapport|rapports enregistrés"
+      },
+      "overdueInvoices": {
+        "label": "Factures échues",
+        "aliases": "factures en retard|retards de paiement"
+      },
+      "draftBills": {
+        "label": "Factures fournisseurs en brouillon",
+        "aliases": "brouillons de factures|factures fournisseurs provisoires"
+      },
+      "lateDeliveries": {
+        "label": "Livraisons en retard",
+        "aliases": "livraisons en retard|expéditions en retard"
+      },
+      "reviewApproval": {
+        "label": "Examiner une demande d’approbation",
+        "aliases": "examiner une demande|demande d’approbation|examiner une approbation"
+      },
+      "importJob": {
+        "label": "Ouvrir la tâche d’importation",
+        "aliases": "tâche d’importation|ouvrir la tâche d’importation|import"
+      },
+      "reviewProposal": {
+        "label": "Examiner la proposition",
+        "aliases": "examiner la proposition|ouvrir la proposition|examiner une proposition"
+      }
+    },
     "recent": {
       "heading": "Récents"
     },
@@ -869,6 +985,56 @@
       "darkMode": "Passer au thème sombre",
       "comfortableDensity": "Passer à l’affichage confortable",
       "compactDensity": "Passer à l’affichage compact"
+    },
+    "records": {
+      "actions": {
+        "service": {
+          "label": "Historique d’entretien",
+          "aliases": "entretien|entretien du véhicule|historique d’entretien|révision"
+        },
+        "inspect": {
+          "label": "Contrôles techniques",
+          "aliases": "inspecter|contrôle technique|contrôles des véhicules"
+        },
+        "timeEntries": {
+          "label": "Heures saisies",
+          "aliases": "heures saisies|feuilles de temps du projet"
+        },
+        "quality": {
+          "label": "Qualité de fabrication",
+          "aliases": "contrôle qualité|vérifier la qualité"
+        },
+        "closeSession": {
+          "label": "Contrôle de la session de caisse",
+          "aliases": "fermer|fermer la session|fermer la caisse|clôture de caisse"
+        },
+        "reschedule": {
+          "label": "Vérifier l’événement",
+          "aliases": "reprogrammer|reprogrammer un événement|reporter"
+        },
+        "versions": {
+          "label": "Historique des versions",
+          "aliases": "versions|versions du document"
+        }
+      }
+    },
+    "addons": {
+      "weighIn": {
+        "label": "Enregistrer une pesée",
+        "aliases": "peser le troupeau|peser le lot|pesée|peser"
+      },
+      "flockCosts": {
+        "label": "Voir les coûts du lot",
+        "aliases": "coûts du troupeau|coûts du lot"
+      },
+      "creditHold": {
+        "label": "Examiner le blocage de crédit",
+        "aliases": "crédit bloqué|blocage de crédit"
+      },
+      "delivery": {
+        "label": "Examiner l’anomalie de livraison",
+        "aliases": "anomalie de livraison|problème de livraison"
+      }
     }
   },
   "workspaceShell": {
@@ -896,7 +1062,10 @@
     "closeNavigation": "Fermer la navigation",
     "expandNavigation": "Développer la navigation",
     "collapseNavigation": "Réduire la navigation",
-    "search": "Rechercher des modules et des enregistrements"
+    "search": "Rechercher des modules et des enregistrements",
+    "nextRecord": "Enregistrement suivant",
+    "previousRecord": "Enregistrement précédent",
+    "recordPager": "Pagination des enregistrements"
   },
   "recordGraph": {
     "view": "Vue du graphique",
@@ -1290,7 +1459,8 @@
       "exportDone_other": "{{count}} lignes exportées",
       "firstTime": {
         "readOnly": "Votre accès est en lecture seule. Demandez à un administrateur d’ajouter le premier enregistrement.",
-        "title": "Aucun enregistrement pour le moment"
+        "title": "Aucun enregistrement pour le moment",
+        "assistantDraft": "Ou demandez à l’assistant de préparer un brouillon"
       },
       "noResults": {
         "clear": "Effacer les filtres",
@@ -1301,7 +1471,9 @@
       "records": "Enregistrements",
       "showFullValue": "Afficher la valeur complète",
       "recordLeftList": "L’enregistrement précédent ne figure plus dans cette liste.",
-      "loadedRecordCount": "{{shown}} sur {{total}} enregistrements chargés"
+      "loadedRecordCount": "{{shown}} sur {{total}} enregistrements chargés",
+      "bulkActions": "Actions groupées",
+      "clearAll": "Tout effacer"
     },
     "retry": "Réessayer",
     "recordsDenied": "Vous n’avez pas accès à ces enregistrements.",
@@ -1416,7 +1588,20 @@
       "last30Days": "30 derniers jours",
       "last90Days": "90 derniers jours",
       "last180Days": "180 derniers jours",
-      "yearToDate": "Depuis le début de l’année"
+      "yearToDate": "Depuis le début de l’année",
+      "calendarGroup": "Calendrier",
+      "compare": "Comparer",
+      "compareHint": "Comparer avec la période précédente",
+      "compareUnavailable": "Sélectionnez une période avec des dates de début et de fin pour comparer",
+      "emptyPeriodDescription": "{{count}} enregistrements se trouvent en dehors de la période du {{from}} au {{through}}.",
+      "emptyPeriodTitle": "Aucun enregistrement pour cette période",
+      "historicalIndicator": "Affichage d’une période antérieure",
+      "nextWindow": "Période suivante (])",
+      "previousPeriod": "Période précédente",
+      "previousWindow": "Période précédente ([)",
+      "rollingGroup": "Périodes glissantes",
+      "showAllTime": "Afficher toutes les périodes",
+      "comparingPrevious": "Comparaison avec la période précédente équivalente"
     },
     "assistantForm": {
       "title": "Préparer avec l’IA",
@@ -1431,11 +1616,23 @@
       "more": "Plus",
       "clearSelection": "Effacer la sélection",
       "selected": "Sélection · {{count}}",
-      "viewSettings": "Paramètres d’affichage"
+      "viewSettings": "Paramètres d’affichage",
+      "scrollLeft": "Faire défiler les filtres vers la gauche",
+      "scrollRight": "Faire défiler les filtres vers la droite"
     },
     "restore": "Restaurer",
     "previous": "Précédent",
-    "permissionDenied": "Accès refusé"
+    "permissionDenied": "Accès refusé",
+    "all": "Tous",
+    "currency": "Devise",
+    "live": "En direct",
+    "open": "Ouvrir",
+    "related": "Éléments liés",
+    "status": "Statut",
+    "summary": "Résumé",
+    "viewAll": "Tout afficher",
+    "moreActions": "Autres actions",
+    "reference": "Référence"
   },
   "navigation": {
     "overview": "Vue d’ensemble",
@@ -1463,7 +1660,7 @@
     "manufacturing": "Fabrication",
     "map": "Carte",
     "fleet": "Parc automobile",
-    "farmBatches": "Lots d’élevage",
+    "farmBatches": "Production et interventions",
     "helpdesk": "Assistance",
     "workflows": "Circuits de traitement",
     "documents": "Documents",
@@ -1707,7 +1904,8 @@
         "paid": "Payé",
         "partial": "Partiel",
         "unpaid": "Impayé"
-      }
+      },
+      "summary": "Résumé du document"
     },
     "bills": {
       "title": "Factures fournisseurs (dettes)",
@@ -3842,7 +4040,8 @@
         "rfq": "Demande de devis",
         "toApprove": "À approuver"
       },
-      "moreActions": "Plus"
+      "moreActions": "Plus",
+      "summary": "Résumé de la commande"
     },
     "requisition": {
       "addLine": {
@@ -3976,7 +4175,8 @@
         "product": "Produit",
         "quantity": "Quantité",
         "subtotal": "Sous-total"
-      }
+      },
+      "summary": "Résumé de la commande"
     },
     "dashboard": {
       "widgets": {
@@ -4010,7 +4210,9 @@
         "deliveryCount": "Livraisons",
         "deliverySummary": "Livraison",
         "paymentSummary": "Paiement",
-        "partnerName": "Client"
+        "partnerName": "Client",
+        "commitmentDate": "Date de livraison",
+        "validityDate": "Valable jusqu’au"
       },
       "cashSummary": {
         "invoice": {
@@ -4415,7 +4617,9 @@
       "delete": "Supprimer",
       "closeAria": "Fermer",
       "open": "Ouvert",
-      "moreActions": "Plus"
+      "moreActions": "Plus",
+      "summary": "Résumé de l’événement",
+      "timezone": "Fuseau horaire"
     },
     "page": {
       "discussion": "Discussion"
@@ -4594,7 +4798,9 @@
       "refSystem": "Système",
       "signatureCompleted": "Terminé",
       "signatureStatus": "Statut",
-      "signatureProvider": "Prestataire"
+      "signatureProvider": "Prestataire",
+      "size": "Taille",
+      "summary": "Détails du fichier"
     },
     "knowledgeActions": {
       "done": "{{action}} terminé",
@@ -5005,7 +5211,9 @@
     "page": {
       "attachments": "Pièces jointes",
       "discussion": "Discussion",
-      "moreActions": "Plus"
+      "moreActions": "Plus",
+      "summary": "Résumé de l’abonnement",
+      "unpaidInvoices": "Factures impayées"
     },
     "paymentIntent": {
       "amount": "Montant",
@@ -5265,7 +5473,8 @@
     },
     "operationsTab": "Opérations",
     "page": {
-      "discussion": "Discussion"
+      "discussion": "Discussion",
+      "summary": "Résumé de la note de frais"
     }
   },
   "messages": {
@@ -5328,8 +5537,13 @@
       "title": "Mes notifications"
     },
     "page": {
-      "openReply": "Ouvert"
-    }
+      "openReply": "Ouvert",
+      "author": "Auteur",
+      "summary": "Détails du message",
+      "type": "Type"
+    },
+    "liveInboxHint": "Conversations en temps réel pour la société active.",
+    "liveNotificationsHint": "Notifications en temps réel pour la société active."
   },
   "tasks": {
     "page": {
@@ -5436,6 +5650,12 @@
         "vendor": "Fournisseur",
         "amount": "Montant"
       }
+    },
+    "createMenu": {
+      "invoice": "Facture",
+      "lead": "Piste",
+      "purchaseOrder": "Bon de commande",
+      "salesQuotation": "Devis"
     }
   },
   "settings": {
@@ -6576,6 +6796,9 @@
       "workflowVersions": "Versions des processus",
       "title": "Files de travail",
       "loaded": "{{total}} éléments chargés"
+    },
+    "dailyWork": {
+      "liveHint": "Affectations en temps réel pour la société active."
     }
   },
   "financeReview": {
@@ -6750,10 +6973,140 @@
     },
     "byRecord": {
       "invalidVariantId": "Saisissez un identifiant de variante valide."
+    },
+    "dashboard": {
+      "emptyCategoryPositions": "Aucune position de stock enregistrée pour le moment."
+    },
+    "transfers": {
+      "summary": "Résumé du transfert"
     }
   },
+  "batchFlow": {
+    "workflow": "Processus",
+    "classic": "Événements d’élevage seuls",
+    "setup": "Modèles",
+    "hint": "Partez d’un modèle ou créez le vôtre. Les modifications concernent les nouvelles interventions uniquement.",
+    "new": "Nouveau processus",
+    "edit": "Modifier le processus",
+    "save": "Enregistrer le processus",
+    "preset": "Modèle d’élevage de poulets",
+    "raising": "Élevage de poulets",
+    "prepare": "Préparer les matières",
+    "finish": "Terminer le produit",
+    "chicken": "Poulet",
+    "birds": "volailles",
+    "brood": "Démarrage des poussins",
+    "grow": "Croissance",
+    "subject": "Produit, espèce ou service",
+    "product": "Produit",
+    "location": "Lieu",
+    "units": "Indiquez une unité pour chaque quantité à saisir. La dernière étape exige une unité de sortie, par exemple kg ou pièces.",
+    "name": "Nom du processus",
+    "step": "Étape {{n}}",
+    "unit": "Unité",
+    "output": "Unité de sortie",
+    "up": "Monter l’étape {{n}}",
+    "down": "Descendre l’étape {{n}}",
+    "remove": "Supprimer l’étape {{n}}",
+    "add": "Ajouter une étape",
+    "complete": "Terminer l’étape",
+    "done": "Terminé",
+    "quantity": "Quantité ({{unit}})",
+    "note": "Note (facultative)",
+    "changed": "Ce processus a changé. Choisissez un processus actuel.",
+    "productionNote": "Cette étape consigne l’avancement sans modifier le stock ni la comptabilité.",
+    "poultryNote": "Saisissez les événements d’élevage séparément pour actualiser les effectifs et les indicateurs. Cette étape ne modifie pas le stock.",
+    "newJob": "Nouvelle intervention",
+    "jobRef": "Référence de l’intervention",
+    "reference": "Référence",
+    "serviceName": "Prestation",
+    "site": "Lieu de travail ou site client",
+    "createJob": "Créer l’intervention",
+    "farming": "Cultures",
+    "plant": "Semer",
+    "variety": "Variété cultivée",
+    "tend": "Entretenir les cultures",
+    "harvest": "Récolter",
+    "manufacturing": "Fabrication",
+    "assemble": "Fabriquer",
+    "inspect": "Contrôler les produits finis",
+    "pieces": "pièces",
+    "checked": "Contrôle qualité réussi",
+    "service": "Prestation de service",
+    "scope": "Définir le périmètre",
+    "perform": "Réaliser la prestation",
+    "handover": "Remise au client",
+    "deliverable": "Livrable",
+    "serviceUnits": "Les unités sont facultatives pour les services. Ajoutez un champ pour préciser le livrable.",
+    "options": "Équipe, documents, automatisation et champs",
+    "team": "Équipe responsable (facultatif)",
+    "requiredSource": "Pièce ERP obligatoire",
+    "noSource": "Aucune pièce requise",
+    "review": "Exiger la signature d’un responsable différent de la personne ayant terminé l’étape précédente",
+    "field": "Libellé du champ obligatoire",
+    "type": "Type de champ",
+    "text": "Texte",
+    "number": "Nombre",
+    "check": "Confirmation",
+    "removeField": "Supprimer le champ",
+    "addField": "Ajouter un champ",
+    "totalTime": "{{minutes}} min de travail",
+    "signOff": "Signature requise",
+    "needReviewer": "Un responsable habilité doit terminer cette étape.",
+    "source_purchase": "Bon de commande fournisseur confirmé",
+    "source_transfer": "Transfert de stock terminé",
+    "source_manufacturing": "Ordre de fabrication terminé",
+    "source_project": "Projet actif",
+    "source_task": "Tâche du projet terminée",
+    "source_timesheet": "Feuille de temps validée",
+    "source_sale": "Commande client confirmée",
+    "source_invoice": "Facture client comptabilisée",
+    "attach": "Lier une pièce ERP (facultatif)",
+    "choose": "Choisir une pièce",
+    "loading": "Chargement des pièces…",
+    "empty": "Aucune pièce correspondante",
+    "unavailable": "La pièce d’origine n’a pas pu être vérifiée.",
+    "minutes": "Durée du travail en minutes (facultatif)",
+    "progress": "Avancement des interventions",
+    "all": "Tous les dossiers",
+    "filter_open": "Interventions en cours",
+    "filter_review": "En attente de signature",
+    "filter_complete": "Interventions terminées",
+    "companyTime": "Toutes les interventions · {{minutes}} min de travail",
+    "noJobs": "Aucune intervention ne correspond à ce filtre.",
+    "allocate": "Affecter le coût à",
+    "wholeJob": "Ensemble de l’intervention",
+    "selectTemplate": "Choisir un processus",
+    "denied": "Votre rôle ne donne pas accès à Production et interventions.",
+    "missing": "Cette intervention ou ce lot est indisponible.",
+    "start": "Ouvrez Modèles pour préparer votre première intervention ou créez un lot d’élevage sans processus.",
+    "onComplete": "Action automatique à la fin de l’étape",
+    "off": "Aucune",
+    "auto_consume": "Consommer les composants",
+    "auto_invoice": "Créer un brouillon de facture",
+    "auto_payroll": "Comptabiliser le bulletin approuvé",
+    "explain_consume": "Cette étape consomme toute la nomenclature de l’ordre de fabrication choisi. L’ordre détermine les quantités et les lots.",
+    "explain_invoice": "Cette étape crée une facture provisoire pour toutes les lignes facturables de la commande confirmée. La comptabilité la vérifie et la valide.",
+    "explain_payroll": "Cette étape comptabilise le bulletin complet approuvé par les RH à la date de l’étape. Choisissez un compte de retenues si le brut diffère du net. Aucun paiement ne sera envoyé.",
+    "source_payslip": "Bulletin de paie approuvé",
+    "activeOrder": "Ordre de fabrication en cours",
+    "journalId": "Journal",
+    "incomeAccountId": "Compte de produits",
+    "receivableAccountId": "Compte client",
+    "expenseAccountId": "Compte de charges salariales",
+    "payableAccountId": "Compte de salaires à payer",
+    "withholdingAccountId": "Compte de retenues (si nécessaire)",
+    "mapRequired": "Choisissez un journal et les comptes requis pour chaque action automatique.",
+    "receipt_consume": "Consommation vérifiée",
+    "receipt_invoice": "Facture client",
+    "receipt_payroll": "Écriture de paie comptabilisée",
+    "status_pending": "Étape enregistrée. L’action ERP reste à vérifier.",
+    "status_review": "Étape enregistrée. Vérifiez le document, les validations et la configuration avant de réessayer.",
+    "status_uncertain": "Étape enregistrée. Résultat incertain. Réessayez ici pour vérifier la demande initiale.",
+    "retry": "Vérifier et réessayer"
+  },
   "farmBatches": {
-    "farmBatches": "Lots d’élevage",
+    "farmBatches": "Production et interventions",
     "events": "Événements",
     "processing": "Transformation",
     "costs": "Coûts",
@@ -6762,8 +7115,8 @@
     "selectAnOperatingCompanyToViewIts": "Sélectionnez une entreprise d’exploitation pour consulter ses lots d’élevage.",
     "loadingFarmBatches": "Chargement des lots d’élevage",
     "tryAgain": "Réessayer",
-    "importCSVOrExcel": "Importer un fichier CSV ou Excel",
-    "trackAnimalsGrowthProcessingAndFarmCosts": "Suivez les animaux, leur croissance, la transformation et les coûts d’élevage par lot.",
+    "importCSVOrExcel": "Importer des événements d’élevage",
+    "trackAnimalsGrowthProcessingAndFarmCosts": "Suivez les activités agricoles, la fabrication et les services jusqu’à la livraison.",
     "newBatch": "Nouveau lot",
     "yourRoleDoesNotHaveAccessTo": "Votre rôle ne donne pas accès aux lots d’élevage.",
     "batchReference": "Référence du lot",
@@ -6772,11 +7125,11 @@
     "startDate": "Date de début",
     "liveHeadcount": "Effectif vivant",
     "createABatchOrImportFarmRecords": "Créez un lot ou importez des données d’élevage pour commencer.",
-    "thisOperatingCompanyHasNoFarmBatches": "Cette entreprise d’exploitation n’a pas encore de lots d’élevage.",
+    "thisOperatingCompanyHasNoFarmBatches": "Cette société n’a pas encore de lots.",
     "farmBatchPages": "Pages des lots d’élevage",
     "firstPage": "Première page",
     "nextPage": "Page suivante",
-    "backToFarmBatches": "Retour aux lots d’élevage",
+    "backToFarmBatches": "Retour aux lots",
     "thisFarmBatchIsUnavailable": "Ce lot d’élevage est indisponible.",
     "recordEvent": "Enregistrer un événement",
     "liveAsOf": "vivants au",
@@ -6944,7 +7297,9 @@
     "unverifiedJournalLine": "La ligne de journal n° {{id}} n’a pas pu être vérifiée.",
     "loadBatchListFailed": "Les lots d’élevage n’ont pas pu être chargés.",
     "loadRevisionsFailed": "Les versions de l’événement n’ont pas pu être chargées.",
-    "backToProcessing": "Retour à la transformation n° {{id}}"
+    "backToProcessing": "Retour à la transformation n° {{id}}",
+    "currentPage": "Page actuelle",
+    "summary": "Résumé du lot"
   },
   "fleet": {
     "maintenanceTimeline": "Entretien récent",
@@ -6977,6 +7332,9 @@
         "maintenance": "En entretien",
         "offline": "Hors ligne"
       }
+    },
+    "page": {
+      "summary": "Résumé du véhicule"
     }
   },
   "approvals": {
@@ -6997,7 +7355,8 @@
       },
       "rejectReasonRequired": "Motif du refus (requis)",
       "rejectReasonOptional": "Motif du refus (facultatif)"
-    }
+    },
+    "liveQueueHint": "Demandes d’approbation en temps réel pour la société active."
   },
   "forensics": {
     "page": {
@@ -7041,6 +7400,16 @@
         "reserve": "Réserver les composants",
         "reserved": "Composants réservés pour cet ordre. Son annulation libère le stock inutilisé.",
         "recheck": "Réservation non vérifiée. Actualisez cet ordre avant de continuer."
+      },
+      "deadline": "Échéance",
+      "origin": "Origine",
+      "plannedQty": "Quantité prévue",
+      "remainingQty": "Reste",
+      "scheduledStart": "Début prévu"
+    },
+    "manufacturingOrders": {
+      "columns": {
+        "product": "Produit"
       }
     }
   },
@@ -7131,7 +7500,23 @@
       "reviewTab": "Examiner les feuilles de temps",
       "validated": "Validées"
     },
-    "title": "Projets"
+    "title": "Projets",
+    "page": {
+      "allocatedHours": "Heures allouées",
+      "allProjects": "Tous les projets",
+      "archivedBadge": "Archivé",
+      "billType": "Facturation",
+      "endDate": "Date de fin",
+      "hoursLogged": "Heures saisies",
+      "startDate": "Date de début",
+      "state": "État"
+    },
+    "projects": {
+      "columns": {
+        "partner": "Client",
+        "pricelist": "Liste de prix"
+      }
+    }
   },
   "proposals": {
     "actions": {
@@ -7226,5 +7611,13 @@
     "newDraft": "Nouveau brouillon",
     "unsaved": "Modifications non enregistrées",
     "backToEditor": "Revenir à l’éditeur"
+  },
+  "helpdesk": {
+    "liveQueueHint": "Tickets d’assistance en temps réel."
+  },
+  "iot": {
+    "liveAlertsHint": "Alertes IoT en temps réel.",
+    "liveQueueHint": "File d’actions IoT en temps réel.",
+    "liveTelemetryHint": "Télémétrie IoT en temps réel."
   }
 }

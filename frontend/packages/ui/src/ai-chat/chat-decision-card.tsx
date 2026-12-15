@@ -77,7 +77,7 @@ function ScopedChatDecisionCard({ request, onSubmit, disabled = false, submitLab
         {request.options.map((option, index) => <label key={option.id} className={optionClass(optionId === option.id)}>
           <RadioGroupItem id={`${id}-option-${index}`} value={option.id} className="mt-1" aria-labelledby={`${id}-label-${index}`} aria-describedby={option.description ? `${id}-description-${index}` : undefined} />
           <span className="min-w-0 space-y-1">
-            <span className="flex flex-wrap items-center gap-2"><span id={`${id}-label-${index}`} className="font-medium">{option.label}</span>{option.recommended ? <Badge variant="secondary" className="text-[10px]">{t("aiChat.decision.recommended", { defaultValue: "Recommended" })}</Badge> : null}</span>
+            <span className="flex flex-wrap items-center gap-2"><span id={`${id}-label-${index}`} className="font-medium">{option.label}</span>{option.recommended ? <Badge variant="secondary" className="text-[11px]">{t("aiChat.decision.recommended", { defaultValue: "Recommended" })}</Badge> : null}</span>
             {option.description ? <span id={`${id}-description-${index}`} className="block text-xs leading-5 text-muted-foreground">{option.description}</span> : null}
           </span>
         </label>)}

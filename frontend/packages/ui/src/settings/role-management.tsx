@@ -494,6 +494,13 @@ export function RoleManagement() {
                                     {resource.actions.map(action => (
                                       <Badge
                                         key={action}
+                                        render={
+                                          <button
+                                            type="button"
+                                            aria-label={`${resource.label} ${action}`}
+                                            aria-pressed={currentPerms.has(action)}
+                                          />
+                                        }
                                         variant="outline"
                                         className={`cursor-pointer transition-colors ${
                                           currentPerms.has(action)

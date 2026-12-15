@@ -34,6 +34,7 @@ import {
 } from './sale-order-custom-columns';
 
 import { phCapture } from '@/lib/posthog-browser';
+import { Plus } from 'lucide-react';
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { canUseModuleData, mergeModuleStates, moduleCollection } from '@lumiere/ui/lib/module-data-state';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -2208,11 +2209,19 @@ function SalesClientLoaded({
                   actions: [
                     {
                       id: 'csv-sale-order-lines',
+                      toolbarGroup: {
+                        id: 'more-line-actions',
+                        label: t('common.moreActions', { defaultValue: 'More actions' }),
+                      },
                       label: t('sales.csvImport.toolbarOrderLines'),
                       onClick: () => setCsvKind('orderLine'),
                     },
                     {
                       id: 'edit-sale-order-line',
+                      toolbarGroup: {
+                        id: 'more-line-actions',
+                        label: t('common.moreActions', { defaultValue: 'More actions' }),
+                      },
                       label: t('sales.actions.editOrderLine', {
                         defaultValue: 'Edit line',
                       }),
@@ -2275,6 +2284,17 @@ function SalesClientLoaded({
             return {
               ...tab,
               type: 'custom' as const,
+              primaryAction: (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setOpenReturnForm(true)}
+                  data-testid="module-create-sales-returns"
+                >
+                  <Plus className="size-4" aria-hidden="true" />
+                  {t('sales.actions.newReturnOrder')}
+                </Button>
+              ),
               customContent: (
                 <div className="space-y-(--group-gap)">
                   <div className="flex justify-end">
@@ -2305,9 +2325,27 @@ function SalesClientLoaded({
             };
           }
           if (tab.id === 'commission-plans') {
+            const canCreateCommissionPlan = canUseModuleData(
+              mergeModuleStates([ordersRead.state, orderLinesRead.state]),
+            );
             return {
               ...tab,
               type: 'custom' as const,
+              primaryAction: canCreateCommissionPlan ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    void promptCreateCommissionPlan().catch((e: unknown) => {
+                      toast.error(e instanceof Error ? e.message : String(e));
+                    });
+                  }}
+                  data-testid="module-create-sales-commission-plans"
+                >
+                  <Plus className="size-4" aria-hidden="true" />
+                  {t('sales.ops.createCommissionPlan', { defaultValue: 'New commission plan' })}
+                </Button>
+              ) : undefined,
               customContent: <CommissionPlansTab orgId={orgId} partnerNameById={partnerNameById} />,
             };
           }
@@ -2524,7 +2562,7 @@ function SalesClientLoaded({
       recordSalesIntegrationResult,
       scheduleSalesSlaEscalation,
       saleOrderLineWorkflow.remove,
-      saleOrdersToApproveRead.state, ordersRead.state, partnerCreditHoldsRead.state,
+      saleOrdersToApproveRead.state, ordersRead.state, orderLinesRead.state, partnerCreditHoldsRead.state,
       stockPickingsRead.state, returnOrdersRead.state, saleCommissionsRead.state,
       saleCommissionsPendingRead.state, accountJournalsRead.state, accountAccountsRead.state,
     ],
@@ -2787,7 +2825,16 @@ function SalesClientLoaded({
       <RecordCreationRecovery organizationId={orgId} companyId={operatingCompanyId} refreshKey={isFormMutationPending} models={[
         { model: 'sale_order', canRead: permissionsReady === true && checkPermission('sale_order', 'read').allowed && ordersRead.state.status === 'ready' },
       ]} />
-      {savedQuotationNotice && <p role="status" className="mx-4 mb-3 rounded-lg border p-4 text-sm">{t('sales.workspace.savedOpenQuotation', { defaultValue: 'Quotation saved. Open it from Quotations & orders to add products.' })}</p>}
+      {savedQuotationNotice && (
+        <p
+          role="status"
+          className="mx-4 mb-3 rounded-lg border border-border bg-card px-4 py-3 text-sm text-foreground"
+        >
+          {t('sales.workspace.savedOpenQuotation', {
+            defaultValue: 'Quotation saved. Open it from Quotations & orders to add products.',
+          })}
+        </p>
+      )}
       {activeTab === 'orders' && ordersRead.state.status === 'ready' ? (
         <div className="mx-4 empty:hidden [&:not(:empty)]:mb-3">
           <OrderSummaryNotices

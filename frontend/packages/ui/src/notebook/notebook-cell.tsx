@@ -154,7 +154,7 @@ export function NotebookCellComponent({
             <div className="text-center text-muted-foreground">
               <div className="text-4xl mb-2">📊</div>
               <p className="text-xs">Chart visualization</p>
-              <p className="text-[10px] text-muted-foreground/60">{output.content}</p>
+              <p className="text-xs text-muted-foreground/60">{output.content}</p>
             </div>
           </div>
         )
@@ -172,18 +172,18 @@ export function NotebookCellComponent({
       onClick={onSelect}
     >
       {/* Cell toolbar */}
-      <div className="flex items-center gap-1 px-2 py-1.5 border-b border-border bg-muted/30">
+      <div className="flex items-center gap-1 border-b border-divider bg-muted/30 px-2 py-1.5">
         <div className="flex items-center gap-1">
           <GripVertical className="h-3.5 w-3.5 text-muted-foreground cursor-grab" />
           <div className={cn("w-2 h-2 rounded-full", getStatusColor())} />
           {cell.executionCount !== undefined && (
-            <span className="text-[10px] text-muted-foreground font-mono">
+            <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
               [{cell.executionCount}]
             </span>
           )}
         </div>
 
-        <Badge variant="outline" className="text-[10px] h-5 px-1.5 gap-1">
+        <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[11px]">
           {cell.type === "code" ? <Code className="h-2.5 w-2.5" /> : <FileText className="h-2.5 w-2.5" />}
           {cell.type}
         </Badge>
@@ -295,12 +295,12 @@ export function NotebookCellComponent({
 
       {/* Output section */}
       {cell.outputs.length > 0 && showOutput && (
-        <div className="border-t border-border bg-muted/20 p-3 space-y-2">
+        <div className="space-y-2 border-t border-divider bg-muted/20 p-3">
           {cell.outputs.map((output) => (
             <div key={output.id}>
               {renderOutput(output)}
               {output.executionTime && (
-                <p className="text-[9px] text-muted-foreground mt-1">
+                <p className="mt-1 text-xs tabular-nums text-muted-foreground">
                   Executed in {output.executionTime}ms
                 </p>
               )}

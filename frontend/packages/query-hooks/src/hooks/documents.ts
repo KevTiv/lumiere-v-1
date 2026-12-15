@@ -14,7 +14,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { apiFetch, fetchQueryList, type QueryRow, type QueryRows, rqBigIntKey } from "../http"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
-import { parseStrictU64, scalarToU64 as toScalarU64, type ScalarId } from "@lumiere/erp-shared/u64"
+import { parseRecordId, scalarToU64 as toScalarU64, type ScalarId } from "@lumiere/erp-shared/u64"
 import type {
   AiDocumentProcessingJob,
   AiInsight,
@@ -149,14 +149,25 @@ export function documentLegalHoldQueryOptions(
       if (companyId === undefined || !actorId) throw new Error("A company and signed-in user are required to check legal holds")
       const response = await apiFetch(`/api/query/document-legal-holds?companyId=${companyId}`)
       if (!response.ok) throw await httpResponseError(response, "Failed to fetch document legal holds")
+      const activeDocuments = new Set<bigint>()
+      const holdIds = new Set<bigint>()
       return decodeQueryListResponse(await response.json(), (value) => {
         if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid legal hold response")
         const row = value as QueryRow
-        if (!parseStrictU64(row.documentId ?? row.document_id)
-          || !parseStrictU64(row.id)
-          || typeof (row.isActive ?? row.is_active) !== "boolean") {
+        const documentId = parseRecordId(row.documentId ?? row.document_id)
+        const holdId = parseRecordId(row.id)
+        const active = row.isActive ?? row.is_active
+        // Never pick a release target by recency or let a malformed key hide an active hold.
+        if (
+          !documentId || !holdId || typeof active !== "boolean"
+          || (row.document_id !== undefined && parseRecordId(row.document_id) !== documentId)
+          || (row.is_active !== undefined && row.is_active !== active)
+          || holdIds.has(holdId) || (active && activeDocuments.has(documentId))
+        ) {
           throw new Error("Legal hold status could not be verified")
         }
+        holdIds.add(holdId)
+        if (active) activeDocuments.add(documentId)
         return row
       })
     },

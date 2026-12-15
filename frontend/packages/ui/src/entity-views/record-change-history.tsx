@@ -169,7 +169,7 @@ export function RecordChangeHistory({
         {onRefresh && (
           <Button
             variant="outline"
-            className="h-auto max-w-full whitespace-normal py-1.5"
+            className="max-w-full"
             disabled={readPending}
             onClick={onRefresh}
           >
@@ -206,7 +206,7 @@ export function RecordChangeHistory({
           <Button
             variant="outline"
             size="sm"
-            className="h-auto max-w-full whitespace-normal py-1.5"
+            className="max-w-full"
             disabled={readPending}
             onClick={onRefresh}
           >
@@ -295,7 +295,7 @@ export function RecordChangeHistory({
       {hasMore && onLoadMore && (
         <Button
           variant="outline"
-          className="h-auto max-w-full whitespace-normal py-1.5"
+          className="max-w-full"
           disabled={readPending}
           onClick={onLoadMore}
           data-testid="record-changes-more"

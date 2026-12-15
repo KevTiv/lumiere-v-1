@@ -637,7 +637,14 @@ function AIChatConversation({
         message => message.dataset.chatMessageId === id,
       )
       : null
+    if (!id && lastAnchor.current) {
+      lastAnchor.current = null
+      atBottom.current = true
+    }
     if (anchor && lastAnchor.current !== id) {
+      // A linked message can load before the transcript. Position it once the page has settled.
+      if (history?.loading) return
+      atBottom.current = false
       lastAnchor.current = id ?? null
       anchor.scrollIntoView({ block: "center" })
       anchor.focus({ preventScroll: true })
@@ -648,7 +655,7 @@ function AIChatConversation({
     } else {
       if (atBottom.current) viewport.scrollTop = viewport.scrollHeight
     }
-  }, [open, historyOpen, history?.anchorMessageId, initialMessages, localMessages, turnProjection])
+  }, [open, historyOpen, history?.anchorMessageId, history?.loading, initialMessages, localMessages, turnProjection])
 
   const loadOlder = async () => {
     const viewport = scrollRef.current?.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')
@@ -1621,18 +1628,18 @@ function AIChatConversation({
               className="absolute bottom-full left-4 right-4 z-20 mb-2 overflow-auto rounded-xl border border-border bg-popover p-1 shadow-lg max-h-[240px]"
             >
               <div className="p-1.5 border-b border-border">
-                <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground px-1.5">
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground px-1.5">
                   <AtSign className="h-2.5 w-2.5" />
                   <span>{t("aiChat.commands")}</span>
                   <span className="ml-auto flex items-center gap-1">
-                    <kbd className="px-1 py-0.5 bg-muted rounded text-[9px]">Tab</kbd>
+                    <kbd className="px-1 py-0.5 bg-muted rounded text-[11px]">Tab</kbd>
                   </span>
                 </div>
               </div>
               <div className="p-1">
                 {Object.entries(groupedCommands).map(([category, cmds]) => (
                   <div key={category} className="mb-1.5 last:mb-0">
-                    <div className="px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground uppercase tracking-wider">
+                    <div className="px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
                       {category}
                     </div>
                     {cmds.map((cmd) => {
@@ -1650,14 +1657,14 @@ function AIChatConversation({
                           )}
                         >
                           <div className={cn(
-                            "w-5 h-5 rounded flex items-center justify-center border text-[10px]",
+                            "w-5 h-5 rounded flex items-center justify-center border text-[11px]",
                             categoryColors[cmd.category]
                           )}>
                             {iconMap[cmd.icon] || <Command className="h-3 w-3" />}
                           </div>
                           <div className="flex-1 min-w-0">
                             <span className="text-xs font-medium">@{cmd.name}</span>
-                            <p className="text-[10px] text-muted-foreground truncate">{cmd.description}</p>
+                            <p className="text-xs text-muted-foreground truncate">{cmd.description}</p>
                           </div>
                         </button>
                       )

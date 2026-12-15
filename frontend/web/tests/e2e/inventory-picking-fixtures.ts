@@ -30,7 +30,7 @@ export async function fetchPickingState(
   page: Page,
   pickingId: number,
 ): Promise<string | undefined> {
-  const response = await page.request.get("/api/query/stock-pickings")
+  const response = await page.request.get("/api/query/stock-pickings", { maxRetries: 2 })
   if (!response.ok()) return undefined
 
   const payload = (await response.json()) as {

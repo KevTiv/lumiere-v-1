@@ -80,7 +80,6 @@
   "packages/query-hooks/src/hooks/settings.ts": 6,
   "packages/query-hooks/src/hooks/subscriptions.ts": 3,
   "packages/query-hooks/src/hooks/workflow-runtime.ts": 4,
-  "packages/query-hooks/src/hooks/workflow-version-effect.ts": 1,
   "packages/stdb/src/field-policy.ts": 1,
   "packages/stdb/src/proposal-row-types.ts": 4,
   "packages/stdb/src/read-models/accounting.ts": 1,
@@ -180,7 +179,6 @@
   "packages/ui/src/proposal-workspace/version-history-bar.tsx": 1,
   "packages/ui/src/settings/ai-settings.tsx": 7,
   "packages/ui/src/settings/audit-log.tsx": 3,
-  "packages/ui/src/settings/company-switcher.tsx": 1,
   "packages/ui/src/settings/field-permissions-editor.tsx": 2,
   "packages/ui/src/settings/organization-settings.tsx": 1,
   "packages/ui/src/settings/user-management.tsx": 1,
@@ -371,6 +369,5 @@
   "web/lib/subscriptions-create-params.ts": 4,
   "web/lib/subscriptions-revenue-params.ts": 12,
   "web/lib/warehouse-create-params.ts": 5,
-  "web/lib/warehouse-sync-outbox.ts": 1,
   "web/lib/workflow-enum.ts": 1
 }

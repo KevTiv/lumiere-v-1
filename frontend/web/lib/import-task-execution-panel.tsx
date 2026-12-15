@@ -732,7 +732,7 @@ function ExecutionPanel({
         </p>
       ))}
       {view === "results" && workflow.data?.farmResultsMore ? (
-        <a className="underline underline-offset-4" href="/farm-batches">View more flocks in Farm Batches</a>
+        <a className="underline underline-offset-4" href="/farm-batches">View more flocks in Production &amp; Jobs</a>
       ) : null}
       {view === "results" && nativeResults.length > 0 && (
         <section

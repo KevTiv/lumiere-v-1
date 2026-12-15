@@ -153,7 +153,7 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
       {summaryCards.slice(2).map((card, index) => {
         const className = `flex min-w-0 flex-col gap-(--item-padding) p-(--panel-padding) text-left transition-colors hover:bg-muted/40 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-ring ${index > 0 ? "border-t min-[360px]:border-t-0" : ""} ${index > 1 ? "min-[360px]:border-t xl:border-t-0" : ""} ${index % 2 === 1 ? "min-[360px]:border-l" : ""} ${index === 2 ? "xl:border-l" : ""}`
         const content = <>
-        <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground"><span>{card.label}</span><span className="[&>svg]:size-4">{card.icon}</span></div>
+        <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground"><span>{card.label}</span><span className="[&>svg]:size-3.5">{card.icon}</span></div>
         <div className="flex-1">{card.key === "bank-lines"
           ? <p className="text-(length:--metric-size) font-semibold tracking-tight tabular-nums">{card.collection.state.status === "ready" ? card.collection.rows.length : <span className="text-sm font-normal text-muted-foreground">{stateText(card.collection)}</span>}</p>
           : money(card.collection, card.empty!, true)}</div>
@@ -244,7 +244,7 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
             <div className="grid h-40 items-end gap-1 border-b border-dashed px-1" style={{ gridTemplateColumns: `repeat(${model.activity.months.length}, minmax(0, 1fr))` }} aria-hidden="true">
               {model.activity.months.map((month) => <div key={month.startMs} className="flex h-full items-end justify-center gap-1.5 sm:gap-3">
                 {[{ count: month.invoices, className: "bg-chart-1" }, { count: month.bills, className: "bg-chart-2" }].map((bar, index) => <div key={index} className="flex h-full w-full max-w-7 flex-col justify-end gap-1">
-                  <span className="text-center text-[10px] tabular-nums text-muted-foreground">{bar.count || ""}</span><div className={`rounded-t-sm ${bar.className}`} style={{ height: `${bar.count / activityMax * 82}%` }} />
+                  <span className="text-center text-[11px] tabular-nums text-muted-foreground">{bar.count || ""}</span><div className={`rounded-t-sm ${bar.className}`} style={{ height: `${bar.count / activityMax * 82}%` }} />
                 </div>)}
               </div>)}
             </div>

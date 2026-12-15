@@ -122,7 +122,7 @@ export function TodayTasksWidget({ data }: { data: TodayTasksData }) {
                 {task.projectName ? <p className="truncate text-xs text-muted-foreground">{task.projectName}</p> : null}
               </div>
               {task.priority ? (
-                <Badge variant={TONE_BADGE[task.priority.tone]} className="hidden h-5 px-1.5 text-[10px] sm:inline-flex">
+                <Badge variant={TONE_BADGE[task.priority.tone]} className="hidden h-5 px-1.5 text-[11px] sm:inline-flex">
                   {task.priority.label}
                 </Badge>
               ) : null}

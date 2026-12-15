@@ -1,57 +1,59 @@
-# Tenant automation baseline
+# Tenant automation coverage
 
-This snapshot covers the 28 surfaces in the finance alpha profile at `0f3a4892`. From the web package, run `pnpm test:automation` to validate the adapters, `pnpm audit:automation` to refresh it or `pnpm audit:automation --json` to inspect operation IDs, route owners, roles, evidence requirements, command scope, AI risk, confirmation rules, and each individual assistant binding. The script uses the installed contracts pin. No tenant data or credentials are required.
+From `frontend/web`, run `pnpm test:automation` to validate the 28 reviewed finance-alpha surfaces, `pnpm audit:automation` for the table or `pnpm --silent audit:automation --json` for the machine-readable audit. It uses the installed contracts pin and local source files. It needs no credentials or tenant data.
 
-## Reading the matrix
+## Interpreting the results
 
-Each column has a specific test. Missing means that the audited path lacks an adapter. A module can still have other native operations.
+The JSON retains each surface's owner, role, permission, minimum evidence and assistant actions. Each entry under `surfaces[].proof` includes the mode, matched bindings, repository-relative source and test paths, and absent references. A test path records which check to run. The audit makes no claim that the test ran or a deployment is ready.
 
-- **Read** and **Draft** count open-record and open-form actions as partial. The destination owns record access and submission.
-- **Execute** means that an assistant review target has both a workflow start adapter and a snapshot reader. This is partial coverage. A review link cannot execute a reducer.
-- **Subscribe** tracks a general tenant workflow trigger for committed changes. No such binding is advertised at this baseline.
-- **Simulate** records the workflow simulator. Its trace does not establish that the worker can complete a step.
-- **Render** means the assistant has a native navigation or presentation binding.
-- **Reviewed subjects** lists only the intersection of review, snapshot and start. Special approval adapters have their own scope and evidence rules.
+| Status | Meaning |
+| --- | --- |
+| supported | The audited static path resolved with all expected references. The destination still checks current access. |
+| partial | A bounded operation or a prerequisite is wired. Inspect the bindings to see its limits. |
+| missing | A required binding was absent in the inspected registry or adapter. Other native operations can exist. |
+| unknown | No applicable proof was established, or a required source or test was absent. |
 
-The CLI checks organization scope and the exposure of selected commands, including report schedules, skill registration, chat messages, inventory counts, approvals, and guides. It keeps queue operations, outbox receipts, report workers and individual graph writes in the explicitly unavailable group for session callers. Worker access requires a service identity. Role changes, company membership and row scope must still be checked by the server.
+| Mode | Evidence inspected |
+| --- | --- |
+| Read and draft | Native open-record and open-form actions in the [assistant catalog](../frontend/packages/query-hooks/src/assistant-actions.ts). The destination owns record access and submission. |
+| Execute | A reviewed subject with both a workflow snapshot and a matching start adapter. A review link cannot execute a reducer. The Warehouse adapter now includes `stock_picking`. |
+| Listen | A direct call or a workspace wrapper that invokes [useModuleSubscription](../frontend/packages/stdb/src/live/use-module-subscription.ts). An empty hook and polling earn no listener coverage. |
+| Subscribe | Workflow runtime references to committed record creation or change triggers. Declarations, imports and UI refreshes cannot establish dispatch. A newly recognized trigger requires subject-specific delivery and replay evidence. |
+| Simulate | A mounted mutation, named session command, reducer and [workflow replay test](../frontend/web/tests/e2e/workflows-gate-ui.spec.ts). A simulated result cannot confirm worker execution. |
+| Render | The assistant resolves the surface navigation action to the catalog route with a matching module page. This only tests navigation binding. |
+| Offline | The [category reader](../frontend/packages/offline/tests/browser/grants.spec.ts) appears only for workspaces with the matching resource and reader link. Warehouse supports [queued scans and count lines](../frontend/web/lib/warehouse-sync-outbox.test.ts) from an already loaded workspace. Reconnection requires explicit submission and a scoped receipt. Expenses preserve a [local checkpoint](../frontend/web/lib/expense-capture-outbox.test.ts). Projects queue timesheet retries using [local storage](../frontend/web/lib/local-outbox.test.ts). No mode implies unrestricted offline writes or delivery. |
 
-The source checks identify adapter wiring and cannot prove delivery. The manifest list covers direct static factory registrations. Finance manifests registered in a loop and tenant skill versions require runtime discovery. The audit never enables a capability.
+The audit checks organization scope and exposure of selected commands and keeps worker adapters separate. It inspects top-level module pages and their local client source, plus the shared Inventory client. Dynamic registrations, tenant-specific skills, secondary record routes and full runtime authorization require separate tests. A new top-level route needs a product catalog classification. A change to the finance-alpha denominator requires updating the reviewed IDs in [the audit test](../frontend/web/scripts/automation-coverage.test.ts) after inspecting its evidence.
 
-## Surface coverage at the baseline
+## Surface coverage
 
-| Surface | Owner | Read | Draft | Execute | Subscribe | Simulate | Render | Reviewed subjects |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| /overview | COV-25/26 | missing | missing | missing | missing | missing | supported | — |
-| /tasks | COV-10 | partial | missing | missing | missing | missing | supported | — |
-| /accounting | COV-08 | partial | partial | partial | missing | missing | supported | account_move |
-| /sales | COV-04 | partial | partial | partial | missing | missing | supported | sale_order |
-| /crm | COV-03 | partial | partial | missing | missing | missing | supported | — |
-| /purchasing | COV-05 | partial | partial | partial | missing | missing | supported | purchase_order |
-| /reports | COV-20 | partial | partial | missing | missing | missing | supported | — |
-| /subscriptions | COV-12 | partial | partial | missing | missing | missing | supported | — |
-| /expenses | COV-11 | partial | partial | missing | missing | missing | supported | — |
-| /products | COV-06 | partial | partial | missing | missing | missing | supported | — |
-| /warehouse | COV-06 | partial | partial | missing | missing | missing | supported | — |
-| /inventory | COV-06 | partial | missing | missing | missing | missing | supported | — |
-| /distributor | COV-24 | partial | missing | missing | missing | missing | supported | — |
-| /pos | COV-13 | partial | missing | missing | missing | missing | supported | — |
-| /manufacturing | COV-07 | partial | missing | missing | missing | missing | supported | — |
-| /farm-batches | Farm Operations | partial | partial | missing | missing | missing | supported | — |
-| /fleet | COV-15 | partial | partial | missing | missing | missing | supported | — |
-| /workflows | COV-21 | partial | missing | missing | missing | supported | supported | — |
-| /approvals | COV-21 | partial | missing | missing | missing | missing | supported | — |
-| /documents | COV-18 | partial | partial | missing | missing | missing | supported | — |
-| /proposals | COV-17 | partial | missing | missing | missing | missing | supported | — |
-| /calendar | COV-19 | partial | partial | missing | missing | missing | supported | — |
-| /hr | COV-09 | partial | missing | missing | missing | missing | supported | — |
-| /projects | COV-10 | partial | missing | missing | missing | missing | supported | — |
-| /settings | COV-23 | missing | missing | missing | missing | missing | supported | — |
-| /ai-harness | GOV/CAP | missing | missing | missing | missing | missing | missing | — |
-| /ai-skills | GOV/CAP | missing | missing | missing | missing | missing | missing | — |
-| ai-assistant | GOV/CAP | missing | missing | missing | missing | missing | missing | — |
-
-## Adapter warnings
-
-- stock_picking has a snapshot but cannot start.
-- Simulation recognizes timers but node entry never schedules one.
-- Chat pages use session IDs. New replies cannot promote older threads.
+| Surface | Owner | Read | Draft | Execute | Listen | Subscribe | Simulate | Render | Offline | Reviewed subjects |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| /overview | COV-25/26 | missing | missing | missing | partial | missing | unknown | supported | unknown | — |
+| /tasks | COV-10 | partial | missing | missing | partial | missing | unknown | supported | unknown | — |
+| /accounting | COV-08 | partial | partial | partial | partial | missing | unknown | supported | unknown | account_move |
+| /sales | COV-04 | partial | partial | partial | partial | missing | unknown | supported | unknown | sale_order |
+| /crm | COV-03 | partial | partial | missing | partial | missing | unknown | supported | unknown | — |
+| /purchasing | COV-05 | partial | partial | partial | partial | missing | unknown | supported | unknown | purchase_order |
+| /reports | COV-20 | partial | partial | missing | partial | missing | unknown | supported | unknown | — |
+| /subscriptions | COV-12 | partial | partial | missing | partial | missing | unknown | supported | unknown | — |
+| /expenses | COV-11 | partial | partial | missing | partial | missing | unknown | supported | expense-capture | — |
+| /products | COV-06 | partial | partial | missing | partial | missing | unknown | supported | product-categories-read | — |
+| /warehouse | COV-06 | partial | partial | partial | partial | missing | unknown | supported | warehouse-observations | stock_picking |
+| /inventory | COV-06 | partial | missing | missing | partial | missing | unknown | supported | product-categories-read | — |
+| /distributor | COV-24 | partial | missing | missing | unknown | missing | unknown | supported | unknown | — |
+| /pos | COV-13 | partial | missing | missing | partial | missing | unknown | supported | unknown | — |
+| /manufacturing | COV-07 | partial | missing | missing | partial | missing | unknown | supported | unknown | — |
+| /farm-batches | Farm Operations | partial | partial | missing | unknown | missing | unknown | supported | unknown | — |
+| /fleet | COV-15 | partial | partial | missing | partial | missing | unknown | supported | unknown | — |
+| /workflows | COV-21 | partial | missing | missing | unknown | missing | supported | supported | unknown | — |
+| /approvals | COV-21 | partial | missing | missing | unknown | missing | unknown | supported | unknown | — |
+| /documents | COV-18 | partial | partial | missing | partial | missing | unknown | supported | unknown | — |
+| /proposals | COV-17 | partial | missing | missing | partial | missing | unknown | supported | unknown | — |
+| /calendar | COV-19 | partial | partial | missing | partial | missing | unknown | supported | unknown | — |
+| /hr | COV-09 | partial | missing | missing | partial | missing | unknown | supported | unknown | — |
+| /projects | COV-10 | partial | missing | missing | partial | missing | unknown | supported | timesheet-retry | — |
+| /settings | COV-23 | missing | missing | missing | partial | missing | unknown | supported | unknown | — |
+| /ai-harness | GOV/CAP | missing | missing | missing | unknown | missing | unknown | unknown | unknown | — |
+| /ai-skills | GOV/CAP | missing | missing | missing | unknown | missing | unknown | unknown | unknown | — |
+| ai-assistant | GOV/CAP | missing | missing | missing | unknown | missing | unknown | unknown | unknown | — |

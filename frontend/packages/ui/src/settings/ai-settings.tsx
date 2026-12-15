@@ -479,7 +479,7 @@ export function AiSettings() {
           {allowlistEntries.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t("settings.ai.allowlistEmpty")}</p>
           ) : (
-            <ul className="divide-y rounded-md border">
+            <ul className="divide-y divide-divider rounded-lg border border-border">
               {allowlistEntries.map((row) => {
                 const id = num(row.id)
                 return (
@@ -748,7 +748,7 @@ export function AiSettings() {
                 return (
                   <li
                     key={id}
-                    className="flex flex-col gap-3 rounded-lg border p-4 md:flex-row md:items-center md:justify-between"
+                    className="flex flex-col gap-3 rounded-lg border border-border p-4 md:flex-row md:items-center md:justify-between"
                   >
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
@@ -891,7 +891,7 @@ export function AiSettings() {
           {members.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t("settings.ai.noMembers")}</p>
           ) : (
-            <ul className="divide-y rounded-md border">
+            <ul className="divide-y divide-divider rounded-lg border border-border">
               {members.map((m) => {
                 const mid = num(m.id)
                 const agentName = str(agents.find((x) => num(x.id) === num(m.aiAgentId))?.name) || `#${num(m.aiAgentId)}`
@@ -936,7 +936,7 @@ export function AiSettings() {
               {activeInsights.map((ins) => {
                 const iid = num(ins.id)
                 return (
-                  <li key={iid} className="rounded-lg border p-3 space-y-2">
+                  <li key={iid} className="rounded-lg border border-border p-3 space-y-2">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">

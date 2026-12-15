@@ -5,7 +5,6 @@ use std::time::Duration;
 
 use spacetimedb::{ReducerContext, Table};
 
-use crate::core::organization::{set_company_vertical_pack, SetCompanyVerticalPackParams};
 use crate::core::reference::{uom, UOM};
 use crate::inventory::product::{product, Product};
 use crate::inventory::stock::{stock_move, stock_quant, StockQuant};
@@ -1063,16 +1062,6 @@ fn test_farm_actual_lot_consumption(ctx: &ReducerContext) -> Result<(), String> 
         serial_id: None,
         byproducts: vec![],
     };
-    reject_close_without_effect(ctx, &fixture, mo, tracking.clone(), 0)?;
-    set_company_vertical_pack(
-        ctx,
-        fixture.company_id,
-        SetCompanyVerticalPackParams {
-            pack_key: "farm_operations".into(),
-            enabled: true,
-            configuration: None,
-        },
-    )?;
     reject_close_without_effect(
         ctx,
         &fixture,

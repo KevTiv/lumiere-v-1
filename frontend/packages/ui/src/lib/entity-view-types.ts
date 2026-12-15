@@ -185,6 +185,11 @@ export interface EntityRowAction extends EntityPermissioned {
   icon?: ComponentType<{ className?: string }>
   /** Styles the item as destructive (delete, cancel). */
   destructive?: boolean
+  /**
+   * Surfaces this action as a hover/focus-revealed next-step CTA in the row's trailing action cell
+   * (always visible on coarse touch pointers). Non-destructive and applicable rows only.
+   */
+  quickAction?: boolean
   /** Presentation-only: false disables the item for this row. */
   isApplicable?: (row: EntityRow) => boolean
   confirm?: EntityActionConfirmation
@@ -228,6 +233,11 @@ export interface EntityTableConfig {
   selectable?: boolean
   /** Per-row "⋯" menu in a trailing column. */
   rowActions?: EntityRowAction[]
+  /** Optional assistant shortcut shown below primary/secondary CTAs on first-time empty states. */
+  emptyAssistantAction?: {
+    label?: string
+    onClick: () => void
+  }
   emptyMessage?: string
   emptyState?: {
     title?: string
@@ -357,6 +367,11 @@ export interface EntityViewConfig {
   entityType?: string
   title: string
   description?: string
+  /** Optional assistant shortcut shown below primary/secondary CTAs on first-time empty states. */
+  emptyAssistantAction?: {
+    label?: string
+    onClick: () => void
+  }
   view: EntityTableConfig | EntityDetailConfig | EntityBoardConfig | EntityTableBoardViewConfig
 }
 

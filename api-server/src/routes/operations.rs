@@ -5,7 +5,7 @@ use crate::commands::{
     session_operation_contract, session_reducer_contract, validate_reducer_scope,
 };
 use crate::error::ApiError;
-use crate::session::resolve_api_session;
+use crate::session::{parse_stdb_identity_hex, resolve_api_session};
 use crate::state::AppState;
 use crate::trusted_context::TrustedOperationContext;
 use crate::web_session::stdb_identity_hex_hint;
@@ -18,6 +18,8 @@ use axum::{
 use lumiere_auth_context::ORGANIZATION_HEADER;
 use serde_json::Value;
 use std::sync::Arc;
+
+pub(crate) const EXPECTED_ACTOR_HEADER: &str = "x-lumiere-expected-actor";
 
 /// An untyped reducer rejection and a malformed operation both use 422.
 /// Only the latter is known to be validation without inspecting user-facing text.
@@ -92,7 +94,12 @@ async fn post_operation_inner(
         &state.organization_placements,
     )?;
     let organization_id = context.organization_id();
-    require_expected_organization(&headers, organization_id)?;
+    require_command_account(
+        &headers,
+        contract.name,
+        organization_id,
+        context.actor_identity(),
+    )?;
     if !body.is_object() {
         return Err(ApiError::Unprocessable("Operation body must be a named object".into()).into());
     }
@@ -191,6 +198,51 @@ fn require_expected_organization(
     Ok(())
 }
 
+fn warehouse_observation(reducer: &str) -> bool {
+    use stdb_client::reducer_names::{
+        APPLY_WAREHOUSE_SYNC_INTENT, CREATE_WAREHOUSE_SYNC_INTENT, FAIL_WAREHOUSE_SYNC_INTENT,
+    };
+    reducer == CREATE_WAREHOUSE_SYNC_INTENT.as_str()
+        || reducer == APPLY_WAREHOUSE_SYNC_INTENT.as_str()
+        || reducer == FAIL_WAREHOUSE_SYNC_INTENT.as_str()
+}
+
+/// Existing interactive commands may carry only the organization precondition.
+/// Queued observations opt in by supplying the expected actor and must bind both.
+fn require_command_account(
+    headers: &HeaderMap,
+    reducer: &str,
+    organization_id: u64,
+    actor: &str,
+) -> Result<(), ApiError> {
+    if warehouse_observation(reducer) && headers.contains_key(EXPECTED_ACTOR_HEADER) {
+        return require_expected_account(headers, organization_id, actor);
+    }
+    require_expected_organization(headers, organization_id)
+}
+
+/// Caller-supplied expectations can narrow, never grant, server scope. Receipt
+/// reads must enforce both before a missing row can mean "safe to submit".
+pub(super) fn require_expected_account(
+    headers: &HeaderMap,
+    organization_id: u64,
+    actor: &str,
+) -> Result<(), ApiError> {
+    let mismatch = || ApiError::Conflict("Warehouse observation account changed".into());
+    let mut actors = headers.get_all(EXPECTED_ACTOR_HEADER).iter();
+    let expected = actors
+        .next()
+        .and_then(|value| value.to_str().ok())
+        .and_then(parse_stdb_identity_hex);
+    if actors.next().is_some()
+        || expected.as_deref() != Some(actor)
+        || !headers.contains_key(ORGANIZATION_HEADER)
+    {
+        return Err(mismatch());
+    }
+    require_expected_organization(headers, organization_id).map_err(|_| mismatch())
+}
+
 fn attach_operation_receipt(
     mut response: Json<Value>,
     operation_id: &str,
@@ -231,6 +283,14 @@ pub(crate) async fn post_compat_reducer(
         contract.contract_operation_id,
         &state.organization_placements,
     )?;
+    if warehouse_observation(contract.name) {
+        require_command_account(
+            &headers,
+            contract.name,
+            context.organization_id(),
+            context.actor_identity(),
+        )?;
+    }
     let args = body.as_array().cloned().ok_or_else(|| {
         ApiError::Unprocessable(
             "Compatibility reducer body must be a positional argument array".into(),
@@ -366,6 +426,37 @@ mod tests {
                 error.into_response().status(),
                 StatusCode::UNPROCESSABLE_ENTITY
             );
+        }
+    }
+
+    #[test]
+    fn queued_warehouse_commands_cannot_cross_accounts() {
+        let actor = "ab".repeat(32);
+        for command in [
+            "create_warehouse_sync_intent",
+            "apply_warehouse_sync_intent",
+            "fail_warehouse_sync_intent",
+        ] {
+            let mut headers = organization_header("7");
+            require_command_account(&headers, command, 7, &actor).unwrap();
+            headers.insert(
+                EXPECTED_ACTOR_HEADER,
+                HeaderValue::from_str(&actor).unwrap(),
+            );
+            require_command_account(&headers, command, 7, &actor).unwrap();
+            assert!(require_command_account(&headers, command, 8, &actor).is_err());
+            assert!(require_command_account(&headers, command, 7, &"cd".repeat(32)).is_err());
+            headers.append(
+                EXPECTED_ACTOR_HEADER,
+                HeaderValue::from_str(&actor).unwrap(),
+            );
+            assert!(require_command_account(&headers, command, 7, &actor).is_err());
+            headers.remove(ORGANIZATION_HEADER);
+            headers.insert(
+                EXPECTED_ACTOR_HEADER,
+                HeaderValue::from_str(&actor).unwrap(),
+            );
+            assert!(require_command_account(&headers, command, 7, &actor).is_err());
         }
     }
 

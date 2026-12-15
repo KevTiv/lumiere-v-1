@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ModuleConfig } from "../lib/module-types"
 
@@ -56,6 +56,7 @@ const visibleIds = () => screen.queryAllByTestId("history-row").map((row) => row
 
 beforeAll(() => { Element.prototype.scrollIntoView ??= vi.fn() })
 beforeEach(() => {
+  window.sessionStorage.clear()
   route.query = "tab=orders&period=custom:2024-03-10:2024-03-10&periodTimeZone=America%2FNew_York&filter=currencyId%3A1&filter=companyId%3A7"
   route.push.mockReset()
   route.replace.mockReset()
@@ -130,5 +131,37 @@ describe("ModuleView history drilldown", () => {
     render(<ModuleView config={config} data={{ customers: [{ id: "customer", dateOrder: null }] }} />)
     expect(visibleIds()).toEqual(["customer"])
     expect(screen.queryByTestId("module-history-filter")).toBeNull()
+  })
+
+  it("restores shared workspace period from sessionStorage when URL has no period param without overriding URL params", () => {
+    window.sessionStorage.setItem("lumiere:workspace-period", "custom:2024-03-10:2024-03-10")
+    route.query = "tab=orders"
+    const view = render(<ModuleView config={config} data={{ orders }} />)
+    expect(visibleIds()).toEqual(["before", "start"])
+    expect(screen.getByTestId("module-history-filter").textContent).toContain("2024-03-10")
+
+    // URL param always takes precedence over sessionStorage
+    window.sessionStorage.setItem("lumiere:workspace-period", "custom:2020-01-01:2020-01-31")
+    route.query = "tab=orders&period=custom:2024-03-10:2024-03-10&periodTimeZone=America%2FNew_York"
+    view.rerender(<ModuleView config={config} data={{ orders }} />)
+    expect(visibleIds()).toEqual(["start", "last"])
+  })
+
+  it("shows empty-period recovery actions when records exist outside the active date window", () => {
+    route.query = "tab=orders&period=custom:2024-04-01:2024-04-30&periodTimeZone=UTC"
+    render(<ModuleView config={config} data={{ orders }} />)
+    expect(visibleIds()).toEqual([])
+    const banner = screen.getByTestId("module-history-empty-period")
+    expect(banner.textContent).toContain("No records in this period")
+
+    fireEvent.click(within(banner).getByRole("button", { name: "Previous period" }))
+    expect(route.replace).toHaveBeenCalledTimes(1)
+    const prevUrl = new URL(route.replace.mock.calls[0]![0], "https://example.test")
+    expect(prevUrl.searchParams.get("period")).toBe("custom:2024-03-01:2024-03-31")
+
+    fireEvent.click(within(banner).getByRole("button", { name: "Show all time" }))
+    expect(route.replace).toHaveBeenCalledTimes(2)
+    const allUrl = new URL(route.replace.mock.calls[1]![0], "https://example.test")
+    expect(allUrl.searchParams.get("period")).toBe("all")
   })
 })

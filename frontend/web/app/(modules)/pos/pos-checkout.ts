@@ -1,6 +1,6 @@
 import { ticketState } from './pos-order-state';
 import { timestampToIso } from '@lumiere/erp-shared/timestamp-values';
-import { parseStrictU64 } from '@lumiere/erp-shared/u64';
+import { parseRecordId, parseStrictU64 } from '@lumiere/erp-shared/u64';
 import { apiFetch } from '@lumiere/query-hooks/http';
 import { buildPosOrdersPath, parsePosOrdersPage } from '@lumiere/query-hooks/hooks/pos-orders-pages';
 import type { CreatePosOrderParams, Product } from '@lumiere/stdb/types';
@@ -141,14 +141,11 @@ export function resolvePosReceipt(rows: readonly PosReceiptRow[], input: Receipt
   )
     return null;
   const ids = order.statementIds ?? order.statement_ids;
-  if (
-    !Array.isArray(ids) ||
-    ids.length !== input.tenders.length ||
-    ids.some((id) => !parseStrictU64(id)) ||
-    new Set(ids.map(String)).size !== ids.length ||
-    (input.posting && !verifiedPosting(order, input.posting.originalId))
-  )
-    return null;
+  if (!Array.isArray(ids) || !ids.length || ids.length !== input.tenders.length) return null;
+  // A receipt must identify distinct persisted payments, even across mixed JSON ID types.
+  const paymentIds = ids.map(parseRecordId);
+  if (paymentIds.includes(undefined) || new Set(paymentIds).size !== paymentIds.length) return null;
+  if (input.posting && !verifiedPosting(order, input.posting.originalId)) return null;
   const display = posOrderDisplayRow(order);
   const createdAt = timestampToIso(order.dateOrder ?? order.date_order);
   if (!createdAt) return null;

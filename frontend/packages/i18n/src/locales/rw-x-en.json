@@ -38,6 +38,20 @@
     }
   },
   "commandPalette": {
+    "workflows": {
+      "reports": {
+        "label": "Kora report",
+        "aliases": "kora report|report zabitswe"
+      },
+      "overdueInvoices": {
+        "label": "Invoice zarengeje igihe cyo kwishyurwa",
+        "aliases": "invoice zarengeje igihe|ubwishyu bwatinze"
+      },
+      "draftBills": {
+        "label": "Imbanzirizamushinga za invoice z’abatanga ibicuruzwa",
+        "aliases": "invoice zitaranozwa|invoice z’abatanga ibicuruzwa zitaranozwa"
+      }
+    },
     "quickCreate": {
       "invoice": "Invoice nshya y’umukiriya",
       "bill": "Invoice nshya y’utanga ibicuruzwa",
@@ -439,7 +453,8 @@
       "bills": "Invoice z’abatanga ibicuruzwa",
       "status": {
         "purchase": "Order y’amasoko"
-      }
+      },
+      "summary": "Incamake ya order"
     },
     "blanket": {
       "release": {
@@ -462,7 +477,8 @@
       "invoices": "Invoice",
       "status": {
         "sale": "Order y’umukiriya"
-      }
+      },
+      "summary": "Incamake ya order"
     },
     "ops": {
       "expenseAccount": "Account y’amafaranga asohoka",
@@ -533,6 +549,9 @@
         "salesOrder": "Order y’umukiriya"
       }
     },
+    "page": {
+      "summary": "Ibisobanuro bya file"
+    },
     "browser": {
       "upload": "Ohereza file",
       "filesLoaded_one": "File {{count}} yafunguwe"
@@ -602,6 +621,9 @@
     "dueToBill": {
       "tabLabel": "Ibitegereje invoice",
       "title": "Ibitegereje invoice"
+    },
+    "page": {
+      "unpaidInvoices": "Invoice zitarishyurwa"
     },
     "workflow": {
       "queues": {
@@ -676,6 +698,9 @@
           "incomeAccountId": "Account y’amafaranga yinjira"
         }
       }
+    },
+    "page": {
+      "summary": "Incamake ya report"
     }
   },
   "messages": {
@@ -717,6 +742,10 @@
       "widgets": {
         "openPurchaseOrders": "Order z’amasoko zitararangira"
       }
+    },
+    "createMenu": {
+      "invoice": "Invoice",
+      "purchaseOrder": "Order yo kugura"
     }
   },
   "settings": {
@@ -912,8 +941,20 @@
     "sourceHash": "Ikimenyetso cya file y’umwimerere",
     "sourceDerivative": "Amakuru yoherejwe yateguwe ahereye kuri iyi file. Iri sano ntirigaragaza umurongo wa file y’umwimerere."
   },
+  "batchFlow": {
+    "source_invoice": "Invoice y’umukiriya yanditswe mu ibaruramari",
+    "auto_invoice": "Kora umushinga wa invoice",
+    "explain_invoice": "Iki cyiciro gikora umushinga wa invoice y’ibishobora kwishyuzwa byose ku itumiza ryemejwe. Abashinzwe ibaruramari barayisuzuma bakayandika.",
+    "explain_payroll": "Iki cyiciro cyandika mu ibaruramari umushahara wose wemejwe n’abakozi ku itariki y’icyiciro. Hitamo account y’ibikurwa ku mushahara niba hari itandukaniro hagati y’umushahara mbumbe n’usigara. Nta mafaranga yoherezwa.",
+    "incomeAccountId": "Account y’ibyinjiye",
+    "receivableAccountId": "Account y’amafaranga agomba kwinjira",
+    "expenseAccountId": "Account y’ikiguzi cy’imishahara",
+    "payableAccountId": "Account y’imishahara igomba kwishyurwa",
+    "withholdingAccountId": "Account y’ibikurwa ku mushahara (iyo bikenewe)",
+    "mapRequired": "Hitamo igitabo na account zikenewe kuri buri gikorwa cyikora.",
+    "receipt_invoice": "Invoice y’umukiriya"
+  },
   "farmBatches": {
-    "importCSVOrExcel": "Tumiza file ya CSV cyangwa Excel",
     "unavailableUntilPostedInvoicesAndCreditNotes": "Ntibiboneka kugeza invoice n’inyandiko zo kugabanya umwenda bihujwe n’amatsinda yagejejwe ku bakiriya n’ayagaruwe hamwe n’ikiguzi cyayo.",
     "vendorBill": "Invoice y’uwatanze ibicuruzwa",
     "expenseReport": "Report y’amafaranga yakoreshejwe",

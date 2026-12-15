@@ -7,6 +7,7 @@ import { savedImportIntakeHref } from "@/lib/saved-import-intake-navigation";
 import { InventoryOpsPanel } from './inventory-ops-panel';
 import { createPageContentSection } from '@lumiere/ui/lib/page-composition';
 import { useWarehouseOperationsSections } from './warehouse-operations';
+import { WarehouseOfflinePanel } from './warehouse-offline-panel';
 import type { StockFocus } from './stock-availability-selection';
 import { FloorPlanAction } from './floor-plan-action';
 import { CatalogQualityReviewDialog } from './catalog-quality-review-dialog';
@@ -2040,12 +2041,21 @@ function InventoryClientLoaded({
         };
       }
       if (widget.id === 'inv-by-category' && widget.type === 'metrics') {
-        const colors = ['#6366f1', '#8b5cf6', '#22c55e', '#f59e0b', '#ef4444'];
         const counts = inventoryCategoryCounts(scopedQuants, categoryByProduct, t('inventory.dashboard.categoryUnavailable', { defaultValue: 'Category unavailable' }));
-        const metrics = counts.slice(0, 5).map((row, index) => ({
-          ...row, max: Math.max(1, scopedQuants.length), color: colors[index] ?? '#6366f1',
-        }));
-        return { ...widget, data: { metrics } };
+        return {
+          ...widget,
+          type: 'ranked-bars' as const,
+          data: {
+            items: counts.slice(0, 5).map((row) => ({
+              label: row.label,
+              value: row.value,
+            })),
+            maxItems: 5,
+            emptyLabel: t('inventory.dashboard.emptyCategoryPositions', {
+              defaultValue: 'No stock positions recorded yet.',
+            }),
+          },
+        };
       }
       if (widget.id === 'inv-movements' && widget.type === 'bar-chart') {
         return { ...widget, data: { ...widget.data, values: completedTransferCounts(transfers, range) } };
@@ -3293,6 +3303,16 @@ function InventoryClientLoaded({
             view: {
               ...v,
               actions: [
+                ...(operatingCompanyId > 0n ? [{
+                  id: 'offline-category-reader',
+                  label: t('inventory.categoryActions.openSavedReader'),
+                  permission: { resource: 'product_category', action: 'read' as const },
+                  onClick: () => {
+                    const url = new URL('/offline/categories/index.html', window.location.origin);
+                    url.searchParams.set('companyId', String(operatingCompanyId));
+                    window.location.assign(url.href);
+                  },
+                }] : []),
                 {
                   id: 'csv-product-category-tab',
                   label: t('inventory.csvImport.toolbarProductCategories'),
@@ -4093,6 +4113,30 @@ function InventoryClientLoaded({
           if ('onRetry' in locationsRead.state) locationsRead.state.onRetry?.();
         } : undefined}
       />}
+      {workspace === 'warehouse' && (activeTab === 'stock' || activeTab === 'cycle-counts' || (activeTab === 'cycle-wizard' && searchParams.has('countOrigin')))
+        && identity && sessionOrganizationId === organizationId && operatingCompanyId > 0n && (
+        <details className="mb-3 rounded-lg border bg-background" key={`offline:${catalogScope}`}
+          data-testid="warehouse-offline-panel"
+          open={searchParams.has('reviewIntent') || searchParams.has('countOrigin') || undefined}>
+          <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
+            {t('inventory.offlineWarehouse.title')}
+          </summary>
+          <div className="px-4 pb-4">
+            <WarehouseOfflinePanel
+              actorIdentity={identity}
+              organizationId={orgId}
+              companyId={operatingCompanyId}
+              allowCapture={permissionsReady === true && !!currentUser && checkPermission('stock_picking', 'write').allowed}
+              warehouses={warehousesRead.state.status === 'ready' ? activeWarehouses : NO_REFERENCE_ROWS}
+              cycleCounts={cycleCountsRead.state.status === 'ready' ? cycleCounts : NO_REFERENCE_ROWS}
+              products={referenceProducts}
+              uoms={referenceUoms}
+              locations={referenceLocations}
+              stockQuants={stockQuantsRead.state.status === 'ready' ? scopedQuants : undefined}
+            />
+          </div>
+        </details>
+      )}
       {lowStockQueue && (
         <div className="mb-3 space-y-2">
           <OwnerQueueScope queue="lowStockProducts" />
@@ -4138,7 +4182,7 @@ function InventoryClientLoaded({
       )}
       {showCatalogReview && (
         <CatalogQualityReviewDialog
-          key={catalogScope}
+          key={`catalog-review:${catalogScope}`}
           organizationId={orgId}
           rows={catalogReviewRows}
           selectedIds={catalogReviewSelection?.scope === catalogScope ? catalogReviewSelection.ids : []}

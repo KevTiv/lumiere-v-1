@@ -90,7 +90,7 @@ export function OrderHandoffLinks({
             <span className={`size-1.5 shrink-0 rounded-full ${handoffToneDot(invoice.state)}`} aria-hidden="true" />
             <span className="font-mono font-medium text-foreground">{invoice.name || `${invoiceLabel} #${invoice.id}`}</span>
             <span className="tabular-nums text-muted-foreground">
-              {invoice.state}{invoice.residual > 0 ? ` · open ${invoice.residual.toFixed(2)}` : ""}
+              {invoice.state}{invoice.residual != null && invoice.residual > 0 ? ` · open ${invoice.residual.toFixed(2)}` : ""}
             </span>
           </Link>
         </li>

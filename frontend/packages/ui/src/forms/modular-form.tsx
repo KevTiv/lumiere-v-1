@@ -544,18 +544,23 @@ export function ModularForm({
             </div>
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="sm"
+              className="h-7 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
               onClick={() => setAiPanelOpen((open) => !open)}
               disabled={busy}
+              aria-expanded={aiPanelOpen}
             >
-              <Sparkles className="mr-2 h-4 w-4" />
+              <Sparkles className="h-3.5 w-3.5" />
               {aiPanelOpen ? t("forms.aiAssist.hide", { defaultValue: "Hide AI" }) : t("forms.aiAssist.title", { defaultValue: "Fill with AI" })}
             </Button>
           </div>
 
           {aiPanelOpen ? (
-            <div className="space-y-3">
+            <div className="space-y-3 rounded-lg border border-divider bg-muted/25 p-3.5">
+              <p className={workspaceStyles.sectionDescription}>
+                {t("forms.aiAssist.description", { defaultValue: "Suggestions only update this form after you apply them." })}
+              </p>
               <Textarea
                 variant="plain"
                 aria-label={t("forms.aiAssist.promptLabel", { defaultValue: "Notes for form suggestions" })}
@@ -735,7 +740,7 @@ export function ModularForm({
         <FormActions
           data-form-actions
           className={cn(
-            scrollable ? "ui-form-actions items-start py-3 sm:items-center sm:py-(--panel-padding)" : workspaceStyles.formActions,
+            scrollable ? "ui-form-actions items-start border-divider bg-background/95 py-3 sm:items-center sm:py-(--panel-padding)" : workspaceStyles.formActions,
             leadingActions ? "justify-between sm:justify-between" : "justify-end",
           )}
         >

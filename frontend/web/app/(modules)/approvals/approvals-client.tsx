@@ -239,6 +239,15 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                 ? t("approvals.countFiltered", { defaultValue: "{{shown}} of {{total}} open tasks", shown: visibleTasks.length, total: pendingTasks.length })
                 : t("approvals.count", { defaultValue: "{{count}} open tasks", defaultValue_one: "{{count}} open task", count: pendingTasks.length })}
             </span>
+            {operatingCompanyId != null && !read.isError ? (
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full border border-divider bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground"
+                title={t("approvals.liveQueueHint", { defaultValue: "Live approval queue for the active company." })}
+              >
+                <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                {t("common.live", { defaultValue: "Live" })}
+              </span>
+            ) : null}
             {!read.isError && !loading && aiDraftCount > 0 ? (
               <Badge variant="secondary">
                 <Sparkles className="h-3.5 w-3.5" />
@@ -264,7 +273,7 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
           ) : read.isError && (!exactRequested || exactScopeReady) ? (
             <div role="alert" className="flex flex-col gap-(--section-gap) rounded-(--panel-radius) border bg-card p-(--group-gap) text-sm" data-testid="approvals-inbox-error">
               <p>{t("approvals.errors.loadFailed", { defaultValue: "Approval tasks could not be loaded. Retry before making a decision." })}</p>
-              <Button variant="outline" className="self-start" disabled={read.isFetching || busy} onClick={() => { void read.refetch() }}>{t("common.retry", { defaultValue: "Retry" })}</Button>
+              <Button size="sm" variant="outline" className="self-start" disabled={read.isFetching || busy} onClick={() => { void read.refetch() }}>{t("common.retry", { defaultValue: "Retry" })}</Button>
             </div>
           ) : loading ? (
             <p role="status">{t("approvals.loading", { defaultValue: "Loading approval tasks…" })}</p>
@@ -327,14 +336,14 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                         <h2 className="flex flex-wrap items-center gap-2 font-medium">
                           {kindLabels[kind]} {resId > 0 ? `#${resId}` : ""}
                           {isAiDraft ? (
-                            <span className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs font-normal">
+                            <span className="inline-flex items-center gap-1 rounded-sm border border-border px-2 py-0.5 text-xs font-normal">
                               <Sparkles className="h-3 w-3" />
                               AI draft
                             </span>
                           ) : null}
                         </h2>
                         <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                          <span className="rounded border px-2 py-0.5 text-xs">{t(`workBoard.status.${status}`, { defaultValue: status })}</span>
+                          <span className="rounded-sm border border-border px-2 py-0.5 text-xs">{t(`workBoard.status.${status}`, { defaultValue: status })}</span>
                           {!showActorSelection && <span>{t("approvals.review.actingAsSelf", { defaultValue: "Acting as yourself" })}</span>}
                         </p>
                       </div>
@@ -357,7 +366,7 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                       ? t("approvals.review.requestedEffect", { defaultValue: "Requested effect: {{effect}}", effect: requestedEffect })
                       : t("approvals.review.effectNotExposed", { defaultValue: "The exact requested effect is not exposed here. Review the request in its source workspace before approving; approval can execute a business action." })}</p>
 
-                    {isPending ? <details className="group rounded-lg border p-3">
+                    {isPending ? <details className="group rounded-lg border border-divider p-3">
                       <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium text-primary" data-testid={`approval-review-${taskId}`}>
                         {t("approvals.review.open", { defaultValue: "Review assignment" })}
                       </summary>
@@ -396,7 +405,7 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                             disabled={busy}
                           >
                             <SelectTrigger
-                              className="rounded border bg-background px-2 py-1"
+                              className="rounded-md border border-ctl-border bg-background px-2 py-1"
                               data-testid={`approval-acting-for-${taskId}`}
                               aria-label={"Acting as"}
                             >
@@ -527,7 +536,7 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
             </div>
           )}
 
-          {canReviewRules && <section className="space-y-2 border-t pt-4">
+          {canReviewRules && <section className="space-y-2 border-t border-divider pt-4">
             <h2 className="font-medium">{t("approvals.policy.title", { defaultValue: "Approval rules" })}</h2>
             <p className="text-sm text-muted-foreground">
               {t("approvals.policy.description", { defaultValue: "Approval rules determine which business actions need review." })}{" "}
