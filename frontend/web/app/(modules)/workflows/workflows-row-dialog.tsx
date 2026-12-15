@@ -35,6 +35,7 @@ import type {
   PreflightWorkflowMigrationParams,
 } from "@lumiere/stdb/types"
 import { WorkflowScheduleControls } from "./workflow-schedule-controls"
+import type { WorkflowVersionRow } from "./workflow-read-rows"
 import { WorkflowExecutionTrace } from "./workflow-execution-trace"
 import { eventLabels, models, newDraft, readDesign, type Draft, type Model } from "./workflow-design"
 import { enumTag, instanceStateTag, versionStatusTag } from "@/lib/workflow-enum"
@@ -150,7 +151,7 @@ export interface WorkflowsRowDialogProps {
   workflowNodes?: readonly WorkflowNodeReadRow[]
   workflowEdges?: readonly WorkflowEdgeReadRow[]
   diagramState?: ModuleDataState
-  executionVersion?: Record<string, unknown>
+  executionVersion?: Pick<WorkflowVersionRow, "metadata" | "name">
   organizationId?: bigint
   emptyVersion?: boolean
   onDesign?: (draft: Draft, editable: boolean) => void
@@ -634,7 +635,7 @@ export function WorkflowsRowDialog({
 
               {designerInstance && canReadWorkflows && diagramState.status === "ready" && runtime.events.state.status === "ready" && (
                 <WorkflowExecutionTrace design={designerInstance} instance={row}
-                  events={runtime.events.rows} nodes={workflowNodes.map(n => ({ ...n }))} edges={workflowEdges.map(e => ({ ...e }))}
+                  events={runtime.events.rows} nodes={workflowNodes} edges={workflowEdges}
                   versionName={String(executionVersion?.name ?? "Workflow")} />
               )}
               {workflowVersionId && canReadWorkflows ? (

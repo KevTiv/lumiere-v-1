@@ -1,18 +1,72 @@
+import { firstNonNullKey, toSnakeCase } from "@lumiere/erp-shared/row-values"
 import { isoToDate, stdbTimestampToDate } from "@lumiere/erp-shared/timestamp-values"
 import { instanceStateTag } from "../../../lib/workflow-enum"
 import type { Design, Step } from "./workflow-design"
+import type { CompanyScope, WireInteger, WorkflowInstanceRow } from "./workflow-read-rows"
 
-type Row = Record<string, unknown>
-export interface ExecutionInput {
-  design: Design
-  instance: Row
-  events: readonly Row[]
-  nodes: readonly Row[]
-  edges: readonly Row[]
+// The graph hooks expose raw version keys. Validate them against the run
+// before using node names or inferring the outcome from an edge.
+type ExecutionScope = CompanyScope & {
+  workflowVersionId?: unknown
+  workflow_version_id?: unknown
 }
 
-function field(row: Row, name: string) {
-  const value = row[name] ?? row[name.replace(/[A-Z]/g, c => "_" + c.toLowerCase())]
+type ExecutionNode = ExecutionScope & {
+  nodeKey?: unknown
+  node_key?: unknown
+  name?: unknown
+}
+
+type ExecutionEdge = ExecutionScope & {
+  fromNodeKey?: unknown
+  from_node_key?: unknown
+  toNodeKey?: unknown
+  to_node_key?: unknown
+  signalKey?: unknown
+  signal_key?: unknown
+}
+
+type OptionalValue<T> = T | { some: T } | null
+
+type DecisionEvent = ExecutionScope & {
+  instanceId?: WireInteger
+  instance_id?: WireInteger
+  priorRevision?: WireInteger
+  prior_revision?: WireInteger
+  nextRevision?: WireInteger
+  next_revision?: WireInteger
+  priorNodeKey?: OptionalValue<string>
+  prior_node_key?: OptionalValue<string>
+  nextNodeKey?: OptionalValue<string>
+  next_node_key?: OptionalValue<string>
+  commandKindTag?: string
+  command_kind_tag?: string
+  commandKind?: unknown
+  command_kind?: unknown
+  authorizationOutcome?: unknown
+  authorization_outcome?: unknown
+  conditionResult?: OptionalValue<boolean>
+  condition_result?: OptionalValue<boolean>
+  actionKey?: OptionalValue<string>
+  action_key?: OptionalValue<string>
+  hasDomainReceipt?: boolean
+  has_domain_receipt?: boolean
+  domainReceipt?: OptionalValue<string>
+  domain_receipt?: OptionalValue<string>
+  recordedAt?: unknown
+  recorded_at?: unknown
+}
+
+export interface ExecutionInput {
+  design: Design
+  instance: WorkflowInstanceRow
+  events: readonly DecisionEvent[]
+  nodes: readonly ExecutionNode[]
+  edges: readonly ExecutionEdge[]
+}
+
+function field<T extends ExecutionScope>(row: T, name: keyof T & string) {
+  const value = firstNonNullKey(row, name, toSnakeCase(name))
   return value && typeof value === "object" && "some" in value ? value.some : value
 }
 
@@ -42,7 +96,7 @@ function sameId(left: unknown, right: unknown) {
 
 // Decision events contain the selected destination but not the human's choice.
 // Approval and rejection may lead to the same step, including the same Finish.
-function humanOutcome(design: Design, edges: readonly Row[], from: string, to: string) {
+function humanOutcome(design: Design, edges: readonly ExecutionEdge[], from: string, to: string) {
   const step = design.steps.find(s => s.key === from)
   const routes = edges.filter(e => field(e, "fromNodeKey") === from)
   const matching = routes.filter(e => field(e, "toNodeKey") === to)
@@ -56,16 +110,16 @@ function humanOutcome(design: Design, edges: readonly Row[], from: string, to: s
   return "Decision recorded"
 }
 
-function commandOf(event: Row) {
+function commandOf(event: DecisionEvent) {
   return tag(field(event, "commandKindTag") ?? field(event, "commandKind"))
 }
 
-function hasReceipt(event: Row) {
+function hasReceipt(event: DecisionEvent) {
   const flag = field(event, "hasDomainReceipt")
   return typeof flag === "boolean" ? flag : !!key(field(event, "domainReceipt")).trim()
 }
 
-function summary(event: Row, design: Design, edges: readonly Row[], from: string, to: string, role?: Step) {
+function summary(event: DecisionEvent, design: Design, edges: readonly ExecutionEdge[], from: string, to: string, role?: Step) {
   if (tag(field(event, "authorizationOutcome")) === "Denied") return "Permission denied"
   const command = commandOf(event)
   const step = design.steps.find(s => s.key === from)
@@ -107,7 +161,7 @@ function summary(event: Row, design: Design, edges: readonly Row[], from: string
 
 // All children of a single fork share a revision. A missing child, duplicate
 // destination or conflicting outcome is incomplete history, not a full fork.
-function completeFork(rows: Row[], roles: Map<string, Step>) {
+function completeFork(rows: DecisionEvent[], roles: Map<string, Step>) {
   const first = rows[0]
   const destinations = rows.map(row => key(field(row, "nextNodeKey")))
   const step = roles.get(destinations[0])
@@ -121,7 +175,7 @@ function completeFork(rows: Row[], roles: Map<string, Step>) {
 }
 
 export function executionTrace({ design, instance, events, nodes, edges }: ExecutionInput) {
-  const scope = (row: Row) => ["organizationId", "companyId", "workflowVersionId"]
+  const scope = (row: ExecutionScope) => (["organizationId", "companyId", "workflowVersionId"] as const)
     .every(name => sameId(field(instance, name), field(row, name)))
   const names = new Map<string, string>([["start", "Start"], ["end", "Finish"]])
   const roles = new Map<string, Step>()
@@ -147,7 +201,7 @@ export function executionTrace({ design, instance, events, nodes, edges }: Execu
   const revision = revisionNumber(instance.revision)
   const state = instanceStateTag(instance.state) || instanceStateTag(instance.stateTag)
   const active = revisionNumber(field(instance, "activeTokenCount"))
-  const groups = new Map<number, Row[]>()
+  const groups = new Map<number, DecisionEvent[]>()
   for (const event of ordered) {
     const next = revisionNumber(field(event, "nextRevision"))
     if (!groups.has(next)) groups.set(next, [])

@@ -10,16 +10,29 @@ import { useCurrencies } from "@lumiere/query-hooks/hooks/settings"
 import { usePermission } from "@lumiere/ui/lib/rbac-context"
 import { enumTag, versionStatusTag } from "@/lib/workflow-enum"
 import { designCommand, matchesSavedDesign, models, type Draft, type Model } from "./workflow-design"
+import { inCompany, type CompanyScope, type WireInteger } from "./workflow-read-rows"
 import dynamic from "next/dynamic"
 
 const WorkflowDesigner = dynamic(() => import("./workflow-designer").then(mod => mod.WorkflowDesigner), { ssr: false })
 
-type Row = Record<string, unknown>
+type SubjectRow = CompanyScope & {
+  id: WireInteger
+  name?: string
+  reference?: string
+  ref?: string
+  clientOrderRef?: string
+  origin?: string
+  state?: unknown
+  amountTotal?: number | string
+  amount_total?: number | string
+  amount?: number | string
+  currencyId?: WireInteger
+  currency_id?: WireInteger
+}
 
 export async function workflowRecordChoices(organizationId: bigint, companyId: number, model: Model) {
-  const rows: Row[] = await fetchQueryList(`/api/query/${models[model].resource}`, "Unable to load records")
-  return rows.filter(r => String(r.companyId ?? r.company_id) === String(companyId) &&
-    String(r.organizationId ?? r.organization_id) === String(organizationId) && Number.isSafeInteger(Number(r.id)))
+  const rows: SubjectRow[] = await fetchQueryList(`/api/query/${models[model].resource}`, "Unable to load records")
+  return rows.filter(r => inCompany(r, organizationId, companyId) && Number.isSafeInteger(Number(r.id)))
     .map(r => ({
       id: String(r.id),
       name: String(r.name || r.reference || r.ref || r.clientOrderRef || r.origin || `${models[model].label} #${r.id}`),
@@ -36,7 +49,7 @@ export function WorkflowAutomationBuilder({ actorId, organizationId, companyId, 
   initial: Draft
   editable: boolean
   onClose: () => void
-  onSaved: (row: Row) => void
+  onSaved: (row: { id: string }) => void
 }) {
   const scope = `${actorId}:${organizationId}:${companyId}`
   const activeScope = useRef<string | null>(null)
@@ -62,8 +75,7 @@ export function WorkflowAutomationBuilder({ actorId, organizationId, companyId, 
   async function save(draft: Draft) {
     if (activeScope.current !== scope) throw new Error("Company changed. Reopen the designer.")
     const command = designCommand(companyId, draft)
-    const inScope = (row: Row) => String(row.organizationId ?? row.organization_id) === String(organizationId)
-      && String(row.companyId ?? row.company_id) === String(companyId)
+    const inScope = (row: CompanyScope) => inCompany(row, organizationId, companyId)
     const result = await executeOperationWithCanonicalReadback({
       resolveBeforeDispatch: false,
       dispatch: async () => decodeOperationDispatch(await apiFetch("/api/operations/erp.save_workflow_design", {
@@ -85,7 +97,7 @@ export function WorkflowAutomationBuilder({ actorId, organizationId, companyId, 
           && Number(v.draftRevision) === draft.revision + 1
           && versionStatusTag(v.status) === "Draft" && v.name === command.params.name
           && matchesSavedDesign(draft, v.metadata))
-        return row ? { resource: "workflow-versions", id: String(row.id), row } : null
+        return row ? { resource: "workflow-versions", id: String(row.id) } : null
       },
       afterDispatch: async () => {
         await Promise.all(["workflows", "workflow-versions", "workflow-nodes", "workflow-edges"].map(resource =>
@@ -95,7 +107,7 @@ export function WorkflowAutomationBuilder({ actorId, organizationId, companyId, 
     if (result.kind === "rejected") throw result.error
     if (result.kind === "outcome-unknown") throw new Error("Save could not be verified. Check Versions before trying again.")
     if (activeScope.current !== scope) return
-    onSaved({ ...result.ref.row, model: draft.model, workflowKey: command.params.workflow_key, statusTag: "Draft" })
+    onSaved({ id: result.ref.id })
   }
 
   return <WorkflowDesigner initial={initial} roles={roles.isError ? [] : roles.data ?? []}

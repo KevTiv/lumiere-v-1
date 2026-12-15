@@ -10,16 +10,16 @@ import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import { Button } from "@lumiere/ui/components/button"
 import { Input } from "@lumiere/ui/components/input"
 import { scheduleInventory, type Schedule } from "./workflow-schedules-model"
+import type { WorkflowInstanceRow, WorkflowVersionRow } from "./workflow-read-rows"
 
-type Row = Record<string, unknown>
 interface Props {
   organizationId: bigint
   companyId: number | null
-  versions: readonly Row[]
+  versions: readonly WorkflowVersionRow[]
   versionsReady: boolean
-  instances: readonly Row[]
+  instances: readonly WorkflowInstanceRow[]
   instancesReady: boolean
-  onOpenVersion: (row: Row) => void
+  onOpenVersion: (row: WorkflowVersionRow) => void
 }
 
 const timeFormat = new Intl.DateTimeFormat("en-GB", {

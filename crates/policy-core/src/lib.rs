@@ -6,10 +6,10 @@ pub mod ai_skills;
 pub mod assistant_records;
 pub mod business_history;
 pub mod expense_allocations;
-pub mod workflow_schedule;
 pub mod skill_projection;
 pub mod tenant_privacy;
 pub mod withheld_answer;
+pub mod workflow_schedule;
 
 /// Reserved non-interactive operator namespace, including future versions.
 pub const PERSISTENT_PLATFORM_OPERATOR_METADATA_PREFIX: &str = "persistent_platform_operator_";

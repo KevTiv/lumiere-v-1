@@ -775,6 +775,9 @@
     "fit": "Kwerekana igishushanyo cyose"
   },
   "workflows": {
+    "tabs": {
+      "schedules": "Ingengabihe"
+    },
     "builder": {
       "fromChat": "Tegura uruhererekane rw’imirimo",
       "choose": "Hitamo…",
@@ -6860,6 +6863,7 @@
     }
   },
   "approvals": {
+    "completeTask": "Soza umurimo",
     "review": {
       "rejectReasonRequired": "Impamvu yo kwanga (birakenewe)",
       "rejectReasonOptional": "Impamvu yo kwanga (si itegeko)"

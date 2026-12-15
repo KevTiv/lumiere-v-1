@@ -8,6 +8,7 @@ import { decodeOperationDispatch } from "@lumiere/api-client"
 import { apiFetch, fetchQueryList } from "@lumiere/query-hooks/http"
 import { executeOperationWithCanonicalReadback, resolveUniqueRow } from "@lumiere/query-hooks/hooks/operation-effect"
 import { versionStatusTag } from "@/lib/workflow-enum"
+import type { WorkflowVersionRow } from "./workflow-read-rows"
 
 type Action = "pause" | "resume" | "run_now"
 
@@ -40,7 +41,7 @@ export function WorkflowScheduleControls({ organizationId, companyId, versionId,
           body: JSON.stringify({ companyId, workflowVersionId: versionId, expectedRevision: revision, action }),
         }), "Could not update this schedule. Refresh to check the latest revision."),
         resolveEffect: async () => {
-          const versions: Record<string, unknown>[] = await fetchQueryList("/api/query/workflow-versions", "Could not verify the schedule")
+          const versions: WorkflowVersionRow[] = await fetchQueryList("/api/query/workflow-versions", "Could not verify the schedule")
           const row = resolveUniqueRow(versions, v =>
             String(v.id) === String(versionId) && String(v.companyId) === String(companyId) &&
             String(v.organizationId) === String(organizationId) && versionStatusTag(v.status) === "Published" &&

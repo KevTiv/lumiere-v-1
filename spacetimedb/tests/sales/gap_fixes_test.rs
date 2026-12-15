@@ -134,7 +134,15 @@ pub fn test_lock_blocks_update(ctx: &ReducerContext) -> Result<(), String> {
     let fixture = OrgFixture::seed_minimal(ctx)?;
     let org_id = fixture.organization_id;
     let company_id = fixture.company_id;
-    let order_id = seed_so(ctx, &fixture, "Lock PL", 1.0, 10.0, None, fixture.currency_id)?;
+    let order_id = seed_so(
+        ctx,
+        &fixture,
+        "Lock PL",
+        1.0,
+        10.0,
+        None,
+        fixture.currency_id,
+    )?;
 
     lock_sale_order(ctx, org_id, order_id)?;
     let locked = ctx
@@ -217,7 +225,15 @@ pub fn test_update_and_delete_sale_order_line(ctx: &ReducerContext) -> Result<()
     ensure_test_superuser(ctx)?;
     let fixture = OrgFixture::seed_minimal(ctx)?;
     let org_id = fixture.organization_id;
-    let order_id = seed_so(ctx, &fixture, "LineEdit PL", 2.0, 25.0, None, fixture.currency_id)?;
+    let order_id = seed_so(
+        ctx,
+        &fixture,
+        "LineEdit PL",
+        2.0,
+        25.0,
+        None,
+        fixture.currency_id,
+    )?;
     let line_id = ctx
         .db
         .sale_order_line()
@@ -329,15 +345,7 @@ pub fn test_fx_snapshot_fail_closed(ctx: &ReducerContext) -> Result<(), String> 
         .find(|row| row.organization_id == fixture.organization_id && row.code == "FXT")
         .map(|row| row.id)
         .ok_or("fixture FX currency missing")?;
-    let order_id = seed_so(
-        ctx,
-        &fixture,
-        "FX Fail PL",
-        1.0,
-        10.0,
-        None,
-        fx_currency_id,
-    )?;
+    let order_id = seed_so(ctx, &fixture, "FX Fail PL", 1.0, 10.0, None, fx_currency_id)?;
     let err = confirm_sales_order(ctx, fixture.organization_id, fixture.company_id, order_id);
     match err {
         Err(msg) if msg.to_lowercase().contains("exchange rate") => Ok(()),
@@ -351,7 +359,15 @@ pub fn test_dropship_confirm_creates_po(ctx: &ReducerContext) -> Result<(), Stri
     let fixture = OrgFixture::seed_minimal(ctx)?;
     let org_id = fixture.organization_id;
     let company_id = fixture.company_id;
-    let order_id = seed_so(ctx, &fixture, "Dropship PL", 1.0, 10.0, Some(true), fixture.currency_id)?;
+    let order_id = seed_so(
+        ctx,
+        &fixture,
+        "Dropship PL",
+        1.0,
+        10.0,
+        Some(true),
+        fixture.currency_id,
+    )?;
 
     // Ensure product has a seller/vendor if required by dropship helper — may fail closed.
     match confirm_sales_order(ctx, org_id, company_id, order_id) {
@@ -418,7 +434,15 @@ pub fn test_company_isolation_on_confirm(ctx: &ReducerContext) -> Result<(), Str
         .max()
         .ok_or("company B missing")?;
 
-    let order_id = seed_so(ctx, &fixture_a, "Iso PL", 1.0, 10.0, None, fixture_a.currency_id)?;
+    let order_id = seed_so(
+        ctx,
+        &fixture_a,
+        "Iso PL",
+        1.0,
+        10.0,
+        None,
+        fixture_a.currency_id,
+    )?;
 
     // Same org, wrong company must fail company guard.
     let err = confirm_sales_order(ctx, org_id, company_b, order_id);
@@ -610,7 +634,15 @@ pub fn test_exchange_order_from_return(ctx: &ReducerContext) -> Result<(), Strin
     let fixture = OrgFixture::seed_minimal(ctx)?;
     let org_id = fixture.organization_id;
     let company_id = fixture.company_id;
-    let order_id = seed_so(ctx, &fixture, "Exchange PL", 1.0, 10.0, None, fixture.currency_id)?;
+    let order_id = seed_so(
+        ctx,
+        &fixture,
+        "Exchange PL",
+        1.0,
+        10.0,
+        None,
+        fixture.currency_id,
+    )?;
     confirm_sales_order(ctx, org_id, company_id, order_id)?;
 
     let sol_id = ctx
@@ -684,11 +716,21 @@ pub fn test_exchange_order_from_return(ctx: &ReducerContext) -> Result<(), Strin
     // return by these two stamps; changing either must be a deliberate, coordinated change.
     let expected_origin = format!("exchange:RMA/{rma_id}");
     if exchange.origin.as_deref() != Some(expected_origin.as_str()) {
-        return Err(format!("Expected exchange origin {expected_origin}, got {:?}", exchange.origin));
+        return Err(format!(
+            "Expected exchange origin {expected_origin}, got {:?}",
+            exchange.origin
+        ));
     }
     let expected_stamp = format!("\"exchange_return_id\":{rma_id}");
-    if !exchange.metadata.as_deref().is_some_and(|m| m.contains(&expected_stamp)) {
-        return Err(format!("Expected exchange metadata to contain {expected_stamp}, got {:?}", exchange.metadata));
+    if !exchange
+        .metadata
+        .as_deref()
+        .is_some_and(|m| m.contains(&expected_stamp))
+    {
+        return Err(format!(
+            "Expected exchange metadata to contain {expected_stamp}, got {:?}",
+            exchange.metadata
+        ));
     }
     Ok(())
 }
@@ -745,7 +787,10 @@ pub fn test_keyed_return_order_replay(ctx: &ReducerContext) -> Result<(), String
         .filter(|c| c.organization_id == org_id)
         .collect();
     let [creation] = creations.as_slice() else {
-        return Err(format!("Expected one creation row, found {}", creations.len()));
+        return Err(format!(
+            "Expected one creation row, found {}",
+            creations.len()
+        ));
     };
     let created = ctx
         .db
@@ -759,7 +804,11 @@ pub fn test_keyed_return_order_replay(ctx: &ReducerContext) -> Result<(), String
 
     match create_return_order(ctx, org_id, company_id, params(2.0, Some("rma-key-1"))) {
         Err(e) if e.contains("different request") => {}
-        other => return Err(format!("Reusing a key for another request must fail, got {other:?}")),
+        other => {
+            return Err(format!(
+                "Reusing a key for another request must fail, got {other:?}"
+            ))
+        }
     }
     if create_return_order(ctx, org_id, company_id, params(1.0, Some("  "))).is_ok() {
         return Err("A blank key must be rejected".to_string());

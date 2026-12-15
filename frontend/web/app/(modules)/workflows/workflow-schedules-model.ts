@@ -1,8 +1,27 @@
 import { isoToDate, stdbTimestampToDate } from "@lumiere/erp-shared/timestamp-values"
 import type { OwnerReportScheduleList } from "@lumiere/erp-shared/report-schemas"
 import { models, nextRuns, readDesign, type Model } from "./workflow-design"
+import { inCompany, type CompanyScope, type WireInteger, type WorkflowInstanceRow, type WorkflowVersionRow } from "./workflow-read-rows"
 
-type Row = Record<string, unknown>
+type ModuleJob = CompanyScope & {
+  source?: string
+  scheduledId?: WireInteger
+  scheduledAt?: unknown
+  truncated?: boolean
+}
+
+type ScheduledReport = CompanyScope & {
+  id?: WireInteger
+  name?: string
+  frequency?: string
+  isActive?: boolean
+  is_active?: boolean
+  nextRun?: unknown
+  next_run?: unknown
+  lastRun?: unknown
+  last_run?: unknown
+}
+
 export type Schedule = {
   key: string
   name: string
@@ -12,7 +31,7 @@ export type Schedule = {
   next: Date | null
   last: Date | null
   result?: string
-} & ({ version: Row; href?: never } | { href: string; version?: never })
+} & ({ version: WorkflowVersionRow; href?: never } | { href: string; version?: never })
 
 const nativeJobs = {
   replenishment_run_job: ["Inventory", "Replenishment run", "/inventory?tab=replenishment"],
@@ -32,18 +51,13 @@ function scheduledAt(value: unknown) {
   return timestamp(value)
 }
 
-function inCompany(row: Row, org: bigint, company: number) {
-  return String(row.organizationId ?? row.organization_id) === String(org)
-    && String(row.companyId ?? row.company_id) === String(company)
-}
-
 interface Inventory {
   organizationId: bigint
   companyId: number
-  versions: readonly Row[]
-  instances: readonly Row[]
-  jobs: readonly Row[]
-  reports: readonly Row[]
+  versions: readonly WorkflowVersionRow[]
+  instances: readonly WorkflowInstanceRow[]
+  jobs: readonly ModuleJob[]
+  reports: readonly ScheduledReport[]
   ownerReports?: OwnerReportScheduleList
   now: Date
 }
