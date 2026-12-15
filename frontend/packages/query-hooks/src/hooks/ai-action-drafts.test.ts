@@ -116,6 +116,11 @@ test("exact readback rejects a different company, organization, draft or malform
   const payload = exactAiActionDraftPayload({ data: row }, scope)
   assert.equal(payload.executionRecordId, "9007199254740993")
   assert.equal(payload.executionRecordHref, "/sales/orders/9007199254740993")
+  for (const invalid of ["4 2", "4_2", "4,2", 9007199254740992]) {
+    const malformed = exactAiActionDraftPayload({ data: { ...row, executionRecordId: invalid } }, scope)
+    assert.equal(malformed.executionRecordId, null)
+    assert.equal(malformed.executionRecordHref, undefined)
+  }
   for (const changed of [{ companyId: "4" }, { organizationId: "2" }, { id: "42" }, { status: "invented" }]) {
     assert.throws(() => exactAiActionDraftPayload({ data: { ...row, ...changed } }, scope))
   }

@@ -12,7 +12,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { apiFetch } from "../http"
 
 import { httpResponseError, responseErrorMessage as parseCallError } from "@lumiere/api-client/response-error"
-import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import { parseRecordId, parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { identityHex } from "./identity-hex"
 import { mutateAiActionDraftWithReadback } from "./ai-action-draft-result"
 
@@ -225,7 +225,7 @@ function safeDraftId(raw: unknown): number {
 export function aiActionDraftRowToPayload(row: AiActionDraftRow): AiActionDraftPayload {
   const draftId = safeDraftId(row.id)
   const reducerName = row.reducerName ?? ""
-  const parsedRecordId = parseStrictU64(row.executionRecordId)
+  const parsedRecordId = parseRecordId(row.executionRecordId)
   const executionRecordId = parsedRecordId != null && parsedRecordId > 0n
     ? parsedRecordId <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(parsedRecordId) : String(parsedRecordId)
     : null
