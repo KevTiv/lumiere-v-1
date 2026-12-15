@@ -1325,7 +1325,7 @@ function ErpAiChatPanel({
         {props.open && actionScope && reviewedActions.length > 0 && identity && operatingCompanyId && !selectedRunner &&
           !history.archived && !history.unavailable && <ReviewedModuleStep
             key={`${historyScope}:${access.authorizationKey}`} actorIdentity={identity} organizationId={orgId} companyId={operatingCompanyId}
-            actions={reviewedActions} authorizationKey={access.authorizationKey}
+            conversationKey={sessionKey} actions={reviewedActions} authorizationKey={access.authorizationKey}
             request={reviewRequest?.scope === historyScope ? reviewRequest.request : undefined}
             onRequestHandled={() => setReviewRequest(undefined)} />}
         {props.open && actionScope && access.canUseWorkbook && identity && operatingCompanyId && !selectedRunner && !history.archived ? (

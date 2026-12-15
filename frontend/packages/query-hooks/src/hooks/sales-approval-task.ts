@@ -1,19 +1,10 @@
 import { humanTaskStatus } from "@lumiere/erp-shared/state-registry"
-import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import { parseRecordId } from "@lumiere/erp-shared/u64"
+import { approvalRecordId, approvalSubject } from "./approval-controls"
 import type { HumanTaskRow } from "./approvals"
 import { AmbiguousOperationEffectError, type CanonicalRecordRef } from "./operation-effect"
 
 type Scope = { organizationId: bigint; companyId: bigint }
-
-function subjectModel(row: HumanTaskRow): string {
-  return String(row.subjectModel ?? row.subject_model ?? row.summary?.subjectModel ?? row.model ?? "")
-}
-
-function subjectId(row: HumanTaskRow): bigint | null {
-  return parseStrictU64(
-    row.subjectId ?? row.subject_id ?? row.summary?.subjectId ?? row.resId ?? row.res_id,
-  ) ?? null
-}
 
 export interface SalesApprovalTaskRef extends CanonicalRecordRef {
   readonly resource: "workflow-human-tasks"
@@ -40,12 +31,13 @@ export function resolveSalesApprovalTask(
 ): SalesApprovalTaskRef | null {
   const matches = rows.filter((row) => {
     const status = humanTaskStatus.id(row.status)
+    const subject = approvalSubject(row)
     return (
       (status === "Open" || status === "Claimed") &&
-      subjectModel(row) === model &&
-      subjectId(row) === recordId &&
-      parseStrictU64(row.organizationId ?? row.organization_id) === scope.organizationId &&
-      parseStrictU64(row.companyId ?? row.company_id) === scope.companyId
+      subject?.model === model &&
+      subject.id === String(recordId) &&
+      approvalRecordId(row.organizationId, row.organization_id) === scope.organizationId &&
+      approvalRecordId(row.companyId, row.company_id) === scope.companyId
     )
   })
   if (matches.length > 1) {
@@ -55,12 +47,12 @@ export function resolveSalesApprovalTask(
   }
   const row = matches[0]
   if (!row) return null
-  const id = parseStrictU64(row.id)
+  const id = parseRecordId(row.id)
   if (id == null || id === 0n) throw new Error("Sales approval task has no canonical ID")
   return {
     resource: "workflow-human-tasks",
     id: id.toString(),
-    href: `/approvals?taskId=${encodeURIComponent(id.toString())}`,
+    href: `/approvals?taskId=${id}&taskCompany=${scope.companyId}`,
     row,
   }
 }

@@ -20,10 +20,10 @@ This artifact classifies operation ownership and current disposition only. It do
 
 | Disposition | Count |
 | --- | ---: |
-| `future-disabled` | 76 |
+| `future-disabled` | 72 |
 | `horizontal` | 161 |
 | `internal-support` | 579 |
-| `primary-workflow` | 734 |
+| `primary-workflow` | 738 |
 
 ### Owners
 
@@ -72,7 +72,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `accrue_sale_commission` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/oms_extensions.rs` |
 | `acknowledge_insight` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/intelligence.rs` |
 | `acknowledge_iot_action` | yes | `COV-16` | `primary-workflow` | `reachable-ui` | `iot/actions.rs` |
-| `activate_consignment_agreement` | yes | `COV-06` | `future-disabled` | `hook-only` | `inventory/consignment.rs` |
+| `activate_consignment_agreement` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/consignment.rs` |
 | `activate_pos_config` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/pos_config.rs` |
 | `activate_revenue_recognition_rule` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/reducers.rs` |
 | `activate_subscription` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/reducers.rs` |
@@ -886,7 +886,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `rate_subscription_usage_events` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/subscription_usage.rs` |
 | `rebase_deferred_schedules_for_subscription` | no | `COV-12` | `internal-support` | `command-only` | `subscriptions/subscription_deferred.rs` |
 | `rebuild_manufacturing_associations` | no | `COV-22` | `internal-support` | `future-disabled` | `data_ops/manufacturing_imports.rs` |
-| `receive_consignment_stock` | yes | `COV-06` | `future-disabled` | `hook-only` | `inventory/consignment.rs` |
+| `receive_consignment_stock` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/consignment.rs` |
 | `receive_crm_provider_message` | no | `COV-03` | `internal-support` | `backend-only` | `crm/inbox.rs` |
 | `receive_po_line` | yes | `COV-05` | `future-disabled` | `hook-only` | `purchasing/purchase_orders.rs` |
 | `receive_po_line_once` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/receipt_operations.rs` |
@@ -996,7 +996,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `renew_subscription` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/subscription_wave_c.rs` |
 | `reopen_inventory_close` | yes | `COV-06` | `future-disabled` | `hook-only` | `inventory/inventory_close.rs` |
 | `reopen_ticket` | yes | `COV-14` | `primary-workflow` | `reachable-ui` | `helpdesk/tickets.rs` |
-| `reopen_timesheets` | yes | `COV-10` | `future-disabled` | `hook-only` | `projects/timesheets.rs` |
+| `reopen_timesheets` | yes | `COV-10` | `primary-workflow` | `reachable-ui` | `projects/timesheets.rs` |
 | `reorder_ai_run_follow_up` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/run_followup_queue.rs` |
 | `reorder_proposal_line_items` | yes | `COV-17` | `primary-workflow` | `reachable-ui` | `proposals/proposals.rs` |
 | `repair_cancelled_workflow_tasks` | yes | `COV-21` | `future-disabled` | `command-only` | `workflow/cancellation_repair.rs` |
@@ -1016,7 +1016,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `resolve_ai_evidence_dependency` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/evidence_dependency.rs` |
 | `resolve_ai_run_budget_park` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/budget_park.rs` |
 | `resolve_inventory_audit_violation` | no | `COV-06` | `internal-support` | `future-disabled` | `inventory/audit.rs` |
-| `resolve_inventory_exception` | yes | `COV-06` | `future-disabled` | `hook-only` | `inventory/exceptions.rs` |
+| `resolve_inventory_exception` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/exceptions.rs` |
 | `resolve_iot_alert` | yes | `COV-16` | `primary-workflow` | `reachable-ui` | `iot/alerts.rs` |
 | `resolve_proposal_comment` | yes | `COV-17` | `primary-workflow` | `reachable-ui` | `proposals/proposals.rs` |
 | `resolve_proposal_section_conflict` | yes | `COV-17` | `primary-workflow` | `reachable-ui` | `proposals/proposals.rs` |

@@ -1,12 +1,21 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { createLumiereApiClient, registerLumiereApiClient } from "@lumiere/api-client"
+import { recoverTaskReceipt, submitTaskOnce } from "./reviewed-task-attempt"
 import { financeSteps } from "./reviewed-finance-steps"
 import { operationActions } from "./reviewed-operations"
 import { decideReviewedTask, nextModuleActions, eligible, canReview, inspectModuleRecord, moduleActions, readModuleRecord, runModuleStep } from "./reviewed-module-actions"
 
 const scope = { organizationId: 7, companyId: 4, actorIdentity: "ab".repeat(32),
   scope: "finance" as const, view: "eligible" as const, authorizationKey: "snapshot" }
+
+const workflow = {
+  organizationId: 7, companyId: 4, id: 21, revision: 3, instanceRevision: 8,
+  workModule: "sales", workAssignedToMe: true, directlyEligible: true, workTeamRefs: [],
+  claimedBy: scope.actorIdentity, status: "Claimed", workActions: ["approve", "reject", "complete"],
+  subjectModel: "sale_order", subjectId: 42, subjectRevisionHash: `sha256:${"a".repeat(64)}`,
+  workflowInstanceId: 32, requireCommentOnReject: false,
+}
 
 const expected = [
   "complete_activity", "confirm_sales_order", "confirm_purchase_order", "resolve_inventory_exception", "start_picking_batch",
@@ -45,9 +54,9 @@ for (const [index, action] of moduleActions.entries()) {
   if (operationActions.includes(action) || financeSteps.includes(action)) continue
   if (action.decision) {
     test(`${action.label} uses the reviewed task and instance revisions`, async () => {
-      const row = { organizationId: 7, companyId: 4, id: 21, revision: 3, instanceRevision: 8, workAssignedToMe: true,
-        status: "claimed", allowedDecisions: [action.decision!.toLowerCase()] }
-      const inspect = (fields = {}) => inspectModuleRecord(action, 21n, scope, { ...row, ...fields })
+      assert.ok(canReview(action, ["workflows"], (_, grant) => grant === "read" || grant === action.decision!.toLowerCase()))
+      assert.ok(!canReview(action, ["workflows"], (_, grant) => grant === "read" || grant === "write"))
+      const inspect = (fields = {}) => inspectModuleRecord(action, 21n, scope, { ...workflow, ...fields })
       const reviewed = inspect()
       const decisions: unknown[] = []
       const run = (allowed: boolean, fields = {}) => decideReviewedTask(reviewed, () => allowed, async (...args) => {
@@ -56,7 +65,18 @@ for (const [index, action] of moduleActions.entries()) {
       await assert.rejects(run(false))
       await assert.rejects(run(true, { instanceRevision: 9 }))
       await assert.rejects(run(true, { workAssignedToMe: false }))
-      await assert.rejects(run(true, { allowedDecisions: [] }))
+      await assert.rejects(run(true, { workActions: [] }))
+      for (const change of [
+        { revision: 4 }, { workflowInstanceId: 33 }, { subjectId: 41 },
+        { subjectRevisionHash: `sha256:${"b".repeat(64)}` }, { status: "Invalidated" }, { status: "Cancelled" },
+        { directlyEligible: false, actingForOptions: [{ identityHex: "cd".repeat(32), label: "Delegate", workActions: ["approve"] }] },
+        { claimedBy: "cd".repeat(32) }, { claimed_by: "cd".repeat(32) },
+      ]) await assert.rejects(run(true, change))
+      assert.ok(!eligible(inspect({ claimedBy: "cd".repeat(32) })))
+      if (action.decision === "Reject") assert.ok(!eligible(inspect({ requireCommentOnReject: true })))
+      for (const invalid of [{ subjectId: "4 2" }, { summary: { subjectId: 43 } }, { subjectRevisionHash: null },
+        { instance_revision: 10 }, { organization_id: 8 }, { company_id: 5 }, { revision: "3.0" },
+      ]) assert.throws(() => inspect(invalid))
       assert.deepEqual(decisions, [])
       await run(true)
       assert.deepEqual(decisions, [[21, 3, 8, action.decision]])
@@ -72,6 +92,10 @@ for (const [index, action] of moduleActions.entries()) {
       awardApprovedAt: 123, awardApprovedBy: scope.actorIdentity, partnerId: null,
       [action.field]: value(action.from),
     }
+    if (action.resource === "warehouse-tasks") Object.assign(row, { userId: scope.actorIdentity, pickingId: 31 })
+    if (action.resource === "workflow-human-tasks") Object.assign(row, {
+      ...workflow, revision: 1, status: "Open", workAssignedToMe: false, claimedBy: null, workActions: ["claim"],
+    })
     const inputs = Object.fromEntries((action.controls ?? []).map(([name,_,type]) =>
       [name, type === "date" ? "2026-03-04" : type === "text" ? "Count verified" : "10"]))
     const drawer = { requestId: "12345678-1245-1234-1234-123456789012", requestedBy: "cd".repeat(32),
@@ -82,7 +106,16 @@ for (const [index, action] of moduleActions.entries()) {
       metadata: action.from === "opened" ? {} : { drawerClose: drawer },
     })
     if (action.field === "driverId") row.driverId = action.from === "empty" ? null : 8
-    if (action.field === "consignedQuantity") Object.assign(row, { state: "active", stockLocation: "5", productId: 7, partnerId: 12, warehouseId: 4, consignedQuantity: 3 })
+    if (action.resource === "inventory-exceptions") Object.assign(row, {
+      exceptionType: "short_atp", dedupeKey: "short_atp:12", quantId: 12, summary: "Short ATP", detectedAt: "2026-03-04", resolvedAt: null,
+    })
+    if (action.resource === "consignment-agreements") Object.assign(row, {
+      productId: 7, partnerId: 12, warehouseId: 4, createDate: "2026-03-04", writeDate: "2026-03-04",
+    })
+    if (action.field === "consignedQuantity") Object.assign(row, { state: "active", stockLocation: "5", consignedQuantity: 3 })
+    if (action.resource === "timesheets") Object.assign(row, {
+      timesheetInvoiceId: null, isTimerRunning: false, writeDate: "2026-03-04",
+    })
     if (action.resource === "expense-sheets" && action.from === "posted") Object.assign(row, { accountMoveId: 88, postedMove: true })
     const inspect = (fields = {}) => inspectModuleRecord(action, BigInt(id), scope, { ...row, ...fields })
     const reviewed = inspect()
@@ -104,6 +137,9 @@ for (const [index, action] of moduleActions.entries()) {
       if (action.resource === "activities") row.state = "done"
       if (action.field === "driverId") row.driverId = action.to === "empty" ? null : 10
       if (action.field === "consignedQuantity") row.consignedQuantity = 13
+      if (action.resource === "inventory-exceptions") row.resolvedAt = "2026-03-05"
+      if (action.resource === "timesheets" || (action.resource === "consignment-agreements" && action.field === "state"))
+        row.writeDate = "2026-03-05"
       if (action.resource === "expense-sheets") Object.assign(row, { accountMoveId: 88, postedMove: true,
         reimbursementMoveId: action.to === "done" ? 89 : null, postedReimbursement: action.to === "done" })
       if (action.resource === "pos-sessions") {
@@ -132,7 +168,8 @@ for (const [index, action] of moduleActions.entries()) {
       assert.equal(taskId, 21)
       assert.equal(revision, 1)
       commit()
-      throw new Error("Response lost")
+      // The workflow hook already reconciles a lost response using actor-specific receipt evidence.
+      Object.assign(row, { status: "Claimed", claimedBy: scope.actorIdentity, workActions: ["approve", "reject"] })
     }
     const run = (allowed: boolean, fields = {}) => runModuleStep(reviewed, "Reviewed name", () => allowed, claim, async () => inspect(fields), inputs)
     await assert.rejects(run(false), /access changed/)
@@ -198,8 +235,39 @@ test("a second approval needs a real transition after the first leave approval",
   await assert.rejects(run(), /unconfirmed/)
 })
 
+test("warehouse handoffs require the same operator and transfer at review, dispatch and readback", async () => {
+  const action = moduleActions.find(item => item.label === "Start warehouse task")!
+  const inspect = (fields = {}) => inspectModuleRecord(action, 21n, scope, {
+    id: 21, companyId: 4, organizationId: 7, state: "pending", userId: scope.actorIdentity, pickingId: 31, ...fields,
+  })
+  const before = inspect()
+  assert.ok(eligible(before))
+  for (const fields of [{ userId: "cd".repeat(32) }, { userId: undefined }, { userId: "" }, { pickingId: undefined }]) {
+    assert.ok(!eligible(inspect(fields)))
+  }
+  for (const change of [{ userId: "cd".repeat(32) }, { userId: null }, { pickingId: 32 }]) {
+    const changed = inspect(change)
+    await assert.rejects(runModuleStep(before, "", () => true, async () => {}, async () => changed), /Review it again/)
+    assert.equal(action.verify!(changed.row, before.row, {}, scope), false)
+  }
+})
+
+test("finance reviews cannot be reused after a payment handoff is reassigned or invalidated", async () => {
+  const action = moduleActions.find(item => item.label === "Approve claimed workflow task")!
+  const inspect = (fields = {}) => inspectModuleRecord(action, 21n, scope, {
+    ...workflow, workModule: "accounting", subjectModel: "account_payment", ...fields,
+  })
+  const before = inspect()
+  let writes = 0
+  for (const change of [{ status: "Invalidated" }, { claimedBy: "cd".repeat(32) }, { workActions: [] },
+    { subjectModel: "account_move" }, { workAssignedToMe: false }]) {
+    await assert.rejects(decideReviewedTask(before, () => true, async () => { writes++ }, async () => inspect(change)))
+  }
+  assert.equal(writes, 0)
+})
+
 test("warehouse work advances from pending to done with a fresh review for each command", async t => {
-  const row = { id: 21, companyId: 4, organizationId: 7, state: "pending" }
+  const row = { id: 21, companyId: 4, organizationId: 7, state: "pending", userId: null, pickingId: null }
   const writes: string[] = []
   registerLumiereApiClient(createLumiereApiClient({ baseUrl: "http://api.test", credentials: "omit" }))
   t.after(() => registerLumiereApiClient(null))
@@ -227,6 +295,55 @@ test("warehouse work advances from pending to done with a fresh review for each 
   assert.deepEqual(writes, ["in_progress", "done"])
 })
 
+test("resolving a stock issue requires the same source and a fresh resolution timestamp", () => {
+  const action = moduleActions.find(item => item.resource === "inventory-exceptions")!
+  for (const [exceptionType, source] of [["short_atp", "quantId"], ["expired_lot", "lotId"], ["open_qc", "qualityCheckId"]]) {
+    const row = { id: 21, companyId: 4, organizationId: 7, state: "open", summary: "Issue",
+      exceptionType, [source]: 5, dedupeKey: `${exceptionType}:5`, detectedAt: "2026-03-04", resolvedAt: null }
+    const canResolve = (fields = {}) => eligible(inspectModuleRecord(action, 21n, scope, { ...row, ...fields }))
+    assert.ok(canResolve())
+    assert.ok(!canResolve({ [source]: 7 }))
+    assert.ok(!canResolve({ detectedAt: undefined }))
+    assert.ok(!canResolve({ resolvedAt: "2026-03-05" }))
+    const resolved = { ...row, state: "resolved", resolvedAt: "2026-03-05" }
+    const verified = (fields = {}) => action.verify!({ ...resolved, ...fields }, row, {}, scope)
+    assert.ok(verified())
+    assert.ok(!verified({ resolvedAt: null }))
+    assert.ok(!verified({ resolvedAt: "2026-03-03" }))
+    assert.ok(!verified({ [source]: 6, dedupeKey: `${exceptionType}:6` }))
+  }
+})
+
+test("reopening a timesheet requires unbilled stopped hours and a newer revision", () => {
+  const action = moduleActions.find(item => item.label === "Reopen timesheet")!
+  const row = { id: 21, companyId: 4, organizationId: 7, projectId: 7, date: "2026-03-04", unitAmount: 2,
+    validationStatus: "validated", timesheetInvoiceId: null, isTimerRunning: false, writeDate: "2026-03-05" }
+  const canReopen = (fields = {}) => eligible(inspectModuleRecord(action, 21n, scope, { ...row, ...fields }))
+  assert.ok(canReopen())
+  assert.ok(canReopen({ validationStatus: "rejected" }))
+  for (const fields of [{ timesheetInvoiceId: 2 }, { timesheetInvoiceId: undefined }, { isTimerRunning: true },
+    { writeDate: undefined }, { date: undefined }, { validationStatus: "submitted" }]) assert.ok(!canReopen(fields))
+  const verified = (fields = {}) => action.verify!({ ...row, writeDate: "2026-03-06", validationStatus: "draft", ...fields }, row, {}, scope)
+  assert.ok(verified())
+  assert.ok(!verified({ unitAmount: 3 }))
+  assert.ok(!verified({ timesheetInvoiceId: 2 }))
+  assert.ok(!verified({ writeDate: row.writeDate }))
+})
+
+test("activation verifies the draft vendor, product, warehouse and agreement dates", () => {
+  const action = moduleActions.find(item => item.label === "Activate consignment agreement")!
+  const row = { id: 21, companyId: 4, organizationId: 7, state: "draft", partnerId: 12, productId: 31, warehouseId: 6,
+    createDate: "2026-01-01", writeDate: "2026-01-02" }
+  const canActivate = (fields = {}) => eligible(inspectModuleRecord(action, 21n, scope, { ...row, ...fields }))
+  assert.ok(canActivate())
+  assert.ok(!canActivate({ createDate: "2026-01-03" }))
+  assert.ok(!canActivate({ partnerId: "1 2" }))
+  const activated = (fields = {}) => action.verify!({ ...row, writeDate: "2026-01-03", state: "active", ...fields }, row, {}, scope)
+  assert.ok(activated())
+  for (const fields of [{ partnerId: 13 }, { productId: 32 }, { warehouseId: 5 }, { writeDate: row.writeDate },
+    { createDate: "2026-01-02" }]) assert.ok(!activated(fields))
+})
+
 test("consignment verifies only the reviewed product and vendor in the company's warehouse", async t => {
   const action = moduleActions.find(item => item.field === "consignedQuantity")!
   const row = { companyId: 4, organizationId: 7 }
@@ -241,11 +358,12 @@ test("consignment verifies only the reviewed product and vendor in the company's
       return Response.json({})
     }
     if (String(url).includes("consignment-agreements/21?"))
-      return Response.json({ data: { ...row, id: 21, state: "active", productId: 31, warehouseId: 6, partnerId: 12 } })
+      return Response.json({ data: { ...row, id: 21, state: "active", productId: 31, warehouseId: 6, partnerId: 12,
+        createDate: "2026-02-01", writeDate: "2026-02-02" } })
     if (String(url).includes("warehouses/6?"))
       return Response.json({ data: { ...row, id: 6, active: true, lotStockId: 8 } })
     assert.match(String(url), /stock-locations\/8\?companyId=4&includeRelations=true/)
-    return Response.json({ data: { ...row, id: 8 }, relations: { quants } })
+    return Response.json({ data: { ...row, id: 8, active: true }, relations: { quants } })
   })
   const read = () => readModuleRecord(action, 21n, scope)
   const run = async () => runModuleStep(await read(), "", () => true, async () => {}, read, { quantity: "2", cost: "9" })
@@ -310,14 +428,16 @@ test("saved records expose the next review across modules without fabricating a 
     ["Refuse leave request", { state: "Refused" }, "Reset leave request to draft"],
     ["Request project task changes", { state: "ChangesRequested" }, "Resume project task"],
     ["Approve project task", { state: "Approved" }, "Finish approved project task"],
-    ["Validate timesheet", { validationStatus: "validated", projectId: 5, unitAmount: 2 }, "Reopen timesheet"],
+    ["Validate timesheet", { validationStatus: "validated", projectId: 5, unitAmount: 2, date: "2026-03-04",
+      isTimerRunning: false, writeDate: "2026-03-04", timesheetInvoiceId: null }, "Reopen timesheet"],
     ["Submit expense sheet", { state: "Submitted" }, "Approve expense sheet"],
     ["Approve expense sheet", { state: "Approved" }, "Post expense sheet"],
     ["Post expense sheet", { state: "Posted", accountMoveId: 8, postedMove: true }, "Reimburse expense sheet in full"],
     ["Activate subscription", { state: "Active" }, "Pause subscription"],
     ["Pause subscription", { state: "Paused" }, "Resume subscription"],
     ["Resume subscription", { state: "Active", invoiceCount: 1 }, "Close billed subscription"],
-    ["Activate consignment agreement", { state: "active", productId: 5, partnerId: 7, warehouseId: 2 }, "Receive vendor-owned stock"],
+    ["Activate consignment agreement", { state: "active", productId: 5, partnerId: 7, warehouseId: 2,
+      createDate: "2026-02-01", writeDate: "2026-02-02" }, "Receive vendor-owned stock"],
     ["Record device pairing", { status: "Pairing" }, "Mark device online"],
     ["Generate financial report", { state: "Generated" }, "Register PDF report export"],
     ["Register PDF report export", { state: "Exported" }, "Archive exported report"],
@@ -338,3 +458,74 @@ test("saved records expose the next review across modules without fabricating a 
     id: 21, companyId: 4, organizationId: 7, isLocked: false, state: "Cancelled",
   })))
 })
+
+
+test("workflow claims require the exact actor receipt and an unchanged linked record", async () => {
+  const action = moduleActions.find(item => item.label === "Claim workflow task")!
+  const inspect = (fields = {}) => inspectModuleRecord(action, 21n, scope, { ...workflow, ...fields })
+  const before = inspect({ status: "Open", revision: 2, workAssignedToMe: false, claimedBy: null, workActions: ["claim"] })
+  for (const change of [{ revision: 4 }, { claimedBy: "cd".repeat(32) }, { instanceRevision: 9 }, { subjectId: 43 },
+    { subjectRevisionHash: `sha256:${"c".repeat(64)}` }, { lost: true }]) {
+    let calls = 0
+    await assert.rejects(runModuleStep(before, "", () => true, async () => {
+      calls++
+      if ("lost" in change) throw new Error("No matching claim receipt.")
+    }, async () => calls ? inspect(change) : before))
+    assert.equal(calls, 1)
+  }
+})
+
+for (const label of ["Claim workflow task", "Approve claimed workflow task"]) {
+  test(`${label} checks the original receipt on reconnect without a second dispatch`, async () => {
+    const action = moduleActions.find(item => item.label === label)!
+    const row = action.decision ? workflow :
+      { ...workflow, status: "Open", claimedBy: null, workAssignedToMe: false, workActions: ["claim"] }
+    const reviewed = inspectModuleRecord(action, 21n, scope, row)
+    const memory = new Map<string, string>()
+    const storage = {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => memory.set(key, value),
+      removeItem: (key: string) => memory.delete(key),
+    }
+    let allowed = true
+    const context = { action, scope, id: 21n, conversationKey: "chat-1", storage, permitted: () => allowed }
+    const attempts: string[] = []
+    const submit = () => submitTaskOnce(context, reviewed, async proof => {
+      attempts.push(proof.attempt.idempotencyKey)
+      throw new TypeError("Connection lost after dispatch")
+    })
+    await Promise.all([assert.rejects(submit(), /unconfirmed/), assert.rejects(submit(), /original receipt/)])
+    assert.equal(attempts.length, 1)
+    assert.equal(memory.size, 1)
+    const unexpected = async () => assert.fail("Wrong conversation or actor must never query this receipt")
+    await assert.rejects(recoverTaskReceipt({ ...context, conversationKey: "other" }, unexpected), /original conversation/)
+    assert.equal(await recoverTaskReceipt({ ...context, scope: { ...scope, actorIdentity: "cd".repeat(32) } }, unexpected), false)
+    assert.equal(await recoverTaskReceipt({ ...context, scope: { ...scope, companyId: 5 } }, unexpected), false)
+    allowed = false
+    await assert.rejects(recoverTaskReceipt(context, unexpected), /authorized conversation/)
+    allowed = true
+    await assert.rejects(recoverTaskReceipt(context, async () => ({ effect: null, visible: true })), /unconfirmed/)
+    const observed = { effect: { resource: "workflow-human-tasks", id: "21" }, visible: true }
+    await assert.rejects(recoverTaskReceipt(context, async () => {
+      allowed = false
+      return observed
+    }), /unconfirmed/)
+    assert.equal(memory.size, 1)
+    allowed = true
+    assert.ok(await recoverTaskReceipt(context, async (current, expected) => {
+      assert.equal(current.actorIdentity, scope.actorIdentity)
+      assert.equal(expected.commandKind, action.decision ? "decision" : "claim")
+      assert.equal(expected.actorIdentityHex, scope.actorIdentity)
+      assert.equal(expected.actingForIdentityHex, null)
+      assert.equal(expected.taskId, "21")
+      assert.equal(expected.idempotencyKey, attempts[0])
+      assert.equal(expected.priorRevision, String(workflow.revision))
+      assert.equal(expected.reviewedSource?.revisionHash, workflow.subjectRevisionHash)
+      return observed
+    }))
+    assert.equal(await recoverTaskReceipt(context, unexpected), false)
+    await assert.rejects(submit(), /original receipt/)
+    assert.equal(memory.size, 0)
+    assert.equal(attempts.length, 1)
+  })
+}

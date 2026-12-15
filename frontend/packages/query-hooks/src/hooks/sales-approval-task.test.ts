@@ -19,7 +19,7 @@ const task = (over: Partial<HumanTaskRow> = {}): HumanTaskRow => ({
 test("resolves the exact active sale-order approval task and canonical navigation", () => {
   const result = resolveSaleOrderApprovalTask([task()], scope, 42n)
   assert.equal(result?.id, "71")
-  assert.equal(result?.href, "/approvals?taskId=71")
+  assert.equal(result?.href, "/approvals?taskId=71&taskCompany=3")
 })
 
 test("accepts snake-case and summary subject projections", () => {
@@ -59,7 +59,20 @@ test("duplicate active tasks are invariant failure, never first-row selection", 
 test("a payment wait only links to the payment in the current company", () => {
   const payment = task({ id: "73", subjectModel: "account_payment", status: "Claimed" })
   const rows = [task(), payment, { ...payment, companyId: 4 }]
-  assert.equal(resolveSalesApprovalTask(rows, scope, "account_payment", 42n)?.href, "/approvals?taskId=73")
+  assert.equal(resolveSalesApprovalTask(rows, scope, "account_payment", 42n)?.href, "/approvals?taskId=73&taskCompany=3")
   assert.equal(resolveSalesApprovalTask(rows, scope, "account_payment", 43n), null)
-  assert.equal(resolveSaleOrderApprovalTask(rows, scope, 42n)?.href, "/approvals?taskId=71")
+  assert.equal(resolveSaleOrderApprovalTask(rows, scope, 42n)?.href, "/approvals?taskId=71&taskCompany=3")
+})
+
+test("approval handoffs reject conflicting aliases and preserve canonical 64-bit keys", () => {
+  for (const row of [task({ company_id: 4 }), task({ organization_id: 2 }),
+    task({ subject_model: "purchase_order" }), task({ summary: { subjectId: "43" } }),
+    task({ subjectId: undefined, summary: { subjectId: "4 2" } })]) {
+    assert.equal(resolveSaleOrderApprovalTask([row], scope, 42n), null)
+  }
+  for (const id of ["7 1", "7_1", "0", Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => resolveSaleOrderApprovalTask([task({ id })], scope, 42n), /canonical ID/)
+  }
+  const id = "18446744073709551615"
+  assert.equal(resolveSaleOrderApprovalTask([task({ id })], scope, 42n)?.href, `/approvals?taskId=${id}&taskCompany=3`)
 })

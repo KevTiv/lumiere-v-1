@@ -26,6 +26,8 @@ const KNOWN_ACTIONS = new Set<Action>([
   "write",
   "admin",
   "approve",
+  "reject",
+  "complete",
   "post",
   "reconcile",
   "reverse",

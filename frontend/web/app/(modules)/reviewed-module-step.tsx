@@ -1,17 +1,20 @@
 "use client"
 
 import { matchingActions, type ReviewRequest } from "../../lib/reviewed-action-intent"
+import { recoverTaskReceipt, submitTaskOnce } from "../../lib/reviewed-task-attempt"
 import { drawerSummary } from "../../lib/reviewed-business-steps"
 import { useEffect, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { parseRecordId } from "@lumiere/erp-shared/u64"
+import { stbTimestampToExactIso } from "@lumiere/erp-shared/stb-timestamp"
 import { useClaimHumanTask, useDecideHumanTask } from "@lumiere/query-hooks/hooks/approvals"
 import { invalidateQueryResources } from "@lumiere/query-hooks/hooks/workflow"
 import { Button } from "@lumiere/ui/components/button"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
 import { decideReviewedTask, nextModuleActions, eligible, type ModuleAction, readModuleRecord, runModuleStep, type ModuleReview } from "../../lib/reviewed-module-actions"
 
-export default function ReviewedModuleStep({ organizationId, companyId, actorIdentity, actions, authorizationKey, request, onRequestHandled }: {
+export default function ReviewedModuleStep({ organizationId, companyId, actorIdentity, actions, authorizationKey, conversationKey, request, onRequestHandled }: {
+  conversationKey?: string | null
   request?: ReviewRequest; onRequestHandled?: () => void
   organizationId: number; companyId: number; actorIdentity: string; actions: ModuleAction[]; authorizationKey: string
 }) {
@@ -32,8 +35,9 @@ export default function ReviewedModuleStep({ organizationId, companyId, actorIde
   const [message, setMessage] = useState("")
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
-  const live = useRef({ active: true, actions, scope })
-  live.current = { ...live.current, actions, scope }
+  const connection = useRef(0)
+  const live = useRef({ active: true, actions, scope, conversationKey })
+  live.current = { ...live.current, actions, scope, conversationKey }
   const decide = useDecideHumanTask(organizationId, scope)
   const claim = useClaimHumanTask(organizationId, scope)
   const qc = useQueryClient()
@@ -45,6 +49,19 @@ export default function ReviewedModuleStep({ organizationId, companyId, actorIde
   const action = actions.find(item => item.label === selected)
   const current = review && action === review.action &&
     JSON.stringify(review.scope) === JSON.stringify(scope) ? review : undefined
+  useEffect(() => {
+    if (action?.resource !== "workflow-human-tasks") return
+    const disconnect = () => {
+      connection.current++
+      setReview(undefined)
+      setCompleted(undefined)
+      setChecked(false)
+      setMessage("Reconnect and review the task to check its current assignment and any pending receipt.")
+    }
+    window.addEventListener("offline", disconnect)
+    return () => window.removeEventListener("offline", disconnect)
+  }, [action])
+
   function reset() {
     setReview(undefined)
     setCompleted(undefined)
@@ -69,18 +86,23 @@ export default function ReviewedModuleStep({ organizationId, companyId, actorIde
   }, [request, busy, onRequestHandled, actions])
   async function run(submit: boolean) {
     if (!action || pending.current) return
-    const allowed = () => live.current.active && live.current.actions.includes(action) &&
+    const started = connection.current
+    const allowed = () => live.current.active && started === connection.current &&
+      live.current.conversationKey === conversationKey && live.current.actions.includes(action) &&
       JSON.stringify(live.current.scope) === JSON.stringify(scope)
     pending.current = true
     setBusy(true)
     try {
       const id = parseRecordId(record)
       if (!id) throw new Error("Enter a positive record ID.")
+      const handoff = () => ({ action, scope, id, conversationKey, permitted: allowed, storage: window.sessionStorage })
       if (submit) {
         if (!current || !checked || current.id !== id) throw new Error("Review this record first.")
         if (action.decision) {
           await decideReviewedTask(current, allowed, async (taskId, expectedTaskRevision, expectedInstanceRevision, decision) => {
-            await decide.mutateAsync({ taskId, companyId, expectedTaskRevision, expectedInstanceRevision, decision: { tag: decision } })
+            await submitTaskOnce(handoff(), current, async proof => {
+              await decide.mutateAsync({ ...proof, taskId, companyId, expectedTaskRevision, expectedInstanceRevision, decision: { tag: decision } })
+            })
           })
           if (allowed()) {
             reset()
@@ -89,7 +111,9 @@ export default function ReviewedModuleStep({ organizationId, companyId, actorIde
           return
         }
         const result = await runModuleStep(current, input, allowed, async (taskId, expectedRevision) => {
-          await claim.mutateAsync({ taskId, companyId, expectedRevision })
+          await submitTaskOnce(handoff(), current, async proof => {
+            await claim.mutateAsync({ ...proof, taskId, companyId, expectedRevision })
+          })
         }, undefined, fields)
         if (allowed()) {
           reset()
@@ -98,10 +122,16 @@ export default function ReviewedModuleStep({ organizationId, companyId, actorIde
         }
       } else {
         reset()
+        if (action.resource === "workflow-human-tasks" && await recoverTaskReceipt(handoff())) {
+          if (allowed()) setMessage(`Verified saved receipt · ${action.label} · #${id}`)
+          return
+        }
+        if (!allowed()) return
         const result = await readModuleRecord(action, id, scope)
         if (allowed()) setReview(result)
       }
     } catch (error) {
+      if (!allowed()) return
       reset()
       setMessage(error instanceof Error ? error.message : "The outcome is unconfirmed. Review the record again.")
     } finally {
@@ -150,8 +180,27 @@ export default function ReviewedModuleStep({ organizationId, companyId, actorIde
         {current && <>
           <p>Organization #{organizationId}{action.organizationOnly ? " · Shared across the organization" : ` · Company #${companyId}`}</p>
           <p className="break-words">#{String(current.id)} {typeof title === "string" && title} · {action.field} · {current.value || "empty"}</p>
+          {action.resource === "warehouse-tasks" && (
+            <p className="text-xs">
+              {current.row.userId === null ? "Unassigned" : eligible(current) ? "Assigned to you" : "Check assignment in Warehouse"}
+              {current.row.pickingId != null && ` · Transfer #${String(current.row.pickingId)}`}
+            </p>
+          )}
+          {action.resource === "inventory-exceptions" && typeof current.row.dedupeKey === "string" && (
+            <p className="text-xs">Issue {current.row.dedupeKey} · Detected {stbTimestampToExactIso(current.row.detectedAt)}</p>
+          )}
+          {action.resource === "consignment-agreements" && (
+            <p className="text-xs">Created {stbTimestampToExactIso(current.row.createDate)} · Updated {stbTimestampToExactIso(current.row.writeDate)}</p>
+          )}
+          {action.resource === "timesheets" && action.to === "draft" && current.row.timesheetInvoiceId != null && (
+            <p className="text-xs">Billed hours cannot be reopened.</p>
+          )}
+          {action.resource === "timesheets" && action.to === "draft" && current.row.isTimerRunning === true && (
+            <p className="text-xs">Stop the timer before reopening this timesheet.</p>
+          )}
           {["projectId", "stageId", "teamId", "employeeId", "fiscalYearId", "journalId", "amount", "balanceStart", "balanceEnd", "unitAmount", "date", "driverId", "warehouseId", "stockLocation", "accountMoveId", "reimbursementMoveId", "partnerId", "currencyId", "amountTotal", "totalAmount", "originalValue", "value", "productId", "productQty", "qtyProduced", "invoiceCount", "workSourceTitle", "dateFrom", "dateTo"].map(field => {
-            const value = current.row[field]
+            const value = field === "date" && action.resource === "timesheets"
+              ? stbTimestampToExactIso(current.row.date)?.slice(0, 10) : current.row[field]
             if (typeof value !== "string" && typeof value !== "number") return null
             return <p className="text-xs" key={field}>{field.replace(/[A-Z]/g, letter => " " + letter.toLowerCase())} · {value}</p>
           })}
@@ -160,7 +209,11 @@ export default function ReviewedModuleStep({ organizationId, companyId, actorIde
               Account #{String(line.accountId)} · Debit {String(line.debit)} · Credit {String(line.credit)}
             </p>)}
           {action.to === "toclose" && eligible(current) && <p>Record {Number(current.row.productQty) - Number(current.row.qtyProduced)} units produced.</p>}
-          {action.decision && <p>Confirm the decision for this task and the linked source document.</p>}
+          {current.task && <p>
+            {current.task.source.model.replaceAll("_", " ")} #{current.task.source.id}
+            {" · "}Task revision {current.task.revision} · Workflow #{current.task.source.instanceId} revision {current.task.instanceRevision}
+            {" · "}<a className="underline" href={`/approvals?taskId=${current.id}&taskCompany=${companyId}`}>Open approval</a>
+          </p>}
           {action.resource === "pos-sessions" && <p>{drawerSummary(current.row)}</p>}
           {eligible(current) ? <>
             {action.controls?.map(([key,label,kind]) => <label key={key} className="block text-xs">{label}

@@ -34,7 +34,7 @@ export default function SalesContinuation({ organizationId, companyId, draftId, 
     if (!["confirm", "postPayment", "postRefund", "approval"].includes(progress.stage) &&
         !(progress.stage === "bank" && progress.paymentId)) return progress
     // A native gate can create a task while leaving the document in its original state.
-    const tasks = await fetchQueryList("/api/query/workflow-human-tasks-inbox", "Could not check pending approvals.")
+    const tasks = await fetchQueryList(`/api/query/workflow-human-tasks-inbox?companyId=${companyId}`, "Could not check pending approvals.")
       .catch((error: unknown) => {
         // Users without inbox access still go through the native approval gate.
         if (error instanceof Error && Reflect.get(error, "status") === 403) return []

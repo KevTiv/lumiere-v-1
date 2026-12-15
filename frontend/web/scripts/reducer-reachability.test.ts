@@ -47,6 +47,43 @@ test('resolves imported command callbacks, helper arguments and conditional name
   assert.equal(result.mountedBy(hooks, 'useOrders', client), true)
 })
 
+test('traces an imported command alias through the mounted filtered menu and its nested action lists', () => {
+  const catalog = 'frontend/web/lib/catalog.ts'
+  const nested = 'frontend/web/lib/nested.ts'
+  const result = scan({
+    [page]: `import { choices } from "@/lib/catalog"
+      export default function Page() { return choices().map(item => <button onClick={item.build} />) }`,
+    [catalog]: `
+      import { stdbBffCommandPost as command } from "@lumiere/stdb/commands"
+      import { extra } from "./nested"
+      const actions = [
+        { build: () => command("resolve_inventory_exception", {}) },
+        { build: () => command("activate_consignment_agreement", {}) },
+        ...extra,
+      ]
+      const hidden = [{ build: () => command("unmounted", {}) }]
+      export function choices() {
+        const command = () => null
+        command("shadowed", {})
+        return actions.filter(item => item.visible)
+      }`,
+    [nested]: `
+      import { stdbBffCommandPost as send } from "@lumiere/stdb/commands"
+      import { stdbBffCommandPost as other } from "./unrelated"
+      export const extra = [
+        { build: () => send("receive_consignment_stock", {}) },
+        { build: () => send("reopen_timesheets", {}) },
+        { build: () => other("unrelated", {}) },
+      ]`,
+  })
+  assert.deepEqual(result.uiCallers, new Map([
+    ['resolve_inventory_exception', new Set([catalog])],
+    ['activate_consignment_agreement', new Set([catalog])],
+    ['receive_consignment_stock', new Set([nested])],
+    ['reopen_timesheets', new Set([nested])],
+  ]))
+})
+
 test('ignores generated literals, imports, type references, tests, and unmounted hook calls', () => {
   const result = scan({
     [page]: `

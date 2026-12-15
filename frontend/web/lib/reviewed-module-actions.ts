@@ -1,14 +1,19 @@
 import { allowsReviewedAction, type Allows, type ReviewedActionAccess } from "./assistant-permissions"
-import { businessSteps, checkStepFields, type Controls, type StepFields } from "./reviewed-business-steps"
+import {
+  activateConsignmentAgreement, businessSteps, canReceiveConsignment, checkStepFields, resolveInventoryException,
+  type Controls, type StepFields,
+} from "./reviewed-business-steps"
 import { financeSteps } from "./reviewed-finance-steps"
 import { operationActions } from "./reviewed-operations"
 import { lifecycleActions } from "./reviewed-lifecycles"
-import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import { parseRecordId, parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 import { stdbBffCommandPost as command } from "@lumiere/stdb/commands"
 import { stateName } from "@lumiere/query-hooks/hooks/order-to-cash"
 import { advanceReviewedStep } from "@lumiere/query-hooks/hooks/reviewed-step"
 import { apiFetch, type QueryRow as Row } from "@lumiere/query-hooks/http"
+import { identityHex } from "@lumiere/query-hooks/hooks/identity-hex"
+import { approvalRecordId, approvalSelection, approvalSource } from "@lumiere/query-hooks/hooks/approval-controls"
 import { parseWorkBoardPage, workActionsForActor, workBoardQueryPath, type WorkBoardScope } from "@lumiere/query-hooks/hooks/work-board-model"
 
 type Action = ModuleAction
@@ -38,8 +43,7 @@ export const moduleActions: readonly Action[] = [
     field: "state", from: "draft", to: "sale", build: (orderId, companyId) => command("confirm_sales_order", { companyId, orderId }) },
   { module: "purchasing", label: "Confirm purchase order", resource: "purchase-orders", capability: "purchase_order",
     field: "state", from: "draft", to: "purchase", build: orderId => command("confirm_purchase_order", { orderId }) },
-  { module: "inventory", label: "Resolve inventory exception", resource: "inventory-exceptions", capability: "stock_quant", permission: "update",
-    field: "state", from: "open", to: "resolved", build: (exceptionId, companyId) => command("resolve_inventory_exception", { companyId, exceptionId }) },
+  resolveInventoryException,
   { module: "warehouse", label: "Start picking batch", resource: "picking-batches", capability: "stock_picking_batch",
     field: "state", from: "draft", to: "inprogress", build: batchId => command("start_picking_batch", { batchId }) },
   { module: "products", label: "Rename product", resource: "products", capability: "product", organizationOnly: true,
@@ -91,13 +95,13 @@ export const moduleActions: readonly Action[] = [
     build: (_, companyId, __, addressCity) => command("update_company", { companyId, params: stdbParamsToJson({ addressCity }, "UpdateCompanyParams") }) },
   { module: "overview", label: "Mark my notification read", resource: "mail-messages", capability: "mail_message", permission: "read",
     organizationOnly: true, field: "readAt", from: "empty", to: "timestamp", build: messageId => command("mark_notification_read", { messageId }) },
-  { module: "distributor", label: "Activate consignment agreement", resource: "consignment-agreements", capability: "purchase_order",
-    field: "state", from: "draft", to: "active", build: (agreementId, companyId) => command("activate_consignment_agreement", { companyId, agreementId }) },
+  activateConsignmentAgreement,
   ...lifecycleActions,
   ...businessSteps,
   ...(["Approve", "Reject", "Complete"] as const).map(decision => ({
     module: "approvals", label: `${decision} claimed workflow task`,
     resource: "workflow-human-tasks", capability: "workflow_task", field: "status",
+    permission: ({ Approve: "approve", Reject: "reject", Complete: "complete" } as const)[decision],
     from: "claimed", to: { Approve: "approved", Reject: "rejected", Complete: "completed" }[decision], decision,
   })),
   ...operationActions,
@@ -130,6 +134,7 @@ export interface ModuleReview {
   scope: WorkBoardScope
   value: string
   row: Row
+  task?: ReturnType<typeof reviewedTask>
   revision: string
 }
 
@@ -139,6 +144,30 @@ function identity(value: unknown) {
 }
 function identityText(value: unknown) {
   return typeof value === "string" ? value.toLowerCase().replace(/^0x/, "") : ""
+}
+
+// Chat always acts directly. A sole delegate is not an implicit authorization to act as that principal.
+function reviewedTask(row: Row, scope: WorkBoardScope) {
+  const task = parseWorkBoardPage({ data: [row], nextCursor: null }, scope).data[0]!
+  const source = approvalSource(task)
+  if (!source || approvalRecordId(task.organizationId, task.organization_id) !== BigInt(scope.organizationId) ||
+      approvalRecordId(task.companyId, task.company_id) !== BigInt(scope.companyId) ||
+      !approvalRecordId(task.revision) || !approvalRecordId(task.instanceRevision, task.instance_revision)) {
+    throw new Error("The workflow task or linked record revision could not be verified.")
+  }
+  const selection = approvalSelection(task, scope.companyId, "")
+  const claimants = [task.claimedBy, task.claimed_by].filter(value => value != null)
+  const actor = identityHex(scope.actorIdentity)
+  if (!actor) throw new Error("The current reviewer could not be verified.")
+  const assigned = task.workAssignedToMe && claimants.length > 0 && claimants.every(value => identityHex(value) === actor)
+  const actions = workActionsForActor(task, "")
+  return {
+    source, assigned,
+    claimable: !task.workAssignedToMe && !claimants.length && actions.includes("claim"),
+    decisions: actions.filter(action => action !== "reject" || !(task.requireCommentOnReject || task.require_comment_on_reject)),
+    revision: selection.expectedTaskRevision,
+    instanceRevision: selection.expectedInstanceRevision,
+  }
 }
 
 export function inspectModuleRecord(action: Action, id: bigint, scope: WorkBoardScope, row: Row): ModuleReview {
@@ -158,7 +187,8 @@ export function inspectModuleRecord(action: Action, id: bigint, scope: WorkBoard
     action.to === "timestamp" ? (raw === null ? "empty" : micros(raw) && "timestamp") :
     typeof raw === "boolean" ? String(raw) : stateName(raw).replaceAll("_", "")
   if (typeof value !== "string" || (!action.input && !value)) throw new Error("The record state is unavailable.")
-  return { scope, action, id, row, value, revision: JSON.stringify([scope, row]) }
+  const task = action.resource === "workflow-human-tasks" ? reviewedTask(row, scope) : undefined
+  return { scope, action, id, row, value, task, revision: JSON.stringify([scope, row]) }
 }
 
 
@@ -174,13 +204,12 @@ export async function readModuleRecord(action: Action, id: bigint, scope: WorkBo
   const body = await response.json()
   let row: Row | null = body.data
   if (workflow) {
-    const matches = parseWorkBoardPage(body, scope).data.filter(item => String(item.id) === String(id))
-    const task = matches[0]
-    if (matches.length !== 1 || !task || !Number.isSafeInteger(task.revision) ||
-        (stateName(task.status) === "open" && !workActionsForActor(task).includes("claim"))) {
-      throw new Error("This workflow task is not available to claim.")
+    if (!Array.isArray(body.data) || body.data.length !== 1 || body.nextCursor !== null ||
+        (body.complete !== undefined && body.complete !== true)) {
+      throw new Error("This workflow task is not available in the active company.")
     }
-    row = { ...task, allowedDecisions: workActionsForActor(task), organizationId: task.organizationId ?? task.organization_id, companyId: task.companyId ?? task.company_id }
+    const [task] = body.data
+    row = { ...task, organizationId: task.organizationId ?? task.organization_id, companyId: task.companyId ?? task.company_id }
   } else if (list) {
     // Preserve folder visibility and sharing checks on the document owner route.
     const matches = Array.isArray(body.data) ? body.data.filter((item: Row) => String(item.id) === String(id)) : []
@@ -230,10 +259,12 @@ export async function readModuleRecord(action: Action, id: bigint, scope: WorkBo
     }
   }
   if (action.field === "consignedQuantity") {
+    if (!canReceiveConsignment(row)) throw new Error("Review an active consignment agreement with its vendor, product and warehouse.")
     const { data: warehouse } = await detail("warehouses", recordId(row.warehouseId), scope)
     if (warehouse.active !== true) throw new Error("The stock warehouse is inactive.")
     const location = recordId(warehouse.lotStockId)
     const result = await detail("stock-locations", location, scope, true)
+    if (result.data.active !== true) throw new Error("The stock location is inactive.")
     const quants = result.relations?.quants
     if (!Array.isArray(quants)) throw new Error("Stock could not be verified.")
     const owner = recordId(row.partnerId)
@@ -245,7 +276,9 @@ export async function readModuleRecord(action: Action, id: bigint, scope: WorkBo
           recordId(quant.locationId) !== location || seen.has(recordId(quant.id)) || !Object.hasOwn(quant,"ownerId") ||
           !Object.hasOwn(quant,"lotId") || !Object.hasOwn(quant,"packageId")) throw new Error("Incomplete stock details.")
       seen.add(recordId(quant.id))
-      if (parseStrictU64(quant.ownerId) === owner && recordId(quant.productId) === product && !quant.lotId && !quant.packageId) {
+      const ownerId = parseRecordId(quant.ownerId)
+      if (quant.ownerId !== null && !ownerId) throw new Error("Incomplete stock details.")
+      if (ownerId === owner && recordId(quant.productId) === product && quant.lotId === null && quant.packageId === null) {
         if (typeof quant.quantity !== "number" || !Number.isFinite(quant.quantity)) throw new Error("Missing stock quantity.")
         total += quant.quantity
       }
@@ -269,8 +302,12 @@ async function detail(resource: string, key: bigint, scope: WorkBoardScope, rela
 export function eligible(review: ModuleReview) {
   const { action, value, row, scope } = review
   if (action.requires && !action.requires(row, scope)) return false
-  if (action.decision && (row.workAssignedToMe !== true || !Array.isArray(row.allowedDecisions) ||
-      !row.allowedDecisions.includes(action.decision.toLowerCase()))) return false
+  if (action.resource === "workflow-human-tasks") {
+    const { task } = review
+    return !!task && value === action.from && (action.decision
+      ? task.assigned && task.decisions.some(item => item === action.permission)
+      : task.claimable)
+  }
   if (action.resource === "documents" && action.to === "false" &&
       identity(row.lockedBy) !== identityText(scope.actorIdentity)) return false
   return action.field === "consignedQuantity" || !!action.input || value === action.from || !!action.allowed?.includes(value)
@@ -284,8 +321,7 @@ export function nextModuleActions(review: ModuleReview, actions: readonly Action
     // Activation does not read stock. Offer the stock review only after a linked
     // agreement is active. The receipt still needs its own fresh quantity check.
     if (next.field === "consignedQuantity") {
-      return review.row.state === "active" &&
-        [review.row.partnerId, review.row.productId, review.row.warehouseId].every(value => !!parseStrictU64(value))
+      return canReceiveConsignment(review.row)
     }
     try { return eligible(inspectModuleRecord(next, review.id, review.scope, review.row)) }
     catch { return false }
@@ -301,6 +337,7 @@ export function runModuleStep(reviewed: ModuleReview, input: string, permitted: 
   for (const [name] of action.controls ?? []) fields[name] = supplied[name]?.trim()
   if (action.resource === "pos-sessions" && action.from === "opened") fields.requestId = crypto.randomUUID()
   if (action.decision) throw new Error("Workflow decisions require canonical task verification.")
+  let claimVerified = false
   const matches = (current: ModuleReview) => current.action === action && current.id === id &&
     JSON.stringify(current.scope) === JSON.stringify(scope) && moduleActions.includes(action) && permitted()
   return advanceReviewedStep({
@@ -315,7 +352,9 @@ export function runModuleStep(reviewed: ModuleReview, input: string, permitted: 
     async write(current) {
       if (action.resource === "workflow-human-tasks") {
         if (!Number.isSafeInteger(Number(id))) throw new Error("Invalid task ID.")
-        return claim(Number(id), Number(current.row.revision))
+        await claim(Number(id), current.task!.revision)
+        claimVerified = true
+        return
       }
       const request = action.build!(id, BigInt(scope.companyId), current.row, text, fields)
       const response = await apiFetch(request.urlPath, request.init)
@@ -326,8 +365,11 @@ export function runModuleStep(reviewed: ModuleReview, input: string, permitted: 
           (action.field !== "consignedQuantity" && result.value !== (action.input ? text : action.to) && !action.outcomes?.includes(result.value)) ||
           (action.verify && !action.verify(result.row, current.row, fields, scope))) return false
       switch (action.resource) {
-        case "workflow-human-tasks": return result.row.workAssignedToMe === true &&
-          Number(result.row.revision) > Number(current.row.revision)
+        // An unknown claim cannot be proven from status alone, even if the same operator won in a second tab.
+        case "workflow-human-tasks": return claimVerified && !!result.task?.assigned && !!current.task &&
+          result.task.revision === current.task.revision + 1 &&
+          result.task.instanceRevision === current.task.instanceRevision &&
+          JSON.stringify(result.task.source) === JSON.stringify(current.task.source)
         case "activities": return stateName(result.row.state) === "done"
         case "documents": return action.to === "false" ? !identity(result.row.lockedBy) :
           identity(result.row.lockedBy) === identityText(scope.actorIdentity)
@@ -348,12 +390,12 @@ export async function decideReviewedTask(reviewed: ModuleReview, permitted: () =
   read = () => readModuleRecord(reviewed.action, reviewed.id, reviewed.scope)) {
   const { action, id } = reviewed
   const fresh = await read()
-  const taskRevision = Number(fresh.row.revision)
-  const instanceRevision = Number(fresh.row.instanceRevision ?? fresh.row.instance_revision)
+  const task = fresh.task
   if (!action.decision || !moduleActions.includes(action) || !permitted() || fresh.action !== action ||
       fresh.id !== id || !eligible(fresh) || fresh.revision !== reviewed.revision ||
-      ![Number(id), taskRevision, instanceRevision].every(n => Number.isSafeInteger(n) && n > 0)) {
+      !task || !Number.isSafeInteger(Number(id))) {
     throw new Error("The workflow task or your access changed. Review it again.")
   }
-  await decide(Number(id), taskRevision, instanceRevision, action.decision)
+  await decide(Number(id), task.revision, task.instanceRevision, action.decision)
+  if (!permitted()) throw new Error("Your workflow access changed. Reopen the task to check the outcome.")
 }

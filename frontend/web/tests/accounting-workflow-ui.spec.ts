@@ -1,3 +1,4 @@
+import { humanTaskDecisionExpectation } from "../../packages/query-hooks/src/hooks/human-task-command"
 import { chooseSelectOptionByTriggerValue } from "./e2e/helpers-legacy"
 import { test as base, expect, type Locator, type Page } from "@playwright/test"
 
@@ -484,7 +485,7 @@ base("reviewed Sales workflow shows all cross-order targets before combining a p
 
 base("reviewed module workflow needs a new review after a stale read and at every warehouse step", async ({ page }) => {
   base.setTimeout(90_000)
-  const record = { id: 21, companyId: 4, organizationId: 7, state: "pending", name: "Pack shipment" }
+  const record = { id: 21, companyId: 4, organizationId: 7, state: "pending", userId: "ab".repeat(32), pickingId: 31, name: "Pack shipment" }
   const writes: string[] = []
   await page.route("**/api/**", async route => {
     const request = route.request()
@@ -532,10 +533,12 @@ base("reviewed module workflow needs a new review after a stale read and at ever
   const check = page.getByRole("checkbox")
   await button("Review record").click()
   await check.check()
-  record.name = "Pack revised shipment"
+  record.userId = "cd".repeat(32)
   await button("Start warehouse task").click()
   await expect(page.getByRole("status")).toContainText("Review it again")
   expect(writes).toEqual([])
+  record.userId = "ab".repeat(32)
+  record.name = "Pack revised shipment"
   await button("Review record").click()
   await expect(page.getByText(/Pack revised shipment/)).toBeVisible()
   await check.check()
@@ -563,7 +566,7 @@ base("reviewed module workflow discards a pending confirmation when the operator
       return route.abort()
     }
     if (++reads === 2) await pause
-    return route.fulfill({ json: { data: { id: 21, companyId: 4, organizationId: 7, state: "pending" } } })
+    return route.fulfill({ json: { data: { id: 21, companyId: 4, organizationId: 7, state: "pending", userId: null, pickingId: null } } })
   })
   await page.goto("/reviewed-module")
   await expect(page.getByRole("main")).toHaveAttribute("data-hydrated", "true", { timeout: 30_000 })
@@ -586,4 +589,81 @@ base("reviewed module workflow discards a pending confirmation when the operator
   await expect(page.getByRole("combobox", { name: "ERP action" })).toHaveText("Choose an action")
   await expect(page.getByRole("checkbox")).toHaveCount(0)
   expect(writes).toEqual([])
+})
+
+base("reviewed module workflow checks the direct reviewer and recovers only the original receipt after reconnect", async ({ page }) => {
+  base.setTimeout(90_000)
+  const actor = "ab".repeat(32)
+  const row = {
+    id: 21, companyId: 4, organizationId: 7, revision: 3, instanceRevision: 8, workflowInstanceId: 32,
+    subjectModel: "sale_order", subjectId: 42, subjectRevisionHash: `sha256:${"a".repeat(64)}`,
+    status: "Claimed", workAssignedToMe: true, claimedBy: actor, directlyEligible: true,
+    workModule: "sales", workActions: ["approve"], workTeamRefs: [],
+  }
+  let receipt: Awaited<ReturnType<typeof humanTaskDecisionExpectation>> | undefined
+  let connected = false
+  let writes = 0
+  await page.route("**/api/**", async route => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (request.method() === "POST") {
+      expect(url.pathname).toBe("/api/operations/erp.decide_workflow_human_task")
+      const { params } = request.postDataJSON()
+      expect(params).toMatchObject({
+        task_id: 21, company_id: 4, expected_task_revision: 3, expected_instance_revision: 8,
+        decision: { approve: [] }, acting_for: { none: [] },
+      })
+      writes++
+      receipt = await humanTaskDecisionExpectation({
+        actorIdentity: actor, organizationId: 7, companyId: 4, authorizationKey: "fixture", scope: "finance", view: "eligible",
+      }, {
+        taskId: 21, companyId: 4, expectedTaskRevision: 3, expectedInstanceRevision: 8, decision: { tag: "Approve" },
+        attempt: { idempotencyKey: params.idempotency_key, correlationId: params.correlation_id },
+      })
+      Object.assign(row, { status: "Approved", revision: 4, workActions: [] })
+      return route.abort("failed")
+    }
+    expect(request.method()).toBe("GET")
+    expect(url.pathname).toBe("/api/query/workflow-human-tasks")
+    expect(url.searchParams.get("companyId")).toBe("4")
+    expect(url.searchParams.get("taskId")).toBe("21")
+    if (receipt) {
+      expect(url.searchParams.get("idempotencyKey")).toBe(receipt.idempotencyKey)
+      expect(url.searchParams.get("inputHash")).toBe(receipt.inputHash)
+    }
+    const commandEvidence = connected && receipt
+      ? { ...receipt, workflowInstanceId: "32", resultRevision: "4", resultStatus: "Approved", eventId: "101" }
+      : null
+    return route.fulfill({ json: { data: [row], nextCursor: null, commandEvidence } })
+  })
+  const button = (name: string) => page.getByRole("button", { name, exact: true })
+  const action = "Approve claimed workflow task"
+  async function review() {
+    await page.goto("/reviewed-module")
+    await expect(page.getByRole("main")).toHaveAttribute("data-hydrated", "true", { timeout: 30_000 })
+    await button("Enable workflow approval").click()
+    await expect(button("Revoke workflow approval")).toBeVisible()
+    const message = page.getByLabel("Operator message")
+    await message.fill(`/review ${action} #21`)
+    await message.press("Enter")
+    await button("Review record").click()
+  }
+  await review()
+  await expect(page.getByText(/sale order #42/)).toContainText("Task revision 3")
+  await expect(page.getByRole("link", { name: "Open approval" })).toHaveAttribute("href", "/approvals?taskId=21&taskCompany=4")
+  await page.getByRole("checkbox").check()
+  row.claimedBy = "cd".repeat(32)
+  await button(action).click()
+  await expect(page.getByRole("status")).toContainText("Review it again")
+  expect(writes).toBe(0)
+  row.claimedBy = actor
+  await button("Review record").click()
+  await page.getByRole("checkbox").check()
+  await button(action).click()
+  await expect(page.getByRole("status")).toContainText("unconfirmed")
+  connected = true
+  await review()
+  await expect(page.getByRole("status")).toContainText("Verified saved receipt")
+  await expect(page.getByRole("checkbox")).toHaveCount(0)
+  expect(writes).toBe(1)
 })

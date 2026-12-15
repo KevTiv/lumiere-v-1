@@ -1,9 +1,11 @@
 import type { QueryRow as Row } from "@lumiere/query-hooks/http"
-import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import { parseRecordId, parseStrictU64 } from "@lumiere/erp-shared/u64"
+import { stbTimestampMicros } from "@lumiere/erp-shared/stb-timestamp"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 import { stdbBffCommandPost as command } from "@lumiere/stdb/commands"
 import { canReviewDrawer, drawerDecision, posActorHex } from "@lumiere/query-hooks/hooks/pos-drawer"
 import { buildPostParams, buildReimburseParams } from "../app/(modules)/expenses/expense-report-finance"
+import { identityHex } from "@lumiere/query-hooks/hooks/identity-hex"
 import { buildTaskStateCommand } from "@lumiere/query-hooks/hooks/task-state-command"
 import type { ModuleAction } from "./reviewed-module-actions"
 
@@ -24,9 +26,19 @@ export function checkStepFields(controls: Controls, fields: StepFields) {
   }
 }
 
+// A null owner means shared work. A masked owner or transfer cannot be verified.
+function warehouseAssignment(row: Row, actor: string) {
+  const identity = identityHex(actor)
+  return !!identity && (row.userId === null || identityHex(row.userId) === identity) &&
+    (row.pickingId === null || !!parseRecordId(row.pickingId))
+}
+
 const task = (label: string, from: string, newStatus: string, allowed?: string[]): ModuleAction => ({
   module: "warehouse", resource: "warehouse-tasks", capability: "warehouse_task", permission: "update",
   label, field: "state", from, to: newStatus.replaceAll("_", ""), allowed,
+  requires: (row, scope) => warehouseAssignment(row, scope.actorIdentity),
+  verify: (row, before, _, scope) => warehouseAssignment(row, scope.actorIdentity) &&
+    identityHex(row.userId) === identityHex(before.userId) && row.pickingId === before.pickingId,
   build: (taskId, companyId) => command("update_warehouse_task_status", { companyId, taskId, newStatus }),
 })
 const device = (label: string, from: string, status: string, allowed?: string[]): ModuleAction => ({
@@ -77,6 +89,62 @@ const timesheet = {
     JSON.stringify(row.date) === JSON.stringify(before.date),
 } as const
 
+function unbilledTimesheet(row: Row) {
+  return timesheet.requires(row) && row.timesheetInvoiceId === null && row.isTimerRunning === false &&
+    stbTimestampMicros(row.date) !== null && stbTimestampMicros(row.writeDate) !== null
+}
+
+function timestampAdvanced(before: unknown, after: unknown) {
+  const start = stbTimestampMicros(before)
+  const end = stbTimestampMicros(after)
+  return start !== null && end !== null && end > start
+}
+
+function inventoryIssue(row: Row) {
+  const source = row.exceptionType === "short_atp" ? row.quantId :
+    row.exceptionType === "expired_lot" ? row.lotId :
+    row.exceptionType === "open_qc" ? row.qualityCheckId : null
+  const id = parseRecordId(source)
+  return !!id && row.dedupeKey === `${row.exceptionType}:${id}` &&
+    typeof row.summary === "string" && !!row.summary.trim() && stbTimestampMicros(row.detectedAt) !== null
+}
+
+export const resolveInventoryException: ModuleAction = {
+  module: "inventory", label: "Resolve inventory exception", resource: "inventory-exceptions",
+  capability: "stock_quant", permission: "update", field: "state", from: "open", to: "resolved",
+  requires: row => inventoryIssue(row) && row.resolvedAt === null,
+  build: (exceptionId, companyId) => command("resolve_inventory_exception", { companyId, exceptionId }),
+  verify: (row, before) => inventoryIssue(row) &&
+    ["dedupeKey", "summary", "productId", "locationId", "quantId", "lotId", "qualityCheckId"].every(key => row[key] === before[key]) &&
+    stbTimestampMicros(row.detectedAt) === stbTimestampMicros(before.detectedAt) &&
+    timestampAdvanced(before.detectedAt, row.resolvedAt),
+}
+
+const agreement = {
+  module: "distributor", resource: "consignment-agreements", capability: "purchase_order",
+  grants: [["consignment_agreement", "read"]],
+} as const
+const agreementLinks = ["partnerId", "productId", "warehouseId"]
+function linkedAgreement(row: Row) {
+  const created = stbTimestampMicros(row.createDate)
+  const written = stbTimestampMicros(row.writeDate)
+  return created !== null && written !== null && written >= created &&
+    agreementLinks.every(key => !!parseRecordId(row[key]))
+}
+function sameAgreement(row: Row, before: Row) {
+  return linkedAgreement(row) && agreementLinks.every(key => row[key] === before[key]) &&
+    stbTimestampMicros(row.createDate) === stbTimestampMicros(before.createDate)
+}
+export function canReceiveConsignment(row: Row) {
+  return linkedAgreement(row) && row.state === "active"
+}
+export const activateConsignmentAgreement: ModuleAction = {
+  ...agreement, label: "Activate consignment agreement", field: "state", from: "draft", to: "active",
+  requires: linkedAgreement,
+  build: (agreementId, companyId) => command("activate_consignment_agreement", { companyId, agreementId }),
+  verify: (row, before) => sameAgreement(row, before) && timestampAdvanced(before.writeDate, row.writeDate),
+}
+
 export const businessSteps: readonly ModuleAction[] = [
   task("Start warehouse task", "pending", "in_progress"),
   task("Finish warehouse task", "inprogress", "done"),
@@ -121,18 +189,19 @@ export const businessSteps: readonly ModuleAction[] = [
       params: stdbParamsToJson({ driverId: { some: { none: [] } } }, "UpdateFleetVehicleParams") }),
   },
   {
-    module: "distributor", label: "Receive vendor-owned stock", resource: "consignment-agreements", capability: "purchase_order",
-    permission: "read", grants: [["stock_quant","create"], ["stock_quant","read"], ["warehouse","read"], ["stock_location","read"]],
+    ...agreement, label: "Receive vendor-owned stock", permission: "read",
+    grants: [...agreement.grants, ["stock_quant","create"], ["stock_quant","read"], ["warehouse","read"], ["stock_location","read"]],
     field: "consignedQuantity", from: "stock", to: "stock",
     controls: [["quantity", "Quantity received", "amount"], ["cost", "Unit cost", "amount"]],
-    requires: row => row.state === "active" && Number.isFinite(row.consignedQuantity),
+    requires: row => canReceiveConsignment(row) && !!parseRecordId(row.stockLocation) && Number.isFinite(row.consignedQuantity),
     build: (agreementId, companyId, row, _, fields) => {
       if (!(Number(fields.quantity) > 0)) throw new Error("Choose a positive receipt quantity.")
       return command("receive_consignment_stock", { companyId, params: stdbParamsToJson({
         agreementId, locationId: BigInt(String(row.stockLocation)), quantity: Number(fields.quantity), cost: Number(fields.cost),
       }, "ReceiveConsignmentStockParams") })
     },
-    verify: (row, before, fields) => ["partnerId", "productId", "warehouseId", "stockLocation"].every(key => row[key] === before[key]) &&
+    verify: (row, before, fields) => row.state === "active" && sameAgreement(row, before) &&
+      stbTimestampMicros(row.writeDate) === stbTimestampMicros(before.writeDate) && row.stockLocation === before.stockLocation &&
       Number(row.consignedQuantity) > Number(before.consignedQuantity) &&
       Math.abs(Number(row.consignedQuantity) - Number(before.consignedQuantity) - Number(fields.quantity)) < 1e-9,
   },
@@ -171,6 +240,9 @@ export const businessSteps: readonly ModuleAction[] = [
   },
   {
     ...timesheet, label: "Reopen timesheet", from: "rejected", allowed: ["validated"], to: "draft",
+    requires: unbilledTimesheet,
+    verify: (row, before) => timesheet.verify(row, before) && unbilledTimesheet(row) &&
+      timestampAdvanced(before.writeDate, row.writeDate),
     controls: [["reason", "Reason for reopening", "text"]],
     build: (id, companyId, _, __, fields) => command("reopen_timesheets", {
       params: stdbParamsToJson({ companyId, timesheetIds: [id], reason: fields.reason }, "ReopenTimesheetsParams"),
