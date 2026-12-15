@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { createLumiereApiClient, registerLumiereApiClient } from "@lumiere/api-client"
 import { recoverTaskReceipt, submitTaskOnce } from "./reviewed-task-attempt"
+import { canChangeWarehouseTask } from "./warehouse-task-transitions"
 import { financeSteps } from "./reviewed-finance-steps"
 import { operationActions } from "./reviewed-operations"
 import { decideReviewedTask, nextModuleActions, eligible, canReview, inspectModuleRecord, moduleActions, readModuleRecord, runModuleStep } from "./reviewed-module-actions"
@@ -338,6 +339,20 @@ test("warehouse work advances from pending to done with a fresh review for each 
   assert.deepEqual(nextModuleActions(finished, actions), [])
   await assert.rejects(run(start))
   assert.deepEqual(writes, ["in_progress", "done"])
+})
+
+test("Inventory and chat offer only valid one-way warehouse transitions", () => {
+  const targets = ["pending", "in_progress", "done", "cancelled", "other", "constructor"]
+  const actions = moduleActions.filter(action => action.resource === "warehouse-tasks")
+  for (const [state, expected] of [
+    ["pending", ["in_progress", "cancelled"]], ["in_progress", ["done", "cancelled"]],
+    ["done", []], ["cancelled", []], ["unknown", []],
+  ] as const) {
+    const row = { organizationId: 7, companyId: 4, id: 21, userId: null, pickingId: null, state }
+    assert.deepEqual(targets.filter(target => canChangeWarehouseTask(state, target)), expected)
+    const chat = actions.filter(action => eligible(inspectModuleRecord(action, 21n, scope, row)))
+    assert.deepEqual(chat.map(action => action.to), expected.map(status => status.replaceAll("_", "")))
+  }
 })
 
 test("resolving a stock issue requires the same source and a fresh resolution timestamp", () => {

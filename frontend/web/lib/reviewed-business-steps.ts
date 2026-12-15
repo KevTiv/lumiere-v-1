@@ -7,6 +7,7 @@ import { canReviewDrawer, drawerDecision, posActorHex } from "@lumiere/query-hoo
 import { buildPostParams, buildReimburseParams } from "../app/(modules)/expenses/expense-report-finance"
 import { identityHex } from "@lumiere/query-hooks/hooks/identity-hex"
 import { buildTaskStateCommand } from "@lumiere/query-hooks/hooks/task-state-command"
+import { canChangeWarehouseTask, warehouseTaskSources, type WarehouseTaskTarget } from "./warehouse-task-transitions"
 import type { ModuleAction } from "./reviewed-module-actions"
 
 export type StepFields = Record<string, string>
@@ -33,10 +34,11 @@ function warehouseAssignment(row: Row, actor: string) {
     (row.pickingId === null || !!parseRecordId(row.pickingId))
 }
 
-const task = (label: string, from: string, status: string, allowed?: string[]): ModuleAction => ({
+const task = (label: string, status: WarehouseTaskTarget): ModuleAction => ({
   module: "warehouse", resource: "warehouse-tasks", capability: "warehouse_task", permission: "update",
-  label, field: "state", from, to: status.replaceAll("_", ""), allowed,
-  requires: (row, scope) => (row.state === "pending" || row.state === "in_progress") &&
+  label, field: "state", from: warehouseTaskSources[status][0].replaceAll("_", ""), to: status.replaceAll("_", ""),
+  allowed: warehouseTaskSources[status].slice(1).map(state => state.replaceAll("_", "")),
+  requires: (row, scope) => canChangeWarehouseTask(row.state, status) &&
     warehouseAssignment(row, scope.actorIdentity),
   // The reducer claims shared work in the same transaction. The target state
   // alone cannot prove which operator won a concurrent start.
@@ -158,9 +160,9 @@ export const activateConsignmentAgreement: ModuleAction = {
 }
 
 export const businessSteps: readonly ModuleAction[] = [
-  task("Start warehouse task", "pending", "in_progress"),
-  task("Finish warehouse task", "inprogress", "done"),
-  task("Cancel warehouse task", "pending", "cancelled", ["inprogress"]),
+  task("Start warehouse task", "in_progress"),
+  task("Finish warehouse task", "done"),
+  task("Cancel warehouse task", "cancelled"),
   device("Record device pairing", "offline", "Pairing", ["error"]),
   device("Mark device online", "pairing", "Online", ["connectednoserver", "offline", "error"]),
   device("Record device error", "online", "Error", ["pairing", "connectednoserver"]),
