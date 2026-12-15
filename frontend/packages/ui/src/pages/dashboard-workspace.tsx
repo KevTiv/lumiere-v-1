@@ -88,6 +88,16 @@ function MobileCompanySwitcher() {
   return isMobile && !openMobile ? <div className="max-w-32 min-w-0"><CompanySwitcher className="h-8 max-w-full py-1" /></div> : null
 }
 
+function MobileAccountMenu() {
+  const { isMobile } = useSidebar()
+  const account = useWorkspaceAccount()
+  return isMobile && account ? (
+    <div className="w-11 shrink-0">
+      <WorkspaceAccountMenu {...account} collapsed />
+    </div>
+  ) : null
+}
+
 export interface DashboardAccountProps {
   userProfile?: { name?: string | null; firstName?: string | null; lastName?: string | null; email?: string | null }
   onSignOut?: () => void | Promise<void>
@@ -120,7 +130,7 @@ export function WorkspaceAccountMenu({
 }) {
   const { theme, setTheme, density, setDensity } = useTheme()
   const { t } = useTranslation()
-  const { preferredOpen, setOpen, setOpenMobile } = useSidebar()
+  const { isMobile, preferredOpen, setOpen, setOpenMobile } = useSidebar()
   const { currentUser, roles, checkPermission, permissionsReady } = useRBAC()
   const [signingOut, setSigningOut] = useState(false)
   const userLabel = accountUserLabel(userProfile) || currentUser?.name?.trim() || t("nav.signedIn")
@@ -150,7 +160,7 @@ export function WorkspaceAccountMenu({
             title={collapsed ? userLabel : undefined}
             className={cn(
               "flex w-full items-center gap-2.5 rounded-md px-1 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-muted",
-              collapsed ? "h-10 justify-center px-0" : "h-11",
+              collapsed ? "h-10 justify-center px-0 pointer-coarse:h-11" : "h-11",
             )}
           />
         }
@@ -172,7 +182,7 @@ export function WorkspaceAccountMenu({
           </>
         ) : null}
       </PopoverTrigger>
-      <PopoverContent side="top" align="start" sideOffset={6} className="w-[268px] gap-0 p-1">
+      <PopoverContent side={isMobile ? "bottom" : "top"} align={isMobile ? "end" : "start"} sideOffset={6} className="w-[268px] gap-0 p-1">
         <div className="flex min-w-0 items-center gap-2.5 px-2 py-2" data-testid="workspace-user">
           <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
             {accountUserInitials(userLabel)}
@@ -359,6 +369,7 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
                 </Button>
                 {headerTools}
                 {notifications}
+                <MobileAccountMenu />
               </div>
             </header>
             <HeaderTrailingProvider value={null}>

@@ -272,7 +272,7 @@ function DashboardSidebarContent({
           </button>
         )}
 
-        {account ? (
+        {account && !isMobile ? (
           <WorkspaceAccountMenu
             userProfile={account.userProfile}
             onSignOut={account.onSignOut}
