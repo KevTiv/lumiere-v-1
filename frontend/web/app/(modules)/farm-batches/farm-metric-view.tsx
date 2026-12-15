@@ -97,14 +97,17 @@ type PostedCostSummary = {
   unverifiedLinks: number
   truncated: boolean
   totals: { currencyId: string; amount: string }[]
+  stepTotals?: Record<string, { currencyId: string; amount: string }[]>
 }
 
-function LinkedPostedCosts({
+export function LinkedPostedCosts({
+  workflow,
   batchId,
   companyId,
   scopeKey,
   asOf,
 }: {
+  workflow?: FarmBatchDetail["workflow"]
   batchId: string
   companyId: string
   scopeKey: string
@@ -152,6 +155,13 @@ function LinkedPostedCosts({
               >
                 <dt className="text-muted-foreground">{String(currencyById.get(currencyId) ?? t("farmBatches.currencyLabel", { id: currencyId }))}</dt>
                 <dd className={workspaceStyles.metricValue}>{amount}</dd>
+              </div>
+            ))}
+            {workflow && Object.entries(data.stepTotals ?? {}).map(([n, totals]) => (
+              <div key={n} className="flex flex-wrap justify-between gap-2 px-4 py-2 text-sm text-muted-foreground">
+                <dt>{workflow.steps[Number(n) - 1]?.name}</dt>
+                <dd className="tabular-nums">{totals.map(({ currencyId, amount }) =>
+                  amount + " " + (currencyById.get(currencyId) ?? t("farmBatches.currencyLabel", { id: currencyId }))).join(" · ")}</dd>
               </div>
             ))}
           </dl>
@@ -304,6 +314,7 @@ export function FarmMetricsView({
         </dl>
         <FarmScenario key={`${batch.id}:${batch.revision}:${metrics.asOf}`} locale={locale} metrics={metrics} />
         <LinkedPostedCosts
+          workflow={batch.workflow}
           batchId={batch.id}
           companyId={companyId}
           scopeKey={scopeKey}

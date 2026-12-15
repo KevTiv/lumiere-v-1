@@ -5,7 +5,7 @@ export type AlphaImportAnchor = Readonly<{ path: string; marker: string }>
 export type AlphaImportEntryPoint = AlphaImportAnchor & Readonly<{
   surface: string
   format: "csv_file_or_paste" | "csv_xlsx" | "saved_task"
-  availability: "workspace_authority" | "wizard_profile" | "company_farm_pack" | "historical_payment_contract"
+  availability: "workspace_authority" | "wizard_profile" | "historical_payment_contract"
 }>
 
 type NativeScope = "organization" | "organization_currency" | "company"

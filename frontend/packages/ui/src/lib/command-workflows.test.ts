@@ -31,13 +31,6 @@ vi.mock("./rbac-context", () => ({
     checkPermission: (resource: string, action: string) => ({ allowed: !access.denied.has(`${resource}:${action}`) }),
   }),
 }))
-vi.mock("@lumiere/query-hooks/hooks/organization-company", () => ({
-  useCompanyVerticalPacks: () => ({
-    isSuccess: true,
-    data: [{ companyId: 7, packKey: "distributor_wholesaler", enabled: true }],
-  }),
-}))
-
 function useWorkflowLinks() {
   const groups = buildNavGroups((key) => key, {
     workspaceProfile: "finance-alpha",
@@ -69,6 +62,7 @@ describe("workflow destinations", () => {
     expect(destination("close register")).toBe("/pos?tab=admin")
     expect(destination("edit template")).toBe("/settings?section=form-config")
     expect(destination("review payslips")).toBe("/hr?tab=payslips")
+    expect(destination("open jobs")).toBe("/farm-batches?jobs=open")
     expect(destination("late deliveries")).toBe("/distributor?stage=overdue-dispatches")
     expect(destination("quality check")).toBe("/manufacturing?tab=orders")
     expect(destination("import flock")).toBe("/farm-batches/import?companyId=7#start-import")
@@ -126,7 +120,11 @@ describe("workflow destinations", () => {
     access.companyId = 8
     rerender()
     expect(result.current.some(({ key }) => key === "imports")).toBe(false)
-    expect(result.current.some(({ surfaceId }) => ["farm-batches", "distributor"].includes(surfaceId))).toBe(false)
+    expect(result.current.some(({ surfaceId }) => surfaceId === "farm-batches")).toBe(false)
+    expect(result.current.some(({ key }) => key === "deliveryExceptions")).toBe(true)
+    access.denied.add("sale_order:read")
+    rerender()
+    expect(result.current.some(({ surfaceId }) => surfaceId === "distributor")).toBe(false)
   })
 
   it("resolves labels and aliases in the active language", () => {

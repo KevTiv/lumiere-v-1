@@ -69,15 +69,65 @@ export type FarmEvent = FarmEventInput & {
 
 export interface FarmBatchInput {
   reference: string
-  species: string
+  species?: string
+  productName?: string
   startDate: string
   location: string
 }
 
+export const jobSources = ["purchase","transfer","manufacturing","project","task","timesheet","sale","invoice"] as const
+export type JobSource = typeof jobSources[number] | "payslip"
+export const automationSources = { consume: "manufacturing", invoice: "sale", payroll: "payslip" } as const
+export type AutomationKind = keyof typeof automationSources
+export type Automation = {
+  kind: AutomationKind
+  journalId?: string
+  incomeAccountId?: string
+  receivableAccountId?: string
+  expenseAccountId?: string
+  payableAccountId?: string
+  withholdingAccountId?: string
+}
+export type JobField = { label: string; kind: "text" | "number" | "check" }
+export type JobStep = {
+  name: string
+  unit: string
+  fields?: JobField[]
+  team?: string
+  automation?: Automation
+  source?: JobSource
+  review?: boolean
+}
+
+export function usesFlockEvents(workflow?: BatchWorkflow) {
+  return !workflow || workflow.kind === "poultry"
+}
+
+export interface BatchWorkflow {
+  id: string
+  name: string
+  kind: "production" | "poultry" | "manufacturing" | "farming" | "service"
+  steps: JobStep[]
+}
+
+export interface StepCompletion {
+  automation?: { kind: AutomationKind; status: "pending" | "uncertain" | "review" | "verified"; resultId: string | null } | null
+  mine?: boolean
+  recordUnavailable?: boolean
+  details?: { minutes?: number; values?: string[]; record?: { source: JobSource; id: string } | null }
+  stepNumber: number
+  businessDate: string
+  quantity: string | null
+  note: string | null
+}
+
 export interface FarmBatch extends FarmBatchInput {
+  workflow?: BatchWorkflow
+  completedSteps?: number
+  pendingAction?: "pending" | "uncertain" | "review" | null
   id: string
   revision: number
-  liveHeadcount: number
+  liveHeadcount: number | null
 }
 
 export type FarmMetric<T> =
@@ -108,6 +158,7 @@ export interface FarmMetrics {
 
 export interface FarmBatchDetail extends FarmBatch {
   asOf: string
+  completions?: StepCompletion[]
   events: FarmEvent[]
   metrics?: FarmMetrics
 }
@@ -168,11 +219,11 @@ export async function farmResponse<T extends { data: unknown }>(
     const error =
       typeof body?.error === "string"
         ? body.error
-        : "Farm Batches could not complete the request. Try again."
+        : "Production & Jobs could not complete the request. Try again."
     throw new FarmApiError(error, response.status)
   }
   if (body == null || typeof body !== "object" || !("data" in body)) {
-    throw new FarmApiError("Farm Batches could not verify the response. Try again.", 502)
+    throw new FarmApiError("Production & Jobs could not verify the response. Try again.", 502)
   }
   return body as T
 }

@@ -130,7 +130,7 @@ function FarmImportEditor({ detail, companyId, disabled }: {
 
   return (
     <section className="space-y-3 rounded-lg border p-3 text-sm" aria-label="Farm batch import">
-      <p>Save dated activity and link posted costs to Farm Batches. Current stock and ledger balances stay the same.</p>
+      <p>Save dated activity and link posted costs to Production &amp; Jobs. Current stock and ledger balances stay the same.</p>
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
@@ -164,7 +164,7 @@ function FarmImportEditor({ detail, companyId, disabled }: {
                 <span>{row.flockReference} · {effectLabel(row.effect)}{row.existingEventId ? " · Link the existing event" : null}</span>
               ) : "batchId" in row ? (
                 <Link className="underline underline-offset-4" href={`/farm-batches/${row.batchId}?view=${row.journalLineId ? "costs" : "history"}`}>
-                  {row.status === "saved" ? "Saved in Farm Batches" : "Already in Farm Batches"}
+                  {row.status === "saved" ? "Saved in Production & Jobs" : "Already in Production & Jobs"}
                 </Link>
               ) : (
                 <span>{row.reason}</span>

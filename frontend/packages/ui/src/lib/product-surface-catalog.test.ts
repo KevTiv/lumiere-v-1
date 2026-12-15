@@ -179,7 +179,7 @@ describe("first-org product surface census", () => {
     expect(getProductSurfaceForPathname("/products/42")?.id).toBe("products")
   })
 
-  it("discovers Farm Batches only for an enabled company", () => {
+  it("discovers Farm Batches only for an authorized company reader", () => {
     const flatten = (farmOperationsEnabled: boolean) => buildNavGroups((key) => key, {
       firstOrgProfile: true, workspaceProfile: "finance-alpha", farmOperationsEnabled,
     }).flatMap(({ items }) => items)

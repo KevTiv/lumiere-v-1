@@ -4,11 +4,11 @@ import { useMemo } from "react"
 import { useErpSession } from "@lumiere/erp-session"
 import { workspaceQueueRoutes, type WorkspaceQueue } from "@lumiere/erp-shared/record-links"
 import { useTranslation } from "@lumiere/i18n"
-import { useCompanyVerticalPacks } from "@lumiere/query-hooks/hooks/organization-company"
 import type { NavGroup } from "./navigation-catalog"
 import { useRBAC } from "./rbac-context"
 
 const queueLabels = {
+  openJobs: ["Open jobs", "production farming manufacturing service work"],
   proposalReview: ["Review proposals", "pending proposal review"],
   timesheetReview: ["Review timesheets", "validate hours time entries projects"],
   leaveReview: ["Review leave", "approve absence leave requests hr"],
@@ -56,23 +56,11 @@ export function useWorkspaceQueueLinks(groups: readonly NavGroup[], enabled = tr
             ...parent,
             key,
             href,
-            label: t(`workspace.queues.${key}`, { defaultValue: label }),
+            label: key === "openJobs" ? t("batchFlow.filter_open", { defaultValue: label }) : t(`workspace.queues.${key}`, { defaultValue: label }),
             keywords,
           },
         ]
       })
     : []
-  const packs = useCompanyVerticalPacks(
-    activeCompanyId ? BigInt(activeCompanyId) : 0n,
-    links.some(({ key }) => key === "deliveryExceptions"),
-  )
-  const distributorEnabled =
-    packs.isSuccess &&
-    packs.data.some(
-      (pack) =>
-        String(pack.companyId) === String(activeCompanyId) &&
-        pack.packKey === "distributor_wholesaler" &&
-        pack.enabled,
-    )
-  return links.filter(({ key }) => key !== "deliveryExceptions" || distributorEnabled)
+  return links
 }

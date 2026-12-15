@@ -10,12 +10,16 @@ use super::{
 use crate::error::ApiError;
 
 const BATCH_COLUMNS: &str =
-    "batch.id,batch.reference,batch.species,batch.start_date::text,batch.location,batch.revision";
-const SCOPE: &str = "organization_id=$1::text::numeric AND company_id=$2::text::numeric";
+    "batch.id,batch.reference,batch.species,batch.start_date::text,batch.location,batch.revision,
+     (SELECT jsonb_build_object('id',w.id::text,'name',w.name,'kind',w.kind,'steps',w.steps)
+      FROM lumiere_platform.batch_workflow w WHERE w.organization_id=batch.organization_id
+        AND w.company_id=batch.company_id AND w.id=batch.workflow_id) AS workflow";
+pub(super) const SCOPE: &str = "organization_id=$1::text::numeric AND company_id=$2::text::numeric";
 
 pub(crate) struct Batch {
     pub id: i64,
     pub input: BatchInput,
+    pub(super) workflow: Option<super::workflows::Workflow>,
     pub revision: i32,
 }
 
@@ -23,6 +27,11 @@ impl Batch {
     fn from_row(row: &Row) -> Result<Self, ApiError> {
         Ok(Self {
             id: row.get("id"),
+            workflow: row
+                .get::<_, Option<Value>>("workflow")
+                .map(serde_json::from_value)
+                .transpose()
+                .map_err(ApiError::internal)?,
             input: BatchInput {
                 reference: row.get("reference"),
                 species: row.get("species"),
@@ -34,16 +43,32 @@ impl Batch {
         })
     }
 
+    pub(super) fn is_production(&self) -> bool {
+        self.workflow
+            .as_ref()
+            .is_some_and(super::workflows::Workflow::is_production)
+    }
+
     pub(super) fn view(&self, live_headcount: u64) -> Value {
-        json!({
+        let mut view = json!({
             "id": self.id.to_string(),
             "reference": self.input.reference,
-            "species": self.input.species,
             "startDate": self.input.start_date.to_string(),
             "location": self.input.location,
             "revision": self.revision,
             "liveHeadcount": live_headcount,
-        })
+        });
+        if let Some(workflow) = &self.workflow {
+            view["workflow"] = json!(workflow);
+            super::workflows::hide_setup(&mut view["workflow"]);
+        }
+        if self.is_production() {
+            view["liveHeadcount"] = Value::Null;
+            view["productName"] = json!(self.input.species);
+        } else {
+            view["species"] = json!(self.input.species);
+        }
+        view
     }
 }
 
@@ -91,8 +116,53 @@ fn missing_event() -> ApiError {
     ApiError::NotFound("farm event not found".into())
 }
 
-fn key_conflict() -> ApiError {
+pub(super) fn key_conflict() -> ApiError {
     ApiError::Conflict("farm request key already used for different details".into())
+}
+
+// Count only versioned jobs. Classic flocks have no final workflow step.
+const JOB_PROGRESS: &str = "
+    LEFT JOIN lumiere_platform.batch_workflow template
+      ON template.organization_id=batch.organization_id AND template.company_id=batch.company_id
+      AND template.id=batch.workflow_id
+    LEFT JOIN LATERAL (
+        SELECT count(*) FILTER (WHERE a.outcome IS NULL OR a.outcome = 'verified')::int AS completed,
+            sum((c.details->>'minutes')::int) AS minutes,
+            max(a.outcome) FILTER (WHERE a.outcome <> 'verified') AS pending_action
+        FROM lumiere_platform.batch_step_completion c
+        LEFT JOIN lumiere_platform.job_automation a USING (organization_id,company_id,batch_id,step_number)
+        WHERE c.organization_id=batch.organization_id AND c.company_id=batch.company_id
+          AND c.batch_id=batch.id AND c.business_date <= $3::text::date
+    ) progress ON true";
+
+pub(super) async fn job_summary(
+    db: &impl GenericClient,
+    scope: &FarmScope,
+    as_of: NaiveDate,
+) -> Result<Value, ApiError> {
+    let row = db
+        .query_one(
+            &format!(
+        "SELECT count(*) FILTER (WHERE completed < jsonb_array_length(template.steps)) AS open,
+           count(*) FILTER (WHERE completed = jsonb_array_length(template.steps)) AS complete,
+           count(*) FILTER (WHERE pending_action IS NULL AND template.steps->completed->>'review'='true') AS review,
+           coalesce(sum(minutes),0)::text AS minutes
+         FROM lumiere_platform.farm_batch batch {JOB_PROGRESS}
+         WHERE batch.organization_id=$1::text::numeric AND batch.company_id=$2::text::numeric
+         AND batch.workflow_id IS NOT NULL AND batch.start_date <= $3::text::date"
+    ),
+            &[
+                &scope.organization.to_string(),
+                &scope.company.to_string(),
+                &as_of.to_string(),
+            ],
+        )
+        .await
+        .map_err(ApiError::internal)?;
+    Ok(
+        json!({"open":row.get::<_,i64>("open"),"complete":row.get::<_,i64>("complete"),
+        "review":row.get::<_,i64>("review"),"minutes":row.get::<_,&str>("minutes")}),
+    )
 }
 
 pub(super) async fn list_batches(
@@ -100,18 +170,27 @@ pub(super) async fn list_batches(
     scope: &FarmScope,
     as_of: NaiveDate,
     before_id: i64,
+    jobs: Option<&str>,
 ) -> Result<(Vec<Value>, Option<String>), ApiError> {
+    let filter = match jobs {
+        None => "",
+        Some("open") => "AND batch.start_date <= $3::text::date AND completed < jsonb_array_length(template.steps)",
+        Some("complete") => "AND batch.start_date <= $3::text::date AND completed = jsonb_array_length(template.steps)",
+        Some("review") => "AND batch.start_date <= $3::text::date AND pending_action IS NULL AND template.steps->completed->>'review'='true'",
+        Some(_) => return Err(ApiError::BadRequest("invalid job filter".into())),
+    };
     let rows = db.query(
         &format!(
-            "SELECT {BATCH_COLUMNS},coalesce(headcount.total,0)::text AS headcount
-             FROM lumiere_platform.farm_batch batch
+            "SELECT {BATCH_COLUMNS},coalesce(headcount.total,0)::text AS headcount,
+               progress.completed, progress.pending_action
+             FROM lumiere_platform.farm_batch batch {JOB_PROGRESS}
              LEFT JOIN LATERAL (
                SELECT sum(event.headcount_delta) AS total FROM lumiere_platform.farm_batch_event event
                WHERE event.organization_id=batch.organization_id AND event.company_id=batch.company_id
                  AND event.batch_id=batch.id AND event.business_date <= $3::text::date
              ) headcount ON true
              WHERE batch.organization_id=$1::text::numeric AND batch.company_id=$2::text::numeric
-               AND batch.id < $4
+               AND batch.id < $4 {filter}
              ORDER BY batch.id DESC LIMIT 101"
         ),
         &[&scope.organization.to_string(), &scope.company.to_string(), &as_of.to_string(), &before_id],
@@ -125,7 +204,10 @@ pub(super) async fn list_batches(
                 .get::<_, &str>("headcount")
                 .parse::<u64>()
                 .map_err(ApiError::internal)?;
-            Ok(Batch::from_row(row)?.view(count))
+            let mut view = Batch::from_row(row)?.view(count);
+            view["pendingAction"] = json!(row.get::<_, Option<&str>>("pending_action"));
+            view["completedSteps"] = json!(row.get::<_, i32>("completed"));
+            Ok(view)
         })
         .collect::<Result<_, ApiError>>()?;
     Ok((views, next))
@@ -138,7 +220,9 @@ pub(crate) async fn find_batch_by_reference<C: GenericClient + Sync>(
 ) -> Result<Option<Batch>, ApiError> {
     let reference = text_field("reference", reference, 128)?;
     db.query_opt(
-        &format!("SELECT {BATCH_COLUMNS} FROM lumiere_platform.farm_batch batch WHERE {SCOPE} AND lower(reference) = lower($3)"),
+        &format!("SELECT {BATCH_COLUMNS} FROM lumiere_platform.farm_batch batch WHERE {SCOPE} AND lower(reference) = lower($3)
+            AND NOT EXISTS (SELECT 1 FROM lumiere_platform.batch_workflow w
+              WHERE w.id=batch.workflow_id AND w.kind <> 'poultry')"),
         &[&scope.organization.to_string(), &scope.company.to_string(), &reference],
     ).await.map_err(ApiError::internal)?.as_ref().map(Batch::from_row).transpose()
 }
@@ -178,7 +262,7 @@ pub(crate) async fn ensure_import_batch(
     request_key: &str,
     input: &BatchInput,
 ) -> Result<Batch, ApiError> {
-    create_batch(db, scope, request_key, input, true).await
+    create_batch(db, scope, request_key, input, true, None).await
 }
 
 pub(super) async fn create_batch(
@@ -187,28 +271,64 @@ pub(super) async fn create_batch(
     request_key: &str,
     input: &BatchInput,
     allow_reference_match: bool,
+    workflow_id: Option<&str>,
 ) -> Result<Batch, ApiError> {
     validate_request_key(request_key)?;
     let input = input.normalized()?;
     let org = scope.organization.to_string();
     let company = scope.company.to_string();
-    if let Some(row) = db.query_opt(
-        &format!(
-            "INSERT INTO lumiere_platform.farm_batch AS batch
-             (organization_id,company_id,reference,species,start_date,location,create_request_key,created_by)
-             VALUES ($1::text::numeric,$2::text::numeric,$3,$4,$5::text::date,$6,$7,$8)
-             ON CONFLICT DO NOTHING RETURNING {BATCH_COLUMNS}"
-        ),
-        &[&org, &company, &input.reference, &input.species, &input.start_date.to_string(), &input.location, &request_key, &scope.actor],
-    ).await.map_err(ApiError::internal)? {
-        return Batch::from_row(&row);
+    let workflow = workflow_id.map(super::workflows::parse_id).transpose()?;
+    // Allow an exact retry even after an administrator has replaced the workflow.
+    let available = if let Some(id) = workflow {
+        db.query_opt(
+            &format!(
+                "SELECT id FROM lumiere_platform.batch_workflow
+                      WHERE {SCOPE} AND id=$3 AND retired_at IS NULL FOR SHARE"
+            ),
+            &[&org, &company, &id],
+        )
+        .await
+        .map_err(ApiError::internal)?
+        .is_some()
+    } else {
+        true
+    };
+    if available {
+        let created = db.query_opt(
+            &format!(
+                "INSERT INTO lumiere_platform.farm_batch AS batch
+                 (organization_id,company_id,reference,species,start_date,location,create_request_key,created_by,workflow_id)
+                 VALUES ($1::text::numeric,$2::text::numeric,$3,$4,$5::text::date,$6,$7,$8,$9)
+                 ON CONFLICT DO NOTHING RETURNING {BATCH_COLUMNS}"
+            ),
+            &[&org, &company, &input.reference, &input.species, &input.start_date.to_string(),
+              &input.location, &request_key, &scope.actor, &workflow],
+        ).await.map_err(ApiError::internal)?;
+        if let Some(row) = created {
+            return Batch::from_row(&row);
+        }
     }
-    if let Some(row) = db.query_opt(
-        &format!("SELECT {BATCH_COLUMNS} FROM lumiere_platform.farm_batch batch WHERE {SCOPE} AND create_request_key=$3"),
-        &[&org, &company, &request_key],
-    ).await.map_err(ApiError::internal)? {
+    let previous = db
+        .query_opt(
+            &format!(
+                "SELECT {BATCH_COLUMNS} FROM lumiere_platform.farm_batch batch
+                  WHERE {SCOPE} AND create_request_key=$3"
+            ),
+            &[&org, &company, &request_key],
+        )
+        .await
+        .map_err(ApiError::internal)?;
+    if let Some(row) = previous {
         let batch = Batch::from_row(&row)?;
-        return (batch.input == input).then_some(batch).ok_or_else(key_conflict);
+        let same_workflow = batch.workflow.as_ref().map(|w| w.id.as_str()) == workflow_id;
+        return (batch.input == input && same_workflow)
+            .then_some(batch)
+            .ok_or_else(key_conflict);
+    }
+    if !available {
+        return Err(ApiError::Conflict(
+            "workflow unavailable, reload before creating a batch".into(),
+        ));
     }
     if allow_reference_match {
         if let Some(batch) = find_batch_by_reference(db, scope, &input.reference).await? {
@@ -313,6 +433,11 @@ pub(crate) async fn persist_event(
 ) -> Result<FarmEvent, ApiError> {
     validate_request_key(request_key)?;
     let batch = lock_batch(db, scope, batch_id).await?;
+    if batch.is_production() {
+        return Err(ApiError::BadRequest(
+            "production batches do not accept poultry events".into(),
+        ));
+    }
     if let Some((saved, reason)) = request_receipt(db, scope, batch_id, request_key).await? {
         return (reason.is_none() && saved.event == *event)
             .then_some(saved)
@@ -387,7 +512,10 @@ pub(super) async fn correct_event(
     Ok(saved)
 }
 
-fn require_revision(batch: &Batch, expected_revision: Option<i32>) -> Result<(), ApiError> {
+pub(super) fn require_revision(
+    batch: &Batch,
+    expected_revision: Option<i32>,
+) -> Result<(), ApiError> {
     if expected_revision.is_some_and(|revision| revision != batch.revision) {
         return Err(ApiError::Conflict(
             "the farm batch changed; reload and review its timeline".into(),

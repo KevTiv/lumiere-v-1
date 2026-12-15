@@ -1,5 +1,6 @@
 'use client';
 
+import { RelatedProductionJobs } from '../../../../../components/related-production-jobs';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useErpSession } from '@lumiere/erp-session';
 import Link from 'next/link';
@@ -431,6 +432,7 @@ function TransferPageLoaded({
   return (
     <>
       <ModuleDataNotice state={pickingState} />
+      {pickingState.status === 'ready' && <RelatedProductionJobs source="transfer" recordId={String(transferId)} companyId={operatingCompanyId} />}
       <RecordPage
         testIdPrefix="transfer"
         breadcrumbs={[

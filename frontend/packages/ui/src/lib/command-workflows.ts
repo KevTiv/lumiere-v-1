@@ -16,6 +16,7 @@ export interface CommandWorkflow extends NavLinkItem {
 
 // Keep native queue labels, links and permissions in sync with Daily Work.
 const queueAliases: Record<WorkspaceQueue, string> = {
+  openJobs: "open jobs|production jobs|active jobs",
   proposalReview: "pending bids|pending proposals|proposal review",
   timesheetReview: "validate hours|pending timesheets|time entries",
   leaveReview: "approve leave|pending leave|leave requests",
@@ -146,8 +147,7 @@ export function useCommandWorkflows(groups: readonly NavGroup[], enabled: boolea
     }
   })
 
-  // Farm discovery is gated by buildNavGroups. Distributor setup stays visible
-  // when disabled, so its work must also pass the company-specific queue gate.
+  // Distributor destinations require access to the current company’s delivery queue.
   const distributorEnabled = queues.some((queue) => queue.key === "deliveryExceptions")
   const parents = new Map(groups.flatMap((group) => group.items.map((item) => [item.surfaceId, item])))
   for (const target of destinations) {

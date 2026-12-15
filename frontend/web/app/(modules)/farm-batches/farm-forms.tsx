@@ -24,6 +24,8 @@ import {
   farmRequest,
   farmWrite,
   selectedFarmEventKind,
+  usesFlockEvents,
+  type BatchWorkflow,
   type FarmBatch,
   type FarmBatchInput,
   type FarmEvent,
@@ -61,9 +63,9 @@ export function FarmField({
   )
 }
 
-const FarmFormChangeContext = createContext<(() => void) | null>(null)
+export const FarmFormChangeContext = createContext<(() => void) | null>(null)
 
-function FarmDateField({
+export function FarmDateField({
   label,
   name,
   defaultValue = "",
@@ -147,6 +149,7 @@ export function FarmForm<T>({
   title,
   description,
   submitLabel,
+  saveDisabled = false,
   children,
   onSave,
   onSaved,
@@ -156,6 +159,7 @@ export function FarmForm<T>({
   title: string
   description?: string
   submitLabel: string
+  saveDisabled?: boolean
   children: ReactNode
   onSave: (data: FormData, requestKey: string) => Promise<T>
   onSaved: (result: T) => void
@@ -178,7 +182,7 @@ export function FarmForm<T>({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (state.current.pending) return
+    if (state.current.pending || saveDisabled) return
     const data = new FormData(event.currentTarget)
     const signature = JSON.stringify([...data])
     if (request.current?.signature !== signature) {
@@ -249,7 +253,7 @@ export function FarmForm<T>({
             <Button type="button" variant="outline" disabled={pending} onClick={close}>
               {t("farmBatches.cancel")}
             </Button>
-            <Button type="submit" size="sm" disabled={pending}>
+            <Button type="submit" size="sm" disabled={pending || saveDisabled}>
               {pending ? t("farmBatches.saving") : uncertain ? t("farmBatches.checkByRetrying") : submitLabel}
             </Button>
           </ErpModalFooter>
@@ -260,39 +264,59 @@ export function FarmForm<T>({
 }
 
 export function CreateFarmBatchForm({
+  workflows = [],
   companyId,
   onSaved,
   onClose,
 }: {
   companyId: string
+  workflows?: BatchWorkflow[]
   onSaved: (result: FarmBatch) => void
   onClose: () => void
 }) {
   const { t } = useTranslation()
+  const [workflowId, setWorkflowId] = useState(workflows.length ? "choose" : "classic")
+  const workflow = workflows.find(({ id }) => id === workflowId)
+  const production = !usesFlockEvents(workflow)
+  const service = workflow?.kind === "service"
+  const choose = workflowId !== "classic" && !workflow
   return (
     <FarmForm<FarmBatch>
-      title={t("farmBatches.newFarmBatch")}
-      description={t("farmBatches.addTheBatchFirstThenRecordIts")}
-      submitLabel={t("farmBatches.createBatch")}
+      title={t(workflows.length ? "batchFlow.newJob" : "farmBatches.newFarmBatch")}
+      saveDisabled={choose}
+      description={choose ? t(workflowId === "choose" ? "batchFlow.selectTemplate" : "batchFlow.changed") : workflow ? workflow.steps.map((step) => step.name).join(" → ") : t("farmBatches.addTheBatchFirstThenRecordIts")}
+      submitLabel={t(choose || production ? "batchFlow.createJob" : "farmBatches.createBatch")}
       onClose={onClose}
       onSaved={onSaved}
       onSave={(data, requestKey) => {
+        if (workflowId !== "classic" && !workflow) throw new FarmApiError(t("batchFlow.changed"), 409)
         const input: FarmBatchInput = {
           reference: fieldValue(data, "reference"),
-          species: fieldValue(data, "species"),
+          ...(production ? { productName: fieldValue(data, "productName") } : { species: fieldValue(data, "species") }),
           startDate: fieldValue(data, "startDate"),
           location: fieldValue(data, "location"),
         }
         return farmRequest(
           farmApiPath(companyId),
-          farmWrite("POST", { companyId, requestKey, ...input }),
+          farmWrite("POST", { companyId, requestKey, ...input, workflowId: workflow?.id }),
         )
       }}
     >
-      <FarmField label={t("farmBatches.batchReference")} name="reference" maxLength={120} />
-      <FarmField label={t("farmBatches.species")} name="species" defaultValue="poultry" maxLength={80} />
+      {(!!workflows.length || choose) && (
+        <FarmSelect label={t("batchFlow.workflow")} name="workflowId" value={workflowId}
+          onChange={setWorkflowId} options={[
+            ["choose", t("batchFlow.selectTemplate")],
+            ...workflows.map(({ id, name }) => [id, name] as const),
+            ["classic", t("batchFlow.classic")],
+          ]} />
+      )}
+      {!choose && <>
+      <FarmField label={t(production ? "batchFlow.jobRef" : "farmBatches.batchReference")} name="reference" maxLength={120} />
+      <FarmField key={workflowId} label={t(service ? "batchFlow.serviceName" : production ? "batchFlow.product" : "farmBatches.species")}
+        name={production ? "productName" : "species"} defaultValue={production ? "" : workflow ? t("batchFlow.chicken") : "poultry"} maxLength={80} />
       <FarmDateField label={t("farmBatches.startDate")} name="startDate" />
-      <FarmField label={t("farmBatches.farmOrHouse")} name="location" maxLength={160} />
+      <FarmField label={t(service ? "batchFlow.site" : production ? "batchFlow.location" : "farmBatches.farmOrHouse")} name="location" maxLength={160} />
+      </>}
     </FarmForm>
   )
 }

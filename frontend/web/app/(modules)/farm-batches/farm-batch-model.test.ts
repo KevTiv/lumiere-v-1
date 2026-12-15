@@ -4,13 +4,14 @@ import { pinnedSourceReview } from "@lumiere/query-hooks/hooks/source-review-nav
 import { getProductSurfaceForPathname, isFirstOrgRouteAdmitted } from "@lumiere/ui/lib/product-surface-catalog"
 import { i18n, resources } from "../../../../packages/i18n/src/config"
 import { processingRunLinks, processingPosition, processingReturnHref } from "./farm-processing-navigation"
-import { farmPageCursors, farmPageHref, farmSnapshotHref } from "./farm-pagination"
+import { selectedJobFilter, farmPageCursors, farmPageHref, farmSnapshotHref } from "./farm-pagination"
 import { farmEventPrefill } from "./farm-assistant-prefill"
 import { farmPerformanceSeries } from "./farm-performance"
 import { farmAgeCutoff, farmAgeObservation, farmMarginEstimate } from "./farm-age-comparison"
 import type { FarmBatchDetail, FarmMetrics } from "./farm-batch-model"
 import {
   FarmApiError,
+  usesFlockEvents,
   eventSummary,
   farmApiPath,
   farmEventLabels,
@@ -168,11 +169,11 @@ test("Farm list, detail, forms, history, metrics, and import copy are translated
     sellableWeightKg: 0,
   }
   for (const [language, title, summary] of [
-    ["fr", "Lots d’élevage", "7 animaux · 0 kg commercialisables"],
-    ["rw-x-en", "Amatsinda y’amatungo", "Amatungo 7 · Ibiro 0 bigurishwa"],
-    ["rw-x-fr", "Amatsinda y’amatungo", "Amatungo 7 · Ibiro 0 bigurishwa"],
-    ["sw", "Makundi ya mifugo", "Mifugo 7 · Kilo 0 zinazoweza kuuzwa"],
-    ["pt-BR", "Lotes de criação", "7 animais · 0 kg vendáveis"],
+    ["fr", "Production et interventions", "7 animaux · 0 kg commercialisables"],
+    ["rw-x-en", "Umusaruro n’imirimo", "Amatungo 7 · Ibiro 0 bigurishwa"],
+    ["rw-x-fr", "Umusaruro n’imirimo", "Amatungo 7 · Ibiro 0 bigurishwa"],
+    ["sw", "Uzalishaji na kazi", "Mifugo 7 · Kilo 0 zinazoweza kuuzwa"],
+    ["pt-BR", "Produção e serviços", "7 animais · 0 kg vendáveis"],
   ] as const) {
     const t = i18n.getFixedT(language)
     assert.equal(t("farmBatches.farmBatches"), title)
@@ -194,6 +195,7 @@ test("Farm list, detail, forms, history, metrics, and import copy are translated
   const keys = Object.keys(resources.en.translation.farmBatches)
   for (const language of ["fr", "rw", "sw", "pt-BR"] as const) {
     assert.deepEqual(Object.keys(resources[language].translation.farmBatches), keys)
+    assert.deepEqual(Object.keys(resources[language].translation.batchFlow), Object.keys(resources.en.translation.batchFlow))
   }
 })
 
@@ -263,4 +265,16 @@ test("farm scenario requires explicit costs and keeps negative margin visible", 
   assert.equal(farmMarginEstimate("25", "3000", ""), null)
   assert.equal(farmMarginEstimate("0", "3000", "3100"), null)
   assert.equal(farmMarginEstimate("25", "-3000", "3100"), null)
+})
+
+test("job filters survive pagination and never treat service or crop work as a flock", () => {
+  const params = new URL(farmPageHref("scope", ["101"], "/farm-batches", "review"), "https://example.test").searchParams
+  assert.equal(selectedJobFilter(params), "review")
+  assert.deepEqual(farmPageCursors(params, "scope"), ["101"])
+  assert.deepEqual(farmPageCursors(params, "other"), [])
+  assert.equal(selectedJobFilter(new URLSearchParams("jobs=unknown")), undefined)
+  assert.equal(usesFlockEvents(), true)
+  for (const kind of ["production", "poultry", "farming", "manufacturing", "service"] as const) {
+    assert.equal(usesFlockEvents({ id: "1", kind, name: "Job", steps: [] }), kind === "poultry")
+  }
 })

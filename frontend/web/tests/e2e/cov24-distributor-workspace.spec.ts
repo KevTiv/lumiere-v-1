@@ -39,10 +39,6 @@ const pickingHref = (id: number) => `/inventory?tab=transfers&filter=${encodeURI
 
 async function openWorkspace(page: Page) {
   await gotoModule(page, "/distributor", "distributor")
-  const enable = page.getByRole("button", { name: /^Enable (distributor )?pack$/i }).first()
-  if (await enable.isVisible({ timeout: 5_000 }).catch(() => false)) {
-    await enable.click()
-  }
   await expect(page.getByTestId("distributor-o2c")).toBeVisible({ timeout: 30_000 })
 }
 

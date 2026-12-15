@@ -24,9 +24,10 @@ import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { Plus, Upload } from "lucide-react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { farmPageCursors, farmPageHref, farmSnapshotHref } from "./farm-pagination"
+import { jobFilters, selectedJobFilter, farmPageCursors, farmPageHref, farmSnapshotHref } from "./farm-pagination"
+import { BatchProgress, WorkflowSetup } from "./batch-workflows"
 import { FarmNativeLinks } from "./farm-native-links"
-import { FarmMetricsView } from "./farm-metric-view"
+import { FarmMetricsView, LinkedPostedCosts } from "./farm-metric-view"
 import { FarmAgeComparison } from "./farm-age-comparison-panel"
 import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
 import { ModulePageComposition, usePageCompositionActionSlot } from "@lumiere/ui/pages/page-composition-host"
@@ -47,6 +48,8 @@ import {
   farmResponse,
   selectedFarmEventKind,
   selectedFarmView,
+  usesFlockEvents,
+  type BatchWorkflow,
   type FarmBatch,
   type FarmBatchDetail,
   type FarmDetailView,
@@ -77,7 +80,7 @@ export function FarmBatchesWorkspace({
   const locale = formattingLocale(i18n.language)
   if (!activeCompanyReady) return <FarmLoading />
   if (company == null)
-    return <FarmNotice message={t("farmBatches.selectAnOperatingCompanyToViewIts")} />
+    return <FarmNotice message={t("farmOperations.selectCompany")} />
   const companyId = String(company)
   const listScope = JSON.stringify([organizationId, companyId])
   if (batchId && search.has("processingEvent") && search.get("listScope") !== listScope)
@@ -100,7 +103,7 @@ export function FarmBatchesWorkspace({
 function FarmLoading() {
   const { t } = useTranslation()
   return (
-    <div role="status" aria-label={t("farmBatches.loadingFarmBatches")} className="space-y-4">
+    <div role="status" aria-label={t("batchFlow.loading")} className="space-y-4">
       <Skeleton className="h-8 w-48" />
       <Skeleton className="h-36 w-full" />
     </div>
@@ -155,16 +158,19 @@ function FarmList({
   const { checkPermission, permissionsReady } = useRBAC()
   const canRead = permissionsReady !== false && checkPermission("farm_batch", "read").allowed
   const canCreate = canRead && checkPermission("farm_batch", "create").allowed
+  const canConfigure = canRead && checkPermission("company", "write").allowed
+  const [setupOpen, setSetupOpen] = useState(false)
   const cursors = farmPageCursors(searchParams, listScope)
   const beforeId = cursors.at(-1)
   const title = t("farmBatches.farmBatches")
-  const listHref = farmPageHref(listScope, cursors)
-  const detailHref = (id: string) => farmPageHref(listScope, cursors, `${farmBatchPath}/${id}`)
+  const jobs = selectedJobFilter(searchParams)
+  const listHref = farmPageHref(listScope, cursors, farmBatchPath, jobs)
+  const detailHref = (id: string) => farmPageHref(listScope, cursors, `${farmBatchPath}/${id}`, jobs)
   const query = useQuery({
-    queryKey: ["farm-batches", scopeKey, beforeId],
+    queryKey: ["farm-batches", scopeKey, beforeId, jobs],
     queryFn: ({ signal }) =>
-      farmResponse<{ data: FarmBatch[]; asOf: string; nextBeforeId: string | null }>(
-        farmApiPath(companyId, "", beforeId ? { beforeId } : undefined),
+      farmResponse<{ data: FarmBatch[]; workflows: BatchWorkflow[]; summary?: Record<typeof jobFilters[number], number> & { minutes: string }; asOf: string; nextBeforeId: string | null }>(
+        farmApiPath(companyId, "", { ...(beforeId && { beforeId }), ...(jobs && { jobs }) }),
         { signal },
       ),
     retry: false,
@@ -174,10 +180,11 @@ function FarmList({
   const [showComparison, setShowComparison] = useState(false)
   const [pinned, setPinned] = useState<HTMLDivElement | null>(null)
   const comparisonTitle = t("operationalWorkspaces.p1.compareAge", { defaultValue: "Compare batches by age" })
-  const comparison = canRead && query.isSuccess && farmDate(query.data.asOf) ? (
+  const poultry = query.data?.data.filter((batch) => usesFlockEvents(batch.workflow)) ?? []
+  const comparison = poultry.length > 0 && canRead && query.isSuccess && farmDate(query.data.asOf) ? (
     <FarmAgeComparison
       key={listHref}
-      batches={query.data.data}
+      batches={poultry}
       today={query.data.asOf}
       scopeKey={scopeKey}
       companyId={companyId}
@@ -229,19 +236,21 @@ function FarmList({
     {
       key: "live-headcount",
       label: t("farmBatches.liveHeadcount"),
-      value: rows.reduce((sum, batch) => sum + batch.liveHeadcount, 0).toLocaleString(locale),
+      value: poultry.some((batch) => batch.liveHeadcount == null)
+        ? "—"
+        : poultry.reduce((sum, batch) => sum + (batch.liveHeadcount ?? 0), 0).toLocaleString(locale),
       tone: "info",
       active: false,
     },
     {
       key: "species",
       label: t("farmBatches.species"),
-      value: new Set(rows.map((batch) => batch.species).filter(Boolean)).size.toLocaleString(locale),
+      value: new Set(poultry.map((batch) => batch.species).filter(Boolean)).size.toLocaleString(locale),
       active: false,
     },
     {
       key: "locations",
-      label: t("farmBatches.farmOrHouse"),
+      label: t("batchFlow.location"),
       value: new Set(rows.map((batch) => batch.location).filter(Boolean)).size.toLocaleString(locale),
       active: false,
     },
@@ -254,17 +263,19 @@ function FarmList({
         description={t("farmBatches.trackAnimalsGrowthProcessingAndFarmCosts")}
         primaryAction={
           canCreate && query.isSuccess ? (
-            <>
-              <ImportLink companyId={companyId} />
-              <Button size="sm" onClick={() => setManualForm(true)}>
-                <Plus className="size-4" aria-hidden="true" /> {t("farmBatches.newBatch")}
-              </Button>
-            </>
+            <Button size="sm" onClick={() => setManualForm(true)}>
+              <Plus className="size-4" aria-hidden="true" /> {t(query.data.workflows?.length ? "batchFlow.newJob" : "farmBatches.newBatch")}
+            </Button>
           ) : undefined
         }
         secondaryAction={
           <>
-            {comparison && !!query.data?.data.length && (
+            {canConfigure && query.isSuccess && (
+              <Button variant="outline" aria-expanded={setupOpen} onClick={() => setSetupOpen(!setupOpen)}>
+                {t("batchFlow.setup")}
+              </Button>
+            )}
+            {comparison && (
               <Button
                 type="button"
                 variant="outline"
@@ -283,11 +294,33 @@ function FarmList({
           </>
         }
       />
+      {setupOpen && canConfigure && query.isSuccess && (
+        <WorkflowSetup companyId={companyId} workflows={query.data.workflows ?? []}
+          onSaved={() => void queryClient.invalidateQueries({ queryKey: ["farm-batches", scopeKey] })} />
+      )}
+      {query.data?.summary && (
+        <nav className="flex flex-wrap items-center gap-2" aria-label={t("batchFlow.progress")}>
+          <Button size="sm" variant={!jobs ? "default" : "outline"} aria-pressed={!jobs}
+            onClick={() => router.push(farmBatchPath, { scroll: false })}>{t("batchFlow.all")}</Button>
+          {jobFilters.map((key) => (
+            <Button key={key} size="sm" variant={jobs === key ? "default" : "outline"} aria-pressed={jobs === key}
+              onClick={() => router.push(farmPageHref(listScope, [], farmBatchPath, key), { scroll: false })}>
+              {t(`batchFlow.filter_${key}`)} · {query.data.summary?.[key]}
+            </Button>
+          ))}
+          <span className="text-sm text-muted-foreground sm:ml-auto">
+            {t("batchFlow.companyTime", { minutes: query.data.summary.minutes })}
+          </span>
+        </nav>
+      )}
+      {canRead && query.isSuccess && rows.length > 0 && (
+        <KpiStrip tiles={poultry.length ? listKpis : listKpis.filter(({ key }) => key !== "live-headcount" && key !== "species")} />
+      )}
       {showComparison && !pinned && comparison}
       {permissionsReady === false || (canRead && query.isPending) ? (
         <FarmLoading />
       ) : !canRead ? (
-        <FarmNotice message={t("farmBatches.yourRoleDoesNotHaveAccessTo")} />
+        <FarmNotice message={t("batchFlow.denied")} />
       ) : query.isError ? (
         <FarmNotice message={t("farmBatches.loadBatchListFailed")} retry={() => void query.refetch()} />
       ) : rows.length ? (
@@ -295,11 +328,12 @@ function FarmList({
           <Table viewportLabel={title}>
             <TableHeader>
               <TableRow>
-                <TableHead>{t("farmBatches.batchReference")}</TableHead>
-                <TableHead>{t("farmBatches.species")}</TableHead>
-                <TableHead>{t("farmBatches.farmOrHouse")}</TableHead>
+                <TableHead>{t("batchFlow.reference")}</TableHead>
+                <TableHead>{t("batchFlow.subject")}</TableHead>
+                <TableHead>{t("batchFlow.location")}</TableHead>
+                <TableHead>{t("batchFlow.workflow")}</TableHead>
                 <TableHead>{t("farmBatches.startDate")}</TableHead>
-                <TableHead className="text-right">{t("farmBatches.liveHeadcount")}</TableHead>
+                {poultry.length > 0 && <TableHead className="text-right">{t("farmBatches.liveHeadcount")}</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -311,14 +345,25 @@ function FarmList({
                     </Link>
                   </TableCell>
                   <TableCell className="max-w-40 whitespace-normal wrap-anywhere">
-                    {batch.species}
+                    {batch.productName ?? batch.species}
                   </TableCell>
                   <TableCell className="max-w-52 whitespace-normal wrap-anywhere">
                     {batch.location}
                   </TableCell>
+                  <TableCell className="max-w-56 whitespace-normal wrap-anywhere">
+                    {batch.workflow ? (
+                      <>
+                        <p>{batch.workflow.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {batch.completedSteps ?? 0}/{batch.workflow.steps.length} · {batch.workflow.steps[batch.completedSteps ?? 0]?.name ?? t("batchFlow.done")}
+                        </p>
+                        {batch.pendingAction && <p className="mt-1 text-xs">{t(`batchFlow.status_${batch.pendingAction}`)}</p>}
+                      </>
+                    ) : t("batchFlow.classic")}
+                  </TableCell>
                   <TableCell className="tabular-nums">{farmDateLabel(batch.startDate, locale)}</TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {asOf && farmDate(asOf) && farmRecordId(batch.id) ? (
+                  {poultry.length > 0 && <TableCell className="text-right tabular-nums">
+                    {batch.liveHeadcount == null ? "—" : asOf && farmDate(asOf) && farmRecordId(batch.id) ? (
                       <Link
                         className={`${linkClass} inline-flex items-center gap-2 pointer-coarse:min-h-11`}
                         prefetch={false}
@@ -329,7 +374,7 @@ function FarmList({
                         <span className="sr-only">{batch.reference}</span>
                       </Link>
                     ) : batch.liveHeadcount.toLocaleString(locale)}
-                  </TableCell>
+                  </TableCell>}
                 </TableRow>
               ))}
             </TableBody>
@@ -338,22 +383,22 @@ function FarmList({
       ) : (
         <FarmNotice
           message={
-            canCreate
-              ? t("farmBatches.createABatchOrImportFarmRecords")
+            jobs ? t("batchFlow.noJobs") : canCreate
+              ? t(canConfigure ? "batchFlow.start" : "batchFlow.noJobs")
               : t("farmBatches.thisOperatingCompanyHasNoFarmBatches")
           }
         />
       )}
       {(beforeId || query.data?.nextBeforeId) && (
-        <nav aria-label={t("farmBatches.farmBatchPages")} className="flex flex-wrap gap-2">
+        <nav aria-label={t("batchFlow.progress")} className="flex flex-wrap gap-2">
           {beforeId && (
-            <Button type="button" size="sm" variant="outline" onClick={() => router.push(farmBatchPath, { scroll: false })}>
+            <Button type="button" size="sm" variant="outline" onClick={() => router.push(farmPageHref(listScope, [], farmBatchPath, jobs), { scroll: false })}>
               {t("farmBatches.firstPage")}
             </Button>
           )}
           {beforeId && (
             <Button type="button" size="sm" variant="outline"
-              onClick={() => router.push(farmPageHref(listScope, cursors.slice(0, -1)), { scroll: false })}
+              onClick={() => router.push(farmPageHref(listScope, cursors.slice(0, -1), farmBatchPath, jobs), { scroll: false })}
             >
               {t("farmBatches.previousPage")}
             </Button>
@@ -365,7 +410,7 @@ function FarmList({
               variant="outline"
               onClick={() => {
                 const next = query.data?.nextBeforeId
-                if (next) router.push(farmPageHref(listScope, [...cursors, next]), { scroll: false })
+                if (next) router.push(farmPageHref(listScope, [...cursors, next], farmBatchPath, jobs), { scroll: false })
               }}
             >
               {t("farmBatches.nextPage")}
@@ -389,6 +434,7 @@ function FarmList({
       )}
       {showForm && (
         <CreateFarmBatchForm
+          workflows={query.data?.workflows}
           companyId={companyId}
           onClose={closeForm}
           onSaved={(batch) => {
@@ -431,7 +477,6 @@ function FarmDetail({
   const queryClient = useQueryClient()
   const { checkPermission, permissionsReady } = useRBAC()
   const canRead = permissionsReady !== false && checkPermission("farm_batch", "read").allowed
-  const canWrite = canRead && checkPermission("farm_batch", "write").allowed
   const canCreate = canRead && checkPermission("farm_batch", "create").allowed
   const [manualForm, setManualForm] = useState<FormChoice | null>(null)
   const openFromUrl = searchParams.get("form") === "new-event"
@@ -442,7 +487,7 @@ function FarmDetail({
     pending.tabId === "event" &&
     pending.targetRecordId === batchId
   const form = manualForm ?? (openFromUrl && !assistantFormPending ? { initialKind: eventKind } : null)
-  const listHref = farmPageHref(listScope, farmPageCursors(searchParams, listScope))
+  const listHref = farmPageHref(listScope, farmPageCursors(searchParams, listScope), farmBatchPath, selectedJobFilter(searchParams))
   const asOf = farmDate(searchParams.get("asOf"))
   const view = selectedFarmView(searchParams.get("view"))
   const query = useQuery({
@@ -455,6 +500,10 @@ function FarmDetail({
     enabled: canRead,
   })
   const batch = query.data
+  const production = !usesFlockEvents(batch?.workflow)
+  const canAdvance = canRead && checkPermission("farm_batch", "write").allowed
+  const canWrite = canAdvance && !production
+  const canReview = canAdvance && (checkPermission("company", "write").allowed || checkPermission("farm_batch", "approve").allowed)
   const reference = batch?.reference
   useEffect(() => {
     if (!forms || !pending || !assistantFormPending || !openFromUrl || permissionsReady === false)
@@ -496,7 +545,7 @@ function FarmDetail({
     eventKind,
   ])
   useEffect(() => {
-    if (!reporter || !reference || !canRead) return
+    if (!reporter || !reference || !canRead || production) return
     reporter.setSelection({
       activeTab: view,
       entityType: "farm_batch",
@@ -504,7 +553,7 @@ function FarmDetail({
       selectionSummary: reference,
     })
     return () => reporter.clearSelection()
-  }, [batchId, reference, canRead, reporter, view])
+  }, [batchId, reference, canRead, production, reporter, view])
 
   function setParams(update: Record<string, string | undefined>, history: "replace" | "push" = "replace") {
     const params = new URLSearchParams(searchParams)
@@ -522,7 +571,7 @@ function FarmDetail({
   }
 
   if (permissionsReady === false || (canRead && query.isPending)) return <FarmLoading />
-  if (!canRead) return <FarmNotice message={t("farmBatches.yourRoleDoesNotHaveAccessTo")} />
+  if (!canRead) return <FarmNotice message={t("batchFlow.denied")} />
   if (query.isError || !batch) {
     return (
       <div className="space-y-4">
@@ -530,12 +579,20 @@ function FarmDetail({
           {t("farmBatches.backToFarmBatches")}
         </Link>
         <FarmNotice
-          message={t("farmBatches.thisFarmBatchIsUnavailable")}
+          message={t("batchFlow.missing")}
           retry={() => void query.refetch()}
         />
       </div>
     )
   }
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ["farm-batch", scopeKey, batchId] })
+    void queryClient.invalidateQueries({ queryKey: ["farm-batches", scopeKey] })
+  }
+  const progress = batch.workflow && (
+    <BatchProgress key={batch.revision} batch={batch} companyId={companyId} locale={locale}
+      canReview={canReview} canComplete={canAdvance && !asOf && batch.startDate <= batch.asOf} onSaved={refresh} />
+  )
   const onCorrect = canWrite
     ? (existing: FarmEvent) => setManualForm({ initialKind: existing.kind, existing })
     : undefined
@@ -548,7 +605,7 @@ function FarmDetail({
     {
       key: "live-headcount",
       label: t("farmBatches.liveHeadcount"),
-      value: batch.liveHeadcount.toLocaleString(locale),
+      value: batch.liveHeadcount?.toLocaleString(locale) ?? "—",
       hint: `${t("farmBatches.liveAsOf")} ${farmDateLabel(batch.asOf, locale)}`,
       tone: "info",
       active: false,
@@ -593,9 +650,9 @@ function FarmDetail({
       <RecordPage
         breadcrumbs={[{ label: t("farmBatches.farmBatches"), href: listHref }, { label: batch.reference }]}
         title={batch.reference}
-        subtitle={`${batch.species} · ${batch.location} · ${t("farmBatches.started", { date: farmDateLabel(batch.startDate, locale) })}`}
+        subtitle={`${batch.productName ?? batch.species} · ${batch.location} · ${t("farmBatches.started", { date: farmDateLabel(batch.startDate, locale) })}`}
         testIdPrefix="farm-batch"
-        activeTab={view}
+        activeTab={production && view !== "costs" ? "overview" : view}
         onTabChange={(target) => setParams({ view: target === "overview" ? undefined : target, eventId: undefined })}
         actions={
           canCreate || canWrite ? (
@@ -616,15 +673,15 @@ function FarmDetail({
         }
         guidance={
           <div className="space-y-3">
-            <KpiStrip tiles={detailKpis} />
+            {!production && <KpiStrip tiles={detailKpis} />}
             <div className={`${workspaceStyles.surface} flex flex-wrap items-end justify-between gap-3 px-4 py-3`}>
-              <p className="text-xs text-muted-foreground">
+              {batch.liveHeadcount != null && <p className="text-xs text-muted-foreground">
                 <span className="font-medium tabular-nums text-foreground">
                   {batch.liveHeadcount.toLocaleString(locale)}
                 </span>{" "}
                 {t("farmBatches.liveAsOf")}{" "}
                 <span className="tabular-nums">{farmDateLabel(batch.asOf, locale)}</span>
-              </p>
+              </p>}
               <form
                 className="flex flex-wrap items-end gap-2"
                 onSubmit={(event) => {
@@ -657,7 +714,7 @@ function FarmDetail({
             </div>
           </div>
         }
-        rail={
+        rail={production ? undefined :
           <>
             <section
               className={workspaceStyles.surface}
@@ -696,7 +753,7 @@ function FarmDetail({
                 <div className="flex items-baseline justify-between gap-3 py-2.5">
                   <dt className="shrink-0 text-muted-foreground">{t("farmBatches.liveHeadcount")}</dt>
                   <dd className="min-w-0 truncate text-right font-semibold tabular-nums text-foreground">
-                    {batch.liveHeadcount.toLocaleString(locale)}
+                    {batch.liveHeadcount?.toLocaleString(locale) ?? "—"}
                   </dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-3 py-2.5">
@@ -774,12 +831,24 @@ function FarmDetail({
             </section>
           </>
         }
-        tabs={farmDetailViews.map((id) => ({
+        tabs={production ? [
+          { id: "overview", label: t("batchFlow.workflow"), content: progress },
+          { id: "costs", label: t("farmBatches.costs"), content: view === "costs" && (
+            <div className="space-y-5">
+              <LinkedPostedCosts workflow={batch.workflow} batchId={batch.id} companyId={companyId} scopeKey={scopeKey} asOf={batch.asOf} />
+              <FarmNativeLinks view="costs" listScope={listScope} batch={batch} companyId={companyId}
+                scopeKey={scopeKey} canWrite={canAdvance && !asOf} locale={locale} />
+            </div>
+          ) },
+        ] : farmDetailViews.map((id) => ({
           id,
           label: t(views[id]),
           content:
             id !== view ? null : id === "overview" ? (
-              <FarmEventTable events={events} locale={locale} onCorrect={onCorrect} />
+              <div className="space-y-4">
+                {progress}
+                <FarmEventTable events={events} locale={locale} onCorrect={onCorrect} />
+              </div>
             ) : id === "history" ? (
               <FarmEventHistory
                 key={historyEventId}
@@ -824,8 +893,7 @@ function FarmDetail({
           onClose={closeForm}
           onSaved={() => {
             closeForm()
-            void queryClient.invalidateQueries({ queryKey: ["farm-batch", scopeKey, batchId] })
-            void queryClient.invalidateQueries({ queryKey: ["farm-batches", scopeKey] })
+            refresh()
           }}
         />
       )}

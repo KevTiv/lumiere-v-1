@@ -10,7 +10,7 @@ const push = vi.fn()
 const organizationId = 7
 const hookCalls = vi.hoisted(() => ({ names: [] as string[] }))
 const rbac = vi.hoisted(() => ({ denied: new Set<string>(), ready: true }))
-const navigation = vi.hoisted(() => ({ hidden: new Set<string>(), company: 11, packReady: true }))
+const navigation = vi.hoisted(() => ({ hidden: new Set<string>(), company: 11 }))
 const data = vi.hoisted(() => ({
   loading: false,
   failed: new Set<string>(),
@@ -37,12 +37,6 @@ vi.mock("@lumiere/erp-session", () => ({
     activeCompanyId: navigation.company,
     activeCompanyReady: true,
     companyIds: [11, 22],
-  }),
-}))
-vi.mock("@lumiere/query-hooks/hooks/organization-company", () => ({
-  useCompanyVerticalPacks: () => ({
-    isSuccess: navigation.packReady,
-    data: [{ companyId: 11, packKey: "distributor_wholesaler", enabled: true }],
   }),
 }))
 vi.mock("@/lib/rbac-context", () => ({
@@ -115,7 +109,6 @@ beforeEach(() => {
   window.localStorage.clear()
   navigation.hidden.clear()
   navigation.company = 11
-  navigation.packReady = true
   data.loading = false
   data.failed.clear()
   data.rows = {
@@ -254,15 +247,14 @@ describe("ErpCommandPalette records", () => {
     }
   })
 
-  it("drops distribution shortcuts when a company changes or the pack read fails", () => {
+  it("shows distribution shortcuts for either authorized company without pack setup", () => {
     const view = render(<ErpCommandPalette open />)
     type("delivery")
     expect(screen.getByRole("option", { name: "Delivery exceptions" })).toBeTruthy()
     navigation.company = 22
     view.rerender(<ErpCommandPalette open />)
-    expect(screen.queryByRole("option", { name: "Delivery exceptions" })).toBeNull()
-    navigation.company = 11
-    navigation.packReady = false
+    expect(screen.getByRole("option", { name: "Delivery exceptions" })).toBeTruthy()
+    navigation.company = 99
     view.rerender(<ErpCommandPalette open />)
     expect(screen.queryByRole("option", { name: "Delivery exceptions" })).toBeNull()
   })

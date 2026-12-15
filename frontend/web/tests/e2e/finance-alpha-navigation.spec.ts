@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { activeTabEntityTable, gotoModule, scalarQueryId } from "./helpers"
 
-const EXPANDED = ["workflows", "manufacturing", "distributor", "pos", "proposals", "projects", "hr"]
+const EXPANDED = ["workflows", "manufacturing", "distributor", "farm-batches", "pos", "proposals", "projects", "hr"]
 const VISIBLE = ["overview", "tasks", "approvals", "accounting", "sales", "crm", "purchasing", "products", "warehouse", "inventory", "fleet", "reports", "subscriptions", "expenses", "documents", "calendar", "settings", "ai-harness", "ai-skills", ...EXPANDED]
 const HIDDEN = ["messages", "map", "helpdesk", "forensics", "trackers", "ai-action-drafts", "iot"]
 const sidebar = (page: Page) => page.locator('[data-testid="dashboard-sidebar"]:visible')
@@ -167,10 +167,14 @@ test.describe("Finance Alpha discovery", { tag: ["@p0", "@finance-alpha"] }, () 
   test("opens each expanded workspace by direct URL after reload", async ({ page }) => {
     const writes = observeWrites(page)
     for (const id of EXPANDED) {
-      await gotoModule(page, `/${id}`, id)
+      // Farm Batches mounts its own workspace once company access is resolved.
+      const farm = id === "farm-batches"
+      const workspace = page.getByTestId(farm ? "farm-batches-workspace" : `module-view-${id}`)
+      await gotoModule(page, `/${id}`, farm ? undefined : id)
+      await expect(workspace).toBeVisible()
       await page.reload()
       await expect(page).toHaveURL((url) => url.pathname === `/${id}`)
-      await expect(page.getByTestId(`module-view-${id}`)).toBeVisible()
+      await expect(workspace).toBeVisible()
     }
     expect(writes).toEqual([])
   })

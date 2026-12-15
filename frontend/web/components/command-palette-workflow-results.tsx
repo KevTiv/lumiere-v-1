@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react"
 import { skipToken, useQuery } from "@tanstack/react-query"
 import { useTranslation } from "@lumiere/i18n"
-import { useCompanyVerticalPacks } from "@lumiere/query-hooks/hooks/organization-company"
 import type { ErpCommandPaletteProps } from "@lumiere/ui"
 import { CommandGroup, CommandItem } from "@lumiere/ui/components/command"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
@@ -12,7 +11,6 @@ import { useWorkspaceScope } from "@lumiere/ui/lib/use-workspace-queue-links"
 import { ClipboardCheck, ClipboardList, FileInput, Sprout, Truck } from "lucide-react"
 import { canOpenAddonCommand, parseAddonCommand, readAddonTarget } from "../lib/command-addon-search"
 import { parseWorkItemCommand, resolveWorkItem, type WorkItemMatch } from "../lib/command-work-items"
-import { farmOperationsPackKey } from "../lib/farm-operations-access"
 import { canReadWorkflowWork } from "./work-board/work-board-permissions"
 
 type RenderResults = NonNullable<ErpCommandPaletteProps["renderWorkflowResults"]>
@@ -45,19 +43,13 @@ function WorkflowResults({ target, allowedSurfaceIds, onNavigate, onSummary }: P
     return checkPermission(key === "importJob" ? "import_job" : "proposal", "read").allowed
   }
   const eligible = isRecordSearchQuery(reference) && canRead()
-  const needsPack = target.kind === "addon" && eligible
-  const packs = useCompanyVerticalPacks(BigInt(workspace?.companyId ?? 0), needsPack)
-  const packKey = surface === "farm-batches" ? farmOperationsPackKey : "distributor_wholesaler"
-  const packEnabled = !needsPack || (packs.isSuccess && !packs.isFetching && packs.data.some((pack) =>
-    String(pack.companyId) === String(workspace?.companyId) && pack.packKey === packKey && pack.enabled === true,
-  ))
   // The key changes with the input. Unmounting cancels both the timer and any in-flight read.
   const [ready, setReady] = useState(false)
   useEffect(() => {
     const timer = setTimeout(() => setReady(true), 160)
     return () => clearTimeout(timer)
   }, [])
-  const scope = ready && eligible && packEnabled ? workspace : null
+  const scope = ready && eligible ? workspace : null
   const query = useQuery({
     queryKey: ["command-workflow", scope, roles, policies, key, reference],
     queryFn: scope ? async ({ signal }) => {
@@ -71,8 +63,8 @@ function WorkflowResults({ target, allowedSurfaceIds, onNavigate, onSummary }: P
     refetchOnMount: "always",
   })
   const result = scope && query.isSuccess && !query.isFetching && !query.isPlaceholderData ? query.data : null
-  const loading = (eligible && !ready) || (needsPack && packs.isFetching) || (!!scope && query.isFetching)
-  const failed = (needsPack && packs.isError) || (!!scope && query.isError)
+  const loading = (eligible && !ready) || (!!scope && query.isFetching)
+  const failed = !!scope && query.isError
   const count = result ? 1 : 0
   useEffect(() => { onSummary({ count, loading, failed }) }, [count, loading, failed, onSummary])
 
@@ -89,7 +81,7 @@ function WorkflowResults({ target, allowedSurfaceIds, onNavigate, onSummary }: P
     <CommandGroup heading={t("commandPalette.workflows.heading")}>
       <CommandItem
         value={`record:workflow:${workflowKey}`}
-        onSelect={() => { if (canRead() && packEnabled) onNavigate(result.href, workflowKey) }}
+        onSelect={() => { if (canRead()) onNavigate(result.href, workflowKey) }}
       >
         <Icon className="size-4" />
         <span className="truncate">{title}</span>

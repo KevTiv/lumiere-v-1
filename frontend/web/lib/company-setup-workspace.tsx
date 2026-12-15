@@ -15,7 +15,6 @@ import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import { Label } from "@lumiere/ui/components/label"
 import { currencyOptionsFromRows } from "./form-lookup"
 import { CompanySetupPanel } from "./company-setup-panel"
-import { FarmOperationsSetting } from "./farm-operations-setting"
 import {
   CompanySetupAdmissionError,
   companySetupFromQuery,
@@ -311,14 +310,6 @@ export function CompanySetupWorkspace({
               ? reviewed.companyId
               : null
           }}
-        />
-      )}
-      {company && canSave && (
-        <FarmOperationsSetting
-          key={company.id}
-          companyId={BigInt(company.id)}
-          companyName={company.name}
-          organizationId={organizationId}
         />
       )}
     </div>

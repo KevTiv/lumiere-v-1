@@ -1,5 +1,6 @@
 'use client';
 
+import { RelatedProductionJobs } from '../../../../../components/related-production-jobs';
 import { OrderFlowActions, useOrderTabs } from '../../../../../components/order-flow-actions';
 import { AskAboutRecordButton } from '../../../../../components/ask-about-record-button';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -876,6 +877,7 @@ function SaleOrderPageLoaded({
 
   return (
     <>
+      <RelatedProductionJobs source="sale" recordId={String(orderId)} companyId={operatingCompanyId} />
       <RecordPage
         testIdPrefix="sale-order"
         breadcrumbs={[

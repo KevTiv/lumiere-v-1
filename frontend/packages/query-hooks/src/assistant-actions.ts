@@ -491,7 +491,7 @@ const ENTITIES: readonly EntityBinding[] = [
     tab: "batches",
     entityType: "farm_batch",
     label: "farm batch",
-    aliases: ["farm batch", "farm batches", "flock", "flocks"],
+    aliases: ["farm batch", "farm batches", "flock", "flocks", "production job", "production jobs", "service job", "service jobs", "production and jobs"],
     create: true,
   },
   {
@@ -659,7 +659,7 @@ export const assistantSurfaceNavigationKey = (module: string) =>
   `${module.replaceAll("-", "_")}.navigate`
 
 const WORKSPACE_NAMES: Partial<Record<AssistantSurface, string>> = {
-  "farm-batches": "Farm Batches",
+  "farm-batches": "Production & Jobs",
   hr: "Human Resources",
   pos: "Point of Sale",
   tasks: "My work",

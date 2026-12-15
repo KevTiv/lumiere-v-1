@@ -1,5 +1,6 @@
 'use client';
 
+import { RelatedProductionJobs } from '../../../../../components/related-production-jobs';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { RecordHeaderActions } from '../../../../../components/record-header-actions';
@@ -376,6 +377,7 @@ function ManufacturingOrderPageLoaded({
           companyId={operatingCompanyId}
         />
       )}
+      <RelatedProductionJobs source="manufacturing" recordId={String(orderId)} companyId={operatingCompanyId} />
       <RecordPage
         testIdPrefix="manufacturing-order"
         breadcrumbs={[
