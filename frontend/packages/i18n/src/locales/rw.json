@@ -1,4 +1,7 @@
 {
+  "formalities": {
+    "title": "Igitabo cy’inshingano z’ubucuruzi"
+  },
   "productVocabulary": {
     "history": "Amateka y’inkoranyamagambo",
     "published": "Verisiyo {{revision}} · Ijambo ryemejwe",

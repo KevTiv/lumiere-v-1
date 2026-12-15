@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useState, type FormEvent } from "react"
 import { useQuery } from "@tanstack/react-query"
+import { useTranslation } from "@lumiere/i18n"
 import { useErpSession } from "@lumiere/erp-session"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import { Button } from "@lumiere/ui/components/button"
@@ -99,6 +100,7 @@ function AssignmentFields({
 }
 
 function Register(scope: Scope) {
+  const { t } = useTranslation()
   const { org, company, actor } = scope
   const [id, select] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
@@ -221,7 +223,7 @@ function Register(scope: Scope) {
     <main className="mx-auto max-w-7xl space-y-5 p-4 md:p-8">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Formalities register</h1>
+          <h1 className="text-2xl font-semibold">{t("formalities.title")}</h1>
           <p className={muted}>
             Company {company} · {page.actionableCount} ready for your action
           </p>
