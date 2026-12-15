@@ -439,7 +439,8 @@
       "bills": "Invoice z’abatanga ibicuruzwa",
       "status": {
         "purchase": "Order y’amasoko"
-      }
+      },
+      "summary": "Incamake ya order"
     },
     "blanket": {
       "release": {
@@ -462,7 +463,8 @@
       "invoices": "Invoice",
       "status": {
         "sale": "Order y’umukiriya"
-      }
+      },
+      "summary": "Incamake ya order"
     },
     "ops": {
       "expenseAccount": "Account y’amafaranga asohoka",
@@ -533,6 +535,9 @@
         "salesOrder": "Order y’umukiriya"
       }
     },
+    "page": {
+      "summary": "Ibisobanuro bya file"
+    },
     "browser": {
       "upload": "Ohereza file",
       "filesLoaded_one": "File {{count}} yafunguwe"
@@ -602,6 +607,9 @@
     "dueToBill": {
       "tabLabel": "Ibitegereje invoice",
       "title": "Ibitegereje invoice"
+    },
+    "page": {
+      "unpaidInvoices": "Invoice zitarishyurwa"
     },
     "workflow": {
       "queues": {
@@ -676,6 +684,9 @@
           "incomeAccountId": "Account y’amafaranga yinjira"
         }
       }
+    },
+    "page": {
+      "summary": "Incamake ya report"
     }
   },
   "messages": {

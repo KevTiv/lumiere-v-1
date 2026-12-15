@@ -1455,6 +1455,12 @@
     "restore": "Restaurer",
     "previous": "Précédent",
     "permissionDenied": "Accès refusé",
+    "currency": "Devise",
+    "open": "Ouvrir",
+    "status": "Statut",
+    "summary": "Résumé",
+    "viewAll": "Tout afficher",
+    "related": "Éléments liés",
     "all": "Tous"
   },
   "navigation": {
@@ -1727,7 +1733,8 @@
         "paid": "Payé",
         "partial": "Partiel",
         "unpaid": "Impayé"
-      }
+      },
+      "summary": "Résumé du document"
     },
     "bills": {
       "title": "Factures fournisseurs (dettes)",
@@ -3856,7 +3863,8 @@
         "rfq": "Demande de devis",
         "toApprove": "À approuver"
       },
-      "moreActions": "Plus"
+      "moreActions": "Plus",
+      "summary": "Résumé de la commande"
     },
     "requisition": {
       "addLine": {
@@ -3990,7 +3998,8 @@
         "product": "Produit",
         "quantity": "Quantité",
         "subtotal": "Sous-total"
-      }
+      },
+      "summary": "Résumé de la commande"
     },
     "dashboard": {
       "widgets": {
@@ -4024,7 +4033,9 @@
         "deliveryCount": "Livraisons",
         "deliverySummary": "Livraison",
         "paymentSummary": "Paiement",
-        "partnerName": "Client"
+        "partnerName": "Client",
+        "commitmentDate": "Date de livraison",
+        "validityDate": "Valable jusqu’au"
       },
       "cashSummary": {
         "invoice": {
@@ -4429,7 +4440,9 @@
       "delete": "Supprimer",
       "closeAria": "Fermer",
       "open": "Ouvert",
-      "moreActions": "Plus"
+      "moreActions": "Plus",
+      "summary": "Résumé de l’événement",
+      "timezone": "Fuseau horaire"
     },
     "page": {
       "discussion": "Discussion"
@@ -4608,7 +4621,9 @@
       "refSystem": "Système",
       "signatureCompleted": "Terminé",
       "signatureStatus": "Statut",
-      "signatureProvider": "Prestataire"
+      "signatureProvider": "Prestataire",
+      "size": "Taille",
+      "summary": "Détails du fichier"
     },
     "knowledgeActions": {
       "done": "{{action}} terminé",
@@ -5019,7 +5034,9 @@
     "page": {
       "attachments": "Pièces jointes",
       "discussion": "Discussion",
-      "moreActions": "Plus"
+      "moreActions": "Plus",
+      "summary": "Résumé de l’abonnement",
+      "unpaidInvoices": "Factures impayées"
     },
     "paymentIntent": {
       "amount": "Montant",
@@ -5279,7 +5296,8 @@
     },
     "operationsTab": "Opérations",
     "page": {
-      "discussion": "Discussion"
+      "discussion": "Discussion",
+      "summary": "Résumé de la note de frais"
     }
   },
   "messages": {
@@ -5342,7 +5360,10 @@
       "title": "Mes notifications"
     },
     "page": {
-      "openReply": "Ouvert"
+      "openReply": "Ouvert",
+      "author": "Auteur",
+      "summary": "Détails du message",
+      "type": "Type"
     }
   },
   "tasks": {
@@ -6764,6 +6785,9 @@
     },
     "byRecord": {
       "invalidVariantId": "Saisissez un identifiant de variante valide."
+    },
+    "transfers": {
+      "summary": "Résumé du transfert"
     }
   },
   "farmBatches": {
@@ -6991,25 +7015,9 @@
         "maintenance": "En entretien",
         "offline": "Hors ligne"
       }
-    }
-  },
-  "approvals": {
-    "review": {
-      "rejectReasonRequired": "Motif du refus (requis)",
-      "rejectReasonOptional": "Motif du refus (facultatif)"
-    }
-  },
-  "forensics": {
+    },
     "page": {
-      "activityDescription": "Consultez les modifications enregistrées et ouvrez les fiches concernées.",
-      "sources": "Sources de l’audit"
-    }
-  },
-  "hr": {
-    "leaveRequests": {
-      "reviewDescription": "Demandes de congé soumises en attente d’une décision.",
-      "reviewEmpty": "Aucune demande de congé en attente d’approbation.",
-      "reviewTab": "Examiner les congés"
+      "summary": "Résumé du véhicule"
     }
   },
   "manufacturing": {
@@ -7042,6 +7050,39 @@
         "reserved": "Composants réservés pour cet ordre. Son annulation libère le stock inutilisé.",
         "recheck": "Réservation non vérifiée. Actualisez cet ordre avant de continuer."
       }
+    }
+  },
+  "projects": {
+    "resources": {
+      "title": "Ressources"
+    },
+    "timesheets": {
+      "awaitingReview": "À valider",
+      "rejected": "Rejetées",
+      "reviewDescription": "Feuilles de temps en brouillon en attente de validation par un responsable.",
+      "reviewEmpty": "Aucune feuille de temps en attente de validation.",
+      "reviewTab": "Examiner les feuilles de temps",
+      "validated": "Validées"
+    },
+    "title": "Projets"
+  },
+  "approvals": {
+    "review": {
+      "rejectReasonRequired": "Motif du refus (requis)",
+      "rejectReasonOptional": "Motif du refus (facultatif)"
+    }
+  },
+  "forensics": {
+    "page": {
+      "activityDescription": "Consultez les modifications enregistrées et ouvrez les fiches concernées.",
+      "sources": "Sources de l’audit"
+    }
+  },
+  "hr": {
+    "leaveRequests": {
+      "reviewDescription": "Demandes de congé soumises en attente d’une décision.",
+      "reviewEmpty": "Aucune demande de congé en attente d’approbation.",
+      "reviewTab": "Examiner les congés"
     }
   },
   "map": {
@@ -7118,20 +7159,6 @@
       "hourlySales": "Ventes par heure",
       "details": "Détail des commandes"
     }
-  },
-  "projects": {
-    "resources": {
-      "title": "Ressources"
-    },
-    "timesheets": {
-      "awaitingReview": "À valider",
-      "rejected": "Rejetées",
-      "reviewDescription": "Feuilles de temps en brouillon en attente de validation par un responsable.",
-      "reviewEmpty": "Aucune feuille de temps en attente de validation.",
-      "reviewTab": "Examiner les feuilles de temps",
-      "validated": "Validées"
-    },
-    "title": "Projets"
   },
   "proposals": {
     "actions": {
