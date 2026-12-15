@@ -571,7 +571,7 @@ pub async fn claim_generation_surface_run(
     }
 
     if recover_only {
-        anyhow::bail!("no matching generation turn to recover");
+        return Err(crate::error::GenerationTurnConflict.into());
     }
     let create_result = create_run_with_program_ref(
         stdb,
@@ -593,6 +593,7 @@ pub async fn claim_generation_surface_run(
                 initialize_bound_run_lifecycle(stdb, &binding, run.run_id).await?;
                 Ok((run, false))
             }
+            Err(error) if error.is::<crate::error::GenerationTurnConflict>() => Err(error),
             Ok(None) | Err(_) => Err(create_error),
         },
     }
@@ -730,10 +731,7 @@ fn select_exact_generation_surface_run(
         && actual_policy_ref == expected_policy_ref
         && actual_program_ref == binding.program_ref;
     if !matches {
-        anyhow::bail!(
-            "stable run key '{}' is already bound to a different tenant, payload, actor, or policy",
-            binding.run_key
-        );
+        return Err(crate::error::GenerationTurnConflict.into());
     }
 
     let run_id = row_u64(row, "id");
@@ -1338,9 +1336,7 @@ pub(crate) mod tests {
         )
         .expect_err("changed payload must conflict");
 
-        assert!(error
-            .to_string()
-            .contains("different tenant, payload, actor, or policy"));
+        assert!(error.is::<crate::error::GenerationTurnConflict>());
     }
 
     #[test]

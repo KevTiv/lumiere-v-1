@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Locator } from "@playwright/test"
+import { identityHex } from "@lumiere/query-hooks/hooks/identity-hex"
 
 import {
   expectNoAppError, fetchDefaultCompanyId, fetchSessionOrganizationId,
@@ -201,7 +202,7 @@ test.describe("AI harness policy", { tag: "@p0" }, () => {
           expect(await replay.json()).toMatchObject({ run_id: result.run_id, recovered_draft_id: id, drafts: [] })
         }
         const conflict = await page.request.post("/api/ai/actions/draft", { data: { ...data, query: data.query.replace("Add 10", "Add 3") } })
-        expect(conflict.ok()).toBe(false)
+        expect(conflict.status()).toBe(409)
         await expect(page.getByTestId(`ai-action-draft-card-${id}`)).toBeVisible()
         return id
       }
@@ -238,6 +239,11 @@ test.describe("AI harness policy", { tag: "@p0" }, () => {
       if (surface === "bridge") expect(await submit()).toBe(draftId)
       const receipt = await read()
       expect(receipt.status).toBe("approved")
+      const proposedBy = identityHex(field(receipt, "proposedBy", "proposed_by"))
+      const reviewedBy = identityHex(field(receipt, "reviewedBy", "reviewed_by"))
+      expect(proposedBy).toBeDefined()
+      expect(reviewedBy).toBe(reviewer.identityHex)
+      expect(reviewedBy).not.toBe(proposedBy)
       const saved = await orders()
       expect(saved).toHaveLength(1)
       expect(idOf(saved[0]?.id)).toBe(idOf(field(receipt, "executionRecordId", "execution_record_id")))
@@ -259,13 +265,23 @@ test.describe("AI harness policy", { tag: "@p0" }, () => {
           expect(result).toBeGreaterThan(0)
           return String(result)
         }
-        const advance = async (label: string, fields: Record<string, string> = {}) => {
-          await workflow.getByRole("button", { name: `Review · ${label}`, exact: true }).click()
-          for (const [name, value] of Object.entries(fields)) await workflow.locator(`input[name="${name}"]`).fill(value)
-          await workflow.getByRole("checkbox").check()
-          await workflow.getByRole("button", { name: label, exact: true }).click()
+        // Keep active controls above the sticky chat composer. Playwright's
+        // normal click checks still verify that each one receives pointer input.
+        const center = async (control: Locator) => {
+          await control.evaluate(element => element.scrollIntoView({ block: "center", behavior: "instant" }))
+          return control
         }
-        await workflow.getByRole("button", { name: "Continue Sales workflow" }).click()
+        const click = async (name: string) => {
+          const button = await center(workflow.getByRole("button", { name, exact: true }))
+          await button.click()
+        }
+        const advance = async (label: string, fields: Record<string, string> = {}) => {
+          await click(`Review · ${label}`)
+          for (const [name, value] of Object.entries(fields)) await workflow.locator(`input[name="${name}"]`).fill(value)
+          await (await center(workflow.getByRole("checkbox"))).check()
+          await click(label)
+        }
+        await click("Continue Sales workflow")
         await advance("Confirm order")
         const orderId = idOf(saved[0]?.id)
         const invoiceIds = []
@@ -275,10 +291,10 @@ test.describe("AI harness policy", { tag: "@p0" }, () => {
           const quantity = index === 0 ? 6 : 10 - firstShipment
           await advance("Confirm transfer")
           await advance("Reserve stock")
-          await workflow.getByRole("button", { name: "Review · Validate delivery" }).click()
+          await click("Review · Validate delivery")
           await workflow.locator('input[name^="quantity-"]').fill(String(quantity))
-          await workflow.getByRole("checkbox").check()
-          const validate = () => workflow.getByRole("button", { name: "Validate delivery", exact: true }).click()
+          await (await center(workflow.getByRole("checkbox"))).check()
+          const validate = () => click("Validate delivery")
           if (index === 0) {
             // Race two authenticated operators on the same reviewed revisions.
             // Both are authorized. Only one quantity can be committed.
@@ -308,7 +324,7 @@ test.describe("AI harness policy", { tag: "@p0" }, () => {
               await expect.poll(() => firstShipment).toBeGreaterThan(0)
               if (firstShipment === 5) {
                 await expect(workflow.getByRole("alert")).toBeVisible()
-                await workflow.getByRole("button", { name: "Refresh workflow" }).click()
+                await click("Refresh workflow")
               }
               await expect(workflow.getByRole("link", { name: /Delivery #/ })).toHaveCount(2)
             } finally {
