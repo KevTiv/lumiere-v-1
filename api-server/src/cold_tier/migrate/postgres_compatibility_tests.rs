@@ -216,6 +216,7 @@ async fn exercise_manufacturing_cost_projection_upgrade(pool: &Pool) -> Result<(
     // owner/prepaid tables added by migration 33, metering tables added by 36,
     // and organization-wide private history added by 37.
     let expected_new_tables = [
+        "ai_draft_review_job",
         "ai_metered_price",
         "ai_metered_usage",
         "ai_owner_configuration",
