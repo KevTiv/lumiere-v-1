@@ -1,11 +1,15 @@
 {
   "checkpoint": "synthetic-2028-02-29T15:00:00Z",
   "organization_id": 41,
+  "company": [
+    {"organization_id": 41, "id": 7, "deleted_at": null},
+    {"organization_id": 41, "id": 8, "deleted_at": null}
+  ],
   "tax_deadline": [
-    {"id": 101, "organization_id": 41, "company_id": 7, "status": "DueSoon", "deadline_type": "Filing", "fiscal_period_start": "2028-01-01", "fiscal_period_end": "2028-01-31", "deleted_at": null},
-    {"id": 102, "organization_id": 41, "company_id": 7, "status": "Completed", "deadline_type": "Filing", "fiscal_period_start": "2028-01-01", "fiscal_period_end": "2028-01-31", "deleted_at": null},
-    {"id": 103, "organization_id": 41, "company_id": 8, "status": "Upcoming", "deadline_type": "Filing", "fiscal_period_start": "2028-01-01", "fiscal_period_end": "2028-01-31", "deleted_at": null},
-    {"id": 104, "organization_id": 41, "company_id": null, "status": "Waived", "deadline_type": "Renewal", "deleted_at": null}
+    {"id": 101, "organization_id": 41, "company_id": 7, "status": "DueSoon", "tax_obligation_id": null, "due_date": "2028-02-15T15:00:00Z", "deadline_type": "Filing", "fiscal_period_start": "2028-01-01", "fiscal_period_end": "2028-01-31", "deleted_at": null},
+    {"id": 102, "organization_id": 41, "company_id": 7, "status": "Completed", "tax_obligation_id": null, "due_date": "2028-02-15T15:00:00Z", "deadline_type": "Filing", "fiscal_period_start": "2028-01-01", "fiscal_period_end": "2028-01-31", "deleted_at": null},
+    {"id": 103, "organization_id": 41, "company_id": 8, "status": "Upcoming", "tax_obligation_id": null, "due_date": "2028-02-15T15:00:00Z", "deadline_type": "Filing", "fiscal_period_start": "2028-01-01", "fiscal_period_end": "2028-01-31", "deleted_at": null},
+    {"id": 104, "organization_id": 41, "company_id": null, "status": "Waived", "tax_obligation_id": null, "due_date": "2028-02-15T15:00:00Z", "deadline_type": "Renewal", "deleted_at": null}
   ],
   "tax_deadline_reminder": [{"id": 1, "organization_id": 41, "tax_deadline_id": 101, "status": "pending"}],
   "tax_deadline_status_job": [{"organization_id": 41, "scheduled_id": 1}],

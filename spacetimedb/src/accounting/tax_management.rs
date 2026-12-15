@@ -1344,6 +1344,26 @@ pub fn create_tax_deadline(
     Ok(())
 }
 
+// Keep the legacy commands available for standalone deadlines. A linked
+// deadline is a projection. Only its occurrence can change the underlying duty.
+fn standalone_deadline(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    deadline_id: u64,
+) -> Result<TaxDeadline, String> {
+    let deadline = ctx
+        .db
+        .tax_deadline()
+        .id()
+        .find(&deadline_id)
+        .filter(|row| row.organization_id == organization_id)
+        .ok_or("Tax deadline not found")?;
+    if deadline.tax_obligation_id.is_some() {
+        return Err("Manage this deadline through its linked obligation".into());
+    }
+    Ok(deadline)
+}
+
 /// Update an existing tax deadline
 #[spacetimedb::reducer]
 pub fn update_tax_deadline(
@@ -1354,16 +1374,7 @@ pub fn update_tax_deadline(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "tax_deadline", "write")?;
 
-    let deadline = ctx
-        .db
-        .tax_deadline()
-        .id()
-        .find(&deadline_id)
-        .ok_or("Tax deadline not found")?;
-
-    if deadline.organization_id != organization_id {
-        return Err("Tax deadline does not belong to this organization".to_string());
-    }
+    let deadline = standalone_deadline(ctx, organization_id, deadline_id)?;
 
     if deadline.deleted_at.is_some() {
         return Err("Cannot update a deleted tax deadline".to_string());
@@ -1449,16 +1460,7 @@ pub fn complete_tax_deadline(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "tax_deadline", "write")?;
 
-    let deadline = ctx
-        .db
-        .tax_deadline()
-        .id()
-        .find(&deadline_id)
-        .ok_or("Tax deadline not found")?;
-
-    if deadline.organization_id != organization_id {
-        return Err("Tax deadline does not belong to this organization".to_string());
-    }
+    let deadline = standalone_deadline(ctx, organization_id, deadline_id)?;
 
     if deadline.deleted_at.is_some() {
         return Err("Cannot complete a deleted tax deadline".to_string());
@@ -1507,16 +1509,7 @@ pub fn waive_tax_deadline(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "tax_deadline", "admin")?;
 
-    let deadline = ctx
-        .db
-        .tax_deadline()
-        .id()
-        .find(&deadline_id)
-        .ok_or("Tax deadline not found")?;
-
-    if deadline.organization_id != organization_id {
-        return Err("Tax deadline does not belong to this organization".to_string());
-    }
+    let deadline = standalone_deadline(ctx, organization_id, deadline_id)?;
 
     if deadline.deleted_at.is_some() {
         return Err("Cannot waive a deleted tax deadline".to_string());
@@ -1559,16 +1552,7 @@ pub fn delete_tax_deadline(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "tax_deadline", "delete")?;
 
-    let deadline = ctx
-        .db
-        .tax_deadline()
-        .id()
-        .find(&deadline_id)
-        .ok_or("Tax deadline not found")?;
-
-    if deadline.organization_id != organization_id {
-        return Err("Tax deadline does not belong to this organization".to_string());
-    }
+    let deadline = standalone_deadline(ctx, organization_id, deadline_id)?;
 
     // Already deleted — idempotent
     if deadline.deleted_at.is_some() {

@@ -60,6 +60,7 @@ pub fn run_all_accounting_tests(ctx: &ReducerContext) -> Result<(), String> {
     tax_deadline_scheduler_test::test_tax_deadline_status_jobs_are_org_scoped_and_idempotent(ctx)
         .map_err(|error| format!("tax deadline scheduler ownership: {error}"))?;
     tax_deadline_scheduler_test::test_deadline_refresh(ctx)?;
+    tax_deadline_scheduler_test::test_linked_deadline_cannot_bypass_review(ctx)?;
     log::info!("✅ run_all_accounting_tests complete");
     Ok(())
 }

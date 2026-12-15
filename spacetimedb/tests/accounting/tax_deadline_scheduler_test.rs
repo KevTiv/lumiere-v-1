@@ -168,3 +168,99 @@ pub fn test_deadline_refresh(ctx: &ReducerContext) -> Result<(), String> {
     }
     Ok(())
 }
+
+/// Until the obligation writer is enabled, seed a linked projection directly.
+/// These assertions exercise the legacy reducers, including direct callers.
+pub fn test_linked_deadline_cannot_bypass_review(ctx: &ReducerContext) -> Result<(), String> {
+    use crate::accounting::tax_management::{
+        complete_tax_deadline, create_tax_deadline, delete_tax_deadline, tax_deadline,
+        update_tax_deadline, waive_tax_deadline, CreateTaxDeadlineParams, UpdateTaxDeadlineParams,
+    };
+    use crate::types::{TaxDeadlineStatus, TaxDeadlineType};
+
+    ensure_test_superuser(ctx)?;
+    let owner = OrgFixture::seed_minimal(ctx)?;
+    let org = owner.organization_id;
+    for linked in [false, true] {
+        let title = if linked {
+            "linked fixture"
+        } else {
+            "manual fixture"
+        };
+        create_tax_deadline(
+            ctx,
+            org,
+            CreateTaxDeadlineParams {
+                company_id: Some(owner.company_id),
+                tax_obligation_id: None,
+                deadline_type: TaxDeadlineType::Filing,
+                title: title.into(),
+                description: None,
+                due_date: ctx.timestamp,
+                fiscal_period_start: None,
+                fiscal_period_end: None,
+                reminder_days_before: vec![],
+                auto_generated: false,
+            },
+        )?;
+        let mut row = ctx
+            .db
+            .tax_deadline()
+            .deadline_by_org()
+            .filter(&org)
+            .find(|row| row.title == title)
+            .ok_or("missing deadline")?;
+        let id = row.id;
+        if !linked {
+            complete_tax_deadline(ctx, org, id)?;
+            if !ctx
+                .db
+                .tax_deadline()
+                .id()
+                .find(&id)
+                .is_some_and(|d| d.status == TaxDeadlineStatus::Completed)
+            {
+                return Err("manual deadline did not complete".into());
+            }
+            continue;
+        }
+        row.tax_obligation_id = Some(42);
+        ctx.db.tax_deadline().id().update(row);
+        for result in [
+            update_tax_deadline(
+                ctx,
+                org,
+                id,
+                UpdateTaxDeadlineParams {
+                    title: Some("changed".into()),
+                    description: None,
+                    due_date: None,
+                    fiscal_period_start: None,
+                    fiscal_period_end: None,
+                    reminder_days_before: None,
+                },
+            ),
+            complete_tax_deadline(ctx, org, id),
+            waive_tax_deadline(ctx, org, id),
+            delete_tax_deadline(ctx, org, id),
+        ] {
+            if !matches!(result, Err(error) if error.contains("linked obligation")) {
+                return Err("expected linked deadline mutation to be denied".into());
+            }
+        }
+        let current = ctx
+            .db
+            .tax_deadline()
+            .id()
+            .find(&id)
+            .ok_or("lost linked deadline")?;
+        if current.title != title
+            || current.status != TaxDeadlineStatus::DueSoon
+            || current.deleted_at.is_some()
+            || current.completed_at.is_some()
+        {
+            return Err("legacy action mutated a linked deadline".into());
+        }
+    }
+    Ok(())
+}

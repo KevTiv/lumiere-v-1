@@ -23,6 +23,14 @@ TABLES = {
 }
 
 
+def period_key(row):
+    start = row.get("fiscal_period_start")
+    end = row.get("fiscal_period_end")
+    if row["company_id"] is None or start is None or end is None:
+        return None
+    return (row["company_id"], row["deadline_type"], start, end)
+
+
 def summarize(export):
     scope = export["organization_id"]
     if type(scope) is not int or scope < 1:
@@ -52,11 +60,7 @@ def summarize(export):
         }
 
     live = [row for row in export["tax_deadline"] if row["deleted_at"] is None]
-    periods = Counter(
-        (row["company_id"], row["deadline_type"], row["fiscal_period_start"], row["fiscal_period_end"])
-        for row in live
-        if all(row[k] is not None for k in ("company_id", "fiscal_period_start", "fiscal_period_end"))
-    )
+    periods = Counter(key for row in live if (key := period_key(row)) is not None)
     result["unassigned_deadlines"] = sum(row["company_id"] is None for row in live)
     result["periods_needing_duplicate_review"] = sum(n > 1 for n in periods.values())
     return result
