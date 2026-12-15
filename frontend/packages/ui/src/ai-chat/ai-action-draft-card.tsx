@@ -608,13 +608,15 @@ export function AiActionDraftCard({
               {isPending && onApprove && !needsOtherReviewer ? (
                 <label className="flex items-start gap-2 text-xs text-muted-foreground cursor-pointer">
                   <Checkbox
+                    data-testid="ai-action-draft-elevated"
+                    aria-labelledby={`${parametersId}-elevated`}
                     checked={confirmedElevated}
                     onCheckedChange={(checked) =>
                       setConfirmedElevated(checked === true)
                     }
                     className="mt-0.5"
                   />
-                  <span>
+                  <span id={`${parametersId}-elevated`}>
                     I have reviewed the parameters and approve this elevated
                     action.
                   </span>

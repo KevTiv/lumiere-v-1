@@ -67,6 +67,10 @@ describe("AI action draft readback", () => {
     expect(screen.queryByTestId("ai-action-draft-approve")).toBeNull()
     rerender(card("ef".repeat(32)))
     expect(approveButton().disabled).toBe(true)
+    fireEvent.click(screen.getByTestId("ai-action-draft-reviewed"))
+    expect(approveButton().disabled).toBe(true)
+    fireEvent.click(screen.getByRole("checkbox", { name: /reviewed the parameters/i }))
+    expect(approveButton().disabled).toBe(false)
   })
 
   it("does not allow review history to approve before its saved draft is checked", async () => {

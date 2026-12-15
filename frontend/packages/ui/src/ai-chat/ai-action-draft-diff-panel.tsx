@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useId, useMemo, useState } from "react"
 import { toSnakeCase } from "@lumiere/erp-shared/row-values"
 import { useTranslation } from "@lumiere/i18n"
 import { cn } from "@/lib/utils"
@@ -107,6 +107,7 @@ export function AiActionDraftDiffPanel({
   nested = false,
 }: AiActionDraftDiffPanelProps) {
   const { t } = useTranslation()
+  const reviewLabelId = useId()
   const [showRawJson, setShowRawJson] = useState(false)
   const fields = useMemo(
     () => buildDraftDiffFields(draft.reducerName, draft.paramsJson),
@@ -204,12 +205,13 @@ export function AiActionDraftDiffPanel({
         >
           <label className="flex cursor-pointer items-start gap-2 text-xs text-muted-foreground">
             <Checkbox
+              aria-labelledby={reviewLabelId}
               checked={reviewed}
               onCheckedChange={(checked) => onReviewedChange(checked === true)}
               className="mt-0.5"
               data-testid="ai-action-draft-reviewed"
             />
-            <span>
+            <span id={reviewLabelId}>
               {t("aiChat.draft.reviewed", {
                 defaultValue: "I reviewed the proposed changes.",
               })}
