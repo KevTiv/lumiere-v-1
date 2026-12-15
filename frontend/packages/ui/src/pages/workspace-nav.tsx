@@ -62,16 +62,16 @@ export function WorkspaceNav({ moduleId, tabs, config, activeTab, onTabChange, h
                 variant="ghost"
                 size="sm"
                 className={cn(
-                  "h-auto min-h-8 pointer-coarse:min-h-11 min-w-0 max-w-full gap-1.5 whitespace-normal text-left text-muted-foreground sm:ml-auto",
-                  activeOverflow && workspaceStyles.workspaceLinkActive,
+                  "-mb-px h-9 shrink-0 pointer-coarse:min-h-11 gap-1.5 rounded-none border-b-2 border-transparent px-1 text-[13px] font-medium text-muted-foreground hover:bg-transparent hover:text-foreground sm:ml-auto",
+                  activeOverflow && "border-primary text-foreground",
                 )}
                 aria-current={activeOverflow ? "page" : undefined}
                 data-testid={`module-workspace-${moduleId}-overflow`}
               >
                 <Settings2 className="size-3.5" aria-hidden />
-                <span className="min-w-0 [overflow-wrap:anywhere]">
+                <span className="whitespace-nowrap">
                   {config.overflowLabel ?? "Advanced / Configuration"}
-                  {activeOverflow && selectedTab ? <span className="block font-semibold">{selectedTab.label}</span> : null}
+                  {activeOverflow && selectedTab ? <span className="ml-1.5 font-semibold"><span aria-hidden="true" className="mr-1 text-muted-foreground">/</span>{selectedTab.label}</span> : null}
                 </span>
                 <ChevronDown className="size-3.5" aria-hidden />
               </Button>
@@ -106,12 +106,15 @@ export function WorkspaceNav({ moduleId, tabs, config, activeTab, onTabChange, h
         )}
       </nav>
       {localTabs.length > 1 && (
-        <ContextTabsList aria-label={`${activeWorkspace?.label ?? activeOverflow?.label ?? "Workspace"} views`}>
+        <ContextTabsList
+          aria-label={`${activeWorkspace?.label ?? activeOverflow?.label ?? "Workspace"} views`}
+          className="border-b-0 pt-1"
+        >
           {localTabs.map((tab) => (
             <ContextTabsTrigger
               key={tab.id}
               value={tab.id}
-              className="px-2.5 py-1.5"
+              className="h-7 rounded-sm border-b-0 px-2.5 text-xs text-muted-foreground hover:bg-muted/70 hover:text-foreground data-active:bg-muted data-active:text-foreground"
               data-testid={`module-tab-${moduleId}-${tab.id}`}
             >
               {tab.label}

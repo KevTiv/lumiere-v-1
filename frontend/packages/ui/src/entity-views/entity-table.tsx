@@ -4,7 +4,7 @@ import Link from "next/link"
 import { useState, useMemo, useEffect, useLayoutEffect, useRef, type MouseEvent } from "react"
 import { useTableDensity } from "../hooks/use-table-density"
 import { TableDensityControl } from "../composed/table-density-control"
-import { ListToolbar, ListToolbarFields, ListToolbarField, ListToolbarActions, ListToolbarSettings, ListToolbarSettingsTrigger, ListSelectionActions } from "../composed/list-toolbar"
+import { ListToolbar, ListToolbarFields, ListToolbarField, ListToolbarActions, ListToolbarSettings, ListToolbarSettingsTrigger } from "../composed/list-toolbar"
 import { useWorkspaceProfile } from "../lib/workspace-profile-context"
 import { useTranslation } from "@lumiere/i18n"
 import { cn } from "../lib/utils"
@@ -81,7 +81,7 @@ import {
 import { unwrapEntityValue } from "../lib/entity-row-values"
 import { markdownToPlainText } from "../lib/markdown"
 import { useEntityTableExport } from "./use-entity-table-export"
-import { rowFilterValue } from "../lib/entity-table-engine"
+import { decodeFacetValues, rowFilterValue } from "../lib/entity-table-engine"
 import { useEntityTable } from "./use-entity-table"
 import { InlineEditCell } from "./inline-edit-cell"
 import {
@@ -137,6 +137,12 @@ export function allFilterLabel(label: string): string {
   else if (/(s|x|z|ch|sh)$/.test(lower)) plural = `${lower}es`
   else plural = `${lower}s`
   return `All ${plural}`
+}
+
+function resolveColumnAlign(
+  column: EntityTableConfig["columns"][number],
+): "left" | "center" | "right" | undefined {
+  return column.align ?? (column.type === "currency" || column.type === "number" ? "right" : undefined)
 }
 
 function readPersistedFilters(
@@ -502,13 +508,20 @@ export function EntityTable({
     group.actions.push(action)
     toolbarGroups.set(action.toolbarGroup.id, group)
   }
-  const renderActionButton = (action: EntityAction) => {
+  const renderActionButton = (action: EntityAction, inDarkBar = false) => {
     const Icon = action.icon
     const isPending = pendingActionIds.has(action.id)
     const needsSingleRow =
       action.requiresSelection === true &&
       (action.selection ?? "single") === "single" &&
       selectedRows.length > 1
+    const darkBarClasses = inDarkBar
+      ? action.variant === "destructive"
+        ? "border-transparent bg-destructive text-destructive-foreground hover:bg-destructive/90"
+        : action.variant === "default"
+          ? "border-transparent bg-background text-foreground hover:bg-background/90"
+          : "border-background/25 bg-background/10 text-background hover:bg-background/20 hover:text-background"
+      : undefined
     return (
       <Button
         key={action.id}
@@ -522,7 +535,7 @@ export function EntityTable({
         title={needsSingleRow ? "Select a single record to use this action" : undefined}
         aria-busy={isPending || undefined}
         onClick={() => runAction(action)}
-        className="h-auto min-h-7 max-w-full whitespace-normal text-left"
+        className={cn("h-auto min-h-7 max-w-full whitespace-normal text-left", darkBarClasses)}
         data-testid={`entity-action-${action.id}`}
       >
         {isPending ? (
@@ -672,19 +685,192 @@ export function EntityTable({
   const hasViewSettings = financeProfile || Boolean(config.listViewKey && ((config.filters?.length ?? 0) > 0 || config.searchable)) || groupableFilters.length > 0 || permittedColumns.length > 1
   const canClearFilters = Boolean(search.trim()) || Object.entries(persistedFilters).some(([key, value]) => value && value !== "__all__" && !Object.hasOwn(initialFilters ?? {}, key)) || Boolean(onInitialFilterClear && Object.keys(initialFilters ?? {}).length > 0) || Boolean(externalFilter?.active && externalFilter.onClear)
 
+  const statusSegmentFilter = useMemo(
+    () =>
+      config.filters?.find(
+        (f) =>
+          (f.key === "state" || f.key === "status") &&
+          (!f.type || f.type === "select") &&
+          !f.faceted &&
+          (f.options?.length ?? 0) > 0 &&
+          (f.options?.length ?? 0) <= 8,
+      ) ?? null,
+    [config.filters],
+  )
+  const remainingFilters = useMemo(
+    () => (config.filters ?? []).filter((f) => f !== statusSegmentFilter),
+    [config.filters, statusSegmentFilter],
+  )
+  const statusSegmentCounts = useMemo(() => {
+    if (!statusSegmentFilter) return null
+    const byValue = new Map<string, number>()
+    for (const row of data) {
+      const key = rowFilterValue(row, statusSegmentFilter.key).toLowerCase()
+      byValue.set(key, (byValue.get(key) ?? 0) + 1)
+    }
+    return byValue
+  }, [data, statusSegmentFilter])
+
+
+  const activeFilterChips = (() => {
+    const chips: Array<{
+      reactKey: string
+      testIdKey: string
+      label: string
+      ariaLabel: string
+      disabled: boolean
+      onClear: () => void
+    }> = []
+
+    const trimmedSearch = search.trim()
+    if (trimmedSearch) {
+      const searchLabel = t("common.search", { defaultValue: "Search" })
+      chips.push({
+        reactKey: "__search__",
+        testIdKey: "search",
+        label: `${searchLabel}: ${trimmedSearch}`,
+        ariaLabel: `Clear filter ${searchLabel}`,
+        disabled: false,
+        onClear: () => setSearch(""),
+      })
+    }
+
+    for (const f of config.filters ?? []) {
+      const value = filters[f.key]
+      if (!value || value === "__all__") continue
+      const optionLabel = (rawVal: string) =>
+        f.options?.find((o) => o.value.toLowerCase() === rawVal.toLowerCase())?.label ?? rawVal
+      const displayValue = f.faceted
+        ? decodeFacetValues(value).map(optionLabel).join(", ")
+        : optionLabel(value)
+      const isRouteOwned = Object.hasOwn(initialFilters ?? {}, f.key)
+      chips.push({
+        reactKey: `filter:${f.key}`,
+        testIdKey: f.key,
+        label: `${f.label}: ${displayValue}`,
+        ariaLabel: `Clear filter ${f.label}`,
+        disabled: isRouteOwned && !onInitialFilterClear,
+        onClear: () => {
+          if (isRouteOwned) {
+            onInitialFilterClear?.(f.key)
+            return
+          }
+          setPersistedFilters((prev) => {
+            const { [f.key]: _removed, ...rest } = prev
+            return rest
+          })
+        },
+      })
+    }
+
+    for (const [key, value] of hiddenFilters) {
+      const isRouteOwned = Object.hasOwn(initialFilters ?? {}, key)
+      chips.push({
+        reactKey: `hidden:${key}`,
+        testIdKey: key,
+        label: `${key}: ${value}`,
+        ariaLabel: `Clear filter ${key}`,
+        disabled: isRouteOwned && !onInitialFilterClear,
+        onClear: () => {
+          if (isRouteOwned) {
+            onInitialFilterClear?.(key)
+            return
+          }
+          setPersistedFilters((prev) => {
+            const { [key]: _removed, ...rest } = prev
+            return rest
+          })
+        },
+      })
+    }
+
+    return chips
+  })()
+
+  const statusSegmentsControl = statusSegmentFilter ? (() => {
+    const rawValue = filters[statusSegmentFilter.key] ?? "__all__"
+    const normalizedValue = rawValue.toLowerCase()
+    const isAll = !rawValue || rawValue === "__all__"
+    const isDisabled = Object.hasOwn(initialFilters ?? {}, statusSegmentFilter.key) && !onInitialFilterClear
+    const selectSegment = (nextValue: string) => {
+      if (Object.hasOwn(initialFilters ?? {}, statusSegmentFilter.key)) {
+        onInitialFilterClear?.(statusSegmentFilter.key)
+      }
+      setPersistedFilters((prev) => ({
+        ...prev,
+        [statusSegmentFilter.key]: nextValue,
+      }))
+    }
+    return (
+      <div
+        role="group"
+        aria-label={statusSegmentFilter.label}
+        data-testid={`entity-status-segments-${statusSegmentFilter.key}`}
+        className="inline-flex h-8 pointer-coarse:h-11 max-w-full items-center gap-0.5 rounded-md bg-muted p-0.5 pointer-coarse:p-0"
+      >
+        <button
+          type="button"
+          data-slot="status-segment"
+          data-testid={`entity-status-segment-${statusSegmentFilter.key}-__all__`}
+          aria-pressed={isAll}
+          disabled={isDisabled}
+          onClick={() => selectSegment("__all__")}
+          className={cn(
+            "inline-flex h-7 pointer-coarse:h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-sm px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+            isAll
+              ? "bg-card text-foreground shadow-xs ring-1 ring-border"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          <span>{t("common.all", { defaultValue: "All" })}</span>
+          <span className={cn("tabular-nums text-[11px]", isAll ? "text-muted-foreground" : "text-muted-foreground/75")}>
+            {data.length}
+          </span>
+        </button>
+        {statusSegmentFilter.options?.map((option) => {
+          const isActive = !isAll && normalizedValue === option.value.toLowerCase()
+          const count = statusSegmentCounts?.get(option.value.toLowerCase()) ?? 0
+          return (
+            <button
+              key={option.value}
+              type="button"
+              data-slot="status-segment"
+              data-testid={`entity-status-segment-${statusSegmentFilter.key}-${option.value}`}
+              aria-pressed={isActive}
+              disabled={isDisabled}
+              onClick={() => selectSegment(option.value)}
+              className={cn(
+                "inline-flex h-7 pointer-coarse:h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-sm px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+                isActive
+                  ? "bg-card text-foreground shadow-xs ring-1 ring-border"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <span>{option.label}</span>
+              <span className={cn("tabular-nums text-[11px]", isActive ? "text-muted-foreground" : "text-muted-foreground/75")}>
+                {count}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    )
+  })() : null
+
   const showExport = canExport && sorted.length > 0
   const listActions = (canClearFilters || showExport || toolbarActions.length > 0) && (
     <ListToolbarActions>
-      <Button
-        variant="ghost"
-        size="sm"
-        onClick={clearAllFilters}
-        className="ui-list-clear"
-        disabled={!canClearFilters}
-        data-testid="entity-clear-filters"
-      >
-        {t("common.entityView.noResults.clear", { defaultValue: "Clear filters" })}
-      </Button>
+      {canClearFilters && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={clearAllFilters}
+          className="ui-list-clear"
+          data-testid="entity-clear-filters"
+        >
+          {t("common.entityView.noResults.clear", { defaultValue: "Clear filters" })}
+        </Button>
+      )}
       {showExport && (
         <Button
           variant="outline"
@@ -698,7 +884,7 @@ export function EntityTable({
           {exportLabel}
         </Button>
       )}
-      {toolbarActions.filter((action) => !action.toolbarGroup).map(renderActionButton)}
+      {toolbarActions.filter((action) => !action.toolbarGroup).map((action) => renderActionButton(action))}
       {Array.from(toolbarGroups, ([id, group]) => (
         <DropdownMenu key={id}>
           <DropdownMenuTrigger asChild>
@@ -761,37 +947,30 @@ export function EntityTable({
             {t("common.entityView.recordLeftList", { defaultValue: "The previous record is no longer in this list." })}
           </p>
         )}
-        {hiddenFilters.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2" data-testid="entity-active-filters">
-            {hiddenFilters.map(([key, value]) => (
-              <Button
-                key={key}
-                variant="secondary"
-                size="sm"
-                aria-label={`Clear filter ${key}`}
-                className="h-auto min-h-7 max-w-full whitespace-normal text-left"
-                data-testid={`entity-active-filter-${key}`}
-                disabled={Object.hasOwn(initialFilters ?? {}, key) && !onInitialFilterClear}
-                onClick={() => {
-                  if (Object.hasOwn(initialFilters ?? {}, key)) {
-                    onInitialFilterClear?.(key)
-                    return
-                  }
-                  setPersistedFilters((prev) => {
-                    const { [key]: _removed, ...rest } = prev
-                    return rest
-                  })
-                }}
+        {activeFilterChips.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5" data-testid="entity-active-filters">
+            {activeFilterChips.map((chip) => (
+              <button
+                key={chip.reactKey}
+                type="button"
+                data-slot="filter-chip"
+                aria-label={chip.ariaLabel}
+                data-testid={`entity-active-filter-${chip.testIdKey}`}
+                disabled={chip.disabled}
+                onClick={chip.onClear}
+                className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-md border border-dashed border-primary/50 bg-accent/50 px-2 text-xs font-medium text-accent-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
               >
-                <span className="min-w-0 [overflow-wrap:anywhere]">{key}: {value}</span>
-                <X className="ml-2 h-3 w-3" />
-              </Button>
+                <span className="min-w-0 truncate [overflow-wrap:anywhere]">{chip.label}</span>
+                <X className="h-3 w-3 shrink-0" aria-hidden="true" />
+              </button>
             ))}
           </div>
         )}
+
         {(config.searchable || (config.filters?.length ?? 0) > 0 || hasActions || hasViewSettings || canExport) && (
           <ListToolbar data-testid="entity-table-toolbar">
             <ListToolbarFields
+              leading={statusSegmentsControl}
               search={config.searchable && (
                 <ListToolbarField label={t("common.search", { defaultValue: "Search" })}>
                   <div className="relative min-w-0">
@@ -829,7 +1008,7 @@ export function EntityTable({
               pinFilters={!onInitialFilterClear && config.filters?.some(({ key }) => Boolean(initialFilters?.[key]))}
               actions={listActions}
             >
-            {config.filters?.map((f) => {
+            {remainingFilters.map((f) => {
               const raw = filters[f.key] ?? "__all__"
               if (f.faceted && (f.options?.length ?? 0) > 0) {
                 return (
@@ -1034,11 +1213,6 @@ export function EntityTable({
           </ListToolbar>
         )}
 
-        {selectedRows.length > 0 && selectionActions.length > 0 && (
-          <ListSelectionActions count={selectedRows.length} onClear={clearSelection}>
-            {selectionActions.map(renderActionButton)}
-          </ListSelectionActions>
-        )}
 
         <div className="overflow-hidden rounded-(--panel-radius) border border-border bg-card">
           <Table
@@ -1083,12 +1257,14 @@ export function EntityTable({
                         ? { title: col.help.title || col.label, ...col.help }
                         : null
 
+                  const effectiveAlign = resolveColumnAlign(col)
                   const sortButton = col.sortable ? (
                     <TableSortButton
                       aria-label={col.shortLabel ? col.label : undefined}
                       className={cn(
-                        col.align === "right" && "justify-end text-right",
-                        col.align === "center" && "justify-center text-center",
+                        "min-h-10",
+                        effectiveAlign === "right" && "justify-end text-right",
+                        effectiveAlign === "center" && "justify-center text-center",
                         helpConfig && "pr-1",
                       )}
                       onClick={() => handleSort(col.key, col.sortable)}
@@ -1109,16 +1285,16 @@ export function EntityTable({
                         : undefined}
                       className={cn(
                         !fixedTracks && col.width,
-                        col.align === "right" && "text-right",
-                        col.align === "center" && "text-center",
+                        effectiveAlign === "right" && "text-right",
+                        effectiveAlign === "center" && "text-center",
                         col.sortable && "select-none p-0",
                       )}
                     >
                       <div
                         className={cn(
-                          "flex min-w-0 items-center",
-                          !col.sortable && col.align === "right" && "justify-end",
-                          !col.sortable && col.align === "center" && "justify-center",
+                          "flex w-full min-w-0 items-center",
+                          effectiveAlign === "right" && "justify-end",
+                          effectiveAlign === "center" && "justify-center",
                         )}
                       >
                         {col.shortLabel && sortButton ? (
@@ -1224,6 +1400,7 @@ export function EntityTable({
                       </TableCell>
                       {columns.slice(1).map((col) => {
                         const sum = groupSums?.get(col.key)?.get(group.value)
+                        const effectiveAlign = resolveColumnAlign(col)
                         return (
                           <TableCell
                             key={col.key}
@@ -1231,7 +1408,8 @@ export function EntityTable({
                               "py-2 text-sm font-medium tabular-nums",
                               !fixedTracks && col.width,
                               fixedTracks && "whitespace-normal [overflow-wrap:anywhere]",
-                              col.align === "right" && "text-right",
+                              effectiveAlign === "right" && "text-right",
+                              effectiveAlign === "center" && "text-center",
                             )}
                             data-testid={sum === undefined ? undefined : `entity-group-sum-${col.key}`}
                           >
@@ -1307,6 +1485,7 @@ export function EntityTable({
                       )}
                       {columns.map((col) => {
                         const value = getRowField(row, col.key)
+                        const effectiveAlign = resolveColumnAlign(col)
                         return (
                           <TableCell
                             key={col.key}
@@ -1314,9 +1493,9 @@ export function EntityTable({
                               !fixedTracks && col.width,
                               (col.layout?.wrap !== "nowrap" && (fixedTracks || col.layout?.wrap)) &&
                                 "whitespace-normal [overflow-wrap:anywhere] [&_[data-slot=badge]]:h-auto [&_[data-slot=badge]]:max-w-full [&_[data-slot=badge]]:whitespace-normal",
-                              (col.type === "currency" || col.type === "number") && "tabular-nums",
-                              col.align === "right" && "text-right",
-                              col.align === "center" && "text-center",
+                              (effectiveAlign === "right" || col.type === "currency" || col.type === "number") && "tabular-nums",
+                              effectiveAlign === "right" && "text-right",
+                              effectiveAlign === "center" && "text-center",
                             )}
                           >
                             {(() => {
@@ -1403,6 +1582,30 @@ export function EntityTable({
             </TableBody>
           </Table>
         </div>
+
+        {selectedRows.length > 0 && selectionActions.length > 0 && (
+          <div
+            role="region"
+            aria-label={t("common.entityView.bulkActions", { defaultValue: "Bulk actions" })}
+            className="sticky bottom-4 z-20 mx-auto flex w-fit max-w-full flex-wrap items-center gap-2 rounded-lg bg-foreground px-3 py-2 text-background shadow-lg ring-1 ring-border/20"
+            data-testid="entity-selection-actions"
+          >
+            <span className="mr-1 text-xs font-medium tabular-nums text-background">
+              {selectedRows.length} selected
+            </span>
+            <span className="h-4 w-px bg-background/20" aria-hidden="true" />
+            {selectionActions.map((action) => renderActionButton(action, true))}
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs text-background/80 hover:bg-background/15 hover:text-background"
+              onClick={clearSelection}
+              data-testid="entity-selection-clear"
+            >
+              Clear selection
+            </Button>
+          </div>
+        )}
 
         {!isLoading && sorted.length > ENTITY_TABLE_PAGE_SIZES[0] ? (
           <div className="flex flex-wrap items-center justify-between gap-3">

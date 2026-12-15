@@ -1,6 +1,6 @@
 "use client"
 
-import { Check, CircleDot } from "lucide-react"
+import { Check } from "lucide-react"
 
 import { cn } from "../lib/utils"
 import { Badge } from "../components/badge"
@@ -58,8 +58,8 @@ export function StatusBar({ steps, current, terminal, className }: StatusBarProp
               <span
                 aria-hidden="true"
                 className={cn(
-                  "h-px w-3 shrink-0 transition-colors",
-                  state === "done" || state === "current" ? "bg-primary/50" : "bg-border",
+                  "h-[1.5px] min-w-4 flex-1 transition-colors",
+                  state === "done" || state === "current" ? "bg-primary" : "bg-divider",
                 )}
               />
             ) : null}
@@ -72,11 +72,15 @@ export function StatusBar({ steps, current, terminal, className }: StatusBarProp
               )}
             >
               {state === "done" ? (
-                <Check className="size-3 shrink-0" aria-hidden="true" />
+                <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                  <Check className="size-3" aria-hidden="true" />
+                </span>
               ) : state === "current" ? (
-                <CircleDot className="size-3 shrink-0" aria-hidden="true" />
+                <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full border-[1.5px] border-primary bg-card ring-3 ring-primary/20">
+                  <span className="size-2 rounded-full bg-primary" aria-hidden="true" />
+                </span>
               ) : (
-                <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground/40" aria-hidden="true" />
+                <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full border-[1.5px] border-ctl-border bg-card" aria-hidden="true" />
               )}
               <span>{step.label}</span>
               {step.description ? (
@@ -84,10 +88,6 @@ export function StatusBar({ steps, current, terminal, className }: StatusBarProp
                   title={step.label}
                   description={step.description}
                   icon="info"
-                  className={cn(
-                    state === "current" &&
-                      "text-primary-foreground/80 hover:bg-primary-foreground/15 hover:text-primary-foreground",
-                  )}
                 />
               ) : null}
             </span>
@@ -95,8 +95,8 @@ export function StatusBar({ steps, current, terminal, className }: StatusBarProp
         )
       })}
       {terminal ? (
-        <li data-testid="status-bar-terminal" aria-current="step" className="ml-1">
-          <Badge variant={terminal.variant ?? "destructive"} className="px-2.5 py-0.5 text-xs">
+        <li data-testid="status-bar-terminal" aria-current="step" className="ml-2 shrink-0">
+          <Badge variant={terminal.variant ?? "destructive"} className="px-2 py-0.5 text-xs">
             {terminal.label}
           </Badge>
         </li>

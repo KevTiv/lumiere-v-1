@@ -180,7 +180,6 @@
   "packages/ui/src/proposal-workspace/version-history-bar.tsx": 1,
   "packages/ui/src/settings/ai-settings.tsx": 7,
   "packages/ui/src/settings/audit-log.tsx": 3,
-  "packages/ui/src/settings/company-switcher.tsx": 1,
   "packages/ui/src/settings/field-permissions-editor.tsx": 2,
   "packages/ui/src/settings/organization-settings.tsx": 1,
   "packages/ui/src/settings/user-management.tsx": 1,

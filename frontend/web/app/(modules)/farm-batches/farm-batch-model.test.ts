@@ -179,6 +179,8 @@ test("Farm list, detail, forms, history, metrics, and import copy are translated
     assert.equal(eventSummary(event, language, t), summary)
     for (const key of [
       "farmBatches.previousPage",
+      "farmBatches.currentPage",
+      "farmBatches.summary",
       "farmBatches.newFarmBatch",
       "farmBatches.recordFarmEvent",
       "farmBatches.eventRevisions",

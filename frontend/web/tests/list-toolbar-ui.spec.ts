@@ -19,14 +19,15 @@ for (const width of [320, 390, 768, 1440]) {
     const generic = page.getByRole("region", { name: "Generic records", exact: true })
     const search = generic.getByRole("textbox", { name: "Search records", exact: true })
     const settings = generic.getByRole("button", { name: "View settings", exact: true })
-    const status = generic.getByRole("combobox", { name: "Status", exact: true })
-    for (const control of [search, status, settings,
+    const status = generic.getByRole("group", { name: "Status", exact: true })
+    const allStatusSegment = generic.getByTestId("entity-status-segment-state-__all__")
+    for (const control of [search, status, allStatusSegment, settings,
       ...["List", "Board", "Summary"].map((name) => generic.getByRole("button", { name, exact: true }))]) {
       await expect(control).toBeVisible()
       expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     }
     if (width >= 768) {
-      const controls = await geometry([search, status, settings])
+      const controls = await geometry([status, search, settings])
       expect(controls[0]!.y).toBeCloseTo(controls[1]!.y, 0)
       expect(controls[0]!.y).toBeCloseTo(controls[2]!.y, 0)
     }
@@ -129,17 +130,18 @@ for (const [width, hasTouch] of [[390, true], [1440, false]] as const) {
       const toolbarTarget = hasTouch ? 44 : 32
       const generic = page.getByRole("region", { name: "Generic records", exact: true })
       const fields = await geometry([
+        generic.getByRole("group", { name: "Status", exact: true }),
         generic.getByRole("textbox", { name: "Search records", exact: true }),
-        generic.getByRole("combobox", { name: "Status", exact: true }),
         generic.getByRole("button", { name: "View settings", exact: true }),
       ])
+      // Clear-all and active filter chips render on demand only when a filter or search is active.
+      await expect(generic.getByTestId("entity-clear-filters")).toHaveCount(0)
       const actions = await geometry([
-        generic.getByTestId("entity-clear-filters"),
         generic.getByTestId("entity-table-export"),
         generic.getByTestId("entity-action-new-order"),
       ])
-      expect([...fields, ...actions].map(({ height }) => height)).toEqual(Array(6).fill(toolbarTarget))
-      expect(fields[0]!.width).toBeGreaterThan(fields[2]!.width)
+      expect([...fields, ...actions].map(({ height }) => height)).toEqual(Array(5).fill(toolbarTarget))
+      expect(fields[1]!.width).toBeGreaterThan(fields[2]!.width)
       if (!hasTouch) {
         expect(new Set(fields.map(({ y }) => y)).size).toBe(1)
         expect(new Set(actions.map(({ y }) => y)).size).toBe(1)
@@ -147,6 +149,12 @@ for (const [width, hasTouch] of [[390, true], [1440, false]] as const) {
         expect(fields[0]!.y).toBeLessThan(fields[1]!.y)
         expect(fields[1]!.y).toBeCloseTo(fields[2]!.y, 0)
       }
+
+      await generic.getByTestId("entity-status-segment-state-Draft").click()
+      await expect(generic.getByTestId("entity-active-filter-state")).toBeVisible()
+      await expect(generic.getByTestId("entity-clear-filters")).toBeVisible()
+      await generic.getByTestId("entity-clear-filters").click()
+      await expect(generic.getByTestId("entity-active-filters")).toHaveCount(0)
 
       const orderHeader = generic.getByRole("columnheader", { name: /Order/ })
       const sort = orderHeader.getByRole("button", { name: "Order", exact: true })

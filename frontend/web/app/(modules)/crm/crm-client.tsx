@@ -2,6 +2,7 @@
 import { parseRecordId, recordIdFromForm, recordIdFromRow } from "@lumiere/erp-shared/u64"
 import { requireRecordId, withRecordId } from "@/lib/record-chatter"
 import { Button } from "@lumiere/ui/components/button"
+import { Plus } from "lucide-react"
 import { RecordCreationRecovery } from '../../../components/record-creation-recovery'
 
 import { crmContactListRow, crmLeadListRow } from "@/lib/crm-list-rows"
@@ -1955,10 +1956,23 @@ function CrmClientLoaded({
           label: t("crm.myWork.title"),
           description: t("crm.myWork.description"),
           type: "custom" as const,
+          primaryAction: checkPermission("lead", "create").allowed ? (
+            <Button
+              type="button"
+              size="sm"
+              disabled={leadsRead.state.status !== "ready"}
+              onClick={() => setQuickActionForm({ form: newLeadForm(t), action: "createLead" })}
+              data-testid="module-create-crm-my-activities"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {t("crm.workflow.newLead")}
+            </Button>
+          ) : undefined,
           customContent: <CrmMyWorkPanel organizationId={organizationId} companyId={operatingCompanyId}
             activities={activitiesRead} opportunities={{ rows: enrichedOpportunities, state: opportunitiesRead.state }}
             leads={leadsRead} contacts={contactsRead} canComplete={checkPermission("activity", "write").allowed}
             canCreateLead={checkPermission("lead", "create").allowed}
+            hideCreateButton
             onCreateLead={() => setQuickActionForm({ form: newLeadForm(t), action: "createLead" })}
             onOpenRecord={(kind, id) => setFocusedRecord({ kind, id })} />,
         },

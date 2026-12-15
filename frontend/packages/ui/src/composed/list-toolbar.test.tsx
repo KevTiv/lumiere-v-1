@@ -71,4 +71,35 @@ describe("shared list toolbar", () => {
     expect(screen.queryByTestId("list-filters-toggle")).toBeNull()
     expect(screen.getByDisplayValue("East")).toBe(field)
   })
+
+  it("renders scroll chevrons on overflowing leading strips and scrolls smoothly when clicked", () => {
+    const scrollBy = vi.fn()
+    render(
+      <ListToolbar>
+        <ListToolbarFields
+          leading={
+            <div role="group" aria-label="Status">
+              <button type="button" data-slot="status-segment">All</button>
+              <button type="button" data-slot="status-segment">Draft</button>
+            </div>
+          }
+          search={<ListToolbarField label="Search"><Input /></ListToolbarField>}
+        />
+      </ListToolbar>,
+    )
+    const leading = document.querySelector('[data-slot="list-toolbar-leading"]') as HTMLElement
+    const scroller = leading.firstElementChild as HTMLElement
+    Object.defineProperty(scroller, "clientWidth", { value: 120, configurable: true })
+    Object.defineProperty(scroller, "scrollWidth", { value: 360, configurable: true })
+    Object.defineProperty(scroller, "scrollLeft", { value: 20, writable: true, configurable: true })
+    scroller.scrollBy = scrollBy
+
+    fireEvent.scroll(scroller)
+    const left = screen.getByTestId("list-toolbar-scroll-left")
+    const right = screen.getByTestId("list-toolbar-scroll-right")
+    fireEvent.click(right)
+    expect(scrollBy).toHaveBeenCalledWith({ left: 140, behavior: "smooth" })
+    fireEvent.click(left)
+    expect(scrollBy).toHaveBeenCalledWith({ left: -140, behavior: "smooth" })
+  })
 })

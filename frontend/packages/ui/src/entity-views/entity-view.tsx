@@ -269,7 +269,7 @@ export function ListPivotSwitch({
     storeSurfaceMode(storageId, mode, key)
   }
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <EntityViewToggle
         mode={mode}
         onChange={change}
@@ -417,31 +417,42 @@ export function EntityView({
             rowFilterValue(row, filter.key).toLowerCase() === chosen.toLowerCase()
           )
         })
+      if (surfaceMode === "table") {
+        return (
+          <EntityTable
+            config={tableConfig}
+            densityKey={config.id}
+            data={data}
+            aiFocusRowKey={aiFocusRowKey}
+            onRowClick={onRowClick}
+            isLoading={isLoading}
+            initialFilters={initialFilters}
+            onInitialFilterClear={onInitialFilterClear}
+            externalFilter={externalFilter}
+          />
+        )
+      }
+      if (surfaceMode === "pivot" && pivotConfig) {
+        return (
+          <EntityPivotView
+            rows={data}
+            table={tableConfig}
+            pivot={pivotConfig}
+            initialColumnKey={pivotColumnKey}
+            onColumnKeyChange={changePivotColumn}
+          />
+        )
+      }
+      if (!effectiveBoardColumns.length) {
+        return (
+          <p className="text-sm text-muted-foreground">
+            Board view requires column definitions.
+          </p>
+        )
+      }
       return (
-        <div className="space-y-3">
-          {hybrid.viewToggleLabels ? (
-            <EntityViewToggle
-              mode={surfaceMode}
-              onChange={changeSurfaceMode}
-              labels={hybrid.viewToggleLabels}
-              showPivot={pivotConfig !== undefined}
-            />
-          ) : null}
-
-          {surfaceMode === "table" ? (
-            <EntityTable
-              config={tableConfig}
-              densityKey={config.id}
-              data={data}
-              aiFocusRowKey={aiFocusRowKey}
-              onRowClick={onRowClick}
-              isLoading={isLoading}
-              listLocation={listLocation}
-              initialFilters={initialFilters}
-              onInitialFilterClear={onInitialFilterClear}
-              externalFilter={externalFilter}
-            />
-          ) : surfaceMode === "pivot" && pivotConfig ? (
+        <div className="space-y-2">
+          {surfaceMode === "pivot" && pivotConfig ? (
             <EntityPivotView
               rows={data}
               table={tableConfig}
@@ -551,13 +562,30 @@ export function EntityView({
     return null
   })()
 
+  const viewToggle = hybrid?.viewToggleLabels ? (
+    <EntityViewToggle
+      mode={surfaceMode}
+      onChange={changeSurfaceMode}
+      labels={hybrid.viewToggleLabels}
+      showPivot={pivotConfig !== undefined}
+    />
+  ) : null
+
+  const headerControls =
+    viewToggle || headerAction ? (
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
+        {viewToggle}
+        {headerAction}
+      </div>
+    ) : null
+
   if (!useCard) {
     const sameTitle = config.title === moduleHeading?.title
     const title = sameTitle ? undefined : config.title
     const description = sameTitle && config.description === moduleHeading?.description ? undefined : config.description
     return (
       <div className={cn("space-y-(--section-gap)", className)}>
-        {title || description || headerAction ? (
+        {title || description || headerControls ? (
           <div className="flex flex-wrap items-end justify-between gap-2">
             {title || description ? (
               <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
@@ -565,7 +593,7 @@ export function EntityView({
                 {description && <p className="text-sm text-muted-foreground">{description}</p>}
               </div>
             ) : null}
-            {headerAction ? <div className="ms-auto flex min-w-0 flex-wrap items-center gap-2">{headerAction}</div> : null}
+            {headerControls}
           </div>
         ) : null}
         {content}
@@ -575,12 +603,12 @@ export function EntityView({
 
   return (
     <Card className={cn("bg-card border-border/50", className)}>
-      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 space-y-1.5">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-3">
+        <div className="min-w-0 space-y-1">
           <CardTitle>{config.title}</CardTitle>
           {config.description ? <CardDescription>{config.description}</CardDescription> : null}
         </div>
-        {headerAction ? <div className="flex shrink-0 items-center gap-2">{headerAction}</div> : null}
+        {headerControls}
       </CardHeader>
       <CardContent>{content}</CardContent>
     </Card>
