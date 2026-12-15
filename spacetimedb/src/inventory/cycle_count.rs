@@ -331,6 +331,65 @@ pub fn record_cycle_count_line(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "stock_count_sheet", "create")?;
 
+    let prepared =
+        prepare_cycle_count_line(ctx, organization_id, company_id, cycle_count_id, params)?;
+    let audit = write_cycle_count_line(ctx, prepared);
+    write_business_audit(ctx, organization_id, "record_cycle_count_line", audit)
+}
+
+/// Keep validation read-only so an offline conflict can be recorded without
+/// swallowing errors after a count sheet or audit record has been written.
+pub(super) struct PreparedCountLine {
+    cycle: StockCycleCount,
+    params: RecordCycleCountLineParams,
+    expected_qty: f64,
+    quant_cost: Option<f64>,
+}
+
+impl PreparedCountLine {
+    /// Keep chat and device identifiers off the public count sheet. Its
+    /// numeric pointer is only a lookup hint: posting checks the reverse link.
+    pub(super) fn link_reviewed_intent(&mut self, intent_id: u64) -> bool {
+        let mut fields = match self.params.metadata.as_deref() {
+            None => serde_json::Map::new(),
+            Some(raw) => match serde_json::from_str(raw) {
+                Ok(serde_json::Value::Object(fields))
+                    if !fields.contains_key("warehouseIntentId") =>
+                {
+                    fields
+                }
+                _ => return false, // Never overwrite opaque or ambiguous custom metadata.
+            },
+        };
+        fields.insert("warehouseIntentId".into(), intent_id.into());
+        self.params.metadata = Some(serde_json::Value::Object(fields).to_string());
+        true
+    }
+
+    pub(super) fn check_baseline(
+        &self,
+        base_cycle_updated_at_micros: Option<i64>,
+        base_expected_qty: Option<f64>,
+    ) -> Result<(), String> {
+        if base_cycle_updated_at_micros
+            .is_some_and(|base| base != self.cycle.updated_at.to_micros_since_unix_epoch())
+        {
+            return Err("conflict: cycle count changed since capture".into());
+        }
+        if base_expected_qty.is_some_and(|base| base != self.expected_qty) {
+            return Err("conflict: on-hand quantity changed since capture".into());
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn prepare_cycle_count_line(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    cycle_count_id: u64,
+    params: RecordCycleCountLineParams,
+) -> Result<PreparedCountLine, String> {
     let cycle = ctx
         .db
         .stock_cycle_count()
@@ -387,6 +446,28 @@ pub fn record_cycle_count_line(
     let expected_qty = existing_quant.as_ref().map(|q| q.quantity).unwrap_or(0.0);
     let quant_cost = existing_quant.map(|q| q.cost);
 
+    Ok(PreparedCountLine {
+        cycle,
+        params,
+        expected_qty,
+        quant_cost,
+    })
+}
+
+#[must_use = "the caller must commit the count line audit in the same transaction"]
+pub(super) fn write_cycle_count_line(
+    ctx: &ReducerContext,
+    prepared: PreparedCountLine,
+) -> AuditLogParams {
+    let PreparedCountLine {
+        cycle,
+        params,
+        expected_qty,
+        quant_cost,
+    } = prepared;
+    let organization_id = cycle.organization_id;
+    let company_id = cycle.company_id;
+    let cycle_count_id = cycle.id;
     let variance = params.qty_counted - expected_qty;
     let variance_value = compute_sheet_variance_value(expected_qty, params.qty_counted, quant_cost);
 
@@ -420,30 +501,23 @@ pub fn record_cycle_count_line(
         ..cycle
     });
 
-    write_business_audit(
-        ctx,
-        organization_id,
-        "record_cycle_count_line",
-        AuditLogParams {
-            company_id: Some(company_id),
-            table_name: "stock_count_sheet",
-            record_id: sheet.id,
-            action: "CREATE",
-            old_values: None,
-            new_values: Some(
-                serde_json::json!({
-                    "product_id": params.product_id,
-                    "counted_qty": params.qty_counted,
-                    "variance": variance,
-                })
-                .to_string(),
-            ),
-            changed_fields: vec!["counted_qty".to_string(), "variance".to_string()],
-            metadata: None,
-        },
-    )?;
-
-    Ok(())
+    AuditLogParams {
+        company_id: Some(company_id),
+        table_name: "stock_count_sheet",
+        record_id: sheet.id,
+        action: "CREATE",
+        old_values: None,
+        new_values: Some(
+            serde_json::json!({
+                "product_id": params.product_id,
+                "counted_qty": params.qty_counted,
+                "variance": variance,
+            })
+            .to_string(),
+        ),
+        changed_fields: vec!["counted_qty".to_string(), "variance".to_string()],
+        metadata: None,
+    }
 }
 
 /// Compare counted vs expected and mark the session as validated.
@@ -650,5 +724,8 @@ pub fn post_cycle_count_adjustments(
         },
     )?;
 
+    for sheet in &processed_sheets {
+        super::warehouse_sync::notify_posted_count(ctx, company_id, sheet);
+    }
     Ok(())
 }

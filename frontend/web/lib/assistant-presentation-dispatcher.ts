@@ -230,7 +230,22 @@ export function dispatchAssistantPresentation(
           })
           if (result !== "pending") return settle(result)
         }
-        ports.push(href)
+        const origin = options.origin
+        if (
+          capability.key === "warehouse.count.list" &&
+          origin && /^[A-Za-z0-9_-]{1,150}$/.test(origin.sessionKey) &&
+          /^[1-9][0-9]{0,19}$/.test(origin.messageId)
+        ) {
+          const query = new URLSearchParams({
+            countOrigin: "chat",
+            assistantCompany: action.scope.companyId,
+            assistantThread: origin.sessionKey,
+            assistantMessage: origin.messageId,
+          })
+          ports.push(href + (href.includes("?") ? "&" : "?") + query)
+        } else {
+          ports.push(href)
+        }
         if (action.kind !== "open_form" && !farmEventForm) settle("requested")
       }
       ports.reveal()

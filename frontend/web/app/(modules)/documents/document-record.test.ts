@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { activeLegalHold, externalRefRows, rowsForDocument, signatureRequestRows, signerCount, documentRecordHref, formatFileSize, linkedRecordHref } from './document-record';
+import { activeLegalHold, documentPageRecord, externalRefRows, rowsForDocument, signatureRequestRows, signerCount, documentRecordHref, formatFileSize, linkedRecordHref } from './document-record';
+
+test('a recycle bin record stays read-only even when its deletion flag is omitted or the active list is stale', () => {
+  const active = [{ id: 8, name: 'Active' }, { id: 7, name: 'Stale' }];
+  const recycled = [{ id: '7', name: 'Recycled' }];
+  assert.deepEqual(documentPageRecord([], recycled, '7'), { ...recycled[0], isDeleted: true });
+  assert.deepEqual(documentPageRecord(active, recycled, '7'), { ...recycled[0], isDeleted: true });
+  assert.equal(documentPageRecord(active, recycled, '8'), active[0]);
+  assert.equal(documentPageRecord(active, [], '7'), active[1]);
+  assert.equal(documentPageRecord(active, recycled, '9'), undefined);
+});
 
 test('a document links to its own page by id', () => {
   assert.equal(documentRecordHref({ id: 7 }), '/documents/7');

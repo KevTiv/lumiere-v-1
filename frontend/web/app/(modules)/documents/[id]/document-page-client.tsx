@@ -92,6 +92,7 @@ import { hasValidOrganizationId, orgBigInts } from '@/lib/org-scoped';
 import { documentFolderRowsToSelectOptions } from '@/lib/form-lookup';
 import {
   activeLegalHold,
+  documentPageRecord,
   externalRefRows,
   legalHoldReason,
   linkedRecordHref,
@@ -275,10 +276,7 @@ function DocumentPageLoaded({
   const [preview, setPreview] = useState<{ versionId?: string } | null>(null);
 
   const document = useMemo(
-    () =>
-      ([...(documents as unknown as Row[]), ...(deleted as unknown as Row[])]).find(
-        (row) => String(row.id) === documentId,
-      ),
+    () => documentPageRecord(documents as unknown as Row[], deleted as unknown as Row[], documentId),
     [documents, deleted, documentId],
   );
   const documentVersions = useMemo(

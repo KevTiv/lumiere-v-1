@@ -1,8 +1,15 @@
 import { expect, test, type Page, type Request } from "@playwright/test"
+import { randomUUID } from "node:crypto"
+import { unwrapSome } from "@lumiere/erp-shared/form-coercion"
+import { parseRecordId } from "@lumiere/erp-shared/u64"
+import {
+  buildPosOrdersPath,
+  filterPosOrdersBySession,
+  parsePosOrdersPage,
+} from "@lumiere/query-hooks/hooks/pos-orders-pages"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 
 import {
-  callReducerBff,
   chooseSelectOptionByValue,
   fillField,
   fetchFirstUomId,
@@ -12,7 +19,9 @@ import {
   smokeName,
   submitForm,
 } from "./helpers"
+import { create as createReference } from "./cov-scheduler-manufacturing-fixtures"
 import { matchesOperationResponse } from "./operation-response"
+import { ticketState } from "../../app/(modules)/pos/pos-order-state"
 
 const PERSONA_PASSWORD =
   process.env.E2E_FIRST_ORG_PERSONA_PASSWORD ?? "Password123$"
@@ -45,6 +54,41 @@ async function replay(page: Page, request: Request) {
     headers: { "Content-Type": "application/json" },
     data: request.postDataJSON(),
   })
+}
+
+// The session belongs to this test. Count its orders across *all* pages so
+// concurrent checkouts on other registers cannot hide a duplicate sale.
+async function paidOrderSnapshot(page: Page, companyId: number, sessionId: number) {
+  const orders: Row[] = []
+  const cursors = new Set<string>()
+  let cursor: string | null = null
+  do {
+    const response = await page.request.get(buildPosOrdersPath({ companyId, cursor, limit: 50 }))
+    expect(response.ok(), "authorized POS order readback").toBe(true)
+    const result = parsePosOrdersPage(await response.json())
+    orders.push(...filterPosOrdersBySession(result.rows, sessionId))
+    cursor = result.nextCursor
+    if (cursor && cursors.has(cursor)) throw new Error("Repeated POS order cursor")
+    if (cursor) cursors.add(cursor)
+  } while (cursor)
+
+  expect(orders, "one sale in the isolated session").toHaveLength(1)
+  const order = orders[0]!
+  expect(scalarQueryId(order.companyId ?? order.company_id)).toBe(companyId)
+  expect(ticketState(order.state).id).toBe("Paid")
+  expect(Number(order.amountTotal ?? order.amount_total)).toBe(49.99)
+  expect(Number(order.amountPaid ?? order.amount_paid)).toBe(55)
+  expect(Number(order.amountReturn ?? order.amount_return)).toBe(5.01)
+  const orderId = parseRecordId(order.id)
+  const checkout = unwrapSome(order.posReference ?? order.pos_reference)
+  const ticket = unwrapSome(order.ticketNumber ?? order.ticket_number)
+  const ids = order.statementIds ?? order.statement_ids
+  if (!orderId || !Array.isArray(ids) || ids.length !== 2) throw new Error("Missing POS sale or split tenders")
+  const payments = ids.map((value) => parseRecordId(value))
+  if (payments.some((id) => !id) || new Set(payments).size !== 2) throw new Error("Invalid split payment IDs")
+  expect(checkout).toMatch(/^pos:/)
+  expect(ticket).toMatch(/^TICKET-/)
+  return { orderId, checkout, ticket, payments }
 }
 
 async function closedSessionSnapshot(
@@ -182,10 +226,13 @@ test.describe(
       const categoryId = scalarQueryId((await rows(page, "product-categories"))[0]?.id)
       if (categoryId == null) throw new Error("Missing POS product category")
       const uomId = await fetchFirstUomId(page)
-      await callReducerBff(page, "create_product", [
-        organizationId,
-        stdbParamsToJson({
+      // Only a product is provisioned as reference data. Require unique,
+      // scoped readback before the cashier searches for it in the register.
+      const productCode = `pos-${randomUUID()}`
+      await createReference(page, "products", "create_product", {
+        params: stdbParamsToJson({
           name: productName,
+          defaultCode: productCode,
           categId: categoryId,
           type: "consumable",
           uomId,
@@ -195,7 +242,10 @@ test.describe(
           currencyId,
           availableInPos: true,
         }, "CreateProductParams"),
-      ])
+      }, (row) =>
+        (row.defaultCode ?? row.default_code) === productCode &&
+        scalarQueryId(row.organizationId ?? row.organization_id) === organizationId,
+      )
 
       await gotoModule(page, "/pos", "pos")
       await page.getByRole("combobox", { name: "Session", exact: true }).click()
@@ -209,9 +259,11 @@ test.describe(
       await expect(paymentDialog.getByRole("button", { name: "Record payment", exact: true })).toBeDisabled()
       await paymentDialog.getByRole("checkbox").check()
       // Commit the sale, then drop the response before the browser sees it.
+      const checkout = Promise.withResolvers<Request>()
       await page.route((url) => matchesOperationResponse({ url: () => url.href }, "create_pos_order"), async (route) => {
         const result = await route.fetch()
         expect(result.ok()).toBe(true)
+        checkout.resolve(route.request())
         await route.abort("failed")
       }, { times: 1 })
       await paymentDialog.getByRole("button", { name: "Record payment", exact: true }).click()
@@ -244,7 +296,8 @@ test.describe(
       await expect(checkReceipt).toBeEnabled()
       await checkReceipt.click()
       const receipt = page.getByRole("dialog", { name: "Receipt", exact: true })
-      await expect(receipt).toContainText(/TICKET-/)
+      const paid = await paidOrderSnapshot(page, companyId, openedSessionId)
+      await expect(receipt).toContainText(String(paid.ticket))
       await expect(receipt).toContainText("Mobile Money")
       await expect(receipt).toContainText(/5[.,]01/)
       await receipt.locator('[data-modal-region="footer"]').getByRole("button", { name: "Close", exact: true }).click()
@@ -257,7 +310,7 @@ test.describe(
           )
           return Number(session?.orderCount ?? session?.order_count ?? 0)
         })
-        .toBeGreaterThanOrEqual(1)
+        .toBe(1)
 
       await gotoModule(page, "/pos", "pos")
       await page.getByTestId("pos-tab-admin").click()
@@ -318,6 +371,12 @@ test.describe(
       await expect(total).toBeVisible()
       await expect(total).toHaveText(/49[.,]99/)
 
+      // An identical payment request remains idempotent even after close.
+      // Compare both saved tender IDs, the order identity and drawer totals.
+      const duplicate = await replay(page, await checkout.promise)
+      expect(duplicate.ok()).toBe(true)
+      expect(await paidOrderSnapshot(page, companyId, openedSessionId)).toEqual(paid)
+      expect(await closedSessionSnapshot(page, openedSessionId, companyId)).toEqual(effect)
       const stale = await replay(page, closed.request())
       expect(stale.status()).toBe(422)
       expect(await closedSessionSnapshot(page, openedSessionId, companyId)).toEqual(
@@ -336,6 +395,7 @@ test.describe(
         )
         const denied = await replay(readerPage, closed.request())
         expect(denied.status()).toBe(403)
+        expect(await paidOrderSnapshot(page, companyId, openedSessionId)).toEqual(paid)
         expect(
           await closedSessionSnapshot(page, openedSessionId, companyId),
         ).toEqual(effect)

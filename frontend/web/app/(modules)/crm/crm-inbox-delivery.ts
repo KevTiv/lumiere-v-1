@@ -1,4 +1,4 @@
-import { crmConversationChannel, operationalMessageChannel } from "@lumiere/erp-shared/state-registry"
+import { crmConversationChannel, operationalMessageChannel, operationalMessageStatus } from "@lumiere/erp-shared/state-registry"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { messageFailureReason, messageProviderEvidence, type BatchEvidenceRow, type ProviderEvidenceRow } from "../messages/message-batch-review"
 
@@ -6,6 +6,12 @@ export interface InboxRow extends BatchEvidenceRow, ProviderEvidenceRow {
   channel?: unknown
   conversationId?: unknown
   conversation_id?: unknown
+  providerAccountId?: unknown
+  provider_account_id?: unknown
+  subjectModel?: unknown
+  subject_model?: unknown
+  subjectId?: unknown
+  subject_id?: unknown
   phoneIdentityId?: unknown
   phone_identity_id?: unknown
   body?: unknown
@@ -38,7 +44,8 @@ function isAbsent(value: unknown) {
 }
 
 export type InboxDelivery =
-  | { status: "draft" | "queued" | "inconclusive" }
+  | { status: "draft" | "inconclusive" }
+  | { status: "queued"; reviewable?: true }
   | { status: "accepted" | "delivered"; providerMessageId: string }
   | { status: "failed"; providerMessageId: string; reason: string | null }
 
@@ -79,6 +86,23 @@ export function crmInboxDelivery(
   )
   if (matching.length !== 1 || parseStrictU64(matching[0]!.id) !== messageId
     || parseStrictU64(matching[0]!.conversationId ?? matching[0]!.conversation_id) !== conversationId) return inconclusive
+
+  // A linked queue has no provider receipt yet. Only offer a fresh server review
+  // if the canonical operational row corroborates this exact CRM intent.
+  if (message.status === "queued") {
+    const linked = matching[0]!
+    if (!parseStrictU64(conversation.providerAccountId ?? conversation.provider_account_id)
+      || linked.status !== "queued"
+      || !isAbsent(linked.providerMessageId ?? linked.provider_message_id)
+      || !isAbsent(message.providerMessageId ?? message.provider_message_id)
+      || operationalMessageStatus.id(saved.status) !== "Queued"
+      || parseStrictU64(saved.messageBatchId ?? saved.message_batch_id) !== 0n
+      || (saved.subjectModel ?? saved.subject_model) !== "crm_conversation"
+      || parseStrictU64(saved.subjectId ?? saved.subject_id) !== conversationId
+      || typeof message.body !== "string" || !message.body.trim()
+      || linked.body !== message.body || (saved.renderedBody ?? saved.rendered_body) !== message.body) return inconclusive
+    return { status: "queued", reviewable: true }
+  }
 
   const evidence = messageProviderEvidence(saved, matching, scope.organizationId, scope.companyId)
   if (!evidence) return inconclusive

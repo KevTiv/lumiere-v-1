@@ -1,7 +1,9 @@
 import { accountMoveDetailHref, stockTransferRecordPageHref } from "@lumiere/erp-shared/record-links"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import {
+  reconciledPaymentHandoffs,
   timestampMicros,
+  type OrderHandoffs,
   type OrderToCashProjection,
   type OrderToCashRow,
   type OrderToCashScope,
@@ -22,6 +24,26 @@ function dateMs(raw: unknown) {
   if (micros == null || micros <= 0n) return null
   const ms = Number(micros / 1000n)
   return Number.isFinite(new Date(ms).getTime()) ? ms : null
+}
+
+/** Join collection records only for the selected order, after the permission-gated read. */
+export function distributorCollection(
+  row: OrderToCashRow,
+  scope: OrderToCashScope,
+  payments: readonly OrderToCashProjection[],
+): OrderHandoffs {
+  const posted = row.handoffs.invoices.filter((invoice) => invoice.state === "posted")
+  const ids = new Set(posted.map((invoice) => invoice.id))
+  if (!ids.size) return row.handoffs
+  if (ids.size !== posted.length || ids.has(0n)) {
+    return { ...row.handoffs, payments: [], paymentNotice: "invariant_failure" }
+  }
+  const linked = reconciledPaymentHandoffs(ids, scope, payments)
+  return {
+    ...row.handoffs,
+    payments: linked.paymentNotice === "invariant_failure" ? [] : linked.payments,
+    paymentNotice: linked.paymentNotice,
+  }
 }
 
 /** Use the exact pending handoff. A completed part of a split delivery never owns the next step. */
@@ -50,7 +72,7 @@ export function distributorFollowup(
     const [outstanding] = row.handoffs.invoices
       .flatMap((invoice) => {
         const date = dateMs(invoice.dueMicros)
-        return invoice.state === "posted" && invoice.residual > 0.0001 && date != null
+        return invoice.state === "posted" && invoice.residual != null && invoice.residual > 0.0001 && date != null
           ? [{ id: invoice.id, date }]
           : []
       })

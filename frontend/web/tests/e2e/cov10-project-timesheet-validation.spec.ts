@@ -1,8 +1,9 @@
 import { expect, test, type Page, type Request, type Response } from "@playwright/test"
 
+import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
+import { postGeneratedOperationOk } from "./generated-operation"
 import {
   selectModuleTab,
-  callReducerBff,
   chooseFirstOption,
   chooseSelectOptionByLabel,
   chooseSelectOptionByValue,
@@ -92,7 +93,7 @@ async function validateTimesheet(page: Page, timesheetId: number): Promise<Respo
   const action = page.getByTestId("entity-action-validate-timesheets")
   await expect(action).toBeEnabled()
   const [response] = await Promise.all([
-    page.waitForResponse((candidate) => matchesOperationResponse(candidate, "validate_timesheets"), { timeout: 30_000 }),
+    page.waitForResponse((candidate) => matchesOperationResponse(candidate, "erp.validate_timesheets"), { timeout: 30_000 }),
     action.click(),
   ])
   return response
@@ -105,7 +106,7 @@ async function rejectTimesheet(page: Page, timesheetId: number): Promise<Respons
   await expect(form).toBeVisible()
   await fillField(form, "reason", "Recorded hours differ from the approved work log.")
   const [response] = await Promise.all([
-    page.waitForResponse((candidate) => matchesOperationResponse(candidate, "reject_timesheets"), { timeout: 30_000 }),
+    page.waitForResponse((candidate) => matchesOperationResponse(candidate, "erp.reject_timesheets"), { timeout: 30_000 }),
     submitForm(page, "projects-reject-timesheets"),
   ])
   return response
@@ -126,7 +127,7 @@ async function billTimesheetThroughUi(page: Page, timesheetId: number): Promise<
   await chooseFirstOption(page, "partnerId")
   await fillField(page, "invoiceDate", isoDate())
   const [response] = await Promise.all([
-    page.waitForResponse((candidate) => matchesOperationResponse(candidate, "bill_timesheets"), {
+    page.waitForResponse((candidate) => matchesOperationResponse(candidate, "erp.bill_timesheets"), {
       timeout: 45_000,
     }),
     submitForm(page, "projects-bill-timesheets"),
@@ -143,6 +144,8 @@ async function billingEffect(page: Page, timesheetId: number) {
   const invoice = await canonicalRow(page, "account-moves", invoiceId)
   return {
     timesheetId,
+    projectId: scalarQueryId(timesheet.projectId ?? timesheet.project_id),
+    taskId: scalarQueryId(canonicalOptionValue(timesheet.taskId ?? timesheet.task_id)),
     invoiceId,
     invoiceOrganizationId: scalarQueryId(invoice.organizationId ?? invoice.organization_id),
     invoiceCompanyId: scalarQueryId(invoice.companyId ?? invoice.company_id),
@@ -174,12 +177,14 @@ test.describe("COV-10 exact timesheet validation / rejection", { tag: ["@p0", "@
     // by its unique name and organization; create_pricelist validates companyId
     // belongs to that organization before inserting it.
     const pricelistName = smokeName("cov10-pricelist")
-    await callReducerBff(page, "create_pricelist", [organizationId, {
-      companyId,
-      name: pricelistName,
-      currencyId,
-      discountPolicy: { tag: "WithDiscount" },
-    }])
+    await postGeneratedOperationOk(page, "create_pricelist", {
+      params: stdbParamsToJson({
+        companyId,
+        name: pricelistName,
+        currencyId,
+        discountPolicy: { tag: "WithDiscount" },
+      }, "CreatePricelistParams"),
+    })
     await expect
       .poll(async () => (await rows(page, "pricelists")).filter((row) =>
         row.name === pricelistName
@@ -197,7 +202,7 @@ test.describe("COV-10 exact timesheet validation / rejection", { tag: ["@p0", "@
     const projectName = `${tag}-project`
     await openEntityCreate(page, "/projects", "projects", "projects", "new-project")
     await fillField(page, "name", projectName)
-    await chooseFirstOption(page, "pricelistId")
+    await chooseSelectOptionByLabel(page, "pricelistId", pricelistName)
     await submitForm(page, "new-project")
     const projectId = await exactId(page, "projects", (row) => row.name === projectName, "COV-10 project")
 
@@ -229,6 +234,9 @@ test.describe("COV-10 exact timesheet validation / rejection", { tag: ["@p0", "@
     for (const id of [toValidate, toReject]) {
       const entry = await canonicalRow(page, "timesheets", id)
       expect(actorIdentity(entry.userId ?? entry.user_id)).toBe(loggerIdentity)
+      expect(scalarQueryId(entry.projectId ?? entry.project_id)).toBe(projectId)
+      expect(scalarQueryId(canonicalOptionValue(entry.taskId ?? entry.task_id))).toBe(taskId)
+      expect(scalarQueryId(entry.employeeId ?? entry.employee_id)).toBe(employeeId)
     }
 
     const draft = { organizationId, companyId, validationStatus: "draft", invoiceId: null }
@@ -276,6 +284,8 @@ test.describe("COV-10 exact timesheet validation / rejection", { tag: ["@p0", "@
         .poll(() => billingEffect(page, toValidate), { timeout: 45_000 })
         .toMatchObject({
           timesheetId: toValidate,
+          projectId,
+          taskId,
           invoiceOrganizationId: organizationId,
           invoiceCompanyId: companyId,
           invoiceOrigin: "Timesheets",

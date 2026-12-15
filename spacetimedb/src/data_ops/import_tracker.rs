@@ -1715,6 +1715,22 @@ pub fn rollback_import_job(
     Ok(())
 }
 
+/// Legacy assistant operations return no job ID. Retain the exact submitted
+/// bytes' digest on the terminal job, including jobs where every row failed.
+pub(super) fn finish_assistant_import(
+    ctx: &ReducerContext,
+    mut job: ImportJob,
+    imported_rows: u32,
+    error_rows: u32,
+    csv_data: &str,
+) {
+    job.metadata = Some(merge_import_sha256(
+        job.metadata.as_deref(),
+        &import_content_sha256(csv_data),
+    ));
+    finish_import_job(ctx, job, imported_rows, error_rows);
+}
+
 #[cfg(test)]
 mod tracked_import_tests {
     use super::*;

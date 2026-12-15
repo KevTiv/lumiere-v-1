@@ -6,7 +6,7 @@ import { useTranslation } from "@lumiere/i18n"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { useMemo, useRef } from "react"
-import { useAccountMoves, usePartnerCreditHolds, usePaymentTransactions } from "@lumiere/query-hooks/hooks/accounting"
+import { useAccountMoves, useAccountPayments, usePartnerCreditHolds, usePaymentTransactions } from "@lumiere/query-hooks/hooks/accounting"
 import { useContacts } from "@lumiere/query-hooks/hooks/crm"
 import { useStockPickings, useStockQuants } from "@lumiere/query-hooks/hooks/inventory"
 import {
@@ -34,7 +34,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAuthorizedPeople } from "@/lib/use-authorized-people"
 import { identityKey } from "../crm/my-activities"
 import { useOperationalDay } from "../../../components/operational-followups"
-import { distributorElapsedDays, distributorFollowup, overdueDispatches } from "./distributor-followup"
+import { distributorCollection, distributorElapsedDays, distributorFollowup, overdueDispatches } from "./distributor-followup"
 import { OrderHandoffLinks, orderHref } from "../../../components/order-handoff-links"
 import { AskAboutWorkspaceRecord } from "../../../components/ask-about-record-button"
 
@@ -61,6 +61,7 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
     delivery_incomplete: t("distributor.incomplete"),
     not_invoiced: t("distributor.unbilled"),
     collection_overdue: t("distributor.overdue"),
+    collection_unverified: t("distributor.unavailable"),
     credit_hold: t("distributor.hold"),
   }
 
@@ -131,6 +132,11 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
   if (sort === "stage") visibleRows.sort((left, right) => STAGE_LABELS[left.stage].localeCompare(STAGE_LABELS[right.stage]))
   const pager = usePagedRows(visibleRows, `${search}:${stage}:${sort}`)
   const selected = visibleRows.find((row) => selection === `${companyId}:${row.orderId}`)
+  const canReadPayments = usePermission("account_payment", "read").allowed
+  const canReadAccounting = usePermission("module:accounting", "read").allowed
+  const showPayments = permissionsReady === true && canReadPayments && canReadAccounting &&
+    selected?.handoffs.invoices.some((invoice) => invoice.state === "posted") === true
+  const collections = moduleCollection(useAccountPayments(organizationId, { enabled: showPayments }))
   const followup = selected && permissionsReady === true ? distributorFollowup(selected, { organizationId, companyId }, orders.rows, pickings.rows, invoices.rows) : null
   const canOpenDocument = usePermission(followup?.kind === "invoice" ? "module:accounting" : "module:inventory", "read").allowed
   const ownerId = identityKey(followup?.owner)
@@ -144,9 +150,10 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
     .map((invoice) => [String(invoice.id), invoice.currencyId] as const)),
   [invoices.rows, companyId])
   const openBalances = (row: OrderToCashRow) => {
+    if (row.openBalance == null) return t("distributor.unavailable")
     const balances = new Map<string, number>()
     for (const invoice of row.handoffs.invoices) {
-      if (invoice.state !== "posted" || invoice.residual <= 0) continue
+      if (invoice.state !== "posted" || invoice.residual == null || invoice.residual <= 0) continue
       const currency = currencyByInvoice.get(String(invoice.id))
       if (currency == null) return t("distributor.unavailable")
       const key = String(currency)
@@ -392,7 +399,15 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
                   <Link className="text-sm text-primary hover:underline" href={orderHref(selected.orderId)} data-testid={`distributor-o2c-order-${selected.orderId}`}>
                     {t("distributor.openOrder")}
                   </Link>
-                  <OrderHandoffLinks handoffs={selected.handoffs} testIdPrefix={`distributor-o2c-${selected.orderId}`} />
+                  <OrderHandoffLinks
+                    handoffs={showPayments && collections.state.status === "ready"
+                      ? distributorCollection(selected, { organizationId, companyId }, collections.rows)
+                      : selected.handoffs}
+                    testIdPrefix={`distributor-o2c-${selected.orderId}`}
+                  />
+                  {showPayments && collections.state.status !== "ready" && (
+                    <ModuleDataNotice state={collections.state} />
+                  )}
                 </div>
               )}
             />

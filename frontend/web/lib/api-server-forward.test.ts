@@ -117,3 +117,37 @@ describe("authoritative draft readback gateway URL", () => {
     )
   })
 })
+
+it("only forwards queue preconditions to commands and scoped receipt reads", async t => {
+  const previous = process.env.LUMIERE_API_SERVER_URL
+  const client = process.env.WORKOS_CLIENT_ID
+  t.after(() => {
+    setEnvVar("LUMIERE_API_SERVER_URL", previous)
+    if (client === undefined) delete process.env.WORKOS_CLIENT_ID
+    else process.env.WORKOS_CLIENT_ID = client
+  })
+  process.env.LUMIERE_API_SERVER_URL = "http://local-api.invalid"
+  delete process.env.WORKOS_CLIENT_ID
+  const headers = {
+    "x-lumiere-expected-actor": "abc",
+    "x-lumiere-organization-id": "123",
+    "x-lumiere-actor-identity": "forged",
+  }
+  const sent: Headers[] = []
+  t.mock.method(globalThis, "fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
+    sent.push(new Headers(init?.headers))
+    return new Response("[]")
+  })
+  for (const path of ["operations/erp.create_warehouse_sync_intent", "operations/erp.apply_warehouse_sync_intent",
+    "offline/warehouse/receipts?deviceId=dev", "offline/warehouse/reviews?companyId=5", "guides"]) {
+    const response = await forwardToApiServerRequired(new NextRequest("http://web.invalid/api/" + path, {
+      method: path.startsWith("operations/") ? "POST" : "GET",
+      headers,
+    }))
+    assert.equal(response.status, 200)
+    const actual = sent.at(-1)!
+    assert.equal(actual.get("x-lumiere-actor-identity"), null)
+    assert.equal(actual.get("x-lumiere-expected-actor"), path === "guides" ? null : "abc")
+    assert.equal(actual.get("x-lumiere-organization-id"), path === "guides" ? null : "123")
+  }
+})

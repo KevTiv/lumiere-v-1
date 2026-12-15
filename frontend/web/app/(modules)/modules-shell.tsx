@@ -90,6 +90,7 @@ import { lowStockReply } from "@/lib/assistant-low-stock"
 import { parseAssistantSupportRecord, readAssistantSupportRecord } from "@/lib/assistant-support-records"
 import { useErpAiSelectionReporter } from "@lumiere/query-hooks/erp-ai-selection-context"
 import { performSignOut } from "@/lib/auth-sign-out"
+import { revokeOfflineReaders } from "@/lib/offline-lifecycle"
 import {
   assistantAnswer, assistantHistoryResult, assistantOutputWithheld, assistantRagPath, assistantSetupFailure, coordinateAssistantTurn,
   parseStoredAssistantRecovery, parseStoredContextRecovery, readAssistantReply, withAssistantRecoveryMetadata, type AssistantTurnFailure,
@@ -1461,6 +1462,13 @@ function ModulesContent({
   const orgReady = organizationId != null && organizationId > 0
   const operatingCompanyId = useOperatingCompanyId(organizationId)
   const nativeFormScope = assistantHistoryScope(identity, organizationId, operatingCompanyId)
+  const previousReaderScope = useRef(nativeFormScope)
+  useEffect(() => {
+    if (previousReaderScope.current && previousReaderScope.current !== nativeFormScope) {
+      revokeOfflineReaders()
+    }
+    previousReaderScope.current = nativeFormScope
+  }, [nativeFormScope])
   const farmOperationsEnabled = useFarmOperationsEnabled(operatingCompanyId)
   const nativeForms = useAssistantNativeFormController(nativeFormScope)
   useEffect(() => {
