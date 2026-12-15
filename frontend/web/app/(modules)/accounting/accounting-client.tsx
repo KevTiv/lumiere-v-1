@@ -4433,8 +4433,8 @@ function AccountingClientReady({
           verify: verifyHistoryUse, create: () => createAccountPayment.mutateAsync(payment), receipt: recordHistoryUse,
         })
         if (!historyGuard.current(history)) return
-        if (!linked) toast({
-          variant: "destructive",
+        if (!linked) showWorkflowToast({
+          kind: "error",
           title: t("accounting.history.saved", { defaultValue: "Payment draft saved" }),
           description: t("accounting.history.unlinked", { defaultValue: "The link to the report could not be verified. Check the existing draft before creating another." }),
         })
