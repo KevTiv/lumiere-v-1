@@ -7,6 +7,7 @@ import {
 import {
   callRaw, callRawOk, field, idOf, openActorPages, provisionActor, queryRows, tagOf,
 } from "./pretenant-support"
+import { withSalesProvider } from "./sales-ollama-fixture"
 
 /**
  * Phase 0 AI harness policy scenarios.
@@ -19,8 +20,8 @@ test.describe("AI harness policy", { tag: "@p0" }, () => {
   test.beforeEach(async ({ page }) => {
     await signIn(page)
     if (!(await isAiGatewayAvailable(page))) {
-      if (process.env.E2E_REQUIRE_AI === "1") {
-        throw new Error("E2E_REQUIRE_AI=1 but ai-gateway health check failed")
+      if (process.env.E2E_REQUIRE_AI === "1" || process.env.E2E_SALES_OLLAMA_PORT) {
+        throw new Error("This rehearsal requires a healthy authenticated AI gateway")
       }
       test.skip(true, "ai-gateway health check unavailable in this environment")
     }
@@ -204,7 +205,7 @@ test.describe("AI harness policy", { tag: "@p0" }, () => {
         await expect(page.getByTestId(`ai-action-draft-card-${id}`)).toBeVisible()
         return id
       }
-      const draftId = surface === "bridge" ? await submit() : await sendChat()
+      const draftId = surface === "bridge" ? await submit() : await withSalesProvider(companyId, reference, sendChat)
       const read = async () => {
         const response = await page.request.get(`/api/authoritative/ai-action-drafts/${draftId}?companyId=${companyId}`)
         expect(response.ok()).toBe(true)
@@ -213,7 +214,9 @@ test.describe("AI harness policy", { tag: "@p0" }, () => {
       const orders = async () => (await scoped("sale-orders")).filter(row => field(row, "clientOrderRef", "client_order_ref") === reference)
       const args = [organizationId, companyId, draftId]
       expect((await read()).status).toBe("pending")
-      expect((await callRaw(page, "approve_ai_action_draft", args)).ok).toBe(false)
+      const selfApproval = await callRaw(page, "approve_ai_action_draft", args)
+      expect([403, 422]).toContain(selfApproval.status)
+      expect((await read()).status).toBe("pending")
       expect(await orders()).toHaveLength(0)
       const reviewer = await provisionActor(page, "quotation-reviewer",
         ["ai_action_draft:read", "ai_action_draft:write", "sale_order:create", "sale_order:read"], companyId)

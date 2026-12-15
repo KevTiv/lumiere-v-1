@@ -58,7 +58,8 @@ Enter a percentage from 0.01 to 100 with up to two decimal places. It applies to
 
 1. Choose **Combine orders** on a sale with an open invoice. Enter the other order IDs separated by commas. Include the current order only once by leaving it out of that field.
 2. Choose **Check balances**. Verify the customer, every invoice, each balance and the total. The card accepts two to twelve distinct confirmed sales in one organization and company with the same customer, invoice customer and currency.
-3. Confirm only when the payment received exactly covers the listed balances. Supply a unique reference, journal and date. Post the payment, complete any approval, then reconcile it. Check the same payment ID and each order’s allocated share. A changed balance requires another review. Use Accounting for partial cross-order allocations.
+3. Each order defaults to its full balance. Enter a smaller positive amount for any order that is only partly paid. For example, on orders with balances of 80 and 60, enter 50 and 40 for a receipt of 90. Verify that the total matches the money received. Remove an order from the selection if nothing was paid toward it.
+4. Supply a unique reference, journal and date. Post the payment, complete any approval, then reconcile it. Check the same payment ID, the amount applied to each invoice and the remaining 30 and 20 on the two orders. The system pays the oldest open invoices first within each order. A changed balance requires another review.
 
 ## Match a statement and issue a credit
 
@@ -66,9 +67,9 @@ For the remaining 10, choose **Reconcile bank statement line** and enter the imp
 
 After settlement, choose **Request return**, select a delivered item, specify the quantity and enter a reason. Confirm the return and the incoming transfer, reserve it and confirm physical receipt. Then create and post the linked credit note. The card checks the quantity, customer, currency and credit amount. Repeat for another line or a later return of the same item. Each request covers one line. The card tracks up to 64 returns, subtracts prior returns and verifies each linked credit before continuing.
 
-For a cash or bank refund, choose **Record customer refund** and select the outstanding credit. Verify the full open amount, the cash or bank journal, payment date and a unique refund reference. Choose **Post refund**, complete any required approval and choose **Apply refund to credit**. Check the outbound customer payment, its link to the posted credit and the zero residual. The ERP records the refund in the ledger. The operator handles the actual cash or bank transfer separately.
+For a cash or bank refund, choose **Record customer refund** and select the outstanding credit. Enter the amount actually refunded, up to the open credit, the cash or bank journal, payment date and a unique refund reference. Choose **Post refund**, complete any required approval and choose **Apply refund to credit**. Check the outbound customer payment, its link to the posted credit and the remaining credit. For a credit of 50 refunded in two payments of 20 and 30, verify 30 outstanding after the first payment. Repeat with a new reference and verify zero outstanding. Up to 64 payments can be recorded per return. The last must clear the balance. The ERP records the refund in the ledger. The operator handles the actual cash or bank transfer separately.
 
-Use the native workspaces for partial cash refunds, exchanges, reversals, unlinked external payments and bank differences.
+Use the native workspaces for exchanges, reversals, unlinked external payments and bank differences. If a reversal would undo another payment on the same ledger line, the system stops. Ask Finance to review the allocations.
 
 ## Recover a lost response
 
@@ -79,28 +80,30 @@ Use the native workspaces for partial cash refunds, exchanges, reversals, unlink
 
 ## Review actions in other modules
 
-Open **Review an ERP action** in the assistant. Choose an available action and a record ID. Check the organization, company, record and current state. Confirm one change at a time. The card reads the record again before submitting and verifies the expected field afterward. A stale record, missing field, inaccessible row or unverified outcome stops the step. Check pending approvals before resubmitting.
+Type `/review warehouse` in a fresh chat message to search the actions available to you. Type `/review Start warehouse task #21` or `Start warehouse task #21` to select an exact action and record. Search alone leaves the record blank. Use a standalone message with the managed assistant. Reopening history never confirms a step.
+
+You can also open **Review an ERP action** in the assistant and search by module or action. Choose an available action and a record ID. Check the organization, company, record and current state. Confirm one change at a time. The card reads the record again before submitting and verifies the expected field afterward. A stale record, missing field, inaccessible row or unverified outcome stops the step. Check pending approvals before resubmitting.
 
 After a verified change, the card offers available follow-up actions on the same record. Review each one again. Changing an input clears the authorization checkbox. A command that requires approval can stay pending. Refresh before attempting any repeat.
 
 | Workspace | Reviewed paths |
 | --- | --- |
-| Sales, CRM and Helpdesk | Confirm and lock or unlock a sales order, qualify and convert a lead to a customer, complete an activity, close or reopen a ticket |
+| Sales, CRM and Helpdesk | Confirm and lock or unlock a sales order, qualify and convert a lead to a customer, mark an opportunity won or lost and reopen it, complete an activity, assign, reprioritize, close or reopen a ticket |
 | Purchasing | Send a quotation, confirm, cancel, lock or unlock a purchase order |
-| Inventory, Warehouse and Products | Resolve exceptions, start and complete or cancel batches and warehouse tasks, rename a product |
+| Inventory, Warehouse and Products | Resolve exceptions, start and complete or cancel batches and warehouse tasks, rename a product or change its availability for sales or purchases |
 | Manufacturing and Production | Confirm, start, record remaining production and finish an order, cancel eligible orders, start or pass visual checks, start and finish work orders |
-| Accounting, Expenses and Reports | Confirm and close a fixed asset, submit and approve or refuse an expense sheet, post and reimburse it in full, generate a report, register a PDF export and archive it |
-| HR and Projects | Submit, reset, approve, refuse or cancel leave. Archive and reactivate projects, request changes, resume, approve, complete or cancel tasks, validate, reject or reopen timesheets |
+| Accounting, Expenses and Reports | Open, close or reopen a fiscal period, post a journal entry, vendor bill, vendor credit, vendor payment or balanced bank statement, confirm and close a fixed asset, attach an expense, submit and approve or refuse a sheet, post and reimburse it, generate, export and archive reports |
+| HR and Projects | Submit, reset, approve, refuse or cancel leave. Archive and reactivate projects, enable or disable time entry and timers, schedule a task deadline, request changes, resume, approve, complete or cancel tasks, validate, reject or reopen timesheets |
 | Subscriptions and Distributor | Activate, pause, resume or close a billed subscription, activate consignment and receive vendor-owned stock at the warehouse stock location |
 | POS | Activate and deactivate a register, submit a drawer count, approve or reject a pending close as a separate reviewer |
 | Fleet and IoT | Rename vehicles, assign or remove drivers, record device status changes and resolve alerts |
 | Proposals | Send for review, return for edits, submit, approve for award, award, reject or archive |
-| Documents and Calendar | Lock a document for five minutes and release your own lock, change a public event location, confirm or cancel the event |
+| Documents and Calendar | Lock a document for five minutes, edit its name or description and release your own lock, change a public event location, confirm or cancel the event |
 | Approvals, My work and Workflows | Claim eligible finance tasks, then approve, reject or complete them when allowed |
 | Settings and Forms | Relabel, enable or disable a field with a revision check, update the active company’s city |
 | Overview | Mark a notification addressed to the signed-in user as read |
 
-The menu contains 97 reviewed choices across 22 ERP coverage groups. They use 72 distinct native commands. Availability depends on module visibility, record permissions and native approval rules. Organization-wide edits apply across companies. Expense posting requires a linked posted journal entry. Reimbursement requires a second posted entry. Consignment receipts check the vendor, product, location and quantity change. Recording device status does not control hardware. Use the native workspaces for operations outside this menu, including initial setup, payroll, imports and complex adjustments.
+The menu contains 124 reviewed choices across 22 ERP coverage groups. They use 84 distinct native commands. Availability depends on module visibility, record permissions and native approval rules. Organization-wide edits apply across companies. Posting a journal entry or vendor bill requires matching balanced lines before and after the change. A vendor payment requires a linked, balanced journal entry in the same company. Expense posting requires a linked posted journal entry. Reimbursement requires a second posted entry. Consignment receipts check the vendor, product, location and quantity change. Recording device status does not control hardware. Use the native workspaces for operations outside this menu, including initial setup, payroll, imports and complex adjustments.
 
 ## Setup and verification
 
@@ -110,6 +113,21 @@ Both users need active company membership, draft read access and Sales create pe
 
 The #141 terminal guards and #579 checked approval binding protect the generation run. Saving the proposal and entering the wait share a transaction. The review reducer verifies the immutable request, current authority and Sales terms. It creates the native order and writes the run receipt in one transaction. That run ends with the quotation. Later steps use the normal module commands, permissions, approval gates and linked records. Contracts `v0.3.198` include `execute_reviewed_sale_step` and the internal scheduled job `fire_ai_draft_review`. Check the release manifest, apply the durable projection through catalog version 68 and deploy the matching database module, API, gateway and web changes together. Publishing the contracts alone leaves running services unchanged.
 
-- Run `pnpm test:reviewed-execution` from `frontend/web` to check the action builders, stale reviews, readback and payment allocation. The browser fixture in `frontend/web/tests/accounting-workflow-ui.spec.ts` covers lost responses, split delivery, percentage billing, cross-order settlement, repeat returns and refunds with simulated ERP records. It also checks a warehouse task from review to completion after a stale read and lost responses.
+- Run `pnpm test:reviewed-execution` from `frontend/web` to check the action builders, stale reviews, readback and payment allocation. The browser fixture in `frontend/web/tests/accounting-workflow-ui.spec.ts` covers lost responses, split delivery, percentage billing, partial cross-order settlement, repeat returns and partial refunds with simulated ERP records. It also checks a warehouse task from review to completion after a stale read and lost responses.
 - In an isolated development module built with `LUMIERE_ENABLE_DEV_REDUCERS=1`, run `run_all_ai_tests`, `run_all_sales_tests` and `run_accounting_payment_multi_invoice_residual_test`. The Sales fixture checks changed move membership, duplicate sale lines, competing quantities and replay against the database.
 - The authenticated chat scenario in `frontend/web/tests/e2e/ai-harness-policy.spec.ts` races two warehouse operators with quantities of five and six on the same transfer. It checks a single winning quantity, an idempotent replay by the losing operator and a single backorder. Use a disposable seeded web, API, database and gateway stack with fixture account provisioning, a working provider, available stock and an open accounting period. Set `E2E_REQUIRE_AI=1` to fail when the gateway is unavailable.
+
+### Rehearse with disposable users
+
+For a repeatable local run, use a development database with test reducers and the matching API, gateway, web and PostgreSQL migrations. Give the gateway its own test identities and budget. Bind the gateway with `LUMIERE_AI_GATEWAY_BIND_IP=127.0.0.1`. Set `OLLAMA_URL=http://127.0.0.1:3975`, `EMBEDDING_PROVIDER=disabled` and `VISION_PROVIDER=disabled` and leave `KONG_LLM_URL` unset. Keep the fixture port free.
+
+After `pnpm e2e-seed-fixture`, set `STDB_HOST` to the disposable loopback HTTP address and supply the matching `STDB_MODULE` and `STDB_SERVER_TOKEN` in your test environment. The local price and budget seed checks for the demo organization and its default Ollama agent. It refuses to overwrite an existing allowance. From `frontend/web`, run the following with the web app listening on port 3974.
+
+```sh
+export E2E_SALES_OLLAMA_PORT=3975 OLLAMA_URL=http://127.0.0.1:3975
+LUMIERE_E2E=1 node scripts/e2e-seed-sales-ollama.mjs
+E2E_REQUIRE_AI=1 PLAYWRIGHT_BASE_URL=http://127.0.0.1:3974 \
+  pnpm exec playwright test tests/e2e/ai-harness-policy.spec.ts --grep P4-AI-02 --workers=1
+```
+
+The local fixture answers only the expected quotation request and checks that retries use one completion. It replaces the language model. Authentication, approval, stock and accounting use the local services. Omit `E2E_SALES_OLLAMA_PORT` to exercise a configured provider. The test creates records, so use a disposable environment.
