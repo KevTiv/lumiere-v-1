@@ -44,6 +44,8 @@ export interface RecordPagePager {
 
 export interface RecordPageTab {
   id: string
+  /** Place the rail below this tab when its content needs the full workspace. */
+  fullWidth?: boolean
   label: string
   content: ReactNode
 }
@@ -98,6 +100,7 @@ export function RecordPage({
   className,
 }: RecordPageProps) {
   const { t } = useTranslation()
+  const fullWidth = tabs.find((tab) => tab.id === activeTab)?.fullWidth
   return (
     <div className={cn("min-w-0 space-y-(--group-gap)", className)} data-testid={`${testIdPrefix}-page`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -194,7 +197,13 @@ export function RecordPage({
 
       {guidance}
 
-      <div className={cn("min-w-0", rail && "grid items-start gap-(--section-gap) lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]")}>
+      <div
+        className={cn(
+          "min-w-0",
+          rail && "grid grid-cols-1 items-start gap-(--section-gap)",
+          rail && !fullWidth && "lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]",
+        )}
+      >
         <Tabs value={activeTab} onValueChange={(tabId) => onTabChange(String(tabId))} className="flex min-w-0 flex-col gap-(--section-gap)">
           <div className="-mx-1 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
             <ContextTabsList aria-label="Record views">

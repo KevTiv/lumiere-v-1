@@ -1144,6 +1144,7 @@ function SaleOrderPageLoaded({
           },
           {
             id: 'handoffs',
+            fullWidth: true,
             label: t('sales.relatedRecords.title', { defaultValue: 'Related records' }),
             content: hasFlow || searchParams.has('relatedRecord') ? (
               <SaleOrderRelatedRecords
