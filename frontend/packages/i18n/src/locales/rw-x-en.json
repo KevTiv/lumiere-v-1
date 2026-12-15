@@ -728,6 +728,10 @@
       "widgets": {
         "openPurchaseOrders": "Order z’amasoko zitararangira"
       }
+    },
+    "createMenu": {
+      "invoice": "Invoice",
+      "purchaseOrder": "Order yo kugura"
     }
   },
   "settings": {

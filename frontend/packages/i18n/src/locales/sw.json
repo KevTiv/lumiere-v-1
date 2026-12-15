@@ -1054,13 +1054,15 @@
     "restore": "Rejesha",
     "previous": "Iliyotangulia",
     "permissionDenied": "Huna ruhusa",
+    "reference": "Rejeleo",
+    "live": "Moja kwa moja",
+    "related": "Vinavyohusiana",
+    "all": "Zote",
     "currency": "Sarafu",
     "open": "Fungua",
     "status": "Hali",
     "summary": "Muhtasari",
-    "viewAll": "Tazama zote",
-    "related": "Vinavyohusiana",
-    "all": "Zote"
+    "viewAll": "Tazama zote"
   },
   "navigation": {
     "overview": "Muhtasari",
@@ -4836,6 +4838,8 @@
     }
   },
   "messages": {
+    "liveInboxHint": "Kikasha cha mazungumzo cha kampuni iliyochaguliwa husasishwa papo hapo.",
+    "liveNotificationsHint": "Arifa za kampuni iliyochaguliwa husasishwa papo hapo.",
     "dashboard": {
       "notifications": "Arifa"
     },
@@ -5006,6 +5010,12 @@
         "vendor": "Msambazaji",
         "amount": "Kiasi cha fedha"
       }
+    },
+    "createMenu": {
+      "invoice": "Ankara",
+      "lead": "Mteja tarajiwa",
+      "purchaseOrder": "Agizo la ununuzi",
+      "salesQuotation": "Nukuu ya mauzo"
     }
   },
   "settings": {
@@ -5894,6 +5904,9 @@
       "workflowVersions": "Matoleo ya mtiririko wa kazi",
       "title": "Foleni za kazi",
       "loaded": "Zilizopakiwa {{total}}"
+    },
+    "dailyWork": {
+      "liveHint": "Kazi za sasa za kampuni iliyochaguliwa husasishwa papo hapo."
     }
   },
   "financeReview": {
@@ -6019,6 +6032,9 @@
     },
     "byRecord": {
       "invalidVariantId": "Weka kitambulisho halali cha aina ya bidhaa."
+    },
+    "dashboard": {
+      "emptyCategoryPositions": "Hakuna taarifa za hisa zilizorekodiwa bado."
     },
     "transfers": {
       "summary": "Muhtasari wa uhamisho"
@@ -6216,7 +6232,9 @@
     "unverifiedJournalLine": "Mstari wa jarida nambari {{id}} haukuweza kuthibitishwa.",
     "loadBatchListFailed": "Makundi ya mifugo hayakuweza kupakiwa.",
     "loadRevisionsFailed": "Matoleo ya tukio hayakuweza kupakiwa.",
-    "backToProcessing": "Rudi kwenye uchakataji #{{id}}"
+    "backToProcessing": "Rudi kwenye uchakataji #{{id}}",
+    "currentPage": "Ukurasa wa sasa",
+    "summary": "Muhtasari wa kundi"
   },
   "fleet": {
     "maintenanceTimeline": "Matengenezo ya hivi karibuni",
@@ -6252,40 +6270,6 @@
     },
     "page": {
       "summary": "Muhtasari wa gari"
-    }
-  },
-  "manufacturing": {
-    "page": {
-      "materialStock": {
-        "title": "Akiba ya malighafi kabla ya matumizi",
-        "hint": "Eneo la chanzo #{{id}}. Kiasi ni makadirio. Akiba hukaguliwa tena wakati wa matumizi.",
-        "unavailable": "Mahitaji hayakuweza kuthibitishwa. Kagua orodha ya malighafi, vipimo na ufuatiliaji wa mafungu.",
-        "required": "Inayohitajika",
-        "available": "Iliyopo",
-        "shortage": "Upungufu",
-        "unknown": "Akiba haijathibitishwa",
-        "reserve": "Tenga vifaa",
-        "reserved": "Vifaa vimetengwa kwa agizo hili. Ukilighairi, vifaa ambavyo havijatumika vitaachiliwa.",
-        "recheck": "Utengaji haujathibitishwa. Pakia tena agizo kabla ya kuendelea."
-      }
-    }
-  },
-  "projects": {
-    "page": {
-      "allocatedHours": "Saa zilizotengwa",
-      "allProjects": "Miradi yote",
-      "archivedBadge": "Imehifadhiwa",
-      "billType": "Utozaji",
-      "endDate": "Tarehe ya mwisho",
-      "hoursLogged": "Saa zilizorekodiwa",
-      "startDate": "Tarehe ya kuanza",
-      "state": "Hali"
-    },
-    "projects": {
-      "columns": {
-        "partner": "Mteja",
-        "pricelist": "Orodha ya bei"
-      }
     }
   },
   "approvals": {
@@ -6330,6 +6314,22 @@
       "pending": "Kagua risiti iliyohifadhiwa kwanza. Usimrudishie mteja pesa tena.",
       "retry": "Jaribu kurekodi marejesho haya tena",
       "record": "Rekodi marejesho"
+    }
+  },
+  "manufacturing": {
+    "page": {
+      "materialStock": {
+        "title": "Akiba ya malighafi kabla ya matumizi",
+        "hint": "Eneo la chanzo #{{id}}. Kiasi ni makadirio. Akiba hukaguliwa tena wakati wa matumizi.",
+        "unavailable": "Mahitaji hayakuweza kuthibitishwa. Kagua orodha ya malighafi, vipimo na ufuatiliaji wa mafungu.",
+        "required": "Inayohitajika",
+        "available": "Iliyopo",
+        "shortage": "Upungufu",
+        "unknown": "Akiba haijathibitishwa",
+        "reserve": "Tenga vifaa",
+        "reserved": "Vifaa vimetengwa kwa agizo hili. Ukilighairi, vifaa ambavyo havijatumika vitaachiliwa.",
+        "recheck": "Utengaji haujathibitishwa. Pakia tena agizo kabla ya kuendelea."
+      }
     }
   },
   "proposals": {
@@ -6396,5 +6396,31 @@
     "partnerLabel": "Mshirika {{id}}",
     "orderLabel": "Agizo #{{id}}",
     "unknownCurrency": "{{amount}} (sarafu #{{id}})"
+  },
+  "helpdesk": {
+    "liveQueueHint": "Foleni ya maombi ya usaidizi husasishwa papo hapo."
+  },
+  "iot": {
+    "liveAlertsHint": "Arifa za IoT husasishwa papo hapo.",
+    "liveQueueHint": "Foleni ya vitendo vya IoT husasishwa papo hapo.",
+    "liveTelemetryHint": "Vipimo vya IoT husasishwa papo hapo."
+  },
+  "projects": {
+    "page": {
+      "allocatedHours": "Saa zilizotengwa",
+      "allProjects": "Miradi yote",
+      "archivedBadge": "Imehifadhiwa",
+      "billType": "Utozaji",
+      "endDate": "Tarehe ya mwisho",
+      "hoursLogged": "Saa zilizorekodiwa",
+      "startDate": "Tarehe ya kuanza",
+      "state": "Hali"
+    },
+    "projects": {
+      "columns": {
+        "partner": "Mteja",
+        "pricelist": "Orodha ya bei"
+      }
+    }
   }
 }

@@ -44,6 +44,7 @@ import type { FormValues } from "@lumiere/ui/lib/form-types"
 import { ReconciliationMoveLineProvider } from "@lumiere/ui/forms/reconciliation-move-line-picker"
 import { reconciliationAccountChoices, reconciliationPartnerChoices, reconciliationSelectionIssue, type ReconciliationSelectionIssue } from "@lumiere/ui/lib/reconciliation-widget-choices"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useErpSession } from "@lumiere/erp-session"
 import { QuickCreateCompanyNotice } from "@lumiere/ui/pages/module-quick-create"
@@ -5694,18 +5695,36 @@ function AccountingClientReady({
   const showPaymentOperations = paymentOperationsLocked ||
     (accountingActiveTab === "payment-operations" && dataState["payment-operations"].status === "ready")
 
+  const currentAccountingReadiness = useMemo(
+    () => evaluateAccountingSetupReadiness(accountingSetup, readinessAction),
+    [accountingSetup, readinessAction],
+  )
+  const showReadinessAbove = !currentAccountingReadiness.isReady || readinessAction !== undefined
+  const readinessCompact = readinessAction === undefined && !config.tabGroups?.find((group) => group.tabIds.includes("taxes"))?.tabIds.includes(accountingActiveTab)
+  const readinessPanel = companyAvailable ? (
+    <div className={showReadinessAbove ? "mb-4 space-y-1.5" : "mt-6 space-y-1.5"}>
+      <AccountingSetupReadinessPanel
+        setup={accountingSetup}
+        compact={readinessCompact}
+        action={readinessAction}
+        onResolve={handleReadinessResolve}
+      />
+      <div className="flex justify-end px-1">
+        <Link
+          href="/settings?section=finance-setup"
+          className="text-xs font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+        >
+          Guided company setup
+        </Link>
+      </div>
+    </div>
+  ) : null
+
   return (
     <CurrencyFormatProvider currencies={currencies} defaultCode={operatingCompanyCurrencyCode}>
     <ReconciliationMoveLineProvider value={reconciliationSelectionContext}>
       {activeTabUsable && formDialog}
-      {companyAvailable ? <a href="/settings?section=finance-setup" className="mb-3 inline-block text-sm font-medium text-primary underline">Guided company setup</a> : null}
-      {companyAvailable ? <AccountingSetupReadinessPanel
-        setup={accountingSetup}
-        compact={readinessAction === undefined && !config.tabGroups?.find((group) => group.tabIds.includes("taxes"))?.tabIds.includes(accountingActiveTab)}
-        action={readinessAction}
-        onResolve={handleReadinessResolve}
-        className="mb-4"
-      /> : <p role="status" className="rounded-lg border p-4 text-sm">Select an active company to continue. Original pending operations have been retained.</p>}
+      {companyAvailable ? (showReadinessAbove ? readinessPanel : null) : <p role="status" className="rounded-lg border p-4 text-sm">Select an active company to continue. Original pending operations have been retained.</p>}
       {accountingActiveTab === "move-lines" && statementDrilldown.status !== "none" ? <section className="mb-4 space-y-2 rounded-lg border p-4 text-sm" aria-label={t("reports.drilldown.title", { defaultValue: "Statement journal items" })}>
         {statementDrilldown.status === "ready" ? <>
           <p>{t("reports.drilldown.scope", {
@@ -5756,7 +5775,7 @@ function AccountingClientReady({
           },
         }}
         config={config}
-        fillHeight={!showPaymentOperations}
+        fillHeight={!showPaymentOperations && showReadinessAbove}
         data={data}
         dataLoading={accountingActiveTab === "dashboard" ? undefined : dataLoading}
         dataState={overdueQueue && dataState.invoices.status === "ready"
@@ -5774,6 +5793,8 @@ function AccountingClientReady({
           roleId: runtimeRoleId,
         }}
       /> : null}
+
+      {companyAvailable && !showReadinessAbove ? readinessPanel : null}
 
       {showPaymentOperations ? (
         <section className="mt-(--group-gap) space-y-3" aria-label="Payment operations">

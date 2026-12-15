@@ -1455,13 +1455,15 @@
     "restore": "Restaurer",
     "previous": "Précédent",
     "permissionDenied": "Accès refusé",
+    "reference": "Référence",
+    "live": "En direct",
+    "related": "Éléments liés",
+    "all": "Tous",
     "currency": "Devise",
     "open": "Ouvrir",
     "status": "Statut",
     "summary": "Résumé",
-    "viewAll": "Tout afficher",
-    "related": "Éléments liés",
-    "all": "Tous"
+    "viewAll": "Tout afficher"
   },
   "navigation": {
     "overview": "Vue d’ensemble",
@@ -5301,6 +5303,8 @@
     }
   },
   "messages": {
+    "liveInboxHint": "Conversations en temps réel pour la société active.",
+    "liveNotificationsHint": "Notifications en temps réel pour la société active.",
     "dashboard": {
       "notifications": "Notifications"
     },
@@ -5471,6 +5475,12 @@
         "vendor": "Fournisseur",
         "amount": "Montant"
       }
+    },
+    "createMenu": {
+      "invoice": "Facture",
+      "lead": "Piste",
+      "purchaseOrder": "Bon de commande",
+      "salesQuotation": "Devis"
     }
   },
   "settings": {
@@ -6611,6 +6621,9 @@
       "workflowVersions": "Versions des processus",
       "title": "Files de travail",
       "loaded": "{{total}} éléments chargés"
+    },
+    "dailyWork": {
+      "liveHint": "Affectations en temps réel pour la société active."
     }
   },
   "financeReview": {
@@ -6785,6 +6798,9 @@
     },
     "byRecord": {
       "invalidVariantId": "Saisissez un identifiant de variante valide."
+    },
+    "dashboard": {
+      "emptyCategoryPositions": "Aucune position de stock enregistrée pour le moment."
     },
     "transfers": {
       "summary": "Résumé du transfert"
@@ -6982,7 +6998,9 @@
     "unverifiedJournalLine": "La ligne de journal n° {{id}} n’a pas pu être vérifiée.",
     "loadBatchListFailed": "Les lots d’élevage n’ont pas pu être chargés.",
     "loadRevisionsFailed": "Les versions de l’événement n’ont pas pu être chargées.",
-    "backToProcessing": "Retour à la transformation n° {{id}}"
+    "backToProcessing": "Retour à la transformation n° {{id}}",
+    "currentPage": "Page actuelle",
+    "summary": "Résumé du lot"
   },
   "fleet": {
     "maintenanceTimeline": "Entretien récent",
@@ -7020,6 +7038,25 @@
       "summary": "Résumé du véhicule"
     }
   },
+  "approvals": {
+    "review": {
+      "rejectReasonRequired": "Motif du refus (requis)",
+      "rejectReasonOptional": "Motif du refus (facultatif)"
+    }
+  },
+  "forensics": {
+    "page": {
+      "activityDescription": "Consultez les modifications enregistrées et ouvrez les fiches concernées.",
+      "sources": "Sources de l’audit"
+    }
+  },
+  "hr": {
+    "leaveRequests": {
+      "reviewDescription": "Demandes de congé soumises en attente d’une décision.",
+      "reviewEmpty": "Aucune demande de congé en attente d’approbation.",
+      "reviewTab": "Examiner les congés"
+    }
+  },
   "manufacturing": {
     "dashboard": {
       "completions": "Ordres terminés par semaine (UTC)"
@@ -7050,39 +7087,6 @@
         "reserved": "Composants réservés pour cet ordre. Son annulation libère le stock inutilisé.",
         "recheck": "Réservation non vérifiée. Actualisez cet ordre avant de continuer."
       }
-    }
-  },
-  "projects": {
-    "resources": {
-      "title": "Ressources"
-    },
-    "timesheets": {
-      "awaitingReview": "À valider",
-      "rejected": "Rejetées",
-      "reviewDescription": "Feuilles de temps en brouillon en attente de validation par un responsable.",
-      "reviewEmpty": "Aucune feuille de temps en attente de validation.",
-      "reviewTab": "Examiner les feuilles de temps",
-      "validated": "Validées"
-    },
-    "title": "Projets"
-  },
-  "approvals": {
-    "review": {
-      "rejectReasonRequired": "Motif du refus (requis)",
-      "rejectReasonOptional": "Motif du refus (facultatif)"
-    }
-  },
-  "forensics": {
-    "page": {
-      "activityDescription": "Consultez les modifications enregistrées et ouvrez les fiches concernées.",
-      "sources": "Sources de l’audit"
-    }
-  },
-  "hr": {
-    "leaveRequests": {
-      "reviewDescription": "Demandes de congé soumises en attente d’une décision.",
-      "reviewEmpty": "Aucune demande de congé en attente d’approbation.",
-      "reviewTab": "Examiner les congés"
     }
   },
   "map": {
@@ -7159,6 +7163,20 @@
       "hourlySales": "Ventes par heure",
       "details": "Détail des commandes"
     }
+  },
+  "projects": {
+    "resources": {
+      "title": "Ressources"
+    },
+    "timesheets": {
+      "awaitingReview": "À valider",
+      "rejected": "Rejetées",
+      "reviewDescription": "Feuilles de temps en brouillon en attente de validation par un responsable.",
+      "reviewEmpty": "Aucune feuille de temps en attente de validation.",
+      "reviewTab": "Examiner les feuilles de temps",
+      "validated": "Validées"
+    },
+    "title": "Projets"
   },
   "proposals": {
     "actions": {
@@ -7253,5 +7271,13 @@
     "newDraft": "Nouveau brouillon",
     "unsaved": "Modifications non enregistrées",
     "backToEditor": "Revenir à l’éditeur"
+  },
+  "helpdesk": {
+    "liveQueueHint": "Tickets d’assistance en temps réel."
+  },
+  "iot": {
+    "liveAlertsHint": "Alertes IoT en temps réel.",
+    "liveQueueHint": "File d’actions IoT en temps réel.",
+    "liveTelemetryHint": "Télémétrie IoT en temps réel."
   }
 }

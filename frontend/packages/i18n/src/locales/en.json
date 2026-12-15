@@ -1217,13 +1217,15 @@
     "previous": "Previous",
     "permissionDenied": "Permission denied",
     "continue": "Continue",
+    "reference": "Reference",
+    "live": "Live",
+    "related": "Related",
+    "all": "All",
     "currency": "Currency",
     "open": "Open",
     "status": "Status",
     "summary": "Summary",
-    "viewAll": "View all",
-    "related": "Related",
-    "all": "All"
+    "viewAll": "View all"
   },
   "navigation": {
     "overview": "Overview",
@@ -5905,7 +5907,10 @@
       "syncTitle": "Sync hub devices (JSON)",
       "syncSubmit": "Run sync",
       "syncOk": "Device list synced."
-    }
+    },
+    "liveAlertsHint": "Live IoT alert feed.",
+    "liveQueueHint": "Live IoT action queue.",
+    "liveTelemetryHint": "Live IoT telemetry stream."
   },
   "hr": {
     "dashboard": {
@@ -6740,7 +6745,8 @@
       "categoryUnavailable": "Category unavailable",
       "incompleteLowStock": "Low Stock Items · incomplete data",
       "rulesWithoutStock": "{{count}} reorder positions have no stock record. Open Replenishment to review those rules.",
-      "zeroAvailable": "Zero available"
+      "zeroAvailable": "Zero available",
+      "emptyCategoryPositions": "No stock positions recorded yet."
     },
     "tabs": {
       "productCategories": "Categories",
@@ -12504,7 +12510,8 @@
     "kpi": {
       "open": "Open tickets",
       "slaBreached": "SLA breached"
-    }
+    },
+    "liveQueueHint": "Live support ticket queue."
   },
   "subscriptions": {
     "subscriptions": {
@@ -14233,7 +14240,8 @@
         "Retired": "Retired"
       },
       "title": "Versions"
-    }
+    },
+    "liveQueueHint": "Live workflow operational queue."
   },
   "workflowRun": {
     "inspect": "Review decisions, receipts and pending work.",
@@ -14373,6 +14381,8 @@
     }
   },
   "messages": {
+    "liveInboxHint": "Live conversation inbox for the active company.",
+    "liveNotificationsHint": "Live notifications feed for the active company.",
     "dashboard": {
       "totalMessages": "Total Messages",
       "emails": "Emails",
@@ -16697,6 +16707,12 @@
       "historyLink": "Inspect imported dates and source records awaiting review.",
       "companyContext": "Overview for {{company}}",
       "dataNotes": "How figures are calculated"
+    },
+    "createMenu": {
+      "invoice": "Invoice",
+      "lead": "Lead",
+      "purchaseOrder": "Purchase order",
+      "salesQuotation": "Sales quotation"
     }
   },
   "settings": {
@@ -20899,7 +20915,8 @@
         "billing": "Review billing",
         "schedules": "Review schedule"
       },
-      "crmPartial": "Some CRM records could not be verified. Only follow-ups with a verified source record are shown."
+      "crmPartial": "Some CRM records could not be verified. Only follow-ups with a verified source record are shown.",
+      "liveHint": "Live queue reflecting current assignments for the active company."
     },
     "queues": {
       "proposalReview": "Review proposals",
@@ -21141,7 +21158,8 @@
     },
     "countFiltered": "{{shown}} of {{total}} open tasks",
     "count": "{{count}} open tasks",
-    "companyTaskCount": "{{open}} open and {{claimed}} claimed tasks in this company, across all source records."
+    "companyTaskCount": "{{open}} open and {{claimed}} claimed tasks in this company, across all source records.",
+    "liveQueueHint": "Live approval queue for the active company."
   },
   "productivity": {
     "navigation": {
@@ -21585,7 +21603,9 @@
     "unverifiedJournalLine": "Journal line #{{id}} could not be verified.",
     "loadBatchListFailed": "Farm batches could not be loaded.",
     "loadRevisionsFailed": "Event revisions could not be loaded.",
-    "backToProcessing": "Back to processing run #{{id}}"
+    "backToProcessing": "Back to processing run #{{id}}",
+    "currentPage": "Current page",
+    "summary": "Batch summary"
   },
   "distributor": {
     "title": "Distributor",
