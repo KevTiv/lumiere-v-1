@@ -1220,7 +1220,12 @@
     "reference": "Reference",
     "live": "Live",
     "related": "Related",
-    "all": "All"
+    "all": "All",
+    "currency": "Currency",
+    "open": "Open",
+    "status": "Status",
+    "summary": "Summary",
+    "viewAll": "View all"
   },
   "navigation": {
     "overview": "Overview",
@@ -2267,7 +2272,8 @@
       "emptyState": {
         "description": "Invoices bill your customers and feed receivables and revenue reporting. Create the first one to start getting paid.",
         "title": "No invoices yet"
-      }
+      },
+      "summary": "Document summary"
     },
     "bills": {
       "title": "Bills (Accounts Payable)",
@@ -6892,7 +6898,8 @@
         "product": "Product",
         "reserved": "Reserved",
         "to": "To"
-      }
+      },
+      "summary": "Transfer summary"
     },
     "warehouses": {
       "title": "Warehouses",
@@ -9095,7 +9102,8 @@
       "removeLinesDescription": "The lines are deleted from this order and its totals are recomputed.",
       "removeLinesTitle": "Remove the selected lines?",
       "noReceipts": "No linked receipts yet",
-      "noBills": "No linked vendor bills yet"
+      "noBills": "No linked vendor bills yet",
+      "summary": "Order summary"
     },
     "requisition": {
       "addLine": {
@@ -9378,7 +9386,8 @@
       "createReturnHint": "Enter the quantity to return per delivered line; leave a line blank to keep it.",
       "createReturnInvalid": "Enter a quantity above 0 for at least one line, no more than what was delivered.",
       "createReturnLine": "{{name}} (delivered {{qty}})",
-      "createReturnReason": "Reason (optional)"
+      "createReturnReason": "Reason (optional)",
+      "summary": "Order summary"
     },
     "dashboard": {
       "ordersByState": "Orders by State",
@@ -9493,7 +9502,9 @@
         "invoiceSummary": "Invoicing",
         "paymentSummary": "Payment",
         "outstandingAmount": "Balance due",
-        "partnerName": "Customer"
+        "partnerName": "Customer",
+        "commitmentDate": "Delivery date",
+        "validityDate": "Valid until"
       },
       "cashSummary": {
         "delivery": {
@@ -10427,7 +10438,8 @@
         "state": "Status",
         "datePlannedStart": "Scheduled",
         "datePlannedFinished": "Deadline",
-        "origin": "Source"
+        "origin": "Source",
+        "product": "Product"
       },
       "filters": {
         "state": {
@@ -10785,7 +10797,12 @@
         "reserve": "Reserve components",
         "reserved": "Components reserved for this order. Cancelling the order releases the unused stock.",
         "recheck": "Reservation has not been verified yet. Refresh the order before continuing."
-      }
+      },
+      "deadline": "Deadline",
+      "origin": "Origin",
+      "plannedQty": "Planned qty",
+      "remainingQty": "Remaining",
+      "scheduledStart": "Scheduled"
     }
   },
   "projects": {
@@ -10821,7 +10838,9 @@
         "dateStart": "Start",
         "dateEnd": "Deadline",
         "allocatedHours": "Budget (h)",
-        "taskCount": "Tasks"
+        "taskCount": "Tasks",
+        "partner": "Customer",
+        "pricelist": "Pricelist"
       },
       "filters": {
         "lastUpdateStatus": {
@@ -11113,7 +11132,15 @@
       "duplicated": "Project duplicated",
       "moreActions": "More",
       "unarchive": "Unarchive",
-      "unarchived": "Project unarchived"
+      "unarchived": "Project unarchived",
+      "allocatedHours": "Allocated",
+      "allProjects": "All projects",
+      "archivedBadge": "Archived",
+      "billType": "Billing",
+      "endDate": "End date",
+      "hoursLogged": "Hours logged",
+      "startDate": "Start date",
+      "state": "State"
     },
     "inlineEdit": {
       "nameRequired": "A project needs a name"
@@ -11247,7 +11274,9 @@
       "rruleType": "Recurrence type",
       "duplicate": "Duplicate",
       "duplicated": "Event duplicated",
-      "moreActions": "More"
+      "moreActions": "More",
+      "summary": "Event summary",
+      "timezone": "Timezone"
     },
     "view": {
       "today": "Today",
@@ -11848,7 +11877,9 @@
       "standalone": "Standalone file",
       "holdStatusChanged": "Legal hold status changed or is unavailable. Check the current status and try again.",
       "holdUnavailable": "Legal hold status is unavailable.",
-      "loadingHold": "Checking legal hold status…"
+      "loadingHold": "Checking legal hold status…",
+      "size": "Size",
+      "summary": "File details"
     },
     "knowledgeActions": {
       "categoryInvalid": "Enter a name, a colour from 0 to 11 and a whole-number sequence.",
@@ -13080,7 +13111,9 @@
       "discussion": "Discussion",
       "moreInList": "More actions",
       "moreInListHint": "Close, invoice, amend, renew and the other actions that ask for details are in the list.",
-      "moreActions": "More"
+      "moreActions": "More",
+      "summary": "Subscription summary",
+      "unpaidInvoices": "Unpaid invoices"
     },
     "paymentIntent": {
       "amount": "Amount",
@@ -13831,7 +13864,8 @@
       "moreInListHint": "Posting, reimbursing and rebilling ask for details and are done from the list.",
       "notFound": "Expense report not found",
       "notFoundHint": "It may have been deleted, or belong to another organization.",
-      "refuseReason": "Reason (optional)"
+      "refuseReason": "Reason (optional)",
+      "summary": "Report summary"
     },
     "inlineEdit": {
       "nameRequired": "An expense needs a description",
@@ -14513,7 +14547,10 @@
       "openReply": "Open",
       "replies": "Replies",
       "reply": "Reply",
-      "thread": "Replies"
+      "thread": "Replies",
+      "author": "Author",
+      "summary": "Message details",
+      "type": "Type"
     },
     "workspace": {
       "loading": "Loading conversations and current access…",
@@ -16456,7 +16493,8 @@
       "backToVehicles": "Back to vehicles",
       "discussion": "Discussion",
       "notFound": "Vehicle not found",
-      "notFoundHint": "It may have been deleted, or belong to another company."
+      "notFoundHint": "It may have been deleted, or belong to another company.",
+      "summary": "Vehicle summary"
     },
     "position": {
       "lastKnown": "Last known position · {{timestamp}}",

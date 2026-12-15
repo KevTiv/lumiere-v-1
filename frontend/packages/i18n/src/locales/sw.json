@@ -1057,7 +1057,12 @@
     "reference": "Rejeleo",
     "live": "Moja kwa moja",
     "related": "Vinavyohusiana",
-    "all": "Zote"
+    "all": "Zote",
+    "currency": "Sarafu",
+    "open": "Fungua",
+    "status": "Hali",
+    "summary": "Muhtasari",
+    "viewAll": "Tazama zote"
   },
   "navigation": {
     "overview": "Muhtasari",
@@ -1329,7 +1334,8 @@
         "paid": "Imelipwa",
         "partial": "Sehemu",
         "unpaid": "Haijalipwa"
-      }
+      },
+      "summary": "Muhtasari wa hati"
     },
     "bills": {
       "title": "Ankara za wasambazaji (madeni)",
@@ -3406,7 +3412,8 @@
         "rfq": "Ombi la bei",
         "toApprove": "Inasubiri kuidhinishwa"
       },
-      "moreActions": "Zaidi"
+      "moreActions": "Zaidi",
+      "summary": "Muhtasari wa agizo"
     },
     "requisition": {
       "addLine": {
@@ -3532,7 +3539,8 @@
         "product": "Bidhaa",
         "quantity": "Kiasi",
         "subtotal": "Jumla ndogo"
-      }
+      },
+      "summary": "Muhtasari wa agizo"
     },
     "dashboard": {
       "widgets": {
@@ -3566,7 +3574,9 @@
         "deliveryCount": "Uwasilishaji",
         "deliverySummary": "Uwasilishaji",
         "paymentSummary": "Malipo",
-        "partnerName": "Mteja"
+        "partnerName": "Mteja",
+        "commitmentDate": "Tarehe ya uwasilishaji",
+        "validityDate": "Halali hadi"
       },
       "cashSummary": {
         "invoice": {
@@ -3967,7 +3977,9 @@
       "delete": "Futa",
       "closeAria": "Funga",
       "open": "Wazi",
-      "moreActions": "Zaidi"
+      "moreActions": "Zaidi",
+      "summary": "Muhtasari wa tukio",
+      "timezone": "Saa za eneo"
     },
     "page": {
       "discussion": "Majadiliano"
@@ -4146,7 +4158,9 @@
       "refSystem": "Mfumo",
       "signatureCompleted": "Imekamilika",
       "signatureStatus": "Hali",
-      "signatureProvider": "Mtoa huduma"
+      "signatureProvider": "Mtoa huduma",
+      "size": "Ukubwa",
+      "summary": "Maelezo ya faili"
     },
     "knowledgeActions": {
       "done": "{{action}} imekamilika",
@@ -4557,7 +4571,9 @@
     "page": {
       "attachments": "Viambatisho",
       "discussion": "Majadiliano",
-      "moreActions": "Zaidi"
+      "moreActions": "Zaidi",
+      "summary": "Muhtasari wa usajili",
+      "unpaidInvoices": "Ankara ambazo hazijalipwa"
     },
     "paymentIntent": {
       "amount": "Kiasi cha fedha",
@@ -4817,7 +4833,8 @@
     },
     "operationsTab": "Shughuli",
     "page": {
-      "discussion": "Majadiliano"
+      "discussion": "Majadiliano",
+      "summary": "Muhtasari wa ripoti"
     }
   },
   "messages": {
@@ -4882,7 +4899,10 @@
       "title": "Arifa zangu"
     },
     "page": {
-      "openReply": "Wazi"
+      "openReply": "Wazi",
+      "author": "Mwandishi",
+      "summary": "Maelezo ya ujumbe",
+      "type": "Aina"
     }
   },
   "tasks": {
@@ -6015,6 +6035,9 @@
     },
     "dashboard": {
       "emptyCategoryPositions": "Hakuna taarifa za hisa zilizorekodiwa bado."
+    },
+    "transfers": {
+      "summary": "Muhtasari wa uhamisho"
     }
   },
   "farmBatches": {
@@ -6244,6 +6267,9 @@
         "maintenance": "Linafanyiwa matengenezo",
         "offline": "Nje ya mtandao"
       }
+    },
+    "page": {
+      "summary": "Muhtasari wa gari"
     }
   },
   "approvals": {
@@ -6378,5 +6404,23 @@
     "liveAlertsHint": "Arifa za IoT husasishwa papo hapo.",
     "liveQueueHint": "Foleni ya vitendo vya IoT husasishwa papo hapo.",
     "liveTelemetryHint": "Vipimo vya IoT husasishwa papo hapo."
+  },
+  "projects": {
+    "page": {
+      "allocatedHours": "Saa zilizotengwa",
+      "allProjects": "Miradi yote",
+      "archivedBadge": "Imehifadhiwa",
+      "billType": "Utozaji",
+      "endDate": "Tarehe ya mwisho",
+      "hoursLogged": "Saa zilizorekodiwa",
+      "startDate": "Tarehe ya kuanza",
+      "state": "Hali"
+    },
+    "projects": {
+      "columns": {
+        "partner": "Mteja",
+        "pricelist": "Orodha ya bei"
+      }
+    }
   }
 }

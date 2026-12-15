@@ -72,6 +72,7 @@ import { ModuleDataNotice } from '../../../../../../packages/ui/src/pages/module
 import { mergeModuleStates, moduleCollection } from '@lumiere/ui/lib/module-data-state';
 import { formatTimestampLike } from '@lumiere/ui/lib/entity-row-values';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
+import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
 import { WorkflowError, variantTag, type AnyWorkflowAction, type RowValueMap } from '@lumiere/erp-workflows';
 import { buildAccountLabelMap, buildSourceDocumentLabelMap } from '@lumiere/stdb/read-models';
 import {
@@ -333,7 +334,7 @@ function InvoicePageLoaded({
     } : undefined}
     onClose={() => setEmailOpen(false)}
   /> : null;
-  const emailRecoveryButton = emailReview && !emailOpen ? <Button variant="outline" className="min-h-11" onClick={() => setEmailOpen(true)}>Review original email request</Button> : null;
+  const emailRecoveryButton = emailReview && !emailOpen ? <Button variant="outline" size="sm" onClick={() => setEmailOpen(true)}>Review original email request</Button> : null;
   const accountLabelMap = useMemo(() => buildAccountLabelMap(accounts as Row[]), [accounts]);
   const sourceDocumentLabelMap = useMemo(
     () => buildSourceDocumentLabelMap([...(moves as unknown as Row[]), ...(saleOrders as unknown as Row[])]),
@@ -797,14 +798,7 @@ function InvoicePageLoaded({
         actions={
           <>
             <AskAboutRecordButton entityType="account_move" recordId={moveId} label={label} activeTab={activeTab} />
-            {kind !== 'invoice' && kind !== 'bill' ? <RecordWorkflowActions
-              actions={postingActions}
-              record={record}
-              onRun={(action, row) => { if (outgoingDraft && !draftReady) return; void action.execute(action.prepare?.(row)).catch(() => undefined); }}
-              primaryActionIds={new Set(['accounting.invoice.post'])}
-              pendingActionIds={workflow.isPending ? new Set(headerActions.map((action) => action.id)) : undefined}
-            /> : null}
-            {kind === 'invoice' || kind === 'creditNote' ? <Button variant="outline" className="min-h-11" onClick={openEmailReview} disabled={!emailReview && !canQueueEmail} data-testid="invoice-action-send-email"><Mail className="mr-2 size-4" />Review email</Button> : null}
+            {kind === 'invoice' || kind === 'creditNote' ? <Button variant="outline" size="sm" onClick={openEmailReview} disabled={!emailReview && !canQueueEmail} data-testid="invoice-action-send-email"><Mail className="mr-1 h-4 w-4" />Review email</Button> : null}
             <Button
               variant="outline"
               size="sm"
@@ -820,6 +814,13 @@ function InvoicePageLoaded({
                 {t('accounting.forms.createCreditNote.title')}
               </Button>
             ) : null}
+            {kind !== 'invoice' && kind !== 'bill' ? <RecordWorkflowActions
+              actions={postingActions}
+              record={record}
+              onRun={(action, row) => { if (outgoingDraft && !draftReady) return; void action.execute(action.prepare?.(row)).catch(() => undefined); }}
+              primaryActionIds={new Set(['accounting.invoice.post'])}
+              pendingActionIds={workflow.isPending ? new Set(headerActions.map((action) => action.id)) : undefined}
+            /> : null}
             {moreActions.length > 0 ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -843,6 +844,118 @@ function InvoicePageLoaded({
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : null}
+          </>
+        }
+        rail={
+          <>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('accounting.invoices.summary', { defaultValue: 'Document summary' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('accounting.invoices.summary', { defaultValue: 'Document summary' })}
+                </h2>
+              </div>
+              <dl className="divide-y divide-divider px-4 text-[13px]">
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('accounting.journalEntries.type', { defaultValue: 'Type' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{documentTitle}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">
+                    {kind === 'bill' || kind === 'vendorCredit'
+                      ? t('accounting.invoices.vendor', { defaultValue: 'Vendor' })
+                      : t('accounting.invoices.customer', { defaultValue: 'Customer' })}
+                  </dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{partner || '—'}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('accounting.journalEntries.state', { defaultValue: 'Status' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{status.badge.label}</dd>
+                </div>
+                {String(move.ref ?? '').trim() ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('accounting.journalEntries.ref', { defaultValue: 'Reference' })}</dt>
+                    <dd className="min-w-0 truncate text-right font-medium text-foreground">{String(move.ref).trim()}</dd>
+                  </div>
+                ) : null}
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('accounting.invoices.issueDate', { defaultValue: 'Issue date' })}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">
+                    {dateLabel(move.invoiceDate ?? move.invoice_date ?? move.date)}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('accounting.invoices.dueDate', { defaultValue: 'Due date' })}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">
+                    {dateLabel(move.invoiceDateDue ?? move.invoice_date_due)}
+                  </dd>
+                </div>
+                {currency.code ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('common.currency', { defaultValue: 'Currency' })}</dt>
+                    <dd className="min-w-0 truncate text-right font-medium tabular-nums text-foreground">{currency.code}</dd>
+                  </div>
+                ) : null}
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('accounting.invoices.total', { defaultValue: 'Document total' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-semibold tabular-nums text-foreground">{money(total)}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('accounting.invoices.amountDue', { defaultValue: 'Amount due' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-semibold tabular-nums text-foreground">{money(residual)}</dd>
+                </div>
+              </dl>
+            </section>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('common.related', { defaultValue: 'Related' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('common.related', { defaultValue: 'Related' })}
+                </h2>
+              </div>
+              <div className="divide-y divide-divider text-[13px]">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('lines')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('accounting.tabs.moveLines')}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">{lines.length}</span>
+                </button>
+                {isCommercialDocument ? (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('payments')}
+                    className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                  >
+                    <span className="truncate text-muted-foreground">{t('accounting.workflowGuide.linkedPayments', { defaultValue: 'Linked payments' })}</span>
+                    <span className="shrink-0 font-medium tabular-nums text-foreground">{linkedPayments.length}</span>
+                  </button>
+                ) : null}
+                {saleOrderId != null ? (
+                  <Link
+                    href={`/sales/orders/${String(saleOrderId)}`}
+                    className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
+                  >
+                    <span className="truncate text-muted-foreground">{t('accounting.invoices.saleOrder', { defaultValue: 'Sales order' })}</span>
+                    <span className="shrink-0 font-medium tabular-nums text-primary">#{String(saleOrderId)}</span>
+                  </Link>
+                ) : null}
+                {purchaseOrder ? (
+                  <Link
+                    href={`/purchasing/orders/${String(purchaseOrder.id)}`}
+                    className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
+                  >
+                    <span className="truncate text-muted-foreground">{t('accounting.invoices.purchaseOrder', { defaultValue: 'Purchase order' })}</span>
+                    <span className="shrink-0 font-medium text-primary">{String(purchaseOrder.name ?? `#${String(purchaseOrder.id)}`)}</span>
+                  </Link>
+                ) : null}
+              </div>
+            </section>
           </>
         }
         guidance={isCommercialDocument ? <InvoiceWorkflowGuide

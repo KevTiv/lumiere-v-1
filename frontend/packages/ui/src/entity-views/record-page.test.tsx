@@ -104,6 +104,24 @@ describe("RecordPage", () => {
     expect(onTabChange).toHaveBeenCalledWith("lines")
   })
 
+  it.each([
+    ["overview", true],
+    ["handoffs", false],
+  ] as const)("keeps the rail and respects the width of the %s tab", (activeTab, sideBySide) => {
+    renderPage({
+      activeTab,
+      rail: <p>Order summary</p>,
+      tabs: [
+        { id: "overview", label: "Overview", content: "Overview body" },
+        { id: "handoffs", label: "Related records", content: "Graph", fullWidth: true },
+      ],
+    })
+
+    const rail = screen.getByRole("complementary")
+    expect(rail.textContent).toBe("Order summary")
+    expect(rail.parentElement?.className.includes("lg:grid-cols-")).toBe(sideBySide)
+  })
+
   it("links to the previous and next record and shows the position", () => {
     renderPage({
       navigation: {
