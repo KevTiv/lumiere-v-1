@@ -1630,7 +1630,8 @@
     "status": "Statut",
     "summary": "Résumé",
     "viewAll": "Tout afficher",
-    "moreActions": "Autres actions"
+    "moreActions": "Autres actions",
+    "reference": "Référence"
   },
   "navigation": {
     "overview": "Vue d’ensemble",

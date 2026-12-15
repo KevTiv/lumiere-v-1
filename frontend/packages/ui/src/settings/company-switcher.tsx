@@ -2,6 +2,7 @@
 
 import { useContext, useMemo, useRef } from "react"
 import { useErpSession } from "@lumiere/erp-session"
+import type { CompanyQueryRow } from "@lumiere/stdb/resource-reads"
 import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { useTranslation } from "@lumiere/i18n"
@@ -18,7 +19,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 
-function companyLabel(row: Record<string, unknown>): string {
+type CompanyOption = CompanyQueryRow & {
+  displayName?: string
+  legalName?: string
+  currencyCode?: string
+  currency_code?: string
+}
+
+function companyLabel(row: CompanyOption): string {
   const name = row.name ?? row.displayName ?? row.legalName
   if (typeof name === "string" && name.trim()) return name.trim()
   const id = row.id
@@ -31,7 +39,7 @@ function companyInitials(label: string): string {
   return label.slice(0, 2).toUpperCase() || "CO"
 }
 
-function companySubtitle(row: { currencyCode?: unknown; currency_code?: unknown; code?: unknown } | undefined): string | null {
+function companySubtitle(row: CompanyOption | undefined): string | null {
   if (!row) return null
   const currency = typeof row.currencyCode === "string"
     ? row.currencyCode

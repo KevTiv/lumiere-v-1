@@ -92,6 +92,14 @@ td {
   border-block-start: 3px solid hsl(var(--primary));
 }
 
+/* Hide native scrollbars on horizontal scroll strips while keeping keyboard/trackpad scroll. */
+.ui-no-scrollbar {
+  scrollbar-width: none;
+}
+.ui-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Container-query collapse for narrow list toolbars:
  * - Search narrows cleanly on medium widths so status segments & filters stay single-row.
  * - On very narrow widths, filter/toolbar button text labels visually collapse (keeping icons & count badges).

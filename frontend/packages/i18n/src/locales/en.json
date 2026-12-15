@@ -1227,7 +1227,8 @@
     "related": "Related",
     "status": "Status",
     "summary": "Summary",
-    "viewAll": "View all"
+    "viewAll": "View all",
+    "reference": "Reference"
   },
   "navigation": {
     "overview": "Overview",
@@ -14398,7 +14399,8 @@
         "Retired": "Retired"
       },
       "title": "Versions"
-    }
+    },
+    "liveQueueHint": "Live workflow operational queue."
   },
   "workflowRun": {
     "inspect": "Review decisions, receipts and pending work.",
