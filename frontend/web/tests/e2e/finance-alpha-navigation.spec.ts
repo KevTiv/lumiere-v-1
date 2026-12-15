@@ -62,7 +62,10 @@ test.describe("Finance Alpha discovery", { tag: ["@p0", "@finance-alpha"] }, () 
         await expect(sidebar(page)).toHaveCount(0)
         await expect(page.getByTestId("workspace-navigation-toggle")).toHaveAttribute("aria-expanded", "false")
       } else {
-        await sidebar(page).getByRole("button", { name: "Collapse navigation", exact: true }).click()
+        const toggle = page.getByTestId("workspace-navigation-toggle")
+        await expect(toggle).toHaveAttribute("aria-expanded", "true")
+        await toggle.click()
+        await expect(toggle).toHaveAttribute("aria-expanded", "false")
         await expectFinanceNavigation(page)
       }
       await page.keyboard.press("Control+k")

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useErpSession } from '@lumiere/erp-session';
 import Link from 'next/link';
 import { AskAboutRecordButton } from '../../../../../components/ask-about-record-button';
@@ -20,6 +20,7 @@ import {
   MissingOrganization,
   RecordAuditTab,
   RecordChatter,
+  RecordNextStepCard,
   RecordPage,
   RecordWorkflowActions,
   SmartButtons,
@@ -43,8 +44,11 @@ import { Badge } from '@lumiere/ui/components/badge';
 import { PageSkeleton } from '@lumiere/ui/components/skeleton';
 import { ModuleDataNotice } from '@lumiere/ui/pages/module-data-notice';
 import { canUseModuleData, moduleCollection } from '@lumiere/ui/lib/module-data-state';
+import { formatTimestampLike } from '@lumiere/ui/lib/entity-row-values';
+import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
+import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import { useWorkspaceProfile } from '@lumiere/ui/lib/workspace-profile-context';
-import { variantTag, type AnyWorkflowAction, type RowValueMap } from '@lumiere/erp-workflows';
+import { presentableActions, variantTag, type AnyWorkflowAction, type RowValueMap, type TransitionNotice } from '@lumiere/erp-workflows';
 import {
   useProducts,
   useProductionLots,
@@ -123,6 +127,22 @@ function TransferPageLoaded({
   const { data: products = [] } = useProducts(orgId);
   const { data: lots = [] } = useProductionLots(orgId, undefined, true, operatingCompanyId);
 
+  const handoffRef = useRef<{
+    label: string;
+    ready: boolean;
+    saleId: unknown;
+    purchaseId: unknown;
+    runAssign: () => void;
+    runValidate: () => void;
+  }>({
+    label: `#${transferId}`,
+    ready: false,
+    saleId: null,
+    purchaseId: null,
+    runAssign: () => undefined,
+    runValidate: () => undefined,
+  });
+
   const workflowSurface = useWorkflowSurface({ organizationId });
   const workflow = usePickingWorkflow(
     orgId,
@@ -136,7 +156,71 @@ function TransferPageLoaded({
       pack: t('sales.fulfillment.actions.pack'),
       cancel: t('inventory.transferActions.cancel'),
     },
-    { navigate: workflowSurface.navigate, record: workflowSurface.record, notify: workflowSurface.notify },
+    {
+      navigate: workflowSurface.navigate,
+      record: workflowSurface.record,
+      notify: (notice: TransitionNotice) => {
+        if (notice.kind === 'success' && notice.transitionId === 'inventory.picking.confirm') {
+          const ctx = handoffRef.current;
+          showWorkflowToast({
+            kind: 'success',
+            title: t('inventory.transfers.confirmedToast', { defaultValue: 'Transfer confirmed' }),
+            description: ctx.label,
+            action: ctx.ready
+              ? {
+                  label: t('inventory.transferActions.assign'),
+                  onClick: ctx.runAssign,
+                }
+              : undefined,
+          });
+          return;
+        }
+        if (notice.kind === 'success' && notice.transitionId === 'inventory.picking.assign') {
+          const ctx = handoffRef.current;
+          showWorkflowToast({
+            kind: 'success',
+            title: t('inventory.transfers.assignedToast', { defaultValue: 'Availability checked' }),
+            description: ctx.label,
+            action: ctx.ready
+              ? {
+                  label: t('inventory.transferActions.validate'),
+                  onClick: ctx.runValidate,
+                }
+              : undefined,
+          });
+          return;
+        }
+        if (
+          notice.kind === 'success' &&
+          notice.transitionId === 'inventory.picking.validate' &&
+          !notice.result?.next &&
+          !(notice.result?.createdRecords?.length)
+        ) {
+          const ctx = handoffRef.current;
+          if (ctx.saleId != null || ctx.purchaseId != null) {
+            const targetHref =
+              ctx.saleId != null
+                ? `/sales/orders/${String(ctx.saleId)}`
+                : `/purchasing/orders/${String(ctx.purchaseId)}`;
+            const actionLabel =
+              ctx.saleId != null
+                ? t('inventory.transfers.saleOrder', { defaultValue: 'Sales order' })
+                : t('inventory.transfers.purchaseOrder', { defaultValue: 'Purchase order' });
+            showWorkflowToast({
+              kind: 'success',
+              title: t('inventory.transfers.validatedToast', { defaultValue: 'Transfer validated' }),
+              description: ctx.label,
+              action: {
+                label: actionLabel,
+                onClick: () => router.push(targetHref),
+              },
+            });
+            return;
+          }
+        }
+        workflowSurface.notify(notice);
+      },
+    },
   );
 
   const [pendingConfirm, setPendingConfirm] = useState<WorkflowAction | null>(null);
@@ -189,6 +273,18 @@ function TransferPageLoaded({
     returnHref: returnTo ? workspaceNavigation.transfersHref : undefined,
     labelOf: (row) => String(row.name || row.id),
   });
+  const pager = useMemo(
+    () =>
+      navigation && navigation.total > 1
+        ? {
+            current: navigation.position,
+            total: navigation.total,
+            onPrev: navigation.previous ? () => router.push(navigation.previous!.href) : undefined,
+            onNext: navigation.next ? () => router.push(navigation.next!.href) : undefined,
+          }
+        : undefined,
+    [navigation, router],
+  );
 
   const requestedTab = searchParams.get('tab');
   const activeTab: TabId = (TAB_IDS as readonly string[]).includes(requestedTab ?? '')
@@ -206,8 +302,8 @@ function TransferPageLoaded({
   );
 
   const headerActions = useMemo(
-    (): WorkflowAction[] => [workflow.confirm, workflow.assign, workflow.validate, workflow.pack, workflow.cancel],
-    [workflow.confirm, workflow.assign, workflow.validate, workflow.pack, workflow.cancel],
+    (): WorkflowAction[] => [workflow.pack, workflow.confirm, workflow.assign, workflow.validate, workflow.cancel],
+    [workflow.pack, workflow.confirm, workflow.assign, workflow.validate, workflow.cancel],
   );
 
   const runWorkflowAction = useCallback(async (action: WorkflowAction, record: RowValueMap) => {
@@ -257,9 +353,17 @@ function TransferPageLoaded({
   const status = transferStatusBar(transfer, t);
   const stateTag = variantTag(transfer.state).toLowerCase();
   const badges = transferStatusBadges(t);
+  const statusLabel = (badges.badgeLabels as Record<string, string>)[stateTag] ?? stateTag;
   const saleId = transfer.saleId ?? transfer.sale_id;
   const purchaseId = transfer.purchaseId ?? transfer.purchase_id;
   const backorderId = transfer.backorderId ?? transfer.backorder_id;
+  const sourceLocationId = transfer.locationId ?? transfer.location_id;
+  const destLocationId = transfer.locationDestId ?? transfer.location_dest_id;
+  const sourceLocationLabel = sourceLocationId == null ? '—' : (locationLabelById.get(String(sourceLocationId)) ?? `#${String(sourceLocationId)}`);
+  const destLocationLabel = destLocationId == null ? '—' : (locationLabelById.get(String(destLocationId)) ?? `#${String(destLocationId)}`);
+  const moveTypeLabel = variantTag(transfer.moveType ?? transfer.move_type) || String(transfer.moveType ?? transfer.move_type ?? '').trim() || '—';
+  const formatTransferDate = (value: unknown) =>
+    formatTimestampLike(value)?.toLocaleDateString(undefined, { dateStyle: 'medium' }) ?? '—';
 
   const locationCell = (keys: string[]) => (_value: unknown, row: Row) => {
     const id = keys.map((key) => row[key]).find((value) => value != null);
@@ -287,6 +391,43 @@ function TransferPageLoaded({
   const movesConfig = stockMovesTableConfig(t);
   const backordersConfig = transfersTableConfig(t);
 
+  handoffRef.current = {
+    label,
+    ready: pickingState.status === 'ready',
+    saleId,
+    purchaseId,
+    runAssign: () => void runWorkflowAction(workflow.assign, { ...record, state: 'confirmed' }),
+    runValidate: () => void runWorkflowAction(workflow.validate, { ...record, state: 'assigned' }),
+  };
+
+  const presentableHeader = pickingState.status === 'ready' ? presentableActions(headerActions, record) : [];
+  const confirmAction = presentableHeader.find((action) => action.id === 'inventory.picking.confirm' && action.blockedReason?.(record) == null);
+  const assignAction = presentableHeader.find((action) => action.id === 'inventory.picking.assign' && action.blockedReason?.(record) == null);
+  const validateAction = presentableHeader.find((action) => action.id === 'inventory.picking.validate' && action.blockedReason?.(record) == null);
+
+  const railNextStep = confirmAction
+    ? {
+        title: t('inventory.transfers.nextStep.confirmTitle', { defaultValue: 'Confirm transfer' }),
+        description: t('inventory.transfers.nextStep.confirmDesc', { defaultValue: 'Confirm this draft transfer so inventory can be checked and reserved.' }),
+        actionLabel: confirmAction.label,
+        onAction: () => void runWorkflowAction(confirmAction, record),
+      }
+    : assignAction
+      ? {
+          title: t('inventory.transfers.nextStep.assignTitle', { defaultValue: 'Check availability' }),
+          description: t('inventory.transfers.nextStep.assignDesc', { defaultValue: 'Reserve available on-hand inventory for the moves in this transfer.' }),
+          actionLabel: assignAction.label,
+          onAction: () => void runWorkflowAction(assignAction, record),
+        }
+      : validateAction
+        ? {
+            title: t('inventory.transfers.nextStep.validateTitle', { defaultValue: 'Validate transfer' }),
+            description: t('inventory.transfers.nextStep.validateDesc', { defaultValue: 'Complete stock moves and update inventory quantities.' }),
+            actionLabel: validateAction.label,
+            onAction: () => void runWorkflowAction(validateAction, record),
+          }
+        : null;
+
   return (
     <>
       <ModuleDataNotice state={pickingState} />
@@ -310,7 +451,7 @@ function TransferPageLoaded({
           </Badge>
         }
         statusBar={<StatusBar steps={status.steps} current={status.current} terminal={status.terminal} />}
-        navigation={navigation}
+        pager={pager}
         smartButtons={
           <SmartButtons
             testIdPrefix="transfer"
@@ -387,6 +528,133 @@ function TransferPageLoaded({
             primaryActionIds={PRIMARY_ACTION_IDS}
             pendingActionIds={workflow.isPending ? new Set(headerActions.map((action) => action.id)) : undefined}
           /> : null}
+          </>
+        }
+        rail={
+          <>
+            {railNextStep ? (
+              <RecordNextStepCard
+                testId="transfer-rail-next-step"
+                title={railNextStep.title}
+                description={railNextStep.description}
+                actionLabel={railNextStep.actionLabel}
+                onAction={railNextStep.onAction}
+                disabled={workflow.isPending}
+              />
+            ) : null}
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('inventory.transfers.summary', { defaultValue: 'Transfer summary' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('inventory.transfers.summary', { defaultValue: 'Transfer summary' })}
+                </h2>
+              </div>
+              <dl className="divide-y divide-divider px-4 text-[13px]">
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('common.status', { defaultValue: 'Status' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{statusLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('inventory.transfers.columns.origin')}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">
+                    {String(transfer.origin ?? '').trim() || '—'}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('inventory.transfers.columns.moveType')}</dt>
+                  <dd className="min-w-0 truncate text-right text-foreground">{moveTypeLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('inventory.transfers.detail.locationFrom')}</dt>
+                  <dd className="min-w-0 truncate text-right text-foreground">{sourceLocationLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('inventory.transfers.detail.locationTo')}</dt>
+                  <dd className="min-w-0 truncate text-right text-foreground">{destLocationLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('inventory.transfers.columns.scheduledDate')}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">
+                    {formatTransferDate(transfer.scheduledDate ?? transfer.scheduled_date)}
+                  </dd>
+                </div>
+                {(transfer.dateDone ?? transfer.date_done) != null ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('inventory.transfers.columns.dateDone')}</dt>
+                    <dd className="min-w-0 truncate text-right tabular-nums text-foreground">
+                      {formatTransferDate(transfer.dateDone ?? transfer.date_done)}
+                    </dd>
+                  </div>
+                ) : null}
+              </dl>
+            </section>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('common.related', { defaultValue: 'Related' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('common.related', { defaultValue: 'Related' })}
+                </h2>
+              </div>
+              <div className="divide-y divide-divider text-[13px]">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('moves')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('inventory.stockMoves.title')}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">{transferMoves.length}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('operations')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('inventory.transfers.detailedOperations', { defaultValue: 'Detailed operations' })}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">{operationRows.length}</span>
+                </button>
+                {backorders.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('backorders')}
+                    className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                  >
+                    <span className="truncate text-muted-foreground">{t('inventory.transfers.backorders', { defaultValue: 'Backorders' })}</span>
+                    <span className="shrink-0 font-medium tabular-nums text-foreground">{backorders.length}</span>
+                  </button>
+                ) : null}
+                {saleId != null ? (
+                  <Link
+                    href={`/sales/orders/${String(saleId)}`}
+                    className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
+                  >
+                    <span className="truncate text-muted-foreground">{t('inventory.transfers.saleOrder', { defaultValue: 'Sales order' })}</span>
+                    <span className="shrink-0 font-medium tabular-nums text-primary">#{String(saleId)}</span>
+                  </Link>
+                ) : null}
+                {purchaseId != null ? (
+                  <Link
+                    href={`/purchasing/orders/${String(purchaseId)}`}
+                    className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
+                  >
+                    <span className="truncate text-muted-foreground">{t('inventory.transfers.purchaseOrder', { defaultValue: 'Purchase order' })}</span>
+                    <span className="shrink-0 font-medium tabular-nums text-primary">#{String(purchaseId)}</span>
+                  </Link>
+                ) : null}
+                {backorderId != null ? (
+                  <Link
+                    href={`/inventory/transfers/${String(backorderId)}`}
+                    className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
+                  >
+                    <span className="truncate text-muted-foreground">{t('inventory.transfers.backorderOf', { defaultValue: 'Backorder of' })}</span>
+                    <span className="shrink-0 font-medium tabular-nums text-primary">#{String(backorderId)}</span>
+                  </Link>
+                ) : null}
+              </div>
+            </section>
           </>
         }
         activeTab={activeTab}

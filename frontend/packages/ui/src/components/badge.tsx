@@ -5,7 +5,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@lumiere/ui/lib/utils"
 
 const badgeVariants = cva(
-  "group/badge inline-flex min-h-5 w-fit min-w-0 max-w-full items-center justify-center gap-1 rounded-full border border-transparent px-1.5 py-px text-xs font-medium leading-4 whitespace-normal [overflow-wrap:anywhere] transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3! [&>svg]:shrink-0",
+  "group/badge inline-flex min-h-5 w-fit min-w-0 max-w-full items-center justify-center gap-1 rounded-sm border border-transparent px-1.5 py-px text-xs font-medium leading-4 whitespace-normal [overflow-wrap:anywhere] transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3! [&>svg]:shrink-0",
   {
     variants: {
       variant: {

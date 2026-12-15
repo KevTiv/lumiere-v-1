@@ -75,45 +75,47 @@ export function StatCard({
           : undefined
       }
       className={cn(
-        "min-w-0 max-w-full [overflow-wrap:anywhere] rounded-(--panel-radius) border border-border bg-card p-(--panel-padding)",
+        "ui-surface group/stat min-w-0 max-w-full rounded-(--panel-radius) border border-border bg-card p-(--panel-padding) [overflow-wrap:anywhere] group-data-[slot=stat-strip]/strip:min-w-[180px] group-data-[slot=stat-strip]/strip:flex-1 group-data-[slot=stat-strip]/strip:shrink-0 group-data-[slot=stat-strip]/strip:snap-start text-left group-data-[slot=stat-strip]/strip:rounded-none group-data-[slot=stat-strip]/strip:border-0 group-data-[slot=stat-strip]/strip:shadow-none",
         clickable && "cursor-pointer transition-colors hover:bg-muted/40",
         className,
       )}
     >
-      <div className="mb-2 flex items-start justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1.5 pt-0.5">
-          <span title={typeof label === "string" ? label : undefined} className="min-w-0 truncate text-xs font-medium text-muted-foreground">{label}</span>
-          {helpConfig ? (
-            <span onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
-              <MetricInfoPopover label={helpLabel} {...helpConfig} />
-            </span>
-          ) : null}
-        </div>
+      <div className="mb-1 flex min-h-5 items-center gap-1.5">
         {Icon ? (
-          <span className={cn("flex size-(--control-height-sm) shrink-0 items-center justify-center rounded-(--control-radius)", toneIconClass[tone])}>
-            <Icon className="h-4 w-4" />
+          <Icon className={cn("size-3.5 shrink-0", tone === "default" ? "text-muted-foreground" : toneIconClass[tone].split(" ").find((c) => c.startsWith("text-")))} aria-hidden="true" />
+        ) : null}
+        <span title={typeof label === "string" ? label : undefined} className="min-w-0 truncate text-xs font-medium text-muted-foreground">{label}</span>
+        {helpConfig ? (
+          <span
+            className="opacity-0 transition-opacity group-hover/stat:opacity-100 focus-within:opacity-100"
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.stopPropagation()}
+          >
+            <MetricInfoPopover label={helpLabel} {...helpConfig} />
           </span>
         ) : null}
       </div>
-      <p className="text-(length:--metric-size) leading-snug font-semibold tabular-nums tracking-tight text-foreground">{value}</p>
-      {change !== undefined && Number.isFinite(change) ? (
-        <StatDelta change={change} label={changeLabel} invert={invertChange} />
-      ) : null}
-      {footer ? <div className="mt-1 min-w-0">{footer}</div> : null}
+      <div className="flex flex-wrap items-baseline gap-2">
+        <p className="min-w-0 text-(length:--metric-size) font-semibold leading-snug tabular-nums tracking-[-0.01em] text-foreground">{value}</p>
+        {change !== undefined && Number.isFinite(change) ? (
+          <StatDelta change={change} label={changeLabel} invert={invertChange} />
+        ) : null}
+      </div>
+      {footer ? <div className="mt-0.5 text-xs text-muted-foreground">{footer}</div> : null}
     </div>
   )
 }
 
-/** "+12.4% vs last month" pill; green when the move is good, red when bad. */
+/** "+12.4% vs last month" inline delta; green when the move is good, red when bad. */
 export function StatDelta({ change, label, invert = false }: { change: number; label?: string; invert?: boolean }) {
   const good = invert ? change < 0 : change > 0
   const bad = invert ? change > 0 : change < 0
   const Icon = change < 0 ? TrendingDown : TrendingUp
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+    <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-1 text-xs [overflow-wrap:anywhere]">
       <span
         className={cn(
-          "inline-flex min-w-0 max-w-full flex-wrap items-center gap-1 rounded-md px-1.5 py-0.5 font-medium tabular-nums",
+          "inline-flex items-center gap-0.5 rounded-sm px-1 py-0.5 font-medium tabular-nums",
           good && "bg-success/10 text-success",
           bad && "bg-destructive/10 text-destructive",
           !good && !bad && "bg-muted text-muted-foreground",
@@ -124,11 +126,21 @@ export function StatDelta({ change, label, invert = false }: { change: number; l
         {change.toFixed(1)}%
       </span>
       {label ? <span className="min-w-0 text-muted-foreground">{label}</span> : null}
-    </div>
+    </span>
   )
 }
 
-/** Cards respond to their panel's width, including nested dashboards and enlarged text. */
+/** Compact horizontally scrollable strip so overflow metrics remain readable instead of truncating. */
 export function StatCardGrid({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-(--section-gap)", className)}>{children}</div>
+  return (
+    <div
+      data-slot="stat-strip"
+      className={cn(
+        "group/strip ui-surface ui-no-scrollbar flex min-w-0 overflow-x-auto snap-x snap-proximity divide-x divide-divider rounded-lg border border-border bg-card",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  )
 }

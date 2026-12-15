@@ -35,11 +35,13 @@ export function FarmField({
   label,
   name,
   required = true,
+  className,
   ...props
 }: {
   label: string
   name: string
   required?: boolean
+  className?: string
   type?: "date" | "number" | "text"
   defaultValue?: string | number
   min?: number | string
@@ -49,10 +51,12 @@ export function FarmField({
   inputMode?: "numeric"
 }) {
   const id = useId()
+  const numericClass = props.type === "number" || props.type === "date" ? "tabular-nums" : undefined
+  const inputClassName = [numericClass, className].filter(Boolean).join(" ") || undefined
   return (
     <div className="min-w-0 space-y-2">
       <Label htmlFor={id}>{label}</Label>
-      <Input id={id} name={name} required={required} {...props} />
+      <Input id={id} name={name} required={required} className={inputClassName} {...props} />
     </div>
   )
 }
@@ -245,7 +249,7 @@ export function FarmForm<T>({
             <Button type="button" variant="outline" disabled={pending} onClick={close}>
               {t("farmBatches.cancel")}
             </Button>
-            <Button type="submit" disabled={pending}>
+            <Button type="submit" size="sm" disabled={pending}>
               {pending ? t("farmBatches.saving") : uncertain ? t("farmBatches.checkByRetrying") : submitLabel}
             </Button>
           </ErpModalFooter>

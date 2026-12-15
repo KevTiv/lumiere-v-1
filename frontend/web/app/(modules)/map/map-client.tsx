@@ -11,6 +11,7 @@ import { useCallback, useMemo, useState } from "react"
 import { useErpSession } from "@lumiere/erp-session"
 import { useTranslation } from "@lumiere/i18n"
 import {
+  Button,
   FormModal,
   MapLayerLegend,
   MissingOrganization,
@@ -20,7 +21,6 @@ import {
 import type { MapPinData } from "@lumiere/ui/lib/map-types"
 import { defaultMapLayers } from "@lumiere/ui/lib/map-pin-configs"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
-import { Button } from "@lumiere/ui/components/button"
 import { MapPin } from "lucide-react"
 import { useFleetVehicles, useMapWarehouses, usePosTerminals, useWarehouseGeo, type MapQueryScope } from "@lumiere/query-hooks/hooks/map"
 import {
@@ -259,6 +259,7 @@ function MapClientLoaded({ scope, layer }: { scope: MapQueryScope; layer: MapRec
   const isLoading = resources.some((query) => query.isLoading)
   const hasDenied = resources.some((query) => query.data?.status === "denied")
   const hasUnavailable = resources.some((query) => query.isError || query.data?.status === "unavailable")
+  const isLiveData = visibleRecords.length > 0 && !isLoading && !hasDenied && !hasUnavailable
   const layerOptions = layers.filter((layer) =>
     layer.id === "vehicle" ? canReadFleet : layer.id === "pos" ? canReadPos : canReadWarehouse,
   )
@@ -319,6 +320,15 @@ function MapClientLoaded({ scope, layer }: { scope: MapQueryScope; layer: MapRec
               <div className="flex min-w-0 items-center gap-2">
                 <MapPin className="size-4 shrink-0 text-muted-foreground" />
                 <h1 className="text-sm font-semibold [overflow-wrap:anywhere]">{t("map.title")}</h1>
+                {isLiveData ? (
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-full border border-divider bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground"
+                    title={t("map.liveDataHint")}
+                  >
+                    <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                    {t("common.live", { defaultValue: "Live" })}
+                  </span>
+                ) : null}
               </div>
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 {compositionSlot}

@@ -1,9 +1,9 @@
 "use client"
 
-import { createContext, useEffect, useRef, useState, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { LogOut, Monitor, Moon, Search, Sun, UserRound } from "lucide-react"
+import { ChevronsUpDown, LogOut, Monitor, Moon, Search, Settings, Sun } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "../components/button"
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "../components/popover"
@@ -23,6 +23,18 @@ import { Breadcrumb } from "../components/breadcrumb"
 export const DashboardWorkspaceContext = createContext(false)
 
 const ASSISTANT_WIDTH_KEY = "lumiere-assistant-width"
+
+export interface WorkspaceAccountContextValue extends DashboardAccountProps {
+  contentWidth: ContentWidth
+  onContentWidthChange: (next: ContentWidth) => void
+}
+
+const WorkspaceAccountContext = createContext<WorkspaceAccountContextValue | null>(null)
+
+export function useWorkspaceAccount() {
+  return useContext(WorkspaceAccountContext)
+}
+
 const CONTENT_WIDTH_KEY = "lumiere-content-width"
 type ContentWidth = "centered" | "full"
 type WorkspaceTool = "assistant" | "notebook"
@@ -76,6 +88,16 @@ function MobileCompanySwitcher() {
   return isMobile && !openMobile ? <div className="max-w-32 min-w-0"><CompanySwitcher className="h-8 max-w-full py-1" /></div> : null
 }
 
+function MobileAccountMenu() {
+  const { isMobile } = useSidebar()
+  const account = useWorkspaceAccount()
+  return isMobile && account ? (
+    <div className="w-11 shrink-0">
+      <WorkspaceAccountMenu {...account} collapsed />
+    </div>
+  ) : null
+}
+
 export interface DashboardAccountProps {
   userProfile?: { name?: string | null; firstName?: string | null; lastName?: string | null; email?: string | null }
   onSignOut?: () => void | Promise<void>
@@ -89,27 +111,38 @@ function accountUserLabel(profile: DashboardAccountProps["userProfile"]): string
   return parts.length ? parts.join(" ") : profile?.email?.trim() ?? ""
 }
 
-function WorkspaceAccountMenu({
+function accountUserInitials(label: string): string {
+  const words = label.trim().split(/\s+/).filter(Boolean)
+  if (words.length >= 2) return `${words[0]![0] ?? ""}${words[1]![0] ?? ""}`.toUpperCase()
+  return label.slice(0, 2).toUpperCase() || "U"
+}
+
+export function WorkspaceAccountMenu({
   userProfile,
   onSignOut,
   contentWidth,
   onContentWidthChange,
+  collapsed = false,
 }: DashboardAccountProps & {
   contentWidth: ContentWidth
   onContentWidthChange: (next: ContentWidth) => void
+  collapsed?: boolean
 }) {
   const { theme, setTheme, density, setDensity } = useTheme()
   const { t } = useTranslation()
-  const { preferredOpen, setOpen } = useSidebar()
+  const { isMobile, preferredOpen, setOpen, setOpenMobile } = useSidebar()
   const { currentUser, roles, checkPermission, permissionsReady } = useRBAC()
   const [signingOut, setSigningOut] = useState(false)
   const userLabel = accountUserLabel(userProfile) || currentUser?.name?.trim() || t("nav.signedIn")
+  const userEmail = userProfile?.email?.trim()
   const roleId = currentUser?.roles[0]
   const roleLabel = roleId ? roles.find((role) => role.id === roleId)?.name || roleId : t("nav.noRole")
+  const secondaryLine = userEmail || roleLabel
+  const canOpenSettings = checkPermission("dashboard:settings", "read").allowed
   const modes: { value: Theme; label: string; icon: typeof Sun }[] = [
+    { value: "system", label: t("workspaceShell.system", { defaultValue: "System" }), icon: Monitor },
     { value: "light", label: t("workspaceShell.light", { defaultValue: "Light" }), icon: Sun },
     { value: "dark", label: t("workspaceShell.dark", { defaultValue: "Dark" }), icon: Moon },
-    { value: "system", label: t("workspaceShell.system", { defaultValue: "System" }), icon: Monitor },
   ]
   const densities: { value: Density; label: string }[] = [
     { value: "comfortable", label: t("workspaceShell.comfortable", { defaultValue: "Comfortable" }) },
@@ -118,21 +151,58 @@ function WorkspaceAccountMenu({
 
   return (
     <Popover>
-      <PopoverTrigger render={<Button variant="ghost" size="icon" data-testid="workspace-account-menu" aria-label={t("workspaceShell.accountAndPreferences", { defaultValue: "Account and preferences" })} />}>
-        <UserRound className="size-4" />
+      <PopoverTrigger
+        render={
+          <button
+            type="button"
+            data-testid="workspace-account-menu"
+            aria-label={t("workspaceShell.accountAndPreferences", { defaultValue: "Account and preferences" })}
+            title={collapsed ? userLabel : undefined}
+            className={cn(
+              "flex w-full items-center gap-2.5 rounded-md px-1 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-muted",
+              collapsed ? "h-10 justify-center px-0 pointer-coarse:h-11" : "h-11",
+            )}
+          />
+        }
+      >
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[11px] font-semibold text-primary">
+          {accountUserInitials(userLabel)}
+        </span>
+        {!collapsed ? (
+          <>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13px] font-medium leading-tight text-sidebar-foreground">
+                {userLabel}
+              </span>
+              <span className="block truncate text-[11.5px] leading-tight text-muted-foreground">
+                {secondaryLine}
+              </span>
+            </span>
+            <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
+          </>
+        ) : null}
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 space-y-4 p-4">
-        <div className="space-y-1">
-          <PopoverTitle>{t("workspaceShell.accountAndPreferences", { defaultValue: "Account and preferences" })}</PopoverTitle>
-          <PopoverDescription className="text-xs">{t("workspaceShell.preferencesDescription", { defaultValue: "Make this workspace comfortable for you." })}</PopoverDescription>
-        </div>
-        <div className="flex min-w-0 items-center gap-3 border-b pb-4" data-testid="workspace-user">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-full border bg-muted"><UserRound className="size-4" /></div>
+      <PopoverContent side={isMobile ? "bottom" : "top"} align={isMobile ? "end" : "start"} sideOffset={6} className="w-[268px] gap-0 p-1">
+        <div className="flex min-w-0 items-center gap-2.5 px-2 py-2" data-testid="workspace-user">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
+            {accountUserInitials(userLabel)}
+          </div>
           <div className="min-w-0">
-            <p className="truncate text-sm font-medium">{userLabel}</p>
-            <p className="truncate text-xs text-muted-foreground">{roleLabel}</p>
+            <PopoverTitle className="truncate text-[13px] font-medium">{userLabel}</PopoverTitle>
+            <PopoverDescription className="truncate text-xs">{secondaryLine}</PopoverDescription>
           </div>
         </div>
+        {permissionsReady && canOpenSettings ? (
+          <Link
+            href="/settings"
+            onClick={() => setOpenMobile(false)}
+            data-testid="workspace-account-settings"
+            className="flex min-h-8 items-center gap-2 rounded-sm px-2 text-sm hover:bg-muted focus-visible:ring-2"
+          >
+            <Settings className="size-3.5 text-muted-foreground" aria-hidden="true" />
+            {t("nav.settings", { defaultValue: "Settings" })}
+          </Link>
+        ) : null}
         <fieldset className="space-y-2">
           <legend className="text-xs font-medium">{t("workspaceShell.appearance", { defaultValue: "Appearance" })}</legend>
           <div className="grid grid-cols-3 gap-1">
@@ -277,6 +347,7 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
 
   return (
     <DashboardWorkspaceContext value={true}>
+      <WorkspaceAccountContext value={{ userProfile, onSignOut, contentWidth: width, onContentWidthChange: handleWidthChange }}>
       <SidebarProvider ref={shell} resizable open={sidebarOpen} onOpenChange={setSidebarOpen} forceCollapsed={collapseNavigation}
         className="h-svh min-h-0 overflow-hidden bg-muted/20 text-foreground md:gap-3 md:p-3">
         <div data-testid="erp-workspace-stack" className="relative isolate flex min-h-0 min-w-0 flex-1 md:gap-3">
@@ -285,7 +356,7 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
             <header data-testid="workspace-header" className="@container sticky top-0 z-20 flex h-(--workspace-header-height) shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-background/95 px-3 backdrop-blur-sm sm:px-4">
               <div className="flex min-w-0 items-center gap-2">
                 <WorkspaceNavigationTrigger />
-                <span className="h-4 w-px bg-border/70" aria-hidden="true" />
+                <span className="h-4 w-px bg-divider" aria-hidden="true" />
                 <WorkspaceBreadcrumbs />
                 <MobileCompanySwitcher />
               </div>
@@ -297,13 +368,8 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
                   <kbd className="ml-auto hidden rounded border border-border/80 bg-muted/70 px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted-foreground @lg:inline-block">{shortcutLabel}</kbd>
                 </Button>
                 {headerTools}
-                <WorkspaceAccountMenu
-                  userProfile={userProfile}
-                  onSignOut={onSignOut}
-                  contentWidth={width}
-                  onContentWidthChange={handleWidthChange}
-                />
                 {notifications}
+                <MobileAccountMenu />
               </div>
             </header>
             <HeaderTrailingProvider value={null}>
@@ -329,6 +395,7 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
         />}
         {typeof overlays === "function" ? overlays({ container: dockContainer, docked, canDock }) : overlays}
       </SidebarProvider>
+      </WorkspaceAccountContext>
     </DashboardWorkspaceContext>
   )
 }

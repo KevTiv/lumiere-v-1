@@ -27,7 +27,7 @@ test.describe("CRM update/delete mutations", { tag: ["@p0", "@phase-1"] }, () =>
     const followUp = `${leadName} follow-up`
     await gotoModule(page, "/crm", "crm")
     await expect(page.getByTestId("crm-my-work")).toBeVisible()
-    await page.getByTestId("crm-my-work").getByRole("button", { name: "New lead", exact: true }).click()
+    await page.getByTestId("module-create-crm-my-activities").click()
     await fillField(page, "contactName", leadName)
     await fillField(page, "emailFrom", `${leadName}@example.test`)
     await submitForm(page, "new-lead")

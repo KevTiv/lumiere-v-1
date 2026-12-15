@@ -1741,7 +1741,7 @@ function ReportsClientLoaded({
               {viewDashboard ? (
                 <div className="flex flex-wrap items-center gap-2">
                   <div data-testid="stored-dashboard-time-range">
-                    <HistoryPeriodSelect value={viewDashboardRange} onChange={setViewDashboardRange} timeZone={dashboardTimeZone} />
+                    <HistoryPeriodSelect value={viewDashboardRange} onChange={setViewDashboardRange} timeZone={dashboardTimeZone} enableShortcuts />
                   </div>
                   <Button
                     type="button"

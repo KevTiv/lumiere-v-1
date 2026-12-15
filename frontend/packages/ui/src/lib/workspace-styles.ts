@@ -6,7 +6,7 @@
  */
 export const workspaceStyles = {
   /** Shared page header; grid layout & leading accent rule live on [data-ui="page-header"] in workspace.css. */
-  pageHeader: "ui-page-header border-b border-border",
+  pageHeader: "ui-page-header border-b border-divider",
   /** Modal/card form header using vertical flex layout without container-grid overrides. */
   formHeader: "ui-page-header flex flex-col justify-between gap-(--section-gap) border-b border-border pb-(--form-row-gap)",
   pageTitle: "ui-page-title text-foreground",
@@ -16,7 +16,7 @@ export const workspaceStyles = {
   surface: "rounded-(--panel-radius) border border-border bg-card text-card-foreground",
   emptyNotice: "min-w-0 rounded-(--panel-radius) bg-muted/30 p-(--group-gap) text-sm text-muted-foreground [overflow-wrap:anywhere]",
   formSection: "min-w-0 space-y-(--section-gap)",
-  formActions: "ui-form-actions mt-(--group-gap) flex flex-wrap items-center gap-2 border-t border-border bg-muted/30 px-(--panel-padding) py-3",
+  formActions: "ui-form-actions mt-(--group-gap) flex flex-wrap items-center gap-2 border-t border-divider bg-muted/30 px-(--panel-padding) py-3",
   actions: "ui-actions flex min-w-0 flex-wrap items-center gap-2 [&>button]:max-w-full [&>button]:whitespace-normal [&>a]:max-w-full [&>a]:whitespace-normal",
   document: "ui-document min-w-0 rounded-lg border border-border bg-card text-card-foreground shadow-sm",
   metricValue: "font-semibold tracking-tight tabular-nums text-foreground",

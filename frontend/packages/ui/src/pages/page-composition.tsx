@@ -1,7 +1,9 @@
 "use client"
 
 import {
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useMemo,
@@ -64,6 +66,50 @@ import {
   PageCompositionWidgetBody,
 } from "./page-composition-widget"
 
+export interface PageCompositionEditAction {
+  label: string
+  onClick: () => void
+  disabled: boolean
+}
+
+const PageCompositionEditActionContext = createContext<
+  ((action: PageCompositionEditAction | null) => void) | null
+>(null)
+
+/**
+ * Allows a page shell (such as ModuleView) to receive a descendant PageComposition's
+ * edit action and surface it inside DashboardHeader's trailing `⋯` overflow menu.
+ */
+export const PageCompositionEditActionProvider =
+  PageCompositionEditActionContext.Provider
+
+/** Stateful registration pair for wiring PageComposition into DashboardHeader's `⋯` menu. */
+export function usePageCompositionOverflowAction() {
+  const [action, setAction] = useState<PageCompositionEditAction | null>(null)
+  const onRegisterEditAction = useCallback(
+    (next: PageCompositionEditAction | null) => {
+      setAction((prev) => {
+        if (prev === next) return prev
+        if (
+          prev &&
+          next &&
+          prev.label === next.label &&
+          prev.disabled === next.disabled &&
+          prev.onClick === next.onClick
+        ) {
+          return prev
+        }
+        return next
+      })
+    },
+    [],
+  )
+  return {
+    customizePageAction: action ?? undefined,
+    onRegisterEditAction,
+  }
+}
+
 export interface PageCompositionProps {
   value: PageCompositionValue
   defaultValue: readonly PageWidgetPlacement[]
@@ -90,6 +136,10 @@ export interface PageCompositionProps {
   /** The module's unchanged dashboard, rendered while following its default layout. */
   children?: ReactNode
   actionTarget?: HTMLElement | null
+  /** Optional host callback to surface the edit trigger inside DashboardHeader's `⋯` overflow menu. */
+  onRegisterEditAction?: (
+    action: PageCompositionEditAction | null,
+  ) => void
   insights?: boolean
   scopeNote?: string
   className?: string
@@ -116,6 +166,7 @@ export function PageComposition({
   isLoading = false,
   children,
   actionTarget,
+  onRegisterEditAction,
   insights = false,
   scopeNote,
   className,
@@ -527,25 +578,47 @@ export function PageComposition({
     }
   }
 
+  const contextRegisterEditAction = useContext(PageCompositionEditActionContext)
+  const registerEditAction =
+    onRegisterEditAction ?? contextRegisterEditAction ?? undefined
   const editLabel = insights
     ? t("pageComposition.editInsights", { defaultValue: "Customize insights" })
     : t("pageComposition.edit", { defaultValue: "Edit page" })
+  const openEditor = useCallback(() => {
+    if (startEditing()) {
+      restoreLauncher.current = true
+    }
+  }, [startEditing])
+  useEffect(() => {
+    if (!registerEditAction) return
+    if (canEdit && !editing) {
+      registerEditAction({
+        label: editLabel,
+        onClick: openEditor,
+        disabled: isLoading,
+      })
+    } else {
+      registerEditAction(null)
+    }
+    return () => registerEditAction(null)
+  }, [canEdit, editLabel, editing, isLoading, registerEditAction, openEditor])
+  // When mounted inside a DashboardHeader slot, render as a quiet icon-only button
+  // placed at the far right after the primary CTA so "Edit page" never competes visually.
   const launcher =
-    canEdit && !editing ? (
+    canEdit && !editing && !registerEditAction ? (
       <Button
         ref={launcherRef}
         type="button"
-        variant="outline"
-        size="sm"
+        variant={actionTarget ? "ghost" : "outline"}
+        size={actionTarget ? "icon-sm" : "sm"}
+        className={actionTarget ? "text-muted-foreground hover:text-foreground" : undefined}
         disabled={isLoading}
-        onClick={() => {
-          if (startEditing()) {
-            restoreLauncher.current = true
-          }
-        }}
+        title={editLabel}
+        aria-label={editLabel}
+        onClick={openEditor}
       >
         <Pencil aria-hidden="true" />
-        {editLabel}
+        {actionTarget ? null : editLabel}
       </Button>
     ) : null
   const focusPlacement = focusSavedWidgetId
@@ -580,7 +653,7 @@ export function PageComposition({
     !editing &&
     widgets.length === 0 &&
     !focusSavedWidgetId &&
-    actionTarget !== undefined
+    (actionTarget !== undefined || registerEditAction !== undefined)
   ) {
     return (
       <>

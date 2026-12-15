@@ -21,7 +21,7 @@ export const DashboardGrid = forwardRef<HTMLDivElement, DashboardGridProps>(
         {sections.map((section) => (
           <section key={section.id} className="space-y-(--section-gap)">
             {section.title && (
-              <h2 className="text-sm font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+              <h2 className="text-[13px] font-semibold tracking-tight text-muted-foreground">
                 {section.title}
               </h2>
             )}

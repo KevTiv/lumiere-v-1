@@ -25,7 +25,7 @@ import { isFirstOrgSurfaceAdmitted } from "../lib/product-surface-catalog"
 import { Sidebar, SidebarProvider, SidebarResizeHandle, useSidebar } from "../components/sidebar"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "../components/hover-card"
 import { NavigationPagePreview } from "./navigation-page-preview"
-import { DashboardWorkspaceContext } from "./dashboard-workspace"
+import { DashboardWorkspaceContext, WorkspaceAccountMenu, useWorkspaceAccount } from "./dashboard-workspace"
 import { readPreference, writePreference } from "../lib/theme-storage"
 
 interface DashboardSidebarProps {
@@ -90,6 +90,7 @@ function DashboardSidebarContent({
   }
 
   const workspaceProfile = useWorkspaceProfile()
+  const account = useWorkspaceAccount()
   useEffect(() => { setOpenMobile(false) }, [pathname, setOpenMobile])
 
   const runQuickAction = (action: () => void) => {
@@ -110,30 +111,28 @@ function DashboardSidebarContent({
 
   return (
     <Sidebar collapsible="icon" variant={inWorkspace ? "workspace" : "sidebar"}>
-    <aside id="dashboard-navigation" data-testid="dashboard-sidebar" className="flex h-full min-h-0 min-w-0 flex-col text-sidebar-foreground">
-      <div className={cn("flex h-12 shrink-0 items-center justify-between gap-2 border-b border-sidebar-border", isCollapsed ? "justify-center" : sectionInset)}>
-        {!isCollapsed && (
-          <span className="truncate text-sm font-semibold tracking-[-0.01em] text-sidebar-foreground">{t("nav.erpSystem")}</span>
-        )}
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={toggleSidebar}
-          disabled={!isMobile && forceCollapsed}
-          aria-label={isMobile ? t("workspaceShell.closeNavigation", { defaultValue: "Close navigation" }) : isCollapsed ? t("workspaceShell.expandNavigation", { defaultValue: "Expand navigation" }) : t("workspaceShell.collapseNavigation", { defaultValue: "Collapse navigation" })}
-          className={cn("size-9 rounded-lg focus-visible:ring-sidebar-ring focus-visible:ring-offset-sidebar pointer-coarse:size-11", inactiveItem)}
-        >
-          {isMobile ? <X className="size-4" /> : isCollapsed ? <Menu className="size-4" /> : <ChevronLeft className="size-4" />}
-        </Button>
-      </div>
-
-      <div className={cn(sectionInset, "pt-2 empty:hidden")}>
-        <CompanySwitcher collapsed={isCollapsed} className={isCollapsed ? "mx-auto size-9 justify-center p-0 pointer-coarse:size-11" : undefined} />
+    <aside id="dashboard-navigation" data-testid="dashboard-sidebar" className="flex h-full min-h-0 min-w-0 flex-col bg-sidebar text-sidebar-foreground">
+      <div className={cn("flex h-[52px] shrink-0 items-center justify-between gap-1 border-b border-divider px-3", isCollapsed && "justify-center px-0")}>
+        <CompanySwitcher
+          variant="sidebar-header"
+          collapsed={isCollapsed}
+          className={isCollapsed ? "mx-auto" : "min-w-0 flex-1"}
+        />
+        {isMobile ? (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={toggleSidebar}
+            aria-label={t("workspaceShell.closeNavigation", { defaultValue: "Close navigation" })}
+            className="shrink-0 text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        ) : null}
       </div>
 
       <nav aria-label={t("workspaceShell.navigation", { defaultValue: "Navigation" })}
-        className={cn(sectionInset, "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain py-2",
-          isCollapsed ? "gap-1 [scrollbar-width:none]" : "gap-3")}>
+        className={cn("flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-3 py-2.5", isCollapsed && "gap-1 px-2 [scrollbar-width:none]")}>
         {navGroups.map((group, groupIndex) => {
           const groupKey = group.items[0]!.surfaceId
           const expanded = !group.label || isCollapsed || !collapsedGroups.includes(groupKey)
@@ -168,15 +167,18 @@ function DashboardSidebarContent({
                       onMouseEnter={() => router.prefetch(item.href)}
                       className={cn(itemLayout, itemInteraction, active ? activeItem : inactiveItem)}
                     >
+                      {active && !isCollapsed ? (
+                        <span className="absolute -left-3 top-2 bottom-2 w-[3px] rounded-r-full bg-primary" aria-hidden="true" />
+                      ) : null}
                       <Icon className="h-4 w-4 shrink-0" />
                       {!isCollapsed && (
-                        <span className="truncate font-medium flex-1">{item.label}</span>
+                        <span className="flex-1 truncate">{item.label}</span>
                       )}
                       {badgeCount > 0 ? (
                         <span
                           className={cn(
-                            "inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground",
-                            isCollapsed ? "absolute end-0 top-0 h-4 min-w-4 px-1" : "ms-auto",
+                            "inline-flex h-[18px] min-w-5 items-center justify-center rounded-full bg-muted px-1.5 text-[11px] font-medium tabular-nums text-muted-foreground",
+                            isCollapsed ? "absolute -top-0.5 -right-0.5 h-4 min-w-4 bg-primary px-1 text-primary-foreground" : "ml-auto",
                           )}
                         >
                           {badgeCount > 99 ? "99+" : badgeCount}
@@ -210,7 +212,7 @@ function DashboardSidebarContent({
                     <Icon className="h-4 w-4 shrink-0" />
                     {!isCollapsed && (
                       <>
-                        <span className="text-sm font-medium truncate flex-1">{item.label}</span>
+                        <span className="flex-1 truncate font-medium">{item.label}</span>
                         <Lock className="h-3 w-3 text-muted-foreground" />
                       </>
                     )}
@@ -233,7 +235,7 @@ function DashboardSidebarContent({
           >
             <BookMarked className="h-4 w-4 shrink-0" />
             {!isCollapsed && (
-              <span className="text-sm font-medium">{t("nav.journal")}</span>
+              <span className="font-medium">{t("nav.journal")}</span>
             )}
           </button>
         )}
@@ -248,7 +250,7 @@ function DashboardSidebarContent({
           >
             <BookOpen className="h-4 w-4 shrink-0" />
             {!isCollapsed && (
-              <span className="text-sm font-medium">{t("nav.notebook")}</span>
+              <span className="font-medium">{t("nav.notebook")}</span>
             )}
           </button>
         )}
@@ -265,10 +267,20 @@ function DashboardSidebarContent({
           >
             <Sparkles className="h-4 w-4 shrink-0" />
             {!isCollapsed && (
-              <span className="text-sm font-medium">{t("nav.aiAssistant")}</span>
+              <span className="font-medium">{t("nav.aiAssistant")}</span>
             )}
           </button>
         )}
+
+        {account && !isMobile ? (
+          <WorkspaceAccountMenu
+            userProfile={account.userProfile}
+            onSignOut={account.onSignOut}
+            contentWidth={account.contentWidth}
+            onContentWidthChange={account.onContentWidthChange}
+            collapsed={isCollapsed}
+          />
+        ) : null}
       </div>
 
       <SidebarResizeHandle aria-controls="dashboard-navigation" aria-label={t("workspaceShell.resizeNavigation", { defaultValue: "Resize navigation" })} />

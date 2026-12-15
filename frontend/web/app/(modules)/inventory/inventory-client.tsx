@@ -2041,12 +2041,21 @@ function InventoryClientLoaded({
         };
       }
       if (widget.id === 'inv-by-category' && widget.type === 'metrics') {
-        const colors = ['#6366f1', '#8b5cf6', '#22c55e', '#f59e0b', '#ef4444'];
         const counts = inventoryCategoryCounts(scopedQuants, categoryByProduct, t('inventory.dashboard.categoryUnavailable', { defaultValue: 'Category unavailable' }));
-        const metrics = counts.slice(0, 5).map((row, index) => ({
-          ...row, max: Math.max(1, scopedQuants.length), color: colors[index] ?? '#6366f1',
-        }));
-        return { ...widget, data: { metrics } };
+        return {
+          ...widget,
+          type: 'ranked-bars' as const,
+          data: {
+            items: counts.slice(0, 5).map((row) => ({
+              label: row.label,
+              value: row.value,
+            })),
+            maxItems: 5,
+            emptyLabel: t('inventory.dashboard.emptyCategoryPositions', {
+              defaultValue: 'No stock positions recorded yet.',
+            }),
+          },
+        };
       }
       if (widget.id === 'inv-movements' && widget.type === 'bar-chart') {
         return { ...widget, data: { ...widget.data, values: completedTransferCounts(transfers, range) } };

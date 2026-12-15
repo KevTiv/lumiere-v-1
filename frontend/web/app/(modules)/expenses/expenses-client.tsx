@@ -1145,7 +1145,7 @@ function ExpensesClientLoaded({
       ) : null}
       {expenseCreate.attempt ? (
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <Button variant="outline" data-testid="expense-create-resume" disabled={expenseCreate.busy} onClick={() => {
+          <Button size="sm" variant="outline" data-testid="expense-create-resume" disabled={expenseCreate.busy} onClick={() => {
             setToolbarError(null)
             try { expenseCreate.resume(); setQuickActionForm({ action: "createExpense" }) }
             catch (cause) { setToolbarError(cause instanceof Error ? cause.message : String(cause)) }
@@ -1206,7 +1206,7 @@ function ExpensesClientLoaded({
         formLeadingActions={quickActionForm?.action === "createExpense" && expenseCreate.attempt ? (
           <div role="status" data-testid="expense-create-attempt" data-client-request-id={expenseCreate.attempt.clientRequestId} data-company-id={expenseCreate.attempt.companyId} data-sync-state={expenseCreate.attempt.syncState} className="flex min-w-0 flex-wrap items-center gap-2 text-sm [overflow-wrap:anywhere]">
             <span className="font-medium">{t("expenses.forms.recovery.title", { defaultValue: "Expense save status" })}</span>
-            <Button type="button" variant="outline" data-testid="expense-create-check-status" disabled={expenseCreate.busy || expenseCreate.attempt.companyId !== String(operatingCompanyId)} onClick={() => { void expenseCreate.checkStatus().catch(() => undefined) }}>
+            <Button type="button" size="sm" variant="outline" data-testid="expense-create-check-status" disabled={expenseCreate.busy || expenseCreate.attempt.companyId !== String(operatingCompanyId)} onClick={() => { void expenseCreate.checkStatus().catch(() => undefined) }}>
               {expenseCreate.attempt.syncState === "unknown" || expenseCreate.attempt.syncState === "submitting"
                 ? t("expenses.forms.recovery.checkStatus", { defaultValue: "Check status" })
                 : t("expenses.forms.recovery.continue", { defaultValue: "Continue retained request" })}
@@ -1295,7 +1295,7 @@ function ExpensesClientLoaded({
           draftKey={workflowForm.kind === "setAllocations" ? `${identity}:${orgId}:${operatingCompanyId}:${rowId(workflowForm.row)}` : undefined}
           submissionDisabled={workflowForm.kind === "setAllocations" && (!allocationReadback.ready || !allocationChoicesReady || permissionsReady === false || !checkPermission("hr_expense", "write").allowed)}
           submitError={workflowForm.kind === "setAllocations" && !allocationReadback.ready ? allocationReadback.error ?? t("expenses.allocations.readUnavailable", { defaultValue: "Saved allocations could not be verified. Retry the read before editing or saving." }) : undefined}
-          formLeadingActions={workflowForm.kind === "setAllocations" && !allocationReadback.ready ? <Button type="button" variant="outline" onClick={allocationReadback.retry}>{t("common.retry")}</Button> : workflowForm.kind === "addToReport" ? <Button type="button" variant="outline"
+          formLeadingActions={workflowForm.kind === "setAllocations" && !allocationReadback.ready ? <Button type="button" size="sm" variant="outline" onClick={allocationReadback.retry}>{t("common.retry")}</Button> : workflowForm.kind === "addToReport" ? <Button type="button" size="sm" variant="outline"
             data-testid="expense-create-report-continuation" disabled={!sheetsUsable || permissionsReady === false || !checkPermission("hr_expense_sheet", "create").allowed} onClick={() => {
               setReportContinuation(workflowForm); setQuickActionForm({ action: "createSheet" })
             }}>{t("expenses.workflowUi.createReport")}</Button> : undefined}

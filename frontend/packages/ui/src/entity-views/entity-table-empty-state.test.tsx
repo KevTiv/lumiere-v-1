@@ -139,6 +139,46 @@ describe("EntityTable first-time empty state", () => {
     expect(screen.getByText("No records yet")).toBeTruthy()
     expect(screen.getByTestId("entity-empty-first-time")).toBeTruthy()
   })
+
+  it("renders the assistant draft link on first-time empty states and hides it on read-only or no-results states", () => {
+    const onDraft = vi.fn()
+    renderTable(
+      {
+        actions: [newAction()],
+        emptyState: { title: "No orders yet", primaryActionId: "new-order" },
+        emptyAssistantAction: { onClick: onDraft },
+      },
+      [],
+    )
+    const assistantBtn = screen.getByTestId("entity-empty-assistant-cta")
+    expect(assistantBtn.textContent).toContain("Or let the assistant draft one")
+    fireEvent.click(assistantBtn)
+    expect(onDraft).toHaveBeenCalledTimes(1)
+
+    cleanup()
+    renderTable(
+      {
+        actions: [newAction()],
+        emptyState: { title: "No orders yet", primaryActionId: "new-order", readOnlyMessage: "Read only" },
+        emptyAssistantAction: { onClick: onDraft },
+      },
+      [],
+      { grant: "read" },
+    )
+    expect(screen.queryByTestId("entity-empty-assistant-cta")).toBeNull()
+
+    cleanup()
+    renderTable(
+      {
+        emptyState: { title: "No orders yet" },
+        emptyAssistantAction: { onClick: onDraft },
+      },
+      rows,
+    )
+    fireEvent.change(screen.getByRole("textbox", { name: "Search records" }), { target: { value: "zzz" } })
+    expect(screen.getByTestId("entity-empty-no-results")).toBeTruthy()
+    expect(screen.queryByTestId("entity-empty-assistant-cta")).toBeNull()
+  })
 })
 
 describe("EntityTable no-results state", () => {

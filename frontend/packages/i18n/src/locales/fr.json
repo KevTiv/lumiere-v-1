@@ -846,7 +846,8 @@
       "lines": "Lignes de commande",
       "trial-balance": "Balance générale",
       "scheduled-reports": "Rapports planifiés"
-    }
+    },
+    "basisLabel": "Base de calcul"
   },
   "commandPalette": {
     "workflows": {
@@ -1061,7 +1062,10 @@
     "closeNavigation": "Fermer la navigation",
     "expandNavigation": "Développer la navigation",
     "collapseNavigation": "Réduire la navigation",
-    "search": "Rechercher des modules et des enregistrements"
+    "search": "Rechercher des modules et des enregistrements",
+    "nextRecord": "Enregistrement suivant",
+    "previousRecord": "Enregistrement précédent",
+    "recordPager": "Pagination des enregistrements"
   },
   "recordGraph": {
     "view": "Vue du graphique",
@@ -1454,7 +1458,8 @@
       "exportDone_other": "{{count}} lignes exportées",
       "firstTime": {
         "readOnly": "Votre accès est en lecture seule. Demandez à un administrateur d’ajouter le premier enregistrement.",
-        "title": "Aucun enregistrement pour le moment"
+        "title": "Aucun enregistrement pour le moment",
+        "assistantDraft": "Ou demandez à l’assistant de préparer un brouillon"
       },
       "noResults": {
         "clear": "Effacer les filtres",
@@ -1465,7 +1470,9 @@
       "records": "Enregistrements",
       "showFullValue": "Afficher la valeur complète",
       "recordLeftList": "L’enregistrement précédent ne figure plus dans cette liste.",
-      "loadedRecordCount": "{{shown}} sur {{total}} enregistrements chargés"
+      "loadedRecordCount": "{{shown}} sur {{total}} enregistrements chargés",
+      "bulkActions": "Actions groupées",
+      "clearAll": "Tout effacer"
     },
     "retry": "Réessayer",
     "recordsDenied": "Vous n’avez pas accès à ces enregistrements.",
@@ -1580,7 +1587,20 @@
       "last30Days": "30 derniers jours",
       "last90Days": "90 derniers jours",
       "last180Days": "180 derniers jours",
-      "yearToDate": "Depuis le début de l’année"
+      "yearToDate": "Depuis le début de l’année",
+      "calendarGroup": "Calendrier",
+      "compare": "Comparer",
+      "compareHint": "Comparer avec la période précédente",
+      "compareUnavailable": "Sélectionnez une période avec des dates de début et de fin pour comparer",
+      "emptyPeriodDescription": "{{count}} enregistrements se trouvent en dehors de la période du {{from}} au {{through}}.",
+      "emptyPeriodTitle": "Aucun enregistrement pour cette période",
+      "historicalIndicator": "Affichage d’une période antérieure",
+      "nextWindow": "Période suivante (])",
+      "previousPeriod": "Période précédente",
+      "previousWindow": "Période précédente ([)",
+      "rollingGroup": "Périodes glissantes",
+      "showAllTime": "Afficher toutes les périodes",
+      "comparingPrevious": "Comparaison avec la période précédente équivalente"
     },
     "assistantForm": {
       "title": "Préparer avec l’IA",
@@ -1595,11 +1615,22 @@
       "more": "Plus",
       "clearSelection": "Effacer la sélection",
       "selected": "Sélection · {{count}}",
-      "viewSettings": "Paramètres d’affichage"
+      "viewSettings": "Paramètres d’affichage",
+      "scrollLeft": "Faire défiler les filtres vers la gauche",
+      "scrollRight": "Faire défiler les filtres vers la droite"
     },
     "restore": "Restaurer",
     "previous": "Précédent",
-    "permissionDenied": "Accès refusé"
+    "permissionDenied": "Accès refusé",
+    "all": "Tous",
+    "currency": "Devise",
+    "live": "En direct",
+    "open": "Ouvrir",
+    "related": "Éléments liés",
+    "status": "Statut",
+    "summary": "Résumé",
+    "viewAll": "Tout afficher",
+    "moreActions": "Autres actions"
   },
   "navigation": {
     "overview": "Vue d’ensemble",
@@ -1871,7 +1902,8 @@
         "paid": "Payé",
         "partial": "Partiel",
         "unpaid": "Impayé"
-      }
+      },
+      "summary": "Résumé du document"
     },
     "bills": {
       "title": "Factures fournisseurs (dettes)",
@@ -4000,7 +4032,8 @@
         "rfq": "Demande de devis",
         "toApprove": "À approuver"
       },
-      "moreActions": "Plus"
+      "moreActions": "Plus",
+      "summary": "Résumé de la commande"
     },
     "requisition": {
       "addLine": {
@@ -4134,7 +4167,8 @@
         "product": "Produit",
         "quantity": "Quantité",
         "subtotal": "Sous-total"
-      }
+      },
+      "summary": "Résumé de la commande"
     },
     "dashboard": {
       "widgets": {
@@ -4168,7 +4202,9 @@
         "deliveryCount": "Livraisons",
         "deliverySummary": "Livraison",
         "paymentSummary": "Paiement",
-        "partnerName": "Client"
+        "partnerName": "Client",
+        "commitmentDate": "Date de livraison",
+        "validityDate": "Valable jusqu’au"
       },
       "cashSummary": {
         "invoice": {
@@ -4573,7 +4609,9 @@
       "delete": "Supprimer",
       "closeAria": "Fermer",
       "open": "Ouvert",
-      "moreActions": "Plus"
+      "moreActions": "Plus",
+      "summary": "Résumé de l’événement",
+      "timezone": "Fuseau horaire"
     },
     "page": {
       "discussion": "Discussion"
@@ -4752,7 +4790,9 @@
       "refSystem": "Système",
       "signatureCompleted": "Terminé",
       "signatureStatus": "Statut",
-      "signatureProvider": "Prestataire"
+      "signatureProvider": "Prestataire",
+      "size": "Taille",
+      "summary": "Détails du fichier"
     },
     "knowledgeActions": {
       "done": "{{action}} terminé",
@@ -5163,7 +5203,9 @@
     "page": {
       "attachments": "Pièces jointes",
       "discussion": "Discussion",
-      "moreActions": "Plus"
+      "moreActions": "Plus",
+      "summary": "Résumé de l’abonnement",
+      "unpaidInvoices": "Factures impayées"
     },
     "paymentIntent": {
       "amount": "Montant",
@@ -5423,7 +5465,8 @@
     },
     "operationsTab": "Opérations",
     "page": {
-      "discussion": "Discussion"
+      "discussion": "Discussion",
+      "summary": "Résumé de la note de frais"
     }
   },
   "messages": {
@@ -5486,8 +5529,13 @@
       "title": "Mes notifications"
     },
     "page": {
-      "openReply": "Ouvert"
-    }
+      "openReply": "Ouvert",
+      "author": "Auteur",
+      "summary": "Détails du message",
+      "type": "Type"
+    },
+    "liveInboxHint": "Conversations en temps réel pour la société active.",
+    "liveNotificationsHint": "Notifications en temps réel pour la société active."
   },
   "tasks": {
     "page": {
@@ -5594,6 +5642,12 @@
         "vendor": "Fournisseur",
         "amount": "Montant"
       }
+    },
+    "createMenu": {
+      "invoice": "Facture",
+      "lead": "Piste",
+      "purchaseOrder": "Bon de commande",
+      "salesQuotation": "Devis"
     }
   },
   "settings": {
@@ -6734,6 +6788,9 @@
       "workflowVersions": "Versions des processus",
       "title": "Files de travail",
       "loaded": "{{total}} éléments chargés"
+    },
+    "dailyWork": {
+      "liveHint": "Affectations en temps réel pour la société active."
     }
   },
   "financeReview": {
@@ -6908,6 +6965,12 @@
     },
     "byRecord": {
       "invalidVariantId": "Saisissez un identifiant de variante valide."
+    },
+    "dashboard": {
+      "emptyCategoryPositions": "Aucune position de stock enregistrée pour le moment."
+    },
+    "transfers": {
+      "summary": "Résumé du transfert"
     }
   },
   "farmBatches": {
@@ -7102,7 +7165,9 @@
     "unverifiedJournalLine": "La ligne de journal n° {{id}} n’a pas pu être vérifiée.",
     "loadBatchListFailed": "Les lots d’élevage n’ont pas pu être chargés.",
     "loadRevisionsFailed": "Les versions de l’événement n’ont pas pu être chargées.",
-    "backToProcessing": "Retour à la transformation n° {{id}}"
+    "backToProcessing": "Retour à la transformation n° {{id}}",
+    "currentPage": "Page actuelle",
+    "summary": "Résumé du lot"
   },
   "fleet": {
     "maintenanceTimeline": "Entretien récent",
@@ -7135,13 +7200,17 @@
         "maintenance": "En entretien",
         "offline": "Hors ligne"
       }
+    },
+    "page": {
+      "summary": "Résumé du véhicule"
     }
   },
   "approvals": {
     "review": {
       "rejectReasonRequired": "Motif du refus (requis)",
       "rejectReasonOptional": "Motif du refus (facultatif)"
-    }
+    },
+    "liveQueueHint": "Demandes d’approbation en temps réel pour la société active."
   },
   "forensics": {
     "page": {
@@ -7185,6 +7254,16 @@
         "reserve": "Réserver les composants",
         "reserved": "Composants réservés pour cet ordre. Son annulation libère le stock inutilisé.",
         "recheck": "Réservation non vérifiée. Actualisez cet ordre avant de continuer."
+      },
+      "deadline": "Échéance",
+      "origin": "Origine",
+      "plannedQty": "Quantité prévue",
+      "remainingQty": "Reste",
+      "scheduledStart": "Début prévu"
+    },
+    "manufacturingOrders": {
+      "columns": {
+        "product": "Produit"
       }
     }
   },
@@ -7275,7 +7354,23 @@
       "reviewTab": "Examiner les feuilles de temps",
       "validated": "Validées"
     },
-    "title": "Projets"
+    "title": "Projets",
+    "page": {
+      "allocatedHours": "Heures allouées",
+      "allProjects": "Tous les projets",
+      "archivedBadge": "Archivé",
+      "billType": "Facturation",
+      "endDate": "Date de fin",
+      "hoursLogged": "Heures saisies",
+      "startDate": "Date de début",
+      "state": "État"
+    },
+    "projects": {
+      "columns": {
+        "partner": "Client",
+        "pricelist": "Liste de prix"
+      }
+    }
   },
   "proposals": {
     "actions": {
@@ -7370,5 +7465,13 @@
     "newDraft": "Nouveau brouillon",
     "unsaved": "Modifications non enregistrées",
     "backToEditor": "Revenir à l’éditeur"
+  },
+  "helpdesk": {
+    "liveQueueHint": "Tickets d’assistance en temps réel."
+  },
+  "iot": {
+    "liveAlertsHint": "Alertes IoT en temps réel.",
+    "liveQueueHint": "File d’actions IoT en temps réel.",
+    "liveTelemetryHint": "Télémétrie IoT en temps réel."
   }
 }
