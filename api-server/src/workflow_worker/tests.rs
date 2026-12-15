@@ -282,6 +282,7 @@ fn dispatch_allowlist_fail_closed_with_webhook() {
         report_artifact_store: crate::config::ReportArtifactStoreConfig::Local {
             root: std::env::temp_dir(),
         },
+        document_git_exports: Default::default(),
         document_blob_store: crate::config::DocumentBlobStoreConfig::Local {
             root: std::env::temp_dir(),
         },

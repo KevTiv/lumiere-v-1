@@ -1,4 +1,3 @@
-use crate::core::business_changes::write_business_audit;
 /// Product Management — Tables and Reducers
 ///
 /// Tables:
@@ -14,6 +13,7 @@ use crate::core::business_changes::write_business_audit;
 use crate::core::business_changes::{
     capture_private_business_audit, native_row_snapshot, write_private_business_audit,
 };
+use crate::core::business_changes::{history_fields, write_business_audit};
 use crate::core::persistence::{record_organization_commit, OrganizationCommitInput, RowChange};
 use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 use std::collections::HashSet;
@@ -1229,7 +1229,12 @@ pub fn update_product_supplier_info(
 
     check_permission(ctx, organization_id, "product_supplier_info", "write")?;
 
-    ctx.db
+    let history = |source: &ProductSupplierInfo| {
+        history_fields!(source, price, min_qty, delay, date_start, date_end, is_active)
+    };
+    let history_before = history(&supplier_info);
+    let saved = ctx
+        .db
         .product_supplier_info()
         .id()
         .update(ProductSupplierInfo {
@@ -1247,7 +1252,7 @@ pub fn update_product_supplier_info(
         organization_id,
         "update_product_supplier_info",
         AuditLogParams {
-            company_id: None,
+            company_id: saved.company_id,
             table_name: "product_supplier_info",
             record_id: supplier_info_id,
             action: "UPDATE",
@@ -1261,7 +1266,8 @@ pub fn update_product_supplier_info(
                 "delay".to_string(),
             ],
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&saved)),
     )?;
 
     Ok(())

@@ -57,6 +57,12 @@ mod route_tests;
 
 const MAX_UPLOAD_BYTES: u64 = 50 * 1024 * 1024; // 50 MiB pilot cap
 
+#[path = "document_archive.rs"]
+mod archive;
+
+#[path = "document_publications.rs"]
+mod publications;
+
 #[path = "document_upload_receipts.rs"]
 pub(crate) mod upload_receipts;
 pub(crate) use upload_receipts::record_indexing_receipt;
@@ -181,6 +187,8 @@ enum BlobReadSelection {
 
 pub fn blob_router() -> Router<Arc<AppState>> {
     Router::new()
+        .merge(publications::router())
+        .route("/documents/archive", get(archive::download))
         .route("/documents/blobs/presign", post(presign))
         .route("/documents/blobs/receipt", get(receipt))
         .route(
@@ -1524,13 +1532,12 @@ async fn download(
     let selection = if preview {
         if query.sha256.is_none() || query.company_id == Some(0) || query.version_id == Some(0) {
             return Err(ApiError::BadRequest(
-                "Office preview requires a pinned file version".into(),
+                "Document preview requires a pinned file version".into(),
             ));
         }
-        let document_id = query
-            .document_id
-            .filter(|id| *id > 0)
-            .ok_or_else(|| ApiError::BadRequest("Office preview requires a document ID".into()))?;
+        let document_id = query.document_id.filter(|id| *id > 0).ok_or_else(|| {
+            ApiError::BadRequest("Document preview requires a document ID".into())
+        })?;
         if meta.purpose != BlobPurpose::Document
             || meta
                 .company_id
@@ -1586,8 +1593,18 @@ async fn download(
     }
 
     let mut response = if preview {
-        let extracted =
-            crate::file_extraction::inspect_office_preview(&bytes, &meta.content_type).await?;
+        let extracted = if meta.content_type == "application/pdf" {
+            let text = crate::document_pdf_preview::native_text(&bytes).await;
+            Json(serde_json::json!({
+                "sourceSha256": meta.actual_checksum,
+                "sourceSize": bytes.len(),
+                "preview": {"kind":"pdf", "text": text}
+            }))
+            .into_response()
+        } else {
+            Json(crate::file_extraction::inspect_office_preview(&bytes, &meta.content_type).await?)
+                .into_response()
+        };
         // Parsing can outlive a version change or an access revocation.
         let refreshed = resolve_session(&state, &headers, &cookies)
             .await?
@@ -1608,7 +1625,7 @@ async fn download(
             selection,
         )
         .await?;
-        Json(extracted).into_response()
+        extracted
     } else {
         let mut response = bytes.into_response();
         let headers_mut = response.headers_mut();

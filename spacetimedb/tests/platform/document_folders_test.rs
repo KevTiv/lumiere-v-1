@@ -503,6 +503,8 @@ pub fn test_historical_document_version_retry(ctx: &ReducerContext) -> Result<()
     let doc = create_file(ctx, &fixture, "version-retry", Some(folder.id))?;
     let org = fixture.organization_id;
     let first = AddDocumentVersionParams {
+        restore_from_version_id: None,
+        restore_base_version_id: None,
         file_name: "revision-2.txt".into(),
         file_size: 20,
         mimetype: "text/plain".into(),
@@ -517,6 +519,8 @@ pub fn test_historical_document_version_retry(ctx: &ReducerContext) -> Result<()
         org,
         doc.id,
         AddDocumentVersionParams {
+            restore_from_version_id: None,
+            restore_base_version_id: None,
             file_name: "revision-3.txt".into(),
             file_size: 30,
             url: "/api/documents/blobs/object/1/default/revision-3".into(),
@@ -580,6 +584,100 @@ pub fn test_historical_document_version_retry(ctx: &ReducerContext) -> Result<()
         ),
         "same object with conflicting payload",
     )?;
+    let source = ctx
+        .db
+        .document_version()
+        .version_by_document()
+        .filter(&doc.id)
+        .find(|version| version.version_number == 2)
+        .ok_or("Missing source snapshot")?;
+    let restore = AddDocumentVersionParams {
+        restore_from_version_id: Some(source.id),
+        restore_base_version_id: current.current_version_id,
+        url: "/api/documents/blobs/object/1/default/recovery-4".into(),
+        changes_description: Some("Restore the agreed terms".into()),
+        ..first.clone()
+    };
+    let other_doc = create_file(ctx, &fixture, "other-recovery", Some(folder.id))?;
+    for rejected in [
+        AddDocumentVersionParams {
+            restore_from_version_id: other_doc.current_version_id,
+            ..restore.clone()
+        },
+        AddDocumentVersionParams {
+            restore_base_version_id: None,
+            ..restore.clone()
+        },
+        AddDocumentVersionParams {
+            restore_from_version_id: current.current_version_id,
+            ..restore.clone()
+        },
+        AddDocumentVersionParams {
+            checksum: "d".repeat(64),
+            ..restore.clone()
+        },
+    ] {
+        reject(
+            add_document_version(ctx, org, doc.id, rejected),
+            "unauthorized or mismatched restoration",
+        )?;
+    }
+    add_document_version(ctx, org, doc.id, restore.clone())?;
+    add_document_version(ctx, org, doc.id, restore.clone())?;
+    reject(
+        add_document_version(
+            ctx,
+            org,
+            doc.id,
+            AddDocumentVersionParams {
+                url: "/api/documents/blobs/object/1/default/recovery-5".into(),
+                ..restore.clone()
+            },
+        ),
+        "concurrent restore against an outdated base",
+    )?;
+    reject(
+        add_document_version(
+            ctx,
+            org,
+            doc.id,
+            AddDocumentVersionParams {
+                restore_from_version_id: None,
+                restore_base_version_id: None,
+                ..restore
+            },
+        ),
+        "restore retry with provenance removed",
+    )?;
+    let versions: Vec<_> = ctx
+        .db
+        .document_version()
+        .version_by_document()
+        .filter(&doc.id)
+        .collect();
+    let restored = versions
+        .iter()
+        .find(|version| version.is_current)
+        .ok_or("Missing restored version")?;
+    let metadata = restored
+        .metadata
+        .as_deref()
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+        .ok_or("Missing version restoration provenance")?;
+    if versions.len() != 4
+        || versions.iter().filter(|version| version.is_current).count() != 1
+        || restored.version_number != 4
+        || restored.checksum != source.checksum
+        || restored.url == source.url
+        || metadata["restoredFromVersionId"] != source.id.to_string()
+        || metadata["restoreBaseVersionId"]
+            != current
+                .current_version_id
+                .ok_or("Missing base")?
+                .to_string()
+    {
+        return Err("Restoration did not append one verified successor".into());
+    }
     ctx.db.doc_folder().id().update(DocumentFolder {
         is_readonly: true,
         ..folder

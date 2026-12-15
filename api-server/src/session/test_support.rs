@@ -32,6 +32,7 @@ pub(crate) fn test_config(server_token: Option<&str>) -> Config {
         report_artifact_store: ReportArtifactStoreConfig::Local {
             root: std::env::temp_dir().join("lumiere-owner-reports-test"),
         },
+        document_git_exports: Default::default(),
         document_blob_store: crate::config::DocumentBlobStoreConfig::Local {
             root: std::env::temp_dir().join("lumiere-document-blobs-test"),
         },

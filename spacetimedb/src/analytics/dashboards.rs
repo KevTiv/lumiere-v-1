@@ -10,7 +10,9 @@
 /// | **DashboardWidget** | Configurable chart/table/KPI widget |
 /// | **Dashboard** | Named collection of widgets |
 use super::dashboard_publication::{self, Placement, Publication};
-use crate::core::business_changes::write_business_audit;
+use crate::core::business_changes::{
+    history_fields, write_business_audit, write_private_business_audit,
+};
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::organization::require_company_in_organization;
@@ -372,7 +374,7 @@ pub fn create_dashboard_widget(
         metadata: params.metadata,
     });
 
-    write_business_audit(
+    write_private_business_audit(
         ctx,
         organization_id,
         "create_dashboard_widget",
@@ -382,7 +384,16 @@ pub fn create_dashboard_widget(
             record_id: widget.id,
             action: "create",
             old_values: None,
-            new_values: None,
+            new_values: Some(history_fields!(
+                widget,
+                name,
+                model,
+                widget_type,
+                position_x,
+                position_y,
+                width,
+                is_active
+            )),
             changed_fields: vec!["created".to_string()],
             metadata: None,
         },
@@ -427,7 +438,10 @@ pub fn update_widget_layout(
         }
     }
 
-    ctx.db.dashboard_widget().id().update(DashboardWidget {
+    let history =
+        |source: &DashboardWidget| history_fields!(source, position_x, position_y, width, height);
+    let history_before = history(&widget);
+    let saved = ctx.db.dashboard_widget().id().update(DashboardWidget {
         position_x: params.position_x,
         position_y: params.position_y,
         width: params.width,
@@ -442,7 +456,7 @@ pub fn update_widget_layout(
         organization_id,
         "update_widget_layout",
         AuditLogParams {
-            company_id: None,
+            company_id: saved.company_id,
             table_name: "dashboard_widget",
             record_id: widget_id,
             action: "write",
@@ -450,7 +464,8 @@ pub fn update_widget_layout(
             new_values: None,
             changed_fields: vec!["layout_updated".to_string()],
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&saved)),
     )?;
 
     log::info!("Widget layout updated: id={}", widget_id);
@@ -594,7 +609,7 @@ pub fn create_dashboard(
         metadata,
     });
 
-    write_business_audit(
+    write_private_business_audit(
         ctx,
         organization_id,
         "create_dashboard",
@@ -604,7 +619,7 @@ pub fn create_dashboard(
             record_id: db.id,
             action: "create",
             old_values: None,
-            new_values: None,
+            new_values: Some(history_fields!(db, name, is_shared, is_default)),
             changed_fields: vec!["created".to_string()],
             metadata: None,
         },

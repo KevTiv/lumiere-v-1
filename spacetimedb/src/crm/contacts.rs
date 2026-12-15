@@ -7,7 +7,7 @@
 ///   - ContactRelationship
 ///   - ContactTag
 ///   - ContactTagAssignment
-use crate::core::business_changes::write_business_audit;
+use crate::core::business_changes::{history_fields, write_business_audit};
 use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 use std::collections::HashSet;
 
@@ -565,7 +565,9 @@ pub fn update_contact_business(
         validate_company_identifier_for_packs(ctx, organization_id, company_id, &tax_id)?;
     }
 
-    ctx.db.contact().id().update(Contact {
+    let history = |source: &Contact| history_fields!(source, industry);
+    let history_before = history(&contact);
+    let saved = ctx.db.contact().id().update(Contact {
         tax_id,
         company_registry,
         industry,
@@ -580,7 +582,7 @@ pub fn update_contact_business(
         organization_id,
         "update_contact_business",
         AuditLogParams {
-            company_id: None,
+            company_id: saved.company_id,
             table_name: "contact",
             record_id: contact_id,
             action: "UPDATE",
@@ -588,7 +590,8 @@ pub fn update_contact_business(
             new_values: None,
             changed_fields: vec!["tax_id".to_string(), "industry".to_string()],
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&saved)),
     )?;
 
     Ok(())
@@ -1411,7 +1414,10 @@ pub fn update_contact_category(
     }
     let metadata = params.metadata.unwrap_or_else(|| category.metadata.clone());
 
-    ctx.db.contact_category().id().update(ContactCategory {
+    let history =
+        |source: &ContactCategory| history_fields!(source, name, color, parent_id, is_active);
+    let history_before = history(&category);
+    let saved = ctx.db.contact_category().id().update(ContactCategory {
         name,
         color,
         parent_id,
@@ -1433,7 +1439,8 @@ pub fn update_contact_category(
             new_values: None,
             changed_fields,
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&saved)),
     )?;
 
     Ok(())

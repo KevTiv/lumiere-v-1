@@ -352,7 +352,9 @@
     "metadata"
   ],
   "AddDocumentVersionParams": [
-    "changes_description"
+    "changes_description",
+    "restore_from_version_id",
+    "restore_base_version_id"
   ],
   "AddLandedCostLineParams": [
     "metadata"

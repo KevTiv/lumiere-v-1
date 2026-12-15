@@ -80,6 +80,18 @@ async fn sql(State(rows): State<Arc<Mutex<Rows>>>, headers: HeaderMap, query: St
     let role_id = if subject == ACTOR { 9 } else { 10 };
     let data = if query == "SELECT id FROM organization LIMIT 1" {
         vec![json!({"id": 7})]
+    } else if query.starts_with("SELECT user_identity, organization_id, role_id, company_id, is_active FROM user_organization WHERE organization_id = 7 AND is_active = true LIMIT ") {
+        assert_eq!(token, "Bearer authority-token");
+        vec![
+            json!({"user_identity":ACTOR, "organization_id":7,"role_id":9,"company_id":3,"is_active":true}),
+            json!({"user_identity":OTHER, "organization_id":7,"role_id":10,"company_id":3,"is_active":true}),
+        ]
+    } else if query.contains(" FROM user_profile WHERE organization_id = 7 AND is_active = true LIMIT ") {
+        assert_eq!(token, "Bearer authority-token");
+        vec![
+            json!({"identity":ACTOR,"organization_id":7,"name":"Author","is_active":true}),
+            json!({"identity":OTHER,"organization_id":7,"name":"Reviewer","is_active":true}),
+        ]
     } else if query.contains(" FROM user_profile ") {
         assert_eq!(token, "Bearer authority-token");
         assert!(query.contains(subject), "{query}");
@@ -122,6 +134,24 @@ async fn sql(State(rows): State<Arc<Mutex<Rows>>>, headers: HeaderMap, query: St
             })
             .cloned()
             .collect()
+    } else if query.contains(" FROM business_change ") {
+        assert_eq!(token, "Bearer authority-token");
+        assert!(query.contains("organization_id = 7 AND company_id = 3"));
+        assert!(query.contains("operation = 'delete_document' AND (record_id = 21)"));
+        Vec::new()
+    } else if query
+        .contains(" FROM doc_folder WHERE organization_id = 7 AND is_access_restricted = false")
+        && query.ends_with("is_access_restricted = false")
+    {
+        Vec::new()
+    } else if query
+        .ends_with(" FROM document WHERE organization_id = 7 AND is_deleted = false AND (id = 21)")
+    {
+        assert_ne!(token, "Bearer authority-token");
+        rows.documents.clone()
+    } else if query.ends_with(" FROM document_version WHERE organization_id = 7 AND (id = 31)") {
+        assert_ne!(token, "Bearer authority-token");
+        rows.versions.clone()
     } else if query.contains(" FROM user_role_assignment ")
         || query.contains(" FROM org_permission ")
     {
@@ -129,7 +159,21 @@ async fn sql(State(rows): State<Arc<Mutex<Rows>>>, headers: HeaderMap, query: St
     } else {
         assert_ne!(token, "Bearer authority-token", "{query}");
         assert!(query.contains("organization_id = 7"), "{query}");
-        if query.contains(" FROM document ") {
+        if query.contains(" FROM document ") && query.contains("is_deleted = true") {
+            assert!(actor == OTHER && rows.other_permissions.iter().any(|p| p == "document:admin"));
+            rows.documents
+                .iter()
+                .filter(|row| row["is_deleted"] == true)
+                .cloned()
+                .collect()
+        } else if query.starts_with("SELECT owner_id FROM document WHERE ") {
+            assert!(query.contains("id = 21 AND company_id = 3 AND is_deleted = false"));
+            rows.documents
+                .iter()
+                .filter(|row| row["id"] == 21 && row["is_deleted"] == false)
+                .cloned()
+                .collect()
+        } else if query.contains(" FROM document ") {
             assert!(query.contains(&format!("owner_id = 0x{actor}")), "{query}");
             assert!(query.contains("is_deleted = false"), "{query}");
             rows.documents
@@ -147,6 +191,16 @@ async fn sql(State(rows): State<Arc<Mutex<Rows>>>, headers: HeaderMap, query: St
             rows.folders
                 .iter()
                 .filter(|row| row["is_access_restricted"] == false || row["owner_id"] == actor)
+                .cloned()
+                .collect()
+        } else if query.contains(" FROM document_version ") && query.ends_with(" LIMIT 101") {
+            assert!(query.contains("document_id = 21"));
+            rows.versions
+                .iter()
+                .filter(|row| {
+                    row["document_id"] == 21
+                        && (!query.contains("is_current = false") || row["is_current"] == false)
+                })
                 .cloned()
                 .collect()
         } else if query.contains(" FROM document_version ") {
@@ -310,6 +364,7 @@ impl Fixture {
         let mut config = crate::session::test_support::test_config(Some("authority-token"));
         config.stdb_host = format!("http://{address}");
         config.document_blob_store = DocumentBlobStoreConfig::Local { root: root.clone() };
+        config.document_git_exports = Arc::new(std::collections::BTreeSet::from([(7, 3, 21)]));
         let state = Arc::new(AppState::new(config));
         let app = Router::new()
             .nest("/v1", crate::routes::domain_router())
@@ -704,6 +759,53 @@ async fn current_and_historical_blobs_recheck_trash_and_ancestor_access() {
             .await
             .expect_status(StatusCode::NOT_FOUND);
     }
+}
+
+#[tokio::test]
+async fn pdf_text_preview_rechecks_exact_version_access_and_pins_even_for_a_scan() {
+    let fixture = Fixture::new().await;
+    let bytes = b"%PDF-1.7 invoice\n%%EOF";
+    let slot = fixture
+        .completed("document", "application/pdf", bytes)
+        .await;
+    let current = fixture.completed("document", "text/plain", b"new").await;
+    {
+        let mut rows = fixture.rows.lock().unwrap();
+        rows.documents = vec![current.document(ACTOR)];
+        rows.versions = vec![json!({
+            "id":31, "organization_id":7, "document_id":21, "version_number":1,
+            "url":slot.url, "checksum":slot.checksum, "created_by":ACTOR
+        })];
+    }
+    let url = format!(
+        "{}&preview=true&documentId=21&companyId=3&versionId=31",
+        slot.pinned_url()
+    );
+    fixture
+        .get("other-token", &url)
+        .await
+        .expect_status(StatusCode::NOT_FOUND);
+    fixture
+        .get("actor-token", &url.replace("versionId=31", "versionId=32"))
+        .await
+        .expect_status(StatusCode::NOT_FOUND);
+    let response = fixture
+        .get("actor-token", &url)
+        .await
+        .expect_status(StatusCode::OK);
+    assert_eq!(response.headers[header::CACHE_CONTROL], "private, no-store");
+    assert_eq!(
+        response.json(),
+        json!({
+            "sourceSha256":slot.checksum, "sourceSize":bytes.len(),
+            "preview":{"kind":"pdf", "text":null}
+        })
+    );
+    fixture.rows.lock().unwrap().restrict_after_versions = true;
+    fixture
+        .get("actor-token", &url)
+        .await
+        .expect_status(StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]
@@ -1676,4 +1778,315 @@ async fn privacy_policy_blocks_network_import_before_sending_the_url() {
         "{response}"
     );
     assert!(!response.contains(sentinel));
+}
+
+#[tokio::test]
+async fn archive_download_separates_historical_and_discard_permissions() {
+    let fixture = Fixture::new().await;
+    let previous = fixture
+        .completed("document", "text/plain", b"earlier")
+        .await;
+    let current = fixture
+        .completed("document", "text/plain", b"current")
+        .await;
+    let version = |slot: &UploadSlot, number: u64| {
+        json!({
+            "id":number + 10, "organization_id":7, "document_id":21, "created_by":ACTOR,
+            "is_current": number == 2, "url":slot.url, "checksum":slot.checksum, "version_number":number,
+            "file_size":7, "file_name":"terms.txt"
+        })
+    };
+    {
+        let mut rows = fixture.rows.lock().unwrap();
+        rows.documents = vec![current.document(ACTOR)];
+        rows.versions = vec![version(&current, 2), version(&previous, 1)];
+    }
+    let history = "/api/documents/archive?organizationId=7&companyId=3&documentId=21&kind=archive";
+    let discard = "/api/documents/archive?organizationId=7&companyId=3&documentId=21&kind=discard";
+    let reply = fixture
+        .get("actor-token", history)
+        .await
+        .expect_status(StatusCode::OK);
+    assert_eq!(reply.headers[header::CACHE_CONTROL], "private, no-store");
+    let archive = zip::ZipArchive::new(std::io::Cursor::new(reply.bytes)).unwrap();
+    assert_eq!(
+        archive.file_names().collect::<Vec<_>>(),
+        ["version-1-terms.txt", "manifest.json"]
+    );
+    fixture
+        .get("other-token", history)
+        .await
+        .expect_status(StatusCode::NOT_FOUND);
+    fixture.rows.lock().unwrap().documents[0]["is_deleted"] = json!(true);
+    fixture
+        .get("actor-token", history)
+        .await
+        .expect_status(StatusCode::NOT_FOUND);
+    fixture
+        .get("actor-token", discard)
+        .await
+        .expect_status(StatusCode::FORBIDDEN);
+    fixture
+        .rows
+        .lock()
+        .unwrap()
+        .other_permissions
+        .push("document:admin".into());
+    let reply = fixture
+        .get("other-token", discard)
+        .await
+        .expect_status(StatusCode::OK);
+    let archive = zip::ZipArchive::new(std::io::Cursor::new(reply.bytes)).unwrap();
+    assert_eq!(archive.len(), 3);
+    fixture
+        .get("other-token", &current.url)
+        .await
+        .expect_status(StatusCode::NOT_FOUND);
+    fixture.rows.lock().unwrap().versions[1]["created_by"] = json!(OTHER);
+    fixture
+        .get("other-token", discard)
+        .await
+        .expect_status(StatusCode::NOT_FOUND);
+}
+
+/// The C4 job provisions a separate empty database before running this single test.
+/// Use the real application pool, session resolution, storage and HTTP handlers.
+#[tokio::test]
+async fn postgres_document_publication_workflow() -> anyhow::Result<()> {
+    if std::env::var("C4_TEST_PG").as_deref() != Ok("1") {
+        return Ok(());
+    }
+    let pool = crate::cold_tier::pg_pool::required_pool()?;
+    {
+        let db = pool.get().await?;
+        let name: String = db.query_one("SELECT current_database()", &[]).await?.get(0);
+        anyhow::ensure!(
+            name == "lumiere_document_workflow_test",
+            "requires a disposable document database"
+        );
+        db.batch_execute("CREATE SCHEMA lumiere_platform").await?;
+        db.batch_execute(include_str!("cold_tier/document_publications_expand.sql"))
+            .await?;
+        db.batch_execute(include_str!("cold_tier/document_reviewers_expand.sql"))
+            .await?;
+    }
+    let fixture = Fixture::new().await;
+    let slot = fixture
+        .completed("document", "text/plain", b"terms for review")
+        .await;
+    {
+        let mut rows = fixture.rows.lock().unwrap();
+        rows.actor_permissions
+            .extend(["document:write".into(), "document:admin".into()]);
+        rows.documents.push(json!({
+            "id":21,"organization_id":7,"company_id":3,"owner_id":ACTOR,
+            "is_deleted":false,"folder_id":null,"is_locked":false,"current_version_id":31,
+            "res_model":null,"res_id":null,"classification_id":null,"fiscal_kind":null,"partner_id":null
+        }));
+        rows.versions.push(json!({
+            "id":31,"organization_id":7,"document_id":21,"created_by":ACTOR,
+            "version_number":1,"file_name":"fixture.txt","url":slot.url,
+            "checksum":slot.checksum,"is_current":true,"created_at":1000
+        }));
+    }
+    let base = "/api/documents/publications?organizationId=7&companyId=3&documentId=21";
+    let download = "/api/documents/publications/download?organizationId=7&companyId=3&documentId=21&versionId=31";
+    let export = "/api/documents/publications/git-export?organizationId=7&companyId=3&documentId=21&versionId=31";
+    let reviewers = "/api/documents/publications/reviewers?organizationId=7&companyId=3&documentId=21&versionId=31";
+    let body = |action: &str, assignee: Option<&str>, note: Option<&str>, comments: i32| {
+        json!({
+            "action":action,"documentId":"21","versionId":"31","checksum":slot.checksum,
+            "reason":"Approved terms", "assignedReviewer":assignee, "reviewNote":note, "commentCount":comments
+        })
+        .to_string()
+        .into_bytes()
+    };
+    let draft = fixture
+        .get("actor-token", base)
+        .await
+        .expect_status(StatusCode::OK)
+        .json();
+    assert_eq!(draft["draft"]["versionId"], "31");
+    let other = fixture
+        .get("other-token", base)
+        .await
+        .expect_status(StatusCode::OK)
+        .json();
+    assert!(other["draft"].is_null());
+    assert_eq!(
+        fixture
+            .get("actor-token", reviewers)
+            .await
+            .expect_status(StatusCode::OK)
+            .json(),
+        json!([])
+    );
+    fixture
+        .get("other-token", reviewers)
+        .await
+        .expect_status(StatusCode::NOT_FOUND);
+    for unavailable in [ACTOR, OTHER, "malformed"] {
+        fixture
+            .request(
+                "actor-token",
+                "POST",
+                base,
+                body("submit", Some(unavailable), None, 0),
+            )
+            .await
+            .expect_status(StatusCode::CONFLICT);
+    }
+    fixture
+        .rows
+        .lock()
+        .unwrap()
+        .other_permissions
+        .push("document:admin".into());
+    let directory = fixture
+        .get("actor-token", reviewers)
+        .await
+        .expect_status(StatusCode::OK)
+        .json();
+    assert_eq!(directory, json!([{"id":OTHER,"name":"Reviewer"}]));
+    fixture
+        .request(
+            "actor-token",
+            "POST",
+            base,
+            body("submit", Some(OTHER), None, 0),
+        )
+        .await
+        .expect_status(StatusCode::NO_CONTENT);
+    fixture
+        .get("actor-token", reviewers)
+        .await
+        .expect_status(StatusCode::NOT_FOUND);
+    fixture
+        .request("actor-token", "POST", base, body("publish", None, None, 0))
+        .await
+        .expect_status(StatusCode::CONFLICT);
+    fixture
+        .request(
+            "other-token",
+            "POST",
+            base,
+            body("comment", None, Some("  "), 0),
+        )
+        .await
+        .expect_status(StatusCode::BAD_REQUEST);
+    fixture
+        .request(
+            "other-token",
+            "POST",
+            base,
+            body("comment", None, Some("Any special terms?"), 0),
+        )
+        .await
+        .expect_status(StatusCode::NO_CONTENT);
+    fixture
+        .request(
+            "actor-token",
+            "POST",
+            base,
+            body("comment", None, Some("No"), 1),
+        )
+        .await
+        .expect_status(StatusCode::NO_CONTENT);
+    fixture
+        .request("other-token", "POST", base, body("publish", None, None, 1))
+        .await
+        .expect_status(StatusCode::CONFLICT);
+    fixture
+        .rows
+        .lock()
+        .unwrap()
+        .other_permissions
+        .retain(|p| p != "document:admin");
+    fixture
+        .get("other-token", download)
+        .await
+        .expect_status(StatusCode::NOT_FOUND);
+    fixture
+        .request("other-token", "POST", base, body("publish", None, None, 2))
+        .await
+        .expect_status(StatusCode::NOT_FOUND);
+    fixture
+        .rows
+        .lock()
+        .unwrap()
+        .other_permissions
+        .push("document:admin".into());
+    let review = fixture
+        .get("other-token", base)
+        .await
+        .expect_status(StatusCode::OK)
+        .json();
+    assert_eq!(review["items"][0]["canReview"], true);
+    assert_eq!(review["items"][0]["assignedReviewer"], OTHER);
+    assert_eq!(review["items"][0]["comments"][0]["actor"], OTHER);
+    assert_eq!(review["items"][0]["comments"][1]["message"], "No");
+    fixture
+        .request(
+            "other-token",
+            "POST",
+            base,
+            body("publish", None, Some("Read and verified"), 2),
+        )
+        .await
+        .expect_status(StatusCode::NO_CONTENT);
+    fixture
+        .rows
+        .lock()
+        .unwrap()
+        .other_permissions
+        .retain(|p| p != "document:admin");
+    let author = fixture
+        .get("actor-token", base)
+        .await
+        .expect_status(StatusCode::OK)
+        .json();
+    assert_eq!(author["items"][0]["reviewNote"], "Read and verified");
+    assert_eq!(author["items"][0]["canExportHistory"], true);
+    let stream = fixture
+        .get("actor-token", export)
+        .await
+        .expect_status(StatusCode::OK);
+    let exported = std::str::from_utf8(&stream.bytes)?;
+    assert!(exported.contains("terms for review"));
+    assert!(!exported.contains("Read and verified"));
+    assert!(!exported.contains("Any special terms?"));
+    fixture
+        .get("other-token", export)
+        .await
+        .expect_status(StatusCode::NOT_FOUND);
+    let reader = fixture
+        .get("other-token", base)
+        .await
+        .expect_status(StatusCode::OK)
+        .json();
+    assert!(reader["items"][0]["reviewNote"].is_null());
+    assert_eq!(reader["items"][0]["comments"], json!([]));
+    let approved = fixture
+        .get("other-token", download)
+        .await
+        .expect_status(StatusCode::OK);
+    assert_eq!(approved.bytes.as_ref(), b"terms for review");
+    assert_eq!(approved.headers[header::CACHE_CONTROL], "private, no-store");
+    fixture
+        .get("other-token", &slot.pinned_url())
+        .await
+        .expect_status(StatusCode::NOT_FOUND);
+    fixture
+        .request("actor-token", "POST", base, body("withdraw", None, None, 0))
+        .await
+        .expect_status(StatusCode::NO_CONTENT);
+    fixture
+        .get("other-token", download)
+        .await
+        .expect_status(StatusCode::NOT_FOUND);
+    fixture
+        .get("actor-token", export)
+        .await
+        .expect_status(StatusCode::NOT_FOUND);
+    Ok(())
 }

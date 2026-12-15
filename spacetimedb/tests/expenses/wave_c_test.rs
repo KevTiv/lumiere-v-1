@@ -1255,6 +1255,38 @@ pub fn test_mileage_rate_effective_dates(ctx: &ReducerContext) -> Result<(), Str
     if bad.is_ok() {
         return Err("expected unit-only mileage update to fail".into());
     }
+    let edits = ctx
+        .db
+        .business_change()
+        .business_change_by_record()
+        .filter((&fixture.organization_id, &"hr_expense".to_owned(), &line.id))
+        .filter(|row| row.operation == "update_expense")
+        .collect::<Vec<_>>();
+    let [event] = edits.as_slice() else {
+        return Err("rejected expense edits must not append history".into());
+    };
+    let changes: serde_json::Value =
+        serde_json::from_str(&event.changes_json).map_err(|e| e.to_string())?;
+    if event.company_id != fixture.company_id
+        || !changes.as_array().is_some_and(|values| {
+            values.iter().any(|delta| {
+                delta["field"] == "total_amount"
+                    && delta["before"].as_str().and_then(|v| v.parse::<f64>().ok()) == Some(20.0)
+                    && delta["after"].as_str().and_then(|v| v.parse::<f64>().ok()) == Some(40.0)
+            })
+        })
+    {
+        return Err("mileage history must capture computed totals from the saved expense".into());
+    }
+    let audit = ctx
+        .db
+        .audit_log()
+        .id()
+        .find(&event.audit_log_id)
+        .ok_or("missing mileage audit")?;
+    if audit.old_values.is_some() || audit.new_values.is_some() {
+        return Err("expense amounts must stay private".into());
+    }
     Ok(())
 }
 

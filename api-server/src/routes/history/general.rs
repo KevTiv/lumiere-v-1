@@ -466,6 +466,7 @@ fn history_field_allowed(field: &str) -> bool {
             | "write_uid"
             | "write_date"
             | "metadata"
+            | "purge_intent"
             | "password"
             | "password_hash"
             | "secret"
@@ -474,8 +475,11 @@ fn history_field_allowed(field: &str) -> bool {
             | "refresh_token"
             | "api_key"
             | "private_key"
+            | "storage_key"
+            | "integration_keys"
             | "credentials"
-    ) && !field.ends_with("_secret")
+    ) && !field.ends_with("_api_key")
+        && !field.ends_with("_secret")
         && !field.ends_with("_token")
         && !field.ends_with("_password")
 }
@@ -1150,6 +1154,53 @@ fn merge_providers(
     Ok((data, positions, more))
 }
 
+// A parent document read alone cannot establish that a previous revision is
+// still visible. Match exact authorized rows, including the parent, on both
+// sides of a change. File fields must also survive the version field mask.
+fn retain_visible_file_revision(
+    event: &mut HistoryEntry,
+    organization_id: u64,
+    document_id: u64,
+    versions: &[Value],
+) {
+    let visible = |id: &str| {
+        let id = decimal_id(id).filter(|id| *id != 0)?;
+        let mut matches = versions.iter().filter(|row| {
+            number(row, "organization_id", "organizationId") == Some(organization_id)
+                && number(row, "document_id", "documentId") == Some(document_id)
+                && number(row, "id", "id") == Some(id)
+        });
+        let row = matches.next()?;
+        matches.next().is_none().then_some(row)
+    };
+    let pair = event
+        .changes
+        .iter()
+        .find(|delta| delta.field == "current_version_id")
+        .and_then(|delta| {
+            let next = visible(delta.after.as_deref()?)?;
+            let prior = match (event.operation.as_str(), delta.before.as_deref()) {
+                ("create_document", None) => next,
+                ("add_document_version", Some(id)) => visible(id)?,
+                _ => return None,
+            };
+            Some((prior, next))
+        });
+    event.changes.retain(|delta| {
+        let key = match delta.field.as_str() {
+            "current_version_id" => return pair.is_some(),
+            "file_name" => "fileName",
+            "file_size" => "fileSize",
+            "mimetype" => "mimetype",
+            "url" | "checksum" | "metadata" => return false,
+            _ => return true,
+        };
+        pair.is_some_and(|(prior, next)| {
+            cell(prior, &delta.field, key).is_some() && cell(next, &delta.field, key).is_some()
+        })
+    });
+}
+
 async fn read_general(
     owner: &StdbClient,
     context: &TrustedOperationContext,
@@ -1307,6 +1358,30 @@ async fn read_general(
             .entry
             .changes
             .retain(|change| fields.contains(&change.field));
+        if adapter.resource == "documents"
+            && matches!(
+                event.entry.operation.as_str(),
+                "create_document" | "add_document_version"
+            )
+        {
+            let versions = record_adapter("document_version")?;
+            if !current_rows.contains_key(versions.resource)
+                && source_read_allowed(&current_access, &versions)
+            {
+                current_rows.insert(
+                    versions.resource,
+                    read_source_rows(owner, context, &versions, company, &current_access).await?,
+                );
+            }
+            retain_visible_file_revision(
+                &mut event.entry,
+                org,
+                record_id,
+                current_rows
+                    .get(versions.resource)
+                    .map_or(&[], Vec::as_slice),
+            );
+        }
         if !fields.is_empty() && (summary || !event.entry.changes.is_empty()) {
             visible.push(event);
         }

@@ -373,4 +373,149 @@ test.describe("COV-18 document lifecycle", { tag: ["@p0", "@cov18"] }, () => {
     await page.locator(`a[href="${source}"]`).click()
     await expect(page).toHaveURL(new RegExp(`${source}$`))
   })
+
+  test("restores verified earlier bytes as a new version while retaining both originals", async ({ page }) => {
+    test.setTimeout(240_000)
+    const org = await fetchSessionOrganizationId(page)
+    const company = await fetchDefaultCompanyId(page)
+    const name = smokeName("cov18-restore")
+    await createFixtureDocument(page, org, company, name)
+    const created = (await documentRows(page)).filter((row) => row.name === name)
+    expect(created).toHaveLength(1)
+    const id = scalarQueryId(created[0]?.id)
+    if (id == null) throw new Error("Missing document fixture")
+
+    await page.goto(`/documents/${id}?tab=versions`)
+    const versions = () => versionSnapshot(page, company, id)
+    // The setup row uses a synthetic URL. Upload both real revisions through
+    // the managed flow so the restore must pass blob and receipt authorization.
+    for (const number of [2, 3]) {
+      await page.getByTestId("document-action-upload-version").click()
+      const dialog = page.getByRole("dialog")
+      await dialog.locator('input[type="file"]').first().setInputFiles({
+        name: `terms-${number}.txt`, mimeType: "text/plain", buffer: Buffer.from(`Terms ${number}`),
+      })
+      await dialog.getByRole("button", { name: /^upload version$/i }).click()
+      await expect.poll(versions, { timeout: 60_000 }).toHaveLength(number)
+      await expect(dialog).toBeHidden({ timeout: 60_000 })
+    }
+
+    const before = await versions()
+    const source = before[1]!
+    const base = before[2]!
+    await page.getByTestId("document-compare-versions").click()
+    const comparison = page.getByRole("dialog", { name: "Compare versions" })
+    await expect(comparison.getByRole("status")).toContainText("File contents changed")
+    await expect(comparison.getByRole("listitem").filter({ hasText: "Removed" })).toContainText("Terms 2")
+    await expect(comparison.getByRole("listitem").filter({ hasText: "Added" })).toContainText("Terms 3")
+    await page.keyboard.press("Escape")
+    await expect(comparison).toBeHidden()
+    await page.locator(`[data-testid="document-version-restore"][data-version-id="${source.id}"]`).click()
+    const restore = page.getByRole("dialog", { name: "Restore an earlier file" })
+    const save = restore.getByRole("button", { name: "Save new version" })
+    await expect(save).toBeDisabled()
+    await restore.getByLabel("Reason for restoring").fill("Reinstate supplier terms")
+    const [response] = await Promise.all([
+      page.waitForResponse((result) => matchesOperationResponse(result, "add_document_version")),
+      save.click(),
+    ])
+    expect(response.ok(), await response.text()).toBe(true)
+    await expect(restore.getByRole("status")).toContainText("saved as a new version", { timeout: 60_000 })
+    expect(response.request().postDataJSON().params).toMatchObject({
+      restore_from_version_id: some(Number(source.id)),
+      restore_base_version_id: some(Number(base.id)),
+    })
+    const after = await versions()
+    expect(after).toHaveLength(4)
+    expect(after.slice(0, 3)).toEqual(before.map((row) => ({ ...row, isCurrent: false })))
+    const restored = after[3]!
+    expect(restored).toMatchObject({ versionNumber: 4, checksum: source.checksum, isCurrent: true })
+    expect(restored.url).not.toBe(source.url)
+    const download = await page.request.get(`${restored.url}?sha256=${source.checksum}`)
+    expect(download.ok()).toBe(true)
+    expect(await download.text()).toEqual("Terms 2")
+    expect((await replay(page, response.request())).ok()).toBe(true)
+    expect(await versions()).toEqual(after)
+  })
+})
+
+test("submits a private revision, rejects self-approval and withdraws its grant", { tag: ["@p0", "@cov18"] }, async ({ page }) => {
+  test.setTimeout(240_000)
+  const organizationId = await fetchSessionOrganizationId(page)
+  const companyId = await fetchDefaultCompanyId(page)
+  const name = smokeName("cov18-publication")
+  await createFixtureDocument(page, organizationId, companyId, name)
+  const created = (await documentRows(page)).filter((row) => row.name === name)
+  expect(created).toHaveLength(1)
+  const documentId = scalarQueryId(created[0]?.id)
+  if (documentId == null) throw new Error("Missing publication fixture")
+  await page.goto(`/documents/${documentId}`)
+  await page.getByTestId("document-action-upload-version").click()
+  const dialog = page.getByRole("dialog")
+  const bytes = Buffer.from(`Revision for review ${name}`)
+  await dialog.locator('input[type="file"]').first().setInputFiles({
+    name: "supplier-terms.txt", mimeType: "text/plain", buffer: bytes,
+  })
+  await dialog.getByRole("button", { name: /^upload version$/i }).click()
+  await expect(dialog).toBeHidden({ timeout: 60_000 })
+  const snapshot = await versionSnapshot(page, companyId, documentId)
+  expect(snapshot).toHaveLength(2)
+  const revision = snapshot[1]!
+  const panel = page.getByRole("region", { name: "Company publications" })
+  await panel.getByRole("button", { name: /refresh/i }).click()
+  await expect(panel).toContainText("supplier-terms.txt")
+  await panel.getByRole("textbox").fill("Revised delivery terms")
+  const [directory] = await Promise.all([
+    page.waitForResponse(response => {
+      const url = new URL(response.url())
+      return url.pathname === "/api/documents/publications/reviewers"
+        && url.searchParams.get("documentId") === String(documentId)
+        && url.searchParams.get("versionId") === revision.id
+    }),
+    panel.getByRole("button", { name: "Choose a reviewer" }).click(),
+  ])
+  expect(directory.status()).toBe(200)
+  expect(Array.isArray(await directory.json())).toBe(true)
+  await expect(panel.getByRole("button", { name: "Send for review" })).toBeDisabled()
+  await panel.getByRole("button", { name: "Use the shared queue" }).click()
+  const nextChange = () => page.waitForResponse(response =>
+    response.request().method() === "POST" && new URL(response.url()).pathname === "/api/documents/publications")
+  const [submitted] = await Promise.all([
+    nextChange(),
+    panel.getByRole("button", { name: "Send for review" }).click(),
+  ])
+  expect(submitted.status()).toBe(204)
+  await expect(panel).toContainText("In review")
+  await expect(panel.getByRole("button", { name: "Approve and publish" })).toHaveCount(0)
+  const selection = { documentId: String(documentId), versionId: revision.id, checksum: revision.checksum }
+  expect(submitted.request().postDataJSON()).toMatchObject(selection)
+  const self = await replay(page, submitted.request(), { ...selection, action: "publish" })
+  expect(self.status()).toBe(409)
+  const download = `/api/documents/publications/download?organizationId=${organizationId}&companyId=${companyId}&documentId=${documentId}&versionId=${revision.id}`
+  const review = await page.request.get(download)
+  expect(review.status()).toBe(200)
+  expect(await review.body()).toEqual(bytes)
+  await panel.getByRole("button", { name: "Add comment" }).click()
+  const message = "Please verify the delivery date"
+  await panel.getByRole("textbox", { name: "Private comment" }).fill(message)
+  const [commented] = await Promise.all([
+    nextChange(),
+    panel.getByRole("button", { name: "Add comment" }).click(),
+  ])
+  expect(commented.status()).toBe(204)
+  expect(commented.request().postDataJSON()).toMatchObject({
+    ...selection, action: "comment", commentCount: 0, reviewNote: message,
+  })
+  await expect(panel.getByText(message, { exact: true })).toHaveCount(1)
+  expect((await replay(page, commented.request())).status()).toBe(409)
+  await panel.getByRole("button", { name: "Withdraw" }).click()
+  await expect(panel).toContainText("Stop sharing this version?")
+  const [withdrawn] = await Promise.all([
+    nextChange(),
+    panel.getByRole("button", { name: "Withdraw" }).click(),
+  ])
+  expect(withdrawn.status()).toBe(204)
+  await expect(panel).toContainText("Withdrawn")
+  expect((await page.request.get(download)).status()).toBe(404)
+  expect(await versionSnapshot(page, companyId, documentId)).toEqual(snapshot)
 })

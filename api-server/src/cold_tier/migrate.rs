@@ -572,6 +572,20 @@ pub const MIGRATIONS: &[Migration] = &[
         phase: MigrationPhase::Expand,
         sql: include_str!("job_automation_expand.sql"),
     },
+    Migration {
+        version: 66,
+        name: "document_publications",
+        change_set: 55,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("document_publications_expand.sql"),
+    },
+    Migration {
+        version: 67,
+        name: "document_reviewers",
+        change_set: 56,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("document_reviewers_expand.sql"),
+    },
 ];
 
 /// SQL used to bootstrap the migration history itself.

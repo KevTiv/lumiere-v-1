@@ -34,10 +34,10 @@
       "INTERNAL": 143
     },
     "by_disposition": {
-      "future-disabled": 75,
+      "future-disabled": 76,
       "horizontal": 161,
       "internal-support": 578,
-      "primary-workflow": 734
+      "primary-workflow": 733
     }
   },
   "operations": [
@@ -15299,11 +15299,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-23",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "set_company_vertical_pack",
       "source": "core/organization.rs",
-      "basis": "canonical source core/organization.rs; detected UI caller"
+      "basis": "canonical source core/organization.rs; no detected UI caller (hook-only)"
     },
     {
       "operation": "set_consolidation_company_rate",

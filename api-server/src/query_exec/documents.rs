@@ -17,6 +17,7 @@ mod tests;
 
 #[path = "document_tree.rs"]
 mod tree;
+pub(crate) use tree::publication_folders;
 
 pub(crate) enum DocumentReadProjection {
     List,
@@ -198,8 +199,22 @@ pub(crate) async fn read_documents(
     let id = require_read_context(resource, organization_id, identity_hex, field_access)?;
     let cols = document_read_columns(resource, field_access, projection)?;
     let deleted = resource == "documents-deleted";
+    // The administrative discard view still applies company, folder and field policy.
+    if deleted
+        && !field_access
+            .is_some_and(|access| stdb_auth::permission_allowed(access, "document", "admin"))
+    {
+        return Err(ApiError::Forbidden(
+            "Document administration required".into(),
+        ));
+    }
+    let owner_filter = if deleted {
+        String::new()
+    } else {
+        format!(" AND owner_id = {id}")
+    };
     let sql = format!(
-        "SELECT {} FROM document WHERE organization_id = {organization_id} AND is_deleted = {deleted} AND owner_id = {id}", cols.join(", ")
+        "SELECT {} FROM document WHERE organization_id = {organization_id} AND is_deleted = {deleted}{owner_filter}", cols.join(", ")
     );
     let mut rows = client.query_sql(&sql).await.map_err(ApiError::internal)?;
     if rows.is_empty() {

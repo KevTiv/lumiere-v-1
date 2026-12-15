@@ -822,7 +822,7 @@ fn finance_claim_comment_invalidation_are_durable(ctx: &ReducerContext) -> Resul
     Ok(())
 }
 
-fn seed_published_gate(
+pub(super) fn seed_published_gate(
     ctx: &ReducerContext,
     fixture: &OrgFixture,
     role_id: u64,
@@ -830,10 +830,10 @@ fn seed_published_gate(
     assignment: WorkflowTaskAssignment,
 ) -> Result<(), String> {
     let workflow_key = format!("recovery-{}-{}", action.as_str(), ctx.rng().gen::<u64>());
-    let model = if action == GuardedActionKey::PostPayment {
-        "account_payment"
-    } else {
-        "purchase_order"
+    let model = match action {
+        GuardedActionKey::PostPayment => "account_payment",
+        GuardedActionKey::PostPaymentTransaction => "payment_transaction",
+        _ => "purchase_order",
     };
     create_workflow(
         ctx,
@@ -1349,7 +1349,7 @@ fn cancel(
     )
 }
 
-fn decision(
+pub(super) fn decision(
     ctx: &ReducerContext,
     task: &WorkflowHumanTask,
     key: &str,

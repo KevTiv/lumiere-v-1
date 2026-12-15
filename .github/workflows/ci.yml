@@ -279,6 +279,10 @@ jobs:
           python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway routes::rag::spreadsheet::tests
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib config::tests::document_
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --bin document-blob-migrate
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib document_pdf_preview::tests
+          cargo build --locked -p api-server --bin document-blob-migrate
+          DOCUMENT_BLOB_MIGRATE_BIN="${CARGO_TARGET_DIR:-target}/debug/document-blob-migrate" bash scripts/tests/test-document-archive.sh
+          python3 -m unittest discover -s scripts/tests -p test_document_recovery_drill.py
 
       - name: Alpha saved-effect readback and retention authorization
         run: |
@@ -314,6 +318,9 @@ jobs:
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::import_reviews:: -- --nocapture --test-threads=1
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::history::source_links::tests -- --nocapture --test-threads=1
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::documents::workbook_remote::automation::tests:: -- --nocapture
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib document_blobs::publications::tests -- --nocapture --test-threads=1
+          PGPASSWORD="$PG_PASSWORD" createdb -h "$PG_HOST" -U "$PG_USER" lumiere_document_workflow_test
+          PG_DATABASE=lumiere_document_workflow_test python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib postgres_document_publication_workflow -- --nocapture
           bash scripts/tests/test-ai-index-migration.sh
 
       - name: C5 manifest-driven finalization
@@ -456,6 +463,7 @@ jobs:
         run: |
           spacetime call lumiere-ci-contracts run_data_ops_commit_test --server local -y --no-config
           spacetime call lumiere-ci-contracts run_documents_wave_a_tests --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_documents_wave_b_tests --server local -y --no-config
 
       - name: Alpha capability saved-effect regressions
         run: |
@@ -464,6 +472,8 @@ jobs:
           spacetime call lumiere-ci-contracts run_all_expenses_tests --server local -y --no-config
           spacetime call lumiere-ci-contracts run_all_subscriptions_tests --server local -y --no-config
           spacetime call lumiere-ci-contracts run_documents_wave_c_tests --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_documents_wave_d_tests --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_documents_wave_e_tests --server local -y --no-config
           spacetime call lumiere-ci-contracts run_core_operational_messaging_test --server local -y --no-config
           spacetime call lumiere-ci-contracts run_knowledge_guide_tests --server local -y --no-config
 

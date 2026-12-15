@@ -77,6 +77,11 @@ const SOURCES: &[WorkSource] = &[
         module: "accounting",
     },
     WorkSource {
+        model: "payment_transaction",
+        resource: "payment-transactions",
+        module: "accounting",
+    },
+    WorkSource {
         model: "hr_expense_sheet",
         resource: "expense-sheets",
         module: "expenses",
@@ -345,6 +350,17 @@ fn scope_predicate(org: u64, request: &WorkBoardRequest, sources: &[WorkSource])
         "organization_id = {org} AND company_id = {} AND ({models})",
         request.company_id
     )
+}
+
+pub(super) fn payment_posting_task(row: &Value) -> bool {
+    cell(row, "subjectModel", "subject_model").and_then(Value::as_str)
+        == Some("payment_transaction")
+        && guarded_actions::guarded_action(row).is_some_and(|action| {
+            matches!(
+                action.key,
+                lumiere_contracts::bindings::GuardedActionKey::PostPaymentTransaction
+            )
+        })
 }
 
 /// Return an authorized page, preserving the canonical task/revision shape.

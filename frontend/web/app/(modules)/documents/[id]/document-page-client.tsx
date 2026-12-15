@@ -80,6 +80,11 @@ import { useDocumentLocationMutation } from '@lumiere/query-hooks/hooks/document
 import { firstFileFromFormValue } from '@/lib/document-blob-upload';
 import { useManagedDocumentUpload } from '@/lib/use-managed-document-upload';
 import { DocumentUploadReceipts } from '../../../../components/document-upload-receipts';
+import { DocumentPublicationPanel } from '../../../../components/document-publication-panel';
+import { DocumentVersionComparison } from '../../../../components/document-version-comparison';
+import { DocumentVersionRestore } from '../../../../components/document-version-restore';
+import { DocumentArchiveDownload } from '../../../../components/document-archive-download';
+import { documentHistoryComparison } from '../document-record';
 import { DocumentViewerDialog } from '../../../../components/document-viewer-dialog';
 import { Dialog, DialogTitle } from '@lumiere/ui/components/dialog';
 import { ErpModalBody, ErpModalContent, ErpModalHeader } from '@lumiere/ui/components/erp-modal';
@@ -108,7 +113,6 @@ import { documentBrowserReturnHref } from '../document-browser-navigation';
 interface DocumentPageClientProps {
   documentId: string;
   initialDocuments?: unknown[];
-  initialDeleted?: unknown[];
   initialVersions?: unknown[];
   organizationId?: number;
 }
@@ -232,7 +236,6 @@ function requestSignatureForm(t: ReturnType<typeof useTranslation>['t']): FormCo
 function DocumentPageLoaded({
   documentId,
   initialDocuments,
-  initialDeleted,
   initialVersions,
   organizationId,
 }: DocumentPageClientProps & { organizationId: number }) {
@@ -247,9 +250,13 @@ function DocumentPageLoaded({
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n;
 
   const documentsQuery = useDocuments(orgId, initialDocuments as never);
-  const deletedQuery = useDeletedDocuments(orgId, initialDeleted as never);
+  const { checkPermission, permissionsReady, currentUser, isAdmin } = useRBAC();
+  const canReadDiscard = permissionsReady === true && session.activeCompanyReady === true &&
+    session.organizationId === organizationId && Boolean(session.identity) && currentUser?.id === session.identity &&
+    checkPermission('document', 'admin').allowed && checkPermission('document', 'read').allowed;
+  const deletedQuery = useDeletedDocuments(orgId, canReadDiscard, JSON.stringify([session.identity, session.activeCompanyId]));
   const { data: documents = [], isLoading } = documentsQuery;
-  const { data: deleted = [] } = deletedQuery;
+  const deleted = canReadDiscard && deletedQuery.isSuccess ? deletedQuery.data : [];
   const { data: folders = [] } = useDocumentFolders(orgId);
   const versionsQuery = useDocumentVersions(orgId, initialVersions as never);
   const { data: versions = [] } = versionsQuery;
@@ -265,7 +272,7 @@ function DocumentPageLoaded({
   const applyLegalHold = useApplyDocumentLegalHold(orgId);
   const releaseLegalHold = useReleaseDocumentLegalHold(orgId);
   const createSignatureRequest = useCreateDocumentSignatureRequest(orgId);
-  const { checkPermission, permissionsReady, currentUser, isAdmin } = useRBAC();
+
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const releaseNoteRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -274,6 +281,7 @@ function DocumentPageLoaded({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const importScopeKey = `${session.identity}:${organizationId}:${operatingCompanyId}:${documentId}`;
   const [documentImport, setDocumentImport] = useState<{ scope: string; taskId: string } | null>(null);
+  const [comparison, setComparison] = useState<{ beforeVersionId?: string; afterVersionId?: string } | null>(null);
   const [preview, setPreview] = useState<{ versionId?: string } | null>(null);
 
   const document = useMemo(
@@ -303,6 +311,7 @@ function DocumentPageLoaded({
     setFormAction(null);
     setFormError(null);
     setPreview(null);
+    setComparison(null);
   }, [orgId, operatingCompanyId, documentId, session.identity, uploads.canVersion]);
 
   const holdCompanyId = documentViewerCompanyId(document) ?? (operatingCompanyId > 0n ? operatingCompanyId : undefined);
@@ -354,7 +363,7 @@ function DocumentPageLoaded({
   }, []);
 
   if (!document) {
-    if (isLoading || deletedQuery.isLoading) {
+    if (isLoading || (canReadDiscard && deletedQuery.isLoading)) {
       return (
         <PageSkeleton
           kind="record"
@@ -363,7 +372,7 @@ function DocumentPageLoaded({
         />
       );
     }
-    if (documentsQuery.isError || deletedQuery.isError) {
+    if (documentsQuery.isError || (canReadDiscard && deletedQuery.isError)) {
       return <ModuleDataNotice state={moduleQueryState(documentsQuery.isError ? documentsQuery : deletedQuery)} />;
     }
     return (
@@ -385,6 +394,9 @@ function DocumentPageLoaded({
 
   const id = BigInt(documentId);
   const isDeleted = document.isDeleted === true;
+  const sameCompany = operatingCompanyId > 0n && String(document.companyId) === String(operatingCompanyId);
+  const canCompare = !isDeleted && !versionsQuery.isError && documentVersions.length > 1 &&
+    checkPermission('document_version', 'read').allowed;
   const isLocked = document.isLocked === true;
   const url = typeof document.url === 'string' && document.url ? document.url : undefined;
   const importScope = !isDeleted && !documentsQuery.isError && permissionsReady &&
@@ -601,6 +613,10 @@ function DocumentPageLoaded({
         </Dialog>
       ) : null}
       <DocumentViewerDialog organizationId={orgId} documentId={preview ? documentId : null} documentCompanyId={documentViewerCompanyId(document)} versionId={preview?.versionId} onOpenChange={(open) => { if (!open) setPreview(null); }} />
+      {canCompare && comparison && (
+        <DocumentVersionComparison documentCompanyId={documentViewerCompanyId(document)} organizationId={orgId} documentId={documentId}
+          {...comparison} onOpenChange={(open) => { if (!open) setComparison(null); }} />
+      )}
       <RecordPage
         testIdPrefix="document"
         breadcrumbs={[
@@ -664,7 +680,7 @@ function DocumentPageLoaded({
               <Button
                 variant="outline"
                 size="sm"
-                disabled={busy}
+                disabled={busy || !canReadDiscard || !checkPermission('document', 'write').allowed}
                 data-testid="document-action-restore"
                 onClick={() => void run('Restore', () => restoreDocument.mutateAsync(id))}
               >
@@ -889,6 +905,9 @@ function DocumentPageLoaded({
                     <p className="mt-2 text-muted-foreground">{t('documents.page.heldHint', { defaultValue: 'Release the legal hold before moving this file to the recycle bin.' })}</p>
                   </div>
                 ) : null}
+                {!isDeleted && sameCompany && (
+                  <DocumentPublicationPanel key={`${documentId}:${String(document?.currentVersionId ?? document?.current_version_id)}`} organizationId={orgId} companyId={operatingCompanyId} documentId={documentId} />
+                )}
                 <EntityDetail config={detailConfig} data={document} />
               </div>
             ),
@@ -901,6 +920,15 @@ function DocumentPageLoaded({
               : versionsQuery.isError
                 ? <ModuleDataNotice state={moduleQueryState(versionsQuery)} />
                 : (
+              <div className="space-y-3">
+              {canCompare && (
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" onClick={() => setComparison({})} data-testid="document-compare-versions">
+                    {t('documents.page.compare', { defaultValue: 'Compare versions' })}
+                  </Button>
+                  {sameCompany && <DocumentArchiveDownload documentId={documentId} companyId={operatingCompanyId} kind="archive" />}
+                </div>
+              )}
               <EntityView
                 config={{
                   id: 'document-versions-table',
@@ -920,7 +948,19 @@ function DocumentPageLoaded({
                         />
                       ) },
                       { key: 'changesDescription', label: t('documents.page.versionChanges', { defaultValue: 'Changes' }), layout: { min: 12, preferred: 18, grow: 1, wrap: 3 } },
-                      { key: 'createdAt', label: 'Created', type: 'date' },
+                      { key: 'createdAt', label: t('documents.page.created', { defaultValue: 'Created' }), type: 'datetime' },
+                      { key: 'actions', label: t('common.actions', { defaultValue: 'Actions' }), render: (_value: unknown, row: Row) => (
+                        row.isCurrent === false && !isDeleted ? (
+                          <div className="flex flex-wrap gap-2">
+                            {canCompare && <Button variant="outline" size="sm" onClick={() => setComparison({ beforeVersionId: String(row.id) })}>
+                              {t('documents.page.compareCurrent', { defaultValue: 'Compare with current' })}
+                            </Button>}
+                            {sameCompany && uploads.canVersion && (
+                              <DocumentVersionRestore organizationId={orgId} companyId={operatingCompanyId} documentId={documentId} versionId={String(row.id)} uploads={uploads} />
+                            )}
+                          </div>
+                        ) : null
+                      ) },
                       ...(importScope && checkPermission('document_version', 'read').allowed ? [{
                         key: 'id',
                         label: t('documents.page.importColumn', { defaultValue: 'Import' }),
@@ -933,6 +973,7 @@ function DocumentPageLoaded({
                 data={documentVersions}
                 useCard={false}
               />
+              </div>
             ),
           },
           {
@@ -987,7 +1028,15 @@ function DocumentPageLoaded({
           {
             id: 'audit',
             label: t('businessHistory.title', { defaultValue: 'History & sources' }),
-            content: <RecordAuditTab tableName="document" recordId={documentId} />,
+            content: <RecordAuditTab tableName="document" recordId={documentId}
+              renderChangeAction={(entry, change) => {
+                const pair = canCompare && documentHistoryComparison(documentId, entry, change, documentVersions);
+                return pair ? (
+                  <Button className="mt-2" size="sm" variant="outline" onClick={() => setComparison(pair)}>
+                    {t('documents.page.compare', { defaultValue: 'Compare versions' })}
+                  </Button>
+                ) : null;
+              }} />,
           },
         ]}
       />
@@ -1017,7 +1066,7 @@ function DocumentPageLoaded({
           <AlertDialogHeader>
             <AlertDialogTitle>{t('documents.page.deleteTitle', { defaultValue: 'Move to recycle bin?' })}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t('documents.page.deleteHint', { defaultValue: 'You can restore it from the recycle bin.' })}
+              {t('documents.page.deleteHint', { defaultValue: 'A document administrator can restore it from Discarded.' })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -15,13 +15,14 @@ import { sourceImportTaskHref, sourceReviewHistoryHref } from "@lumiere/query-ho
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "../components/button";
 import { useRBAC } from "../lib/rbac-context";
-import { RecordChangeHistory, type RecordChangeHistoryState } from "./record-change-history";
+import { RecordChangeHistory, type RecordChangeHistoryState, type RecordChangeHistoryProps } from "./record-change-history";
 
 export interface RecordBusinessHistoryProps {
   tableName: string;
   recordId: string | number | bigint;
   companyId?: string | number | bigint;
   className?: string;
+  renderChangeAction?: RecordChangeHistoryProps["renderChangeAction"];
 }
 
 function exactId(value: string | number | bigint | null | undefined): string {
@@ -56,7 +57,7 @@ function stateFor(ready: boolean, allowed: boolean, query: ReadStatus): RecordCh
 }
 
 /** History reads use server scope and pagination, never an organization-wide audit download. */
-export function RecordBusinessHistory({ tableName, recordId, companyId, className }: RecordBusinessHistoryProps) {
+export function RecordBusinessHistory({ tableName, recordId, companyId, className, renderChangeAction }: RecordBusinessHistoryProps) {
   const { t } = useTranslation();
   const authority = useHistoryAuthority(companyId);
   const scope = { ...authority.scope, resource: canonicalBusinessHistoryResource(tableName), recordId: exactId(recordId) };
@@ -91,7 +92,7 @@ export function RecordBusinessHistory({ tableName, recordId, companyId, classNam
   return <div className={className} data-testid="record-history-and-sources">
     {revoked && allowed && <Button className="mb-3" variant="outline" disabled={query.isFetching || sources.isFetching} onClick={() => { void refreshBoth(); }}>{t("businessHistory.refreshAll")}</Button>}
     <h3 className="mb-3 font-medium">{t("businessHistory.changes")}</h3>
-    <RecordChangeHistory state={state} variant="record" entries={entries}
+    <RecordChangeHistory state={state} variant="record" entries={entries} renderChangeAction={renderChangeAction}
       coverage={query.data?.pages[0]?.coverage}
       hasMore={query.hasNextPage} loadingMore={query.isFetchingNextPage}
       isRefreshing={Boolean(query.isFetching && !query.isPending && !query.isFetchingNextPage)}
@@ -153,6 +154,7 @@ export function RecordHistorySources({ state, entries, coverage, companyId, hasM
 }
 
 export interface ModuleBusinessHistoryProps {
+  renderChangeAction?: RecordChangeHistoryProps["renderChangeAction"];
   moduleId: string;
   className?: string;
   renderRecordLink?: (entry: BusinessHistoryEntry & { resource?: string; recordId?: string }) => ReactNode;
@@ -161,7 +163,7 @@ export interface ModuleBusinessHistoryProps {
 }
 
 /** Module feeds share the exact scope/cache/error handling used by record history. */
-export function ModuleBusinessHistory({ moduleId, className, renderRecordLink, renderEventLink, selection }: ModuleBusinessHistoryProps) {
+export function ModuleBusinessHistory({ moduleId, className, renderRecordLink, renderEventLink, renderChangeAction, selection }: ModuleBusinessHistoryProps) {
   const { t } = useTranslation();
   const authority = useHistoryAuthority();
   const scope = { ...authority.scope, module: moduleId, eventId: selection?.eventId };
@@ -186,5 +188,5 @@ export function ModuleBusinessHistory({ moduleId, className, renderRecordLink, r
     onRefresh={allowed ? () => { void query.refetch(); } : undefined}
     selectedEventId={selection?.eventId}
     renderEventLink={renderEventLink && ((entry) => renderEventLink(entry, scope.companyId))}
-    renderRecordLink={renderRecordLink} />;
+    renderRecordLink={renderRecordLink} renderChangeAction={renderChangeAction} />;
 }

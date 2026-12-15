@@ -81,3 +81,17 @@ test('rows are scoped to one document, newest first, with tolerant keys', () => 
   assert.deepEqual(rowsForDocument(rows, '5').map((r) => r.id), [3, 1]);
   assert.equal(externalRefRows([{ id: 1, external_id: 'abc' }])[0].externalId, 'abc');
 });
+
+import { documentHistoryComparison } from './document-record';
+
+test('comparison binds the historical pair to the exact visible document without rounding ids', () => {
+  const entry = { changedResource: 'documents', changedRecordId: '4' };
+  const change = { field: 'current_version_id', before: '9007199254740993', after: '9007199254740994' };
+  const versions = [change.before, change.after, '9007199254740995'].map(id => ({ id, documentId: '4' }));
+  assert.deepEqual(documentHistoryComparison('4', entry, change, versions), { beforeVersionId: change.before, afterVersionId: change.after });
+  assert.equal(documentHistoryComparison('4', entry, change, versions.slice(1)), null);
+  assert.equal(documentHistoryComparison('4', entry, change, [...versions, versions[0]!]), null);
+  assert.equal(documentHistoryComparison('4', entry, { ...change, before: null }, versions), null);
+  assert.equal(documentHistoryComparison('4', entry, { ...change, field: 'version_count' }, versions), null);
+  assert.equal(documentHistoryComparison('4', { ...entry, changedRecordId: '3' }, change, versions), null);
+});

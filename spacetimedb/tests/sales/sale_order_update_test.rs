@@ -1,6 +1,8 @@
 /// Draft sale order update domain tests.
 use spacetimedb::{ReducerContext, Table};
 
+use crate::core::audit::audit_log;
+use crate::core::business_changes::business_change;
 use crate::core::organization::company;
 use crate::inventory::product::product;
 use crate::sales::pricelists::{create_pricelist, product_pricelist, CreatePricelistParams};
@@ -147,7 +149,7 @@ pub fn test_draft_sale_order_update(ctx: &ReducerContext) -> Result<(), String> 
             partner_shipping_id: None,
             pricelist_id: None,
             warehouse_id: None,
-            commitment_date: None,
+            commitment_date: Some(ctx.timestamp),
             expected_date: None,
             shipping_policy: None,
             picking_policy: None,
@@ -176,6 +178,41 @@ pub fn test_draft_sale_order_update(ctx: &ReducerContext) -> Result<(), String> 
             "client_order_ref not updated: expected HARNESS-UPDATED, got {:?}",
             updated.client_order_ref
         ));
+    }
+
+    let event = ctx
+        .db
+        .business_change()
+        .business_change_by_record()
+        .filter((&org_id, &"sale_order".to_owned(), &order.id))
+        .find(|row| row.operation == "update_sale_order")
+        .ok_or("missing private sale order comparison")?;
+    let changes: serde_json::Value =
+        serde_json::from_str(&event.changes_json).map_err(|e| e.to_string())?;
+    let promised = ctx.timestamp.to_rfc3339().map_err(|e| e.to_string())?;
+    if event.company_id != company_id
+        || changes
+            != serde_json::json!([
+                {"field":"client_order_ref","before":"HARNESS-SO-UPD","after":"HARNESS-UPDATED"},
+                {"field":"commitment_date","before":null,"after":promised}
+            ])
+    {
+        return Err(
+            "sales history did not capture the edited delivery commitment and reference".into(),
+        );
+    }
+    let audit = ctx
+        .db
+        .audit_log()
+        .id()
+        .find(&event.audit_log_id)
+        .ok_or("missing sales audit")?;
+    if audit
+        .new_values
+        .as_deref()
+        .is_some_and(|s| s.contains("commitment_date"))
+    {
+        return Err("private delivery commitments leaked into the public sales audit".into());
     }
 
     if updated.state != SaleState::Draft {

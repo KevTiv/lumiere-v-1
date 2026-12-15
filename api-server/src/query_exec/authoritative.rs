@@ -34,6 +34,7 @@ pub(crate) fn authoritative_resource_scope(resource: &str) -> Option<Authoritati
         | "account-moves"
         | "account-move-lines"
         | "account-payments"
+        | "payment-transactions"
         | "account-accounts"
         | "expense-sheets"
         | "expenses"
@@ -80,6 +81,7 @@ fn authoritative_columns(
     // These native detail fields are absent from their default list projection.
     let detail_fields: &[&str] = match resource {
         "sale-orders" => &["pricelist_id"],
+        "payment-transactions" => &["updated_at"],
         "stock-pickings" => &["scheduled_date", "date_done"],
         "stock-cycle-counts" => &["last_count_date", "next_count_date"],
         "stock-moves" | "stock-quants" => &["product_variant_id"],

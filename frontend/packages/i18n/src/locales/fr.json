@@ -1205,6 +1205,7 @@
     "continue": "Continuer",
     "importMenu": "Importer",
     "clearSearch": "Effacer la recherche",
+    "actions": "Actions",
     "name": "Nom",
     "importSource": {
       "title": "Source d’importation enregistrée",
@@ -2572,6 +2573,12 @@
         }
       },
       "operationalPaymentTransaction": {
+        "evidenceFiles": "Pièces justificatives",
+        "evidenceDocumentIdsHint": "Choisissez jusqu’à dix fichiers de votre entreprise dont vous êtes propriétaire et qui sont déverrouillés. L’envoi pour validation partage les versions actuelles avec les personnes habilitées à examiner le paiement. Un circuit de validation des paiements est requis.",
+        "evidenceUnavailable": "Certaines pièces sont indisponibles. Vérifiez votre entreprise, vos droits et les versions des fichiers.",
+        "share": "L’envoi pour validation partage ces fichiers avec les responsables du paiement — {{files}}",
+        "send": "Envoyer pour validation",
+        "requested": "Demande acceptée. Vérifiez la décision dans Validations avant tout nouvel envoi.",
         "customer": "Client",
         "supplier": "Fournisseur",
         "partner": "Partenaire",
@@ -7332,6 +7339,20 @@
   },
   "approvals": {
     "review": {
+      "paymentFiles": {
+        "open": "Examiner le paiement",
+        "title": "Paiement et pièces justificatives",
+        "effect": "Vérifier les pièces et comptabiliser le paiement",
+        "explain": "Vérifiez le montant et téléchargez chaque version soumise. La dernière validation comptabilise le paiement si le paiement et les fichiers sont inchangés.",
+        "unavailable": "Les fichiers ou vos droits ont changé. Fermez cette fenêtre et vérifiez la dernière demande.",
+        "payment": "Paiement n° {{id}}",
+        "noAmount": "Montant indisponible",
+        "empty": "Aucune pièce jointe à ce paiement.",
+        "version": "Version {{version}}",
+        "download": "Télécharger pour vérification",
+        "downloadAgain": "Télécharger à nouveau",
+        "approve": "Valider le paiement"
+      },
       "rejectReasonRequired": "Motif du refus (requis)",
       "rejectReasonOptional": "Motif du refus (facultatif)"
     },

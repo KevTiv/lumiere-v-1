@@ -1,5 +1,6 @@
 "use client"
 
+import { PaymentReviewButton } from "../payment-review-button"
 import { WorkLoadedCount } from "./work-loaded-count"
 
 import { useEffect, useId, useMemo, useRef, useState } from "react"
@@ -832,7 +833,10 @@ export function WorkflowWorkContent({
                     </p>
                   )}
                   <div className="flex flex-wrap gap-2">
-                    {actions.map((action) => (
+                    {actions.map((action) => action === "approve" && current.paymentPosting ? (
+                      <PaymentReviewButton key={action} task={current} organizationId={scope.organizationId}
+                        companyId={scope.companyId} actor={actor} disabled={disabled} approve={() => void submit(action)} />
+                    ) : (
                       <Button
                         key={action}
                         variant={action === "reject" ? "outline" : "default"}

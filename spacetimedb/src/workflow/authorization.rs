@@ -248,6 +248,7 @@ pub(crate) fn require_workflow_subject_read(
         "sale_order" => "sale-orders",
         "account_move" => "account-moves",
         "account_payment" => "account-payments",
+        "payment_transaction" => "payment-transactions",
         "hr_expense_sheet" => "expense-sheets",
         "stock_picking" => "stock_picking",
         _ => return Ok(()),

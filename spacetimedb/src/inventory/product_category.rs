@@ -4,7 +4,9 @@
 /// | Table | Description |
 /// |-------|-------------|
 /// | **ProductCategory** | Product classification hierarchy with parent-child relationships |
-use crate::core::business_changes::{capture_business_audit, merge_business_audit_changes};
+use crate::core::business_changes::{
+    capture_business_audit, history_fields, merge_business_audit_changes,
+};
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::organization::require_company_in_organization;
@@ -206,6 +208,8 @@ pub fn update_product_category(
     let old_values =
         serde_json::json!({ "name": category.name, "parent_id": category.parent_id }).to_string();
 
+    let history = |source: &ProductCategory| history_fields!(source, name, parent_id, sequence);
+    let history_before = history(&category);
     let category = ctx.db.product_category().id().update(ProductCategory {
         name: new_name,
         parent_id: params.parent_id.or(category.parent_id),
@@ -229,7 +233,8 @@ pub fn update_product_category(
             new_values: None,
             changed_fields: vec!["name".to_string(), "parent_id".to_string()],
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&category)),
     )?;
 
     record_organization_commit(
@@ -289,6 +294,8 @@ pub fn delete_product_category(
 
     let category_name = category.name.clone();
     let category_company_id = category.company_id;
+    let history = |source: &ProductCategory| history_fields!(source, deleted_at);
+    let history_before = history(&category);
     let category = ctx.db.product_category().id().update(ProductCategory {
         deleted_at: Some(ctx.timestamp),
         write_uid: ctx.sender(),
@@ -309,7 +316,8 @@ pub fn delete_product_category(
             new_values: None,
             changed_fields: vec!["deleted_at".to_string()],
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&category)),
     )?;
 
     record_organization_commit(
@@ -354,6 +362,8 @@ pub fn restore_product_category(
         return Ok(()); // Idempotent
     }
 
+    let history = |source: &ProductCategory| history_fields!(source, deleted_at);
+    let history_before = history(&category);
     let category = ctx.db.product_category().id().update(ProductCategory {
         deleted_at: None,
         write_uid: ctx.sender(),
@@ -374,7 +384,8 @@ pub fn restore_product_category(
             new_values: Some(serde_json::json!({ "deleted_at": null }).to_string()),
             changed_fields: vec!["deleted_at".to_string()],
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&category)),
     )?;
 
     record_organization_commit(

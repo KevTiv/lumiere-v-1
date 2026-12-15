@@ -4,6 +4,11 @@ import { paymentDirection, paymentProviderCode, paymentTransactionStatus } from 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { ArrowLeftRightIcon, Building2Icon, CircleDollarSignIcon, FileUpIcon, PlusIcon, ReceiptTextIcon, RotateCcwIcon, SendIcon, Trash2Icon } from "lucide-react"
 
+import { useQuery } from "@tanstack/react-query"
+import { useErpSession } from "@lumiere/erp-session"
+import { useRBAC } from "@lumiere/ui/lib/rbac-context"
+import { fetchQueryList } from "@lumiere/query-hooks/http"
+import { paymentFileChoices } from "../../../lib/payment-review"
 import { useTranslation } from "@lumiere/i18n"
 import {
   allocateOperationalPaymentForm,
@@ -179,6 +184,24 @@ export function PaymentOperationsPanel({
   const [unresolvedAllocation, setUnresolvedAllocation] = useState<PaymentAllocationAttempt | null>(null)
   const inScope = (row: Row) => asId(row.organizationId ?? row.organization_id) === organization && asId(row.companyId ?? row.company_id) === companyId
   const companyTransactions = (transactions as Row[]).filter(inScope)
+  const session = useErpSession()
+  const { currentUser, permissionsReady, checkPermission, roles, policies } = useRBAC()
+  const [submittedPayment, setSubmittedPayment] = useState<string | null>(null)
+  const allowFiles = scopeAvailable && permissionsReady && session.activeCompanyReady && !!session.identity
+    && currentUser?.id === session.identity && session.organizationId === organizationId
+    && String(session.activeCompanyId) === String(companyId) && checkPermission("document", "read").allowed
+    && checkPermission("document_version", "read").allowed
+  const files = useQuery({
+    queryKey: ["payment-files", organizationId, String(companyId), session.identity, JSON.stringify({ roles, policies })],
+    enabled: !!allowFiles && (transactionDialogOpen || companyTransactions.some((row) =>
+      paymentTransactionStatus.id(row.status) === "Draft" && Array.isArray(row.evidenceDocumentIds) && row.evidenceDocumentIds.length > 0)),
+    gcTime: 0,
+    retry: false,
+    queryFn: () => fetchQueryList(`/api/query/documents?companyId=${companyId}`, "Unable to load payment evidence"),
+  })
+  const fileOptions = useMemo(() => allowFiles && files.isSuccess && !files.isFetching
+    ? paymentFileChoices(files.data, organizationId, companyId) : [],
+  [allowFiles, files.data, files.isFetching, files.isSuccess, companyId, organizationId])
   const balancesByTransaction = new Map(allocationBalances.rows.filter((balance) => balance.transactionId).map((balance) => [balance.transactionId!, balance]))
 
   const activeAccounts = useMemo(
@@ -241,10 +264,11 @@ export function PaymentOperationsPanel({
   const paymentTransactionForm = useMemo(
     () => mergeFieldDefaultValues(mergeSelectOptionsForFields(newOperationalPaymentTransactionForm(t), {
       paymentAccountId: accountOptions,
+      evidenceDocumentIds: fileOptions,
       partnerId: partnerOptions,
       currencyId: currencyOptions,
     }), { currencyId: String(defaultCurrencyId) }),
-    [accountOptions, currencyOptions, defaultCurrencyId, partnerOptions, t],
+    [accountOptions, currencyOptions, defaultCurrencyId, fileOptions, partnerOptions, t],
   )
   const allocationForm = useMemo(
     (): FormConfig => {
@@ -326,6 +350,10 @@ export function PaymentOperationsPanel({
       if ((sourceEntity !== "") !== (sourceEntityId != null)) {
         throw new Error("Source record type and ID must be supplied together")
       }
+      const evidenceDocumentIds = idList(data.evidenceDocumentIds)
+      if (evidenceDocumentIds.length > 10 || evidenceDocumentIds.some((id) => !fileOptions.some((file) => file.value === String(id)))) {
+        throw new Error(t("accounting.forms.operationalPaymentTransaction.evidenceUnavailable"))
+      }
       await createTransaction.mutateAsync({
         companyId,
         paymentAccountId,
@@ -340,7 +368,7 @@ export function PaymentOperationsPanel({
         occurredAt: stbTimestampFromDate(occurredAt),
         sourceEntity: sourceEntity || undefined,
         sourceEntityId: sourceEntityId ?? undefined,
-        evidenceDocumentIds: idList(data.evidenceDocumentIds),
+        evidenceDocumentIds,
         metadata: undefined,
       })
       setTransactionDialogOpen(false)
@@ -573,7 +601,9 @@ export function PaymentOperationsPanel({
     try {
       setActionError(null)
       if (!scopeAvailable) throw new Error("Select the original company before posting this payment.")
+      setSubmittedPayment(null)
       await postTransaction.mutateAsync(transactionId)
+      setSubmittedPayment(`${organizationId}/${companyId}/${session.identity}/${transactionId}`)
     } catch (cause) {
       setActionError(cause instanceof Error ? cause.message : "Unable to post the payment")
     }
@@ -663,6 +693,10 @@ export function PaymentOperationsPanel({
             const transactionFees = feesByTransaction.get(String(transaction.id)) ?? []
             const account = accountById.get(String(transaction.paymentAccountId))
             const correction = stringValue(optionValue(transaction.sourceEntity)) === "reversal"
+            const evidence = transaction.evidenceDocumentIds ?? transaction.evidence_document_ids
+            const supporting = Array.isArray(evidence) && status === "Draft"
+              ? evidence.map((file) => fileOptions.find((option) => option.value === String(file))?.label) : []
+            const missingFiles = supporting.some((file) => !file)
             const canReverse = status === "Posted" && !correction && !reversedTransactionIds.has(String(transaction.id))
             return <div key={String(transaction.id)} data-testid={`payment-operation-${String(transaction.id)}`} className="rounded-lg border p-3">
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -672,10 +706,16 @@ export function PaymentOperationsPanel({
                   <p className="mt-1 select-all font-mono text-xs text-muted-foreground" data-testid={`payment-transaction-id-${String(transaction.id)}`}>Internal transaction ID: {String(transaction.id)}</p>
                   {stringValue(optionValue(transaction.sourceEntity)) === HISTORICAL_ACCOUNTING_IMPORT_SOURCE ? <p className="mt-1 select-all font-mono text-xs text-muted-foreground">Migration batch reference: {String(optionValue(transaction.sourceEntityId) ?? "missing")}</p> : null}
                   {balance ? <p className="mt-1 text-xs text-muted-foreground" data-testid={`payment-allocation-balance-${String(transaction.id)}`}>{paymentMinorUnitsText(balance.allocatedMinor, balance.decimalPlaces)} allocated · {paymentMinorUnitsText(balance.remainingMinor, balance.decimalPlaces)} remaining · {currencyOptions.find((currency) => currency.value === balance.currencyId)?.label ?? `Currency #${balance.currencyId}`}</p> : null}
+                  {supporting.length > 0 && <p className="mt-1 break-words text-sm text-muted-foreground">
+                    {missingFiles ? t("accounting.forms.operationalPaymentTransaction.evidenceUnavailable")
+                      : t("accounting.forms.operationalPaymentTransaction.share", { files: supporting.join(", ") })}
+                  </p>}
+                  {supporting.length > 0 && submittedPayment === `${organizationId}/${companyId}/${session.identity}/${id}` &&
+                    <p role="status" className="mt-1 text-sm">{t("accounting.forms.operationalPaymentTransaction.requested")}</p>}
                   {transactionFees.length > 0 ? <p className="mt-1 text-xs text-muted-foreground">{transactionFees.length} fee{transactionFees.length === 1 ? "" : "s"} · {transactionFees.reduce((sum, fee) => sum + numberValue(fee.amount) + numberValue(fee.taxAmount), 0).toLocaleString()}</p> : null}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {status === "Draft" ? <><Button size="sm" variant="outline" disabled={mutationBusy} onClick={() => { setFormError(null); setFeeTransaction(transaction) }}><ReceiptTextIcon data-icon="inline-start" />Add fee</Button><Button size="sm" variant="outline" disabled={mutationBusy || id == null} onClick={() => void post(transaction)}><SendIcon data-icon="inline-start" />Post</Button><Button size="sm" variant="outline" disabled={mutationBusy || id == null} onClick={() => setVoidingTransaction(transaction)}><Trash2Icon data-icon="inline-start" />Void</Button></> : null}
+                  {status === "Draft" ? <><Button size="sm" variant="outline" disabled={mutationBusy} onClick={() => { setFormError(null); setFeeTransaction(transaction) }}><ReceiptTextIcon data-icon="inline-start" />Add fee</Button><Button size="sm" variant="outline" disabled={mutationBusy || id == null || missingFiles} onClick={() => void post(transaction)}><SendIcon data-icon="inline-start" />{supporting.length > 0 ? t("accounting.forms.operationalPaymentTransaction.send") : "Post"}</Button><Button size="sm" variant="outline" disabled={mutationBusy || id == null} onClick={() => setVoidingTransaction(transaction)}><Trash2Icon data-icon="inline-start" />Void</Button></> : null}
                   {status === "Posted" && !correction ? <Button size="sm" variant="outline" disabled={mutationBusy || unresolvedAllocation != null || allocationBalances.state.status !== "ready" || !balance || balance.remainingMinor <= 0n} onClick={() => openAllocation(transaction)}><ArrowLeftRightIcon data-icon="inline-start" />Allocate</Button> : null}
                   {canReverse ? <Button size="sm" variant="outline" disabled={mutationBusy || unresolvedAllocation != null} onClick={() => { setFormError(null); setReversingTransaction(transaction) }}><RotateCcwIcon data-icon="inline-start" />Reverse</Button> : null}
                 </div>

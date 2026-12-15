@@ -20,10 +20,10 @@ This artifact classifies operation ownership and current disposition only. It do
 
 | Disposition | Count |
 | --- | ---: |
-| `future-disabled` | 75 |
+| `future-disabled` | 76 |
 | `horizontal` | 161 |
 | `internal-support` | 578 |
-| `primary-workflow` | 734 |
+| `primary-workflow` | 733 |
 
 ### Owners
 
@@ -1336,7 +1336,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `set_bom_operations` | no | `COV-07` | `internal-support` | `backend-only` | `manufacturing/bill_of_materials.rs` |
 | `set_commodity_price_index` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/procurement_advanced.rs` |
 | `set_company_country_pack` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/country_pack.rs` |
-| `set_company_vertical_pack` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/organization.rs` |
+| `set_company_vertical_pack` | yes | `COV-23` | `future-disabled` | `hook-only` | `core/organization.rs` |
 | `set_consolidation_company_rate` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/consolidation.rs` |
 | `set_contact_communication_preference` | yes | `COV-19` | `future-disabled` | `command-only` | `core/operational_messaging.rs` |
 | `set_contact_segment_rules` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/segments.rs` |

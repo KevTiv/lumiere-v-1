@@ -2393,7 +2393,7 @@ export const newOperationalPaymentTransactionForm = (t: TFunction): FormConfig =
       { id: "currencyId", name: "currencyId", type: "select", label: t("accounting.forms.operationalPaymentTransaction.currency"), required: true, width: "1/2", options: [] },
       { id: "sourceEntity", name: "sourceEntity", type: "text", label: "Source record type", width: "1/3" },
       { id: "sourceEntityId", name: "sourceEntityId", type: "number", label: "Source record ID", width: "1/3", validation: { min: 1 } },
-      { id: "evidenceDocumentIds", name: "evidenceDocumentIds", type: "text", label: "Evidence document IDs", description: t("accounting.forms.operationalPaymentTransaction.evidenceDocumentIdsHint"), width: "1/3" },
+      { id: "evidenceDocumentIds", name: "evidenceDocumentIds", type: "multiselect", options: [], label: t("accounting.forms.operationalPaymentTransaction.evidenceFiles"), description: t("accounting.forms.operationalPaymentTransaction.evidenceDocumentIdsHint"), width: "full" },
     ],
   }],
 })

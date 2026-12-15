@@ -426,6 +426,96 @@ pub fn test_documents_create_rejects_empty_blob(ctx: &ReducerContext) -> Result<
     Ok(())
 }
 
+fn assert_writer_cannot_restore(
+    ctx: &ReducerContext,
+    org: u64,
+    document_id: u64,
+) -> Result<(), String> {
+    use crate::core::permissions::{role, Role};
+    use crate::core::users::{
+        find_user_profile_for_organization, user_organization, user_profile, UserProfile,
+    };
+
+    let profile =
+        find_user_profile_for_organization(ctx, ctx.sender(), org).ok_or("test profile missing")?;
+    let membership = ctx
+        .db
+        .user_organization()
+        .user_org_by_user()
+        .filter(&ctx.sender())
+        .find(|row| row.organization_id == org && row.is_active)
+        .ok_or("test membership missing")?;
+    let original_role = ctx
+        .db
+        .role()
+        .id()
+        .find(&membership.role_id)
+        .ok_or("test role missing")?;
+    let was_superuser = profile.is_superuser;
+    ctx.db.user_profile().id().update(UserProfile {
+        is_superuser: false,
+        ..profile
+    });
+    ctx.db.role().id().update(Role {
+        permissions: vec!["document:read".into(), "document:write".into()],
+        ..original_role.clone()
+    });
+    let denied = restore_document(ctx, org, document_id);
+    ctx.db.role().id().update(original_role);
+    let profile =
+        find_user_profile_for_organization(ctx, ctx.sender(), org).ok_or("test profile lost")?;
+    ctx.db.user_profile().id().update(UserProfile {
+        is_superuser: was_superuser,
+        ..profile
+    });
+    if !denied.is_err_and(|error| error.contains("admin on document"))
+        || !ctx
+            .db
+            .document()
+            .id()
+            .find(&document_id)
+            .is_some_and(|doc| doc.is_deleted)
+    {
+        return Err("restore must require document admin permission".into());
+    }
+    Ok(())
+}
+
+fn private_document_changes(
+    ctx: &ReducerContext,
+    doc: &Document,
+    operation: &str,
+) -> Result<Vec<serde_json::Value>, String> {
+    use crate::core::audit::audit_log;
+    use crate::core::business_changes::business_change;
+
+    let changes = ctx
+        .db
+        .business_change()
+        .business_change_by_organization()
+        .filter(&doc.organization_id)
+        .filter(|row| {
+            row.record_id == doc.id
+                && row.resource == "document"
+                && row.operation == operation
+                && Some(row.company_id) == doc.company_id
+        })
+        .collect::<Vec<_>>();
+    let [change] = changes.as_slice() else {
+        return Err(format!("expected a single document event for {operation}"));
+    };
+    let audit = ctx
+        .db
+        .audit_log()
+        .id()
+        .find(&change.audit_log_id)
+        .ok_or("missing document audit")?;
+    if audit.old_values.is_some() || audit.new_values.is_some() {
+        return Err("private file history leaked into public audit values".into());
+    }
+    serde_json::from_str(&change.changes_json).map_err(|error| error.to_string())
+}
+
 pub fn test_documents_create_and_lock(ctx: &ReducerContext) -> Result<(), String> {
     ensure_test_superuser(ctx)?;
     let fixture = OrgFixture::seed_minimal(ctx)?;
@@ -512,13 +602,20 @@ pub fn test_documents_create_and_lock(ctx: &ReducerContext) -> Result<(), String
         return Err("initial document version lost its captured provenance".to_string());
     }
 
+    let created = private_document_changes(ctx, &doc, "create_document")?;
+    if !created.contains(&serde_json::json!({
+        "field": "current_version_id", "before": null, "after": version.id.to_string(),
+    })) {
+        return Err("creation history omitted the exact initial version".into());
+    }
+
     update_document(
         ctx,
         org_id,
         doc.id,
         UpdateDocumentParams {
             name: None,
-            description: None,
+            description: Some("Approved \"terms\"".into()),
             folder_id: None,
             tag_ids: None,
             is_favorite: None,
@@ -546,6 +643,17 @@ pub fn test_documents_create_and_lock(ctx: &ReducerContext) -> Result<(), String
         || preserved_version.url != version.url
     {
         return Err("editable document metadata changed its immutable initial version".to_string());
+    }
+
+    let edited = private_document_changes(ctx, &doc, "update_document")?;
+    if edited
+        != [serde_json::json!({
+            "field": "description", "before": null, "after": "Approved \"terms\"",
+        })]
+    {
+        return Err(
+            "document edit history lost the comparison or included arbitrary metadata".into(),
+        );
     }
 
     lock_document(ctx, org_id, doc.id, None)?;
@@ -614,6 +722,8 @@ pub fn test_documents_create_and_lock(ctx: &ReducerContext) -> Result<(), String
         org_id,
         doc.id,
         AddDocumentVersionParams {
+            restore_from_version_id: None,
+            restore_base_version_id: None,
             file_name: "wave-a-v2.pdf".to_string(),
             file_size: 256,
             mimetype: "application/pdf".to_string(),
@@ -661,6 +771,20 @@ pub fn test_documents_create_and_lock(ctx: &ReducerContext) -> Result<(), String
         return Err("new upload changed the initial output bytes or provenance".to_string());
     }
 
+    let changes = private_document_changes(ctx, &doc, "add_document_version")?;
+    if !changes.contains(&serde_json::json!({
+        "field": "current_version_id",
+        "before": version.id.to_string(),
+        "after": current[0].id.to_string(),
+    })) || changes.iter().any(|change| {
+        !matches!(
+            change["field"].as_str(),
+            Some("file_name" | "file_size" | "version_count" | "current_version_id")
+        )
+    }) {
+        return Err("version comparison lost its exact pair or exposed a storage reference".into());
+    }
+
     // COV-18: a deleted document can be neither locked nor versioned.
     delete_document(ctx, org_id, doc.id)?;
     let lock_deleted = lock_document(ctx, org_id, doc.id, None)
@@ -674,6 +798,8 @@ pub fn test_documents_create_and_lock(ctx: &ReducerContext) -> Result<(), String
         org_id,
         doc.id,
         AddDocumentVersionParams {
+            restore_from_version_id: None,
+            restore_base_version_id: None,
             file_name: "wave-a-v3.pdf".to_string(),
             file_size: 300,
             mimetype: "application/pdf".to_string(),
@@ -1200,6 +1326,7 @@ pub fn test_documents_wave_b_restore_and_folder_ops(ctx: &ReducerContext) -> Res
         return Err("dest count should be 0 after delete".to_string());
     }
 
+    assert_writer_cannot_restore(ctx, org_id, doc.id)?;
     restore_document(ctx, org_id, doc.id)?;
     let restored = ctx
         .db
@@ -1442,6 +1569,11 @@ pub fn test_documents_wave_c_index_retention_fiscal(ctx: &ReducerContext) -> Res
             retention_days: Some(7),
         },
     )?;
+    if private_document_changes(ctx, &doc, "set_document_retention")?
+        != [serde_json::json!({"field": "retention_days", "before": "30", "after": "7"})]
+    {
+        return Err("retention policy lost the original value".into());
+    }
     delete_document(ctx, org_id, doc.id)?;
     let soft = ctx
         .db
@@ -1463,8 +1595,86 @@ pub fn test_documents_wave_c_index_retention_fiscal(ctx: &ReducerContext) -> Res
         return Err("expected hard purge of expired document".to_string());
     }
 
+    assert_purge_evidence(ctx, &doc)?;
     test_reviewed_document_purge_boundaries(ctx, &fixture)?;
 
+    Ok(())
+}
+
+fn assert_purge_evidence(ctx: &ReducerContext, doc: &Document) -> Result<(), String> {
+    use crate::core::audit::audit_log;
+    use crate::core::business_changes::business_change;
+    use crate::core::persistence::{organization_commit, organization_row_change};
+    use serde_json::Value;
+
+    let org = doc.organization_id;
+    let version = doc.current_version_id.ok_or("fixture version missing")?;
+    let event = ctx
+        .db
+        .business_change()
+        .business_change_by_organization()
+        .filter(&org)
+        .find(|row| {
+            row.operation == "purge_expired_documents"
+                && row.resource == "document_version"
+                && row.record_id == version
+        })
+        .ok_or("missing private version purge evidence")?;
+    let deltas: Value = serde_json::from_str(&event.changes_json).map_err(|e| e.to_string())?;
+    let intent: Value = serde_json::from_str(
+        deltas[0]["before"]
+            .as_str()
+            .ok_or("missing cleanup intent")?,
+    )
+    .map_err(|e| e.to_string())?;
+    let audit = ctx
+        .db
+        .audit_log()
+        .id()
+        .find(&event.audit_log_id)
+        .ok_or("purge audit missing")?;
+    if deltas[0]["field"] != "purge_intent"
+        || intent["documentId"] != doc.id
+        || intent["versionId"] != version
+        || intent["organizationId"] != org
+        || intent["url"].as_str() != doc.url.as_deref()
+        || intent["sha256"].as_str() != doc.checksum.as_deref()
+        || audit.old_values.is_some()
+        || audit.new_values.is_some()
+        || audit.metadata.is_some()
+    {
+        return Err("purge evidence lost its exact source or leaked into public audit".into());
+    }
+    let commit = ctx
+        .db
+        .organization_commit()
+        .organization_commit_by_organization()
+        .filter(&org)
+        .find(|row| {
+            row.operation_id == "erp.purge_expired_documents"
+                && row.correlation_id == format!("document:{}:purge", doc.id)
+        })
+        .ok_or("missing retention purge commit")?;
+    for (table, kind, id) in [
+        ("document_version", "delete", version),
+        ("document", "delete", doc.id),
+        ("business_change", "upsert", event.id),
+    ] {
+        if !ctx
+            .db
+            .organization_row_change()
+            .organization_row_change_by_organization()
+            .filter(&org)
+            .any(|row| {
+                row.commit_sequence == commit.sequence
+                    && row.table_name == table
+                    && row.change_kind == kind
+                    && row.row_identity_json == serde_json::json!({"id": id}).to_string()
+            })
+        {
+            return Err(format!("missing {table} {kind} in purge commit"));
+        }
+    }
     Ok(())
 }
 
@@ -1669,6 +1879,8 @@ pub fn test_documents_wave_d_hold_ocr_drive_esign_presence(
         org_id,
         doc.id,
         AddDocumentVersionParams {
+            restore_from_version_id: None,
+            restore_base_version_id: None,
             file_name: "hold-v2.pdf".to_string(),
             file_size: 96,
             mimetype: "application/pdf".to_string(),
@@ -1689,6 +1901,8 @@ pub fn test_documents_wave_d_hold_ocr_drive_esign_presence(
         org_id,
         doc.id,
         AddDocumentVersionParams {
+            restore_from_version_id: None,
+            restore_base_version_id: None,
             file_name: "hold-v2.pdf".to_string(),
             file_size: 96,
             mimetype: "application/pdf".to_string(),
@@ -3062,7 +3276,13 @@ pub fn test_documents_submission_receipt_replay(ctx: &ReducerContext) -> Result<
         .filter(&org)
         .filter(|row| row.commit_sequence == commits[0].sequence)
         .collect();
-    for table in ["document", "document_version", "record_creation_receipt"] {
+    for table in [
+        "document",
+        "document_version",
+        "record_creation_receipt",
+        "business_change",
+        "audit_log",
+    ] {
         if changes.iter().filter(|row| row.table_name == table).count() != 1 {
             return Err(format!("document save omitted durable {table}"));
         }

@@ -55,7 +55,7 @@ const definitions: Record<BusinessWorkspaceModule, { workspaces: readonly Group[
   },
   documents: {
     workspaces: [
-      ["files", ["documents"]],
+      ["files", ["documents", "my-files", "document-publications"]],
       ["knowledge", ["knowledge-base"]],
       ["templates", ["document-templates", "mail-templates"]],
     ],

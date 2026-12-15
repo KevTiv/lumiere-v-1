@@ -42,6 +42,7 @@ import { canReadWorkflowWork } from "../../../components/work-board/work-board-p
 import { CheckCircle2, ExternalLink, Hand, Loader2, Sparkles, XCircle } from "lucide-react"
 import { approvalInboxTarget, approvalRequestTarget, approvalTaskMatchesTarget, approvalSubjectKind } from "./approval-inbox-view"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
+import { PaymentReviewButton } from "../../../components/payment-review-button"
 import { ApprovalSourceDetails } from "./approval-source-details"
 import { approvalRequestedEffect } from "./approval-source-summary"
 
@@ -313,7 +314,7 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                 const needsActorSelection = selectedActor == null
                 const showActorSelection = row.directlyEligible !== true || actorOptions.length > 0
                 const kind = approvalSubjectKind(model)
-                const requestedEffect = approvalRequestedEffect(row)
+                const requestedEffect = row.paymentPosting ? t("approvals.review.paymentFiles.effect") : approvalRequestedEffect(row)
                 const kindLabels = {
                   purchaseOrder: t("approvals.review.kinds.purchaseOrder", { defaultValue: "Purchase order" }),
                   salesOrder: t("approvals.review.kinds.salesOrder", { defaultValue: "Sales order" }),
@@ -436,7 +437,11 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                           Claim
                         </Button>
                       ) : null}
-                      {canApprove ? <Button
+                      {canApprove && row.paymentPosting ? <PaymentReviewButton
+                        task={row} organizationId={organizationId} companyId={humanTaskCompanyId(row)}
+                        actor={selectedActor} disabled={busy || needsActorSelection}
+                        approve={() => void runAction(() => handleDecide(row, "Approve"))}
+                      /> : canApprove ? <Button
                         size="sm"
                         data-testid={`approval-approve-${taskId}`}
                         onClick={() => void runAction(() => handleDecide(row, "Approve"))}
