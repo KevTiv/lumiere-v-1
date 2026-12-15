@@ -24,6 +24,9 @@ use crate::{
     state::AppState,
 };
 
+mod meta;
+pub(super) use meta::{active_meta_numbers, bound_number, group_source_ready};
+
 const SIGNATURE_HEADER: &str = "x-hub-signature-256";
 const WEBHOOK_SECRET_ENV: &str = "LUMIERE_WHATSAPP_WEBHOOK_APP_SECRET";
 const MAX_WEBHOOK_AGE_SECONDS: u64 = 300;
@@ -117,7 +120,7 @@ impl WhatsAppWebhookEvent {
     }
 }
 
-fn hmac_sha256(secret: &[u8], body: &[u8]) -> [u8; 32] {
+pub(super) fn hmac_sha256(secret: &[u8], body: &[u8]) -> [u8; 32] {
     const BLOCK_SIZE: usize = 64;
     let mut key = [0_u8; BLOCK_SIZE];
     if secret.len() > BLOCK_SIZE {
@@ -142,7 +145,7 @@ fn hmac_sha256(secret: &[u8], body: &[u8]) -> [u8; 32] {
     outer.finalize().into()
 }
 
-fn constant_time_eq_32(left: &[u8; 32], right: &[u8; 32]) -> bool {
+pub(super) fn constant_time_eq_32(left: &[u8; 32], right: &[u8; 32]) -> bool {
     left.iter()
         .zip(right)
         .fold(0_u8, |difference, (left, right)| {
@@ -169,34 +172,55 @@ fn timestamp_is_fresh(now: u64, occurred_at: u64) -> bool {
         && now.saturating_sub(occurred_at) <= MAX_WEBHOOK_AGE_SECONDS
 }
 
+fn verify_request(headers: &HeaderMap, body: &[u8]) -> Result<u64, ApiError> {
+    let secret = std::env::var(WEBHOOK_SECRET_ENV)
+        .ok()
+        .filter(|secret| !secret.trim().is_empty())
+        .ok_or_else(|| ApiError::Internal("whatsapp webhook secret is not configured".into()))?;
+    verify_signed_body(headers, body, secret.as_bytes())?;
+    Ok(SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| ApiError::Internal(format!("system clock before unix epoch: {error}")))?
+        .as_secs())
+}
+
+fn verify_signed_body(headers: &HeaderMap, body: &[u8], secret: &[u8]) -> Result<(), ApiError> {
+    let signature = headers
+        .get(SIGNATURE_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .ok_or(ApiError::Unauthorized)?;
+    if headers.get_all(SIGNATURE_HEADER).iter().count() != 1
+        || !verify_signature(secret, body, signature)
+    {
+        return Err(ApiError::Unauthorized);
+    }
+    Ok(())
+}
+
 async fn receive_whatsapp_webhook(
     State(state): State<Arc<AppState>>,
     Path((organization_id, account_id)): Path<(u64, u64)>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    let secret = std::env::var(WEBHOOK_SECRET_ENV)
-        .ok()
-        .filter(|secret| !secret.is_empty())
-        .ok_or_else(|| ApiError::Internal("whatsapp webhook secret is not configured".into()))?;
-    let signature = headers
-        .get(SIGNATURE_HEADER)
-        .and_then(|value| value.to_str().ok())
-        .ok_or(ApiError::Unauthorized)?;
-    if !verify_signature(secret.as_bytes(), &body, signature) {
-        return Err(ApiError::Unauthorized);
-    }
-
+    let now = verify_request(&headers, &body)?;
     let fingerprint = hex::encode(Sha256::digest(&body));
     let event: WhatsAppWebhookEvent = serde_json::from_slice(&body)
-        .map_err(|error| ApiError::BadRequest(format!("invalid whatsapp webhook: {error}")))?;
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|error| ApiError::Internal(format!("system clock before unix epoch: {error}")))?
-        .as_secs();
+        .map_err(|_| ApiError::BadRequest("invalid whatsapp webhook".into()))?;
     if !timestamp_is_fresh(now, event.occurred_at_unix_seconds()) {
         return Err(ApiError::Unauthorized);
     }
+    dispatch_event(&state, organization_id, account_id, event, fingerprint).await?;
+    Ok((StatusCode::ACCEPTED, Json(json!({ "accepted": true }))))
+}
+
+async fn dispatch_event(
+    state: &AppState,
+    organization_id: u64,
+    account_id: u64,
+    event: WhatsAppWebhookEvent,
+    fingerprint: String,
+) -> Result<(), ApiError> {
     let (reducer, params) = match event {
         WhatsAppWebhookEvent::InboundMessage {
             account_id: signed_account_id,
@@ -267,18 +291,17 @@ async fn receive_whatsapp_webhook(
     };
 
     dispatch_internal_reducer(
-        &state,
+        state,
         InternalRouteAuthority::ProviderWebhook,
         Some(organization_id),
         reducer,
         json!([organization_id, params]),
     )
-    .await?;
-    Ok((StatusCode::ACCEPTED, Json(json!({ "accepted": true }))))
+    .await
 }
 
 pub fn router() -> Router<Arc<AppState>> {
-    Router::new().route(
+    Router::new().merge(meta::router()).route(
         "/webhooks/whatsapp/:organization_id/:account_id",
         post(receive_whatsapp_webhook),
     )
@@ -306,6 +329,19 @@ mod tests {
         assert!(!verify_signature(b"wrong", body, &valid));
         assert!(!verify_signature(b"right", body, "sha256=00"));
         assert!(!verify_signature(b"right", body, "not-a-signature"));
+    }
+
+    #[test]
+    fn exactly_one_signature_must_cover_the_original_request_bytes() {
+        let body = br#"{ "object": "whatsapp_business_account", "entry": [] }"#;
+        let signature = format!("sha256={}", hex::encode(hmac_sha256(b"secret", body)));
+        let mut headers = HeaderMap::new();
+        assert!(verify_signed_body(&headers, body, b"secret").is_err());
+        headers.append(SIGNATURE_HEADER, signature.parse().unwrap());
+        assert!(verify_signed_body(&headers, body, b"secret").is_ok());
+        assert!(verify_signed_body(&headers, &body[1..], b"secret").is_err());
+        headers.append(SIGNATURE_HEADER, signature.parse().unwrap());
+        assert!(verify_signed_body(&headers, body, b"secret").is_err());
     }
 
     #[test]

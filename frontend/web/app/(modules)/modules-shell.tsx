@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import { ModuleActivity } from "../../components/module-activity"
+import { WorkspaceCalendarChecks } from "./calendar/workspace-calendar-checks"
 import { NavigationEditorContext } from "@lumiere/ui/forms/navigation-guard-context"
 import { AssistantNativeFormProvider, useAssistantNativeFormController, useAssistantNativeForms } from "@lumiere/ui/components/assistant-native-form-provider"
 import { ALPHA_ASSISTANT_CAPABILITIES, ASSISTANT_PAGE_MODULES, assistantActionHref, decodeAssistantAction, getAssistantCapability, isAssistantPageAction, resolveAssistantActionRequest, type AssistantAction, type AssistantActionScope } from "@lumiere/query-hooks/assistant-actions"
@@ -890,6 +891,7 @@ export default function ModulesShell({
           <ChatterUploaderProvider value={useWebChatterUploader}>
             <EntityCurrencyBoundary>
               <ModulePageCompositionProvider>
+              <WorkspaceCalendarChecks />
               <ModulesContent firstOrgProfile={firstOrgProfile}>{children}</ModulesContent>
               </ModulePageCompositionProvider>
             </EntityCurrencyBoundary>

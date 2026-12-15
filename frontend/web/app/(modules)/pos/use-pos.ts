@@ -25,6 +25,7 @@ import {
   useUpdatePosTerminal,
 } from '@lumiere/query-hooks/hooks/pos';
 import type { CreatePosConfigParams, CreatePosOrderParams } from '@lumiere/stdb/types';
+import { closingCashAmount } from './pos-cash-review';
 
 export const POS_CATEGORIES = [
   'All',
@@ -381,9 +382,11 @@ export function usePOS(
   const closeSession = useCallback(
     (data: Record<string, unknown>) =>
       runLifecycle(async () => {
+        const closingBalance = closingCashAmount(data.closingBalance);
+        if (closingBalance == null) throw new Error('Enter a valid non-negative counted balance.');
         await closePosSession.mutateAsync({
           sessionId: requireNumericId(data.sessionId, 'Session ID'),
-          closingBalance: Number(data.closingBalance) || 0,
+          closingBalance,
         });
       }),
     [closePosSession, requireNumericId, runLifecycle],

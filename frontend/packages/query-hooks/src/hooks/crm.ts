@@ -10,7 +10,7 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 
-import { apiFetch, fetchQueryList, coalesceQueryInitialData, rqBigIntKey, type QueryRows } from "../http"
+import { apiFetch, fetchQueryList, rqBigIntKey, type QueryRows } from "../http"
 import { invalidateResourceQueries, useSubscriptionAwareQuery } from "../subscription-query"
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
 import type { QueryRowFor } from "@lumiere/stdb/query-row-map"
@@ -140,8 +140,9 @@ export function useOpportunityStages(
 export function useContacts(
   organizationId: bigint,
   initialData?: Contact[],
+  scopeKey?: string,
 ) {
-  return useSubscriptionAwareQuery('contacts', organizationId, { initialData })
+  return useSubscriptionAwareQuery('contacts', organizationId, { initialData, scopeKey })
 }
 
 /** Phone, WhatsApp, and mobile-money identities for CRM contacts. */
@@ -830,7 +831,15 @@ export function useCompleteActivity(organizationId: bigint) {
       if (!effect) throw new Error("Activity did not read back as done")
       return effect
     },
-    onSuccess: () => invalidateResourceQueries(qc, organizationId, ['activities']),
+    onSettled: async () => {
+      // Completing an activity also releases its future blocks. Calendar reads are
+      // HTTP-only even when CRM subscriptions are active, so recheck both after
+      // any uncertain write/readback as well as a confirmed completion.
+      invalidateResourceQueries(qc, organizationId, ['activities'])
+      await Promise.all(['calendar-events', 'activities'].map(resource =>
+        qc.invalidateQueries({ queryKey: [resource, rqBigIntKey(organizationId), 'calendar-workspace'] }),
+      ))
+    },
   })
 }
 
@@ -1174,7 +1183,7 @@ export function useUpdateOpportunityPresence() {
   })
 }
 
-export function useClearOpportunityPresence(organizationId: bigint) {
+export function useClearOpportunityPresence(_organizationId: bigint) {
   return useMutation<void, Error, ScalarId>({
     mutationFn: async (opportunityId) => {
       const { urlPath, init } = stdbBffCommandPost("clear_opportunity_presence", { opportunityId: toScalarU64(opportunityId) })
@@ -1236,16 +1245,19 @@ export function useContactRelationshipInsights(
 export function useCrmConversations(
   organizationId: bigint,
   initialData?: QueryRowFor<"crm-conversations">[],
+  scopeKey?: string,
 ) {
-  return useSubscriptionAwareQuery("crm-conversations", organizationId, { initialData })
+  return useSubscriptionAwareQuery("crm-conversations", organizationId, { initialData, scopeKey })
 }
 
 export function useCrmConversationMessages(
   organizationId: bigint,
   initialData?: QueryRowFor<"crm-conversation-messages">[],
+  scopeKey?: string,
 ) {
   return useSubscriptionAwareQuery("crm-conversation-messages", organizationId, {
     initialData,
+    scopeKey,
   })
 }
 

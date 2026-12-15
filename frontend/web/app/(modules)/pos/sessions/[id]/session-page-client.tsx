@@ -4,6 +4,9 @@ import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslation } from '@lumiere/i18n';
+import { useErpSession } from '@lumiere/erp-session';
+import { useRBAC } from '@lumiere/ui/lib/rbac-context';
+import { parsePermissionString } from '@lumiere/ui/lib/rbac-defaults';
 import {
   Button,
   EntityDetail,
@@ -43,8 +46,11 @@ import type { PosConfig, PosSession } from '@lumiere/stdb/types';
 import { usePosModuleSubscription } from '@/lib/module-subscription-hooks';
 import { useRecordNavigation } from '@/hooks/use-record-navigation';
 import { hasValidOrganizationId, orgBigInts } from '@/lib/org-scoped';
+import { personIdentity } from '@/lib/authorized-people';
 import { posOrderDisplayRow } from '../../pos-order-rows';
 import { cashDifference, isPosSessionOpen, posSessionStatusBar } from '../../pos-session';
+import { RegisterReports } from '../../register-reports';
+import { closingCashAmount, matchesDrawerScope } from '../../pos-cash-review';
 
 interface PosSessionPageClientProps {
   sessionId: string;
@@ -55,14 +61,17 @@ interface PosSessionPageClientProps {
 
 type Row = Record<string, unknown>;
 
-const TAB_IDS = ['overview', 'orders', 'discussion', 'audit'] as const;
+const TAB_IDS = ['overview', 'cash-review', 'orders', 'discussion', 'audit'] as const;
 type TabId = (typeof TAB_IDS)[number];
+const closePermission = parsePermissionString('pos_session:close');
 
 export function PosSessionPageClient(props: PosSessionPageClientProps) {
+  const actor = useErpSession();
   if (!hasValidOrganizationId(props.organizationId)) {
     return <MissingOrganization />;
   }
-  return <PosSessionPageLoaded {...props} organizationId={props.organizationId} />;
+  const pageKey = [props.organizationId, props.sessionId, actor.identity, actor.activeCompanyId].join('/');
+  return <PosSessionPageLoaded key={pageKey} {...props} organizationId={props.organizationId} />;
 }
 
 function PosSessionPageLoaded({
@@ -78,9 +87,11 @@ function PosSessionPageLoaded({
   const searchParams = useSearchParams();
   const { orgId } = orgBigInts(organizationId);
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? undefined;
+  const actor = useErpSession();
+  const { currentUser, checkPermission, permissionsReady } = useRBAC();
 
-  const { data: sessions = [], isLoading } = usePosSessions(orgId, initialSessions);
-  const { data: configs = [] } = usePosConfigs(orgId, initialConfigs);
+  const { data: sessions = [], isLoading, isError: sessionsError } = usePosSessions(orgId, initialSessions);
+  const { data: configs = [], isError: configsError } = usePosConfigs(orgId, initialConfigs);
   const orders = usePosOrders(orgId, operatingCompanyId);
   const sessionOrders = useMemo(
     () => filterPosOrdersBySession(orders.rows, sessionId).map(posOrderDisplayRow),
@@ -90,7 +101,7 @@ function PosSessionPageLoaded({
   const computeTotals = useComputePosSessionTotals(orgId);
   const openSession = useOpenPosSession(orgId);
 
-  const [closing, setClosing] = useState(false);
+  const [closing, setClosing] = useState<{ scope: string; count?: number } | null>(null);
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState<string | null>(null);
   const [closeError, setCloseError] = useState<string | null>(null);
@@ -99,11 +110,9 @@ function PosSessionPageLoaded({
     () => (sessions as unknown as Row[]).find((row) => String(row.id) === sessionId),
     [sessions, sessionId],
   );
-  const configName = useMemo(() => {
-    const id = String(session?.configId ?? session?.config_id ?? '');
-    const config = (configs as unknown as Row[]).find((row) => String(row.id) === id);
-    return config ? String(config.name ?? id) : id;
-  }, [configs, session]);
+  const configId = String(session?.configId ?? session?.config_id ?? '');
+  const config = (configs as unknown as Row[]).find((row) => String(row.id) === configId);
+  const configName = String(config?.name ?? configId);
 
   const navigation = useRecordNavigation<Row>({
     rows: sessions as unknown as Row[],
@@ -112,6 +121,7 @@ function PosSessionPageLoaded({
     labelOf: (row) => String(row.name || row.id),
   });
 
+  const messageId = searchParams.get('cashReportMessageId');
   const requestedTab = searchParams.get('tab');
   const activeTab: TabId = (TAB_IDS as readonly string[]).includes(requestedTab ?? '')
     ? (requestedTab as TabId)
@@ -158,7 +168,21 @@ function PosSessionPageLoaded({
   const label = String(session.name || '').trim() || `#${sessionId}`;
   const status = posSessionStatusBar(session, t);
   const open = isPosSessionOpen(session);
-  const difference = cashDifference(session);
+  const closable = status.current === 'opened' || status.current === 'closingcontrol';
+  const registerCurrencyId = config?.currencyId ?? config?.currency_id;
+  const methodIds = config?.paymentMethodIds ?? config?.payment_method_ids;
+  const openingCash = session.cashRegisterBalanceStart ?? session.cash_register_balance_start;
+  const scopeReady = !sessionsError && !configsError && actor.organizationId === organizationId &&
+    actor.activeCompanyReady && actor.identity && actor.identity !== 'unknown' &&
+    permissionsReady && currentUser?.id === actor.identity &&
+    matchesDrawerScope(session, config, orgId, operatingCompanyId);
+  const opener = session.userId ?? session.user_id;
+  const canPrefill = scopeReady && closable && closePermission && closePermission.action !== '*' &&
+    checkPermission(closePermission.resource, closePermission.action).allowed &&
+    (opener == null || (personIdentity(opener) != null && personIdentity(opener) === personIdentity(actor.identity)));
+  const scope = [orgId, operatingCompanyId, actor.identity, sessionId, configId, registerCurrencyId,
+    status.current, openingCash, session.orderCount ?? session.order_count].join('/');
+  const showClose = closing?.scope === scope && closable && (closing.count == null || canPrefill);
 
   const closeForm: FormConfig = {
     id: 'pos-close-session-page',
@@ -168,13 +192,14 @@ function PosSessionPageLoaded({
       {
         id: 'session',
         fields: [
-          { id: 'closing-balance', type: 'number', name: 'closingBalance', label: t('pos.admin.forms.fields.closingBalance'), width: 'full' },
+          { id: 'closing-balance', type: 'number', name: 'closingBalance', required: true,
+            defaultValue: closing?.count, validation: { min: 0 }, step: 0.000001,
+            label: t('pos.admin.forms.fields.closingBalance'), width: 'full' },
         ],
       },
     ],
   };
 
-  const configId = String(session.configId ?? session.config_id ?? '');
   const openForm: FormConfig = mergeFieldDefaultValues(
     mergeSelectOptionsForFields(posFormConfigs(t).openSession, {
       configId: [{ value: configId, label: configName || configId }],
@@ -194,8 +219,10 @@ function PosSessionPageLoaded({
           { key: 'startAt', label: t('pos.session.startAt', { defaultValue: 'Opened' }), type: 'datetime' as const },
           { key: 'stopAt', label: t('pos.session.stopAt', { defaultValue: 'Closed' }), type: 'datetime' as const },
           { key: 'cashRegisterBalanceStart', label: t('pos.session.cashStart', { defaultValue: 'Opening cash' }), type: 'currency' as const },
-          { key: 'cashRegisterBalanceEndReal', label: t('pos.session.cashEnd', { defaultValue: 'Counted cash' }), type: 'currency' as const },
-          { key: 'cashDifference', label: t('pos.session.cashDifference', { defaultValue: 'Difference' }), type: 'currency' as const },
+          ...(status.current === 'closed' ? [
+            { key: 'cashRegisterBalanceEndReal', label: t('pos.session.cashEnd', { defaultValue: 'Counted cash' }), type: 'currency' as const },
+            { key: 'cashDifference', label: t('pos.session.openingChange', { defaultValue: 'Change since opening' }), type: 'currency' as const },
+          ] : []),
         ],
       },
     ],
@@ -235,7 +262,10 @@ function PosSessionPageLoaded({
               >
                 {t('pos.admin.forms.computeTotals.title')}
               </Button>
-              <Button size="sm" data-testid="pos-session-close" onClick={() => setClosing(true)}>
+              <Button size="sm" disabled={!closable} data-testid="pos-session-close" onClick={() => {
+                setCloseError(null);
+                setClosing({ scope });
+              }}>
                 {t('pos.admin.forms.closeSession.title')}
               </Button>
             </>
@@ -251,7 +281,33 @@ function PosSessionPageLoaded({
           {
             id: 'overview',
             label: t('common.overview', { defaultValue: 'Overview' }),
-            content: <EntityDetail config={detailConfig} data={{ ...session, configName, cashDifference: difference }} />,
+            content: <EntityDetail config={detailConfig} data={{ ...session, configName, cashDifference: cashDifference(session) }} />,
+          },
+          {
+            id: 'cash-review',
+            label: t('pos.cash.title', { defaultValue: 'Cash review' }),
+            content: !scopeReady || !operatingCompanyId || !actor.identity ? (
+              <p>{t('pos.cash.scope', { defaultValue: 'Select the company that owns this register and refresh to review cash.' })}</p>
+            ) : activeTab === 'cash-review' ? (
+              <RegisterReports
+                key={scope + '/' + (messageId ?? '')}
+                organizationId={orgId}
+                actorId={actor.identity}
+                configId={configId}
+                sessionId={sessionId}
+                messageId={messageId}
+                open={closable}
+                registerCurrencyId={registerCurrencyId}
+                companyId={operatingCompanyId}
+                methodIds={Array.isArray(methodIds) && checkPermission('pos_payment_method', 'read').allowed ? methodIds : undefined}
+                opening={openingCash}
+                canCreateActivity={checkPermission('activity', 'create').allowed}
+                onPrefill={canPrefill ? (count) => {
+                  setCloseError(null);
+                  setClosing({ scope, count });
+                } : undefined}
+              />
+            ) : null,
           },
           {
             id: 'orders',
@@ -345,12 +401,13 @@ function PosSessionPageLoaded({
         />
       ) : null}
 
-      {closing ? (
+      {showClose ? (
         <FormModal
+          key={scope}
           open
           onOpenChange={(next) => {
             if (!next) {
-              setClosing(false);
+              setClosing(null);
               setCloseError(null);
             }
           }}
@@ -361,8 +418,13 @@ function PosSessionPageLoaded({
           onSubmit={async (formData) => {
             setCloseError(null);
             try {
-              await closeSession.mutateAsync({ sessionId: id, closingBalance: Number(formData.closingBalance) || 0 });
-              setClosing(false);
+              const closingBalance = closingCashAmount(formData.closingBalance);
+              if (closingBalance == null) throw new Error(t('pos.cash.invalidClose', { defaultValue: 'Enter a valid non-negative counted balance.' }));
+              if (closing?.count != null && closingBalance !== closing.count) {
+                throw new Error(t('pos.cash.changed', { defaultValue: 'The count changed. Return to Cash review to check the revised amount.' }));
+              }
+              await closeSession.mutateAsync({ sessionId: id, closingBalance });
+              setClosing(null);
             } catch (error) {
               setCloseError(error instanceof Error ? error.message : String(error));
             }

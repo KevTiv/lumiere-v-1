@@ -1,4 +1,7 @@
 "use client"
+import type { HistoryItem } from "../messages/whatsapp-history-types"
+import { WhatsAppHandoff, recordHistoryUse, verifyHistoryUse } from "../../../components/whatsapp-handoff"
+import { historyCurrencyMatches, historyMarker, paymentDefaults, saveHistoryEntry, useHistoryGuard } from "@/lib/whatsapp-submit"
 import { buildManualInvoiceCatalog, manualInvoiceAccountChoices, manualInvoiceJournalChoices, manualInvoiceTaxChoices } from "./features/manual-invoice-catalog"
 import { journalImportReadinessAction, journalLineImportReadinessAction } from "./journal-import-readiness"
 import { useTaxDeadlineAdministration } from "./features/use-tax-deadline-administration"
@@ -709,7 +712,8 @@ function AccountingClientReady({
   const { askForm: showForm, cancelForm, formDialog } = useFormDialog()
   const [promptWorkspace, setPromptWorkspace] = useState<string | null>(null)
   const [moduleFormWorkspace, setModuleFormWorkspace] = useState<string | null>(null)
-  const { currentUser, checkPermission } = useRBAC()
+  const { identity } = useErpSession()
+  const { currentUser, checkPermission, permissionsReady } = useRBAC()
   const runtimeRoleId = resolveRuntimeFormRoleId(currentUser?.roles)
   const moduleConfigBase = useMemo(() => accountingModuleConfig(t), [t])
   const accountingTabIds = useMemo(
@@ -739,7 +743,9 @@ function AccountingClientReady({
   const { orgId } = orgBigInts(organizationId)
 
   // Quick-action form modal (dashboard tab)
-  const [quickActionForm, setQuickActionForm] = useState<{ form: FormConfig; action: string } | null>(null)
+  const canPreparePayment = companyAvailable && permissionsReady !== false && checkPermission("payment", "create").allowed
+  const historyGuard = useHistoryGuard({ module: "payment", organizationId: orgId, companyId: operatingCompanyId, identity, allowed: canPreparePayment })
+  const [quickActionForm, setQuickActionForm] = useState<{ form: FormConfig; action: string; history?: HistoryItem } | null>(null)
   // Invoice detail modal
   const [selectedInvoice, setSelectedInvoice] = useState<AccountMove | null>(null)
   // Invoice/bill record sheet (row click on invoices/bills tabs)
@@ -795,6 +801,7 @@ function AccountingClientReady({
   // Their workspace dependencies remain live until the original dialog is dismissed.
   const readPlan = accountingReadPlan(accountingActiveTab, [
     promptWorkspace,
+    canPreparePayment && searchParams.has("whatsappHistory") && "payments",
     moduleFormWorkspace,
     paymentOperationsLocked && "payment-operations",
     quickActionForm && ACCOUNTING_ACTION_WORKSPACES[quickActionForm.action],
@@ -4264,7 +4271,8 @@ function AccountingClientReady({
     budgetLine: "budgets",
     analytic: "analytic",
   }
-  const quickActionUsable = quickActionForm == null || actionUsable(quickActionForm.action)
+  const quickActionUsable = quickActionForm == null || (actionUsable(quickActionForm.action)
+    && (!quickActionForm.history || historyGuard.current(quickActionForm.history)))
   const csvUsable = csvKind == null || tabUsable(csvTabs[csvKind])
   // Overview can open these dialogs while a different source's tab is active.
   // Close them when their own primary reads stop being usable.
@@ -4324,6 +4332,7 @@ function AccountingClientReady({
     _tabId: string,
     action: string,
     formData: Record<string, unknown>,
+    history?: HistoryItem,
   ) => {
     if (!companyAvailable) throw new Error("Select an active company before saving this accounting form.")
     if (isAccountingDataAction(action) && dataState[actionTabs[action]].status !== "ready") {
@@ -4383,7 +4392,31 @@ function AccountingClientReady({
     } else if (action === "createAccountPayment") {
       const p = toCreatePaymentParamsFromManualForm(formData, operatingCompanyId)
       if (!p) throw new Error(t("accounting.forms.invalidEntries", { defaultValue: "Check the required fields and selected records. No save was sent; your entries are retained." }))
-      await createAccountPayment.mutateAsync(p)
+      if (!history) return createAccountPayment.mutateAsync(p)
+      if (!p.date || !["InBound", "OutBound"].includes(String(formData.paymentType))
+        || !["Customer", "Supplier"].includes(String(formData.partnerType))) {
+        throw new Error(t("accounting.history.invalid", { defaultValue: "Select a date, payment direction and partner type." }))
+      }
+      if (!historyCurrencyMatches(history.proposal, p.currencyId, currencyCodeMap(currencies))) {
+        throw new Error(t("accounting.history.currency", {
+          defaultValue: "Select the approved payment currency ({{currency}}).", currency: history.proposal.currency,
+        }))
+      }
+      const payment = { ...p, idempotencyKey: "create-payment:" + historyMarker(history) }
+      await historyGuard.run(history, async () => {
+        const linked = await saveHistoryEntry({
+          item: history, target: { module: "payment", params: payment }, current: historyGuard.current,
+          read: () => fetchQueryList("/api/query/account-payments", "Payment could not be verified."),
+          verify: verifyHistoryUse, create: () => createAccountPayment.mutateAsync(payment), receipt: recordHistoryUse,
+        })
+        if (!historyGuard.current(history)) return
+        if (!linked) toast({
+          variant: "destructive",
+          title: t("accounting.history.saved", { defaultValue: "Payment draft saved" }),
+          description: t("accounting.history.unlinked", { defaultValue: "The link to the report could not be verified. Check the existing draft before creating another." }),
+        })
+        historyGuard.finish(history)
+      })
     } else if (action === "createPaymentTerm") {
       const p = toCreatePaymentTermParamsFromForm(formData)
       if (!p) throw new Error(t("accounting.forms.invalidEntries", { defaultValue: "Check the required fields and selected records. No save was sent; your entries are retained." }))
@@ -5673,6 +5706,15 @@ function AccountingClientReady({
     <CurrencyFormatProvider currencies={currencies} defaultCode={operatingCompanyCurrencyCode}>
     <ReconciliationMoveLineProvider value={reconciliationSelectionContext}>
       {activeTabUsable && formDialog}
+      {canPreparePayment && dataState.payments.status === "ready" && (
+        <WhatsAppHandoff modules={["payment"]} onUse={history => {
+          if (!historyGuard.current(history) || quickActionForm || paymentOperationsLocked) return
+          setQuickActionForm({
+            action: "createAccountPayment", history,
+            form: mergeFieldDefaultValues(accountPaymentFormConfig, paymentDefaults(history.proposal, currencySelectOptions)),
+          })
+        }} />
+      )}
       {companyAvailable ? <a href="/settings?section=finance-setup" className="mb-3 inline-block text-sm font-medium text-primary underline">Guided company setup</a> : null}
       {companyAvailable ? <AccountingSetupReadinessPanel
         setup={accountingSetup}
@@ -5727,7 +5769,7 @@ function AccountingClientReady({
         dataState={overdueQueue && dataState.invoices.status === "ready"
           ? { ...dataState, invoices: invoiceListState }
           : dataState}
-        onFormSubmit={handleFormSubmit}
+        onFormSubmit={(tab, action, values) => handleFormSubmit(tab, action, values)}
         renderCreatePreview={(_tabId, values, form) => renderAccountingAuthoringPreview(values, form)}
         onRowClick={handleEntityRowClick}
         activeTab={accountingActiveTab}
@@ -6112,11 +6154,17 @@ function AccountingClientReady({
 
       {/* Dashboard quick-action form modal */}
       <RuntimeFormModal
+        key={quickActionForm?.history?.id ?? "native"}
         open={quickActionForm !== null && quickActionUsable}
-        onOpenChange={(open) => !open && setQuickActionForm(null)}
+        onOpenChange={(open) => !open && !historyGuard.busy && setQuickActionForm(null)}
         staticConfig={quickActionForm?.form ?? journalEntryFormConfig}
+        draft={quickActionForm?.history ? false : undefined}
+        isPending={historyGuard.busy}
+        formLeadingActions={quickActionForm?.history ? <p className="text-sm">{t("accounting.history.confirm", {
+          defaultValue: "Verify the amount and currency, then choose the direction, partner and journal. Saving creates a draft payment.",
+        })}</p> : undefined}
         draftKey={`company:${operatingCompanyId}`}
-        aiAssist={assistantFormRequest?.tabId === "journal-entries" ? { companyId: Number(operatingCompanyId), entityType: "account_move", initialPrompt: assistantFormRequest.prompt } : undefined}
+        aiAssist={!quickActionForm?.history && assistantFormRequest?.tabId === "journal-entries" ? { companyId: Number(operatingCompanyId), entityType: "account_move", initialPrompt: assistantFormRequest.prompt } : undefined}
         renderPreview={(values) => renderAccountingAuthoringPreview(values, quickActionForm?.form ?? journalEntryFormConfig)}
         closeOnSubmit={false}
         showSubmitSuccessToast={false}
@@ -6127,7 +6175,7 @@ function AccountingClientReady({
         onSubmit={async (formData) => {
           if (!quickActionForm) return
           try {
-            await handleFormSubmit("dashboard", quickActionForm.action, formData)
+            await handleFormSubmit("dashboard", quickActionForm.action, formData, quickActionForm.history)
             setQuickActionForm(null)
           } catch (e) {
             toast({

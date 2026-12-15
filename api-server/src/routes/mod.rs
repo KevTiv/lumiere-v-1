@@ -34,6 +34,12 @@ mod settings;
 mod statement_imports;
 mod statutory_adapters;
 mod vertical_packs;
+mod calendar_bridge;
+mod team_chat;
+mod register_reports;
+mod meta_groups;
+mod whatsapp_history;
+mod meta_outbound;
 mod whatsapp_webhooks;
 
 use std::sync::Arc;
@@ -76,5 +82,11 @@ pub fn domain_router() -> Router<Arc<AppState>> {
         .merge(statutory_adapters::router())
         .merge(rwanda_statutory_readiness::router())
         .merge(vertical_packs::router())
+        .merge(calendar_bridge::router())
+        .merge(team_chat::router())
+        .merge(register_reports::router())
+        .merge(meta_groups::router())
+        .merge(whatsapp_history::router())
+        .merge(meta_outbound::router())
         .merge(whatsapp_webhooks::router())
 }

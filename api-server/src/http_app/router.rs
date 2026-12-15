@@ -35,7 +35,10 @@ pub(super) fn app(state: Arc<AppState>, cors: CorsLayer) -> Router {
         .nest("/v1", v1)
         .layer(CookieManagerLayer::new())
         .layer(cors)
-        .layer(TraceLayer::new_for_http())
+        // Verification callbacks can carry secrets in the query string.
+        .layer(TraceLayer::new_for_http().make_span_with(|request: &axum::extract::Request| {
+            tracing::debug_span!("request", method = %request.method(), path = request.uri().path())
+        }))
         .layer(from_fn(track_http_metrics))
         .with_state(state)
 }

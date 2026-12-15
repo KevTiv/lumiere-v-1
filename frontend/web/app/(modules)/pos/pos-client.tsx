@@ -1,6 +1,8 @@
 "use client"
 
 import { useMemo, useState } from "react"
+import { useSearchParams } from "next/navigation"
+import { cashReportMessageId } from "./pos-cash-review"
 import { useTranslation } from "@lumiere/i18n"
 import { POSPage } from "@lumiere/ui/pos/pos-page"
 import {
@@ -66,6 +68,7 @@ function PosClientLoaded({
   const { t } = useTranslation()
   const { orgId } = orgBigInts(organizationId)
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n
+  const messageId = cashReportMessageId(useSearchParams().get("cashReportMessageId"))
   const moduleConfig = useMemo(() => posModuleConfig(t), [t])
   const { activeTab, setActiveTab } = useModuleTab("register", moduleConfig.tabs.map((tab) => tab.id))
   const [posAction, setPosAction] = useState<PosFormAction | null>(null)
@@ -196,7 +199,15 @@ function PosClientLoaded({
           </div>
           <EntityView config={posTerminalsAdminTableConfig(t)} data={pos.terminals} />
           <EntityView config={posConfigsAdminTableConfig(t)} data={pos.configs} />
-          <EntityView config={posSessionsAdminTableConfig(t, { recordHref: posSessionHref })} data={pos.sessions} />
+          {messageId ? (
+            <p className="text-sm">{messageId.startsWith("history-")
+              ? t("pos.cash.selectHistoricalSession", { defaultValue: "Choose the matching register session for this user-supplied report. Check the store, date and till. Closed sessions accept historical evidence only." })
+              : t("pos.cash.selectSession", { defaultValue: "Select the open session for this WhatsApp report. Check the store and register before saving." })}</p>
+          ) : null}
+          <EntityView config={posSessionsAdminTableConfig(t, { recordHref: (session) => {
+            const href = posSessionHref(session)
+            return messageId && href ? href + "?tab=cash-review&cashReportMessageId=" + messageId : href
+          } })} data={pos.sessions} />
           </div>
           </ModulePageComposition>
         </TabsContent>

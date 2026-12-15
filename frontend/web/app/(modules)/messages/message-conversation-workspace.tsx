@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import {
   ArrowLeft,
@@ -46,6 +46,7 @@ export interface MessageConversationWorkspaceProps {
   onSearchChange: (value: string) => void
   onSelectMessage: (id: string | null) => void
   onNewMessage?: () => void
+  tools?: ReactNode
   onReply?: (input: MessageReplyInput) => Promise<{ id: string }>
   onCheckOutcome?: (input: MessageReplyInput) => Promise<{ id: string } | null>
   sourceLabels?: ReadonlyMap<string, string>
@@ -66,6 +67,7 @@ export function MessageConversationWorkspace({
   onSearchChange,
   onSelectMessage,
   onNewMessage,
+  tools,
   onReply,
   onCheckOutcome,
   sourceLabels,
@@ -232,14 +234,17 @@ export function MessageConversationWorkspace({
             })}
           </p>
         </div>
-        {onNewMessage && (
-          <Button className="min-h-11 sm:min-h-8" onClick={onNewMessage}>
-            <Plus />
-            {t("messages.workspace.newMessage", {
-              defaultValue: "New message",
-            })}
-          </Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {tools}
+          {onNewMessage && (
+            <Button className="min-h-11 sm:min-h-8" onClick={onNewMessage}>
+              <Plus />
+              {t("messages.workspace.newMessage", {
+                defaultValue: "New message",
+              })}
+            </Button>
+          )}
+        </div>
       </header>
       <div className="grid min-w-0 overflow-hidden rounded-xl border lg:grid-cols-[minmax(16rem,1fr)_minmax(0,2fr)]">
         <aside

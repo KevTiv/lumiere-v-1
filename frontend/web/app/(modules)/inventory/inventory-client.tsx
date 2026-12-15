@@ -1,5 +1,9 @@
 'use client';
 
+import { WhatsAppHandoff } from '../../../components/whatsapp-handoff';
+import { adjustmentReportForm, adjustmentReportParams } from './whatsapp-adjustment';
+import { useStockHistory } from './use-stock-history';
+import type { StockDraft } from './whatsapp-stock';
 import { isInventoryWorkspaceReadEnabled } from '@lumiere/stdb/subscriptions';
 import { useStockMoveTabActions } from './stock-move-tab-actions';
 import { useInventoryCountTabActions } from './inventory-count-tab-actions';
@@ -500,7 +504,7 @@ function InventoryClientLoaded({
   const readEnabled = (resource: string) => isInventoryWorkspaceReadEnabled(workspace, resource);
   const { t } = useTranslation();
   const { checkPermission, permissionsReady, currentUser } = useRBAC();
-  const { identity, organizationId: sessionOrganizationId } = useErpSession();
+  const { identity, activeCompanyId, organizationId: sessionOrganizationId } = useErpSession();
   const { askForm, cancelForm, formDialog } = useFormDialog();
   const { orgId } = orgBigInts(organizationId);
   const selectedOperatingCompanyId =
@@ -509,6 +513,7 @@ function InventoryClientLoaded({
   const [quickActionForm, setQuickActionForm] = useState<{
     form: FormConfig;
     action: string;
+    history?: StockDraft;
   } | null>(null);
   const [editProductRow, setEditProductRow] = useState<Record<
     string,
@@ -596,7 +601,8 @@ function InventoryClientLoaded({
   const transfersLoading = transfersRead.state.status === 'loading';
   const warehousesRead = moduleCollection(useWarehouses(orgId, initialWarehouses, readEnabled('warehouses')));
   const warehouses = warehousesRead.rows;
-  const adjustmentsRead = moduleCollection(useInventoryAdjustments(orgId, initialAdjustments, readEnabled('inventory-adjustments')));
+  const adjustmentsQuery = useInventoryAdjustments(orgId, initialAdjustments, readEnabled('inventory-adjustments'));
+  const adjustmentsRead = moduleCollection(adjustmentsQuery);
   const adjustments = adjustmentsRead.rows;
   const locationsRead = moduleCollection(useStockLocations(orgId, initialStockLocations, readEnabled('stock-locations')));
   const locations = locationsRead.rows;
@@ -3607,7 +3613,16 @@ function InventoryClientLoaded({
     productCategory: 'product-categories', product: 'products', productVariant: 'products',
     warehouse: 'warehouses', stockLocation: 'locations', stockQuant: 'stock', lot: 'lots',
   };
-  const quickActionUsable = quickActionForm == null || tabUsable(actionTabs[quickActionForm.action]);
+  const historyReady = workspace === 'inventory' && permissionsReady !== false && !!currentUser &&
+    operatingCompanyId > 0n && String(activeCompanyId) === String(operatingCompanyId) && String(sessionOrganizationId) === String(orgId) &&
+    checkPermission('inventory_adjustment', 'create').allowed &&
+    [adjustmentsRead, productsRead, locationsRead, adjustmentReasonsRead].every(read => read.state.status === 'ready');
+  const stockHistory = useStockHistory(
+    { module: 'inventory', organizationId: orgId, companyId: operatingCompanyId, actor: identity },
+    historyReady, quickActionForm?.history, adjustmentsQuery.refetch,
+  );
+  const stockChoices = { products, locations, reasons: adjustmentReasons };
+  const quickActionUsable = stockHistory.usable && (quickActionForm == null || tabUsable(actionTabs[quickActionForm.action]));
   const csvSourceTab = csvKind == null ? undefined : csvTabs[csvKind];
   const csvSourceState = csvSourceTab == null ? undefined : dataState[csvSourceTab];
   const productsUsable = tabUsable('products');
@@ -3936,6 +3951,17 @@ function InventoryClientLoaded({
   return (
     <>
       {activeTabUsable && formDialog}
+      {historyReady && <WhatsAppHandoff
+        modules={['inventory']}
+        onUseLabel={t('inventory.historyDraft.begin', { defaultValue: 'Prepare stock adjustment' })}
+        onUse={(item) => {
+          const history = stockHistory.open(item);
+          if (!history) return;
+          const form = adjustmentReportForm(adjustmentFormConfig, history, stockChoices,
+            t('inventory.historyDraft.reason', { defaultValue: 'Adjustment reason' }));
+          setQuickActionForm({ form, action: 'createInventoryAdjustment', history });
+        }}
+      />}
       {workspace === 'warehouse' && <WarehouseSetupNotice
         status={setup.status}
         canManage={permissionsReady !== false && checkPermission('warehouse', 'create').allowed}
@@ -4106,12 +4132,22 @@ function InventoryClientLoaded({
         }}
       />
       <FormModal
+        key={quickActionForm?.history?.reference}
         open={quickActionForm !== null && quickActionUsable}
         onOpenChange={(open) => !open && setQuickActionForm(null)}
         config={quickActionForm?.form ?? productFormConfig}
         isPending={isFormMutationPending}
+        draft={quickActionForm?.history ? false : undefined}
+        showSubmitSuccessToast={quickActionForm?.history ? false : undefined}
         onSubmit={async (formData) => {
-          if (quickActionForm) {
+          if (quickActionForm?.history) {
+            const params = adjustmentReportParams(formData, quickActionForm.history, stockChoices);
+            if (!params) throw new Error(t('inventory.historyDraft.invalid', {
+              defaultValue: 'Choose a current product, internal location and active reason. Enter the physical count in the product stock unit.',
+            }));
+            await stockHistory.save(quickActionForm.history, () => createInventoryAdjustment.mutateAsync(params));
+            setQuickActionForm(null);
+          } else if (quickActionForm) {
             await handleFormSubmit(
               'dashboard',
               quickActionForm.action,

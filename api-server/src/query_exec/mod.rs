@@ -11,6 +11,7 @@ mod access_control;
 mod accounting;
 mod ai;
 mod authoritative;
+mod calendar;
 mod company_scope;
 mod crm;
 mod documents;
@@ -491,6 +492,10 @@ async fn read_resource_query_for_company(
             DocumentReadProjection::List,
         )
         .await;
+    }
+
+    if resource == "calendar-events" {
+        return calendar::read_events(client, organization_id, identity_hex, fa).await;
     }
 
     let Some(reg) = registry_get(resource) else {

@@ -41,6 +41,7 @@ ENV LUMIERE_IMPORT_PREPARE_SCRIPT=/app/scripts/import-task-prepare.py
 ENV LUMIERE_WORKBOOK_EXTRACT_SCRIPT=/app/scripts/workbook-extract.py
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates python3 libseccomp2 \
+  && if [ "$BIN" = receipt-worker ]; then apt-get install -y --no-install-recommends util-linux poppler-utils tesseract-ocr tesseract-ocr-eng; fi \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=builder "/app/target/release/${BIN}" /usr/local/bin/lumiere-service
 COPY --from=builder /app/erp-skills/ /app/erp-skills/

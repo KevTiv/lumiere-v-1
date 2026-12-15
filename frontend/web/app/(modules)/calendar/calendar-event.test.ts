@@ -53,6 +53,14 @@ test('status bar runs draft to confirmed, cancelled outside the flow', () => {
   assert.equal(eventStatusBar({ state: 'cancelled' }, t).terminal?.label, 'Cancelled');
 });
 
+test('editing without privacy retains the original visibility or leaves hidden values untouched', () => {
+  const form = { name: 'Review', start: '2026-10-06T09:00', stop: '2026-10-06T10:00' };
+  assert.equal(updateCalendarEventParams(form, 'confirmed', 'UTC', { privacy: 'private' })?.privacy, 'private');
+  assert.equal(updateCalendarEventParams({ ...form, privacy: '' }, 'confirmed', 'UTC', { privacy: 'confidential' })?.privacy, 'confidential');
+  assert.equal(updateCalendarEventParams(form)?.privacy, undefined);
+  assert.equal(updateCalendarEventParams({ ...form, privacy: 'public' }, 'confirmed', 'UTC', { privacy: 'private' })?.privacy, 'public');
+});
+
 test('the edit keeps the given state', () => {
   const form = { name: 'x', start: '2026-10-06T09:00', stop: '2026-10-06T10:00' };
 

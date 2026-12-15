@@ -45,11 +45,11 @@ use upload_policy::{
 
 #[path = "document_blob_inspection.rs"]
 mod inspection;
-pub(crate) use inspection::BlobInspectionReceipt;
 use inspection::{
     ensure_inspected_blob, inspect_blob, maximum_profile_bytes, require_ai_eligibility,
     validate_file_declaration,
 };
+pub(crate) use inspection::{validate_receipt_profile, BlobInspectionReceipt};
 
 #[cfg(test)]
 #[path = "document_blob_route_tests.rs"]
@@ -1018,12 +1018,26 @@ async fn read_completed_scoped_blob(
 /// Limit decoded pixels before giving an image to Chromium. Only PNG and JPEG
 /// signatures with bounded dimensions are admitted; SVG, HTML and remote assets never are.
 fn validate_branding_raster(content_type: &str, bytes: &[u8]) -> Result<(), ApiError> {
-    let invalid = || {
-        ApiError::Unprocessable(
+    let (width, height) = png_or_jpeg_dimensions(content_type, bytes, false)?;
+    if width == 0
+        || height == 0
+        || width > 4096
+        || height > 4096
+        || u64::from(width) * u64::from(height) > 4_000_000
+    {
+        return Err(ApiError::Unprocessable(
             "invoice logo must be a valid PNG or JPEG within 4096px and 4 megapixels".into(),
-        )
-    };
-    let dimensions = match content_type {
+        ));
+    }
+    Ok(())
+}
+
+fn png_or_jpeg_dimensions(
+    content_type: &str,
+    bytes: &[u8],
+    require_jpeg_scan: bool,
+) -> Result<(u32, u32), ApiError> {
+    match content_type {
         "image/png"
             if bytes.starts_with(b"\x89PNG\r\n\x1a\n")
                 && bytes.get(8..16) == Some(&b"\0\0\0\rIHDR"[..])
@@ -1042,25 +1056,16 @@ fn validate_branding_raster(content_type: &str, bytes: &[u8]) -> Result<(), ApiE
             width.zip(height)
         }
         "image/jpeg" if bytes.starts_with(&[0xff, 0xd8]) && bytes.ends_with(&[0xff, 0xd9]) => {
-            jpeg_dimensions(bytes)
+            jpeg_dimensions(bytes, require_jpeg_scan)
         }
         _ => None,
     }
-    .ok_or_else(invalid)?;
-    let (width, height) = dimensions;
-    if width == 0
-        || height == 0
-        || width > 4096
-        || height > 4096
-        || u64::from(width) * u64::from(height) > 4_000_000
-    {
-        return Err(invalid());
-    }
-    Ok(())
+    .ok_or_else(|| ApiError::Unprocessable("invalid PNG or JPEG image".into()))
 }
 
-fn jpeg_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+fn jpeg_dimensions(bytes: &[u8], require_scan: bool) -> Option<(u32, u32)> {
     let mut offset = 2;
+    let mut frame = None;
     while offset < bytes.len() {
         if bytes.get(offset) != Some(&0xff) {
             return None;
@@ -1070,7 +1075,7 @@ fn jpeg_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
         }
         let marker = *bytes.get(offset)?;
         offset += 1;
-        if matches!(marker, 0xd9 | 0xda) {
+        if marker == 0xd9 {
             return None;
         }
         if matches!(marker, 0x01 | 0xd0..=0xd8) {
@@ -1081,14 +1086,33 @@ fn jpeg_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
             return None;
         }
         let segment = bytes.get(offset..offset.checked_add(length)?)?;
-        if matches!(marker, 0xc0..=0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf) {
-            if segment.len() < 8 {
+        if marker == 0xda {
+            // A start-of-scan segment must follow the frame with a component
+            // table and leave space for image data before the EOI marker.
+            let components = usize::from(*segment.get(2)?);
+            if !(1..=4).contains(&components)
+                || length != 6 + 2 * components
+                || bytes.len() - offset - length <= 2
+            {
                 return None;
             }
-            return Some((
+            return frame;
+        }
+        if matches!(marker, 0xc0..=0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf) {
+            if segment.len() < 8 || frame.is_some() {
+                return None;
+            }
+            frame = Some((
                 u32::from(u16::from_be_bytes([segment[5], segment[6]])),
                 u32::from(u16::from_be_bytes([segment[3], segment[4]])),
             ));
+            if !require_scan {
+                return frame;
+            }
+            let components = usize::from(segment[7]);
+            if !(1..=4).contains(&components) || length != 8 + 3 * components {
+                return None;
+            }
         }
         offset += length;
     }
@@ -1990,7 +2014,7 @@ mod tests {
         png.extend_from_slice(&3000_u32.to_be_bytes());
         assert!(validate_branding_raster("image/png", &png).is_err());
         let mut jpeg = vec![0xff, 0xd8, 0xff, 0xc0, 0, 8, 8, 0, 2, 0, 3, 1];
-        assert_eq!(jpeg_dimensions(&jpeg), Some((3, 2)));
+        assert_eq!(jpeg_dimensions(&jpeg, false), Some((3, 2)));
         jpeg[8] = 0xff;
         jpeg[9] = 0xff;
         assert!(validate_branding_raster("image/jpeg", &jpeg).is_err());

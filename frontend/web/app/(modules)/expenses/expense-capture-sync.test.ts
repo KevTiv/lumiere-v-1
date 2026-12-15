@@ -610,3 +610,17 @@ test("local admission denial stays known unsent and resumes the original request
   assert.equal(result.syncState, "synced")
   assert.equal(result.clientRequestId, item.clientRequestId)
 })
+
+test("expense report re-verification runs before dispatch and retry preserves the exact request identity", async () => {
+  const h = harness()
+  const initial = { ...queued(), clientRequestId: "whatsapp-history:57" }
+  await assert.rejects(syncExpenseCapture(initial, scope, file, {
+    ...h.services, verifyCreate: async () => { throw new Error("expired review") },
+  }), /expired review/)
+  assert.equal(h.calls.create, 0)
+  assert.equal(h.current().syncState, "error")
+  const confirmed = await syncExpenseCapture(h.current(), scope, file, { ...h.services, verifyCreate: async () => {} })
+  assert.equal(confirmed.expenseId, "9007199254740995")
+  assert.equal(h.expenses[0]?.clientRequestId, "whatsapp-history:57")
+  assert.deepEqual(h.calls, { upload: 1, register: 1, create: 1 })
+})

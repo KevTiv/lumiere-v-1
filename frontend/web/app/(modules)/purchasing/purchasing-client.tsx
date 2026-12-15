@@ -1,4 +1,8 @@
 "use client"
+import { WhatsAppHandoff } from "../../../components/whatsapp-handoff"
+import { useStockHistory } from "../inventory/use-stock-history"
+import type { StockDraft } from "../inventory/whatsapp-stock"
+import { requisitionReportForm, requisitionReportValues } from "./whatsapp-requisition"
 import { entityColumnLayouts } from "@lumiere/ui/lib/entity-column-layouts"
 import {
   entityScalarText,
@@ -389,8 +393,8 @@ function PurchasingClientLoaded({
   usePurchasingModuleSubscription()
   const { t, i18n } = useTranslation()
   const financialLocale = i18n.resolvedLanguage ?? i18n.language ?? "en"
-  const { identity } = useErpSession()
-  const { currentUser } = useRBAC()
+  const { identity, activeCompanyId, organizationId: sessionOrganizationId } = useErpSession()
+  const { currentUser, checkPermission, permissionsReady } = useRBAC()
   const runtimeRoleId = resolveRuntimeFormRoleId(currentUser?.roles)
   const { orgId } = orgBigInts(organizationId)
   const { askForm, cancelForm, formDialog } = useFormDialog()
@@ -416,7 +420,7 @@ function PurchasingClientLoaded({
     moduleConfig.defaultTab ?? "dashboard",
     purchasingTabIds,
   )
-  const [quickActionForm, setQuickActionForm] = useState<{ form: FormConfig; action: string } | null>(
+  const [quickActionForm, setQuickActionForm] = useState<{ form: FormConfig; action: string; history?: StockDraft } | null>(
     null,
   )
   const [landedCostDetailRow, setLandedCostDetailRow] = useState<Record<string, unknown> | null>(
@@ -467,7 +471,8 @@ function PurchasingClientLoaded({
   const linesOverBilled = linesOverBilledRead.rows
   const linesRead = moduleCollection(usePurchaseOrderLines(orgId, initialLines))
   const lines = linesRead.rows
-  const requisitionsRead = moduleCollection(usePurchaseRequisitions(orgId, initialRequisitions))
+  const requisitionsQuery = usePurchaseRequisitions(orgId, initialRequisitions)
+  const requisitionsRead = moduleCollection(requisitionsQuery)
   const requisitions = requisitionsRead.rows
   const contactsQuery = useContacts(
     orgId,
@@ -2511,7 +2516,18 @@ function PurchasingClientLoaded({
   const operationTab = (request: PurchasingOperationDialogRequest): PurchasingTab =>
     request.kind === "create-purchase-return" || request.kind === "create-vendor-credit" ? "purchase-returns"
       : request.kind === "create-rfq" ? "rfqs" : "rfq-bids"
-  const quickActionUsable = quickActionForm == null || tabUsable(actionTabs[quickActionForm.action])
+  const historyReady = permissionsReady !== false && !!currentUser && checkPermission("purchase_requisition", "create").allowed &&
+    String(activeCompanyId) === String(operatingCompanyId) && String(sessionOrganizationId) === String(orgId) &&
+    [requisitionsRead, productsRead, uomsRead].every(read => read.state.status === "ready")
+  const stockHistory = useStockHistory(
+    { module: "purchasing", organizationId: orgId, companyId: operatingCompanyId, actor: identity },
+    historyReady, quickActionForm?.history, requisitionsQuery.refetch,
+  )
+  const requisitionDraft = quickActionForm?.history
+  const applyApprovedDefaults = useMemo(() => requisitionDraft
+    ? (base: FormConfig) => requisitionReportForm(base, requisitionDraft)
+    : undefined, [requisitionDraft])
+  const quickActionUsable = stockHistory.usable && (quickActionForm == null || tabUsable(actionTabs[quickActionForm.action]))
   const csvSourceState = csvKind == null ? undefined : dataState[csvTabs[csvKind]]
   const operationUsable = operationDialogRequest == null || tabUsable(operationTab(operationDialogRequest))
   const ordersUsable = tabUsable("orders")
@@ -2812,6 +2828,16 @@ function PurchasingClientLoaded({
   return (
     <EntityLabelsProvider value={entityLabels}>
       {activeTabUsable && formDialog}
+      {historyReady && <WhatsAppHandoff
+        modules={["purchasing"]}
+        onUseLabel={t("purchasing.historyDraft.begin", { defaultValue: "Prepare purchase request" })}
+        onUse={(item) => {
+          const history = stockHistory.open(item)
+          if (history) setQuickActionForm({
+            form: purchaseRequisitionFormConfig, action: "createPurchaseRequisition", history,
+          })
+        }}
+      />}
       {contactsReferenceStatus && (
         <p role="status" className="text-sm text-muted-foreground">
           Contacts reference data: {contactsReferenceStatus}. Supplier selection requires CRM contact read access; existing purchasing records remain available.
@@ -2923,7 +2949,7 @@ function PurchasingClientLoaded({
         </>
       ) : null}
       <RuntimeFormModal
-        key={formModalKey}
+        key={quickActionForm?.history?.reference ?? formModalKey}
         open={quickActionForm !== null && quickActionUsable}
         onOpenChange={(open) => !open && setQuickActionForm(null)}
         staticConfig={quickActionForm?.form ?? defaultQuickForm}
@@ -2932,8 +2958,18 @@ function PurchasingClientLoaded({
         roleId={runtimeRoleId}
         preferStdbVisibility
         isPending={isFormMutationPending}
+        draft={quickActionForm?.history ? false : undefined}
+        showSubmitSuccessToast={quickActionForm?.history ? false : undefined}
+        transformConfig={applyApprovedDefaults}
         onSubmit={async (formData) => {
-          if (quickActionForm) {
+          if (quickActionForm?.history) {
+            const values = requisitionReportValues(purchaseRequisitionFormConfig, quickActionForm.history, formData)
+            if (!values) throw new Error(t("purchasing.historyDraft.invalid", {
+              defaultValue: "Choose an available product and unit, then enter a positive quantity.",
+            }))
+            await stockHistory.save(quickActionForm.history, () => handleFormSubmit("dashboard", quickActionForm.action, values))
+            setQuickActionForm(null)
+          } else if (quickActionForm) {
             await handleFormSubmit("dashboard", quickActionForm.action, formData)
             setQuickActionForm(null)
           }
