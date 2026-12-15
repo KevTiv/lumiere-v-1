@@ -46,7 +46,9 @@ pub(crate) async fn rules(
     }
     let scope = Scope::checked(state, session, org, company).await?;
     let manage = permission_allowed(access, "formal_occurrence", "admin");
-    let sql=format!("SELECT id, pack, revision, stage, reviewer, proposal_hash, proposal_json FROM formal_rule_revision WHERE organization_id = {org} AND company_id = {company}");
+    let sql = format!(
+        "SELECT id, pack, revision, stage, reviewer, proposal_hash, proposal_json FROM formal_rule_revision \
+         WHERE organization_id = {org} AND company_id = {company}");
     let rows = state
         .stdb
         .query_sql(&sql)
@@ -70,7 +72,10 @@ pub(crate) async fn rules(
             "hash":row["proposalHash"],"configuration":proposal["pack"],"bindings":proposal["bindings"],
             "proposer":hex::encode(pins.proposer),"plans":proposal["plans"],"revert":proposal["revert"],"reason":proposal["reason"]}));
     }
-    let sql=format!("SELECT rule_key,rule_revision_id,status,next_micros,updated_at,kind,recipient FROM formal_job WHERE organization_id = {org} AND company_id = {company} AND (kind = 'Schedule' OR status = 'DeadLetter' OR status = 'NeedsReview' OR status = 'Escalated')");
+    let sql = format!(
+        "SELECT rule_key,rule_revision_id,status,next_micros,updated_at,kind,recipient FROM formal_job \
+         WHERE organization_id = {org} AND company_id = {company} \
+         AND (kind = 'Schedule' OR status = 'DeadLetter' OR status = 'NeedsReview' OR status = 'Escalated')");
     let mut jobs = state
         .stdb
         .query_sql(&sql)
@@ -138,7 +143,11 @@ pub(crate) async fn rule_result(
         "Select your company",
     )
     .await?;
-    let sql=format!("SELECT revision,stage FROM formal_rule_revision WHERE organization_id = {org} AND company_id = {company} AND request_key = '{org}:{company}:{actor}:{request}'");
+    let sql = format!(
+        "SELECT revision,stage FROM formal_rule_revision \
+         WHERE organization_id = {org} AND company_id = {company} \
+         AND request_key = '{org}:{company}:{actor}:{request}'"
+    );
     let rows = state
         .stdb
         .query_sql(&sql)
@@ -171,7 +180,12 @@ pub(super) async fn enrich(
     let scope = Scope::checked(state, session, org, company).await?;
     let mut valid = BTreeMap::new();
     for batch in ids.chunks(64) {
-        let sql=format!("SELECT occurrence_id,rule_revision_id,recipient,kind,status,payload_json FROM formal_job WHERE organization_id = {org} AND company_id = {company} AND ({})",predicate("occurrence_id",&batch.iter().copied().collect()));
+        let sql = format!(
+        "SELECT occurrence_id,rule_revision_id,recipient,kind,status,payload_json FROM formal_job \
+         WHERE organization_id = {org} AND company_id = {company} \
+         AND ({})",
+            predicate("occurrence_id", &batch.iter().copied().collect())
+        );
         for row in state
             .stdb
             .query_sql(&sql)
@@ -188,7 +202,11 @@ pub(super) async fn enrich(
         if valid.contains_key(&id) {
             continue;
         }
-        let sql=format!("SELECT proposal_json FROM formal_rule_revision WHERE organization_id = {org} AND company_id = {company} AND id = {id} AND stage = 'active'");
+        let sql = format!(
+            "SELECT proposal_json FROM formal_rule_revision \
+         WHERE organization_id = {org} AND company_id = {company} \
+         AND id = {id} AND stage = 'active'"
+        );
         let rows = state
             .stdb
             .query_sql(&sql)
@@ -199,14 +217,53 @@ pub(super) async fn enrich(
             .map_err(|_| hidden())?;
         valid.insert(id, current(&scope, &pins).await?);
     }
-    result.rows.retain_mut(|row|{
-        if row["kind"]!="Scheduled"{return true}
-        let Some(items)=row["id"].as_str().and_then(|s|s.parse::<u64>().ok()).and_then(|id|jobs.get(&id))else{return false};
-        let Some(job)=items.iter().find(|j|j["kind"]=="Start" && j["ruleRevisionId"].as_u64().is_some_and(|id|valid.get(&id)==Some(&true)))else{return false};
-        let Ok(start)=serde_json::from_str::<Value>(job["payloadJson"].as_str().unwrap_or_default())else{return false};
-        row["schedule"]=json!({"state":job["status"],"workflow":start["instance"],"target":start["slot"]["targetMicros"],"trace":start["slot"]["trace"],"hash":start["slot"]["hash"],"consent":start["consent"],
-            "inbox":items.iter().filter(|j|j["status"]=="Delivered" && identity_cell_to_hex(&j["recipient"]).as_ref()==Some(&result.actor)).count(),
-            "escalated":items.iter().any(|j|matches!(j["status"].as_str(),Some("DeadLetter"|"Escalated"|"NeedsReview")))});
+    result.rows.retain_mut(|row| {
+        if row["kind"] != "Scheduled" {
+            return true;
+        }
+        let Some(items) = row["id"]
+            .as_str()
+            .and_then(|s| s.parse::<u64>().ok())
+            .and_then(|id| jobs.get(&id))
+        else {
+            return false;
+        };
+        let Some(job) = items.iter().find(|job| {
+            job["kind"] == "Start"
+                && job["ruleRevisionId"]
+                    .as_u64()
+                    .is_some_and(|id| valid.get(&id) == Some(&true))
+        }) else {
+            return false;
+        };
+        let Ok(start) =
+            serde_json::from_str::<Value>(job["payloadJson"].as_str().unwrap_or_default())
+        else {
+            return false;
+        };
+        let inbox = items
+            .iter()
+            .filter(|item| {
+                item["status"] == "Delivered"
+                    && identity_cell_to_hex(&item["recipient"]).as_ref() == Some(&result.actor)
+            })
+            .count();
+        let escalated = items.iter().any(|item| {
+            matches!(
+                item["status"].as_str(),
+                Some("DeadLetter" | "Escalated" | "NeedsReview")
+            )
+        });
+        row["schedule"] = json!({
+            "state": job["status"],
+            "workflow": start["instance"],
+            "target": start["slot"]["targetMicros"],
+            "trace": start["slot"]["trace"],
+            "hash": start["slot"]["hash"],
+            "consent": start["consent"],
+            "inbox": inbox,
+            "escalated": escalated
+        });
         true
     });
     result.actionable = result

@@ -31,7 +31,11 @@ export function CaseActions({ duty, actor, manage, write, files, submit }: Props
             {schedule.escalated ? " · Escalated" : ""}
           </p>
           <p>Internal target · {new Date(schedule.target / 1000).toLocaleString()}</p>
-          {schedule.inbox > 0 && <p role="status">{schedule.inbox} reminders delivered to you</p>}
+          {schedule.inbox > 0 && (
+            <p role="status">
+              {schedule.inbox === 1 ? "1 reminder" : schedule.inbox + " reminders"} delivered to you
+            </p>
+          )}
           <details>
             <summary>How the deadline was calculated</summary>
             {schedule.trace.map((step) => (

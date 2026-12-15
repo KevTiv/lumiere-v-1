@@ -65,10 +65,16 @@ export function FormalWork({ view }: { view: keyof typeof titles }) {
                 <span>
                   {duty.title}
                   {duty.schedule?.escalated ? " · Escalated" : ""}
+                  {duty.schedule && duty.schedule.inbox > 0 && (
+                    <span className="ml-2 rounded-md bg-muted px-2 py-1 text-xs">
+                      {duty.schedule.inbox === 1 ? "1 reminder" : duty.schedule.inbox + " reminders"}
+                    </span>
+                  )}
                 </span>
                 <span className="text-muted-foreground">
                   {duty.state === "InReview" ? "In review · " : ""}
-                  {new Date(Number(duty.dueMicros) / 1000).toLocaleString()}
+                  {duty.schedule && <>Target {new Date(duty.schedule.target / 1000).toLocaleString()} · </>}
+                  Due {new Date(Number(duty.dueMicros) / 1000).toLocaleString()}
                 </span>
               </Link>
             </li>

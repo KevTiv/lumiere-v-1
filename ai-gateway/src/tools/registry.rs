@@ -458,6 +458,31 @@ mod generated_registry_tests {
         assert_eq!(names, vec!["erp_snapshot"]);
     }
 
+    #[test]
+    fn formality_preview_requires_the_manifest_and_agent_permission() {
+        let registry = ToolRegistry::new();
+        let mut agent = sample_agent();
+        let tools = ["formality_preview".to_owned()];
+        assert!(registry
+            .authorized_view(&agent, &[])
+            .tool_names()
+            .next()
+            .is_none());
+        assert_eq!(
+            registry
+                .authorized_view(&agent, &tools)
+                .tool_names()
+                .collect::<Vec<_>>(),
+            ["formality_preview"]
+        );
+        agent.allowed_actions.clear();
+        assert!(registry
+            .authorized_view(&agent, &tools)
+            .tool_names()
+            .next()
+            .is_none());
+    }
+
     struct CounterTool {
         calls: Arc<AtomicUsize>,
     }

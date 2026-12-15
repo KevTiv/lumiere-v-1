@@ -1,6 +1,6 @@
-"""Black-box Phase 1 acceptance on an ephemeral localhost SpacetimeDB.
+"""Black-box manual and scheduled duty acceptance on an ephemeral localhost SpacetimeDB.
 
-Creates two fresh unnamed modules and four local identities. Never imports a
+Creates fresh unnamed modules and local identities. Never imports a
 developer token or connects to a configured cloud server. Stop the disposable
 server afterwards. Run with a dev WASM, including the accounting test seed.
 """
@@ -219,7 +219,14 @@ def run(port, wasm, api_test, scheduling=False):
 
         cursor, = jobs("Schedule")
         call("run_formality_job", org, *cursor, True, actor=other, denied="workflow_worker")
-        run_job(cursor)
+        if api_test:
+            fixture = {"owner": owner, "worker": worker, "org": org,
+                       "port": port, "database": db["database_identity"]}
+            subprocess.run([api_test, "live_formality_pollers", "--ignored", "--nocapture"],
+                           input=json.dumps(fixture), text=True, check=True)
+            assert len(jobs("Start")) == 3
+        else:
+            run_job(cursor)
         for job in jobs("Schedule"):
             run_job(job)
         starts = jobs("Start")
@@ -255,13 +262,27 @@ def run(port, wasm, api_test, scheduling=False):
         assert sorted(row[0] for row in cases) == sorted(row[0] for row in sql("SELECT occurrence_id FROM formal_job WHERE kind = 'Start'"))
         assert len(jobs("Reminder")) == 3
         occurrence = cases[0][0]
-        change(owner, "attach-again", 2, attach)
-        change(owner, "submit-again", 3, {"action": "RequestReview"})
-        change(worker, "worker-self", 4, {"action": "Verify"}, "unavailable")
-        change(reviewer, "send-back", 4, {"action": {"Return": {"reason": "Evidence incomplete"}}})
-        change(owner, "resubmit-proof", 5, attach)
-        change(owner, "resubmit", 6, {"action": "RequestReview"})
-        change(reviewer, "approve-proof", 7, {"action": "Verify"})
+        # Move the first cutoff into the future so verification is early,
+        # even though its original deadline was missed.
+        extended = time.time_ns() // 1000 + 5 * 86_400_000_000
+        extension = {"due_micros": extended, "reason": "Written extension granted",
+                     "document_id": doc, "version_id": version}
+        change(owner, "no-source", 2, {"action": {"Extend": {**extension, "version_id": version + 1}}}, "unavailable")
+        change(owner, "extend", 2, {"action": {"Extend": extension}})
+        change(owner, "ack", 3, {"action": "Acknowledge"})
+        snooze = extended - 3_600_000_000
+        change(owner, "snooze", 4, {"action": {"Snooze": {"until_micros": snooze}}})
+        assert sql(f"SELECT next_micros FROM formal_job WHERE occurrence_id = {occurrence} AND status = 'Pending' AND kind = 'Reminder'") == [[snooze]]
+        current, = sql(f"SELECT snapshot_json FROM formal_occurrence WHERE id = {occurrence}")
+        assert json.loads(current[0])["due_micros"] == extended
+        change(reviewer, "request-evidence", 5, {"action": {"RequestEvidence": {"reason": "Need acknowledgement"}}})
+        change(owner, "attach-again", 6, attach)
+        change(owner, "submit-again", 7, {"action": "RequestReview"})
+        change(worker, "worker-self", 8, {"action": "Verify"}, "unavailable")
+        change(reviewer, "send-back", 8, {"action": {"Return": {"reason": "Evidence incomplete"}}})
+        change(owner, "resubmit-proof", 9, attach)
+        change(owner, "resubmit", 10, {"action": "RequestReview"})
+        change(reviewer, "approve-proof", 11, {"action": "Verify"})
         assert len(jobs("Reminder")) == 2
         occurrence = cases[1][0]
         change(owner, "transfer", 2, {"action": {"Assign": {"owner": key(other), "reviewer": key(reviewer)}}})

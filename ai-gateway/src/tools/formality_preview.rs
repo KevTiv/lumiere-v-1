@@ -38,8 +38,12 @@ fn preview(input: &Value) -> Result<ToolOutput> {
     let count = plans.iter().map(|p| p.dates.len()).sum::<usize>();
     Ok(ToolOutput {
         summary: "Draft preview only. Rebind local references and obtain independent review in Formalities.".into(),
-        data:json!({"configuration":serde_json::to_string(&pack)?,"plans":plans}),
-        citations:vec![],row_count:Some(count as u32),
+        data: json!({
+            "configuration": serde_json::to_string(&pack)?,
+            "plans": plans
+        }),
+        citations: vec![],
+        row_count: Some(count as u32),
     })
 }
 

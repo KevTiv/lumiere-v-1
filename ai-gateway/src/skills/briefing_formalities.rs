@@ -95,6 +95,11 @@ pub(super) async fn load(
         .get(format!("{base}/v1/query/formalities"))
         .bearer_auth(&actor.stdb_token)
         .header("x-stdb-identity", &actor.identity_hex)
+        .header("x-lumiere-organization-id", req.org_id.to_string())
+        .header(
+            "x-lumiere-expected-actor",
+            actor.identity_hex.trim_start_matches("0x"),
+        )
         .query(&[
             ("organizationId", req.org_id),
             ("companyId", req.company_id),
