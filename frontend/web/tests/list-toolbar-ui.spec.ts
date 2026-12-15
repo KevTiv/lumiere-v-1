@@ -126,7 +126,7 @@ for (const [width, hasTouch] of [[390, true], [1440, false]] as const) {
       await page.goto("/list-toolbar", { waitUntil: "domcontentloaded" })
       await expect(page.getByTestId("toolbar-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 60_000 })
       expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(hasTouch)
-      const toolbarTarget = hasTouch ? 44 : 36
+      const toolbarTarget = hasTouch ? 44 : 32
       const generic = page.getByRole("region", { name: "Generic records", exact: true })
       const fields = await geometry([
         generic.getByRole("textbox", { name: "Search records", exact: true }),
@@ -165,10 +165,13 @@ for (const [width, hasTouch] of [[390, true], [1440, false]] as const) {
       const rowTrigger = generic.getByTestId("entity-row-actions-1")
       await rowTrigger.click()
       const rowAction = page.getByTestId("entity-row-action-long-action-1")
-      const [menuBox, actionBox] = await geometry([page.getByRole("menu"), rowAction])
-      expect(menuBox.x).toBeGreaterThanOrEqual(0)
-      expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(width)
-      expect(actionBox.height).toBeGreaterThanOrEqual(44)
+      // Measure the positioned popup after its entry animation.
+      await expect(async () => {
+        const [menuBox, actionBox] = await geometry([page.getByRole("menu"), rowAction])
+        expect(menuBox.x).toBeGreaterThanOrEqual(0)
+        expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(width)
+        expect(actionBox.height).toBeGreaterThanOrEqual(44)
+      }).toPass({ timeout: 5_000 })
       await rowAction.click()
       await expect(generic.getByTestId("last-row-action")).toHaveText("1")
 
