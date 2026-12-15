@@ -645,8 +645,14 @@ export function advanceSales(
       }
       const [, resource, action] = salesCommands[stage]
       if (!permitted(resource, action)) throw new Error("You do not have permission for this step.")
-      if (stage === "deliver" && deliveryQuantities(current, values).some(move => move.record) &&
-          !permitted("stock_move", "write")) throw new Error("Partial delivery requires stock move write permission.")
+      if (stage === "deliver") {
+        const quantities = deliveryQuantities(current, values)
+        if (quantities.some(move => move.record) && !permitted("stock_move", "write"))
+          throw new Error("Partial delivery requires stock move write permission.")
+        if (quantities.some(move => move.short) &&
+            (!permitted("stock_picking", "create") || !permitted("stock_move", "create")))
+          throw new Error("A backorder requires permission to create transfers and stock moves.")
+      }
       if (stage === "invoice") invoiceSelection(current, values)
       if (stage === "receive" || stage === "deposit") {
         const amount = positive(values.amount, stage === "deposit" ? current.amount : numeric(current.balance))

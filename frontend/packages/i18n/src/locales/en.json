@@ -15660,6 +15660,7 @@
     },
     "historySaveFailed": "Conversation history may not be available after leaving this page. Your answer is still here. Copy anything you need to keep. This warning does not describe whether a business action completed.",
     "turn": {
+      "salesOrderFields": "Use a customer ID or a unique name in double quotes. Include pricelist, currency and warehouse IDs. For each line, use “Add 2 of product ID 47 in sales unit ID 6” with your own values. Sales determines prices and taxes.",
       "loadingCompany": "Loading companies. Select a company before asking the assistant.",
       "companyRequired": "Select or create a company, then open the assistant again.",
       "notConfigured": "AI assistance is unavailable. You can continue using the ERP forms and reports.",
@@ -15875,6 +15876,7 @@
       }
     },
     "draft": {
+      "quotationTotal": "Quotation total {{total}} (currency #{{currency}})",
       "applied": "Applied",
       "proposedValue": "Proposed value",
       "beforeProposal": "Before proposal",
@@ -16163,6 +16165,9 @@
     },
     "redAction": {
       "title": "Red Action Drafts",
+      "productIdLabel": "Product ID",
+      "unitIdLabel": "Sales unit ID",
+      "quantityLabel": "Quantity",
       "redSkillBadge": "Red skill",
       "description": "Create a proposed sales order for independent human approval. This workflow never executes the sales-order reducer directly.",
       "approvalTitle": "Independent approval required",

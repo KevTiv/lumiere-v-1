@@ -105,6 +105,10 @@ test("ten units ship 6 + 4, invoices settle through three independently recovere
     const fields = { [`quantity-${25 + index}`]: index === 0 ? "6" : "4" }
     if (!index) {
       await assert.rejects(advanceSales(delivery, read, r => r !== "stock_move", write, fields), /permission/)
+      for (const resource of ["stock_move", "stock_picking"]) {
+        await assert.rejects(advanceSales(delivery, read, (r, action) => r !== resource || action !== "create",
+          async () => assert.fail("A denied backorder must never be submitted"), fields), /backorder requires permission/)
+      }
       for (const quantity of ["0", "-1", "11", "1e2"]) {
         await assert.rejects(advanceSales(delivery, read, () => true, write, { "quantity-25": quantity }), /above zero/)
       }

@@ -297,9 +297,11 @@ test.describe("AI harness policy", { tag: "@p0" }, () => {
           const validate = () => click("Validate delivery")
           if (index === 0) {
             // Race two authenticated operators on the same reviewed revisions.
-            // Both are authorized. Only one quantity can be committed.
+            // A partial shipment creates a backorder picking and stock move.
+            // Both operators must be able to do that even if one loses the race.
             const operator = await provisionActor(page, "second-shipper", [
-              "sale_order:read", "stock_picking:read", "stock_picking:write", "stock_move:read", "stock_move:write",
+              "sale_order:read", "stock_picking:read", "stock_picking:write", "stock_picking:create",
+              "stock_move:read", "stock_move:write", "stock_move:create",
             ], companyId)
             const second = await openActorPages(browser, [operator])
             const path = `/api/accounting/reviewed-sales/${companyId}/${orderId}`
@@ -313,9 +315,12 @@ test.describe("AI harness policy", { tag: "@p0" }, () => {
                   route.fetch(), second.pages[0]!.request.post(path, { data: rival }),
                 ])
                 expect(Number(original.ok()) + Number(competing.ok())).toBe(1)
+                // Replaying the winning payload skips backorder creation, so a
+                // successful replay alone cannot rule out a permission denial.
+                const rejected = original.ok() ? competing : original
+                expect(rejected.status()).toBe(422)
+                expect(await rejected.text()).toContain("idempotency key already used with different sales_delivery input")
                 firstShipment = original.ok() ? 6 : 5
-                // The losing operator can replay the winner. This rules out
-                // a permission denial passing as a concurrency conflict.
                 const loser = original.ok() ? second.pages[0]! : page
                 expect((await loser.request.post(path, { data: original.ok() ? reviewed : rival })).ok()).toBe(true)
                 await route.fulfill({ response: original })

@@ -308,7 +308,7 @@
     },
     {
       "source": "spacetimedb/src/projects/tasks.rs",
-      "function": "create_task",
+      "function": "create_task_record",
       "operation": "create_task",
       "operation_id": "erp.create_task",
       "change_constructors": ["upsert_stdb_row"]
