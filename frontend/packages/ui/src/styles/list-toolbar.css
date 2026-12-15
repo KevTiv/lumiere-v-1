@@ -3,7 +3,7 @@
   min-height: var(--control-height);
 }
 /* A single line plus control padding and borders fits the 2rem desktop target. */
-.ui-list-toolbar button[data-size="sm"] {
+.ui-list-toolbar button:is([data-size="sm"], [data-size="default"]) {
   line-height: 1.125rem;
 }
 .ui-list-toggle {
