@@ -106,9 +106,56 @@ export function ListToolbarScrollStrip({ children, className }: { children: Reac
   )
 }
 
+export function ListToolbarSearch({
+  hasValue,
+  children,
+  className,
+}: {
+  hasValue?: boolean
+  children: ReactNode
+  className?: string
+}) {
+  const ref = useRef<HTMLDivElement | null>(null)
+  const [inferredHasValue, setInferredHasValue] = useState(false)
+
+  useEffect(() => {
+    if (hasValue !== undefined) return
+    const el = ref.current
+    if (!el) return
+    const sync = () => {
+      const input = el.querySelector("input")
+      setInferredHasValue(Boolean(input && input.value.length > 0))
+    }
+    sync()
+    el.addEventListener("input", sync, true)
+    el.addEventListener("change", sync, true)
+    return () => {
+      el.removeEventListener("input", sync, true)
+      el.removeEventListener("change", sync, true)
+    }
+  }, [hasValue, children])
+
+  const effectiveHasValue = hasValue ?? inferredHasValue
+
+  return (
+    <div
+      ref={ref}
+      data-slot="list-toolbar-search"
+      data-has-value={effectiveHasValue ? "true" : "false"}
+      className={cn(
+        "min-w-[11rem] flex-1 basis-48 transition-[width,min-width,flex-basis] duration-150 @min-[40rem]/list-fields:min-w-[9rem] @min-[40rem]/list-fields:max-w-[14rem] @min-[54rem]/list-fields:max-w-xs",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  )
+}
+
 export function ListToolbarFields({
   leading,
   search,
+  searchHasValue,
   children,
   settings,
   actions,
@@ -117,6 +164,7 @@ export function ListToolbarFields({
 }: {
   leading?: ReactNode
   search?: ReactNode
+  searchHasValue?: boolean
   children?: ReactNode
   settings?: ReactNode
   actions?: ReactNode
@@ -157,9 +205,9 @@ export function ListToolbarFields({
             style={filterCount <= 4 ? ({ "--list-field-tracks": inlineTracks } as CSSProperties) : undefined}
           >
             {search && (
-              <div data-slot="list-toolbar-search" className="col-span-2 min-w-0">
+              <ListToolbarSearch hasValue={searchHasValue} className="col-span-2 min-w-0">
                 {search}
-              </div>
+              </ListToolbarSearch>
             )}
             {filterCount > 0 && !pinFilters && (
               <Button

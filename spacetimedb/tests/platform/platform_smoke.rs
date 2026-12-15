@@ -1992,65 +1992,274 @@ pub fn test_documents_wave_d_hold_ocr_drive_esign_presence(
         },
     )?;
 
-    let sync_checksum = "f".repeat(64);
-    sync_external_file_to_document(
+    use crate::integrations::update_integration_status;
+    use crate::types::{IntegrationStatus, IntegrationType, SyncStatus};
+
+    let initial = SyncExternalFileToDocumentParams {
+        provider: "google_drive".into(),
+        connection_id: Some(conn.id),
+        external_id: "gfile-1".into(),
+        etag: Some("etag-1".into()),
+        name: "Imported Drive File".into(),
+        file_name: "imported.pdf".into(),
+        file_size: 100,
+        mimetype: "application/pdf".into(),
+        url: "/api/documents/blobs/object/1/default/imported".into(),
+        checksum: "f".repeat(64),
+        folder_id: None,
+        company_id: Some(fixture.company_id),
+        metadata: None,
+    };
+    let reject = |params| {
+        if sync_external_file_to_document(ctx, org_id, params).is_ok() {
+            return Err("invalid external document binding accepted".to_string());
+        }
+        Ok(())
+    };
+    // Connection creation alone cannot authorize an import.
+    reject(initial.clone())?;
+    update_integration_status(
         ctx,
         org_id,
-        SyncExternalFileToDocumentParams {
-            provider: "google_drive".to_string(),
-            connection_id: Some(conn.id),
-            external_id: "gfile-1".to_string(),
-            etag: Some("etag-1".to_string()),
-            name: "Imported Drive File".to_string(),
-            file_name: "imported.pdf".to_string(),
-            file_size: 100,
-            mimetype: "application/pdf".to_string(),
-            url: "/api/documents/blobs/object/1/default/imported".to_string(),
-            checksum: sync_checksum.clone(),
-            folder_id: None,
-            company_id: Some(fixture.company_id),
-            metadata: None,
-        },
+        conn.id,
+        IntegrationType::GoogleDrive,
+        IntegrationStatus::Active,
+        SyncStatus::Connected,
+        None,
     )?;
+    reject(SyncExternalFileToDocumentParams {
+        provider: "sharepoint".into(),
+        ..initial.clone()
+    })?;
+    reject(SyncExternalFileToDocumentParams {
+        company_id: None,
+        ..initial.clone()
+    })?;
+    let foreign = OrgFixture::seed_minimal(ctx)?;
+    if sync_external_file_to_document(
+        ctx,
+        foreign.organization_id,
+        SyncExternalFileToDocumentParams {
+            company_id: Some(foreign.company_id),
+            ..initial.clone()
+        },
+    )
+    .is_ok()
+    {
+        return Err("foreign Drive connection accepted".into());
+    }
+    sync_external_file_to_document(ctx, org_id, initial.clone())?;
     let xref = ctx
         .db
         .document_external_ref()
         .iter()
-        .find(|r| r.organization_id == org_id && r.external_id == "gfile-1")
+        .find(|r| {
+            r.organization_id == org_id
+                && r.external_id == initial.external_id
+                && r.connection_id == Some(conn.id)
+        })
         .ok_or("external ref missing")?;
-    // Second sync with new etag should version.
+    reject(SyncExternalFileToDocumentParams {
+        checksum: "c".repeat(64),
+        ..initial.clone()
+    })?;
+    reject(SyncExternalFileToDocumentParams {
+        etag: None,
+        ..initial.clone()
+    })?;
+
+    // A rename must not overwrite the version that was just appended.
+    let second = SyncExternalFileToDocumentParams {
+        name: "Renamed Drive File".into(),
+        etag: Some("etag-2".into()),
+        file_name: "imported-v2.pdf".into(),
+        url: "/api/documents/blobs/object/1/default/imported-v2".into(),
+        file_size: 120,
+        checksum: "a".repeat(64),
+        ..initial.clone()
+    };
+    sync_external_file_to_document(ctx, org_id, second.clone())?;
+    sync_external_file_to_document(ctx, org_id, second.clone())?;
     sync_external_file_to_document(
         ctx,
         org_id,
         SyncExternalFileToDocumentParams {
-            provider: "google_drive".to_string(),
-            connection_id: Some(conn.id),
-            external_id: "gfile-1".to_string(),
-            etag: Some("etag-2".to_string()),
-            name: "Imported Drive File".to_string(),
-            file_name: "imported-v2.pdf".to_string(),
-            file_size: 120,
-            mimetype: "application/pdf".to_string(),
-            url: "/api/documents/blobs/object/1/default/imported-v2".to_string(),
-            checksum: "a".repeat(64),
-            folder_id: None,
-            company_id: Some(fixture.company_id),
-            metadata: None,
+            etag: Some("metadata-only".into()),
+            ..second.clone()
         },
     )?;
-    let synced_doc = ctx
+    let read = || {
+        ctx.db
+            .document()
+            .id()
+            .find(&xref.document_id)
+            .ok_or("synced doc missing")
+    };
+    let synced_doc = read()?;
+    if synced_doc.version_count != 2
+        || synced_doc.name != second.name
+        || synced_doc.checksum.as_ref() != Some(&second.checksum)
+        || synced_doc.url.as_ref() != Some(&second.url)
+    {
+        return Err("rename or replay corrupted the new Drive version".into());
+    }
+    let latest = SyncExternalFileToDocumentParams {
+        name: "Latest".into(),
+        etag: Some("etag-3".into()),
+        url: "/api/documents/blobs/object/1/default/imported-v3".into(),
+        checksum: "b".repeat(64),
+        ..second.clone()
+    };
+    sync_external_file_to_document(ctx, org_id, latest.clone())?;
+    reject(second)?;
+    let link = ctx
         .db
-        .document()
+        .document_external_ref()
         .id()
-        .find(&xref.document_id)
-        .ok_or("synced doc missing")?;
-    if synced_doc.version_count < 2 {
-        return Err(format!(
-            "expected version bump after PreferRemote sync, got {}",
-            synced_doc.version_count
-        ));
+        .find(&xref.id)
+        .ok_or("missing link")?;
+    if read()?.name != latest.name || read()?.version_count != 3 || link.etag != latest.etag {
+        return Err("superseded replay changed the current Drive binding".into());
     }
 
+    // Same external ID and bytes can occur in different credential-free scopes.
+    for (provider, company_id) in [
+        ("google_drive", initial.company_id),
+        ("google_drive", None),
+        ("sharepoint", initial.company_id),
+    ] {
+        let manual = SyncExternalFileToDocumentParams {
+            provider: provider.into(),
+            connection_id: None,
+            company_id,
+            etag: None,
+            ..initial.clone()
+        };
+        sync_external_file_to_document(ctx, org_id, manual.clone())?;
+        // A delayed copy without an ETag must not overwrite the current name.
+        sync_external_file_to_document(
+            ctx,
+            org_id,
+            SyncExternalFileToDocumentParams {
+                name: "Stale name".into(),
+                ..manual
+            },
+        )?;
+    }
+    let ids: std::collections::BTreeSet<_> = ctx
+        .db
+        .document_external_ref()
+        .iter()
+        .filter(|r| r.organization_id == org_id && r.external_id == initial.external_id)
+        .map(|r| r.document_id)
+        .collect();
+    if ids.len() != 4
+        || read()?.version_count != 3
+        || ids.iter().any(|id| {
+            ctx.db
+                .document()
+                .id()
+                .find(id)
+                .is_none_or(|d| d.name == "Stale name")
+        })
+    {
+        return Err("manual imports were conflated with a connected source".into());
+    }
+    test_drive_deltas(ctx, org_id, &initial)?;
+    // Fail closed on ambiguous historical bindings, including a no-op replay.
+    let duplicate = ctx
+        .db
+        .document_external_ref()
+        .insert(crate::documents::drive_sync::DocumentExternalRef { id: 0, ..link });
+    reject(latest.clone())?;
+    ctx.db.document_external_ref().id().delete(&duplicate.id);
+    update_integration_status(
+        ctx,
+        org_id,
+        conn.id,
+        IntegrationType::GoogleDrive,
+        IntegrationStatus::Suspended,
+        SyncStatus::Error,
+        None,
+    )?;
+    reject(latest)?;
+
+    Ok(())
+}
+
+fn test_drive_deltas(
+    ctx: &ReducerContext,
+    org_id: u64,
+    initial: &SyncExternalFileToDocumentParams,
+) -> Result<(), String> {
+    for (provider, connection_id, external_id) in [
+        ("google_drive", initial.connection_id, "delta-file"),
+        ("onedrive", None, "b!drive/item"),
+        ("sharepoint", None, "b!drive/item"),
+    ] {
+        let bind = SyncExternalFileToDocumentParams {
+            provider: provider.into(),
+            connection_id,
+            external_id: external_id.into(),
+            metadata: Some(r#"{"driveDelta":{"op":"bind"}}"#.into()),
+            ..initial.clone()
+        };
+        sync_external_file_to_document(ctx, org_id, bind.clone())?;
+        sync_external_file_to_document(ctx, org_id, bind.clone())?;
+        let read = || {
+            let mut links = ctx
+                .db
+                .document_external_ref()
+                .external_ref_by_external_id()
+                .filter(&bind.external_id)
+                .filter(|r| {
+                    r.organization_id == org_id
+                        && r.provider == provider
+                        && r.connection_id == connection_id
+                });
+            let link = links.next().ok_or("missing staged link")?;
+            if links.next().is_some() {
+                return Err("duplicate staged link");
+            }
+            let doc = ctx
+                .db
+                .document()
+                .id()
+                .find(&link.document_id)
+                .ok_or("missing staged document")?;
+            Ok((link, doc))
+        };
+        let (link, doc) = read()?;
+        let change = SyncExternalFileToDocumentParams {
+            etag: Some("new-revision".into()),
+            checksum: "c".repeat(64),
+            url: format!("/api/documents/blobs/object/{org_id}/default/{:032x}", doc.id),
+            metadata: Some(serde_json::json!({"driveDelta":{
+                "op": "replace", "documentId": doc.id.to_string(),
+                "versionId": doc.current_version_id.ok_or("missing staged version")?.to_string(),
+                "baseName": doc.name, "baseEtag": link.etag,
+            }}).to_string()),
+            ..bind.clone()
+        };
+        sync_external_file_to_document(ctx, org_id, change.clone())?;
+        sync_external_file_to_document(ctx, org_id, change.clone())?;
+        let stale = SyncExternalFileToDocumentParams {
+            etag: Some("stale-revision".into()),
+            name: "Stale rename".into(),
+            ..change.clone()
+        };
+        if sync_external_file_to_document(ctx, org_id, stale).is_ok() {
+            return Err("a stale delta replaced the accepted revision".into());
+        }
+        let (latest, updated) = read()?;
+        if latest.etag != change.etag
+            || updated.version_count != 2
+            || updated.name != doc.name
+            || updated.checksum.as_ref() != Some(&change.checksum)
+        {
+            return Err(format!("invalid {provider} delta readback"));
+        }
+    }
     Ok(())
 }
 

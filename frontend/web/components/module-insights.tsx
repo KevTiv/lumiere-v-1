@@ -56,9 +56,11 @@ export function ModuleInsights({ input, sections = [], domainSections = [], now,
 function ScopedModuleInsights({ input, sections = [], domainSections = [], now, onPeriodRangeChange, actionReadback }: ModuleInsightsProps) {
   const { t } = useTranslation()
   const [period, setPeriod, invalidPeriod] = useHistoryPeriod()
+  const [comparePrevious, setComparePrevious] = useState(false)
   const [currencyId, setCurrencyId] = useState<string>()
   const [queueKey, setQueueKey] = useState<string>()
   const model = useMemo(() => buildModuleInsights(invalidPeriod ? { ...input, records: { rows: [], state: { status: "partial" } } } : input, period, currencyId, now), [input, period, currencyId, now, invalidPeriod])
+  const isComparing = comparePrevious && period !== "all" && model.previousBounds?.startMs != null && model.previousBounds.endMs != null
   useEffect(() => { onPeriodRangeChange?.({ startMs: model.startMs, endMs: model.endMs }) }, [model.startMs, model.endMs, onPeriodRangeChange])
   const label = (key: string) => t(`moduleInsights.modules.${input.module}.${key}`)
   const status = (key: string) => t(`moduleInsights.states.${key}`)
@@ -74,7 +76,7 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
   const shownQueue = selectedQueue ?? model.queues.value?.[0]
   const trend: AreaChartWidget = { id: sectionId("trend"), title: `${label("trend")} · ${unit}`, type: "area-chart", width: "full", useCard: false, data: { xAxisKey: "month", allowDecimals: model.monetary ? undefined : false, series: [{ name: label("measure"), color: "hsl(var(--chart-1))" }], values: (model.period.value?.months ?? []).map((point) => ({ month: point.label, [label("measure")]: point.value })) } }
   const breakdown: BarChartWidget = { id: sectionId("states"), title: label("distribution"), type: "bar-chart", width: "full", useCard: false, data: { categoryKey: "state", layout: "horizontal", allowDecimals: false, series: [{ name: t("moduleInsights.records"), color: "hsl(var(--chart-2))" }], values: (model.counts.value?.states ?? []).map((point) => ({ state: status(point.status), [t("moduleInsights.records")]: point.count })) } }
-  const previous = (value: number | null | undefined) => value == null ? null : <p className="text-xs leading-5 text-muted-foreground">{t("moduleInsights.previous")}: {new Intl.NumberFormat().format(value)}</p>
+  const previous = (value: number | null | undefined) => value == null ? null : <p className={isComparing ? "rounded-sm bg-muted/60 px-1.5 py-0.5 text-xs font-medium leading-5 tabular-nums text-foreground ring-1 ring-border/60" : "text-xs leading-5 text-muted-foreground"}>{t("moduleInsights.previous")}: {new Intl.NumberFormat().format(value)}</p>
   const metric = (key: string, state: ModuleDataState, value: number | undefined, hint: ReactNode, monetary = false) => <div key={key} className="min-w-0 space-y-0.5 px-4 py-2.5 [overflow-wrap:anywhere]" data-testid={sectionId(key)}>
     <h3 className="text-xs font-medium leading-5 text-muted-foreground">{label(key)}</h3>
     {state.status === "ready" && value !== undefined ? <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5"><p className={`${workspaceStyles.metricValue} min-w-0 text-lg leading-6`}>{monetary ? formatValue(value) : new Intl.NumberFormat().format(value)}</p>{hint}</div> : <SourceNotice state={state} />}
@@ -92,7 +94,7 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
   const metricCards = [
     { key: "currentValue", content: metric("currentValue", model.totals.state, model.totals.value?.amount, <p className="text-xs leading-5 text-muted-foreground">{t("moduleInsights.currentHint")}</p>, true) },
     { key: "currentCount", content: metric("currentCount", model.counts.state, model.counts.value?.current, <p className="text-xs leading-5 text-muted-foreground">{t("moduleInsights.currentHint")}</p>) },
-    { key: "periodValue", content: metric("periodValue", model.period.state, model.period.value?.current, model.period.value && model.period.value.previous != null && <div className="space-y-1 text-xs leading-5 text-muted-foreground"><p>{model.period.value.percent === null ? t("moduleInsights.noBaseline") : `${model.period.value.percent > 0 ? "+" : ""}${new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(model.period.value.percent)}% ${t("moduleInsights.vsPrevious")}`}</p><p>{t("moduleInsights.previous")}: {formatValue(model.period.value.previous)}</p></div>, true) },
+    { key: "periodValue", content: metric("periodValue", model.period.state, model.period.value?.current, model.period.value && model.period.value.previous != null && <div className={isComparing ? "space-y-0.5 rounded-sm bg-muted/60 px-2 py-1 text-xs leading-5 tabular-nums text-foreground ring-1 ring-border/60" : "space-y-1 text-xs leading-5 text-muted-foreground"}><p className={isComparing ? "font-medium" : undefined}>{model.period.value.percent === null ? t("moduleInsights.noBaseline") : `${model.period.value.percent > 0 ? "+" : ""}${new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(model.period.value.percent)}% ${t("moduleInsights.vsPrevious")}`}</p><p className={isComparing ? "text-muted-foreground" : undefined}>{t("moduleInsights.previous")}: {formatValue(model.period.value.previous)}</p></div>, true) },
     { key: "periodCount", content: metric("periodCount", model.periodCounts.state, model.periodCounts.value?.current, previous(model.periodCounts.value?.previous)) },
   ]
   const trendContent = chart(trend, model.period.state, label("trendHint"), <>{tableHead(t("common.historyPeriod.label", { defaultValue: "Date range" }), label("measure"))}<tbody>{model.period.value?.months.map((point) => <tr key={point.startMs} className="border-b last:border-0"><th scope="row" className="py-3 pr-3 text-left font-normal">{point.label}</th><td className="py-3 text-right">{formatValue(point.value)}</td></tr>)}</tbody></>)
@@ -148,7 +150,7 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
             ))}
           </SelectContent>
         </Select>}
-          <HistoryPeriodSelect value={period} onChange={setPeriod} timeZone={model.timeZone} label={t("moduleInsights.period")} enableShortcuts />
+          <HistoryPeriodSelect value={period} onChange={setPeriod} timeZone={model.timeZone} label={t("moduleInsights.period")} enableShortcuts showCompare compare={comparePrevious} onCompareChange={setComparePrevious} />
         </div>
       </div>
       {invalidPeriod && <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive"><p>{t("common.historyPeriod.invalidLink", { defaultValue: "This link has an invalid date range. Choose a valid period to inspect records." })}</p><Button type="button" variant="outline" size="sm" onClick={() => setPeriod("all")}>{t("common.historyPeriod.clear", { defaultValue: "Clear date range" })}</Button></div>}
@@ -166,6 +168,32 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
           <p className="mt-1 max-w-3xl text-xs leading-5 text-muted-foreground">{label("basis")}</p>
         </details>
       </div>
+      {isComparing && model.previousBounds?.startMs != null && model.previousBounds.endMs != null && (
+        <div
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-muted/40 px-3 py-1.5 text-xs leading-5 text-muted-foreground"
+          data-testid={sectionId("compare-summary")}
+        >
+          <span className="font-medium text-foreground">
+            {t("common.historyPeriod.comparingPrevious", { defaultValue: "Comparing against previous equivalent window" })}
+          </span>
+          <span className="tabular-nums">
+            {date(model.previousBounds.startMs)} – {date(model.previousBounds.endMs - 1)}
+          </span>
+          {model.period.state.status === "ready" && model.period.value && model.period.value.previous != null && (
+            <span className="tabular-nums text-foreground">
+              {label("periodValue")}:{" "}
+              {model.period.value.percent === null
+                ? t("moduleInsights.noBaseline")
+                : `${model.period.value.percent > 0 ? "+" : ""}${new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(model.period.value.percent)}% (${t("moduleInsights.previous")}: ${formatValue(model.period.value.previous)})`}
+            </span>
+          )}
+          {model.periodCounts.state.status === "ready" && model.periodCounts.value && model.periodCounts.value.previous != null && (
+            <span className="tabular-nums text-foreground">
+              {label("periodCount")}: {t("moduleInsights.previous")}: {new Intl.NumberFormat().format(model.periodCounts.value.previous)}
+            </span>
+          )}
+        </div>
+      )}
     </section>
     <ModulePageComposition moduleId={input.module} pageId="dashboard" title={label("title")} sections={compositionSections}
       historyBounds={invalidPeriod ? null : model.bounds}

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { Sparkles } from "lucide-react"
 
 import { cn } from "@lumiere/ui/lib/utils"
 import { workspaceStyles } from "../lib/workspace-styles"
@@ -20,6 +21,12 @@ export interface EmptyStateCardAction {
   testId?: string
 }
 
+export interface EmptyStateCardAssistantAction {
+  label?: string
+  onClick: () => void
+  testId?: string
+}
+
 export interface EmptyStateCardProps {
   icon?: ReactNode
   title: ReactNode
@@ -28,6 +35,8 @@ export interface EmptyStateCardProps {
   primaryAction?: EmptyStateCardAction
   /** A lesser alternative, e.g. "Import CSV". */
   secondaryAction?: EmptyStateCardAction
+  /** Subtle assistant shortcut rendered below the primary/secondary CTAs. */
+  assistantAction?: EmptyStateCardAssistantAction
   /** Optional guided lifecycle stages shown as a compact flow preview (e.g. PO -> Receipt -> Bill). */
   workflowSteps?: readonly string[]
   /** "Learn how" line shown under the buttons. */
@@ -47,6 +56,7 @@ export function EmptyStateCard({
   description,
   primaryAction,
   secondaryAction,
+  assistantAction,
   workflowSteps,
   hint,
   readOnlyMessage,
@@ -66,7 +76,7 @@ export function EmptyStateCard({
         <EmptyTitle className={compact ? undefined : "text-base"}>{title}</EmptyTitle>
         {description ? <EmptyDescription>{description}</EmptyDescription> : null}
       </EmptyHeader>
-      {hasButtons || workflowSteps?.length || hint || readOnlyMessage ? (
+      {hasButtons || assistantAction || workflowSteps?.length || hint || readOnlyMessage ? (
         <EmptyContent>
           {workflowSteps && workflowSteps.length > 0 ? (
             <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs text-muted-foreground">
@@ -106,6 +116,19 @@ export function EmptyStateCard({
                 </Button>
               ) : null}
             </div>
+          ) : null}
+          {assistantAction ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={assistantAction.onClick}
+              className="h-auto px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
+              data-testid={assistantAction.testId ?? "entity-empty-assistant-cta"}
+            >
+              <Sparkles className="size-3.5" aria-hidden="true" />
+              <span>{assistantAction.label ?? "Or let the assistant draft one"}</span>
+            </Button>
           ) : null}
           {readOnlyMessage && !primaryAction ? (
             <p className="text-xs text-muted-foreground" data-testid="entity-empty-read-only">

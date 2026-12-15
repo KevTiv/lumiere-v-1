@@ -3,7 +3,7 @@
 import { PurchaseImportChecks } from '@lumiere/ui/components/purchase-import-checks';
 import { OrderFlowActions, useOrderTabs } from '../../../../../components/order-flow-actions';
 import { AskAboutRecordButton } from '../../../../../components/ask-about-record-button';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -24,6 +24,7 @@ import {
   MissingOrganization,
   RecordAuditTab,
   RecordChatter,
+  RecordNextStepCard,
   RecordPage,
   RecordWorkflowActions,
   StatusBar,
@@ -197,6 +198,14 @@ function PurchaseOrderPageLoaded({
   const contactsQuery = useContacts(orgId, initialContacts);
   const contacts = moduleQueryState(contactsQuery).status === 'ready' ? contactsQuery.data ?? [] : [];
 
+  const handoffRef = useRef<{
+    label: string;
+    hasUnreceivedLines: boolean;
+    confirmAction?: WorkflowAction;
+    record?: RowValueMap;
+    runAction?: (action: WorkflowAction, row: RowValueMap) => void;
+  }>({ label: `#${orderId}`, hasUnreceivedLines: false });
+
   const workflowSurface = useWorkflowSurface({ organizationId });
   const workflow = usePurchasingWorkflow(
     orgId,
@@ -232,6 +241,39 @@ function PurchaseOrderPageLoaded({
       record: workflowSurface.record,
       notify: (notice: TransitionNotice) => {
         if (notice.kind === 'error' && INLINE_ERROR_TRANSITIONS.has(notice.transitionId)) return;
+        if (notice.kind === 'success' && notice.transitionId === 'purchasing.order.confirm') {
+          const ctx = handoffRef.current;
+          showWorkflowToast({
+            kind: 'success',
+            title: t('purchasing.order.confirmedToast', { defaultValue: 'Purchase order confirmed' }),
+            description: ctx.label,
+            action: ctx.hasUnreceivedLines
+              ? {
+                  label: t('purchasing.actions.receiveGoodsForm', { defaultValue: 'Receive goods' }),
+                  onClick: () => setFormDialog({ kind: 'receive' }),
+                }
+              : undefined,
+          });
+          return;
+        }
+        if (notice.kind === 'success' && notice.transitionId === 'purchasing.order.send') {
+          const ctx = handoffRef.current;
+          const nextConfirm = ctx.confirmAction;
+          const nextRecord = ctx.record ? { ...ctx.record, state: 'Sent' } : undefined;
+          showWorkflowToast({
+            kind: 'success',
+            title: t('purchasing.order.sentToast', { defaultValue: 'RFQ sent to vendor' }),
+            description: ctx.label,
+            action:
+              nextConfirm && nextRecord && ctx.runAction && nextConfirm.canPresent(nextRecord)
+                ? {
+                    label: nextConfirm.label,
+                    onClick: () => ctx.runAction?.(nextConfirm, nextRecord),
+                  }
+                : undefined,
+          });
+          return;
+        }
         workflowSurface.notify(notice);
       },
     },
@@ -272,6 +314,18 @@ function PurchaseOrderPageLoaded({
     returnHref: ordersReturnHref === ordersHref ? undefined : ordersReturnHref,
     labelOf: (row) => String(row.name ?? row.id),
   });
+  const pager = useMemo(
+    () =>
+      navigation && navigation.total > 1
+        ? {
+            current: navigation.position,
+            total: navigation.total,
+            onPrev: navigation.previous ? () => router.push(navigation.previous!.href) : undefined,
+            onNext: navigation.next ? () => router.push(navigation.next!.href) : undefined,
+          }
+        : undefined,
+    [navigation, router],
+  );
 
   const requisitionsQuery = useQuery({ ...purchaseRequisitionsQueryOptions(orgId), enabled: activeTab === 'handoffs' });
   const paymentsQuery = useAccountPayments(orgId, { enabled: activeTab === 'handoffs' });
@@ -524,6 +578,55 @@ function PurchaseOrderPageLoaded({
     },
   ].filter((action) => action.show);
 
+  const presentableHeader = presentableActions(headerActions, record);
+  const sendAction = presentableHeader.find((action) => action.id === 'purchasing.order.send' && action.blockedReason?.(record) == null);
+  const confirmAction = presentableHeader.find((action) => action.id === 'purchasing.order.confirm' && action.blockedReason?.(record) == null);
+  const createBillAction = presentableHeader.find((action) => action.id === 'purchasing.order.create-bill' && action.blockedReason?.(record) == null);
+  const hasUnreceivedLines = lines.some(
+    (line) => Number(line.productQty ?? line.product_qty ?? 0) > Number(line.qtyReceived ?? line.qty_received ?? 0),
+  );
+  handoffRef.current = {
+    label,
+    hasUnreceivedLines,
+    confirmAction: workflow.orderActions.find((action) => action.id === 'purchasing.order.confirm'),
+    record,
+    runAction: (action, row) => void runWorkflowAction(action, row),
+  };
+
+  const railNextStep =
+    stateTag === 'Draft' && sendAction
+      ? {
+          title: t('purchasing.order.nextStep.sendTitle', { defaultValue: 'Send RFQ to vendor' }),
+          description: t('purchasing.order.nextStep.sendDesc', { defaultValue: 'Send this draft quotation request to the vendor before confirming.' }),
+          actionLabel: sendAction.label,
+          onAction: () => void runWorkflowAction(sendAction, record),
+        }
+      : confirmAction
+        ? {
+            title: t('purchasing.order.nextStep.confirmTitle', { defaultValue: 'Confirm purchase order' }),
+            description: t('purchasing.order.nextStep.confirmDesc', { defaultValue: 'Confirm this order to lock pricing and enable goods receipt.' }),
+            actionLabel: confirmAction.label,
+            onAction: () => void runWorkflowAction(confirmAction, record),
+          }
+        : receivable.length > 0
+          ? {
+              title: t('purchasing.order.nextStep.receiveTitle', { defaultValue: 'Receive goods' }),
+              description: t('purchasing.order.nextStep.receiveDesc', {
+                defaultValue: '{{count}} order line(s) still have open quantities to receive.',
+                count: receivable.length,
+              }),
+              actionLabel: t('purchasing.actions.receiveGoodsForm'),
+              onAction: () => setFormDialog({ kind: 'receive' }),
+            }
+          : createBillAction
+            ? {
+                title: t('purchasing.order.nextStep.billTitle', { defaultValue: 'Create vendor bill' }),
+                description: t('purchasing.order.nextStep.billDesc', { defaultValue: 'Generate a vendor bill from the confirmed quantities on this order.' }),
+                actionLabel: createBillAction.label,
+                onAction: () => void runWorkflowAction(createBillAction, record),
+              }
+            : null;
+
   return (
     <>
       <RecordPage
@@ -544,7 +647,7 @@ function PurchaseOrderPageLoaded({
           </Badge>
         }
         statusBar={<StatusBar steps={status.steps} current={status.current} terminal={status.terminal} />}
-        navigation={navigation}
+        pager={pager}
         smartButtons={
           <OrderFlowActions
             testIdPrefix="purchase-order"
@@ -634,6 +737,16 @@ function PurchaseOrderPageLoaded({
         }
         rail={
           <>
+            {railNextStep ? (
+              <RecordNextStepCard
+                testId="purchase-order-rail-next-step"
+                title={railNextStep.title}
+                description={railNextStep.description}
+                actionLabel={railNextStep.actionLabel}
+                onAction={railNextStep.onAction}
+                disabled={workflow.isPending}
+              />
+            ) : null}
             <section
               className={workspaceStyles.surface}
               aria-label={t('purchasing.order.summary', { defaultValue: 'Order summary' })}

@@ -2858,7 +2858,7 @@ function CrmClientLoaded({
             csvImports.importOpportunity.isPending
           }
           onImport={async (csvData) => {
-            if (csvKind === "contact") await csvImports.importContact.mutateAsync(csvData)
+            if (csvKind === "contact") return csvImports.importContact.mutateAsync(csvData)
             else if (csvKind === "lead") await csvImports.importLead.mutateAsync(csvData)
             else await csvImports.importOpportunity.mutateAsync(csvData)
           }}

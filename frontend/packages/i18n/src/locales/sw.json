@@ -455,6 +455,121 @@
     "basisLabel": "Msingi wa hesabu"
   },
   "commandPalette": {
+    "workflows": {
+      "heading": "Mtiririko wa kazi",
+      "myWork": "Kazi yangu",
+      "placeholder": "Tafuta mitiririko ya kazi, vitendo na rekodi…",
+      "failed": "Baadhi ya mitiririko ya kazi haikuweza kutafutwa. Jaribu tena.",
+      "proposalReview": {
+        "aliases": "zabuni zinazosubiri|mapendekezo yanayosubiri|ukaguzi wa mapendekezo"
+      },
+      "timesheetReview": {
+        "aliases": "thibitisha saa|saa za kazi zinazosubiri|saa zilizorekodiwa"
+      },
+      "leaveReview": {
+        "aliases": "idhinisha likizo|likizo zinazosubiri|maombi ya likizo"
+      },
+      "deliveryExceptions": {
+        "aliases": "mizigo inayosubiri|mkopo umezuiwa"
+      },
+      "manufacturingOrders": {
+        "aliases": "maagizo ya kazi|maagizo ya uzalishaji|ukaguzi wa ubora"
+      },
+      "posSessions": {
+        "aliases": "funga kaunta|linganisha hesabu za kaunta"
+      },
+      "workflowVersions": {
+        "aliases": "uigaji wa mtiririko wa kazi|matoleo"
+      },
+      "users": {
+        "label": "Alika watumiaji",
+        "aliases": "alika mtumiaji|simamia wanachama"
+      },
+      "roles": {
+        "label": "Simamia majukumu",
+        "aliases": "simamia majukumu|ruhusa"
+      },
+      "approvals": {
+        "label": "Idhini zangu",
+        "aliases": "idhini zangu|kagua ombi la idhini"
+      },
+      "failedRuns": {
+        "label": "Mitiririko ya kazi iliyoshindwa",
+        "aliases": "utekelezaji ulioshindwa|mitiririko iliyoshindwa|kazi zilizoshindwa"
+      },
+      "lowStock": {
+        "label": "Bidhaa chache",
+        "aliases": "bidhaa chache|tahadhari za bidhaa"
+      },
+      "cycleCount": {
+        "label": "Anza kuhesabu bidhaa kwa zamu",
+        "aliases": "hesabu bidhaa|hesabu kwa zamu|hesabu ya bidhaa"
+      },
+      "reviewCount": {
+        "label": "Kagua hesabu za bidhaa",
+        "aliases": "kagua hesabu|idhinisha hesabu"
+      },
+      "imports": {
+        "label": "Ingiza data",
+        "aliases": "ingiza data|kazi ya kuingiza data"
+      },
+      "forms": {
+        "label": "Sanidi fomu",
+        "aliases": "hariri kiolezo|violezo vya fomu"
+      },
+      "payslips": {
+        "label": "Kagua hati za mshahara",
+        "aliases": "kagua hati za mshahara|mishahara"
+      },
+      "farmImport": {
+        "label": "Ingiza kundi la mifugo",
+        "aliases": "ingiza kundi|ingiza kundi la mifugo"
+      },
+      "farmBatch": {
+        "label": "Kundi jipya la mifugo",
+        "aliases": "kundi jipya|kundi jipya la mifugo"
+      },
+      "documentHolds": {
+        "label": "Kagua zuio la kufuta nyaraka",
+        "aliases": "kagua zuio|zuio la kisheria"
+      },
+      "vehicles": {
+        "label": "Matengenezo na ukaguzi wa magari",
+        "aliases": "kagua gari|tengeneza gari|matengenezo|matengenezo ya gari|ukaguzi"
+      },
+      "newEvent": {
+        "label": "Tukio jipya la kalenda",
+        "aliases": "tukio jipya|panga mkutano"
+      },
+      "reports": {
+        "label": "Tengeneza ripoti",
+        "aliases": "tengeneza ripoti|ripoti zilizohifadhiwa"
+      },
+      "overdueInvoices": {
+        "label": "Ankara zilizochelewa kulipwa",
+        "aliases": "ankara zilizochelewa|malipo yaliyochelewa"
+      },
+      "draftBills": {
+        "label": "Rasimu za ankara za wasambazaji",
+        "aliases": "rasimu za ankara|rasimu za ankara za wasambazaji"
+      },
+      "lateDeliveries": {
+        "label": "Usafirishaji uliochelewa",
+        "aliases": "usafirishaji uliochelewa|mizigo iliyochelewa"
+      },
+      "reviewApproval": {
+        "label": "Kagua ombi la idhini",
+        "aliases": "kagua ombi la idhini|ombi la idhini"
+      },
+      "importJob": {
+        "label": "Fungua kazi ya kuingiza data",
+        "aliases": "kazi ya kuingiza data|fungua kazi ya kuingiza data"
+      },
+      "reviewProposal": {
+        "label": "Kagua pendekezo",
+        "aliases": "kagua pendekezo|fungua pendekezo"
+      }
+    },
     "recent": {
       "heading": "Za hivi karibuni"
     },
@@ -475,6 +590,56 @@
       "darkMode": "Badili hadi mwonekano wa giza",
       "comfortableDensity": "Ongeza nafasi kati ya safu",
       "compactDensity": "Punguza nafasi kati ya safu"
+    },
+    "records": {
+      "actions": {
+        "service": {
+          "label": "Historia ya matengenezo",
+          "aliases": "matengenezo|matengenezo ya gari|historia ya matengenezo"
+        },
+        "inspect": {
+          "label": "Ukaguzi",
+          "aliases": "kagua|ukaguzi wa magari"
+        },
+        "timeEntries": {
+          "label": "Saa zilizorekodiwa",
+          "aliases": "saa zilizorekodiwa|saa za mradi"
+        },
+        "quality": {
+          "label": "Ubora wa uzalishaji",
+          "aliases": "ukaguzi wa ubora|kagua ubora"
+        },
+        "closeSession": {
+          "label": "Ukaguzi wa kipindi cha kaunta",
+          "aliases": "funga|funga kipindi|funga kaunta"
+        },
+        "reschedule": {
+          "label": "Kagua tukio",
+          "aliases": "panga upya|panga upya tukio"
+        },
+        "versions": {
+          "label": "Historia ya matoleo",
+          "aliases": "matoleo|matoleo ya hati"
+        }
+      }
+    },
+    "addons": {
+      "weighIn": {
+        "label": "Rekodi uzito",
+        "aliases": "pima mifugo|pima kundi|upimaji wa uzito|pima uzito"
+      },
+      "flockCosts": {
+        "label": "Fungua gharama za kundi",
+        "aliases": "gharama za mifugo|gharama za kundi"
+      },
+      "creditHold": {
+        "label": "Kagua zuio la mkopo",
+        "aliases": "mkopo umezuiwa|zuio la mkopo"
+      },
+      "delivery": {
+        "label": "Kagua hitilafu ya usafirishaji",
+        "aliases": "hitilafu ya usafirishaji|tatizo la usafirishaji"
+      }
     }
   },
   "workspaceShell": {
@@ -894,7 +1059,8 @@
       "exportDone_other": "Safu {{count}} zimehamishwa",
       "firstTime": {
         "readOnly": "Una ruhusa ya kusoma pekee. Mwombe msimamizi aongeze rekodi ya kwanza.",
-        "title": "Bado hakuna rekodi"
+        "title": "Bado hakuna rekodi",
+        "assistantDraft": "Au mwombe msaidizi atayarishe rasimu"
       },
       "noResults": {
         "clear": "Ondoa vichujio",
@@ -1032,7 +1198,8 @@
       "previousPeriod": "Kipindi kilichopita",
       "previousWindow": "Kipindi kilichopita ([)",
       "rollingGroup": "Vipindi vinavyosogea",
-      "showAllTime": "Onyesha vipindi vyote"
+      "showAllTime": "Onyesha vipindi vyote",
+      "comparingPrevious": "Kulinganisha na kipindi sawa kilichotangulia"
     },
     "assistantForm": {
       "title": "Andaa kwa AI",
@@ -1054,15 +1221,16 @@
     "restore": "Rejesha",
     "previous": "Iliyotangulia",
     "permissionDenied": "Huna ruhusa",
-    "reference": "Rejeleo",
-    "live": "Moja kwa moja",
-    "related": "Vinavyohusiana",
     "all": "Zote",
     "currency": "Sarafu",
+    "live": "Moja kwa moja",
     "open": "Fungua",
+    "related": "Vinavyohusiana",
     "status": "Hali",
     "summary": "Muhtasari",
-    "viewAll": "Tazama zote"
+    "viewAll": "Tazama zote",
+    "moreActions": "Vitendo zaidi",
+    "reference": "Rejeleo"
   },
   "navigation": {
     "overview": "Muhtasari",
@@ -4838,8 +5006,6 @@
     }
   },
   "messages": {
-    "liveInboxHint": "Kikasha cha mazungumzo cha kampuni iliyochaguliwa husasishwa papo hapo.",
-    "liveNotificationsHint": "Arifa za kampuni iliyochaguliwa husasishwa papo hapo.",
     "dashboard": {
       "notifications": "Arifa"
     },
@@ -4903,7 +5069,9 @@
       "author": "Mwandishi",
       "summary": "Maelezo ya ujumbe",
       "type": "Aina"
-    }
+    },
+    "liveInboxHint": "Kikasha cha mazungumzo cha kampuni iliyochaguliwa husasishwa papo hapo.",
+    "liveNotificationsHint": "Arifa za kampuni iliyochaguliwa husasishwa papo hapo."
   },
   "tasks": {
     "page": {
@@ -6276,7 +6444,8 @@
     "review": {
       "rejectReasonRequired": "Sababu ya kukataa (lazima)",
       "rejectReasonOptional": "Sababu ya kukataa (hiari)"
-    }
+    },
+    "liveQueueHint": "Maombi ya idhini ya kampuni iliyochaguliwa husasishwa papo hapo."
   },
   "pos": {
     "register": {
@@ -6329,6 +6498,16 @@
         "reserve": "Tenga vifaa",
         "reserved": "Vifaa vimetengwa kwa agizo hili. Ukilighairi, vifaa ambavyo havijatumika vitaachiliwa.",
         "recheck": "Utengaji haujathibitishwa. Pakia tena agizo kabla ya kuendelea."
+      },
+      "deadline": "Tarehe ya mwisho",
+      "origin": "Chanzo",
+      "plannedQty": "Kiasi kilichopangwa",
+      "remainingQty": "Iliyobaki",
+      "scheduledStart": "Mwanzo uliopangwa"
+    },
+    "manufacturingOrders": {
+      "columns": {
+        "product": "Bidhaa"
       }
     }
   },

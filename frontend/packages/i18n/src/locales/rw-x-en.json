@@ -38,6 +38,20 @@
     }
   },
   "commandPalette": {
+    "workflows": {
+      "reports": {
+        "label": "Kora report",
+        "aliases": "kora report|report zabitswe"
+      },
+      "overdueInvoices": {
+        "label": "Invoice zarengeje igihe cyo kwishyurwa",
+        "aliases": "invoice zarengeje igihe|ubwishyu bwatinze"
+      },
+      "draftBills": {
+        "label": "Imbanzirizamushinga za invoice z’abatanga ibicuruzwa",
+        "aliases": "invoice zitaranozwa|invoice z’abatanga ibicuruzwa zitaranozwa"
+      }
+    },
     "quickCreate": {
       "invoice": "Invoice nshya y’umukiriya",
       "bill": "Invoice nshya y’utanga ibicuruzwa",

@@ -11,6 +11,7 @@ use stdb_client::normalize_spacetime_identity_header;
 
 fn test_config(server_token: Option<&str>, dev_mock_org_id: Option<u64>) -> Config {
     Config {
+        offline_grants: None,
         port: 8082,
         stdb_host: "http://127.0.0.1:3000".into(),
         stdb_module: "test-module".into(),

@@ -227,3 +227,19 @@ test("related order rows require both scoped IDs and respect alias precedence", 
   assert.equal(inOrderScope({ ...row, companyId: 4n }, scope), false)
   assert.equal(inOrderScope({ organizationId: 1n }, scope), false)
 })
+
+test("an unknown posted residual never settles an order or displays a false zero balance", () => {
+  for (const amountResidual of [undefined, null, "", "   ", "not-a-number", "0x0", Infinity, -1, false, [0]]) {
+    const [row] = orderToCashRows(
+      [order(5n)],
+      [picking(1n, 5n, "done")],
+      [invoice(2n, 5n, { amountResidual }), invoice(3n, 5n, { amountResidual: "0.00" })],
+      [],
+      scope,
+      NOW,
+    )
+    assert.equal(row?.stage, "to_collect")
+    assert.equal(row.openBalance, null)
+    assert.deepEqual(row.exceptions, ["collection_unverified"])
+  }
+})

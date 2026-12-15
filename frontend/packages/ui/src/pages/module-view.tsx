@@ -23,6 +23,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { DashboardGrid } from "./dashboard-grid"
 import { ModulePageComposition, PageCompositionActionTargetProvider, usePageCompositionActionSlot } from "./page-composition-host"
 import { ModuleInsightActions } from "./module-insight-actions"
+import { PageCompositionEditActionProvider, usePageCompositionOverflowAction } from "./page-composition"
 import { DashboardHeader, type TimeRangeValue } from "./dashboard-header"
 import { EntityView } from "../entity-views/entity-view"
 import { EntityRecordSheet } from "../entity-views/entity-record-sheet"
@@ -117,6 +118,8 @@ interface ModuleViewProps {
   dashboardContent?: ReactNode
   /** Rich overview components register their own individually editable blocks. */
   dashboardCompositionOwned?: boolean
+  /** Route PageComposition's customize trigger into DashboardHeader's trailing `⋯` overflow menu. */
+  overflowCustomize?: boolean
   /**
    * Filters applied to the active entity tab. Defaults to the URL's `?filter=key:value` entries,
    * so chart drill-downs and record links work in every module without per-client wiring.
@@ -179,6 +182,7 @@ export function ModuleView({
   historyTimeZone,
   dashboardContent,
   dashboardCompositionOwned = false,
+  overflowCustomize = false,
   urlFilters: urlFiltersProp,
   runtimeForms,
   kpiStrips,
@@ -456,6 +460,7 @@ export function ModuleView({
         sections={activeTabConfig.insightSections}
       />
     ) : null
+  const { customizePageAction, onRegisterEditAction } = usePageCompositionOverflowAction()
   const showHeaderCreate = activeTabConfig?.type === "entity" &&
     activeTabConfig.createForm &&
     activeTabConfig.entityConfig &&
@@ -553,16 +558,18 @@ export function ModuleView({
           </Button>
         ) : activeTabUsable ? activeTabConfig?.primaryAction : undefined}
         secondaryAction={<>
-          {compositionActionSlot}
+          {!overflowCustomize && compositionActionSlot}
           {activeTabConfig?.type === "dashboard" && insightActions}
         </>}
+        customizePageAction={overflowCustomize ? customizePageAction : undefined}
         timeRange={showDashboardTimeRange ? dashboardTimeRange : undefined}
         onTimeRangeChange={showDashboardTimeRange ? onDashboardTimeRangeChange : undefined}
         timeZone={historyTimeZone}
         onExport={showDashboardExport ? () => void handleDashboardExport() : undefined}
       />
 
-      <PageCompositionActionTargetProvider value={compositionActionTarget}>
+      <PageCompositionEditActionProvider value={overflowCustomize ? onRegisterEditAction : null}>
+      <PageCompositionActionTargetProvider value={overflowCustomize ? undefined : compositionActionTarget}>
       <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-w-0 flex-col">
         {currentArea ? (
           <>
@@ -629,6 +636,7 @@ export function ModuleView({
                 moduleId={config.id}
                 pageId={tab.id}
                 title={`${config.title} · ${tab.label}`}
+                active={activeTab === tab.id}
                 sections={dashboardContent == null ? tab.sections : undefined}
                 historyBounds={showDashboardTimeRange ? dashboardHistoryBounds : undefined}
                 isLoading={dataState?.[tab.id]?.status === "loading" || Object.values(dataLoading ?? {}).some(Boolean)}
@@ -931,6 +939,7 @@ export function ModuleView({
         ))}
       </Tabs>
       </PageCompositionActionTargetProvider>
+      </PageCompositionEditActionProvider>
     </div>
   )
 }

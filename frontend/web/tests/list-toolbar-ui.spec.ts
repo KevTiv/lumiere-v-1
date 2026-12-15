@@ -105,6 +105,13 @@ async function geometry(controls: Locator[]) {
   }))
 }
 
+async function expandSearch(search: Locator) {
+  // Narrow toolbars render the empty search as an icon until it receives focus.
+  await search.focus()
+  await expect(search).toBeFocused()
+  await expect.poll(async () => (await search.boundingBox())?.width ?? 0).toBeGreaterThan(44)
+}
+
 async function selectCompactRows(list: Locator) {
   await list.getByRole("button", { name: "View settings", exact: true }).click()
   const panel = list.getByRole("region", { name: "View settings", exact: true })
@@ -129,9 +136,14 @@ for (const [width, hasTouch] of [[390, true], [1440, false]] as const) {
       expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(hasTouch)
       const toolbarTarget = hasTouch ? 44 : 32
       const generic = page.getByRole("region", { name: "Generic records", exact: true })
+      const searchInput = generic.getByRole("textbox", { name: "Search records", exact: true })
+      if (hasTouch) {
+        await expect(searchInput).toHaveCSS("width", "44px")
+        await expandSearch(searchInput)
+      }
       const fields = await geometry([
         generic.getByRole("group", { name: "Status", exact: true }),
-        generic.getByRole("textbox", { name: "Search records", exact: true }),
+        searchInput,
         generic.getByRole("button", { name: "View settings", exact: true }),
       ])
       // Clear-all and active filter chips render on demand only when a filter or search is active.
@@ -187,8 +199,10 @@ for (const [width, hasTouch] of [[390, true], [1440, false]] as const) {
         const finance = page.getByRole("region", { name, exact: true })
         const toolbar = finance.getByTestId("accounting-worklist-toolbar")
         const settings = toolbar.getByRole("button", { name: "View settings", exact: true })
+        const financeSearch = toolbar.getByRole("textbox", { name: "Search", exact: true })
+        if (hasTouch) await expandSearch(financeSearch)
         const [search, currency, settingsBox, clear, exportBox, create] = await geometry([
-          toolbar.getByRole("textbox", { name: "Search", exact: true }),
+          financeSearch,
           toolbar.getByRole("combobox", { name: "Currency", exact: true }),
           settings,
           toolbar.getByRole("button", { name: "Clear filters", exact: true }),

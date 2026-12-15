@@ -102,4 +102,26 @@ describe("shared list toolbar", () => {
     fireEvent.click(left)
     expect(scrollBy).toHaveBeenCalledWith({ left: -140, behavior: "smooth" })
   })
+
+  it("marks the search wrapper with data-has-value for narrow icon collapse", () => {
+    const { rerender } = render(
+      <ListToolbar>
+        <ListToolbarFields
+          search={<ListToolbarField label="Search"><Input aria-label="Search records" value="" onChange={() => {}} /></ListToolbarField>}
+        />
+      </ListToolbar>,
+    )
+    const searchSlot = document.querySelector('[data-slot="list-toolbar-search"]') as HTMLElement
+    expect(searchSlot.getAttribute("data-has-value")).toBe("false")
+
+    rerender(
+      <ListToolbar>
+        <ListToolbarFields
+          searchHasValue
+          search={<ListToolbarField label="Search"><Input aria-label="Search records" value="INV-01" onChange={() => {}} /></ListToolbarField>}
+        />
+      </ListToolbar>,
+    )
+    expect(searchSlot.getAttribute("data-has-value")).toBe("true")
+  })
 })

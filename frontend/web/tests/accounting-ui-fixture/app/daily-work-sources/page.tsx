@@ -10,7 +10,10 @@ import { ErpSessionProvider, useErpSession } from "@lumiere/erp-session";
 import { I18nProvider } from "@lumiere/i18n";
 import { RBACProvider } from "@lumiere/ui/lib/rbac-context";
 import type { PolicyRule, User } from "@lumiere/ui/lib/rbac-types";
+import { ErpCommandPalette } from "@lumiere/ui/pages/erp-command-palette";
+import { renderWorkflowResults } from "../../../../components/command-palette-workflow-results";
 import { DailyWorkSources } from "../../../../components/daily-work-sources";
+import { recordPageHref } from "../../../../lib/record-page-href";
 
 const identity = "ab".repeat(32);
 const api = createLumiereApiClient({ baseUrl: "" });
@@ -31,8 +34,12 @@ const permissions: PolicyRule[] = [
   "proposal",
   "module:hr",
   "module:projects",
+  "project_project",
+  "project_timesheet",
   "module:inventory",
   "sale_order",
+  "stock_picking",
+  "stock_quant",
 ].map((resource) => ({
   id: resource,
   subject: identity,
@@ -101,6 +108,11 @@ export default function DailyWorkSourcesFixture() {
                   Revoke billing
                 </button>
                 <DailyWorkSources organizationId={7} summary={false} />
+                <ErpCommandPalette
+                  firstOrgProfile
+                  recordHref={recordPageHref}
+                  renderWorkflowResults={renderWorkflowResults}
+                />
               </main>
             </RBACProvider>
           </ErpSessionProvider>

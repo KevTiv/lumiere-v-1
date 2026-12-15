@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { orderToCashRows } from "@lumiere/query-hooks/hooks/order-to-cash"
-import { distributorElapsedDays, distributorFollowup, overdueDispatches } from "./distributor-followup"
+import { distributorCollection, distributorElapsedDays, distributorFollowup, overdueDispatches } from "./distributor-followup"
 
 const scope = { organizationId: 7n, companyId: 9n }
 const order = { ...scope, id: 8, userId: "sales", state: "Sale", confirmationDate: "2026-03-19" }
@@ -96,5 +96,55 @@ test("missing status, missing dates and ambiguous split shipments never flag dis
   ]) {
     const rows = orderToCashRows([order], pickings, [], [], scope, now)
     assert.equal(overdueDispatches(rows, scope, [order], pickings, "2026-04-04").size, 0)
+  }
+})
+
+test("one scoped order follows credit, dispatch and collection without guessing a payment", () => {
+  const orders = [{ ...order, partnerId: 88 }]
+  const holds = [{ ...scope, partnerId: 88, paymentHold: true }]
+  const [blocked] = orderToCashRows(orders, [pending], [], holds, scope, now)
+  assert.equal(blocked?.stage, "to_deliver")
+  assert.deepEqual(blocked?.exceptions, ["delivery_incomplete", "credit_hold"])
+
+  const completed = [{ ...pending, state: "done" }]
+  const [billable] = orderToCashRows(orders, completed, [], [], scope, now)
+  assert.equal(billable?.stage, "to_invoice")
+  assert.deepEqual(billable?.exceptions, ["not_invoiced"])
+  const others = [
+    { ...invoice, id: 6, saleOrderId: 99 },
+    { ...invoice, id: 7, state: "draft" },
+    { ...invoice, id: 8, companyId: 10n },
+  ]
+  const [due] = orderToCashRows(orders, completed, [invoice, ...others], [], scope, now)
+  assert.ok(due)
+  assert.equal(due.stage, "to_collect")
+  assert.deepEqual(due.exceptions, ["collection_overdue"])
+  assert.equal(due.openBalance, 15)
+  const receipt = { ...scope, id: "9007199254740993", state: "Paid", reconciledInvoiceIds: [5n] }
+  const payments = [
+    receipt,
+    { ...receipt, id: 2, state: "draft" },
+    { ...receipt, id: 3, reconciledInvoiceIds: [6n, 7n, 8n] },
+    { ...receipt, id: 4, organizationId: 101n },
+    { ...receipt, id: 5, companyId: 101n },
+  ]
+  const collection = distributorCollection(due, scope, payments)
+  assert.deepEqual(collection.payments?.map(({ id }) => id), [9007199254740993n])
+  assert.deepEqual(distributorCollection(due, scope, payments.toReversed()), collection)
+  assert.equal(due.stage, "to_collect", "a linked receipt alone cannot settle the invoice")
+  const [paid] = orderToCashRows(orders, completed, [{ ...invoice, amountResidual: 0 }, ...others], [], scope, now)
+  assert.equal(paid?.stage, "settled")
+  assert.deepEqual(paid?.exceptions, [])
+})
+
+test("ambiguous receipt and invoice identities hide payment links", () => {
+  const receipt = { ...scope, id: 9, state: "Paid", reconciledInvoiceIds: [5n] }
+  for (const invoices of [[invoice], [invoice, invoice]]) {
+    const [row] = orderToCashRows([order], [delivered], invoices, [], scope, now)
+    assert.ok(row)
+    const payments = invoices.length === 1 ? [receipt, receipt] : [receipt]
+    const result = distributorCollection(row, scope, payments)
+    assert.deepEqual(result.payments, [])
+    assert.equal(result.paymentNotice, "invariant_failure")
   }
 })

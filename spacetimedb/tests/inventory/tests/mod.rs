@@ -8,6 +8,7 @@ mod reviewed_stock_tests;
 pub mod stock_correction_tests;
 pub mod stock_picking_quant_test;
 pub mod stock_test;
+mod warehouse_sync_test;
 
 use spacetimedb::ReducerContext;
 
@@ -264,7 +265,8 @@ pub fn run_inventory_receipt_fifo_layers_test(ctx: &ReducerContext) -> Result<()
 
 #[spacetimedb::reducer]
 pub fn run_inventory_warehouse_sync_test(ctx: &ReducerContext) -> Result<(), String> {
-    gap_fixes_test::test_warehouse_sync_intent(ctx).map_err(|e| format!("warehouse_sync: {e}"))
+    gap_fixes_test::test_warehouse_sync_intent(ctx).map_err(|e| format!("warehouse_sync: {e}"))?;
+    warehouse_sync_test::test_warehouse_guards(ctx).map_err(|e| format!("warehouse_guards: {e}"))
 }
 
 #[spacetimedb::reducer]

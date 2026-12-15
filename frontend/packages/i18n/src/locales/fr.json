@@ -850,6 +850,121 @@
     "basisLabel": "Base de calcul"
   },
   "commandPalette": {
+    "workflows": {
+      "heading": "Circuits de traitement",
+      "myWork": "Mon travail",
+      "placeholder": "Rechercher des processus, des actions et des enregistrements…",
+      "failed": "La recherche a échoué pour certains processus. Réessayez.",
+      "proposalReview": {
+        "aliases": "offres en attente|propositions en attente|examen des propositions"
+      },
+      "timesheetReview": {
+        "aliases": "valider les heures|feuilles de temps en attente|heures saisies"
+      },
+      "leaveReview": {
+        "aliases": "approuver les congés|congés en attente|demandes de congé"
+      },
+      "deliveryExceptions": {
+        "aliases": "expéditions en attente|crédit bloqué"
+      },
+      "manufacturingOrders": {
+        "aliases": "ordres de travail|ordres de production|contrôle qualité"
+      },
+      "posSessions": {
+        "aliases": "fermer la caisse|clôture de caisse|rapprochement de caisse"
+      },
+      "workflowVersions": {
+        "aliases": "simulation de processus|versions"
+      },
+      "users": {
+        "label": "Inviter des utilisateurs",
+        "aliases": "inviter un utilisateur|gérer les membres"
+      },
+      "roles": {
+        "label": "Gérer les rôles",
+        "aliases": "gérer les rôles|autorisations|permissions"
+      },
+      "approvals": {
+        "label": "Mes approbations",
+        "aliases": "mes approbations|examiner une demande"
+      },
+      "failedRuns": {
+        "label": "Exécutions de processus en échec",
+        "aliases": "exécutions en échec|processus en échec|tâches en échec"
+      },
+      "lowStock": {
+        "label": "Stock faible",
+        "aliases": "stock faible|alertes de stock"
+      },
+      "cycleCount": {
+        "label": "Démarrer un inventaire tournant",
+        "aliases": "compter le stock|inventaire tournant|comptage des stocks"
+      },
+      "reviewCount": {
+        "label": "Vérifier les comptages de stock",
+        "aliases": "vérifier le comptage|approbation des inventaires"
+      },
+      "imports": {
+        "label": "Importer des données",
+        "aliases": "importer des données|tâche d’importation|import de données"
+      },
+      "forms": {
+        "label": "Configurer les formulaires",
+        "aliases": "modifier un modèle|modèles de formulaire"
+      },
+      "payslips": {
+        "label": "Vérifier les fiches de paie",
+        "aliases": "vérifier les bulletins de salaire|paie"
+      },
+      "farmImport": {
+        "label": "Importer un lot d’élevage",
+        "aliases": "importer un troupeau|importer un lot"
+      },
+      "farmBatch": {
+        "label": "Nouveau lot d’élevage",
+        "aliases": "nouveau lot|nouveau troupeau"
+      },
+      "documentHolds": {
+        "label": "Vérifier les mesures de conservation des documents",
+        "aliases": "vérifier la conservation|obligations légales de conservation|gel juridique"
+      },
+      "vehicles": {
+        "label": "Entretien et contrôle des véhicules",
+        "aliases": "entretenir un véhicule|contrôler un véhicule|maintenance|entretien|inspection"
+      },
+      "newEvent": {
+        "label": "Nouvel événement du calendrier",
+        "aliases": "nouvel événement|planifier une réunion"
+      },
+      "reports": {
+        "label": "Générer un rapport",
+        "aliases": "générer un rapport|rapports enregistrés"
+      },
+      "overdueInvoices": {
+        "label": "Factures échues",
+        "aliases": "factures en retard|retards de paiement"
+      },
+      "draftBills": {
+        "label": "Factures fournisseurs en brouillon",
+        "aliases": "brouillons de factures|factures fournisseurs provisoires"
+      },
+      "lateDeliveries": {
+        "label": "Livraisons en retard",
+        "aliases": "livraisons en retard|expéditions en retard"
+      },
+      "reviewApproval": {
+        "label": "Examiner une demande d’approbation",
+        "aliases": "examiner une demande|demande d’approbation|examiner une approbation"
+      },
+      "importJob": {
+        "label": "Ouvrir la tâche d’importation",
+        "aliases": "tâche d’importation|ouvrir la tâche d’importation|import"
+      },
+      "reviewProposal": {
+        "label": "Examiner la proposition",
+        "aliases": "examiner la proposition|ouvrir la proposition|examiner une proposition"
+      }
+    },
     "recent": {
       "heading": "Récents"
     },
@@ -870,6 +985,56 @@
       "darkMode": "Passer au thème sombre",
       "comfortableDensity": "Passer à l’affichage confortable",
       "compactDensity": "Passer à l’affichage compact"
+    },
+    "records": {
+      "actions": {
+        "service": {
+          "label": "Historique d’entretien",
+          "aliases": "entretien|entretien du véhicule|historique d’entretien|révision"
+        },
+        "inspect": {
+          "label": "Contrôles techniques",
+          "aliases": "inspecter|contrôle technique|contrôles des véhicules"
+        },
+        "timeEntries": {
+          "label": "Heures saisies",
+          "aliases": "heures saisies|feuilles de temps du projet"
+        },
+        "quality": {
+          "label": "Qualité de fabrication",
+          "aliases": "contrôle qualité|vérifier la qualité"
+        },
+        "closeSession": {
+          "label": "Contrôle de la session de caisse",
+          "aliases": "fermer|fermer la session|fermer la caisse|clôture de caisse"
+        },
+        "reschedule": {
+          "label": "Vérifier l’événement",
+          "aliases": "reprogrammer|reprogrammer un événement|reporter"
+        },
+        "versions": {
+          "label": "Historique des versions",
+          "aliases": "versions|versions du document"
+        }
+      }
+    },
+    "addons": {
+      "weighIn": {
+        "label": "Enregistrer une pesée",
+        "aliases": "peser le troupeau|peser le lot|pesée|peser"
+      },
+      "flockCosts": {
+        "label": "Voir les coûts du lot",
+        "aliases": "coûts du troupeau|coûts du lot"
+      },
+      "creditHold": {
+        "label": "Examiner le blocage de crédit",
+        "aliases": "crédit bloqué|blocage de crédit"
+      },
+      "delivery": {
+        "label": "Examiner l’anomalie de livraison",
+        "aliases": "anomalie de livraison|problème de livraison"
+      }
     }
   },
   "workspaceShell": {
@@ -1293,7 +1458,8 @@
       "exportDone_other": "{{count}} lignes exportées",
       "firstTime": {
         "readOnly": "Votre accès est en lecture seule. Demandez à un administrateur d’ajouter le premier enregistrement.",
-        "title": "Aucun enregistrement pour le moment"
+        "title": "Aucun enregistrement pour le moment",
+        "assistantDraft": "Ou demandez à l’assistant de préparer un brouillon"
       },
       "noResults": {
         "clear": "Effacer les filtres",
@@ -1433,7 +1599,8 @@
       "previousPeriod": "Période précédente",
       "previousWindow": "Période précédente ([)",
       "rollingGroup": "Périodes glissantes",
-      "showAllTime": "Afficher toutes les périodes"
+      "showAllTime": "Afficher toutes les périodes",
+      "comparingPrevious": "Comparaison avec la période précédente équivalente"
     },
     "assistantForm": {
       "title": "Préparer avec l’IA",
@@ -1455,15 +1622,16 @@
     "restore": "Restaurer",
     "previous": "Précédent",
     "permissionDenied": "Accès refusé",
-    "reference": "Référence",
-    "live": "En direct",
-    "related": "Éléments liés",
     "all": "Tous",
     "currency": "Devise",
+    "live": "En direct",
     "open": "Ouvrir",
+    "related": "Éléments liés",
     "status": "Statut",
     "summary": "Résumé",
-    "viewAll": "Tout afficher"
+    "viewAll": "Tout afficher",
+    "moreActions": "Autres actions",
+    "reference": "Référence"
   },
   "navigation": {
     "overview": "Vue d’ensemble",
@@ -5303,8 +5471,6 @@
     }
   },
   "messages": {
-    "liveInboxHint": "Conversations en temps réel pour la société active.",
-    "liveNotificationsHint": "Notifications en temps réel pour la société active.",
     "dashboard": {
       "notifications": "Notifications"
     },
@@ -5368,7 +5534,9 @@
       "author": "Auteur",
       "summary": "Détails du message",
       "type": "Type"
-    }
+    },
+    "liveInboxHint": "Conversations en temps réel pour la société active.",
+    "liveNotificationsHint": "Notifications en temps réel pour la société active."
   },
   "tasks": {
     "page": {
@@ -7042,7 +7210,8 @@
     "review": {
       "rejectReasonRequired": "Motif du refus (requis)",
       "rejectReasonOptional": "Motif du refus (facultatif)"
-    }
+    },
+    "liveQueueHint": "Demandes d’approbation en temps réel pour la société active."
   },
   "forensics": {
     "page": {
@@ -7086,6 +7255,16 @@
         "reserve": "Réserver les composants",
         "reserved": "Composants réservés pour cet ordre. Son annulation libère le stock inutilisé.",
         "recheck": "Réservation non vérifiée. Actualisez cet ordre avant de continuer."
+      },
+      "deadline": "Échéance",
+      "origin": "Origine",
+      "plannedQty": "Quantité prévue",
+      "remainingQty": "Reste",
+      "scheduledStart": "Début prévu"
+    },
+    "manufacturingOrders": {
+      "columns": {
+        "product": "Produit"
       }
     }
   },
@@ -7176,7 +7355,23 @@
       "reviewTab": "Examiner les feuilles de temps",
       "validated": "Validées"
     },
-    "title": "Projets"
+    "title": "Projets",
+    "page": {
+      "allocatedHours": "Heures allouées",
+      "allProjects": "Tous les projets",
+      "archivedBadge": "Archivé",
+      "billType": "Facturation",
+      "endDate": "Date de fin",
+      "hoursLogged": "Heures saisies",
+      "startDate": "Date de début",
+      "state": "État"
+    },
+    "projects": {
+      "columns": {
+        "partner": "Client",
+        "pricelist": "Liste de prix"
+      }
+    }
   },
   "proposals": {
     "actions": {

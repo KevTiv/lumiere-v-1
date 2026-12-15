@@ -674,7 +674,11 @@ function AiSkillsLoaded({
         ) : agentRunsState.status === "loading" ? (
           <p role="status" className="text-sm text-muted-foreground">{t("common.loading")}</p>
         ) : agentRunsState.status !== "ready" ? (
-          <ModuleDataNotice state={agentRunsState} />
+          <ModuleDataNotice
+            state={agentRunsState.status === "denied"
+              ? agentRunsState
+              : { ...agentRunsState, message: t("aiSkills.agentRuns.unavailable") }}
+          />
         ) : !agentRunsQuery.data?.length ? (
           <p className="text-sm text-muted-foreground">{t("aiSkills.agentRuns.empty")}</p>
         ) : (

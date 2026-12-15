@@ -28,3 +28,26 @@ test("legal hold errors and redacted statuses cannot read as no active hold", as
   fetch.mock.mockImplementation(async () => Response.json({ data: [] }))
   assert.deepEqual(await queryFn(), [])
 })
+
+test("hold history is allowed but two active holds cannot choose a release target", async context => {
+  registerLumiereApiClient(createLumiereApiClient({ baseUrl: "http://erp.test" }))
+  context.after(() => registerLumiereApiClient(null))
+  const history = [
+    { id: 2, documentId: 3, isActive: false },
+    { id: 3, documentId: 3, isActive: true },
+    { id: 4, documentId: 4, isActive: true },
+  ]
+  const fetch = context.mock.method(globalThis, "fetch", async () => Response.json({ data: history }))
+  const { queryFn } = documentLegalHoldQueryOptions(4n, 5n, "alice")
+  assert.deepEqual(await queryFn(), history)
+  for (const ambiguous of [
+    { id: 5, document_id: "3", is_active: true },
+    { id: "3", documentId: 7, isActive: true },
+    { id: 5, documentId: "007", isActive: true },
+    { id: 5, documentId: 7, document_id: 3, isActive: true },
+    { id: 5, documentId: 7, isActive: false, is_active: true },
+  ]) {
+    fetch.mock.mockImplementation(async () => Response.json({ data: [...history, ambiguous] }))
+    await assert.rejects(queryFn(), /could not be verified/)
+  }
+})

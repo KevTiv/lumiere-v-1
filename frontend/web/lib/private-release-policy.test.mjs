@@ -19,3 +19,14 @@ test('session-bearing requests still reach real session authorization; dev is un
   assert.equal(requiresPrivatePageLogin('/overview', true, true), false)
   assert.equal(requiresPrivatePageLogin('/overview', false, false), false)
 })
+
+test('the offline shell can precache without cookies but arbitrary reader paths stay private', () => {
+  const hash = 'a'.repeat(20)
+  for (const name of ['', 'sw.js', 'index.html', `client-${hash}.js`, `worker-${hash}.js`,
+    `sqlite3-${hash}.wasm`, `style-${hash}.css`, `shell-${hash}.html`]) {
+    assert.equal(requiresPrivatePageLogin('/offline/categories/' + name, true, false), false, name)
+  }
+  for (const name of ['private.json', 'data', 'index.html/private', 'client-bad.js', 'foo.js']) {
+    assert.equal(requiresPrivatePageLogin('/offline/categories/' + name, true, false), true, name)
+  }
+})

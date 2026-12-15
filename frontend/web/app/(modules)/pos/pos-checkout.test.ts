@@ -102,6 +102,10 @@ test('accept a receipt only for the matching paid order and tender set in the se
 
   const other = { ...order, id: '8', pos_reference: 'another checkout' };
   const receipt = resolvePosReceipt([other, order], input);
+  assert.equal(
+    resolvePosReceipt([{ ...order, statement_ids: ['9007199254740992', '9007199254740993'] }], input)?.id,
+    '9',
+  );
   assert.equal(receipt?.orderNumber, 'TICKET-9');
   assert.equal(receipt?.change, 2.47);
   assert.equal(receipt?.paymentMethod, 'split');
@@ -117,6 +121,13 @@ test('accept a receipt only for the matching paid order and tender set in the se
     { state: { paid: [1] } },
     { statement_ids: ['23'] },
     { statement_ids: ['23', '23'] },
+    { statement_ids: ['23', '023'] },
+    { statement_ids: ['23', '2_3'] },
+    { statement_ids: ['23', { some: '23' }] },
+    { statement_ids: ['23', 23] },
+    { statement_ids: ['23', 0] },
+    { statement_ids: ['23', '18446744073709551616'] },
+    { statement_ids: ['23', Number.MAX_SAFE_INTEGER + 1] },
     { pos_reference: 'wrong' },
   ])
     assert.equal(resolvePosReceipt([{ ...order, ...change }], input), null);

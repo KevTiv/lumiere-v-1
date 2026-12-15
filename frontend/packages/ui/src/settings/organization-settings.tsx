@@ -548,7 +548,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                       className="max-w-xl"
                       onSubmit={async (data) => {
                         const cid = companyIdFromForm(data)
-                        if (!cid) return
+                        if (!cid) throw new Error(t("common.formSubmit.validationFailed"))
                         const row = companies.find((c) => String(c.id) === cid)
                         if (row?.currencyId == null) {
                           throw new Error("The parent company does not have a currency")
@@ -565,7 +565,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                           },
                           { currencyId: cur },
                         )
-                        if (!params) return
+                        if (!params) throw new Error(t("common.formSubmit.validationFailed"))
                         await createCompany.mutateAsync(params)
                         toast.success(t("settings.organization.company.createSuccess"))
                       }}
