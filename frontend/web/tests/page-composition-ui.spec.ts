@@ -80,6 +80,8 @@ test("gallery preview, adding, sizing and drag reorder persist through reload", 
         name: "Drag Confirmed order value",
         exact: true,
       }),
+      // The first movement activates the pointer sensor. Continue moving over the target.
+      { steps: 12 },
     )
   await expect(grid.locator("[data-placement-id]").first()).toHaveAttribute(
     "data-widget-key",
