@@ -77,9 +77,9 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
   const trend: AreaChartWidget = { id: sectionId("trend"), title: `${label("trend")} · ${unit}`, type: "area-chart", width: "full", useCard: false, data: { xAxisKey: "month", allowDecimals: model.monetary ? undefined : false, series: [{ name: label("measure"), color: "hsl(var(--chart-1))" }], values: (model.period.value?.months ?? []).map((point) => ({ month: point.label, [label("measure")]: point.value })) } }
   const breakdown: BarChartWidget = { id: sectionId("states"), title: label("distribution"), type: "bar-chart", width: "full", useCard: false, data: { categoryKey: "state", layout: "horizontal", allowDecimals: false, series: [{ name: t("moduleInsights.records"), color: "hsl(var(--chart-2))" }], values: (model.counts.value?.states ?? []).map((point) => ({ state: status(point.status), [t("moduleInsights.records")]: point.count })) } }
   const previous = (value: number | null | undefined) => value == null ? null : <p className={isComparing ? "rounded-sm bg-muted/60 px-1.5 py-0.5 text-xs font-medium leading-5 tabular-nums text-foreground ring-1 ring-border/60" : "text-xs leading-5 text-muted-foreground"}>{t("moduleInsights.previous")}: {new Intl.NumberFormat().format(value)}</p>
-  const metric = (key: string, state: ModuleDataState, value: number | undefined, hint: ReactNode, monetary = false) => <div key={key} className="min-w-[200px] flex-1 shrink-0 snap-start space-y-0.5 px-4 py-2.5" data-testid={sectionId(key)}>
-    <h3 className="text-xs font-medium leading-5 text-muted-foreground whitespace-nowrap">{label(key)}</h3>
-    {state.status === "ready" && value !== undefined ? <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5"><p className={`${workspaceStyles.metricValue} whitespace-nowrap text-lg leading-6`}>{monetary ? formatValue(value) : new Intl.NumberFormat().format(value)}</p>{hint}</div> : <SourceNotice state={state} />}
+  const metric = (key: string, state: ModuleDataState, value: number | undefined, hint: ReactNode, monetary = false) => <div key={key} className="min-w-0 space-y-0.5 px-4 py-2.5 [overflow-wrap:anywhere]" data-testid={sectionId(key)}>
+    <h3 className="text-xs font-medium leading-5 text-muted-foreground">{label(key)}</h3>
+    {state.status === "ready" && value !== undefined ? <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5"><p className={`${workspaceStyles.metricValue} min-w-0 text-lg leading-6`}>{monetary ? formatValue(value) : new Intl.NumberFormat().format(value)}</p>{hint}</div> : <SourceNotice state={state} />}
   </div>
   const tableHead = (first: string, second: string) => <thead><tr className="border-b"><th scope="col" className="py-3 pr-3 text-left font-medium">{first}</th><th scope="col" className="py-3 text-right font-medium">{second}</th></tr></thead>
   const chart = (widget: AreaChartWidget | BarChartWidget, state: ModuleDataState, hint: string, table: ReactNode, current = false) => <section className={`${workspaceStyles.surface} min-w-0 p-4 sm:p-5`} aria-label={widget.title} data-testid={widget.id}>
@@ -201,7 +201,7 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
     >
       <div className="space-y-5">
         <nav aria-label={t("moduleInsights.sections")} className="flex flex-wrap gap-1.5">{["overview", "insights", "actions"].map((key) => <a className="inline-flex h-7 items-center rounded-sm px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground" key={key} href={`#${sectionId(key)}`}>{t(`moduleInsights.${key}`)}</a>)}</nav>
-        <div className={`${workspaceStyles.surface} ui-no-scrollbar flex min-w-0 overflow-x-auto snap-x snap-proximity divide-x divide-divider`}>
+        <div className={`${workspaceStyles.surface} grid min-w-0 grid-cols-1 divide-y divide-divider @min-[34rem]/insights:grid-cols-2 @min-[34rem]/insights:divide-y-0 @min-[64rem]/insights:grid-cols-4 @min-[34rem]/insights:[&>div:nth-child(-n+2)]:border-b @min-[64rem]/insights:[&>div:nth-child(-n+2)]:border-b-0 @min-[34rem]/insights:[&>div:nth-child(even)]:border-s @min-[64rem]/insights:[&>div:nth-child(3)]:border-s`}>
           {metricCards.map(({ content }) => content)}
         </div>
         <section aria-labelledby={sectionId("insights")} className="space-y-4">
