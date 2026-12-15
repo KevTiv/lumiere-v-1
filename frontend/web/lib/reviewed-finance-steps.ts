@@ -1,10 +1,10 @@
 import type { QueryRow as Row } from "@lumiere/query-hooks/http"
-import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import { parseRecordId } from "@lumiere/erp-shared/u64"
 import { stateName } from "@lumiere/query-hooks/hooks/order-to-cash"
 import { stdbBffCommandPost as command } from "@lumiere/stdb/commands"
 import type { ModuleAction } from "./reviewed-module-actions"
 
-const id = parseStrictU64
+const id = parseRecordId
 const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n)
 const same = (after: Row, before: Row, keys: string[]) =>
   keys.every(key => Object.hasOwn(before, key) && after[key] === before[key])
@@ -58,6 +58,26 @@ function journal(label: string, type: "entry" | "ininvoice" | "inrefund"): Modul
   }
 }
 
+// Outbound supplier payments create exactly two posted lines. A balanced
+// entry with the same total could still belong to another payment or vendor.
+function verifiedVendorPayment(row: Row, before: Row) {
+  const move = row.paymentMove as Row | undefined
+  const paymentId = id(row.id)
+  if (!move || !paymentId || !id(row.moveId) || id(move.id) !== id(row.moveId) ||
+      stateName(row.paymentType) !== "outbound" || stateName(row.partnerType) !== "supplier" ||
+      row.reversalMoveId !== null || !same(row, before, ["amount", "journalId", "currencyId", "partnerId"]) ||
+      !same(move, row, ["organizationId", "companyId", "journalId", "currencyId", "partnerId"]) ||
+      stateName(move.moveType) !== "entry" || move.postedBefore !== true ||
+      move.amountTotal !== row.amount || move.amountResidual !== 0 ||
+      !Array.isArray(move.lines) || move.lines.length !== 2 || !ledgerSnapshot(move, move.lines, "posted")) return false
+  const debit = move.lines.find(line => line.debit === row.amount)
+  const credit = move.lines.find(line => line.credit === row.amount)
+  return !!debit && !!credit && stateName(debit.accountInternalType) === "payable" &&
+    id(debit.accountId) !== id(credit.accountId) && move.lines.every(line =>
+      id(line.paymentId) === paymentId && id(line.partnerId) === id(row.partnerId) &&
+      id(line.journalId) === id(row.journalId) && id(line.currencyId) === id(row.currencyId))
+}
+
 export const financeSteps: readonly ModuleAction[] = [
   period("Open fiscal period", "draft"),
   period("Close fiscal period", "open"),
@@ -82,13 +102,7 @@ export const financeSteps: readonly ModuleAction[] = [
       row.moveId === null && row.reversalMoveId === null && finite(row.amount) && row.amount > 0 &&
       !!id(row.partnerId) && !!id(row.currencyId) && !!id(row.journalId),
     build: paymentId => command("post_payment", { paymentId }),
-    verify: (row, before) => {
-      const move = row.paymentMove as Row | undefined
-      return !!move && !!id(row.moveId) && id(move.id) === id(row.moveId) &&
-        same(row, before, ["amount", "journalId", "currencyId", "partnerId"]) &&
-        same(move, row, ["journalId", "currencyId", "partnerId"]) && move.amountTotal === row.amount &&
-        move.amountResidual === 0 && !!ledgerSnapshot(move, move.lines, "posted")
-    },
+    verify: verifiedVendorPayment,
   },
   {
     module: "expenses", resource: "expenses", capability: "hr_expense", permission: "update",
