@@ -3,6 +3,29 @@ import { isQuickCreateHref } from "./quick-create"
 const RECENT_STORAGE_PREFIX = "lumiere-recent-commands"
 const MAX_RECENT_ITEMS = 8
 
+// Workflow keys are resolved against the live, authorized catalog on every open.
+// Never persist a search, a record reference, a translated label or a workflow URL.
+export function readRecentWorkflowKeys(scope: string): string[] {
+  if (!scope || typeof window === "undefined") return []
+  try {
+    const stored: unknown = JSON.parse(window.localStorage.getItem(`${RECENT_STORAGE_PREFIX}:workflows:${scope}`) ?? "[]")
+    if (!Array.isArray(stored)) return []
+    return [...new Set(stored.filter((key): key is string => typeof key === "string"))].slice(0, MAX_RECENT_ITEMS)
+  } catch {
+    return []
+  }
+}
+
+export function rememberWorkflow(scope: string, key: string) {
+  if (!scope) return
+  const keys = [key, ...readRecentWorkflowKeys(scope).filter((entry) => entry !== key)]
+  try {
+    window.localStorage.setItem(`${RECENT_STORAGE_PREFIX}:workflows:${scope}`, JSON.stringify(keys.slice(0, MAX_RECENT_ITEMS)))
+  } catch {
+    // Storage is optional for navigation.
+  }
+}
+
 export interface RecentCommandItem {
   label: string
   href: string

@@ -1,5 +1,126 @@
 import { expect, test } from "@playwright/test";
 
+test("workflow search rechecks access mid-query and opens the exact project’s time entries", async ({
+  page,
+}) => {
+  const writes: string[] = [];
+  await page.route("**/api/**", async (route) => {
+    const request = route.request();
+    const { pathname } = new URL(request.url());
+    if (request.method() !== "GET") {
+      writes.push(pathname);
+      return route.abort();
+    }
+    if (pathname === "/api/vertical-packs/11") {
+      return route.fulfill({
+        json: {
+          data: [
+            { companyId: 11, packKey: "distributor_wholesaler", enabled: true },
+          ],
+        },
+      });
+    }
+    if (pathname === "/api/query/projects") {
+      return route.fulfill({
+        json: {
+          data: [
+            { id: 1, organizationId: 7, companyId: 11, name: "PR-24" },
+            { id: 2, organizationId: 7, companyId: 22, name: "PR-240" },
+            { id: 3, organizationId: 7, companyId: 22, name: "PR-24" },
+          ],
+        },
+      });
+    }
+    return route.fulfill({ json: { data: [] } });
+  });
+
+  await page.goto("/daily-work-sources");
+  await expect(
+    page.getByTestId("daily-work-queue-deliveryExceptions"),
+  ).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press("Meta+k");
+  const palette = page.getByRole("dialog", { name: "Command Palette" });
+  const search = palette.getByRole("combobox");
+  await expect(search).toBeFocused();
+  await search.fill("low stock");
+  await expect(
+    palette.getByRole("option", { name: "Low stock" }),
+  ).toHaveAttribute("aria-selected", "true");
+  await search.fill("late deliveries");
+  const deliveries = palette.getByRole("option", { name: "Late deliveries" });
+  await expect(deliveries).toBeVisible();
+
+  // Simulate session and policy updates while the modal owns keyboard focus.
+  await page
+    .getByText("Switch company", { exact: true })
+    .dispatchEvent("click");
+  await expect(deliveries).toHaveCount(0);
+  await expect(search).toHaveValue("late deliveries");
+  await search.fill("approve leave");
+  const leave = palette.getByRole("option", { name: "Review leave" });
+  await expect(leave).toBeVisible();
+  await page
+    .getByText("Revoke billing", { exact: true })
+    .dispatchEvent("click");
+  await expect(leave).toHaveCount(0);
+  await expect(search).toHaveValue("approve leave");
+  await expect(search).toBeFocused();
+
+  await search.fill("time entries PR-24");
+  const matches = palette.getByRole("option", { name: /Time entries.*PR-24/ });
+  await expect(matches).toHaveCount(2);
+  await expect(matches.first()).toHaveAttribute("aria-selected", "true");
+  await search.press("ArrowDown");
+  await expect(matches.nth(1)).toHaveAttribute("aria-selected", "true");
+  await search.press("ArrowUp");
+  await search.press("Enter");
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === "/projects" &&
+      url.searchParams.get("tab") === "timesheets" &&
+      url.searchParams.get("filter") === "projectId:3",
+    { timeout: 30_000 },
+  );
+  expect(writes).toEqual([]);
+});
+
+test("proposal search on a narrow screen reads only the scoped proposal and opens it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const requests: string[] = [];
+  const lookup = "/api/authoritative-search/proposals?companyId=11&label=P-17";
+  await page.route("**/api/**", (route) => {
+    const request = route.request();
+    const { pathname, search } = new URL(request.url());
+    const path = pathname + search;
+    requests.push(`${request.method()} ${path}`);
+    return route.fulfill({
+      json: path === lookup ? { status: "match", id: "17" } : { data: [] },
+    });
+  });
+
+  await page.goto("/daily-work-sources");
+  await expect(
+    page.getByTestId("daily-work-queue-proposalReview"),
+  ).toContainText("0 loaded");
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "Command Palette" });
+  const search = palette.getByRole("combobox");
+  await expect(search).toBeFocused();
+  // Exclude the daily-work page's initial preview reads.
+  requests.length = 0;
+  await search.fill("review proposal P-17");
+  const proposal = palette.getByRole("option", {
+    name: /Review proposal.*P-17.*#17/,
+  });
+  await expect(proposal).toBeInViewport({ ratio: 1 });
+  await expect(proposal).toHaveAttribute("aria-selected", "true");
+  await search.press("Enter");
+  await expect(page).toHaveURL(/\/proposals\/17$/, { timeout: 30_000 });
+  expect(requests).toEqual([`GET ${lookup}`]);
+});
+
 test("source previews isolate failures, company switches, and permission revocation", async ({
   page,
 }) => {

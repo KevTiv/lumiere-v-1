@@ -15,6 +15,7 @@
 const GATEWAY_PREFIXES = [
   '/api/query/',
   '/api/authoritative/',
+  '/api/authoritative-search/',
   '/api/operations/',
   '/api/compat/reducer/',
   '/api/auth/signin',

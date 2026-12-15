@@ -117,6 +117,8 @@ import type { ImportPreparation } from "@/lib/import-preparation"
 type SelectionImportHandler = (files: File[], preparation: ImportPreparation) => Promise<void>
 
 import { recordPageHref } from "@/lib/record-page-href"
+import { renderWorkflowResults } from "../../components/command-palette-workflow-results"
+import { useWorkflowSearchEvents } from "../../hooks/use-workflow-search-events"
 import { parseStoredImportTaskIds, scopedImportTaskStatuses } from "@/lib/import-task-status"
 import { canDisplayAssistantAction, dispatchAssistantPresentation } from "@/lib/assistant-presentation-dispatcher"
 import { assistantPresentationReply, modelNativeChatActions, parseNativeChatActions, withNativeActionsMetadata } from "@/lib/assistant-native-actions"
@@ -1471,6 +1473,7 @@ function ModulesContent({
   }, [nativeFormScope])
   const farmOperationsEnabled = useFarmOperationsEnabled(operatingCompanyId)
   const nativeForms = useAssistantNativeFormController(nativeFormScope)
+  const searchEvents = useWorkflowSearchEvents(nativeFormScope)
   useEffect(() => {
     const status = nativeForms.outcome?.status
     if (status === "opened") toast.info(i18n.t("aiChat.native.formOpened"))
@@ -1602,6 +1605,9 @@ function ModulesContent({
               firstOrgProfile={firstOrgProfile}
               farmOperationsEnabled={farmOperationsEnabled}
               recordHref={recordPageHref}
+              renderWorkflowResults={renderWorkflowResults}
+              onWorkflowSelect={searchEvents.onWorkflowSelect}
+              onEmptySearch={searchEvents.onEmptySearch}
               onOpenAIChat={openAiChat}
               onOpenNotebook={notebookVisible ? openNotebook : undefined}
               onOpenJournal={journalVisible ? () => setIsJournalOpen(true) : undefined}
