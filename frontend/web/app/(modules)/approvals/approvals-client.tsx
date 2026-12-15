@@ -11,6 +11,7 @@ import { useTranslation } from "@lumiere/i18n"
 import { useErpSession } from "@lumiere/erp-session"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
+import { assistantAllows, draftPermissions } from "@/lib/assistant-permissions"
 import { DashboardHeader, MissingOrganization, Button, Label, useRBAC } from "@lumiere/ui"
 import { Badge } from "@lumiere/ui/components/badge"
 import { Textarea } from "@lumiere/ui/components/textarea"
@@ -60,7 +61,9 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
   const searchParams = useSearchParams()
   const session = useErpSession()
   const { identity } = session
-  const { checkPermission, permissionsReady, currentUser, roles, policies } = useRBAC()
+  const rbac = useRBAC()
+  const { checkPermission, permissionsReady, currentUser, roles, policies } = rbac
+  const drafts = draftPermissions(assistantAllows(rbac, session.organizationId === organizationId ? identity : null))
   const canReviewRules = permissionsReady === true && checkPermission("module:workflows", "read").allowed
   const operatingCompanyId = useOperatingCompanyId(organizationId)
   const { target: compositionTarget, slot: compositionSlot } = usePageCompositionActionSlot()
@@ -214,7 +217,7 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
         title={t("approvals.review.title", { defaultValue: "Approval inbox" })}
         description={t("approvals.inboxDescription", { defaultValue: "Review requests for the selected company. Open a record before you approve or reject it." })}
       />
-      {permissionsReady && checkPermission("ai_action_draft", "read").allowed && (
+      {drafts.read && (
         <Link href="/approvals?view=ai-drafts" className="inline-flex items-center gap-2 text-sm text-primary hover:underline">
           <Sparkles className="size-4" aria-hidden /> Review AI drafts
         </Link>

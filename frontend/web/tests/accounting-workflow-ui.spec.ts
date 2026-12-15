@@ -551,3 +551,39 @@ base("reviewed module workflow needs a new review after a stale read and at ever
   await expect(page.getByText("Continue with record #21")).toHaveCount(0)
   expect(writes).toEqual(["in_progress", "done"])
 })
+
+base("reviewed module workflow discards a pending confirmation when the operator loses access", async ({ page }) => {
+  const writes: string[] = []
+  let reads = 0
+  let release!: () => void
+  const pause = new Promise<void>(resolve => { release = resolve })
+  await page.route("**/api/**", async route => {
+    if (route.request().method() !== "GET") {
+      writes.push(route.request().url())
+      return route.abort()
+    }
+    if (++reads === 2) await pause
+    return route.fulfill({ json: { data: { id: 21, companyId: 4, organizationId: 7, state: "pending" } } })
+  })
+  await page.goto("/reviewed-module")
+  await expect(page.getByRole("main")).toHaveAttribute("data-hydrated", "true", { timeout: 30_000 })
+  const message = page.getByLabel("Operator message")
+  await message.fill("/review Start warehouse task #21")
+  await message.press("Enter")
+  await page.getByRole("button", { name: "Review record" }).click()
+  await page.getByRole("checkbox").check()
+  await page.getByRole("button", { name: "Start warehouse task" }).click()
+  await expect.poll(() => reads).toBe(2)
+  await page.getByRole("button", { name: "Revoke warehouse access" }).click()
+  const picker = page.getByText("Review an ERP action", { exact: true })
+  await expect(picker).toHaveCount(0)
+  const response = page.waitForResponse(res => res.url().includes("/api/authoritative/warehouse-tasks/21"))
+  release()
+  await response
+  await message.press("Enter")
+  await page.getByRole("button", { name: "Restore warehouse access" }).click()
+  await picker.click()
+  await expect(page.getByRole("combobox", { name: "ERP action" })).toHaveText("Choose an action")
+  await expect(page.getByRole("checkbox")).toHaveCount(0)
+  expect(writes).toEqual([])
+})

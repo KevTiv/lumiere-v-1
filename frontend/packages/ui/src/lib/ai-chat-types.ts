@@ -152,6 +152,8 @@ export interface AIChatConfig {
   enableFileUpload?: boolean
   /** Stable actor/organization/company identity for unresolved action recovery. */
   actionDraftScopeKey?: string
+  /** Re-evaluate visible cards when workspace access changes, including restored messages. */
+  canDisplayAction?: (action: ChatAction) => boolean
   onApproveActionDraft?: (draft: ChatActionDraftPayload) => Promise<ChatActionDraftPayload | void>
   onRejectActionDraft?: (draft: ChatActionDraftPayload, reason?: string) => Promise<ChatActionDraftPayload | void>
   onUpdateActionDraft?: (draft: ChatActionDraftPayload) => Promise<ChatActionDraftPayload | void>

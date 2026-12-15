@@ -1,3 +1,5 @@
+import { salesCommands, salesPermissionError, type SalesPermission } from "./assistant-permissions"
+export { salesCommands, type SalesPermission } from "./assistant-permissions"
 import type { QueryRow } from "@lumiere/query-hooks/http"
 import { advanceReviewedStep } from "@lumiere/query-hooks/hooks/reviewed-step"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
@@ -6,33 +8,6 @@ import type { AiActionDraftPayload } from "@lumiere/query-hooks/hooks/ai-action-
 
 export type SalesRow = QueryRow
 export type SalesStage = keyof typeof salesCommands | "approval" | "settled" | "credited"
-
-export const salesCommands = {
-  confirm: ["Confirm order", "sale_order", "confirm"],
-  prepare: ["Confirm transfer", "stock_picking", "write"],
-  reserve: ["Reserve stock", "stock_picking", "write"],
-  deliver: ["Validate delivery", "stock_picking", "write"],
-  invoice: ["Create invoice", "account_move", "create"],
-  postInvoice: ["Post invoice", "account_move", "write"],
-  receive: ["Record customer payment", "payment", "create"],
-  postPayment: ["Post payment", "payment", "post"],
-  reconcile: ["Reconcile payment", "payment", "reconcile"],
-  combined: ["Combine orders", "payment", "create"],
-  refund: ["Record customer refund", "payment", "create"],
-  postRefund: ["Post refund", "payment", "post"],
-  reconcileRefund: ["Apply refund to credit", "payment", "reconcile"],
-  deposit: ["Record deposit", "payment", "create"],
-  bank: ["Reconcile bank statement line", "account_bank_statement_line", "write"],
-  startReturn: ["Request return", "sale_order", "create"],
-  confirmReturn: ["Confirm return", "sale_order", "write"],
-  prepareReturn: ["Confirm incoming transfer", "stock_picking", "write"],
-  reserveReturn: ["Reserve return", "stock_picking", "write"],
-  receiveReturn: ["Receive returned goods", "stock_picking", "write"],
-  credit: ["Create credit note", "account_move", "create"],
-  postCredit: ["Post credit note", "account_move", "write"],
-} as const
-
-export type SalesPermission = (resource: string, action: (typeof salesCommands)[keyof typeof salesCommands][2]) => boolean
 
 interface ShipmentMove {
   moveId: bigint
@@ -644,16 +619,8 @@ export function advanceSales(
           current.revision !== reviewed.revision || current.orderId !== reviewed.orderId) {
         throw new Error("The order changed. Refresh and review the current step.")
       }
-      const [, resource, action] = salesCommands[stage]
-      if (!permitted(resource, action)) throw new Error("You do not have permission for this step.")
-      if (stage === "deliver") {
-        const quantities = deliveryQuantities(current, values)
-        if (quantities.some(move => move.record) && !permitted("stock_move", "write"))
-          throw new Error("Partial delivery requires stock move write permission.")
-        if (quantities.some(move => move.short) &&
-            (!permitted("stock_picking", "create") || !permitted("stock_move", "create")))
-          throw new Error("A backorder requires permission to create transfers and stock moves.")
-      }
+      const denial = salesPermissionError(stage, permitted, () => deliveryQuantities(current, values))
+      if (denial) throw new Error(denial)
       if (stage === "invoice") invoiceSelection(current, values)
       if (stage === "receive" || stage === "deposit") {
         const amount = positive(values.amount, stage === "deposit" ? current.amount : numeric(current.balance))

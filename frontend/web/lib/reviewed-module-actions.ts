@@ -1,3 +1,4 @@
+import { allowsReviewedAction, type Allows, type ReviewedActionAccess } from "./assistant-permissions"
 import { businessSteps, checkStepFields, type Controls, type StepFields } from "./reviewed-business-steps"
 import { financeSteps } from "./reviewed-finance-steps"
 import { operationActions } from "./reviewed-operations"
@@ -10,22 +11,16 @@ import { advanceReviewedStep } from "@lumiere/query-hooks/hooks/reviewed-step"
 import { apiFetch, type QueryRow as Row } from "@lumiere/query-hooks/http"
 import { parseWorkBoardPage, workActionsForActor, workBoardQueryPath, type WorkBoardScope } from "@lumiere/query-hooks/hooks/work-board-model"
 
-type Permission = "admin" | "validate" | "read" | "confirm" | "write" | "update" | "approve" | "cancel" | "delete" | "post" | "create" | "close"
-export type ModulePermission = (resource: string, operation: Permission | "read") => boolean
 type Action = ModuleAction
-export type ModuleAction = {
+export type ModuleAction = ReviewedActionAccess & {
   allowed?: string[]
   outcomes?: string[]
   controls?: Controls
-  grants?: readonly (readonly [string, Permission])[]
   requires?: (row: Row, scope: WorkBoardScope) => boolean
   verify?: (row: Row, before: Row, fields: StepFields, scope: WorkBoardScope) => boolean
   decision?: "Approve" | "Reject" | "Complete"
-  module: string
   label: string
   resource: string
-  capability: string
-  permission?: Permission
   organizationOnly?: boolean
   field: string
   from: string
@@ -121,11 +116,12 @@ function micros(value: unknown) {
   return result
 }
 
-export function canReview(action: Action, modules: string[], permit: ModulePermission) {
-  return moduleActions.includes(action) && (modules.includes(action.module) ||
-    (action.module === "approvals" && (modules.includes("workflows") || modules.includes("tasks")))) &&
-    permit(action.capability, "read") && permit(action.capability, action.permission ?? "write") &&
-    (!action.grants || action.grants.every(([resource, operation]) => permit(resource, operation)))
+export function canReview(action: Action, modules: readonly string[], allows: Allows) {
+  return moduleActions.includes(action) && allowsReviewedAction(action, modules, allows)
+}
+
+export function reviewedActionsFor(access: { allowedModules: readonly string[]; allows: Allows }) {
+  return moduleActions.filter(action => allowsReviewedAction(action, access.allowedModules, access.allows))
 }
 
 export interface ModuleReview {

@@ -42,7 +42,7 @@
     "e2e-seed-fixture": "node ./scripts/e2e-seed-fixture.mjs",
     "test:e2e:subscriptions-ui": "playwright test --config playwright.subscriptions-ui.config.ts",
     "test:assistant-guides": "node --import tsx --test lib/assistant-guides.test.ts app/api/ai/_lib/guide-references.test.ts",
-    "test:reviewed-execution": "node --import tsx --test --test-isolation=none ../packages/query-hooks/src/hooks/sales-approval-task.test.ts lib/sales-continuation.test.ts lib/sales-commands.test.ts lib/reviewed-module-actions.test.ts lib/reviewed-operations.test.ts lib/reviewed-action-intent.test.ts lib/reviewed-finance-steps.test.ts ../packages/query-hooks/src/hooks/picking-commands.test.ts lib/assistant-turn.test.ts ../packages/query-hooks/src/assistant-actions.test.ts ../packages/query-hooks/src/hooks/ai-action-drafts.test.ts",
+    "test:reviewed-execution": "node --import tsx --test --test-isolation=none lib/assistant-permissions.test.ts ../packages/query-hooks/src/hooks/sales-approval-task.test.ts lib/sales-continuation.test.ts lib/sales-commands.test.ts lib/reviewed-module-actions.test.ts lib/reviewed-operations.test.ts lib/reviewed-action-intent.test.ts lib/reviewed-finance-steps.test.ts ../packages/query-hooks/src/hooks/picking-commands.test.ts lib/assistant-turn.test.ts ../packages/query-hooks/src/assistant-actions.test.ts ../packages/query-hooks/src/hooks/ai-action-drafts.test.ts",
     "test:e2e:assistant-guides": "playwright test --config playwright.assistant-guides.config.ts",
     "test:e2e:sales-workflow": "playwright test --config playwright.sales-workflow.config.ts",
     "test:e2e:productivity-ui": "playwright test --config playwright.productivity-ui.config.ts",

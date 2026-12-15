@@ -1,4 +1,4 @@
-import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import { parseRecordId } from "@lumiere/erp-shared/u64"
 import type { ModuleAction } from "./reviewed-module-actions"
 
 export type ReviewRequest = { label: string; filter: string; record: string }
@@ -24,7 +24,7 @@ export function reviewIntent(text: string, choices: readonly Choice[]) {
   if (!explicit && (raw == null || exact.length !== 1 || /[\r\n]/.test(input))) return
   const record = raw?.trim() ?? ""
   if (extra.length || /[\r\n]/.test(query) || label.length > 120 ||
-      (raw != null && (!/^[1-9]\d{0,19}$/.test(record) || !parseStrictU64(record)))) {
+      (raw != null && !parseRecordId(record))) {
     return { content: "Use one action and a positive record ID, for example /review Start warehouse task #21." }
   }
   if (exact.length === 1) {

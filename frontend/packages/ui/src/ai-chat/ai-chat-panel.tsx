@@ -1518,6 +1518,7 @@ function AIChatConversation({
                       {message.role === "assistant" && !provisional && message.actions != null && message.actions.length > 0 && (
                         <div className="mt-2 w-full min-w-0 space-y-3">
                           {message.actions.map((action) => {
+                            if (config?.canDisplayAction && !config.canDisplayAction(action)) return null
                             if (action.type === "draft" && action.draft) return (
                               <AiActionDraftCard
                                 key={action.id}

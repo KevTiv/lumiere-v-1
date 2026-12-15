@@ -10,6 +10,8 @@ import {
   requireAiRouteContext,
   validateCompanyScope,
 } from "../../_lib/route-helpers"
+import { canReadAssistantSurface } from "@/lib/assistant-permissions"
+import { sessionPermissionCheck } from "@/lib/session-permissions"
 import { resolveAiPrivacyPolicy } from "../../_lib/ai-privacy-policy"
 
 /**
@@ -25,6 +27,9 @@ export async function POST(request: NextRequest) {
   if (!bodyResult.ok) return bodyResult.response
 
   const { session, orgId } = contextResult.context
+  if (!canReadAssistantSurface("inventory", sessionPermissionCheck(session))) {
+    return NextResponse.json({ error: "Inventory access required" }, { status: 403 })
+  }
   const body = bodyResult.body
 
   const companyId = positiveInteger(body.companyId ?? body.company_id)

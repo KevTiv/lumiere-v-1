@@ -1,20 +1,18 @@
 "use client"
 
 import { useQueryClient } from "@tanstack/react-query"
-import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import { apiFetch, fetchQueryList } from "@lumiere/query-hooks/http"
 import { resolveSalesApprovalTask } from "@lumiere/query-hooks/hooks/sales-approval-task"
 import type { HumanTaskRow } from "@lumiere/query-hooks/hooks/approvals"
 import { fetchAiActionDraftPayload } from "@lumiere/query-hooks/hooks/ai-action-drafts"
 import { invalidateQueryResources } from "@lumiere/query-hooks/hooks/workflow"
 import { recordId, submitSalesStep } from "../../lib/sales-commands"
-import { readSalesProgress, reviewCombinedOrders, type SalesProgress, type ReadRecord } from "../../lib/sales-continuation"
+import { readSalesProgress, reviewCombinedOrders, type SalesProgress, type SalesPermission, type ReadRecord } from "../../lib/sales-continuation"
 import { SalesContinuationView } from "../../components/sales-continuation-view"
 
-export default function SalesContinuation({ organizationId, companyId, draftId }: {
-  organizationId: number; companyId: number; draftId: number
+export default function SalesContinuation({ organizationId, companyId, draftId, permitted }: {
+  organizationId: number; companyId: number; draftId: number; permitted: SalesPermission
 }) {
-  const { checkPermission, permissionsReady } = useRBAC()
   const qc = useQueryClient()
   const scope = { organizationId: BigInt(organizationId), companyId: BigInt(companyId) }
   const readRecord: ReadRecord = async (resource, id, sequence, refundSequence = 1) => {
@@ -48,7 +46,7 @@ export default function SalesContinuation({ organizationId, companyId, draftId }
     return task ? { ...progress, stage: "approval", approvalHref: task.href } : progress
   }
   return <SalesContinuationView
-    permitted={(resource, action) => Boolean(permissionsReady) && checkPermission(resource, action).allowed}
+    permitted={permitted}
     read={read}
     previewOrders={(step, input) => reviewCombinedOrders(scope, step, input, readRecord)}
     write={async (step, values) => {

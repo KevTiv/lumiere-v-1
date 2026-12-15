@@ -127,6 +127,9 @@ export function AiActionDraftCard({
     scopeKey,
     initialDraft.companyId,
     initialDraft.draftId,
+    Boolean(onRefresh),
+    Boolean(onApprove),
+    Boolean(onUpdateDraft),
   ])
   const [readback, setReadback] = useState<{
     key: string
@@ -165,8 +168,8 @@ export function AiActionDraftCard({
     setReadback(undefined)
     setReadbackRequired(Boolean(refreshRef.current))
     inFlight.current = Boolean(refreshRef.current)
+    setBusy(refreshRef.current ? "refresh" : null)
     if (refreshRef.current) {
-      setBusy("refresh")
       void refreshRef
         .current(initialDraft)
         .then((observed) => {
@@ -354,13 +357,13 @@ export function AiActionDraftCard({
     : []
 
   useEffect(() => {
+    setEditing(false)
     setEditJson(paramsPreview)
     setEditError(null)
     setConfirmedReview(false)
     setConfirmedElevated(false)
   }, [
-    draft.draftId,
-    draft.companyId,
+    draftKey,
     draft.reducerName,
     draft.summary,
     draft.elevated,

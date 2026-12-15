@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { DashboardHeader, MissingOrganization, AiActionDraftCard, useRBAC } from "@lumiere/ui"
 import { EmptyStateCard } from "@lumiere/ui/components/empty-state-card"
@@ -9,16 +9,14 @@ import { HttpResponseError } from "@lumiere/api-client/response-error"
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import {
   aiActionDraftRowToPayload,
-  fetchAiActionDraftPayload,
   useAiActionDraftInbox,
-  useApproveAiActionDraft,
   useExpireAiActionDrafts,
-  useRejectAiActionDraft,
-  useUpdateAiActionDraftParams,
 } from "@lumiere/query-hooks/hooks/ai-action-drafts"
 import { useErpSession } from "@lumiere/erp-session"
 import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company"
 import type { ChatActionDraftPayload } from "@lumiere/ui"
+import { assistantAllows, draftPermissions } from "@/lib/assistant-permissions"
+import { useAssistantDraftActions } from "@/lib/use-assistant-draft-actions"
 import { phCapture } from "@/lib/posthog-browser"
 import { GitBranch, Loader2 } from "lucide-react"
 
@@ -32,23 +30,21 @@ export function AiActionDraftsClient({ organizationId, draftId }: { organization
 }
 
 function AiActionDraftsLoaded({ organizationId, draftId }: { organizationId: number; draftId?: number }) {
-  const { identity, activeCompanyReady } = useErpSession()
-  const { permissionsReady, checkPermission } = useRBAC()
+  const session = useErpSession()
+  const { identity, activeCompanyReady } = session
+  const rbac = useRBAC()
+  const { permissionsReady } = rbac
+  const allows = assistantAllows(rbac, session.organizationId === organizationId ? identity : null)
+  const access = draftPermissions(allows)
+  const canReadWorkflows = allows("module:workflows", "read")
   const resolvedCompanyId = useOperatingCompanyId(organizationId)
   const operatingCompanyId = activeCompanyReady ? resolvedCompanyId : null
-  const canRead = permissionsReady === true && checkPermission("ai_action_draft", "read").allowed
-  const canReview = canRead && checkPermission("ai_action_draft", "write").allowed
+  const { read: canRead, review: canReview } = access
   const canLoad = canRead && Boolean(identity) && operatingCompanyId != null
 
   const scopeKey = JSON.stringify([identity, organizationId, operatingCompanyId])
   const inboxQuery = useAiActionDraftInbox(organizationId, canLoad, scopeKey, operatingCompanyId ?? undefined)
   const { mutate: expireStaleDrafts, isError: expiryFailed } = useExpireAiActionDrafts(organizationId, operatingCompanyId ?? 0)
-  const approveDraft = useApproveAiActionDraft(organizationId, operatingCompanyId ?? 0)
-  const rejectDraft = useRejectAiActionDraft(organizationId, operatingCompanyId ?? 0)
-  const updateDraft = useUpdateAiActionDraftParams(organizationId, operatingCompanyId ?? 0)
-
-  const currentScope = useRef(scopeKey)
-  currentScope.current = scopeKey
   const [verifiedDrafts, setVerifiedDrafts] = useState<{ scopeKey: string; rows: Record<number, ChatActionDraftPayload> }>({
     scopeKey,
     rows: {},
@@ -83,7 +79,6 @@ function AiActionDraftsLoaded({ organizationId, draftId }: { organizationId: num
     && [401, 403, 404].includes(inboxQuery.error.status)
 
   const rememberOutcome = (observed: ChatActionDraftPayload) => {
-    if (currentScope.current !== scopeKey || observed.companyId !== operatingCompanyId) return
     // Pending drafts keep following the live inbox. Keep confirmed terminal
     // outcomes visible after the draft disappears from that inbox.
     if (!observed.status || observed.status === "pending") return
@@ -92,6 +87,15 @@ function AiActionDraftsLoaded({ organizationId, draftId }: { organizationId: num
       rows: { ...(previous.scopeKey === scopeKey ? previous.rows : {}), [observed.draftId]: observed },
     }))
   }
+
+  const actions = useAssistantDraftActions(organizationId, operatingCompanyId, scopeKey, access,
+    (observed, operation) => {
+      if (operation === "approve" && observed.status === "approved") phCapture("ai_action_draft_approved", {
+        reducer: observed.reducerName,
+        draft_id: observed.draftId,
+      })
+      rememberOutcome(observed)
+    })
 
   return (
     <div className="space-y-6" data-testid="module-view-ai-action-drafts">
@@ -107,7 +111,7 @@ function AiActionDraftsLoaded({ organizationId, draftId }: { organizationId: num
           </span>
         ) : null}
         {canLoad && inboxQuery.isFetching ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-        {canRead && checkPermission("module:workflows", "read").allowed ? (
+        {canRead && canReadWorkflows ? (
           <Link
             href="/workflows"
             className="inline-flex items-center gap-1 text-primary hover:underline"
@@ -141,7 +145,7 @@ function AiActionDraftsLoaded({ organizationId, draftId }: { organizationId: num
       <div className="grid min-w-0 gap-4 lg:grid-cols-2">
         {displayDrafts.map((draft) => (
           <div key={draft.draftId} className="space-y-2" data-testid={`approval-draft-${draft.draftId}`}>
-            {draft.workflowInstanceId && checkPermission("module:workflows", "read").allowed ? (
+            {draft.workflowInstanceId && canReadWorkflows ? (
               <Link
                 href={`/workflows?tab=instances&instance=${draft.workflowInstanceId}`}
                 className="inline-flex text-xs text-primary hover:underline"
@@ -153,45 +157,7 @@ function AiActionDraftsLoaded({ organizationId, draftId }: { organizationId: num
               draft={draft}
               reviewerIdentity={identity}
               scopeKey={identity ? scopeKey : undefined}
-              onRefresh={async (nextDraft) => {
-                if (!operatingCompanyId) throw new Error("Choose a company before checking the draft")
-                const observed = await fetchAiActionDraftPayload(organizationId, operatingCompanyId, nextDraft.draftId)
-                if (currentScope.current !== scopeKey) throw new Error("The company changed. Reopen the draft.")
-                rememberOutcome(observed)
-                return observed
-              }}
-              onApprove={canReview ? async (nextDraft) => {
-                const observed = await approveDraft.mutateAsync({
-                  draftId: nextDraft.draftId,
-                  companyId: nextDraft.companyId ?? draft.companyId,
-                })
-                if (currentScope.current !== scopeKey) return
-                if (observed.status === "approved") phCapture("ai_action_draft_approved", {
-                  reducer: nextDraft.reducerName,
-                  draft_id: nextDraft.draftId,
-                })
-                rememberOutcome(observed)
-                return observed
-              } : undefined}
-              onReject={canReview ? async (nextDraft, reason) => {
-                const observed = await rejectDraft.mutateAsync({
-                  draftId: nextDraft.draftId,
-                  reason,
-                  companyId: nextDraft.companyId ?? draft.companyId,
-                })
-                rememberOutcome(observed)
-                return observed
-              } : undefined}
-              onUpdateDraft={canReview ? async (nextDraft) => {
-                const observed = await updateDraft.mutateAsync({
-                  draftId: nextDraft.draftId,
-                  paramsJson: JSON.stringify(nextDraft.paramsJson),
-                  summary: nextDraft.summary,
-                  companyId: nextDraft.companyId ?? draft.companyId,
-                })
-                rememberOutcome(observed)
-                return observed
-              } : undefined}
+              {...actions}
             />
           </div>
         ))}

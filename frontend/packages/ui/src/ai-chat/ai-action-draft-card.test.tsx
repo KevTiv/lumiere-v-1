@@ -408,6 +408,30 @@ describe("AI action draft readback", () => {
     ).toBeNull()
   })
 
+  it("requires a fresh read and review after review permission is restored", async () => {
+    const onApprove = vi.fn()
+    const onRefresh = vi.fn(async () => draft)
+    const card = (review: boolean) => (
+      <AiActionDraftCard
+        draft={draft}
+        onRefresh={onRefresh}
+        onApprove={review ? onApprove : undefined}
+      />
+    )
+    const { rerender } = render(card(true))
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByTestId("ai-action-draft-reviewed"))
+    expect(approveButton().disabled).toBe(false)
+    rerender(card(false))
+    expect(screen.queryByTestId("ai-action-draft-approve")).toBeNull()
+    rerender(card(true))
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(3))
+    expect(approveButton().disabled).toBe(true)
+    fireEvent.click(screen.getByTestId("ai-action-draft-reviewed"))
+    expect(approveButton().disabled).toBe(false)
+    expect(onApprove).not.toHaveBeenCalled()
+  })
+
   it("cannot act after current read permission is unavailable", async () => {
     const onRefresh = vi.fn(async (): Promise<ChatActionDraftPayload> => {
       throw new Error("denied")

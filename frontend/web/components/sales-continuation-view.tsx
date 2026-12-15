@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react"
 import { Button } from "@lumiere/ui/components/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
 import { accountPaymentHref, invoiceRecordPageHref, stockTransferRecordPageHref } from "@lumiere/erp-shared/record-links"
+import { salesPermissionError } from "../lib/assistant-permissions"
 import { advanceSales, combinedTotal, orderBalance, type Share, salesCommands, type SalesPermission, type SalesProgress } from "../lib/sales-continuation"
 
 const fields = {
@@ -112,8 +113,9 @@ export function SalesContinuationView({ read, permitted, write, previewOrders }:
   }
 
   const stage = alternative ?? progress?.stage
-  const command = stage && stage !== "approval" && stage !== "settled" && stage !== "credited" ? salesCommands[stage] : undefined
-  const allowed = command && permitted(command[1], command[2])
+  const commandStage = stage && stage !== "approval" && stage !== "settled" && stage !== "credited" ? stage : undefined
+  const command = commandStage && salesCommands[commandStage]
+  const denial = commandStage && salesPermissionError(commandStage, permitted)
   const inputs = stage === "invoice" || stage === "credit" ? fields.invoice :
     stage === "postInvoice" || stage === "postCredit" ? fields.postInvoice :
     stage === "refund" ? [["journalId", "Bank or cash journal ID"], ["date", "Refund date"], ["ref", "Refund reference"]] :
@@ -146,8 +148,8 @@ export function SalesContinuationView({ read, permitted, write, previewOrders }:
         {stage === "reconcileRefund" && <p>Apply refund to credit #{String(progress.refundCredit?.creditId)} · {progress.paymentAmount}</p>}
         {progress.bankLineId && <p>Bank statement line #{String(progress.bankLineId)} · {progress.bankSettled ? "Reconciled" : "Pending approval or completion"}</p>}
         {!review && progress.alternatives?.map(next => {
-          const [label, resource, action] = salesCommands[next]
-          return (next !== "combined" || previewOrders) && permitted(resource, action) && <Button key={next} type="button" variant="outline" size="sm" disabled={busy}
+          const [label] = salesCommands[next]
+          return (next !== "combined" || previewOrders) && !salesPermissionError(next, permitted) && <Button key={next} type="button" variant="outline" size="sm" disabled={busy}
             onClick={() => { setAlternative(next); setReview(true) }}>Review · {label}</Button>
         })}
         {command && <>
@@ -159,7 +161,7 @@ export function SalesContinuationView({ read, permitted, write, previewOrders }:
           {stage === "receive" && (progress.balances?.length ?? 0) > 1 && <p>Payments apply to the invoices above in order, up to {progress.balance}.</p>}
           {stage === "credit" && <p>Credit amount · {progress.creditValue}</p>}
           {progress.paymentReference && <p>Receipt {progress.paymentReference} · {progress.paymentAmount}</p>}
-          {!allowed ? <p>{command[0]} requires {command[1]} {command[2]} permission.</p> :
+          {denial ? <p>{denial}</p> :
             !review ? <Button type="button" size="sm" disabled={busy} onClick={() => setReview(true)}>Review · {command[0]}</Button> :
               <form key={stage} className="space-y-2" onChange={event => {
                 if (!(event.target instanceof HTMLInputElement && event.target.type === "checkbox")) setAuthorized(false)

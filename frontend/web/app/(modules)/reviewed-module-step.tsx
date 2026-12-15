@@ -4,25 +4,21 @@ import { matchingActions, type ReviewRequest } from "../../lib/reviewed-action-i
 import { drawerSummary } from "../../lib/reviewed-business-steps"
 import { useEffect, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import { parseRecordId } from "@lumiere/erp-shared/u64"
 import { useClaimHumanTask, useDecideHumanTask } from "@lumiere/query-hooks/hooks/approvals"
 import { invalidateQueryResources } from "@lumiere/query-hooks/hooks/workflow"
 import { Button } from "@lumiere/ui/components/button"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
-import { useRBAC } from "@lumiere/ui/lib/rbac-context"
-import { decideReviewedTask, nextModuleActions, canReview, eligible, moduleActions, readModuleRecord, runModuleStep, type ModuleReview } from "../../lib/reviewed-module-actions"
+import { decideReviewedTask, nextModuleActions, eligible, type ModuleAction, readModuleRecord, runModuleStep, type ModuleReview } from "../../lib/reviewed-module-actions"
 
-export default function ReviewedModuleStep({ organizationId, companyId, actorIdentity, modules, request, onRequestHandled }: {
+export default function ReviewedModuleStep({ organizationId, companyId, actorIdentity, actions, authorizationKey, request, onRequestHandled }: {
   request?: ReviewRequest; onRequestHandled?: () => void
-  organizationId: number; companyId: number; actorIdentity: string; modules: string[]
+  organizationId: number; companyId: number; actorIdentity: string; actions: ModuleAction[]; authorizationKey: string
 }) {
-  const { currentUser, roles, policies, permissionsReady, checkPermission } = useRBAC()
   const scope = {
-    organizationId, companyId, actorIdentity, authorizationKey: JSON.stringify({ currentUser, roles, policies }),
+    organizationId, companyId, actorIdentity, authorizationKey,
     scope: "finance" as const, view: "eligible" as const,
   }
-  const actions = permissionsReady && actorIdentity === currentUser?.id ? moduleActions.filter(action =>
-    canReview(action, modules, (key, operation) => checkPermission(key, operation).allowed)) : []
   const panel = useRef<HTMLDetailsElement>(null)
   const [filter, setFilter] = useState("")
   const choices = matchingActions(actions, filter)
@@ -78,7 +74,7 @@ export default function ReviewedModuleStep({ organizationId, companyId, actorIde
     pending.current = true
     setBusy(true)
     try {
-      const id = parseStrictU64(record)
+      const id = parseRecordId(record)
       if (!id) throw new Error("Enter a positive record ID.")
       if (submit) {
         if (!current || !checked || current.id !== id) throw new Error("Review this record first.")
