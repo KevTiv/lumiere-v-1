@@ -6,7 +6,8 @@ import { useTranslation } from "@lumiere/i18n"
 import { useCalendarEvents, useUpdateCalendarEvent } from "@lumiere/query-hooks/hooks/calendar"
 import { Button } from "@lumiere/ui/components/button"
 import { Checkbox } from "@lumiere/ui/components/checkbox"
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@lumiere/ui/components/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@lumiere/ui/components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { blockActivityId } from "./activity-block"
 import { calendarEventHref, eventMicros, eventStateTag } from "./calendar-event"
 import {
@@ -245,8 +246,8 @@ export function CalendarSyncPanel({ orgId, scope, scopeKey, timeZone, canWrite }
         </div>
       ))}
       <Dialog open={confirm !== null} onOpenChange={open => { if (!open) setConfirm(null) }}>
-        <DialogContent size="form">
-          <DialogHeader>
+        <ErpModalContent size="form">
+          <ErpModalHeader>
             <DialogTitle>{backgroundConsent
               ? t("calendar.sync.backgroundConfirm", { defaultValue: "Allow background sync with {{provider}}?", provider })
               : t("calendar.sync.confirm", { defaultValue: "Sync with {{provider}}?", provider })}</DialogTitle>
@@ -255,21 +256,21 @@ export function CalendarSyncPanel({ orgId, scope, scopeKey, timeZone, canWrite }
                 ? t("calendar.sync.backgroundConsent", { defaultValue: "Allow Lumière to act on your behalf after you close your browser or sign out. Lumière will check busy times and sync your private activity blocks across this organization with {{provider}}.", provider })
                 : t("calendar.sync.consent", { defaultValue: "Lumière will check busy times and publish your private activity blocks across this organization for the next 30 days. Only a generic title and reservation times are shared. Your activity details stay here." })}
             </DialogDescription>
-          </DialogHeader>
-          <DialogBody>
+          </ErpModalHeader>
+          <ErpModalBody>
             <p>{backgroundConsent
               ? t("calendar.sync.backgroundImpact", { defaultValue: "Moving or cancelling a linked block on either calendar automatically updates the other if there is no conflict. Deleting a linked block on {{provider}} cancels it in Lumière. Conflicts wait for your review here. Stopping background sync withdraws this permission and keeps existing reservations.", provider })
               : t("calendar.sync.impact", { defaultValue: "Moving or cancelling a linked block on either calendar updates the other. Deleting it on the connected calendar cancels the Lumière block. Sync runs while this view is open. Background sync requires separate permission. Stopping sync leaves existing reservations in place. Your administrator manages provider credentials." })}</p>
-          </DialogBody>
-          <DialogFooter>
+          </ErpModalBody>
+          <ErpModalFooter>
             <Button variant="outline" onClick={() => setConfirm(null)}>{t("common.cancel", { defaultValue: "Cancel" })}</Button>
             <Button disabled={!confirm || !canWrite || running} onClick={() => { setConfirm(null); if (confirm) void run(confirm) }}>
               {backgroundConsent
                 ? t("calendar.sync.backgroundEnable", { defaultValue: "Allow background sync" })
                 : t("calendar.sync.enable", { defaultValue: "Enable two-way sync" })}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </ErpModalFooter>
+        </ErpModalContent>
       </Dialog>
     </section>
   )

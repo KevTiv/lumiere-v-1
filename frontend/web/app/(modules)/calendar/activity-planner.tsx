@@ -7,7 +7,8 @@ import { unwrapSome } from "@lumiere/erp-shared/form-coercion"
 import { useTranslation } from "@lumiere/i18n"
 import { useCreateCalendarEvent, useUpdateCalendarEvent } from "@lumiere/query-hooks/hooks/calendar"
 import { Button } from "@lumiere/ui/components/button"
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@lumiere/ui/components/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@lumiere/ui/components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { Input } from "@lumiere/ui/components/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
 import { calendarEventHref, eventDate, eventInputValue, eventText, eventTimestampLabel, type CalendarEventCells } from "./calendar-event"
@@ -146,14 +147,14 @@ export function ActivityPlanner({ identity, orgId, timeZone, initialDay, initial
 
   return (
     <Dialog open onOpenChange={open => { if (!open && !saving) close() }}>
-      <DialogContent size="form" layout="bounded" showCloseButton={!saving}>
-        <DialogHeader>
+      <ErpModalContent size="form" showCloseButton={!saving}>
+        <ErpModalHeader>
           <DialogTitle>{t("calendar.plan.title", { defaultValue: "Reserve time for an activity" })}</DialogTitle>
           <DialogDescription>
             {t("calendar.plan.help", { defaultValue: "This creates a private Work review event on your Lumière calendar. The activity deadline stays the same." })}
           </DialogDescription>
-        </DialogHeader>
-        <DialogBody>
+        </ErpModalHeader>
+        <ErpModalBody>
           {!choices.length ? <p>{t("calendar.plan.empty", { defaultValue: "You have no open activities to schedule." })}</p> : (
             <fieldset disabled={saving} className="min-w-0 space-y-4">
               <div className="grid gap-1.5">
@@ -227,12 +228,12 @@ export function ActivityPlanner({ identity, orgId, timeZone, initialDay, initial
               </p>
             </fieldset>
           )}
-        </DialogBody>
-        <DialogFooter>
+        </ErpModalBody>
+        <ErpModalFooter>
           <Button variant="outline" disabled={saving} onClick={() => close()}>{t("common.cancel", { defaultValue: "Cancel" })}</Button>
           <Button disabled={!ready} onClick={() => void save()}>{movingId ? t("calendar.plan.move", { defaultValue: "Move this block" }) : t("calendar.plan.reserve", { defaultValue: "Reserve time" })}</Button>
-        </DialogFooter>
-      </DialogContent>
+        </ErpModalFooter>
+      </ErpModalContent>
     </Dialog>
   )
 }

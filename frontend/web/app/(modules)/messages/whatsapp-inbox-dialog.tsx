@@ -6,9 +6,8 @@ import { ArrowLeft, ChevronDown, ChevronRight, Inbox, MessageCircle, RefreshCw }
 import { useTranslation } from "@lumiere/i18n"
 import { useContacts, useCrmConversationMessages, useCrmConversations } from "@lumiere/query-hooks/hooks/crm"
 import { Button } from "@lumiere/ui/components/button"
-import {
-  Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
-} from "@lumiere/ui/components/dialog"
+import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@lumiere/ui/components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { Input } from "@lumiere/ui/components/input"
 import { mergeModuleStates, moduleQueryState } from "@lumiere/ui/lib/module-data-state"
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
@@ -43,17 +42,17 @@ export function WhatsAppInboxDialog(props: InboxProps) {
       <DialogTrigger render={<Button variant="outline" className="min-h-11 sm:min-h-8" />}>
         <Inbox />{t("messages.inbox.trigger", { defaultValue: "Received messages" })}
       </DialogTrigger>
-      <DialogContent size="form" layout="bounded">
-        <DialogHeader>
+      <ErpModalContent size="form">
+        <ErpModalHeader>
           <DialogTitle>{t("messages.inbox.title", { defaultValue: "WhatsApp inbox" })}</DialogTitle>
           <DialogDescription>
             {t("messages.inbox.description", { defaultValue: "Incoming texts received by this company through the WhatsApp Business Platform. Only conversations linked to contacts you can access appear here." })}
           </DialogDescription>
-        </DialogHeader>
-        <DialogBody>
+        </ErpModalHeader>
+        <ErpModalBody>
           {open && <InboxSession key={props.scopeKey} {...props} />}
-        </DialogBody>
-      </DialogContent>
+        </ErpModalBody>
+      </ErpModalContent>
     </Dialog>
   )
 }

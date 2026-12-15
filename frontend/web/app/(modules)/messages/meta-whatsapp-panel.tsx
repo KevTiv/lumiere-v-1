@@ -7,9 +7,8 @@ import { useQuery } from "@tanstack/react-query"
 import { useErpSession } from "@lumiere/erp-session"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
-import {
-  Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
-} from "@lumiere/ui/components/dialog"
+import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@lumiere/ui/components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { ArrowLeft, ChevronRight, Copy, Users } from "lucide-react"
 import { authorizedAccounts, reportLink, reportTemplate, type GroupPage, type MetaAccount, type MetaScope } from "@/lib/meta-whatsapp"
 
@@ -24,17 +23,17 @@ export function MetaWhatsAppPanel({ organizationId }: { organizationId: bigint }
         <Users />
         {t("messages.meta.trigger", { defaultValue: "Reporting links and API groups" })}
       </DialogTrigger>
-      <DialogContent size="form" layout="bounded">
-        <DialogHeader>
+      <ErpModalContent size="form">
+        <ErpModalHeader>
           <DialogTitle>{t("messages.meta.title", { defaultValue: "WhatsApp business numbers" })}</DialogTitle>
           <DialogDescription>
             {t("messages.meta.scope", { defaultValue: "Choose a business number for private register reports or check its API groups. Groups created in the phone app stay private." })}
           </DialogDescription>
-        </DialogHeader>
-        <DialogBody>
+        </ErpModalHeader>
+        <ErpModalBody>
           {open && <Accounts scope={{ organizationId: String(organizationId), companyId: String(activeCompanyId) }} actor={identity} />}
-        </DialogBody>
-      </DialogContent>
+        </ErpModalBody>
+      </ErpModalContent>
     </Dialog>
   )
 }

@@ -5,9 +5,8 @@ import { useQuery } from "@tanstack/react-query"
 import { Archive, ArrowLeft, FileUp, Paperclip, Search } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
-import {
-  Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
-} from "@lumiere/ui/components/dialog"
+import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@lumiere/ui/components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { Input } from "@lumiere/ui/components/input"
 import { RecordPicker } from "@lumiere/ui/components/record-picker"
 import { importHistory, listHistory, reviewHistory } from "./whatsapp-history-api"
@@ -32,19 +31,19 @@ export function WhatsAppHistoryDialog({ contacts, ...scope }: Props) {
       <DialogTrigger render={<Button variant="outline" className="min-h-11 sm:min-h-8" />}>
         <Archive />{t("messages.history.trigger", { defaultValue: "Chat exports" })}
       </DialogTrigger>
-      <DialogContent size="record" layout="bounded" showCloseButton={!busy}>
-        <DialogHeader>
+      <ErpModalContent size="record" showCloseButton={!busy}>
+        <ErpModalHeader>
           <DialogTitle>{t("messages.history.heading", { defaultValue: "WhatsApp export history" })}</DialogTitle>
           <DialogDescription>
             {t("messages.history.warning", {
               defaultValue: "These files are supplied by users. Sender names, times and text are unverified. For live messages from WhatsApp, open Received messages.",
             })}
           </DialogDescription>
-        </DialogHeader>
-        <DialogBody>
+        </ErpModalHeader>
+        <ErpModalBody>
           {open && <Session key={JSON.stringify(scope)} scope={scope} contacts={contacts} busy={busy} setBusy={setBusy} />}
-        </DialogBody>
-      </DialogContent>
+        </ErpModalBody>
+      </ErpModalContent>
     </Dialog>
   )
 }

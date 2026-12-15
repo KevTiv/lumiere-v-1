@@ -7,7 +7,8 @@ import { zonedCalendarDay } from "@lumiere/erp-shared/calendar-timezone"
 import { useCalendarEvents, useCreateCalendarEvent } from "@lumiere/query-hooks/hooks/calendar"
 import { Button } from "@lumiere/ui/components/button"
 import { Input } from "@lumiere/ui/components/input"
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@lumiere/ui/components/dialog"
+import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@lumiere/ui/components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { calendarSnapshotParams, MAX_ICS_BYTES, previewCalendarFile, visibleCalendarIndex } from "./ical-import"
 
 type Props = { orgId: bigint; scopeKey: string; timeZone: string }
@@ -23,9 +24,9 @@ export function CalendarImport(props: Props) {
         {t("calendar.import.open", { defaultValue: "Import .ics" })}
       </DialogTrigger>
       {open && (
-        <DialogContent layout="bounded" size="form" showCloseButton={!saving}>
+        <ErpModalContent size="form" showCloseButton={!saving}>
           <CalendarImportReview {...props} saving={saving} setSaving={setSaving} onClose={() => setOpen(false)} />
-        </DialogContent>
+        </ErpModalContent>
       )}
     </Dialog>
   )
@@ -105,13 +106,13 @@ function CalendarImportReview({ orgId, scopeKey, timeZone, saving, setSaving, on
 
   return (
     <>
-      <DialogHeader>
+      <ErpModalHeader>
         <DialogTitle>{t("calendar.import.title", { defaultValue: "Import calendar events" })}</DialogTitle>
         <DialogDescription>
           {t("calendar.import.description", { defaultValue: "Save private copies of selected titles, times and availability. Invitations, notes and future changes stay in the original calendar." })}
         </DialogDescription>
-      </DialogHeader>
-      <DialogBody className="space-y-3">
+      </ErpModalHeader>
+      <ErpModalBody className="space-y-3">
         <label className="block space-y-1">
           <span>{t("calendar.import.file", { defaultValue: "iCalendar file (.ics)" })}</span>
           <Input type="file" accept=".ics,text/calendar" disabled={saving || reading} onChange={e => {
@@ -163,8 +164,8 @@ function CalendarImportReview({ orgId, scopeKey, timeZone, saving, setSaving, on
             </div>
           </>
         )}
-      </DialogBody>
-      <DialogFooter>
+      </ErpModalBody>
+      <ErpModalFooter>
         {error ? <p role="alert" className="w-full text-sm text-destructive">{error}</p> : null}
         {saved.length > 0 && <span role="status" className="me-auto self-center">
           {t("calendar.import.count", { defaultValue: "Imported {{count}}", count: saved.length })}
@@ -173,7 +174,7 @@ function CalendarImportReview({ orgId, scopeKey, timeZone, saving, setSaving, on
         <Button type="button" disabled={saving || !query.isSuccess || !pending.length} onClick={() => void save()}>
           {saving ? t("calendar.import.saving", { defaultValue: "Importing…" }) : t("calendar.import.submit", { defaultValue: "Import selected ({{count}})", count: pending.length })}
         </Button>
-      </DialogFooter>
+      </ErpModalFooter>
     </>
   )
 }

@@ -11,9 +11,9 @@ mod access_control;
 mod accounting;
 mod ai;
 mod authoritative;
-mod calendar;
 mod authoritative_search;
 mod authoritative_workspace;
+mod calendar;
 pub(crate) use authoritative_search::{
     execute_authorized_resource_search, AuthoritativeSearchQuery,
 };

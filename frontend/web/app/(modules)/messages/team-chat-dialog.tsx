@@ -6,9 +6,8 @@ import { ArrowLeft, ChevronRight, MessageCircle, Reply, Send, UsersRound } from 
 import { useTranslation } from "@lumiere/i18n"
 import { newCorrelationId } from "@lumiere/erp-workflows"
 import { Button } from "@lumiere/ui/components/button"
-import {
-  Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
-} from "@lumiere/ui/components/dialog"
+import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@lumiere/ui/components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { Input } from "@lumiere/ui/components/input"
 import { MultiRecordPicker } from "@lumiere/ui/components/multi-record-picker"
 import { RecordPicker } from "@lumiere/ui/components/record-picker"
@@ -34,17 +33,17 @@ export function TeamChatDialog(props: Props) {
       <DialogTrigger render={<Button variant="outline" className="min-h-11 sm:min-h-8" />}>
         <UsersRound />{title}
       </DialogTrigger>
-      <DialogContent size="form" layout="bounded" showCloseButton={!busy}>
-        <DialogHeader>
+      <ErpModalContent size="form" showCloseButton={!busy}>
+        <ErpModalHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
             {t("messages.team.description", { defaultValue: "Internal conversations for this company. Only current chat members can read the history." })}
           </DialogDescription>
-        </DialogHeader>
-        <DialogBody>
+        </ErpModalHeader>
+        <ErpModalBody>
           {open && <Session key={props.scopeKey} {...props} busy={busy} setBusy={setBusy} />}
-        </DialogBody>
-      </DialogContent>
+        </ErpModalBody>
+      </ErpModalContent>
     </Dialog>
   )
 }

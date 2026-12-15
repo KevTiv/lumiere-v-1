@@ -5,15 +5,8 @@ import { WhatsAppCopyActions } from "./whatsapp-copy-actions"
 import { ArrowLeft, FileText } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@lumiere/ui/components/dialog"
+import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@lumiere/ui/components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { Input } from "@lumiere/ui/components/input"
 import { RecordPicker } from "@lumiere/ui/components/record-picker"
 import { Textarea } from "@lumiere/ui/components/textarea"
@@ -49,8 +42,8 @@ export function WhatsAppImportDialog(props: ImportProps) {
         <FileText />
         {t("messages.capture.trigger", { defaultValue: "Import WhatsApp text" })}
       </DialogTrigger>
-      <DialogContent size="form" layout="bounded" showCloseButton={!busy}>
-        <DialogHeader>
+      <ErpModalContent size="form" showCloseButton={!busy}>
+        <ErpModalHeader>
           <DialogTitle>
             {t("messages.capture.title", { defaultValue: "Capture a WhatsApp report" })}
           </DialogTitle>
@@ -59,10 +52,10 @@ export function WhatsAppImportDialog(props: ImportProps) {
               defaultValue: "This preview stays on your device. Only the comment you confirm goes to Lumière. Closing clears the preview and draft.",
             })}
           </DialogDescription>
-        </DialogHeader>
+        </ErpModalHeader>
         {open && <CaptureSession {...props} busy={busy} setBusy={setBusy}
           onOpenMessage={(id) => { setOpen(false); props.onOpenMessage(id) }} />}
-      </DialogContent>
+      </ErpModalContent>
     </Dialog>
   )
 }
@@ -74,7 +67,7 @@ function CaptureSession(props: ImportProps & { busy: boolean; setBusy: (busy: bo
   const [selected, setSelected] = useState<WhatsAppExcerpt | null>(null)
   const [group, setGroup] = useState("")
   return (
-    <DialogBody key={selected ? "review" : entries.length ? "choose" : "source"} className="space-y-4">
+    <ErpModalBody key={selected ? "review" : entries.length ? "choose" : "source"} className="space-y-4">
       {selected ? (
         <ReviewExcerpt {...props} entry={selected} group={group} setGroup={setGroup}
           back={() => setSelected(null)} />
@@ -83,7 +76,7 @@ function CaptureSession(props: ImportProps & { busy: boolean; setBusy: (busy: bo
       ) : (
         <LocalPreview onPreview={setEntries} />
       )}
-    </DialogBody>
+    </ErpModalBody>
   )
 }
 
