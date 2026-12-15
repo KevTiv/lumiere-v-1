@@ -1,20 +1,21 @@
-//! Recover a single warehouse operation after an interrupted acknowledgement.
-//! Only the original actor's device and command may read back this payload.
+//! An actor can recover their own device receipt. A manager can read only
+//! pending count proposals assigned to them, without device or chat details.
 use super::*;
 use crate::{
     auth_password::identity_cell_to_hex,
     query_exec::{resolve_inventory_company_id, row_u64},
     routes::operations::require_expected_account,
+    session::parse_stdb_identity_hex,
     trusted_context::TrustedOperationContext,
 };
 use serde_json::{json, Value};
 use stdb_auth::{
     has_resource_field_projection_permission, has_resource_read_permission, identity_sql_literal,
-    FieldAccessContext,
+    permission_allowed, FieldAccessContext,
 };
 
 const RESOURCE: &str = "warehouse-sync-intents";
-const FIELDS: &[&str] = &[
+const RECEIPT_FIELDS: &[&str] = &[
     "id",
     "organization_id",
     "company_id",
@@ -27,6 +28,18 @@ const FIELDS: &[&str] = &[
     "payload",
     "last_error",
 ];
+const REVIEW_FIELDS: &[&str] = &[
+    "id",
+    "organization_id",
+    "company_id",
+    "warehouse_id",
+    "op_type",
+    "status",
+    "create_uid",
+    "payload",
+    "metadata",
+];
+const MAX_REVIEWS: usize = 50;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -34,6 +47,55 @@ pub(super) struct ReceiptQuery {
     company_id: String,
     device_id: String,
     idempotency_key: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct ReviewsQuery {
+    company_id: String,
+    intent_id: Option<String>,
+}
+
+#[derive(Clone, Copy)]
+enum Read<'a> {
+    Receipt(&'a ReceiptQuery),
+    Reviews { intent_id: Option<u64> },
+}
+
+// Field order is the client's JSON.stringify order. The server-only reviewer
+// and all unrelated metadata must stay out of the signed-in device's receipt.
+#[derive(Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReviewMetadata {
+    review: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    chat_origin: Option<ChatOrigin>,
+    #[serde(skip_serializing)]
+    reviewer: String,
+}
+
+#[derive(Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ChatOrigin {
+    session_key: String,
+    message_id: String,
+}
+
+fn review_metadata(row: &Value) -> Option<ReviewMetadata> {
+    if row["opType"] != "cycle_count_line" {
+        return None;
+    }
+    let review: ReviewMetadata = serde_json::from_str(row["metadata"].as_str()?).ok()?;
+    if review.review != "manager"
+        || parse_stdb_identity_hex(&review.reviewer).as_deref() != Some(review.reviewer.as_str())
+        || review.chat_origin.as_ref().is_some_and(|origin| {
+            !stdb_client::valid_chat_key(&origin.session_key)
+                || !matches!(core::parse_cursor(&origin.message_id), Ok(1..))
+        })
+    {
+        return None;
+    }
+    Some(review)
 }
 
 fn valid_key(key: &str, max: usize) -> bool {
@@ -57,14 +119,27 @@ impl ReceiptQuery {
     }
 }
 
-fn require_read(access: &FieldAccessContext) -> Result<(), ApiError> {
+fn require_read(access: &FieldAccessContext, read: Read<'_>) -> Result<(), ApiError> {
+    let fields = match read {
+        Read::Receipt(_) => RECEIPT_FIELDS,
+        Read::Reviews { .. } => {
+            if !permission_allowed(access, "stock_cycle_count", "write")
+                || !permission_allowed(access, "stock_picking", "write")
+            {
+                return Err(ApiError::Forbidden(
+                    "Warehouse review access is required".into(),
+                ));
+            }
+            REVIEW_FIELDS
+        }
+    };
     if !has_resource_read_permission(Some(access), RESOURCE)
-        || FIELDS
+        || fields
             .iter()
             .any(|field| !has_resource_field_projection_permission(Some(access), RESOURCE, field))
     {
         return Err(ApiError::Forbidden(
-            "Warehouse receipt read access is required".into(),
+            "Warehouse intent read access is required".into(),
         ));
     }
     Ok(())
@@ -75,13 +150,14 @@ async fn authorize(
     headers: &HeaderMap,
     cookies: &Cookies,
     company: u64,
+    read: Read<'_>,
 ) -> Result<TrustedOperationContext, ApiError> {
     let session = resolve_session(state, headers, cookies)
         .await?
         .ok_or(ApiError::Unauthorized)?;
     let context = TrustedOperationContext::for_resource_read(state, &session)?;
     require_expected_account(headers, context.organization_id(), context.actor_identity())?;
-    require_read(context.field_access())?;
+    require_read(context.field_access(), read)?;
     let selected = resolve_inventory_company_id(
         &state.stdb,
         context.organization_id(),
@@ -93,6 +169,46 @@ async fn authorize(
     context.require_company_scope(&[company])?;
     context.require_current_placement(&state.organization_placements)?;
     Ok(context)
+}
+
+fn positive_id(row: &Value, column: &str) -> Option<u64> {
+    row_u64(row, column, column)
+        .ok()
+        .flatten()
+        .filter(|n| *n > 0)
+}
+
+fn assigned_review(
+    row: &Value,
+    org: u64,
+    company: u64,
+    actor: &str,
+    intent_id: Option<u64>,
+) -> Option<Value> {
+    let id = positive_id(row, "id")?;
+    let creator = identity_cell_to_hex(&row["createUid"])?;
+    if positive_id(row, "organizationId")? != org
+        || positive_id(row, "companyId")? != company
+        || intent_id.is_some_and(|expected| id != expected)
+        || !matches!(
+            (row["status"].as_str(), intent_id),
+            (Some("awaiting_approval"), _) | (Some("approved" | "applied" | "failed"), Some(_))
+        )
+        || creator == actor
+        || parse_stdb_identity_hex(&creator).is_none()
+        || review_metadata(row)?.reviewer != actor
+    {
+        return None;
+    }
+    Some(json!({
+        "id": id.to_string(),
+        "organizationId": org.to_string(),
+        "companyId": company.to_string(),
+        "warehouseId": positive_id(row, "warehouseId")?.to_string(),
+        "createUid": creator,
+        "payload": row["payload"].as_str()?,
+        "status": row["status"],
+    }))
 }
 
 fn receipt(
@@ -108,13 +224,8 @@ fn receipt(
         [row] => row,
         _ => return Err(unverified()),
     };
-    let id = |column| {
-        row_u64(row, column, column)
-            .ok()
-            .flatten()
-            .filter(|n| *n > 0)
-            .ok_or_else(unverified)
-    };
+    let id = |column| positive_id(row, column).ok_or_else(unverified);
+    let review = review_metadata(row);
     if id("organizationId")? != org
         || id("companyId")? != company
         || identity_cell_to_hex(&row["createUid"]).as_deref() != Some(actor)
@@ -125,16 +236,21 @@ fn receipt(
             Some("barcode_scan" | "cycle_count_line")
         )
         || !matches!(
-            row["status"].as_str(),
-            Some("pending" | "applied" | "failed")
+            (row["status"].as_str(), &review),
+            (Some("pending"), None)
+                | (Some("awaiting_approval" | "approved"), Some(_))
+                | (Some("applied" | "failed"), _)
         )
+        || review
+            .as_ref()
+            .is_some_and(|review| review.reviewer == actor)
         || !row["payload"].is_string()
         || !matches!(row.get("lastError"), Some(Value::String(_) | Value::Null))
     {
         // An ambiguous result must never look like permission to re-create a command.
         return Err(unverified());
     }
-    Ok(vec![json!({
+    let mut result = json!({
         "id": id("id")?.to_string(),
         "organizationId": org.to_string(),
         "companyId": company.to_string(),
@@ -146,40 +262,94 @@ fn receipt(
         "createUid": actor,
         "payload": row["payload"],
         "lastError": row["lastError"],
-    })])
+    });
+    if let Some(review) = review {
+        result["metadata"] = serde_json::to_string(&review)
+            .map_err(ApiError::internal)?
+            .into();
+    }
+    Ok(vec![result])
 }
 
 async fn lookup(
     state: &AppState,
     headers: &HeaderMap,
     cookies: &Cookies,
-    query: &ReceiptQuery,
+    company: u64,
+    read: Read<'_>,
 ) -> Result<Json<Vec<Value>>, ApiError> {
-    presented_api_token(headers, cookies)?;
-    let company = query.validate()?;
-    let context = authorize(state, headers, cookies, company).await?;
+    let context = authorize(state, headers, cookies, company, read).await?;
     let org = context.organization_id();
     let actor = context.actor_identity();
-    let identity = identity_sql_literal(actor).map_err(ApiError::Internal)?;
-    // device_id is an Option in STDB. Match it on the decoded row, after
-    // narrowing by the indexed command key and verified actor in the query.
+    let can_read_metadata = |access: &FieldAccessContext| {
+        has_resource_field_projection_permission(Some(access), RESOURCE, "metadata")
+    };
+    let metadata_allowed = can_read_metadata(context.field_access());
+    let (columns, predicate, limit, bytes) = match read {
+        Read::Receipt(query) => {
+            let identity = identity_sql_literal(actor).map_err(ApiError::Internal)?;
+            // Legacy receipts remain readable under field policies that omit metadata.
+            let mut columns = RECEIPT_FIELDS.join(", ");
+            if metadata_allowed {
+                columns.push_str(", metadata");
+            }
+            (
+                columns,
+                format!(
+                    "create_uid = {identity} AND idempotency_key = '{}'",
+                    query.idempotency_key
+                ),
+                2,
+                256 * 1024,
+            )
+        }
+        Read::Reviews {
+            intent_id: Some(id),
+        } => (
+            REVIEW_FIELDS.join(", "),
+            format!("op_type = 'cycle_count_line' AND id = {id}"),
+            2,
+            256 * 1024,
+        ),
+        Read::Reviews { intent_id: None } => (
+            REVIEW_FIELDS.join(", "),
+            "op_type = 'cycle_count_line' AND status = 'awaiting_approval'".to_owned(),
+            200,
+            8 * 1024 * 1024,
+        ),
+    };
     let sql = format!(
-        "SELECT {} FROM warehouse_sync_intent WHERE organization_id = {org} AND company_id = {company} AND create_uid = {identity} AND idempotency_key = '{}' LIMIT 2",
-        FIELDS.join(", "), query.idempotency_key
+        "SELECT {columns} FROM warehouse_sync_intent WHERE organization_id = {org} AND company_id = {company} AND {predicate} LIMIT {limit}"
     );
     let rows = context
         .client()
-        .with_query_limits(2, 256 * 1024)
+        .with_query_limits(limit, bytes)
         .map_err(ApiError::internal)?
         .query_sql(&sql)
         .await
         .map_err(ApiError::internal)?;
-    let current = authorize(state, headers, cookies, company).await?;
+    let current = authorize(state, headers, cookies, company, read).await?;
     context.require_current_placement(&state.organization_placements)?;
-    if current.organization_id() != org || current.actor_identity() != actor {
-        return Err(ApiError::Conflict("Warehouse receipt scope changed".into()));
+    if current.organization_id() != org
+        || current.actor_identity() != actor
+        || metadata_allowed != can_read_metadata(current.field_access())
+    {
+        return Err(ApiError::Conflict("Warehouse read scope changed".into()));
     }
-    receipt(&rows, org, company, actor, query).map(Json)
+    match read {
+        Read::Receipt(query) => receipt(&rows, org, company, actor, query).map(Json),
+        // Assignment lives inside optional JSON. Enforce it on the server
+        // before selecting or returning any manager-visible fields.
+        Read::Reviews { intent_id: Some(_) } if rows.len() > 1 => {
+            Err(ApiError::Conflict("Ambiguous warehouse review".into()))
+        }
+        Read::Reviews { intent_id } => Ok(Json(
+            rows.iter()
+                .filter_map(|row| assigned_review(row, org, company, actor, intent_id))
+                .take(MAX_REVIEWS)
+                .collect(),
+        )),
+    }
 }
 
 pub(super) async fn get(
@@ -188,12 +358,48 @@ pub(super) async fn get(
     cookies: Cookies,
     Query(query): Query<ReceiptQuery>,
 ) -> Result<Json<Vec<Value>>, ApiError> {
+    presented_api_token(&headers, &cookies)?;
     tokio::time::timeout(
         Duration::from_secs(10),
-        lookup(&state, &headers, &cookies, &query),
+        lookup(
+            &state,
+            &headers,
+            &cookies,
+            query.validate()?,
+            Read::Receipt(&query),
+        ),
     )
     .await
     .map_err(|_| ApiError::Unavailable("Warehouse receipt read timed out".into()))?
+}
+
+pub(super) async fn reviews(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    cookies: Cookies,
+    Query(query): Query<ReviewsQuery>,
+) -> Result<Json<Vec<Value>>, ApiError> {
+    presented_api_token(&headers, &cookies)?;
+    let positive = |raw: &str| {
+        core::parse_cursor(raw)
+            .ok()
+            .filter(|id| *id > 0)
+            .ok_or_else(|| ApiError::BadRequest("Invalid warehouse review reference".into()))
+    };
+    let company = positive(&query.company_id)?;
+    let intent_id = query.intent_id.as_deref().map(positive).transpose()?;
+    tokio::time::timeout(
+        Duration::from_secs(10),
+        lookup(
+            &state,
+            &headers,
+            &cookies,
+            company,
+            Read::Reviews { intent_id },
+        ),
+    )
+    .await
+    .map_err(|_| ApiError::Unavailable("Warehouse review read timed out".into()))?
 }
 
 #[cfg(test)]
@@ -251,11 +457,13 @@ mod tests {
     #[test]
     fn requires_both_resource_and_payload_access() {
         let mut access = FieldAccessContext::default();
-        assert!(require_read(&access).is_err());
+        let query = query();
+        let read = Read::Receipt(&query);
+        assert!(require_read(&access, read).is_err());
         access
             .role_permissions
             .push("warehouse_sync_intent:read".into());
-        require_read(&access).unwrap();
+        require_read(&access, read).unwrap();
         access
             .field_permissions
             .push(stdb_auth::FieldPermissionLike {
@@ -263,7 +471,7 @@ mod tests {
                 role_id: Some(access.role_id),
                 resource: RESOURCE.into(),
                 action: "read".into(),
-                allowed_fields: FIELDS
+                allowed_fields: RECEIPT_FIELDS
                     .iter()
                     .filter(|&&key| key != "payload")
                     .map(|key| key.to_string())
@@ -272,7 +480,25 @@ mod tests {
                 subject_user_hex: None,
                 subject_role_id: Some(access.role_id),
             });
-        assert!(require_read(&access).is_err());
+        assert!(require_read(&access, read).is_err());
+        let reviews = Read::Reviews { intent_id: Some(5) };
+        access.role_permissions.extend([
+            "stock_cycle_count:write".into(),
+            "stock_picking:write".into(),
+        ]);
+        // The original device projection may omit review metadata. The
+        // assigned queue cannot be filtered safely without that field.
+        access.field_permissions[0]
+            .allowed_fields
+            .push("payload".into());
+        require_read(&access, read).unwrap();
+        assert!(require_read(&access, reviews).is_err());
+        access.field_permissions[0]
+            .allowed_fields
+            .push("metadata".into());
+        require_read(&access, reviews).unwrap();
+        access.role_permissions.pop();
+        assert!(require_read(&access, reviews).is_err());
     }
 
     #[test]
@@ -284,6 +510,73 @@ mod tests {
         assert_eq!(rows[0]["payload"], row()["payload"]);
         assert_eq!(rows[0]["createUid"], ACTOR);
         assert!(rows[0].get("metadata").is_none());
+    }
+
+    #[test]
+    fn count_receipts_preserve_only_the_original_manager_request() {
+        let mut count = row();
+        count["opType"] = json!("cycle_count_line");
+        let mut metadata = json!({
+            "review": "manager", "reviewer": "cd".repeat(32), "private": "do not forward",
+            "chatOrigin": {"messageId": "123", "sessionKey": "chat_1", "extra": "private"}
+        });
+        count["metadata"] = json!(metadata.to_string());
+        for status in ["awaiting_approval", "approved", "applied", "failed"] {
+            count["status"] = json!(status);
+            let result = receipt(std::slice::from_ref(&count), 7, 9, ACTOR, &query()).unwrap();
+            assert_eq!(result[0]["status"], status);
+            assert_eq!(
+                result[0]["metadata"],
+                r#"{"review":"manager","chatOrigin":{"sessionKey":"chat_1","messageId":"123"}}"#
+            );
+        }
+        metadata.as_object_mut().unwrap().remove("chatOrigin");
+        count["metadata"] = json!(metadata.to_string());
+        let result = receipt(&[count], 7, 9, ACTOR, &query()).unwrap();
+        assert_eq!(result[0]["metadata"], r#"{"review":"manager"}"#);
+    }
+
+    #[test]
+    fn reviews_never_cross_assignment_scope_or_status() {
+        let mut count = row();
+        let reviewer = "cd".repeat(32);
+        count["opType"] = json!("cycle_count_line");
+        count["status"] = json!("awaiting_approval");
+        count["metadata"] = json!(json!({"review":"manager","reviewer":reviewer}).to_string());
+        assert!(assigned_review(&count, 7, 9, &reviewer, None).is_some());
+        assert!(assigned_review(&count, 7, 9, ACTOR, None).is_none());
+        assert!(assigned_review(&count, 7, 9, &reviewer, Some(1)).is_none());
+        for status in ["approved", "failed", "applied"] {
+            let mut decided = count.clone();
+            decided["status"] = json!(status);
+            assert!(assigned_review(&decided, 7, 9, &reviewer, None).is_none());
+            assert!(assigned_review(&decided, 7, 9, ACTOR, Some(u64::MAX)).is_none());
+            assert!(assigned_review(&decided, 7, 9, &reviewer, Some(u64::MAX)).is_some());
+        }
+        let invalid_origin = json!({
+            "review": "manager", "reviewer": reviewer, "chatOrigin": {"sessionKey": "x", "messageId": "01"}
+        });
+        for (field, invalid) in [
+            ("organizationId", json!(8)),
+            ("companyId", json!(8)),
+            ("warehouseId", json!(0)),
+            ("createUid", json!(reviewer)),
+            ("createUid", json!("bad")),
+            ("status", json!("approved")),
+            ("status", json!("pending")),
+            ("opType", json!("barcode_scan")),
+            ("metadata", json!("private")),
+            ("metadata", json!(invalid_origin.to_string())),
+        ] {
+            let mut other = count.clone();
+            other[field] = invalid;
+            assert!(
+                assigned_review(&other, 7, 9, &reviewer, None).is_none(),
+                "{field}"
+            );
+        }
+        count["metadata"] = Value::Null;
+        assert!(receipt(&[count], 7, 9, ACTOR, &query()).is_err());
     }
 
     #[test]

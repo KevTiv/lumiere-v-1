@@ -14,6 +14,8 @@ pub(super) enum Detail {
     Identity,
     Operational,
     Consent,
+    WarehouseReview,
+    Reminder,
 }
 
 impl Detail {
@@ -66,6 +68,11 @@ impl Detail {
                     "subject_id",
                     "rendered_body",
                 ],
+            ),
+            Self::Reminder => ("crm-conversation-messages", &["metadata", "created_by"]),
+            Self::WarehouseReview => (
+                "warehouse-sync-intents",
+                &["op_type", "status", "create_uid", "metadata"],
             ),
             Self::Consent => (
                 "contact-communication-preferences",
@@ -177,6 +184,8 @@ mod tests {
             Detail::Contact,
             Detail::Operational,
             Detail::Consent,
+            Detail::WarehouseReview,
+            Detail::Reminder,
         ] {
             assert!(detail.query(&access, 0, 41).is_err());
             assert!(detail.query(&access, 3, 0).is_err());

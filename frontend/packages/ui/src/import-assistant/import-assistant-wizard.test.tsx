@@ -1,3 +1,4 @@
+import { createHash, webcrypto } from "node:crypto"
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ModuleDataState } from "../lib/module-data-state"
@@ -11,9 +12,10 @@ const hooks = vi.hoisted(() => {
     templates: { data: [], isLoading: false, refetch: vi.fn() },
     jobs: {
       data: [
-        { id: 42, status: "success", tableName: "contact" },
-        { id: 41, status: "success", tableName: "contact" },
-        { id: 22, status: "success", tableName: "sale_order" },
+        { id: 42, organizationId: 1, status: "success", tableName: "contact" },
+        { id: 41, organizationId: 1, status: "success", tableName: "contact" },
+        { id: 22, organizationId: 1, status: "success", tableName: "sale_order" },
+        { id: 23, organizationId: 1, status: "success", tableName: "sale_order_line" },
       ],
       isLoading: false,
       refetch: vi.fn(),
@@ -38,7 +40,6 @@ vi.mock("@lumiere/query-hooks/hooks/import-mapping-templates", () => ({
 vi.mock("@lumiere/query-hooks/hooks/import-jobs", () => ({
   errorsForJob: () => [],
   jobsForEntity: (rows: unknown[]) => rows,
-  findLatestImportJob: (rows: { tableName: string }[], table: string) => rows.find((row) => row.tableName === table),
   useImportJobs: () => hooks.jobs,
   useImportJobErrors: () => hooks.errors,
   useRollbackImportJob: () => hooks.rollback,
@@ -76,9 +77,19 @@ async function preview() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.stubGlobal("crypto", webcrypto)
+  hooks.jobs.refetch.mockReset().mockResolvedValue({ data: [] })
   hooks.preview.mutateAsync.mockResolvedValue({ validation_errors: [] })
 })
 afterEach(cleanup)
+afterEach(() => vi.unstubAllGlobals())
+
+function stampedJob(tableName: string, id: number, csv: string) {
+  return {
+    id, organizationId: 1, tableName, status: "success",
+    metadata: JSON.stringify({ sha256: createHash("sha256").update(csv).digest("hex") }),
+  }
+}
 
 describe("ImportAssistantWizard source readiness", () => {
   it("resets once when closed even as mutation results receive new identities", () => {
@@ -159,23 +170,46 @@ describe("ImportAssistantWizard source readiness", () => {
     expect(hooks.finalize.mutateAsync).not.toHaveBeenCalled()
   })
 
+  const orderBundle = {
+    targetEntity: "sale_order",
+    importBundle: SALE_ORDER_IMPORT_BUNDLE,
+    initialRetry: {
+      fileName: "orders.csv", headers: ["reference", "product"], rows: [["SO001", "Widget"]],
+      mapping: { reference: "client_order_ref" }, lineMapping: { product: "name" },
+    },
+  }
+
+  it("matches the order and line files independently and finalizes only the parent", async () => {
+    const onImport = vi.fn(async (csv: string) => {
+      hooks.jobs.refetch.mockResolvedValueOnce({ data: [stampedJob("sale_order", 22, csv)] })
+    })
+    const onImportLines = vi.fn(async (csv: string) => {
+      hooks.jobs.refetch.mockResolvedValueOnce({ data: [stampedJob("sale_order_line", 23, csv)] })
+    })
+    const resolveOrderIds = vi.fn().mockResolvedValue(new Map([["SO001", "7"]]))
+    render(wizard(ready, onImport, { ...orderBundle, onImportLines, resolveOrderIds }))
+    await preview()
+    fireEvent.click(screen.getByRole("button", { name: "common.importAssistant.confirmImport" }))
+    expect(await screen.findByText("Submitted job 22")).toBeTruthy()
+    expect(screen.getByTestId("submitted-import-lines").getAttribute("href")).toBe("/settings/import-jobs/23")
+    expect(onImportLines).toHaveBeenCalledWith("name,order_id\nWidget,7")
+    expect(hooks.finalize.mutateAsync).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ jobId: 22n }))
+  })
+
   it("does not dispatch a bundle continuation after the parent settles with unavailable source data", async () => {
     let resolveImport!: () => void
-    const onImport = vi.fn(() => new Promise<void>((resolve) => { resolveImport = resolve }))
+    const onImport = vi.fn((csv: string) => new Promise<void>((resolve) => {
+      hooks.jobs.refetch.mockResolvedValueOnce({ data: [stampedJob("sale_order", 22, csv)] })
+      resolveImport = resolve
+    }))
     const onImportLines = vi.fn().mockResolvedValue(undefined)
     const resolveOrderIds = vi.fn().mockResolvedValue(new Map([["SO001", "7"]]))
     const onSuccess = vi.fn()
-    const extra = {
-      targetEntity: "sale_order", importBundle: SALE_ORDER_IMPORT_BUNDLE, onImportLines, resolveOrderIds, onSuccess,
-      initialRetry: {
-        fileName: "orders.csv", headers: ["reference", "product"], rows: [["SO001", "Widget"]],
-        mapping: { reference: "client_order_ref" }, lineMapping: { product: "name" },
-      },
-    }
+    const extra = { ...orderBundle, onImportLines, resolveOrderIds, onSuccess }
     const view = render(wizard(ready, onImport, extra))
     await preview()
     fireEvent.click(screen.getByRole("button", { name: "common.importAssistant.confirmImport" }))
-    expect(onImport).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(onImport).toHaveBeenCalledTimes(1))
     view.rerender(wizard(denied, onImport, extra))
     await act(async () => resolveImport())
     expect(await screen.findByText("Submitted job 22")).toBeTruthy()
@@ -186,6 +220,21 @@ describe("ImportAssistantWizard source readiness", () => {
     view.rerender(wizard(ready, onImport, extra))
     expect(onImport).toHaveBeenCalledTimes(1)
     expect(onImportLines).not.toHaveBeenCalled()
+  })
+
+  it("does not finalize an older legacy job when the same file is submitted again", async () => {
+    const old = stampedJob("sale_order", 22, "name\nAda")
+    hooks.jobs.refetch.mockResolvedValue({ data: [old] })
+    const onImport = vi.fn().mockResolvedValue(undefined)
+    const onSuccess = vi.fn()
+    render(wizard(ready, onImport, { targetEntity: "sale_order", onSuccess }))
+    await preview()
+    fireEvent.click(screen.getByRole("button", { name: "common.importAssistant.confirmImport" }))
+    await screen.findByText("common.csvImportDialog.manualResultNotice")
+    expect(onImport).toHaveBeenCalledWith("name\nAda")
+    expect(screen.queryByTestId("submitted-import-job")).toBeNull()
+    expect(hooks.finalize.mutateAsync).not.toHaveBeenCalled()
+    expect(onSuccess).not.toHaveBeenCalled()
   })
 
   it("ignores a file read that settles after source readiness is lost", async () => {

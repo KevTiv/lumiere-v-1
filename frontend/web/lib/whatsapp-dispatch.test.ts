@@ -3,6 +3,7 @@ import { test } from "node:test"
 import {
   canReviewWhatsApp,
   matchesWhatsAppReview,
+  reminderTemplateParameters,
   whatsappReviewSchema,
   renderWhatsAppTemplate,
   whatsappOptionsSchema,
@@ -120,4 +121,16 @@ test("HTTP denial is surfaced and cannot be parsed as a successful send", async 
     () => whatsappRequest("/api/whatsapp/messages/4/dispatch", whatsappSendSchema),
     /consent revoked/,
   )
+})
+
+
+test("review reminders can only use a template that renders the exact signed-in review link", () => {
+  const link = "https://erp.example/warehouse?tab=cycle-counts&reviewIntent=3&reviewCompany=7"
+  const body = `Sign in to review at ${link}`
+  const template = { parameterCount: 1, body: "Sign in to review at {{1}}" }
+  assert.deepEqual(reminderTemplateParameters(template, body), [link])
+  assert.deepEqual(reminderTemplateParameters({ parameterCount: 0, body }, body), [])
+  assert.equal(reminderTemplateParameters({ ...template, parameterCount: 2 }, body), null)
+  assert.equal(reminderTemplateParameters({ ...template, body: "Reply YES at {{1}}" }, body), null)
+  assert.equal(reminderTemplateParameters(template, body.replace("https:", "http:")), null)
 })

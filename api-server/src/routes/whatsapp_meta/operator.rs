@@ -1,5 +1,6 @@
 //! Explicit user-reviewed WhatsApp dispatch. Request input never grants authority.
 mod projection;
+mod reminders;
 mod source;
 pub(super) mod storage;
 mod triage;
@@ -286,6 +287,7 @@ pub(super) fn router() -> Router<Arc<AppState>> {
         .route("/whatsapp/messages/:message_id/preview", post(preview))
         .route("/whatsapp/messages/:message_id/dispatch", post(dispatch))
         .route("/whatsapp/messages/:message_id/status", get(status))
+        .route("/whatsapp/reminders/:kind/:id", post(reminders::queue))
         .merge(triage::router())
 }
 

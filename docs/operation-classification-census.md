@@ -20,10 +20,10 @@ This artifact classifies operation ownership and current disposition only. It do
 
 | Disposition | Count |
 | --- | ---: |
-| `future-disabled` | 76 |
+| `future-disabled` | 75 |
 | `horizontal` | 161 |
 | `internal-support` | 578 |
-| `primary-workflow` | 733 |
+| `primary-workflow` | 734 |
 
 ### Owners
 
@@ -701,7 +701,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `fail_quality_check` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/quality.rs` |
 | `fail_scheduled_owner_report_run` | no | `COV-20` | `internal-support` | `backend-only` | `analytics/reports.rs` |
 | `fail_subscription_payment_intent` | no | `COV-12` | `internal-support` | `command-only` | `subscriptions/subscription_payment.rs` |
-| `fail_warehouse_sync_intent` | yes | `COV-06` | `future-disabled` | `hook-only` | `inventory/warehouse_sync.rs` |
+| `fail_warehouse_sync_intent` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/warehouse_sync.rs` |
 | `fail_workorder_quality_check` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/quality.rs` |
 | `finalize_embedding_job` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/intelligence.rs` |
 | `finalize_import_assistant_job` | yes | `COV-22` | `horizontal` | `reachable-ui` | `data_ops/import_mapping_templates.rs` |

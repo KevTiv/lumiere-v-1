@@ -139,7 +139,7 @@ it("only forwards queue preconditions to commands and scoped receipt reads", asy
     return new Response("[]")
   })
   for (const path of ["operations/erp.create_warehouse_sync_intent", "operations/erp.apply_warehouse_sync_intent",
-    "offline/warehouse/receipts?deviceId=dev", "guides"]) {
+    "offline/warehouse/receipts?deviceId=dev", "offline/warehouse/reviews?companyId=5", "guides"]) {
     const response = await forwardToApiServerRequired(new NextRequest("http://web.invalid/api/" + path, {
       method: path.startsWith("operations/") ? "POST" : "GET",
       headers,

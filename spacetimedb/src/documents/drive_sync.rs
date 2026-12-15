@@ -1,4 +1,6 @@
-//! Wave D — Google Drive / SharePoint sync → Document rows + conflict policy.
+//! Inbound Google Drive, OneDrive and SharePoint files and conflict policy.
+
+mod delta;
 
 use super::folder_hierarchy::{authorized_chain, require_company_access, FolderAccess};
 use crate::core::business_changes::write_business_audit;
@@ -29,7 +31,7 @@ pub struct DocumentExternalRef {
     pub id: u64,
     pub organization_id: u64,
     pub document_id: u64,
-    /// google_drive | sharepoint
+    /// google_drive | onedrive | sharepoint
     pub provider: String,
     pub connection_id: Option<u64>,
     pub external_id: String,
@@ -71,7 +73,7 @@ fn inbound_policy(
         return Ok(DriveConflictPolicy::PreferRemote);
     };
     if params.provider != "google_drive" {
-        return Err("SharePoint imports cannot use a Google Drive connection".into());
+        return Err("Microsoft imports cannot use a Google Drive connection".into());
     }
     check_permission(ctx, organization_id, "integrations", "read")?;
     let conn = ctx
@@ -198,6 +200,9 @@ fn find_external_ref(
 }
 
 /// Worker-facing reducer: register or update a DMS document from an external file copy/link.
+/// Staged deltas use `metadata.driveDelta`: `{"op":"bind"}` or
+/// `{"op":"replace","documentId":"7","versionId":"9","baseEtag":"v1","baseName":"Sales"}`.
+/// Microsoft item IDs are scoped as `driveId/itemId`. No provider access is granted here.
 #[reducer]
 pub fn sync_external_file_to_document(
     ctx: &ReducerContext,
@@ -211,8 +216,11 @@ pub fn sync_external_file_to_document(
     params.provider = params.provider.trim().to_ascii_lowercase();
     params.external_id = params.external_id.trim().to_owned();
     params.checksum = params.checksum.trim().to_ascii_lowercase();
-    if !matches!(params.provider.as_str(), "google_drive" | "sharepoint") {
-        return Err("provider must be google_drive or sharepoint".into());
+    if !matches!(
+        params.provider.as_str(),
+        "google_drive" | "onedrive" | "sharepoint"
+    ) {
+        return Err("provider must be google_drive, onedrive or sharepoint".into());
     }
     if params.external_id.is_empty() || params.etag.as_ref().is_some_and(|v| v.trim().is_empty()) {
         return Err("External file ID and supplied ETag must be nonempty".into());
@@ -220,7 +228,22 @@ pub fn sync_external_file_to_document(
     let provider = &params.provider;
     let external_id = &params.external_id;
     let policy = inbound_policy(ctx, organization_id, &params)?;
-    if let Some((xref, doc)) = find_external_ref(ctx, organization_id, &params)? {
+    let binding = find_external_ref(ctx, organization_id, &params)?;
+    delta::check(
+        provider,
+        external_id,
+        params.company_id,
+        params.etag.as_deref(),
+        params.metadata.as_deref(),
+        binding.as_ref().map(|(link, doc)| delta::Current {
+            document_id: doc.id,
+            version_id: doc.current_version_id,
+            name: &doc.name,
+            etag: link.etag.as_deref(),
+            metadata: link.metadata.as_deref(),
+        }),
+    )?;
+    if let Some((xref, doc)) = binding {
         let same_bytes = doc.checksum.as_deref() == Some(params.checksum.as_str());
         let same_revision = params.etag.is_some() && params.etag == xref.etag;
         if xref.etag.is_some() && params.etag.is_none()
@@ -229,15 +252,18 @@ pub fn sync_external_file_to_document(
         {
             return Err("Remote revision does not match the registered content".into());
         }
+        // A replay, including an unversioned copy, must not undo a local rename
+        // or generate a second business event.
+        if same_bytes && params.etag == xref.etag {
+            return Ok(());
+        }
         let skipped = match policy {
             DriveConflictPolicy::Skip => Some("inbound_skipped"),
             DriveConflictPolicy::PreferLocal => Some("inbound_skipped_local"),
-            DriveConflictPolicy::Manual if params.etag != xref.etag || !same_bytes => {
+            DriveConflictPolicy::Manual => {
                 return Err("Remote file changed. Manual policy requires review".into());
             }
-            DriveConflictPolicy::PreferRemote | DriveConflictPolicy::Manual => {
-                same_revision.then_some("inbound")
-            }
+            DriveConflictPolicy::PreferRemote => None,
         };
 
         // A skipped revision must not become the accepted remote baseline.

@@ -20,6 +20,18 @@ Use one candidate based on main for the signed category reader, warehouse observ
 4. Follow the [WhatsApp setup and controlled test checklist](../plans/whatsapp-meta-alpha-implementation.md). Enable ingestion and validate account binding before outbound sending. Disable sending first if delivery becomes uncertain. Preserve the inbox and attempt history for reconciliation.
 5. Roll back offline admission by stopping new grants and shipping the corrected trust configuration. Already disconnected clients can retain valid leases until expiry. Preserve the reader assets and durable queues during the rollback.
 
+## Reviewed count rehearsal
+
+1. Open a cycle count from the assistant. Choose manager review and opt in to returning the result to that conversation. Capture a line offline, reconnect in the same scope and sync. Check that the line is still pending and no inventory has moved.
+2. Check the assigned reviewer against the employee's manager or eligible company owner. A missing or ambiguous assignment must fail closed. Try the employee's own account and a different company before opening the request as the assigned reviewer.
+3. For a controlled WhatsApp test, provision an existing verified, opted-in CRM conversation. Set `LUMIERE_WHATSAPP_STAFF_BINDINGS` on the API to a JSON array with numeric `organizationId`, `companyId`, `conversationId` and `phoneIdentityId`, the reviewer's hex `userIdentity` and a lowercase `e164Sha256` digest of the exact E.164 number. Keep this configuration private. Queue the reminder and check the preview before confirming delivery. Test revoked consent, a changed assignment and a repeated request. The link opens a signed-in review. An inbound reply carries no approval authority.
+4. Approve, then sync again on the employee's device. Verify one count line and one receipt in the originating chat after a lost response and retry. Repeat with a rejection and with changed stock. Neither may apply a stale line. The observation receipt confirms only that the count was recorded.
+5. For a single untracked line, select **Review stock adjustment**. Compare the saved sheet, original quantity, count and proposed change. Validate, then post explicitly with the original account. Reopen after a lost response and verify the processed sheet, the new quantity and the separate posted receipt in the same chat. A different posting actor, an archived conversation or revoked access suppresses that chat update. Use the full cycle workflow for multiple lines. A WhatsApp reply or manager decision cannot post stock.
+
+## Staged file changes
+
+Use the existing authorized file import with `metadata.driveDelta` set to `{"op":"bind"}` for the first revision. For a replacement, set `op` to `replace` and supply decimal-string `documentId` and `versionId` plus `baseEtag` and `baseName` from the last synchronized revision. Exercise a replay, a local rename and a stale version before advancing a provider cursor. Google Drive uses `google_drive`. Microsoft providers `onedrive` and `sharepoint` use a drive-scoped `driveId/itemId`.
+
 ## Follow-on work
 
-The category feed and warehouse receipts are bounded implementations. A general changefeed spanning projections and search, managed Google and Microsoft OAuth with delta cursors, bucket reconciliation, manager routing, authenticated approval and chat resumption still need their own end-to-end proofs. An inbound WhatsApp reply confers no ERP permission.
+The reviewed count needs a live multi-user delivery rehearsal. Generalized projections, escalation, managed Google and Microsoft OAuth, provider workers and cursors, and bucket reconciliation remain outside this pilot. Keep release certification separate from recorded evidence.

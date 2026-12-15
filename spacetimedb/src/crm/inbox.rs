@@ -1174,8 +1174,40 @@ pub fn append_crm_conversation_message(
         identity_id,
     )?;
     validate_user_message_intent(ctx, &params, &conversation, &contact_row)?;
+    // The marker is a deduplication key only. It never authenticates an
+    // assignment or enables sending. Keep ordinary CRM messages independent.
+    let reminder = params.status == "queued"
+        && conversation.channel == MessageChannel::WhatsApp
+        && params
+            .metadata
+            .as_deref()
+            .is_some_and(|key| key.starts_with("lumiere:staff-review:v1:"));
+    if reminder {
+        if let Some(previous) = ctx
+            .db
+            .crm_conversation_message()
+            .crm_conversation_message_by_conversation()
+            .filter(&conversation_id)
+            .find(|row| {
+                row.organization_id == organization_id
+                    && row.company_id == conversation.company_id
+                    && row.created_by == ctx.sender()
+                    && row.metadata == params.metadata
+                    && row.direction == "outbound"
+                    && row.status != "draft"
+            })
+        {
+            if previous.body != params.body || previous.operational_message_id.is_none() {
+                return Err("review reminder does not match the original queue entry".into());
+            }
+            return Ok(());
+        }
+    }
     let (conversation, operational_message_id) =
         dispatch::prepare(ctx, conversation, &params.body, &params.status)?;
+    if reminder && operational_message_id.is_none() {
+        return Err("a connected sender is required to queue a review reminder".into());
+    }
 
     let message = ctx
         .db

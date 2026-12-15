@@ -1,4 +1,4 @@
-//! Read-only category projection. Organization/actor authority is never query input.
+//! Read-only offline projections and warehouse queues. Authority is never query input.
 mod warehouse;
 
 use crate::{
@@ -190,6 +190,7 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/offline/product-categories/pull", get(pull))
         .route("/offline/product-categories/grant", get(grant))
         .route("/offline/warehouse/receipts", get(warehouse::get))
+        .route("/offline/warehouse/reviews", get(warehouse::reviews))
         .layer(axum::middleware::map_response(
             |mut response: Response| async move {
                 response

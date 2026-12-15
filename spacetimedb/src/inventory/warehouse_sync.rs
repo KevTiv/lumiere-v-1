@@ -22,6 +22,9 @@ use crate::workflow::authorization::require_workflow_company_access;
 use serde::Deserialize;
 use std::collections::HashSet;
 
+mod review;
+pub(super) use review::notify_posted_count;
+
 // ── Tables ───────────────────────────────────────────────────────────────────
 
 #[derive(Clone)]
@@ -243,31 +246,34 @@ fn authorize(
         .ok_or_else(|| "Warehouse unavailable in this company".into())
 }
 
-fn owned_intent(
+fn scoped_intent(
     ctx: &ReducerContext,
     organization_id: u64,
     company_id: u64,
     intent_id: u64,
-) -> Result<(WarehouseSyncIntent, Warehouse), String> {
-    let intent = ctx
-        .db
+) -> Result<WarehouseSyncIntent, String> {
+    ctx.db
         .warehouse_sync_intent()
         .id()
         .find(intent_id)
-        .filter(|row| {
-            row.organization_id == organization_id
-                && row.company_id == company_id
-                && row.create_uid == ctx.sender()
-        })
-        .ok_or("Warehouse sync intent not found")?;
-    let wh = authorize(
+        .filter(|row| row.organization_id == organization_id && row.company_id == company_id)
+        .ok_or_else(|| "Warehouse sync intent not found".into())
+}
+
+fn owned_warehouse(
+    ctx: &ReducerContext,
+    intent: &WarehouseSyncIntent,
+) -> Result<Warehouse, String> {
+    if intent.create_uid != ctx.sender() {
+        return Err("Warehouse sync intent not found".into());
+    }
+    authorize(
         ctx,
-        organization_id,
-        company_id,
+        intent.organization_id,
+        intent.company_id,
         intent.warehouse_id,
         &intent.op_type,
-    )?;
-    Ok((intent, wh))
+    )
 }
 
 /// A bin must reach one of this warehouse's locations through active, in-scope parents.
@@ -474,13 +480,17 @@ fn finish(
         changed_fields: vec!["status".into(), "last_error".into(), "attempt_count".into()],
         metadata: audit_metadata,
     };
+    let reviewed = intent.status == review::APPROVED;
     intent.status = status.into();
     intent.applied_at = error.is_none().then_some(ctx.timestamp);
     intent.last_error = error;
     intent.attempt_count = intent.attempt_count.saturating_add(1);
     intent.write_uid = ctx.sender();
     intent.write_date = ctx.timestamp;
-    ctx.db.warehouse_sync_intent().id().update(intent);
+    let saved = ctx.db.warehouse_sync_intent().id().update(intent);
+    if reviewed {
+        crate::ai::chat::append_count_receipt(ctx, &saved, None);
+    }
     audit
 }
 
@@ -503,7 +513,7 @@ pub fn create_warehouse_sync_intent(
     if !valid_key(&params.idempotency_key, 256) {
         return Err("Invalid idempotency key".into());
     }
-    parse_command(
+    let command = parse_command(
         &params.op_type,
         &params.payload,
         params.device_id.as_deref(),
@@ -522,7 +532,7 @@ pub fn create_warehouse_sync_intent(
             || row.device_id != params.device_id
             || row.op_type != params.op_type
             || row.payload != params.payload
-            || row.metadata != params.metadata
+            || !review::same_request(row.metadata.as_deref(), params.metadata.as_deref())?
         {
             return Err(
                 "conflict: idempotency key belongs to a different warehouse command".into(),
@@ -531,13 +541,19 @@ pub fn create_warehouse_sync_intent(
         return Ok(());
     }
 
+    let review = review::assign(ctx, organization_id, company_id, &params, &command)?;
     let row = ctx.db.warehouse_sync_intent().insert(WarehouseSyncIntent {
         id: 0,
         organization_id,
         company_id,
         warehouse_id: params.warehouse_id,
         op_type: params.op_type,
-        status: "pending".to_string(),
+        status: if review.is_some() {
+            review::WAITING
+        } else {
+            "pending"
+        }
+        .into(),
         idempotency_key: params.idempotency_key,
         device_id: params.device_id,
         payload: params.payload,
@@ -548,7 +564,7 @@ pub fn create_warehouse_sync_intent(
         create_date: ctx.timestamp,
         write_uid: ctx.sender(),
         write_date: ctx.timestamp,
-        metadata: params.metadata,
+        metadata: review.or(params.metadata),
     });
 
     write_business_audit(
@@ -583,9 +599,18 @@ pub fn apply_warehouse_sync_intent(
     company_id: u64,
     intent_id: u64,
 ) -> Result<(), String> {
-    let (intent, wh) = owned_intent(ctx, organization_id, company_id, intent_id)?;
+    let mut intent = scoped_intent(ctx, organization_id, company_id, intent_id)?;
+    if intent.create_uid != ctx.sender() {
+        return review::decide(ctx, intent, true);
+    }
+    let wh = owned_warehouse(ctx, &intent)?;
     match intent.status.as_str() {
         "applied" => return Ok(()),
+        review::APPROVED => {
+            if review::current(ctx, &intent)? != intent.write_uid {
+                return Err("Count approval is stale".into());
+            }
+        }
         "pending" => (),
         _ => return Err("Only pending warehouse intents can be applied".into()),
     }
@@ -601,7 +626,7 @@ pub fn apply_warehouse_sync_intent(
             None
         }
         Ok(Prepared::Count(line)) => {
-            let audit = write_cycle_count_line(ctx, line);
+            let audit = review::write_count_line(ctx, line, &mut intent);
             write_business_audit(ctx, organization_id, "record_cycle_count_line", audit)?;
             None
         }
@@ -618,7 +643,11 @@ pub fn fail_warehouse_sync_intent(
     intent_id: u64,
     params: FailWarehouseSyncIntentParams,
 ) -> Result<(), String> {
-    let (intent, _) = owned_intent(ctx, organization_id, company_id, intent_id)?;
+    let intent = scoped_intent(ctx, organization_id, company_id, intent_id)?;
+    if intent.create_uid != ctx.sender() {
+        return review::decide(ctx, intent, false);
+    }
+    owned_warehouse(ctx, &intent)?;
     if params.last_error.trim().is_empty() || params.last_error.len() > 4096 {
         return Err("Invalid warehouse failure reason".into());
     }

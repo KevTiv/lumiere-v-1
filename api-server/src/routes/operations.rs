@@ -199,9 +199,12 @@ fn require_expected_organization(
 }
 
 fn warehouse_observation(reducer: &str) -> bool {
-    use stdb_client::reducer_names::{APPLY_WAREHOUSE_SYNC_INTENT, CREATE_WAREHOUSE_SYNC_INTENT};
+    use stdb_client::reducer_names::{
+        APPLY_WAREHOUSE_SYNC_INTENT, CREATE_WAREHOUSE_SYNC_INTENT, FAIL_WAREHOUSE_SYNC_INTENT,
+    };
     reducer == CREATE_WAREHOUSE_SYNC_INTENT.as_str()
         || reducer == APPLY_WAREHOUSE_SYNC_INTENT.as_str()
+        || reducer == FAIL_WAREHOUSE_SYNC_INTENT.as_str()
 }
 
 /// Existing interactive commands may carry only the organization precondition.
@@ -432,6 +435,7 @@ mod tests {
         for command in [
             "create_warehouse_sync_intent",
             "apply_warehouse_sync_intent",
+            "fail_warehouse_sync_intent",
         ] {
             let mut headers = organization_header("7");
             require_command_account(&headers, command, 7, &actor).unwrap();

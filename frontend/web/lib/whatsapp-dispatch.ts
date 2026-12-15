@@ -101,6 +101,17 @@ export function renderWhatsAppTemplate(body: string, parameters: readonly string
     : rendered
 }
 
+/** Only a fixed message or the exact authenticated link can fill a reminder template. */
+export function reminderTemplateParameters(
+  template: Pick<WhatsAppOptions["templates"][number], "body" | "parameterCount">,
+  message: string,
+): string[] | null {
+  if (template.parameterCount === 0) return template.body === message ? [] : null
+  const link = message.match(/https:\/\/\S+$/)?.[0]
+  if (!link || template.parameterCount !== 1) return null
+  return renderWhatsAppTemplate(template.body, [link]) === message ? [link] : null
+}
+
 export function canReviewWhatsApp(options: WhatsAppOptions): boolean {
   return (
     options.transport.state === "not_attempted" &&

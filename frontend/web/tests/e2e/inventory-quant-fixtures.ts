@@ -134,13 +134,15 @@ async function createTrackedProductFixture(
 
   const uomId = await fetchFirstUomId(page)
 
-  const currenciesRes = await page.request.get("/api/bootstrap/currencies")
-  if (!currenciesRes.ok()) throw new Error("Failed to query currencies")
-  const currencies = (await currenciesRes.json()) as {
-    data?: Array<Record<string, unknown>>
+  // Stock corrections require the product to use the default company's currency.
+  const companiesRes = await page.request.get("/api/query/companies")
+  await expect(companiesRes).toBeOK()
+  const { data } = (await companiesRes.json()) as {
+    data?: Array<{ currencyId?: unknown; currency_id?: unknown }>
   }
-  const currencyId = scalarQueryId(currencies.data?.[0]?.id)
-  if (currencyId == null) throw new Error("No currency in seed data")
+  const company = data?.[0]
+  const currencyId = scalarQueryId(company?.currencyId ?? company?.currency_id)
+  if (currencyId == null) throw new Error("Default company has no currency")
 
   const { urlPath, init } = stdbBffCommandPost("create_product", {
     params: stdbParamsToJson(

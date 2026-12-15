@@ -5,7 +5,7 @@ use crate::routes::whatsapp_meta::{
     operator::storage::correlate,
     outbound::{
         policy::{Content, Eligibility, FreshAuthorization},
-        send_once, MetaTransport,
+        send_once, MetaTransport, SendOutcome,
     },
     protocol::{event_key, fingerprint, Incoming},
 };
@@ -130,18 +130,22 @@ async fn postgres_volume_and_expiry_fail_without_leaving_a_sendable_attempt() ->
     Ok(())
 }
 
-struct RevokedAfterClaim(AtomicUsize);
+#[derive(Default)]
+struct TestAuthorization {
+    checks: AtomicUsize,
+    revoke_after_claim: bool,
+}
 
-impl FreshAuthorization for RevokedAfterClaim {
+impl FreshAuthorization for TestAuthorization {
     async fn refresh(&self, message: &ReviewedMessage) -> Result<Eligibility> {
-        let first = self.0.fetch_add(1, Ordering::SeqCst) == 0;
+        let first = self.checks.fetch_add(1, Ordering::SeqCst) == 0;
         Ok(Eligibility {
             organization_id: message.organization_id,
             company_id: message.company_id,
             account_id: message.account_id,
             review_digest: message.review_digest.clone(),
             approved_payload_digest: super::super::policy::reviewed_payload_digest(message)?,
-            actor_can_send: first,
+            actor_can_send: first || !self.revoke_after_claim,
             sender_active: true,
             explicit_opt_in: true,
             opted_out: false,
@@ -155,9 +159,89 @@ impl FreshAuthorization for RevokedAfterClaim {
 
 #[tokio::test]
 #[ignore = "requires WHATSAPP_TEST_PG=1 and a local *_whatsapp_test database"]
+async fn postgres_one_provider_request_and_stable_acceptance_on_delivery_replay() -> Result<()> {
+    let (pool, message) = fixture().await?;
+    let guard = TestAuthorization::default();
+    let (sent, requests) = std::sync::mpsc::channel();
+    let mut transport = MetaTransport::new("v0.0")?;
+    transport.respond = Box::new(move |request| {
+        sent.send(request).expect("capture provider request");
+        axum::http::Response::new(
+            json!({"messaging_product":"whatsapp","messages":[{"id":"wamid.accepted"}]})
+                .to_string(),
+        )
+        .into()
+    });
+
+    let confirm = || send_once(&pool, &transport, &message, "test-token", 10, &guard);
+    let (first, second) = tokio::join!(confirm(), confirm());
+    let outcomes = [first?, second?];
+    assert!(outcomes.contains(&SendOutcome::Accepted("wamid.accepted".into())));
+    assert!(outcomes.contains(&SendOutcome::AlreadyAttempted));
+
+    let request = requests.try_recv()?;
+    assert_eq!(request.method(), reqwest::Method::POST);
+    assert_eq!(
+        request.url().as_str(),
+        "https://graph.facebook.com/v0.0/456/messages"
+    );
+    assert_eq!(request.headers()["authorization"], "Bearer test-token");
+    let body: serde_json::Value = serde_json::from_slice(
+        request
+            .body()
+            .and_then(reqwest::Body::as_bytes)
+            .expect("JSON payload"),
+    )?;
+    assert_eq!(
+        body["text"],
+        json!({"body":"Approved message","preview_url":false})
+    );
+    assert_eq!(body["to"], message.recipient);
+    let intent = body["biz_opaque_callback_data"]
+        .as_str()
+        .expect("opaque intent");
+    let accepted_at = || async {
+        let row = pool
+            .get()
+            .await?
+            .query_one(
+                "SELECT finished_at::text FROM lumiere_whatsapp.outbox \
+             WHERE intent_key=$1 AND state='accepted' AND provider_message_id='wamid.accepted'",
+                &[&intent],
+            )
+            .await?;
+        Ok::<String, anyhow::Error>(row.get(0))
+    };
+    let before = accepted_at().await?;
+    let raw = json!({"id":"wamid.accepted","status":"delivered","timestamp":"100",
+        "recipient_id":body["to"],"biz_opaque_callback_data":intent});
+    let event = Incoming {
+        organization_id: message.organization_id,
+        account_id: message.account_id,
+        company_id: Some(message.company_id),
+        business_account_id: "123".into(),
+        phone_number_id: message.phone_number_id.clone(),
+        kind: "status".into(),
+        event_key: event_key("status", &raw),
+        fingerprint: fingerprint(&raw),
+        payload: raw,
+    };
+    assert_eq!(correlate(&pool, &event).await?, (5, 6, 4));
+    assert_eq!(correlate(&pool, &event).await?, (5, 6, 4));
+    assert_eq!(accepted_at().await?, before);
+    assert_eq!(confirm().await?, SendOutcome::AlreadyAttempted);
+    assert!(requests.try_recv().is_err(), "unexpected second send");
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires WHATSAPP_TEST_PG=1 and a local *_whatsapp_test database"]
 async fn postgres_revocation_after_claim_prevents_provider_io() -> Result<()> {
     let (pool, message) = fixture().await?;
-    let guard = RevokedAfterClaim(AtomicUsize::new(0));
+    let guard = TestAuthorization {
+        revoke_after_claim: true,
+        ..Default::default()
+    };
     let transport = MetaTransport::new("v0.0")?;
     assert!(send_once(
         &pool,
@@ -169,7 +253,7 @@ async fn postgres_revocation_after_claim_prevents_provider_io() -> Result<()> {
     )
     .await
     .is_err());
-    assert_eq!(guard.0.load(Ordering::SeqCst), 2);
+    assert_eq!(guard.checks.load(Ordering::SeqCst), 2);
     let state: String = pool
         .get()
         .await?

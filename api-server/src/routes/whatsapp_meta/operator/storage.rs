@@ -175,9 +175,11 @@ pub(crate) async fn correlate(pool: &Pool, event: &Incoming) -> Result<(u64, u64
     if duplicate.is_some() {
         bail!("provider id is already bound to another intent");
     }
+    // Delivery updates belong to the CRM receipt. A replay must not rewrite
+    // the transport acceptance time or the already verified provider binding.
     tx.execute(
         "UPDATE lumiere_whatsapp.outbox SET state='accepted',provider_message_id=$2,finished_at=now() \
-         WHERE intent_key=$1 AND state IN ('attempted','unknown','accepted')",
+         WHERE intent_key=$1 AND state IN ('attempted','unknown')",
         &[&row.get::<_, String>(0), &provider],
     ).await?;
     let ids = (

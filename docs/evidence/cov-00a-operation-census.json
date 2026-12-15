@@ -34,10 +34,10 @@
       "INTERNAL": 143
     },
     "by_disposition": {
-      "future-disabled": 76,
+      "future-disabled": 75,
       "horizontal": 161,
       "internal-support": 578,
-      "primary-workflow": 733
+      "primary-workflow": 734
     }
   },
   "operations": [
@@ -7679,11 +7679,11 @@
       "semantic_kind": "operator",
       "client_facing": true,
       "owner": "COV-06",
-      "disposition": "future-disabled",
-      "coverage_status": "hook-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "fail_warehouse_sync_intent",
       "source": "inventory/warehouse_sync.rs",
-      "basis": "canonical source domain inventory; no detected UI caller (hook-only)"
+      "basis": "canonical source domain inventory; detected UI caller"
     },
     {
       "operation": "fail_workorder_quality_check",

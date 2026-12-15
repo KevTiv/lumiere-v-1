@@ -215,6 +215,31 @@ export function useWarehouseSyncTransport(organizationId: bigint, companyId: big
       if (!r.ok) throw new Error('Failed to apply warehouse sync intent');
       invalidateInventoryQueries(qc, organizationId);
     },
+    async fail(intentId: ScalarId, lastError: string, signal?: AbortSignal) {
+      const { urlPath, init } = stdbBffCommandPost('fail_warehouse_sync_intent', {
+        companyId,
+        intentId: toScalarU64(intentId),
+        params: stdbParamsToJson({ lastError }, 'FailWarehouseSyncIntentParams'),
+      });
+      const r = await apiFetch(urlPath, { ...init, headers: scopeHeaders(init.headers), signal, redirect: 'error' });
+      if (!r.ok) throw new Error('Failed to reject warehouse sync intent');
+      invalidateInventoryQueries(qc, organizationId);
+    },
+    async reviews(intentId?: string, signal?: AbortSignal): Promise<unknown[]> {
+      if (!expectedActor) throw new Error('Warehouse review requires a scoped actor');
+      const query = new URLSearchParams({ companyId: String(companyId) });
+      if (intentId !== undefined) query.set('intentId', intentId);
+      const r = await apiFetch(`/api/offline/warehouse/reviews?${query}`, {
+        signal,
+        headers: scopeHeaders(),
+        cache: 'no-store',
+        redirect: 'error',
+      });
+      if (!r.ok) throw new Error('Warehouse review lookup failed');
+      const rows: unknown = await r.json();
+      if (!Array.isArray(rows) || (intentId !== undefined && rows.length > 1)) throw new Error('Invalid warehouse review response');
+      return rows;
+    },
     async lookup(deviceId: string, idempotencyKey: string, signal?: AbortSignal): Promise<unknown[]> {
       const query = new URLSearchParams({ companyId: companyId.toString(), deviceId, idempotencyKey });
       const r = await apiFetch(`/api/offline/warehouse/receipts?${query}`, {
@@ -256,24 +281,9 @@ export function useFailWarehouseSyncIntent(
   organizationId: bigint,
   companyId: bigint,
 ) {
-  const qc = useQueryClient();
+  const transport = useWarehouseSyncTransport(organizationId, companyId);
   return useMutation<void, Error, { intentId: ScalarId; lastError: string }>({
-    mutationFn: async ({ intentId, lastError }) => {
-      const { urlPath, init } = stdbBffCommandPost(
-        'fail_warehouse_sync_intent',
-        {
-          companyId: companyId,
-          intentId: toScalarU64(intentId),
-          params: stdbParamsToJson(
-            { lastError },
-            'FailWarehouseSyncIntentParams',
-          ),
-        },
-      );
-      const r = await apiFetch(urlPath, init);
-      if (!r.ok) throw new Error('Failed to fail warehouse sync intent');
-    },
-    onSuccess: () => invalidateInventoryQueries(qc, organizationId),
+    mutationFn: ({ intentId, lastError }) => transport.fail(intentId, lastError),
   });
 }
 

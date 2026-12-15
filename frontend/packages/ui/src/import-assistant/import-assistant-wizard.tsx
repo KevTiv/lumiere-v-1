@@ -28,11 +28,15 @@ import {
   type ImportAnalyzeResponse,
   type ImportPreviewResponse,
 } from "@lumiere/query-hooks/hooks/ai-import-mapping"
-import { parseStrictU64 } from "@lumiere/erp-shared/u64"
-import type { ImportJobRecordRef } from "@lumiere/query-hooks/hooks/form-import-effect"
+import { parseRecordId, parseStrictU64 } from "@lumiere/erp-shared/u64"
+import {
+  resolveAssistantImportJob,
+  sha256Hex,
+  type ImportJobEffectProjection,
+  type ImportJobRecordRef,
+} from "@lumiere/query-hooks/hooks/form-import-effect"
 import {
   errorsForJob,
-  findLatestImportJob,
   jobsForEntity,
   useImportJobErrors,
   useImportJobs,
@@ -150,6 +154,7 @@ export function ImportAssistantWizard({
   const [isRetrySession, setIsRetrySession] = useState(false)
   const [trackJobs, setTrackJobs] = useState(false)
   const [receipt, setReceipt] = useState<ImportJobRecordRef | null>(null)
+  const [lineReceipt, setLineReceipt] = useState<ImportJobRecordRef | null>(null)
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null)
   const [templateSaveName, setTemplateSaveName] = useState("")
   const [appliedTemplateId, setAppliedTemplateId] = useState<string | null>(null)
@@ -182,15 +187,20 @@ export function ImportAssistantWizard({
 
   const jobsQuery = useImportJobs(orgId, trackJobs && step === "done")
   const errorsQuery = useImportJobErrors(orgId, trackJobs && step === "done")
-  // Contact imports return their own hash-verified job. A rejected request,
-  // redacted receipt or duplicate projection must never target another import.
-  const jobs = jobsQuery.data as ImportJobRow[] | undefined
-  const matchingJobs = receipt
-    ? jobs?.filter((row) => String(row.id) === receipt.id && (row.tableName ?? row.table_name) === jobTable)
-    : undefined
-  const submittedJob = receipt || jobTable === "contact"
-    ? matchingJobs?.length === 1 ? matchingJobs[0] : undefined
-    : findLatestImportJob(jobs, jobTable)
+  // History is for manual inspection. Never use its ordering to select the
+  // submission that receives metadata, error rows or a rollback action.
+  const jobs = jobsQuery.data as (ImportJobRow & ImportJobEffectProjection)[] | undefined
+  const submittedJobFor = (ref: ImportJobRecordRef | null, table: string | undefined) => {
+    if (!ref || !table) return undefined
+    const matches = jobs?.filter((row) =>
+      parseRecordId(row.organizationId ?? row.organization_id) === orgId &&
+      parseRecordId(row.id)?.toString() === ref.id &&
+      (row.tableName ?? row.table_name) === table,
+    )
+    return matches?.length === 1 ? matches[0] : undefined
+  }
+  const submittedJob = submittedJobFor(receipt, jobTable)
+  const submittedLines = submittedJobFor(lineReceipt, importBundle?.lineEntity)
   const entityJobs = jobsForEntity(jobs, jobTable)
   const jobErrors = errorsForJob((errorsQuery.data ?? []) as ImportJobErrorRow[], submittedJob)
   const failedRowNumbers = uniqueFailedRowNumbers(jobErrors)
@@ -212,6 +222,7 @@ export function ImportAssistantWizard({
     setIsRetrySession(false)
     setTrackJobs(false)
     setReceipt(null)
+    setLineReceipt(null)
     setSelectedTemplateId(null)
     setTemplateSaveName("")
     setAppliedTemplateId(null)
@@ -268,6 +279,7 @@ export function ImportAssistantWizard({
 
   useEffect(() => {
     if (step !== "done" || !importCompletedRef.current || !submittedJob?.id) return
+    if (submittedJob.status !== "success" && submittedJob.status !== "partial") return
     const jobId = String(submittedJob.id)
     if (finalizedJobIdRef.current === jobId) return
     finalizedJobIdRef.current = jobId
@@ -495,6 +507,24 @@ export function ImportAssistantWizard({
     const requireReady = () => {
       if (!sourceReadyRef.current || sourceEpoch !== sourceEpochRef.current) throw new Error(t("common.recordsUnavailable", { defaultValue: "Records could not be loaded." }))
     }
+    const readJobs = async () => {
+      const { data } = await jobsQuery.refetch({ throwOnError: true })
+      if (!data) throw new Error(t("common.recordsUnavailable"))
+      return data
+    }
+    const submitLegacy = async (
+      table: string,
+      csv: string,
+      dispatch: ImportAssistantWizardProps["onImport"],
+    ) => {
+      const [before, digest] = await Promise.all([readJobs(), sha256Hex(csv)])
+      requireReady()
+      markSubmitted()
+      await dispatch(csv)
+      const job = resolveAssistantImportJob(before, await readJobs(), orgId, table, digest)
+      if (!job) throw new Error(t("common.csvImportDialog.manualResultNotice"))
+      return job
+    }
     try {
       if (bundleActive && importBundle && onImportLines && Object.keys(lineMapping).length > 0) {
         const linkColumn =
@@ -512,9 +542,9 @@ export function ImportAssistantWizard({
           parentLinkSourceColumn: linkColumn,
         })
         const parentCsv = buildBundleParentCsv(split.parentHeaders, split.parentRows, mapping)
-        requireReady()
-        markSubmitted()
-        await onImport(parentCsv)
+        const parent = await submitLegacy(jobTable, parentCsv, onImport)
+        setReceipt(parent)
+        if (parent.status !== "success") return
         requireReady()
         const orderIdByRef = resolveOrderIds
           ? await resolveOrderIds(split.parentLinkValues)
@@ -526,28 +556,36 @@ export function ImportAssistantWizard({
           lineMapping,
           orderIdByRef,
           importBundle,
+          { requireAllParentReferences: true },
         )
         if (lineCsv.trim().split("\n").length > 1) {
-          await onImportLines(lineCsv)
+          const lines = await submitLegacy(importBundle.lineEntity, lineCsv, onImportLines)
+          setLineReceipt(lines)
+          if (lines.status !== "success") return
         }
       } else {
         const canonical = buildCanonicalCsv(headers, rows, mapping)
-        requireReady()
-        markSubmitted()
-        const result = await onImport(canonical)
-        if (result) setReceipt(result)
+        if (jobTable === "contact") {
+          requireReady()
+          markSubmitted()
+          const result = await onImport(canonical)
+          if (!result) throw new Error(t("common.csvImportDialog.manualResultNotice"))
+          setReceipt(result)
+        } else {
+          const result = await submitLegacy(jobTable, canonical, onImport)
+          setReceipt(result)
+          if (result.status === "failed") return
+        }
       }
       importCompletedRef.current = true
-      setTrackJobs(true)
-      setStep("done")
       onSuccess?.({ fileName, rowCount: rows.length, mapping })
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
+    } finally {
       if (submissionStartedRef.current) {
         setTrackJobs(true)
         setStep("done")
       }
-    } finally {
       setIsSubmitting(false)
     }
   }
@@ -562,6 +600,7 @@ export function ImportAssistantWizard({
     setIsRetrySession(true)
     setTrackJobs(false)
     setReceipt(null)
+    setLineReceipt(null)
     finalizedJobIdRef.current = null
     submissionStartedRef.current = false
     importCompletedRef.current = false
@@ -752,6 +791,20 @@ export function ImportAssistantWizard({
                   rollingBackJobId === String(submittedJob?.id ?? "")
                 }
               />
+              {lineReceipt ? (
+                <>
+                  {submittedLines ? (
+                    <a className="block text-sm text-primary underline" href={lineReceipt.href} data-testid="submitted-import-lines">
+                      {t("sales.orderLines.title")} #{lineReceipt.id}
+                    </a>
+                  ) : null}
+                  <ImportJobStatusPanel
+                    job={submittedLines}
+                    errors={(errorsQuery.data ?? []) as ImportJobErrorRow[]}
+                    isLoading={jobsQuery.isLoading}
+                  />
+                </>
+              ) : null}
               <ImportJobHistoryPanel
                 jobs={entityJobs}
                 rollingBackJobId={rollingBackJobId}

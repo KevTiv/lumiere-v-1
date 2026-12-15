@@ -2,9 +2,16 @@ import { parseRecordId } from "@lumiere/erp-shared/u64"
 import { identityHex } from "@lumiere/query-hooks/hooks/identity-hex"
 import type { CreateWarehouseSyncIntentParams } from "@lumiere/stdb/types"
 import { z } from "zod"
+import {
+  acceptsChangeSet,
+  executeChangeSet,
+  type ChangeSet,
+  type OfflineOperationPolicy,
+} from "./offline-change-set"
 import { warehouseTransaction } from "./warehouse-sync-store"
 
 const id = z.string().refine((value) => parseRecordId(value) !== undefined, "Expected a positive decimal ID")
+const revision = id.refine((value) => (parseRecordId(value) ?? 0n) <= 9_223_372_036_854_775_807n)
 const token = z.string().regex(/^[A-Za-z0-9._:-]+$/)
 const deviceId = token.max(128)
 const key = token.max(256)
@@ -41,6 +48,11 @@ const count = z
   .object({
     ...draftFields,
     opType: z.literal("cycle_count_line"),
+    requestReview: z.boolean().optional(),
+    chatOrigin: z
+      .object({ sessionKey: z.string().regex(/^[A-Za-z0-9_-]{1,150}$/), messageId: id })
+      .strict()
+      .optional(),
     payload: z
       .object({
         cycle_count_id: id,
@@ -50,19 +62,65 @@ const count = z
         qty_counted: z.number().finite().nonnegative(),
         lot_id: id.optional(),
         notes: bytes(4096).optional(),
-        base_cycle_updated_at_micros: id.optional(),
+        base_cycle_updated_at_micros: revision.optional(),
         base_expected_qty: z.number().finite().nonnegative().optional(),
       })
       .strict(),
   })
   .strict()
 const draftSchema = z.discriminatedUnion("opType", [barcode, count])
+const reviewSchema = z.object({
+  id,
+  organizationId: id,
+  companyId: id,
+  warehouseId: id,
+  createUid: actor,
+  status: z.enum(["awaiting_approval", "approved", "applied", "failed"]),
+  payload: z.string().max(32 * 1024),
+})
+const reviewPayload = count.shape.payload.required({
+  base_cycle_updated_at_micros: true,
+  base_expected_qty: true,
+})
+
+/** Validate every assigned count before rendering it. Never select another request for a stale link. */
+export function warehouseCountReviews(
+  input: unknown,
+  scope: { organizationId: bigint; companyId: bigint; actorIdentity: string },
+  intentId?: string,
+) {
+  const rows = z.array(reviewSchema).parse(input)
+  const reviewer = actor.parse(scope.actorIdentity)
+  const ids = new Set<string>()
+  return rows.map((row) => {
+    if (
+      row.organizationId !== String(scope.organizationId) ||
+      row.companyId !== String(scope.companyId) ||
+      row.createUid === reviewer ||
+      (intentId === undefined ? row.status !== "awaiting_approval" : row.id !== intentId) ||
+      ids.has(row.id)
+    )
+      throw new Error("Invalid warehouse review scope")
+    ids.add(row.id)
+    return { ...row, count: reviewPayload.parse(JSON.parse(row.payload)) }
+  })
+}
+
 const checkpoint = {
   ...scopeSchema.shape,
   schemaVersion: z.literal(1),
   idempotencyKey: key,
   createdAt: z.string().datetime(),
-  syncState: z.enum(["queued", "submitting", "unknown", "pending", "synced", "conflict", "failed"]),
+  syncState: z.enum([
+    "queued",
+    "submitting",
+    "unknown",
+    "pending",
+    "awaiting_approval",
+    "synced",
+    "conflict",
+    "failed",
+  ]),
   claim: z.object({ token: key, expires: z.number().int() }).optional(),
   intentId: id.optional(),
   lastError: z.string().optional(),
@@ -73,6 +131,11 @@ export type WarehouseOutboxScope = z.infer<typeof scopeSchema>
 export type WarehouseOutboxDraft = z.infer<typeof draftSchema>
 export type WarehouseOutboxItem = z.infer<typeof itemSchema>
 export type WarehouseOutboxOpType = WarehouseOutboxDraft["opType"]
+
+export const warehouseOperationPolicies = {
+  barcode_scan: { conflict: "append", managerReview: false },
+  cycle_count_line: { conflict: "compare_revision", managerReview: true },
+} as const satisfies Record<WarehouseOutboxOpType, OfflineOperationPolicy>
 
 export interface WarehouseSyncTransport {
   create: (params: CreateWarehouseSyncIntentParams) => Promise<void>
@@ -134,7 +197,8 @@ function checkedItem(raw: unknown, scope: WarehouseOutboxScope, requestId?: stri
     scopeKey(item).some((part, i) => part !== expected[i]) ||
     (requestId !== undefined && item.idempotencyKey !== requestId) ||
     (item.syncState === "submitting") !== Boolean(item.claim) ||
-    ((item.syncState === "synced" || item.syncState === "pending") && !item.intentId) ||
+    (["synced", "pending", "awaiting_approval"].includes(item.syncState) && !item.intentId) ||
+    (item.opType === "cycle_count_line" && item.chatOrigin && !item.requestReview) ||
     (item.syncState === "queued" && item.intentId)
   ) {
     throw new Error("Warehouse journal scope or checkpoint mismatch")
@@ -153,10 +217,35 @@ export async function readWarehouseOutbox(input: WarehouseOutboxScope): Promise<
   )
 }
 
-// Schema parsing fixes field order. Keep the exact payload stable for server replay.
-function serializedPayload(item: WarehouseOutboxItem): string {
-  return JSON.stringify(
-    item.opType === "barcode_scan" ? { ...item.payload, device_id: item.deviceId } : item.payload,
+// Keep the V1 journal representation and normalize only after validating scoped fields.
+export function warehouseChangeSet(item: WarehouseOutboxItem): ChangeSet<WarehouseOutboxOpType> {
+  const count = item.opType === "cycle_count_line" ? item : undefined
+  const requestReview = count?.requestReview === true
+  const baseline = count?.payload
+  return {
+    organizationId: item.organizationId,
+    companyId: item.companyId,
+    actorIdentity: item.actorIdentity,
+    deviceId: item.deviceId,
+    idempotencyKey: item.idempotencyKey,
+    createdAt: item.createdAt,
+    opType: item.opType,
+    targetId: item.warehouseId,
+    payload: JSON.stringify(
+      item.opType === "barcode_scan" ? { ...item.payload, device_id: item.deviceId } : item.payload,
+    ),
+    baseRevision:
+      baseline?.base_expected_qty !== undefined ? baseline.base_cycle_updated_at_micros : undefined,
+    requestReview,
+    metadata: requestReview
+      ? JSON.stringify({ review: "manager", chatOrigin: count?.chatOrigin })
+      : undefined,
+  }
+}
+
+function sameProposal(a: ChangeSet, b: ChangeSet) {
+  return (
+    a.opType === b.opType && a.targetId === b.targetId && a.payload === b.payload && a.metadata === b.metadata
   )
 }
 
@@ -166,6 +255,9 @@ export async function enqueueWarehouseOutboxItem(
 ): Promise<WarehouseOutboxItem> {
   const scope = scopeSchema.parse(input)
   const parsed = draftSchema.parse(draft)
+  if (parsed.opType === "cycle_count_line" && parsed.chatOrigin && !parsed.requestReview) {
+    throw new Error("Chat origin requires manager review")
+  }
   const requestId = parsed.idempotencyKey ?? crypto.randomUUID()
   const item: WarehouseOutboxItem = {
     ...scope,
@@ -174,6 +266,10 @@ export async function enqueueWarehouseOutboxItem(
     schemaVersion: 1,
     createdAt: new Date().toISOString(),
     syncState: "queued",
+  }
+  const proposal = warehouseChangeSet(item)
+  if (!acceptsChangeSet(proposal, warehouseOperationPolicies)) {
+    throw new Error("A cycle count requires the original revision and expected quantity")
   }
   return warehouseTransaction(
     "intents",
@@ -185,11 +281,7 @@ export async function enqueueWarehouseOutboxItem(
         return item
       }
       const existing = checkedItem(raw, scope, requestId)
-      if (
-        existing.opType !== item.opType ||
-        existing.warehouseId !== item.warehouseId ||
-        serializedPayload(existing) !== serializedPayload(item)
-      ) {
+      if (!sameProposal(warehouseChangeSet(existing), proposal)) {
         throw new Error("This warehouse request ID already belongs to a different observation")
       }
       return existing
@@ -231,82 +323,16 @@ const receiptSchema = z.object({
   idempotencyKey: key,
   opType: z.string(),
   payload: z.string(),
-  status: z.enum(["pending", "applied", "failed"]),
+  metadata: z.string().nullish(),
+  status: z.enum(["pending", "awaiting_approval", "approved", "applied", "failed"]),
   lastError: z.string().nullish(),
 })
 
-type Result = Pick<WarehouseOutboxItem, "syncState" | "intentId" | "lastError">
-
-/** No transport acknowledgment is a stock receipt. Verify the complete saved command. */
-function reconcile(item: WarehouseOutboxItem, rows: unknown[]): Result {
-  const parsed = z.array(receiptSchema).length(1).safeParse(rows)
-  const row = parsed.success ? parsed.data[0] : undefined
-  if (
-    !row ||
-    row.createUid !== item.actorIdentity ||
-    row.organizationId !== item.organizationId ||
-    row.companyId !== item.companyId ||
-    row.deviceId !== item.deviceId ||
-    row.warehouseId !== item.warehouseId ||
-    row.idempotencyKey !== item.idempotencyKey ||
-    row.opType !== item.opType ||
-    row.payload !== serializedPayload(item) ||
-    (item.intentId && row.id !== item.intentId)
-  ) {
-    return { syncState: "conflict", lastError: "The warehouse receipt does not match this observation" }
-  }
-  if (row.status === "failed") {
-    return {
-      syncState: row.lastError?.startsWith("conflict:") ? "conflict" : "failed",
-      intentId: row.id,
-      lastError: row.lastError ?? "Warehouse intent failed",
-    }
-  }
-  return { syncState: row.status === "applied" ? "synced" : "pending", intentId: row.id }
-}
-
-async function submit(item: WarehouseOutboxItem, transport: WarehouseSyncTransport): Promise<Result> {
-  const unavailable = {
-    syncState: "unknown",
-    lastError: "Receipt unavailable. Check status before retrying.",
-  } as const
-  const current = () => transport.isCurrent() && item.claim && item.claim.expires > Date.now()
-  const lookup = async () => {
-    if (!current()) throw new Error("Warehouse scope changed")
-    const rows = await transport.lookup(item.idempotencyKey)
-    if (!current() || !Array.isArray(rows)) throw new Error("Warehouse scope or response changed")
-    return rows
-  }
-  let intentId = item.intentId
-  try {
-    let rows = await lookup()
-    if (rows.length === 0 && !intentId) {
-      // Only a successful scoped absence check permits an explicit same-key replay.
-      if (!current()) return unavailable
-      await transport
-        .create({
-          warehouseId: BigInt(item.warehouseId),
-          idempotencyKey: item.idempotencyKey,
-          opType: item.opType,
-          deviceId: item.deviceId,
-          payload: serializedPayload(item),
-          metadata: undefined,
-        })
-        .catch(() => undefined) // The response can be lost after the commit.
-      rows = await lookup()
-    }
-    if (!rows.length) return unavailable
-    const receipt = reconcile(item, rows)
-    if (receipt.syncState !== "pending" || !receipt.intentId) return receipt
-    intentId = receipt.intentId
-    if (!current()) return { ...unavailable, intentId }
-    await transport.apply(BigInt(intentId)).catch(() => undefined)
-    const finalRows = await lookup()
-    if (!finalRows.length) return { ...unavailable, intentId }
-    return reconcile({ ...item, intentId }, finalRows)
-  } catch {
-    return { ...unavailable, intentId }
-  }
+export function decodeWarehouseReceipt(value: unknown) {
+  const parsed = receiptSchema.safeParse(value)
+  if (!parsed.success) return undefined
+  const { warehouseId, createUid, metadata, ...row } = parsed.data
+  return { ...row, targetId: warehouseId, actorIdentity: createUid, metadata: metadata ?? undefined }
 }
 
 /** Atomically claim this observation across tabs, then fence late completions after a crash. */
@@ -334,9 +360,43 @@ export async function syncWarehouseOutboxItem(
     return claimed
   })
   if (row.claim?.token !== token) return row
-  const result = await submit(row, transport)
+  const { expires } = row.claim
+  const proposal = warehouseChangeSet(row)
+  const isCurrent = () => transport.isCurrent() && Date.now() < expires
+  const result = await executeChangeSet(
+    proposal,
+    warehouseOperationPolicies,
+    {
+      isCurrent,
+      lookup: (key) => transport.lookup(key),
+      decode: decodeWarehouseReceipt,
+      create: () =>
+        transport.create({
+          warehouseId: BigInt(proposal.targetId),
+          idempotencyKey: proposal.idempotencyKey,
+          opType: proposal.opType,
+          deviceId: proposal.deviceId,
+          payload: proposal.payload,
+          metadata: proposal.metadata,
+        }),
+      checkpoint: (intentId) =>
+        updateItem(scope, requestId, (current, store) => {
+          if (
+            !isCurrent() ||
+            current.claim?.token !== token ||
+            (current.intentId && current.intentId !== intentId) ||
+            !sameProposal(proposal, warehouseChangeSet(current))
+          ) {
+            throw new Error("Warehouse claim or proposal changed")
+          }
+          store.put({ ...current, intentId })
+        }),
+      apply: (intentId) => transport.apply(BigInt(intentId)),
+    },
+    row.intentId,
+  )
   return updateItem(scope, requestId, (item, store) => {
-    if (item.claim?.token !== token) return item
+    if (item.claim?.token !== token || !sameProposal(proposal, warehouseChangeSet(item))) return item
     const saved = { ...item, ...result, claim: undefined }
     store.put(saved)
     return saved
