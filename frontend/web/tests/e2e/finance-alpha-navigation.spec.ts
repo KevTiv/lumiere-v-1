@@ -146,10 +146,14 @@ test.describe("Finance Alpha discovery", { tag: ["@p0", "@finance-alpha"] }, () 
   test("opens each expanded workspace by direct URL after reload", async ({ page }) => {
     const writes = observeWrites(page)
     for (const id of EXPANDED) {
-      await gotoModule(page, `/${id}`, id)
+      // Farm Batches mounts its own workspace once company access is resolved.
+      const farm = id === "farm-batches"
+      const workspace = page.getByTestId(farm ? "farm-batches-workspace" : `module-view-${id}`)
+      await gotoModule(page, `/${id}`, farm ? undefined : id)
+      await expect(workspace).toBeVisible()
       await page.reload()
       await expect(page).toHaveURL((url) => url.pathname === `/${id}`)
-      await expect(page.getByTestId(`module-view-${id}`)).toBeVisible()
+      await expect(workspace).toBeVisible()
     }
     expect(writes).toEqual([])
   })
