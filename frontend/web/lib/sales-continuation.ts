@@ -28,6 +28,7 @@ interface BillingBaseline {
 
 export type Share = { orderId: string; sequence: number; balances: [string, number][]; amount?: number }
 type Credit = { sequence: number; returnId: bigint; creditId: bigint; amount: number; residual: number; refundIds: bigint[] }
+type Replacement = { returnId: bigint; orderId: bigint; state: string; total: number }
 
 export interface SalesProgress {
   customerId?: bigint
@@ -63,6 +64,8 @@ export interface SalesProgress {
   returnQuantity?: number
   returnReason?: string
   returnPickingId?: bigint
+  exchange?: { name: string; productId: bigint; uomId: bigint; priceUnit: number; total: number; revision: number; orderRevision: number }
+  replacements?: Replacement[]
   creditId?: bigint
   creditValue?: number
   due?: number
@@ -78,7 +81,7 @@ export interface SalesProgress {
   revision: string
 }
 
-export type ReadRecord = (resource: "sale-orders" | "stock-pickings" | "account-moves" | "sales-invoice-results" | "sales-payment-results" | "collections" | "returns" | "refunds" | "return-orders", id: bigint, sequence?: number, refundSequence?: number) =>
+export type ReadRecord = (resource: "sale-orders" | "stock-pickings" | "account-moves" | "sales-invoice-results" | "sales-payment-results" | "collections" | "returns" | "exchanges" | "refunds" | "return-orders", id: bigint, sequence?: number, refundSequence?: number) =>
   Promise<{ data: SalesRow | null; relations?: { lines?: SalesRow[]; moves?: SalesRow[] } }>
 
 function requireMatch(value: unknown): asserts value {
@@ -118,6 +121,37 @@ function timestamp(value: unknown) {
   return micros
 }
 const tag = (value: unknown) => stateName(option(value)).replaceAll("_", "")
+
+async function readReplacement(scope: OrderToCashScope, read: ReadRecord, order: SalesRow, line: SalesRow,
+  sequence: number, returnId: bigint, quantity: number, total: number, evidence: unknown[]): Promise<Replacement | undefined> {
+  const { data: receipt } = await read("exchanges", id(order.id), sequence)
+  if (!receipt) return
+  const orderId = id(receipt.id)
+  const { data: replacement, relations } = await read("sale-orders", orderId)
+  const linked = (row: SalesRow) => inOrderScope(row, scope) && id(row.originSoId) === id(order.id) &&
+    option(row.origin) === `exchange:RMA/${returnId}` && id(row.partnerId) === id(order.partnerId) &&
+    id(row.partnerInvoiceId) === id(order.partnerInvoiceId) && id(row.currencyId) === id(order.currencyId)
+  requireMatch(orderId !== id(order.id) && linked(receipt) && replacement && id(replacement.id) === orderId && linked(replacement))
+  const state = tag(replacement.state)
+  requireMatch(["draft", "sent", "toapprove", "sale", "done", "cancelled"].includes(state))
+  const amount = money(numeric(replacement.amountTotal))
+  if (state === "draft") {
+    const item = relations?.lines?.[0]
+    requireMatch(id(replacement.partnerShippingId) === id(order.partnerShippingId) &&
+      id(replacement.pricelistId) === id(order.pricelistId) && id(replacement.warehouseId) === id(order.warehouseId) &&
+      near(amount, total) && numeric(replacement.amountPaid) === 0 &&
+      !ids(replacement.pickingIds).length && !ids(replacement.invoiceIds).length &&
+      item && relations?.lines?.length === 1 && samePrefix([id(item.id)], ids(replacement.orderLine)) &&
+      inOrderScope(item, scope) && id(item.orderId) === orderId &&
+      id(item.productId) === id(line.productId) && id(item.productUom) === id(line.productUom) &&
+      parseStrictU64(item.productVariantId) === parseStrictU64(line.productVariantId) &&
+      samePrefix(ids(line.taxId), ids(item.taxId)) &&
+      numeric(item.productUomQty) === quantity && numeric(item.priceUnit) === numeric(line.priceUnit) &&
+      numeric(item.discount) === 0 && numeric(item.qtyInvoiced) === 0 && numeric(item.qtyDelivered) === 0)
+  }
+  evidence.push(replacement, relations?.lines)
+  return { orderId, returnId, state, total: amount }
+}
 
 /** Resolve every edge again from an authorized receipt. Never use a chat
  * transcript, a client-supplied target id, or a reference search as proof. */
@@ -236,6 +270,7 @@ export async function readSalesProgress(scope: OrderToCashScope, draft: AiAction
   // only from the linked RMA and its completed inbound transfer.
   let returns: Partial<SalesProgress> = {}
   const credits: Credit[] = []
+  const replacements: Replacement[] = []
   const returnIds = new Set<bigint>()
   const refunds: Partial<SalesProgress> = {}
   const refundIds = new Set<bigint>()
@@ -294,6 +329,17 @@ export async function readSalesProgress(scope: OrderToCashScope, draft: AiAction
           delivered.set(lineId, numeric(delivered.get(lineId)) - quantity)
           const terms = review.lines[ordered.indexOf(line)]
           returns.creditValue = money(quantity * (terms.price + (terms.tax ?? 0) / terms.quantity))
+          const replacement = await readReplacement(scope, read, order, line, sequence, returnId, quantity, returns.creditValue, evidence)
+          if (replacement) {
+            requireMatch(!replacements.some(previous => previous.orderId === replacement.orderId))
+            replacements.push(replacement)
+          } else if (state === "received" && terms.price > 0 && review.invoicePolicy &&
+              rma.writeDate != null && order.writeDate != null && Array.isArray(line.taxId)) {
+            returns.exchange = {
+              name: terms.name, productId: id(line.productId), uomId: id(line.productUom),
+              priceUnit: terms.price, total: returns.creditValue, revision: timestamp(rma.writeDate), orderRevision: timestamp(order.writeDate),
+            }
+          }
           if (state === "received") returnStage = "credit"
           else {
             const creditId = id(rma.creditMoveId)
@@ -522,9 +568,10 @@ export async function readSalesProgress(scope: OrderToCashScope, draft: AiAction
   const returnable = goods.map(line => ({
     id: String(line.id), name: review.lines[ordered.indexOf(line)].name, quantity: numeric(line.qtyDelivered),
   })).filter(item => item.quantity > 0)
-  const history = { ...returns, ...bank, credits, returnable, returnSequence: returnIds.size,
+  const history = { ...returns, ...bank, credits, replacements, returnable, returnSequence: returnIds.size,
     reconciledOrders, refundReferences: [...refundRefs] }
   if (refundStage) return progress(refundStage, { ...history, ...refunds })
+  if (returnStage === "credit" && returns.exchange) return progress("credit", { ...history, alternatives: ["exchange"] })
   if (returnStage && returnStage !== "credited") return progress(returnStage, history)
   const alternatives: SalesProgress["alternatives"] = []
   if (returnable.length && returnIds.size < 64) alternatives.push("startReturn")
@@ -542,7 +589,7 @@ const successors: Record<SalesStage, SalesStage[]> = {
   postPayment: ["approval", "reconcile", ...workStages], reconcile: paidStages,
   settled: [], startReturn: ["confirmReturn"], confirmReturn: ["prepareReturn", "reserveReturn", "receiveReturn"],
   prepareReturn: ["reserveReturn"], reserveReturn: ["receiveReturn"], receiveReturn: ["credit"],
-  credit: ["postCredit"], postCredit: ["credited"], credited: [],
+  exchange: ["credit"], credit: ["postCredit"], postCredit: ["credited"], credited: [],
 }
 
 function positive(value: string | undefined, maximum: number) {
@@ -621,6 +668,7 @@ export function advanceSales(
       }
       const denial = salesPermissionError(stage, permitted, () => deliveryQuantities(current, values))
       if (denial) throw new Error(denial)
+      if (stage === "exchange") requireMatch(current.exchange && current.returnId && !current.creditId)
       if (stage === "invoice") invoiceSelection(current, values)
       if (stage === "receive" || stage === "deposit") {
         const amount = positive(values.amount, stage === "deposit" ? current.amount : numeric(current.balance))
@@ -690,6 +738,13 @@ export function advanceSales(
           near(result.received - current.received, numeric(current.balance)) : !!newPayment && !!result.paymentId)
         case "startReturn": return result.returnId !== current.returnId && result.returnSequence === (current.returnSequence ?? 0) + 1 && result.returnLineId === id(values.lineId) &&
           result.returnQuantity === Number(values.quantity) && result.returnReason === values.reason.trim()
+        case "exchange": {
+          const draft = result.replacements?.at(-1)
+          return !!draft && draft.returnId === current.returnId && draft.state === "draft" &&
+            near(draft.total, numeric(current.exchange?.total)) && !result.exchange && !result.creditId &&
+            result.returnQuantity === current.returnQuantity && result.returnLineId === current.returnLineId &&
+            samePrefix(current.replacements?.map(r => r.orderId) ?? [], result.replacements?.map(r => r.orderId) ?? [], 1)
+        }
         case "postCredit": return result.creditId === current.creditId
         default: return true
       }

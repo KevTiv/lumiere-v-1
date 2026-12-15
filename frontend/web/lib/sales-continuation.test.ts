@@ -229,6 +229,54 @@ test("a deposit, custom split, cross-invoice receipt, statement match and credit
   assert.equal((await read()).creditValue, 20)
 })
 
+test("a received return permits one reviewed exchange draft, recovered by its receipt before a separate credit", async () => {
+  const { read, write, order, calls, exchanges } = salesScenario()
+  for (let i = 0; i < 6; i++) await write(await read())
+  await write({ ...await read(), stage: "bank" }, { bankLineId: "77" })
+  await write({ ...await read(), stage: "startReturn" }, { lineId: "61", quantity: "1", reason: "Damaged" })
+  for (const stage of ["confirmReturn", "prepareReturn", "reserveReturn", "receiveReturn"]) {
+    const before = await read()
+    assert.equal(before.stage, stage)
+    assert.ok(!before.alternatives?.includes("exchange"))
+    await write(before)
+  }
+  const review = { ...await read(), stage: "exchange" as const }
+  assert.deepEqual(review.exchange, { name: "Tea", productId: 47n, uomId: 8n, priceUnit: 20, total: 20,
+    revision: 789, orderRevision: 123 })
+  await assert.rejects(advanceSales(review, read, (_, op) => op === "read", write), /permission/)
+  order.writeDate = 456
+  await assert.rejects(advanceSales(review, read, () => true, write), /changed/)
+  order.writeDate = { microsSinceUnixEpoch: 123 }
+  await assert.rejects(advanceSales(review, read, () => true, async () => {}), /unconfirmed/)
+  const next = await advanceSales(review, read, () => true, write)
+  assert.equal(next.stage, "credit")
+  assert.equal(next.creditId, undefined)
+  assert.deepEqual(next.replacements, [{ orderId: 101n, returnId: 31n, state: "draft", total: 20 }])
+  assert.ok(!next.alternatives?.includes("exchange"))
+  await assert.rejects(advanceSales(review, read, () => true, write), /changed/)
+  assert.equal(calls.filter(s => s === "exchange").length, 1)
+  const replacement = exchanges.get(1)!
+  for (const [row, changes] of [
+    [replacement.order, [{ originSoId: 25 }, { origin: "exchange:RMA/32" }, { companyId: 5 }, { partnerId: 8 },
+      { amountTotal: 0 }, { amountPaid: 20 }, { pickingIds: [15] }, { invoiceIds: [71] }]],
+    [replacement.item, [{ orderId: 24 }, { productUomQty: 2 }, { productId: 4 }, { priceUnit: 21 }, { taxId: [2] }]],
+  ] as const) {
+    const original = { ...row }
+    for (const change of changes) {
+      Object.assign(row, change)
+      await assert.rejects(read())
+      Object.assign(row, original)
+    }
+  }
+  await advanceSales(next, read, () => true, write)
+  const credited = await advanceSales(await read(), read, () => true, write)
+  assert.deepEqual(credited.replacements, next.replacements)
+  assert.equal(credited.creditValue, 20)
+  assert.equal(credited.stage, "credited")
+  assert.equal(replacement.order.state, "Draft")
+  assert.equal(replacement.order.amountPaid, 0)
+})
+
 test("a posted deposit waits until enough invoices exist to allocate it once", async () => {
   const { read, write } = salesScenario(true)
   await write(await read())

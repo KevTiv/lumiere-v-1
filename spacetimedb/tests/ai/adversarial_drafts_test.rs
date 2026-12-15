@@ -1646,9 +1646,9 @@ pub fn test_sales_draft_review(ctx: &ReducerContext) -> Result<(), String> {
                 return Err("declined run was executable".into());
             }
         }
-        // The approved quotation, the unrelated concurrent order and the
-        // split-billing fixture plus two orders for one combined payment.
-        if orders().len() != initial + 5 {
+        // One approved quotation, one concurrent order, one split-billing
+        // order, two paid together and a replacement for each of two returns.
+        if orders().len() != initial + 7 {
             return Err("unexpected number of native sales orders".into());
         }
     }

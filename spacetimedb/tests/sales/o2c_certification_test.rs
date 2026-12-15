@@ -939,6 +939,7 @@ fn split_collection(
             on_hand(ctx, fixture),
             if number == 1 { 2.0 } else { 10.0 },
         )?;
+        certify_exchange(ctx, &order()?, &ret()?, number, qty)?;
         create_credit_note_from_return_order(
             ctx,
             org,
@@ -1036,13 +1037,11 @@ fn split_collection(
                 return Err("misdirected refund".into());
             }
             register_payment_on_invoice(ctx, org, payment.id, vec![credit], false)?;
-            if index > 0 && unregister_payment_allocations(ctx, org, payment.id).is_ok() {
-                return Err("unwound a refund on a credit shared with a prior payment".into());
-            }
             balance -= amount;
             expect_balance(ctx, credit, balance)?;
             refunds.push((refund, key, payment.id));
         }
+        let payouts: Vec<_> = refunds.iter().map(|(_, _, id)| *id).collect();
         for (request, key, payment) in refunds {
             step(request.clone())?;
             let mut changed = request.clone();
@@ -1053,6 +1052,17 @@ fn split_collection(
             expect_settled(ctx, fixture, &request, payment, &[credit], &[key])?;
         }
         expect_balance(ctx, credit, 0.0)?;
+        if let [first, last] = payouts.as_slice() {
+            // Remove the most recent refund first. The original signed credit
+            // and its earlier payment must still be independently reversible.
+            unregister_payment_allocations(ctx, org, *last)?;
+            expect_balance(ctx, credit, total - partial)?;
+            if unregister_payment_allocations(ctx, org, *last).is_ok() {
+                return Err("duplicate refund correction changed the balance".into());
+            }
+            unregister_payment_allocations(ctx, org, *first)?;
+            expect_balance(ctx, credit, total)?;
+        }
         expect_close(
             "order paid after refund",
             order()?.amount_paid,
@@ -1184,9 +1194,6 @@ fn combined_collections(
     let final_payment = reviewed_payment(ctx, org, "combined receipt")?;
     post_payment(ctx, org, final_payment.id)?;
     register_payment_on_invoice(ctx, org, final_payment.id, vec![a, b, c], false)?;
-    if unregister_payment_allocations(ctx, org, final_payment.id).is_ok() {
-        return Err("unwound a receipt on invoices shared with a prior payment".into());
-    }
     submit(&partial)?;
     submit(&combined)?;
     let mut changed = partial.clone();
@@ -1212,5 +1219,140 @@ fn combined_collections(
         expect_close("combined order paid", saved.amount_paid, saved.amount_total)?;
         expect_close("combined order balance", saved.amount_residual, 0.0)?;
     }
+    // Reverse the *earlier* payment across two different orders. Keep the
+    // later payment's shares, including its fully paid second invoice.
+    unregister_payment_allocations(ctx, org, payment.id)?;
+    expect_balance(ctx, a, unit - 0.25)?;
+    expect_balance(ctx, b, 0.0)?;
+    expect_balance(ctx, c, 2.0 * unit + 0.25)?;
+    expect_close(
+        "left remaining payment",
+        order(left)?.amount_paid,
+        unit + 0.25,
+    )?;
+    expect_close(
+        "right remaining payment",
+        order(right)?.amount_paid,
+        unit - 0.25,
+    )?;
+    if unregister_payment_allocations(ctx, org, payment.id).is_ok() {
+        return Err("duplicate payment correction accepted".into());
+    }
+    unregister_payment_allocations(ctx, org, final_payment.id)?;
+    expect_balance(ctx, a, unit)?;
+    expect_balance(ctx, b, unit)?;
+    expect_balance(ctx, c, 3.0 * unit)?;
+    for sale in [left, right] {
+        let saved = order(sale)?;
+        expect_close("corrected order paid", saved.amount_paid, 0.0)?;
+        expect_close(
+            "corrected order residual",
+            saved.amount_residual,
+            saved.amount_total,
+        )?;
+    }
     Ok(())
+}
+
+fn certify_exchange(
+    ctx: &ReducerContext,
+    order: &crate::sales::sales_core::SaleOrder,
+    rma: &crate::sales::return_orders::ReturnOrder,
+    sequence: u32,
+    quantity: f64,
+) -> Result<(), String> {
+    use crate::accounting::idempotency::{accounting_operation_receipt, receipt_id};
+    use crate::sales::oms_extensions::create_exchange_order_from_return;
+    use crate::types::SaleState;
+    use serde_json::json;
+
+    let (org, company) = (order.organization_id, order.company_id);
+    let line = ctx
+        .db
+        .sale_order_line()
+        .id()
+        .find(order.order_line[0])
+        .ok_or("missing item")?;
+    let total = line.price_total * quantity / line.product_uom_qty;
+    let request = json!({
+        "kind": "exchange", "sequence": sequence, "returnId": rma.id.to_string(),
+        "orderRevision": order.write_date.to_micros_since_unix_epoch(),
+        "revision": rma.write_date.to_micros_since_unix_epoch(),
+        "pickingId": rma.picking_id.ok_or("missing transfer")?.to_string(),
+        "lineId": line.id.to_string(), "productId": line.product_id.to_string(),
+        "uomId": line.product_uom.to_string(), "quantity": quantity,
+        "priceUnit": line.price_unit, "total": total,
+    });
+    let submit = |body: &serde_json::Value| {
+        crate::accounting::reviewed_sales::execute_reviewed_sale_step(
+            ctx,
+            org,
+            company,
+            order.id,
+            body.to_string(),
+        )
+    };
+    for (field, value) in [
+        ("returnId", json!((rma.id + 1).to_string())),
+        ("revision", json!(-1)),
+        ("orderRevision", json!(-1)),
+        ("quantity", json!(quantity + 1.0)),
+        ("total", json!(total + 1.0)),
+        ("sequence", json!(sequence + 1)),
+        ("confirm", json!(true)),
+    ] {
+        let mut bad = request.clone();
+        bad[field] = value;
+        if submit(&bad).is_ok() {
+            return Err(format!("invalid exchange {field} accepted"));
+        }
+    }
+    let fingerprint = if sequence == 1 {
+        submit(&request)?;
+        submit(&request)?;
+        request.to_string()
+    } else {
+        create_exchange_order_from_return(ctx, org, company, rma.id)?;
+        if submit(&request).is_ok() {
+            return Err("reviewed request replaced a native exchange".into());
+        }
+        format!("native-exchange:{}", rma.id)
+    };
+    let mut conflicting = request.clone();
+    conflicting["total"] = json!(total + 1.0);
+    if submit(&conflicting).is_ok()
+        || create_exchange_order_from_return(ctx, org, company, rma.id).is_ok()
+    {
+        return Err("duplicate exchange accepted".into());
+    }
+    let key = format!("sales-order:{}:{sequence}", order.id);
+    let receipt = ctx
+        .db
+        .accounting_operation_receipt()
+        .id()
+        .find(&receipt_id(org, company, "sales_exchange", &key))
+        .ok_or("missing exchange receipt")?;
+    let origin = format!("exchange:RMA/{}", rma.id);
+    let mut linked = ctx
+        .db
+        .sale_order()
+        .sale_order_by_partner()
+        .filter(&order.partner_id)
+        .filter(|o| {
+            o.origin_so_id == Some(order.id) && o.origin.as_deref() == Some(origin.as_str())
+        });
+    let draft = linked.next().ok_or("missing exchange order")?;
+    if linked.next().is_some()
+        || receipt.result_id != draft.id
+        || receipt.result_table != "sale_order"
+        || receipt.payload_fingerprint != fingerprint
+        || draft.state != SaleState::Draft
+        || !draft.picking_ids.is_empty()
+        || !draft.invoice_ids.is_empty()
+        || draft.amount_paid != 0.0
+        || draft.order_line.len() != 1
+    {
+        return Err("expected exactly one unconfirmed, unpaid exchange quotation".into());
+    }
+    expect_close("replacement quotation", draft.amount_total, total)
 }

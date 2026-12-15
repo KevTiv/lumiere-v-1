@@ -5068,6 +5068,7 @@ pub fn reconcile_payment_with_invoice(
         payment_move_id,
         invoice_move_id,
         None,
+        None,
     )
 }
 
@@ -5104,6 +5105,7 @@ pub(super) fn reconcile_payment_with_invoice_impl(
     payment_move_id: u64,
     invoice_move_id: u64,
     allocation_minor: Option<i64>,
+    registered_payment: Option<&super::payments::AccountPayment>,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "account_move", "write")?;
     require_invoice_not_bank_payment(ctx, organization_id, invoice_move_id)?;
@@ -5212,12 +5214,17 @@ pub(super) fn reconcile_payment_with_invoice_impl(
         return Err("Reviewed allocation no longer matches journal balances".into());
     }
     let mut remaining_payment = budget;
+    let mut shares = super::payment_shares::Effect::default();
 
     for line in &invoice_lines {
         if remaining_payment == 0 {
             break;
         }
         let apply = remaining_payment.min(minor(line.amount_residual)?);
+        if apply == 0 {
+            continue;
+        }
+        shares.invoice(line, apply, currency.decimal_places)?;
         let new_residual = (minor(line.amount_residual)? - apply) as f64 / scale;
         remaining_payment -= apply;
 
@@ -5246,6 +5253,10 @@ pub(super) fn reconcile_payment_with_invoice_impl(
     for line in &payment_lines {
         let current = minor(line.amount_residual)?;
         let apply = remaining_apply_on_payment.min(current);
+        if apply == 0 {
+            continue;
+        }
+        shares.clearing(line, apply, currency.decimal_places)?;
         let new_residual = (current - apply) as f64 / scale;
         remaining_apply_on_payment = remaining_apply_on_payment - apply;
         let signed_residual = if line.amount_residual < 0.0 {
@@ -5262,6 +5273,16 @@ pub(super) fn reconcile_payment_with_invoice_impl(
             write_date: Some(ctx.timestamp),
             ..(*line).clone()
         });
+    }
+
+    if let Some(payment) = registered_payment {
+        super::payment_shares::record(
+            ctx,
+            &invoice_move,
+            payment,
+            currency.decimal_places,
+            Some(shares),
+        )?;
     }
 
     // Recompute from normalized line values at the currency's precision.

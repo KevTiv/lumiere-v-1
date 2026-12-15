@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { Button } from "@lumiere/ui/components/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
-import { accountPaymentHref, invoiceRecordPageHref, stockTransferRecordPageHref } from "@lumiere/erp-shared/record-links"
+import { accountPaymentHref, invoiceRecordPageHref, saleOrderRecordPageHref, stockTransferRecordPageHref } from "@lumiere/erp-shared/record-links"
 import { salesPermissionError } from "../lib/assistant-permissions"
 import { advanceSales, combinedTotal, orderBalance, type Share, salesCommands, type SalesPermission, type SalesProgress } from "../lib/sales-continuation"
 
@@ -126,7 +126,7 @@ export function SalesContinuationView({ read, permitted, write, previewOrders }:
     <section aria-label="Sales workflow" aria-busy={busy} className="space-y-2 border-t pt-3 text-sm">
       {progress && !uncertain && <>
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-          <span>Order #{String(progress.orderId)}</span>
+          <a className="underline" href={saleOrderRecordPageHref(progress.orderId)}>Order #{String(progress.orderId)}</a>
           {progress.pickingIds.map(id => <a key={String(id)} className="underline" href={stockTransferRecordPageHref(id)}>Delivery #{String(id)}</a>)}
           {progress.invoiceIds.map(id => <a key={String(id)} className="underline" href={invoiceRecordPageHref(id)}>Invoice #{String(id)}</a>)}
           {progress.paymentIds.map(id => <a key={String(id)} className="underline" href={accountPaymentHref(id)}>Payment #{String(id)}</a>)}
@@ -138,6 +138,11 @@ export function SalesContinuationView({ read, permitted, write, previewOrders }:
         {stage === "settled" && <p role="status" className="font-medium">Reconciled · Invoice balance 0</p>}
         {progress.returnId && <p>Return #{String(progress.returnId)} · {progress.returnQuantity} units · {progress.returnReason}</p>}
         {progress.returnPickingId && <a className="underline" href={stockTransferRecordPageHref(progress.returnPickingId)}>Incoming transfer #{String(progress.returnPickingId)}</a>}
+        {progress.replacements?.map(replacement => <p key={String(replacement.orderId)}>
+          <a className="underline" href={saleOrderRecordPageHref(replacement.orderId)}>Replacement #{String(replacement.orderId)}</a>
+          {" · "}Return #{String(replacement.returnId)} · {replacement.state} · {replacement.total} in currency #{String(progress.currencyId)}
+          {replacement.state === "draft" && ". Confirm separately in Sales. Return credit and payment are separate."}
+        </p>)}
         {progress.creditId && <a className="block underline" href={invoiceRecordPageHref(progress.creditId)}>Credit note #{String(progress.creditId)} · {progress.creditValue}</a>}
         {stage === "credited" && <p role="status">Credit note posted.</p>}
         {progress.credits?.map(c => <p key={String(c.creditId)}>
@@ -246,6 +251,11 @@ export function SalesContinuationView({ read, permitted, write, previewOrders }:
                   <label>Quantity returned<input className={inputStyle} name="quantity" required type="number" step="any" min="0" disabled={busy} /></label>
                   <label>Reason for return<input className={inputStyle} name="reason" required maxLength={240} disabled={busy} /></label>
                 </>}
+                {stage === "exchange" && progress.exchange && <>
+                  <p>{progress.exchange.name} · Product #{String(progress.exchange.productId)} · {progress.returnQuantity} × {progress.exchange.priceUnit} per unit</p>
+                  <p>Replacement total · {progress.exchange.total} in currency #{String(progress.currencyId)}, including tax</p>
+                  <p>This creates a draft for the returned item. Confirm the replacement separately in Sales. No stock, credit or payment will move.</p>
+                </>}
                 {stage === "bank" && <label>Statement line ID matching the full balance of {progress.balance}
                   <input className={inputStyle} name="bankLineId" required pattern="[1-9][0-9]*" maxLength={20} disabled={busy}
                     defaultValue={progress.bankSettled ? undefined : progress.bankLineId?.toString()} readOnly={!!progress.bankLineId && !progress.bankSettled} />
@@ -269,6 +279,7 @@ export function SalesContinuationView({ read, permitted, write, previewOrders }:
                   <input type="checkbox" required disabled={busy || (stage === "combined" && !shares)}
                     checked={authorized} onChange={event => setAuthorized(event.target.checked)} />
                   {stage === "deliver" ? "I verified the quantities delivered and any remaining backorder." :
+                   stage === "exchange" ? "I verified the return and authorize only this replacement draft." :
                    stage === "receive" || stage === "deposit" || stage === "bank" || stage === "combined" ? "I verified this amount was received and this receipt has not been recorded separately." :
                    stage === "refund" ? "I verified this refund was paid and has not been recorded separately." :
                    "I reviewed the linked records and authorize this step."}

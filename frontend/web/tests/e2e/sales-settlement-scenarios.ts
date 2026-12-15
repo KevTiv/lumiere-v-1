@@ -180,6 +180,44 @@ async function reviewedCommand(sale: SalesCase, label: string, fields: Fields, e
   return data
 }
 
+async function exchangeFirstReturn(sale: ReturnCase, returnId: number, lineId: string) {
+  const { page, workflow, advance } = sale
+  const path = pathFor(sale)
+  await page.route(`**${path}`, async route => {
+    const body = route.request().postDataJSON()
+    expect(body).toMatchObject({
+      kind: "exchange", returnId: String(returnId), sequence: 1, lineId, quantity: 2, priceUnit: 10, total: 20,
+    })
+    const stale = await page.request.post(path, { data: { ...body, revision: body.revision - 1 } })
+    expect(stale.status()).toBe(422)
+    const committed = await route.fetch()
+    expect(committed.ok(), await committed.text()).toBe(true)
+    const replay = await page.request.post(path, { data: body })
+    expect(replay.ok(), await replay.text()).toBe(true)
+    const changed = await page.request.post(path, { data: { ...body, quantity: 1, total: 10 } })
+    expect(changed.status()).toBe(422)
+    await route.abort("connectionreset")
+  }, { times: 1 })
+  await advance("Create replacement draft")
+  const link = workflow.getByRole("link", { name: /Replacement #/ })
+  await expect(link).toBeVisible()
+  const replacement = await linked(sale, "exchanges/1")
+  const replacementId = requiredId(replacement.id)
+  await expect(link).toHaveAttribute("href", `/sales/orders/${replacementId}`)
+  await expect(workflow.getByRole("button", { name: "Review · Create replacement draft" })).toHaveCount(0)
+  const { data: draft, relations } = await current(sale, "sale-orders", replacementId)
+  expect(idOf(draft.originSoId)).toBe(sale.orderId)
+  expect(field(draft, "origin")).toBe(`exchange:RMA/${returnId}`)
+  expect(tagOf(draft.state)).toBe("draft")
+  expect(Number(draft.amountTotal)).toBe(20)
+  expect(Number(draft.amountPaid)).toBe(0)
+  expect(draft.invoiceIds).toEqual([])
+  expect(draft.pickingIds).toEqual([])
+  expect(relations.lines).toHaveLength(1)
+  expect(Number(relations.lines[0].productUomQty)).toBe(2)
+  expect(tagOf((await linked(sale, "returns/1")).state)).toBe("received")
+}
+
 async function receiveReturn(sale: ReturnCase, sequence: number, quantity: number) {
   const { page, workflow, advance, invoiceFields, postingFields } = sale
   const reason = `${sale.reference}-return-${sequence}`
@@ -192,6 +230,10 @@ async function receiveReturn(sale: ReturnCase, sequence: number, quantity: numbe
   await advance("Confirm incoming transfer")
   await advance("Reserve return")
   await advance("Receive returned goods")
+  if (sequence === 1) {
+    await test.step("Recover one unconfirmed replacement draft after a lost response", () =>
+      exchangeFirstReturn(sale, returnId, String(request.lineId)))
+  }
   await advance("Create credit note", invoiceFields)
   await advance("Post credit note", postingFields)
   await expect(workflow.getByText("Credit note posted.")).toBeVisible()
@@ -226,6 +268,9 @@ export async function returnAndRefundSales(sale: ReturnCase) {
   expect(first.returnId).not.toBe(second.returnId)
   expect(first.pickingId).not.toBe(second.pickingId)
   expect(first.creditId).not.toBe(second.creditId)
+  const replacement = await linked(sale, "exchanges/1")
+  expect(tagOf(replacement.state)).toBe("draft")
+  await expect(workflow.getByRole("link", { name: `Replacement #${requiredId(replacement.id)}` })).toBeVisible()
   await expect(workflow.getByRole("button", { name: "Review · Request return" })).toHaveCount(0)
   const order = await current(sale, "sale-orders", requiredId(sale.orderId))
   expect(order.relations.lines).toHaveLength(1)

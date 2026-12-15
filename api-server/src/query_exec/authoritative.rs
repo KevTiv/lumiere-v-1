@@ -129,8 +129,18 @@ fn authoritative_columns(
             "partner_shipping_id",
             "warehouse_id",
             "is_locked",
+            "write_date",
+            "origin",
+            "origin_so_id",
+            "amount_paid",
         ],
-        "sale-order-lines" => &["product_type", "qty_delivered", "qty_invoiced"],
+        "sale-order-lines" => &[
+            "product_type",
+            "qty_delivered",
+            "qty_invoiced",
+            "product_variant_id",
+            "tax_id",
+        ],
         "stock-pickings" => &[
             "scheduled_date",
             "date_done",
@@ -146,6 +156,7 @@ fn authoritative_columns(
             "picking_id",
             "credit_move_id",
             "return_reason",
+            "write_date",
         ],
         "return-order-lines" => &[
             "company_id",
@@ -1008,6 +1019,10 @@ mod tests {
                     "order_line",
                     "picking_ids",
                     "invoice_ids",
+                    "write_date",
+                    "origin",
+                    "origin_so_id",
+                    "amount_paid",
                 ][..],
             ),
             (
@@ -1020,6 +1035,8 @@ mod tests {
                     "qty_to_invoice",
                     "price_unit",
                     "discount",
+                    "tax_id",
+                    "product_variant_id",
                 ],
             ),
             (
@@ -1041,6 +1058,7 @@ mod tests {
                     "picking_id",
                     "credit_move_id",
                     "line_ids",
+                    "write_date",
                 ],
             ),
             (

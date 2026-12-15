@@ -16,7 +16,7 @@ export default function SalesContinuation({ organizationId, companyId, draftId, 
   const qc = useQueryClient()
   const scope = { organizationId: BigInt(organizationId), companyId: BigInt(companyId) }
   const readRecord: ReadRecord = async (resource, id, sequence, refundSequence = 1) => {
-    const path = resource === "collections" || resource === "returns" || resource === "refunds"
+    const path = resource === "collections" || resource === "returns" || resource === "refunds" || resource === "exchanges"
       ? `/api/accounting/reviewed-sales/${companyId}/${id}/${resource}/${sequence}` +
         (resource === "refunds" ? `?refundSequence=${refundSequence}` : "")
       : resource === "sales-invoice-results"

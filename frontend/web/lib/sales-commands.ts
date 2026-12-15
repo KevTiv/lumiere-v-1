@@ -38,6 +38,15 @@ export async function submitSalesStep(company: bigint, step: SalesProgress, valu
     case "prepareReturn": return confirmStockPickingCommand(company, recordId(step.returnPickingId))
     case "reserveReturn": return assignStockPickingCommand(company, recordId(step.returnPickingId))
     case "receiveReturn": return validateStockPickingCommand(company, recordId(step.returnPickingId))
+    case "exchange": {
+      if (!step.exchange || !step.returnSequence) throw new Error("Review the received return and replacement terms first.")
+      const { revision, orderRevision, productId, uomId, priceUnit, total } = step.exchange
+      return submit({
+        kind: "exchange", sequence: step.returnSequence, returnId: String(recordId(step.returnId)),
+        revision, orderRevision, pickingId: String(recordId(step.returnPickingId)), lineId: String(recordId(step.returnLineId)),
+        productId: String(productId), uomId: String(uomId), quantity: step.returnQuantity, priceUnit, total,
+      })
+    }
     case "bank": return submit({
       kind: "bank", sequence: step.collectionSequence, balances: step.balances,
       amount: step.balance, lineId: String(recordId(values.bankLineId)),

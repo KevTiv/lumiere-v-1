@@ -83,4 +83,10 @@ test("custom billing, deposits and bank settlement use the reviewed company and 
   await submitSalesStep(4n, { ...step, stage: "refund", credits: [credit] }, { ...payment, creditId: "90", ref: "Refund" })
   assert.deepEqual(calls[6].body, { kind: "refund", sequence: 3, refundSequence: 2, balance: 40, creditId: "90",
     amount: 28, journalId: "5", dateMicros: Date.parse(date) * 1000, reference: "Refund" })
+  await submitSalesStep(4n, { ...step, stage: "exchange", returnSequence: 2, returnId: 41n, returnLineId: 61n,
+    returnPickingId: 45n, returnQuantity: 2, exchange: { name: "Tea", revision: 789, orderRevision: 123,
+      productId: 47n, uomId: 8n, priceUnit: 10, total: 20 } }, { quantity: "3", confirm: "true" })
+  assert.ok(calls[7].url.endsWith("/api/accounting/reviewed-sales/4/24"))
+  assert.deepEqual(calls[7].body, { kind: "exchange", sequence: 2, returnId: "41", pickingId: "45", lineId: "61",
+    revision: 789, orderRevision: 123, quantity: 2, productId: "47", uomId: "8", priceUnit: 10, total: 20 })
 })

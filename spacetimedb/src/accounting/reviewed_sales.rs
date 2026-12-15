@@ -18,8 +18,8 @@ use crate::inventory::stock::{
     DoneStockMoveParams,
 };
 use crate::sales::return_orders::{
-    create_return_order, return_order, return_order_creation, CreateReturnOrderLineParams,
-    CreateReturnOrderParams,
+    create_return_order, return_order, return_order_creation, return_order_line,
+    CreateReturnOrderLineParams, CreateReturnOrderParams,
 };
 use crate::sales::sales_core::{sale_order, sale_order_line, SaleOrder};
 use crate::types::{AccountMoveState, MoveType, PartnerType, PaymentState, PaymentType, SaleState};
@@ -31,6 +31,7 @@ const COLLECTION: &str = "sales_collection";
 const TARGET: &str = "sales_collection_target";
 const DELIVERY: &str = "sales_delivery";
 const RETURN: &str = "sales_return";
+pub(crate) const EXCHANGE: &str = "sales_exchange";
 const REFUND: &str = "sales_refund";
 
 #[derive(Deserialize)]
@@ -106,6 +107,23 @@ enum Request {
         quantity: f64,
         reason: String,
     },
+    Exchange(Exchange),
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Exchange {
+    sequence: u32,
+    return_id: String,
+    revision: i64,
+    order_revision: i64,
+    picking_id: String,
+    line_id: String,
+    product_id: String,
+    uom_id: String,
+    quantity: f64,
+    price_unit: f64,
+    total: f64,
 }
 
 #[derive(Deserialize)]
@@ -202,6 +220,7 @@ pub fn execute_reviewed_sale_step(
             reason,
             request_json,
         ),
+        Request::Exchange(review) => exchange(ctx, &order, review, request_json),
         Request::Collection {
             sequence,
             balances,
@@ -895,6 +914,210 @@ fn settle_bank(
             line_id,
         );
     }
+    Ok(())
+}
+
+/// Native returns can have multiple exchanges. A return created by the
+/// reviewed workflow has a single slot shared by chat and the native action.
+/// Probe only this order's contiguous return keys, never all company receipts.
+pub(crate) fn reviewed_exchange_key(
+    ctx: &ReducerContext,
+    order: &SaleOrder,
+    return_id: u64,
+) -> Result<Option<String>, String> {
+    let (org, company) = (order.organization_id, order.company_id);
+    for sequence in 1..=64 {
+        let k = key(order.id, sequence)?;
+        let Some(receipt) = ctx
+            .db
+            .accounting_operation_receipt()
+            .id()
+            .find(&receipt_id(org, company, RETURN, &k))
+        else {
+            break;
+        };
+        if receipt.result_id == return_id && receipt.result_table == "return_order" {
+            if ctx
+                .db
+                .accounting_operation_receipt()
+                .id()
+                .find(&receipt_id(org, company, EXCHANGE, &k))
+                .is_some()
+            {
+                return Err("A replacement order already exists for this return".into());
+            }
+            return Ok(Some(k));
+        }
+    }
+    Ok(None)
+}
+
+/// A replacement is a new, priced quotation. The return's credit and any
+/// refund remain separate operations against the original paid order.
+fn exchange(
+    ctx: &ReducerContext,
+    order: &SaleOrder,
+    review: Exchange,
+    fingerprint: String,
+) -> Result<(), String> {
+    let (org, company) = (order.organization_id, order.company_id);
+    check_permission(ctx, org, "sale_order", "create")?;
+    check_permission(ctx, org, "stock_picking", "read")?;
+    check_permission(ctx, org, "stock_move", "read")?;
+    check_permission(ctx, org, "account_move", "read")?;
+    let k = key(order.id, review.sequence)?;
+    if replayed_result(ctx, org, company, EXCHANGE, &k, &fingerprint)?.is_some() {
+        return Ok(());
+    }
+
+    let rid = number(&review.return_id)?;
+    let transfer = number(&review.picking_id)?;
+    let line_id = number(&review.line_id)?;
+    let product = number(&review.product_id)?;
+    let uom = number(&review.uom_id)?;
+    let receipt = ctx
+        .db
+        .accounting_operation_receipt()
+        .id()
+        .find(&receipt_id(org, company, RETURN, &k))
+        .filter(|r| r.result_table == "return_order" && r.result_id == rid)
+        .ok_or("Exchange requires the exact reviewed return")?;
+    let Request::Return {
+        line_id: source,
+        quantity,
+        ..
+    } = serde_json::from_str(&receipt.payload_fingerprint).map_err(|_| "Invalid return receipt")?
+    else {
+        return Err("Wrong return receipt".into());
+    };
+    if source != review.line_id
+        || quantity != review.quantity
+        || quantity <= 0.0
+        || review.total <= 0.0
+        || review.price_unit <= 0.0
+        || order.write_date.to_micros_since_unix_epoch() != review.order_revision
+        || order.invoice_ids.is_empty()
+        || !open_invoices(ctx, order)?.is_empty()
+        || !order.order_line.contains(&line_id)
+    {
+        return Err("Check the original settled order and returned quantity".into());
+    }
+    let rma = ctx
+        .db
+        .return_order()
+        .id()
+        .find(rid)
+        .filter(|r| {
+            r.organization_id == org
+                && r.company_id == company
+                && r.sale_order_id == Some(order.id)
+                && r.partner_id == order.partner_id
+                && r.state == "received"
+                && r.credit_move_id.is_none()
+                && r.write_date.to_micros_since_unix_epoch() == review.revision
+                && r.picking_id == Some(transfer)
+                && r.line_ids.len() == 1
+        })
+        .ok_or("Receive the matching return before exchanging it, prior to credit")?;
+    let line = ctx
+        .db
+        .sale_order_line()
+        .id()
+        .find(line_id)
+        .filter(|l| {
+            l.organization_id == org
+                && l.company_id == company
+                && l.order_id == order.id
+                && l.product_id == product
+                && l.product_uom == uom
+                && !l.is_service
+                && l.discount == 0.0
+                && l.price_unit == review.price_unit
+                && l.product_uom_qty > 0.0
+                && l.qty_invoiced >= quantity
+                && (l.price_total * quantity / l.product_uom_qty - review.total).abs() < 1e-8
+        })
+        .ok_or("The original item or reviewed price changed")?;
+    ctx.db
+        .return_order_line()
+        .id()
+        .find(rma.line_ids[0])
+        .filter(|l| {
+            l.organization_id == org
+                && l.company_id == company
+                && l.return_order_id == rid
+                && l.sale_order_line_id == Some(line.id)
+                && l.to_refund
+                && l.product_id == product
+                && l.product_uom == uom
+                && l.product_uom_qty == quantity
+                && l.price_unit == review.price_unit
+        })
+        .ok_or("The returned item changed")?;
+    ctx.db
+        .stock_picking()
+        .id()
+        .find(transfer)
+        .filter(|p| {
+            p.organization_id == org
+                && p.company_id == company
+                && p.sale_id == Some(order.id)
+                && p.is_return
+                && p.picking_code.as_deref() == Some("incoming")
+                && p.state == "done"
+        })
+        .ok_or("Incomplete inbound return transfer")?;
+    let mut moves = ctx.db.stock_move().move_by_picking().filter(&transfer);
+    if moves.next().is_none_or(|m| {
+        m.organization_id != org
+            || m.company_id != company
+            || m.sale_line_id != Some(line.id)
+            || m.product_id != product
+            || m.product_uom != uom
+            || m.state != "done"
+            || !m.is_done
+            || m.quantity_done != quantity
+            || m.product_uom_qty != quantity
+    }) || moves.next().is_some()
+    {
+        return Err("The received stock does not match the return".into());
+    }
+
+    let (replacement, reviewed_key) =
+        crate::sales::oms_extensions::create_exchange_order_record(ctx, org, company, rid)?;
+    if reviewed_key.as_ref() != Some(&k) {
+        return Err("The reviewed return sequence changed".into());
+    }
+    // Pricing and fiscal rules can change since the original order. Abort
+    // this transaction if the new quotation differs from the reviewed terms.
+    let draft = ctx
+        .db
+        .sale_order()
+        .id()
+        .find(replacement)
+        .filter(|o| {
+            o.state == SaleState::Draft
+                && o.origin_so_id == Some(order.id)
+                && o.order_line.len() == 1
+                && (o.amount_total - review.total).abs() < 1e-8
+        })
+        .ok_or("Replacement total changed. Review the current pricing")?;
+    ctx.db
+        .sale_order_line()
+        .id()
+        .find(draft.order_line[0])
+        .filter(|l| l.tax_id == line.tax_id && l.product_variant_id == line.product_variant_id)
+        .ok_or("Replacement taxes or product variant changed")?;
+    record_result(
+        ctx,
+        org,
+        company,
+        EXCHANGE,
+        k,
+        fingerprint,
+        "sale_order",
+        replacement,
+    );
     Ok(())
 }
 

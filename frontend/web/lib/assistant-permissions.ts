@@ -122,6 +122,7 @@ export const salesCommands = {
   prepareReturn: ["Confirm incoming transfer", "stock_picking", "write"],
   reserveReturn: ["Reserve return", "stock_picking", "write"],
   receiveReturn: ["Receive returned goods", "stock_picking", "write"],
+  exchange: ["Create replacement draft", "sale_order", "create"],
   credit: ["Create credit note", "account_move", "create"],
   postCredit: ["Post credit note", "account_move", "write"],
 } as const satisfies Record<string, readonly [string, ...Grant]>
@@ -137,6 +138,9 @@ export function salesPermissionError(
 ): string | undefined {
   const [label, resource, action] = salesCommands[stage]
   if (!allows(resource, action)) return `${label} requires ${resource} ${action} permission.`
+  if (stage === "exchange" && !allowsAll(allows, [
+    ["sale_order", "read"], ["stock_picking", "read"], ["stock_move", "read"], ["account_move", "read"],
+  ])) return "Creating a replacement requires access to the order, returned stock and invoices."
   if (stage === "deliver" && delivery) {
     const moves = delivery()
     if (moves.some(move => move.record) && !allows("stock_move", "write"))

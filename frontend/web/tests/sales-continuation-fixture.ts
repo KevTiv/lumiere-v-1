@@ -15,9 +15,9 @@ export function salesScenario(split = false) {
   }
   const order: SalesRow = { ...tenant, id: 24, clientOrderRef: "QUOTE-204", partnerId: 5, partnerInvoiceId: 5, partnerShippingId: 5,
     currencyId: 1, state: "Draft", isLocked: false, amountTotal: total, invoicePolicy: "delivery", pricelistId: 6, warehouseId: 9,
-    orderLine: [61], pickingIds: [], invoiceIds: [] }
+    orderLine: [61], pickingIds: [], invoiceIds: [], writeDate: { microsSinceUnixEpoch: 123 } }
   const line: SalesRow = { ...tenant, id: 61, orderId: 24, productId: 47, productUom: 8, productUomQty: quantity,
-    priceUnit: price, discount: 0, qtyDelivered: 0, qtyInvoiced: 0, qtyToInvoice: 0, productType: "product" }
+    priceUnit: price, discount: 0, qtyDelivered: 0, qtyInvoiced: 0, qtyToInvoice: 0, productType: "product", taxId: [] }
   const picking: SalesRow = { ...tenant, id: 15, updatedAt: { microsSinceUnixEpoch: 123 }, saleId: 24, isReturn: false, pickingCode: "outgoing", backorderIds: [], state: "draft" }
   const move: SalesRow = { ...tenant, id: 25, writeDate: { microsSinceUnixEpoch: 456 }, pickingId: 15, saleLineId: 61, productId: 47, productUom: 8, productUomQty: quantity, quantityDone: 0 }
   const invoice: SalesRow = { ...tenant, id: 71, saleOrderId: 24, partnerId: 5, currencyId: 1,
@@ -31,6 +31,7 @@ export function salesScenario(split = false) {
   const payments: SalesRow[] = []
   const previous: {rma: SalesRow; returned: SalesRow; transferBack: SalesRow; inbound: SalesRow; credit: SalesRow}[] = []
   const refunds = new Map<number, SalesRow[]>()
+  const exchanges = new Map<number, { order: SalesRow; item: SalesRow }>()
   const secondary: SalesRow = { ...order, id: 28, state: "Sale", invoiceIds: [75] }
   const secondaryInvoice: SalesRow = { ...invoice, id: 75, saleOrderId: 28, state: "posted", amountTotal: 50, amountResidual: 50 }
   const secondaryPayments: SalesRow[] = []
@@ -46,6 +47,11 @@ export function salesScenario(split = false) {
     if (resource === "collections" && id === 28n) return { data: secondaryPayments[sequence - 1] ?? null }
     if (resource === "collections") return { data: payments.filter(p => p.target === "order")[sequence - 1] ?? null }
     if (resource === "returns") return { data: previous[sequence - 1]?.rma ?? (sequence === previous.length + 1 ? rma : null) }
+    if (resource === "exchanges" && id === 24n) return { data: exchanges.get(sequence)?.order ?? null }
+    if (resource === "sale-orders") {
+      const replacement = [...exchanges.values()].find(record => String(record.order.id) === String(id))
+      if (replacement) return { data: replacement.order, relations: { lines: [replacement.item] } }
+    }
     if (resource === "refunds") return { data: refunds.get(sequence)?.[refundSequence - 1] ?? null }
     for (const prior of previous) {
       if (resource === "return-orders" && Number(id) === prior.rma.id) return { data: prior.rma, relations: { lines: [prior.returned] } }
@@ -156,10 +162,22 @@ export function salesScenario(split = false) {
       case "reserveReturn": transferBack.state = "assigned"; return
       case "receiveReturn":
         rma!.state = "received"
+        rma!.writeDate = { microsSinceUnixEpoch: 789 }
         transferBack.state = inbound.state = "done"
         inbound.quantityDone = returned.productUomQty
         line.qtyDelivered = Number(line.qtyDelivered) - Number(returned.productUomQty)
         return
+      case "exchange": {
+        const n = step.returnSequence!
+        if (exchanges.has(n)) throw new Error("Duplicate replacement")
+        const id = 100 + n
+        exchanges.set(n, {
+          order: { ...order, id, orderLine: [200 + n], originSoId: order.id, origin: `exchange:RMA/${rma!.id}`,
+            state: "Draft", amountTotal: step.exchange!.total, amountPaid: 0, invoiceIds: [], pickingIds: [] },
+          item: { ...line, id: 200 + n, orderId: id, productUomQty: returned.productUomQty, qtyDelivered: 0, qtyInvoiced: 0 },
+        })
+        throw new Error("Response lost")
+      }
       case "credit":
         credit = { ...invoice, id: 90 + previous.length, moveType: "OutRefund", state: "draft", amountResidual: Number(inbound.quantityDone) * price, amountTotal: Number(inbound.quantityDone) * price }
         Object.assign(rma!, { creditMoveId: credit.id, state: "refunded" })
@@ -187,5 +205,5 @@ export function salesScenario(split = false) {
     }
   }
   const previewOrders = (current: SalesProgress, input: string) => reviewCombinedOrders({ organizationId: 7n, companyId: 4n }, current, input, readRecord)
-  return { previewOrders, secondary, secondaryInvoice, secondaryPayments, refunds, draft, order, line, picking, move, invoice, payment, calls, read, write, pickings, moves, invoices, payments }
+  return { previewOrders, secondary, secondaryInvoice, secondaryPayments, refunds, exchanges, draft, order, line, picking, move, invoice, payment, calls, read, write, pickings, moves, invoices, payments }
 }

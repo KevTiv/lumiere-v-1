@@ -112,10 +112,13 @@ test("server offers and browser cards share deny precedence, including organizat
 test("all Sales choices use the same permission check and compute quantities only after authorization", () => {
   for (const stage of Object.keys(salesCommands) as (keyof typeof salesCommands)[]) {
     const [, resource, action] = salesCommands[stage]
-    assert.equal(salesPermissionError(stage, (r, a) => r === resource && a === action), undefined)
+    assert.equal(salesPermissionError(stage, (r, a) => r === resource && a === action || stage === "exchange" && a === "read"), undefined)
     assert.match(salesPermissionError(stage, () => false, () => assert.fail("denied before parsing"))!, /permission/)
   }
   const partial = () => [{ record: true, short: true }]
+  for (const resource of ["sale_order", "stock_picking", "stock_move", "account_move"]) {
+    assert.match(salesPermissionError("exchange", (r, op) => r !== resource || op !== "read")!, /requires access/)
+  }
   assert.match(salesPermissionError("deliver", (_, op) => op === "write", partial)!, /backorder/)
   assert.equal(salesPermissionError("deliver", (_, op) => op === "write", () => [{ record: false, short: false }]), undefined)
 })

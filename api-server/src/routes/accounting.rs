@@ -289,7 +289,8 @@ impl SalesOrderQuery {
             ("refunds", n) => Ok(SalesResult::Refund(n.unwrap_or(1))),
             ("collections", None) => Ok(SalesResult::Collection),
             ("returns", None) => Ok(SalesResult::Return),
-            ("collections" | "returns", Some(_)) => Err(ApiError::BadRequest(
+            ("exchanges", None) => Ok(SalesResult::Exchange),
+            ("collections" | "returns" | "exchanges", Some(_)) => Err(ApiError::BadRequest(
                 "refundSequence only applies to refunds".into(),
             )),
             _ => Err(ApiError::NotFound("Unknown Sales result".into())),
@@ -473,6 +474,7 @@ enum SalesResult {
     Refund(u32),
     Collection,
     Return,
+    Exchange,
     Invoice,
     Payment,
 }
@@ -490,7 +492,7 @@ impl SalesResult {
         }
         Ok(match self {
             Self::Refund(n) if n > 1 => format!("sales-order:{parent_id}:{sequence}:{n}"),
-            Self::Invoice | Self::Collection | Self::Return | Self::Refund(_) => {
+            Self::Invoice | Self::Collection | Self::Return | Self::Exchange | Self::Refund(_) => {
                 format!("sales-order:{parent_id}:{sequence}")
             }
             Self::Payment if sequence == 1 => format!("sales-invoice:{parent_id}"),
@@ -596,6 +598,7 @@ async fn sales_result(
             "sales_return",
             "return_order",
         ),
+        SalesResult::Exchange => ("sale-orders", "sale-orders", "sales_exchange", "sale_order"),
         SalesResult::Invoice => (
             "sale-orders",
             "account-moves",
@@ -671,6 +674,11 @@ async fn sales_result(
     } else {
         None
     };
+    if let (SalesResult::Exchange, Some(order)) = (kind, &result) {
+        if row_u64(order, "originSoId", "origin_so_id") != Ok(Some(parent_id)) {
+            return Err(ApiError::NotFound("Replacement order unavailable".into()));
+        }
+    }
     if let Some(payment) = result
         .as_mut()
         .filter(|_| matches!(kind, SalesResult::Collection | SalesResult::Refund(_)))
@@ -1483,7 +1491,10 @@ mod tests {
             assert!(next.key(8, invalid).is_err());
             assert!(SalesResult::Refund(invalid).key(8, 1).is_err());
         }
-        for kind in ["returns", "collections"] {
+        for kind in ["returns", "collections", "exchanges"] {
+            let result = query("/").unwrap().0.result(kind).unwrap();
+            assert_eq!(result.key(8, 2).unwrap(), "sales-order:8:2");
+            assert!(result.key(8, 65).is_err());
             assert!(query("/?refundSequence=2").unwrap().0.result(kind).is_err());
         }
         for path in [
