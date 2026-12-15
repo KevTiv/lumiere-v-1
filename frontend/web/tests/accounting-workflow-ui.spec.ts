@@ -407,8 +407,18 @@ base("reviewed Sales workflow applies an advance, splits billing, clears the ban
   await submit("Confirm incoming transfer")
   await submit("Reserve return")
   await submit("Receive returned goods")
+  await button("Review · Create replacement draft").click()
+  await expect(page.getByText("Replacement total · 20 in currency #1, including tax")).toBeVisible()
+  await expect(page.getByRole("checkbox")).not.toBeChecked()
+  await button("Cancel").click()
+  await submit("Create replacement draft")
+  const replacement = page.getByRole("link", { name: "Replacement #101" })
+  await expect(replacement).toHaveAttribute("href", "/sales/orders/101")
+  await expect(button("Review · Create replacement draft")).toHaveCount(0)
   await button("Reopen conversation").click()
   await button("Continue Sales workflow").click()
+  await expect(replacement).toBeVisible()
+  await expect(button("Review · Create replacement draft")).toHaveCount(0)
   await submit("Create credit note", journal)
   await submit("Post credit note", accounts)
   await expect(page.getByText("Credit note #90 · 20")).toBeVisible()
@@ -485,7 +495,8 @@ base("reviewed Sales workflow shows all cross-order targets before combining a p
 
 base("reviewed module workflow needs a new review after a stale read and at every warehouse step", async ({ page }) => {
   base.setTimeout(90_000)
-  const record = { id: 21, companyId: 4, organizationId: 7, state: "pending", userId: "ab".repeat(32), pickingId: 31, name: "Pack shipment" }
+  const actor = "ab".repeat(32)
+  const record = { id: 21, companyId: 4, organizationId: 7, state: "pending", userId: null as string | null, pickingId: 31, name: "Pack shipment" }
   const writes: string[] = []
   await page.route("**/api/**", async route => {
     const request = route.request()
@@ -499,7 +510,14 @@ base("reviewed module workflow needs a new review after a stale read and at ever
     expect(url.pathname).toBe("/api/operations/erp.update_warehouse_task_status")
     const body = request.postDataJSON()
     expect(body).toMatchObject({ companyId: 4, taskId: 21 })
-    record.state = body.newStatus
+    expect(body.newStatus).toMatch(/^reviewed-v1:/)
+    const review = JSON.parse(body.newStatus.slice("reviewed-v1:".length))
+    expect(review).toEqual({
+      organizationId: "7", companyId: "4", taskId: "21", actor, expectedState: record.state,
+      expectedUserId: record.userId, expectedPickingId: "31", status: writes.length ? "done" : "in_progress",
+    })
+    record.state = review.status
+    record.userId = review.actor
     writes.push(record.state)
     return route.abort("failed")
   })
@@ -537,16 +555,18 @@ base("reviewed module workflow needs a new review after a stale read and at ever
   await button("Start warehouse task").click()
   await expect(page.getByRole("status")).toContainText("Review it again")
   expect(writes).toEqual([])
-  record.userId = "ab".repeat(32)
+  record.userId = null
   record.name = "Pack revised shipment"
   await button("Review record").click()
   await expect(page.getByText(/Pack revised shipment/)).toBeVisible()
+  await expect(page.getByText("Confirming will assign this task to you · Transfer #31")).toBeVisible()
   await check.check()
   await button("Start warehouse task").click()
   await expect(page.getByRole("status")).toContainText("Verified")
   await button("Finish warehouse task").click()
   expect(writes).toEqual(["in_progress"])
   await button("Review record").click()
+  await expect(page.getByText("Assigned to you · Transfer #31")).toBeVisible()
   await expect(check).not.toBeChecked()
   await check.check()
   await button("Finish warehouse task").click()

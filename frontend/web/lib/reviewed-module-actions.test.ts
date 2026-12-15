@@ -49,6 +49,12 @@ function value(key: string) {
   }
 }
 
+function warehouseReview(newStatus: string) {
+  const prefix = "reviewed-v1:"
+  assert.ok(newStatus.startsWith(prefix))
+  return JSON.parse(newStatus.slice(prefix.length))
+}
+
 for (const [index, action] of moduleActions.entries()) {
   // Each extension has its own command and state-transition tests.
   if (operationActions.includes(action) || financeSteps.includes(action)) continue
@@ -92,7 +98,9 @@ for (const [index, action] of moduleActions.entries()) {
       awardApprovedAt: 123, awardApprovedBy: scope.actorIdentity, partnerId: null,
       [action.field]: value(action.from),
     }
-    if (action.resource === "warehouse-tasks") Object.assign(row, { userId: scope.actorIdentity, pickingId: 31 })
+    if (action.resource === "warehouse-tasks") Object.assign(row, {
+      userId: scope.actorIdentity, pickingId: 31, state: action.from === "inprogress" ? "in_progress" : action.from,
+    })
     if (action.resource === "workflow-human-tasks") Object.assign(row, {
       ...workflow, revision: 1, status: "Open", workAssignedToMe: false, claimedBy: null, workActions: ["claim"],
     })
@@ -161,7 +169,15 @@ for (const [index, action] of moduleActions.entries()) {
       else if (action.field === "consignedQuantity") assert.equal(body.params.agreement_id, id)
       else assert.ok(Object.values(body).some(v => String(v) === String(id)))
       if (action.field === "driverId") assert.deepEqual(body.params.driver_id, action.to === "assigned" ? {some:{some:10}} : {some:{none:[]}})
-      commit(body.requestId)
+      if (action.resource === "warehouse-tasks") {
+        const status = action.to === "inprogress" ? "in_progress" : action.to
+        assert.deepEqual(warehouseReview(body.newStatus), {
+          organizationId: "7", companyId: "4", taskId: "21", actor: scope.actorIdentity,
+          expectedState: row.state, expectedUserId: scope.actorIdentity, expectedPickingId: "31", status,
+        })
+        commit()
+        row.state = status
+      } else commit(body.requestId)
       throw new Error("Response lost")
     })
     async function claim(taskId: number, revision: number) {
@@ -248,8 +264,31 @@ test("warehouse handoffs require the same operator and transfer at review, dispa
   for (const change of [{ userId: "cd".repeat(32) }, { userId: null }, { pickingId: 32 }]) {
     const changed = inspect(change)
     await assert.rejects(runModuleStep(before, "", () => true, async () => {}, async () => changed), /Review it again/)
-    assert.equal(action.verify!(changed.row, before.row, {}, scope), false)
+    assert.equal(action.verify!({ ...changed.row, state: "in_progress" }, before.row, {}, scope), false)
   }
+})
+
+test("a concurrent warehouse claim by another operator cannot prove a lost start response", async t => {
+  const action = moduleActions.find(item => item.label === "Start warehouse task")!
+  const task = { id: 21, companyId: 4, organizationId: 7, state: "pending", userId: null, pickingId: "18446744073709551615" }
+  const rival = "cd".repeat(32)
+  let writes = 0
+  const read = async () => inspectModuleRecord(action, 21n, scope, writes
+    ? { ...task, state: "in_progress", userId: rival } : task)
+  registerLumiereApiClient(createLumiereApiClient({ baseUrl: "http://api.test", credentials: "omit" }))
+  t.after(() => registerLumiereApiClient(null))
+  t.mock.method(globalThis, "fetch", async (_url: RequestInfo | URL, init?: RequestInit) => {
+    const request = warehouseReview(JSON.parse(String(init?.body)).newStatus)
+    assert.equal(request.actor, scope.actorIdentity)
+    assert.equal(request.expectedUserId, null)
+    assert.equal(request.expectedPickingId, task.pickingId)
+    writes++
+    throw new Error("Response lost")
+  })
+  const review = await read()
+  await assert.rejects(runModuleStep(review, "", () => true, async () => {}, read, { actorIdentity: rival }), /Response lost/)
+  await assert.rejects(runModuleStep(review, "", () => true, async () => {}, read), /Review it again/)
+  assert.equal(writes, 1)
 })
 
 test("finance reviews cannot be reused after a payment handoff is reassigned or invalidated", async () => {
@@ -267,7 +306,7 @@ test("finance reviews cannot be reused after a payment handoff is reassigned or 
 })
 
 test("warehouse work advances from pending to done with a fresh review for each command", async t => {
-  const row = { id: 21, companyId: 4, organizationId: 7, state: "pending", userId: null, pickingId: null }
+  const row = { id: 21, companyId: 4, organizationId: 7, state: "pending", userId: null as string | null, pickingId: null }
   const writes: string[] = []
   registerLumiereApiClient(createLumiereApiClient({ baseUrl: "http://api.test", credentials: "omit" }))
   t.after(() => registerLumiereApiClient(null))
@@ -279,7 +318,13 @@ test("warehouse work advances from pending to done with a fresh review for each 
     const body = JSON.parse(String(init.body))
     assert.equal(body.taskId, 21)
     assert.equal(body.companyId, 4)
-    row.state = body.newStatus
+    const command = warehouseReview(body.newStatus)
+    assert.equal(command.expectedUserId, row.userId)
+    assert.equal(command.expectedPickingId, null)
+    assert.equal(command.expectedState, row.state)
+    assert.equal(command.actor, scope.actorIdentity)
+    row.state = command.status
+    row.userId = command.actor
     writes.push(row.state)
     throw new Error("Response lost")
   })

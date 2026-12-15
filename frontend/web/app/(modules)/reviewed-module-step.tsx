@@ -182,7 +182,8 @@ export default function ReviewedModuleStep({ organizationId, companyId, actorIde
           <p className="break-words">#{String(current.id)} {typeof title === "string" && title} · {action.field} · {current.value || "empty"}</p>
           {action.resource === "warehouse-tasks" && (
             <p className="text-xs">
-              {current.row.userId === null ? "Unassigned" : eligible(current) ? "Assigned to you" : "Check assignment in Warehouse"}
+              {!eligible(current) ? "Check assignment in Warehouse" : current.row.userId === null
+                ? "Confirming will assign this task to you" : "Assigned to you"}
               {current.row.pickingId != null && ` · Transfer #${String(current.row.pickingId)}`}
             </p>
           )}

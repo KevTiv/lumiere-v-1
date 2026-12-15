@@ -336,6 +336,7 @@ export function runModuleStep(reviewed: ModuleReview, input: string, permitted: 
   const fields: StepFields = {}
   for (const [name] of action.controls ?? []) fields[name] = supplied[name]?.trim()
   if (action.resource === "pos-sessions" && action.from === "opened") fields.requestId = crypto.randomUUID()
+  if (action.resource === "warehouse-tasks") fields.actorIdentity = scope.actorIdentity
   if (action.decision) throw new Error("Workflow decisions require canonical task verification.")
   let claimVerified = false
   const matches = (current: ModuleReview) => current.action === action && current.id === id &&

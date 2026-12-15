@@ -33,13 +33,25 @@ function warehouseAssignment(row: Row, actor: string) {
     (row.pickingId === null || !!parseRecordId(row.pickingId))
 }
 
-const task = (label: string, from: string, newStatus: string, allowed?: string[]): ModuleAction => ({
+const task = (label: string, from: string, status: string, allowed?: string[]): ModuleAction => ({
   module: "warehouse", resource: "warehouse-tasks", capability: "warehouse_task", permission: "update",
-  label, field: "state", from, to: newStatus.replaceAll("_", ""), allowed,
-  requires: (row, scope) => warehouseAssignment(row, scope.actorIdentity),
-  verify: (row, before, _, scope) => warehouseAssignment(row, scope.actorIdentity) &&
-    identityHex(row.userId) === identityHex(before.userId) && row.pickingId === before.pickingId,
-  build: (taskId, companyId) => command("update_warehouse_task_status", { companyId, taskId, newStatus }),
+  label, field: "state", from, to: status.replaceAll("_", ""), allowed,
+  requires: (row, scope) => (row.state === "pending" || row.state === "in_progress") &&
+    warehouseAssignment(row, scope.actorIdentity),
+  // The reducer claims shared work in the same transaction. The target state
+  // alone cannot prove which operator won a concurrent start.
+  verify: (row, before, _, scope) => row.state === status && warehouseAssignment(before, scope.actorIdentity) &&
+    identityHex(row.userId) === identityHex(scope.actorIdentity) && row.pickingId === before.pickingId,
+  build: (taskId, companyId, row, _, fields) => {
+    const actor = identityHex(fields.actorIdentity)
+    if (!actor || !warehouseAssignment(row, actor)) throw new Error("Review the current warehouse assignment.")
+    const snapshot = {
+      organizationId: String(row.organizationId), companyId: String(companyId), taskId: String(taskId),
+      actor, expectedState: row.state, expectedUserId: row.userId === null ? null : identityHex(row.userId),
+      expectedPickingId: row.pickingId === null ? null : String(parseRecordId(row.pickingId)), status,
+    }
+    return command("update_warehouse_task_status", { companyId, taskId, newStatus: `reviewed-v1:${JSON.stringify(snapshot)}` })
+  },
 })
 const device = (label: string, from: string, status: string, allowed?: string[]): ModuleAction => ({
   module: "inventory", resource: "iot-devices", capability: "iot_device", label, field: "status",
