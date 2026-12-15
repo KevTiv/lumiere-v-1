@@ -4,7 +4,7 @@ import { matchingPermissionRule, permissionStringsToPolicyRules } from "@lumiere
 import type { RBACContext } from "@lumiere/ui/lib/rbac-types"
 import { ALPHA_ASSISTANT_CAPABILITIES, canPresentAssistantCapability } from "@lumiere/query-hooks/assistant-actions"
 import { getProductSurface } from "@lumiere/ui/lib/product-surface-catalog"
-import { assistantAccess, assistantAllows, assistantPagePermissions, canAccessDraft, canAskAboutRecord, canReadAssistantSurface, draftPermissions, salesCommands, salesPermissionError } from "./assistant-permissions"
+import { assistantAccess, assistantAllows, assistantPagePermissions, canAccessDraft, canAskAboutRecord, canReadAssistantSurface, canRequestOrderDraft, draftPermissions, orderDraftReducer, salesCommands, salesPermissionError } from "./assistant-permissions"
 import { reviewIntent } from "./reviewed-action-intent"
 import { reviewedActionsFor } from "./reviewed-module-actions"
 import { sessionOverrides, sessionPermissionCheck, type SessionPermissionAuthority } from "./session-permissions"
@@ -163,4 +163,24 @@ test("page editing and saved widget access are independent, actor-bound decision
     assert.deepEqual(assistantPagePermissions(denied, "sales"), { permitted: false, canReadWidgets: false, canCreateWidgets: false })
   }
   assert.equal(assistantPagePermissions(() => true, "unknown").permitted, false)
+})
+
+test("chat, direct generation and bridge require the same order grants before creating a run", () => {
+  for (const [module, resource] of [["sales", "sale_order"], ["purchasing", "purchase_order"]]) {
+    const reducer = `create_${resource}`
+    const grants = [`module:${module}:read`, `${resource}:create`, "ai_agent_run:write", "ai_action_draft:read", "ai_action_draft:create"]
+    assert.equal(orderDraftReducer(`${reducer}_draft`, true), reducer)
+    assert.equal(orderDraftReducer(reducer), reducer)
+    for (const removed of [undefined, ...grants]) {
+      const { session, rbac } = policy(grants.filter(grant => grant !== removed))
+      const ui = assistantAccess(rbac, scope, options)
+      const server = sessionPermissionCheck(session)
+      assert.equal(canRequestOrderDraft(server, reducer, false), removed === undefined, removed)
+      for (const recover of [false, true]) {
+        assert.equal(ui.canRequestOrder(reducer, recover), canRequestOrderDraft(server, reducer, recover))
+      }
+    }
+  }
+  assert.equal(orderDraftReducer("create_sale_order_draft"), undefined)
+  assert.equal(canRequestOrderDraft(() => true, "unknown", true), false)
 })

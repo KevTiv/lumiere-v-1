@@ -2,6 +2,8 @@
  * POST /api/ai/actions/draft — draft reducer calls from natural language.
  */
 import { type NextRequest, NextResponse } from 'next/server'
+import { canRequestOrderDraft, orderDraftReducer } from '@/lib/assistant-draft-permissions'
+import { sessionPermissionCheck } from '@/lib/session-permissions'
 
 import { sanitizeRagUiContext } from '@lumiere/erp-shared/ai-ui-context'
 
@@ -34,6 +36,11 @@ export async function POST(request: NextRequest) {
 
   const uiContext = sanitizeRagUiContext(body.uiContext ?? body.ui_context)
   const allowedReducers = sanitizeStringList(body.allowedReducers ?? body.allowed_reducers, 50, 120)
+  const recoverOnly = body.recoverOnly === true || body.recover_only === true
+  const allows = sessionPermissionCheck(session)
+  if (allowedReducers?.some(name => orderDraftReducer(name) && !canRequestOrderDraft(allows, name, recoverOnly))) {
+    return NextResponse.json({ error: 'Order draft access required' }, { status: 403 })
+  }
   const allowedEntityTypes = sanitizeStringList(
     body.allowedEntityTypes ?? body.allowed_entity_types,
     50,
@@ -47,7 +54,7 @@ export async function POST(request: NextRequest) {
     company_id: companyId,
     query,
     turn_id: body.turnId ?? body.turn_id,
-    recover_only: body.recoverOnly === true || body.recover_only === true,
+    recover_only: recoverOnly,
     stdb_token: session.stdbToken,
     identity_hex: session.identityHex,
     ...(uiContext ? { ui_context: uiContext } : {}),

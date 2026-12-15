@@ -10,7 +10,7 @@ import {
   requireAiRouteContext,
   validateCompanyScope,
 } from "../../_lib/route-helpers"
-import { canReadAssistantSurface } from "@/lib/assistant-permissions"
+import { canReadAssistantSurface } from "@/lib/assistant-draft-permissions"
 import { sessionPermissionCheck } from "@/lib/session-permissions"
 import { resolveAiPrivacyPolicy } from "../../_lib/ai-privacy-policy"
 

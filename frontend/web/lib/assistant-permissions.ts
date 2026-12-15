@@ -5,16 +5,18 @@ import {
 } from "@lumiere/query-hooks/assistant-actions"
 import type { AssistantDomainRead } from "./assistant-domain-reads"
 import type { Action, RBACContext } from "@lumiere/ui/lib/rbac-types"
-import { getProductSurface, isFirstOrgNavigationAdmitted, isFirstOrgRouteAdmitted } from "@lumiere/ui/lib/product-surface-catalog"
+import { isFirstOrgNavigationAdmitted, isFirstOrgRouteAdmitted } from "@lumiere/ui/lib/product-surface-catalog"
 import type { WorkspaceProfile } from "@lumiere/ui/lib/workspace-profile"
 import { aiWorkspaceScopesForProfile } from "./ai-workspace-scope"
 
-export type Allows = (resource: string, action: Action) => boolean
-type Grant = readonly [string, Action]
+import {
+  allowsAll, canReadAssistantSurface, canRequestOrderDraft, draftPermissions, type Allows, type Grant,
+} from "./assistant-draft-permissions"
 
-function allowsAll(allows: Allows, required: readonly Grant[]) {
-  return required.every(([resource, action]) => allows(resource, action))
-}
+export {
+  canAccessDraft, canReadAssistantSurface, canRequestOrderDraft, draftPermissions,
+  orderDraftReducer, type Allows, type DraftOperation,
+} from "./assistant-draft-permissions"
 
 /** All chat entry points use the current actor's RBAC decision. A stale
  * provider during an account switch must never supply another user's grants. */
@@ -23,11 +25,6 @@ export function assistantAllows(rbac: RBACContext, actor: string | null | undefi
   if (!actor || actor === "unknown" || user?.id !== actor || user.status !== "active" ||
       rbac.permissionsReady !== true) return () => false
   return (resource, action) => rbac.checkPermission(resource, action).allowed
-}
-
-export function canReadAssistantSurface(id: string, allows: Allows) {
-  const resource = getProductSurface(id).requiredCapability
-  return resource !== null && allows(resource, "read")
 }
 
 export function assistantPagePermissions(allows: Allows, moduleId: string) {
@@ -43,27 +40,6 @@ export function canAskAboutRecord(entityType: string, allows: Allows) {
   const card = ALPHA_ASSISTANT_CAPABILITIES.find(item =>
     item.kind === "open_record" && item.entityType === entityType && item.module !== "distributor")
   return Boolean(card && canPresentAssistantCapability(card, allows))
-}
-
-export function draftPermissions(allows: Allows) {
-  const read = allows("ai_action_draft", "read")
-  return {
-    read,
-    review: read && allows("ai_action_draft", "write"),
-    propose: read && allowsAll(allows, [["ai_action_draft", "create"], ["ai_agent_run", "write"]]),
-  }
-}
-
-export type DraftOperation = "read" | "approve" | "reject" | "edit"
-
-export function canAccessDraft(
-  access: ReturnType<typeof draftPermissions>,
-  companyId: number | null | undefined,
-  draft: { companyId?: number },
-  operation: DraftOperation,
-) {
-  return companyId != null && companyId > 0 && (draft.companyId == null || draft.companyId === companyId)
-    && (operation === "read" ? access.read : access.review)
 }
 
 /** Discovery and explicit execution share one snapshot. The server still
@@ -105,13 +81,8 @@ export function assistantAccess(rbac: RBACContext, scope: AssistantActionScope |
     canUseWorkbench: !firstOrgProfile && allows("dashboard:analytics", "read"),
     canContinueSales: sales && drafts.read && allows("sale_order", "read"),
     distributorEnabled: allowedModules.includes("distributor") && allows("sale_order", "read"),
-    canRequestOrder(reducer: string, recovery: boolean) {
-      if (reducer === "create_sale_order")
-        return sales && (recovery ? drafts.read : drafts.propose && allows("sale_order", "create"))
-      if (reducer === "create_purchase_order")
-        return allowedModules.includes("purchasing") && (recovery ? drafts.read : drafts.propose && allows("purchase_order", "create"))
-      return false
-    },
+    canRequestOrder: (reducer: string, recovery: boolean) =>
+      canRequestOrderDraft(allows, reducer, recovery, allowedModules),
   }
 }
 
