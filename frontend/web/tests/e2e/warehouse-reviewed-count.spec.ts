@@ -171,6 +171,7 @@ test(
           }))
       const chat = worker.getByTestId("erp-ai-chat-panel")
       const panel = worker.locator('[data-testid="warehouse-offline-panel"]:visible')
+      await expect(panel).toHaveCount(1)
       const choose = (label: string, id: number) =>
         chooseSelectOptionByTriggerValue(worker, panel.locator(`[aria-label="${label}"]`), id)
       await choose("Warehouse", warehouseId)

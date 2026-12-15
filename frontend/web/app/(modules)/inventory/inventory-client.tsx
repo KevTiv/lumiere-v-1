@@ -4106,7 +4106,7 @@ function InventoryClientLoaded({
       />}
       {workspace === 'warehouse' && (activeTab === 'stock' || activeTab === 'cycle-counts' || (activeTab === 'cycle-wizard' && searchParams.has('countOrigin')))
         && identity && sessionOrganizationId === organizationId && operatingCompanyId > 0n && (
-        <details className="mb-3 rounded-lg border bg-background" key={catalogScope}
+        <details className="mb-3 rounded-lg border bg-background" key={`offline:${catalogScope}`}
           data-testid="warehouse-offline-panel"
           open={searchParams.has('reviewIntent') || searchParams.has('countOrigin') || undefined}>
           <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
@@ -4173,7 +4173,7 @@ function InventoryClientLoaded({
       )}
       {showCatalogReview && (
         <CatalogQualityReviewDialog
-          key={catalogScope}
+          key={`catalog-review:${catalogScope}`}
           organizationId={orgId}
           rows={catalogReviewRows}
           selectedIds={catalogReviewSelection?.scope === catalogScope ? catalogReviewSelection.ids : []}
