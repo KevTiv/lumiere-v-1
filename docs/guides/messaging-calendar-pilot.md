@@ -46,7 +46,7 @@ A sample binding for local organization 1, company 2, account 3, WABA 456 and ph
 [{"organizationId":"1","companyId":"2","accountId":"3","businessAccountId":"456","phoneNumberId":"789"}]
 ```
 
-6. In Meta configure the public HTTPS callback **on the Rust API** at `/v1/webhooks/whatsapp/meta`. Use the same verification token, subscribe the app to the WABA and enable the WhatsApp `messages` field. Preserve the exact request bytes and `X-Hub-Signature-256`. Exclude callback query strings, Graph URLs, headers and bodies from proxy and telemetry logs.
+6. In Meta configure the public HTTPS callback **on the Rust API** at `/v1/webhooks/whatsapp/reports`. Keep the existing durable inbox callback at `/v1/webhooks/whatsapp/meta` for numbers already using it. Use one intake path per business number to avoid duplicate processing. For the reporting callback use the same verification token, subscribe the app to the WABA and enable the WhatsApp `messages` field. Preserve the exact request bytes and `X-Hub-Signature-256`. Exclude callback query strings, Graph URLs, headers and bodies from proxy and telemetry logs.
 7. Give number operators `integrations:read` and `operational_message:read` for their company. Reviewers need authorized CRM contacts and conversations, operational message read access and the relevant POS and Calendar rights. Importing record comments requires permission to post to the chosen discussion.
 
 ## Enable API groups and replies selectively

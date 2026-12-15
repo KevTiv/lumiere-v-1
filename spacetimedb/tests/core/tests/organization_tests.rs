@@ -479,11 +479,12 @@ pub fn test_organization_settings_edge_cases(ctx: &ReducerContext) -> Result<(),
         return Err("Settings config should have 'updated' field".to_string());
     }
 
-    if settings.feature_flags.len() != 2 {
-        return Err(format!(
-            "Should have 2 feature flags, got {}",
-            settings.feature_flags.len()
-        ));
+    let flags = lumiere_policy_core::tenant_privacy::new_organization_flags(vec![
+        "flag1".to_string(),
+        "flag2".to_string(),
+    ])?;
+    if settings.feature_flags != flags {
+        return Err("Settings update must preserve the initial tenant privacy policy".into());
     }
 
     Ok(())

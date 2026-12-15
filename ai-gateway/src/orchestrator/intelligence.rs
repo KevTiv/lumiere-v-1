@@ -79,6 +79,16 @@ pub enum DecisionKind {
     Probability,
 }
 
+impl DecisionKind {
+    pub(super) const fn wire_label(self) -> &'static str {
+        match self {
+            Self::Choice => "choice",
+            Self::Score => "score",
+            Self::Probability => "probability",
+        }
+    }
+}
+
 /// A bounded, typed question for a `DecisionProvider`. Contains no
 /// authorization or execution state — only what the provider needs to
 /// return a narrow typed judgment.
@@ -219,6 +229,8 @@ pub enum GenerationResponseFormat {
     #[default]
     Text,
     FinalDraft,
+    /// RAG's claim-to-support contract, distinct from report passage citations.
+    RagAnswer,
 }
 
 /// `generate()` synthesizes a draft. The response format does not admit
@@ -710,6 +722,17 @@ mod tests {
             candidates: vec!["flag".to_string(), "clear".to_string()],
             precedent: vec![],
             evidence: vec![],
+        }
+    }
+
+    #[test]
+    fn decision_labels_match_the_serialized_wire_tags() {
+        for kind in [
+            DecisionKind::Choice,
+            DecisionKind::Score,
+            DecisionKind::Probability,
+        ] {
+            assert_eq!(json!(kind), json!(kind.wire_label()));
         }
     }
 

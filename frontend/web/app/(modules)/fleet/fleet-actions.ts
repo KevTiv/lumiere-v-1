@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useErpSession } from "@lumiere/erp-session";
 import { parseStrictU64 } from "@lumiere/erp-shared/u64";
+import { inspectionValue } from "@lumiere/ui/lib/fleet-state";
 import { useRBAC } from "@lumiere/ui/lib/rbac-context";
 import {
   useCreateFleetVehicle,
@@ -62,12 +63,8 @@ const requiredId = (value: unknown) => {
 };
 
 const inspectionOutcome = (value: unknown): FleetInspectionOutcome => {
-  if (
-    value === "passed" ||
-    value === "failed" ||
-    value === "attention_required"
-  )
-    return value;
+  const wire = inspectionValue(value);
+  if (wire && wire === value) return wire;
   throw new Error("Select an inspection outcome.");
 };
 

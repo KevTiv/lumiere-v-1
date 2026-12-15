@@ -234,7 +234,7 @@ async fn challenge(Query(query): Query<Verification>) -> Result<String, ApiError
 
 pub(super) fn router() -> Router<Arc<AppState>> {
     Router::new()
-        .route("/webhooks/whatsapp/meta", get(challenge).post(receive))
+        .route("/webhooks/whatsapp/reports", get(challenge).post(receive))
         .layer(DefaultBodyLimit::max(1024 * 1024))
 }
 

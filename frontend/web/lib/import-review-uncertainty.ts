@@ -1,7 +1,8 @@
-import type {
-  ReviewField,
-  ReviewHistory,
-  ReviewRow,
+import {
+  reviewSaleReconciliation,
+  type ReviewField,
+  type ReviewHistory,
+  type ReviewRow,
 } from "./import-review-model"
 import { z } from "zod"
 
@@ -269,14 +270,6 @@ export function buildBulkReviewPreview(args: {
   return result
 }
 
-const exactReviewDecimal = (value: string | null | undefined): bigint | null => {
-  if (!value || !/^-?\d{1,12}(?:\.\d{1,6})?$/.test(value)) return null
-  const negative = value.startsWith("-")
-  const [whole, fraction = ""] = (negative ? value.slice(1) : value).split(".")
-  const result = BigInt(whole) * 1_000_000n + BigInt(fraction.padEnd(6, "0"))
-  return negative ? -result : result
-}
-
 /** Confirm each row's own values. Source cells and proposals never fill unknowns. */
 export function buildBulkConfirmationPreview(args: {
   items: ReviewRow[]
@@ -344,15 +337,8 @@ export function buildBulkConfirmationPreview(args: {
     } else {
       if (!fields.some((field) => item.values[field.key]?.trim()))
         error ??= "There are no known values to confirm."
-      const quantity = exactReviewDecimal(item.values.quantity)
-      const price = exactReviewDecimal(item.values.unit_price)
-      const amount = exactReviewDecimal(item.values.amount)
-      if (
-        quantity !== null &&
-        price !== null &&
-        amount !== null &&
-        quantity * price !== amount * 1_000_000n
-      )
+      const difference = reviewSaleReconciliation(item.values)?.difference
+      if (difference != null && difference !== "0")
         error ??= "Quantity multiplied by unit price must equal the recorded amount."
     }
     if (error) {
@@ -391,17 +377,29 @@ export function buildBulkConfirmationPreview(args: {
   return result
 }
 
+export function canUndoReviewDecision(
+  item: ReviewRow,
+  entry: ReviewHistory,
+): entry is ReviewHistory & {
+  previousValues: ReviewRow["values"]
+  previousConfirmedFields: string[]
+  previousState: ReviewRow["state"]
+} {
+  return (
+    entry.itemId === item.id &&
+    entry.revision === item.revision &&
+    !!entry.previousValues &&
+    Array.isArray(entry.previousConfirmedFields) &&
+    !!entry.previousState
+  )
+}
+
 /** Undo is a new revision; it cannot erase the original source or audit trail. */
 export function undoReviewDecision(
   item: ReviewRow,
   entry: ReviewHistory,
 ): ReviewDecision {
-  if (
-    entry.itemId !== item.id ||
-    entry.revision !== item.revision ||
-    !entry.previousValues ||
-    !entry.previousState
-  )
+  if (!canUndoReviewDecision(item, entry))
     throw new Error(
       "Reload the current row before undoing its latest decision.",
     )
@@ -409,7 +407,7 @@ export function undoReviewDecision(
     itemId: item.id,
     expectedRevision: item.revision,
     values: { ...entry.previousValues },
-    confirmedFields: entry.previousConfirmedFields ?? [],
+    confirmedFields: [...entry.previousConfirmedFields],
     state: entry.previousState,
     reason: `Undo revision ${entry.revision}: ${entry.reason}`.slice(0, 2000),
   }

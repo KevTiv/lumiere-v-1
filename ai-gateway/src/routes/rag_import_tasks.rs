@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-use crate::{harness::ActorCredentials, state::AppState};
+use crate::{harness::ActorCredentials, state::AppState, wire_decode::lower_hex};
 
 use super::RagSource;
 
@@ -24,13 +24,6 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 pub struct ImportTaskReference {
     pub task_id: String,
     pub company_id: String,
-}
-
-fn lower_hex(value: &str, length: usize) -> bool {
-    value.len() == length
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 pub(super) fn validate_references(
@@ -83,6 +76,7 @@ impl AuthorizedImportTask {
             source_version: Some(self.digest.clone()),
             passage_key: None,
             content_hash: Some(self.digest.clone()),
+            from_anchor: false,
         }
     }
 
@@ -102,7 +96,7 @@ impl AuthorizedImportTask {
             .as_array()
             .map(Vec::as_slice)
             .unwrap_or(&[]);
-        json!({
+        let mut card = json!({
             "taskId":self.reference.task_id,"companyId":self.reference.company_id,
             "organizationId":self.summary["organizationId"],"readAt":self.read_at,
             "preparationStatus":self.summary["preparationStatus"],
@@ -119,7 +113,11 @@ impl AuthorizedImportTask {
             }).collect::<Vec<_>>(),
             "nativeResults":self.summary["nativeResults"],
             "nativeResultsMore":self.summary["nativeResultsMore"]
-        })
+        });
+        if let Some(records) = self.summary.get("reviewedRecords") {
+            card["reviewedRecords"] = records.clone();
+        }
+        card
     }
 }
 
@@ -248,13 +246,13 @@ fn array<'a>(value: &'a Value, key: &str, limit: usize) -> Result<&'a [Value]> {
         .context("missing or oversized import collection")
 }
 
-fn decimal<'a>(value: &'a Value, key: &str) -> Result<&'a str> {
-    let value = string(value, key, 32)?;
+fn decimal<'a>(value: &'a Value, key: &str, whole_limit: usize) -> Result<&'a str> {
+    let value = string(value, key, whole_limit + 7)?;
     let mut parts = value.split('.');
     let whole = parts.next().context("missing amount")?;
     let fraction = parts.next();
     if whole.is_empty()
-        || whole.len() > 20
+        || whole.len() > whole_limit
         || !whole.bytes().all(|byte| byte.is_ascii_digit())
         || fraction.is_some_and(|part| {
             part.is_empty() || part.len() > 6 || !part.bytes().all(|byte| byte.is_ascii_digit())
@@ -383,13 +381,16 @@ fn summarize(
     if native_results_more && native_results.len() != 20 {
         bail!("inconsistent native import coverage");
     }
-    let summary = json!({
+    let mut summary = json!({
         "taskId":reference.task_id,"organizationId":organization_id.to_string(),"companyId":company_id.to_string(),
         "preparationStatus":status,"purpose":purpose,"purposeRevision":decision_revision,
         "sources":sources,"sourceReviews":reviews,"erpProposals":proposals,
         "nativeResults":native_results,"nativeResultsMore":native_results_more,
-        "meaning":"Confirmed source rows are evidence decisions, not ERP records. Native results report job outcomes and row counts only; they do not verify current domain records. Partial or failed jobs can have imported rows. An awaiting receipt or zero verified proposals does not establish zero ERP effects. A verified Accounting proposal describes drafts and readback totals at verifiedAt; current posting state requires a fresh ERP read. Approval is saved intent; execution rechecks current source revisions and permissions. When nativeResultsMore is true, the native result list is incomplete."
+        "meaning":"Confirmed source rows are evidence decisions, not ERP records. Reviewed records are current, task-linked historical Sales and Warehouse records. Already present records are included in the verified count. Native results report job outcomes and row counts only; they do not verify current domain records. Partial or failed jobs can have imported rows. An awaiting receipt or zero verified proposals does not establish zero ERP effects. A verified Accounting proposal describes drafts and readback totals at verifiedAt; current posting state requires a fresh ERP read. Approval is saved intent; execution rechecks current source revisions and permissions. When nativeResultsMore is true, the native result list is incomplete."
     });
+    if let Some(records) = workflow.get("reviewedRecords") {
+        summary["reviewedRecords"] = reviewed_result_summary(records)?;
+    }
     let bytes = serde_json::to_vec(&summary)?;
     if bytes.len() > MAX_SUMMARY_BYTES {
         bail!("import summary exceeds its limit");
@@ -402,6 +403,63 @@ fn summarize(
     })
 }
 
+fn reviewed_result_summary(result: &Value) -> Result<Value> {
+    let counts = result
+        .get("counts")
+        .context("missing reviewed record counts")?;
+    let verified = count(counts, "verified")?;
+    let already_present = count(counts, "alreadyPresent")?;
+    let records = array(result, "records", 20)?;
+    let more = result
+        .get("more")
+        .and_then(Value::as_bool)
+        .context("missing reviewed record coverage")?;
+    if already_present > verified
+        || records.len() as u64 != verified.min(20)
+        || more != (verified > records.len() as u64)
+    {
+        bail!("inconsistent reviewed record coverage");
+    }
+    let mut seen = BTreeSet::new();
+    let records = records
+        .iter()
+        .map(|record| {
+            let record_id = id(record, "id")?;
+            let module = choice(record, "module", &["sales", "shop_sales", "warehouse"])?;
+            let period_start = date(record, "periodStart")?;
+            if period_start.is_null() || !seen.insert(record_id) {
+                bail!("invalid reviewed record identity");
+            }
+            Ok(json!({"id":record_id,"module":module,"periodStart":period_start}))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let mut summary = json!({"counts":{"verified":verified,"alreadyPresent":already_present},"records":records,"more":more});
+    if result.get("salesTotals").is_some() {
+        let mut currencies = BTreeSet::new();
+        let mut sale_count = 0;
+        let totals = array(result, "salesTotals", 20)?
+            .iter()
+            .map(|total| {
+                let currency = string(total, "currency", 3)?;
+                let records = count(total, "count")?;
+                let amount = decimal(total, "amount", 30)?;
+                sale_count += records;
+                if currency.len() != 3
+                    || !currency.bytes().all(|byte| byte.is_ascii_uppercase())
+                    || !currencies.insert(currency)
+                    || records == 0
+                    || sale_count > verified
+                {
+                    bail!("inconsistent reviewed sales totals");
+                }
+                Ok(json!({"currency":currency,"count":records,"amount":amount}))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        summary["salesTotals"] = json!(totals);
+    }
+    Ok(summary)
+}
+
 /// This is a native job receipt, not the stronger Accounting record readback.
 /// Keep even partial, failed and rolled-back counts as the owner reports them:
 /// none establishes the current presence or absence of domain records.
@@ -410,7 +468,24 @@ fn native_result_summary(result: &Value) -> Result<Value> {
     if !lower_hex(request, 32) {
         bail!("invalid native import request identity");
     }
-    let entity = choice(result, "entity", &["product", "contact", "stock_location"])?;
+    let entity = choice(
+        result,
+        "entity",
+        &[
+            "product",
+            "contact",
+            "stock_location",
+            "mrp_workcenter",
+            "mrp_bom",
+            "mrp_production",
+            "project_project",
+            "project_task",
+            "project_timesheet",
+            "hr_contract",
+            "hr_leave",
+            "hr_payslip",
+        ],
+    )?;
     let state = choice(result, "state", &["awaiting_receipt", "receipt_available"])?;
     let verification = choice(result, "verification", &["native_receipt_only"])?;
     let review_count = count(result, "reviewItemCount")?;
@@ -464,8 +539,8 @@ fn proposal_summary(proposal: &Value, company_id: u64) -> Result<Value> {
     let summary = proposal.get("summary").context("missing proposal totals")?;
     let records = count(summary, "recordCount")?;
     let lines = count(summary, "lineCount")?;
-    let debit = decimal(summary, "totalDebit")?;
-    let credit = decimal(summary, "totalCredit")?;
+    let debit = decimal(summary, "totalDebit", 20)?;
+    let credit = decimal(summary, "totalCredit", 20)?;
     let currency = id(summary, "currencyId")?;
     if records > 200 || lines != records * 2 || amount_units(debit)? != amount_units(credit)? {
         bail!("unbalanced import proposal");
@@ -503,7 +578,7 @@ fn proposal_summary(proposal: &Value, company_id: u64) -> Result<Value> {
         }
         if count(result,"recordCount")? != records || count(result,"lineCount")? != lines
             || record_ids.len() as u64 != records || line_ids.len() as u64 != lines
-            || amount_units(decimal(result,"totalDebit")?)? != amount_units(debit)? || amount_units(decimal(result,"totalCredit")?)? != amount_units(credit)?
+            || amount_units(decimal(result,"totalDebit",20)?)? != amount_units(debit)? || amount_units(decimal(result,"totalCredit",20)?)? != amount_units(credit)?
             || id(result,"currencyId")? != currency || id(result,"companyId")? != company_id.to_string() || count(result,"postedCount")? != 0 {
             bail!("import readback does not match its proposal");
         }
@@ -585,6 +660,26 @@ mod tests {
         .is_err());
     }
 
+    #[test]
+    fn reviewed_record_readback_protects_exact_identity_and_excludes_source_labels() {
+        let (reference, task, mut workflow) = fixtures();
+        let records = json!({"counts":{"verified":1,"alreadyPresent":1},"records":[
+            {"id":"40","module":"shop_sales","periodStart":"2024-04-09","displayLabel":"untrusted source text"}
+        ],"more":false,"salesTotals":[{"currency":"RWF","amount":"32500.50","count":1}]});
+        workflow["reviewedRecords"] = records;
+        let saved = summarize(&reference, 1, 2, &task, &workflow).expect("exact readback");
+        let card = saved.status_card();
+        assert_eq!(card["reviewedRecords"]["counts"]["alreadyPresent"], 1);
+        assert_eq!(card["reviewedRecords"]["records"][0]["id"], "40");
+        assert_eq!(
+            card["reviewedRecords"]["salesTotals"][0]["amount"],
+            "32500.50"
+        );
+        assert!(!saved.summary.to_string().contains("untrusted source text"));
+        workflow["reviewedRecords"]["counts"]["verified"] = json!(2);
+        assert!(summarize(&reference, 1, 2, &task, &workflow).is_err());
+    }
+
     fn proposal() -> Value {
         json!({"id":"10","revision":1,"digest":"c".repeat(64),"kind":"historical_expense_journals","status":"verified",
             "summary":{"recordCount":1,"lineCount":2,"blockedCount":0,"totalDebit":"12.50","totalCredit":"12.50","currencyId":"3","dateFrom":"2026-10-01","dateTo":"2026-10-01"},
@@ -643,6 +738,30 @@ mod tests {
             saved.status_card()["nativeResults"][0]["receipt"],
             Value::Null
         );
+    }
+
+    #[test]
+    fn submitted_receipts_never_copy_payroll_or_source_cells_into_chat() {
+        for entity in [
+            "mrp_workcenter",
+            "mrp_bom",
+            "mrp_production",
+            "project_project",
+            "project_task",
+            "project_timesheet",
+            "hr_leave",
+            "hr_contract",
+            "hr_payslip",
+        ] {
+            let mut receipt = native_result();
+            receipt["entity"] = json!(entity);
+            receipt["receipt"]["records"] = json!([{"wage":"private","employee_id":"5"}]);
+            let summary = native_result_summary(&receipt).unwrap();
+            assert_eq!(summary["entity"], entity);
+            assert_eq!(summary["verification"], "native_receipt_only");
+            assert!(summary.get("fileName").is_none());
+            assert!(summary["receipt"].get("records").is_none());
+        }
     }
 
     #[test]

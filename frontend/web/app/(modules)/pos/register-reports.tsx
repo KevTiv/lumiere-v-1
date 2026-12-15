@@ -15,6 +15,7 @@ interface Props extends CashReviewProps {
   actorId: string;
   sessionId: string;
   configId: string;
+  orderCount?: number;
   open: boolean;
   messageId: string | null;
 }
@@ -123,7 +124,7 @@ function ReportHistory({ events, imports, allowReview, onReview }: {
   );
 }
 
-export function RegisterReports({ organizationId, actorId, configId, sessionId, open, messageId, ...props }: Props) {
+export function RegisterReports({ organizationId, actorId, configId, sessionId, orderCount, open, messageId, ...props }: Props) {
   const { t } = useTranslation();
   const [result, setResult] = useState<Load>({ status: 'loading' });
   const [refresh, setRefresh] = useState(0);
@@ -153,6 +154,7 @@ export function RegisterReports({ organizationId, actorId, configId, sessionId, 
           (props.registerCurrencyId != null && String(props.registerCurrencyId) !== data.currencyId) ||
           (data.source?.id ?? null) !== messageId || !validImportedReport(data) || !Array.isArray(data.events) ||
           !Number.isSafeInteger(data.openingMinor) || !Number.isSafeInteger(data.orderCount) ||
+          (orderCount != null && orderCount !== data.orderCount) ||
           (data.netCashMinor != null && !Number.isSafeInteger(data.netCashMinor)) ||
           paymentMoneyMinor(props.opening, data.decimals) !== BigInt(data.openingMinor)) throw new Error();
       return { status: 'ready', history: data } as const;
@@ -163,7 +165,7 @@ export function RegisterReports({ organizationId, actorId, configId, sessionId, 
       if (!controller.signal.aborted) setResult({ status: 'error' });
     });
     return () => controller.abort();
-  }, [url, refresh, org, company, actorId, sessionId, configId, messageId, props.opening, props.registerCurrencyId]);
+  }, [url, refresh, org, company, actorId, sessionId, configId, orderCount, messageId, props.opening, props.registerCurrencyId]);
 
   if (result.status === 'loading') return <p role="status">{t('common.loading', { defaultValue: 'Loading…' })}</p>;
   const retry = (
@@ -241,7 +243,7 @@ export function RegisterReports({ organizationId, actorId, configId, sessionId, 
         <ReportHistory events={history.events} imports={history.imports} allowReview={!stale && history.canReview} onReview={() => void save('review')} />
         {open && !imported?.alreadyLinked && <CashWorksheet {...props} opening={minorInput(history.openingMinor, history.decimals)}
           currency={{ code: history.code, decimals: history.decimals }} history={history} busy={pending || Boolean(problem)}
-          onPrefill={!imported && history.canPrefill ? props.onPrefill : undefined}
+          onPrefill={!imported && !stale && history.canPrefill ? props.onPrefill : undefined}
           onSave={history.canSave ? (entries, reason) => void save(latest ? 'correct' : 'submit', entries, reason) : undefined} />}
       </fieldset>
     </div>

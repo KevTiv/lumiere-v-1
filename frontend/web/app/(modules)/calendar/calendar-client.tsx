@@ -287,6 +287,8 @@ function CalendarClientLoaded({ initialEvents, organizationId }: CalendarClientL
             allday: event.allday,
             state: event.state,
             privacy: event.privacy,
+            recurrency: "recurrency" in event ? event.recurrency : undefined,
+            rrule: "rrule" in event ? event.rrule : undefined,
             partnerIds: "partnerIds" in event ? event.partnerIds : undefined,
             partner_ids: "partner_ids" in event ? event.partner_ids : undefined,
           }, contacts)).filter((event): event is UICalendarEvent => event != null)
@@ -294,15 +296,15 @@ function CalendarClientLoaded({ initialEvents, organizationId }: CalendarClientL
             ...tab,
             type: "custom" as const,
             primaryAction: canCreateEvent && eventsRead.state.status === "ready" ? (
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <CalendarImport key={scopeKey + timeZone} orgId={orgId} scopeKey={scopeKey} timeZone={timeZone} />
                 {canPlan && (
-                  <Button variant="outline" onClick={() => updateParams({ planActivity: "choose", planBlock: null })}>
+                  <Button variant="outline" size="sm" onClick={() => updateParams({ planActivity: "choose", planBlock: null })}>
                     <CalendarClock aria-hidden="true" />
                     {t("calendar.plan.reserve", { defaultValue: "Reserve time" })}
                   </Button>
                 )}
-                <Button onClick={openNewEvent} disabled={createCalendarEvent.isPending}>
+                <Button size="sm" onClick={openNewEvent} disabled={createCalendarEvent.isPending}>
                   <Plus aria-hidden="true" />
                   {t("calendar.view.newEvent")}
                 </Button>

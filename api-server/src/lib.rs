@@ -1,12 +1,17 @@
 //! Lumiere Axum API server — library surface for the `api-server` binary.
 
+mod acceptance_registry;
+mod ai_index_queue;
 mod auth_password;
 pub mod cold_tier;
 mod commands;
+#[cfg(test)]
+mod company_read_test_support;
 pub mod config;
 pub mod document_blob_migration;
 pub mod document_blob_store;
 pub mod document_blobs;
+mod document_pdf_preview;
 mod document_render;
 pub mod domain_queries;
 pub mod error;
@@ -18,9 +23,11 @@ pub(crate) mod import_admissions;
 pub mod integration_worker;
 pub mod metrics;
 mod middleware;
+pub(crate) mod offline;
 pub mod organization_placement;
 pub mod owner_report_worker;
 pub mod platform_control;
+mod platform_operator;
 mod presentation_dictionary;
 mod presentation_projection;
 mod presentation_reads;
@@ -30,6 +37,7 @@ pub mod realtime;
 pub mod reports;
 pub mod routes;
 mod rwanda_vsdc;
+mod sats;
 pub mod service_identity;
 pub mod session;
 mod spreadsheet;
@@ -37,6 +45,7 @@ pub mod state;
 mod tenant_services;
 pub(crate) mod trusted_context;
 pub mod web_session;
+mod wire_format;
 pub mod workflow_reads;
 pub mod workflow_worker;
 
@@ -55,6 +64,19 @@ fn install_rustls_crypto_provider() {
 pub async fn run() -> anyhow::Result<()> {
     install_rustls_crypto_provider();
     http_app::serve().await
+}
+
+/// Dispatch the private operator command before starting any application services.
+pub async fn run_command(args: Vec<String>) -> anyhow::Result<()> {
+    if args.is_empty() {
+        return run().await;
+    }
+    if document_pdf_preview::is_worker(&args) {
+        return document_pdf_preview::run_worker();
+    }
+    let mode = platform_operator::Mode::parse(&args)?;
+    install_rustls_crypto_provider();
+    platform_operator::run(mode).await
 }
 
 /// Run the standalone scheduled owner-report worker service.
@@ -140,4 +162,11 @@ pub async fn run_work_migration() -> anyhow::Result<()> {
     install_rustls_crypto_provider();
     work_store::install().await?;
     Ok(())
+}
+
+/// Run the durable Meta inbox worker or its explicitly selected maintenance command.
+pub async fn run_whatsapp_inbox_worker() -> anyhow::Result<()> {
+    install_rustls_crypto_provider();
+    http_app::init_tracing();
+    routes::whatsapp_meta::run_worker().await
 }

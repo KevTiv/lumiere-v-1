@@ -13,6 +13,7 @@ import {
 } from "@lumiere/query-hooks/hooks/invoice-personalization"
 import { Button } from "../components/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/card"
+import { FileUploadField } from "../components/file-upload-field"
 import { Input } from "../components/input"
 import { Label } from "../components/label"
 import { Textarea } from "../components/textarea"
@@ -87,6 +88,8 @@ export function InvoicePersonalizationEditor(props: InvoicePersonalizationEditor
   const [initialized, setInitialized] = useState(false)
   const [pending, setPending] = useState(false)
   const [uploading, setUploading] = useState(false)
+  const [logoFileName, setLogoFileName] = useState("")
+  const [logoError, setLogoError] = useState<string | null>(null)
   const [uncertain, setUncertain] = useState<InvoiceProfileSubmission | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
@@ -115,7 +118,7 @@ export function InvoicePersonalizationEditor(props: InvoicePersonalizationEditor
   const adopt = (scope: Scope, version: InvoiceProfileVersion | null) => {
     setBoundScope(scope); setValues({ ...version?.values }); setBaseline({ ...version?.values })
     setBaselineVersionId(version?.id ?? null); setInitialized(state.status === "ready")
-    setError(null); setMessage(null)
+    setError(null); setMessage(null); setLogoError(null); setLogoFileName("")
   }
   useEffect(() => {
     if (state.status !== "ready" || busy || uncertain || dirty) return
@@ -133,6 +136,7 @@ export function InvoicePersonalizationEditor(props: InvoicePersonalizationEditor
   const update = (key: InvoiceProfileField, text: string) => {
     if (!editable) return
     setValues((previous) => ({ ...previous, [key]: text })); setError(null); setMessage(null)
+    if (key === "logoUrl") { setLogoFileName(""); setLogoError(null) }
   }
   const inherited = mode === "organization" ? resolveInvoiceProfile() : resolveInvoiceProfile(organizationVersion?.values)
   const profile = useMemo(() => mode === "organization" ? resolveInvoiceProfile(values) : resolveInvoiceProfile(organizationVersion?.values, values), [mode, organizationVersion, values])
@@ -167,20 +171,25 @@ export function InvoicePersonalizationEditor(props: InvoicePersonalizationEditor
   const upload = async (file: File | undefined) => {
     if (!file || !editable || busyRef.current || !uploadInvoiceLogo) return
     const requestedScope = desiredKey
-    busyRef.current = true; setUploading(true); setError(null)
+    busyRef.current = true; setUploading(true); setLogoError(null)
     try {
       await validateInvoiceLogoFile(file)
       if (!mounted.current || desiredRef.current !== requestedScope || !sourceAvailableRef.current) throw new Error("The company or access changed before the logo upload. Select the image again in the correct company.")
       const url = await uploadInvoiceLogo(file, boundScope.companyId)
       if (!isManagedInvoiceLogoUrl(url, boundScope.organizationId)) throw new Error("Uploaded logo did not return a managed image from this organization")
-      if (mounted.current && desiredRef.current === requestedScope && sourceAvailableRef.current) setValues((previous) => ({ ...previous, logoUrl: url }))
-    } catch (cause) { if (mounted.current) setError(cause instanceof Error ? cause.message : String(cause)) }
+      if (mounted.current && desiredRef.current === requestedScope && sourceAvailableRef.current) {
+        setValues((previous) => ({ ...previous, logoUrl: url }))
+        setLogoFileName(file.name)
+      }
+    } catch (cause) {
+      if (mounted.current) setLogoError(cause instanceof Error ? cause.message : String(cause))
+    }
     finally { if (mounted.current) { setUploading(false); busyRef.current = false } }
   }
 
   return <Card className={cn(workspaceStyles.surface, "min-w-0")} data-testid="invoice-profile-settings">
     <CardHeader><CardTitle className={workspaceStyles.sectionTitle}>Invoice appearance and content</CardTitle><CardDescription className={workspaceStyles.sectionDescription}>Publish organization defaults or overrides for one company. Omitted fields inherit; an empty customized field clears its content. Issued invoices keep their frozen document.</CardDescription></CardHeader>
-    <CardContent className="min-w-0 space-y-5">
+    <CardContent className="@container/invoice-settings min-w-0 space-y-5">
       <div className="grid min-w-0 gap-3 sm:grid-cols-2"><div className="min-w-0 space-y-2"><Label htmlFor={`${formId}-scope`}>Settings scope</Label><Select
         value={String(mode ?? "")}
         onValueChange={(nextValue) => void changeMode(nextValue as "company" | "organization")}
@@ -202,7 +211,7 @@ export function InvoicePersonalizationEditor(props: InvoicePersonalizationEditor
       {scopeChanged ? <div role="alert" className="space-y-3 rounded-lg border p-4"><p>The selected company changed. Unpublished edits and any pending result still belong to {boundScope.name}.</p><Button className={actionClass} variant="outline" disabled={busy || uncertain !== null} onClick={async () => { if (!dirty || await confirmDiscard()) adopt(desired, currentVersion) }}>Discard edits and use selected company</Button></div> : null}
       {!allowed ? <p role="status" className="text-sm text-muted-foreground">Publishing requires document template creation and write access to this {boundScope.companyId === null ? "organization" : "company"}.</p> : null}
       {newerVersion && dirty ? <div role="alert" className="space-y-3 rounded-lg border p-4"><p>A newer version was published while you were editing. Your edits are retained. Reload the current version before publishing.</p><Button className={actionClass} variant="outline" disabled={busy || uncertain !== null} onClick={async () => { if (await confirmDiscard()) adopt(desired, currentVersion) }}>Reload latest version</Button></div> : null}
-      {state.status === "ready" && !scopeChanged ? <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      {state.status === "ready" && !scopeChanged ? <div className="grid min-w-0 gap-(--group-gap) @min-[58rem]/invoice-settings:grid-cols-2">
         <fieldset disabled={!editable} className={workspaceStyles.formSection}>
           {INVOICE_PROFILE_FIELDS.map((key) => {
             const overridden = Object.prototype.hasOwnProperty.call(values, key)
@@ -236,7 +245,26 @@ export function InvoicePersonalizationEditor(props: InvoicePersonalizationEditor
                   <SelectItem value={"custom"}>Customize</SelectItem>
                 </SelectContent>
               </Select></div>
-              {key === "logoUrl" ? <div className="space-y-2"><Input id={id} data-testid="invoice-profile-logoUrl" className={controlClass} type="file" accept="image/png,image/jpeg" disabled={!editable || !uploadInvoiceLogo} onChange={(event) => { void upload(event.target.files?.[0]); event.target.value = "" }} /><p className="text-xs text-muted-foreground">PNG or JPEG, up to 2 MiB, 4096 pixels per side and 4 million pixels. {uploadInvoiceLogo ? "Images use managed organization storage." : "Logo uploads are unavailable in this settings host."}</p>{overridden ? <Button type="button" variant="outline" className={actionClass} onClick={() => update("logoUrl", "")}>Clear logo</Button> : null}</div>
+              {key === "logoUrl" ? (
+                <div className="space-y-2">
+                  <FileUploadField
+                    id={id}
+                    data-testid="invoice-profile-logoUrl"
+                    chooseClassName={controlClass}
+                    chooseLabel="Choose logo"
+                    accept="image/png,image/jpeg"
+                    disabled={!editable || !uploadInvoiceLogo}
+                    hint={uploadInvoiceLogo
+                      ? "PNG or JPEG, up to 2 MiB, 4096 pixels per side and 4 million pixels. Images use managed organization storage."
+                      : "PNG or JPEG, up to 2 MiB, 4096 pixels per side and 4 million pixels. Logo uploads are unavailable in this settings host."}
+                    files={logoFileName ? [{ id: "logo", name: logoFileName }] : undefined}
+                    status={uploading ? "Uploading logo…" : undefined}
+                    error={logoError ?? undefined}
+                    onSelect={([file]) => void upload(file)}
+                  />
+                  {overridden ? <Button type="button" variant="outline" className={actionClass} onClick={() => update("logoUrl", "")}>Clear logo</Button> : null}
+                </div>
+              )
                 : key === "accent" ? <Select
                   value={String(value ?? "") || "__none__"}
                   onValueChange={(selectValue) => {

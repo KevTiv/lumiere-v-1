@@ -218,8 +218,12 @@ pub fn test_task_stage_fk_project_scoped(ctx: &ReducerContext) -> Result<(), Str
                 && commit.correlation_id == format!("project-task:{}", saved_task.id)
         })
         .collect();
-    if commits.len() != 1 || commits[0].row_change_count != 2 {
-        return Err(format!("task commit mismatch: {}", commits.len()));
+    if commits.len() != 1 || commits[0].row_change_count != 4 {
+        return Err(format!(
+            "task commit mismatch: {} / {:?}",
+            commits.len(),
+            commits.first().map(|commit| commit.row_change_count)
+        ));
     }
     let mut changes: Vec<_> = ctx
         .db
@@ -235,7 +239,13 @@ pub fn test_task_stage_fk_project_scoped(ctx: &ReducerContext) -> Result<(), Str
         .iter()
         .map(|change| change.table_name.as_str())
         .collect();
-    if tables != ["project_project", "project_task"]
+    if tables
+        != [
+            "project_project",
+            "project_task",
+            "audit_log",
+            "business_change",
+        ]
         || changes
             .iter()
             .any(|change| change.organization_id != fixture.organization_id)

@@ -268,6 +268,7 @@ mod tests {
         SessionWrongFieldScope,
         SessionWrongIdentity,
         SessionMissingCreatePermission,
+        SessionCreateOnly,
         SessionOrganizationDeniesCreate,
         SessionMalformed,
         OperationScopeChanged,
@@ -292,7 +293,7 @@ mod tests {
         company_writes: Vec<Value>,
         managed_profile_available: bool,
         chat_agent_unavailable: bool,
-        managed_enrolled: bool,
+        chat_binding_written: bool,
         enrollment_writes: Vec<Value>,
         report_catalog: Option<Vec<Value>>,
         system_catalog_reads: usize,
@@ -372,20 +373,16 @@ mod tests {
         let mut database = database.lock().unwrap();
         database.reads += 1;
         if statement.contains("FROM ai_managed_enrollment ") {
-            assert!(statement.contains("organization_id = 9"));
-            let rows = if database.managed_enrolled {
-                vec![vec![json!(42), json!(true)]]
-            } else {
-                vec![]
-            };
-            return Json(
-                json!([{"schema":{"elements":[{"name":{"some":"agent_id"}},{"name":{"some":"is_enabled"}}]},"rows":rows}]),
-            )
-            .into_response();
+            return (StatusCode::BAD_REQUEST, "private enrollment table").into_response();
         }
         if statement.contains("FROM company ") {
-            return Json(json!([{"schema":{"elements":[{"name":{"some":"id"}}]},"rows":[[7]]}]))
-                .into_response();
+            assert!(statement.contains("organization_id = 9 AND id = 7"));
+            assert!(!statement.contains("deleted_at IS NULL"));
+            return Json(json!([{
+                "schema": {"elements": [{"name": {"some": "deleted_at"}}]},
+                "rows": [[{"none": []}]],
+            }]))
+            .into_response();
         }
         if statement.contains("FROM ai_agent ") {
             if database.chat_agent_unavailable {
@@ -416,17 +413,31 @@ mod tests {
         }
         if statement.contains("FROM ai_skill_config ") {
             assert!(statement.contains("organization_id = 9"));
-            assert!(statement.contains("company_id = 7"));
-            if statement.contains("skill_id = 66") {
-                return Json(json!([{"schema":{"elements":[{"name":{"some":"is_enabled"}},{"name":{"some":"config_json"}}]},"rows":[[true,"{\"defaultAgentId\":42,\"intelligencePolicyRef\":\"pilot@1\"}"]]}])).into_response();
-            }
-            assert!(statement.contains("skill_id = 55"));
-            let rows: Vec<_> = database
-                .company_config
-                .iter()
-                .map(|c| vec![c["is_enabled"].clone(), c["config_json"].clone()])
+            assert!(!statement.contains("company_id ="));
+            let config = if statement.contains("skill_id = 66") {
+                database.chat_binding_written.then(|| {
+                    json!({
+                        "is_enabled": true,
+                        "config_json": r#"{"defaultAgentId":42,"intelligencePolicyRef":"pilot@1"}"#,
+                    })
+                })
+            } else {
+                assert!(statement.contains("skill_id = 55"));
+                database.company_config.clone()
+            };
+            let rows: Vec<_> = config
+                .into_iter()
+                .map(|config| json!([{"some": 7}, config["is_enabled"], config["config_json"]]))
                 .collect();
-            return Json(json!([{"schema":{"elements":[{"name":{"some":"is_enabled"}},{"name":{"some":"config_json"}}]},"rows":rows}])).into_response();
+            return Json(json!([{
+                "schema": {"elements": [
+                    {"name": {"some": "company_id"}},
+                    {"name": {"some": "is_enabled"}},
+                    {"name": {"some": "config_json"}},
+                ]},
+                "rows": rows,
+            }]))
+            .into_response();
         }
         if statement.contains("FROM ai_intelligence_policy ") {
             assert!(statement.contains("organization_id = 9"));
@@ -583,7 +594,11 @@ mod tests {
         }
         let mut access = stdb_auth::FieldAccessContext {
             organization_id: 9,
-            role_permissions: vec!["ai_skill:create".into()],
+            role_permissions: vec![
+                "ai_skill:create".into(),
+                "ai_skill:write".into(),
+                "ai_agent:write".into(),
+            ],
             identity_hex: "a".repeat(64),
             ..Default::default()
         };
@@ -594,6 +609,9 @@ mod tests {
             Behavior::SessionWrongIdentity => access.identity_hex = "b".repeat(64),
             Behavior::SessionMissingCreatePermission => {
                 access.role_permissions = vec!["ai_skill:read".into()];
+            }
+            Behavior::SessionCreateOnly => {
+                access.role_permissions = vec!["ai_skill:create".into()];
             }
             Behavior::SessionOrganizationDeniesCreate => {
                 access.org_permissions = vec![stdb_auth::ActionPermission {
@@ -698,7 +716,9 @@ mod tests {
             payload,
             json!({"companyId":7,"agentId":42,"intelligencePolicyRef":"pilot@1"})
         );
-        database.lock().unwrap().company_writes.push(payload);
+        let mut db = database.lock().unwrap();
+        db.company_writes.push(payload);
+        db.chat_binding_written = true;
         Json(json!({"ok":true,"operationId":"erp.provision_ai_company_defaults","correlationId":"setup-1"})).into_response()
     }
 
@@ -712,7 +732,7 @@ mod tests {
         assert_eq!(payload, json!({"companyId":7}));
         let mut db = database.lock().unwrap();
         db.enrollment_writes.push(payload);
-        db.managed_enrolled = db.managed_profile_available;
+        db.chat_binding_written |= db.managed_profile_available;
         Json(json!({"ok":true,"operationId":"erp.enroll_ai_company_defaults","correlationId":"enroll-1"})).into_response()
     }
 
@@ -752,7 +772,7 @@ mod tests {
                 Some(
                     json!({"is_enabled":true,"config_json":"{\"defaultAgentId\":42,\"intelligencePolicyRef\":\"pilot@1\"}"}),
                 ),
-                "configured",
+                "bindings_applied",
                 1,
             ),
             (
@@ -785,7 +805,11 @@ mod tests {
                 writes
             );
         }
-        for (company_id, behavior) in [(0, Behavior::Success), (7, Behavior::SessionDenied)] {
+        for (company_id, behavior) in [
+            (0, Behavior::Success),
+            (7, Behavior::SessionDenied),
+            (7, Behavior::SessionCreateOnly),
+        ] {
             let fixture = api_fixture(Vec::new(), behavior).await;
             let result = post_provision_surfaces(
                 State(fixture.state().await),
@@ -832,7 +856,7 @@ mod tests {
             .unwrap();
             assert_eq!(
                 serde_json::to_value(result.0).unwrap()["company_setup"]["status"],
-                "configured"
+                "bindings_applied"
             );
         }
         fixture
@@ -868,7 +892,7 @@ mod tests {
     async fn report_binding_respects_system_fallback_and_inactive_local_shadow() {
         use crate::routes::skills::{post_provision_surfaces, GatewayProvisionSurfacesRequest};
         for (catalog, system_reads, expected) in [
-            (vec![], 1, "configured"),
+            (vec![], 1, "bindings_applied"),
             (vec![json!([55, false])], 0, "profile_required"),
             (
                 vec![json!([55, true]), json!([56, true])],

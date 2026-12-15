@@ -4,7 +4,7 @@
 
 This slice adds a selectable local/S3 backend for managed document files, strengthens the authenticated blob boundary, and makes the existing file browser navigate visible folder ancestry. SpacetimeDB remains authoritative for document, version, folder and template records. The bucket stores bytes and their server-maintained metadata; it is not the user-facing folder tree or an RBAC authority.
 
-**No live Railway cutover is included.** The connected Railway account required reauthentication during inspection, so the deployed bucket, credentials, volume and application configuration were not verified. The [production manifest](../../infra/railway/production-eu-services.json) still describes the local `/data/document-blobs` volume. Enabling S3 and migrating existing objects are separate operator work after the checks below.
+Railway inspection on 14 December 2026 confirmed the production API volume at `/data`, a manual recovery point and a daily schedule. The [production manifest](../../infra/railway/production-eu-services.json) specifies `/data/document-blobs` and the API's configured variable names are consistent with local storage. Credentials and file contents were not inspected. A separate [recovery rehearsal](document-file-management.md#backup-and-recovery-of-a-local-document-volume) using production snapshots is still required. S3 cutover remains a separate operation.
 
 This document supplements the [template designer contract](./document-template-designer.md). The older [Documents investigation](../DOCUMENTS_KNOWLEDGE_INVESTIGATION.md) is historical; checked items in the [DMS tracker](./documents-knowledge-gap-fixes-plan.md) are not deployment evidence.
 
@@ -73,7 +73,7 @@ Folder and file moves, root destinations, folder trash, and restore now apply th
 
 ## Migration prerequisites and operator sequence
 
-The `document-blob-migrate` CLI now prepares a complete local object inventory, copies immutable bytes and metadata, checks every destination object, and supports recovery of a reviewed manifest. It includes historical versions, saved import originals, and receipt/preparation/review sidecars. It never changes the selected backend or deletes source files.
+The `document-blob-migrate` migration commands prepare a complete local object inventory, copy immutable bytes and metadata, check every destination object, and support recovery of a reviewed manifest. The inventory includes historical versions, saved import originals, and receipt/preparation/review sidecars. Migration and [backup](./document-file-management.md#backup-and-recovery-of-a-local-document-volume) preserve the selected backend and source files. Only the separate [verified local retention cleanup](./document-file-management.md#verified-cleanup-after-retention-purge) command can remove eligible source objects.
 
 Follow the [migration runbook](./document-file-management.md#storage-migration-preparation) to reconcile authoritative reference exports, fence every writer, resolve incomplete or unverifiable objects, check actual provider conditional writes, and rehearse authenticated access plus upload/import recovery before activating the bucket. S3 verification certifies manifest keys, not a complete remote bucket inventory. No production copy, provider acceptance, or activation has run as part of this code change.
 

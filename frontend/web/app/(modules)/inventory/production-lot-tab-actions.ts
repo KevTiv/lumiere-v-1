@@ -1,4 +1,5 @@
 'use client';
+import { requiredFormId } from '@lumiere/erp-shared/u64';
 import { useTranslation } from '@lumiere/i18n';
 import { formText, useFormDialog } from '@lumiere/ui';
 import type { EntityTableConfig, SelectField } from '@lumiere/ui';
@@ -91,9 +92,9 @@ export function useProductionLotTabActions({
                   )
                     return;
                   await createStockProductionLot.mutateAsync({
-                    companyId: BigInt(operatingCompanyId),
+                    companyId: requiredFormId(operatingCompanyId),
                     name,
-                    productId: BigInt(Number(productId)),
+                    productId: requiredFormId(values.productId),
                     productVariantId: undefined,
                     ref: undefined,
                     note: undefined,

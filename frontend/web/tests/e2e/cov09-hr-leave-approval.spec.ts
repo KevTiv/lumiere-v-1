@@ -95,10 +95,10 @@ async function leaveSnapshot(page: Page, leaveId: number) {
   }
 }
 
-/** Select one leave in HR → Leaves and run a toolbar action; returns the operation response. */
+/** Submit from Leave Requests and make decisions from the reviewer queue. */
 async function runLeaveAction(page: Page, leaveId: number, actionId: string, reducer: string): Promise<Response> {
   await gotoModule(page, "/hr", "hr")
-  await selectModuleTab(page, "hr", "leaves")
+  await selectModuleTab(page, "hr", actionId === "submit-leave" ? "leaves" : "leave-review")
   const leaveRow = page.getByTestId(`entity-row-${leaveId}`)
   await expect(leaveRow).toBeVisible({ timeout: 30_000 })
   await leaveRow.click()
@@ -243,6 +243,12 @@ test.describe("COV-09 exact leave submit → approve / refuse", { tag: ["@p0", "
       const approved = await runLeaveAction(approverPage, toApprove, "approve-leave", "approve_leave")
       expect(approved.ok()).toBe(true)
       await expect.poll(() => leaveSnapshot(page, toApprove)).toEqual(snapshot(toApprove, "Validated"))
+      await expect(approverPage.getByTestId(`entity-row-${toApprove}`)).toHaveCount(0)
+      await approverPage.reload({ waitUntil: "domcontentloaded" })
+      await expect(approverPage.getByTestId("module-panel-hr-leave-review")).toBeVisible()
+      await expect(approverPage.getByTestId(`entity-row-${toApprove}`)).toHaveCount(0)
+      await selectModuleTab(approverPage, "hr", "leaves")
+      await expect(approverPage.getByTestId(`entity-row-${toApprove}`)).toBeVisible()
       const approvedRow = await canonicalRow(page, "leave-requests", toApprove)
       expect(actorIdentity(approvedRow.firstApproverId ?? approvedRow.first_approver_id)).toBe(approverIdentity)
       const staleApprove = await replay(approverPage, approved.request())

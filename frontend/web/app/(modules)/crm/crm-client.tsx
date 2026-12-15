@@ -1,5 +1,8 @@
 "use client"
+import { parseRecordId, recordIdFromForm, recordIdFromRow } from "@lumiere/erp-shared/u64"
+import { requireRecordId, withRecordId } from "@/lib/record-chatter"
 import { Button } from "@lumiere/ui/components/button"
+import { Plus } from "lucide-react"
 import { RecordCreationRecovery } from '../../../components/record-creation-recovery'
 
 import { crmContactListRow, crmLeadListRow } from "@/lib/crm-list-rows"
@@ -8,10 +11,11 @@ import { useCurrencyFormat } from "@lumiere/ui"
 import { resolveRuntimeFormRoleId } from "@lumiere/ui/lib/runtime-form-role"
 import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
 import { moduleQueryState } from "@lumiere/ui/lib/module-data-state"
+import { ForecastSnapshotReadback } from "./forecast-snapshot-readback"
 import { CompanyModuleInsights, type InsightPeriodRange } from "../../../components/module-insights"
 import { withDetailInlineEdits, withInlineEdits } from "@lumiere/ui/lib/with-inline-edits"
 import { useCurrencies } from "@lumiere/query-hooks/hooks/settings"
-import { currencyCodeMap, type KpiTileDef } from "@lumiere/ui/lib/kpi-tiles"
+import type { KpiTileDef } from "@lumiere/ui/lib/kpi-tiles"
 import { opportunityKpis } from "./opportunity-kpis"
 import { inlineNumberAtLeast, requiredInlineEmail, requiredInlineText } from "@/lib/inline-edit-params"
 
@@ -23,6 +27,8 @@ import { ContactRelationshipsPanel } from "./contact-relationships-panel"
 import { OpportunityPresenceBanner } from "./opportunity-presence-banner"
 import { CrmMyWorkPanel } from "./crm-my-work-panel"
 import { CrmRecordActions } from "./crm-record-actions"
+import { AskAboutRecordButton } from "../../../components/ask-about-record-button"
+import { EntityDetail } from "@lumiere/ui/entity-views/entity-detail"
 import { EntityRecordSheet } from "@lumiere/ui/entity-views/entity-record-sheet"
 import { crmWorkflowActions, crmLeadState, crmOpportunityClosed, crmOpportunityStatus, type CrmRecordKind, type CrmActionContext, type CrmActionId } from "./crm-workflow"
 import { useQuery } from "@tanstack/react-query"
@@ -30,6 +36,7 @@ import { CrmPipelineAdminPanel } from "./crm-pipeline-admin-panel"
 import { CrmCountryPackPanel } from "./crm-country-pack-panel"
 import { LeadScorePanel } from "./lead-score-panel"
 import { CrmInboxPanel } from "./crm-inbox-panel"
+import { ContactFollowupPanel } from "./contact-followup-panel"
 import { RelationshipInsightPanel } from "./relationship-insight-panel"
 import { SegmentRulesPanel } from "./segment-rules-panel"
 import { useCrmModuleSubscription } from "@/lib/module-subscription-hooks"
@@ -122,13 +129,14 @@ import {
   useUpdateOpportunity,
   useCrmCsvImportMutations,
   useCreateForecastSnapshot,
-  useCrmForecastSnapshots,
   type Lead,
   type Opportunity,
   type Contact,
 } from "@lumiere/query-hooks/hooks/crm"
 import { usePricelists } from "@lumiere/query-hooks/hooks/sales"
-import { useProducts, useUoms, useWarehouses } from "@lumiere/query-hooks/hooks/inventory"
+import { useWarehouseChoice } from "@/lib/use-warehouse-choice"
+import { withFormChoiceSetup } from "@lumiere/ui/lib/form-choice-setup"
+import { useProducts, useUoms } from "@lumiere/query-hooks/hooks/inventory"
 import { useAccountTaxes } from "@lumiere/query-hooks/hooks/accounting"
 import { EntityLabelsProvider, labelsFromOptions } from "@lumiere/ui"
 import type { EntityRecordSheetConfig, EntityTableConfig, EntityViewConfig, FormConfig, ModuleConfig } from "@lumiere/ui"
@@ -182,10 +190,8 @@ import {
   useIdentityLabelMap,
   buildModuleTabHref,
   type TimeRangeValue,
-  isTimestampInRange,
+  dashboardActivityRanges,
   percentChange,
-  previousPeriodMs,
-  timeRangeToMs,
 } from "@lumiere/ui"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { canUseModuleData, mergeModuleStates, moduleCollection } from "@lumiere/ui/lib/module-data-state"
@@ -226,23 +232,6 @@ type WorkflowModal =
   | { kind: "editLeadAddress"; form: FormConfig; leadId: bigint }
   | { kind: "editLeadRevenue"; form: FormConfig; leadId: bigint }
   | null
-
-function rowIdBigInt(row: Record<string, unknown>): bigint {
-  const r = row.id ?? row.Id
-  if (typeof r === "bigint") return r
-  if (typeof r === "number" && Number.isFinite(r)) return BigInt(Math.trunc(r))
-  if (typeof r === "string" && r.trim() !== "") return BigInt(r)
-  if (typeof r === "object" && r !== null && !Array.isArray(r)) {
-    const obj = r as Record<string, unknown>
-    if ("some" in obj) {
-      const inner = obj.some
-      if (typeof inner === "bigint") return inner
-      if (typeof inner === "number" && Number.isFinite(inner)) return BigInt(Math.trunc(inner))
-      if (typeof inner === "string" && inner.trim() !== "") return BigInt(inner)
-    }
-  }
-  return BigInt(String(r ?? 0))
-}
 
 function attachEmptyStateAction(
   view: EntityViewConfig["view"],
@@ -304,19 +293,12 @@ function oppIsClosed(row: Record<string, unknown>): boolean {
   return crmOpportunityClosed(row)
 }
 
-function recordTimestampMs(row: Record<string, unknown>): number {
-  const raw = row.writeDate ?? row.write_date ?? row.createDate ?? row.create_date
-  if (raw == null) return 0
-  const n = Number(raw)
-  if (!Number.isFinite(n) || n <= 0) return 0
-  return n > 1e15 ? n / 1000 : n
-}
-
 function rowCompanyId(row: Record<string, unknown>, fallback: bigint): bigint {
   const raw = row.companyId ?? row.company_id
   if (raw == null || raw === "") return fallback
-  if (typeof raw === "bigint") return raw
-  return BigInt(String(raw))
+  const id = parseRecordId(raw)
+  if (!id) throw new RangeError("Invalid company ID")
+  return id
 }
 
 function partnerId(row: Record<string, unknown>): unknown {
@@ -455,8 +437,8 @@ function CrmClientLoaded({
   const { rows: leadLostReasons } = moduleCollection(lostReasonsQuery)
   const pricelistsQuery = usePricelists(orgId)
   const { rows: pricelists } = moduleCollection(pricelistsQuery)
-  const warehousesQuery = useWarehouses(orgId)
-  const { rows: warehouses } = moduleCollection(warehousesQuery)
+  const warehouseCompanyId = workflowModal?.kind === "convertOpp" ? workflowModal.companyId : operatingCompanyId
+  const { options: warehouseSelectOptions, help: warehouseChoiceHelp, status: warehouseStatus } = useWarehouseChoice(orgId, warehouseCompanyId)
   const activityTypesQuery = useQuery({
     queryKey: ["activity-types", organizationId],
     queryFn: () => fetchQueryList("/api/query/activity-types", "Could not load activity types"),
@@ -568,7 +550,7 @@ function CrmClientLoaded({
     )
     const stage = (matches.length === 1 ? matches[0] : undefined) as Record<string, unknown> | undefined
     if (!stage?.id || stage.isActive !== true) return null
-    return BigInt(String(stage.id))
+    return recordIdFromRow(stage) ?? null
   }, [opportunityStages])
 
   const lostStageId = useMemo(() => {
@@ -576,7 +558,7 @@ function CrmClientLoaded({
       (s) => { const row = s as Record<string, unknown>; return String(row.name ?? "") === "Lost" && row.isActive !== false },
     ) as Record<string, unknown> | undefined
     if (!stage?.id) return null
-    return BigInt(String(stage.id))
+    return recordIdFromRow(stage) ?? null
   }, [opportunityStages])
 
   const enrichedOpportunities = useMemo(
@@ -605,18 +587,6 @@ function CrmClientLoaded({
         }
       }),
     [pricelists],
-  )
-
-  const warehouseSelectOptions = useMemo(
-    () =>
-      warehouses.map((w) => {
-        const row = w as Record<string, unknown>
-        return {
-          value: String(row.id ?? ""),
-          label: String(row.name ?? row.id ?? ""),
-        }
-      }),
-    [warehouses],
   )
 
   const openOpportunityOptions = useMemo(() => {
@@ -693,7 +663,14 @@ function CrmClientLoaded({
   const clearContactCategories = useClearContactCategories(orgId)
   const { askForm, cancelForm, formDialog } = useFormDialog()
   const csvImports = useCrmCsvImportMutations(orgId)
-  const { data: forecastSnapshots = [] } = useCrmForecastSnapshots(orgId)
+  const forecastSnapshotsQuery = useQuery({
+    queryKey: ["crm-forecast-snapshots", orgId.toString(), "company", operatingCompanyId.toString()],
+    queryFn: () => fetchQueryList<"crm-forecast-snapshots">(
+      `/api/query/crm-forecast-snapshots?companyId=${operatingCompanyId}`,
+      "Failed to load forecast snapshots",
+    ),
+    enabled: operatingCompanyId > 0n,
+  })
   const createForecastSnapshot = useCreateForecastSnapshot(orgId)
 
   const csvImportTitle = useMemo(() => {
@@ -727,19 +704,19 @@ function CrmClientLoaded({
     const defaults: Record<string, unknown> = {}
     if (pricelistSelectOptions[0]) defaults.pricelistId = pricelistSelectOptions[0].value
     if (warehouseSelectOptions[0]) defaults.warehouseId = warehouseSelectOptions[0].value
-    return mergeFieldDefaultValues(base, defaults)
-  }, [t, pricelistSelectOptions, warehouseSelectOptions])
+    return withFormChoiceSetup(mergeFieldDefaultValues(base, defaults), { warehouseId: warehouseChoiceHelp })
+  }, [t, pricelistSelectOptions, warehouseChoiceHelp, warehouseSelectOptions])
 
   const openConvertLeadModal = useCallback(
     (rows: Record<string, unknown>[]) => {
       const row = rows[0]
-      if (!row) return
+      const recordId = row && recordIdFromRow(row)
+      if (!recordId) return
       if (leadStateRaw(row) !== "qualified") {
         showWorkflowToast({ kind: "info", title: t("crm.actions.convertLeadQualifiedOnly") })
         return
       }
-      const leadId = rowIdBigInt(row)
-      setWorkflowModal({ kind: "convertLead", leadId, form: buildConvertLeadForm() })
+      setWorkflowModal({ kind: "convertLead", leadId: recordId, form: buildConvertLeadForm() })
     },
     [t, buildConvertLeadForm],
   )
@@ -747,14 +724,14 @@ function CrmClientLoaded({
   const openConvertOppModal = useCallback(
     (rows: Record<string, unknown>[]) => {
       const row = rows[0]
-      if (!row) return
+      const recordId = row && recordIdFromRow(row)
+      if (!recordId) return
       const pid = partnerId(row)
       if (pid == null || pid === "") {
         showWorkflowToast({ kind: "info", title: t("crm.actions.convertOppNeedsPartner") })
         return
       }
-      const opportunityId = rowIdBigInt(row)
-      setWorkflowModal({ kind: "convertOpp", opportunityId, companyId: rowCompanyId(row, operatingCompanyId), form: buildConvertOppForm() })
+      setWorkflowModal({ kind: "convertOpp", opportunityId: recordId, companyId: rowCompanyId(row, operatingCompanyId), form: buildConvertOppForm() })
     },
     [t, buildConvertOppForm, operatingCompanyId],
   )
@@ -762,10 +739,11 @@ function CrmClientLoaded({
   const openAssignTagModal = useCallback(
     (rows: Record<string, unknown>[]) => {
       const row = rows[0]
-      if (!row) return
+      const recordId = row && recordIdFromRow(row)
+      if (!recordId) return
       setWorkflowModal({
         kind: "assignTag",
-        contactId: rowIdBigInt(row),
+        contactId: recordId,
         form: assignTagFormConfig,
       })
     },
@@ -775,10 +753,11 @@ function CrmClientLoaded({
   const openAssignCategoryModal = useCallback(
     (rows: Record<string, unknown>[]) => {
       const row = rows[0]
-      if (!row) return
+      const recordId = row && recordIdFromRow(row)
+      if (!recordId) return
       setWorkflowModal({
         kind: "assignCategory",
-        contactId: rowIdBigInt(row),
+        contactId: recordId,
         form: assignCategoryFormConfig,
       })
     },
@@ -788,10 +767,11 @@ function CrmClientLoaded({
   const openAddSegmentModal = useCallback(
     (rows: Record<string, unknown>[]) => {
       const row = rows[0]
-      if (!row) return
+      const recordId = row && recordIdFromRow(row)
+      if (!recordId) return
       setWorkflowModal({
         kind: "addSegment",
-        contactId: rowIdBigInt(row),
+        contactId: recordId,
         form: addContactToSegmentFormConfig,
       })
     },
@@ -801,7 +781,8 @@ function CrmClientLoaded({
   const openChangeStageModal = useCallback(
     (rows: Record<string, unknown>[]) => {
       const row = rows[0]
-      if (!row) return
+      const recordId = row && recordIdFromRow(row)
+      if (!recordId) return
       if (oppIsClosed(row)) {
         showWorkflowToast({ kind: "info", title: t("crm.actions.alreadyClosed") })
         return
@@ -813,7 +794,7 @@ function CrmClientLoaded({
       })
       setWorkflowModal({
         kind: "changeStage",
-        opportunityId: rowIdBigInt(row),
+        opportunityId: recordId,
         companyId: rowCompanyId(row, operatingCompanyId),
         form,
       })
@@ -824,7 +805,8 @@ function CrmClientLoaded({
   const openEditOpportunityModal = useCallback(
     (rows: Record<string, unknown>[]) => {
       const row = rows[0]
-      if (!row) return
+      const recordId = row && recordIdFromRow(row)
+      if (!recordId) return
       let base = editOpportunityForm(t)
       base = mergeSelectOptionsByFieldName(base, "stageId", opportunityStageOptions)
       base = mergeSelectOptionsByFieldName(base, "partnerId", partnerSelectOptions)
@@ -837,7 +819,7 @@ function CrmClientLoaded({
       })
       setWorkflowModal({
         kind: "editOpportunity",
-        opportunityId: rowIdBigInt(row),
+        opportunityId: recordId,
         companyId: rowCompanyId(row, operatingCompanyId),
         form,
       })
@@ -848,7 +830,8 @@ function CrmClientLoaded({
   const openEditContactModal = useCallback(
     (rows: Record<string, unknown>[]) => {
       const row = rows[0]
-      if (!row) return
+      const recordId = row && recordIdFromRow(row)
+      if (!recordId) return
       const form = mergeFieldDefaultValues(editContactForm(t), {
         name: String(row.name ?? ""),
         email: String(row.email ?? ""),
@@ -858,7 +841,7 @@ function CrmClientLoaded({
         isVendor: Boolean(row.isVendor ?? row.is_vendor),
         isProspect: Boolean(row.isProspect ?? row.is_prospect),
       })
-      setWorkflowModal({ kind: "editContact", contactId: rowIdBigInt(row), form })
+      setWorkflowModal({ kind: "editContact", contactId: recordId, form })
     },
     [t],
   )
@@ -866,7 +849,8 @@ function CrmClientLoaded({
   const openEditContactAddressModal = useCallback(
     (rows: Record<string, unknown>[]) => {
       const row = rows[0]
-      if (!row) return
+      const recordId = row && recordIdFromRow(row)
+      if (!recordId) return
       const form = mergeFieldDefaultValues(editContactAddressForm(t), {
         street: String(row.street ?? ""),
         street2: String(row.street2 ?? row.street_2 ?? ""),
@@ -875,7 +859,7 @@ function CrmClientLoaded({
         zip: String(row.zip ?? ""),
         countryCode: String(row.countryCode ?? row.country_code ?? ""),
       })
-      setWorkflowModal({ kind: "editContactAddress", contactId: rowIdBigInt(row), form })
+      setWorkflowModal({ kind: "editContactAddress", contactId: recordId, form })
     },
     [t],
   )
@@ -883,7 +867,8 @@ function CrmClientLoaded({
   const openEditContactBusinessModal = useCallback(
     (rows: Record<string, unknown>[]) => {
       const row = rows[0]
-      if (!row) return
+      const recordId = row && recordIdFromRow(row)
+      if (!recordId) return
       const form = mergeFieldDefaultValues(editContactBusinessForm(t), {
         taxId: String(row.taxId ?? row.tax_id ?? ""),
         companyRegistry: String(row.companyRegistry ?? row.company_registry ?? ""),
@@ -891,7 +876,7 @@ function CrmClientLoaded({
         employeesCount: Number(row.employeesCount ?? row.employees_count ?? 0),
         annualRevenue: Number(row.annualRevenue ?? row.annual_revenue ?? 0),
       })
-      setWorkflowModal({ kind: "editContactBusiness", contactId: rowIdBigInt(row), form })
+      setWorkflowModal({ kind: "editContactBusiness", contactId: recordId, form })
     },
     [t],
   )
@@ -899,7 +884,8 @@ function CrmClientLoaded({
   const openEditContactDetailsModal = useCallback(
     (rows: Record<string, unknown>[]) => {
       const row = rows[0]
-      if (!row) return
+      const recordId = row && recordIdFromRow(row)
+      if (!recordId) return
       const form = mergeFieldDefaultValues(editContactDetailsForm(t), {
         firstName: String(row.firstName ?? row.first_name ?? ""),
         lastName: String(row.lastName ?? row.last_name ?? ""),
@@ -909,7 +895,7 @@ function CrmClientLoaded({
         website: String(row.website ?? ""),
         description: row.description != null ? String(row.description) : "",
       })
-      setWorkflowModal({ kind: "editContactDetails", contactId: rowIdBigInt(row), form })
+      setWorkflowModal({ kind: "editContactDetails", contactId: recordId, form })
     },
     [t],
   )
@@ -917,7 +903,8 @@ function CrmClientLoaded({
   const openEditLeadDetailsModal = useCallback(
     (rows: Record<string, unknown>[]) => {
       const row = rows[0]
-      if (!row) return
+      const recordId = row && recordIdFromRow(row)
+      if (!recordId) return
       const form = mergeFieldDefaultValues(editLeadDetailsForm(t), {
         contactName: String(row.contactName ?? row.contact_name ?? ""),
         title: String(row.title ?? ""),
@@ -926,7 +913,7 @@ function CrmClientLoaded({
         referredBy: String(row.referredBy ?? row.referred_by ?? ""),
         description: row.description != null ? String(row.description) : "",
       })
-      setWorkflowModal({ kind: "editLeadDetails", leadId: rowIdBigInt(row), form })
+      setWorkflowModal({ kind: "editLeadDetails", leadId: recordId, form })
     },
     [t],
   )
@@ -934,14 +921,15 @@ function CrmClientLoaded({
   const openEditLeadAddressModal = useCallback(
     (rows: Record<string, unknown>[]) => {
       const row = rows[0]
-      if (!row) return
+      const recordId = row && recordIdFromRow(row)
+      if (!recordId) return
       const form = mergeFieldDefaultValues(editLeadAddressForm(t), {
         street: String(row.street ?? ""),
         city: String(row.city ?? ""),
         zip: String(row.zip ?? ""),
         countryCode: String(row.countryCode ?? row.country_code ?? ""),
       })
-      setWorkflowModal({ kind: "editLeadAddress", leadId: rowIdBigInt(row), form })
+      setWorkflowModal({ kind: "editLeadAddress", leadId: recordId, form })
     },
     [t],
   )
@@ -949,12 +937,13 @@ function CrmClientLoaded({
   const openEditLeadRevenueModal = useCallback(
     (rows: Record<string, unknown>[]) => {
       const row = rows[0]
-      if (!row) return
+      const recordId = row && recordIdFromRow(row)
+      if (!recordId) return
       const form = mergeFieldDefaultValues(editLeadRevenueForm(t), {
         expectedRevenue: Number(row.expectedRevenue ?? row.expected_revenue ?? 0),
         probability: Number(row.probability ?? 0),
       })
-      setWorkflowModal({ kind: "editLeadRevenue", leadId: rowIdBigInt(row), form })
+      setWorkflowModal({ kind: "editLeadRevenue", leadId: recordId, form })
     },
     [t],
   )
@@ -962,7 +951,8 @@ function CrmClientLoaded({
   const markOpportunityWon = useCallback(
     async (rows: Record<string, unknown>[]) => {
       const row = rows[0]
-      if (!row) return
+      const recordId = row && recordIdFromRow(row)
+      if (!recordId) return
       if (oppIsClosed(row)) {
         showWorkflowToast({ kind: "info", title: t("crm.actions.alreadyClosed") })
         return
@@ -975,7 +965,7 @@ function CrmClientLoaded({
       }
       if (wonStageId != null) params.stageId = wonStageId
       await updateOpportunity.mutateAsync({
-        opportunityId: rowIdBigInt(row),
+        opportunityId: recordId,
         companyId: rowCompanyId(row, operatingCompanyId),
         params,
       })
@@ -987,7 +977,8 @@ function CrmClientLoaded({
   const markOpportunityLost = useCallback(
     (rows: Record<string, unknown>[]) => {
       const row = rows[0]
-      if (!row) return
+      const recordId = row && recordIdFromRow(row)
+      if (!recordId) return
       if (oppIsClosed(row)) {
         showWorkflowToast({ kind: "info", title: t("crm.actions.alreadyClosed") })
         return
@@ -998,7 +989,7 @@ function CrmClientLoaded({
       // still-immediate Won path, which has no such requirement).
       setWorkflowModal({
         kind: "markOppLost",
-        opportunityId: rowIdBigInt(row),
+        opportunityId: recordId,
         companyId: rowCompanyId(row, operatingCompanyId),
         form: markOpportunityLostFormConfig,
       })
@@ -1027,7 +1018,7 @@ function CrmClientLoaded({
       [...opportunityStages]
         .filter((s) => {
           const row = s as Record<string, unknown>
-          return row.isActive !== false && row.is_active !== false
+          return !!recordIdFromRow(row) && row.isActive !== false && row.is_active !== false
         })
         .sort(
           (a, b) =>
@@ -1037,7 +1028,7 @@ function CrmClientLoaded({
         .map((s, index) => {
           const row = s as Record<string, unknown>
           return {
-            id: String(row.id ?? ""),
+            id: String(recordIdFromRow(row)),
             title: String(row.name ?? row.id ?? "—"),
             colorClass:
               DEFAULT_KANBAN_COLUMN_COLORS[index % DEFAULT_KANBAN_COLUMN_COLORS.length] ??
@@ -1059,10 +1050,13 @@ function CrmClientLoaded({
           item: Record<string, unknown>
           toColumnId: string
         }) => {
+          const opportunityId = recordIdFromRow(item)
+          const stageId = parseRecordId(toColumnId)
+          if (!opportunityId || !stageId) throw new RangeError("Invalid opportunity or stage ID")
           await handleOpportunityStageMove({
-            opportunityId: rowIdBigInt(item),
+            opportunityId,
             companyId: rowCompanyId(item, operatingCompanyId),
-            stageId: BigInt(toColumnId),
+            stageId,
           })
         },
       },
@@ -1079,29 +1073,32 @@ function CrmClientLoaded({
         contactName: {
           kind: "text",
           save: async (row, value) => {
+            const recordId = requireRecordId(row)
             const contactName = requiredInlineText(
               value,
               t("crm.inlineEdit.leadNameRequired", { defaultValue: "A lead needs a contact name" }),
             )
-            await updateLeadAsync({ leadId: rowIdBigInt(row), params: { contactName } })
+            await updateLeadAsync({ leadId: recordId, params: { contactName } })
           },
         },
         expectedRevenue: {
           kind: "number",
           save: async (row, value) => {
+            const recordId = requireRecordId(row)
             const expectedRevenue = inlineNumberAtLeast(
               value,
               0,
               t("crm.inlineEdit.revenueInvalid", { defaultValue: "Enter a revenue of 0 or more" }),
             )
-            await updateLeadAsync({ leadId: rowIdBigInt(row), params: { expectedRevenue } })
+            await updateLeadAsync({ leadId: recordId, params: { expectedRevenue } })
           },
         },
         description: {
           kind: "markdown",
           save: async (row, value) => {
+            const recordId = requireRecordId(row)
             const description = String(value).trim()
-            await updateLeadAsync({ leadId: rowIdBigInt(row), params: { description: description || null } })
+            await updateLeadAsync({ leadId: recordId, params: { description: description || null } })
           },
         },
       }),
@@ -1113,12 +1110,13 @@ function CrmClientLoaded({
         name: {
           kind: "text",
           save: async (row, value) => {
+            const recordId = requireRecordId(row)
             const name = requiredInlineText(
               value,
               t("crm.inlineEdit.opportunityNameRequired", { defaultValue: "An opportunity needs a name" }),
             )
             await updateOpportunityAsync({
-              opportunityId: rowIdBigInt(row),
+              opportunityId: recordId,
               companyId: rowCompanyId(row, operatingCompanyId),
               params: { name },
             })
@@ -1127,13 +1125,14 @@ function CrmClientLoaded({
         expectedRevenue: {
           kind: "number",
           save: async (row, value) => {
+            const recordId = requireRecordId(row)
             const expectedRevenue = inlineNumberAtLeast(
               value,
               0,
               t("crm.inlineEdit.revenueInvalid", { defaultValue: "Enter a revenue of 0 or more" }),
             )
             await updateOpportunityAsync({
-              opportunityId: rowIdBigInt(row),
+              opportunityId: recordId,
               companyId: rowCompanyId(row, operatingCompanyId),
               params: { expectedRevenue },
             })
@@ -1142,8 +1141,9 @@ function CrmClientLoaded({
         description: {
           kind: "markdown",
           save: async (row, value) => {
+            const recordId = requireRecordId(row)
             await updateOpportunityAsync({
-              opportunityId: rowIdBigInt(row),
+              opportunityId: recordId,
               companyId: rowCompanyId(row, operatingCompanyId),
               params: { description: String(value).trim() },
             })
@@ -1187,30 +1187,30 @@ function CrmClientLoaded({
     stagesReady: moduleQueryState(opportunityStagesQuery).status === "ready" && opportunityStageOptions.length > 0,
     wonStageReady: moduleQueryState(opportunityStagesQuery).status === "ready" && wonStageId != null,
     lostReasonsReady: moduleQueryState(lostReasonsQuery).status === "ready" && lostReasonSelectOptions.some((option) => option.value !== ""),
-    orderSetupReady: moduleQueryState(pricelistsQuery).status === "ready" && moduleQueryState(warehousesQuery).status === "ready"
-      && pricelistSelectOptions.length > 0 && warehouseSelectOptions.length > 0 && wonStageId != null,
+    orderSetupReady: moduleQueryState(pricelistsQuery).status === "ready" && pricelistSelectOptions.length > 0 && wonStageId != null,
     activityTypesReady: activitiesRead.state.status === "ready" && moduleQueryState(activityTypesQuery).status === "ready" && activityTypeOptions.length > 0,
   }), [leadsRead.state.status, opportunitiesRead.state.status, contactsRead.state.status, checkPermission, isFormMutationPending,
     operatingCompanyId, opportunityStagesQuery, opportunityStageOptions.length, wonStageId, lostReasonsQuery, lostReasonSelectOptions,
-    pricelistsQuery, warehousesQuery, pricelistSelectOptions.length, warehouseSelectOptions.length, activitiesRead.state.status, activityTypesQuery, activityTypeOptions.length])
+    pricelistsQuery, pricelistSelectOptions.length, activitiesRead.state.status, activityTypesQuery, activityTypeOptions.length])
 
   const handleRecordAction = useCallback(async (kind: CrmRecordKind, action: CrmActionId, row: EntityRow) => {
+    const recordId = recordIdFromRow(row)
     const availability = crmWorkflowActions(kind, row, recordActionContext(kind)).find((item) => item.id === action)
-    if (!availability || availability.reason) {
+    if (!recordId || !availability || availability.reason) {
       showWorkflowToast({ kind: "info", title: t(`crm.workflow.reasons.${availability?.reason ?? "sourceUnavailable"}`) })
       return
     }
     phCapture("crm_record_action", { organization_id: organizationId, record_kind: kind, action })
     try {
       if (action === "qualify") {
-        await updateLead.mutateAsync({ leadId: rowIdBigInt(row), params: { state: "qualified" } })
+        await updateLead.mutateAsync({ leadId: recordId, params: { state: "qualified" } })
         showWorkflowToast({ kind: "success", title: t("crm.workflow.feedback.qualified") })
       } else if (action === "convertLead") openConvertLeadModal([row])
       else if (action === "changeStage") openChangeStageModal([row])
       else if (action === "won") await markOpportunityWon([row])
       else if (action === "lost") await markOpportunityLost([row])
       else if (action === "createOrder") openConvertOppModal([row])
-      else if (action === "followUp") setWorkflowModal({ kind: "scheduleActivity", targetKind: kind, targetId: rowIdBigInt(row), form: activityForm })
+      else if (action === "followUp") setWorkflowModal({ kind: "scheduleActivity", targetKind: kind, targetId: recordId, form: activityForm })
       else if (kind === "lead") openEditLeadDetailsModal([row])
       else if (kind === "opportunity") openEditOpportunityModal([row])
       else openEditContactModal([row])
@@ -1220,14 +1220,26 @@ function CrmClientLoaded({
   }, [recordActionContext, t, organizationId, updateLead, openConvertLeadModal, openChangeStageModal, markOpportunityWon,
     markOpportunityLost, openConvertOppModal, activityForm, openEditLeadDetailsModal, openEditOpportunityModal, openEditContactModal])
 
-  const renderRecordActions = useCallback((kind: CrmRecordKind, row: EntityRow) => (
-    <CrmRecordActions kind={kind} record={row} context={recordActionContext(kind)} onAction={(action, record) => handleRecordAction(kind, action, record)} />
-  ), [recordActionContext, handleRecordAction])
+  const renderRecordActions = useCallback((kind: CrmRecordKind, row: EntityRow, close: () => void) => {
+    const recordId = recordIdFromRow(row)
+    if (!recordId) return null
+    const tab = kind === "opportunity" ? "opportunities" : `${kind}s`
+    return <>
+      <CrmRecordActions kind={kind} record={row} context={recordActionContext(kind)} onAction={(action, record) => handleRecordAction(kind, action, record)} />
+      <AskAboutRecordButton
+        entityType={kind}
+        recordId={recordId}
+        label={crmRowChatterLabel(tab, row)}
+        activeTab={tab}
+        closeRecord={close}
+      />
+    </>
+  }, [recordActionContext, handleRecordAction])
 
   const leadRecordSheet = useMemo(
     (): EntityRecordSheetConfig => ({
       titleKey: "contactName",
-      actions: (record) => renderRecordActions("lead", record),
+      actions: (record, close) => renderRecordActions("lead", record, close),
       statusKey: "state",
       statusBadgeVariants: {
         new: "secondary",
@@ -1253,29 +1265,28 @@ function CrmClientLoaded({
       },
       detailConfig: leadDetail,
       auditTableName: "lead",
-      discussion: {},
       customTabs: [
         {
           id: "score",
           label: t("crm.scoring.tabLabel", "Score"),
-          content: (record) => (
+          content: withRecordId((recordId) => (
             <LeadScorePanel
               organizationId={organizationId}
-              leadId={rowIdBigInt(record)}
+              leadId={recordId}
             />
-          ),
+          )),
         },
         {
           id: "activity",
           label: t("crm.chatter.timeline"),
-          content: (record) => (
+          content: withRecordId((recordId, record) => (
             <CrmRecordChatter
               organizationId={organizationId}
               resModel="lead"
-              resId={rowIdBigInt(record)}
+              resId={recordId}
               recordTitle={crmRowChatterLabel("leads", record)}
             />
-          ),
+          )),
         },
       ],
     }),
@@ -1285,7 +1296,7 @@ function CrmClientLoaded({
   const opportunityRecordSheet = useMemo(
     (): EntityRecordSheetConfig => ({
       titleKey: "name",
-      actions: (record) => renderRecordActions("opportunity", record),
+      actions: (record, close) => renderRecordActions("opportunity", record, close),
       statusKey: "workflowStatus",
       statusBadgeVariants: { open: "info", won: "success", lost: "destructive" },
       statusBadgeLabels: {
@@ -1293,114 +1304,127 @@ function CrmClientLoaded({
       },
       detailConfig: opportunityDetail,
       auditTableName: "opportunity",
-      discussion: {},
       customTabs: [
         {
           id: "activity",
           label: t("crm.chatter.timeline"),
-          content: (record) => (
+          content: withRecordId((recordId, record) => (
             <div className="space-y-3">
               <OpportunityPresenceBanner
                 organizationId={organizationId}
-                opportunityId={rowIdBigInt(record)}
+                opportunityId={recordId}
                 userName={t("crm.presence.you", "You")}
               />
               <CrmRecordChatter
                 organizationId={organizationId}
                 resModel="opportunity"
-                resId={rowIdBigInt(record)}
+                resId={recordId}
                 recordTitle={crmRowChatterLabel("opportunities", record)}
               />
             </div>
-          ),
+          )),
         },
       ],
     }),
     [t, organizationId, opportunityDetail, renderRecordActions],
   )
 
+  const contactDetail = useMemo(() => contactDetailConfig(t), [t])
   const contactRecordSheet = useMemo(
     (): EntityRecordSheetConfig => ({
       titleKey: "name",
-      actions: (record) => renderRecordActions("contact", record),
-      detailConfig: contactDetailConfig(t),
+      actions: (record, close) => renderRecordActions("contact", record, close),
+      detailConfig: contactDetail,
+      overviewContent: (record) => (
+        <div className="space-y-4">
+          {contactsRead.state.status === "ready" && activitiesRead.state.status === "ready" && (
+            <ContactFollowupPanel
+              key={String(record.id)}
+              contact={record}
+              activities={activities}
+              scope={{ organizationId: orgId, companyId: operatingCompanyId }}
+            />
+          )}
+          <EntityDetail config={contactDetail} data={record} />
+        </div>
+      ),
       wide: true,
       auditTableName: "contact",
-      discussion: {},
       customTabs: [
         {
           id: "phones-and-roles",
           label: "Phones & roles",
-          content: (record) => (
+          content: withRecordId((recordId, record) => (
             <ContactIdentitiesPanel
               organizationId={organizationId}
-              contactId={rowIdBigInt(record)}
+              contactId={recordId}
               companyId={rowCompanyId(record, operatingCompanyId)}
             />
-          ),
+          )),
         },
         {
           id: "relationships",
           label: t("crm.relationships.tabLabel", "Relationships"),
-          content: (record) => (
+          content: withRecordId((recordId, record) => (
             <div className="space-y-4">
               <RelationshipInsightPanel
                 organizationId={organizationId}
-                contactId={rowIdBigInt(record)}
+                contactId={recordId}
               />
               <ContactRelationshipsPanel
                 organizationId={organizationId}
-                contactId={rowIdBigInt(record)}
+                contactId={recordId}
                 companyId={rowCompanyId(record, operatingCompanyId)}
               />
             </div>
-          ),
+          )),
         },
         {
           id: "consent",
           label: t("crm.consent.tabLabel", "Consent"),
-          content: (record) => (
+          content: withRecordId((recordId) => (
             <ContactConsentPanel
               organizationId={organizationId}
-              contactId={rowIdBigInt(record)}
+              contactId={recordId}
             />
-          ),
+          )),
         },
         {
           id: "inbox",
           label: t("crm.inbox.tabLabel", "Inbox"),
-          content: (record) => (
+          content: withRecordId((recordId) => (
             <CrmInboxPanel
               organizationId={organizationId}
-              contactId={rowIdBigInt(record)}
+              companyId={operatingCompanyId}
+              contactId={recordId}
             />
-          ),
+          )),
         },
         {
           id: "payments-and-messages",
           label: "Payments & messages",
-          content: (record) => (
+          content: withRecordId((recordId) => (
             <ContactPaymentsAndMessagesPanel
               organizationId={organizationId}
-              contactId={rowIdBigInt(record)}
+              contactId={recordId}
             />
-          ),
+          )),
         },
         {
           id: "activity",
           label: t("crm.chatter.timeline"),
-          content: (record) => (
+          content: withRecordId((recordId, record) => (
             <CrmRecordChatter
               organizationId={organizationId}
               resModel="contact"
-              resId={rowIdBigInt(record)}
+              resId={recordId}
               recordTitle={crmRowChatterLabel("contacts", record)}
             />
-          ),
+          )),
         },
       ],
     }),
-    [t, organizationId, operatingCompanyId, renderRecordActions],
+    [t, contactDetail, organizationId, operatingCompanyId, renderRecordActions, contactsRead.state.status, activitiesRead.state.status, activities, orgId],
   )
 
   const moduleConfig = useMemo((): ModuleConfig => {
@@ -1478,8 +1502,8 @@ function CrmClientLoaded({
             },
             onClick: async (rows) => {
               const row = rows[0]
-              if (!row) return
-              await deleteLead.mutateAsync(rowIdBigInt(row))
+              const recordId = requireRecordId(row)
+              await deleteLead.mutateAsync(recordId)
             },
           },
         ],
@@ -1610,7 +1634,7 @@ function CrmClientLoaded({
             }),
             onClick: async (rows) => {
               const row = rows[0]
-              if (!row) return
+              const recordId = requireRecordId(row)
               const active = activeCategories(contactCategories as Record<string, unknown>[])
               if (active.length === 0) throw new Error(t("crm.contactCategories.emptyMessage"))
               const values = await askForm({
@@ -1627,7 +1651,7 @@ function CrmClientLoaded({
               })
               if (!values) return
               await replaceContactCategories.mutateAsync({
-                contactId: rowIdBigInt(row).toString(),
+                contactId: recordId.toString(),
                 categoryIds: active.filter((c) => values[`cat-${String(c.id)}`] === true).map((c) => String(c.id)),
               })
             },
@@ -1642,9 +1666,10 @@ function CrmClientLoaded({
             }),
             onClick: async (rows) => {
               const row = rows[0]
-              if (!row) return
+              const recordId = requireRecordId(row)
               const values = await askForm({
                 title: t("crm.actions.removeContactCategory", { defaultValue: "Remove category" }),
+                size: "sm",
                 fields: [
                   {
                     id: "categoryId",
@@ -1660,7 +1685,7 @@ function CrmClientLoaded({
               const categoryId = values ? formText(values.categoryId) : undefined
               if (!categoryId) return
               await removeContactCategories.mutateAsync({
-                contactId: rowIdBigInt(row).toString(),
+                contactId: recordId.toString(),
                 categoryIds: [categoryId],
               })
             },
@@ -1684,8 +1709,8 @@ function CrmClientLoaded({
             },
             onClick: async (rows) => {
               const row = rows[0]
-              if (!row) return
-              await clearContactCategories.mutateAsync(rowIdBigInt(row).toString())
+              const recordId = requireRecordId(row)
+              await clearContactCategories.mutateAsync(recordId.toString())
             },
           },
           {
@@ -1708,8 +1733,8 @@ function CrmClientLoaded({
             },
             onClick: async (rows) => {
               const row = rows[0]
-              if (!row) return
-              await deleteContact.mutateAsync(rowIdBigInt(row))
+              const recordId = requireRecordId(row)
+              await deleteContact.mutateAsync(recordId)
             },
           },
         ],
@@ -1732,12 +1757,12 @@ function CrmClientLoaded({
             successMessage: t("common.actionCompleted", { action: t("crm.actions.markComplete") }),
             onClick: async (rows) => {
               const row = rows[0]
-              if (!row) return
+              const recordId = requireRecordId(row)
               if (row.isDone === true || String(row.state ?? "").toLowerCase() === "done") {
                 showWorkflowToast({ kind: "info", title: t("crm.actions.alreadyComplete") })
                 return
               }
-              await completeActivity.mutateAsync(rowIdBigInt(row))
+              await completeActivity.mutateAsync(recordId)
             },
           },
         ],
@@ -1763,7 +1788,7 @@ function CrmClientLoaded({
             }),
             onClick: async (rows) => {
               const row = rows[0]
-              if (!row) return
+              const recordId = requireRecordId(row)
               const values = await askForm({
                 title: t("crm.actions.editContactCategory", { defaultValue: "Edit category" }),
                 fields: [
@@ -1789,7 +1814,7 @@ function CrmClientLoaded({
               const name = formText(values.name)
               if (!name) throw new Error(t("crm.inlineEdit.nameRequired", { defaultValue: "A name is required" }))
               await updateContactCategory.mutateAsync({
-                categoryId: rowIdBigInt(row).toString(),
+                categoryId: recordId.toString(),
                 params: { name, color: formText(values.color) },
               })
             },
@@ -1813,8 +1838,8 @@ function CrmClientLoaded({
             },
             onClick: async (rows) => {
               const row = rows[0]
-              if (!row) return
-              await archiveContactCategory.mutateAsync(rowIdBigInt(row).toString())
+              const recordId = requireRecordId(row)
+              await archiveContactCategory.mutateAsync(recordId.toString())
             },
           },
         ],
@@ -1931,10 +1956,23 @@ function CrmClientLoaded({
           label: t("crm.myWork.title"),
           description: t("crm.myWork.description"),
           type: "custom" as const,
+          primaryAction: checkPermission("lead", "create").allowed ? (
+            <Button
+              type="button"
+              size="sm"
+              disabled={leadsRead.state.status !== "ready"}
+              onClick={() => setQuickActionForm({ form: newLeadForm(t), action: "createLead" })}
+              data-testid="module-create-crm-my-activities"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {t("crm.workflow.newLead")}
+            </Button>
+          ) : undefined,
           customContent: <CrmMyWorkPanel organizationId={organizationId} companyId={operatingCompanyId}
             activities={activitiesRead} opportunities={{ rows: enrichedOpportunities, state: opportunitiesRead.state }}
             leads={leadsRead} contacts={contactsRead} canComplete={checkPermission("activity", "write").allowed}
             canCreateLead={checkPermission("lead", "create").allowed}
+            hideCreateButton
             onCreateLead={() => setQuickActionForm({ form: newLeadForm(t), action: "createLead" })}
             onOpenRecord={(kind, id) => setFocusedRecord({ kind, id })} />,
         },
@@ -1943,7 +1981,7 @@ function CrmClientLoaded({
           label: t("crm.admin.tabLabel", "Pipeline admin"),
           type: "custom" as const,
           customContent: (
-            <div className="space-y-6">
+            <div className="space-y-(--group-gap)">
               <CrmPipelineAdminPanel organizationId={organizationId} />
               <SegmentRulesPanel organizationId={organizationId} />
               <CrmCountryPackPanel
@@ -2025,13 +2063,7 @@ function CrmClientLoaded({
 
   // Live KPI overrides
   const liveSections = useMemo(() => {
-    const { startMs, endMs } = timeRangeToMs(dashboardTimeRange)
-    const previousRange = previousPeriodMs(dashboardTimeRange)
-
-    const inCurrentRange = (row: Record<string, unknown>) =>
-      isTimestampInRange(recordTimestampMs(row), startMs, endMs)
-    const inPreviousRange = (row: Record<string, unknown>) =>
-      previousRange != null && isTimestampInRange(recordTimestampMs(row), previousRange.startMs, previousRange.endMs)
+    const { startMs, endMs, previousRange, inCurrentRange, inPreviousRange } = dashboardActivityRanges(dashboardTimeRange)
 
     const isActiveLead = (row: Record<string, unknown>) => {
       const s = leadStateRaw(row)
@@ -2065,11 +2097,6 @@ function CrmClientLoaded({
       const probability = Number(o.probability ?? 0)
       return s + revenue * (probability / 100)
     }, 0)
-    const latestSnapshot = (forecastSnapshots as Record<string, unknown>[])[0]
-    const latestSnapshotWeighted = latestSnapshot
-      ? Number(latestSnapshot.weightedPipeline ?? latestSnapshot.weighted_pipeline ?? 0)
-      : null
-
     const wonWithCampaign = opportunities.filter((o) => {
       const row = o as Record<string, unknown>
       return (
@@ -2119,14 +2146,6 @@ function CrmClientLoaded({
                   icon: "Target",
                 },
                 {
-                  label: t("crm.dashboard.forecastSnapshot", "Last forecast"),
-                  value:
-                    latestSnapshotWeighted == null
-                      ? "—"
-                      : `$${Math.round(latestSnapshotWeighted).toLocaleString()}`,
-                  icon: "BookUser",
-                },
-                {
                   label: t("crm.dashboard.openOpportunities"),
                   value: String(openOpportunities.length),
                   change: previousRange ? percentChange(currentOpenOpportunities.length, previousOpenOpportunities.length) : undefined,
@@ -2147,24 +2166,26 @@ function CrmClientLoaded({
             create_contact: () => setQuickActionForm({ form: newContactForm(t), action: "createContact" }),
             log_activity: () => setQuickActionForm({ form: newActivityForm(t), action: "createActivity" }),
             create_forecast_snapshot: () => {
-              if (!operatingCompanyId || operatingCompanyId === 0n) return
-              const now = Date.now()
+              if (!operatingCompanyId || operatingCompanyId === 0n || createForecastSnapshot.isPending) return
               const snapshotStart = insightPeriodRange?.startMs ?? startMs
               const snapshotEnd = insightPeriodRange?.endMs ?? endMs
-              if (!Number.isFinite(snapshotStart) || !Number.isFinite(snapshotEnd)) {
+              if (!Number.isFinite(snapshotStart) || !Number.isFinite(snapshotEnd) || snapshotEnd <= snapshotStart) {
                 showWorkflowToast({ kind: "error", title: t("common.error.title"), description: t("moduleInsights.forecastFinitePeriod", { defaultValue: "Choose a custom date range or a calendar preset before creating a forecast snapshot." }) })
                 return
               }
-              const endMsSafe = snapshotEnd > snapshotStart ? snapshotEnd : now
               createForecastSnapshot
                 .mutateAsync({
                   companyId: operatingCompanyId,
                   params: {
                     periodStart: stbTimestampFromDate(new Date(snapshotStart)),
-                    periodEnd: stbTimestampFromDate(new Date(endMsSafe)),
+                    periodEnd: stbTimestampFromDate(new Date(snapshotEnd)),
                     ownerId: undefined,
                     metadata: undefined,
                   } satisfies CreateCrmForecastSnapshotParams,
+                })
+                .then(() => {
+                  showWorkflowToast({ kind: "success", title: t("crm.dashboard.forecastSaved", { defaultValue: "Forecast snapshot saved" }) })
+                  return forecastSnapshotsQuery.refetch()
                 })
                 .catch((error: unknown) => {
                   showWorkflowToast({
@@ -2283,7 +2304,7 @@ function CrmClientLoaded({
         }
         return w
           })
-  }, [leads, opportunities, contacts, moduleConfig, opportunityStageOptions, stageById, dashboardTimeRange, insightPeriodRange, t, navigateToLeadsByState, opportunityStages, forecastSnapshots, createForecastSnapshot, operatingCompanyId])
+  }, [leads, opportunities, contacts, moduleConfig, opportunityStageOptions, stageById, dashboardTimeRange, insightPeriodRange, t, navigateToLeadsByState, opportunityStages, forecastSnapshotsQuery.refetch, createForecastSnapshot, operatingCompanyId])
 
   const config = useMemo(
     () =>
@@ -2325,12 +2346,15 @@ function CrmClientLoaded({
           t,
           now: new Date(),
           locale,
-          currencyCodeById: currencyCodeMap(kpiCurrencies as Record<string, unknown>[]),
+          currencyRows: kpiCurrencies,
+          sourceState: opportunitiesRead.state,
+          currencyState: moduleQueryState(currenciesQuery),
+          scope: { organizationId: orgId, companyId: operatingCompanyId },
         }),
         loading: opportunitiesLoading,
       },
     }),
-    [enrichedOpportunities, kpiCurrencies, opportunitiesLoading, t, locale],
+    [enrichedOpportunities, kpiCurrencies, opportunitiesLoading, opportunitiesRead.state, currenciesQuery, orgId, operatingCompanyId, t, locale],
   )
 
   const dataState = {
@@ -2364,7 +2388,7 @@ function CrmClientLoaded({
     : (workflowModal?.kind === "scheduleActivity" ? !workflowContext.canCreateActivity : !workflowContext.canWrite) ? "permissionRequired"
     : workflowModal?.kind === "scheduleActivity" && !workflowContext.activityTypesReady ? "activityTypeRequired"
     : (workflowModal?.kind === "convertLead" || workflowModal?.kind === "changeStage") && !workflowContext.stagesReady ? "stagesRequired"
-    : workflowModal?.kind === "convertOpp" && !workflowContext.orderSetupReady ? "orderSetupRequired"
+    : workflowModal?.kind === "convertOpp" && (!workflowContext.orderSetupReady || warehouseStatus !== "ready" || warehouseSelectOptions.length === 0) ? "orderSetupRequired"
     : workflowModal?.kind === "markOppLost" && !workflowContext.lostReasonsReady ? "lostReasonRequired" : undefined
   const workflowUsable = workflowModal == null || workflowUnavailableReason == null
 
@@ -2486,7 +2510,7 @@ function CrmClientLoaded({
         await convertLead.mutateAsync({ leadId: workflowModal.leadId, params: p })
       } else if (workflowModal.kind === "convertOpp") {
         const p = toConvertOpportunityParams(formData)
-        if (!p) throw new Error(t("crm.forms.convertToSaleOrder.validation.pricelistWarehouse"))
+        if (!p || !warehouseSelectOptions.some(choice => choice.value === String(formData.warehouseId))) throw new Error(t("crm.forms.convertToSaleOrder.validation.pricelistWarehouse"))
         await convertOppToOrder.mutateAsync({
           opportunityId: workflowModal.opportunityId,
           params: p,
@@ -2494,8 +2518,8 @@ function CrmClientLoaded({
         })
         phCapture("opportunity_converted_to_order", { organization_id: organizationId })
       } else if (workflowModal.kind === "assignTag") {
-        const tagId = formData.tagId
-        if (tagId == null || String(tagId).trim() === "") {
+        const tagId = recordIdFromForm(formData.tagId)
+        if (tagId == null) {
           throw new Error(t("crm.forms.assignTag.validation.tagId"))
         }
         await assignTag.mutateAsync({
@@ -2503,8 +2527,8 @@ function CrmClientLoaded({
           tagId: String(tagId),
         })
       } else if (workflowModal.kind === "assignCategory") {
-        const categoryId = formData.categoryId
-        if (categoryId == null || String(categoryId).trim() === "") {
+        const categoryId = recordIdFromForm(formData.categoryId)
+        if (categoryId == null) {
           throw new Error(t("crm.forms.assignCategory.validation.categoryId"))
         }
         await addContactCategories.mutateAsync({
@@ -2512,8 +2536,8 @@ function CrmClientLoaded({
           categoryIds: [String(categoryId)],
         })
       } else if (workflowModal.kind === "addSegment") {
-        const segmentId = formData.segmentId
-        if (segmentId == null || String(segmentId).trim() === "") {
+        const segmentId = recordIdFromForm(formData.segmentId)
+        if (segmentId == null) {
           throw new Error(t("crm.forms.addToSegment.validation.segmentId"))
         }
         await addToSegment.mutateAsync({
@@ -2536,8 +2560,8 @@ function CrmClientLoaded({
           })
         }
       } else if (workflowModal.kind === "markOppLost") {
-        const lostReasonId = formData.lostReasonId
-        if (lostReasonId == null || String(lostReasonId).trim() === "") {
+        const lostReasonId = recordIdFromForm(formData.lostReasonId)
+        if (lostReasonId == null) {
           throw new Error(t("crm.forms.markLost.validation.reasonRequired"))
         }
         // CRM-RI-011: `lost_reason_id` is now Option<Option<u64>> on the
@@ -2555,7 +2579,7 @@ function CrmClientLoaded({
         // `encodeValue`/`isSatsOption` in stdb-params-json.ts directly.
         const params: Record<string, unknown> = {
           desiredState: { tag: "Lost" },
-          lostReasonId: { some: { some: BigInt(String(lostReasonId)) } },
+          lostReasonId: { some: { some: lostReasonId } },
         }
         if (lostStageId != null) params.stageId = lostStageId
         await updateOpportunity.mutateAsync({
@@ -2726,7 +2750,15 @@ function CrmClientLoaded({
         assistantFormBlocked={quickActionForm !== null || workflowModal !== null || focusedRecord !== null}
         config={config}
         dashboardCompositionOwned
-        dashboardContent={<CompanyModuleInsights input={{ module: "crm", organizationId, companyId: operatingCompanyId, records: { rows: opportunities, state: opportunitiesRead.state }, currencies: { rows: kpiCurrencies, state: moduleQueryState(currenciesQuery) } }} sections={liveSections} onPeriodRangeChange={setInsightPeriodRange} />}
+        dashboardContent={<CompanyModuleInsights input={{ module: "crm", organizationId, companyId: operatingCompanyId, records: { rows: opportunities, state: opportunitiesRead.state }, currencies: { rows: kpiCurrencies, state: moduleQueryState(currenciesQuery) } }} sections={liveSections} onPeriodRangeChange={setInsightPeriodRange}
+          actionReadback={operatingCompanyId > 0n ? (
+            <ForecastSnapshotReadback
+              companyId={operatingCompanyId}
+              rows={forecastSnapshotsQuery.data ?? []}
+              state={moduleQueryState(forecastSnapshotsQuery)}
+              saving={createForecastSnapshot.isPending}
+            />
+          ) : undefined} />}
         data={data}
         dataLoading={dataLoading}
         dataState={dataState}
@@ -2789,7 +2821,6 @@ function CrmClientLoaded({
           if (workflowModal?.kind === "markOppLost") void lostReasonsQuery.refetch()
           if (workflowModal?.kind === "convertOpp") {
             void pricelistsQuery.refetch()
-            void warehousesQuery.refetch()
             void opportunityStagesQuery.refetch()
           }
         }}>{t("common.retry")}</Button> : undefined}
@@ -2827,7 +2858,7 @@ function CrmClientLoaded({
             csvImports.importOpportunity.isPending
           }
           onImport={async (csvData) => {
-            if (csvKind === "contact") await csvImports.importContact.mutateAsync(csvData)
+            if (csvKind === "contact") return csvImports.importContact.mutateAsync(csvData)
             else if (csvKind === "lead") await csvImports.importLead.mutateAsync(csvData)
             else await csvImports.importOpportunity.mutateAsync(csvData)
           }}

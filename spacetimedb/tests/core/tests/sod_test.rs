@@ -40,6 +40,7 @@ fn seed_sod_org(ctx: &ReducerContext) -> Result<(u64, u64, u64, u64), String> {
             currency_id: None,
             metadata: None,
         },
+        Default::default(),
     )?;
 
     create_sod_conflict_rule(

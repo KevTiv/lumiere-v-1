@@ -10,7 +10,7 @@ import {
 } from "@testing-library/react"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ModuleConfig } from "../lib/module-types"
-import { chooseSelectValue } from "../components/select-test-utils"
+import { chooseSelectValue, installSelectDomShims } from "../components/select-test-utils"
 
 const route = vi.hoisted(() => ({ query: "tab=fixed-assets&filter=id%3A7", push: vi.fn(), replace: vi.fn() }))
 vi.mock("next/navigation", () => ({
@@ -94,6 +94,15 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe("module task-area navigation", () => {
+  it("links the task area trigger to the portaled listbox with a stable module ID", () => {
+    installSelectDomShims()
+    render(<ModuleView config={config} />)
+    const trigger = screen.getByRole("combobox", { name: "Task area" })
+    expect(trigger.getAttribute("aria-controls")).toBe("module-area-accounting-options")
+    fireEvent.keyDown(trigger, { key: "Enter" })
+    expect(screen.getByRole("listbox").id).toBe(trigger.getAttribute("aria-controls"))
+  })
+
   it("keeps a singleton area's panel named without repeating its tab", () => {
     route.query = ""
     render(<ModuleView config={config} />)

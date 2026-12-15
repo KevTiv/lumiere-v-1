@@ -7,6 +7,104 @@ This plan covers CSV intake through verified records in the normal ERP modules.
 It builds on the
 [agent sandbox import plan](./agent-sandbox-import-onboarding-plan.md).
 
+## Finance Alpha import coverage
+
+The [machine-readable register](../../frontend/web/lib/alpha-import-coverage.json)
+audits the Wave 4 stack at `9557d1e6`. It records each entry point, its format
+and visibility conditions, the native implementation and scope, saved-task
+support, and served-build evidence. The [discovery types](../../frontend/web/lib/alpha-import-discovery.ts)
+provide the same read-only data to consumers. Run
+`node --test scripts/tests/alpha-import-coverage.test.mjs` to check the complete
+workspace profile, Settings keys, module CSV actions, and code anchors.
+
+- **Discovery.** A Finance Alpha surface or wizard key only controls where an
+  operator can find a flow. Some imports are confined to a module toolbar or
+  specialized form. For example, lots have a native registration and client
+  handler, with no action that opens the handler on the audited surface.
+- **Admission and authority.** The [native import registry](../../api-server/src/routes/import.rs)
+  distinguishes organization-only, organization-plus-currency and company
+  reducer arguments. Tracked requests also bind a company and check the
+  importing actor. CRM contact, lead and opportunity submission requires the
+  server's opt-in even when a module or wizard displays the action. Farm
+  discovery needs the selected company's Farm Operations pack and current
+  farm read permission. The farm import page also checks create access for
+  intake. The historical-document replay entry requires create access on
+  entries and lines, entry write access, payment-transaction read access and
+  reconciliation creation, plus callable replay capability.
+- **Saved tasks.** The [server catalog](../../api-server/src/routes/import_reviews/capabilities.rs)
+  distinguishes execution, reviewed record operations, native preview and
+  evidence-only destinations. The [task routes](../../api-server/src/routes/import_reviews/tasks.rs)
+  control original access and the explicit named handoff. A document intake
+  clerk can use the authorized document flow. The source review and
+  workflow endpoints still enforce [full administration and company scope](../../api-server/src/routes/import_reviews/mod.rs).
+  Held operations include their current recovery paths. They have no
+  execution action in the discovery data.
+- **Served evidence.** Each audited operation starts as `unverified` for
+  this baseline. Repository, hosted CI and historical pilot evidence below
+  remain reference material. Operation-level release proof requires an
+  identified served revision and exact authorized result links.
+
+### Earlier Alpha operation register
+
+Baseline checked on 15 November 2026 at
+[main `4e37059c`](https://github.com/KevTiv/lumiere-v-1/commit/4e37059c0b6b7841b0b9129a736a7896770f68bf).
+The Alpha profile at this revision has 18 surfaces. Track merged code, hosted
+checks, and verification on the served build for each operation.
+
+| Operation or surface | Repository evidence | Served verification or pending gate |
+| --- | --- | --- |
+| Assistant CSV/XLSX intake, Settings resume | Existing company-scoped saved tasks, immutable originals, preparation and grouped review. This increment saves explicit chat intent or starts inspection on drop, then uses the same task to prepare. | Reopen in a second chat and device. Exercise the deployed gateway and a provider outage. |
+| Accounting historical expense journals | Existing task-scoped proposals, draft header and line receipts, and verification in the Accounting workflow. | Run the approved isolated electricity replay and lost-response check. |
+| Sales customer summaries and Warehouse/Inventory recorded counts | [#422](https://github.com/KevTiv/lumiere-v-1/pull/422) adds views in the normal modules. The onboarding handoff records pilot readback. This increment discovers these operations in the server catalog and retains verified matches in the task that requested them. | Capture served revision and exact native record links for this increment. Recorded counts are historical observations. Movements and openings need their own native effects. |
+| Sales daily shop lines | [#427](https://github.com/KevTiv/lumiere-v-1/pull/427) merged with [green CI](https://github.com/KevTiv/lumiere-v-1/actions/runs/43707330312) and [E2E](https://github.com/KevTiv/lumiere-v-1/actions/runs/43707330083). [#429](https://github.com/KevTiv/lumiere-v-1/pull/429) registers its native owner in the saved import workspace. | Verify the release and exercise the task against the 907 prepared lines. |
+| Exact Activity and source revision links | [#424](https://github.com/KevTiv/lumiere-v-1/pull/424) adds scoped exact-record URLs and the saved history drawer. Follow its [hosted CI](https://github.com/KevTiv/lumiere-v-1/actions/runs/43707613029). | [#430](https://github.com/KevTiv/lumiere-v-1/pull/430) preserves the Shop Sales route, observation kind and record ID. Verify the authenticated route matrix. |
+| Assistant built-in skill availability | [#425](https://github.com/KevTiv/lumiere-v-1/pull/425) merged. Its [hosted CI](https://github.com/KevTiv/lumiere-v-1/actions/runs/43699798473) passed. | Verify against the served gateway and refreshed company roles. |
+| Documents originals and managed versions | [#426](https://github.com/KevTiv/lumiere-v-1/pull/426) merged with [hosted CI](https://github.com/KevTiv/lumiere-v-1/actions/runs/43702073289). Listed documents open in their owning company. | Add explicit version selection at import intake and authorize the same version on readback. |
+| Products, CRM contacts, Warehouse locations | Existing native previews with saved import job receipts. | Match exact saved rows and prove native duplicate and permission handling. CRM leads/opportunities and product prices require separate operations. |
+| Purchasing, employee Expenses, Fleet, Subscriptions | Native historical operation coverage is pending. Shop operating spend uses the Accounting operation when its evidence supports that effect. | Add native adapters and exact readback for each operation. |
+| Reports, Overview, Tasks, Approvals, Calendar | Existing workspace surfaces. Import-specific projections and native follow-up operations are pending. | Reconcile native counts and totals. Bind follow-ups and approvals to the exact saved task and group. |
+| Farm Batches | [#428](https://github.com/KevTiv/lumiere-v-1/pull/428) adds company-scoped farm imports behind its own admission. Follow its [hosted CI](https://github.com/KevTiv/lumiere-v-1/actions/runs/43709541745). | Integrate the native farm owner through the shared registry after merge and verify processing, costs and exact stock/valuation readback. Coordinate PostgreSQL migration sequence when merging. |
+
+### Shop Sales acceptance fixture
+
+The local proofs cover different boundaries of the saved import path.
+
+| Check | Evidence |
+| --- | --- |
+| Original workbook preparation | [CLI fixture](../../scripts/tests/test_shop_sales_workbook_acceptance.py) reads two selected worksheets with English, French, and Kinyarwanda wording. Three traceable sale lines total RWF 45,500.50. The fixture retains a RWF 0.01 subtotal difference, holds a line whose quantity and price disagree with the amount, and preserves two distinct source rows at the same physical row number on different sheets. |
+| Chat and Settings continuation | [Browser fixture](../../frontend/web/tests/chat-import-ui.spec.ts) previews Shop Sales, approves the ready rows, and reopens the exact results in another chat. Simulated HTTP receipts exercise the real chat and import components, including an already-present record and a Sales link with the exact record ID. |
+| PostgreSQL identity and scope | [Import review storage tests](../../api-server/src/routes/import_reviews/postgres_tests.rs) cover worksheet-aware identity and replay, preservation of legacy source matches, and confirmed stable sale-line references for changed exports. Run with `C4_TEST_PG=1` and the disposable PostgreSQL configuration from CI. |
+
+Deploy the worksheet-aware writer and migration 51 together. The migration
+replaces the previous four-part source constraint, which the earlier writer
+names as its `ON CONFLICT` target. Pause Sales and Warehouse backfill writes
+during the cutover. A rollback also needs the compatible database schema or the
+worksheet-aware writer. Restoring the previous constraint after accepting data
+from multiple worksheets can fail when worksheets share a source row number.
+
+The signed-in pilot remains pending. Its target comes from the prepared source
+lines below.
+
+| Shop | Source lines |
+| --- | ---: |
+| Kicukiro | 11 |
+| Kimironko | 275 |
+| Nyabugogo | 185 |
+| Zinia | 436 |
+| Total | 907 |
+
+An earlier disposable PostgreSQL run saved 907 synthetic lines totaling RWF
+29,477,500 and matched all 907 on replay. The pilot acceptance target is
+**RWF 71,406,345.45**. On the served release, confirm company and workbook scope,
+check the ready and held groups against the original sources, and approve the
+ready Shop Sales rows. Reopen from chat or Settings and check products, sale
+dates, quantities, unit prices, exact amounts, and source sheet and row references
+in Sales. Count each saved or matched record once. Run the exact-file replay and
+a changed-export replay where stable sale-line references are available. Keep
+rows with uncertain same-event identity for review. Verify zero duplicate sales
+and zero additional ledger and stock effects. Record the served revision, exact
+record links, verified totals, and remaining exceptions here.
+
 ## Scope
 
 Every uploaded file gets an intake result. Every source record the system can

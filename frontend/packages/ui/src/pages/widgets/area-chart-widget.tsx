@@ -5,7 +5,7 @@ import { useId } from "react"
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent } from "../../components/chart"
 import { formatChartTick } from "../../lib/chart-format"
-import { seriesChartConfig } from "../../charts/chart-kit"
+import { categoryClickProps, seriesChartConfig } from "../../charts/chart-kit"
 import type { AreaChartWidget as AreaChartWidgetType } from "../../lib/dashboard-types"
 
 export function AreaChartWidget({ data }: { data: AreaChartWidgetType["data"] }) {
@@ -15,7 +15,7 @@ export function AreaChartWidget({ data }: { data: AreaChartWidgetType["data"] })
   const config = seriesChartConfig(data.series.map((s) => ({ key: s.name, label: s.name })))
   return (
     <ChartContainer config={config} className="aspect-auto h-[300px] w-full">
-      <AreaChart data={data.values} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+      <AreaChart {...categoryClickProps(data.onCategoryClick)} data={data.values} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
         <defs>
           {data.series.map((s, index) => (
             <linearGradient key={s.name} id={`${gradientPrefix}-${index}`} x1="0" y1="0" x2="0" y2="1">

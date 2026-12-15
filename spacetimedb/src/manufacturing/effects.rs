@@ -12,10 +12,12 @@ use spacetimedb::{ReducerContext, Table};
 
 use crate::accounting::idempotency::accounting_operation_receipt;
 use crate::accounting::journal_entries::{account_move, account_move_line};
+use crate::core::business_changes::{capture_business_audit, merge_business_audit_changes};
 use crate::core::persistence::{
     record_organization_commit, OrganizationCommitInput, RowChange, RowChangeKind,
 };
 use crate::core::reference::document_sequence;
+use crate::helpers::AuditLogParams;
 use crate::inventory::quality::quality_check;
 use crate::inventory::stock::{stock_move, stock_move_line, stock_quant};
 use crate::inventory::tracking::stock_production_serial;
@@ -77,6 +79,7 @@ pub(crate) struct ManufacturingEffectSnapshot {
     workcenters: BTreeSet<u64>,
     serials: BTreeSet<u64>,
     before: SnapshotRows,
+    order_audit: Option<AuditLogParams>,
 }
 
 impl ManufacturingEffectSnapshot {
@@ -140,6 +143,7 @@ impl ManufacturingEffectSnapshot {
             workcenters: workcenter_id.into_iter().collect(),
             serials: serial_ids.iter().copied().collect(),
             before: BTreeMap::new(),
+            order_audit: None,
         };
         snapshot.before = snapshot.read_owned_rows(ctx, mo)?;
         Ok(snapshot)
@@ -470,7 +474,18 @@ impl ManufacturingEffectSnapshot {
         Ok(rows)
     }
 
-    pub(crate) fn record(mut self, ctx: &ReducerContext, operation_id: &str) -> Result<(), String> {
+    /// Keep a production transition's audit and its immutable history in the
+    /// same durable outcome as all stock, costing and work-order changes.
+    pub(crate) fn with_order_audit(mut self, audit: AuditLogParams) -> Self {
+        self.order_audit = Some(audit);
+        self
+    }
+
+    pub(crate) fn record(
+        mut self,
+        ctx: &ReducerContext,
+        operation_id: &'static str,
+    ) -> Result<(), String> {
         let mo = ctx
             .db
             .mrp_production()
@@ -482,6 +497,16 @@ impl ManufacturingEffectSnapshot {
         if changes.is_empty() {
             return Ok(());
         }
+        let evidence = match self.order_audit {
+            Some(audit) => {
+                let operation = operation_id
+                    .strip_prefix("erp.")
+                    .ok_or("invalid manufacturing operation")?;
+                capture_business_audit(ctx, self.organization_id, operation, audit)?
+            }
+            None => Vec::new(),
+        };
+        let changes = merge_business_audit_changes(changes, evidence)?;
         record_organization_commit(
             ctx,
             OrganizationCommitInput {
@@ -498,18 +523,28 @@ impl ManufacturingEffectSnapshot {
     }
 }
 
-pub(crate) fn record_created_order(ctx: &ReducerContext, mo: &MrpProduction) -> Result<(), String> {
+pub(crate) fn record_created_order(
+    ctx: &ReducerContext,
+    mo: &MrpProduction,
+    audit: AuditLogParams,
+) -> Result<(), String> {
+    let evidence =
+        capture_business_audit(ctx, mo.organization_id, "create_manufacturing_order", audit)?;
+    let changes = merge_business_audit_changes(
+        vec![RowChange::upsert_stdb_row(
+            "mrp_production",
+            json!({"id": mo.id}),
+            mo,
+        )?],
+        evidence,
+    )?;
     record_organization_commit(
         ctx,
         OrganizationCommitInput {
             organization_id: mo.organization_id,
             operation_id: "erp.create_manufacturing_order".to_string(),
             correlation_id: format!("manufacturing-order:{}:create", mo.id),
-            changes: vec![RowChange::upsert_stdb_row(
-                "mrp_production",
-                json!({"id": mo.id}),
-                mo,
-            )?],
+            changes,
         },
     )?;
     Ok(())

@@ -34,9 +34,20 @@ export function DailyWorkWorkspace({
       {summary ? (
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="max-w-3xl space-y-1">
-            <h2 className="text-2xl font-semibold tracking-tight">
-              {t("workBoard.title")}
-            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-2xl font-semibold tracking-tight">
+                {t("workBoard.title")}
+              </h2>
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full border border-divider bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground"
+                title={t("workspace.dailyWork.liveHint", {
+                  defaultValue: "Live queue reflecting current assignments for the active company.",
+                })}
+              >
+                <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                {t("common.live", { defaultValue: "Live" })}
+              </span>
+            </div>
             <p className="text-sm text-muted-foreground">
               {t("workspace.dailyWork.description", {
                 defaultValue:
@@ -71,6 +82,19 @@ export function DailyWorkWorkspace({
         active={!summary}
       >
         <div className="min-w-0 space-y-4">
+          {!summary ? (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full border border-divider bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground"
+                title={t("workspace.dailyWork.liveHint", {
+                  defaultValue: "Live queue reflecting current assignments for the active company.",
+                })}
+              >
+                <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                {t("common.live", { defaultValue: "Live" })}
+              </span>
+            </div>
+          ) : null}
           <WorkBoardWorkspace
             organizationId={organizationId}
             initialView="mine"
@@ -102,7 +126,7 @@ export function DailyWorkWorkspace({
           </details>
           {canReadProjects && (
             <nav
-              className="border-t pt-3 text-sm"
+              className="border-t border-divider pt-3 text-sm"
               aria-label={t("workspace.dailyWork.otherWork", {
                 defaultValue: "Other workspaces",
               })}

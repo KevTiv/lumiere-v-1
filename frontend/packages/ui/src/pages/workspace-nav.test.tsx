@@ -6,7 +6,7 @@ import type { ModuleTab, ModuleWorkspaceNav } from "../lib/module-types"
 import { WorkspaceNav } from "./workspace-nav"
 
 afterEach(cleanup)
-const tabs: ModuleTab[] = ["dashboard", "invoices", "credit-control", "bills", "taxes", "tax-groups"].map((id) => ({ id, label: id, type: "custom" }))
+const tabs: ModuleTab[] = ["dashboard", "invoices", "credit-control", "bills", "taxes", "tax-groups", "query-builder"].map((id) => ({ id, label: id, type: "custom" }))
 const config: ModuleWorkspaceNav = {
   label: "Accounting workspaces",
   workspaces: [
@@ -14,7 +14,10 @@ const config: ModuleWorkspaceNav = {
     { id: "receivables", label: "Receivables", tabIds: ["invoices", "credit-control"] },
     { id: "payables", label: "Payables", tabIds: ["bills"] },
   ],
-  overflow: [{ id: "setup", label: "Configuration", tabIds: ["taxes", "tax-groups"] }],
+  overflow: [
+    { id: "setup", label: "Configuration", tabIds: ["taxes", "tax-groups"] },
+    { id: "analysis", label: "Analysis", tabIds: ["query-builder"] },
+  ],
 }
 
 function Workspace({ initialTab = "dashboard" }: { initialTab?: string }) {
@@ -68,10 +71,20 @@ describe("WorkspaceNav", () => {
     render(<Workspace initialTab="taxes" />)
     expect(screen.getByRole("tab", { name: "taxes" }).getAttribute("aria-selected")).toBe("true")
     expect(screen.getByRole("tab", { name: "tax-groups" })).toBeTruthy()
-    fireEvent.keyDown(screen.getByRole("button", { name: "Advanced / Configuration" }), { key: "Enter" })
+    fireEvent.keyDown(screen.getByRole("button", { name: "Advanced / Configuration taxes" }), { key: "Enter" })
     const setting = await screen.findByRole("menuitem", { name: "taxes" })
     expect(setting.getAttribute("href")).toBe("/accounting?tab=taxes")
     expect(setting.getAttribute("aria-current")).toBe("page")
+  })
+
+  it("names the sole active overflow destination even when its menu is closed", () => {
+    render(<Workspace initialTab="query-builder" />)
+    expect(screen.queryByRole("tablist")).toBeNull()
+    expect(screen.queryByRole("menu")).toBeNull()
+    const overflow = screen.getByRole("button", { name: "Advanced / Configuration query-builder" })
+    expect(overflow.getAttribute("aria-current")).toBe("page")
+    fireEvent.click(screen.getByRole("link", { name: "Overview" }))
+    expect(screen.getByRole("button", { name: "Advanced / Configuration" }).getAttribute("aria-current")).toBeNull()
   })
 
   it("opens a configuration view and dismisses its menu after selection", async () => {

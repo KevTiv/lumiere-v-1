@@ -1,4 +1,4 @@
-import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import { parseRecordId, parseStrictU64 } from "@lumiere/erp-shared/u64"
 
 import { AmbiguousOperationEffectError, type CanonicalRecordRef } from "./operation-effect"
 
@@ -42,13 +42,21 @@ function exactFormConfig(
   const matches = rows.filter(
     (row) =>
       parseStrictU64(row.organizationId ?? row.organization_id) === organizationId &&
-      String(row.moduleId ?? row.module_id ?? "") === moduleId &&
-      String(row.formId ?? row.form_id ?? "") === formId,
+      (row.moduleId ?? row.module_id) === moduleId &&
+      (row.formId ?? row.form_id) === formId,
   )
   if (matches.length > 1) {
     throw new AmbiguousOperationEffectError(`Expected one form configuration, found ${matches.length}`)
   }
   return matches[0] ?? null
+}
+
+function publishedVersion(row: FormConfigEffectProjection): number {
+  const version = parseStrictU64(row.configVersion ?? row.config_version)
+  if (version == null || version === 0n || version > 0xffff_ffffn) {
+    throw new Error("Invalid published form version")
+  }
+  return Number(version)
 }
 
 /** The published version of a form before a publish, or null when it does not exist yet. */
@@ -59,7 +67,7 @@ export function formConfigVersion(
   formId: string,
 ): number | null {
   const row = exactFormConfig(rows, organizationId, moduleId, formId)
-  return row ? Number(row.configVersion ?? row.config_version) : null
+  return row ? publishedVersion(row) : null
 }
 
 /**
@@ -76,9 +84,9 @@ export function resolveFormPublishEffect(
   const row = exactFormConfig(rows, organizationId, moduleId, formId)
   if (!row) return null
   if ((row.isActive ?? row.is_active) !== true) return null
-  if (Number(row.configVersion ?? row.config_version) !== (priorVersion ?? 0) + 1) return null
+  if (publishedVersion(row) !== (priorVersion ?? 0) + 1) return null
   const id = parseStrictU64(row.id)
-  return id === undefined ? null : { resource: "form-configs", id: id.toString() }
+  return id ? { resource: "form-configs", id: id.toString() } : null
 }
 
 /** Lowercase hex SHA-256 of the exact UTF-8 text sent to the import reducer. */
@@ -88,9 +96,12 @@ export async function sha256Hex(text: string): Promise<string> {
 }
 
 function jobSha256(metadata: unknown): string | null {
-  if (typeof metadata !== "string") return null
+  const raw = metadata && typeof metadata === "object" && "some" in metadata && Object.keys(metadata).length === 1
+    ? metadata.some
+    : metadata
+  if (typeof raw !== "string") return null
   try {
-    const parsed: unknown = JSON.parse(metadata)
+    const parsed: unknown = JSON.parse(raw)
     if (parsed && typeof parsed === "object" && "sha256" in parsed) {
       const value = (parsed as { sha256?: unknown }).sha256
       return typeof value === "string" ? value : null
@@ -99,6 +110,46 @@ function jobSha256(metadata: unknown): string | null {
     return null
   }
   return null
+}
+
+function importJobRef(id: bigint): ImportJobRecordRef {
+  return { resource: "import-jobs", id: id.toString(), href: `/settings/import-jobs/${id}` }
+}
+
+/**
+ * Legacy imports can accept identical files more than once. Only a new,
+ * unambiguous job can belong to this dispatch. Include rejected rows in the
+ * comparison so a failed submission cannot select a concurrent success.
+ */
+export function resolveAssistantImportJob(
+  before: readonly ImportJobEffectProjection[],
+  after: readonly ImportJobEffectProjection[],
+  organizationId: bigint,
+  tableName: string,
+  sha256: string,
+): (ImportJobRecordRef & { status: "success" | "partial" | "failed" }) | null {
+  const previous = new Set(before.map((job) => parseRecordId(job.id)))
+  if (previous.has(undefined) || !/^[a-f0-9]{64}$/.test(sha256)) return null
+  // The job history is bounded. If its whole window rolled over, another
+  // submission of the same file may be the only one still visible.
+  if (previous.size && !after.some((job) => previous.has(parseRecordId(job.id)))) return null
+  const candidates = after.filter((job) =>
+    !previous.has(parseRecordId(job.id)) &&
+    parseRecordId(job.organizationId ?? job.organization_id) === organizationId &&
+    (job.tableName ?? job.table_name) === tableName,
+  )
+  let match: ImportJobEffectProjection | undefined
+  for (const job of candidates) {
+    const digest = jobSha256(job.metadata)
+    if (!digest || !/^[a-f0-9]{64}$/.test(digest)) return null
+    if (digest !== sha256) continue
+    if (match) return null
+    match = job
+  }
+  const id = parseRecordId(match?.id)
+  const status = match?.status
+  if (!id || (status !== "success" && status !== "partial" && status !== "failed")) return null
+  return { ...importJobRef(id), status }
 }
 
 /**
@@ -114,15 +165,13 @@ export function resolveImportCommitEffect(
   const matches = jobs.filter(
     (job) =>
       parseStrictU64(job.organizationId ?? job.organization_id) === organizationId &&
-      String(job.tableName ?? job.table_name ?? "") === tableName &&
-      ["success", "partial"].includes(String(job.status ?? "")) &&
+      (job.tableName ?? job.table_name) === tableName &&
+      (job.status === "success" || job.status === "partial") &&
       jobSha256(job.metadata) === sha256,
   )
   if (matches.length > 1) {
     throw new AmbiguousOperationEffectError(`Expected one import job, found ${matches.length}`)
   }
-  const id = parseStrictU64(matches[0]?.id)
-  return id === undefined
-    ? null
-    : { resource: "import-jobs", id: id.toString(), href: `/settings/import-jobs/${id}` }
+  const id = parseRecordId(matches[0]?.id)
+  return id ? importJobRef(id) : null
 }

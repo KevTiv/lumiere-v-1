@@ -13,6 +13,9 @@ use serde::Deserialize;
 use serde_json::Value;
 use stdb_client::StdbClient;
 
+use crate::wire_decode::{
+    row_bool, row_f64, row_string, row_string_list, row_u64_by_key as row_u64,
+};
 use crate::{ai_agent::ResolvedAgentConfig, providers::llm::normalize_provider};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -652,63 +655,8 @@ fn sql_escape(value: &str) -> String {
     value.replace('\'', "''")
 }
 
-fn snake(key: &str) -> String {
-    let mut out = String::with_capacity(key.len() + 4);
-    for ch in key.chars() {
-        if ch.is_ascii_uppercase() {
-            out.push('_');
-            out.push(ch.to_ascii_lowercase());
-        } else {
-            out.push(ch);
-        }
-    }
-    out
-}
-
-fn field<'a>(row: &'a Value, key: &str) -> Option<&'a Value> {
-    let snake = snake(key);
-    row.get(key).or_else(|| row.get(&snake))
-}
-
-fn row_string(row: &Value, key: &str) -> Option<String> {
-    field(row, key).and_then(Value::as_str).map(str::to_string)
-}
-
-fn row_u64(row: &Value, key: &str) -> Option<u64> {
-    field(row, key).and_then(|value| {
-        value
-            .as_u64()
-            .or_else(|| value.as_str().and_then(|raw| raw.parse().ok()))
-    })
-}
-
-fn row_f64(row: &Value, key: &str) -> Option<f64> {
-    field(row, key).and_then(|value| {
-        value
-            .as_f64()
-            .or_else(|| value.as_str().and_then(|raw| raw.parse().ok()))
-    })
-}
-
-fn row_bool(row: &Value, key: &str) -> Option<bool> {
-    field(row, key).and_then(Value::as_bool)
-}
-
-fn row_string_list(row: &Value, key: &str) -> Vec<String> {
-    field(row, key)
-        .and_then(Value::as_array)
-        .map(|values| {
-            values
-                .iter()
-                .filter_map(Value::as_str)
-                .map(str::to_string)
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::sync::Mutex;
 
@@ -901,6 +849,103 @@ mod tests {
             )]),
             fallbacks: HashMap::new(),
         }
+    }
+
+    pub(crate) async fn route_chat_prompt_through_provider_switch(objective: String) -> Value {
+        use crate::{
+            orchestrator::{
+                intelligence::{GenerationProvider, GenerationRequest},
+                intelligence_router::{ConfiguredIntelligenceRouter, RoutedGenerationProvider},
+                spend_admission::tests::FakeLedger,
+            },
+            providers::{llm::LlmClient, readiness_tests::test_config},
+        };
+        use axum::{extract::State, routing::post, Json, Router};
+        use serde_json::json;
+        use std::sync::Arc;
+
+        async fn complete(
+            State(requests): State<Arc<Mutex<Vec<Value>>>>,
+            Json(request): Json<Value>,
+        ) -> Json<Value> {
+            let response = json!({
+                "model": request["model"],
+                "choices": [{"message": {"content": "fixture answer"}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 16, "completion_tokens": 4},
+            });
+            requests.lock().unwrap().push(request);
+            Json(response)
+        }
+
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut config = test_config();
+        config.kong_llm_url = Some(format!("http://{}", listener.local_addr().unwrap()));
+        let app = Router::new()
+            .route("/v1/chat/completions", post(complete))
+            .with_state(requests.clone());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let transport = LlmClient::from_config(&config).unwrap();
+        let ledger = FakeLedger::configured();
+        let store = FakeStore::new();
+        let agent = agent();
+        let role = IntelligenceRole::Generation;
+        let routes = [
+            (1, "mistral", "fixture-mistral"),
+            (2, "gemini", "fixture-gemini"),
+        ];
+        for (version, provider, model) in routes {
+            let mut model_profile = profile("assistant-history-generation", role, model);
+            model_profile.provider = provider.into();
+            model_profile.reference.version = version;
+            let mut configured = policy();
+            configured.version = version;
+            configured
+                .defaults
+                .insert(role, model_profile.reference.clone());
+            store.insert_profile(7, model_profile);
+            store.insert_policy(7, configured);
+        }
+        let request = GenerationRequest {
+            objective,
+            context: json!({"surface": "rag_generation"}),
+            format: "grounded JSON answer".into(),
+            response_format: Default::default(),
+            instructions: None,
+            max_tokens: Some(128),
+        };
+        for (version, provider, model) in routes {
+            let policy_ref = format!("default@{version}");
+            let resolver =
+                IntelligenceRouteResolver::new_governed(&store, 7, &agent, Some(&policy_ref))
+                    .unwrap();
+            let router = ConfiguredIntelligenceRouter::new(resolver);
+            let result = RoutedGenerationProvider::new(
+                &router,
+                &transport,
+                &ledger,
+                &agent,
+                7,
+                9,
+                u64::from(version),
+            )
+            .generate(request.clone())
+            .await
+            .unwrap();
+            assert_eq!(result.provider, provider);
+            assert_eq!(result.model, model);
+        }
+        server.abort();
+
+        let requests = requests.lock().unwrap();
+        assert_eq!(requests.len(), routes.len());
+        for (request, (_, _, model)) in requests.iter().zip(routes) {
+            assert_eq!(request["model"], model);
+        }
+        assert_eq!(requests[0]["messages"], requests[1]["messages"]);
+        let user = &requests[0]["messages"][1];
+        assert_eq!(user["role"], "user");
+        serde_json::from_str(user["content"].as_str().unwrap()).unwrap()
     }
 
     #[tokio::test]

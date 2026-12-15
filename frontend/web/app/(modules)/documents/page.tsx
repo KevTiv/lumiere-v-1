@@ -4,7 +4,6 @@ import { DocumentsClient } from "./documents-client"
 
 const SSR_RESOURCES = [
   "documents",
-  "documents-deleted",
   "document-versions",
   "knowledge-articles",
   "knowledge-categories",
@@ -21,7 +20,6 @@ export default async function DocumentsPage() {
 
   const [
     documents,
-    deletedDocuments,
     _documentVersions,
     articles,
     categories,
@@ -33,7 +31,6 @@ export default async function DocumentsPage() {
   return (
     <DocumentsClient
       initialDocuments={documents}
-      initialDeletedDocuments={deletedDocuments}
       initialArticles={articles}
       initialCategories={categories}
       initialFolders={folders}

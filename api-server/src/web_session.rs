@@ -13,6 +13,30 @@ use crate::error::ApiError;
 use crate::session::{resolve_api_session, ApiSession};
 use crate::state::AppState;
 
+/// Forward the original API credential after OrgSession verification so the gateway
+/// can recheck grants. WorkOS may resolve a different native token internally.
+/// An explicit Authorization header always takes precedence over the cookie.
+pub(crate) fn presented_api_token(
+    headers: &HeaderMap,
+    cookies: &Cookies,
+) -> Result<String, ApiError> {
+    if let Some(value) = headers.get(AUTHORIZATION) {
+        return value
+            .to_str()
+            .ok()
+            .and_then(|value| value.strip_prefix("Bearer "))
+            .map(str::trim)
+            .filter(|token| !token.is_empty())
+            .map(str::to_owned)
+            .ok_or(ApiError::Unauthorized);
+    }
+    cookies
+        .get("stdb_token")
+        .map(|cookie| cookie.value().trim().to_owned())
+        .filter(|token| !token.is_empty())
+        .ok_or(ApiError::Unauthorized)
+}
+
 /// Authenticated organization context. It never chooses a client or a company.
 /// Place after Path/Query extraction to preserve their existing rejection order.
 pub struct OrgSession {
@@ -57,6 +81,24 @@ mod tests {
         body::Body,
         http::{Request, StatusCode},
     };
+
+    #[test]
+    fn forwarded_token_trims_credentials_and_rejects_invalid_explicit_headers() {
+        let cookies = Cookies::default();
+        cookies.add(tower_cookies::Cookie::new("stdb_token", "  cookie  "));
+        let mut headers = HeaderMap::new();
+        assert_eq!(presented_api_token(&headers, &cookies).unwrap(), "cookie");
+        headers.insert(AUTHORIZATION, "Bearer   token  ".parse().unwrap());
+        assert_eq!(presented_api_token(&headers, &cookies).unwrap(), "token");
+        headers.insert(
+            AUTHORIZATION,
+            axum::http::HeaderValue::from_bytes(&[0xff]).unwrap(),
+        );
+        assert!(matches!(
+            presented_api_token(&headers, &cookies),
+            Err(ApiError::Unauthorized)
+        ));
+    }
 
     #[test]
     fn organization_context_rejects_missing_session_or_membership() {

@@ -30,10 +30,13 @@ use crate::session::{load_field_access_context, parse_stdb_identity_hex};
 use crate::state::AppState;
 use crate::trusted_context::TrustedOperationContext;
 use crate::web_session::OrgSession;
+use crate::wire_format::decimal_id;
 use crate::workflow_reads::bounded_windows::{BoundedIdReader, ID_WINDOW};
 
 mod general;
+mod source_links;
 mod sources;
+pub(super) use sources::verified_import_destination;
 #[cfg(test)]
 mod tests;
 
@@ -66,10 +69,20 @@ struct HistoryQuery {
     company_id: u64,
     cursor: Option<String>,
     limit: Option<u32>,
+    event_id: Option<String>,
 }
 
 impl HistoryQuery {
     fn validate(&self, record_id: u64) -> Result<usize, ApiError> {
+        if self.event_id.is_some() {
+            return Err(ApiError::BadRequest(
+                "eventId is only supported for module activity".into(),
+            ));
+        }
+        self.validate_page(record_id)
+    }
+
+    fn validate_page(&self, record_id: u64) -> Result<usize, ApiError> {
         let limit = self.limit.unwrap_or(MAX_PAGE_SIZE);
         if self.company_id == 0 || record_id == 0 || !(1..=MAX_PAGE_SIZE).contains(&limit) {
             return Err(ApiError::BadRequest(
@@ -151,16 +164,6 @@ fn required_nullable_string<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<String>, D::Error> {
     Option::<String>::deserialize(deserializer)
-}
-
-fn decimal_id(value: &str) -> Option<u64> {
-    if value.is_empty()
-        || !value.bytes().all(|byte| byte.is_ascii_digit())
-        || (value.len() > 1 && value.starts_with('0'))
-    {
-        return None;
-    }
-    value.parse().ok()
 }
 
 fn cell<'a>(row: &'a Value, snake: &str, camel: &str) -> Option<&'a Value> {
@@ -481,6 +484,10 @@ pub(super) fn router() -> Router<Arc<AppState>> {
         .route(
             "/history/records/:resource/:id/sources",
             get(sources::record_sources_get),
+        )
+        .route(
+            "/history/records/:resource/:id/source-links",
+            get(source_links::list).post(source_links::attach),
         )
         .route_layer(middleware::from_fn(no_store))
 }

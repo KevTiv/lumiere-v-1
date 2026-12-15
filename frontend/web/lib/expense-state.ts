@@ -1,3 +1,5 @@
+import { expenseSheetState, expenseState } from "@lumiere/erp-shared/state-registry"
+
 /**
  * Normalize SpacetimeDB enum JSON (tag, single-key object, or string) to a variant name.
  */
@@ -17,14 +19,14 @@ export function expenseVariantTag(v: unknown): string {
 export function mapExpenseRow(row: Record<string, unknown>): Record<string, unknown> {
   return {
     ...row,
-    state: expenseVariantTag(row.state),
+    state: expenseState.id(row.state) ?? '',
   }
 }
 
 export function mapExpenseSheetRow(row: Record<string, unknown>): Record<string, unknown> {
   return {
     ...row,
-    state: expenseVariantTag(row.state),
+    state: expenseSheetState.id(row.state) ?? '',
   }
 }
 

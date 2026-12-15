@@ -1,6 +1,22 @@
 # Alpha history coverage inventory
 
-The [generated register](alpha-history-inventory.json) indexes source ownership and history signals for the ten current alpha business modules and their supporting surfaces. It extends the existing Finance inventory parsers and canonical operation identities. The [implementation plan](../plans/alpha-erp-history-and-sources.md) defines the coverage and release requirements.
+The [generated register](alpha-history-inventory.json) indexes source ownership and history signals for the current alpha workspaces and their supporting surfaces. It extends the existing Finance inventory parsers and canonical operation identities. The [implementation plan](../plans/alpha-erp-history-and-sources.md) defines the coverage and release requirements.
+
+## Expanded workspace activity
+
+The Activity drawer shows captured changes only after checking current access to the source record and its fields. A new producer starts collecting evidence when deployed. Older audit rows remain outside this history.
+
+| Workspace | Included sources and limits |
+| --- | --- |
+| Distributor | Existing sales-order changes. A delivery exception is a view of that order. |
+| HR | Leave status changes only. Leave details, employee records and payroll are excluded. |
+| Manufacturing | Production order states, product IDs, quantities and raw move counts. The production snapshot merges evidence into its existing commit only for callers that supply an order audit. |
+| Point of sale | Session opening and closing. The current register must belong to the selected company. Cash balances and payments are excluded. |
+| Projects | Project names, task creation and state changes, and timesheet decisions. Rates and rejection reasons are excluded. |
+| Proposals | Selected commercial fields, status, award approval summaries and conversion to a sales order. |
+| Workflows | Published and retired versions plus recorded instance changes. Shared versions require an explicit organization-wide source. |
+
+Farm batches, AI harness runs and skill revisions retain their own source views. Import receipts can identify a submitted row even when no business change was captured.
 
 Each operation row records its actual native source, canonical identity, exposure, affected module candidates, direct capture/audit signals, persistence registration signals and remaining entry-path, field-policy and runtime checks. API source-review decisions, source admission and import recovery appear separately under `service_paths`, since they do not have native reducer identities. `provider_contracts` distinguishes company-owned `business_change`, organization-wide `organization_business_change`, PostgreSQL source decisions, import-row receipts and immutable review/import bindings.
 
@@ -15,13 +31,13 @@ Source signals describe what can be observed statically:
 | `guarded-owner-fallback-no-private-capture` | The standalone writer is blocked by the complete-owner policy. It retains legacy audit until that exact owner merges evidence into its source outcome. |
 | `capture-not-merged-no-private-history` | Private rows were staged, but no registered exact owner merge was observed on this entry path. The rows do not count as durable private history. |
 | `capture-policy-unresolved-no-private-history` | A dynamic producer operation could not be resolved to a closed owner policy. |
-| `conditional-typed-import-owner-not-universal-history` | The tracked-import owner merges exact source and evidence for its five declared targets. Other CSV entity branches remain outside this conditional contract. |
+| `conditional-typed-import-owner-not-universal-history` | The tracked-import owner merges exact source and evidence for its six declared targets. Other CSV entity branches remain outside this conditional contract. |
 | `import-receipt-only-no-material-change-evidence` | An exact imported-row mapping was observed. It does not establish material edit history or original source bytes. |
 | `domain-evidence-only-not-shared-private-history` | A domain event, version or run record was observed. Its source authority and API integration remain separate from shared private history. |
 | `no-direct-history-signal` | No supported direct or delegated capture/audit/receipt signal was observed. Ambiguous calls, callbacks and deeper delegation remain owner review work. |
 | `source-unresolved` | The native implementation could not be resolved. Contract evidence alone cannot certify capture. |
 
-Session exposure is a transport boundary. Module source ownership does not establish a current enabled browser path, and broad source files can contain operations outside a bounded alpha workspace. The register therefore preserves `entry-path-review-required-not-proven-by-session-exposure`. Linked project tasks, employee reference imports and communications do not admit their hidden standalone modules.
+Session exposure is a transport boundary. Module source ownership does not establish a current enabled browser path, and broad source files can contain operations outside a bounded alpha workspace. The register therefore preserves `entry-path-review-required-not-proven-by-session-exposure`. A linked record or reference import cannot admit a hidden module.
 
 `capture_start` and `runtime_evidence` stay unset until the owner supplies deployed proof. The static generator never upgrades a row to runtime-certified history. Overview is an authorized aggregate reader and owns no mutation candidates.
 
@@ -29,7 +45,7 @@ The delegated scan follows at most six call levels and 256 unambiguous function 
 
 `write_business_audit` and `write_private_business_audit` create a standalone evidence journal only when the owner policy allows it. Protected owners retain legacy audit through those writers until their source outcome integrates the evidence. `capture_business_audit` and `capture_private_business_audit` stage rows for a caller; they count as an observed owner integration only when the registered owner merges that vector into its canonical commit. The generic evidence journal is registered separately from complete C2 business outcomes and never grants module or operation completeness.
 
-`typed_import_capture_producers` records the import staging owner's actual match cases and source scopes: product imports are organization-wide, ledger entries and lines are company-owned, and contacts/stock locations retain their optional source company. Direct CSV entry points stage evidence without establishing a complete durable outcome. The sealed tracked-import owner can merge job, mappings, errors, exact source rows and audit-linked evidence for these five targets. Its `conditional_outcomes` classification does not certify other `import_csv_tracked` entities or add universal C2 coverage. Per-target provider candidates remain separate from universal private-provider counts; each canonical operation still appears once.
+`typed_import_capture_producers` records the import staging owner's actual match cases and source scopes: product imports are organization-wide, Sales orders, ledger entries and lines are company-owned, and contacts/stock locations retain their optional source company. Direct CSV entry points stage evidence without establishing a complete durable outcome. The sealed tracked-import owner can merge job, mappings, errors, exact source rows and audit-linked evidence for these targets. The Sales branch requires the custom import marker or a workbook receipt. Its `conditional_outcomes` classification does not certify other `import_csv_tracked` entities or add universal C2 coverage. Per-target provider candidates remain separate from universal private-provider counts; each canonical operation still appears once.
 
 The review/import binding provider verifies saved confirmed source values and revision, then retains an immutable request/content/row binding. That prepared binding alone cannot establish that a native record was created; the source reader must match the exact native import outcome.
 

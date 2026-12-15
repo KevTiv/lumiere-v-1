@@ -2,6 +2,7 @@
 import type { HistoryItem } from "../messages/whatsapp-history-types"
 import { WhatsAppHandoff, recordHistoryUse, verifyHistoryUse } from "../../../components/whatsapp-handoff"
 import { historyCurrencyMatches, historyMarker, paymentDefaults, saveHistoryEntry, useHistoryGuard } from "@/lib/whatsapp-submit"
+import { accountAssetState, accountMoveState, accountMoveType, accountPaymentState } from "@lumiere/erp-shared/state-registry"
 import { buildManualInvoiceCatalog, manualInvoiceAccountChoices, manualInvoiceJournalChoices, manualInvoiceTaxChoices } from "./features/manual-invoice-catalog"
 import { journalImportReadinessAction, journalLineImportReadinessAction } from "./journal-import-readiness"
 import { useTaxDeadlineAdministration } from "./features/use-tax-deadline-administration"
@@ -9,6 +10,7 @@ import { useTaxGroupAdministration } from "./features/use-tax-group-administrati
 import { useTaxJurisdictionAdministration } from "./features/use-tax-jurisdiction-administration"
 import { useTaxScheduleAdministration } from "./features/use-tax-schedule-administration"
 import { ModuleWorkView } from "../../../components/work-board/module-work-view"
+import { reportBasisKey, reportPeriod } from "../reports/report-workspace-model"
 import { filterStatementJournalItems, parseStatementDrilldown } from "../reports/statement-drilldown"
 import { moduleWorkBoardTabId } from "@lumiere/ui/lib/module-types"
 import { useCurrencyFormat } from "@lumiere/ui"
@@ -23,10 +25,14 @@ import { agingShareRows, agingTotals, collectionRate, singleCurrencyId, revenueV
 import { currencyCodeMap } from "@lumiere/ui/lib/kpi-tiles"
 import { formatChartValue, type ChartValueFormat } from "@lumiere/ui/lib/chart-format"
 import { AccountantOverview } from "./accountant-overview"
+import { LedgerSourceAction } from "./ledger-source-action"
 import { BillDocumentIntake } from "./bill-document-intake"
 import { currencyCatalogContainsId } from "@/lib/accounting-setup-reference"
 import { useInvoicePersonalization } from "@lumiere/query-hooks/hooks/invoice-personalization"
-import { useExplainErpError } from "@/lib/erp-ai-context"
+import { useExplainErpError, useOpenErpAiChat } from "@/lib/erp-ai-context"
+import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import type { AccountMove as LedgerMove } from "@lumiere/ui/lib/accounting-types"
+import { ledgerProductSkus } from "@lumiere/ui/lib/accounting-ledger-references"
 import { invoiceSellerFromCompany, invoiceSellerCompanyFromQueryRow, isInvoiceSellerIdentityReady } from "@lumiere/erp-shared/invoice-personalization"
 import { formatInvoiceMoney, resolveDraftInvoiceDocument } from "../../../../packages/ui/src/accounting-components/invoice-document"
 import { ReconciliationWorkbench, type ReconciliationOutcome, type ReconciliationStatusResult } from "../../../../packages/ui/src/accounting-components/reconciliation-workbench"
@@ -41,11 +47,14 @@ import type { FormValues } from "@lumiere/ui/lib/form-types"
 import { ReconciliationMoveLineProvider } from "@lumiere/ui/forms/reconciliation-move-line-picker"
 import { reconciliationAccountChoices, reconciliationPartnerChoices, reconciliationSelectionIssue, type ReconciliationSelectionIssue } from "@lumiere/ui/lib/reconciliation-widget-choices"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { useErpSession } from "@lumiere/erp-session"
+import { QuickCreateCompanyNotice } from "@lumiere/ui/pages/module-quick-create"
 import { OwnerQueueScope } from "../../../components/owner-queue-scope"
 import { isDraftVendorBill, isOwnerQueue, overdueInvoiceInputsComplete, overduePostedInvoices } from "@/lib/owner-queues"
 import { useClearModuleUrlFilter, useModuleUrlFilters } from "@lumiere/ui/lib/module-url-filters"
-import { useErpSession } from "@lumiere/erp-session"
+import { useCompanyHandoff } from "@/lib/use-company-handoff"
 import { canUseModuleData, mergeModuleStates, moduleCollection } from "@lumiere/ui/lib/module-data-state"
 import { useTranslation } from "@lumiere/i18n"
 import { useConfirmDialog } from "@lumiere/ui/hooks/use-confirm-dialog"
@@ -111,9 +120,6 @@ import {
   intercompanyRulesTableConfig,
   intercompanyTransactionsTableConfig,
   Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
   DialogTitle,
   csvImportForm,
   RecordChatterDialog,
@@ -124,7 +130,8 @@ import {
   type AccountingReadinessItem,
   type AccountingSetupReadinessInput,
 } from "@lumiere/ui"
-import type { BadgeVariant, EntityAction, EntityRecordSheetConfig, FormField, EntityRow, EntityTableConfig, EntityViewConfig, FormConfig, ModuleConfig } from "@lumiere/ui"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
+import type { BadgeVariant, EntityAction, EntityRecordSheetConfig, FormField, EntityTableConfig, EntityViewConfig, FormConfig, ModuleConfig } from "@lumiere/ui"
 import {
   accountingParamsToJson,
   analyticParamsToJson,
@@ -162,6 +169,7 @@ import {
   toCreateFiscalYearParams,
   toUpdateFiscalYearParams,
   accountPeriodStateTag,
+  canEditAccountPeriod,
   accountPeriodRowToFormDefaults,
   toCreateAccountPeriodParams,
   toUpdateAccountPeriodParams,
@@ -187,7 +195,7 @@ import {
   toCreateAmortizationScheduleParamsFromForm,
 } from "@/lib/accounting-create-params"
 import type { ClearablePatch } from "@/lib/accounting-create-params"
-import { optionalBigIntU64 } from "@lumiere/erp-shared/form-coercion"
+import { optionalBigIntU64, optionalTrimmedString as optionalText } from "@lumiere/erp-shared/form-coercion"
 import {
   ACCOUNT_MOVE_BUNDLE_COLUMNS,
   ACCOUNT_MOVE_IMPORT_BUNDLE,
@@ -411,11 +419,11 @@ import {
   currencyOptionsFromRows,
 } from "@/lib/form-lookup"
 import { useCurrencies } from "@lumiere/query-hooks/hooks/settings"
-import { useToast } from "@/hooks/use-toast"
+import { toast } from "sonner"
 import { showWorkflowToast } from "@lumiere/ui/lib/workflow-toast"
 import { useWorkflowSurface } from "@/hooks/use-workflow-surface"
 import { useInvoiceToPaymentWorkflow } from "@lumiere/query-hooks/hooks/accounting/invoice-workflow"
-import { isPaymentRegistrable, variantTag } from "@lumiere/erp-workflows"
+import { canPresentFiscalYearAction, isPaymentRegistrable, variantTag } from "@lumiere/erp-workflows"
 import { withNone } from "./tax-setup-wire"
 import {
   ASSET_TYPES,
@@ -487,6 +495,7 @@ import {
   resolveDefaultCogsInventoryAccountIds,
 } from "@/lib/accounting-post-draft"
 import { Button } from "@lumiere/ui/components/button"
+import { ImportMenu } from "@lumiere/ui/components/import-menu"
 import { cn } from "@lumiere/ui/lib/utils"
 import { TablePager, usePagedRows } from "@lumiere/ui/components/table-pager"
 
@@ -499,7 +508,7 @@ function copyAsRecords<T extends object>(rows: readonly T[]): Record<string, unk
 }
 
 function moveTypeTag(row: Record<string, unknown>): string {
-  return enumTag(row.moveType ?? row.move_type)
+  return accountMoveType.id(row.moveType ?? row.move_type) ?? ""
 }
 
 function paymentTermValueTag(
@@ -509,12 +518,6 @@ function paymentTermValueTag(
   if (s === "Percent") return { tag: "Percent" }
   if (s === "Fixed") return { tag: "Fixed" }
   return { tag: "Balance" }
-}
-
-function moveStateStr(row: Record<string, unknown>): string {
-  const v = row.state
-  if (v != null && typeof v === "object" && "tag" in v) return String((v as { tag: string }).tag)
-  return String(v ?? "")
 }
 
 /** SpacetimeDB timestamp JSON → milliseconds since epoch. */
@@ -531,12 +534,6 @@ function dateInputToStdbTimestamp(value: unknown, fallback = new Date()) {
     if (!Number.isNaN(d.getTime())) return stbTimestampFromDate(d)
   }
   return stbTimestampFromDate(fallback)
-}
-
-function optionalText(value: unknown): string | undefined {
-  if (value == null) return undefined
-  const text = String(value).trim()
-  return text === "" ? undefined : text
 }
 
 function toUpdateBudgetParams(
@@ -567,24 +564,6 @@ function toUpdateBudgetLineParams(
     dateTo: formData.dateTo ? dateInputToStdbTimestamp(formData.dateTo) : undefined,
     metadata: formData.metadata == null ? undefined : optionalText(formData.metadata) ?? null,
   }
-}
-
-function budgetStateStr(row: Record<string, unknown>): string {
-  const v = row.state
-  if (v != null && typeof v === "object" && "tag" in v) return String((v as { tag: string }).tag)
-  return String(v ?? "")
-}
-
-function assetStateTag(row: Record<string, unknown>): string {
-  const v = row.state
-  if (v != null && typeof v === "object" && "tag" in v) return String((v as { tag: string }).tag)
-  return String(v ?? "")
-}
-
-function paymentStateTag(row: Record<string, unknown>): string {
-  const v = row.state
-  if (v != null && typeof v === "object" && "tag" in v) return String((v as { tag: string }).tag)
-  return String(v ?? "")
 }
 
 function paymentTermIsActive(row: Record<string, unknown>): boolean {
@@ -652,29 +631,20 @@ export function AccountingClient(props: AccountingClientProps) {
 }
 
 function AccountingClientLoaded(props: AccountingClientLoadedProps) {
-  const { companyIds, setActiveCompanyId } = useErpSession()
+  const { activeCompanyReady } = useErpSession()
+  const switchingCompany = useCompanyHandoff()
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(props.organizationId)
   const retainedCompany = useRef(operatingCompanyId)
   if (operatingCompanyId != null) retainedCompany.current = operatingCompanyId
-  useEffect(() => {
-    const rawCompanyId = new URLSearchParams(window.location.search).get("companyId")
-    if (!rawCompanyId) return
-    const companyId = Number(rawCompanyId)
-    if (
-      !Number.isSafeInteger(companyId) ||
-      companyId <= 0 ||
-      !companyIds?.includes(companyId)
-    ) return
-    setActiveCompanyId?.(companyId)
-    window.history.replaceState(window.history.state, "", "/accounting")
-  }, [companyIds, setActiveCompanyId])
+  if (switchingCompany) return <p role="status">Switching operating company…</p>
   if (retainedCompany.current == null) {
     return (
-      <div className="space-y-4 rounded-lg border border-dashed p-6 text-sm text-muted-foreground" role="status">
+      <div className="space-y-4 rounded-lg border border-dashed p-(--group-gap) text-sm text-muted-foreground" role="status">
+        <QuickCreateCompanyNotice moduleId="accounting" ready={activeCompanyReady !== false} />
         <p>Select an active company to open the accounting workspace.</p>
         <a
           href="/settings?section=finance-setup"
-          className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
+          className="inline-flex min-h-(--control-height) items-center rounded-(--control-radius) bg-primary px-3 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
         >
           Complete Finance setup
         </a>
@@ -705,10 +675,9 @@ function AccountingClientReady({
     const query = params.toString()
     router.replace(`${pathname}${query ? `?${query}` : ""}`, { scroll: false })
   }, [clearModuleFilter, pathname, router, searchParams])
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const explainError = useExplainErpError()
   const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog()
-  const { toast } = useToast()
   const { askForm: showForm, cancelForm, formDialog } = useFormDialog()
   const [promptWorkspace, setPromptWorkspace] = useState<string | null>(null)
   const [moduleFormWorkspace, setModuleFormWorkspace] = useState<string | null>(null)
@@ -734,6 +703,19 @@ function AccountingClientReady({
     accountingTabIds,
     { history: "push" },
   )
+  const openErpAiChat = useOpenErpAiChat()
+  const askAboutMove = useCallback((move: LedgerMove) => {
+    const recordId = parseStrictU64(move.id)
+    if (!companyAvailable || recordId == null || recordId === 0n ||
+      String(move.companyId) !== String(operatingCompanyId) ||
+      String(move.organizationId) !== String(organizationId)) return
+    openErpAiChat({ selection: {
+      activeTab: "journal-entries",
+      entityType: "account_move",
+      entityId: recordId.toString(),
+      selectionSummary: move.name || `#${recordId}`,
+    } })
+  }, [companyAvailable, openErpAiChat, operatingCompanyId, organizationId])
   const askForm = useCallback(async (request: Parameters<typeof showForm>[0]) => {
     setPromptWorkspace(accountingActiveTab)
     try { return await showForm(request) }
@@ -1262,14 +1244,12 @@ function AccountingClientReady({
         return
       }
       const first = readiness.blockingItems[0]
-      toast({
-        variant: "destructive",
-        title: `${first?.label ?? "Accounting setup"} is required`,
+      toast.error(`${first?.label ?? "Accounting setup"} is required`, {
         description:
           first?.reason ?? "Complete the accounting setup requirements shown above first.",
       })
     },
-    [readinessByAction, toast],
+    [readinessByAction],
   )
 
   const requestAccountingAction = useCallback(
@@ -1323,11 +1303,9 @@ function AccountingClientReady({
         return
       }
       if (item.id === "base-currency") {
-        toast({
-          title: "Base currency needs administrator repair",
+        toast.error("Base currency needs administrator repair", {
           description:
             "This operating company has no valid base currency. Keep this company selected and repair its company record before posting or importing accounting history.",
-          variant: "destructive",
         })
         return
       }
@@ -1338,7 +1316,7 @@ function AccountingClientReady({
       } else if (item.id.endsWith("-account")) setAccountingActiveTab("accounts")
       else setAccountingActiveTab("taxes")
     },
-    [setAccountingActiveTab, toast],
+    [setAccountingActiveTab],
   )
 
   const partnerSelectOptions = useMemo(() => {
@@ -1414,6 +1392,30 @@ function AccountingClientReady({
       ]),
     [allMoves, saleOrders],
   )
+  const ledgerProductReadAllowed = checkPermission("product", "read").allowed && productsRead.state.status === "ready"
+  const ledgerSkus = useMemo(
+    () => ledgerProductSkus(ledgerProductReadAllowed ? products : [], BigInt(organizationId)),
+    [ledgerProductReadAllowed, products, organizationId],
+  )
+  const ledgerDocumentReadAllowed = companyAvailable
+    && checkPermission("document", "read").allowed
+    && checkPermission("document_version", "read").allowed
+  const renderLedgerSources = useCallback((resource: "account_move" | "account_move_line", recordId: unknown, companyId: unknown) => {
+    const id = parseStrictU64(recordId)
+    if (id == null || id === 0n || parseStrictU64(companyId) !== operatingCompanyId) return null
+    return <LedgerSourceAction
+      resource={resource}
+      recordId={String(id)}
+      companyId={String(operatingCompanyId)}
+      organizationId={BigInt(organizationId)}
+    />
+  }, [operatingCompanyId, organizationId])
+  const renderMoveSources = useCallback((move: LedgerMove) => (
+    renderLedgerSources("account_move", move.id, move.companyId)
+  ), [renderLedgerSources])
+  const renderLineSources = useCallback((line: { id?: unknown; companyId?: unknown }) => (
+    renderLedgerSources("account_move_line", line.id, line.companyId)
+  ), [renderLedgerSources])
 
   const openCreateAccountPayment = useCallback(
     () =>
@@ -1571,6 +1573,8 @@ function AccountingClientReady({
     const linesConfig = accountMoveLinesTableConfig(t, {
       accountLabelMap,
       sourceDocumentLabelMap,
+      productSkus: ledgerSkus,
+      renderSources: ledgerDocumentReadAllowed ? (row) => renderLedgerSources("account_move_line", row.id, row.companyId) : undefined,
     })
     return {
       titleKey: "name",
@@ -1605,7 +1609,7 @@ function AccountingClientReady({
         },
       ],
     }
-  }, [t, accountMoveLines, accountLabelMap, sourceDocumentLabelMap])
+  }, [t, accountMoveLines, accountLabelMap, sourceDocumentLabelMap, ledgerSkus, ledgerDocumentReadAllowed, renderLedgerSources])
 
   /**
    * Record sheet for invoices and bills: move overview + lines + audit trail,
@@ -1656,7 +1660,7 @@ function AccountingClientReady({
 
   const draftMoveSelectOptions = useMemo(() => {
     const drafts = (allMoves as Record<string, unknown>[]).filter(
-      (m) => moveStateStr(m) === "Draft",
+      (m) => accountMoveState.id(m.state) === "Draft",
     )
     if (drafts.length === 0) {
       return [{ value: "", label: t("accounting.forms.addAccountMoveLine.fields.noDraftMoves"), disabled: true }]
@@ -1739,7 +1743,7 @@ function AccountingClientReady({
 
   const postedPaymentMoveSelectOptions = useMemo(() => {
     const posted = (allMoves as Record<string, unknown>[]).filter(
-      (m) => moveStateStr(m) === "Posted" && moveTypeTag(m) === "Entry",
+      (m) => accountMoveState.id(m.state) === "Posted" && moveTypeTag(m) === "Entry",
     )
     const fromApi = accountMoveRowsToSelectOptions(posted)
     if (fromApi.length > 0) return fromApi
@@ -1756,7 +1760,7 @@ function AccountingClientReady({
     const open = (allMoves as Record<string, unknown>[]).filter((m) => {
       const mt = moveTypeTag(m)
       if (mt !== "OutInvoice" && mt !== "InInvoice") return false
-      if (moveStateStr(m) !== "Posted") return false
+      if (accountMoveState.id(m.state) !== "Posted") return false
       return Number(m.amountResidual ?? 0) > 0.001
     })
     const fromApi = accountMoveRowsToSelectOptions(open)
@@ -2465,11 +2469,11 @@ function AccountingClientReady({
             label: t("accounting.entities.fiscalYears.actions.openSelected"),
             requiresSelection: true,
             selection: "multiple",
-            isApplicable: (rows) => rows.some((row) => fiscalYearStateTag(row as Record<string, unknown>) === "Draft"),
+            isApplicable: (rows) => rows.some((row) => canPresentFiscalYearAction(row, "open")),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.fiscalYears.actions.openSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (fiscalYearStateTag(r as Record<string, unknown>) === "Draft") {
+                if (canPresentFiscalYearAction(r, "open")) {
                   await openFiscalYear.mutateAsync(BigInt(String(r.id)))
                 }
               }
@@ -2480,11 +2484,11 @@ function AccountingClientReady({
             label: t("accounting.entities.fiscalYears.actions.closeSelected"),
             requiresSelection: true,
             selection: "multiple",
-            isApplicable: (rows) => rows.some((row) => fiscalYearStateTag(row as Record<string, unknown>) === "Running"),
+            isApplicable: (rows) => rows.some((row) => canPresentFiscalYearAction(row, "close")),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.fiscalYears.actions.closeSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (fiscalYearStateTag(r as Record<string, unknown>) === "Running") {
+                if (canPresentFiscalYearAction(r, "close")) {
                   await closeFiscalYear.mutateAsync(BigInt(String(r.id)))
                 }
               }
@@ -2496,11 +2500,11 @@ function AccountingClientReady({
             requiresSelection: true,
             selection: "multiple",
             variant: "destructive",
-            isApplicable: (rows) => rows.some((row) => fiscalYearStateTag(row as Record<string, unknown>) === "Draft"),
+            isApplicable: (rows) => rows.some((row) => canPresentFiscalYearAction(row, "delete")),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.fiscalYears.actions.deleteSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (fiscalYearStateTag(r as Record<string, unknown>) === "Draft") {
+                if (canPresentFiscalYearAction(r, "delete")) {
                   await deleteFiscalYear.mutateAsync(BigInt(String(r.id)))
                 }
               }
@@ -2901,13 +2905,35 @@ function AccountingClientReady({
             label: t("accounting.entities.accountPeriods.actions.openSelected"),
             requiresSelection: true,
             selection: "multiple",
-            isApplicable: (rows) => rows.some((row) => accountPeriodStateTag(row as Record<string, unknown>) === "Draft"),
+            isApplicable: (rows) => rows.some((row) => accountPeriodStateTag(row) === "Draft"),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.accountPeriods.actions.openSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (accountPeriodStateTag(r as Record<string, unknown>) === "Draft") {
+                if (accountPeriodStateTag(r) === "Draft") {
                   await openAccountPeriod.mutateAsync(BigInt(String(r.id)))
                 }
+              }
+            },
+          },
+          {
+            id: "ap-reopen",
+            label: t("accounting.entities.accountPeriods.actions.reopen"),
+            permission: { resource: "account_period", action: "admin" },
+            requiresSelection: true,
+            selection: "single",
+            isApplicable: (rows) => rows.length === 1 && accountPeriodStateTag(rows[0]!) === "Closed" &&
+              checkPermission("account_period", "admin").allowed && checkPermission("account_period", "write").allowed,
+            confirm: {
+              title: t("accounting.entities.accountPeriods.actions.reopen"),
+              description: ([row]) => t("accounting.entities.accountPeriods.actions.confirmReopen", {
+                period: String(row?.name ?? row?.id),
+              }),
+              confirmLabel: t("accounting.entities.accountPeriods.actions.reopen"),
+              cancelLabel: t("common.cancel"),
+            },
+            onClick: async ([period]) => {
+              if (period && accountPeriodStateTag(period) === "Closed") {
+                await openAccountPeriod.mutateAsync(BigInt(String(period.id)))
               }
             },
           },
@@ -2916,11 +2942,11 @@ function AccountingClientReady({
             label: t("accounting.entities.accountPeriods.actions.closeSelected"),
             requiresSelection: true,
             selection: "multiple",
-            isApplicable: (rows) => rows.some((row) => accountPeriodStateTag(row as Record<string, unknown>) === "Open"),
+            isApplicable: (rows) => rows.some((row) => accountPeriodStateTag(row) === "Open"),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.accountPeriods.actions.closeSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (accountPeriodStateTag(r as Record<string, unknown>) === "Open") {
+                if (accountPeriodStateTag(r) === "Open") {
                   await closeAccountPeriod.mutateAsync(BigInt(String(r.id)))
                 }
               }
@@ -2932,11 +2958,11 @@ function AccountingClientReady({
             requiresSelection: true,
             selection: "multiple",
             variant: "destructive",
-            isApplicable: (rows) => rows.some((row) => accountPeriodStateTag(row as Record<string, unknown>) !== "Closed"),
+            isApplicable: (rows) => rows.some((row) => canEditAccountPeriod(row)),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.accountPeriods.actions.deleteSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (accountPeriodStateTag(r as Record<string, unknown>) !== "Closed") {
+                if (canEditAccountPeriod(r)) {
                   await deleteAccountPeriod.mutateAsync(BigInt(String(r.id)))
                 }
               }
@@ -2945,7 +2971,7 @@ function AccountingClientReady({
         ],
       },
     }
-  }, [t, openAccountPeriod, closeAccountPeriod, deleteAccountPeriod])
+  }, [t, checkPermission, openAccountPeriod, closeAccountPeriod, deleteAccountPeriod])
 
   const fixedAssetsEntityConfig = useMemo((): EntityViewConfig => {
     const base = fixedAssetsTableConfig(t)
@@ -3208,11 +3234,11 @@ function AccountingClientReady({
             label: t("accounting.entities.fixedAssets.actions.confirmSelected"),
             requiresSelection: true,
             selection: "multiple",
-            isApplicable: (rows) => rows.some((row) => assetStateTag(row as Record<string, unknown>) === "Draft"),
+            isApplicable: (rows) => rows.some((row) => accountAssetState.id(row.state) === "Draft"),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.fixedAssets.actions.confirmSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (assetStateTag(r as Record<string, unknown>) === "Draft") {
+                if (accountAssetState.id(r.state) === "Draft") {
                   await confirmAccountAsset.mutateAsync(BigInt(String(r.id)))
                 }
               }
@@ -3223,11 +3249,11 @@ function AccountingClientReady({
             label: t("accounting.entities.fixedAssets.actions.closeSelected"),
             requiresSelection: true,
             selection: "multiple",
-            isApplicable: (rows) => rows.some((row) => assetStateTag(row as Record<string, unknown>) === "Running"),
+            isApplicable: (rows) => rows.some((row) => accountAssetState.id(row.state) === "Running"),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.fixedAssets.actions.closeSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (assetStateTag(r as Record<string, unknown>) === "Running") {
+                if (accountAssetState.id(r.state) === "Running") {
                   await closeAccountAsset.mutateAsync(BigInt(String(r.id)))
                 }
               }
@@ -3242,12 +3268,12 @@ function AccountingClientReady({
               rows.length > 0 &&
               rows.every(
                 (row) =>
-                  assetStateTag(row as EntityRow) === "Running",
+                  accountAssetState.id(row.state) === "Running",
               ),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.fixedAssets.actions.computeDepreciation") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (assetStateTag(r as EntityRow) === "Running") {
+                if (accountAssetState.id(r.state) === "Running") {
                   await computeDepreciationBoard.mutateAsync(BigInt(String(r.id)))
                 }
               }
@@ -3262,13 +3288,13 @@ function AccountingClientReady({
             isApplicable: (rows) =>
               rows.length > 0 &&
               rows.every((row) => {
-                const state = assetStateTag(row as EntityRow)
+                const state = accountAssetState.id(row.state)
                 return state === "Running" || state === "Close"
               }),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.fixedAssets.actions.disposeSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                const state = assetStateTag(r as EntityRow)
+                const state = accountAssetState.id(r.state)
                 if (state === "Running" || state === "Close") {
                   await disposeAccountAsset.mutateAsync({
                     assetId: BigInt(String(r.id)),
@@ -3284,11 +3310,11 @@ function AccountingClientReady({
             requiresSelection: true,
             selection: "multiple",
             variant: "destructive",
-            isApplicable: (rows) => rows.some((row) => assetStateTag(row as Record<string, unknown>) === "Draft"),
+            isApplicable: (rows) => rows.some((row) => accountAssetState.id(row.state) === "Draft"),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.fixedAssets.actions.deleteSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (assetStateTag(r as Record<string, unknown>) === "Draft") {
+                if (accountAssetState.id(r.state) === "Draft") {
                   await deleteAccountAsset.mutateAsync(BigInt(String(r.id)))
                 }
               }
@@ -3345,13 +3371,13 @@ function AccountingClientReady({
             selection: "multiple",
             variant: "destructive",
             isApplicable: (rows) => rows.some((row) => {
-              const st = paymentStateTag(row as Record<string, unknown>)
+              const st = accountPaymentState.id(row.state)
               return st === "NotPaid" || st === "Paid"
             }),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.payments.actions.cancelSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                const st = paymentStateTag(r as Record<string, unknown>)
+                const st = accountPaymentState.id(r.state)
                 if (st === "NotPaid" || st === "Paid") {
                   await cancelAccountPayment.mutateAsync(BigInt(String((r as Record<string, unknown>).id)))
                 }
@@ -3520,6 +3546,8 @@ function AccountingClientReady({
     const base = accountMoveLinesTableConfig(t, {
       accountLabelMap,
       sourceDocumentLabelMap,
+      productSkus: ledgerSkus,
+      renderSources: ledgerDocumentReadAllowed ? (row) => renderLedgerSources("account_move_line", row.id, row.companyId) : undefined,
     })
     const view = base.view as EntityTableConfig
     return {
@@ -3548,7 +3576,7 @@ function AccountingClientReady({
         ],
       },
     }
-  }, [t, deleteAccountMoveLine, organizationId, operatingCompanyId, accountLabelMap, sourceDocumentLabelMap, allMoves])
+  }, [t, deleteAccountMoveLine, organizationId, operatingCompanyId, accountLabelMap, sourceDocumentLabelMap, allMoves, ledgerSkus, ledgerDocumentReadAllowed, renderLedgerSources])
 
   // Helper to get intercompany rule active state
   const intercompanyRuleIsActive = useCallback((row: Record<string, unknown>): boolean => {
@@ -3774,7 +3802,7 @@ function AccountingClientReady({
   const postDraft = useCallback(
     (move: unknown) => {
       const row = move as Record<string, unknown>
-      if (!row.id) return
+      if (!row.id || accountMoveState.id(row.state) !== "Draft") return
       const id = row.id as string | number | bigint
       const mt = moveTypeTag(row)
       if (isInvoiceLikeMoveType(mt)) {
@@ -3794,15 +3822,13 @@ function AccountingClientReady({
       setInvoiceDocBusy("download")
       await downloadDocumentPdf("account-move", Number(target.id))
     } catch (e) {
-      toast({
-        variant: "destructive",
-        title: t("accounting.invoices.invoiceActions.download"),
+      toast.error(t("accounting.invoices.invoiceActions.download"), {
         description: e instanceof Error ? e.message : String(e),
       })
     } finally {
       setInvoiceDocBusy(null)
     }
-  }, [selectedInvoice, toast, t])
+  }, [selectedInvoice, t])
 
   const handleInvoiceArchivePdf = useCallback(async () => {
     if (!selectedInvoice?.id) return
@@ -3814,20 +3840,17 @@ function AccountingClientReady({
         saveGenerated: documentUploads.submitGenerated,
         name: String(selectedInvoice.name ?? `Invoice ${selectedInvoice.id}`),
       })
-      toast({
-        title: "Archived to Documents",
+      toast.success("Archived to Documents", {
         description: "PDF stored as a linked document version.",
       })
     } catch (e) {
-      toast({
-        variant: "destructive",
-        title: "Archive PDF",
+      toast.error("Archive PDF", {
         description: e instanceof Error ? e.message : String(e),
       })
     } finally {
       setInvoiceDocBusy(null)
     }
-  }, [selectedInvoice, documentUploads, toast])
+  }, [selectedInvoice, documentUploads])
 
   const handleInvoiceSendEmail = useCallback((move?: { id?: unknown }) => {
     const id = optionalBigIntU64(move?.id ?? selectedInvoice?.id)
@@ -4845,7 +4868,7 @@ function AccountingClientReady({
                 type: "custom" as const,
                 customContent: (
                   <ChartOfAccountsView
-                    accounts={accounts}
+                    accounts={invoiceFilters.id ? accounts.filter((account) => String(account.id) === invoiceFilters.id) : accounts}
                     chartStructureContent={chartStructurePanel}
                     onImportAccountsCsv={canImportCsv("account") ? () => setCsvKind("account") : undefined}
                     onAccountClick={(account) => setGlDrilldownAccount(account)}
@@ -4873,9 +4896,13 @@ function AccountingClientReady({
                 type: "custom" as const,
                 customContent: (
                   <GeneralLedgerView
+                    key={`${organizationId}:${operatingCompanyId}`}
                     moves={allMoves}
                     accountLabels={accountLabelMap}
                     partnerLabels={partnerLabelMap}
+                    productSkus={ledgerSkus}
+                    renderMoveSources={ledgerDocumentReadAllowed ? renderMoveSources : undefined}
+                    renderLineSources={ledgerDocumentReadAllowed ? renderLineSources : undefined}
                     moveLines={canUseModuleData(accountMoveLinesRead.state) ? accountMoveLines : undefined}
                     onImportMovesCsv={canImportCsv("accountMove") ? openAccountingMoveImport : undefined}
                     onImportOutstandingDocumentsCsv={
@@ -4894,6 +4921,7 @@ function AccountingClientReady({
                         : undefined
                     }
                     onImportMoveLinesCsv={canImportCsv("accountMoveLine") ? openAccountingMoveLineImport : undefined}
+                    onAskAboutMove={allMovesRead.state.status === "ready" ? askAboutMove : undefined}
                     onCreate={checkPermission("account_move", "create").allowed
                       ? () => setQuickActionForm({ form: journalEntryFormConfig, action: "createMove" })
                       : undefined}
@@ -4924,17 +4952,11 @@ function AccountingClientReady({
                 type: "custom" as const,
                 customContent: (
                   <div className="space-y-3">
-                    <div className="flex justify-end gap-2">
-                      {canImportCsv("budget") ? (
-                        <Button type="button" variant="outline" onClick={() => setCsvKind("budget")}>
-                          {t("accounting.csvImport.toolbarBudgets")}
-                        </Button>
-                      ) : null}
-                      {canImportCsv("budgetLine") ? (
-                        <Button type="button" variant="outline" onClick={() => setCsvKind("budgetLine")}>
-                          {t("accounting.csvImport.toolbarBudgetLines")}
-                        </Button>
-                      ) : null}
+                    <div className="flex justify-end empty:hidden">
+                      <ImportMenu options={[
+                        { id: "budgets", label: t("accounting.csvImport.toolbarBudgets"), onSelect: canImportCsv("budget") ? () => setCsvKind("budget") : undefined },
+                        { id: "budget-lines", label: t("accounting.csvImport.toolbarBudgetLines"), onSelect: canImportCsv("budgetLine") ? () => setCsvKind("budgetLine") : undefined },
+                      ]} />
                     </div>
                     <BudgetsWorkspace
                       budgets={budgets}
@@ -5216,25 +5238,25 @@ function AccountingClientReady({
                       const params = toRunFxRevaluationParamsFromForm(formData)
                       if (!params) throw new Error(t("accounting.fxRevaluation.invalidForm"))
                       await runFxRevaluation.mutateAsync(params)
-                      toast({ title: t("accounting.fxRevaluation.runSuccess") })
+                      toast.success(t("accounting.fxRevaluation.runSuccess"))
                     }}
                     onRunFxRevaluationBatch={async (formData) => {
                       const params = toRunFxRevaluationBatchParamsFromForm(formData)
                       if (!params) throw new Error(t("accounting.fxRevaluation.invalidBatchForm"))
                       await runFxRevaluationBatch.mutateAsync(params)
-                      toast({ title: t("accounting.fxRevaluation.batchSuccess") })
+                      toast.success(t("accounting.fxRevaluation.batchSuccess"))
                     }}
                     onPostRealizedFx={async (formData) => {
                       const params = toPostRealizedFxParamsFromForm(formData)
                       if (!params) throw new Error(t("accounting.fxRevaluation.invalidRealizedForm"))
                       await postRealizedFxGainLoss.mutateAsync(params)
-                      toast({ title: t("accounting.fxRevaluation.realizedSuccess") })
+                      toast.success(t("accounting.fxRevaluation.realizedSuccess"))
                     }}
                     onCreateCurrencyRate={async (formData) => {
                       const params = toCreateCurrencyRateParamsFromForm(formData)
                       if (!params) throw new Error(t("accounting.fxRevaluation.invalidForm"))
                       await createCurrencyRate.mutateAsync(params)
-                      toast({ title: t("accounting.fxRevaluation.rateSuccess") })
+                      toast.success(t("accounting.fxRevaluation.rateSuccess"))
                     }}
                   />
                 ),
@@ -5257,13 +5279,13 @@ function AccountingClientReady({
                       const params = toUpsertPartnerCreditControlParamsFromForm(formData)
                       if (!params) throw new Error(t("accounting.creditControl.invalidForm"))
                       await upsertPartnerCreditControl.mutateAsync(params)
-                      toast({ title: t("accounting.creditControl.upsertSuccess") })
+                      toast.success(t("accounting.creditControl.upsertSuccess"))
                     }}
                     onCreateBadDebtWriteOff={async (formData) => {
                       const params = toCreateBadDebtWriteOffParamsFromForm(formData)
                       if (!params) throw new Error(t("accounting.creditControl.invalidWriteOffForm"))
                       await createBadDebtWriteOff.mutateAsync(params)
-                      toast({ title: t("accounting.creditControl.writeOffSuccess") })
+                      toast.success(t("accounting.creditControl.writeOffSuccess"))
                     }}
                   />
                 ),
@@ -5286,11 +5308,11 @@ function AccountingClientReady({
                       const params = toCreateAmortizationScheduleParamsFromForm(formData)
                       if (!params) throw new Error(t("accounting.amortization.invalidForm"))
                       await createAmortizationSchedule.mutateAsync(params)
-                      toast({ title: t("accounting.amortization.createSuccess") })
+                      toast.success(t("accounting.amortization.createSuccess"))
                     }}
                     onRecognizeLine={async ({ lineId, params }) => {
                       await recognizeAmortizationLine.mutateAsync({ lineId, params })
-                      toast({ title: t("accounting.amortization.recognizeSuccess") })
+                      toast.success(t("accounting.amortization.recognizeSuccess"))
                     }}
                   />
                 ),
@@ -5512,6 +5534,11 @@ function AccountingClientReady({
       paymentRecordSheet,
       bankStatementRecordSheet,
       accountMoveRecordSheet,
+      ledgerSkus,
+      ledgerDocumentReadAllowed,
+      renderMoveSources,
+      renderLineSources,
+      askAboutMove,
       paymentTermsEntityConfig,
       paymentTermLineFormConfig,
       paymentTermLinesEntityConfig,
@@ -5604,7 +5631,7 @@ function AccountingClientReady({
       "analytic-lines": analyticLines,
       "analytic-distribution": analyticDistribution,
       "reconciliation-widgets": reconciliationWidgets,
-      "fixed-assets": fixedAssets,
+      "fixed-assets": fixedAssets.map((asset) => ({ ...asset, state: accountAssetState.id(asset.state) })),
       "fiscal-years": fiscalYearsDisplay,
       "account-periods": accountPeriodsDisplay,
       "intercompany-rules": intercompanyRules,
@@ -5657,11 +5684,9 @@ function AccountingClientReady({
     else if (tabId === "analytic-distribution") setAnalyticDistEdit(row)
     else if (tabId === "reconciliation-widgets") setReconciliationWidgetEdit(row)
     else if (tabId === "fiscal-years") {
-      const st = fiscalYearStateTag(row)
-      if (st === "Draft" || st === "Running") setFiscalYearEdit(row)
+      if (canPresentFiscalYearAction(row, "edit")) setFiscalYearEdit(row)
     } else if (tabId === "account-periods") {
-      const st = accountPeriodStateTag(row)
-      if (st === "Draft" || st === "Open") setAccountPeriodEdit(row)
+      if (canEditAccountPeriod(row)) setAccountPeriodEdit(row)
     } else if (tabId === "payment-term-lines") {
       setPaymentTermLineEdit(row)
     } else if (tabId === "account-journals") {
@@ -5682,6 +5707,7 @@ function AccountingClientReady({
     [paymentsLoading, bankStatementsLoading, movesLoading],
   )
 
+  const quickActionConfig = quickActionForm?.form ?? journalEntryFormConfig
   const renderAccountingAuthoringPreview = (values: FormValues, form: FormConfig) => {
     if (!hasAccountingAuthoringPreview(form.id)) return null
     const selectedJournal = journals.find((journal) => String(journal.id) === String(values.journalId ?? ""))
@@ -5702,6 +5728,31 @@ function AccountingClientReady({
   const showPaymentOperations = paymentOperationsLocked ||
     (accountingActiveTab === "payment-operations" && dataState["payment-operations"].status === "ready")
 
+  const currentAccountingReadiness = useMemo(
+    () => evaluateAccountingSetupReadiness(accountingSetup, readinessAction),
+    [accountingSetup, readinessAction],
+  )
+  const showReadinessAbove = !currentAccountingReadiness.isReady || readinessAction !== undefined
+  const readinessCompact = readinessAction === undefined && !config.tabGroups?.find((group) => group.tabIds.includes("taxes"))?.tabIds.includes(accountingActiveTab)
+  const readinessPanel = companyAvailable ? (
+    <div className={showReadinessAbove ? "mb-4 space-y-1.5" : "mt-6 space-y-1.5"}>
+      <AccountingSetupReadinessPanel
+        setup={accountingSetup}
+        compact={readinessCompact}
+        action={readinessAction}
+        onResolve={handleReadinessResolve}
+      />
+      <div className="flex justify-end px-1">
+        <Link
+          href="/settings?section=finance-setup"
+          className="text-xs font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+        >
+          Guided company setup
+        </Link>
+      </div>
+    </div>
+  ) : null
+
   return (
     <CurrencyFormatProvider currencies={currencies} defaultCode={operatingCompanyCurrencyCode}>
     <ReconciliationMoveLineProvider value={reconciliationSelectionContext}>
@@ -5715,18 +5766,19 @@ function AccountingClientReady({
           })
         }} />
       )}
-      {companyAvailable ? <a href="/settings?section=finance-setup" className="mb-3 inline-block text-sm font-medium text-primary underline">Guided company setup</a> : null}
-      {companyAvailable ? <AccountingSetupReadinessPanel
-        setup={accountingSetup}
-        compact={readinessAction === undefined && !config.tabGroups?.find((group) => group.tabIds.includes("taxes"))?.tabIds.includes(accountingActiveTab)}
-        action={readinessAction}
-        onResolve={handleReadinessResolve}
-        className="mb-4"
-      /> : <p role="status" className="rounded-lg border p-4 text-sm">Select an active company to continue. Original pending operations have been retained.</p>}
+      {companyAvailable ? (showReadinessAbove ? readinessPanel : null) : <p role="status" className="rounded-lg border p-4 text-sm">Select an active company to continue. Original pending operations have been retained.</p>}
       {accountingActiveTab === "move-lines" && statementDrilldown.status !== "none" ? <section className="mb-4 space-y-2 rounded-lg border p-4 text-sm" aria-label={t("reports.drilldown.title", { defaultValue: "Statement journal items" })}>
         {statementDrilldown.status === "ready" ? <>
-          <p>{t("reports.drilldown.scope", { defaultValue: "Report #{{report}} · company {{company}} · account {{account}} · {{from}} to {{to}} · {{basis}} entries", report: statementDrilldown.context.reportId, company: statementDrilldown.context.companyId, account: statementDrilldown.context.accountId,
-            from: new Date(Number(BigInt(statementDrilldown.context.fromMicros) / 1000n)).toLocaleDateString(undefined, { timeZone: "UTC" }), to: new Date(Number(BigInt(statementDrilldown.context.toMicros) / 1000n)).toLocaleDateString(undefined, { timeZone: "UTC" }), basis: statementDrilldown.context.basis })}</p>
+          <p>{t("reports.drilldown.scope", {
+            report: statementDrilldown.context.reportId,
+            company: statementDrilldown.context.companyId,
+            account: statementDrilldown.context.accountId,
+            period: reportPeriod({
+              dateFrom: { microsSinceUnixEpoch: statementDrilldown.context.fromMicros },
+              dateTo: { microsSinceUnixEpoch: statementDrilldown.context.toMicros },
+            }, i18n.language) ?? t("reports.workspace.unknown"),
+            basis: t(reportBasisKey({ targetMove: statementDrilldown.context.basis })),
+          })}</p>
           <p className="text-muted-foreground">{t("reports.drilldown.currentRows", { defaultValue: "These are current authorized journal items in the saved report's scope. Later edits, opening balances, currency translation and cash-flow classification can explain differences from a saved statement." })}</p>
           <a className="inline-block font-medium text-primary underline" href={statementDrilldown.context.returnHref}>{t("reports.drilldown.return", { defaultValue: "Return to saved report" })}</a>
         </> : <p role="alert">{t("reports.drilldown.invalid", { defaultValue: "This report link is incomplete or invalid. No broader ledger has been displayed. Open the saved report and try its journal-items link again." })}</p>}
@@ -5734,8 +5786,10 @@ function AccountingClientReady({
       {companyAvailable && (overdueQueue || draftBillQueue) && (
         <div className="mb-3"><OwnerQueueScope queue={overdueQueue ? "overdueInvoices" : "draftBills"} /></div>
       )}
+      {!companyAvailable && <QuickCreateCompanyNotice moduleId="accounting" ready />}
       {companyAvailable ? <ModuleWorkView
         organizationId={organizationId}
+        quickCreate={{ companyId: operatingCompanyId, readiness: manualInvoiceReadState }}
         assistantFormBlocked={quickActionForm !== null || showCreateInvoice || showCreateBill || paymentOperationsLocked || invoiceSheetRecord !== null}
         onAssistantFormScopeChange={() => { setShowCreateInvoice(false); setShowCreateBill(false); setQuickActionForm(null); setAssistantFormRequest(null) }}
         assistantCreate={{
@@ -5763,13 +5817,14 @@ function AccountingClientReady({
           },
         }}
         config={config}
-        fillHeight={!showPaymentOperations}
+        fillHeight={!showPaymentOperations && showReadinessAbove}
         data={data}
         dataLoading={accountingActiveTab === "dashboard" ? undefined : dataLoading}
         dataState={overdueQueue && dataState.invoices.status === "ready"
           ? { ...dataState, invoices: invoiceListState }
           : dataState}
         onFormSubmit={(tab, action, values) => handleFormSubmit(tab, action, values)}
+        hasCreatePreview={(form) => hasAccountingAuthoringPreview(form.id)}
         renderCreatePreview={(_tabId, values, form) => renderAccountingAuthoringPreview(values, form)}
         onRowClick={handleEntityRowClick}
         activeTab={accountingActiveTab}
@@ -5781,8 +5836,10 @@ function AccountingClientReady({
         }}
       /> : null}
 
+      {companyAvailable && !showReadinessAbove ? readinessPanel : null}
+
       {showPaymentOperations ? (
-        <section className="mt-6 space-y-3" aria-label="Payment operations">
+        <section className="mt-(--group-gap) space-y-3" aria-label="Payment operations">
           {accountingActiveTab !== "payment-operations" ? <p role="status" className="rounded-lg border p-3 text-sm">The original payment operation is retained here until its result is confirmed.</p> : null}
           <PaymentOperationsPanel
             organizationId={organizationId}
@@ -6051,7 +6108,7 @@ function AccountingClientReady({
         onCreateCreditNote={
           selectedInvoice &&
             moveTypeTag(selectedInvoice as Record<string, unknown>) === "OutInvoice" &&
-            moveStateStr(selectedInvoice as Record<string, unknown>) === "Posted"
+            accountMoveState.id(selectedInvoice.state) === "Posted"
             ? () => {
               setCreditNoteSource(selectedInvoice)
               setSelectedInvoice(null)
@@ -6061,7 +6118,7 @@ function AccountingClientReady({
         onDownloadPdf={selectedInvoice ? () => void handleInvoiceDownloadPdf() : undefined}
         onArchivePdf={selectedInvoice ? () => void handleInvoiceArchivePdf() : undefined}
         onSendEmail={selectedInvoice && ["OutInvoice", "OutRefund"].includes(selectedInvoiceMoveType)
-          && enumTag(selectedInvoice.state) === "Posted"
+          && accountMoveState.id(selectedInvoice.state) === "Posted"
           && checkPermission("mail_template", "read").allowed && checkPermission("mail_template", "write").allowed
           ? handleInvoiceSendEmail : undefined}
         onRecalculateTotals={
@@ -6095,8 +6152,7 @@ function AccountingClientReady({
               invoiceId: BigInt(String(creditNoteSource.id)),
               params: toCreateCreditNoteParams(data),
             })
-            toast({
-              title: t("accounting.forms.createCreditNote.title"),
+            toast.success(t("accounting.forms.createCreditNote.title"), {
               description: t("accounting.forms.createCreditNote.description"),
             })
             setCreditNoteSource(null)
@@ -6157,7 +6213,7 @@ function AccountingClientReady({
         key={quickActionForm?.history?.id ?? "native"}
         open={quickActionForm !== null && quickActionUsable}
         onOpenChange={(open) => !open && !historyGuard.busy && setQuickActionForm(null)}
-        staticConfig={quickActionForm?.form ?? journalEntryFormConfig}
+        staticConfig={quickActionConfig}
         draft={quickActionForm?.history ? false : undefined}
         isPending={historyGuard.busy}
         formLeadingActions={quickActionForm?.history ? <p className="text-sm">{t("accounting.history.confirm", {
@@ -6165,7 +6221,9 @@ function AccountingClientReady({
         })}</p> : undefined}
         draftKey={`company:${operatingCompanyId}`}
         aiAssist={!quickActionForm?.history && assistantFormRequest?.tabId === "journal-entries" ? { companyId: Number(operatingCompanyId), entityType: "account_move", initialPrompt: assistantFormRequest.prompt } : undefined}
-        renderPreview={(values) => renderAccountingAuthoringPreview(values, quickActionForm?.form ?? journalEntryFormConfig)}
+        renderPreview={hasAccountingAuthoringPreview(quickActionConfig.id)
+          ? (values) => renderAccountingAuthoringPreview(values, quickActionConfig)
+          : undefined}
         closeOnSubmit={false}
         showSubmitSuccessToast={false}
         moduleId="accounting"
@@ -6178,9 +6236,7 @@ function AccountingClientReady({
             await handleFormSubmit("dashboard", quickActionForm.action, formData, quickActionForm.history)
             setQuickActionForm(null)
           } catch (e) {
-            toast({
-              variant: "destructive",
-              title: t("common.error.title"),
+            toast.error(t("common.error.title"), {
               description: e instanceof Error ? e.message : String(e),
             })
           }
@@ -6430,241 +6486,243 @@ function AccountingClientReady({
           }
         }}
       >
-        <DialogContent size="review" className="[&_button]:min-h-11 [&_button]:min-w-11">
-          <DialogHeader>
+        <ErpModalContent size="review" className="[&_button]:min-h-11 [&_button]:min-w-11">
+          <ErpModalHeader>
             <DialogTitle>
               {t("accounting.bankStatementDetail.title")}
               {bankLinkSource.state.status === "ready" && currentBankStatement
                 ? ` — ${currentBankStatement.name || `Statement #${currentBankStatement.id}`}`
                   : ""}
             </DialogTitle>
-          </DialogHeader>
-          {currentBankStatement && bankLinkSource.state.status === "ready" ? (
-            <fieldset disabled={bankLinkLocked} className="min-w-0 space-y-4 text-sm">
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                <div>
-                  <span className="text-muted-foreground">{t("accounting.entities.bankStatements.columns.state")}</span>
-                  <div className="font-medium">{enumTag(currentBankStatement.state)}</div>
+          </ErpModalHeader>
+          <ErpModalBody>
+            {currentBankStatement && bankLinkSource.state.status === "ready" ? (
+              <fieldset disabled={bankLinkLocked} className="min-w-0 space-y-4 text-sm">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  <div>
+                    <span className="text-muted-foreground">{t("accounting.entities.bankStatements.columns.state")}</span>
+                    <div className="font-medium">{enumTag(currentBankStatement.state)}</div>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">{t("accounting.entities.bankStatements.columns.balanceStart")}</span>
+                    <div className="font-medium">{bankStatementMoney(currentBankStatement.balanceStart)}</div>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">{t("accounting.entities.bankStatements.columns.balanceEndReal")}</span>
+                    <div className="font-medium">{bankStatementMoney(currentBankStatement.balanceEndReal)}</div>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">{t("accounting.entities.bankStatements.columns.balanceEnd")}</span>
+                    <div className="font-medium">{bankStatementMoney(currentBankStatement.balanceEnd)}</div>
+                  </div>
                 </div>
-                <div>
-                  <span className="text-muted-foreground">{t("accounting.entities.bankStatements.columns.balanceStart")}</span>
-                  <div className="font-medium">{bankStatementMoney(currentBankStatement.balanceStart)}</div>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">{t("accounting.entities.bankStatements.columns.balanceEndReal")}</span>
-                  <div className="font-medium">{bankStatementMoney(currentBankStatement.balanceEndReal)}</div>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">{t("accounting.entities.bankStatements.columns.balanceEnd")}</span>
-                  <div className="font-medium">{bankStatementMoney(currentBankStatement.balanceEnd)}</div>
-                </div>
-              </div>
-              {enumTag(currentBankStatement.state) === "Open" && !statementBalancesMatch ? (
-                <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-100">
-                  {t("accounting.bankStatementDetail.balanceMismatch")}
-                </p>
-              ) : null}
-              {enumTag(currentBankStatement.state) === "Posted" ? (
-                <p className="text-muted-foreground">{t("accounting.bankStatementDetail.postedHint")}</p>
-              ) : null}
+                {enumTag(currentBankStatement.state) === "Open" && !statementBalancesMatch ? (
+                  <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-100">
+                    {t("accounting.bankStatementDetail.balanceMismatch")}
+                  </p>
+                ) : null}
+                {enumTag(currentBankStatement.state) === "Posted" ? (
+                  <p className="text-muted-foreground">{t("accounting.bankStatementDetail.postedHint")}</p>
+                ) : null}
 
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={
-                    enumTag(currentBankStatement.state) !== "Open" ||
-                    !statementBalancesMatch ||
-                    detailStatementLines.some((line) => Array.isArray(line.paymentIds) && line.paymentIds.length > 0 && !line.isReconciled) ||
-                    postBankStatement.isPending
-                  }
-                  onClick={async () => {
-                    if (!currentBankStatement.id) return
-                    await postBankStatement.mutateAsync(BigInt(String(currentBankStatement.id)))
-                    setBankStatementDetail(null)
-                  }}
-                >
-                  {t("accounting.actions.postStatement")}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  disabled={enumTag(currentBankStatement.state) === "Posted" || deleteBankStatement.isPending
-                    || detailStatementLines.some((line) => Array.isArray(line.paymentIds) && line.paymentIds.length > 0)}
-                  onClick={async () => {
-                    if (!currentBankStatement.id) return
-                    if (!(await confirmDialog({ description: t("accounting.bankStatementDetail.deleteStatementConfirm") }))) return
-                    void runMutation(() => deleteBankStatement.mutateAsync(BigInt(String(currentBankStatement.id)))).then(
-                      (ok) => {
-                        if (ok) setBankStatementDetail(null)
-                      },
-                    )
-                  }}
-                >
-                  {t("common.delete")}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={enumTag(currentBankStatement.state) === "Posted"}
-                  onClick={() => setBankLineCreateOpen(true)}
-                >
-                  {t("accounting.bankStatementDetail.addLineButton")}
-                </Button>
-              </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={
+                      enumTag(currentBankStatement.state) !== "Open" ||
+                      !statementBalancesMatch ||
+                      detailStatementLines.some((line) => Array.isArray(line.paymentIds) && line.paymentIds.length > 0 && !line.isReconciled) ||
+                      postBankStatement.isPending
+                    }
+                    onClick={async () => {
+                      if (!currentBankStatement.id) return
+                      await postBankStatement.mutateAsync(BigInt(String(currentBankStatement.id)))
+                      setBankStatementDetail(null)
+                    }}
+                  >
+                    {t("accounting.actions.postStatement")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={enumTag(currentBankStatement.state) === "Posted" || deleteBankStatement.isPending
+                      || detailStatementLines.some((line) => Array.isArray(line.paymentIds) && line.paymentIds.length > 0)}
+                    onClick={async () => {
+                      if (!currentBankStatement.id) return
+                      if (!(await confirmDialog({ description: t("accounting.bankStatementDetail.deleteStatementConfirm") }))) return
+                      void runMutation(() => deleteBankStatement.mutateAsync(BigInt(String(currentBankStatement.id)))).then(
+                        (ok) => {
+                          if (ok) setBankStatementDetail(null)
+                        },
+                      )
+                    }}
+                  >
+                    {t("common.delete")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={enumTag(currentBankStatement.state) === "Posted"}
+                    onClick={() => setBankLineCreateOpen(true)}
+                  >
+                    {t("accounting.bankStatementDetail.addLineButton")}
+                  </Button>
+                </div>
 
-              <div>
-                <h3 className="mb-2 font-semibold">{t("accounting.bankStatementDetail.linesHeading")}</h3>
-                {detailStatementLines.length === 0 ? (
-                  <p className="text-muted-foreground">{t("accounting.bankStatementDetail.emptyLines")}</p>
-                ) : (
-                  <div className="overflow-x-auto rounded-md border">
-                    <table className="w-full text-left text-xs sm:text-sm">
-                      <thead className="border-b bg-muted/50">
-                        <tr>
-                          <th className="p-2">{t("accounting.forms.bankStatementLine.fields.date")}</th>
-                          <th className="p-2 text-right">{t("accounting.forms.bankStatementLine.fields.amount")}</th>
-                          <th className="p-2">{t("accounting.bankStatementDetail.columnReconciled")}</th>
-                          <th className="p-2 min-w-[9rem]">{t("accounting.reconciliation.title")}</th>
-                          <th className="p-2 w-28" />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {statementLinesPager.pageRows.map((line) => {
-                          const lineRow = line as Record<string, unknown>
-                          const linkedPaymentIds = lineRow.paymentIds ?? lineRow.payment_ids
-                          const settlementLinked = Array.isArray(linkedPaymentIds) && linkedPaymentIds.length > 0
-                          const focused =
-                            bankLineMatchFocus?.id != null &&
-                            String(bankLineMatchFocus.id) === String(line.id)
-                          return (
-                            <tr
-                              key={String(line.id)}
-                              className={cn(
-                                "border-b last:border-0",
-                                focused && "bg-muted/40",
-                              )}
-                            >
-                              <td className="p-2 whitespace-nowrap">
-                                {bankStatementTimestampToDateInput(line.date)}
-                              </td>
-                              <td className="p-2 text-right font-mono">
-                                {Number(line.amount ?? 0).toLocaleString()}
-                              </td>
-                              <td className="p-2">
-                                {line.isReconciled ? t("common.yes") : t("common.no")}
-                              </td>
-                              <td className="p-2">
-                                <div className="flex flex-col gap-1 sm:flex-row sm:flex-wrap">
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant={focused ? "secondary" : "outline"}
-                                    className="h-7 px-2"
-                                    onClick={() =>
-                                      setBankLineMatchFocus((prev) =>
-                                        prev?.id != null && String(prev.id) === String(line.id) ? null : lineRow,
-                                      )
-                                    }
-                                  >
-                                    {t("accounting.bankStatementDetail.focusLineButton")}
-                                  </Button>
-                                  {line.isReconciled && !settlementLinked ? (
+                <div>
+                  <h3 className="mb-2 font-semibold">{t("accounting.bankStatementDetail.linesHeading")}</h3>
+                  {detailStatementLines.length === 0 ? (
+                    <p className="text-muted-foreground">{t("accounting.bankStatementDetail.emptyLines")}</p>
+                  ) : (
+                    <div className="overflow-x-auto rounded-md border">
+                      <table className="w-full text-left text-xs sm:text-sm">
+                        <thead className="border-b bg-muted/50">
+                          <tr>
+                            <th className="p-2">{t("accounting.forms.bankStatementLine.fields.date")}</th>
+                            <th className="p-2 text-right">{t("accounting.forms.bankStatementLine.fields.amount")}</th>
+                            <th className="p-2">{t("accounting.bankStatementDetail.columnReconciled")}</th>
+                            <th className="p-2 min-w-[9rem]">{t("accounting.reconciliation.title")}</th>
+                            <th className="p-2 w-28" />
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {statementLinesPager.pageRows.map((line) => {
+                            const lineRow = line as Record<string, unknown>
+                            const linkedPaymentIds = lineRow.paymentIds ?? lineRow.payment_ids
+                            const settlementLinked = Array.isArray(linkedPaymentIds) && linkedPaymentIds.length > 0
+                            const focused =
+                              bankLineMatchFocus?.id != null &&
+                              String(bankLineMatchFocus.id) === String(line.id)
+                            return (
+                              <tr
+                                key={String(line.id)}
+                                className={cn(
+                                  "border-b last:border-0",
+                                  focused && "bg-muted/40",
+                                )}
+                              >
+                                <td className="p-2 whitespace-nowrap">
+                                  {bankStatementTimestampToDateInput(line.date)}
+                                </td>
+                                <td className="p-2 text-right font-mono">
+                                  {Number(line.amount ?? 0).toLocaleString()}
+                                </td>
+                                <td className="p-2">
+                                  {line.isReconciled ? t("common.yes") : t("common.no")}
+                                </td>
+                                <td className="p-2">
+                                  <div className="flex flex-col gap-1 sm:flex-row sm:flex-wrap">
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant={focused ? "secondary" : "outline"}
+                                      className="h-7 px-2"
+                                      onClick={() =>
+                                        setBankLineMatchFocus((prev) =>
+                                          prev?.id != null && String(prev.id) === String(line.id) ? null : lineRow,
+                                        )
+                                      }
+                                    >
+                                      {t("accounting.bankStatementDetail.focusLineButton")}
+                                    </Button>
+                                    {line.isReconciled && !settlementLinked ? (
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="ghost"
+                                        className="h-7 px-2"
+                                        disabled={unreconcileBankLine.isPending}
+                                        onClick={async () => {
+                                          if (!line.id) return
+                                          if (!(await confirmDialog({ description: t("accounting.bankStatementDetail.unreconcileConfirm") })))
+                                            return
+                                          const lid = BigInt(String(line.id))
+                                          const amt = Number(line.amount ?? 0)
+                                          void runMutation(() =>
+                                            unreconcileBankLine.mutateAsync({
+                                              lineId: lid,
+                                              params: bankReconcileParamsToJson([], amt),
+                                            }),
+                                          )
+                                        }}
+                                      >
+                                        {t("accounting.bankStatementDetail.unreconcileLine")}
+                                      </Button>
+                                    ) : null}
+                                  </div>
+                                  {settlementLinked ? <p className="mt-1 max-w-xs text-xs text-muted-foreground">
+                                    {line.isReconciled
+                                      ? t("accounting.bankStatementDetail.settlementLocked", { defaultValue: "Settlement confirmed. Use Focus line to inspect the saved settlement and any permitted recovery actions. Direct editing and unlinking remain locked." })
+                                      : t("accounting.bankStatementDetail.settlementPending", { defaultValue: "Payment awaiting approval or settlement completion. Use Focus line to continue." })}
+                                  </p> : null}
+                                </td>
+                                <td className="p-2">
+                                  <div className="flex flex-wrap gap-1">
                                     <Button
                                       type="button"
                                       size="sm"
                                       variant="ghost"
                                       className="h-7 px-2"
-                                      disabled={unreconcileBankLine.isPending}
+                                      disabled={enumTag(currentBankStatement.state) === "Posted" || settlementLinked}
+                                      onClick={() => setBankLineEdit(lineRow)}
+                                    >
+                                      {t("common.edit")}
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="ghost"
+                                      className="h-7 px-2 text-destructive"
+                                      disabled={
+                                        enumTag(currentBankStatement.state) === "Posted" ||
+                                        settlementLinked ||
+                                        deleteBankStatementLine.isPending
+                                      }
                                       onClick={async () => {
                                         if (!line.id) return
-                                        if (!(await confirmDialog({ description: t("accounting.bankStatementDetail.unreconcileConfirm") })))
+                                        if (!(await confirmDialog({ description: t("accounting.bankStatementDetail.deleteLineConfirm") })))
                                           return
-                                        const lid = BigInt(String(line.id))
-                                        const amt = Number(line.amount ?? 0)
-                                        void runMutation(() =>
-                                          unreconcileBankLine.mutateAsync({
-                                            lineId: lid,
-                                            params: bankReconcileParamsToJson([], amt),
-                                          }),
-                                        )
+                                        void runMutation(() => deleteBankStatementLine.mutateAsync(BigInt(String(line.id))))
                                       }}
                                     >
-                                      {t("accounting.bankStatementDetail.unreconcileLine")}
+                                      {t("common.delete")}
                                     </Button>
-                                  ) : null}
-                                </div>
-                                {settlementLinked ? <p className="mt-1 max-w-xs text-xs text-muted-foreground">
-                                  {line.isReconciled
-                                    ? t("accounting.bankStatementDetail.settlementLocked", { defaultValue: "Settlement confirmed. Use Focus line to inspect the saved settlement and any permitted recovery actions. Direct editing and unlinking remain locked." })
-                                    : t("accounting.bankStatementDetail.settlementPending", { defaultValue: "Payment awaiting approval or settlement completion. Use Focus line to continue." })}
-                                </p> : null}
-                              </td>
-                              <td className="p-2">
-                                <div className="flex flex-wrap gap-1">
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="ghost"
-                                    className="h-7 px-2"
-                                    disabled={enumTag(currentBankStatement.state) === "Posted" || settlementLinked}
-                                    onClick={() => setBankLineEdit(lineRow)}
-                                  >
-                                    {t("common.edit")}
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="ghost"
-                                    className="h-7 px-2 text-destructive"
-                                    disabled={
-                                      enumTag(currentBankStatement.state) === "Posted" ||
-                                      settlementLinked ||
-                                      deleteBankStatementLine.isPending
-                                    }
-                                    onClick={async () => {
-                                      if (!line.id) return
-                                      if (!(await confirmDialog({ description: t("accounting.bankStatementDetail.deleteLineConfirm") })))
-                                        return
-                                      void runMutation(() => deleteBankStatementLine.mutateAsync(BigInt(String(line.id))))
-                                    }}
-                                  >
-                                    {t("common.delete")}
-                                  </Button>
-                                </div>
-                              </td>
-                            </tr>
-                          )
-                        })}
-                      </tbody>
-                    </table>
-                    <TablePager {...statementLinesPager} />
-                  </div>
-                )}
-              </div>
+                                  </div>
+                                </td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                      <TablePager {...statementLinesPager} />
+                    </div>
+                  )}
+                </div>
 
-            </fieldset>
-          ) : null}
-          <ReconciliationWorkbench
-            actorKey={currentUser?.id ?? null}
-            source={bankLinkSource}
-            canReconcile={canLinkBankRecords}
-            canApplyExistingPayment={companyAvailable && checkPermission("account_move", "write").allowed
-              && checkPermission("account_payment", "write").allowed && checkPermission("payment", "reconcile").allowed}
-            canRecover={(action: BankSettlementRecoveryAction) => bankRecoveryPermissions[action]}
-            onConfirm={confirmBankLink}
-            onRecover={recoverReviewedBankSettlement}
-            onCheckStatus={checkBankLink}
-            onOperationLockChange={handleBankLinkLock}
-          />
-          <DialogFooter className="sm:justify-end">
+              </fieldset>
+            ) : null}
+            <ReconciliationWorkbench
+              actorKey={currentUser?.id ?? null}
+              source={bankLinkSource}
+              canReconcile={canLinkBankRecords}
+              canApplyExistingPayment={companyAvailable && checkPermission("account_move", "write").allowed
+                && checkPermission("account_payment", "write").allowed && checkPermission("payment", "reconcile").allowed}
+              canRecover={(action: BankSettlementRecoveryAction) => bankRecoveryPermissions[action]}
+              onConfirm={confirmBankLink}
+              onRecover={recoverReviewedBankSettlement}
+              onCheckStatus={checkBankLink}
+              onOperationLockChange={handleBankLinkLock}
+            />
+          </ErpModalBody>
+          <ErpModalFooter>
             <Button type="button" variant="outline" disabled={bankLinkLocked} onClick={() => { if (!bankLinkLockRef.current) setBankStatementDetail(null) }}>
               {t("common.close")}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </ErpModalFooter>
+        </ErpModalContent>
       </Dialog>
 
       <FormModal

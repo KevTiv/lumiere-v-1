@@ -90,6 +90,21 @@ describe("EntityTable first-time empty state", () => {
     expect(onImport).toHaveBeenCalledTimes(1)
   })
 
+  it("presents the related read-only destination alongside the regular empty hint", () => {
+    renderTable({
+      emptyState: {
+        learnHint: "Start with a quotation.",
+        relatedLink: {
+          href: "/sales?tab=customer-sales",
+          label: "Browse customer sales summaries",
+          description: "Review dated summaries with source references.",
+        },
+      },
+    }, [], { grant: "read" })
+    expect(screen.getByText("Start with a quotation.")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Browse customer sales summaries" }).getAttribute("href")).toBe("/sales?tab=customer-sales")
+  })
+
   it("replaces the CTA with a read-only message when the user lacks the action's permission", () => {
     renderTable(
       {
@@ -124,14 +139,60 @@ describe("EntityTable first-time empty state", () => {
     expect(screen.getByText("No records yet")).toBeTruthy()
     expect(screen.getByTestId("entity-empty-first-time")).toBeTruthy()
   })
+
+  it("renders the assistant draft link on first-time empty states and hides it on read-only or no-results states", () => {
+    const onDraft = vi.fn()
+    renderTable(
+      {
+        actions: [newAction()],
+        emptyState: { title: "No orders yet", primaryActionId: "new-order" },
+        emptyAssistantAction: { onClick: onDraft },
+      },
+      [],
+    )
+    const assistantBtn = screen.getByTestId("entity-empty-assistant-cta")
+    expect(assistantBtn.textContent).toContain("Or let the assistant draft one")
+    fireEvent.click(assistantBtn)
+    expect(onDraft).toHaveBeenCalledTimes(1)
+
+    cleanup()
+    renderTable(
+      {
+        actions: [newAction()],
+        emptyState: { title: "No orders yet", primaryActionId: "new-order", readOnlyMessage: "Read only" },
+        emptyAssistantAction: { onClick: onDraft },
+      },
+      [],
+      { grant: "read" },
+    )
+    expect(screen.queryByTestId("entity-empty-assistant-cta")).toBeNull()
+
+    cleanup()
+    renderTable(
+      {
+        emptyState: { title: "No orders yet" },
+        emptyAssistantAction: { onClick: onDraft },
+      },
+      rows,
+    )
+    fireEvent.change(screen.getByRole("textbox", { name: "Search records" }), { target: { value: "zzz" } })
+    expect(screen.getByTestId("entity-empty-no-results")).toBeTruthy()
+    expect(screen.queryByTestId("entity-empty-assistant-cta")).toBeNull()
+  })
 })
 
 describe("EntityTable no-results state", () => {
   it("offers Clear filters when a search hides every row, and restores the rows", () => {
-    renderTable({ emptyState: { title: "No orders yet" } }, rows)
+    renderTable({
+      emptyState: {
+        title: "No orders yet",
+        relatedLink: { href: "/sales?tab=customer-sales", label: "Browse customer sales summaries", description: "Review dated summaries." },
+      },
+    }, rows)
     fireEvent.change(screen.getByRole("textbox", { name: "Search records" }), { target: { value: "zzz" } })
     expect(screen.getByTestId("entity-empty-no-results")).toBeTruthy()
     expect(screen.queryByTestId("entity-empty-first-time")).toBeNull()
+    expect(screen.queryByRole("link", { name: "Browse customer sales summaries" })).toBeNull()
     fireEvent.click(screen.getByTestId("entity-empty-clear-filters"))
     expect(screen.queryByTestId("entity-empty-no-results")).toBeNull()
     expect(screen.getByText("SO-001")).toBeTruthy()

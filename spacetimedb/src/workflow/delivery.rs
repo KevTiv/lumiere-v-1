@@ -6,12 +6,16 @@
 
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
+use crate::core::cold_tier_identity::{
+    is_active_cold_tier_service_identity, WORKFLOW_WORKER_SERVICE,
+};
 use crate::core::queue::{
-    cancel_queue_job_internal, enqueue_job_internal, queue_attempt, queue_effect_receipt,
-    queue_job, queue_payload_hash, CancelQueueJobParams, EnqueueJobParams, QueueJob,
+    cancel_queue_job_internal, complete_queue_job, enqueue_job_internal, queue_attempt,
+    queue_effect_receipt, queue_job, queue_payload_hash, CancelQueueJobParams,
+    CompleteQueueJobParams, EnqueueJobParams, QueueJob,
 };
 use crate::helpers::check_permission;
-use crate::types::{QueueAttemptOutcome, QueueJobStatus};
+use crate::types::{QueueAttemptOutcome, QueueCompletionOutcome, QueueJobStatus};
 use crate::workflow::definitions::workflow_edge;
 use crate::workflow::runtime::{
     apply_runtime_event, workflow_instance, workflow_token, RuntimeEventContext, RuntimeMutation,
@@ -285,6 +289,63 @@ pub struct CancelWorkflowOutboxParams {
     pub reason: String,
 }
 
+/// Retire pending work in the same transaction that cancels its instance.
+/// A leased/ambiguous effect is deliberately left for reconciliation.
+pub(super) fn cancel_pending_deliveries(
+    ctx: &ReducerContext,
+    instance: &WorkflowInstance,
+    command_key: &str,
+) -> Result<(), String> {
+    for timer in ctx
+        .db
+        .workflow_timer()
+        .workflow_timer_by_instance()
+        .filter(&instance.id)
+        .filter(|timer| timer.status == WorkflowTimerStatus::Pending)
+    {
+        cancel_workflow_timer_internal(
+            ctx,
+            instance.organization_id,
+            CancelWorkflowTimerParams {
+                company_id: instance.company_id,
+                timer_id: timer.id,
+                expected_timer_revision: timer.revision,
+                idempotency_key: command_key.into(),
+                reason: "workflow cancelled".into(),
+            },
+        )?;
+    }
+    for outbox in ctx
+        .db
+        .workflow_outbox()
+        .workflow_outbox_by_instance()
+        .filter(&instance.id)
+        .filter(|outbox| outbox.status == WorkflowOutboxStatus::AwaitingDelivery)
+    {
+        let job = ctx
+            .db
+            .queue_job()
+            .id()
+            .find(&outbox.queue_job_id)
+            .ok_or("outbox queue job missing")?;
+        if job.status == QueueJobStatus::Pending {
+            cancel_workflow_outbox_internal(
+                ctx,
+                instance.organization_id,
+                CancelWorkflowOutboxParams {
+                    company_id: instance.company_id,
+                    outbox_id: outbox.id,
+                    expected_outbox_revision: outbox.revision,
+                    expected_queue_revision: job.revision,
+                    idempotency_key: command_key.into(),
+                    reason: "workflow cancelled".into(),
+                },
+            )?;
+        }
+    }
+    Ok(())
+}
+
 /// Insert or replay a timer inside the runtime transaction that created its wait state.
 pub(crate) fn create_workflow_timer_internal(
     ctx: &ReducerContext,
@@ -355,13 +416,25 @@ pub(crate) fn create_workflow_timer_internal(
     Ok(timer)
 }
 
+fn require_delivery_writer(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    resource: &str,
+) -> Result<(), String> {
+    if is_active_cold_tier_service_identity(ctx, organization_id, WORKFLOW_WORKER_SERVICE) {
+        crate::core::reconstruction::require_writes_unfenced(ctx, organization_id)
+    } else {
+        check_permission(ctx, organization_id, resource, "write")
+    }
+}
+
 #[reducer]
 pub fn fire_workflow_timer(
     ctx: &ReducerContext,
     organization_id: u64,
     params: FireWorkflowTimerParams,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "workflow_timer", "write")?;
+    require_delivery_writer(ctx, organization_id, "workflow_timer")?;
     fire_workflow_timer_internal(ctx, organization_id, params)?;
     Ok(())
 }
@@ -417,6 +490,12 @@ pub(crate) fn fire_workflow_timer_internal(
             expected_token_revision: timer.expected_token_revision,
             edge_id: timer.edge_id,
         }]),
+    )?;
+    let updated_instance = super::runtime::automatic::resume(
+        ctx,
+        updated_instance,
+        &params.idempotency_key,
+        &input_hash,
     )?;
     let next_revision = timer
         .revision
@@ -744,7 +823,7 @@ pub fn record_workflow_outbox_result(
     organization_id: u64,
     params: RecordWorkflowOutboxResultParams,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "workflow_outbox", "write")?;
+    require_delivery_writer(ctx, organization_id, "workflow_outbox")?;
     record_workflow_outbox_result_internal(ctx, organization_id, params)?;
     Ok(())
 }
@@ -786,6 +865,38 @@ pub(crate) fn record_workflow_outbox_result_internal(
         .ok_or("outbox queue job not found")?;
     verify_queue_link(&outbox, &job)?;
 
+    // Commit the queue receipt, outbox evidence and token transition in one
+    // reducer transaction. Older callers may already have completed the job.
+    let job = if job.status == QueueJobStatus::Leased {
+        let outcome = match params.result {
+            WorkflowOutboxResultKind::Succeeded => QueueCompletionOutcome::Succeeded,
+            WorkflowOutboxResultKind::RetryableFailure | WorkflowOutboxResultKind::Ambiguous => {
+                QueueCompletionOutcome::Failed
+            }
+        };
+        complete_queue_job(
+            ctx,
+            organization_id,
+            job.id,
+            CompleteQueueJobParams {
+                expected_revision: job.revision,
+                worker_id: params.worker_id,
+                lease_token: params.lease_token.clone(),
+                outcome,
+                error_summary: params.error_summary.clone(),
+                response_fingerprint: params.response_fingerprint.clone(),
+                retry_jitter_micros: 0,
+            },
+        )?;
+        ctx.db
+            .queue_job()
+            .id()
+            .find(&job.id)
+            .ok_or("outbox job disappeared")?
+    } else {
+        job
+    };
+
     match params.result.clone() {
         WorkflowOutboxResultKind::Succeeded => record_successful_outbox_result(
             ctx,
@@ -803,6 +914,68 @@ pub(crate) fn record_workflow_outbox_result_internal(
             record_ambiguous_outbox_result(ctx, outbox, job, params, scope_key, input_hash)
         }
     }
+}
+
+/// An expired final lease might already have delivered. The queue claim and
+/// reconciliation marker must survive a restart together.
+pub(crate) fn reconcile_expired_outbox(
+    ctx: &ReducerContext,
+    job: &QueueJob,
+    worker_id: u64,
+    lease_token: &str,
+) -> Result<(), String> {
+    let Some(outbox) = ctx
+        .db
+        .workflow_outbox()
+        .workflow_outbox_by_queue_job()
+        .filter(&job.id)
+        .find(|row| row.status == WorkflowOutboxStatus::AwaitingDelivery)
+    else {
+        return Ok(());
+    };
+    verify_queue_link(&outbox, job)?;
+    let revision = outbox
+        .revision
+        .checked_add(1)
+        .ok_or("workflow outbox revision overflow")?;
+    let reason = "final lease expired without delivery confirmation".to_string();
+    ctx.db.workflow_outbox().id().update(WorkflowOutbox {
+        status: WorkflowOutboxStatus::ReconciliationRequired,
+        revision,
+        error_summary: Some(reason.clone()),
+        completed_at: Some(ctx.timestamp),
+        ..outbox.clone()
+    });
+    record_attempt(
+        ctx,
+        WorkflowDeliveryObjectKind::Outbox,
+        outbox.id,
+        WorkflowDeliveryAttemptKind::OutboxReconciliationRequired,
+        revision,
+        Some(job.id),
+        Some(worker_id),
+        Some(lease_token.into()),
+        outbox.input_hash.clone(),
+        None,
+        Some(reason),
+        None,
+        outbox.company_id,
+        outbox.organization_id,
+    );
+    insert_receipt(
+        ctx,
+        receipt_scope(outbox.organization_id, "outbox-expired", outbox.id),
+        WorkflowDeliveryReceiptKind::OutboxResult,
+        WorkflowDeliveryObjectKind::Outbox,
+        outbox.id,
+        &outbox.semantic_key,
+        outbox.input_hash,
+        revision,
+        None,
+        Some(job.id),
+        None,
+    );
+    Ok(())
 }
 
 fn record_successful_outbox_result(

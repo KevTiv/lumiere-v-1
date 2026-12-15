@@ -7,9 +7,13 @@ import {
   ASSISTANT_PAGE_MODULES,
   ASSISTANT_PROMPT_LIMIT,
   assistantActionHref,
+  assistantRecordQuestion,
+  assistantSurfaceNavigationKey,
+  canPresentAssistantCapability,
   decodeAssistantAction,
   getAssistantCapability,
   parseAssistantWidgetKey,
+  productNamePrefill,
   resolveAssistantActionRequest,
   type AssistantAction,
   type AssistantActionScope,
@@ -32,6 +36,22 @@ function action(text: string, module?: string): AssistantAction {
   return result.action
 }
 
+test("opens an unsaved product form and preserves the requested name", () => {
+  const prompt = "Open the new product form. Prefill the product name as Harness smoke test. Leave it unsaved."
+  const result = action(prompt, "products")
+  assert.equal(result.kind, "open_form")
+  assert.equal(result.capabilityKey, "products.product.create")
+  assert.equal(result.prompt, prompt)
+  assert.equal(productNamePrefill(result.prompt!), "Harness smoke test")
+  assert.equal(productNamePrefill('Prefill the name with "Farm Co. Feed".'), "Farm Co. Feed")
+  assert.equal(productNamePrefill("Do not prefill the name as Test."), undefined)
+  assert.equal(productNamePrefill("Prefill the price as 100."), undefined)
+  assert.equal(
+    resolveAssistantActionRequest(prompt, { scope, allowedModules: ["crm"] }).kind,
+    "clarify",
+  )
+})
+
 test("explicit navigation never prepares a mutation draft", () => {
   for (const text of [
     "Open sale order 42",
@@ -52,6 +72,27 @@ test("explicit navigation never prepares a mutation draft", () => {
     looksLikeActionDraftRequest("@create purchase order for vendor 7"),
     true,
   )
+})
+
+test("product data quality requests open the scoped catalog review", () => {
+  for (const prompt of [
+    "Review product data quality",
+    "Find duplicate products",
+    "Inspect data quality",
+  ]) {
+    const result = action(prompt, "products")
+    assert.equal(result.kind, "navigate")
+    assert.equal(result.capabilityKey, "products.catalog.quality")
+    assert.equal(assistantActionHref(result), "/products?reviewDataQuality=1")
+  }
+  assert.deepEqual(getAssistantCapability("products.catalog.quality")?.permission, {
+    resource: "product", action: "read",
+  })
+  assert.equal(resolveAssistantActionRequest("Find duplicate products", {
+    scope,
+    allowedModules: ["crm"],
+  }).kind, "clarify")
+  assert.notEqual(request("Review data quality", "crm").kind, "action")
 })
 
 test("native creation requests select existing module owners across the Alpha cohorts", () => {
@@ -130,6 +171,34 @@ test("unqualified order requests clarify instead of choosing Sales or Purchasing
   )
 })
 
+test("named workspace records and single days reach the live reader without a guessed ID", () => {
+  for (const prompt of [
+    "Open project named Kigali",
+    "Show proposal titled Supply contract",
+    'Find workflow version "Dispatch"',
+    "Show POS session REG/4",
+    "Open timesheet 2026-04-09",
+    "Show leave request on April 9, 2026",
+    "Find stock movement ST-11",
+    "Open manufacturing order MO-11",
+    "Open distributor order SO-42",
+  ]) {
+    assert.equal(request(prompt).kind, "none", prompt)
+    assert.equal(looksLikeActionDraftRequest(prompt), false, prompt)
+  }
+  assert.equal(request("Show order SO-42", "distributor").kind, "none")
+  for (const prompt of [
+    "Open project",
+    "Open proposal #42 and proposal #43",
+    "Open timesheet named Internal",
+    "Show leave request for Alice on 2026-04-09",
+    "Open POS session #wrong",
+    "Approve leave request on 2026-04-09",
+  ])
+    assert.equal(request(prompt).kind, "clarify", prompt)
+  assert.equal(action("Open project #42").recordId, "42")
+})
+
 test("record requests require exact identity and preserve u64 values", () => {
   const result = action("Open invoice 9007199254740993")
   assert.equal(result.recordId, "9007199254740993")
@@ -178,10 +247,41 @@ test("lists and module navigation do not need or invent record identities", () =
   )
 })
 
+test("Warehouse Assistant actions focus the exact transfer in the alpha workspace", () => {
+  assert.equal(assistantActionHref(action("Open stock transfer 42")), "/warehouse?tab=transfers&filter=id%3A42")
+  assert.equal(assistantActionHref(action("Open cycle count wizard")), "/warehouse?tab=cycle-wizard")
+  assert.equal(request("Open cycle count 42").kind, "clarify")
+  for (const text of ["Review stock transfer 42", "Validate stock transfer 42", "Receive stock transfer 42"]) {
+    const review = action(text)
+    assert.equal(review.kind, "prepare_workflow")
+    assert.equal(assistantActionHref(review), "/inventory/transfers/42?tab=operations")
+    assert.equal(getAssistantCapability(review.capabilityKey)?.permission.action, "read")
+  }
+})
+
+test("operations actions open exact report output and vehicle review tabs", () => {
+  assert.equal(
+    assistantActionHref(action("Open report 9007199254740993")),
+    "/reports?tab=reports&report=9007199254740993",
+  )
+  assert.equal(assistantActionHref(action("Open catalog item 42")), "/products?tab=products&filter=id%3A42")
+  assert.equal(assistantActionHref(action("Open vehicle 42")), "/fleet/vehicles/42")
+  for (const [text, key, tab] of [
+    ["Service vehicle 42", "fleet.vehicle.service", "service"],
+    ["Maintain vehicle 42", "fleet.vehicle.maintain", "service"],
+    ["Inspect vehicle 42", "fleet.vehicle.inspect", "inspections"],
+  ] as const) {
+    const review = action(text)
+    assert.equal(review.kind, "prepare_workflow")
+    assert.equal(review.capabilityKey, key)
+    assert.equal(assistantActionHref(review), `/fleet/vehicles/42?tab=${tab}`)
+  }
+})
+
 test("workflow requests prepare exact native review without claiming execution", () => {
   const result = action("Post invoice 42")
   assert.equal(result.kind, "prepare_workflow")
-  assert.equal(result.capabilityKey, "accounting.invoice.review")
+  assert.equal(result.capabilityKey, "accounting.invoice.post")
   assert.equal(result.prompt, "Post invoice 42")
   assert.equal(
     getAssistantCapability(result.capabilityKey)?.permission.action,
@@ -192,11 +292,32 @@ test("workflow requests prepare exact native review without claiming execution",
   assert.equal(request("Pay vehicle 42").kind, "clarify")
 })
 
+test("finance handoffs name the requested effect and reach its native owner", () => {
+  for (const [prompt, label, href] of [
+    ["Post invoice 42", "Review invoice posting", "/accounting/invoices/42"],
+    ["Pay vendor bill 7", "Review vendor bill payment", "/accounting/invoices/7"],
+    ["Post journal entry 42", "Review journal entry posting", "/accounting?tab=journal-entries&filter=id%3A42"],
+    ["Submit expense report 42", "Review expense report submission", "/expenses/reports/42"],
+    ["Confirm sales order 42", "Review sales order confirmation", "/sales/orders/42"],
+    ["Convert lead 42", "Review lead conversion", "/crm?tab=leads&filter=id%3A42"],
+    ["Receive purchase order 42", "Review purchase receipt", "/purchasing/orders/42?tab=lines"],
+    ["Amend subscription 42", "Review subscription amendment", "/subscriptions/42?tab=amendments"],
+  ] as const) {
+    const result = action(prompt)
+    assert.equal(result.kind, "prepare_workflow")
+    assert.equal(getAssistantCapability(result.capabilityKey)?.label, label)
+    assert.equal(assistantActionHref(result), href)
+  }
+  assert.equal(assistantActionHref(action("Open sale order 42")), "/sales/orders/42")
+  assert.equal(assistantActionHref(action("Open purchase order 42")), "/purchasing/orders/42")
+  assert.equal(assistantActionHref(action("Review invoice 42")), "/accounting/invoices/42")
+})
+
 test("unsupported and advisory requests cannot silently reach hidden task mutations", () => {
   for (const text of [
     "Create a task",
     "@create task for tomorrow",
-    "Open projects",
+    "Create a project",
     "Create a cycle count",
   ])
     assert.equal(request(text).kind, "clarify", text)
@@ -204,9 +325,30 @@ test("unsupported and advisory requests cannot silently reach hidden task mutati
     "How do I create an invoice?",
     "What is an invoice?",
     "Créer une commande",
-    "Open manufacturing order 42",
+    "Confirm manufacturing order 42",
   ])
     assert.equal(request(text).kind === "action", false, text)
+})
+
+test("support actions hand off to company-bound native records and existing settings and overview destinations", () => {
+  for (const [text, expected] of [
+    ["Open my work", "/tasks"],
+    ["Open task 42", "/tasks?source=projects&taskId=42&taskCompany=7"],
+    ["Review task 42", "/tasks?source=projects&taskId=42&taskCompany=7&taskView=edit"],
+    ["Assign task 42", "/tasks?source=projects&taskId=42&taskCompany=7&taskView=assign"],
+    ["Approve approval request 42", "/approvals?taskId=42&taskCompany=7"],
+    ["Open document 42", "/documents/42"],
+    ["Open calendar event 42", "/calendar/events/42"],
+    ["Open saved imports", "/settings?section=imports"],
+    ["Open overdue invoices", "/accounting?tab=invoices&ownerQueue=overdue-invoices"],
+    ["Review draft bills", "/accounting?tab=bills&ownerQueue=draft-bills"],
+    ["Open low-stock alerts", "/warehouse?tab=stock&ownerQueue=low-stock"],
+  ]) {
+    assert.equal(assistantActionHref(action(text!)), expected, text)
+  }
+  assert.equal(action("Approve approval request 42").kind, "prepare_workflow")
+  assert.equal(request("Review approval request").kind, "clarify")
+  assert.deepEqual(request("Open overdue invoices or draft bills").kind, "none")
 })
 
 test("captured actions are actor, organization and company bound", () => {
@@ -256,7 +398,7 @@ test("runtime decoding rejects arbitrary parameters, mismatched kinds and malfor
   )
   assert.equal(
     decodeAssistantAction(
-      { ...result, capabilityKey: "manufacturing.order.open" },
+      { ...result, capabilityKey: "manufacturing.order.confirm" },
       scope,
     ),
     undefined,
@@ -267,7 +409,7 @@ test("runtime decoding rejects arbitrary parameters, mismatched kinds and malfor
   )
 })
 
-test("prompts are bounded plain instructions, never automatically applied values", () => {
+test("native cards accept bounded prompts and reject arbitrary field payloads", () => {
   const result = action("Create an invoice")
   assert.equal(
     decodeAssistantAction({ ...result, values: { amount: 9000 } }, scope),
@@ -286,24 +428,194 @@ test("prompts are bounded plain instructions, never automatically applied values
   )
 })
 
-test("catalog covers all ten Alpha modules without hidden family discovery", () => {
+test("catalog covers the Alpha modules without hidden family discovery", () => {
   assert.equal(
     new Set(ALPHA_ASSISTANT_CAPABILITIES.map((item) => item.key)).size,
     ALPHA_ASSISTANT_CAPABILITIES.length,
   )
   for (const module of ALPHA_ASSISTANT_MODULES)
-    assert.ok(getAssistantCapability(`${module}.navigate`))
+    assert.ok(getAssistantCapability(assistantSurfaceNavigationKey(module)))
   for (const hidden of [
-    "inventory",
-    "manufacturing",
-    "hr",
-    "projects",
+    "helpdesk",
     "messages",
     "iot",
     "map",
     "ai-harness",
   ])
     assert.equal(getAssistantCapability(`${hidden}.navigate`), undefined)
+})
+
+test("expanded workspaces share their native queues and exact record destinations", () => {
+  for (const [command, href] of [
+    ["Open inventory", "/inventory"],
+    ["Open projects", "/projects"],
+    ["Open point of sale", "/pos"],
+    ["Open human resources", "/hr"],
+    ["Open stock move 57", "/inventory?tab=stock-moves&filter=id%3A57"],
+    [
+      "Open manufacturing order 9007199254740993",
+      "/manufacturing/orders/9007199254740993",
+    ],
+    ["Open production orders", "/manufacturing?tab=orders"],
+    ["Open workflow version #14", "/workflows?tab=versions&highlight=14"],
+    ["Show workflow versions", "/workflows?tab=versions"],
+    ["Open POS session 4", "/pos/sessions/4"],
+    ["Open POS sessions", "/pos?tab=admin"],
+    ["Open project 51", "/projects/51"],
+    ["Open timesheet 51", "/projects?tab=timesheets&filter=id%3A51"],
+    ["Review timesheets", "/projects?tab=timesheet-review"],
+    ["Open leave request 45", "/hr?tab=leaves&filter=id%3A45"],
+    ["Review submitted leave", "/hr?tab=leave-review"],
+    ["Open proposal 56", "/proposals/56"],
+    ["Review pending proposals", "/proposals?tab=proposal-review"],
+    ["Show delivery exceptions", "/distributor?stage=to_deliver"],
+    ["Show delivery exception for order #99", "/distributor?exception=7%3A99"],
+  ] as const) {
+    const result = action(command)
+    assert.ok(result.kind === "navigate" || result.kind === "open_record")
+    assert.equal(assistantActionHref(result), href, command)
+    assert.equal(
+      decodeAssistantAction(result, { ...scope, companyId: "8" }),
+      undefined,
+    )
+    assert.equal(
+      resolveAssistantActionRequest(command, {
+        scope,
+        allowedModules: ["sales"],
+      }).kind,
+      "clarify",
+    )
+  }
+  for (const command of [
+    "Open POS session 0",
+    "Open manufacturing order 42 or 97",
+    "Approve leave request 42",
+    "Validate timesheet 10",
+    "Open workflow version 18446744073709551616",
+  ])
+    assert.equal(request(command).kind, "clarify", command)
+})
+
+test("workspace questions require the current company, read access and a canonical record", () => {
+  const record = { id: "9007199254740993", companyId: "7" }
+  const yes = () => true
+  for (const [key, entityType] of [
+    ["workflows.version.open", "workflow_version"],
+    ["pos.session.open", "pos_session"],
+    ["projects.project.open", "project_project"],
+    ["projects.timesheet.open", "project_timesheet"],
+    ["proposals.proposal.open", "proposal"],
+    ["hr.leave.open", "hr_leave"],
+    ["distributor.exception.open", "sale_order"],
+  ] as const) {
+    const selection = assistantRecordQuestion(key, record, 7, yes, true)
+    assert.equal(selection?.entityType, entityType)
+    assert.equal(selection?.entityId, record.id)
+    assert.equal(assistantRecordQuestion(key, record, 8, yes, true), undefined)
+    assert.equal(
+      assistantRecordQuestion(key, record, 7, () => false, true),
+      undefined,
+    )
+    assert.equal(
+      assistantRecordQuestion(
+        key,
+        { ...record, companyId: undefined },
+        7,
+        yes,
+        true,
+      ),
+      undefined,
+    )
+    assert.equal(
+      assistantRecordQuestion(
+        key,
+        { ...record, id: Number(record.id) },
+        7,
+        yes,
+        true,
+      ),
+      undefined,
+    )
+    assert.equal(
+      Boolean(
+        assistantRecordQuestion(
+          key,
+          { ...record, companyId: null },
+          7,
+          yes,
+          true,
+        ),
+      ),
+      entityType === "workflow_version",
+    )
+  }
+  assert.equal(
+    assistantRecordQuestion(
+      "distributor.exception.open",
+      record,
+      7,
+      yes,
+      false,
+    ),
+    undefined,
+  )
+})
+
+test("only exact entity selections supply an implicit record ID", () => {
+  const selection = { entityType: "mrp_production", entityId: "85" }
+  const request = (text: string) =>
+    resolveAssistantActionRequest(text, { scope, selection })
+  const selected = request("Open this manufacturing order")
+  assert.equal(
+    selected.kind === "action" && assistantActionHref(selected.action),
+    "/manufacturing/orders/85",
+  )
+  const list = request("Open manufacturing orders")
+  assert.equal(
+    list.kind === "action" && assistantActionHref(list.action),
+    "/manufacturing?tab=orders",
+  )
+  assert.equal(request("Open this project").kind, "clarify")
+})
+
+test("operational cards require parent visibility, their native permission and company setup", () => {
+  for (const [command, surface, operation] of [
+    ["Review timesheets", "module:projects:read", "project_timesheet:validate"],
+    ["Review leave", "module:hr:read", "hr_leave:approve"],
+    ["Open proposal 42", "module:proposals:read", "proposal:read"],
+    ["Open delivery exception 42", "module:inventory:read", "sale_order:read"],
+  ] as const) {
+    const capability = getAssistantCapability(action(command).capabilityKey)!
+    const allowed = (permissions: string[], distributor = true) =>
+      canPresentAssistantCapability(
+        capability,
+        (resource, verb) => permissions.includes(`${resource}:${verb}`),
+        distributor,
+      )
+    assert.equal(allowed([surface]), false)
+    assert.equal(allowed([operation]), false)
+    assert.equal(allowed([surface, operation]), true)
+    if (capability.module === "distributor")
+      assert.equal(allowed([surface, operation], false), false)
+  }
+})
+
+test("farm requests open exact scoped forms and records", () => {
+  assert.equal(assistantActionHref(action("Open Production and Jobs")), "/farm-batches")
+  assert.equal(assistantActionHref(action("Create a service job")), "/farm-batches?form=new-batch")
+  assert.equal(assistantActionHref(action("Open Farm Batches")), "/farm-batches")
+  assert.equal(assistantActionHref(action("Create a flock")), "/farm-batches?form=new-batch")
+  assert.equal(assistantActionHref(action("Open flock 9007199254740993")), "/farm-batches/9007199254740993")
+  assert.equal(assistantActionHref(action("Record mortality for flock 42")), "/farm-batches/42?form=new-event&eventKind=mortality")
+  assert.equal(assistantActionHref(action("Show metrics for flock 42")), "/farm-batches/42?view=metrics")
+  const selected = resolveAssistantActionRequest("Log weigh-in", {
+    scope, module: "farm-batches", selection: { entityType: "farm_batch", entityId: "42" },
+  })
+  assert.equal(selected.kind === "action" && assistantActionHref(selected.action), "/farm-batches/42?form=new-event&eventKind=weighIn")
+  assert.equal(getAssistantCapability("farm.batch.mortality")?.permission.action, "write")
+  assert.equal(resolveAssistantActionRequest("Open flock 42", {
+    scope, allowedModules: ["warehouse"],
+  }).kind, "clarify")
 })
 
 const page: AssistantPageCatalog = {
@@ -335,6 +647,10 @@ test("page commands open the native editor across modules without broadening bus
   assert.equal(
     getAssistantCapability("distributor.page.edit")?.permission.resource,
     "module:inventory",
+  )
+  assert.equal(
+    getAssistantCapability("farm-batches.page.edit")?.permission.resource,
+    "farm_batch",
   )
   assert.equal(
     getAssistantCapability("trackers.page.edit")?.permission.resource,

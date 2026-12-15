@@ -5,6 +5,7 @@ export interface ApprovalSourceRow {
   name?: unknown; reference?: unknown; ref?: unknown; code?: unknown
   partnerName?: unknown; partner_name?: unknown; invoicePartnerDisplayName?: unknown; invoice_partner_display_name?: unknown
   employeeName?: unknown; employee_name?: unknown; currencyId?: unknown; currency_id?: unknown
+  externalReference?: unknown; external_reference?: unknown; settlementAmount?: unknown; settlement_amount?: unknown
   amountTotal?: unknown; amount_total?: unknown; totalAmount?: unknown; total_amount?: unknown; amount?: unknown
 }
 export interface ApprovalCurrency { id?: unknown; code?: unknown }
@@ -30,12 +31,12 @@ export function approvalSourceSummary(rows: readonly ApprovalSourceRow[], subjec
     && String(row.companyId ?? row.company_id) === String(companyId))
   if (matches.length !== 1) return null
   const row = matches[0]
-  const reference = text(row.name) ?? text(row.reference) ?? text(row.ref) ?? text(row.code)
+  const reference = text(row.name) ?? text(row.reference) ?? text(row.ref) ?? text(row.code) ?? text(row.externalReference) ?? text(row.external_reference)
   const party = text(row.partnerName) ?? text(row.partner_name) ?? text(row.invoicePartnerDisplayName) ?? text(row.invoice_partner_display_name) ?? text(row.employeeName) ?? text(row.employee_name)
   const currencyId = row.currencyId ?? row.currency_id
   const currencyMatches = currencyId == null ? [] : currencies.filter((currency) => String(currency.id) === String(currencyId))
   const currencyCode = currencyMatches.length === 1 ? text(currencyMatches[0].code) : undefined
-  const rawAmount = row.amountTotal ?? row.amount_total ?? row.totalAmount ?? row.total_amount ?? row.amount
+  const rawAmount = row.amountTotal ?? row.amount_total ?? row.totalAmount ?? row.total_amount ?? row.amount ?? row.settlementAmount ?? row.settlement_amount
   const amount = rawAmount !== "" && (typeof rawAmount === "string" || typeof rawAmount === "number") ? Number(rawAmount) : NaN
   const money = currencyCode && /^[A-Z]{3}$/.test(currencyCode) && Number.isFinite(amount)
     ? new Intl.NumberFormat(locale, { style: "currency", currency: currencyCode, currencyDisplay: "code" }).format(amount) : undefined

@@ -74,7 +74,7 @@ export function PlatformAiProfileForm({ state, pending, error, saved, onPublish 
   const [validationError, setValidationError] = useState<string | null>(null)
   const current = state.active_template
   const nextVersion = Math.max(0, ...state.templates.filter((item) => item.template_key === (current?.template_key ?? "alpha-default")).map((item) => item.template_version)) + 1
-  return <form className="max-w-5xl space-y-6" onSubmit={(event) => {
+  return <form className="max-w-5xl space-y-(--group-gap)" onSubmit={(event) => {
     event.preventDefault()
     if (pending) return
     setValidationError(null)
@@ -88,13 +88,13 @@ export function PlatformAiProfileForm({ state, pending, error, saved, onPublish 
         ? t("aiHarness.platformProfile.active", { key: current.template_key, version: current.template_version })
         : t("aiHarness.platformProfile.empty")}</p>
     </div>
-    <fieldset disabled={pending} className="space-y-6">
+    <fieldset disabled={pending} className="space-y-(--group-gap)">
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="space-y-2"><Label htmlFor="platform-template-key">{t("aiHarness.platformProfile.fields.template_key")}</Label><Input id="platform-template-key" name="template_key" required maxLength={96} defaultValue={current?.template_key ?? "alpha-default"} /></div>
         <div className="space-y-2"><Label htmlFor="platform-template-version">{t("aiHarness.platformProfile.fields.template_version")}</Label><Input id="platform-template-version" name="template_version" type="number" min={1} step={1} max={0xffffffff} required defaultValue={nextVersion} /></div>
         <div className="space-y-2"><Label htmlFor="platform-currency">{t("aiHarness.platformProfile.fields.currency")}</Label><Input id="platform-currency" name="currency" minLength={3} maxLength={3} required defaultValue={current?.currency ?? ""} /></div>
       </div>
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-(--group-gap) lg:grid-cols-2">
         {roles.map((role) => <ModelProfileFields key={role} role={role} profile={current?.[role]} />)}
       </div>
       <fieldset className="space-y-4 border-t pt-5">

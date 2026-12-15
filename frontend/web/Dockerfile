@@ -19,6 +19,7 @@ COPY packages/api-client/package.json ./packages/api-client/
 COPY packages/erp-session/package.json ./packages/erp-session/
 COPY packages/erp-shared/package.json ./packages/erp-shared/
 COPY packages/erp-workflows/package.json ./packages/erp-workflows/
+COPY packages/offline/package.json ./packages/offline/
 COPY packages/presentation-core/package.json ./packages/presentation-core/
 COPY packages/query-hooks/package.json ./packages/query-hooks/
 COPY packages/stdb/package.json ./packages/stdb/
@@ -52,6 +53,8 @@ ARG NEXT_PUBLIC_STDB_MODULE=lumiere-v1
 ARG NEXT_PUBLIC_API_GATEWAY_URL=""
 ARG NEXT_PUBLIC_REALTIME_WS_URL=wss://api-gateway-production-d680.up.railway.app/v1/realtime/ws
 ARG NEXT_PUBLIC_WORKOS_REDIRECT_URI=""
+# Public verification keys only. The signing key stays on the API server.
+ARG LUMIERE_OFFLINE_GRANT_TRUST=""
 RUN pnpm --filter ./web build
 
 # `outputFileTracingRoot` intentionally spans the repository in normal builds.
@@ -62,6 +65,12 @@ RUN server="$(find /app/web/.next/standalone -type f -path '*/web/server.js' -pr
     && root="${server%/web/server.js}" \
     && mkdir /app/standalone \
     && cp -a "$root/." /app/standalone/
+
+ARG LUMIERE_WEB_RELEASE_SHA=""
+RUN if [ -n "$LUMIERE_WEB_RELEASE_SHA" ]; then \
+      node web/scripts/write-release-acceptance-manifest.mjs \
+        /app/standalone/web/release-acceptance.json "$LUMIERE_WEB_RELEASE_SHA"; \
+    fi
 
 # --- runner ---
 FROM node:26-bookworm-slim AS runner

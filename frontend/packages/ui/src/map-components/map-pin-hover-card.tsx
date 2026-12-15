@@ -41,7 +41,7 @@ export function MapPinHoverCard({ pin, layer, className }: MapPinHoverCardProps)
         />
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs font-semibold text-foreground">{pin.label}</p>
-          <p className="text-[10px] text-muted-foreground">{layer.label}</p>
+          <p className="text-xs text-muted-foreground">{layer.label}</p>
         </div>
       </div>
 
@@ -60,7 +60,7 @@ export function MapPinHoverCard({ pin, layer, className }: MapPinHoverCardProps)
             const variant = (field.badgeVariants?.[variantKey] ?? "secondary") as
               | "default" | "secondary" | "destructive" | "outline"
             const label = field.badgeLabels?.[variantKey] ?? variantKey
-            rendered = <Badge variant={variant} className="text-[10px]">{label}</Badge>
+            rendered = <Badge variant={variant} className="text-[11px]">{label}</Badge>
           } else if (field.type === "currency") {
             rendered = (
               <span className="text-xs font-medium text-foreground">
@@ -81,7 +81,7 @@ export function MapPinHoverCard({ pin, layer, className }: MapPinHoverCardProps)
 
           return (
             <div key={field.key} className="flex items-center justify-between gap-2">
-              <span className="shrink-0 text-[10px] text-muted-foreground">{field.label}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">{field.label}</span>
               <span className="min-w-0 truncate text-right">{rendered}</span>
             </div>
           )

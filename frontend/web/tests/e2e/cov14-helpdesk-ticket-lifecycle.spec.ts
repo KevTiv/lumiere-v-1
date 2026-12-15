@@ -4,13 +4,13 @@ import { encodeIdentity } from "@lumiere/stdb/stdb-params-json"
 import {
   selectModuleTab,
   callReducerBff,
-  chooseFirstEnabledOption,
+  chooseSelectOptionByValue,
   chooseSelectOptionByLabel,
   fetchSessionOrganizationId,
   fillField,
   gotoModule,
   scalarQueryId,
-  selectEntityRowByText,
+  selectEntityRowById,
   signIn,
   smokeName,
   submitForm,
@@ -121,26 +121,24 @@ async function fetchTeamWithStage(page: Page) {
       (candidate) =>
         scalarQueryId(candidate.teamId ?? candidate.team_id) === teamId,
     )
-    if (stage) {
-      return {
-        id: teamId,
-        name: String(team.name ?? ""),
-      }
-    }
+    const stageId = scalarQueryId(stage?.id)
+    if (stageId != null) return { id: teamId, stageId }
   }
   throw new Error("no helpdesk team with stage available")
 }
 
 async function ticketSnapshot(page: Page, ticketId: number) {
-  const row = (await rows(page, "helpdesk-tickets")).find(
+  const matches = (await rows(page, "helpdesk-tickets")).filter(
     (candidate) => scalarQueryId(candidate.id) === ticketId,
   )
-  if (!row) throw new Error(`helpdesk ticket not found: ${ticketId}`)
+  expect(matches).toHaveLength(1)
+  const row = matches[0]!
   return {
     id: ticketId,
     organizationId: scalarQueryId(
       row.organizationId ?? row.organization_id,
     ),
+    stageId: scalarQueryId(row.stageId ?? row.stage_id),
     state: stateTag(row.state),
     assigneeIdentityHex: identityHex(row.userId ?? row.user_id),
     closedAt: closedAtValue(row.closedAt ?? row.closed_at),
@@ -151,10 +149,10 @@ async function fetchTicketId(page: Page, name: string): Promise<number> {
   let ticketId: number | null = null
   await expect
     .poll(async () => {
-      const row = (await rows(page, "helpdesk-tickets")).find(
+      const matches = (await rows(page, "helpdesk-tickets")).filter(
         (candidate) => candidate.name === name,
       )
-      ticketId = scalarQueryId(row?.id)
+      ticketId = matches.length === 1 ? scalarQueryId(matches[0]?.id) : null
       return ticketId
     })
     .not.toBeNull()
@@ -221,14 +219,15 @@ test.describe(
         page.getByTestId("form-modal-new-helpdesk-ticket"),
       ).toBeVisible()
       await fillField(page, "name", ticketName)
-      await chooseSelectOptionByLabel(page, "teamId", team.name)
-      await chooseFirstEnabledOption(page, "stageId")
+      await chooseSelectOptionByValue(page, "teamId", team.id)
+      await chooseSelectOptionByValue(page, "stageId", team.stageId)
       await submitForm(page, "new-helpdesk-ticket")
 
       const ticketId = await fetchTicketId(page, ticketName)
       const initial = await ticketSnapshot(page, ticketId)
       expect(initial).toMatchObject({
         organizationId,
+        stageId: team.stageId,
         state: "New",
         assigneeIdentityHex: "",
         closedAt: null,
@@ -236,7 +235,7 @@ test.describe(
 
       await gotoModule(page, "/helpdesk", "helpdesk")
       await selectModuleTab(page, "helpdesk", "tickets")
-      await selectEntityRowByText(page, ticketName)
+      await selectEntityRowById(page, ticketId)
       await waitForEntityActionEnabled(page, "entity-action-edit-ticket")
       await page.getByTestId("entity-action-edit-ticket").click()
       await expect(page.getByTestId("form-field-agentIdentityHex")).toBeVisible()
@@ -272,7 +271,7 @@ test.describe(
 
       await gotoModule(page, "/helpdesk", "helpdesk")
       await selectModuleTab(page, "helpdesk", "tickets")
-      await selectEntityRowByText(page, ticketName)
+      await selectEntityRowById(page, ticketId)
       await waitForEntityActionEnabled(page, "entity-action-close-ticket")
 
       const [closed] = await Promise.all([
@@ -293,13 +292,18 @@ test.describe(
       const closedEffect = await ticketSnapshot(page, ticketId)
       expect(closedEffect.closedAt).not.toBeNull()
 
+      // An old assignment must not silently reopen a resolved ticket.
+      const lateAssignment = await replay(page, assigned.request())
+      expect(lateAssignment.status()).toBe(422)
+      expect(await ticketSnapshot(page, ticketId)).toEqual(closedEffect)
+
       const staleClose = await replay(page, closed.request())
       expect(staleClose.status()).toBe(422)
       expect(await ticketSnapshot(page, ticketId)).toEqual(closedEffect)
 
       await gotoModule(page, "/helpdesk", "helpdesk")
       await selectModuleTab(page, "helpdesk", "tickets")
-      await selectEntityRowByText(page, ticketName)
+      await selectEntityRowById(page, ticketId)
       await waitForEntityActionEnabled(page, "entity-action-reopen-ticket")
 
       const [reopened] = await Promise.all([

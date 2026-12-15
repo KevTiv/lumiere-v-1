@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { Loader2 } from "lucide-react"
 import type { FormConfig } from "../lib/form-types"
 import { FormModal } from "./form-modal"
 import { useRuntimeFormModalConfig } from "./hooks/use-runtime-form-modal-config"
@@ -111,17 +110,6 @@ export function RuntimeFormModal({
     [onSubmit, foldCustomFieldsIntoMetadata, customFieldIds, customFieldCreationBlocked],
   )
 
-  if (open && isLoading) {
-    return (
-      <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-background/60 backdrop-blur-sm"
-        data-testid={`runtime-form-modal-loading-${staticConfig.id}`}
-      >
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-      </div>
-    )
-  }
-
   const runtimeConfigFailed = error != null
   const submissionBlocked = runtimeConfigFailed && (runtimeConfigFailureMode === "block" || atomicCreate)
   const runtimeConfigError = submissionBlocked
@@ -138,7 +126,12 @@ export function RuntimeFormModal({
     <FormModal
       open={open}
       onOpenChange={onOpenChange}
-      config={admittedConfig}
+      config={isLoading ? staticConfig : admittedConfig}
+      initialState={isLoading ? {
+        status: "loading",
+        testId: `runtime-form-modal-loading-${staticConfig.id}`,
+        dismissible: false,
+      } : undefined}
       onSubmit={submissionBlocked || customFieldCreationBlocked ? undefined : runtimeConfigFailed ? onSubmit : handleSubmit}
       submissionDisabled={submissionBlocked || customFieldCreationBlocked || submissionDisabled}
       submitError={runtimeConfigError}

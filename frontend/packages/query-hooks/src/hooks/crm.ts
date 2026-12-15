@@ -9,6 +9,7 @@
 
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useErpSession } from "@lumiere/erp-session"
 
 import { apiFetch, fetchQueryList, rqBigIntKey, type QueryRows } from "../http"
 import { invalidateResourceQueries, useSubscriptionAwareQuery } from "../subscription-query"
@@ -65,6 +66,7 @@ import { scalarToU64 as toScalarU64, type ScalarId } from "@lumiere/erp-shared/u
 import type { CanonicalRecordRef } from "./operation-effect"
 import { resolveCompletedActivityEffect } from "./crm-activity-completion"
 import { useRecordCreationTransport } from "./record-creation-http"
+import { fetchOrganizationUserProfiles } from "./auth"
 
 import {
   finalizeCreateActivityParams,
@@ -213,11 +215,25 @@ export function useUsers(
   organizationId: bigint,
   initialData?: QueryRows,
 ) {
+  const session = useErpSession()
+  const orgKey = rqBigIntKey(organizationId)
+  const enabled =
+    !!session.identity &&
+    session.identity !== 'unknown' &&
+    organizationId > 0n &&
+    orgKey === String(session.organizationId)
+
   return useQuery<QueryRows>({
-    queryKey: ['users', rqBigIntKey(organizationId)],
-    queryFn: () => fetchQueryList('/api/query/users', 'Failed to fetch users'),
+    queryKey: ['users', orgKey, enabled ? session.identity : null],
+    queryFn: () => fetchOrganizationUserProfiles(),
+    enabled,
+    retry: (failureCount, error) => {
+      const status = 'status' in error ? error.status : undefined
+      if (status === 401 || status === 403) return false
+      return failureCount < 3
+    },
     staleTime: 60_000,
-    initialData,
+    initialData: enabled ? initialData : undefined,
   })
 }
 
@@ -846,14 +862,20 @@ export function useCompleteActivity(organizationId: bigint) {
 // ── CSV imports (organization_id + csv_data) ─────────────────────────────────
 
 import { responseErrorMessage as parseCallErrorCrm } from "@lumiere/api-client/response-error"
+import { resolveImportCommitEffect, sha256Hex } from "./form-import-effect"
 
 export function useImportContactCsv(organizationId: bigint) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (csvData: string) => {
-      const { urlPath, init } = stdbBffCommandPost("import_contact_csv", { csvData: csvData })
+      const digest = await sha256Hex(csvData)
+      const { urlPath, init } = stdbBffCommandPost("import_contact_csv", { csvData })
       const res = await apiFetch(urlPath, init)
       if (!res.ok) throw new Error(await parseCallErrorCrm(res))
+      const jobs = await fetchQueryList("/api/query/import-jobs", "Failed to read the contact import job")
+      const receipt = resolveImportCommitEffect(jobs, organizationId, "contact", digest)
+      if (!receipt) throw new Error("Cannot verify the submitted contact import job")
+      return receipt
     },
     onSuccess: () =>
       void invalidateResourceQueries(qc, organizationId, ['contacts']),

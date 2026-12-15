@@ -1,16 +1,16 @@
 'use client';
 
+import { AskAboutWorkspaceRecord } from '../../../../../components/ask-about-record-button';
 import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslation } from '@lumiere/i18n';
 import { useErpSession } from '@lumiere/erp-session';
 import { useRBAC } from '@lumiere/ui/lib/rbac-context';
-import { parsePermissionString } from '@lumiere/ui/lib/rbac-defaults';
+import { parseStrictU64 } from '@lumiere/erp-shared/u64';
 import {
   Button,
   EntityDetail,
-  EntityView,
   Empty,
   EmptyContent,
   EmptyDescription,
@@ -26,31 +26,34 @@ import {
   mergeFieldDefaultValues,
   mergeSelectOptionsForFields,
   posFormConfigs,
-  posOrdersTableConfig,
   type FormConfig,
 } from '@lumiere/ui';
 import { Badge } from '@lumiere/ui/components/badge';
-import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { PageSkeleton, Skeleton } from '@lumiere/ui/components/skeleton';
+import { formatTimestampLike } from '@lumiere/ui/lib/entity-row-values';
+import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import {
-  useClosePosSession,
   useComputePosSessionTotals,
   useOpenPosSession,
   usePosConfigs,
   usePosSessions,
 } from '@lumiere/query-hooks/hooks/pos';
-import { usePosOrders } from '@lumiere/query-hooks/hooks/pos-orders';
-import { filterPosOrdersBySession } from '@lumiere/query-hooks/hooks/pos-orders-pages';
 import { useDefaultOperatingCompanyBigInt } from '@lumiere/query-hooks/hooks/use-operating-company';
 import type { PosConfig, PosSession } from '@lumiere/stdb/types';
 import { usePosModuleSubscription } from '@/lib/module-subscription-hooks';
 import { useRecordNavigation } from '@/hooks/use-record-navigation';
 import { hasValidOrganizationId, orgBigInts } from '@/lib/org-scoped';
-import { personIdentity } from '@/lib/authorized-people';
-import { posOrderDisplayRow } from '../../pos-order-rows';
-import { cashDifference, isPosSessionOpen, posSessionStatusBar } from '../../pos-session';
+import { ModuleDataNotice } from '@lumiere/ui/pages/module-data-notice';
+import { PosSessionOrders } from '../../pos-session-orders';
+import { SessionOrders } from './session-orders';
+import { isPosSessionOpen, posSessionCanClose, posSessionStatusBar } from '../../pos-session';
+import { drawerSummary } from '../../pos-effects';
+import { CloseSessionForm, DrawerReview } from '../../pos-drawer-actions';
+import { DrawerMethods } from './drawer-methods';
+import { posSessionOwner } from '../../pos-checkout';
 import { RegisterReports } from '../../register-reports';
-import { closingCashAmount, matchesDrawerScope } from '../../pos-cash-review';
+import { matchesDrawerScope } from '../../pos-cash-review';
 
 interface PosSessionPageClientProps {
   sessionId: string;
@@ -63,7 +66,6 @@ type Row = Record<string, unknown>;
 
 const TAB_IDS = ['overview', 'cash-review', 'orders', 'discussion', 'audit'] as const;
 type TabId = (typeof TAB_IDS)[number];
-const closePermission = parsePermissionString('pos_session:close');
 
 export function PosSessionPageClient(props: PosSessionPageClientProps) {
   const actor = useErpSession();
@@ -82,37 +84,42 @@ function PosSessionPageLoaded({
 }: PosSessionPageClientProps & { organizationId: number }) {
   usePosModuleSubscription();
   const { t } = useTranslation();
+  const { identity, activeCompanyReady, activeCompanyId, organizationId: actorOrgId } = useErpSession();
+  const { currentUser, permissionsReady, checkPermission } = useRBAC();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { orgId } = orgBigInts(organizationId);
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? undefined;
-  const actor = useErpSession();
-  const { currentUser, checkPermission, permissionsReady } = useRBAC();
 
-  const { data: sessions = [], isLoading, isError: sessionsError } = usePosSessions(orgId, initialSessions);
-  const { data: configs = [], isError: configsError } = usePosConfigs(orgId, initialConfigs);
-  const orders = usePosOrders(orgId, operatingCompanyId);
-  const sessionOrders = useMemo(
-    () => filterPosOrdersBySession(orders.rows, sessionId).map(posOrderDisplayRow),
-    [orders.rows, sessionId],
-  );
-  const closeSession = useClosePosSession(orgId, operatingCompanyId);
+  const configRead = usePosConfigs(orgId, initialConfigs);
+  const sessionRead = usePosSessions(orgId, initialSessions);
+  const configs = useMemo(() => (configRead.data ?? []).filter((config) =>
+    activeCompanyReady && operatingCompanyId != null && parseStrictU64(config.organizationId) === orgId && parseStrictU64(config.companyId) === operatingCompanyId,
+  ), [configRead.data, activeCompanyReady, operatingCompanyId, orgId]);
+  const sessions = useMemo(() => (sessionRead.data ?? []).filter((row) =>
+    parseStrictU64(row.organizationId) === orgId && configs.some((config) => String(config.id) === String(row.configId)),
+  ), [sessionRead.data, configs, orgId]);
+  const canReadOrders = permissionsReady === true && checkPermission('pos_order', 'read').allowed;
+  const canWrite = permissionsReady !== false && checkPermission('pos_session', 'write').allowed;
+  const canClose = canWrite && checkPermission('pos_session', 'close').allowed;
+  const canOpen = permissionsReady !== false && checkPermission('pos_session', 'create').allowed;
   const computeTotals = useComputePosSessionTotals(orgId);
   const openSession = useOpenPosSession(orgId);
 
-  const [closing, setClosing] = useState<{ scope: string; count?: number } | null>(null);
+  const [closing, setClosing] = useState<{ sessionId: string; report?: { scope: string; count: number } }>();
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState<string | null>(null);
-  const [closeError, setCloseError] = useState<string | null>(null);
 
   const session = useMemo(
-    () => (sessions as unknown as Row[]).find((row) => String(row.id) === sessionId),
+    () => sessions.find((row) => String(row.id) === sessionId),
     [sessions, sessionId],
   );
-  const configId = String(session?.configId ?? session?.config_id ?? '');
-  const config = (configs as unknown as Row[]).find((row) => String(row.id) === configId);
-  const configName = String(config?.name ?? configId);
+  const configName = useMemo(() => {
+    const id = String(session?.configId ?? '');
+    const config = (configs as unknown as Row[]).find((row) => String(row.id) === id);
+    return String(config?.name ?? id);
+  }, [configs, session]);
 
   const navigation = useRecordNavigation<Row>({
     rows: sessions as unknown as Row[],
@@ -137,14 +144,29 @@ function PosSessionPageLoaded({
     [pathname, router, searchParams],
   );
 
+  if (sessionRead.error || configRead.error) {
+    return (
+      <Empty data-testid="pos-session-page-unavailable">
+        <EmptyHeader>
+          <EmptyTitle>{t('pos.session.unavailable', { defaultValue: 'Session could not be loaded' })}</EmptyTitle>
+          <EmptyDescription>{(sessionRead.error ?? configRead.error)?.message}</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button variant="outline" onClick={() => { void sessionRead.refetch(); void configRead.refetch(); }}>
+            {t('common.retry', { defaultValue: 'Retry' })}
+          </Button>
+        </EmptyContent>
+      </Empty>
+    );
+  }
   if (!session) {
-    if (isLoading) {
+    if (!activeCompanyReady || sessionRead.isLoading || configRead.isLoading) {
       return (
-        <div className="space-y-4" data-testid="pos-session-page-loading">
-          <Skeleton className="h-6 w-64" />
-          <Skeleton className="h-10 w-96" />
-          <Skeleton className="h-64 w-full" />
-        </div>
+        <PageSkeleton
+          kind="record"
+          aria-label={t('common.loading')}
+          data-testid="pos-session-page-loading"
+        />
       );
     }
     return (
@@ -156,7 +178,7 @@ function PosSessionPageLoaded({
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <Button variant="outline" render={<Link href={buildModuleTabHref('pos', 'admin')} />} nativeButton={false}>
+          <Button variant="outline" size="sm" render={<Link href={buildModuleTabHref('pos', 'admin')} />} nativeButton={false}>
             {t('pos.session.backToSessions', { defaultValue: 'Back to sessions' })}
           </Button>
         </EmptyContent>
@@ -167,39 +189,36 @@ function PosSessionPageLoaded({
   const id = BigInt(sessionId);
   const label = String(session.name || '').trim() || `#${sessionId}`;
   const status = posSessionStatusBar(session, t);
+  const statusLabel = status.steps.find((step) => step.id === status.current)?.label ?? '—';
   const open = isPosSessionOpen(session);
-  const closable = status.current === 'opened' || status.current === 'closingcontrol';
-  const registerCurrencyId = config?.currencyId ?? config?.currency_id;
-  const methodIds = config?.paymentMethodIds ?? config?.payment_method_ids;
-  const openingCash = session.cashRegisterBalanceStart ?? session.cash_register_balance_start;
-  const scopeReady = !sessionsError && !configsError && actor.organizationId === organizationId &&
-    actor.activeCompanyReady && actor.identity && actor.identity !== 'unknown' &&
-    permissionsReady && currentUser?.id === actor.identity &&
-    matchesDrawerScope(session, config, orgId, operatingCompanyId);
-  const opener = session.userId ?? session.user_id;
-  const canPrefill = scopeReady && closable && closePermission && closePermission.action !== '*' &&
-    checkPermission(closePermission.resource, closePermission.action).allowed &&
-    (opener == null || (personIdentity(opener) != null && personIdentity(opener) === personIdentity(actor.identity)));
-  const scope = [orgId, operatingCompanyId, actor.identity, sessionId, configId, registerCurrencyId,
-    status.current, openingCash, session.orderCount ?? session.order_count].join('/');
-  const showClose = closing?.scope === scope && closable && (closing.count == null || canPrefill);
-
-  const closeForm: FormConfig = {
-    id: 'pos-close-session-page',
-    title: t('pos.admin.forms.closeSession.title'),
-    submitLabel: t('pos.admin.forms.closeSession.submit'),
-    sections: [
-      {
-        id: 'session',
-        fields: [
-          { id: 'closing-balance', type: 'number', name: 'closingBalance', required: true,
-            defaultValue: closing?.count, validation: { min: 0 }, step: 0.000001,
-            label: t('pos.admin.forms.fields.closingBalance'), width: 'full' },
-        ],
-      },
-    ],
+  const drawer = drawerSummary(session);
+  const difference = drawer.status === 'closed' ? Number(drawer.variance) : null;
+  const orderCount = session.orderCount;
+  const startLabel = formatTimestampLike(session.startAt)?.toLocaleString() ?? '—';
+  const stopLabel = formatTimestampLike(session.stopAt)?.toLocaleString() ?? null;
+  const formatAmount = (value: unknown): string | null => {
+    if (value == null || value === '') return null;
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return null;
+    return numeric.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };
+  const cashStartLabel = formatAmount(session.cashRegisterBalanceStart) ?? '—';
+  const cashEndLabel = formatAmount(session.cashRegisterBalanceEndReal);
+  const differenceLabel = difference != null ? formatAmount(difference) : null;
+  const config = configs.find((row) => String(row.id) === String(session.configId));
+  const canCount = !!config && posSessionCanClose(session, config);
+  const canCloseThisSession = canClose && canCount && posSessionOwner(session, identity);
+  const currencyId = config?.currencyId;
 
+  const configId = String(session.configId ?? '');
+  const reportReady = actorOrgId === organizationId && activeCompanyReady &&
+    parseStrictU64(activeCompanyId) === operatingCompanyId && identity && identity !== 'unknown' &&
+    permissionsReady === true && currentUser?.id === identity &&
+    checkPermission('pos_session', 'read').allowed && checkPermission('pos_config', 'read').allowed &&
+    matchesDrawerScope(session, config, orgId, operatingCompanyId);
+  const reportScope = [orgId, operatingCompanyId, identity, sessionId, configId, currencyId,
+    status.current, session.cashRegisterBalanceStart, session.orderCount,
+    session.cashRegisterTotalEntryEncoding, messageId].join('/');
   const openForm: FormConfig = mergeFieldDefaultValues(
     mergeSelectOptionsForFields(posFormConfigs(t).openSession, {
       configId: [{ value: configId, label: configName || configId }],
@@ -218,10 +237,14 @@ function PosSessionPageLoaded({
           { key: 'orderCount', label: t('pos.admin.sessions.columns.orderCount'), type: 'number' as const },
           { key: 'startAt', label: t('pos.session.startAt', { defaultValue: 'Opened' }), type: 'datetime' as const },
           { key: 'stopAt', label: t('pos.session.stopAt', { defaultValue: 'Closed' }), type: 'datetime' as const },
-          { key: 'cashRegisterBalanceStart', label: t('pos.session.cashStart', { defaultValue: 'Opening cash' }), type: 'currency' as const },
-          ...(status.current === 'closed' ? [
-            { key: 'cashRegisterBalanceEndReal', label: t('pos.session.cashEnd', { defaultValue: 'Counted cash' }), type: 'currency' as const },
-            { key: 'cashDifference', label: t('pos.session.openingChange', { defaultValue: 'Change since opening' }), type: 'currency' as const },
+          { key: 'cashRegisterBalanceStart', label: t('pos.session.cashStart', { defaultValue: 'Opening cash' }), type: 'currency' as const, currencyKey: 'currencyId' },
+          ...('expected' in drawer ? [
+            { key: 'cashRegisterTotalEntryEncoding', label: t('pos.session.netCash', { defaultValue: 'Net cash payments' }), type: 'currency' as const, currencyKey: 'currencyId' },
+            { key: 'expectedCash', label: t('pos.session.expectedCash', { defaultValue: 'Expected drawer cash' }), type: 'currency' as const, currencyKey: 'currencyId' },
+          ] : []),
+          { key: 'countedCash', label: t('pos.session.cashEnd', { defaultValue: 'Counted cash' }), type: 'currency' as const, currencyKey: 'currencyId' },
+          ...(drawer.status === 'closed' ? [
+            { key: 'variance', label: t('pos.session.variance', { defaultValue: 'Cash variance' }), type: 'currency' as const, currencyKey: 'currencyId' },
           ] : []),
         ],
       },
@@ -243,37 +266,145 @@ function PosSessionPageLoaded({
         statusBar={<StatusBar steps={status.steps} current={status.current} />}
         navigation={navigation}
         actions={
-          open ? (
-            <>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={computeTotals.isPending}
-                data-testid="pos-session-compute-totals"
-                onClick={() =>
-                  void computeTotals.mutateAsync(id).catch((error: unknown) =>
-                    showWorkflowToast({
-                      kind: 'error',
-                      title: t('pos.admin.forms.computeTotals.title'),
-                      description: error instanceof Error ? error.message : String(error),
-                    }),
-                  )
-                }
-              >
-                {t('pos.admin.forms.computeTotals.title')}
+          <>
+            <AskAboutWorkspaceRecord actionKey="pos.session.open" recordId={sessionId}
+              companyId={operatingCompanyId} label={label} activeTab={activeTab} />
+            {open ? (
+              <>
+                {canWrite && canCount ? <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={computeTotals.isPending}
+                  data-testid="pos-session-compute-totals"
+                  onClick={() =>
+                    void computeTotals.mutateAsync(id).catch((error: unknown) =>
+                      showWorkflowToast({
+                        kind: 'error',
+                        title: t('pos.admin.forms.computeTotals.title'),
+                        description: error instanceof Error ? error.message : String(error),
+                      }),
+                    )
+                  }
+                >
+                  {t('pos.admin.forms.computeTotals.title')}
+                </Button> : null}
+                {canCloseThisSession ? <Button size="sm" data-testid="pos-session-close" onClick={() => setClosing({ sessionId })}>
+                  {t('pos.admin.forms.closeSession.title')}
+                </Button> : null}
+              </>
+            ) : configId && canOpen ? (
+              <Button variant="outline" size="sm" data-testid="pos-session-open-new" onClick={() => setOpening(true)}>
+                {t('pos.session.openNew', { defaultValue: 'Open a new session' })}
               </Button>
-              <Button size="sm" disabled={!closable} data-testid="pos-session-close" onClick={() => {
-                setCloseError(null);
-                setClosing({ scope });
-              }}>
-                {t('pos.admin.forms.closeSession.title')}
-              </Button>
-            </>
-          ) : configId ? (
-            <Button variant="outline" size="sm" data-testid="pos-session-open-new" onClick={() => setOpening(true)}>
-              {t('pos.session.openNew', { defaultValue: 'Open a new session' })}
-            </Button>
-          ) : undefined
+            ) : null}
+          </>
+        }
+        rail={
+          <>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('common.summary', { defaultValue: 'Summary' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('common.summary', { defaultValue: 'Summary' })}
+                </h2>
+              </div>
+              <dl className="divide-y divide-divider px-4 text-[13px]">
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('pos.admin.sessions.columns.state', { defaultValue: 'Status' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{statusLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('pos.admin.sessions.columns.configId', { defaultValue: 'Point of sale' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{configName || '—'}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('pos.admin.sessions.columns.orderCount', { defaultValue: 'Orders' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium tabular-nums text-foreground">{orderCount.toLocaleString()}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('pos.session.startAt', { defaultValue: 'Opened' })}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">{startLabel}</dd>
+                </div>
+                {stopLabel ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('pos.session.stopAt', { defaultValue: 'Closed' })}</dt>
+                    <dd className="min-w-0 truncate text-right tabular-nums text-foreground">{stopLabel}</dd>
+                  </div>
+                ) : null}
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('pos.session.cashStart', { defaultValue: 'Opening cash' })}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">{cashStartLabel}</dd>
+                </div>
+                {cashEndLabel ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('pos.session.cashEnd', { defaultValue: 'Counted cash' })}</dt>
+                    <dd className="min-w-0 truncate text-right tabular-nums text-foreground">{cashEndLabel}</dd>
+                  </div>
+                ) : null}
+                {differenceLabel != null ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('pos.session.cashDifference', { defaultValue: 'Difference' })}</dt>
+                    <dd
+                      className={
+                        difference != null && difference < 0
+                          ? 'min-w-0 truncate text-right font-semibold tabular-nums text-destructive'
+                          : difference != null && difference > 0
+                            ? 'min-w-0 truncate text-right font-semibold tabular-nums text-success'
+                            : 'min-w-0 truncate text-right font-medium tabular-nums text-foreground'
+                      }
+                    >
+                      {differenceLabel}
+                    </dd>
+                  </div>
+                ) : null}
+              </dl>
+            </section>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('common.related', { defaultValue: 'Related' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('common.related', { defaultValue: 'Related' })}
+                </h2>
+              </div>
+              <div className="divide-y divide-divider text-[13px]">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('orders')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('pos.session.orders', { defaultValue: 'Orders' })}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">{orderCount.toLocaleString()}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('discussion')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('pos.session.discussion', { defaultValue: 'Discussion' })}</span>
+                  <span className="shrink-0 font-medium text-primary">→</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('audit')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('common.audit', { defaultValue: 'Audit' })}</span>
+                  <span className="shrink-0 font-medium text-primary">→</span>
+                </button>
+                <Link
+                  href={buildModuleTabHref('pos', 'admin')}
+                  className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('pos.session.backToSessions', { defaultValue: 'All sessions' })}</span>
+                  <span className="shrink-0 font-medium text-primary">→</span>
+                </Link>
+              </div>
+            </section>
+          </>
         }
         activeTab={activeTab}
         onTabChange={setActiveTab}
@@ -281,83 +412,91 @@ function PosSessionPageLoaded({
           {
             id: 'overview',
             label: t('common.overview', { defaultValue: 'Overview' }),
-            content: <EntityDetail config={detailConfig} data={{ ...session, configName, cashDifference: cashDifference(session) }} />,
+            content: (
+              <div className="space-y-4">
+                {config && operatingCompanyId && (
+                  <DrawerReview key={`${sessionId}:${identity}`} session={session} config={config}
+                    organizationId={orgId} companyId={operatingCompanyId} />
+                )}
+                <EntityDetail config={detailConfig} data={{
+                  ...session, configName, currencyId,
+                  countedCash: status.current === 'closed' ? session.cashRegisterBalanceEndReal : null,
+                  expectedCash: 'expected' in drawer ? drawer.expected : null,
+                  variance: drawer.status === 'closed' ? drawer.variance : null,
+                }} />
+                {drawer.status === 'legacy' || drawer.status === 'unknown' ? (
+                  <p className="text-sm text-muted-foreground" data-testid="pos-session-drawer-notice">
+                    {drawer.status === 'legacy'
+                      ? t('pos.session.legacyDrawer', { defaultValue: 'This historical session has no verified cash breakdown.' })
+                      : t('pos.session.unverifiedDrawer', { defaultValue: 'The cash breakdown could not be verified. Review the session audit.' })}
+                  </p>
+                ) : null}
+                {drawer.status === 'closed' && drawer.methods.length > 0 && operatingCompanyId ? (
+                  <DrawerMethods
+                    organizationId={orgId}
+                    companyId={operatingCompanyId}
+                    currencyId={currencyId}
+                    methods={drawer.methods}
+                    showNames={permissionsReady !== false && checkPermission('pos_payment_method', 'read').allowed}
+                  />
+                ) : null}
+              </div>
+            ),
           },
           {
             id: 'cash-review',
             label: t('pos.cash.title', { defaultValue: 'Cash review' }),
-            content: !scopeReady || !operatingCompanyId || !actor.identity ? (
+            content: !reportReady || !operatingCompanyId || !identity || !config ? (
               <p>{t('pos.cash.scope', { defaultValue: 'Select the company that owns this register and refresh to review cash.' })}</p>
             ) : activeTab === 'cash-review' ? (
               <RegisterReports
-                key={scope + '/' + (messageId ?? '')}
+                key={reportScope}
                 organizationId={orgId}
-                actorId={actor.identity}
+                companyId={operatingCompanyId}
+                actorId={identity}
                 configId={configId}
                 sessionId={sessionId}
                 messageId={messageId}
-                open={closable}
-                registerCurrencyId={registerCurrencyId}
-                companyId={operatingCompanyId}
-                methodIds={Array.isArray(methodIds) && checkPermission('pos_payment_method', 'read').allowed ? methodIds : undefined}
-                opening={openingCash}
+                open={canCount}
+                registerCurrencyId={currencyId}
+                methodIds={checkPermission('pos_payment_method', 'read').allowed ? config.paymentMethodIds : undefined}
+                opening={session.cashRegisterBalanceStart}
+                orderCount={session.orderCount}
                 canCreateActivity={checkPermission('activity', 'create').allowed}
-                onPrefill={canPrefill ? (count) => {
-                  setCloseError(null);
-                  setClosing({ scope, count });
-                } : undefined}
+                onPrefill={canCloseThisSession ? (count) => setClosing({ sessionId, report: { scope: reportScope, count } }) : undefined}
               />
             ) : null,
           },
           {
             id: 'orders',
             label: t('pos.session.orders', { defaultValue: 'Orders' }),
-            content: (
-              <div className="space-y-3" data-testid="pos-session-orders">
-                <p className="text-sm text-muted-foreground" data-testid="pos-session-orders-note">
-                  {t('pos.orders.linesUnavailable', { defaultValue: 'Order lines and payments are not available here.' })}
-                </p>
-                {orders.error ? (
-                  <Empty data-testid="pos-session-orders-error">
-                    <EmptyHeader>
-                      <EmptyTitle>{t('pos.orders.error', { defaultValue: 'Orders could not be loaded' })}</EmptyTitle>
-                      <EmptyDescription>{orders.error.message}</EmptyDescription>
-                    </EmptyHeader>
-                    <EmptyContent>
-                      <Button variant="outline" size="sm" onClick={orders.refetch}>
-                        {t('common.retry', { defaultValue: 'Retry' })}
-                      </Button>
-                    </EmptyContent>
-                  </Empty>
-                ) : orders.isLoading ? (
-                  <Skeleton className="h-40 w-full" />
-                ) : (
-                  <>
-                    <EntityView config={posOrdersTableConfig(t)} data={sessionOrders} />
-                    {orders.hasNextPage ? (
-                      <div className="flex items-center gap-3">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={orders.isFetchingNextPage}
-                          data-testid="pos-session-orders-load-more"
-                          onClick={orders.fetchNextPage}
-                        >
-                          {orders.isFetchingNextPage
-                            ? t('common.loading', { defaultValue: 'Loading...' })
-                            : t('pos.orders.loadMore', { defaultValue: 'Load more' })}
-                        </Button>
-                        {sessionOrders.length === 0 ? (
-                          <span className="text-sm text-muted-foreground">
-                            {t('pos.orders.loadMoreHint', { defaultValue: 'No orders for this session in the pages loaded so far.' })}
-                          </span>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </>
-                )}
-              </div>
-            ),
+            content: activeTab === 'orders' && operatingCompanyId ? (
+              !permissionsReady ? <Skeleton className="h-40 w-full" /> : !canReadOrders ? (
+                <ModuleDataNotice state={{ status: 'denied' }} />
+              ) : (
+                <div className="space-y-3">
+                  <Button size="sm" variant="outline" nativeButton={false}
+                    render={<Link href={searchParams.get('view') === 'hourly' ? '?tab=orders' : '?tab=orders&view=hourly'} />}>
+                    {searchParams.get('view') === 'hourly'
+                      ? t('pos.orders.details', { defaultValue: 'Order details' })
+                      : t('pos.orders.hourlySales', { defaultValue: 'Hourly sales' })}
+                  </Button>
+                  {searchParams.get('view') === 'hourly' ? (
+                    <PosSessionOrders
+                      showHourly
+                      key={`${orgId}:${operatingCompanyId}:${id}`}
+                      scope={{ organizationId: orgId, companyId: operatingCompanyId, sessionId: id, configId: parseStrictU64(configId) ?? 0n }}
+                      currencyId={currencyId}
+                      orderIds={session.orderIds}
+                      orderCount={session.orderCount}
+                    />
+                  ) : (
+                    <SessionOrders key={`${orgId}:${operatingCompanyId}:${id}`}
+                      organizationId={orgId} companyId={operatingCompanyId} session={session} currencyId={currencyId} />
+                  )}
+                </div>
+              )
+            ) : null,
           },
           {
             id: 'discussion',
@@ -376,7 +515,7 @@ function PosSessionPageLoaded({
         ]}
       />
 
-      {opening ? (
+      {opening && canOpen ? (
         <FormModal
           open
           onOpenChange={(next) => {
@@ -401,36 +540,12 @@ function PosSessionPageLoaded({
         />
       ) : null}
 
-      {showClose ? (
-        <FormModal
-          key={scope}
-          open
-          onOpenChange={(next) => {
-            if (!next) {
-              setClosing(null);
-              setCloseError(null);
-            }
-          }}
-          config={closeForm}
-          isPending={closeSession.isPending}
-          closeOnSubmit={false}
-          submitError={closeError}
-          onSubmit={async (formData) => {
-            setCloseError(null);
-            try {
-              const closingBalance = closingCashAmount(formData.closingBalance);
-              if (closingBalance == null) throw new Error(t('pos.cash.invalidClose', { defaultValue: 'Enter a valid non-negative counted balance.' }));
-              if (closing?.count != null && closingBalance !== closing.count) {
-                throw new Error(t('pos.cash.changed', { defaultValue: 'The count changed. Return to Cash review to check the revised amount.' }));
-              }
-              await closeSession.mutateAsync({ sessionId: id, closingBalance });
-              setClosing(null);
-            } catch (error) {
-              setCloseError(error instanceof Error ? error.message : String(error));
-            }
-          }}
-        />
-      ) : null}
+      {closing?.sessionId === sessionId && canCloseThisSession && config && operatingCompanyId &&
+        (!closing.report || (reportReady && closing.report.scope === reportScope)) && (
+        <CloseSessionForm key={`${sessionId}:${identity}`} session={session} config={config}
+          organizationId={orgId} companyId={operatingCompanyId} reviewedCount={closing.report?.count}
+          dismiss={() => setClosing(undefined)} />
+      )}
     </>
   );
 }

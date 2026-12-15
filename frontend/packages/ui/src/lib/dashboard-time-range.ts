@@ -40,3 +40,36 @@ export function percentChange(current: number, previous: number): number | undef
 export function isTimestampInRange(ms: number, startMs: number, endMs: number): boolean {
   return Number.isFinite(ms) && ms >= startMs && ms < endMs
 }
+
+interface ActivityDates {
+  writeDate?: unknown
+  write_date?: unknown
+  createDate?: unknown
+  create_date?: unknown
+}
+
+/** CRM, HR and Sales use the last edit, falling back to creation, for activity KPIs.
+ * Their legacy numeric fields can be milliseconds or microseconds. The module history
+ * filters have separate, explicitly declared timestamp units and business date fields.
+ */
+function lastActivityMs(row: ActivityDates): number {
+  const raw = row.writeDate ?? row.write_date ?? row.createDate ?? row.create_date
+  const n = Number(raw)
+  if (!Number.isFinite(n) || n <= 0) return 0
+  return n > 1e15 ? n / 1000 : n
+}
+
+/** Capture one clock reading so the two ranges stay adjacent across midnight. */
+export function dashboardActivityRanges(period: HistoryPeriod, now = new Date()) {
+  const { startMs, endMs } = timeRangeToMs(period, now)
+  const previousRange = previousPeriodMs(period, now)
+  return {
+    startMs,
+    endMs,
+    previousRange,
+    inCurrentRange: (row: ActivityDates) =>
+      isTimestampInRange(lastActivityMs(row), startMs, endMs),
+    inPreviousRange: (row: ActivityDates) =>
+      previousRange != null && isTimestampInRange(lastActivityMs(row), previousRange.startMs, previousRange.endMs),
+  }
+}

@@ -1,4 +1,4 @@
-import { optionalBigIntU64, unwrapSome } from '@lumiere/erp-shared/form-coercion';
+import { optionalBigIntU64, unwrapSome, trimmedCellText as cellText } from '@lumiere/erp-shared/form-coercion';
 
 /**
  * Wire helpers for the tax group, jurisdiction and schedule reducers. Their hooks encode the body
@@ -12,10 +12,7 @@ export type Opt<T> = { some: T } | { none: [] };
 export const NONE: { none: [] } = { none: [] };
 
 /** A row cell as trimmed text; '' when empty or absent (handles `{some}` wrapped options). */
-export function cellText(value: unknown): string {
-  const unwrapped = unwrapSome(value);
-  return unwrapped == null ? '' : String(unwrapped).trim();
-}
+export { cellText }
 
 /** A row id cell as a positive id, else null. */
 export function cellId(value: unknown): bigint | null {

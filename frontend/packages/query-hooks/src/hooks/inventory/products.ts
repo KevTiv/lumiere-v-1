@@ -2,6 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
+import { responseErrorMessage } from "@lumiere/api-client/response-error"
 import { apiFetch, fetchQueryList, coalesceQueryInitialData, type QueryRows, rqBigIntKey } from "../../http"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 import { scalarToU64 as toScalarU64, type ScalarId } from "@lumiere/erp-shared/u64"
@@ -17,13 +18,14 @@ import { productCategoryUpdateParams, renameCategory } from "../product-category
 // ── Shared helpers ───────────────────────────────────────────────────────────
 import {
   companyScopeParams,
-  mergeReducerParams,
   CREATE_PRODUCT_DEFAULTS,
   CREATE_STOCK_QUANT_DEFAULTS,
   CREATE_STOCK_PICKING_DEFAULTS,
   CREATE_STOCK_LOCATION_DEFAULTS,
   invalidateInventoryQueries,
+  inventoryListQueryOptions,
 } from "./shared"
+import { mergeReducerParams } from "../params-merge-utils"
 
 
 import type {
@@ -187,19 +189,14 @@ export function useProductCategories(
   organizationId: bigint,
   initialData?: ProductCategory[],
   enabled = true,
+  companyId?: bigint,
 ) {
+  const options = inventoryListQueryOptions('product-categories', organizationId, 'Failed to fetch product categories', companyId);
   return useQuery<ProductCategory[]>({
     enabled,
-    queryKey: ['product-categories', rqBigIntKey(organizationId)],
-    queryFn: async () => {
-      const rows = await fetchQueryList(
-        '/api/query/product-categories',
-        'Failed to fetch product categories',
-      );
-      return rows.filter((r) => r.deletedAt == null);
-    },
-    staleTime: 30_000,
-    initialData: initialData?.filter((r) => r.deletedAt == null),
+    ...options,
+    queryFn: async () => (await options.queryFn()).filter((row) => row.deletedAt == null),
+    initialData: companyId == null ? initialData?.filter((row) => row.deletedAt == null) : undefined,
   });
 }
 
@@ -293,7 +290,7 @@ export function useCreateProductCategory(
   const qc = useQueryClient();
   return useMutation<void, Error, CreateProductCategoryParams>({
     mutationFn: async (params) => {
-      const base = companyId != null ? { companyId: Number(companyId) } : {};
+      const base = companyId != null ? { companyId } : {};
       const merged = mergeReducerParams(base, params);
       const { urlPath, init } = stdbBffCommandPost('create_product_category', {
         params: stdbParamsToJson(
@@ -397,7 +394,7 @@ export function useUpdateProductVariant(
         params: stdbParamsToJson(params as object),
       });
       const r = await apiFetch(urlPath, init);
-      if (!r.ok) throw new Error('Failed to update product variant');
+      if (!r.ok) throw new Error(await responseErrorMessage(r, 'Failed to update product variant'));
     },
     onSuccess: () => invalidateInventoryQueries(qc, organizationId),
   });

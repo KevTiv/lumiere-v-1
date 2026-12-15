@@ -12,12 +12,12 @@ use tower_cookies::Cookies;
 
 use crate::document_render::{
     csv::trial_balance_csv,
-    financial::{financial_report_lines, row_id, row_report_id},
+    financial::{financial_report_lines, row_report_id},
     pdf::render_lines_pdf,
     xlsx::trial_balance_xlsx,
 };
 use crate::error::ApiError;
-use crate::query_exec::execute_resource_query;
+use crate::query_exec::{execute_resource_query, row_id};
 use crate::session::ApiSession;
 use crate::state::AppState;
 use crate::trusted_context::TrustedOperationContext;

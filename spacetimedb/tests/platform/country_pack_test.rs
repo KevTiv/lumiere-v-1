@@ -422,6 +422,8 @@ pub fn test_document_fiscal_archive_requires_declared_kind(
 
 fn archive_version_params(name: &str, mimetype: &str) -> AddDocumentVersionParams {
     AddDocumentVersionParams {
+        restore_from_version_id: None,
+        restore_base_version_id: None,
         file_name: format!("{name}.blob"),
         file_size: 48,
         mimetype: mimetype.into(),

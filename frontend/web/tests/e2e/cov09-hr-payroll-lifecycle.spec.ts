@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Request } from "@playwright/test"
 
 import {
-  selectModuleTab,
+  expectModuleTabSurface,
   chooseFirstOption,
   chooseSelectOptionByLabel,
   fetchAccountIdByCode,
@@ -12,6 +12,7 @@ import {
   isoDate,
   openEntityCreate,
   scalarQueryId,
+  selectEntityRowById,
   signIn,
   smokeName,
   submitForm,
@@ -58,11 +59,10 @@ async function replay(page: Page, request: Request) {
 }
 
 async function selectPayslipAction(page: Page, payslipId: number, actionId: string) {
-  await gotoModule(page, "/hr", "hr")
-  await selectModuleTab(page, "hr", "payslips")
-  const row = page.getByTestId(`entity-row-${payslipId}`)
-  await expect(row).toBeVisible({ timeout: 45_000 })
-  await row.click()
+  // Reopen the exact payslip after the lost confirmation response, including across personas.
+  await gotoModule(page, `/hr?tab=payslips&filter=id%3A${payslipId}`, "hr")
+  await expectModuleTabSurface(page, "hr", "payslips")
+  await selectEntityRowById(page, payslipId)
   const action = page.getByTestId(`entity-action-${actionId}`)
   await expect(action).toBeEnabled()
   await action.click()
@@ -84,6 +84,9 @@ async function payrollEffect(page: Page, payslipId: number) {
       canonicalOptionValue(payslip.contractId ?? payslip.contract_id),
     ),
     accountMoveId,
+    moveState: move == null ? null : canonicalSumTag(move.state, ["Draft", "Posted", "Cancelled"]),
+    moveJournalId: move == null ? null : scalarQueryId(move.journalId ?? move.journal_id),
+    moveOrigin: move == null ? null : canonicalOptionValue(move.invoiceOrigin ?? move.invoice_origin),
     moveOrganizationId: move == null ? null : scalarQueryId(move.organizationId ?? move.organization_id),
     moveCompanyId: move == null ? null : scalarQueryId(move.companyId ?? move.company_id),
   }
@@ -197,7 +200,7 @@ test.describe("COV-09 operator payroll lifecycle", { tag: ["@p0", "@cov09"] }, (
       await fillField(page, "payableAccountId", String(payableAccountId))
       const [posted] = await Promise.all([
         page.waitForResponse(
-          (response) => matchesOperationResponse(response, "post_payslip"),
+          (response) => matchesOperationResponse(response, "erp.post_payslip"),
           { timeout: 45_000 },
         ),
         submitForm(page, "post-payslip"),
@@ -211,6 +214,9 @@ test.describe("COV-09 operator payroll lifecycle", { tag: ["@p0", "@cov09"] }, (
           companyId,
           employeeId,
           contractId,
+          moveState: "Posted",
+          moveJournalId: journalId,
+          moveOrigin: `PAYSLIP-${payslipId}`,
           moveOrganizationId: organizationId,
           moveCompanyId: companyId,
         })

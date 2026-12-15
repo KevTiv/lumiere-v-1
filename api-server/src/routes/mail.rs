@@ -22,6 +22,7 @@ use crate::commands::{
 };
 use crate::document_render::invoice::row_u64;
 use crate::error::ApiError;
+use crate::query_exec::row_id;
 use crate::state::AppState;
 use crate::trusted_context::TrustedOperationContext;
 use crate::web_session::{require_org, resolve_session};
@@ -33,12 +34,6 @@ pub fn router() -> Router<Arc<AppState>> {
             "/mail/messages/:message_id/dispatch",
             post(dispatch_reviewed_mail),
         )
-}
-
-fn row_id(row: &Value) -> Option<u64> {
-    row.get("id")
-        .and_then(|v| v.as_u64())
-        .or_else(|| row.get("id").and_then(|v| v.as_str())?.parse().ok())
 }
 
 #[derive(Deserialize)]

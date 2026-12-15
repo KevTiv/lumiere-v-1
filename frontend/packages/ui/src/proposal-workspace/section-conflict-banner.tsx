@@ -63,7 +63,7 @@ export function SectionConflictBanner({
         </p>
         {view.fields.map((diff) => (
           <div key={diff.field} className="col-span-2 grid grid-cols-2 gap-3" data-testid={`proposal-section-conflict-field-${diff.field}`}>
-            <p className="col-span-2 text-[10px] uppercase tracking-wide text-muted-foreground">{fieldLabel(t, diff.field)}</p>
+            <p className="col-span-2 text-[11px] uppercase tracking-wide text-muted-foreground">{fieldLabel(t, diff.field)}</p>
             <pre className="whitespace-pre-wrap break-words rounded border border-border bg-background p-2 font-sans">{diff.mine}</pre>
             <pre className="whitespace-pre-wrap break-words rounded border border-border bg-background p-2 font-sans">{diff.theirs}</pre>
           </div>

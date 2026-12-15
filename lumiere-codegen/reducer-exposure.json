@@ -2,6 +2,11 @@
   "version": 1,
   "reducers": [
     {
+      "name": "register_ai_chat_acceptance_fixture",
+      "exposure": "denied",
+      "reason": "Platform superuser-only native acceptance fixture registration; release CI is read-only."
+    },
+    {
       "name": "ensure_ai_managed_allowance",
       "exposure": "denied",
       "reason": "Reviewed managed AI setup; native authorization enforces organization configuration permissions or platform superuser authority."
@@ -28,6 +33,12 @@
       "name": "enroll_ai_company_defaults",
       "exposure": "session",
       "reason": "Reviewed managed AI setup; native authorization enforces organization configuration permissions or platform superuser authority."
+    },
+    {
+      "name": "enroll_persistent_platform_operator",
+      "exposure": "denied",
+      "reason": "private operator enrollment; the deployment-compiled exact principal and existing scoped binding are enforced by native authorization",
+      "unscoped_reason": "identity, organization, company and approval reference derive from deployment policy; no caller-supplied enrollment target"
     },
     {
       "name": "provision_ai_company_defaults",
@@ -513,6 +524,16 @@
       "name": "cancel_ai_agent_run",
       "exposure": "session",
       "reason": "AI Skills UI action guarded by reducer-side write permission and organization/company ownership checks"
+    },
+    {
+      "name": "correct_withheld_ai_agent_runs",
+      "exposure": "denied",
+      "reason": "Platform-operator-only maintenance (AIH-35); reclassifies completed runs whose recorded summary is a withheld notice, with a per-run audit event; not callable by sessions"
+    },
+    {
+      "name": "cancel_ai_embedding_job",
+      "exposure": "denied",
+      "reason": "Private embedding-runtime recovery; exact active AI writer and current worker/token/revision proof, no generic queue grant or financial settlement"
     },
     {
       "name": "cancel_budget",
@@ -1114,6 +1135,11 @@
       "name": "create_company",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "create_company_fleet_service_type",
+      "exposure": "session",
+      "reason": "Fleet service setup uses the authenticated organization, an explicit company and the service type create permission"
     },
     {
       "name": "create_company_stock_location",
@@ -1805,6 +1831,11 @@
       "name": "create_revenue_recognition_rule",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "create_reviewed_stock_draft",
+      "exposure": "session",
+      "reason": "invoked by the Inventory reviewed purchase and transfer draft route"
     },
     {
       "name": "create_role",
@@ -3818,6 +3849,11 @@
       "reason": "personal draft persistence awaits pinned contract and owner-scoped API admission"
     },
     {
+      "name": "save_workflow_builder_draft",
+      "exposure": "session",
+      "reason": "authenticated visual workflow builder with company and revision checks"
+    },
+    {
       "name": "save_proposal_version",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
@@ -3881,6 +3917,21 @@
       "name": "set_ai_agent_active",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "set_ai_agent_model",
+      "exposure": "session",
+      "reason": "authorized model allowlist toggle; preserves agent identity, company scope and unrelated configuration"
+    },
+    {
+      "name": "check_ai_agent_activation",
+      "exposure": "denied",
+      "reason": "read-only native authorization probe for reviewed operator activation; never dispatched through the tenant BFF"
+    },
+    {
+      "name": "publish_dashboard",
+      "exposure": "session",
+      "reason": "invoked by Reports to publish a reviewed dashboard layout and audience"
     },
     {
       "name": "set_ai_capability_role_grant",
@@ -4341,6 +4392,11 @@
       "name": "update_ai_agent",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "update_ai_chat_session_title",
+      "exposure": "session",
+      "reason": "interactive chat rename requires active company access and authenticated session ownership"
     },
     {
       "name": "update_ai_reducer_allowlist",
@@ -5207,6 +5263,51 @@
       "name": "trash_document_folder",
       "exposure": "session",
       "reason": "reviewed document folder lifecycle action; current organization/company, ancestor access, descendant safety and destination checks remain reducer-enforced"
+    },
+    {
+      "name": "cancel_approved_leave",
+      "exposure": "session",
+      "reason": "spacetimedb/src/hr/leaves.rs: cancellation requires an approved leave in an open payroll period and preserves the original decision."
+    },
+    {
+      "name": "set_pos_cash_variance_limit",
+      "exposure": "session",
+      "reason": "spacetimedb/src/sales/pos_transactions.rs: manager sets the integrated drawer limit with no active sessions."
+    },
+    {
+      "name": "request_pos_session_close",
+      "exposure": "session",
+      "reason": "spacetimedb/src/sales/pos_transactions.rs: a unique close request locks the verified drawer count for independent review."
+    },
+    {
+      "name": "review_pos_session_close",
+      "exposure": "session",
+      "reason": "spacetimedb/src/sales/pos_transactions.rs: a different manager resolves the current close request after rechecking the drawer."
+    },
+    {
+      "name": "queue_project_delivery",
+      "exposure": "session",
+      "reason": "spacetimedb/src/projects/psa_advanced.rs: user explicitly authorizes one new validated delivery for a project. Historical requests never become sendable."
+    },
+    {
+      "name": "claim_project_delivery",
+      "exposure": "denied",
+      "reason": "spacetimedb/src/projects/psa_advanced.rs: the active project worker exclusively claims a queued scoped request before network I/O."
+    },
+    {
+      "name": "record_project_delivery",
+      "exposure": "denied",
+      "reason": "spacetimedb/src/projects/psa_advanced.rs: active project worker records an immutable receipt or requests review against a matching claim."
+    },
+    {
+      "name": "dispatch_cycle_count_rotation",
+      "exposure": "denied",
+      "reason": "spacetimedb/src/inventory/cycle_count/rotation.rs: the registered workflow worker rechecks scope and due receipts before each effect"
+    },
+    {
+      "name": "set_cycle_count_rotation_paused",
+      "exposure": "session",
+      "reason": "spacetimedb/src/inventory/cycle_count/rotation.rs: the authorized count planner sets explicit pause state on a single company-scoped batch"
     }
   ]
 }

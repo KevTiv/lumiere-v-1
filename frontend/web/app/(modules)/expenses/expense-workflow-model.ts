@@ -1,3 +1,4 @@
+import { expenseSheetState } from "@lumiere/erp-shared/state-registry"
 import { expenseVariantTag } from "../../../lib/expense-state"
 
 export interface ExpenseWorkflowRow {
@@ -36,7 +37,7 @@ export function workflowOptions(rows: readonly ExpenseWorkflowRow[]) {
 
 /** An expense can only join a draft report for the same employee and currency. */
 export function eligibleExpenseReports(rows: readonly ExpenseWorkflowRow[], expense: ExpenseWorkflowRow) {
-  return rows.filter(row => expenseVariantTag(row.state) === "Draft"
+  return rows.filter(row => expenseSheetState.id(row.state) === "Draft"
     && expense.employeeId != null && String(row.employeeId) === String(expense.employeeId)
     && expense.currencyId != null && String(row.currencyId) === String(expense.currencyId))
 }

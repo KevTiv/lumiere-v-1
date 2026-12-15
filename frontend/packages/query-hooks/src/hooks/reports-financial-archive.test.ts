@@ -54,3 +54,7 @@ describe("resolveArchivedFinancialReportEffect", () => {
     )
   })
 })
+
+it("does not accept an archive tag with payload data", () => {
+  assert.equal(resolveArchivedFinancialReportEffect([{ ...row, state: { Archived: [1] } }], 7n, 8n, 41n), null)
+})

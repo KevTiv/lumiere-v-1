@@ -3,6 +3,10 @@
 import type { HistoryItem } from "../messages/whatsapp-history-types"
 import { WhatsAppHandoff, verifyHistoryUse } from "../../../components/whatsapp-handoff"
 import { expenseDefaults, historyCurrencyMatches, useHistoryGuard } from "@/lib/whatsapp-submit"
+import { rowNumber } from "@/lib/row-number"
+import { useCompanyHandoff } from "@/lib/use-company-handoff"
+import { AskAboutRecordButton } from "../../../components/ask-about-record-button"
+
 import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { ModuleWorkView } from "../../../components/work-board/module-work-view"
 import { useErpSession } from "@lumiere/erp-session"
@@ -19,6 +23,8 @@ import { canUseModuleData, mergeModuleStates, moduleCollection, moduleQueryState
 import { CompanyModuleInsights } from "../../../components/module-insights"
 import { withInlineEdits } from "@lumiere/ui/lib/with-inline-edits"
 import { useRouter } from "next/navigation"
+import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
+import { ExpensePatternsPanel } from "./expense-patterns-panel"
 import { ExpensesInboxPanel } from "./expenses-inbox-panel"
 import { useExpenseReportDecision } from "./expense-report-decision"
 import { companyWorkflowRows, eligibleExpenseReports, reportCurrencyTotals, workflowOptions } from "./expense-workflow-model"
@@ -29,7 +35,7 @@ import {
   requiredInlineText,
 } from "@/lib/inline-edit-params"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import {
   EntityDetail,
@@ -46,13 +52,11 @@ import {
   mergeFieldDefaultValues,
   Button,
   Dialog,
-  DialogContent,
   DialogDescription,
-  DialogFooter,
-  DialogHeader,
   DialogTitle,
   csvImportForm,
 } from "@lumiere/ui"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import type { EntityAction, EntityViewConfig, FormConfig, ModuleConfig } from "@lumiere/ui"
 import { expensesModuleConfig } from "@/lib/module-dashboard-configs"
 import Link from "next/link"
@@ -99,6 +103,8 @@ import { allocationLookupRows, expenseAllocationLines } from "./expense-allocati
 import { useExpenseAllocationReadback } from "./use-expense-allocation-readback"
 import { CurrencyFormatProvider } from "@lumiere/ui"
 import { formatEntityReference } from "@lumiere/ui/lib/entity-row-values"
+import { expenseSheetState, expenseState } from "@lumiere/erp-shared/state-registry"
+import { expenseLabels, expenseSheetLabels } from "@lumiere/i18n/state-labels"
 import { expenseVariantTag } from "@/lib/expense-state"
 import { useExplainErpError } from "@/lib/erp-ai-context"
 import { createExpenseReceiptAttemptCache, expenseCreateContext, expenseCompanyLookupRows, expenseDefaultEmployee, expenseEmployeeDefaultForm, expensePricelistLookupRows, expenseInputsForLineKind, expenseProductLookupRows, expenseTaxLookupRows, preserveExpenseEditSelections } from "./expense-capture-input"
@@ -142,6 +148,8 @@ type WorkflowForm =
 type ExpensesCsvImportKind = "expense" | "sheet"
 
 export function ExpensesClient(props: ExpensesClientProps) {
+  const switchingCompany = useCompanyHandoff()
+  if (switchingCompany) return <p role="status">Switching operating company…</p>
   if (!hasValidOrganizationId(props.organizationId)) {
     return <MissingOrganization />
   }
@@ -150,14 +158,6 @@ export function ExpensesClient(props: ExpensesClientProps) {
 
 function rowId(row: Record<string, unknown>): string {
   return String(row.id ?? "")
-}
-
-function numField(row: Record<string, unknown>, ...keys: string[]): number {
-  for (const k of keys) {
-    const v = row[k]
-    if (v != null && v !== "") return Number(v)
-  }
-  return 0
 }
 
 /** The report's name opens its page; the row itself still opens the actions dialog. */
@@ -223,7 +223,12 @@ function ExpensesClientLoaded({
   const [toolbarError, setToolbarError] = useState<string | null>(null)
   const [reportContinuation, setReportContinuation] = useState<WorkflowForm | null>(null)
   const [resolveReceiptAttempt] = useState(createExpenseReceiptAttemptCache)
-  useEffect(() => { setQuickActionForm(null); setWorkflowForm(null); setReportContinuation(null) }, [identity, orgId, operatingCompanyId])
+  // Clear the previous scope before a child workspace can open a new intent.
+  useLayoutEffect(() => {
+    setQuickActionForm(null)
+    setWorkflowForm(null)
+    setReportContinuation(null)
+  }, [identity, orgId, operatingCompanyId])
 
   const expensesRead = moduleCollection(useExpenses(orgId, initialExpenses))
   const expensesRaw = expensesRead.rows
@@ -239,7 +244,8 @@ function ExpensesClientLoaded({
   const sheetsUsable = canUseModuleData(sheetsRead.state)
   const currenciesQuery = useCurrencies()
   const sheetsState = sheetsRead.state
-  const { data: pricelists = [] } = usePricelists(orgId, initialPricelists)
+  const pricelistsQuery = usePricelists(orgId, initialPricelists)
+  const pricelists = pricelistsQuery.data ?? []
   const employeesQuery = useEmployees(orgId, initialEmployees)
   const employees = employeesQuery.data ?? []
   const { data: products = [] } = useProducts(orgId)
@@ -465,7 +471,7 @@ function ExpensesClientLoaded({
     const unmatchedCardCount = unmatchedCards.length
     const scopedSheets = companyWorkflowRows(sheetsRaw, orgId, operatingCompanyId)
     const approved = sheets.filter((s) => {
-      const st = String(s.state)
+      const st = expenseSheetState.id(s.state)
       return st === "Approved" || st === "Posted" || st === "Done"
     }).length
 
@@ -530,7 +536,8 @@ function ExpensesClientLoaded({
                   key: "status",
                   label: "Status",
                   type: "badge",
-                  badgeVariants: { "Awaiting approval": "warning", "Awaiting posting": "info" },
+                  badgeVariants: { Submitted: "warning", Approved: "info" },
+                  badgeLabels: expenseSheetLabels.badges(t),
                 },
               ],
               rows: approvalBacklog(sheetsRaw, employeeNames, currencyCodeById, nowMs),
@@ -597,15 +604,46 @@ function ExpensesClientLoaded({
     router, orgId, operatingCompanyId,
   ])
 
+  const expenseInsights = useMemo(() => {
+    if (operatingCompanyId <= 0n || expensesRead.state.status !== "ready" ||
+      permissionsReady !== true || !checkPermission("hr_expense", "read").allowed) return []
+    return [
+      createPageContentSection({
+        id: "expense-pattern-review",
+        title: t("operationalWorkspaces.p1.expenseReview", { defaultValue: "Review expense patterns" }),
+        shortcut: t("operationalWorkspaces.p1.expenseShortcut", { defaultValue: "Review expenses" }),
+        content: (
+          <ExpensePatternsPanel
+            orgId={orgId}
+            companyId={operatingCompanyId}
+            rows={expensesRaw}
+            employees={moduleQueryState(employeesQuery).status === "ready" && checkPermission("hr_employee", "read").allowed && checkPermission("hr_department", "read").allowed ? employees : []}
+            currencies={moduleQueryState(currenciesQuery).status === "ready" ? currencies : []}
+            locale={locale}
+            onReview={(id) => {
+              const row = expenses.find((expense) => String(expense.id) === id)
+              if (row && companyWorkflowRows([row], orgId, operatingCompanyId).length) setRowAction({ tabId: "expenses", row })
+            }}
+          />
+        ),
+      }),
+    ]
+  }, [expensesRead.state.status, permissionsReady, checkPermission, expensesRaw, expenses,
+    orgId, operatingCompanyId, employeesQuery, employees, currenciesQuery, currencies, locale, t])
+
   const config = useMemo(
     () =>
       ({
         ...moduleConfig,
         tabs: withDashboardSections(moduleConfig, liveSections).tabs.map((tab) => {
+          if (tab.type === "dashboard") {
+            return { ...tab, insightSections: [...(tab.insightSections ?? []), ...expenseInsights] }
+          }
           if (tab.id === "expenses" && tab.entityConfig) {
             return {
               ...tab,
               createForm: expenseFormConfig,
+              insightSections: [...(tab.insightSections ?? []), ...expenseInsights],
               entityConfig: withInlineEdits(
                 addCsvToolbar(tab.entityConfig, [
                   {
@@ -663,9 +701,9 @@ function ExpensesClientLoaded({
                   label: t("expenses.workflow.submitReport"),
                   requiresSelection: true,
                   selection: "multiple",
-                  isApplicable: (rows) => rows.some((r) => rowState(r) === "Draft"),
+                  isApplicable: (rows) => rows.some((r) => expenseSheetState.id(r.state) === "Draft"),
                   onClick: async (rows) => {
-                    const draft = rows.filter((r) => rowState(r) === "Draft")
+                    const draft = rows.filter((r) => expenseSheetState.id(r.state) === "Draft")
                     if (draft.length === 0) {
                       setToolbarError(t("expenses.workflow.noDraftSheets"))
                       return
@@ -682,9 +720,9 @@ function ExpensesClientLoaded({
                   label: t("expenses.workflow.approveReport"),
                   requiresSelection: true,
                   selection: "multiple",
-                  isApplicable: (rows) => rows.some((r) => rowState(r) === "Submitted"),
+                  isApplicable: (rows) => rows.some((r) => expenseSheetState.id(r.state) === "Submitted"),
                   onClick: async (rows) => {
-                    const submitted = rows.filter((r) => rowState(r) === "Submitted")
+                    const submitted = rows.filter((r) => expenseSheetState.id(r.state) === "Submitted")
                     if (submitted.length === 0) {
                       setToolbarError(t("expenses.workflow.noSubmittedSheets"))
                       return
@@ -701,10 +739,10 @@ function ExpensesClientLoaded({
                   label: t("expenses.workflow.refuseReport"),
                   requiresSelection: true,
                   selection: "multiple",
-                  isApplicable: (rows) => rows.some((r) => rowState(r) === "Submitted"),
+                  isApplicable: (rows) => rows.some((r) => expenseSheetState.id(r.state) === "Submitted"),
                   variant: "destructive",
                   onClick: (rows) => {
-                    const submitted = rows.filter((r) => rowState(r) === "Submitted")
+                    const submitted = rows.filter((r) => expenseSheetState.id(r.state) === "Submitted")
                     if (submitted.length === 0) {
                       setToolbarError(t("expenses.workflow.noSubmittedSheets"))
                       return
@@ -721,9 +759,9 @@ function ExpensesClientLoaded({
                   label: t("expenses.workflow.postReport"),
                   requiresSelection: true,
                   selection: "multiple",
-                  isApplicable: (rows) => rows.some((r) => rowState(r) === "Approved"),
+                  isApplicable: (rows) => rows.some((r) => expenseSheetState.id(r.state) === "Approved"),
                   onClick: (rows) => {
-                    const approved = rows.filter((r) => rowState(r) === "Approved")
+                    const approved = rows.filter((r) => expenseSheetState.id(r.state) === "Approved")
                     if (approved.length === 0) {
                       setToolbarError(t("expenses.workflow.noApprovedSheets"))
                       return
@@ -740,9 +778,9 @@ function ExpensesClientLoaded({
                   label: t("expenses.workflow.reimburseReport"),
                   requiresSelection: true,
                   selection: "multiple",
-                  isApplicable: (rows) => rows.some((r) => rowState(r) === "Posted"),
+                  isApplicable: (rows) => rows.some((r) => expenseSheetState.id(r.state) === "Posted"),
                   onClick: (rows) => {
-                    const posted = rows.filter((r) => rowState(r) === "Posted")
+                    const posted = rows.filter((r) => expenseSheetState.id(r.state) === "Posted")
                     if (posted.length === 0) {
                       setToolbarError(t("expenses.workflow.noPostedSheets"))
                       return
@@ -771,7 +809,7 @@ function ExpensesClientLoaded({
             defaultValue: "Capture receipts and review retained expense saves",
           }),
           customContent: (
-            <div className="space-y-6">
+            <div className="space-y-(--group-gap)">
               <ExpensesCapturePanel organizationId={organizationId} />
             </div>
           ),
@@ -780,12 +818,13 @@ function ExpensesClientLoaded({
           customContent: <ExpensesOpsPanel organizationId={organizationId} section="cards" />,
         }, {
           id: "expense-settings", label: t("expenses.workflowUi.settings"), type: "custom" as const,
-          customContent: <div className="space-y-6"><ExpensesOpsPanel organizationId={organizationId} section="rates" /><ExpensesAdminPanel organizationId={organizationId} /></div>,
+          customContent: <div className="space-y-(--group-gap)"><ExpensesOpsPanel organizationId={organizationId} section="rates" /><ExpensesAdminPanel organizationId={organizationId} /></div>,
         }),
       }) as ModuleConfig,
     [
       liveSections,
       moduleConfig,
+      expenseInsights,
       expenseFormConfig,
       expenseSheetFormConfig,
       t,
@@ -908,14 +947,14 @@ function ExpensesClientLoaded({
       return preserveExpenseEditSelections(mergeFieldDefaultValues(editExpenseFormConfig, {
         name: String(row.name ?? ""),
         lineKind: expenseVariantTag(row.lineKind ?? row.line_kind) || "Standard",
-        unitAmount: numField(row, "unitAmount", "unit_amount"),
-        quantity: numField(row, "quantity") || 1,
-        mileageDistance: numField(row, "mileageDistance", "mileage_distance") || "",
+        unitAmount: rowNumber(row, "unitAmount", "unit_amount"),
+        quantity: rowNumber(row, "quantity") || 1,
+        mileageDistance: rowNumber(row, "mileageDistance", "mileage_distance") || "",
         mileageRateId:
           row.mileageRateId != null || row.mileage_rate_id != null
             ? String(row.mileageRateId ?? row.mileage_rate_id)
             : "",
-        perDiemDays: numField(row, "perDiemDays", "per_diem_days") || "",
+        perDiemDays: rowNumber(row, "perDiemDays", "per_diem_days") || "",
         perDiemRateId:
           row.perDiemRateId != null || row.per_diem_rate_id != null
             ? String(row.perDiemRateId ?? row.per_diem_rate_id)
@@ -1016,7 +1055,7 @@ function ExpensesClientLoaded({
       })
     } else if (workflowForm.kind === "setAllocations") {
       const currentExpense = companyWorkflowRows(expenses, orgId, operatingCompanyId).find((row) => rowId(row) === rowId(workflowForm.row))
-      if (!currentExpense || expenseVariantTag(currentExpense.state) !== "Draft" || permissionsReady === false || !checkPermission("hr_expense", "write").allowed || formData.confirmAllocationReplacement !== true) {
+      if (!currentExpense || expenseState.id(currentExpense.state) !== "Draft" || permissionsReady === false || !checkPermission("hr_expense", "write").allowed || formData.confirmAllocationReplacement !== true) {
         throw new Error(t("expenses.allocations.reviewRequired", { defaultValue: "Confirm the replacement for a current draft expense you can edit. Your rows are retained." }))
       }
       const lines = expenseAllocationLines(formData.allocationLines,
@@ -1039,16 +1078,25 @@ function ExpensesClientLoaded({
     else if (tabId === "expenses") setRowAction({ tabId, row })
   }, [router])
 
-  const rowState = (row: Record<string, unknown>) => String(row.state ?? "")
+  const selectedExpenseState = expenseState.id(rowAction?.row.state)
 
   const expenseReviewTable = expensesTableConfig(t).view
   const expenseReviewColumns = expenseReviewTable.mode === "table" ? expenseReviewTable.columns.map(({ width: _width, ...column }) => column) : []
   const rowReviewActions = (
 <div className="flex flex-col gap-2 py-2">
             <p className="text-xs text-muted-foreground">
-              {t("expenses.workflow.actionsTitle")} · {rowAction ? rowState(rowAction.row) : ""}
+              {t("expenses.workflow.actionsTitle")} · {selectedExpenseState ? expenseLabels.label(selectedExpenseState, t) : ""}
             </p>
-            {rowAction?.tabId === "expenses" && rowState(rowAction.row) === "Draft" && (
+            {rowAction?.tabId === "expenses" && (
+              <AskAboutRecordButton
+                entityType="hr_expense"
+                recordId={rowAction.row.id}
+                label={String(rowAction.row.name ?? "")}
+                activeTab="expenses"
+                closeRecord={() => setRowAction(null)}
+              />
+            )}
+            {rowAction?.tabId === "expenses" && selectedExpenseState === "Draft" && (
               <>
                 <Button
                   variant="default"
@@ -1087,7 +1135,7 @@ function ExpensesClientLoaded({
             )}
             {rowAction &&
               rowAction.tabId === "expenses" &&
-              rowState(rowAction.row) !== "Draft" && (
+              selectedExpenseState !== "Draft" && (
                 <p className="text-sm text-muted-foreground">{t("expenses.workflow.noActions")}</p>
               )}
           </div>
@@ -1116,7 +1164,9 @@ function ExpensesClientLoaded({
       ? t("expenses.forms.recovery.receiptAttached", { defaultValue: "Receipt attached: {{fileName}}.", fileName: expenseCreate.attempt.receipt.fileName })
       : expenseCreate.attempt.receipt.uploaded
         ? t("expenses.forms.recovery.receiptUploaded", { defaultValue: "Receipt uploaded: {{fileName}}. Its registration will be checked with the original request.", fileName: expenseCreate.attempt.receipt.fileName })
-        : t("expenses.forms.recovery.receiptRetained", { defaultValue: "Receipt: {{fileName}}. If the upload has not completed after a reload, select the original file to continue.", fileName: expenseCreate.attempt.receipt.fileName }) : null,
+        : expenseCreate.receiptStored === false
+          ? t("expenses.forms.recovery.receiptMissing", { defaultValue: "Receipt: {{fileName}}. Its local file is unavailable. Reattach the original to continue.", fileName: expenseCreate.attempt.receipt.fileName })
+          : t("expenses.forms.recovery.receiptRetained", { defaultValue: "Receipt: {{fileName}}. Continue saving when you are online.", fileName: expenseCreate.attempt.receipt.fileName }) : null,
   ].filter(Boolean).join(" ") || null : null
 
   return (
@@ -1136,7 +1186,7 @@ function ExpensesClientLoaded({
       ) : null}
       {expenseCreate.attempt ? (
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <Button variant="outline" data-testid="expense-create-resume" disabled={expenseCreate.busy} onClick={() => {
+          <Button size="sm" variant="outline" data-testid="expense-create-resume" disabled={expenseCreate.busy} onClick={() => {
             setToolbarError(null)
             try { expenseCreate.resume(); setQuickActionForm({ action: "createExpense" }) }
             catch (cause) { setToolbarError(cause instanceof Error ? cause.message : String(cause)) }
@@ -1147,11 +1197,15 @@ function ExpensesClientLoaded({
       ) : null}
       <ModuleWorkView
         organizationId={organizationId}
+        quickCreate={{
+          companyId: operatingCompanyId,
+          readiness: mergeModuleStates([moduleQueryState(employeesQuery), moduleQueryState(pricelistsQuery)]),
+        }}
         assistantFormBlocked={quickActionForm !== null || workflowForm !== null || rowAction !== null || expenseCreate.attempt !== null}
         onAssistantFormScopeChange={() => { setQuickActionForm(null); setAssistantPrompt(undefined); activationRequestId.current = undefined }}
         config={config}
         dashboardCompositionOwned
-        dashboardContent={<CompanyModuleInsights input={{ module: "expenses", organizationId, companyId: operatingCompanyId, records: { rows: sheetsRaw, state: sheetsState }, currencies: { rows: currenciesQuery.data ?? [], state: moduleQueryState(currenciesQuery) } }} sections={liveSections} />}
+        dashboardContent={<CompanyModuleInsights input={{ module: "expenses", organizationId, companyId: operatingCompanyId, records: { rows: sheetsRaw, state: sheetsState }, currencies: { rows: currenciesQuery.data ?? [], state: moduleQueryState(currenciesQuery) } }} sections={liveSections} domainSections={expensesRead.state.status === "ready" && sheetsState.status === "ready" ? liveSections.filter((section) => section.id === "exp-charts") : []} />}
         data={data}
         dataState={dataState}
         onOpenCreateForm={(tabId, assistant) => {
@@ -1180,7 +1234,7 @@ function ExpensesClientLoaded({
             if (reportContinuation) { setWorkflowForm(reportContinuation); setReportContinuation(null) }
           }
         }}
-        config={quickActionForm?.action === "createSheet" ? mergeFieldDefaultValues(expenseSheetFormConfig, reportContinuation ? { employeeId: String(reportContinuation.row.employeeId) } : {}) : { ...retainedExpenseForm(newExpenseConfig, expenseCreate.attempt, expenseCreate.attempt?.companyId === String(operatingCompanyId)), ...(expenseCreate.attempt ? { cancelLabel: t("common.close") } : {}) }}
+        config={quickActionForm?.action === "createSheet" ? mergeFieldDefaultValues(expenseSheetFormConfig, reportContinuation ? { employeeId: String(reportContinuation.row.employeeId) } : {}) : { ...retainedExpenseForm(newExpenseConfig, expenseCreate.attempt, expenseCreate.attempt?.companyId === String(operatingCompanyId) && expenseCreate.receiptStored === false), ...(expenseCreate.attempt ? { cancelLabel: t("common.close") } : {}) }}
         hasDurableRecovery={quickActionForm?.action === "createExpense" && expenseCreate.attempt !== null}
         isPending={isFormMutationPending || expenseCreate.busy || historyGuard.busy}
         closeOnSubmit={quickActionForm?.action === "createSheet"}
@@ -1194,7 +1248,7 @@ function ExpensesClientLoaded({
         formLeadingActions={quickActionForm?.action === "createExpense" && expenseCreate.attempt ? (
           <div role="status" data-testid="expense-create-attempt" data-client-request-id={expenseCreate.attempt.clientRequestId} data-company-id={expenseCreate.attempt.companyId} data-sync-state={expenseCreate.attempt.syncState} className="flex min-w-0 flex-wrap items-center gap-2 text-sm [overflow-wrap:anywhere]">
             <span className="font-medium">{t("expenses.forms.recovery.title", { defaultValue: "Expense save status" })}</span>
-            <Button type="button" variant="outline" data-testid="expense-create-check-status" disabled={expenseCreate.busy || expenseCreate.attempt.companyId !== String(operatingCompanyId)} onClick={() => { void expenseCreate.checkStatus().catch(() => undefined) }}>
+            <Button type="button" size="sm" variant="outline" data-testid="expense-create-check-status" disabled={expenseCreate.busy || expenseCreate.attempt.companyId !== String(operatingCompanyId)} onClick={() => { void expenseCreate.checkStatus().catch(() => undefined) }}>
               {expenseCreate.attempt.syncState === "unknown" || expenseCreate.attempt.syncState === "submitting"
                 ? t("expenses.forms.recovery.checkStatus", { defaultValue: "Check status" })
                 : t("expenses.forms.recovery.continue", { defaultValue: "Continue retained request" })}
@@ -1233,8 +1287,8 @@ function ExpensesClientLoaded({
       ) : null}
 
       <Dialog open={rowAction !== null && rowActionUsable} onOpenChange={(open) => !open && setRowAction(null)}>
-        <DialogContent size={rowAction?.tabId === "expenses" ? "review" : "record"}>
-          <DialogHeader>
+        <ErpModalContent size={rowAction?.tabId === "expenses" ? "review" : "record"}>
+          <ErpModalHeader>
             <DialogTitle>
               {rowAction?.tabId === "expenses"
                 ? t("expenses.workflow.expenseTitle")
@@ -1243,18 +1297,20 @@ function ExpensesClientLoaded({
             <DialogDescription>
               {rowAction ? String(rowAction.row.name ?? rowAction.row.id ?? "") : ""}
             </DialogDescription>
-          </DialogHeader>
-          {rowAction?.tabId === "expenses" ? <FinanceReviewWorkspace
-            editorLabel={t("financeReview.savedDetails", { defaultValue: "Saved details" })}
-            editor={<div className="flex flex-col gap-4"><EntityDetail config={{ mode: "detail", sections: [{ id: "expense", fields: expenseReviewColumns }] }} data={rowAction.row} />{rowReviewActions}</div>}
-            preview={<ExpenseSourcePreview organizationId={orgId} companyId={operatingCompanyId} record={rowAction.row} />}
-          /> : rowReviewActions}
-          <DialogFooter>
+          </ErpModalHeader>
+          <ErpModalBody>
+            {rowAction?.tabId === "expenses" ? <FinanceReviewWorkspace
+              editorLabel={t("financeReview.savedDetails", { defaultValue: "Saved details" })}
+              editor={<div className="flex flex-col gap-4"><EntityDetail config={{ mode: "detail", sections: [{ id: "expense", fields: expenseReviewColumns }] }} data={rowAction.row} />{rowReviewActions}</div>}
+              preview={<ExpenseSourcePreview organizationId={orgId} companyId={operatingCompanyId} record={rowAction.row} />}
+            /> : rowReviewActions}
+          </ErpModalBody>
+          <ErpModalFooter>
             <Button variant="outline" onClick={() => setRowAction(null)}>
               {t("common.close")}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </ErpModalFooter>
+        </ErpModalContent>
       </Dialog>
 
       {decision.modal}
@@ -1281,7 +1337,7 @@ function ExpensesClientLoaded({
           draftKey={workflowForm.kind === "setAllocations" ? `${identity}:${orgId}:${operatingCompanyId}:${rowId(workflowForm.row)}` : undefined}
           submissionDisabled={workflowForm.kind === "setAllocations" && (!allocationReadback.ready || !allocationChoicesReady || permissionsReady === false || !checkPermission("hr_expense", "write").allowed)}
           submitError={workflowForm.kind === "setAllocations" && !allocationReadback.ready ? allocationReadback.error ?? t("expenses.allocations.readUnavailable", { defaultValue: "Saved allocations could not be verified. Retry the read before editing or saving." }) : undefined}
-          formLeadingActions={workflowForm.kind === "setAllocations" && !allocationReadback.ready ? <Button type="button" variant="outline" onClick={allocationReadback.retry}>{t("common.retry")}</Button> : workflowForm.kind === "addToReport" ? <Button type="button" variant="outline"
+          formLeadingActions={workflowForm.kind === "setAllocations" && !allocationReadback.ready ? <Button type="button" size="sm" variant="outline" onClick={allocationReadback.retry}>{t("common.retry")}</Button> : workflowForm.kind === "addToReport" ? <Button type="button" size="sm" variant="outline"
             data-testid="expense-create-report-continuation" disabled={!sheetsUsable || permissionsReady === false || !checkPermission("hr_expense_sheet", "create").allowed} onClick={() => {
               setReportContinuation(workflowForm); setQuickActionForm({ action: "createSheet" })
             }}>{t("expenses.workflowUi.createReport")}</Button> : undefined}

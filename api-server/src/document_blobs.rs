@@ -57,6 +57,12 @@ mod route_tests;
 
 const MAX_UPLOAD_BYTES: u64 = 50 * 1024 * 1024; // 50 MiB pilot cap
 
+#[path = "document_archive.rs"]
+mod archive;
+
+#[path = "document_publications.rs"]
+mod publications;
+
 #[path = "document_upload_receipts.rs"]
 pub(crate) mod upload_receipts;
 pub(crate) use upload_receipts::record_indexing_receipt;
@@ -181,6 +187,8 @@ enum BlobReadSelection {
 
 pub fn blob_router() -> Router<Arc<AppState>> {
     Router::new()
+        .merge(publications::router())
+        .route("/documents/archive", get(archive::download))
         .route("/documents/blobs/presign", post(presign))
         .route("/documents/blobs/receipt", get(receipt))
         .route(
@@ -229,6 +237,12 @@ async fn import_network(
         "network ingestion company scope mismatch",
     )
     .await?;
+    let privacy = crate::routes::ai_privacy::resolve_effective(&state, &context).await?;
+    if !privacy.permits_external_web() {
+        return Err(ApiError::Forbidden(
+            "The company's privacy policy blocks network document imports. Upload the file directly.".into(),
+        ));
+    }
     let hosts = configured_network_hosts()?;
     let source_url = validate_network_url(&body.source_url, &hosts)?;
     let client = reqwest::Client::builder()
@@ -244,7 +258,7 @@ async fn import_network(
         )
         .send()
         .await
-        .map_err(ApiError::unavailable)?;
+        .map_err(|_| ApiError::Unavailable("Network document source is unavailable".into()))?;
     if response.status().is_redirection() || !response.status().is_success() {
         return Err(ApiError::UnavailableSource(anyhow::anyhow!(
             "network evidence source returned {}",
@@ -288,7 +302,11 @@ async fn import_network(
         ));
     }
     let mut bytes = Vec::with_capacity(response.content_length().unwrap_or(0) as usize);
-    while let Some(chunk) = response.chunk().await.map_err(ApiError::unavailable)? {
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| ApiError::Unavailable("Network document source could not be read".into()))?
+    {
         if bytes.len().saturating_add(chunk.len()) > profile_limit as usize {
             return Err(ApiError::Unprocessable(
                 "network source exceeds the blob size limit".into(),
@@ -664,6 +682,30 @@ pub(crate) async fn read_authorized_spreadsheet(
         .await?;
     spreadsheet::cache(cache_key, Arc::clone(&workbook));
     Ok((read.source, workbook))
+}
+
+/// Prove that the exact version and checksum can be linked for this viewer
+/// without parsing the workbook again.
+pub(crate) async fn authorized_spreadsheet_version_company(
+    state: &AppState,
+    session: &ApiSession,
+    company_id: u64,
+    document_id: u64,
+    version_id: u64,
+    checksum: &str,
+) -> Result<Option<u64>, ApiError> {
+    let read = authorize_spreadsheet(
+        state,
+        session,
+        Some(company_id),
+        document_id,
+        Some(version_id),
+        Some(checksum),
+    )
+    .await?;
+    read.context
+        .require_current_placement(&state.organization_placements)?;
+    Ok(read.meta.company_id)
 }
 
 /// Read the authorized immutable source bytes before applying a caller's
@@ -1514,13 +1556,12 @@ async fn download(
     let selection = if preview {
         if query.sha256.is_none() || query.company_id == Some(0) || query.version_id == Some(0) {
             return Err(ApiError::BadRequest(
-                "Office preview requires a pinned file version".into(),
+                "Document preview requires a pinned file version".into(),
             ));
         }
-        let document_id = query
-            .document_id
-            .filter(|id| *id > 0)
-            .ok_or_else(|| ApiError::BadRequest("Office preview requires a document ID".into()))?;
+        let document_id = query.document_id.filter(|id| *id > 0).ok_or_else(|| {
+            ApiError::BadRequest("Document preview requires a document ID".into())
+        })?;
         if meta.purpose != BlobPurpose::Document
             || meta
                 .company_id
@@ -1576,8 +1617,18 @@ async fn download(
     }
 
     let mut response = if preview {
-        let extracted =
-            crate::file_extraction::inspect_office_preview(&bytes, &meta.content_type).await?;
+        let extracted = if meta.content_type == "application/pdf" {
+            let text = crate::document_pdf_preview::native_text(&bytes).await;
+            Json(serde_json::json!({
+                "sourceSha256": meta.actual_checksum,
+                "sourceSize": bytes.len(),
+                "preview": {"kind":"pdf", "text": text}
+            }))
+            .into_response()
+        } else {
+            Json(crate::file_extraction::inspect_office_preview(&bytes, &meta.content_type).await?)
+                .into_response()
+        };
         // Parsing can outlive a version change or an access revocation.
         let refreshed = resolve_session(&state, &headers, &cookies)
             .await?
@@ -1598,7 +1649,7 @@ async fn download(
             selection,
         )
         .await?;
-        Json(extracted).into_response()
+        extracted
     } else {
         let mut response = bytes.into_response();
         let headers_mut = response.headers_mut();

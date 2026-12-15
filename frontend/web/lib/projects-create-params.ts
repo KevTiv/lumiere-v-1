@@ -8,11 +8,8 @@ import type {
   LogTimesheetParams,
   StartTimesheetTimerParams,
 } from '@lumiere/stdb/types'
-import type { Timestamp } from "spacetimedb"
 
-import { optionalTrimmedString } from "@lumiere/erp-shared/form-coercion"
-
-import { stbTimestampFromDate } from "@/lib/stb-timestamp"
+import { optionalTimestampFromForm, optionalTrimmedString } from "@lumiere/erp-shared/form-coercion"
 
 import { stdbParamsToJson } from '@/lib/stdb-params-json'
 
@@ -29,13 +26,6 @@ function parseF64(v: unknown, fallback = 0): number {
   if (v == null || v === '') return fallback
   const n = Number(v)
   return Number.isFinite(n) ? n : fallback
-}
-
-function optionalTimestampFromFormDate(v: unknown): Timestamp | undefined {
-  if (v == null || String(v).trim() === '') return undefined
-  const d = new Date(String(v))
-  if (Number.isNaN(d.getTime())) return undefined
-  return stbTimestampFromDate(d)
 }
 
 function parseU64FromForm(v: unknown): bigint | null {
@@ -125,8 +115,8 @@ export function toCreateProjectParams(
   const currencyId = resolveCurrencyIdFromPricelist(formData.pricelistId, pricelists)
   if (currencyId === null) return null
 
-  const dateStart = optionalTimestampFromFormDate(formData.dateStart)
-  const dateEnd = optionalTimestampFromFormDate(formData.dateEnd)
+  const dateStart = optionalTimestampFromForm(formData.dateStart)
+  const dateEnd = optionalTimestampFromForm(formData.dateEnd)
 
   return {
     companyId: companyId !== undefined ? companyId : undefined,
@@ -197,7 +187,7 @@ export function toCreateTaskParams(
   const stageId = parseTaskStageId(formData.projectId, formData.stageId)
   const planned = parseF64(formData.plannedHours, 0)
 
-  const dateDeadline = optionalTimestampFromFormDate(formData.dateDeadline)
+  const dateDeadline = optionalTimestampFromForm(formData.dateDeadline)
 
   // Cast: wbsCode/wbsLevel land after `make generate-stdb-ts-sdk` refreshes bindings.
   return {
@@ -264,8 +254,8 @@ export function toUpdateProjectParams(
   const name = String(formData.name ?? '').trim()
   if (!name) return null
 
-  const dateStart = optionalTimestampFromFormDate(formData.dateStart)
-  const dateEnd = optionalTimestampFromFormDate(formData.dateEnd)
+  const dateStart = optionalTimestampFromForm(formData.dateStart)
+  const dateEnd = optionalTimestampFromForm(formData.dateEnd)
 
   return {
     name,
@@ -290,7 +280,7 @@ export function toUpdateTaskParams(
   if (!name) return null
 
   const stageId = parseTaskStageId(formData.projectId, formData.stageId)
-  const dateDeadline = optionalTimestampFromFormDate(formData.dateDeadline)
+  const dateDeadline = optionalTimestampFromForm(formData.dateDeadline)
 
   return {
     name,
@@ -395,7 +385,7 @@ export function toLogTimesheetParams(
   const shared = resolveTimesheetSharedFields(formData, companyId, projects)
   if (!shared) return null
 
-  const date = optionalTimestampFromFormDate(formData.date)
+  const date = optionalTimestampFromForm(formData.date)
   if (!date) return null
 
   const hours = parseF64(formData.unitAmount, 0)

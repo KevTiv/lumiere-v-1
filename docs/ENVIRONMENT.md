@@ -17,7 +17,7 @@ This doc summarizes how **SpacetimeDB**, **Next.js**, **api-server**, and **gate
 | `LUMIERE_API_SERVER_URL` | Next `lib/api-server-forward.ts` | Internal base URL of the Rust api-server for Next routes that still perform local side effects before proxying (e.g. `http://api-server:8082`). In development, defaults to `http://127.0.0.1:8082` if unset. |
 | `LUMIERE_WHATSAPP_META_BINDINGS` | api-server | Explicit mapping of organization, company, account, WABA and phone IDs. See the [pilot setup](guides/messaging-calendar-pilot.md#set-up-a-company-number). |
 | `LUMIERE_WHATSAPP_WEBHOOK_APP_SECRET` | api-server | Meta app secret for verifying WhatsApp webhook signatures. |
-| `LUMIERE_WHATSAPP_WEBHOOK_VERIFY_TOKEN` | api-server | Private challenge token for `/v1/webhooks/whatsapp/meta`. |
+| `LUMIERE_WHATSAPP_WEBHOOK_VERIFY_TOKEN` | api-server | Private challenge token for `/v1/webhooks/whatsapp/reports`. |
 | `LUMIERE_WHATSAPP_META_TOKEN_<phoneNumberId>` | Next server | Server-only token per number for Meta Business SDK operations. |
 | `LUMIERE_WORK_DATABASE_URL` | api-server and work-migrate | Optional PostgreSQL URL for chats, register reports, API group grants, reply receipts and calendar mappings. Specify `sslmode=require` outside local development. Run the [migration](guides/messaging-calendar-pilot.md#prepare-collaboration-storage) before enabling traffic. |
 | `LUMIERE_WORK_BRIDGE_SECRET` | Next server and api-server | Shared private secret for server requests and API group proofs. Use at least 32 random bytes encoded as hex. |

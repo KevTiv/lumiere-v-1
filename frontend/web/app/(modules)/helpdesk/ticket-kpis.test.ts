@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { normalizeHelpdeskTicketRow, ticketIsClosable, ticketIsReopenable } from '../../../lib/helpdesk-display';
 import { ticketKpis } from './ticket-kpis';
 
 const t = (_key: string, options?: Record<string, unknown>) => String(options?.defaultValue ?? _key);
@@ -27,4 +28,16 @@ test('open tickets exclude closed and cancelled ones', () => {
 test('SLA breached is open tickets past their deadline without the SLA reached', () => {
   assert.deepEqual(ids('slaBreached'), [1]);
   assert.equal(tile(ticketKpis(rows, ctx), 'slaBreached').value, 1);
+});
+
+test('tickets retain legacy priority keys and require a known state for actions', () => {
+  assert.deepEqual(normalizeHelpdeskTicketRow({ state: { tag: 'InProgress' }, priority: { high: [] } }), {
+    state: 'InProgress', priority: 'high',
+  });
+  assert.equal(ticketIsClosable({ state: { on_hold: [] } }), true);
+  assert.equal(ticketIsReopenable({ state: { tag: 'Closed' } }), true);
+  for (const state of [null, 'Future', { tag: 'New', Closed: [] }, { Closed: [1] }]) {
+    assert.equal(ticketIsClosable({ state }), false);
+    assert.equal(ticketIsReopenable({ state }), false);
+  }
 });

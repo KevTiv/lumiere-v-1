@@ -1,3 +1,4 @@
+import { manufacturingOrderState } from "@lumiere/erp-shared/state-registry"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import type { StdbNamedOperationInput } from "@lumiere/stdb/commands"
 
@@ -30,14 +31,6 @@ const id = (value: unknown): bigint => {
 }
 const field = (row: TrackingRow, camel: string, snake: string) => row[camel] ?? row[snake]
 const absent = (value: unknown) => value == null || (typeof value === "object" && "none" in value)
-export const trackingState = (row: TrackingRow): string => {
-  const state = row.state
-  if (typeof state === "string") return state.toLowerCase()
-  if (typeof state === "object" && state != null) {
-    return String("tag" in state ? state.tag : Object.keys(state)[0] ?? "").toLowerCase()
-  }
-  return ""
-}
 function scoped(row: TrackingRow, organizationId: bigint, companyId?: bigint): boolean {
   return trackingId(field(row, "organizationId", "organization_id")) === organizationId.toString()
     && (companyId == null || trackingId(field(row, "companyId", "company_id")) === companyId.toString())
@@ -62,7 +55,7 @@ function productFor(snapshot: ManufacturingTrackingSnapshot, productId: unknown,
 export function outputTrackingRequirements(order: TrackingRow, snapshot: ManufacturingTrackingSnapshot,
   organizationId: bigint, companyId: bigint): OutputTrackingRequirement[] {
   requireScope(order, organizationId, companyId)
-  if (trackingState(order) !== "toclose") throw new Error("Order must be ready to close")
+  if (manufacturingOrderState.id(order.state) !== "ToClose") throw new Error("Order must be ready to close")
   const requirements: OutputTrackingRequirement[] = []
   const add = (key: string, productId: unknown, quantity: number, uomId: unknown, bomByproductId?: bigint) => {
     const product = productFor(snapshot, productId, organizationId)
@@ -128,7 +121,7 @@ export function buildTrackedCloseIntent(order: TrackingRow, snapshot: Manufactur
 export function trackedOutputOptions(order: TrackingRow, snapshot: ManufacturingTrackingSnapshot,
   organizationId: bigint, companyId: bigint): TrackingRow[] {
   requireScope(order, organizationId, companyId)
-  if (trackingState(order) !== "done") return []
+  if (manufacturingOrderState.id(order.state) !== "Done") return []
   const owned = ids(field(order, "moveFinishedIds", "move_finished_ids"))
   return snapshot.moves.filter((move) => owned.includes(trackingId(move.id)) && scoped(move, organizationId, companyId)
     && trackingId(field(move, "productionId", "production_id")) === trackingId(order.id)
@@ -140,7 +133,7 @@ export function trackedOutputOptions(order: TrackingRow, snapshot: Manufacturing
 export function materialScrapOptions(order: TrackingRow, snapshot: ManufacturingTrackingSnapshot,
   organizationId: bigint, companyId: bigint): TrackingRow[] {
   requireScope(order, organizationId, companyId)
-  if (trackingState(order) !== "progress" || ids(field(order, "moveRawIds", "move_raw_ids")).length !== 0) return []
+  if (manufacturingOrderState.id(order.state) !== "Progress" || ids(field(order, "moveRawIds", "move_raw_ids")).length !== 0) return []
   const bom = unique(snapshot.boms, field(order, "bomId", "bom_id"))
   requireScope(bom, organizationId, companyId)
   const lines = snapshot.bomLines.filter((line) => trackingId(field(line, "bomId", "bom_id")) === trackingId(bom.id))
@@ -197,7 +190,7 @@ export function resolveTrackingCloseEffect(order: TrackingRow, snapshot: Manufac
   const orders = ordersAfter.filter((row) => trackingId(row.id) === trackingId(order.id) && scoped(row, organizationId, companyId))
   if (orders.length > 1) throw new Error("Manufacturing order projection is ambiguous")
   const after = orders[0]
-  if (!after || trackingState(after) !== "done") return null
+  if (!after || manufacturingOrderState.id(after.state) !== "Done") return null
   const owned = ids(field(after, "moveFinishedIds", "move_finished_ids"))
   const bomId = field(order, "bomId", "bom_id")
   const byproducts = absent(bomId) ? [] : snapshot.byproducts.filter((row) => trackingId(field(row, "bomId", "bom_id")) === trackingId(bomId))

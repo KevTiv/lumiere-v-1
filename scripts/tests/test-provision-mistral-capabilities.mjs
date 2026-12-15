@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { planCapabilities, provisionCapabilities, validateManifest } from '../provision-mistral-capabilities.mjs'
+import { planCapabilities, provisionCapabilities, provisionChatRetrieval, validateManifest } from '../provision-mistral-capabilities.mjs'
 import { httpClient } from '../provision-ai-harness.mjs'
 
 const now = new Date('2026-11-04T12:00:00Z')
@@ -32,10 +32,6 @@ function fixture() {
     profiles: ['primary', 'review'].map(key => ({ organization_id: 9, profile_key: key, profile_version: 1,
       is_active: true, provider: 'mistral', model: `fixture-${key}`, max_tokens: 1024, context_window: 16000,
       max_retries: 0, allowed_roles: key === 'review' ? ['review'] : ['decision', 'reasoning', 'generation'] })),
-    release: { id: 20, organization_id: 9, skill_id: 5, is_active: true, skill_version_id: 30 },
-    version: { id: 30, organization_id: 9, skill_id: 5, skill_key: 'rag_generation', source_hash: digest },
-    evidence: [{ id: 40, fixture_id: 41, organization_id: 9, company_id: 3, skill_id: 5, skill_version_id: 30,
-      source_hash: digest, status: { Passed: [] } }],
     bindings: [], prices: [], ownerPools: [],
     writers: [{ organization_id: 9, service_name: 'ai_spend_writer', is_active: true, identity: ['b'.repeat(64)] }],
     writerIdentity: 'b'.repeat(64),
@@ -51,16 +47,12 @@ function fixture() {
       if (sql.includes('FROM ai_agent ')) return [state.agent]
       if (sql.includes('FROM ai_spend_budget_read ')) { assert.equal(role, 'spend'); return state.budgets }
       if (sql.includes('FROM ai_owner_configuration_read ')) { assert.equal(role, 'spend'); return state.ownerPools }
-      if (sql.includes('FROM ai_skill_fixture ')) return [{ id: 41, organization_id: 9, skill_id: 5 }]
       if (sql.includes('FROM ai_intelligence_policy ')) return [state.policy]
       if (sql.includes('FROM ai_model_profile ')) return state.profiles.filter(row => sql.includes(`'${row.profile_key}'`))
       if (sql.includes('FROM ai_skill ')) {
         const surface = config.surfaces.find(surface => sql.endsWith(`= ${surface.skillId}`))
         return surface ? [{ id: surface.skillId, organization_id: 0, skill_key: surface.skillKey, is_active: true }] : []
       }
-      if (sql.includes('FROM ai_skill_release ')) return [state.release]
-      if (sql.includes('FROM ai_skill_version ')) return [state.version]
-      if (sql.includes('FROM ai_skill_certification_evidence ')) return state.evidence
       if (sql.includes('FROM ai_skill_config ')) return state.bindings.filter(row => sql.endsWith(`= ${row.skill_id}`))
       if (sql.includes('FROM ai_metered_price_read ')) {
         assert.equal(role, 'spend')
@@ -93,12 +85,302 @@ test('offline plan validates exact meters and declares separate release and acce
   assert.ok(plan.remainingGates.some(gate => gate.includes('contract')))
 })
 
+function reuseFixture() {
+  const f = fixture()
+  f.config.reuseFromCompanyId = 4
+  f.config.surfaces = f.config.surfaces.filter(surface => surface.skillKey !== 'document_ocr')
+  f.config.meters = f.config.meters.filter(meter => meter.unit === 'tokens')
+  f.state.prices = f.config.meters.map(meter => ({
+    id: 1, organization_id: 9, agent_id: 12, model: meter.model, unit: meter.unit,
+    currency: 'USD', units_per_1_k: meter.unitsPer1k, version: 1,
+  }))
+  f.state.sourceCompany = { id: 4, organization_id: 9, deleted_at: [1, []] }
+  f.state.targetCompany = { id: 3, organization_id: 9, deleted_at: null }
+  f.state.bindings = f.config.surfaces.map(surface => ({
+    id: surface.skillId, organization_id: 9, company_id: [0, 4], skill_id: surface.skillId, is_enabled: true,
+    config_json: '{"defaultAgentId":12,"intelligencePolicyRef":"fixture-policy@1","sourceOnly":true}',
+    custom_instructions: { some: 'source company instructions' },
+  }))
+  const sql = f.client.sql.bind(f.client)
+  f.client.sql = (statement, role) => {
+    if (statement.includes('FROM company ')) return [statement.endsWith('= 4') ? f.state.sourceCompany : f.state.targetCompany]
+    if (statement.includes('FROM ai_skill ') && statement.includes('skill_key = ')) {
+      const surface = f.config.surfaces.find(item => statement.includes(`'${item.skillKey}'`))
+      return statement.includes('organization_id = 0') && surface
+        ? [{ id: surface.skillId, organization_id: 0, skill_key: surface.skillKey, is_active: true }] : []
+    }
+    return sql(statement, role)
+  }
+  f.probes = []
+  f.client.verifyActivationAuthority = async (...args) => { f.probes.push(args) }
+  f.client.call = async (name, args) => {
+    assert.equal(name, 'upsert_ai_skill_config')
+    f.writes.push({ name, args: structuredClone(args) })
+    f.state.bindings.push({ ...args[1], id: f.state.bindings.length + 100, organization_id: args[0] })
+  }
+  return f
+}
+
+test('company reuse preflights owner share without invoking it or changing scope', async () => {
+  const f = reuseFixture()
+  f.state.agent.company_id = [0, 4]
+  const plan = planCapabilities(f.config)
+  assert.deepEqual(plan.writes, ['missing company upsert_ai_skill_config'])
+  const result = await provisionCapabilities(f.config, f.client, false, now)
+  assert.equal(result.ready, false)
+  assert.deepEqual(result.ownerShare, { budgetId: 11, expectedRevision: 0, expectedCompanyId: 4 })
+  assert.ok(result.missing.includes('binding:rag_generation'))
+  await assert.rejects(provisionCapabilities(f.config, f.client, true, now), /an organization owner must share/)
+  assert.deepEqual(f.state.agent.company_id, [0, 4])
+  assert.deepEqual(f.probes, [])
+  assert.deepEqual(f.writes, [])
+})
+
+test('after owner share, reuse writes only missing target bindings and preserves the funded pool', async () => {
+  const f = reuseFixture()
+  const before = structuredClone(f.state)
+  const result = await provisionCapabilities(f.config, f.client, true, now)
+  assert.equal(result.ready, true)
+  assert.equal(result.billableCalls, 0)
+  assert.deepEqual(f.probes, [[9, 12, false]])
+  assert.deepEqual(f.state.agent, before.agent)
+  assert.deepEqual(f.state.budgets, before.budgets)
+  assert.deepEqual(f.state.prices, before.prices)
+  assert.deepEqual(f.state.bindings.slice(0, before.bindings.length), before.bindings)
+  for (const { args: [org, binding] } of f.writes) {
+    assert.equal(org, 9)
+    assert.deepEqual(binding.company_id, { some: 3 })
+    assert.deepEqual(JSON.parse(binding.config_json), { defaultAgentId: 12, intelligencePolicyRef: 'fixture-policy@1' })
+    assert.deepEqual(binding.custom_instructions, { none: [] })
+  }
+  assert.equal(f.writes.length, f.config.surfaces.length)
+  await provisionCapabilities(f.config, f.client, true, now)
+  assert.equal(f.writes.length, f.config.surfaces.length)
+})
+
+test('company reuse fails closed on wrong scope, existing overrides, missing meter or missing authority', async () => {
+  for (const [change, error] of [
+    [f => { f.state.sourceCompany.organization_id = 8 }, /company scope mismatch/],
+    [f => { f.state.targetCompany.deleted_at = [0, [123]] }, /company is not active/],
+    [f => { f.state.agent.company_id = [0, 5] }, /agent is outside/],
+    [f => { f.state.bindings[0].is_enabled = false }, /source .* binding is disabled/],
+    [f => { f.state.bindings[0].config_json = '{}' }, /source .* uses a different agent or policy/],
+    [f => { f.state.bindings.push({ ...f.state.bindings[0], company_id: [0, 3], config_json: '{"keep":true}' }) }, /will not be overwritten/],
+    [f => { f.state.bindings.push({ ...f.state.bindings[0], company_id: [0, 3], is_enabled: false }) }, /explicitly disabled/],
+    [f => { f.state.prices = [] }, /requires the existing reviewed meter/],
+    [f => { f.client.verifyActivationAuthority = async () => { throw new Error('authority refused') } }, /authority refused/],
+    [f => { f.config.agentCapabilities = { addActions: ['embedding_query'] } }, /cannot change agent capabilities/],
+  ]) {
+    const f = reuseFixture()
+    change(f)
+    await assert.rejects(provisionCapabilities(f.config, f.client, true, now), error)
+    assert.deepEqual(f.writes, [])
+  }
+})
+
+function reviewedRepair() {
+  const f = fixture()
+  f.config.surfaces = f.config.surfaces.filter(s => s.skillKey !== 'document_ocr')
+  f.config.meters = f.config.meters.filter(m => m.unit !== 'pages')
+  f.state.agent.allowed_models = f.state.agent.allowed_models.filter(m => m !== 'mistral-embed')
+  f.state.agent.allowed_actions = ['chat', 'ocr']
+  f.config.agentCapabilities = { addModels: ['mistral-embed'], addActions: ['embedding_query', 'embedding_index'] }
+  f.probes = []
+  f.client.verifyActivationAuthority = async (...args) => { f.probes.push(args) }
+  const call = f.client.call.bind(f.client)
+  f.client.call = async (name, args) => {
+    if (!name.startsWith('set_ai_agent_')) return call(name, args)
+    f.writes.push({ name, args })
+    f.state.agent[name === 'set_ai_agent_model' ? 'allowed_models' : 'allowed_actions'].push(args[2])
+  }
+  return f
+}
+
+function chatRetrievalFixture() {
+  const f = reviewedRepair()
+  const globalSkill = { id: 5, organization_id: 0, skill_key: 'rag_generation', is_active: true }
+  f.state.chatCatalog = [globalSkill]
+  f.state.bindings = [{
+    organization_id: 9, company_id: { some: 3 }, skill_id: 5, is_enabled: true,
+    config_json: JSON.stringify({ defaultAgentId: 12, intelligencePolicyRef: 'fixture-policy@1' }),
+  }]
+  const sql = f.client.sql.bind(f.client)
+  f.client.sql = async (statement, role) => {
+    if (statement.includes('FROM ai_skill ') && statement.includes('skill_key = ')) {
+      return f.state.chatCatalog.filter(row => statement.includes(`organization_id = ${row.organization_id} AND`)
+        && statement.includes(`skill_key = '${row.skill_key}'`))
+    }
+    if (statement.startsWith('SELECT * FROM ai_skill WHERE id = ')) {
+      return f.state.chatCatalog.filter(row => statement.endsWith(`= ${row.id}`))
+    }
+    return sql(statement, role)
+  }
+  f.input = { version: 1, organizationId: 9, companyId: 3, agentId: 12, currency: 'USD', pricesReviewedAt: '2026-11-01', unitsPer1k: 123 }
+  return f
+}
+
+test('chat retrieval adds only the missing embedding allowlist entries and meter', async () => {
+  for (const scope of [0, 9]) {
+    const f = chatRetrievalFixture()
+    if (scope === 9) {
+      f.state.chatCatalog.push({ ...f.state.chatCatalog[0], organization_id: 9, id: 15 })
+      f.state.bindings[0].skill_id = 15
+    }
+    const before = structuredClone(f.state)
+    const check = await provisionChatRetrieval(f.input, f.client, false, now)
+    assert.deepEqual(check.missing, ['set_ai_agent_model:mistral-embed', 'set_ai_agent_action:embedding_query', 'meter:mistral-embed:tokens'])
+    assert.deepEqual(f.writes, [])
+    const result = await provisionChatRetrieval(f.input, f.client, true, now)
+    assert.equal(result.ready, true)
+    assert.deepEqual(f.writes.map(write => write.name), ['set_ai_agent_model', 'set_ai_agent_action', 'configure_ai_metered_price'])
+    assert.deepEqual(f.state.agent.allowed_actions, [...before.agent.allowed_actions, 'embedding_query'])
+    assert.deepEqual(f.state.agent.allowed_models, [...before.agent.allowed_models, 'mistral-embed'])
+    assert.deepEqual(f.state.budgets, before.budgets)
+    assert.deepEqual(f.state.bindings, before.bindings)
+    await provisionChatRetrieval(f.input, f.client, true, now)
+    assert.equal(f.writes.length, 3)
+  }
+})
+
+test('chat retrieval honors disabled or mismatched tenant bindings', async () => {
+  for (const [modify, expected] of [
+    [f => f.state.chatCatalog.push({ ...f.state.chatCatalog[0], organization_id: 9, id: 15, is_active: false }), /effective rag_generation skill must be active/],
+    [f => { f.state.bindings[0].is_enabled = false }, /company chat binding must be active/],
+    [f => { f.input.agentId = 13 }, /company chat binding must use the requested agent/],
+    [f => { f.state.bindings = [] }, /company chat binding must resolve exactly once/],
+  ]) {
+    const f = chatRetrievalFixture()
+    modify(f)
+    await assert.rejects(provisionChatRetrieval(f.input, f.client, true, now), expected)
+    assert.deepEqual(f.writes, [])
+  }
+})
+
+test('an existing tenant can opt in to indexing with the same agent, meter and unchanged chat binding', async () => {
+  const f = chatRetrievalFixture()
+  f.input.indexDocuments = true
+  f.state.chatCatalog.push({ id: 7, organization_id: 0, skill_key: 'document_embeddings', is_active: true })
+  const priorChatBinding = structuredClone(f.state.bindings[0])
+  const plan = await provisionChatRetrieval(f.input, f.client, false, now)
+  assert.ok(plan.missing.includes('set_ai_agent_action:embedding_index'))
+  assert.ok(plan.missing.includes('binding:document_embeddings'))
+  assert.deepEqual(f.writes, [])
+  await provisionChatRetrieval(f.input, f.client, true, now)
+  assert.deepEqual(f.state.bindings[0], priorChatBinding)
+  const installed = f.state.bindings.find(row => row.skill_id === 7)
+  assert.deepEqual(installed.company_id, { some: 3 })
+  assert.deepEqual(JSON.parse(installed.config_json), { defaultAgentId: 12, intelligencePolicyRef: 'fixture-policy@1' })
+  const count = f.writes.length
+  installed.is_enabled = false
+  await assert.rejects(provisionChatRetrieval(f.input, f.client, true, now), /skill is explicitly disabled/)
+  assert.equal(f.writes.length, count)
+})
+
+test('chat retrieval rechecks pricing authority when recovering a partial apply', async () => {
+  const f = chatRetrievalFixture()
+  f.state.agent.allowed_models.push('mistral-embed')
+  f.state.agent.allowed_actions.push('embedding_query')
+  f.client.verifyActivationAuthority = async (_org, _agent, configureMeter) => {
+    assert.equal(configureMeter, true)
+    throw new Error('pricing authority denied')
+  }
+  await assert.rejects(provisionChatRetrieval(f.input, f.client, true, now), /pricing authority denied/)
+  assert.deepEqual(f.writes, [])
+})
+
+test('reviewed missing-only toggles preserve agent and pool; replay is empty', async () => {
+  const f = reviewedRepair(), before = structuredClone(f.state)
+  await provisionCapabilities(f.config, f.client, true, now)
+  assert.deepEqual(f.writes.slice(0, 3).map(w => w.name), ['set_ai_agent_model', 'set_ai_agent_action', 'set_ai_agent_action'])
+  assert.deepEqual(f.state.budgets, before.budgets)
+  for (const key of Object.keys(before.agent).filter(k => !k.startsWith('allowed_'))) assert.deepEqual(f.state.agent[key], before.agent[key])
+  const count = f.writes.length
+  await provisionCapabilities(f.config, f.client, true, now)
+  assert.equal(f.writes.length, count)
+})
+
+test('default strict behavior and all structural/authority failures precede writes', async () => {
+  for (const breakIt of [
+    f => { delete f.config.agentCapabilities },
+    f => { f.config.agentCapabilities.addModels.push('unknown') },
+    f => { f.config.agentCapabilities.addActions.push('embedding_query') },
+    f => { f.state.agent.company_id = { some: 99 } },
+    f => { f.state.policy.is_active = false },
+    f => { f.client.verifyActivationAuthority = async () => { throw new Error('authority denied') } },
+    f => { f.client.verifyActivationAuthority = async () => { throw new Error('schema mismatch') } },
+  ]) {
+    const f = reviewedRepair()
+    breakIt(f)
+    await assert.rejects(provisionCapabilities(f.config, f.client, true, now))
+    assert.deepEqual(f.writes, [])
+  }
+})
+
+test('unknown toggle outcome stops before pricing or binding', async () => {
+  const f = reviewedRepair()
+  f.client.call = async name => { f.writes.push(name); throw new Error('unknown outcome') }
+  await assert.rejects(provisionCapabilities(f.config, f.client, true, now), /unknown outcome/)
+  assert.deepEqual(f.writes, ['set_ai_agent_model'])
+})
+
+test('HTTP capability preflight blocks stale schema without substituting credentials', async () => {
+  const requests = []
+  const client = httpClient({ STDB_HOST: 'http://localhost:3000', STDB_MODULE: 'fixture',
+    AI_GATEWAY_URL: 'http://localhost:8787', STDB_SERVER_TOKEN: 'operator',
+    AI_SPEND_READ_STDB_TOKEN: 'reader', STDB_TOKEN: 'writer', LUMIERE_AI_GATEWAY_INTERNAL_SECRET: 'secret' },
+  async (url, init) => {
+    requests.push({ url, init })
+    return new Response(JSON.stringify([{ schema: { elements: [{ name: { some: 'id' } }] }, rows: [[9]] }]))
+  })
+  await assert.rejects(client.verifyActivationAuthority(9, 12, true), /invalid deployed activation schema/)
+  assert.equal(requests.length, 1)
+  assert.ok(requests[0].url.endsWith('/schema?version=9'))
+  assert.equal(requests[0].init.headers.Authorization, 'Bearer operator')
+})
+
+test('HTTP deployed primitive signatures precede native no-write authorization probe', async () => {
+  const signatures = [
+    ['check_ai_agent_activation', [['organization_id', 'U64'], ['agent_id', 'U64'], ['configure_meter', 'Bool']]],
+    ['set_ai_agent_model', [['organization_id', 'U64'], ['agent_id', 'U64'], ['model', 'String'], ['enabled', 'Bool']]],
+    ['set_ai_agent_action', [['organization_id', 'U64'], ['agent_id', 'U64'], ['action', 'String'], ['enabled', 'Bool']]],
+  ]
+  for (const scenario of ['valid', 'denied', 'stale']) {
+    const requests = []
+    const schema = { reducers: signatures.map(([name, params]) => ({ name,
+      params: { elements: params.map(([name, type]) => ({ name: { some: name }, algebraic_type: { [type]: [] } })) } })) }
+    if (scenario === 'stale') schema.reducers[1].params.elements[2].algebraic_type = { U64: [] }
+    const client = httpClient({ STDB_HOST: 'http://localhost:3000', STDB_MODULE: 'fixture',
+      AI_GATEWAY_URL: 'http://localhost:8787', STDB_SERVER_TOKEN: 'operator',
+      AI_SPEND_READ_STDB_TOKEN: 'reader', STDB_TOKEN: 'writer', LUMIERE_AI_GATEWAY_INTERNAL_SECRET: 'secret' },
+    async (url, init) => {
+      requests.push({ url, init })
+      if (init.method === 'GET') return new Response(JSON.stringify(schema))
+      assert.ok(url.endsWith('/call/check_ai_agent_activation'))
+      assert.deepEqual(JSON.parse(init.body), [9, 12, true])
+      assert.equal(init.headers.Authorization, 'Bearer operator')
+      return new Response(scenario === 'denied' ? 'private body' : '', { status: scenario === 'denied' ? 403 : 200 })
+    })
+    if (scenario === 'valid') await client.verifyActivationAuthority(9, 12, true)
+    else await assert.rejects(client.verifyActivationAuthority(9, 12, true),
+      scenario === 'stale' ? /signature mismatch/ : /HTTP 403/)
+    assert.equal(requests.length, scenario === 'stale' ? 1 : 2)
+  }
+})
+
 test('read-only check finds missing prices/bindings using dedicated monetary reader', async () => {
   const { config, client, reads, writes } = fixture()
   const result = await provisionCapabilities(config, client, false, now)
   assert.equal(result.ready, false); assert.equal(result.missing.length, 7)
   assert.equal(result.billableCalls, 0); assert.deepEqual(writes, [])
   assert.ok(reads.filter(row => /_read /.test(row.sql)).every(row => row.role === 'spend'))
+})
+
+test('built-in setup works without skill releases or certificates', async () => {
+  const { config, client, reads } = fixture()
+  delete config.surfaces[0].sourceHash
+  const result = await provisionCapabilities(config, client, true, now)
+  assert.equal(result.ready, true)
+  assert.ok(reads.every(({ sql }) => !/FROM ai_skill_(release|version|fixture|certification)/u.test(sql)))
 })
 
 test('explicit apply is idempotent and preserves budget, settings, instructions and overrides', async () => {
@@ -118,7 +400,45 @@ test('explicit apply is idempotent and preserves budget, settings, instructions 
   assert.deepEqual(state, after); assert.deepEqual(writes, [])
 })
 
-test('structural and certification blockers make zero writes even when setup is missing', async () => {
+test('pool preservation ignores SQL row order but rejects concurrent monetary changes', async () => {
+  for (const changed of [false, true]) {
+    const { config, state, client } = fixture()
+    state.budgets.push({ ...state.budgets[0], id: 22, agent_id: 99,
+      limit_units: 0, settled_units: 0, outstanding_units: 0 })
+    const before = structuredClone(state.budgets)
+    const sql = client.sql.bind(client)
+    let budgetReads = 0
+    client.sql = async (statement, role) => {
+      const rows = await sql(statement, role)
+      if (!statement.includes('FROM ai_spend_budget_read ')) return rows
+      budgetReads += 1
+      if (budgetReads === 2 && changed) state.budgets[0].settled_units += 1
+      return budgetReads === 2 ? [...rows].reverse() : rows
+    }
+    const apply = provisionCapabilities(config, client, true, now)
+    if (changed) await assert.rejects(apply, /pool readback changed/)
+    else {
+      assert.equal((await apply).ready, true)
+      assert.deepEqual(state.budgets, before)
+    }
+    assert.equal(budgetReads, 2)
+  }
+})
+
+test('apply accepts an agent scoped to the requested company and preserves that scope', async () => {
+  const { config, state, client, writes } = fixture()
+  state.agent.company_id = { some: '3' }
+  const agent = structuredClone(state.agent)
+
+  const result = await provisionCapabilities(config, client, true, now)
+
+  assert.equal(result.ready, true)
+  assert.deepEqual(state.agent, agent)
+  assert.ok(writes.some(write => write.name === 'upsert_ai_skill_config'))
+  assert.ok(state.bindings.every(binding => binding.company_id.some === config.companyId))
+})
+
+test('structural blockers make zero writes even when setup is missing', async () => {
   const cases = {
     writerMissing: f => { f.state.writers = [] },
     writerAmbiguous: f => { f.state.writers.push({ ...f.state.writers[0] }) },
@@ -128,7 +448,10 @@ test('structural and certification blockers make zero writes even when setup is 
     writerWrongIdentity: f => { f.state.writers[0].identity = ['c'.repeat(64)] },
     writerUnverified: f => { f.state.writerIdentity = '' },
     companyScope: f => { const sql = f.client.sql; f.client.sql = async (query, role) => query.includes('FROM company ') ? [{ id: 3, organization_id: 10 }] : sql(query, role) },
-    companyAgent: f => { f.state.agent.company_id = { some: 3 } },
+    foreignAgentCompany: f => { f.state.agent.company_id = { some: 4 } },
+    foreignAgentOrganization: f => { f.state.agent.organization_id = 10 },
+    missingAgentCompany: f => { delete f.state.agent.company_id },
+    malformedAgentCompany: f => { f.state.agent.company_id = { some: [3] } },
     provider: f => { f.state.agent.provider = 'ollama' },
     inactive: f => { f.state.agent.is_active = false },
     model: f => { f.state.agent.allowed_models = ['fixture-primary', 'fixture-review'] },
@@ -142,12 +465,6 @@ test('structural and certification blockers make zero writes even when setup is 
     profile: f => { f.state.profiles[0].provider = 'gemini' },
     review: f => { f.state.profiles[1].model = 'fixture-primary' },
     retry: f => { f.state.profiles[0].max_retries = 1 },
-    staleSource: f => { f.state.version.source_hash = `sha256:${'b'.repeat(64)}` },
-    missingCert: f => { f.state.evidence = [] },
-    foreignCert: f => { f.state.evidence[0].company_id = 4 },
-    staleCert: f => { f.state.evidence[0].source_hash = `sha256:${'b'.repeat(64)}` },
-    failedCert: f => { f.state.evidence[0].status = { Failed: [] } },
-    laterFailedCert: f => { f.state.evidence.push({ ...f.state.evidence[0], id: 42, status: { Failed: [] } }) },
     disabled: f => { f.state.bindings.push({ organization_id: 9, skill_id: 5, company_id: { some: 3 }, is_enabled: false, config_json: '{}' }) },
     disabledOrg: f => { f.state.bindings.push({ organization_id: 9, skill_id: 5, company_id: { none: [] }, is_enabled: false, config_json: '{}' }) },
     otherAgent: f => { f.state.bindings.push({ organization_id: 9, skill_id: 5, company_id: { some: 3 }, is_enabled: true, config_json: '{"defaultAgentId":99}' }) },
@@ -204,13 +521,13 @@ test('ambiguous mutation stops without retry or later writes', async () => {
   assert.equal(writes.length, 1); assert.equal(writes[0].name, 'configure_ai_metered_price')
 })
 
-test('manifest rejects secret fields, unsafe identity, arbitrary units and missing source bindings', () => {
+test('manifest rejects secret fields, unsafe identity, arbitrary units and malformed legacy hashes', () => {
   for (const mutate of [
     c => { c.apiKey = 'secret' }, c => { c.organizationId = 0 }, c => { c.agentId = Number.MAX_SAFE_INTEGER + 1 },
     c => { c.intelligencePolicyRef = "x' OR true" }, c => { c.meters[0].unit = 'characters' },
     c => { c.meters[1].model = 'mistral-ocr-latest' }, c => { c.meters[0].unitsPer1k = 0 },
-    c => { c.meters[0].price = 0.01 }, c => { delete c.surfaces[0].sourceHash },
-    c => { c.surfaces[1].sourceHash = digest }, c => { c.surfaces.push(c.surfaces[0]) },
+    c => { c.meters[0].price = 0.01 }, c => { c.surfaces[0].sourceHash = "invalid" },
+    c => { c.surfaces.push(c.surfaces[0]) },
     c => { c.pricesReviewedAt = '2026-02-30' }, c => { c.meters = [] },
   ]) {
     const config = manifest(); mutate(config); assert.throws(() => validateManifest(config))

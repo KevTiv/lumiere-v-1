@@ -32,6 +32,8 @@ pub enum ApiError {
     UnsupportedMediaType(String),
     #[error("{0}")]
     Unavailable(String),
+    #[error("{0}")]
+    RateLimited(String),
     #[error("service temporarily unavailable")]
     UnavailableSource(#[source] anyhow::Error),
     /// Compatibility boundary for upstream APIs that already return strings.
@@ -51,10 +53,9 @@ impl ApiError {
     pub fn internal(error: impl Into<anyhow::Error>) -> Self {
         Self::InternalSource(error.into())
     }
-}
 
-impl IntoResponse for ApiError {
-    fn into_response(self) -> Response {
+    /// Routes with stable error codes share the same status and redaction policy.
+    pub(crate) fn into_response_with_code(self, code: Option<&'static str>) -> Response {
         let (status, msg) = match self {
             ApiError::Unauthorized => (StatusCode::UNAUTHORIZED, "Unauthorized".to_string()),
             ApiError::InvalidEmailOrPassword => {
@@ -72,6 +73,7 @@ impl IntoResponse for ApiError {
             ApiError::Unprocessable(m) => (StatusCode::UNPROCESSABLE_ENTITY, m),
             ApiError::UnsupportedMediaType(m) => (StatusCode::UNSUPPORTED_MEDIA_TYPE, m),
             ApiError::Unavailable(m) => (StatusCode::SERVICE_UNAVAILABLE, m),
+            ApiError::RateLimited(m) => (StatusCode::TOO_MANY_REQUESTS, m),
             ApiError::UnavailableSource(source) => {
                 error!(error = ?source, "api dependency unavailable");
                 (
@@ -96,7 +98,17 @@ impl IntoResponse for ApiError {
                 )
             }
         };
-        (status, Json(json!({ "error": msg }))).into_response()
+        let mut body = json!({ "error": msg });
+        if let Some(code) = code {
+            body["code"] = json!(code);
+        }
+        (status, Json(body)).into_response()
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        self.into_response_with_code(None)
     }
 }
 

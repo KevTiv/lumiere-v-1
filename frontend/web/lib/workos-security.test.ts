@@ -5,6 +5,8 @@ import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 import { NextRequest, NextResponse } from 'next/server'
 import { safeAuthReturnTo } from './auth-mode'
+import { sessionAllowsPermission } from './session-permissions'
+import { isOperationWrite } from './ai-index-drain-path'
 import * as crypto from 'node:crypto'
 
 function loadSource(file: string, dependencies: Record<string, unknown>, globals: Record<string, unknown> = {}) {
@@ -37,6 +39,47 @@ function loadSource(file: string, dependencies: Record<string, unknown>, globals
 test('OAuth destinations reject absolute, protocol-relative, backslash and control redirects', () => {
   for (const path of ['https://evil.test', '//evil.test', '/\\evil.test', '/\nevil', '/\tevil']) assert.equal(safeAuthReturnTo(path), '/overview')
   assert.equal(safeAuthReturnTo('/accounting?tab=invoices'), '/accounting?tab=invoices')
+})
+
+test('tenant privacy settings require a matching organization writer before loading company previews', async () => {
+  const identityHex = 'a'.repeat(64)
+  let write = false
+  let organizationId = 7
+  let companyReads = 0
+  let denied = false
+  const element = (type: unknown, props: unknown, key?: string) => ({ type, props, key })
+  const page = loadSource('../app/(modules)/settings/tenant-privacy/page.tsx', {
+    'react/jsx-runtime': { jsx: element, jsxs: element },
+    'next/navigation': { notFound: () => { throw new Error('not found') } },
+    '@/lib/browser-session': { getBrowserStdbSession: async () => ({
+      identityHex, organizationId,
+      fieldAccess: { organizationId: 7, identityHex, rolePermissions: [write ? 'organization:write' : 'organization:read'] },
+    }) },
+    '@/lib/session-permissions': { sessionAllowsPermission },
+    '@/lib/server-query': { serverFetchQueryListState: async (session: { organizationId: number }, resource: string) => {
+      assert.equal(session.organizationId, 7)
+      assert.equal(resource, 'companies')
+      companyReads++
+      return denied ? { status: 'denied' } : { status: 'ready', rows: [{ id: '32', name: 'Kigali', extra: 'private' }] }
+    } },
+    '../../ai-harness/tenant-privacy-panel': { TenantPrivacyPanel: 'panel' },
+  })
+
+  await assert.rejects(() => page.default(), /not found/)
+  write = true
+  organizationId = 8
+  await assert.rejects(() => page.default(), /not found/)
+  assert.equal(companyReads, 0)
+  organizationId = 7
+  const ready = await page.default()
+  const panel = ready.props.children[1]
+  assert.equal(panel.type, 'panel')
+  assert.equal(panel.key, 7)
+  assert.deepEqual(JSON.parse(JSON.stringify(panel.props.companies)), [{ id: '32', name: 'Kigali' }])
+  denied = true
+  const restricted = await page.default()
+  assert.equal(restricted.props.children[0].props.role, 'status')
+  assert.equal(restricted.props.children[1].props.companies.length, 0)
 })
 
 test('existing members enter onboarding only with an authenticated unused approval', async () => {
@@ -112,6 +155,34 @@ test('BFF preserves explicit invalid bearer and rejects cross-origin cookie writ
   }))
   assert.equal(crossOrigin.status, 403)
   assert.equal(calls.length, 1)
+})
+
+test('the managed document import POST reaches the versioned API as a reference-only task write', async () => {
+  const reference = { companyId: 3, documentId: '41', versionId: '9', checksum: 'a'.repeat(64), current: false }
+  const api = loadSource('./api-server-forward.ts', {
+    './auth-mode': { isWorkOsEnabled: () => true }, 'next/server': { NextResponse },
+    '@workos-inc/authkit-nextjs': { withAuth: async () => ({ accessToken: 'provider-token' }) },
+  }, { fetch: async (url: string, init: RequestInit) => {
+    assert.equal(url, 'http://api.test/v1/import-tasks/from-document')
+    assert.equal(init.method, 'POST')
+    const headers = new Headers(init.headers)
+    assert.equal(headers.get('authorization'), 'Bearer provider-token')
+    assert.equal(headers.get('content-type'), 'application/json')
+    assert.deepEqual(await new Response(init.body).json(), reference)
+    return new Response('{"status":"awaiting_decision"}')
+  } })
+  const route = loadSource('../app/api/[...path]/route.ts', {
+    'next/server': { after: () => assert.fail('source preparation should not queue ERP indexing') },
+    '@/lib/api-server-forward': api,
+    '@/lib/ai-index-drain': { kickAiIndexDrain: () => assert.fail('source preparation should not queue ERP indexing') },
+    '@/lib/ai-index-drain-path': { isOperationWrite },
+  })
+  const result = await route.POST(new NextRequest('https://web.test/api/import-tasks/from-document', {
+    method: 'POST',
+    headers: { origin: 'https://web.test', 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' },
+    body: JSON.stringify(reference),
+  }))
+  assert.deepEqual(await result.json(), { status: 'awaiting_decision' })
 })
 
 test('hosted BFF never replaces explicit empty credentials or missing provider sessions with native cookies', async () => {

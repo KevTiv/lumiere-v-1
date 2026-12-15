@@ -1,5 +1,5 @@
 import { stbTimestampFromDate } from '@/lib/stb-timestamp';
-import { expenseVariantTag } from '@/lib/expense-state';
+import { expenseSheetState } from '@lumiere/erp-shared/state-registry';
 
 type Row = Record<string, unknown>;
 type FormData = Record<string, unknown>;
@@ -8,7 +8,7 @@ export type FinanceKind = 'postReport' | 'reimburseReport' | 'projectRebill';
 
 /** Which accounting steps a report in this state offers (same gating the list uses). */
 export function financeKindsFor(state: unknown): FinanceKind[] {
-  const tag = expenseVariantTag(state);
+  const tag = expenseSheetState.id(state);
   if (tag === 'Approved') return ['postReport'];
   if (tag === 'Posted') return ['reimburseReport', 'projectRebill'];
   if (tag === 'Done') return ['projectRebill'];

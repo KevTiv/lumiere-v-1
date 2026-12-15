@@ -66,7 +66,7 @@ fn disabled_or_unscoped_account_does_not_match() {
 #[test]
 fn challenge_returns_only_the_challenge_for_a_valid_subscription() {
     let uri =
-        "/v1/webhooks/whatsapp/meta?hub.mode=subscribe&hub.verify_token=token&hub.challenge=09876"
+        "/v1/webhooks/whatsapp/reports?hub.mode=subscribe&hub.verify_token=token&hub.challenge=09876"
             .parse()
             .unwrap();
     let query = || Query::<Verification>::try_from_uri(&uri).unwrap().0;

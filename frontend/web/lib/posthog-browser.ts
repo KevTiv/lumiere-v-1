@@ -14,14 +14,8 @@ export function phCapture(event: string, properties?: Record<string, unknown>) {
   posthog.capture(event, properties)
 }
 
-export function phIdentify(distinctId: string, properties?: Record<string, unknown>) {
-  if (!enabled) return
-  posthog.identify(distinctId, properties)
-}
-
-export function phCaptureException(error: unknown) {
-  if (!enabled) return
-  posthog.captureException(error)
+export function phCaptureException() {
+  phCapture("application_error")
 }
 
 export function phReset() {

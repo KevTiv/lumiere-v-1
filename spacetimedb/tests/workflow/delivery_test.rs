@@ -5,6 +5,7 @@ use std::time::Duration;
 use spacetimedb::rand::Rng;
 use spacetimedb::{ReducerContext, Table};
 
+use crate::core::messaging::mail_message;
 use crate::core::organization::company;
 use crate::core::queue::{
     claim_queue_job, complete_queue_job, queue_effect_receipt, queue_job, queue_worker,
@@ -18,22 +19,29 @@ use crate::test_harness::{ensure_test_superuser, OrgFixture};
 use crate::types::{QueueCompletionOutcome, QueueJobStatus};
 use crate::workflow::definitions::{
     create_workflow, publish_workflow_version, upsert_workflow_edge, upsert_workflow_node,
-    workflow, workflow_edge, workflow_version, CreateWorkflowParams, UpsertWorkflowEdgeParams,
-    UpsertWorkflowNodeParams, WorkflowBranchKind, WorkflowNodeKind, WorkflowTrigger,
+    workflow, workflow_edge, workflow_version, ConditionComparison, ConditionFieldDefinition,
+    ConditionInstruction, ConditionProgram, ConditionValue, ConditionValueType,
+    CreateWorkflowParams, UpsertWorkflowEdgeParams, UpsertWorkflowNodeParams, WorkflowBranchKind,
+    WorkflowNodeKind, WorkflowTimerKind, WorkflowTimerPolicy, WorkflowTrigger,
     WorkflowVersionStatus,
 };
 use crate::workflow::delivery::{
     cancel_workflow_outbox_internal, cancel_workflow_timer_internal,
-    create_workflow_outbox_internal, create_workflow_timer_internal, fire_workflow_timer_internal,
-    record_workflow_outbox_result_internal, workflow_delivery_attempt, workflow_delivery_receipt,
-    workflow_outbox, workflow_timer, CancelWorkflowOutboxParams, CancelWorkflowTimerParams,
-    CreateWorkflowOutboxParams, CreateWorkflowTimerParams, FireWorkflowTimerParams,
-    RecordWorkflowOutboxResultParams, WorkflowDeliveryGuarantee, WorkflowOutbox,
-    WorkflowOutboxResultKind, WorkflowOutboxStatus, WorkflowTimer, WorkflowTimerStatus,
+    create_workflow_outbox_internal, create_workflow_timer_internal, fire_workflow_timer,
+    fire_workflow_timer_internal, record_workflow_outbox_result_internal,
+    workflow_delivery_attempt, workflow_delivery_receipt, workflow_outbox, workflow_timer,
+    CancelWorkflowOutboxParams, CancelWorkflowTimerParams, CreateWorkflowOutboxParams,
+    CreateWorkflowTimerParams, FireWorkflowTimerParams, RecordWorkflowOutboxResultParams,
+    WorkflowDeliveryGuarantee, WorkflowOutbox, WorkflowOutboxResultKind, WorkflowOutboxStatus,
+    WorkflowTimer, WorkflowTimerStatus,
 };
 use crate::workflow::runtime::{
     start_workflow, workflow_decision_event, workflow_instance, workflow_token,
     StartWorkflowParams, WorkflowInstanceState,
+};
+use crate::workflow::subject_snapshot::{
+    request_workflow_subject_snapshot, workflow_subject_snapshot,
+    RequestWorkflowSubjectSnapshotParams,
 };
 
 const SUBJECT_HASH: &str =
@@ -42,10 +50,13 @@ const QUEUE_NAME: &str = "workflow-external";
 
 pub fn test_workflow_delivery(ctx: &ReducerContext) -> Result<(), String> {
     ensure_test_superuser(ctx)?;
+    automatic_start_waits_and_resumes_once(ctx)?;
     timer_fire_is_idempotent_and_wins_cancel_race(ctx)?;
     timer_cancel_is_idempotent_and_wins_fire_race(ctx)?;
     outbox_dispatch_is_linked_and_idempotent(ctx)?;
     successful_result_advances_once_from_queue_receipt(ctx)?;
+    leased_result_commits_queue_and_workflow(ctx)?;
+    expired_final_lease_requires_reconciliation(ctx)?;
     ambiguous_non_idempotent_result_requires_reconciliation(ctx)?;
     failed_runtime_advance_leaves_delivery_unchanged(ctx)?;
     Ok(())
@@ -894,4 +905,330 @@ fn assert_contains(error: &str, expected: &str) -> Result<(), String> {
             "expected error containing '{expected}', got '{error}'"
         ))
     }
+}
+
+/// No direct timer insertion. Start and fire enter their nodes using only the
+/// public operations. Move the deadline to the harness's fixed clock.
+fn automatic_start_waits_and_resumes_once(ctx: &ReducerContext) -> Result<(), String> {
+    let fixture = OrgFixture::seed_minimal(ctx)?;
+    let org = fixture.organization_id;
+    let company_id = fixture.company_id;
+    let subject_id = seed_purchase_order_subject(ctx, &fixture, "automatic-delay")?;
+    let workflow_key = "workflow.automatic.delay";
+    create_workflow(
+        ctx,
+        org,
+        Some(company_id),
+        CreateWorkflowParams {
+            workflow_key: workflow_key.into(),
+            model: "purchase_order".into(),
+            name: "Delay before routing".into(),
+            description: None,
+            trigger: WorkflowTrigger::Manual,
+            schema_version: 1,
+            snapshot_fields: vec![ConditionFieldDefinition {
+                field_key: "id".into(),
+                value_type: ConditionValueType::Integer,
+                nullable: false,
+            }],
+            metadata: Some(r#"{"execution_mode":"automatic_v1"}"#.into()),
+        },
+    )?;
+    let workflow = ctx
+        .db
+        .workflow()
+        .iter()
+        .find(|row| row.organization_id == org && row.workflow_key == workflow_key)
+        .ok_or("automatic workflow missing")?;
+    let version = ctx
+        .db
+        .workflow_version()
+        .workflow_version_by_workflow()
+        .filter(&workflow.id)
+        .next()
+        .ok_or("automatic draft missing")?;
+    for (revision, key, kind) in [
+        (1, "start", WorkflowNodeKind::Start),
+        (2, "wait", WorkflowNodeKind::Timer),
+        (3, "choose", WorkflowNodeKind::Decision),
+        (4, "matched", WorkflowNodeKind::End),
+        (5, "fallback", WorkflowNodeKind::End),
+        (6, "notify", WorkflowNodeKind::Action),
+    ] {
+        upsert_workflow_node(
+            ctx,
+            org,
+            version.id,
+            revision,
+            UpsertWorkflowNodeParams {
+                node_key: key.into(),
+                name: key.into(),
+                kind,
+                sequence: revision as u32,
+                split_kind: WorkflowBranchKind::None,
+                join_kind: WorkflowBranchKind::None,
+                action: (key == "notify").then_some(
+                    crate::workflow::definitions::WorkflowActionReference {
+                        action_key: "workflow.notify_starter".into(),
+                        input_schema_version: 1,
+                        input: vec![],
+                    },
+                ),
+                task_policy: None,
+                retry_policy: None,
+                subflow: None,
+                metadata: None,
+                timer_policy: (key == "wait").then_some(WorkflowTimerPolicy {
+                    kind: WorkflowTimerKind::Delay,
+                    delay_seconds: 30,
+                    calendar_key: None,
+                }),
+            },
+        )?;
+    }
+    for (revision, from, to) in [
+        (7, "start", "wait"),
+        (8, "wait", "choose"),
+        (9, "choose", "notify"),
+        (10, "choose", "fallback"),
+        (11, "notify", "matched"),
+    ] {
+        upsert_workflow_edge(
+            ctx,
+            org,
+            version.id,
+            revision,
+            UpsertWorkflowEdgeParams {
+                edge_key: format!("{from}-{to}"),
+                from_node_key: from.into(),
+                to_node_key: to.into(),
+                sequence: revision as u32,
+                signal_key: None,
+                metadata: None,
+                condition: (to == "notify").then_some(ConditionProgram {
+                    instructions: vec![
+                        ConditionInstruction::LoadField("id".into()),
+                        ConditionInstruction::PushValue(ConditionValue::Integer(subject_id as i64)),
+                        ConditionInstruction::Compare(ConditionComparison::Equal),
+                    ],
+                }),
+            },
+        )?;
+    }
+    publish_workflow_version(ctx, org, version.id, 12)?;
+    request_workflow_subject_snapshot(
+        ctx,
+        org,
+        company_id,
+        RequestWorkflowSubjectSnapshotParams {
+            subject_model: "purchase_order".into(),
+            subject_id,
+            workflow_version_id: version.id,
+        },
+    )?;
+    let snapshot = ctx
+        .db
+        .workflow_subject_snapshot()
+        .workflow_subject_snapshot_by_organization()
+        .filter(&org)
+        .find(|row| row.workflow_version_id == version.id && row.subject_id == subject_id)
+        .ok_or("snapshot missing")?;
+    let params = StartWorkflowParams {
+        company_id,
+        workflow_id: workflow.id,
+        workflow_version_id: version.id,
+        subject_model: snapshot.subject_model,
+        subject_id,
+        subject_revision_hash: snapshot.subject_revision_hash,
+        singleton_trigger_key: None,
+        idempotency_key: "auto-start".into(),
+        correlation_id: "auto".into(),
+        causation_id: None,
+    };
+    start_workflow(ctx, org, params.clone())?;
+    start_workflow(ctx, org, params)?;
+    let instance = ctx
+        .db
+        .workflow_instance()
+        .instance_by_workflow()
+        .filter(&workflow.id)
+        .next()
+        .ok_or("automatic instance missing")?;
+    let timers = ctx
+        .db
+        .workflow_timer()
+        .workflow_timer_by_instance()
+        .filter(&instance.id)
+        .collect::<Vec<_>>();
+    let [timer] = timers.as_slice() else {
+        return Err("expected one timer after start and replay".into());
+    };
+    if instance.revision != 2
+        || timer.due_at != ctx.timestamp + Duration::from_secs(30)
+        || timer.status != WorkflowTimerStatus::Pending
+    {
+        return Err("incorrect delay or state on timer entry".into());
+    }
+    let fire = FireWorkflowTimerParams {
+        company_id,
+        timer_id: timer.id,
+        expected_timer_revision: timer.revision,
+        expected_instance_revision: instance.revision,
+        idempotency_key: "auto-fire".into(),
+        correlation_id: "auto".into(),
+        causation_id: None,
+    };
+    if fire_workflow_timer(ctx, org, fire.clone()).is_ok() {
+        return Err("timer fired early".into());
+    }
+    ctx.db.workflow_timer().id().update(WorkflowTimer {
+        due_at: ctx.timestamp,
+        ..timer.clone()
+    });
+    fire_workflow_timer(ctx, org, fire.clone())?;
+    fire_workflow_timer(ctx, org, fire)?;
+    let result = runtime_instance(ctx, instance.id)?;
+    if result.state != WorkflowInstanceState::Completed
+        || result.revision != 5
+        || !ctx
+            .db
+            .workflow_token()
+            .workflow_token_by_instance()
+            .filter(&instance.id)
+            .any(|token| token.node_key == "matched")
+    {
+        return Err("timer did not resume through the matching decision exactly once".into());
+    }
+    let recipient = ctx.sender().to_hex().to_string();
+    let messages = ctx
+        .db
+        .mail_message()
+        .mail_message_by_org()
+        .filter(&org)
+        .filter(|message| {
+            message.model == "purchase_order"
+                && message.res_id == subject_id
+                && message.subtype.as_deref() == Some("workflow.notify_starter")
+        })
+        .collect::<Vec<_>>();
+    let [message] = messages.as_slice() else {
+        return Err("expected exactly one workflow notification".into());
+    };
+    let metadata: serde_json::Value = serde_json::from_str(
+        message
+            .metadata
+            .as_deref()
+            .ok_or("notification has no recipient")?,
+    )
+    .map_err(|error| error.to_string())?;
+    if metadata["recipient"].as_str() != Some(recipient.as_str()) {
+        return Err("notification was not addressed to the workflow starter".into());
+    }
+    Ok(())
+}
+
+fn leased_result_commits_queue_and_workflow(ctx: &ReducerContext) -> Result<(), String> {
+    let fixture = seed_delivery_runtime(ctx, "outbox-public")?;
+    let org = fixture.organization_id;
+    let outbox = create_workflow_outbox_internal(
+        ctx,
+        org,
+        outbox_params(
+            &fixture,
+            "public:lease",
+            WorkflowDeliveryGuarantee::ExternallyIdempotent,
+            "{}",
+        ),
+    )?;
+    let worker_id = register_worker(ctx, &fixture, "public-outbox-worker")?;
+    claim_queue_job(
+        ctx,
+        org,
+        outbox.queue_job_id,
+        claim_params(ctx, worker_id, "lease:public"),
+    )?;
+    let result = result_params(
+        &fixture,
+        &outbox,
+        worker_id,
+        "lease:public",
+        WorkflowOutboxResultKind::Succeeded,
+        Some("sha256:delivery"),
+        None,
+        "result:public",
+    );
+    crate::workflow::delivery::record_workflow_outbox_result(ctx, org, result.clone())?;
+    crate::workflow::delivery::record_workflow_outbox_result(ctx, org, result)?;
+    let job = ctx
+        .db
+        .queue_job()
+        .id()
+        .find(&outbox.queue_job_id)
+        .ok_or("missing job")?;
+    if job.status != QueueJobStatus::Completed
+        || ctx
+            .db
+            .queue_effect_receipt()
+            .queue_effect_receipt_by_job()
+            .filter(&job.id)
+            .count()
+            != 1
+        || runtime_instance(ctx, fixture.instance_id)?.state != WorkflowInstanceState::Completed
+    {
+        return Err("public outbox result did not complete queue and workflow exactly once".into());
+    }
+    Ok(())
+}
+
+fn expired_final_lease_requires_reconciliation(ctx: &ReducerContext) -> Result<(), String> {
+    let fixture = seed_delivery_runtime(ctx, "outbox-expired")?;
+    let org = fixture.organization_id;
+    let outbox = create_workflow_outbox_internal(
+        ctx,
+        org,
+        outbox_params(
+            &fixture,
+            "expired:lease",
+            WorkflowDeliveryGuarantee::NonIdempotent,
+            "{}",
+        ),
+    )?;
+    let worker_id = register_worker(ctx, &fixture, "crashed-worker")?;
+    claim_queue_job(
+        ctx,
+        org,
+        outbox.queue_job_id,
+        claim_params(ctx, worker_id, "lease:expired"),
+    )?;
+    let mut job = ctx
+        .db
+        .queue_job()
+        .id()
+        .find(&outbox.queue_job_id)
+        .ok_or("missing job")?;
+    job.lease_expires_at = Some(ctx.timestamp);
+    let mut reclaim = claim_params(ctx, worker_id, "lease:reclaim");
+    reclaim.expected_revision = job.revision;
+    ctx.db.queue_job().id().update(job);
+    claim_queue_job(ctx, org, outbox.queue_job_id, reclaim)?;
+    let job = ctx
+        .db
+        .queue_job()
+        .id()
+        .find(&outbox.queue_job_id)
+        .ok_or("job missing")?;
+    let row = ctx
+        .db
+        .workflow_outbox()
+        .id()
+        .find(&outbox.id)
+        .ok_or("outbox missing")?;
+    if job.status != QueueJobStatus::DeadLettered
+        || job.attempt_count != 1
+        || row.status != WorkflowOutboxStatus::ReconciliationRequired
+        || runtime_instance(ctx, fixture.instance_id)?.revision != 1
+    {
+        return Err("exhausted delivery lease failed to stop for reconciliation".into());
+    }
+    Ok(())
 }

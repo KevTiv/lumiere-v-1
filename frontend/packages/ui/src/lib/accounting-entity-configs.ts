@@ -1,9 +1,12 @@
+import { accountMoveState } from "@lumiere/erp-shared/state-registry"
+import { accountAssetLabels, accountMoveLabels, accountPeriodLabels, fiscalYearLabels } from "@lumiere/i18n/state-labels"
 import type { TFunction } from "i18next"
-import { createElement } from "react"
+import { createElement, type ReactNode } from "react"
 import { resolveAccountingRelationLabel } from "@lumiere/stdb/read-models"
 import { entityColumnLayouts } from "./entity-column-layouts"
-import { unwrapEntityValue } from "./entity-row-values"
-import type { EntityColumn, EntityColumnLayout, EntityDetailConfig, EntityViewConfig } from "./entity-view-types"
+import { getRowField, unwrapEntityValue } from "./entity-row-values"
+import { ledgerProductSku, ledgerReference } from "./accounting-ledger-references"
+import type { EntityColumn, EntityColumnLayout, EntityDetailConfig, EntityRow, EntityViewConfig } from "./entity-view-types"
 
 const identityColumn = entityColumnLayouts.identity
 const relatedColumn = entityColumnLayouts.location
@@ -57,14 +60,12 @@ function relationFkDetailField(
 const assetStateBadges = (t: TFunction) => ({
   badgeVariants: {
     Draft: "secondary",
-    Open: "default",
+    Running: "default",
     Close: "outline",
+    Removed: "secondary",
   },
-  badgeLabels: {
-    Draft: t("accounting.entities.fixedAssets.states.Draft"),
-    Open: t("accounting.entities.fixedAssets.states.Open"),
-    Close: t("accounting.entities.fixedAssets.states.Close"),
-  },
+  badgeLabels: accountAssetLabels.badges(t),
+  searchValues: accountAssetLabels.searchValues,
 }) as const
 
 export const bankStatementStateBadges = (t: TFunction) => ({
@@ -252,11 +253,7 @@ export const fixedAssetsTableConfig = (t: TFunction): EntityViewConfig => ({
         key: "state",
         label: t("accounting.entities.fixedAssets.filters.state.label"),
         type: "select",
-        options: [
-          { value: "Draft", label: t("accounting.entities.fixedAssets.filters.state.options.Draft") },
-          { value: "Open", label: t("accounting.entities.fixedAssets.filters.state.options.Open") },
-          { value: "Close", label: t("accounting.entities.fixedAssets.filters.state.options.Close") },
-        ],
+        options: accountAssetLabels.options(t),
       },
     ],
     columns: [
@@ -541,12 +538,7 @@ const fiscalYearStateBadges = (t: TFunction) => ({
     Closed: "outline",
     Locked: "destructive",
   },
-  badgeLabels: {
-    Draft: t("accounting.entities.fiscalYears.states.Draft"),
-    Running: t("accounting.entities.fiscalYears.states.Running"),
-    Closed: t("accounting.entities.fiscalYears.states.Closed"),
-    Locked: t("accounting.entities.fiscalYears.states.Locked"),
-  },
+  badgeLabels: fiscalYearLabels.badges(t),
 }) as const
 
 export const fiscalYearsTableConfig = (t: TFunction): EntityViewConfig => ({
@@ -564,12 +556,7 @@ export const fiscalYearsTableConfig = (t: TFunction): EntityViewConfig => ({
         key: "stateLabel",
         label: t("accounting.entities.fiscalYears.filters.state.label"),
         type: "select",
-        options: [
-          { value: "Draft", label: t("accounting.entities.fiscalYears.filters.state.options.Draft") },
-          { value: "Running", label: t("accounting.entities.fiscalYears.filters.state.options.Running") },
-          { value: "Closed", label: t("accounting.entities.fiscalYears.filters.state.options.Closed") },
-          { value: "Locked", label: t("accounting.entities.fiscalYears.filters.state.options.Locked") },
-        ],
+        options: fiscalYearLabels.options(t),
       },
     ],
     columns: [
@@ -580,6 +567,7 @@ export const fiscalYearsTableConfig = (t: TFunction): EntityViewConfig => ({
         key: "stateLabel",
         label: t("accounting.entities.fiscalYears.columns.state"),
         type: "badge",
+        searchValues: fiscalYearLabels.searchValues,
         ...fiscalYearStateBadges(t),
       },
       { key: "type", label: t("accounting.entities.fiscalYears.columns.type"), width: "min-w-24" },
@@ -601,11 +589,8 @@ const accountPeriodStateBadges = (t: TFunction) => ({
     Open: "default",
     Closed: "outline",
   },
-  badgeLabels: {
-    Draft: t("accounting.entities.accountPeriods.states.Draft"),
-    Open: t("accounting.entities.accountPeriods.states.Open"),
-    Closed: t("accounting.entities.accountPeriods.states.Closed"),
-  },
+  badgeLabels: accountPeriodLabels.badges(t),
+  searchValues: accountPeriodLabels.searchValues,
 }) as const
 
 export const accountPeriodsTableConfig = (t: TFunction): EntityViewConfig => ({
@@ -623,11 +608,7 @@ export const accountPeriodsTableConfig = (t: TFunction): EntityViewConfig => ({
         key: "stateLabel",
         label: t("accounting.entities.accountPeriods.filters.state.label"),
         type: "select",
-        options: [
-          { value: "Draft", label: t("accounting.entities.accountPeriods.filters.state.options.Draft") },
-          { value: "Open", label: t("accounting.entities.accountPeriods.filters.state.options.Open") },
-          { value: "Closed", label: t("accounting.entities.accountPeriods.filters.state.options.Closed") },
-        ],
+        options: accountPeriodLabels.options(t),
       },
     ],
     columns: [
@@ -794,7 +775,10 @@ export const accountJournalsTableConfig = (t: TFunction): EntityViewConfig => ({
 export type AccountMoveLinesTableConfigOptions = Pick<
   AccountingRelationLabelMaps,
   "accountLabelMap" | "sourceDocumentLabelMap"
->
+> & {
+  productSkus?: ReadonlyMap<string, string>
+  renderSources?: (row: EntityRow) => ReactNode
+}
 
 export const accountMoveLinesTableConfig = (
   t: TFunction,
@@ -808,7 +792,7 @@ export const accountMoveLinesTableConfig = (
     rowKey: "id",
     searchable: true,
     searchPlaceholder: t("accounting.entities.moveLines.searchPlaceholder"),
-    searchKeys: ["name", "moveId", "accountId"],
+    searchKeys: ["name", "ref", "ref_", "moveId", "accountId"],
     columns: [
       relationFkColumn(
         "moveId",
@@ -823,8 +807,33 @@ export const accountMoveLinesTableConfig = (
         relatedColumn,
       ),
       { key: "name", label: t("accounting.entities.moveLines.columns.name"), layout: identityColumn },
+      {
+        key: "ref",
+        label: t("accounting.journalEntries.ref"),
+        layout: relatedColumn,
+        render: (value, row) => ledgerReference(value, row.ref_) ?? "—",
+      },
+      ...(options?.productSkus?.size ? [{
+        key: "productSku",
+        label: t("accounting.ledger.currentSku", { defaultValue: "Current SKU" }),
+        layout: relatedColumn,
+        sortable: false,
+        render: (_: unknown, row: EntityRow) => {
+          const product = ledgerProductSku(getRowField(row, "productId"), options.productSkus)
+          return product
+            ? createElement("a", { className: "underline underline-offset-4", href: product.href }, product.sku)
+            : "—"
+        },
+      }] : []),
       { key: "debit", label: t("accounting.entities.moveLines.columns.debit"), layout: currencyColumn, type: "currency", currencyKey: "companyCurrencyId", align: "right" },
       { key: "credit", label: t("accounting.entities.moveLines.columns.credit"), layout: currencyColumn, type: "currency", currencyKey: "companyCurrencyId", align: "right" },
+      ...(options?.renderSources ? [{
+        key: "ledgerSources",
+        label: t("businessHistory.sources"),
+        sensitive: true,
+        sortable: false,
+        render: (_: unknown, row: EntityRow) => options.renderSources?.(row),
+      }] : []),
     ],
     emptyMessage: t("accounting.entities.moveLines.emptyMessage"),
   },
@@ -832,9 +841,7 @@ export const accountMoveLinesTableConfig = (
 
 // ── Journal entries (account moves) ───────────────────────────────────────────
 const moveStateBadges = (t: TFunction) => {
-  const draft = t("accounting.journalEntries.states.draft", { defaultValue: "Draft" })
-  const posted = t("accounting.journalEntries.states.posted", { defaultValue: "Posted" })
-  const cancelled = t("accounting.journalEntries.states.cancelled", { defaultValue: "Cancelled" })
+  const labels = accountMoveLabels.badges(t)
   return {
     badgeVariants: {
       Draft: "secondary",
@@ -845,12 +852,10 @@ const moveStateBadges = (t: TFunction) => {
       cancel: "destructive",
     },
     badgeLabels: {
-      Draft: draft,
-      Posted: posted,
-      Cancelled: cancelled,
-      draft,
-      posted,
-      cancel: cancelled,
+      ...labels,
+      draft: labels.Draft,
+      posted: labels.Posted,
+      cancel: labels.Cancelled,
     },
   } as const
 }
@@ -950,11 +955,7 @@ export const accountingJournalEntriesTableConfig = (
         key: "state",
         label: t("accounting.journalEntries.state"),
         type: "select",
-        options: [
-          { value: "Draft", label: t("accounting.journalEntries.states.draft", { defaultValue: "Draft" }) },
-          { value: "Posted", label: t("accounting.journalEntries.states.posted", { defaultValue: "Posted" }) },
-          { value: "Cancelled", label: t("accounting.journalEntries.states.cancelled", { defaultValue: "Cancelled" }) },
-        ],
+        options: accountMoveState.ids.map((value) => ({ value, label: accountMoveLabels.label(value, t) })),
       },
       {
         key: "moveType",
@@ -998,6 +999,10 @@ export const accountingJournalEntriesTableConfig = (
         type: "status",
         sortable: true,
         ...moveStateBadges(t),
+        // The journal table can still contain legacy lowercase projections.
+        searchValues: (query) => accountMoveLabels.searchValues(query).flatMap((id) => [
+          id, id === "Cancelled" ? "cancel" : id.toLowerCase(),
+        ]),
       },
       {
         key: "paymentState",
@@ -1090,23 +1095,23 @@ export const partnerCreditControlsTableConfig = (
         "partnerId",
         t("accounting.creditControl.colPartner"),
         options?.partnerLabelMap,
-        "min-w-28",
+        relatedColumn,
       ),
       {
         key: "creditLimit",
         label: t("accounting.creditControl.colLimit"),
         type: "number",
         align: "right",
-        width: "min-w-28",
+        layout: currencyColumn,
       },
       {
         key: "paymentHold",
         label: t("accounting.creditControl.colHold"),
         type: "boolean",
         align: "center",
-        width: "min-w-24",
+        layout: entityColumnLayouts.flag,
       },
-      { key: "notes", type: "markdown", label: t("accounting.creditControl.colNotes"), width: "min-w-40" },
+      { key: "notes", type: "markdown", label: t("accounting.creditControl.colNotes"), layout: entityColumnLayouts.description },
     ],
     emptyMessage: t("accounting.creditControl.listEmpty"),
   },
@@ -1126,28 +1131,28 @@ export const amortizationSchedulesTableConfig = (t: TFunction): EntityViewConfig
         key: "scheduleKind",
         label: t("accounting.amortization.colKind"),
         type: "badge",
-        width: "min-w-24",
+        layout: entityColumnLayouts.status,
         badgeLabels: {
           accrual: t("accounting.amortization.kind.accrual"),
           prepaid: t("accounting.amortization.kind.prepaid"),
         },
       },
-      { key: "description", type: "markdown", label: t("accounting.amortization.colDescription"), width: "min-w-48" },
+      { key: "description", type: "markdown", label: t("accounting.amortization.colDescription"), layout: entityColumnLayouts.description },
       {
         key: "totalAmount",
         label: t("accounting.amortization.colTotal"),
         type: "number",
         align: "right",
-        width: "min-w-28",
+        layout: currencyColumn,
       },
       {
         key: "remainingAmount",
         label: t("accounting.amortization.colRemaining"),
         type: "number",
         align: "right",
-        width: "min-w-28",
+        layout: currencyColumn,
       },
-      { key: "state", label: t("accounting.amortization.colState"), type: "badge", width: "min-w-24" },
+      { key: "state", label: t("accounting.amortization.colState"), type: "badge", layout: entityColumnLayouts.status },
     ],
     emptyMessage: t("accounting.amortization.schedulesEmpty"),
   },

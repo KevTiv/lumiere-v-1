@@ -28,23 +28,42 @@ jobs:
       - id: scope
         name: Determine validation scope
         run: python3 scripts/ci-change-scope.py --github-output "$GITHUB_OUTPUT"
+      - name: Rehearse the candidate against the actual PR base
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 -B scripts/pr-integration-preflight.py --base "$BASE_SHA" "$HEAD_SHA"
+      - name: Preview affected frontend browser groups
+        if: github.event_name == 'pull_request' && steps.scope.outputs.run_frontend == 'true'
+        env:
+          GROUPS_PREVIEW: ${{ steps.scope.outputs.browser_preview }}
+        run: echo "Frontend browser groups predicted for this diff — $GROUPS_PREVIEW. All four groups run during evaluation." >> "$GITHUB_STEP_SUMMARY"
       - name: Test change classifier
         run: python3 -B -m unittest discover -s scripts/tests
       - name: Verify finance change review inventory
         run: python3 -B scripts/generate-finance-change-review-inventory.py --check
       - name: Verify alpha history coverage inventory
         run: python3 -B scripts/generate-alpha-history-inventory.py --check
-      - name: Validate ERP skill contracts and source-bound manifests
-        run: |
-          python3 -B scripts/erp_skill_catalog.py --check
-          python3 -B scripts/finance-skill-manifests.py --check
+      - name: Validate repository-owned ERP skill contracts
+        run: python3 -B scripts/erp_skill_catalog.py --check
+      - name: Verify retired skill certification steps are marked superseded
+        run: python3 -B scripts/check-retired-skill-steps.py
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
+      - name: Verify Finance Alpha import coverage
+        run: node --test scripts/tests/alpha-import-coverage.test.mjs
+      - name: Verify midmarket acceptance scenarios
+        run: node --test scripts/tests/midmarket-acceptance.test.mjs
       - name: Test external readiness probe
         run: node scripts/tests/test-compose-readiness.mjs
       - name: Test operational Node scripts
         run: node --test scripts/tests/test_production_identity_bootstrap.mjs scripts/tests/inventory-workflow-cancellations.test.mjs scripts/tests/test_mistral_alpha_preflight.mjs scripts/tests/test-provision-ai-harness.mjs scripts/tests/test-provision-mistral-capabilities.mjs
+      - name: Test chat rollout, upgrade and release acceptance
+        run: node --test scripts/tests/configure-ai-platform.test.mjs scripts/tests/verify-grounded-chat.test.mjs
+      - name: Test local runner protocol and replay
+        run: node --test 'local-runner/**/*.test.mjs' scripts/tests/local-runner-replay.test.mjs
       - name: Test ordered Railway release orchestration
         run: |
           bash scripts/tests/test-railway-stack-release.sh
@@ -163,16 +182,29 @@ jobs:
       - name: Workspace members (api-server, ai-gateway, lumiere-codegen, stdb-auth)
         run: cargo check --locked -p api-server -p ai-gateway -p lumiere-codegen -p stdb-auth
 
+      - name: Offline category authorization, grants and feed replay
+        run: |
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib offline::
+
       - name: Query authorization and field projection tests
         run: cargo test --locked -p stdb-auth --lib
+
+      - name: Assistant history pagination and context checkpoint tests
+        run: |
+          python3 scripts/run-required-cargo-tests.py --locked -p stdb-client --lib chat_history::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::queries::chat_history::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::chat_context::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::assistant_chat_references::tests
 
       - name: WorkOS session and profile synchronization regressions
         run: |
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib session::workos::tests
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib session::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::ai_chat_acceptance::tests
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::bootstrap::tests
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib tenant_services::tests
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib integration_worker::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib project_integration_worker::
 
       - name: Work board authorization and pagination tests
         run: |
@@ -183,11 +215,20 @@ jobs:
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::history::general::
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::history::sources::
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::authoritative::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::authoritative_search::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::authoritative_workspace::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::queries::tests::only_workflow_versions_add_private_authoritative_reads
+          python3 scripts/run-required-cargo-tests.py --locked -p lumiere-policy-core --lib assistant_records::tests
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::tests::private_workflow_reads
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib realtime::
 
       - name: Presentation contracts and draft validator
         run: cargo test --locked -p lumiere-presentation-core
+
+      - name: Owner report wall-clock scheduling
+        run: |
+          cargo test --locked -p lumiere-report-schedule
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::reports::owner_schedule_tests
 
       - name: Presentation discovery and authorized preview
         run: python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib presentation
@@ -198,6 +239,8 @@ jobs:
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib generated_pdf
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::documents::tests
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::company_scope::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::tests::inventory_resource_classification
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::tests::domain_postfilters
 
       - name: Complete-file admission and source identity
         run: |
@@ -205,6 +248,7 @@ jobs:
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib file_extraction::
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib import_admissions::
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::import_inspection::
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::queries::import_jobs::tests
           python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway skills::import::
 
       - name: Saved import chat context and authority freshness
@@ -212,6 +256,20 @@ jobs:
           python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway routes::rag::import_tasks::tests
           python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway routes::rag::tests::import_authority_changes_before_or_during_provenance_withhold_the_answer
           python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway routes::rag::tests::import_task_references_do_not_bypass_generated_claim_review
+
+      - name: WhatsApp transport, policy, and PostgreSQL recovery
+        env:
+          WHATSAPP_TEST_PG: "1"
+          PG_HOST: 127.0.0.1
+          PG_PORT: "5432"
+          PG_DATABASE: lumiere_whatsapp_test
+          PG_USER: lumiere
+          PG_PASSWORD: lumiere
+          PGPASSWORD: lumiere
+          PG_TLS_MODE: disable
+        run: |
+          psql -h 127.0.0.1 -p 5432 -U lumiere -d lumiere -v ON_ERROR_STOP=1 -c 'CREATE DATABASE lumiere_whatsapp_test'
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::whatsapp_meta -- --include-ignored --test-threads=1
 
       - name: Managed document storage and scoped byte access
         run: |
@@ -221,6 +279,10 @@ jobs:
           python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway routes::rag::spreadsheet::tests
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib config::tests::document_
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --bin document-blob-migrate
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib document_pdf_preview::tests
+          cargo build --locked -p api-server --bin document-blob-migrate
+          DOCUMENT_BLOB_MIGRATE_BIN="${CARGO_TARGET_DIR:-target}/debug/document-blob-migrate" bash scripts/tests/test-document-archive.sh
+          python3 -m unittest discover -s scripts/tests -p test_document_recovery_drill.py
 
       - name: Alpha saved-effect readback and retention authorization
         run: |
@@ -254,6 +316,11 @@ jobs:
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib cold_tier::migrate::tests
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib cold_tier::migrate::postgres_compatibility_tests:: -- --nocapture --test-threads=1
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::import_reviews:: -- --nocapture --test-threads=1
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::history::source_links::tests -- --nocapture --test-threads=1
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::documents::workbook_remote::automation::tests:: -- --nocapture
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib document_blobs::publications::tests -- --nocapture --test-threads=1
+          PGPASSWORD="$PG_PASSWORD" createdb -h "$PG_HOST" -U "$PG_USER" lumiere_document_workflow_test
+          PG_DATABASE=lumiere_document_workflow_test python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib postgres_document_publication_workflow -- --nocapture
           bash scripts/tests/test-ai-index-migration.sh
 
       - name: C5 manifest-driven finalization
@@ -296,7 +363,9 @@ jobs:
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::operations::tests
 
       - name: Document evidence ingestion tests
-        run: python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib evidence_ingestion::tests
+        run: |
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib evidence_ingestion::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway routes::rag::record_reply::tests
 
       - name: Assistant guide access, evidence review and save transport
         run: |
@@ -309,6 +378,16 @@ jobs:
 
       - name: ai-gateway unit tests
         run: cargo test --locked -p ai-gateway --bin gateway
+
+      - name: Local runner gateway admission
+        run: python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --lib local_runner
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: AI gateway web wire contract
+        run: python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway wire_contract_tests -- --ignored
 
   contracts-module:
     name: Contracts module
@@ -384,6 +463,7 @@ jobs:
         run: |
           spacetime call lumiere-ci-contracts run_data_ops_commit_test --server local -y --no-config
           spacetime call lumiere-ci-contracts run_documents_wave_a_tests --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_documents_wave_b_tests --server local -y --no-config
 
       - name: Alpha capability saved-effect regressions
         run: |
@@ -392,8 +472,20 @@ jobs:
           spacetime call lumiere-ci-contracts run_all_expenses_tests --server local -y --no-config
           spacetime call lumiere-ci-contracts run_all_subscriptions_tests --server local -y --no-config
           spacetime call lumiere-ci-contracts run_documents_wave_c_tests --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_documents_wave_d_tests --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_documents_wave_e_tests --server local -y --no-config
           spacetime call lumiere-ci-contracts run_core_operational_messaging_test --server local -y --no-config
           spacetime call lumiere-ci-contracts run_knowledge_guide_tests --server local -y --no-config
+
+      - name: Register, production, project and period close regressions
+        run: |
+          spacetime call lumiere-ci-contracts run_pos_order_finalize_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_hr_wave_a_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_manufacturing_actual_cost_valuation_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_manufacturing_tracked_output_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_projects_wave_c_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_projects_wave_e_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_accounting_period_lock_test --server local -y --no-config
 
       - name: Native history and complete outcome regression suites
         run: |
@@ -462,6 +554,9 @@ jobs:
       - name: Enforce shared select controls
         run: pnpm selects:check
 
+      - name: Enforce shared ERP modals
+        run: pnpm modals:check
+
       - name: Enforce immutable browser operation transport
         run: pnpm operation-transport:check
 
@@ -469,7 +564,16 @@ jobs:
         run: pnpm cov-correctness:check
 
       - name: Enforce COV lifecycle evidence matrix
-        run: pnpm cov-evidence:check
+        run: |
+          pnpm cov-evidence:check --require-complete
+          pnpm cov-launch-manifest:check
+          (cd .. && python3 -B -m unittest scripts.tests.test_lifecycle_evidence scripts.tests.test_operation_census)
+
+      - name: Verify operation ownership against the current contracts and UI
+        working-directory: frontend/web
+        run: |
+          node --import tsx scripts/track-reducer-coverage.ts --check --census-only
+          python3 -B ../../scripts/generate-operation-census.py --check
 
       - name: Enforce COV seed and persona inventory
         run: pnpm cov-seed-inventory:check
@@ -484,6 +588,13 @@ jobs:
       - name: Unit tests (erp-shared)
         run: pnpm --dir packages/erp-shared test
 
+      - name: Unit tests (offline SQLite projection)
+        run: pnpm --dir packages/offline test
+
+      - name: Offline projection emitter tests
+        working-directory: .
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts/tests/test_offline_projection.py
+
       - name: Unit tests (query-hooks params)
         run: pnpm --dir packages/query-hooks test
 
@@ -496,6 +607,9 @@ jobs:
       - name: Unit tests (presentation core)
         run: pnpm --dir packages/presentation-core test
 
+      - name: Automation capability evidence
+        run: pnpm --dir web test:automation
+
       - name: Unit tests (web BFF helpers)
         run: pnpm --dir web test:unit
 
@@ -503,83 +617,130 @@ jobs:
         run: pnpm --dir web test:assistant-guides
 
       - name: Unit tests (accounting and cross-module overview models)
-        run: pnpm --dir web test:accounting-ui:models
+        run: |
+          pnpm --dir web test:accounting-ui:models
+          pnpm --dir web exec node --import tsx --test 'app/(modules)/accounting/ledger-source-links.test.ts'
+
+      - name: Unit tests (full-history dashboard ranges)
+        run: pnpm --dir web test:history-ranges
 
       - name: Unit tests (productivity workspace models)
         run: pnpm --dir web test:productivity:models
 
+      - name: Verify vendored frontend contracts pin
+        run: pnpm contracts:verify-vendored
+
+  frontend-browser:
+    name: Frontend browser (${{ matrix.group }})
+    needs: scope
+    if: needs.scope.outputs.run_frontend == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [work-board, operations, finance, workspace]
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/prepare-contracts
+
+      - uses: ./.github/actions/setup-frontend
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
       - name: Install Playwright Chromium
-        working-directory: frontend/web
-        timeout-minutes: 5
-        run: |
-          # Use Ubuntu's HTTPS archive when the runner's Azure HTTP mirror stalls.
-          sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/apt-mirrors.txt
-          pnpm exec playwright install --with-deps chromium
+        timeout-minutes: 12
+        uses: ./.github/actions/install-playwright-chromium
+
+      - name: Offline reader, OPFS recovery and signed grant browser regressions
+        if: matrix.group == 'work-board'
+        run: pnpm --dir packages/offline test:browser
 
       - name: Shared controls and work-board browser regressions
+        if: matrix.group == 'work-board'
         run: pnpm --dir web test:e2e:work-board
 
       - name: Chat file import and recovery browser regressions
+        if: matrix.group == 'operations'
         run: pnpm --dir web test:e2e:chat-import
 
       - name: Import preview, approval and result recovery browser regressions
+        if: matrix.group == 'operations'
         run: pnpm --dir web test:e2e:import-workflow
 
       - name: Sales workflow browser regressions
-        id: sales_workflow_ui
+        if: matrix.group == 'work-board'
         run: pnpm --dir web test:e2e:sales-workflow
 
-      - name: Upload sales workflow browser diagnostics
-        if: failure() && steps.sales_workflow_ui.outcome == 'failure'
-        uses: actions/upload-artifact@v4
-        with:
-          name: sales-workflow-browser-diagnostics
-          path: frontend/web/test-results/
-          retention-days: 7
-          if-no-files-found: warn
-
       - name: Reports workflow browser regressions
+        if: matrix.group == 'finance'
         run: pnpm --dir web test:e2e:reports-ui
 
+      - name: Payment Operations read-state browser regressions
+        if: matrix.group == 'finance'
+        run: pnpm --dir web test:e2e:accounting-operations --grep "payment operations distinguish"
+
       - name: Report readiness browser regressions
+        if: matrix.group == 'finance'
         run: pnpm --dir web test:e2e:report-readiness
 
       - name: Productivity workspace browser regressions
+        if: matrix.group == 'workspace'
         run: pnpm --dir web test:e2e:productivity-ui
 
+      - name: Workspace docks and navigation browser regressions
+        if: matrix.group == 'workspace'
+        working-directory: frontend/web
+        run: pnpm exec playwright test --config playwright.ai-chat.config.ts
+
       - name: Product, Fleet and Warehouse browser regressions
+        if: matrix.group == 'operations'
         run: pnpm --dir web test:e2e:product-fleet-warehouse
 
       - name: Accounting, forms and shared usability browser regressions
+        if: matrix.group == 'finance'
         working-directory: frontend/web
         run: >-
           pnpm exec playwright test --config playwright.accounting-ui.config.ts
-          accounting-guided-actions.spec.ts alpha-authoring-refinement.spec.ts harness-inspector-ui.spec.ts list-toolbar-ui.spec.ts accounting-ui.spec.ts
-          --grep 'accounting-guided-actions\.spec\.ts|alpha-authoring-refinement\.spec\.ts|harness-inspector-ui\.spec\.ts|list-toolbar-ui\.spec\.ts|@dialog-fit'
+          accounting-guided-actions.spec.ts alpha-authoring-refinement.spec.ts harness-inspector-ui.spec.ts list-toolbar-ui.spec.ts accounting-ui.spec.ts accounting-workflow-ui.spec.ts invoice-personalization-ui.spec.ts style-templates-ui.spec.ts page-composition-ui.spec.ts
+          --grep 'accounting-guided-actions\.spec\.ts|alpha-authoring-refinement\.spec\.ts|harness-inspector-ui\.spec\.ts|list-toolbar-ui\.spec\.ts|@dialog-fit|@aside-fit'
 
-      - name: Dialog layout browser regressions
+      - name: Shared overflow and dialog layout browser regressions
+        if: matrix.group == 'workspace'
         working-directory: frontend/web
         run: >-
           pnpm exec playwright test --config playwright.overflow.config.ts
-          --grep @dialog-fit
+
+      - name: History ranges and company-remount browser regressions
+        if: matrix.group == 'operations'
+        env:
+          ACCOUNTING_UI_WARMUP_ROUTES: /insights,/module-insights
+        run: pnpm --dir web test:e2e:history-ranges
 
       - name: Assistant document modal and dedicated-page browser regressions
+        if: matrix.group == 'workspace'
         run: pnpm --dir web test:e2e:assistant-guides
 
       - name: Assistant native actions browser regressions
+        if: matrix.group == 'workspace'
         run: pnpm --dir web test:e2e:assistant-actions
+
+      - name: Overview activation browser regressions
+        if: matrix.group == 'workspace'
+        run: pnpm --dir web test:e2e:activation-ui
 
       - name: Upload frontend browser diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: work-board-browser-diagnostics
+          name: frontend-browser-${{ matrix.group }}-diagnostics
           path: frontend/web/test-results/
           retention-days: 7
           if-no-files-found: warn
-
-      - name: Verify vendored frontend contracts pin
-        run: pnpm contracts:verify-vendored
 
   # Typecheck runs beside the frontend checks rather than after them, and keeps
   # turbo's task cache plus tsc incremental state between runs so packages a
@@ -684,7 +845,7 @@ jobs:
   gate:
     name: CI gate
     if: always()
-    needs: [scope, sandbox-controller, stdb-check, rust, contracts-drift, frontend, frontend-typecheck, owner-report-pdf, playwright-compile]
+    needs: [scope, sandbox-controller, stdb-check, rust, contracts-drift, frontend, frontend-browser, frontend-typecheck, owner-report-pdf, playwright-compile]
     runs-on: ubuntu-latest
     steps:
       - name: Require scope and scheduled validations to pass
@@ -697,6 +858,7 @@ jobs:
             "run_rust:${{ needs.scope.outputs.run_rust }}:${{ needs.rust.result }}" \
             "run_contracts:${{ needs.scope.outputs.run_contracts }}:${{ needs.contracts-drift.result }}" \
             "run_frontend:${{ needs.scope.outputs.run_frontend }}:${{ needs.frontend.result }}" \
+            "run_frontend:${{ needs.scope.outputs.run_frontend }}:${{ needs.frontend-browser.result }}" \
             "run_frontend:${{ needs.scope.outputs.run_frontend }}:${{ needs.frontend-typecheck.result }}" \
             "run_pdf:${{ needs.scope.outputs.run_pdf }}:${{ needs.owner-report-pdf.result }}"; do
             IFS=: read -r name expected actual <<< "$pair"

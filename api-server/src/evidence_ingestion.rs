@@ -8,11 +8,7 @@
 
 use std::{collections::HashSet, net::IpAddr, sync::Arc};
 
-use axum::{
-    http::{header::AUTHORIZATION, HeaderMap},
-    routing::post,
-    Json, Router,
-};
+use axum::{http::HeaderMap, routing::post, Json, Router};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use lumiere_auth_context::ActorContext;
 use serde::{Deserialize, Serialize};
@@ -24,9 +20,10 @@ use crate::{
     document_blobs::{managed_blob_url, read_authorized_document_blob, record_indexing_receipt},
     error::ApiError,
     query_exec::resolve_membership_company_id,
+    sats::sats_option,
     state::AppState,
     trusted_context::TrustedOperationContext,
-    web_session::OrgSession,
+    web_session::{presented_api_token, OrgSession},
 };
 
 const MAX_EXTRACT_BYTES: usize = 10 * 1024 * 1024;
@@ -72,6 +69,27 @@ struct CurrentDocument {
     checksum: String,
     mimetype: String,
     is_deleted: bool,
+}
+
+fn document_source_version_params(
+    document: &CurrentDocument,
+    version_key: &str,
+    object_key: &str,
+    source_url: Option<&str>,
+    predecessor_id: Option<u64>,
+) -> Value {
+    json!({
+        "version": version_key,
+        "edition": sats_option(Some(format!("DMS version {}", document.version_number))),
+        "publication_date_micros": sats_option::<i64>(None),
+        "uri": sats_option(Some(source_url.unwrap_or(&document.url))),
+        "retrieved_at_micros": sats_option::<i64>(None),
+        "content_hash": sats_option(Some(document.checksum.as_str())),
+        "snapshot_ref": sats_option(Some(object_key)),
+        "origin": "user_provided",
+        "verification": "inspected",
+        "supersedes_version_id": sats_option(predecessor_id),
+    })
 }
 
 fn value_u64(row: &Value, camel: &str, snake: &str) -> Option<u64> {
@@ -297,29 +315,6 @@ pub(crate) fn extract_server_owned_text(
     Ok(None)
 }
 
-// Keep the presented API credential: WorkOS sessions resolve a different native
-// token internally, while the gateway rechecks current grants through the API.
-fn presented_api_token(
-    headers: &HeaderMap,
-    cookies: &tower_cookies::Cookies,
-) -> Result<String, ApiError> {
-    if let Some(value) = headers.get(AUTHORIZATION) {
-        return value
-            .to_str()
-            .ok()
-            .and_then(|value| value.strip_prefix("Bearer "))
-            .map(str::trim)
-            .filter(|token| !token.is_empty())
-            .map(str::to_owned)
-            .ok_or(ApiError::Unauthorized);
-    }
-    cookies
-        .get("stdb_token")
-        .map(|cookie| cookie.value().trim().to_owned())
-        .filter(|token| !token.is_empty())
-        .ok_or(ApiError::Unauthorized)
-}
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct OcrPage {
@@ -457,11 +452,7 @@ async fn extract_with_ocr(
             "documentId":document_id,"versionId":document.current_version_id,"sourceSha256":document.checksum,
             "contentType":content_type,"contentBase64":BASE64.encode(bytes),"pageAllowance":pages,"language":language}))
         .send().await.map_err(|_|ApiError::Unavailable("document OCR is unavailable".into()))?;
-    if !response.status().is_success() {
-        return Err(ApiError::Unavailable(
-            "document OCR admission or extraction is unavailable".into(),
-        ));
-    }
+    require_ocr_success(response.status())?;
     if response
         .content_length()
         .is_some_and(|size| size > MAX_OCR_RESPONSE_BYTES as u64)
@@ -488,6 +479,19 @@ async fn extract_with_ocr(
     let (text, provenance) =
         validate_ocr_result(result, organization_id, document_id, document, pages)?;
     Ok((text, "mistral_ocr".into(), Some(provenance)))
+}
+
+fn require_ocr_success(status: reqwest::StatusCode) -> Result<(), ApiError> {
+    match status {
+        status if status.is_success() => Ok(()),
+        reqwest::StatusCode::FORBIDDEN => Err(ApiError::Forbidden(
+            "OCR is not permitted for this document. Check OCR access and the company AI profile."
+                .into(),
+        )),
+        _ => Err(ApiError::Unavailable(
+            "document OCR admission or extraction is unavailable".into(),
+        )),
+    }
 }
 
 async fn ingest_document(
@@ -623,7 +627,29 @@ async fn ingest_document(
 }
 
 fn document_version_key(version_number: u64, checksum: &str) -> String {
-    format!("v{version_number}-{}", &checksum[..checksum.len().min(16)])
+    format!(
+        "v{version_number}-{}",
+        checksum.get(..16).unwrap_or(checksum)
+    )
+}
+
+/// Confirm that indexed evidence still describes the file the actor just read.
+pub(crate) async fn require_current_evidence_version(
+    context: &TrustedOperationContext,
+    company_id: u64,
+    document_id: u64,
+    expected_version: &str,
+) -> Result<(), ApiError> {
+    let document = load_current_document(context, context.organization_id(), document_id).await?;
+    if document.company_id != company_id
+        || document.is_deleted
+        || document_version_key(document.version_number, &document.checksum) != expected_version
+    {
+        return Err(ApiError::NotFound(
+            "Current document evidence not found".into(),
+        ));
+    }
+    Ok(())
 }
 
 fn passage_chunks(text: &str) -> Vec<(String, String, usize, usize)> {
@@ -662,6 +688,112 @@ async fn exact_row_id(rows: Vec<Value>, description: &str) -> Result<u64, ApiErr
         .ok_or_else(|| ApiError::Internal(format!("invalid {description} id")))
 }
 
+async fn read_document_embedding_job_id(
+    client: &stdb_client::StdbClient,
+    organization_id: u64,
+    company_id: u64,
+    semantic_key: &str,
+) -> Result<u64, ApiError> {
+    // This key is server-derived. Nullable company_id cannot be compared to a
+    // scalar in HTTP SQL; validate the exact job's decoded ownership instead.
+    let jobs = client.query_sql(&format!(
+        "SELECT id, organization_id, company_id, queue_name, semantic_key FROM queue_job WHERE organization_id = {organization_id} AND queue_name = 'embedding' AND semantic_key = '{semantic_key}' LIMIT 2"
+    )).await.map_err(ApiError::internal)?;
+    if jobs.len() != 1
+        || value_u64(&jobs[0], "organizationId", "organization_id") != Some(organization_id)
+        || value_u64(&jobs[0], "companyId", "company_id") != Some(company_id)
+        || value_text(&jobs[0], "queueName", "queue_name") != Some("embedding")
+        || value_text(&jobs[0], "semanticKey", "semantic_key") != Some(semantic_key)
+    {
+        return Err(ApiError::Internal(
+            "document embedding job is missing, ambiguous or outside its exact scope".into(),
+        ));
+    }
+    exact_row_id(jobs, "document embedding job").await
+}
+
+/// Read the persisted metadata through the gateway, which owns the dedicated
+/// sender-scoped SpacetimeDB reader. Writes still use the actor's session.
+struct DocumentEvidenceReadback {
+    client: reqwest::Client,
+    url: String,
+    secret: String,
+    organization_id: u64,
+    company_id: u64,
+    document_id: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DocumentEvidenceVersions {
+    source_id: Option<u64>,
+    versions: Vec<Value>,
+}
+
+#[derive(Deserialize)]
+struct DocumentEvidencePassages {
+    passages: Vec<Value>,
+}
+
+impl DocumentEvidenceReadback {
+    fn new(
+        state: &AppState,
+        organization_id: u64,
+        company_id: u64,
+        document_id: u64,
+    ) -> Result<Self, ApiError> {
+        let secret = std::env::var("LUMIERE_AI_GATEWAY_INTERNAL_SECRET")
+            .ok()
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| {
+                ApiError::Unavailable("Document evidence reader is unavailable".into())
+            })?;
+        let client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(std::time::Duration::from_secs(10))
+            .build()
+            .map_err(ApiError::internal)?;
+        Ok(Self {
+            client,
+            url: format!(
+                "{}/v1/internal/documents/evidence-readback",
+                state.config.ai_gateway_url.trim_end_matches('/')
+            ),
+            secret,
+            organization_id,
+            company_id,
+            document_id,
+        })
+    }
+
+    async fn read<T: serde::de::DeserializeOwned>(
+        &self,
+        passage: Option<Value>,
+    ) -> Result<T, ApiError> {
+        fn unavailable() -> ApiError {
+            ApiError::Unavailable("Document evidence reader is unavailable".into())
+        }
+        self.client
+            .post(&self.url)
+            .header("x-lumiere-gateway-secret", &self.secret)
+            .json(&json!({
+                "organizationId": self.organization_id,
+                "companyId": self.company_id,
+                "documentId": self.document_id,
+                "passage": passage,
+            }))
+            .send()
+            .await
+            .map_err(|_| unavailable())?
+            .error_for_status()
+            .map_err(|_| unavailable())?
+            .json()
+            .await
+            .map_err(|_| unavailable())
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn persist_document_evidence(
     state: &AppState,
@@ -681,6 +813,8 @@ async fn persist_document_evidence(
     // Keep this check at the mutation owner as well as the extractor, so any
     // future caller cannot persist unchecked OCR or other derived text.
     inspect_extracted_text(content)?;
+    let evidence_reader =
+        DocumentEvidenceReadback::new(state, organization_id, company_id, document_id)?;
     let source_key = format!("document:{document_id}");
     dispatch_ai_evidence_mutation(
         state,
@@ -692,23 +826,19 @@ async fn persist_document_evidence(
             "title": document.title,
             "author_attribution": "unknown",
             "authors": [],
-            "author_organization": null,
+            "author_organization": sats_option::<&str>(None),
             "scope": "company",
             "retention_policy": "retain_snapshot",
         }]),
     )
     .await?;
-    let source_id = exact_row_id(
-        context.client().query_sql_sats(&format!(
-            "SELECT * FROM ai_evidence_source WHERE organization_id = {organization_id} AND company_id = {company_id} AND source_kind = 'document' AND source_key = 'document:{document_id}' LIMIT 2"
-        )).await.map_err(ApiError::internal)?,
-        "document evidence source",
-    ).await?;
+    let readback: DocumentEvidenceVersions = evidence_reader.read(None).await?;
+    let source_id = readback.source_id.ok_or_else(|| {
+        ApiError::Internal("persisted document evidence source could not be resolved".into())
+    })?;
 
     let version_key = document_version_key(document.version_number, &document.checksum);
-    let existing_versions = context.client().query_sql_sats(&format!(
-        "SELECT * FROM ai_evidence_source_version WHERE organization_id = {organization_id} AND company_id = {company_id} AND source_id = {source_id}"
-    )).await.map_err(ApiError::internal)?;
+    let existing_versions = readback.versions;
     let existing = existing_versions
         .iter()
         .find(|row| value_text(row, "version", "version") == Some(version_key.as_str()));
@@ -726,27 +856,35 @@ async fn persist_document_evidence(
         state,
         session,
         "record_ai_evidence_source_version",
-        json!([organization_id, company_id, source_id, {
-            "version": version_key,
-            "edition": format!("DMS version {}", document.version_number),
-            "publication_date_micros": null,
-            "uri": source_url.unwrap_or(&document.url),
-            "retrieved_at_micros": null,
-            "content_hash": document.checksum,
-            "snapshot_ref": object_key,
-            "origin": "user_provided",
-            "verification": "inspected",
-            "supersedes_version_id": predecessor_id,
-        }]),
+        json!([
+            organization_id,
+            company_id,
+            source_id,
+            document_source_version_params(
+                document,
+                &version_key,
+                object_key,
+                source_url,
+                predecessor_id,
+            )
+        ]),
     )
     .await?;
+    let readback: DocumentEvidenceVersions = evidence_reader.read(None).await?;
+    if readback.source_id != Some(source_id) {
+        return Err(ApiError::Conflict(
+            "document evidence source changed while indexing".into(),
+        ));
+    }
     let source_version_id = exact_row_id(
-        context.client().query_sql_sats(&format!(
-            "SELECT * FROM ai_evidence_source_version WHERE organization_id = {organization_id} AND company_id = {company_id} AND source_id = {source_id} AND version = '{}' LIMIT 2",
-            document_version_key(document.version_number, &document.checksum)
-        )).await.map_err(ApiError::internal)?,
+        readback
+            .versions
+            .into_iter()
+            .filter(|row| value_text(row, "version", "version") == Some(version_key.as_str()))
+            .collect(),
         "document evidence version",
-    ).await?;
+    )
+    .await?;
     if let Some(predecessor_id) = predecessor_id {
         if predecessor_id != source_version_id
             && existing_versions.iter().any(|row| {
@@ -760,7 +898,7 @@ async fn persist_document_evidence(
                 "record_ai_evidence_source_change",
                 json!([organization_id, company_id, predecessor_id, {
                     "change_kind": "corrected",
-                    "replacement_version_id": source_version_id,
+                    "replacement_version_id": sats_option(Some(source_version_id)),
                     "reason": format!("DMS document {document_id} current version changed"),
                 }]),
             )
@@ -789,34 +927,38 @@ async fn persist_document_evidence(
                 "source_version": source_version,
                 "passage_key": passage_key,
                 "passage_text": passage_text,
-                "effective_from_micros": null,
-                "effective_to_micros": null,
+                "effective_from_micros": sats_option::<i64>(None),
+                "effective_to_micros": sats_option::<i64>(None),
                 "applicability": [format!("document:{document_id}")],
-                "source_version_id": source_version_id,
+                "source_version_id": sats_option(Some(source_version_id)),
                 "coordinates": [format!("chars:{start}-{end}")],
                 "text_origin": text_origin,
-                "processor_ref": format!("server.document_blob_ingestion.v1:{processor}"),
+                "processor_ref": sats_option(Some(format!("server.document_blob_ingestion.v1:{processor}"))),
             }]),
         )
         .await?;
-        let passage_rows = context.client().query_sql_sats(&format!(
-            "SELECT * FROM ai_evidence_passage WHERE organization_id = {organization_id} AND company_id = {company_id} AND source_kind = 'document' AND source_key = 'document:{document_id}' AND source_version = '{}' AND passage_key = '{}' LIMIT 2",
-            document_version_key(document.version_number, &document.checksum),
-            passage_key,
-        )).await.map_err(ApiError::internal)?;
-        if passage_rows.len() != 1 {
+        let readback: DocumentEvidencePassages = evidence_reader
+            .read(Some(json!({
+                "versionNumber": document.version_number,
+                "checksum": document.checksum,
+                "startByte": start,
+            })))
+            .await?;
+        let [passage] = readback.passages.as_slice() else {
             return Err(ApiError::Internal(
                 "persisted passage could not be resolved uniquely".into(),
             ));
+        };
+        if value_u64(passage, "sourceVersionId", "source_version_id") != Some(source_version_id) {
+            return Err(ApiError::Conflict(
+                "persisted passage is linked to a different evidence version".into(),
+            ));
         }
-        let passage = &passage_rows[0];
         let passage_id = value_u64(passage, "id", "id")
             .ok_or_else(|| ApiError::Internal("invalid persisted passage id".into()))?;
-        let persisted_text = value_text(passage, "passageText", "passage_text")
-            .ok_or_else(|| ApiError::Internal("invalid persisted passage text".into()))?;
         let content_hash = value_text(passage, "contentHash", "content_hash")
             .ok_or_else(|| ApiError::Internal("invalid persisted passage hash".into()))?;
-        if persisted_text != passage_text {
+        if content_hash != hex::encode(Sha256::digest(passage_text.as_bytes())) {
             return Err(ApiError::Conflict(
                 "persisted passage differs from the extracted blob text".into(),
             ));
@@ -830,13 +972,13 @@ async fn persist_document_evidence(
                 "content_id": passage_id,
                 "expected_fingerprint": content_hash,
                 "index_generation": "semantic-index-v1",
-                "metadata": json!({
+                "metadata": sats_option(Some(json!({
                     "sourceKind": "document",
                     "sourceKey": format!("document:{document_id}"),
                     "sourceVersion": document_version_key(document.version_number, &document.checksum),
                     "passageKey": passage_key,
                     "admission": admission_provenance,
-                }).to_string(),
+                }).to_string())),
             }]),
         )
         .await?;
@@ -856,10 +998,13 @@ async fn persist_document_evidence(
         .await?;
         let semantic_key =
             format!("embedding:ai_evidence_passage:{passage_id}:{content_hash}:semantic-index-v1");
-        let jobs = context.client().query_sql(&format!(
-            "SELECT id FROM queue_job WHERE organization_id = {organization_id} AND company_id = {company_id} AND queue_name = 'embedding' AND semantic_key = '{semantic_key}' LIMIT 2"
-        )).await.map_err(ApiError::internal)?;
-        let job_id = exact_row_id(jobs, "document embedding job").await?;
+        let job_id = read_document_embedding_job_id(
+            context.client(),
+            organization_id,
+            company_id,
+            &semantic_key,
+        )
+        .await?;
         indexing_jobs.push(crate::document_blobs::upload_receipts::IndexingJobRef {
             job_id,
             passage_id,
@@ -885,29 +1030,7 @@ fn document_evidence_provenance(
     })
 }
 
-async fn evidence_source_versions(
-    context: &TrustedOperationContext,
-    organization_id: u64,
-    company_id: u64,
-    document_id: u64,
-    _version_number: u64,
-) -> Result<Vec<(u64, String)>, ApiError> {
-    let sources = context.client().query_sql_sats(&format!(
-        "SELECT * FROM ai_evidence_source WHERE organization_id = {organization_id} AND company_id = {company_id} AND source_kind = 'document' AND source_key = 'document:{document_id}' LIMIT 2"
-    )).await.map_err(ApiError::internal)?;
-    if sources.is_empty() {
-        return Ok(Vec::new());
-    }
-    if sources.len() != 1 {
-        return Err(ApiError::Internal(
-            "document evidence source is not unique".into(),
-        ));
-    }
-    let source_id = value_u64(&sources[0], "id", "id")
-        .ok_or_else(|| ApiError::Internal("invalid evidence source id".into()))?;
-    let versions = context.client().query_sql_sats(&format!(
-        "SELECT * FROM ai_evidence_source_version WHERE organization_id = {organization_id} AND company_id = {company_id} AND source_id = {source_id}"
-    )).await.map_err(ApiError::internal)?;
+fn lifecycle_versions(versions: Vec<Value>) -> Result<Vec<(u64, String)>, ApiError> {
     versions
         .into_iter()
         .map(|row| {
@@ -957,14 +1080,11 @@ async fn change_document_evidence(
             "document must be deleted before its evidence is tombstoned".into(),
         ));
     }
-    let source_versions = evidence_source_versions(
-        &context,
-        organization_id,
-        company_id,
-        body.document_id,
-        document.version_number,
-    )
-    .await?;
+    let readback: DocumentEvidenceVersions =
+        DocumentEvidenceReadback::new(&state, organization_id, company_id, body.document_id)?
+            .read(None)
+            .await?;
+    let source_versions = lifecycle_versions(readback.versions)?;
     let target_rank = if body.change_kind == "deleted" { 4 } else { 3 };
     let mut changed = Vec::new();
     for (source_version_id, status) in source_versions {
@@ -985,7 +1105,7 @@ async fn change_document_evidence(
             "record_ai_evidence_source_change",
             json!([organization_id, company_id, source_version_id, {
                 "change_kind": body.change_kind,
-                "replacement_version_id": null,
+                "replacement_version_id": sats_option::<u64>(None),
                 "reason": body.reason.trim(),
             }]),
         )
@@ -1050,6 +1170,124 @@ pub(crate) fn router() -> Router<Arc<AppState>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::http::header::AUTHORIZATION;
+
+    #[test]
+    fn document_version_params_encode_nested_sats_options() {
+        let document = CurrentDocument {
+            company_id: 2,
+            current_version_id: 21,
+            version_number: 3,
+            title: "Fixture".into(),
+            url: "/api/documents/blobs/object/fixture".into(),
+            checksum: "a".repeat(64),
+            mimetype: "text/plain".into(),
+            is_deleted: false,
+        };
+        let params = document_source_version_params(
+            &document,
+            "v3",
+            "fixture",
+            Some("https://example.com/fixture.txt"),
+            Some(20),
+        );
+        assert_eq!(
+            params,
+            json!({
+                "version": "v3",
+                "edition": { "some": "DMS version 3" },
+                "publication_date_micros": { "none": [] },
+                "uri": { "some": "https://example.com/fixture.txt" },
+                "retrieved_at_micros": { "none": [] },
+                "content_hash": { "some": document.checksum },
+                "snapshot_ref": { "some": "fixture" },
+                "origin": "user_provided",
+                "verification": "inspected",
+                "supersedes_version_id": { "some": 20 },
+            })
+        );
+
+        let first_version = document_source_version_params(&document, "v3", "fixture", None, None);
+        assert_eq!(first_version["uri"], json!({ "some": document.url }));
+        assert_eq!(
+            first_version["supersedes_version_id"],
+            json!({ "none": [] })
+        );
+    }
+
+    #[tokio::test]
+    async fn document_evidence_readback_is_scoped_to_one_document_and_company() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!(
+            "http://{}/v1/internal/documents/evidence-readback",
+            listener.local_addr().unwrap()
+        );
+        let app = Router::new().route("/v1/internal/documents/evidence-readback", post(|headers: HeaderMap, Json(request): Json<Value>| async move {
+            assert_eq!(headers["x-lumiere-gateway-secret"], "test-secret");
+            assert_eq!(request, json!({"organizationId": 1, "companyId": 2, "documentId": 42, "passage": null}));
+            Json(json!({"sourceId": 13, "versions": [{"id": 21, "version": "v1-abc", "status": "current"}]}))
+        }));
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let reader = DocumentEvidenceReadback {
+            url,
+            client: reqwest::Client::new(),
+            secret: "test-secret".into(),
+            organization_id: 1,
+            company_id: 2,
+            document_id: 42,
+        };
+        let readback: DocumentEvidenceVersions = reader.read(None).await.unwrap();
+        assert_eq!(readback.source_id, Some(13));
+        assert_eq!(
+            lifecycle_versions(readback.versions).unwrap(),
+            [(21, "current".to_owned())],
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn nullable_company_job_readback_requires_exact_scope_and_reference() {
+        let key = format!(
+            "embedding:ai_evidence_passage:20:{}:semantic-index-v1",
+            "a".repeat(64)
+        );
+        let valid = json!({"id":77,"organization_id":1,"company_id":2,"queue_name":"embedding","semantic_key":key});
+        let mut cases = vec![
+            (vec![valid.clone()], true),
+            (vec![], false),
+            (vec![valid.clone(), valid.clone()], false),
+        ];
+        for (column, value) in [
+            ("organization_id", json!(3)),
+            ("company_id", json!(3)),
+            ("company_id", Value::Null),
+            ("company_id", json!("malformed")),
+            ("queue_name", json!("email")),
+            ("semantic_key", json!("unrelated")),
+        ] {
+            let mut row = valid.clone();
+            row[column] = value;
+            cases.push((vec![row], false));
+        }
+        for (rows, expected) in cases {
+            let expected_key = key.clone();
+            let server = crate::company_read_test_support::serve(move |sql| {
+                assert!(!sql.contains("company_id ="));
+                assert!(sql.contains("organization_id = 1"));
+                assert!(sql.contains("queue_name = 'embedding'"));
+                assert!(sql.contains(&format!("semantic_key = '{expected_key}'")));
+                assert!(sql.ends_with("LIMIT 2"));
+                rows.clone()
+            })
+            .await;
+            let result = read_document_embedding_job_id(&server.client, 1, 2, &key).await;
+            assert_eq!(result.is_ok(), expected, "{result:?}");
+            if expected {
+                assert_eq!(result.unwrap(), 77);
+            }
+            assert_eq!(server.requests.lock().unwrap().len(), 1);
+        }
+    }
 
     #[test]
     fn document_version_checksum_decodes_nullable_sats_text() {
@@ -1123,6 +1361,20 @@ mod tests {
             }],
         };
         (document, result)
+    }
+
+    #[test]
+    fn ocr_denial_is_distinct_from_provider_failure() {
+        use reqwest::StatusCode;
+        assert!(require_ocr_success(StatusCode::OK).is_ok());
+        assert!(matches!(
+            require_ocr_success(StatusCode::FORBIDDEN),
+            Err(ApiError::Forbidden(_))
+        ));
+        assert!(matches!(
+            require_ocr_success(StatusCode::SERVICE_UNAVAILABLE),
+            Err(ApiError::Unavailable(_))
+        ));
     }
 
     #[test]
