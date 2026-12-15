@@ -758,6 +758,7 @@ function PurchaseOrderPageLoaded({
           },
           {
             id: 'handoffs',
+            fullWidth: true,
             label: t('purchasing.relatedRecords.title', { defaultValue: 'Related records' }),
             content: (
               <div className="space-y-(--group-gap)" data-testid="purchase-order-handoff-sections">
