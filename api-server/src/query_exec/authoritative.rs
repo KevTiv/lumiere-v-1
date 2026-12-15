@@ -54,6 +54,7 @@ pub(crate) fn authoritative_resource_scope(resource: &str) -> Option<Authoritati
         | "expense-sheets"
         | "expenses"
         | "mrp-productions"
+        | "account-periods"
         | "projects"
         | "timesheets"
         | "leave-requests"
@@ -76,7 +77,12 @@ pub(crate) fn authoritative_resource_scope(resource: &str) -> Option<Authoritati
 fn soft_deletable(resource: &str) -> bool {
     matches!(
         resource,
-        "activities" | "contacts" | "leads" | "opportunities" | "leave-requests"
+        "activities"
+            | "contacts"
+            | "helpdesk-tickets"
+            | "leads"
+            | "opportunities"
+            | "leave-requests"
     )
 }
 
@@ -95,6 +101,12 @@ fn authoritative_columns(
     };
     // These native detail fields are absent from their default list projection.
     let detail_fields: &[&str] = match resource {
+        "products" => &["price", "lst_price"],
+        "helpdesk-tickets" => &["team_id"],
+        "opportunities" => &["lost_reason_id"],
+        "projects" => &["allow_timesheets", "allow_timesheet_timer"],
+        "expenses" => &["sheet_id"],
+        "bank-statements" => &["balance_end_real", "date_done"],
         "picking-batches" => &["organization_id"],
         "purchase-orders" => &["is_locked"],
         "quality-checks" => &["tolerance_min", "tolerance_max"],
@@ -774,6 +786,7 @@ mod tests {
         for resource in [
             "return-orders",
             "bank-statements",
+            "account-periods",
             "account-assets",
             "quality-checks",
             "mrp-workorders",
@@ -950,6 +963,16 @@ mod tests {
     fn reviewed_actions_can_verify_links_without_widening_selective_grants() {
         for (resource, required) in [
             ("purchase-orders", &["is_locked"][..]),
+            ("products", &["price", "lst_price"]),
+            ("helpdesk-tickets", &["team_id"]),
+            ("opportunities", &["lost_reason_id"]),
+            (
+                "account-periods",
+                &["fiscal_year_id", "date_from", "date_to", "state"],
+            ),
+            ("projects", &["allow_timesheets", "allow_timesheet_timer"]),
+            ("expenses", &["sheet_id"]),
+            ("bank-statements", &["balance_end_real", "date_done"]),
             ("warehouses", &["lot_stock_id", "active"]),
             ("warehouse-tasks", &["state"]),
             ("iot-devices", &["status"]),

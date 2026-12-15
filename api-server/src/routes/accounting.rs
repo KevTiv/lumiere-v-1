@@ -1,6 +1,6 @@
 //! `/v1/accounting/*` — parity with `frontend/web/app/api/accounting/*/route.ts`.
 
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 
 use axum::{
     extract::{Path, Query, State},
@@ -10,7 +10,9 @@ use axum::{
 };
 use serde::{de::Error as _, Deserialize, Deserializer};
 use serde_json::{json, Value};
-use stdb_auth::{has_resource_field_read_permission, has_resource_read_permission};
+use stdb_auth::{
+    has_resource_field_read_permission, has_resource_read_permission, FieldAccessContext,
+};
 use tower_cookies::Cookies;
 
 use crate::commands::{
@@ -20,6 +22,7 @@ use crate::commands::{
 use crate::error::ApiError;
 use crate::query_exec::{
     execute_authorized_resource_record, execute_resource_query, resolve_membership_company_id,
+    row_u64,
 };
 use crate::routes::pagination::{list_meta, paginate_limit_offset};
 use crate::sats::to_unit_enum;
@@ -274,35 +277,200 @@ struct SalesSequence {
     sequence: Option<u32>,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SalesOrderQuery {
+    refund_sequence: Option<u32>,
+}
+
+impl SalesOrderQuery {
+    fn result(self, kind: &str) -> Result<SalesResult, ApiError> {
+        match (kind, self.refund_sequence) {
+            ("refunds", n) => Ok(SalesResult::Refund(n.unwrap_or(1))),
+            ("collections", None) => Ok(SalesResult::Collection),
+            ("returns", None) => Ok(SalesResult::Return),
+            ("collections" | "returns", Some(_)) => Err(ApiError::BadRequest(
+                "refundSequence only applies to refunds".into(),
+            )),
+            _ => Err(ApiError::NotFound("Unknown Sales result".into())),
+        }
+    }
+}
+
+// Only an omitted amount denotes a legacy full settlement. A malformed
+// explicit amount (including null) must never be shown as full payment.
+fn present_amount<'de, D: Deserializer<'de>>(d: D) -> Result<Option<f64>, D::Error> {
+    f64::deserialize(d).map(Some)
+}
+
 #[derive(Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SalesShare {
     order_id: String,
     sequence: u32,
     balances: Vec<(String, f64)>,
+    #[serde(
+        default,
+        deserialize_with = "present_amount",
+        skip_serializing_if = "Option::is_none"
+    )]
+    amount: Option<f64>,
 }
 
-fn combined_sales_orders(row: &Value) -> Result<Option<Vec<SalesShare>>, ApiError> {
-    let Some(raw) = row
+fn first_refund() -> u32 {
+    1
+}
+
+// Decode only the fields needed to identify the reviewed allocation. The
+// private fingerprint also contains unrelated payment and journal details.
+#[derive(Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+enum SalesAllocation {
+    Combined {
+        orders: Vec<SalesShare>,
+    },
+    Refund {
+        sequence: u32,
+        #[serde(default = "first_refund")]
+        refund_sequence: u32,
+        credit_id: String,
+        amount: f64,
+        #[serde(default, deserialize_with = "present_amount")]
+        balance: Option<f64>,
+    },
+    Collection,
+    Bank,
+}
+
+impl SalesAllocation {
+    fn attach_to(self, payment: &mut Value) {
+        match self {
+            Self::Combined { orders } => payment["orders"] = json!(orders),
+            Self::Refund {
+                refund_sequence,
+                credit_id,
+                amount,
+                balance,
+                ..
+            } => {
+                payment["creditId"] = json!(credit_id);
+                payment["refundSequence"] = json!(refund_sequence);
+                payment["balance"] = json!(balance.unwrap_or(amount));
+            }
+            Self::Collection | Self::Bank => {}
+        }
+    }
+}
+
+fn sales_record_id(value: &str) -> Result<u64, ApiError> {
+    value
+        .parse::<u64>()
+        .ok()
+        .filter(|id| *id > 0 && id.to_string() == value)
+        .ok_or_else(|| ApiError::Internal("Invalid Sales allocation link".into()))
+}
+
+fn sales_allocation(
+    row: &Value,
+    kind: SalesResult,
+    parent: u64,
+    sequence: u32,
+) -> Result<SalesAllocation, ApiError> {
+    let invalid = || ApiError::Internal("Invalid Sales allocation".into());
+    let raw = row
         .get("payloadFingerprint")
         .or_else(|| row.get("payload_fingerprint"))
         .and_then(Value::as_str)
-    else {
-        return Ok(None);
-    };
-    let request: Value = serde_json::from_str(raw)
-        .map_err(|_| ApiError::Internal("Invalid Sales allocation".into()))?;
-    if request["kind"] != "combined" {
-        return Ok(None);
+        .ok_or_else(invalid)?;
+    let allocation = serde_json::from_str(raw).map_err(|_| invalid())?;
+    match (kind, &allocation) {
+        (SalesResult::Collection, SalesAllocation::Collection | SalesAllocation::Bank) => {}
+        (SalesResult::Collection, SalesAllocation::Combined { orders }) => {
+            let mut seen = BTreeSet::new();
+            let mut invoices = BTreeSet::new();
+            if !(2..=12).contains(&orders.len())
+                || !orders
+                    .iter()
+                    .any(|o| o.order_id == parent.to_string() && o.sequence == sequence)
+                || orders.iter().any(|o| {
+                    !seen.insert(&o.order_id)
+                        || !(1..=64).contains(&o.sequence)
+                        || o.amount.is_some_and(|a| a <= 0.0)
+                        || o.balances.is_empty()
+                        || o.balances
+                            .iter()
+                            .any(|(id, amount)| *amount <= 0.0 || !invoices.insert(id))
+                })
+            {
+                return Err(invalid());
+            }
+        }
+        (
+            SalesResult::Refund(n),
+            SalesAllocation::Refund {
+                sequence: s,
+                refund_sequence,
+                amount,
+                balance,
+                ..
+            },
+        ) if *s == sequence
+            && *refund_sequence == n
+            && *amount > 0.0
+            && *amount <= balance.unwrap_or(*amount) => {}
+        _ => return Err(invalid()),
     }
-    serde_json::from_value(request["orders"].clone())
-        .map(Some)
-        .map_err(|_| ApiError::Internal("Invalid combined allocation".into()))
+    Ok(allocation)
+}
+
+fn require_allocation_access(access: &FieldAccessContext) -> Result<(), ApiError> {
+    if !["amount", "reconciled_invoice_ids"]
+        .iter()
+        .all(|field| has_resource_field_read_permission(Some(access), "account-payments", field))
+        || !has_resource_field_read_permission(Some(access), "sale-orders", "id")
+        || !["amount_residual", "sale_order_id", "id"]
+            .iter()
+            .all(|field| has_resource_field_read_permission(Some(access), "account-moves", field))
+    {
+        return Err(ApiError::Forbidden(
+            "Sales payment and balance access required".into(),
+        ));
+    }
+    Ok(())
+}
+
+async fn verify_sales_document(
+    context: &TrustedOperationContext,
+    company: u64,
+    order_id: u64,
+    document: &str,
+) -> Result<(), ApiError> {
+    let record = execute_authorized_resource_record(
+        context.client(),
+        "account-moves",
+        context.organization_id(),
+        company,
+        sales_record_id(document)?,
+        Some(context.field_access()),
+    )
+    .await?;
+    if !record
+        .is_some_and(|row| row_u64(&row, "saleOrderId", "sale_order_id") == Ok(Some(order_id)))
+    {
+        return Err(ApiError::NotFound(
+            "Sales invoice or credit unavailable".into(),
+        ));
+    }
+    Ok(())
 }
 
 #[derive(Clone, Copy)]
 enum SalesResult {
-    Refund,
+    Refund(u32),
     Collection,
     Return,
     Invoice,
@@ -311,13 +479,18 @@ enum SalesResult {
 
 impl SalesResult {
     fn key(self, parent_id: u64, sequence: u32) -> Result<String, ApiError> {
-        if parent_id == 0 || sequence == 0 || (!matches!(self, Self::Invoice) && sequence > 64) {
+        if parent_id == 0
+            || sequence == 0
+            || (!matches!(self, Self::Invoice) && sequence > 64)
+            || matches!(self, Self::Refund(n) if !(1..=64).contains(&n))
+        {
             return Err(ApiError::BadRequest(
                 "Invalid Sales receipt sequence".into(),
             ));
         }
         Ok(match self {
-            Self::Invoice | Self::Collection | Self::Return | Self::Refund => {
+            Self::Refund(n) if n > 1 => format!("sales-order:{parent_id}:{sequence}:{n}"),
+            Self::Invoice | Self::Collection | Self::Return | Self::Refund(_) => {
                 format!("sales-order:{parent_id}:{sequence}")
             }
             Self::Payment if sequence == 1 => format!("sales-invoice:{parent_id}"),
@@ -384,14 +557,10 @@ async fn reviewed_sale_post(
 async fn sales_order_result_get(
     State(state): State<Arc<AppState>>,
     Path((company_id, order_id, kind, sequence)): Path<(u64, u64, String, u32)>,
+    Query(query): Query<SalesOrderQuery>,
     session: OrgSession,
 ) -> Result<Json<Value>, ApiError> {
-    let kind = match kind.as_str() {
-        "collections" => SalesResult::Collection,
-        "returns" => SalesResult::Return,
-        "refunds" => SalesResult::Refund,
-        _ => return Err(ApiError::NotFound("Unknown Sales result".into())),
-    };
+    let kind = query.result(&kind)?;
     sales_result(&state, session, company_id, order_id, sequence, kind).await
 }
 
@@ -415,7 +584,7 @@ async fn sales_result(
             "sales_collection",
             "account_payment",
         ),
-        SalesResult::Refund => (
+        SalesResult::Refund(_) => (
             "sale-orders",
             "account-payments",
             "sales_refund",
@@ -447,7 +616,7 @@ async fn sales_result(
     if !has_resource_read_permission(access, parent)
         || (!matches!(
             kind,
-            SalesResult::Collection | SalesResult::Return | SalesResult::Refund
+            SalesResult::Collection | SalesResult::Return | SalesResult::Refund(_)
         ) && !has_resource_read_permission(access, child))
     {
         return Err(ApiError::Forbidden(
@@ -502,58 +671,46 @@ async fn sales_result(
     } else {
         None
     };
-    if let (SalesResult::Collection, Some(payment)) = (kind, &mut result) {
-        // Return just the reviewed allocation. Never expose the private
-        // fingerprint, or balances belonging to inaccessible Sales records.
-        if let Some(orders) = combined_sales_orders(&rows[0])? {
-            if !has_resource_read_permission(access, "account-moves")
-                || !["amount_residual", "sale_order_id", "id"]
-                    .iter()
-                    .all(|field| has_resource_field_read_permission(access, "account-moves", field))
-            {
-                return Err(ApiError::Forbidden(
-                    "Invoice balance access required".into(),
-                ));
-            }
-            for share in &orders {
-                let order_id = share
-                    .order_id
-                    .parse::<u64>()
-                    .map_err(|_| ApiError::Internal("Invalid order link".into()))?;
-                if execute_authorized_resource_record(
-                    context.client(),
-                    parent,
-                    organization_id,
-                    company,
-                    order_id,
-                    access,
-                )
-                .await?
-                .is_none()
-                {
-                    return Err(ApiError::NotFound("Combined order unavailable".into()));
-                }
-                for (id, _) in &share.balances {
-                    let invoice_id = id
-                        .parse::<u64>()
-                        .map_err(|_| ApiError::Internal("Invalid invoice link".into()))?;
-                    if execute_authorized_resource_record(
-                        context.client(),
-                        "account-moves",
-                        organization_id,
-                        company,
-                        invoice_id,
-                        access,
-                    )
-                    .await?
-                    .is_none()
+    if let Some(payment) = result
+        .as_mut()
+        .filter(|_| matches!(kind, SalesResult::Collection | SalesResult::Refund(_)))
+    {
+        // A receipt may name several documents. Check even the invoices
+        // untouched by a partial payment before revealing reviewed balances.
+        let allocation = sales_allocation(&rows[0], kind, parent_id, sequence)?;
+        match &allocation {
+            SalesAllocation::Combined { orders } => {
+                require_allocation_access(context.field_access())?;
+                for share in orders {
+                    let order_id = sales_record_id(&share.order_id)?;
+                    if order_id != parent_id
+                        && execute_authorized_resource_record(
+                            context.client(),
+                            parent,
+                            organization_id,
+                            company,
+                            order_id,
+                            access,
+                        )
+                        .await?
+                        .is_none()
                     {
-                        return Err(ApiError::NotFound("Combined invoice unavailable".into()));
+                        return Err(ApiError::NotFound("Combined order unavailable".into()));
+                    }
+                    for (invoice, _) in &share.balances {
+                        verify_sales_document(&context, company, order_id, invoice).await?;
                     }
                 }
             }
-            payment["orders"] = json!(orders);
+            SalesAllocation::Refund { credit_id, .. } => {
+                require_allocation_access(context.field_access())?;
+                verify_sales_document(&context, company, parent_id, credit_id).await?;
+            }
+            SalesAllocation::Collection | SalesAllocation::Bank => {}
         }
+        allocation.attach_to(payment);
+    }
+    if let (SalesResult::Collection, Some(payment)) = (kind, &mut result) {
         // A bank line inherits its company from the statement. Never expose
         // the private receipt or allow a caller to choose an unrelated line.
         let bank_key = format!(
@@ -1309,12 +1466,180 @@ mod tests {
     use super::*;
 
     #[test]
+    fn sales_refund_query_keys_both_return_and_payment_ordinals() {
+        let query = |path: &str| Query::<SalesOrderQuery>::try_from_uri(&path.parse().unwrap());
+        for path in ["/", "/?refundSequence=1"] {
+            let first = query(path).unwrap().0.result("refunds").unwrap();
+            assert_eq!(first.key(8, 2).unwrap(), "sales-order:8:2");
+        }
+        let next = query("/?refundSequence=3")
+            .unwrap()
+            .0
+            .result("refunds")
+            .unwrap();
+        assert_eq!(next.key(8, 2).unwrap(), "sales-order:8:2:3");
+        assert_eq!(next.key(8, 1).unwrap(), "sales-order:8:1:3");
+        for invalid in [0, 65] {
+            assert!(next.key(8, invalid).is_err());
+            assert!(SalesResult::Refund(invalid).key(8, 1).is_err());
+        }
+        for kind in ["returns", "collections"] {
+            assert!(query("/?refundSequence=2").unwrap().0.result(kind).is_err());
+        }
+        for path in [
+            "/?sequence=2",
+            "/?refundSequence=-1",
+            "/?refundSequence=1&refundSequence=2",
+        ] {
+            assert!(query(path).is_err());
+        }
+    }
+
+    #[test]
+    fn sales_combined_receipts_keep_full_balances_and_exact_partial_shares() {
+        let mut orders = json!([
+            {"orderId":"8","sequence":1,"balances":[["9",50]]},
+            {"orderId":"11","sequence":2,"balances":[["12",10],["14",20]],"amount":5}
+        ]);
+        let row = |orders: &Value| {
+            json!({"payloadFingerprint": json!({
+            "kind":"combined", "orders":orders, "amount":55,"reference":"private"
+        }).to_string()})
+        };
+        let read = |orders: &Value, parent, sequence| {
+            sales_allocation(&row(orders), SalesResult::Collection, parent, sequence)
+        };
+        let mut payment = json!({"reconciledInvoiceIds":["9","12"]});
+        read(&orders, 11, 2).unwrap().attach_to(&mut payment);
+        assert_eq!(
+            payment,
+            json!({
+                "orders":[
+                    {"orderId":"8","sequence":1,"balances":[["9",50.0]]},
+                    {"orderId":"11","sequence":2,"balances":[["12",10.0],["14",20.0]],"amount":5.0}
+                ],
+                "reconciledInvoiceIds":["9","12"]
+            })
+        );
+        assert!(read(&orders, 8, 1).is_ok());
+        assert!(read(&orders, 8, 2).is_err());
+        assert!(read(&orders, 12, 2).is_err());
+        for invalid in [json!(null), json!(-1), json!(0)] {
+            orders[1]["amount"] = invalid;
+            assert!(read(&orders, 8, 1).is_err());
+        }
+        orders[1].as_object_mut().unwrap().remove("amount");
+        assert!(read(&orders, 8, 1).is_ok());
+        orders[1]["balances"][0][0] = json!("9");
+        assert!(read(&orders, 8, 1).is_err());
+    }
+
+    #[test]
+    fn sales_refunds_project_only_the_reviewed_credit_and_balance() {
+        let read = |request: &Value, sequence, n| {
+            sales_allocation(
+                &json!({"payload_fingerprint":request.to_string()}),
+                SalesResult::Refund(n),
+                8,
+                sequence,
+            )
+        };
+        let mut request = json!({"kind":"refund", "sequence":2, "creditId":"9", "amount":5, "journalId":"private"});
+        let mut legacy = json!({});
+        read(&request, 2, 1).unwrap().attach_to(&mut legacy);
+        assert_eq!(
+            legacy,
+            json!({"creditId":"9","refundSequence":1,"balance":5.0})
+        );
+        request["balance"] = json!(20);
+        request["refundSequence"] = json!(3);
+        let mut partial = json!({"amount":5});
+        read(&request, 2, 3).unwrap().attach_to(&mut partial);
+        assert_eq!(
+            partial,
+            json!({"creditId":"9","refundSequence":3,"balance":20.0,"amount":5})
+        );
+        assert!(read(&request, 1, 3).is_err());
+        assert!(read(&request, 2, 1).is_err());
+        for invalid in [json!(null), json!(4)] {
+            request["balance"] = invalid;
+            assert!(read(&request, 2, 3).is_err());
+        }
+        for kind in ["bank", "collection"] {
+            let row = json!({"payloadFingerprint":json!({"kind":kind,"sequence":2,"amount":50}).to_string()});
+            assert!(sales_allocation(&row, SalesResult::Refund(1), 8, 2).is_err());
+            let mut plain = json!({});
+            sales_allocation(&row, SalesResult::Collection, 8, 2)
+                .unwrap()
+                .attach_to(&mut plain);
+            assert_eq!(plain, json!({}));
+        }
+    }
+
+    #[test]
+    fn sales_allocations_require_access_to_linked_amounts_and_ids() {
+        let mut access = FieldAccessContext {
+            role_id: 7,
+            role_permissions: vec!["sale_order:read".into(), "account_payment:read".into()],
+            ..Default::default()
+        };
+        assert!(require_allocation_access(&access).is_err());
+        access.role_permissions.push("account_move:read".into());
+        assert!(require_allocation_access(&access).is_ok());
+        for resource in ["account_move", "account_payment"] {
+            access.field_permissions = vec![stdb_auth::FieldPermissionLike {
+                id: None,
+                organization_id: None,
+                role_id: Some(7),
+                resource: resource.into(),
+                action: "read".into(),
+                allowed_fields: vec!["id".into(), "name".into()],
+                subject_user_hex: None,
+                subject_role_id: None,
+            }];
+            assert!(require_allocation_access(&access).is_err());
+        }
+    }
+
+    #[tokio::test]
+    async fn sales_allocations_verify_the_invoice_or_credit_belongs_to_the_order() {
+        let fixture = crate::company_read_test_support::serve(|_| {
+            vec![json!({
+                "id":9, "organization_id":42, "company_id":7, "sale_order_id":8
+            })]
+        })
+        .await;
+        let session = crate::session::ApiSession {
+            stdb_token: fixture.client.token().into(),
+            identity_hex: "abcd".into(),
+            organization_id: Some(42),
+            field_access: Some(FieldAccessContext {
+                identity_hex: "abcd".into(),
+                organization_id: 42,
+                role_permissions: vec!["account_move:read".into()],
+                ..Default::default()
+            }),
+        };
+        let context = TrustedOperationContext::from_session(
+            &session,
+            fixture.client.clone(),
+            crate::trusted_context::RESOURCE_QUERY_OPERATION_ID,
+        )
+        .unwrap();
+        verify_sales_document(&context, 7, 8, "9").await.unwrap();
+        for (company, order, document) in [(7, 1, "9"), (1, 8, "9"), (7, 8, "1"), (7, 8, "09")] {
+            assert!(verify_sales_document(&context, company, order, document)
+                .await
+                .is_err());
+        }
+        let queries = fixture.requests.lock().unwrap();
+        assert_eq!(queries.len(), 4);
+        assert!(queries[0].contains("sale_order_id"));
+        assert!(queries[0].contains("organization_id = 42 AND company_id = 7 AND id = 9"));
+    }
+
+    #[test]
     fn sales_receipts_are_scoped_to_distinct_stable_children() {
-        let share = serde_json::json!({"orderId":"8","sequence":1,"balances":[["9",50]]});
-        let row = serde_json::json!({"payloadFingerprint":serde_json::json!({"kind":"combined","orders":[share],"reference":"private"}).to_string()});
-        let result = combined_sales_orders(&row).unwrap().unwrap();
-        assert_eq!(result[0].balances, vec![("9".to_string(), 50.0)]);
-        assert_eq!(SalesResult::Refund.key(8, 2).unwrap(), "sales-order:8:2");
         assert_eq!(SalesResult::Payment.key(8, 1).unwrap(), "sales-invoice:8");
         assert_eq!(SalesResult::Payment.key(8, 2).unwrap(), "sales-invoice:8:2");
         assert_eq!(SalesResult::Invoice.key(8, 2).unwrap(), "sales-order:8:2");

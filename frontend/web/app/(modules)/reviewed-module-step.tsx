@@ -1,5 +1,6 @@
 "use client"
 
+import { matchingActions, type ReviewRequest } from "../../lib/reviewed-action-intent"
 import { drawerSummary } from "../../lib/reviewed-business-steps"
 import { useEffect, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
@@ -10,7 +11,8 @@ import { Button } from "@lumiere/ui/components/button"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import { decideReviewedTask, nextModuleActions, canReview, eligible, moduleActions, readModuleRecord, runModuleStep, type ModuleReview } from "../../lib/reviewed-module-actions"
 
-export default function ReviewedModuleStep({ organizationId, companyId, actorIdentity, modules }: {
+export default function ReviewedModuleStep({ organizationId, companyId, actorIdentity, modules, request, onRequestHandled }: {
+  request?: ReviewRequest; onRequestHandled?: () => void
   organizationId: number; companyId: number; actorIdentity: string; modules: string[]
 }) {
   const { currentUser, roles, policies, permissionsReady, checkPermission } = useRBAC()
@@ -20,6 +22,9 @@ export default function ReviewedModuleStep({ organizationId, companyId, actorIde
   }
   const actions = permissionsReady && actorIdentity === currentUser?.id ? moduleActions.filter(action =>
     canReview(action, modules, (key, operation) => checkPermission(key, operation).allowed)) : []
+  const panel = useRef<HTMLDetailsElement>(null)
+  const [filter, setFilter] = useState("")
+  const choices = matchingActions(actions, filter)
   const [selected, setSelected] = useState("")
   const [record, setRecord] = useState("")
   const [input, setInput] = useState("")
@@ -51,6 +56,20 @@ export default function ReviewedModuleStep({ organizationId, companyId, actorIde
     setChecked(false)
     setMessage("")
   }
+  // Keep the existing confirmation mounted while its write is in flight.
+  useEffect(() => {
+    if (!request || busy || pending.current) return
+    const allowed = request.label && actions.some(item => item.label === request.label)
+    reset()
+    setFilter(request.filter)
+    setSelected(allowed ? request.label : "")
+    setRecord(allowed ? request.record : "")
+    if (panel.current) {
+      panel.current.open = true
+      panel.current.scrollIntoView({ block: "nearest" })
+    }
+    onRequestHandled?.()
+  }, [request, busy, onRequestHandled, actions])
   async function run(submit: boolean) {
     if (!action || pending.current) return
     const allowed = () => live.current.active && live.current.actions.includes(action) &&
@@ -99,15 +118,19 @@ export default function ReviewedModuleStep({ organizationId, companyId, actorIde
     ? nextModuleActions(completed, actions) : []
   const style = "min-h-9 w-full rounded-md border bg-background px-2 text-sm"
   const title = current?.row.name ?? current?.row.title ?? current?.row.summary ?? current?.row.workSourceTitle
-  return <details className="text-sm" aria-busy={busy}>
+  return <details ref={panel} className="text-sm" aria-busy={busy}>
     <summary className="cursor-pointer">Review an ERP action</summary>
     <div className="mt-2 space-y-2">
+      <p className="text-xs">Type /review and an action in chat, or find one here.</p>
+      <input type="search" aria-label="Find ERP actions" placeholder="Search by action or module" className={style}
+        value={filter} maxLength={120} disabled={busy}
+        onChange={event => { reset(); setFilter(event.target.value); setSelected(""); setRecord("") }} />
       <select aria-label="ERP action" className={style} value={action?.label ?? ""} disabled={busy}
-        onChange={event => { reset(); setSelected(event.target.value); setRecord("") }}>
-        <option value="">Choose an action</option>
-        {Array.from(new Set(actions.map(item => item.module))).sort().map(group =>
+        onChange={event => { reset(); setFilter(""); setSelected(event.target.value); setRecord("") }}>
+        <option value="">{choices.length ? "Choose an action" : "No matching actions"}</option>
+        {Array.from(new Set(choices.map(item => item.module))).sort().map(group =>
           <optgroup key={group} label={group === "farm-batches" ? "Production" : group.replace(/^(.)/, c => c.toUpperCase())}>
-            {actions.filter(item => item.module === group).map(item =>
+            {choices.filter(item => item.module === group).map(item =>
               <option key={item.label} value={item.label}>{item.label}</option>)}
           </optgroup>)}
       </select>
@@ -126,11 +149,15 @@ export default function ReviewedModuleStep({ organizationId, companyId, actorIde
         {current && <>
           <p>Organization #{organizationId}{action.organizationOnly ? " · Shared across the organization" : ` · Company #${companyId}`}</p>
           <p className="break-words">#{String(current.id)} {typeof title === "string" && title} · {action.field} · {current.value || "empty"}</p>
-          {["projectId", "unitAmount", "date", "driverId", "warehouseId", "stockLocation", "accountMoveId", "reimbursementMoveId", "partnerId", "currencyId", "amountTotal", "totalAmount", "originalValue", "value", "productId", "productQty", "qtyProduced", "invoiceCount", "workSourceTitle", "dateFrom", "dateTo"].map(field => {
+          {["projectId", "stageId", "teamId", "employeeId", "fiscalYearId", "journalId", "amount", "balanceStart", "balanceEnd", "unitAmount", "date", "driverId", "warehouseId", "stockLocation", "accountMoveId", "reimbursementMoveId", "partnerId", "currencyId", "amountTotal", "totalAmount", "originalValue", "value", "productId", "productQty", "qtyProduced", "invoiceCount", "workSourceTitle", "dateFrom", "dateTo"].map(field => {
             const value = current.row[field]
             if (typeof value !== "string" && typeof value !== "number") return null
             return <p className="text-xs" key={field}>{field.replace(/[A-Z]/g, letter => " " + letter.toLowerCase())} · {value}</p>
           })}
+          {action.resource === "account-moves" && Array.isArray(current.row.lines) &&
+            current.row.lines.map(line => <p className="text-xs" key={String(line.id)}>
+              Account #{String(line.accountId)} · Debit {String(line.debit)} · Credit {String(line.credit)}
+            </p>)}
           {action.to === "toclose" && eligible(current) && <p>Record {Number(current.row.productQty) - Number(current.row.qtyProduced)} units produced.</p>}
           {action.decision && <p>Confirm the decision for this task and the linked source document.</p>}
           {action.resource === "pos-sessions" && <p>{drawerSummary(current.row)}</p>}

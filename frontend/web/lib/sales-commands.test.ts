@@ -73,4 +73,14 @@ test("custom billing, deposits and bank settlement use the reviewed company and 
   await submitSalesStep(4n, { ...step, stage: "startReturn" }, { lineId: "61", quantity: "2", reason: "Damaged" })
   assert.deepEqual(calls[4].body, { kind: "return", sequence: 1, lineId: "61", quantity: 2, reason: "Damaged" })
   for (const index of [0, 2, 3, 4]) assert.ok(calls[index].url.endsWith("/api/accounting/reviewed-sales/4/24"))
+  const orders = [{ orderId: "24", sequence: 2, balances, amount: 8 },
+    { orderId: "28", sequence: 3, balances: [["75", 50]] as [string, number][], amount: 20 }]
+  const payment = { journalId: "5", date, ref: "Shares", amount: "28" }
+  await submitSalesStep(4n, { ...multi, stage: "combined", orders }, payment)
+  assert.deepEqual(calls[5].body, { kind: "combined", orders, amount: 28, journalId: "5",
+    dateMicros: Date.parse(date) * 1000, reference: "Shares" })
+  const credit = { sequence: 3, creditId: 90n, returnId: 31n, amount: 70, residual: 40, refundIds: [121n] }
+  await submitSalesStep(4n, { ...step, stage: "refund", credits: [credit] }, { ...payment, creditId: "90", ref: "Refund" })
+  assert.deepEqual(calls[6].body, { kind: "refund", sequence: 3, refundSequence: 2, balance: 40, creditId: "90",
+    amount: 28, journalId: "5", dateMicros: Date.parse(date) * 1000, reference: "Refund" })
 })

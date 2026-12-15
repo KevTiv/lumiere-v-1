@@ -1,4 +1,6 @@
 import { businessSteps, checkStepFields, type Controls, type StepFields } from "./reviewed-business-steps"
+import { financeSteps } from "./reviewed-finance-steps"
+import { operationActions } from "./reviewed-operations"
 import { lifecycleActions } from "./reviewed-lifecycles"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
@@ -9,7 +11,7 @@ import { apiFetch } from "@lumiere/query-hooks/http"
 import { parseWorkBoardPage, workActionsForActor, workBoardQueryPath, type WorkBoardScope } from "@lumiere/query-hooks/hooks/work-board-model"
 
 type Row = Record<string, unknown>
-type Permission = "validate" | "read" | "confirm" | "write" | "update" | "approve" | "cancel" | "delete" | "post" | "create" | "close"
+type Permission = "admin" | "validate" | "read" | "confirm" | "write" | "update" | "approve" | "cancel" | "delete" | "post" | "create" | "close"
 export type ModulePermission = (resource: string, operation: Permission | "read") => boolean
 type Action = ModuleAction
 export type ModuleAction = {
@@ -104,6 +106,8 @@ export const moduleActions: readonly Action[] = [
     resource: "workflow-human-tasks", capability: "workflow_task", field: "status",
     from: "claimed", to: { Approve: "approved", Reject: "rejected", Complete: "completed" }[decision], decision,
   })),
+  ...operationActions,
+  ...financeSteps,
 ]
 
 function recordId(value: unknown) {
@@ -169,7 +173,7 @@ export async function readModuleRecord(action: Action, id: bigint, scope: WorkBo
   const list = ["documents", "companies", "mail-messages"].includes(action.resource)
   const url = workflow ? `${workBoardQueryPath(scope)}&taskId=${id}` :
     list ? `/api/query/${action.resource}${action.resource === "documents" ? "?companyId=" + scope.companyId : ""}` :
-    `/api/authoritative/${action.resource}/${id}?companyId=${scope.companyId}&includeRelations=false`
+    `/api/authoritative/${action.resource}/${id}?companyId=${scope.companyId}&includeRelations=${action.resource === "account-moves"}`
   const response = await apiFetch(url, { cache: "no-store" })
   if (!response.ok) throw new Error("The record could not be checked. Verify your company and access.")
   const body = await response.json()
@@ -211,6 +215,16 @@ export async function readModuleRecord(action: Action, id: bigint, scope: WorkBo
       cashRegisterTotalEntryEncoding } = session
     row = { ...row, metadata, userId, orderCount, cashRegisterBalanceStart, cashRegisterBalanceEndReal,
       cashRegisterTotalEntryEncoding }
+  }
+  if (action.resource === "account-moves") row = { ...row, lines: body.relations?.lines }
+  if (action.resource === "account-payments" && row.moveId) {
+    const linked = await detail("account-moves", recordId(row.moveId), scope, true)
+    row = { ...row, paymentMove: { ...linked.data, lines: linked.relations?.lines } }
+  }
+  if (action.resource === "expenses" && row.sheetId) {
+    const { data: sheet } = await detail("expense-sheets", recordId(row.sheetId), scope)
+    row = { ...row, sheetVerified: recordId(sheet.employeeId) === recordId(row.employeeId) &&
+      recordId(sheet.currencyId) === recordId(row.currencyId) && ["draft", "submitted"].includes(stateName(sheet.state)) }
   }
   if (action.resource === "expense-sheets" && action.controls) {
     for (const [field, effect] of [["accountMoveId","postedMove"], ["reimbursementMoveId","postedReimbursement"]] as const) {

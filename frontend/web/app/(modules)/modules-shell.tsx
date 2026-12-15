@@ -82,6 +82,8 @@ import { isAssistantErrorQuestion } from "@/lib/assistant-error-help"
 import { AI_WORKSPACE_SCOPES, aiWorkspaceScopesForProfile, assistantThreadTopic, resolveAiWorkspaceScope } from "@/lib/ai-workspace-scope"
 import { useFarmOperationsEnabled } from "@/lib/use-farm-operations-enabled"
 import { parseFarmComparisonRequest, readAssistantFarmMetrics } from "@/lib/assistant-farm-metrics"
+import { canReview, moduleActions } from "../../lib/reviewed-module-actions"
+import { reviewIntent, type ReviewRequest } from "../../lib/reviewed-action-intent"
 import ReviewedModuleStep from "./reviewed-module-step"
 import { AssistantWorkbookPicker } from "./documents/workbooks/assistant-workbook-picker"
 import { orderTurn } from "@/lib/order-turn"
@@ -737,6 +739,7 @@ function ErpAiChatPanel({
     ],
   )
 
+  const [reviewRequest, setReviewRequest] = useState<{ scope: string; request: ReviewRequest }>()
   const lowStockUnavailable = !identity || !allowedActionModules.includes("inventory")
     ? i18n.t("aiChat.deck.stockAccess")
     : selectedAgent.startsWith("local:") || historyRefs?.length || importTasks.focusedTask || workspaceScope.selection
@@ -805,6 +808,23 @@ function ErpAiChatPanel({
         return reply
       }
       const localProviderSelected = selectedAgent.startsWith("local:")
+      if (!localProviderSelected && !selectedRunner && !restoredRunner && !retryOfTurnId &&
+          !files.length && !questionGuide && !guideRefs?.length && !outputRequest && !selectedReferences?.length &&
+          !workspaceScope.selection && !scopedSelectionDraft && !importTasks.focusedTask) {
+        const access = currentActionContext.current
+        const options = identity && actionScope && access.permissionsReady
+          ? moduleActions.filter(action => canReview(action, access.allowedModules,
+            (key, operation) => access.checkPermission(key, operation).allowed)) : []
+        const intent = reviewIntent(userText, options)
+        if (intent) {
+          const active = () => isCurrent() && currentHistoryScope.current === historyScope
+          await ensureSession(userText)
+          if (!active()) return { content: "", sources: [] as ChatMessageSourceRef[] }
+          await saveReply({ userText, assistantText: intent.content, sources: [], uiContext: null })
+          if (active() && intent.request) setReviewRequest({ scope: historyScope, request: intent.request })
+          return { content: intent.content, sources: [] as ChatMessageSourceRef[] }
+        }
+      }
       if (retryOfTurnId && localProviderSelected) {
         throw new Error(i18n.t("aiChat.recovery.managedAgent", { defaultValue: "Choose a managed assistant to retry this question." }))
       }
@@ -1341,7 +1361,9 @@ function ErpAiChatPanel({
         {props.open && actionScope && permissionsReady && identity && operatingCompanyId && !selectedRunner &&
           !history.archived && !history.unavailable && <ReviewedModuleStep
             key={historyScope} actorIdentity={identity} organizationId={orgId} companyId={operatingCompanyId}
-            modules={allowedActionModules} />}
+            modules={allowedActionModules}
+            request={reviewRequest?.scope === historyScope ? reviewRequest.request : undefined}
+            onRequestHandled={() => setReviewRequest(undefined)} />}
         {props.open && actionScope && organizationAdmin && permissionsReady && identity && operatingCompanyId &&
           allowedActionModules.includes("sales") && !selectedRunner && !history.archived ? (
           <AssistantWorkbookPicker

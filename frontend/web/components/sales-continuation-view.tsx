@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Button } from "@lumiere/ui/components/button"
 import { accountPaymentHref, invoiceRecordPageHref, stockTransferRecordPageHref } from "@lumiere/erp-shared/record-links"
-import { advanceSales, combinedTotal, type Share, salesCommands, type SalesPermission, type SalesProgress } from "../lib/sales-continuation"
+import { advanceSales, combinedTotal, orderBalance, type Share, salesCommands, type SalesPermission, type SalesProgress } from "../lib/sales-continuation"
 
 const fields = {
   invoice: [
@@ -34,16 +34,32 @@ export function SalesContinuationView({ read, permitted, write, previewOrders }:
   const [percentage, setPercentage] = useState("")
   const [otherOrders, setOtherOrders] = useState("")
   const [shares, setShares] = useState<Share[]>()
+  const [amounts, setAmounts] = useState<Record<string, string>>({})
+  const [creditId, setCreditId] = useState("")
+  const [authorized, setAuthorized] = useState(false)
+  const refundable = progress?.credits?.filter(c => c.residual > 0 && c.refundIds.length < 64)
+  const credit = refundable?.find(c => String(c.creditId) === creditId) ?? refundable?.[0]
+  const orders = shares?.map(part => {
+    const balance = orderBalance(part)
+    const amount = Number(amounts[part.orderId] ?? balance)
+    return amount === balance ? part : { ...part, amount }
+  })
   function clearSelection() {
     setPercentage("")
     setOtherOrders("")
     setShares(undefined)
+    setAmounts({})
+    setCreditId("")
+    setAuthorized(false)
   }
   async function preview() {
     if (!progress || !previewOrders || pending.current) return
     pending.current = true
     setBusy(true)
     setMessage("")
+    setShares(undefined)
+    setAmounts({})
+    setAuthorized(false)
     try {
       const result = await previewOrders(progress, otherOrders)
       if (active.current) setShares(result)
@@ -69,7 +85,12 @@ export function SalesContinuationView({ read, permitted, write, previewOrders }:
     setBusy(true)
     setMessage("")
     try {
-      const current = progress && values ? await advanceSales(alternative ? { ...progress, stage: alternative, orders: shares ?? progress.orders } : progress, read,
+      if (progress && values && alternative === "combined") {
+        if (!shares || !previewOrders || JSON.stringify(await previewOrders(progress, otherOrders)) !== JSON.stringify(shares)) {
+          throw new Error("The linked balances changed. Refresh and review the orders again.")
+        }
+      }
+      const current = progress && values ? await advanceSales(alternative ? { ...progress, stage: alternative, orders: orders ?? progress.orders } : progress, read,
         (resource, action) => active.current && permitted(resource, action),
         step => write(step, values), values) : await read()
       if (!active.current) return
@@ -117,9 +138,9 @@ export function SalesContinuationView({ read, permitted, write, previewOrders }:
         {stage === "credited" && <p role="status">Credit note posted.</p>}
         {progress.credits?.map(c => <p key={String(c.creditId)}>
           Return #{String(c.returnId)} · Credit #{String(c.creditId)} · Outstanding {c.residual}
-          {c.refundId && <a className="ml-1 underline" href={accountPaymentHref(c.refundId)}>Refund #{String(c.refundId)}</a>}
+          {c.refundIds.map(id => <a key={String(id)} className="ml-1 underline" href={accountPaymentHref(id)}>Refund #{String(id)}</a>)}
         </p>)}
-        {progress.orders?.map(part => <p key={part.orderId}>Order #{part.orderId} · {combinedTotal([part])}</p>)}
+        {progress.orders?.map(part => <p key={part.orderId}>Order #{part.orderId} · Apply {combinedTotal([part])} of {orderBalance(part)}</p>)}
         {stage === "reconcileRefund" && <p>Apply refund to credit #{String(progress.refundCredit?.creditId)} · {progress.paymentAmount}</p>}
         {progress.bankLineId && <p>Bank statement line #{String(progress.bankLineId)} · {progress.bankSettled ? "Reconciled" : "Pending approval or completion"}</p>}
         {!review && progress.alternatives?.map(next => {
@@ -138,7 +159,9 @@ export function SalesContinuationView({ read, permitted, write, previewOrders }:
           {progress.paymentReference && <p>Receipt {progress.paymentReference} · {progress.paymentAmount}</p>}
           {!allowed ? <p>{command[0]} requires {command[1]} {command[2]} permission.</p> :
             !review ? <Button type="button" size="sm" disabled={busy} onClick={() => setReview(true)}>Review · {command[0]}</Button> :
-              <form key={stage} className="space-y-2" onSubmit={event => {
+              <form key={stage} className="space-y-2" onChange={event => {
+                if (!(event.target instanceof HTMLInputElement && event.target.type === "checkbox")) setAuthorized(false)
+              }} onSubmit={event => {
                 event.preventDefault()
                 event.stopPropagation()
                 const values: Record<string, string> = {}
@@ -174,18 +197,37 @@ export function SalesContinuationView({ read, permitted, write, previewOrders }:
                       onChange={event => { setShares(undefined); setOtherOrders(event.target.value) }} />
                   </label>
                   <Button type="button" disabled={busy || !otherOrders} size="sm" onClick={() => void preview()}>Check balances</Button>
-                  {shares && <>
-                    {shares.map(part => <p key={part.orderId}>Order #{part.orderId} · {part.balances.map(([key,n]) => `Invoice #${key} · ${n}`).join(", ")}</p>)}
-                    <label>Full payment received<input className={inputStyle} name="amount" readOnly value={combinedTotal(shares)} /></label>
+                  {orders && <>
+                    <p>Enter the amount received for each order. Payments apply to invoices in the order shown.</p>
+                    {orders.map(part => <div key={part.orderId}>
+                      <p>Order #{part.orderId} · {part.balances.map(([key,n]) => `Invoice #${key} · ${n}`).join(", ")}</p>
+                      <label className="block text-xs">Payment for order #{part.orderId} · Up to {orderBalance(part)}
+                        <input className={inputStyle} name={`share-${part.orderId}`} type="number" step="0.000001"
+                          min="0.000001" max={orderBalance(part)} required disabled={busy} readOnly={part.sequence === 64}
+                          value={amounts[part.orderId] ?? orderBalance(part)}
+                          onChange={event => setAmounts({ ...amounts, [part.orderId]: event.target.value })} />
+                      </label>
+                    </div>)}
+                    <label>{orders.some(part => part.amount !== undefined) ? "Total" : "Full"} payment received
+                      <input className={inputStyle} name="amount" readOnly value={combinedTotal(orders)} />
+                    </label>
                   </>}
                 </>}
-                {stage === "refund" && <label>Credit to refund in full
-                  <select className={inputStyle} name="creditId" required disabled={busy}>
-                    {progress.credits?.filter(c => c.residual > 0 && !c.refundId).map(c =>
-                      <option key={String(c.creditId)} value={String(c.creditId)}>Credit #{String(c.creditId)} · {c.residual}</option>)}
-                  </select>
-                  This records an outbound payment in the ledger. It does not send funds to the customer.
-                </label>}
+                {stage === "refund" && credit && <>
+                  <label>Credit to refund
+                    <select className={inputStyle} name="creditId" required disabled={busy} value={String(credit.creditId)}
+                      onChange={event => setCreditId(event.target.value)}>
+                      {refundable?.map(c =>
+                        <option key={String(c.creditId)} value={String(c.creditId)}>Credit #{String(c.creditId)} · {c.residual}</option>)}
+                    </select>
+                  </label>
+                  <label>Refund amount · Up to {credit.residual}
+                    <input key={String(credit.creditId)} className={inputStyle} name="amount" type="number" required
+                      step="0.000001" min="0.000001" max={credit.residual} defaultValue={credit.residual}
+                      disabled={busy} readOnly={credit.refundIds.length === 63} />
+                  </label>
+                  <p>This records an outbound payment in the ledger. It does not send funds to the customer.</p>
+                </>}
                 {stage === "startReturn" && <>
                   <label>Delivered item
                     <select className={inputStyle} name="lineId" required disabled={busy}>
@@ -215,9 +257,11 @@ export function SalesContinuationView({ read, permitted, write, previewOrders }:
                   </label>
                 ))}
                 <label className="flex items-start gap-2 text-xs">
-                  <input key={stage === "combined" ? JSON.stringify(shares) ?? "empty" : percentage} type="checkbox" required disabled={busy || (stage === "combined" && !shares)} />
+                  <input type="checkbox" required disabled={busy || (stage === "combined" && !shares)}
+                    checked={authorized} onChange={event => setAuthorized(event.target.checked)} />
                   {stage === "deliver" ? "I verified the quantities delivered and any remaining backorder." :
                    stage === "receive" || stage === "deposit" || stage === "bank" || stage === "combined" ? "I verified this amount was received and this receipt has not been recorded separately." :
+                   stage === "refund" ? "I verified this refund was paid and has not been recorded separately." :
                    "I reviewed the linked records and authorize this step."}
                 </label>
                 <div className="flex flex-wrap gap-2">

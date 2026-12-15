@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { createLumiereApiClient, registerLumiereApiClient } from "@lumiere/api-client"
+import { financeSteps } from "./reviewed-finance-steps"
+import { operationActions } from "./reviewed-operations"
 import { decideReviewedTask, nextModuleActions, eligible, canReview, inspectModuleRecord, moduleActions, readModuleRecord, runModuleStep } from "./reviewed-module-actions"
 
 const scope = { organizationId: 7, companyId: 4, actorIdentity: "ab".repeat(32),
@@ -39,6 +41,8 @@ function value(key: string) {
 }
 
 for (const [index, action] of moduleActions.entries()) {
+  // Each extension has its own command and state-transition tests.
+  if (operationActions.includes(action) || financeSteps.includes(action)) continue
   if (action.decision) {
     test(`${action.label} uses the reviewed task and instance revisions`, async () => {
       const row = { organizationId: 7, companyId: 4, id: 21, revision: 3, instanceRevision: 8, workAssignedToMe: true,

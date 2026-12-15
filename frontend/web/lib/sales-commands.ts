@@ -1,6 +1,6 @@
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { apiFetch } from "@lumiere/query-hooks/http"
-import { deliveryQuantities, invoiceSelection, type SalesProgress } from "./sales-continuation"
+import { checkShares, deliveryQuantities, invoiceSelection, selectedRefund, type SalesProgress } from "./sales-continuation"
 import { toCreatePaymentParamsFromManualForm } from "@lumiere/erp-shared/accounting-create-params"
 import { confirmReturnOrderCommand, createCreditNoteFromReturnOrderCommand, confirmSaleOrderCommand, createInvoiceFromSaleOrderCommand } from "@lumiere/query-hooks/hooks/sales"
 import { confirmStockPickingCommand, assignStockPickingCommand, validateStockPickingCommand } from "@lumiere/query-hooks/hooks/inventory"
@@ -62,18 +62,22 @@ export async function submitSalesStep(company: bigint, step: SalesProgress, valu
     case "refund":
     case "deposit":
     case "receive": {
-      const credit = step.credits?.find(c => String(c.creditId) === values.creditId)
+      const refund = step.stage === "refund" ? selectedRefund(step, values) : undefined
       const params = toCreatePaymentParamsFromManualForm({
         date: values.date, ref: values.ref, journalId: values.journalId, partnerId: step.partnerId,
-        currencyId: step.currencyId, amount: step.stage === "refund" ? credit?.residual ?? 0 : Number(values.amount), paymentType: step.stage === "refund" ? "OutBound" : "InBound", partnerType: "Customer",
+        currencyId: step.currencyId, amount: refund?.amount ?? Number(values.amount), paymentType: refund ? "OutBound" : "InBound", partnerType: "Customer",
       }, company)
       if (!params?.date || !params.ref) throw new Error("Enter the date, journal and receipt reference.")
       const details = { amount: params.amount, journalId: String(params.journalId), dateMicros: Number(params.date.microsSinceUnixEpoch), reference: params.ref }
-      if (step.stage === "refund") {
-        if (!credit || credit.refundId || !credit.residual) throw new Error("Choose an outstanding credit.")
-        return submit({ kind: "refund", sequence: credit.sequence, creditId: String(credit.creditId), ...details })
+      if (refund) {
+        const { credit, refundSequence } = refund
+        return submit({ kind: "refund", sequence: credit.sequence, creditId: String(credit.creditId),
+          refundSequence, balance: credit.residual, ...details })
       }
-      if (step.stage === "combined") return submit({ kind: "combined", orders: step.orders, ...details })
+      if (step.stage === "combined") {
+        checkShares(step.orders ?? [], params.amount)
+        return submit({ kind: "combined", orders: step.orders, ...details })
+      }
       if (step.stage === "deposit" || !step.paymentSequence) return submit({
         kind: "collection", sequence: step.collectionSequence, balances: step.balances, ...details, deposit: step.stage === "deposit",
       })

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { advanceSales, salesCommands, type SalesStage } from "./sales-continuation"
+import { advanceSales, checkShares, combinedTotal, salesCommands, type SalesStage } from "./sales-continuation"
 import { salesScenario } from "../tests/sales-continuation-fixture"
 
 test("each command uses the exact receipt and a fresh permission check, including a lost payment response", async () => {
@@ -318,6 +318,109 @@ test("percentage billing, cross-order readback, repeat returns and outbound refu
   await submit("reconcileRefund")
   await assert.rejects(submit("refund", { creditId: "90", ref: "duplicate" }))
   assert.deepEqual((await read()).credits?.map(c => c.residual), [0, 80])
-  refunds.get(1)!.paymentType = "InBound"
+  for (const amount of ["", "0", "-1", "80.01", "0.0000001"]) {
+    await assert.rejects(submit("refund", { creditId: "91", ref: "invalid", amount }))
+  }
+  const before = await read()
+  await assert.rejects(submit("refund", { creditId: "91", ref: " payout ", amount: "32" }), /new refund reference/)
+  await submit("refund", { creditId: "91", ref: "part one", amount: "32.15" })
+  assert.equal((await submit("postRefund")).paymentAmount, 32.15)
+  const partial = await submit("reconcileRefund")
+  assert.equal(partial.credits?.[1].residual, 47.85)
+  assert.deepEqual(partial.alternatives, ["refund"])
+  await assert.rejects(advanceSales({ ...before, stage: "refund" }, read, () => true, write,
+    { creditId: "91", ref: "stale", amount: "1" }), /changed/)
+  await assert.rejects(submit("refund", { creditId: "91", ref: "excess", amount: "47.86" }))
+  const last = { creditId: "91", ref: "part two", amount: "47.85" }
+  const confirmed = await advanceSales({ ...partial, stage: "refund" }, read, () => true, async step => {
+    await write(step, last)
+    throw new Error("Response lost")
+  }, last)
+  assert.deepEqual(confirmed.refundCredit?.refundIds, [122n, 186n])
+  assert.equal(confirmed.paymentAmount, 47.85)
+  await submit("postRefund")
+  assert.deepEqual((await submit("reconcileRefund")).alternatives, [])
+  const second = refunds.get(2)![1]
+  for (const change of [{ id: 122 }, { creditId: "90" }, { balance: 80 }, { amount: 47.84 }, { refundSequence: 1 },
+    { ref: "part one" }, { reconciledInvoiceIds: [90] }]) {
+    const saved = { ...second }
+    Object.assign(second, change)
+    await assert.rejects(read())
+    Object.assign(second, saved)
+  }
+  refunds.get(1)![0].paymentType = "InBound"
+  await assert.rejects(read())
+})
+
+test("partial cross-order payments retain snapshots and replay later independent and combined receipts", async () => {
+  const { read, write, invoices, payments, secondaryInvoice, secondaryPayments, previewOrders, calls } = salesScenario(true)
+  for (let i = 0; i < 4; i++) await write(await read())
+  await write(await read(), { percentage: "25" })
+  await write(await read())
+  await write({ ...await read(), stage: "invoice" })
+  await write(await read())
+  const open = await read()
+  const orders = await previewOrders(open, "28")
+  const first = [{ ...orders[0], amount: 20.25 }, { ...orders[1], amount: 10.1 }]
+  assert.equal(combinedTotal(first), 30.35)
+  assert.deepEqual(checkShares(first, 30.35), [71n, 75n])
+  const amount = String(combinedTotal(first))
+  const values = { amount, ref: "Two-part payment" }
+  const attempted = calls.length
+  for (const invalid of [
+    { ...first[0], amount: 0 }, { ...first[0], amount: 100.01 }, { ...first[0], amount: 1.0000001 },
+    { ...first[0], sequence: 2 }, { ...first[0], balances: first[0].balances.slice(0, 1) },
+  ]) {
+    const orders = [invalid, first[1]]
+    await assert.rejects(advanceSales({ ...open, stage: "combined", orders }, read, () => true, write,
+      { ...values, amount: String(combinedTotal(orders)) }))
+  }
+  assert.equal(calls.length, attempted)
+  const pending = await advanceSales({ ...open, stage: "combined", orders: first }, read, () => true, async step => {
+    await write(step, values)
+    throw new Error("Response lost")
+  }, values)
+  assert.equal(pending.paymentAmount, 30.35)
+  assert.equal(pending.share, 20.25)
+  assert.deepEqual(pending.allocationIds, [71n, 75n])
+  assert.deepEqual(pending.orders?.[0].balances, [["71", 25], ["72", 75]])
+  const posted = await advanceSales(pending, read, () => true, write)
+  await assert.rejects(advanceSales(posted, read, () => true, async step => {
+    // Matching this order's residual is insufficient if the linked share changed.
+    payments[0].orders = [first[0], { ...first[1], amount: 10 }]
+    payments[0].amount = 30.25
+    await write(step)
+  }), /unconfirmed/)
+  payments[0].orders = first
+  payments[0].amount = 30.35
+  payments[0].reconciledInvoiceIds = []
+  Object.assign(invoices[0], { amountResidual: 25, paymentState: "NotPaid" })
+  Object.assign(secondaryInvoice, { amountResidual: 50, paymentState: "NotPaid" })
+  const partial = await advanceSales(posted, read, () => true, write)
+  assert.equal(partial.received, 20.25)
+  assert.equal(partial.collectionSequence, 2)
+  assert.deepEqual(invoices.map(i => i.amountResidual), [4.75, 75])
+  assert.equal(secondaryInvoice.amountResidual, 39.9)
+  payments[0].reconciledInvoiceIds = [71, 72, 75]
+  await assert.rejects(read())
+  payments[0].reconciledInvoiceIds = [71, 75]
+  secondaryInvoice.amountResidual = 34.9
+  await assert.rejects(read())
+  secondaryPayments.push({ ...payments[0], id: 201, orders: undefined, amount: 5, ref: "Order 28 only", reconciledInvoiceIds: [75] })
+  const next = await read()
+  const remaining = await previewOrders(next, "28")
+  assert.deepEqual(remaining, [
+    { orderId: "24", sequence: 2, balances: [["71", 4.75], ["72", 75]] },
+    { orderId: "28", sequence: 3, balances: [["75", 34.9]] },
+  ])
+  const final = { amount: "114.65", ref: "Balance" }
+  const second = await advanceSales({ ...next, stage: "combined", orders: remaining }, read, () => true,
+    step => write(step, final), final)
+  assert.deepEqual(second.allocationIds, [71n, 72n, 75n])
+  const result = await advanceSales(await advanceSales(second, read, () => true, write), read, () => true, write)
+  assert.equal(result.stage, "settled")
+  assert.deepEqual(result.paymentIds, [82n, 83n])
+  assert.equal(secondaryInvoice.amountResidual, 0)
+  secondaryPayments[1].amount = 4
   await assert.rejects(read())
 })

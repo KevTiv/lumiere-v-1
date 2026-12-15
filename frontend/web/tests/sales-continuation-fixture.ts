@@ -1,4 +1,4 @@
-import { readSalesProgress, reviewCombinedOrders, type Share, type SalesRow, type SalesProgress } from "../lib/sales-continuation"
+import { readSalesProgress, reviewCombinedOrders, type ReadRecord, type Share, type SalesRow, type SalesProgress } from "../lib/sales-continuation"
 import type { AiActionDraftPayload } from "@lumiere/query-hooks/hooks/ai-action-drafts"
 
 export function salesScenario(split = false) {
@@ -30,18 +30,23 @@ export function salesScenario(split = false) {
   const invoices: SalesRow[] = []
   const payments: SalesRow[] = []
   const previous: {rma: SalesRow; returned: SalesRow; transferBack: SalesRow; inbound: SalesRow; credit: SalesRow}[] = []
-  const refunds = new Map<number,SalesRow>()
+  const refunds = new Map<number, SalesRow[]>()
+  const secondary: SalesRow = { ...order, id: 28, state: "Sale", invoiceIds: [75] }
+  const secondaryInvoice: SalesRow = { ...invoice, id: 75, saleOrderId: 28, state: "posted", amountTotal: 50, amountResidual: 50 }
+  const secondaryPayments: SalesRow[] = []
   let rma: SalesRow | null = null
   let credit: SalesRow | null = null
   const returned: SalesRow = { ...tenant, id: 32, returnOrderId: 31, saleOrderLineId: 61, productId: 47, productUom: 8,
     priceUnit: price, toRefund: true }
   const transferBack: SalesRow = { ...tenant, id: 35, saleId: 24, isReturn: true, pickingCode: "incoming", state: "draft" }
   const inbound: SalesRow = { ...move, id: 36, pickingId: 35 }
-  const read = () => readSalesProgress({ organizationId: 7n, companyId: 4n }, draft, async (resource, id, sequence = 1) => {
+  const readRecord: ReadRecord = async (resource, id, sequence = 1, refundSequence = 1) => {
     if (resource === "sale-orders" && id === 24n) return { data: order, relations: { lines: [line] } }
+    if (resource === "sale-orders" && id === 28n) return { data: secondary }
+    if (resource === "collections" && id === 28n) return { data: secondaryPayments[sequence - 1] ?? null }
     if (resource === "collections") return { data: payments.filter(p => p.target === "order")[sequence - 1] ?? null }
     if (resource === "returns") return { data: previous[sequence - 1]?.rma ?? (sequence === previous.length + 1 ? rma : null) }
-    if (resource === "refunds") return { data: refunds.get(sequence) ?? null }
+    if (resource === "refunds") return { data: refunds.get(sequence)?.[refundSequence - 1] ?? null }
     for (const prior of previous) {
       if (resource === "return-orders" && Number(id) === prior.rma.id) return { data: prior.rma, relations: { lines: [prior.returned] } }
       if (resource === "stock-pickings" && Number(id) === prior.transferBack.id) return { data: prior.transferBack, relations: { moves: [prior.inbound] } }
@@ -55,14 +60,14 @@ export function salesScenario(split = false) {
       return { data: pickings[index] ?? null, relations: { moves: [moves[index]] } }
     }
     if (resource === "sales-invoice-results" && id === 24n) return { data: invoices[sequence - 1] ?? null }
-    if (resource === "account-moves" && id === 75n) return { data: { ...invoice, id: 75, saleOrderId: 28, state: "posted",
-      amountTotal: 50, amountResidual: payments.some(p => p.orders && (p.reconciledInvoiceIds as number[]).includes(75)) ? 0 : 50 } }
+    if (resource === "account-moves" && id === 75n) return { data: secondaryInvoice }
     if (resource === "account-moves" && id === 71n) return { data: invoice }
     if (resource === "sales-payment-results") {
       return { data: payments.filter(p => p.target === Number(id))[sequence - 1] ?? null }
     }
     throw new Error("Unrelated record")
-  })
+  }
+  const read = () => readSalesProgress({ organizationId: 7n, companyId: 4n }, draft, readRecord)
   async function write(step: SalesProgress, fields: Record<string, string> = {}) {
     calls.push(step.stage)
     const transfer = pickings.at(-1)!
@@ -103,6 +108,7 @@ export function salesScenario(split = false) {
       case "combined":
         payments.push({ ...payment, target: "order", id: 82 + payments.length, orders: step.orders, amount: Number(fields.amount),
           state: "NotPaid", reconciledInvoiceIds: [], ref: fields.ref })
+        secondaryPayments.push(payments.at(-1)!)
         return
       case "deposit":
       case "receive": {
@@ -121,20 +127,17 @@ export function salesScenario(split = false) {
         return
       }
       case "reconcile": {
-        if (receipt.orders) {
-          receipt.reconciledInvoiceIds = (receipt.orders as Share[]).flatMap(part => part.balances.map(([key]) => Number(key)))
-          invoices.forEach(row => Object.assign(row, { amountResidual: 0, paymentState: "Paid" }))
-          return
-        }
-        let amount = Number(receipt.amount)
-        for (const row of invoices) {
-          const used = Math.min(amount, Number(row.amountResidual))
-          if (!used) continue
-          amount -= used
-          row.amountResidual = Number(row.amountResidual) - used
-          if (Math.abs(Number(row.amountResidual)) < 1e-9) row.amountResidual = 0
-          row.paymentState = row.amountResidual ? "Partial" : "Paid"
-          ;(receipt.reconciledInvoiceIds as unknown[]).push(row.id)
+        const parts = receipt.orders as Share[] | undefined
+        for (const part of parts ?? [{ orderId: "24", amount: Number(receipt.amount) }]) {
+          let amount = part.amount ?? Number(receipt.amount)
+          for (const row of part.orderId === "24" ? invoices : [secondaryInvoice]) {
+            const used = Math.min(amount, Number(row.amountResidual))
+            if (!used) continue
+            amount = Number((amount - used).toFixed(6))
+            row.amountResidual = Number((Number(row.amountResidual) - used).toFixed(6))
+            row.paymentState = row.amountResidual ? "Partial" : "Paid"
+            ;(receipt.reconciledInvoiceIds as unknown[]).push(row.id)
+          }
         }
         return
       }
@@ -164,24 +167,25 @@ export function salesScenario(split = false) {
       case "postCredit": credit!.state = "posted"; return
       case "refund": {
         const c = step.credits!.find(item => String(item.creditId) === fields.creditId)!
-        refunds.set(c.sequence, { ...payment, id: 120 + c.sequence, paymentType: "OutBound", amount: c.residual,
+        const prior = refunds.get(c.sequence) ?? []
+        prior.push({ ...payment, id: 120 + c.sequence + prior.length * 64, paymentType: "OutBound", amount: Number(fields.amount ?? c.residual),
+          creditId: String(c.creditId), refundSequence: prior.length + 1, balance: c.residual,
           reconciledInvoiceIds: [], state: "NotPaid", ref: fields.ref })
+        refunds.set(c.sequence, prior)
         return
       }
-      case "postRefund": refunds.get(step.refundCredit!.sequence)!.state = "Paid"; return
+      case "postRefund": refunds.get(step.refundCredit!.sequence)!.at(-1)!.state = "Paid"; return
       case "reconcileRefund": {
         const c = step.refundCredit!
-        refunds.get(c.sequence)!.reconciledInvoiceIds = [Number(c.creditId)]
+        const refund = refunds.get(c.sequence)!.at(-1)!
+        refund.reconciledInvoiceIds = [Number(c.creditId)]
         const target = previous[c.sequence - 1]?.credit ?? credit!
-        target.amountResidual = 0
+        target.amountResidual = Number((Number(target.amountResidual) - Number(refund.amount)).toFixed(6))
         return
       }
       default: throw new Error("Unexpected write")
     }
   }
-  const secondary: SalesRow = { ...order, id: 28, state: "Sale", invoiceIds: [75] }
-  const previewOrders = (current: SalesProgress, input: string) => reviewCombinedOrders({organizationId: 7n, companyId: 4n}, current, input,
-    async (resource, id) => ({ data: resource === "sale-orders" && id === 28n ? secondary : resource === "account-moves" && id === 75n ?
-      { ...invoice, id: 75, saleOrderId: 28, state: "posted", amountTotal: 50, amountResidual: 50 } : null }))
-  return { previewOrders, secondary, refunds, draft, order, line, picking, move, invoice, payment, calls, read, write, pickings, moves, invoices, payments }
+  const previewOrders = (current: SalesProgress, input: string) => reviewCombinedOrders({ organizationId: 7n, companyId: 4n }, current, input, readRecord)
+  return { previewOrders, secondary, secondaryInvoice, secondaryPayments, refunds, draft, order, line, picking, move, invoice, payment, calls, read, write, pickings, moves, invoices, payments }
 }
