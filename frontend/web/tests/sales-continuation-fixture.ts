@@ -1,4 +1,4 @@
-import { readSalesProgress, type SalesRow, type SalesProgress } from "../lib/sales-continuation"
+import { readSalesProgress, reviewCombinedOrders, type Share, type SalesRow, type SalesProgress } from "../lib/sales-continuation"
 import type { AiActionDraftPayload } from "@lumiere/query-hooks/hooks/ai-action-drafts"
 
 export function salesScenario(split = false) {
@@ -29,6 +29,8 @@ export function salesScenario(split = false) {
   const moves = [move]
   const invoices: SalesRow[] = []
   const payments: SalesRow[] = []
+  const previous: {rma: SalesRow; returned: SalesRow; transferBack: SalesRow; inbound: SalesRow; credit: SalesRow}[] = []
+  const refunds = new Map<number,SalesRow>()
   let rma: SalesRow | null = null
   let credit: SalesRow | null = null
   const returned: SalesRow = { ...tenant, id: 32, returnOrderId: 31, saleOrderLineId: 61, productId: 47, productUom: 8,
@@ -38,15 +40,23 @@ export function salesScenario(split = false) {
   const read = () => readSalesProgress({ organizationId: 7n, companyId: 4n }, draft, async (resource, id, sequence = 1) => {
     if (resource === "sale-orders" && id === 24n) return { data: order, relations: { lines: [line] } }
     if (resource === "collections") return { data: payments.filter(p => p.target === "order")[sequence - 1] ?? null }
-    if (resource === "returns") return { data: rma }
-    if (resource === "return-orders" && id === 31n) return { data: rma, relations: { lines: [returned] } }
-    if (resource === "stock-pickings" && id === 35n) return { data: transferBack, relations: { moves: [inbound] } }
-    if (resource === "account-moves" && id === 90n) return { data: credit }
+    if (resource === "returns") return { data: previous[sequence - 1]?.rma ?? (sequence === previous.length + 1 ? rma : null) }
+    if (resource === "refunds") return { data: refunds.get(sequence) ?? null }
+    for (const prior of previous) {
+      if (resource === "return-orders" && Number(id) === prior.rma.id) return { data: prior.rma, relations: { lines: [prior.returned] } }
+      if (resource === "stock-pickings" && Number(id) === prior.transferBack.id) return { data: prior.transferBack, relations: { moves: [prior.inbound] } }
+      if (resource === "account-moves" && Number(id) === prior.credit.id) return { data: prior.credit }
+    }
+    if (resource === "return-orders" && Number(id) === rma?.id) return { data: rma, relations: { lines: [returned] } }
+    if (resource === "stock-pickings" && Number(id) === transferBack.id) return { data: transferBack, relations: { moves: [inbound] } }
+    if (resource === "account-moves" && Number(id) === credit?.id) return { data: credit }
     if (resource === "stock-pickings") {
       const index = Number(id) - 15
       return { data: pickings[index] ?? null, relations: { moves: [moves[index]] } }
     }
     if (resource === "sales-invoice-results" && id === 24n) return { data: invoices[sequence - 1] ?? null }
+    if (resource === "account-moves" && id === 75n) return { data: { ...invoice, id: 75, saleOrderId: 28, state: "posted",
+      amountTotal: 50, amountResidual: payments.some(p => p.orders && (p.reconciledInvoiceIds as number[]).includes(75)) ? 0 : 50 } }
     if (resource === "account-moves" && id === 71n) return { data: invoice }
     if (resource === "sales-payment-results") {
       return { data: payments.filter(p => p.target === Number(id))[sequence - 1] ?? null }
@@ -80,7 +90,7 @@ export function salesScenario(split = false) {
         return
       }
       case "invoice": {
-        const qty = Number(fields["invoice-61"] ?? line.qtyToInvoice)
+        const qty = fields.percentage ? Number(line.qtyToInvoice) * Number(fields.percentage) / 100 : Number(fields["invoice-61"] ?? line.qtyToInvoice)
         const value = qty * Number(line.priceUnit)
         const next = invoices.length ? { ...invoice, id: 71 + invoices.length } : invoice
         invoices.push(Object.assign(next, { state: "draft", amountTotal: value, amountResidual: value, paymentState: "NotPaid" }))
@@ -90,6 +100,10 @@ export function salesScenario(split = false) {
         return
       }
       case "postInvoice": bill.state = "posted"; return
+      case "combined":
+        payments.push({ ...payment, target: "order", id: 82 + payments.length, orders: step.orders, amount: Number(fields.amount),
+          state: "NotPaid", reconciledInvoiceIds: [], ref: fields.ref })
+        return
       case "deposit":
       case "receive": {
         const next = payments.length ? { ...payment, id: 82 + payments.length } : payment
@@ -107,6 +121,11 @@ export function salesScenario(split = false) {
         return
       }
       case "reconcile": {
+        if (receipt.orders) {
+          receipt.reconciledInvoiceIds = (receipt.orders as Share[]).flatMap(part => part.balances.map(([key]) => Number(key)))
+          invoices.forEach(row => Object.assign(row, { amountResidual: 0, paymentState: "Paid" }))
+          return
+        }
         let amount = Number(receipt.amount)
         for (const row of invoices) {
           const used = Math.min(amount, Number(row.amountResidual))
@@ -119,11 +138,17 @@ export function salesScenario(split = false) {
         }
         return
       }
-      case "startReturn":
-        rma = { ...tenant, id: 31, saleOrderId: 24, partnerId: 5, lineIds: [32], state: "draft", returnReason: fields.reason }
+      case "startReturn": {
+        if (rma && credit) previous.push({rma, credit, returned: {...returned}, transferBack: {...transferBack}, inbound: {...inbound}})
+        const offset = previous.length * 10
+        rma = { ...tenant, id: 31 + offset, saleOrderId: 24, partnerId: 5, lineIds: [32 + offset], state: "draft", returnReason: fields.reason }
+        Object.assign(returned, { id: 32 + offset, returnOrderId: rma.id })
+        Object.assign(transferBack, { id: 35 + offset, state: "draft" })
+        Object.assign(inbound, { id: 36 + offset, pickingId: transferBack.id, state: "draft", quantityDone: 0 })
         returned.productUomQty = inbound.productUomQty = Number(fields.quantity)
         return
-      case "confirmReturn": Object.assign(rma!, { state: "confirmed", pickingId: 35 }); return
+      }
+      case "confirmReturn": Object.assign(rma!, { state: "confirmed", pickingId: transferBack.id }); return
       case "prepareReturn": transferBack.state = "confirmed"; return
       case "reserveReturn": transferBack.state = "assigned"; return
       case "receiveReturn":
@@ -133,12 +158,30 @@ export function salesScenario(split = false) {
         line.qtyDelivered = Number(line.qtyDelivered) - Number(returned.productUomQty)
         return
       case "credit":
-        credit = { ...invoice, id: 90, moveType: "OutRefund", state: "draft", amountTotal: Number(inbound.quantityDone) * price }
-        Object.assign(rma!, { creditMoveId: 90, state: "refunded" })
+        credit = { ...invoice, id: 90 + previous.length, moveType: "OutRefund", state: "draft", amountResidual: Number(inbound.quantityDone) * price, amountTotal: Number(inbound.quantityDone) * price }
+        Object.assign(rma!, { creditMoveId: credit.id, state: "refunded" })
         return
       case "postCredit": credit!.state = "posted"; return
+      case "refund": {
+        const c = step.credits!.find(item => String(item.creditId) === fields.creditId)!
+        refunds.set(c.sequence, { ...payment, id: 120 + c.sequence, paymentType: "OutBound", amount: c.residual,
+          reconciledInvoiceIds: [], state: "NotPaid", ref: fields.ref })
+        return
+      }
+      case "postRefund": refunds.get(step.refundCredit!.sequence)!.state = "Paid"; return
+      case "reconcileRefund": {
+        const c = step.refundCredit!
+        refunds.get(c.sequence)!.reconciledInvoiceIds = [Number(c.creditId)]
+        const target = previous[c.sequence - 1]?.credit ?? credit!
+        target.amountResidual = 0
+        return
+      }
       default: throw new Error("Unexpected write")
     }
   }
-  return { draft, order, line, picking, move, invoice, payment, calls, read, write, pickings, moves, invoices, payments }
+  const secondary = { ...order, id: 28, state: "Sale", invoiceIds: [75] }
+  const previewOrders = (current: SalesProgress, input: string) => reviewCombinedOrders({organizationId: 7n, companyId: 4n}, current, input,
+    async (resource, id) => ({ data: resource === "sale-orders" && id === 28n ? secondary : resource === "account-moves" && id === 75n ?
+      { ...invoice, id: 75, saleOrderId: 28, state: "posted", amountTotal: 50, amountResidual: 50 } : null }))
+  return { previewOrders, secondary, refunds, draft, order, line, picking, move, invoice, payment, calls, read, write, pickings, moves, invoices, payments }
 }

@@ -25,6 +25,7 @@ struct BillingBaseline {
     picking_ids: Vec<String>,
     lines: Vec<(String, f64)>,
     quantities: Option<Vec<f64>>,
+    basis_points: Option<u16>,
 }
 
 pub(super) enum Billing {
@@ -87,6 +88,13 @@ impl Billing {
         {
             return Err("Supply one invoice quantity per order line".into());
         }
+        if request
+            .basis_points
+            .is_some_and(|bp| bp == 0 || bp > 10000 || request.quantities.is_some())
+        {
+            return Err("Choose a percentage or quantities, not both".into());
+        }
+        let mut split_total = 0.0;
         let mut selection = std::collections::BTreeMap::new();
         for (index, (&id, (line_id, quantity))) in
             order.order_line.iter().zip(&request.lines).enumerate()
@@ -107,10 +115,22 @@ impl Billing {
             } else {
                 line.qty_to_invoice
             };
-            let selected = request
-                .quantities
-                .as_ref()
-                .map_or(due, |values| values[index]);
+            let selected = if let Some(bp) = request.basis_points {
+                let quantity = if bp == 10000 {
+                    due
+                } else {
+                    due * f64::from(bp) / 10000.0
+                };
+                let subtotal = quantity * line.price_unit * (1.0 - line.discount / 100.0);
+                split_total +=
+                    subtotal + crate::helpers::calculate_tax(ctx, &line.tax_id, subtotal);
+                quantity
+            } else {
+                request
+                    .quantities
+                    .as_ref()
+                    .map_or(due, |values| values[index])
+            };
             if !selected.is_finite()
                 || selected < 0.0
                 || selected > due
@@ -124,6 +144,17 @@ impl Billing {
                 || due + line.qty_invoiced > line.product_uom_qty + 1e-9
             {
                 return Err("Invoice quantities changed. Review the delivery again".into());
+            }
+        }
+        if request.basis_points.is_some() {
+            let places = super::relations::require_active_currency_id(
+                ctx,
+                order.currency_id,
+                "percentage invoice",
+            )?
+            .decimal_places;
+            if super::money::pilot_money_minor_units(split_total, places)? <= 0 {
+                return Err("Percentage must yield a payable amount".into());
             }
         }
         if !selection.values().any(|qty| *qty > 0.0) {

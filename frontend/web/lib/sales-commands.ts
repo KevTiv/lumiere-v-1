@@ -32,7 +32,7 @@ export async function submitSalesStep(company: bigint, step: SalesProgress, valu
         return { id: String(moveId), lineId: String(lineId), revision, demand: quantity, recorded, quantity: quantityDone }
       }),
     })
-    case "startReturn": return submit({ kind: "return", sequence: 1, lineId: String(recordId(values.lineId)),
+    case "startReturn": return submit({ kind: "return", sequence: (step.returnSequence ?? 0) + 1, lineId: String(recordId(values.lineId)),
       quantity: Number(values.quantity), reason: values.reason.trim() })
     case "confirmReturn": return confirmReturnOrderCommand(company, recordId(step.returnId))
     case "prepareReturn": return confirmStockPickingCommand(company, recordId(step.returnPickingId))
@@ -58,22 +58,33 @@ export async function submitSalesStep(company: bigint, step: SalesProgress, valu
     case "postInvoice": return postInvoiceCommand({
       moveId: recordId(step.stage === "postCredit" ? step.creditId : step.invoiceId), cogsAccountId: recordId(values.cogsAccountId), inventoryAccountId: recordId(values.inventoryAccountId),
     })
+    case "combined":
+    case "refund":
     case "deposit":
     case "receive": {
+      const credit = step.credits?.find(c => String(c.creditId) === values.creditId)
       const params = toCreatePaymentParamsFromManualForm({
         date: values.date, ref: values.ref, journalId: values.journalId, partnerId: step.partnerId,
-        currencyId: step.currencyId, amount: Number(values.amount), paymentType: "InBound", partnerType: "Customer",
+        currencyId: step.currencyId, amount: step.stage === "refund" ? credit?.residual ?? 0 : Number(values.amount), paymentType: step.stage === "refund" ? "OutBound" : "InBound", partnerType: "Customer",
       }, company)
       if (!params?.date || !params.ref) throw new Error("Enter the date, journal and receipt reference.")
+      const details = { amount: params.amount, journalId: String(params.journalId), dateMicros: Number(params.date.microsSinceUnixEpoch), reference: params.ref }
+      if (step.stage === "refund") {
+        if (!credit || credit.refundId || !credit.residual) throw new Error("Choose an outstanding credit.")
+        return submit({ kind: "refund", sequence: credit.sequence, creditId: String(credit.creditId), ...details })
+      }
+      if (step.stage === "combined") return submit({ kind: "combined", orders: step.orders, ...details })
       if (step.stage === "deposit" || !step.paymentSequence) return submit({
-        kind: "collection", sequence: step.collectionSequence, balances: step.balances, amount: params.amount,
-        journalId: String(params.journalId), dateMicros: Number(params.date.microsSinceUnixEpoch),
-        reference: params.ref, deposit: step.stage === "deposit",
+        kind: "collection", sequence: step.collectionSequence, balances: step.balances, ...details, deposit: step.stage === "deposit",
       })
       const invoiceId = recordId(step.invoiceId)
       const suffix = step.paymentSequence === 1 ? "" : `:${step.paymentSequence}`
       return createAccountPaymentCommand({ ...params, idempotencyKey: `sales-invoice:${invoiceId}${suffix}` })
     }
+    case "reconcileRefund": return registerPaymentOnInvoiceCommand({
+      paymentId: recordId(step.paymentId), invoiceIds: [recordId(step.refundCredit?.creditId)], isBill: false,
+    })
+    case "postRefund":
     case "postPayment": return postAccountPaymentCommand(recordId(step.paymentId))
     case "reconcile": return registerPaymentOnInvoiceCommand({
       paymentId: recordId(step.paymentId), invoiceIds: step.allocationIds ?? [recordId(step.invoiceId)], isBill: false,

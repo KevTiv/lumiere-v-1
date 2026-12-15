@@ -195,8 +195,9 @@ fn validate_return_lines_against_sale_order(
     lines: &[CreateReturnOrderLineParams],
     exclude_return_order_id: Option<u64>,
 ) -> Result<(), String> {
+    let mut requested = std::collections::BTreeMap::<u64, f64>::new();
     for line in lines {
-        if line.product_uom_qty <= 0.0 {
+        if !line.product_uom_qty.is_finite() || line.product_uom_qty <= 0.0 {
             return Err("Return quantity must be greater than zero".to_string());
         }
         if let Some(sol_id) = line.sale_order_line_id {
@@ -219,11 +220,17 @@ fn validate_return_lines_against_sale_order(
                 .filter(|r| {
                     r.sale_order_line_id == Some(sol_id)
                         && Some(r.return_order_id) != exclude_return_order_id
+                        // Received goods already reduced qty_delivered. Only
+                        // outstanding authorizations still reserve quantity.
+                        && ctx.db.return_order().id().find(r.return_order_id).is_some_and(|o|
+                            o.sale_order_id==Some(sale_order_id) && matches!(o.state.as_str(),"draft"|"confirmed"))
                 })
                 .map(|r| r.product_uom_qty)
                 .sum();
             let residual = (sol.qty_delivered - already_returned).max(0.0);
-            if line.product_uom_qty > residual + f64::EPSILON {
+            let total = requested.entry(sol_id).or_default();
+            *total += line.product_uom_qty;
+            if *total > residual + f64::EPSILON {
                 return Err(format!(
                     "Return quantity {} exceeds residual delivered quantity {} on sale order line {} (delivered {}, already returned {})",
                     line.product_uom_qty, residual, sol_id, sol.qty_delivered, already_returned

@@ -313,7 +313,7 @@ base("reviewed Sales workflow resumes after a lost payment response", async ({ p
     await expect(button(action)).toBeVisible()
     for (const field of await page.locator("input[name]").all()) {
       const name = await field.getAttribute("name")
-      if (name === "amount" || name?.startsWith("quantity-") || name?.startsWith("invoice-")) continue
+      if (name === "percentage" || name === "amount" || name?.startsWith("quantity-") || name?.startsWith("invoice-")) continue
       await field.fill(name === "date" ? "2026-03-01" : name === "ref" ? "Deposit 27" : "15")
     }
     await page.getByRole("checkbox").check()
@@ -390,7 +390,7 @@ base("reviewed Sales workflow applies an advance, splits billing, clears the ban
   await submit("Confirm transfer")
   await submit("Reserve stock")
   await submit("Validate delivery")
-  await submit("Create invoice", { ...journal, "invoice-61": "3" })
+  await submit("Create invoice", { ...journal, percentage: "30" })
   await submit("Post invoice", accounts)
   await submit("Reconcile payment")
   await submit("Create invoice", journal)
@@ -411,5 +411,48 @@ base("reviewed Sales workflow applies an advance, splits billing, clears the ban
   await submit("Create credit note", journal)
   await submit("Post credit note", accounts)
   await expect(page.getByText("Credit note #90 · 20")).toBeVisible()
-  await expect(page.getByText("Credit note posted. Any cash refund is separate.")).toBeVisible()
+  await expect(page.getByText("Credit note posted.")).toBeVisible()
+  await submit("Record customer refund", { journalId: "3", date: "2026-03-03", ref: "Payout" })
+  await submit("Post refund")
+  await submit("Apply refund to credit")
+  await expect(page.getByText("Return #31 · Credit #90 · Outstanding 0")).toBeVisible()
+  await submit("Request return", { quantity: "8", reason: "Wrong size" })
+  await submit("Confirm return")
+  await submit("Confirm incoming transfer")
+  await submit("Reserve return")
+  await submit("Receive returned goods")
+  await submit("Create credit note", journal)
+  await submit("Post credit note", accounts)
+  await expect(page.getByText("Credit note #91 · 80")).toBeVisible()
+  await expect(button("Review · Request return")).toHaveCount(0)
+})
+
+base("reviewed Sales workflow shows all cross-order targets before combining a payment", async ({ page }) => {
+  base.setTimeout(90_000)
+  await page.goto("/sales-continuation?split")
+  const button = (name: string) => page.getByRole("button", { name, exact: true })
+  async function submit(action: string, values: Record<string, string> = {}) {
+    await button(`Review · ${action}`).click()
+    if (action === "Combine orders") {
+      await page.getByLabel("Other order IDs, separated by commas").fill("28")
+      await button("Check balances").click()
+      await expect(page.getByText("Order #28 · Invoice #75 · 50")).toBeVisible()
+      await expect(page.getByLabel("Full payment received")).toHaveValue("150")
+    }
+    for (const [name, value] of Object.entries(values)) await page.locator(`input[name="${name}"]`).fill(value)
+    await page.getByRole("checkbox").check()
+    await button(action).click()
+    await expect(button(action)).toHaveCount(0)
+  }
+  await button("Continue Sales workflow").click()
+  for (const step of ["Confirm order", "Confirm transfer", "Reserve stock", "Validate delivery"]) await submit(step)
+  await submit("Create invoice", { journalId: "1", defaultIncomeAccountId: "4", receivableAccountId: "2" })
+  await submit("Post invoice", { cogsAccountId: "5", inventoryAccountId: "6" })
+  await submit("Combine orders", { journalId: "3", date: "2026-03-01", ref: "Combined" })
+  await button("Reopen conversation").click()
+  await button("Continue Sales workflow").click()
+  await submit("Post payment")
+  await expect(page.getByText("Apply in order to #71, #75.")).toBeVisible()
+  await submit("Reconcile payment")
+  await expect(page.getByText("Reconciled · Invoice balance 0")).toBeVisible()
 })

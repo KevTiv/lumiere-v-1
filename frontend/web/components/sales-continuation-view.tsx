@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Button } from "@lumiere/ui/components/button"
 import { accountPaymentHref, invoiceRecordPageHref, stockTransferRecordPageHref } from "@lumiere/erp-shared/record-links"
-import { advanceSales, salesCommands, type SalesPermission, type SalesProgress } from "../lib/sales-continuation"
+import { advanceSales, combinedTotal, type Share, salesCommands, type SalesPermission, type SalesProgress } from "../lib/sales-continuation"
 
 const fields = {
   invoice: [
@@ -24,12 +24,33 @@ const fields = {
 
 type Props = {
   read: () => Promise<SalesProgress>
+  previewOrders?: (progress: SalesProgress, input: string) => Promise<Share[]>
   permitted: SalesPermission
   write: (progress: SalesProgress, values: Record<string, string>) => Promise<void>
 }
 
-export function SalesContinuationView({ read, permitted, write }: Props) {
+export function SalesContinuationView({ read, permitted, write, previewOrders }: Props) {
   const [progress, setProgress] = useState<SalesProgress>()
+  const [percentage, setPercentage] = useState("")
+  const [otherOrders, setOtherOrders] = useState("")
+  const [shares, setShares] = useState<Share[]>()
+  function clearSelection() {
+    setPercentage("")
+    setOtherOrders("")
+    setShares(undefined)
+  }
+  async function preview() {
+    if (!progress || !previewOrders || pending.current) return
+    pending.current = true
+    setBusy(true)
+    setMessage("")
+    try {
+      const result = await previewOrders(progress, otherOrders)
+      if (active.current) setShares(result)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not load the other orders.")
+    } finally { pending.current = false; setBusy(false) }
+  }
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
   const [alternative, setAlternative] = useState<keyof typeof salesCommands>()
@@ -48,7 +69,7 @@ export function SalesContinuationView({ read, permitted, write }: Props) {
     setBusy(true)
     setMessage("")
     try {
-      const current = progress && values ? await advanceSales(alternative ? { ...progress, stage: alternative } : progress, read,
+      const current = progress && values ? await advanceSales(alternative ? { ...progress, stage: alternative, orders: shares ?? progress.orders } : progress, read,
         (resource, action) => active.current && permitted(resource, action),
         step => write(step, values), values) : await read()
       if (!active.current) return
@@ -60,6 +81,7 @@ export function SalesContinuationView({ read, permitted, write }: Props) {
       setReview(false)
       setMessage(error instanceof Error ? error.message : "The outcome is unconfirmed. Refresh the records.")
     } finally {
+      clearSelection()
       setAlternative(undefined)
       pending.current = false
       setBusy(false)
@@ -71,7 +93,8 @@ export function SalesContinuationView({ read, permitted, write }: Props) {
   const allowed = command && permitted(command[1], command[2])
   const inputs = stage === "invoice" || stage === "credit" ? fields.invoice :
     stage === "postInvoice" || stage === "postCredit" ? fields.postInvoice :
-    stage === "receive" || stage === "deposit" ? fields.receive : []
+    stage === "refund" ? [["journalId", "Bank or cash journal ID"], ["date", "Refund date"], ["ref", "Refund reference"]] :
+    stage === "receive" || stage === "deposit" || stage === "combined" ? fields.receive : []
   const maximum = stage === "deposit" ? progress?.amount : progress?.balance
   const inputStyle = "mt-1 block min-h-9 w-full rounded-md border bg-background px-2 text-sm"
   return (
@@ -91,11 +114,17 @@ export function SalesContinuationView({ read, permitted, write }: Props) {
         {progress.returnId && <p>Return #{String(progress.returnId)} · {progress.returnQuantity} units · {progress.returnReason}</p>}
         {progress.returnPickingId && <a className="underline" href={stockTransferRecordPageHref(progress.returnPickingId)}>Incoming transfer #{String(progress.returnPickingId)}</a>}
         {progress.creditId && <a className="block underline" href={invoiceRecordPageHref(progress.creditId)}>Credit note #{String(progress.creditId)} · {progress.creditValue}</a>}
-        {stage === "credited" && <p role="status">Credit note posted. Any cash refund is separate.</p>}
+        {stage === "credited" && <p role="status">Credit note posted.</p>}
+        {progress.credits?.map(c => <p key={String(c.creditId)}>
+          Return #{String(c.returnId)} · Credit #{String(c.creditId)} · Outstanding {c.residual}
+          {c.refundId && <a className="ml-1 underline" href={accountPaymentHref(c.refundId)}>Refund #{String(c.refundId)}</a>}
+        </p>)}
+        {progress.orders?.map(part => <p key={part.orderId}>Order #{part.orderId} · {combinedTotal([part])}</p>)}
+        {stage === "reconcileRefund" && <p>Apply refund to credit #{String(progress.refundCredit?.creditId)} · {progress.paymentAmount}</p>}
         {progress.bankLineId && <p>Bank statement line #{String(progress.bankLineId)} · {progress.bankSettled ? "Reconciled" : "Pending approval or completion"}</p>}
         {!review && progress.alternatives?.map(next => {
           const [label, resource, action] = salesCommands[next]
-          return permitted(resource, action) && <Button key={next} type="button" variant="outline" size="sm" disabled={busy}
+          return (next !== "combined" || previewOrders) && permitted(resource, action) && <Button key={next} type="button" variant="outline" size="sm" disabled={busy}
             onClick={() => { setAlternative(next); setReview(true) }}>Review · {label}</Button>
         })}
         {command && <>
@@ -127,12 +156,36 @@ export function SalesContinuationView({ read, permitted, write }: Props) {
                     </label>
                   ))}
                 </>}
-                {stage === "invoice" && progress.items?.filter(item => item.quantity > 0).map(item =>
+                {stage === "invoice" && !!progress.items?.length && <label className="block text-xs">
+                  Percentage of each remaining billable line (optional)
+                  <input className={inputStyle} type="number" step="0.01" min="0.01" max="100" name="percentage" value={percentage}
+                    disabled={busy} onChange={event => setPercentage(event.target.value)} />
+                  {percentage && <span>Invoice amount · {Number(((progress.due ?? 0) * Number(percentage) / 100).toFixed(6))}</span>}
+                </label>}
+                {stage === "invoice" && !percentage && progress.items?.filter(item => item.quantity > 0).map(item =>
                   <label key={item.id} className="block text-xs">
                     {item.name} · Invoice up to {item.quantity} units now
                     <input className={inputStyle} type="number" step="any" min="0" max={item.quantity}
                       name={`invoice-${item.id}`} required defaultValue={item.quantity} disabled={busy} />
                   </label>)}
+                {stage === "combined" && <>
+                  <label>Other order IDs, separated by commas
+                    <input className={inputStyle} value={otherOrders} disabled={busy} required
+                      onChange={event => { setShares(undefined); setOtherOrders(event.target.value) }} />
+                  </label>
+                  <Button type="button" disabled={busy || !otherOrders} size="sm" onClick={() => void preview()}>Check balances</Button>
+                  {shares && <>
+                    {shares.map(part => <p key={part.orderId}>Order #{part.orderId} · {part.balances.map(([key,n]) => `Invoice #${key} · ${n}`).join(", ")}</p>)}
+                    <label>Full payment received<input className={inputStyle} name="amount" readOnly value={combinedTotal(shares)} /></label>
+                  </>}
+                </>}
+                {stage === "refund" && <label>Credit to refund in full
+                  <select className={inputStyle} name="creditId" required disabled={busy}>
+                    {progress.credits?.filter(c => c.residual > 0 && !c.refundId).map(c =>
+                      <option key={String(c.creditId)} value={String(c.creditId)}>Credit #{String(c.creditId)} · {c.residual}</option>)}
+                  </select>
+                  This records an outbound payment in the ledger. It does not send funds to the customer.
+                </label>}
                 {stage === "startReturn" && <>
                   <label>Delivered item
                     <select className={inputStyle} name="lineId" required disabled={busy}>
@@ -162,14 +215,14 @@ export function SalesContinuationView({ read, permitted, write }: Props) {
                   </label>
                 ))}
                 <label className="flex items-start gap-2 text-xs">
-                  <input type="checkbox" required disabled={busy} />
+                  <input key={stage === "combined" ? JSON.stringify(shares) ?? "empty" : percentage} type="checkbox" required disabled={busy || (stage === "combined" && !shares)} />
                   {stage === "deliver" ? "I verified the quantities delivered and any remaining backorder." :
-                   stage === "receive" || stage === "deposit" || stage === "bank" ? "I verified this amount was received and this receipt has not been recorded separately." :
+                   stage === "receive" || stage === "deposit" || stage === "bank" || stage === "combined" ? "I verified this amount was received and this receipt has not been recorded separately." :
                    "I reviewed the linked records and authorize this step."}
                 </label>
                 <div className="flex flex-wrap gap-2">
-                  <Button type="submit" size="sm" disabled={busy}>{command[0]}</Button>
-                  <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => { setAlternative(undefined); setReview(false) }}>Cancel</Button>
+                  <Button type="submit" size="sm" disabled={busy || (stage === "combined" && !shares)}>{command[0]}</Button>
+                  <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => { clearSelection(); setAlternative(undefined); setReview(false) }}>Cancel</Button>
                 </div>
               </form>}
         </>}

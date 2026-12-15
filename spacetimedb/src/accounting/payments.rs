@@ -277,13 +277,21 @@ pub(crate) fn insert_balanced_payment_lines_and_post(
                     &payment_type,
                 )
             });
+    let refund_account = super::reviewed_sales::refund_account(ctx, payment)?;
     let (clearing_account_id, clearing_label) = resolve_payment_clearing_account(
         ctx,
         payment.organization_id,
         payment.company_id,
-        payment_type.clone(),
-        preferred_clearing,
+        if refund_account.is_some() {
+            PaymentType::InBound
+        } else {
+            payment_type.clone()
+        },
+        refund_account.or(preferred_clearing),
     )?;
+    if refund_account.is_some_and(|id| id != clearing_account_id) {
+        return Err("Refund receivable account changed".into());
+    }
 
     let (bank_debit, bank_credit, clear_debit, clear_credit) = match payment_type {
         PaymentType::InBound => (amount, 0.0, 0.0, amount),
@@ -455,7 +463,11 @@ pub fn create_payment(
     organization_id: u64,
     params: CreatePaymentParams,
 ) -> Result<(), String> {
-    if params.idempotency_key.starts_with("reviewed-sales-order:") {
+    if params.idempotency_key.starts_with("reviewed-sales-order:")
+        || params
+            .idempotency_key
+            .starts_with("reviewed-refund-sales-order:")
+    {
         return Err("Use the reviewed Sales receipt operation".into());
     }
     create_order_payment(ctx, organization_id, params)

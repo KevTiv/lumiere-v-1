@@ -18,7 +18,7 @@ use crate::inventory::stock::{
     DoneStockMoveParams,
 };
 use crate::sales::return_orders::{
-    create_return_order, return_order_creation, CreateReturnOrderLineParams,
+    create_return_order, return_order, return_order_creation, CreateReturnOrderLineParams,
     CreateReturnOrderParams,
 };
 use crate::sales::sales_core::{sale_order, sale_order_line, SaleOrder};
@@ -31,6 +31,15 @@ const COLLECTION: &str = "sales_collection";
 const TARGET: &str = "sales_collection_target";
 const DELIVERY: &str = "sales_delivery";
 const RETURN: &str = "sales_return";
+const REFUND: &str = "sales_refund";
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Share {
+    order_id: String,
+    sequence: u32,
+    balances: Vec<(String, f64)>,
+}
 
 #[derive(Deserialize)]
 #[serde(
@@ -53,6 +62,21 @@ enum Request {
         date_micros: i64,
         reference: String,
         deposit: bool,
+    },
+    Combined {
+        orders: Vec<Share>,
+        amount: f64,
+        journal_id: String,
+        date_micros: i64,
+        reference: String,
+    },
+    Refund {
+        sequence: u32,
+        credit_id: String,
+        amount: f64,
+        journal_id: String,
+        date_micros: i64,
+        reference: String,
     },
     Bank {
         sequence: u32,
@@ -168,9 +192,6 @@ pub fn execute_reviewed_sale_step(
                 return Ok(());
             }
             let reference = reference.trim();
-            if reference.is_empty() || reference.len() > 120 || date_micros <= 0 {
-                return Err("Check the receipt date and reference".into());
-            }
             check_collection(
                 ctx,
                 &order,
@@ -180,52 +201,92 @@ pub fn execute_reviewed_sale_step(
                 deposit,
                 Some(reference),
             )?;
-            let p = CreatePaymentParams {
-                idempotency_key: format!("reviewed-{k}"),
-                company_id,
-                payment_type: PaymentType::InBound,
-                partner_type: PartnerType::Customer,
-                partner_id: order.partner_invoice_id,
-                currency_id: order.currency_id,
-                amount,
-                journal_id: number(&journal_id)?,
-                date: Some(Timestamp::from_micros_since_unix_epoch(date_micros)),
-                ref_: Some(reference.into()),
-                memo: None,
-            };
-            let payment_key = p.idempotency_key.clone();
-            let fingerprint = format!("{p:?}");
-            super::payments::create_order_payment(ctx, org, p)?;
-            let payment = replayed_result(
+            save_payment(
                 ctx,
-                org,
-                company_id,
-                "create_payment",
-                &payment_key,
-                &fingerprint,
-            )?
-            .ok_or("Missing payment receipt")?;
-            record_result(
-                ctx,
-                org,
-                company_id,
-                TARGET,
-                payment.to_string(),
-                request_json.clone(),
-                "sale_order",
-                order.id,
-            );
-            record_result(
-                ctx,
-                org,
-                company_id,
+                &order,
                 COLLECTION,
-                k,
+                vec![k],
+                amount,
+                &journal_id,
+                date_micros,
+                reference,
                 request_json,
-                "account_payment",
-                payment,
-            );
-            Ok(())
+            )
+        }
+        Request::Combined {
+            orders,
+            amount,
+            journal_id,
+            date_micros,
+            reference,
+        } => {
+            check_permission(ctx, org, "payment", "create")?;
+            let first = orders.first().ok_or("Missing orders")?;
+            let k = key(order.id, first.sequence)?;
+            if replayed_result(ctx, org, company_id, COLLECTION, &k, &request_json)?.is_some() {
+                return Ok(());
+            }
+            let (keys, _) = combined_targets(ctx, &order, &orders, amount, reference.trim(), None)?;
+            save_payment(
+                ctx,
+                &order,
+                COLLECTION,
+                keys,
+                amount,
+                &journal_id,
+                date_micros,
+                reference.trim(),
+                request_json,
+            )
+        }
+        Request::Refund {
+            sequence,
+            credit_id,
+            amount,
+            journal_id,
+            date_micros,
+            reference,
+        } => {
+            check_permission(ctx, org, "payment", "create")?;
+            check_permission(ctx, org, "account_move", "read")?;
+            let k = key(order.id, sequence)?;
+            if replayed_result(ctx, org, company_id, REFUND, &k, &request_json)?.is_some() {
+                return Ok(());
+            }
+            let credit = credit_for_return(ctx, &order, sequence)?;
+            check_refund(ctx, &order, &credit, number(&credit_id)?, amount)?;
+            for n in 1..=64 {
+                let Some(saved) = ctx.db.accounting_operation_receipt().id().find(&receipt_id(
+                    org,
+                    company_id,
+                    REFUND,
+                    &key(order.id, n)?,
+                )) else {
+                    continue;
+                };
+                let prior = ctx
+                    .db
+                    .account_payment()
+                    .id()
+                    .find(saved.result_id)
+                    .ok_or("Refund unavailable")?;
+                if prior.ref_.as_deref() == Some(reference.trim())
+                    || prior.reconciled_invoice_ids.is_empty()
+                {
+                    return Err("Use a new reference and complete earlier refunds".into());
+                }
+            }
+            save_payment(
+                ctx,
+                &order,
+                REFUND,
+                vec![k],
+                amount,
+                &journal_id,
+                date_micros,
+                reference.trim(),
+                request_json,
+            )
         }
         Request::Bank {
             sequence,
@@ -445,9 +506,9 @@ fn check_collection(
                     && p.currency_id == order.currency_id
                     && p.state == PaymentState::Paid
                     && !p.reconciled_invoice_ids.is_empty()
-                    && p.reconciled_invoice_ids
-                        .iter()
-                        .all(|i| order.invoice_ids.contains(i))
+                    && (p.reconciled_invoice_ids.iter().all(|i| order.invoice_ids.contains(i)) ||
+                    ctx.db.accounting_operation_receipt().id().find(&receipt_id(org,company,TARGET,&p.id.to_string()))
+                    .is_some_and(|target|matches!(serde_json::from_str::<Request>(&target.payload_fingerprint),Ok(Request::Combined{orders,..}) if orders.iter().any(|o|o.order_id==order.id.to_string()) && orders.iter().flat_map(|o|o.balances.iter().map(|(id,_)|id.clone())).eq(p.reconciled_invoice_ids.iter().map(u64::to_string)))))
                     && p.reconciled_bill_ids.is_empty()
             })
             .ok_or("Apply the earlier receipt first")?;
@@ -510,22 +571,71 @@ pub(super) fn check_target(
                 && matches!(s.state, SaleState::Sale | SaleState::Done)
         })
         .ok_or("Sales payment target changed")?;
-    let Request::Collection {
-        balances,
-        deposit,
-        amount,
-        journal_id,
-        date_micros,
-        reference,
-        ..
-    } = serde_json::from_str(&target.payload_fingerprint).map_err(|_| "Invalid payment target")?
-    else {
-        return Err("Wrong receipt type".into());
+    let request: Request =
+        serde_json::from_str(&target.payload_fingerprint).map_err(|_| "Invalid payment target")?;
+    let (amount, journal_id, date_micros, reference, direction, open) = match request {
+        Request::Collection {
+            balances,
+            deposit,
+            amount,
+            journal_id,
+            date_micros,
+            reference,
+            ..
+        } => {
+            let open = open_invoices(ctx, &order)?;
+            if !deposit && open != balances {
+                return Err("Reviewed invoices changed".into());
+            }
+            (
+                amount,
+                journal_id,
+                date_micros,
+                reference,
+                PaymentType::InBound,
+                open,
+            )
+        }
+        Request::Combined {
+            orders,
+            amount,
+            journal_id,
+            date_micros,
+            reference,
+        } => {
+            combined_targets(ctx, &order, &orders, amount, reference.trim(), Some(p.id))?;
+            (
+                amount,
+                journal_id,
+                date_micros,
+                reference,
+                PaymentType::InBound,
+                orders.into_iter().flat_map(|s| s.balances).collect(),
+            )
+        }
+        Request::Refund {
+            sequence,
+            credit_id,
+            amount,
+            journal_id,
+            date_micros,
+            reference,
+        } => {
+            let credit = credit_for_return(ctx, &order, sequence)?;
+            check_refund(ctx, &order, &credit, number(&credit_id)?, amount)?;
+            (
+                amount,
+                journal_id,
+                date_micros,
+                reference,
+                PaymentType::OutBound,
+                vec![(credit_id, amount)],
+            )
+        }
+        _ => return Err("Wrong receipt type".into()),
     };
-    let open = open_invoices(ctx, &order)?;
-    if (!deposit && open != balances)
-        || p.amount != amount
-        || p.payment_type != PaymentType::InBound
+    if p.amount != amount
+        || p.payment_type != direction
         || p.partner_type != PartnerType::Customer
         || p.journal_id != number(&journal_id)?
         || p.date.to_micros_since_unix_epoch() != date_micros
@@ -696,8 +806,24 @@ fn start_return(
     if replayed_result(ctx, org, company, RETURN, &k, &fingerprint)?.is_some() {
         return Ok(());
     }
-    if sequence != 1
-        || order.invoice_ids.is_empty()
+    let mut returned = std::collections::BTreeMap::<u64, f64>::new();
+    for n in 1..sequence {
+        credit_for_return(ctx, order, n)?;
+        let prior = ctx
+            .db
+            .accounting_operation_receipt()
+            .id()
+            .find(&receipt_id(org, company, RETURN, &key(order.id, n)?))
+            .ok_or("Missing return")?;
+        let Request::Return {
+            line_id, quantity, ..
+        } = serde_json::from_str(&prior.payload_fingerprint).map_err(|_| "Invalid return")?
+        else {
+            return Err("Wrong return receipt".into());
+        };
+        *returned.entry(number(&line_id)?).or_default() += quantity;
+    }
+    if order.invoice_ids.is_empty()
         || order.order_line.iter().any(|id| {
             ctx.db.sale_order_line().id().find(id).is_none_or(|line| {
                 line.organization_id != org
@@ -705,7 +831,10 @@ fn start_return(
                     || line.order_id != order.id
                     || (line.qty_invoiced - line.product_uom_qty).abs() > 1e-9
                     || (line.product_type.as_deref() != Some("service")
-                        && (line.qty_delivered - line.product_uom_qty).abs() > 1e-9)
+                        && (line.qty_delivered + returned.get(id).copied().unwrap_or_default()
+                            - line.product_uom_qty)
+                            .abs()
+                            > 1e-9)
             })
         })
         || !open_invoices(ctx, order)?.is_empty()
@@ -769,4 +898,253 @@ fn start_return(
         result.return_order_id,
     );
     Ok(())
+}
+
+fn save_payment(
+    ctx: &ReducerContext,
+    order: &SaleOrder,
+    kind: &str,
+    keys: Vec<String>,
+    amount: f64,
+    journal_id: &str,
+    date_micros: i64,
+    reference: &str,
+    request_json: String,
+) -> Result<(), String> {
+    let (org, company_id) = (order.organization_id, order.company_id);
+    if reference.is_empty() || reference.len() > 120 || date_micros <= 0 {
+        return Err("Check the payment date and reference".into());
+    }
+    let k = keys.first().ok_or("Missing allocation")?;
+    let p = CreatePaymentParams {
+        idempotency_key: if kind == REFUND {
+            format!("reviewed-refund-{k}")
+        } else {
+            format!("reviewed-{k}")
+        },
+        company_id,
+        payment_type: if kind == REFUND {
+            PaymentType::OutBound
+        } else {
+            PaymentType::InBound
+        },
+        partner_type: PartnerType::Customer,
+        partner_id: order.partner_invoice_id,
+        currency_id: order.currency_id,
+        amount,
+        journal_id: number(journal_id)?,
+        date: Some(Timestamp::from_micros_since_unix_epoch(date_micros)),
+        ref_: Some(reference.into()),
+        memo: None,
+    };
+    let payment_key = p.idempotency_key.clone();
+    let fingerprint = format!("{p:?}");
+    super::payments::create_order_payment(ctx, org, p)?;
+    let payment = replayed_result(
+        ctx,
+        org,
+        company_id,
+        "create_payment",
+        &payment_key,
+        &fingerprint,
+    )?
+    .ok_or("Missing payment receipt")?;
+    record_result(
+        ctx,
+        org,
+        company_id,
+        TARGET,
+        payment.to_string(),
+        request_json.clone(),
+        "sale_order",
+        order.id,
+    );
+
+    for key in keys {
+        record_result(
+            ctx,
+            org,
+            company_id,
+            kind,
+            key,
+            request_json.clone(),
+            "account_payment",
+            payment,
+        );
+    }
+    Ok(())
+}
+
+// The same payment occupies the next receipt position of every order. The
+// native allocator consumes invoices in the reviewed order, without weights.
+fn combined_targets(
+    ctx: &ReducerContext,
+    order: &SaleOrder,
+    orders: &[Share],
+    amount: f64,
+    reference: &str,
+    payment: Option<u64>,
+) -> Result<(Vec<String>, Vec<u64>), String> {
+    if !(2..=12).contains(&orders.len()) || number(&orders[0].order_id)? != order.id {
+        return Err("Choose two to twelve orders, current order first".into());
+    }
+    let (org, company) = (order.organization_id, order.company_id);
+    let decimals =
+        require_active_currency_id(ctx, order.currency_id, "combined payment")?.decimal_places;
+    let mut total = 0_i64;
+    let mut seen = BTreeSet::new();
+    let mut keys = vec![];
+    let mut ids = vec![];
+    for part in orders {
+        let id = number(&part.order_id)?;
+        let other=ctx.db.sale_order().id().find(id).filter(|s| seen.insert(id) && s.organization_id==org && s.company_id==company && s.partner_invoice_id==order.partner_invoice_id && s.partner_id==order.partner_id && s.currency_id==order.currency_id && matches!(s.state,SaleState::Sale|SaleState::Done)).ok_or("All orders must be distinct confirmed sales for this customer, company and currency")?;
+        let key = key(id, part.sequence)?;
+        let saved = ctx
+            .db
+            .accounting_operation_receipt()
+            .id()
+            .find(&receipt_id(org, company, COLLECTION, &key));
+        if saved.map(|s| s.result_id) != payment
+            || part.balances.is_empty()
+            || open_invoices(ctx, &other)? != part.balances
+        {
+            return Err("Order receipts or outstanding invoices changed".into());
+        }
+        let mut subtotal = 0.0;
+        for (invoice, balance) in &part.balances {
+            ids.push(number(invoice)?);
+            subtotal += balance;
+            total = total
+                .checked_add(pilot_money_minor_units(*balance, decimals)?)
+                .ok_or("Payment amount overflow")?;
+        }
+        if payment.is_none() {
+            check_collection(
+                ctx,
+                &other,
+                part.sequence,
+                &part.balances,
+                subtotal,
+                false,
+                Some(reference),
+            )?;
+        }
+        keys.push(key);
+    }
+    if total <= 0 || total != pilot_money_minor_units(amount, decimals)? {
+        return Err("A combined receipt must clear the reviewed balances".into());
+    }
+    Ok((keys, ids))
+}
+
+fn credit_for_return(
+    ctx: &ReducerContext,
+    order: &SaleOrder,
+    sequence: u32,
+) -> Result<super::journal_entries::AccountMove, String> {
+    let receipt = ctx
+        .db
+        .accounting_operation_receipt()
+        .id()
+        .find(&receipt_id(
+            order.organization_id,
+            order.company_id,
+            RETURN,
+            &key(order.id, sequence)?,
+        ))
+        .ok_or("Missing prior return")?;
+    let credit = ctx
+        .db
+        .return_order()
+        .id()
+        .find(receipt.result_id)
+        .filter(|r| {
+            r.organization_id == order.organization_id
+                && r.company_id == order.company_id
+                && r.sale_order_id == Some(order.id)
+                && r.state == "refunded"
+        })
+        .and_then(|r| r.credit_move_id)
+        .ok_or("Finish receiving and crediting the prior return")?;
+    ctx.db
+        .account_move()
+        .id()
+        .find(credit)
+        .filter(|m| {
+            m.organization_id == order.organization_id
+                && m.company_id == order.company_id
+                && m.sale_order_id == Some(order.id)
+                && m.partner_id == Some(order.partner_invoice_id)
+                && m.currency_id == order.currency_id
+                && m.move_type == MoveType::OutRefund
+                && m.state == AccountMoveState::Posted
+        })
+        .ok_or("Post the matching customer credit note first".into())
+}
+
+fn check_refund(
+    ctx: &ReducerContext,
+    order: &SaleOrder,
+    credit: &super::journal_entries::AccountMove,
+    id: u64,
+    amount: f64,
+) -> Result<(), String> {
+    let decimals =
+        require_active_currency_id(ctx, order.currency_id, "customer refund")?.decimal_places;
+    if credit.id != id
+        || pilot_money_minor_units(amount, decimals)? <= 0
+        || credit.amount_residual != amount
+        || !open_invoices(ctx, order)?.is_empty()
+    {
+        return Err("Refund the exact outstanding customer credit on a settled sale".into());
+    }
+    Ok(())
+}
+
+// An outbound customer refund debits the credit note's receivable account.
+// Its bank/cash leg still has the opposite sign to an inbound payment.
+pub(super) fn refund_account(
+    ctx: &ReducerContext,
+    p: &AccountPayment,
+) -> Result<Option<u64>, String> {
+    if p.payment_type != PaymentType::OutBound
+        || p.partner_type != PartnerType::Customer
+        || !is_bound(ctx, p)
+    {
+        return Ok(None);
+    }
+    let target = ctx
+        .db
+        .accounting_operation_receipt()
+        .id()
+        .find(&receipt_id(
+            p.organization_id,
+            p.company_id,
+            TARGET,
+            &p.id.to_string(),
+        ))
+        .ok_or("Missing refund target")?;
+    let Request::Refund { credit_id, .. } =
+        serde_json::from_str(&target.payload_fingerprint).map_err(|_| "Invalid refund target")?
+    else {
+        return Err("Wrong refund target".into());
+    };
+    let credit = number(&credit_id)?;
+    let mut lines = ctx
+        .db
+        .account_move_line()
+        .move_line_by_move()
+        .filter(&credit)
+        .filter(|l| {
+            l.organization_id == p.organization_id
+                && l.company_id == p.company_id
+                && l.partner_id == Some(p.partner_id)
+                && l.credit > 0.0
+                && is_receivable_or_payable_line_type(l.account_internal_type.as_deref())
+        });
+    let line = lines.next().ok_or("Missing customer credit receivable")?;
+    if lines.next().is_some() {
+        return Err("Refund needs one receivable account".into());
+    }
+    Ok(Some(line.account_id))
 }

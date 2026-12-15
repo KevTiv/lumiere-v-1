@@ -696,7 +696,20 @@ fn split_collection(
         return Err("overbilling permitted".into());
     }
     for (due, qty) in [(10.0, 3.0), (7.0, 7.0)] {
-        bill.metadata = Some(marker(due, qty, &order()?));
+        let mut request: serde_json::Value =
+            serde_json::from_str(&marker(due, qty, &order()?)).unwrap();
+        if due == 10.0 {
+            request["salesBilling"]["basisPoints"] = serde_json::json!(3000);
+            bill.metadata = Some(request.to_string());
+            if create_invoice_from_sale_order(ctx, org, id, bill.clone()).is_ok() {
+                return Err("ambiguous percentage permitted".into());
+            }
+            request["salesBilling"]
+                .as_object_mut()
+                .unwrap()
+                .remove("quantities");
+        }
+        bill.metadata = Some(request.to_string());
         create_invoice_from_sale_order(ctx, org, id, bill.clone())?;
         create_invoice_from_sale_order(ctx, org, id, bill.clone())?;
         let invoice = *order()?.invoice_ids.last().ok_or("missing split invoice")?;
@@ -789,7 +802,7 @@ fn split_collection(
     if !matched.is_reconciled || matched.payment_ids.len() != 1 || matched.amount_residual != 0.0 {
         return Err("unconfirmed bank settlement".into());
     }
-    for invoice in invoices {
+    for &invoice in &invoices {
         expect_close(
             "split invoice balance",
             ctx.db
@@ -801,48 +814,165 @@ fn split_collection(
             0.0,
         )?;
     }
-    let rma = serde_json::json!({"kind":"return","sequence":1,"lineId":order()?.order_line[0].to_string(),"quantity":2.0,"reason":"Damaged"});
-    step(rma.clone())?;
-    step(rma)?;
-    let ret = || {
-        ctx.db
-            .return_order()
-            .return_order_by_company()
-            .filter(&company)
-            .find(|r| r.sale_order_id == Some(id))
-            .ok_or("return missing")
-    };
-    let rid = ret()?.id;
-    confirm_return_order(ctx, org, company, rid)?;
-    let transfer = ret()?.picking_id.ok_or("missing return transfer")?;
-    confirm_stock_picking(ctx, org, transfer, scope(fixture))?;
-    assign_stock_picking(ctx, org, transfer, scope(fixture))?;
-    validate_stock_picking(ctx, org, transfer, scope(fixture))?;
-    expect_close("returned stock", on_hand(ctx, fixture), 2.0)?;
-    create_credit_note_from_return_order(
-        ctx,
-        org,
-        company,
-        rid,
-        CreateCreditNoteFromReturnOrderParams {
-            journal_id: bill.journal_id,
-            default_income_account_id: bill.default_income_account_id,
-            receivable_line: bill.receivable_line,
-            income_line: bill.income_line,
-            metadata: None,
-        },
-    )?;
-    let credit = ret()?.credit_move_id.ok_or("missing credit note")?;
-    post_invoice(ctx, org, credit, cogs, inventory)?;
-    expect_close(
-        "credit value",
-        ctx.db
-            .account_move()
+    for (number, qty) in [(1, 2.0), (2, 8.0)] {
+        let rma = serde_json::json!({"kind":"return","sequence":number,"lineId":order()?.order_line[0].to_string(),"quantity":qty,"reason":"Damaged"});
+        if number == 2 {
+            let mut excessive = rma.clone();
+            excessive["quantity"] = serde_json::json!(9.0);
+            if step(excessive).is_ok() {
+                return Err("over-return allowed".into());
+            }
+        }
+        step(rma.clone())?;
+        step(rma)?;
+        let ret = || {
+            ctx.db
+                .return_order()
+                .return_order_by_company()
+                .filter(&company)
+                .filter(|r| r.sale_order_id == Some(id))
+                .max_by_key(|r| r.id)
+                .ok_or("return missing")
+        };
+        let rid = ret()?.id;
+        confirm_return_order(ctx, org, company, rid)?;
+        let transfer = ret()?.picking_id.ok_or("missing return transfer")?;
+        confirm_stock_picking(ctx, org, transfer, scope(fixture))?;
+        assign_stock_picking(ctx, org, transfer, scope(fixture))?;
+        validate_stock_picking(ctx, org, transfer, scope(fixture))?;
+        expect_close(
+            "returned stock",
+            on_hand(ctx, fixture),
+            if number == 1 { 2.0 } else { 10.0 },
+        )?;
+        create_credit_note_from_return_order(
+            ctx,
+            org,
+            company,
+            rid,
+            CreateCreditNoteFromReturnOrderParams {
+                journal_id: bill.journal_id,
+                default_income_account_id: bill.default_income_account_id,
+                receivable_line: bill.receivable_line.clone(),
+                income_line: bill.income_line.clone(),
+                metadata: None,
+            },
+        )?;
+        let credit = ret()?.credit_move_id.ok_or("missing credit note")?;
+        post_invoice(ctx, org, credit, cogs, inventory)?;
+        expect_close(
+            "credit value",
+            ctx.db
+                .account_move()
+                .id()
+                .find(credit)
+                .ok_or("credit")?
+                .amount_total,
+            unit * qty,
+        )?;
+        if number == 1 {
+            let refund = serde_json::json!({"kind":"refund","sequence":number,"creditId":credit.to_string(),"amount":unit*qty,"reference":"customer payout","dateMicros":ctx.timestamp.to_micros_since_unix_epoch(),"journalId":journal.to_string()});
+            let mut excessive = refund.clone();
+            excessive["amount"] = serde_json::json!(unit * qty + 1.0);
+            if step(excessive).is_ok() {
+                return Err("over-refund allowed".into());
+            }
+            step(refund.clone())?;
+            step(refund.clone())?;
+            let payment = ctx
+                .db
+                .account_payment()
+                .payment_by_org()
+                .filter(&org)
+                .find(|p| p.ref_.as_deref() == Some("customer payout"))
+                .ok_or("missing refund")?;
+            if payment.payment_type != crate::types::PaymentType::OutBound {
+                return Err("wrong refund direction".into());
+            }
+            post_payment(ctx, org, payment.id)?;
+            if register_payment_on_invoice(ctx, org, payment.id, vec![*first], false).is_ok() {
+                return Err("misdirected refund".into());
+            }
+            register_payment_on_invoice(ctx, org, payment.id, vec![credit], false)?;
+            step(refund)?;
+            expect_close(
+                "refunded credit balance",
+                ctx.db
+                    .account_move()
+                    .id()
+                    .find(credit)
+                    .ok_or("missing credit")?
+                    .amount_residual,
+                0.0,
+            )?;
+        }
+    }
+    // Pay two distinct orders with one receipt. Each invoice and each
+    // order must retain its own immutable allocation record.
+    let mut parts = vec![];
+    let mut targets = vec![];
+    let mut orders = vec![];
+    let mut total = 0.0;
+    for (qty, tag) in [(2.0, "combined-left"), (3.0, "combined-right")] {
+        let sale = confirmed_order_with_policy(ctx, fixture, qty, tag, Some("order"))?;
+        create_invoice_from_sale_order(ctx, org, sale, invoice_params(ctx, fixture)?)?;
+        let saved = ctx
+            .db
+            .sale_order()
             .id()
-            .find(credit)
-            .ok_or("credit")?
-            .amount_total,
-        unit * 2.0,
-    )?;
+            .find(sale)
+            .ok_or("missing combined sale")?;
+        let invoice = *saved
+            .invoice_ids
+            .first()
+            .ok_or("missing combined invoice")?;
+        post_invoice(ctx, org, invoice, cogs, inventory)?;
+        total += saved.amount_total;
+        orders.push(sale);
+        targets.push(invoice);
+        parts.push(serde_json::json!({"orderId":sale.to_string(),"sequence":1,"balances":[[invoice.to_string(),saved.amount_total]]}));
+    }
+    let combined = serde_json::json!({"kind":"combined","orders":parts,"amount":total,"reference":"combined receipt","dateMicros":ctx.timestamp.to_micros_since_unix_epoch(),"journalId":journal.to_string()});
+    let submit = |q: serde_json::Value| {
+        crate::accounting::reviewed_sales::execute_reviewed_sale_step(
+            ctx,
+            org,
+            company,
+            orders[0],
+            q.to_string(),
+        )
+    };
+    let mut duplicate = combined.clone();
+    duplicate["orders"][1] = parts[0].clone();
+    if submit(duplicate).is_ok() {
+        return Err("combined duplicate accepted".into());
+    }
+    submit(combined.clone())?;
+    submit(combined.clone())?;
+    let payment = ctx
+        .db
+        .account_payment()
+        .payment_by_org()
+        .filter(&org)
+        .find(|p| p.ref_.as_deref() == Some("combined receipt"))
+        .ok_or("missing combined payment")?;
+    post_payment(ctx, org, payment.id)?;
+    if register_payment_on_invoice(ctx, org, payment.id, vec![targets[1]], false).is_ok() {
+        return Err("changed combined targets".into());
+    }
+    register_payment_on_invoice(ctx, org, payment.id, targets.clone(), false)?;
+    submit(combined)?;
+    for invoice in targets {
+        expect_close(
+            "combined invoice balance",
+            ctx.db
+                .account_move()
+                .id()
+                .find(invoice)
+                .ok_or("missing invoice")?
+                .amount_residual,
+            0.0,
+        )?;
+    }
     Ok(())
 }

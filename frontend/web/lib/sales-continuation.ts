@@ -16,6 +16,10 @@ export const salesCommands = {
   receive: ["Record customer payment", "payment", "create"],
   postPayment: ["Post payment", "payment", "post"],
   reconcile: ["Reconcile payment", "payment", "reconcile"],
+  combined: ["Combine orders", "payment", "create"],
+  refund: ["Record customer refund", "payment", "create"],
+  postRefund: ["Post refund", "payment", "post"],
+  reconcileRefund: ["Apply refund to credit", "payment", "reconcile"],
   deposit: ["Record deposit", "payment", "create"],
   bank: ["Reconcile bank statement line", "account_bank_statement_line", "write"],
   startReturn: ["Request return", "sale_order", "create"],
@@ -46,7 +50,17 @@ interface BillingBaseline {
   lines: [string, number][]
 }
 
+export type Share = { orderId: string; sequence: number; balances: [string, number][] }
+type Credit = { sequence: number; returnId: bigint; creditId: bigint; amount: number; residual: number; refundId?: bigint }
+
 export interface SalesProgress {
+  customerId?: bigint
+  orders?: Share[]
+  share?: number
+  returnSequence?: number
+  credits?: Credit[]
+  refundId?: bigint
+  refundCredit?: Credit
   stage: SalesStage
   orderId: bigint
   partnerId: bigint
@@ -87,7 +101,7 @@ export interface SalesProgress {
   revision: string
 }
 
-export type ReadRecord = (resource: "sale-orders" | "stock-pickings" | "account-moves" | "sales-invoice-results" | "sales-payment-results" | "collections" | "returns" | "return-orders", id: bigint, sequence?: number) =>
+export type ReadRecord = (resource: "sale-orders" | "stock-pickings" | "account-moves" | "sales-invoice-results" | "sales-payment-results" | "collections" | "returns" | "refunds" | "return-orders", id: bigint, sequence?: number) =>
   Promise<{ data: SalesRow | null; relations?: { lines?: SalesRow[]; moves?: SalesRow[] } }>
 
 function requireMatch(value: unknown): asserts value {
@@ -172,7 +186,7 @@ export async function readSalesProgress(scope: OrderToCashScope, draft: AiAction
   let received = 0
   let pickingRevision: number | undefined
   const progress = (stage: SalesStage, detail: Partial<SalesProgress> = {}): SalesProgress => ({
-    stage, orderId, pickingRevision, pickingId, invoiceId, partnerId, amount, currencyId,
+    stage, orderId, customerId: id(order.partnerId), pickingRevision, pickingId, invoiceId, partnerId, amount, currencyId,
     pickingIds, invoiceIds, paymentIds, shipment, shipped, received,
     revision: JSON.stringify(evidence, (_, v) => typeof v === "bigint" ? String(v) : v),
     ...detail,
@@ -243,12 +257,20 @@ export async function readSalesProgress(scope: OrderToCashScope, draft: AiAction
 
   // A return reduces delivered stock. Reconstruct the original shipment
   // only from the linked RMA and its completed inbound transfer.
-  const returns: Partial<SalesProgress> = {}
+  let returns: Partial<SalesProgress> = {}
+  const credits: Credit[] = []
+  const returnIds = new Set<bigint>()
+  const refunds: Partial<SalesProgress> = {}
+  let refundStage: "postRefund" | "reconcileRefund" | undefined
   let returnStage: SalesStage | undefined
   if (invoiceId) {
-    const { data: receipt } = await read("returns", orderId, 1)
-    if (receipt) {
+    for (let sequence = 1; sequence <= 64; sequence++) {
+      const { data: receipt } = await read("returns", orderId, sequence)
+      if (!receipt) break
       const returnId = id(receipt.id)
+      requireMatch((!returnStage || returnStage === "credited") && !returnIds.has(returnId))
+      returnIds.add(returnId)
+      returns = { returnSequence: sequence }
       const { data: rma, relations } = await read("return-orders", returnId)
       const item = relations?.lines?.[0]
       requireMatch(rma && inOrderScope(rma, scope) && id(rma.id) === returnId && id(rma.saleOrderId) === orderId &&
@@ -289,6 +311,7 @@ export async function readSalesProgress(scope: OrderToCashScope, draft: AiAction
           else throw new Error("Review the return in Inventory.")
         } else {
           requireMatch(tag(move.state) === "done" && numeric(move.quantityDone) === quantity)
+          requireMatch(numeric(delivered.get(lineId)) >= quantity)
           delivered.set(lineId, numeric(delivered.get(lineId)) - quantity)
           const terms = review.lines[ordered.indexOf(line)]
           returns.creditValue = money(quantity * (terms.price + (terms.tax ?? 0) / terms.quantity))
@@ -303,6 +326,32 @@ export async function readSalesProgress(scope: OrderToCashScope, draft: AiAction
             returns.creditId = creditId
             evidence.push(credit)
             returnStage = tag(credit.state) === "posted" ? "credited" : "postCredit"
+            if (returnStage === "credited") {
+              const residual = numeric(credit.amountResidual)
+              requireMatch(residual >= 0 && residual <= returns.creditValue && !credits.some(c => c.creditId === creditId))
+              const saved: Credit = { sequence, returnId, creditId, amount: returns.creditValue, residual }
+              const { data: refund } = await read("refunds", orderId, sequence)
+              if (refund) {
+                const paymentId = id(refund.id)
+                const paid = ids(refund.reconciledInvoiceIds)
+                const paymentReference = String(option(refund.ref ?? refund.ref_) ?? "").trim()
+                requireMatch(paymentReference && inOrderScope(refund, scope) && id(refund.partnerId) === partnerId &&
+                  tag(refund.partnerType) === "customer" && tag(refund.paymentType) === "outbound" &&
+                  id(refund.currencyId) === currencyId && !ids(refund.reconciledBillIds).length &&
+                  !credits.some(c => c.refundId === paymentId) && numeric(refund.amount) > 0 &&
+                  numeric(refund.amount) <= saved.amount && ["notpaid", "paid"].includes(tag(refund.state)))
+                evidence.push(refund)
+                saved.refundId = paymentId
+                if (paid.length) {
+                  requireMatch(tag(refund.state) === "paid" && samePrefix([creditId], paid) && !residual)
+                } else {
+                  requireMatch(!refundStage && residual === numeric(refund.amount))
+                  refundStage = tag(refund.state) === "paid" ? "reconcileRefund" : "postRefund"
+                  Object.assign(refunds, { refundCredit: saved, paymentId, paymentReference, paymentAmount: residual })
+                }
+              }
+              credits.push(saved)
+            }
           }
         }
       }
@@ -380,11 +429,26 @@ export async function readSalesProgress(scope: OrderToCashScope, draft: AiAction
     evidence.push(payment)
     const paymentId = id(payment.id)
     const paymentAmount = numeric(payment.amount)
+    const orders = (payment.orders as Share[] | undefined)?.map(({ orderId, sequence, balances }) => ({ orderId, sequence, balances }))
+    let share = paymentAmount
+    let combinedIds: bigint[] | undefined
+    if (orders) {
+      requireMatch(!target && !payment.bankLine && Array.isArray(orders) && orders.length >= 2 && orders.length <= 12)
+      ids(orders.map(part => part.orderId))
+      const here = orders.find(part => id(part.orderId) === orderId)
+      requireMatch(here && here.sequence === sequence)
+      const all = orders.flatMap(part => part.balances)
+      combinedIds = ids(all.map(([invoice]) => invoice))
+      requireMatch(all.every(([, n]) => numeric(n) > 0) && near(all.reduce((sum, [, n]) => sum + n, 0), paymentAmount))
+      share = money(here.balances.reduce((sum, [, n]) => sum + n, 0))
+      requireMatch(share > 0 && here.balances.every(([key,n]) => near(n, numeric(invoices.find(row => row.key === id(key))?.left))))
+      requireMatch(samePrefix(here.balances.map(([key]) => id(key)), invoices.filter(row => row.left > 0).slice(0, here.balances.length).map(row => row.key)))
+    }
     const paymentReference = String(option(payment.ref ?? payment.ref_) ?? "").trim()
     const line = payment.bankLine as SalesRow | undefined
     requireMatch(!paymentIds.includes(paymentId) && inOrderScope(payment, scope) && id(payment.partnerId) === partnerId &&
       tag(payment.partnerType) === "customer" && tag(payment.paymentType) === "inbound" &&
-      id(payment.currencyId) === currencyId && paymentAmount > 0 && paymentAmount + received <= amount + 1e-8 &&
+      id(payment.currencyId) === currencyId && paymentAmount > 0 && share + received <= amount + 1e-8 &&
       !ids(payment.reconciledBillIds).length)
     if (line) {
       const linked = ids(line.paymentIds)
@@ -401,7 +465,7 @@ export async function readSalesProgress(scope: OrderToCashScope, draft: AiAction
     const allocated = ids(payment.reconciledInvoiceIds)
     const status = tag(payment.state)
     const allocationIds: bigint[] = []
-    let remaining = paymentAmount
+    let remaining = share
     for (const row of target ? [target] : invoices) {
       if (remaining <= 1e-8) break
       if (!row.left) continue
@@ -414,12 +478,13 @@ export async function readSalesProgress(scope: OrderToCashScope, draft: AiAction
       requireMatch(["notpaid", "paid"].includes(status) && (!target || (!remaining && target.balance >= paymentAmount)))
       if (line) requireMatch(!line.isReconciled && near(paymentAmount, balance))
       pendingStage = line ? "bank" : status === "notpaid" ? "postPayment" : "reconcile"
-      Object.assign(pending, { paymentId, paymentAmount, paymentReference, allocationIds, paymentSequence: target?.sequence })
+      Object.assign(pending, { paymentId, paymentAmount, paymentReference, allocationIds: combinedIds ?? allocationIds,
+        share, orders, paymentSequence: target?.sequence })
       return
     }
     if (line) requireMatch(line.isReconciled && !numeric(line.amountResidual))
-    requireMatch(status === "paid" && near(remaining, 0) && samePrefix(allocationIds, allocated))
-    received = money(received + paymentAmount)
+    requireMatch(status === "paid" && near(remaining, 0) && samePrefix(combinedIds ?? allocationIds, allocated))
+    received = money(received + share)
   }
   for (const row of invoices) {
     for (; row.sequence <= 64; row.sequence++) {
@@ -434,28 +499,51 @@ export async function readSalesProgress(scope: OrderToCashScope, draft: AiAction
     const { data: payment } = await read("collections", orderId, sequence)
     if (!payment) break
     apply(payment)
+    if (payment.orders) {
+      // Verify the other invoices as well as this order's share. The
+      // receipt alone does not establish that the balances actually moved.
+      const settled = ids(payment.reconciledInvoiceIds).length > 0
+      for (const part of payment.orders as Share[]) {
+        if (id(part.orderId) === orderId) continue
+        const { data: linked } = await read("collections", id(part.orderId), part.sequence)
+        requireMatch(linked && inOrderScope(linked, scope) && id(linked.id) === id(payment.id))
+        for (const [key, outstanding] of part.balances) {
+          const { data: bill } = await read("account-moves", id(key))
+          requireMatch(bill && inOrderScope(bill, scope) && id(bill.id) === id(key) &&
+            id(bill.saleOrderId) === id(part.orderId) && id(bill.partnerId) === partnerId &&
+            id(bill.currencyId) === currencyId && tag(bill.moveType) === "outinvoice" && tag(bill.state) === "posted" &&
+            near(numeric(bill.amountResidual), settled ? 0 : outstanding))
+          evidence.push(bill)
+        }
+      }
+    }
     if (pending.paymentId) break
   }
   requireMatch(invoices.every(i => near(i.left, i.balance)))
   const work = due > 1e-8 && (!stockStep || policy === "delivery") ? "invoice" : stockStep
   const detail = { balances, balance, billing, items, due: money(due), ...pending, ...bank, collectionSequence: sequence }
   if (draftValue) return progress("postInvoice", { ...detail, balance: draftValue })
-  if (pendingStage && (pendingStage !== "reconcile" || balance + 1e-8 >= numeric(pending.paymentAmount))) {
+  if (pendingStage && (pendingStage !== "reconcile" || balance + 1e-8 >= numeric(pending.share ?? pending.paymentAmount))) {
     return progress(pendingStage, detail)
   }
   if (balance && !pendingStage) {
     const single = sequence === 1 && balances.length === 1 ? invoices.find(i => i.balance > 0) : undefined
     requireMatch(sequence <= 64 && (!single || single.sequence <= 64))
     return progress("receive", { ...detail, invoiceId: single?.key ?? invoiceId, paymentSequence: single?.sequence,
-      alternatives: work ? ["bank", work] : ["bank"] })
+      alternatives: work ? ["bank", work, "combined"] : ["bank", "combined"] })
   }
   if (work) return progress(work, { ...detail, alternatives: !invoiceId && !paymentIds.length ? ["deposit"] : [] })
   requireMatch(!pendingStage && near(total, amount) && near(received, amount))
-  if (returnStage) return progress(returnStage, { ...returns, ...bank })
   const returnable = goods.map(line => ({
     id: String(line.id), name: review.lines[ordered.indexOf(line)].name, quantity: numeric(line.qtyDelivered),
   })).filter(item => item.quantity > 0)
-  return progress("settled", { ...bank, returnable, alternatives: returnable.length ? ["startReturn"] : [] })
+  const history = { ...returns, ...bank, credits, returnable, returnSequence: returnIds.size }
+  if (refundStage) return progress(refundStage, { ...history, ...refunds })
+  if (returnStage && returnStage !== "credited") return progress(returnStage, history)
+  const alternatives: SalesProgress["alternatives"] = []
+  if (returnable.length && returnIds.size < 64) alternatives.push("startReturn")
+  if (credits.some(c => c.residual > 0 && !c.refundId)) alternatives.push("refund")
+  return progress(returnStage ?? "settled", { ...history, alternatives })
 }
 
 const workStages: SalesStage[] = ["prepare", "reserve", "deliver", "invoice"]
@@ -463,7 +551,8 @@ const paidStages: SalesStage[] = [...workStages, "receive", "settled"]
 const successors: Record<SalesStage, SalesStage[]> = {
   confirm: ["approval", "prepare", "invoice"], approval: [], prepare: ["reserve"], reserve: ["deliver"],
   deliver: ["invoice", "prepare", "receive", "reconcile"], invoice: ["postInvoice"], postInvoice: [...workStages, "receive", "reconcile"],
-  receive: ["postPayment"], deposit: ["postPayment"], bank: ["bank", "approval", ...paidStages],
+  combined: ["postPayment"], refund: ["postRefund"], postRefund: ["approval", "reconcileRefund"],
+  reconcileRefund: ["credited"], receive: ["postPayment"], deposit: ["postPayment"], bank: ["bank", "approval", ...paidStages],
   postPayment: ["approval", "reconcile", ...workStages], reconcile: paidStages,
   settled: [], startReturn: ["confirmReturn"], confirmReturn: ["prepareReturn", "reserveReturn", "receiveReturn"],
   prepareReturn: ["reserveReturn"], reserveReturn: ["receiveReturn"], receiveReturn: ["credit"],
@@ -492,6 +581,15 @@ function samePrefix(before: bigint[], after: bigint[], count = 0) {
 export function invoiceSelection(step: SalesProgress, values: Record<string, string>) {
   const lines = step.items ?? []
   if (!lines.length) return { baseline: step.billing, total: numeric(step.due) }
+  if (values.percentage) {
+    if (!/^\d{1,3}(?:\.\d{1,2})?$/.test(values.percentage) || lines.some(item => values[`invoice-${item.id}`] !== undefined)) {
+      throw new Error("Choose either invoice quantities or a percentage with up to two decimals.")
+    }
+    const basisPoints = Math.round(positive(values.percentage, 100) * 100)
+    const total = money(lines.reduce((sum, item) => sum + item.quantity * basisPoints / 10000 * item.unit, 0))
+    if (!total) throw new Error("Choose a positive invoice amount.")
+    return { baseline: { ...step.billing, basisPoints }, total }
+  }
   const quantities = lines.map(item => {
     const raw = values[`invoice-${item.id}`]
     if (raw === undefined) return item.quantity
@@ -511,7 +609,7 @@ export function advanceSales(
 ): Promise<SalesProgress> {
   const stage = reviewed.stage
   return advanceReviewedStep({
-    read, write: current => write({ ...current, stage }),
+    read, write: current => write({ ...current, stage, orders: stage === "combined" ? reviewed.orders : current.orders }),
     check(current) {
       if (stage === "approval" || stage === "settled" || stage === "credited" ||
           (current.stage !== stage && !current.alternatives?.includes(stage)) ||
@@ -530,6 +628,17 @@ export function advanceSales(
         }
         if (!values.ref?.trim()) throw new Error("Enter a receipt reference.")
       }
+      if (stage === "combined") {
+        const orders = reviewed.orders
+        requireMatch(orders && orders.length > 1 && orders[0].orderId === String(current.orderId) &&
+          orders[0].sequence === current.collectionSequence &&
+          JSON.stringify(orders[0].balances) === JSON.stringify(current.balances) &&
+          combinedTotal(orders) === Number(values.amount) && values.ref?.trim())
+      }
+      if (stage === "refund") {
+        const selected = current.credits?.find(c => String(c.creditId) === values.creditId)
+        requireMatch(selected && !selected.refundId && selected.residual > 0 && values.ref?.trim())
+      }
       if (stage === "bank") {
         const line = id(values.bankLineId)
         if (!current.bankSettled && current.bankLineId && current.bankLineId !== line) throw new Error("The statement line changed.")
@@ -543,12 +652,12 @@ export function advanceSales(
     verified(current, result) {
       const expected = successors[stage]
       const continued = result.stage === "receive" && result.alternatives?.some(next => expected.includes(next))
-      const newPayment = stage === "receive" || stage === "deposit" || (stage === "bank" && (!current.bankLineId || current.bankSettled))
+      const newPayment = stage === "combined" || stage === "receive" || stage === "deposit" || (stage === "bank" && (!current.bankLineId || current.bankSettled))
       if (result.orderId !== current.orderId || (!expected.includes(result.stage) && !continued) ||
           !samePrefix(current.invoiceIds, result.invoiceIds, stage === "invoice" ? 1 : 0) ||
           !samePrefix(current.paymentIds, result.paymentIds, newPayment ? 1 : 0) ||
-          (current.returnId && result.returnId !== current.returnId) ||
-          (current.returnPickingId && result.returnPickingId !== current.returnPickingId)) return false
+          (stage !== "startReturn" && current.returnId && result.returnId !== current.returnId) ||
+          (stage !== "startReturn" && current.returnPickingId && result.returnPickingId !== current.returnPickingId)) return false
       if (stage === "confirm") return true
       const delivery = stage === "deliver" ? deliveryQuantities(current, values) : []
       if (!samePrefix(current.pickingIds, result.pickingIds, delivery.some(move => move.short) ? 1 : 0) ||
@@ -558,14 +667,58 @@ export function advanceSales(
         case "deposit":
         case "receive": return result.paymentReference === values.ref.trim() && result.paymentAmount === Number(values.amount)
         case "postPayment": return result.paymentId === current.paymentId && result.paymentAmount === current.paymentAmount
-        case "reconcile": return near(result.received - current.received, numeric(current.paymentAmount))
+        case "reconcile": return near(result.received - current.received, numeric(current.share ?? current.paymentAmount))
+        case "combined": return JSON.stringify(result.orders) === JSON.stringify(reviewed.orders) &&
+          result.paymentAmount === Number(values.amount) && result.paymentReference === values.ref.trim()
+        case "refund": return result.refundCredit?.creditId === id(values.creditId) &&
+          result.paymentReference === values.ref.trim() && result.paymentAmount === current.credits?.find(c => c.creditId === id(values.creditId))?.residual
+        case "postRefund": return result.paymentId === current.paymentId && result.refundCredit?.creditId === current.refundCredit?.creditId
+        case "reconcileRefund": return !!result.credits?.some(c => c.refundId === current.paymentId && c.creditId === current.refundCredit?.creditId && !c.residual)
         case "bank": return result.bankLineId === id(values.bankLineId) && (result.bankSettled ?
           near(result.received - current.received, numeric(current.balance)) : !!newPayment && !!result.paymentId)
-        case "startReturn": return result.returnLineId === id(values.lineId) &&
+        case "startReturn": return result.returnId !== current.returnId && result.returnSequence === (current.returnSequence ?? 0) + 1 && result.returnLineId === id(values.lineId) &&
           result.returnQuantity === Number(values.quantity) && result.returnReason === values.reason.trim()
         case "postCredit": return result.creditId === current.creditId
         default: return true
       }
     },
   })
+}
+
+export function combinedTotal(orders: Share[]) {
+  return money(orders.flatMap(part => part.balances).reduce((sum, [, balance]) => sum + balance, 0))
+}
+
+export async function reviewCombinedOrders(scope: OrderToCashScope, current: SalesProgress, input: string, read: ReadRecord): Promise<Share[]> {
+  const others = ids(input.split(",").map(key => key.trim()))
+  if (!others.length || others.length > 11 || others.includes(current.orderId) || !current.collectionSequence || !current.balances?.length) {
+    throw new Error("Choose one to eleven other orders for this customer.")
+  }
+  const orders = [{ orderId: String(current.orderId), sequence: current.collectionSequence, balances: current.balances }]
+  for (const orderId of others) {
+    const { data: order } = await read("sale-orders", orderId)
+    requireMatch(order && id(order.id) === orderId && inOrderScope(order, scope) &&
+      ["sale", "done"].includes(tag(order.state)) && id(order.partnerInvoiceId) === current.partnerId &&
+      id(order.partnerId) === current.customerId && id(order.currencyId) === current.currencyId)
+    const balances: Share["balances"] = []
+    for (const key of ids(order.invoiceIds)) {
+      const { data: bill } = await read("account-moves", key)
+      requireMatch(bill && inOrderScope(bill, scope) && id(bill.id) === key && id(bill.saleOrderId) === orderId &&
+        id(bill.partnerId) === current.partnerId && id(bill.currencyId) === current.currencyId &&
+        tag(bill.moveType) === "outinvoice" && tag(bill.state) === "posted")
+      const balance = money(numeric(bill.amountResidual))
+      requireMatch(balance >= 0 && balance <= numeric(bill.amountTotal))
+      if (balance) balances.push([String(key), balance])
+    }
+    let sequence = 1
+    for (; sequence <= 64; sequence++) {
+      const { data: prior } = await read("collections", orderId, sequence)
+      if (!prior) break
+      requireMatch(inOrderScope(prior, scope) && tag(prior.state) === "paid" && ids(prior.reconciledInvoiceIds).length)
+    }
+    requireMatch(sequence <= 64 && balances.length)
+    orders.push({ orderId: String(orderId), sequence, balances })
+  }
+  ids(orders.flatMap(part => part.balances.map(([key]) => key)))
+  return orders
 }

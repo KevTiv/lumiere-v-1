@@ -1647,8 +1647,8 @@ pub fn test_sales_draft_review(ctx: &ReducerContext) -> Result<(), String> {
             }
         }
         // The approved quotation, the unrelated concurrent order and the
-        // split-billing fixture are the only three native creations.
-        if orders().len() != initial + 3 {
+        // split-billing fixture plus two orders for one combined payment.
+        if orders().len() != initial + 5 {
             return Err("unexpected number of native sales orders".into());
         }
     }

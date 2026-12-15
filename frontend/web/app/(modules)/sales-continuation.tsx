@@ -8,7 +8,7 @@ import type { HumanTaskRow } from "@lumiere/query-hooks/hooks/approvals"
 import { fetchAiActionDraftPayload } from "@lumiere/query-hooks/hooks/ai-action-drafts"
 import { invalidateQueryResources } from "@lumiere/query-hooks/hooks/workflow"
 import { recordId, submitSalesStep } from "../../lib/sales-commands"
-import { readSalesProgress, type SalesProgress, type ReadRecord } from "../../lib/sales-continuation"
+import { readSalesProgress, reviewCombinedOrders, type SalesProgress, type ReadRecord } from "../../lib/sales-continuation"
 import { SalesContinuationView } from "../../components/sales-continuation-view"
 
 export default function SalesContinuation({ organizationId, companyId, draftId }: {
@@ -18,7 +18,7 @@ export default function SalesContinuation({ organizationId, companyId, draftId }
   const qc = useQueryClient()
   const scope = { organizationId: BigInt(organizationId), companyId: BigInt(companyId) }
   const readRecord: ReadRecord = async (resource, id, sequence) => {
-    const path = resource === "collections" || resource === "returns"
+    const path = resource === "collections" || resource === "returns" || resource === "refunds"
       ? `/api/accounting/reviewed-sales/${companyId}/${id}/${resource}/${sequence}`
       : resource === "sales-invoice-results"
       ? `/api/accounting/sales-invoice-results/${companyId}/${id}/${sequence}`
@@ -32,7 +32,7 @@ export default function SalesContinuation({ organizationId, companyId, draftId }
   async function read(): Promise<SalesProgress> {
     const draft = await fetchAiActionDraftPayload(organizationId, companyId, draftId)
     const progress = await readSalesProgress(scope, draft, readRecord)
-    if (!["confirm", "postPayment", "approval"].includes(progress.stage) &&
+    if (!["confirm", "postPayment", "postRefund", "approval"].includes(progress.stage) &&
         !(progress.stage === "bank" && progress.paymentId)) return progress
     // A native gate can create a task while leaving the document in its original state.
     const tasks = await fetchQueryList("/api/query/workflow-human-tasks-inbox", "Could not check pending approvals.")
@@ -49,6 +49,7 @@ export default function SalesContinuation({ organizationId, companyId, draftId }
   return <SalesContinuationView
     permitted={(resource, action) => Boolean(permissionsReady) && checkPermission(resource, action).allowed}
     read={read}
+    previewOrders={(step, input) => reviewCombinedOrders(scope, step, input, readRecord)}
     write={async (step, values) => {
       try {
         await submitSalesStep(scope.companyId, step, values)

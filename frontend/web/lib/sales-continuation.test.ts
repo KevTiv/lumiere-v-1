@@ -276,3 +276,48 @@ test("a bank line awaiting approval must retain its exact payment and cannot be 
   assert.equal(result.stage, "settled")
   assert.deepEqual(result.paymentIds, [82n])
 })
+
+test("percentage billing, cross-order readback, repeat returns and outbound refunds use exact links", async () => {
+  const { read, write, previewOrders, secondary, invoices, payments, refunds } = salesScenario(true)
+  async function submit(stage: keyof typeof salesCommands, values: Record<string, string> = {}) {
+    const current = await read()
+    const orders = stage === "combined" ? await previewOrders(current, "28") : current.orders
+    return advanceSales({ ...current, stage, orders }, read, () => true, step => write(step, values), values)
+  }
+  for (const stage of ["confirm", "prepare", "reserve", "deliver"] as const) await submit(stage, { "quantity-25": "10" })
+  for (const percentage of ["0", "100.01", "-1", "3.141"]) await assert.rejects(submit("invoice", { percentage }))
+  await assert.rejects(submit("invoice", { percentage: "25", "invoice-61": "3" }))
+  await submit("invoice", { percentage: "25" })
+  await submit("postInvoice")
+  await submit("invoice", { percentage: "100" })
+  await submit("postInvoice")
+  assert.deepEqual(invoices.map(i => i.amountTotal), [25, 75])
+  const open = await read()
+  for (const ids of ["24", "28,28", "99"]) await assert.rejects(previewOrders(open, ids))
+  secondary.partnerId = 99
+  await assert.rejects(previewOrders(open, "28"))
+  secondary.partnerId = 5
+  await assert.rejects(submit("combined", { amount: "149", ref: "wrong total" }))
+  await submit("combined", { amount: "150", ref: "two orders" })
+  assert.deepEqual((await submit("postPayment")).allocationIds, [71n, 72n, 75n])
+  assert.equal((await submit("reconcile")).received, 100)
+  payments[0].reconciledInvoiceIds = [71, 72]
+  await assert.rejects(read())
+  payments[0].reconciledInvoiceIds = [71, 72, 75]
+  for (const quantity of ["2", "8"]) {
+    if (quantity === "8") await assert.rejects(submit("startReturn", { lineId: "61", quantity: "9", reason: "Over" }))
+    await submit("startReturn", { lineId: "61", quantity, reason: "Defective" })
+    for (const stage of ["confirmReturn", "prepareReturn", "reserveReturn", "receiveReturn", "credit", "postCredit"] as const) await submit(stage)
+  }
+  const done = await read()
+  assert.deepEqual(done.credits?.map(c => c.amount), [20, 80])
+  assert.deepEqual(done.returnable, [])
+  await assert.rejects(submit("refund", { creditId: "999", ref: "Not ours" }))
+  await submit("refund", { creditId: "90", ref: "payout" })
+  await submit("postRefund")
+  await submit("reconcileRefund")
+  await assert.rejects(submit("refund", { creditId: "90", ref: "duplicate" }))
+  assert.deepEqual((await read()).credits?.map(c => c.residual), [0, 80])
+  refunds.get(1)!.paymentType = "InBound"
+  await assert.rejects(read())
+})
