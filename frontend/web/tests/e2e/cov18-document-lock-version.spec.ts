@@ -370,7 +370,9 @@ test.describe("COV-18 document lifecycle", { tag: ["@p0", "@cov18"] }, () => {
     await expect.poll(attachment).toEqual(retained)
     expect(await versionSnapshot(page, companyId, documentId)).toEqual(versions)
     const source = `/sales/orders/${orderId}`
-    await page.locator(`a[href="${source}"]`).click()
+    const orderLink = page.getByRole("region", { name: "File details" }).getByRole("link", { name: "Sales order" })
+    await expect(orderLink).toHaveAttribute("href", source)
+    await orderLink.click()
     await expect(page).toHaveURL(new RegExp(`${source}$`))
   })
 

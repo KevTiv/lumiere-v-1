@@ -2297,15 +2297,6 @@ function SalesClientLoaded({
               ),
               customContent: (
                 <div className="space-y-(--group-gap)">
-                  <div className="flex justify-end">
-                    <Button
-                      size="lg"
-                      onClick={() => setOpenReturnForm(true)}
-                      data-testid="module-create-sales-returns"
-                    >
-                      {t('sales.actions.newReturnOrder')}
-                    </Button>
-                  </div>
                   <EntityView
                     config={returnsEntityConfig}
                     data={returnOrders as unknown as Record<string, unknown>[]}
