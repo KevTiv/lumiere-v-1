@@ -5,6 +5,7 @@ pub mod analytics;
 pub mod erp_search;
 pub mod erp_snapshot;
 pub mod finance_review;
+mod formality_preview;
 #[cfg(test)]
 mod finance_review_tests;
 pub(crate) mod generated;

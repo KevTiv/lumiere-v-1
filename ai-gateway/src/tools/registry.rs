@@ -201,6 +201,7 @@ impl ToolRegistry {
                 Box::new(ErpSearchTool),
                 Box::new(AnalyticsSummaryTool),
                 Box::new(FinanceReviewTool),
+                Box::new(super::formality_preview::FormalityPreview),
                 Box::new(WebSearchTool),
                 Box::new(FetchUrlTool),
                 Box::new(ActionDraftTool),
@@ -403,7 +404,7 @@ mod generated_registry_tests {
     #[test]
     fn generated_specs_come_from_the_reviewed_catalog_only() {
         let registry = ToolRegistry::new();
-        assert_eq!(registry.tool_names().len(), 8);
+        assert_eq!(registry.tool_names().len(), 9);
         let specs = registry
             .generated_specs()
             .expect("valid pinned catalog")

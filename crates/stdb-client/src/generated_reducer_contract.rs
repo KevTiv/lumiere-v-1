@@ -737,6 +737,14 @@ const PARAMS_CHANGE_FORMALITY: &[ReducerParam] = &[
     ReducerParam { name: "request_id", kind: ScalarKind::String, ref_target: None },
     ReducerParam { name: "action_json", kind: ScalarKind::String, ref_target: None },
 ];
+const PARAMS_CHANGE_FORMALITY_RULE: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "pack", kind: ScalarKind::String, ref_target: None },
+    ReducerParam { name: "expected_revision", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "request_id", kind: ScalarKind::String, ref_target: None },
+    ReducerParam { name: "action_json", kind: ScalarKind::String, ref_target: None },
+];
 const PARAMS_CHECK_AI_AGENT_ACTIVATION: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "agent_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
@@ -4784,6 +4792,12 @@ const PARAMS_RUN_FLEET_RELATIONAL_INTEGRITY_TEST: &[ReducerParam] = &[
 ];
 const PARAMS_RUN_FLEET_WAVE_A_TEST: &[ReducerParam] = &[
 ];
+const PARAMS_RUN_FORMALITY_JOB: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "job_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "expected_revision", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "claim", kind: ScalarKind::Bool, ref_target: None },
+];
 const PARAMS_RUN_FORMS_CUSTOM_FIELD_INVALID_MODEL_TEST: &[ReducerParam] = &[
 ];
 const PARAMS_RUN_FORMS_CUSTOM_FIELD_RECORD_EXISTENCE_TEST: &[ReducerParam] = &[
@@ -6946,6 +6960,7 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "cancel_workflow_outbox", contract_operation_id: "erp.cancel_workflow_outbox", params: PARAMS_CANCEL_WORKFLOW_OUTBOX, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "cancel_workflow_timer", contract_operation_id: "erp.cancel_workflow_timer", params: PARAMS_CANCEL_WORKFLOW_TIMER, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "change_formality", contract_operation_id: "erp.change_formality", params: PARAMS_CHANGE_FORMALITY, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
+    ReducerContract { name: "change_formality_rule", contract_operation_id: "erp.change_formality_rule", params: PARAMS_CHANGE_FORMALITY_RULE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "check_ai_agent_activation", contract_operation_id: "erp.check_ai_agent_activation", params: PARAMS_CHECK_AI_AGENT_ACTIVATION, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "check_mo_availability", contract_operation_id: "erp.check_mo_availability", params: PARAMS_CHECK_MO_AVAILABILITY, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "claim_ai_capability_execution", contract_operation_id: "erp.claim_ai_capability_execution", params: PARAMS_CLAIM_AI_CAPABILITY_EXECUTION, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
@@ -7838,6 +7853,7 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "run_fleet_lifecycle_test", contract_operation_id: "erp.run_fleet_lifecycle_test", params: PARAMS_RUN_FLEET_LIFECYCLE_TEST, lifecycle: "none", exposure: Exposure::Denied, organization_position: None, company_position: None, unscoped_reason: None },
     ReducerContract { name: "run_fleet_relational_integrity_test", contract_operation_id: "erp.run_fleet_relational_integrity_test", params: PARAMS_RUN_FLEET_RELATIONAL_INTEGRITY_TEST, lifecycle: "none", exposure: Exposure::Denied, organization_position: None, company_position: None, unscoped_reason: None },
     ReducerContract { name: "run_fleet_wave_a_test", contract_operation_id: "erp.run_fleet_wave_a_test", params: PARAMS_RUN_FLEET_WAVE_A_TEST, lifecycle: "none", exposure: Exposure::Denied, organization_position: None, company_position: None, unscoped_reason: None },
+    ReducerContract { name: "run_formality_job", contract_operation_id: "erp.run_formality_job", params: PARAMS_RUN_FORMALITY_JOB, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "run_forms_custom_field_invalid_model_test", contract_operation_id: "erp.run_forms_custom_field_invalid_model_test", params: PARAMS_RUN_FORMS_CUSTOM_FIELD_INVALID_MODEL_TEST, lifecycle: "none", exposure: Exposure::Denied, organization_position: None, company_position: None, unscoped_reason: None },
     ReducerContract { name: "run_forms_custom_field_record_existence_test", contract_operation_id: "erp.run_forms_custom_field_record_existence_test", params: PARAMS_RUN_FORMS_CUSTOM_FIELD_RECORD_EXISTENCE_TEST, lifecycle: "none", exposure: Exposure::Denied, organization_position: None, company_position: None, unscoped_reason: None },
     ReducerContract { name: "run_forms_custom_field_test", contract_operation_id: "erp.run_forms_custom_field_test", params: PARAMS_RUN_FORMS_CUSTOM_FIELD_TEST, lifecycle: "none", exposure: Exposure::Denied, organization_position: None, company_position: None, unscoped_reason: None },
@@ -8483,6 +8499,7 @@ pub mod reducer_names {
     pub const CANCEL_WORKFLOW_OUTBOX: ReducerName = ReducerName::new("cancel_workflow_outbox");
     pub const CANCEL_WORKFLOW_TIMER: ReducerName = ReducerName::new("cancel_workflow_timer");
     pub const CHANGE_FORMALITY: ReducerName = ReducerName::new("change_formality");
+    pub const CHANGE_FORMALITY_RULE: ReducerName = ReducerName::new("change_formality_rule");
     pub const CHECK_AI_AGENT_ACTIVATION: ReducerName = ReducerName::new("check_ai_agent_activation");
     pub const CHECK_MO_AVAILABILITY: ReducerName = ReducerName::new("check_mo_availability");
     pub const CLAIM_AI_CAPABILITY_EXECUTION: ReducerName = ReducerName::new("claim_ai_capability_execution");
@@ -9375,6 +9392,7 @@ pub mod reducer_names {
     pub const RUN_FLEET_LIFECYCLE_TEST: ReducerName = ReducerName::new("run_fleet_lifecycle_test");
     pub const RUN_FLEET_RELATIONAL_INTEGRITY_TEST: ReducerName = ReducerName::new("run_fleet_relational_integrity_test");
     pub const RUN_FLEET_WAVE_A_TEST: ReducerName = ReducerName::new("run_fleet_wave_a_test");
+    pub const RUN_FORMALITY_JOB: ReducerName = ReducerName::new("run_formality_job");
     pub const RUN_FORMS_CUSTOM_FIELD_INVALID_MODEL_TEST: ReducerName = ReducerName::new("run_forms_custom_field_invalid_model_test");
     pub const RUN_FORMS_CUSTOM_FIELD_RECORD_EXISTENCE_TEST: ReducerName = ReducerName::new("run_forms_custom_field_record_existence_test");
     pub const RUN_FORMS_CUSTOM_FIELD_TEST: ReducerName = ReducerName::new("run_forms_custom_field_test");
@@ -10005,6 +10023,7 @@ macro_rules! reducer_call {
     ("cancel_workflow_outbox", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CANCEL_WORKFLOW_OUTBOX, $args) };
     ("cancel_workflow_timer", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CANCEL_WORKFLOW_TIMER, $args) };
     ("change_formality", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CHANGE_FORMALITY, $args) };
+    ("change_formality_rule", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CHANGE_FORMALITY_RULE, $args) };
     ("check_ai_agent_activation", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CHECK_AI_AGENT_ACTIVATION, $args) };
     ("check_mo_availability", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CHECK_MO_AVAILABILITY, $args) };
     ("claim_ai_capability_execution", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CLAIM_AI_CAPABILITY_EXECUTION, $args) };
@@ -10897,6 +10916,7 @@ macro_rules! reducer_call {
     ("run_fleet_lifecycle_test", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RUN_FLEET_LIFECYCLE_TEST, $args) };
     ("run_fleet_relational_integrity_test", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RUN_FLEET_RELATIONAL_INTEGRITY_TEST, $args) };
     ("run_fleet_wave_a_test", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RUN_FLEET_WAVE_A_TEST, $args) };
+    ("run_formality_job", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RUN_FORMALITY_JOB, $args) };
     ("run_forms_custom_field_invalid_model_test", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RUN_FORMS_CUSTOM_FIELD_INVALID_MODEL_TEST, $args) };
     ("run_forms_custom_field_record_existence_test", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RUN_FORMS_CUSTOM_FIELD_RECORD_EXISTENCE_TEST, $args) };
     ("run_forms_custom_field_test", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RUN_FORMS_CUSTOM_FIELD_TEST, $args) };

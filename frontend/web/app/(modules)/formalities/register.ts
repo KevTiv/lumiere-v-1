@@ -14,6 +14,16 @@ export type Duty = {
   reviewer: string
   createdBy: string
   state: "Open" | "InReview" | "Verified" | "Waived" | "Cancelled"
+  schedule?: {
+    state: string
+    workflow: number | null
+    target: number
+    trace: string[]
+    hash: string
+    inbox: number
+    consent: boolean
+    escalated: boolean
+  }
   proof?: { fileName: string; versionId: string; checksum: string }
   history?: { revision: number; actor: string; action: string; reason?: string; atMicros: string }[]
 }
@@ -36,7 +46,15 @@ export type Register<T = Duty[]> = {
   canWrite: boolean
   cursor?: string
 }
-export const views = ["All", "Assigned to me", "Due", "Overdue", "Awaiting proof", "Blocked", "Closed"] as const
+export const views = [
+  "All",
+  "Assigned to me",
+  "Due",
+  "Overdue",
+  "Awaiting proof",
+  "Blocked",
+  "Closed",
+] as const
 export type View = (typeof views)[number]
 export function matches(duty: Duty, view: View, actor: string, now: number) {
   if (view === "All") return true

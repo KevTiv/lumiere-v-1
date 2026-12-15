@@ -17,6 +17,19 @@
   },
   "reducers": [
     {
+      "name": "change_formality_rule",
+      "company_paths": [
+        {
+          "path": [
+            "company_id"
+          ],
+          "required": true,
+          "nullable": false,
+          "meaning": "Legal entity responsible for this rule and its proof"
+        }
+      ]
+    },
+    {
       "name": "change_formality",
       "company_paths": [
         {

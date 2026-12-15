@@ -147,6 +147,7 @@ async fn process_cycle(
         )
         .await?;
         fire_due_timers(source_stdb, &service).await?;
+        timers::run_formalities(source_stdb, &service).await?;
         if state.config.workflow_external_dispatch_enabled
             && state.config.workflow_external_webhook_url.is_some()
         {
@@ -164,9 +165,11 @@ async fn resolve_org_ids(
     if !state.config.workflow_worker_org_ids.is_empty() {
         return Ok(state.config.workflow_worker_org_ids.clone());
     }
-    let timers = source_stdb
+    let mut timers = source_stdb
         .query_sql("SELECT organization_id, status FROM workflow_timer")
         .await?;
+    let now = now_micros();
+    timers.extend(source_stdb.query_sql(&format!("SELECT organization_id, status FROM formal_job WHERE next_micros <= {now} LIMIT 1000")).await?);
     let outboxes = if state.config.workflow_external_dispatch_enabled
         && state.config.workflow_external_webhook_url.is_some()
     {
@@ -195,7 +198,7 @@ fn pending_organization_ids(
 ) -> Vec<u64> {
     timers
         .into_iter()
-        .filter(|row| row.status == "Pending")
+        .filter(|row| matches!(row.status.as_str(), "Pending" | "Leased"))
         .chain(
             outboxes
                 .into_iter()

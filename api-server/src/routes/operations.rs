@@ -111,7 +111,7 @@ async fn post_operation_inner(
 
     let correlation_id = context.correlation_id().to_string();
     let index_target = crate::ai_index_queue::indexable_target(contract, &args);
-    let formality = if contract.name == "change_formality" {
+    let formality = if matches!(contract.name, "change_formality" | "change_formality_rule") {
         require_expected_account(&headers, organization_id, context.actor_identity())?;
         let company = args
             .get(1)
@@ -138,11 +138,19 @@ async fn post_operation_inner(
             _ => OperationError::Dispatch(err),
         })?;
     if let Some((company, request)) = formality {
-        response.0["outcome"] = crate::document_blobs::publications::formalities::result(
-            &state, &session, company, &request,
-        )
-        .await
-        .map_err(OperationError::Dispatch)?;
+        response.0["outcome"] = if contract.name == "change_formality_rule" {
+            crate::document_blobs::publications::formalities::rule_result(
+                &state, &session, company, &request,
+            )
+            .await
+            .map_err(OperationError::Dispatch)?
+        } else {
+            crate::document_blobs::publications::formalities::result(
+                &state, &session, company, &request,
+            )
+            .await
+            .map_err(OperationError::Dispatch)?
+        };
     }
     if let Some(target) = index_target {
         enqueue_ai_index_job(&context, target).await;
@@ -306,7 +314,7 @@ pub(crate) async fn post_compat_reducer(
         .await?
         .ok_or(ApiError::Unauthorized)?;
     let contract = session_reducer_contract(&reducer)?;
-    if contract.name == "change_formality" {
+    if matches!(contract.name, "change_formality" | "change_formality_rule") {
         return Err(ApiError::Forbidden(
             "Use the named formalities command".into(),
         ));

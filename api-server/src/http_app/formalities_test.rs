@@ -70,6 +70,54 @@ async fn live_formality_readers() {
     let detail = format!("authoritative/formalities/{id}?companyId={company}");
     let proof = format!("documents/formality-review?organizationId={org}&companyId={company}&occurrenceId={id}&revision=4&versionId={version}");
     let operation = "operations/erp.change_formality";
+    if let Some(replay) = f.get("ruleReplay") {
+        let rules = format!("{list}&workView=rules");
+        let page = success(request(&app, &f, "owner", &rules, None).await);
+        assert!(page["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["stage"] == "active"));
+        let register = success(request(&app, &f, "owner", &list, None).await);
+        let cases: Vec<_> = register["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["kind"] == "Scheduled")
+            .collect();
+        assert_eq!(cases.len(), 3);
+        for case in cases {
+            assert!(case["schedule"]["workflow"].is_number());
+            assert_eq!(case["schedule"]["inbox"], 1);
+            let record = success(
+                request(
+                    &app,
+                    &f,
+                    "reviewer",
+                    &format!(
+                        "authoritative/formalities/{}?companyId={company}",
+                        case["id"].as_str().unwrap()
+                    ),
+                    None,
+                )
+                .await,
+            );
+            assert_eq!(case["dueMicros"], record["data"]["dueMicros"]);
+            assert_eq!(record["data"]["schedule"]["inbox"], 0);
+        }
+        let outcome = success(
+            request(
+                &app,
+                &f,
+                "owner",
+                "operations/erp.change_formality_rule",
+                Some(replay.clone()),
+            )
+            .await,
+        );
+        assert_eq!(outcome["outcome"]["stage"], "active");
+        return;
+    }
     let preview = success(
         request(
             &app,

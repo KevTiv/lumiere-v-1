@@ -641,3 +641,59 @@ fn put_optional_string(bytes: &mut Vec<u8>, value: Option<&str>) -> Result<(), S
     }
     Ok(())
 }
+
+/// Only the reviewed, side-effect-free case graph may be started by the duty
+/// scheduler. The domain owns the human decisions between its two nodes.
+pub(crate) fn formality_definition(
+    ctx: &ReducerContext,
+    s: lumiere_policy_core::formalities::Scope,
+    id: u64,
+    template: &lumiere_policy_core::formality_rules::Template,
+) -> Result<WorkflowVersion, String> {
+    let v = ctx
+        .db
+        .workflow_version()
+        .id()
+        .find(id)
+        .filter(|v| {
+            v.organization_id == s.organization_id
+                && v.company_id == Some(s.company_id)
+                && v.status == WorkflowVersionStatus::Published
+        })
+        .ok_or("Published company workflow required")?;
+    let key = format!("formalities.{template:?}.v1");
+    let def = ctx
+        .db
+        .workflow()
+        .id()
+        .find(v.workflow_id)
+        .filter(|d| {
+            d.organization_id == s.organization_id
+                && d.company_id == Some(s.company_id)
+                && d.model == "formal_occurrence"
+                && d.workflow_key == key
+        })
+        .ok_or("Invalid workflow binding")?;
+    let nodes = super::definitions::nodes_for_version(ctx, id);
+    let edges: Vec<_> = ctx
+        .db
+        .workflow_edge()
+        .workflow_edge_by_version()
+        .filter(id)
+        .collect();
+    if nodes.len() != 2
+        || edges.len() != 1
+        || nodes.iter().any(|n| {
+            !matches!(n.kind, WorkflowNodeKind::Start | WorkflowNodeKind::End)
+                || n.action.is_some()
+                || n.subflow.is_some()
+        })
+        || edges[0].condition.is_some()
+        || super::runtime::automatic::enabled(&v)
+        || v.content_hash != Some(canonical_definition_hash(&def, &v, &nodes, &edges)?)
+    {
+        return Err("Only the reviewed formality graph can be scheduled".into());
+    }
+    crate::ai::workflow_provenance::require_version_provenance_current(ctx, &v)?;
+    Ok(v)
+}

@@ -1,5 +1,7 @@
 "use client"
 
+import { RuleEditor } from "./rule-editor"
+import { CaseActions } from "./case-actions"
 import Link from "next/link"
 import { useState, type FormEvent } from "react"
 import { useQuery } from "@tanstack/react-query"
@@ -102,7 +104,11 @@ function AssignmentFields({
 function Register(scope: Scope) {
   const { t } = useTranslation()
   const { org, company, actor } = scope
-  const [id, select] = useState<string | null>(null)
+  const [id, select] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null
+    const params = new URLSearchParams(window.location.search)
+    return params.get("companyId") === String(company) ? params.get("occurrence") : null
+  })
   const [adding, setAdding] = useState(false)
   const [view, setView] = useState<View>("All")
   const [term, setTerm] = useState("")
@@ -125,7 +131,9 @@ function Register(scope: Scope) {
   const source = !tax.isError && !tax.isFetching ? tax.data?.data.find((row) => row.id === taxId) : undefined
   const files = useQuery({
     queryKey: ["formalities", org, company, actor, "files", duty?.id, duty?.revision],
-    enabled: duty?.state === "Open" && duty.owner === actor && page?.canWrite === true,
+    enabled:
+      duty?.state === "Open" &&
+      ((duty.owner === actor && page?.canWrite === true) || page?.canManage === true),
     retry: false,
     gcTime: 0,
     queryFn: async ({ signal }) => {
@@ -239,6 +247,7 @@ function Register(scope: Scope) {
           )}
         </div>
       </header>
+      {(page.canManage || page.canWrite) && <RuleEditor scope={scope} people={people.options} path={path} />}
       <div className="flex flex-wrap gap-1" aria-label="Register views">
         {views.map((v) => (
           <Button
@@ -392,9 +401,22 @@ function Register(scope: Scope) {
                 >
                   Accounting deadline #{duty.deadlineId}
                 </Link>
+              ) : duty.schedule ? (
+                <p>
+                  Scheduled duty · Legal cutoff {new Date(Number(duty.dueMicros) / 1000).toLocaleString()}
+                </p>
               ) : (
                 <p>Manually registered by {name(duty.createdBy)}</p>
               )}
+              <CaseActions
+                key={duty.id + "-" + duty.revision}
+                duty={duty}
+                actor={actor}
+                files={files.data}
+                manage={page.canManage}
+                write={page.canWrite}
+                submit={submit}
+              />
               {duty.proof && (
                 <div>
                   <Button variant="outline" onClick={() => download(duty)}>

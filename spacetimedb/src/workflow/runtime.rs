@@ -357,6 +357,18 @@ pub(crate) fn start_workflow_internal(
     organization_id: u64,
     params: StartWorkflowParams,
 ) -> Result<(), String> {
+    if params.subject_model == "formal_occurrence" {
+        return Err("Only reviewed rules can start occurrence workflows".into());
+    }
+    start_bound(ctx, organization_id, params, false)
+}
+
+fn start_bound(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    params: StartWorkflowParams,
+    scheduled: bool,
+) -> Result<(), String> {
     validate_command_key(&params.idempotency_key, "idempotency key")?;
     validate_command_key(&params.correlation_id, "correlation id")?;
     validate_revision_hash(&params.subject_revision_hash)?;
@@ -395,14 +407,18 @@ pub(crate) fn start_workflow_internal(
         return Err("workflow model does not match subject model".to_string());
     }
 
-    let subject = scoped_workflow_subject(
-        ctx,
-        organization_id,
-        params.company_id,
-        ctx.sender(),
-        &params.subject_model,
-        params.subject_id,
-    )?;
+    let subject = if scheduled {
+        None
+    } else {
+        scoped_workflow_subject(
+            ctx,
+            organization_id,
+            params.company_id,
+            ctx.sender(),
+            &params.subject_model,
+            params.subject_id,
+        )?
+    };
 
     let version = ctx
         .db
@@ -632,6 +648,9 @@ pub fn signal_workflow(
     require_company_in_organization(ctx, organization_id, params.company_id)?;
     let instance =
         require_scoped_instance(ctx, organization_id, params.company_id, params.instance_id)?;
+    if instance.subject_model == "formal_occurrence" {
+        return Err("Use the formality decision".into());
+    }
     if params.snapshot.subject_model != instance.subject_model
         || params.snapshot.subject_id != instance.subject_id
     {
@@ -813,6 +832,9 @@ pub fn cancel_workflow(
     require_company_in_organization(ctx, organization_id, params.company_id)?;
     let instance =
         require_scoped_instance(ctx, organization_id, params.company_id, params.instance_id)?;
+    if instance.subject_model == "formal_occurrence" {
+        return Err("Use the formality decision".into());
+    }
     let updated = apply_runtime_event(
         ctx,
         &instance,
@@ -1699,4 +1721,126 @@ fn command_kind_tag(kind: &WorkflowCommandKind) -> &'static str {
         WorkflowCommandKind::Branch => "branch",
         WorkflowCommandKind::Migration => "migration",
     }
+}
+
+pub(crate) fn start_formality(
+    ctx: &ReducerContext,
+    s: lumiere_policy_core::formalities::Scope,
+    id: u64,
+    version: u64,
+    template: &lumiere_policy_core::formality_rules::Template,
+) -> Result<u64, String> {
+    use crate::core::cold_tier_identity::{
+        require_active_service_identity, WORKFLOW_WORKER_SERVICE,
+    };
+    require_active_service_identity(ctx, s.organization_id, WORKFLOW_WORKER_SERVICE)?;
+    let v = super::simulation::formality_definition(ctx, s, version, template)?;
+    let hash = super::subject_snapshot::formality_snapshot(ctx, s, id)?;
+    let key = format!("formality:{}:{}:{id}", s.organization_id, s.company_id);
+    start_bound(
+        ctx,
+        s.organization_id,
+        StartWorkflowParams {
+            company_id: s.company_id,
+            workflow_id: v.workflow_id,
+            workflow_version_id: version,
+            subject_model: "formal_occurrence".into(),
+            subject_id: id,
+            subject_revision_hash: format!("sha256:{hash}"),
+            singleton_trigger_key: Some(key.clone()),
+            idempotency_key: key.clone(),
+            correlation_id: key,
+            causation_id: None,
+        },
+        true,
+    )?;
+    ctx.db
+        .workflow_instance()
+        .instance_by_subject()
+        .filter(id)
+        .find(|r| {
+            r.organization_id == s.organization_id
+                && r.company_id == s.company_id
+                && r.subject_model == "formal_occurrence"
+                && r.workflow_version_id == version
+        })
+        .map(|r| r.id)
+        .ok_or_else(|| "Missing formality instance".into())
+}
+
+pub(crate) fn finish_formality(
+    ctx: &ReducerContext,
+    case: &lumiere_policy_core::formalities::Occurrence,
+    id: u64,
+    changes: &mut Vec<RowChange>,
+) -> Result<(), String> {
+    let s = case.key.scope;
+    let instance = require_scoped_instance(ctx, s.organization_id, s.company_id, id)?;
+    if instance.subject_model != "formal_occurrence"
+        || instance.subject_id != case.key.occurrence_id
+    {
+        return Err("Invalid case workflow".into());
+    }
+    if instance.state != WorkflowInstanceState::Active {
+        return Ok(());
+    }
+    let token = ctx
+        .db
+        .workflow_token()
+        .workflow_token_by_instance()
+        .filter(id)
+        .find(|t| t.state == WorkflowTokenState::Active)
+        .ok_or("Missing workflow token")?;
+    let edge = ctx
+        .db
+        .workflow_edge()
+        .workflow_edge_by_version()
+        .filter(instance.workflow_version_id)
+        .find(|e| e.from_node_key == token.node_key)
+        .ok_or("Missing workflow edge")?;
+    let key = format!("formality-decision:{id}:{}", case.revision);
+    let updated = apply_runtime_event(
+        ctx,
+        &instance,
+        RuntimeEventContext {
+            command_kind: WorkflowCommandKind::HumanDecision,
+            expected_instance_revision: instance.revision,
+            idempotency_key: key.clone(),
+            input_hash: lumiere_policy_core::formality_rules::digest(case)?,
+            action_key: None,
+            condition_result: None,
+            authorization_outcome: WorkflowAuthorizationOutcome::Allowed,
+            acting_for: None,
+            matched_role_id: None,
+            delegation_id: None,
+            domain_receipt: Some(key.clone()),
+            reason: Some(format!("{:?}", case.state)),
+            correlation_id: key,
+            causation_id: None,
+            condition_snapshot: None,
+        },
+        RuntimeMutation::Transitions(vec![RuntimeTransition {
+            token_id: token.id,
+            expected_token_revision: token.revision,
+            edge_id: edge.id,
+        }]),
+    )?;
+    changes.push(RowChange::upsert_stdb_row(
+        "workflow_instance",
+        serde_json::json!({"id":id}),
+        &updated,
+    )?);
+    for row in ctx
+        .db
+        .workflow_token()
+        .workflow_token_by_instance()
+        .filter(id)
+    {
+        changes.push(RowChange::upsert_stdb_row(
+            "workflow_token",
+            serde_json::json!({"id":row.id}),
+            &row,
+        )?);
+    }
+    Ok(())
 }

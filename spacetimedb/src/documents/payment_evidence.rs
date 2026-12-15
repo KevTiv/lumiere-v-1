@@ -110,3 +110,67 @@ pub(crate) fn pins(
         })
         .collect()
 }
+
+/// A scheduled job has no document read capability. It can only test whether
+/// an already reviewed pin remains current. Never return metadata to a worker.
+pub(crate) fn current_rule_source(
+    ctx: &ReducerContext,
+    owner: [u8; 32],
+    pin: lumiere_policy_core::formalities::Proof,
+) -> bool {
+    use super::documents::doc_folder;
+    let org = pin.scope.organization_id;
+    let company = pin.scope.company_id;
+    let Some(doc) = ctx.db.document().id().find(pin.document_id).filter(|d| {
+        d.organization_id == org
+            && d.company_id == Some(company)
+            && d.owner_id.to_be_byte_array() == owner
+            && !d.is_locked
+            && !d.is_deleted
+            && d.current_version_id == Some(pin.version_id)
+            && d.res_model.is_none()
+            && d.res_id.is_none()
+            && d.partner_id.is_none()
+            && d.fiscal_kind.is_none()
+            && d.classification_id.is_none()
+    }) else {
+        return false;
+    };
+    let mut next = doc.folder_id;
+    for _ in 0..super::folder_hierarchy::MAX_FOLDER_DEPTH {
+        let Some(id) = next else { break };
+        let Some(folder) = ctx.db.doc_folder().id().find(id).filter(|f| {
+            f.organization_id == org
+                && f.company_id.is_none_or(|v| v == company)
+                && !f.is_access_restricted
+                && super::folder_lifecycle::is_trashed(f) == Ok(false)
+        }) else {
+            return false;
+        };
+        next = folder.parent_id;
+    }
+    next.is_none()
+        && ctx
+            .db
+            .document_version()
+            .id()
+            .find(pin.version_id)
+            .is_some_and(|v| {
+                v.organization_id == org
+                    && v.is_current
+                    && v.document_id == pin.document_id
+                    && v.checksum == Some(hex::encode(pin.sha256))
+                    && doc.checksum == v.checksum
+                    && doc.url.as_deref() == Some(v.url.as_str())
+                    && !ctx
+                        .db
+                        .business_change()
+                        .business_change_by_record()
+                        .filter((&org, &"document".to_string(), &pin.document_id))
+                        .any(|change| {
+                            change.company_id == company
+                                && change.operation == "delete_document"
+                                && change.occurred_at >= v.created_at
+                        })
+            })
+}

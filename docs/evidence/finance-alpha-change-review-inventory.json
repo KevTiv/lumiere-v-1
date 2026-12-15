@@ -22,11 +22,11 @@
   "inputs": [
     {
       "path": "lumiere-codegen/contract-operation-ids.json",
-      "sha256": "a5a99edac020b3c03cc1f0c0051c1c03d1e317d0c10c8af04ae13c26ad8272b2"
+      "sha256": "20566ff2d6b0276e88f669014072a1aa3e055ef9fe37882c08debc735846c899"
     },
     {
       "path": "lumiere-codegen/reducer-exposure.json",
-      "sha256": "fa6acfaa1f47cda99d80c379cf88762112b94904339b876a369c09ae469aca3a"
+      "sha256": "6840da26da16dc263c9dffde28f3512b3baaf457cea599b85c9644cbafac5a34"
     },
     {
       "path": "lumiere-codegen/business-history-owner-policy.json",
@@ -34,15 +34,15 @@
     },
     {
       "path": "lumiere-codegen/c2-commit-coverage.json",
-      "sha256": "cce80155d4f9bbaebe0a6a70adb5b9b8378d1920d926f686ca06dd5c30a792ed"
+      "sha256": "a6250c955da98744b1093b62fc85e175c4e1b8c14f5650cb2c15669a208958f3"
     },
     {
       "path": "docs/evidence/cov-00a-operation-census.json",
-      "sha256": "263eff8e11a017f2fd03bf463319c90aeeebed106f73e7614ef4ecdb0b497ee3"
+      "sha256": "f63560c635c1bd5d80634c17079e410a4e44656c550e466481baa41076f3cb6c"
     },
     {
       "path": "lumiere-codegen/operation-contracts/finance-commercial.json",
-      "sha256": "388aec1f67c402f654cfdb23ca3624b4a53554c9c1dab6cf5e64be3162796a68"
+      "sha256": "a216831f91ebf996ebce6b3b90573b63e57849bb7fc7728f02e4c9842e9b9313"
     },
     {
       "path": "lumiere-codegen/operation-contracts/operations.json",
@@ -83,9 +83,9 @@
     "entry_paths": "Every row needs native-owner review; session rows additionally need BFF/UI review. Imports, bulk actions and jobs must converge through the same owner."
   },
   "summary": {
-    "operations": 482,
+    "operations": 484,
     "by_module": {
-      "Accounting": 191,
+      "Accounting": 193,
       "Sales": 72,
       "CRM": 73,
       "Purchasing": 89,
@@ -94,11 +94,11 @@
       "Expenses": 37
     },
     "by_semantic_kind": {
-      "command": 429,
-      "internal": 46,
+      "command": 430,
+      "internal": 47,
       "operator": 7
     },
-    "session_exposed": 429,
+    "session_exposed": 430,
     "uncontracted_native": 0,
     "unresolved_native_source": 0,
     "candidate_edit_proposals": 68,
@@ -4591,8 +4591,9 @@
     {"operation":"cancel_sale_commission","operation_id":"erp.cancel_sale_commission","modules":["Sales"],"source":"spacetimedb/src/sales/oms_extensions.rs","line":1551,"exposure":"session","audit_signal":"before-and-after","capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"cancel_sale_order","operation_id":"erp.cancel_sale_order","modules":["Sales"],"source":"spacetimedb/src/sales/sales_core.rs","line":1474,"exposure":"session","audit_signal":"after-only","capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"cancel_subscription","operation_id":"erp.cancel_subscription","modules":["Subscriptions"],"source":"spacetimedb/src/subscriptions/subscription_wave_c.rs","line":1078,"exposure":"session","audit_signal":"before-and-after","params":["CancelSubscriptionParams"],"capture_signal":"partial-control-flow-owner-review-required"},
-    {"operation":"cancel_workflow","operation_id":"erp.cancel_workflow","modules":["Accounting","Expenses","Purchasing","Sales"],"source":"spacetimedb/src/workflow/runtime.rs","line":786,"exposure":"session","audit_signal":"not-observed","params":["CancelWorkflowParams"],"commit_registration_signals":["spacetimedb/src/accounting/bank_settlement_lifecycle.rs::record","spacetimedb/src/workflow/finance_persistence.rs::record"]},
+    {"operation":"cancel_workflow","operation_id":"erp.cancel_workflow","modules":["Accounting","Expenses","Purchasing","Sales"],"source":"spacetimedb/src/workflow/runtime.rs","line":805,"exposure":"session","audit_signal":"not-observed","params":["CancelWorkflowParams"],"commit_registration_signals":["spacetimedb/src/accounting/bank_settlement_lifecycle.rs::record","spacetimedb/src/workflow/finance_persistence.rs::record"]},
     {"operation":"change_formality","operation_id":"erp.change_formality","modules":["Accounting"],"source":"spacetimedb/src/formalities/mod.rs","line":75,"exposure":"session","audit_signal":"not-observed","capture_signal":"partial-control-flow-owner-review-required","commit_registration_signals":["spacetimedb/src/formalities/mod.rs::change_formality"]},
+    {"operation":"change_formality_rule","operation_id":"erp.change_formality_rule","modules":["Accounting"],"source":"spacetimedb/src/formalities/schedule.rs","line":158,"exposure":"session","audit_signal":"not-observed","commit_registration_signals":["spacetimedb/src/formalities/schedule.rs::change_formality_rule"]},
     {"operation":"claim_workflow_human_task","operation_id":"erp.claim_workflow_human_task","modules":["Accounting","Expenses","Purchasing","Sales"],"source":"spacetimedb/src/workflow/approvals.rs","line":470,"exposure":"session","audit_signal":"not-observed","params":["ClaimWorkflowHumanTaskParams"],"commit_registration_signals":["spacetimedb/src/accounting/bank_settlement_lifecycle.rs::record","spacetimedb/src/workflow/finance_persistence.rs::record"]},
     {"operation":"clear_contact_categories","operation_id":"erp.clear_contact_categories","modules":["CRM"],"source":"spacetimedb/src/crm/contacts.rs","line":1740,"exposure":"session","audit_signal":"before-only","capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"clear_landed_cost_field","operation_id":"erp.clear_landed_cost_field","modules":["Purchasing"],"source":"spacetimedb/src/purchasing/landed_costs.rs","line":731,"exposure":"unregistered","audit_signal":"after-only","kind":"internal","legacy_reachability":"backend-only","capture_signal":"partial-control-flow-owner-review-required"},
@@ -4887,6 +4888,7 @@
     {"operation":"review_supplier_intake","operation_id":"erp.review_supplier_intake","modules":["Purchasing"],"source":"spacetimedb/src/purchasing/vendor_management.rs","line":587,"exposure":"session","audit_signal":"before-and-after","capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"revoke_subscription_entitlement","operation_id":"erp.revoke_subscription_entitlement","modules":["Subscriptions"],"source":"spacetimedb/src/subscriptions/subscription_entitlements.rs","line":83,"exposure":"unregistered","audit_signal":"before-and-after","kind":"internal","legacy_reachability":"command-only","capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"run_accounting_ownership_backfill","operation_id":"erp.run_accounting_ownership_backfill","modules":["Accounting"],"source":"spacetimedb/src/accounting/ownership_backfill.rs","line":47,"exposure":"unregistered","audit_signal":"not-observed","kind":"operator","legacy_reachability":"backend-only"},
+    {"operation":"run_formality_job","operation_id":"erp.run_formality_job","modules":["Accounting"],"source":"spacetimedb/src/formalities/schedule.rs","line":480,"exposure":"denied","audit_signal":"not-observed","kind":"internal","legacy_reachability":"backend-only","commit_registration_signals":["spacetimedb/src/formalities/schedule.rs::run_formality_job"]},
     {"operation":"run_fx_revaluation","operation_id":"erp.run_fx_revaluation","modules":["Accounting"],"source":"spacetimedb/src/accounting/fx_revaluation.rs","line":576,"exposure":"session","audit_signal":"not-observed","params":["RunFxRevaluationParams"]},
     {"operation":"run_fx_revaluation_batch","operation_id":"erp.run_fx_revaluation_batch","modules":["Accounting"],"source":"spacetimedb/src/accounting/fx_revaluation.rs","line":613,"exposure":"session","audit_signal":"not-observed","params":["RunFxRevaluationBatchParams"]},
     {"operation":"run_owner_report_schedule","operation_id":"erp.run_owner_report_schedule","modules":["Reports"],"source":"spacetimedb/src/analytics/reports.rs","line":1171,"exposure":"unregistered","audit_signal":"not-observed","kind":"operator","legacy_reachability":"backend-only"},

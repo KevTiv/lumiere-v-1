@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-const EXPECTED_SCHEMA_TABLES: usize = 539;
+const EXPECTED_SCHEMA_TABLES: usize = 541;
 
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};

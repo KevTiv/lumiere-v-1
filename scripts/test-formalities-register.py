@@ -15,7 +15,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 
-def run(port, wasm, api_test):
+def run(port, wasm, api_test, scheduling=False):
     base = f"http://127.0.0.1:{port}/v1"
 
     def post(path, body=b"", actor=None, media="application/json", denied=None):
@@ -127,7 +127,7 @@ def run(port, wasm, api_test):
     assert sorted((r["revision"], r["receipt_json"]) for (t, _), r in restored.items()
                   if t == "formal_receipt") == sorted(map(tuple, events))
 
-    def check_reads(locked=False, revoked=False, reversed_link=False):
+    def check_reads(locked=False, revoked=False, reversed_link=False, rule_replay=None):
         if not api_test:
             return
         with tempfile.TemporaryDirectory() as root:
@@ -146,8 +146,155 @@ def run(port, wasm, api_test):
                        "reversed": reversed_link, "tax": tax, "due": due,
                        "root": root, "locked": locked, "revoked": revoked, "version": version,
                        "create": json.dumps(create, separators=(",", ":")), "digest": digest}
+            if rule_replay:
+                fixture["ruleReplay"] = rule_replay
             subprocess.run([api_test, "live_formality_readers", "--ignored", "--nocapture"],
                            input=json.dumps(fixture), text=True, check=True)
+
+    if scheduling:
+        from concurrent.futures import ThreadPoolExecutor
+        import time
+
+        def identity(user):
+            return user["identity"].removeprefix("0x")
+
+        worker = post("/identity")
+        call("register_cold_tier_service_identity", org, "formalities-local-worker", "workflow_worker",
+             {"__identity__": "0x" + identity(worker)})
+        config = json.loads((Path(__file__).resolve().parents[1] / "docs/schemas/formality-example.json").read_text())
+        rule = config["rules"][0]
+        config["rules"] = [rule]
+        rule.update(effectiveFrom="2022-01-01", until="2022-03-31", backup="alternate",
+                    reminders=[{"daysBefore": 1}], targetDaysBefore=3)
+        rule["period"]["anchor"] = rule["effectiveFrom"]
+        local = {"sources": {rule["source"]: {"documentId": doc, "versionId": version}},
+                 "roles": {"accountant": identity(owner), "controller": identity(reviewer), "alternate": identity(other)},
+                 "calendars": {rule["due"]["calendar"]: {"version": "v1", "holidays": []}},
+                 "facts": {"registration.cycle": [{"since": "2021-01-01", "value": "monthly"}]}}
+
+        def edit(rev, action, actor=owner, denied=None):
+            request_id = "rule-" + str(rev) + "-" + next(iter(action))
+            payload = json.dumps(action)
+            call("change_formality_rule", org, company, "returns", rev, request_id, payload,
+                 actor=actor, denied=denied)
+            return {"companyId": company, "pack": "returns", "expectedRevision": rev,
+                    "requestId": request_id, "actionJson": payload}
+
+        def draft(rev):
+            edit(rev, {"draft": {"configuration": json.dumps(config), "bindings": json.dumps(local),
+                                 "reviewer": identity(reviewer)}})
+            row, = sql(f"SELECT proposal_hash, proposal_json FROM formal_rule_revision WHERE revision = {rev+1}")
+            return {"hash": row[0]}, json.loads(row[1])["plans"][0]
+
+        blocked, plan = draft(0)
+        assert not plan["dates"] and plan["blockers"]
+        edit(1, {"approve": blocked}, reviewer, "Conflict")
+        local["facts"]["registration.active"] = [{"since": "2021-01-01", "value": True}]
+        first, plan = draft(1)
+        edit(2, {"approve": first}, owner, "unavailable")
+        edit(2, {"approve": first}, reviewer)
+        rule["due"]["days"] = 16
+        approved, plan = draft(3)
+        assert approved != first
+        edit(4, {"activate": first}, owner, "unavailable")
+        edit(4, {"approve": first}, reviewer, "Conflict")
+        edit(4, {"approve": approved}, reviewer)
+        replay = edit(5, {"activate": approved})
+        edit(5, {"activate": approved})
+        assert len(plan["dates"]) == 3
+        assert not sql("SELECT * FROM formal_occurrence WHERE revision = 1")
+        print("Approved only the exact edited proposal", flush=True)
+
+        def jobs(kind):
+            return sql("SELECT id, revision FROM formal_job WHERE status = 'Pending' AND kind = '" + kind + "'")
+
+        def run_job(job):
+            jid, rev = job
+            # Two pollers read the same revision. Competing claims and lost replies must be harmless.
+            def invoke(claim):
+                call("run_formality_job", org, jid, rev if claim else rev + 1, claim, actor=worker)
+            with ThreadPoolExecutor(2) as pool:
+                list(pool.map(invoke, (True, True)))
+                list(pool.map(invoke, (False, False)))
+
+        cursor, = jobs("Schedule")
+        call("run_formality_job", org, *cursor, True, actor=other, denied="workflow_worker")
+        run_job(cursor)
+        for job in jobs("Schedule"):
+            run_job(job)
+        starts = jobs("Start")
+        assert len(starts) == 3
+        for job in starts:
+            run_job(job)
+        cases = sorted(sql("SELECT occurrence_id, payload_json FROM formal_job WHERE kind = 'Start'"))
+        assert len(cases) == 3
+        assert [json.loads(row[1])["slot"] for row in cases] == plan["dates"]
+        assert len(sql("SELECT id FROM workflow_instance WHERE subject_model = 'formal_occurrence'")) == 3
+        reminders = jobs("Reminder")
+        assert len(reminders) == 3
+        jid, rev = reminders[0]
+        call("run_formality_job", org, jid, rev, True, actor=worker)
+        print("Simulating a crash after claim. Waiting for the real lease to expire.", flush=True)
+        for job in reminders[1:]:
+            run_job(job)
+        time.sleep(61)
+        run_job([jid, rev + 1])
+        call("run_formality_job", org, jid, rev + 1, False, actor=worker)
+        assert len(sql("SELECT id FROM formal_job WHERE status = 'Delivered'")) == 3
+        check_reads(rule_replay=replay)
+        assert all(json.loads(raw)["state"] == "Open" for [raw] in sql("SELECT snapshot_json FROM formal_occurrence WHERE revision = 1"))
+        print("Three late open duties, three singleton workflows and three delivery receipts", flush=True)
+
+        # A reviewed amendment keeps each identity and supersedes its pending reminders.
+        rule["due"]["days"] = 18
+        revised, _ = draft(6)
+        edit(7, {"approve": revised}, reviewer)
+        edit(8, {"activate": revised})
+        for job in jobs("Schedule"):
+            run_job(job)
+        assert sorted(row[0] for row in cases) == sorted(row[0] for row in sql("SELECT occurrence_id FROM formal_job WHERE kind = 'Start'"))
+        assert len(jobs("Reminder")) == 3
+        occurrence = cases[0][0]
+        change(owner, "attach-again", 2, attach)
+        change(owner, "submit-again", 3, {"action": "RequestReview"})
+        change(worker, "worker-self", 4, {"action": "Verify"}, "unavailable")
+        change(reviewer, "send-back", 4, {"action": {"Return": {"reason": "Evidence incomplete"}}})
+        change(owner, "resubmit-proof", 5, attach)
+        change(owner, "resubmit", 6, {"action": "RequestReview"})
+        change(reviewer, "approve-proof", 7, {"action": "Verify"})
+        assert len(jobs("Reminder")) == 2
+        occurrence = cases[1][0]
+        change(owner, "transfer", 2, {"action": {"Assign": {"owner": key(other), "reviewer": key(reviewer)}}})
+        occurrence = cases[2][0]
+        change(owner, "opt-out", 2, {"action": {"ReminderConsent": {"enabled": False}}})
+        for job in jobs("Reminder"):
+            run_job(job)
+        delivered = sql("SELECT id FROM formal_job WHERE status = 'Delivered'")
+        assert len(delivered) == 4
+        assert len(sql(f"SELECT id FROM formal_job WHERE status = 'Delivered' AND recipient = 0x{identity(other)}")) == 1
+        # A protected previous obligation survives suspension. A failed
+        # source recheck never releases a reminder, even to a valid member.
+        change(owner, "opt-in", 3, {"action": {"ReminderConsent": {"enabled": True}}})
+        waiting, = jobs("Reminder")
+        edit(9, {"suspend": {"reason": "Review registration"}})
+        assert not jobs("Schedule")
+        assert len(sql("SELECT id FROM workflow_instance WHERE subject_model = 'formal_occurrence'")) == 3
+        print("Verified correction, early completion, reassignment, opt-out and suspension", flush=True)
+        call("lock_document", org, doc, none)
+        jid, rev = waiting
+        for attempt in range(3):
+            call("run_formality_job", org, jid, rev, True, actor=worker)
+            call("run_formality_job", org, jid, rev + 1, False, actor=worker, denied="unavailable")
+            rev += 1
+            print(f"Waiting for failed delivery lease {attempt + 1} of 3", flush=True)
+            time.sleep(61)
+        call("run_formality_job", org, jid, rev, True, actor=worker)
+        assert sql(f"SELECT status, attempts FROM formal_job WHERE id = {jid} AND recipient = 0x{identity(other)}") == [["DeadLetter", 3]]
+        assert len(sql("SELECT id FROM formal_job WHERE status = 'Delivered'")) == 4
+        call("unlock_document", org, doc)
+        print("Failed delivery exhausted three leases and escalated to the designated backup", flush=True)
+        return
+
 
     check_reads(False)
     call("lock_document", org, doc, none)
@@ -216,5 +363,6 @@ if __name__ == "__main__":
     parser.add_argument("wasm", type=Path)
     parser.add_argument("--port", type=int, default=39171)
     parser.add_argument("--api-test", type=Path, help="api-server lib test executable")
+    parser.add_argument("--scheduling", action="store_true", help="Run reviewed rule and worker acceptance")
     args = parser.parse_args()
-    run(args.port, args.wasm, args.api_test)
+    run(args.port, args.wasm, args.api_test, args.scheduling)

@@ -64,3 +64,67 @@ test("manual registration, permits and insurance are independent of tax sources"
     assert.equal(duty.action.Create.due_micros, new Date(2028, 1, 29, 14).getTime() * 1000)
   }
 })
+
+import { guided, portable, latest, type Revision } from "./proposal"
+import { asDeadline, href, openWork } from "./work"
+
+test("portable JSON contains only the rule template and round-trips the editor and Harness", () => {
+  const { configuration, bindings } = guided({
+    key: "return",
+    start: "2028-02-01",
+    cadence: "month",
+    step: 3,
+    offset: 15,
+    at: "17:00",
+    zone: "Africa/Kigali",
+    holidays: "2028-04-17",
+    registration: "",
+    eventDate: "",
+    owner,
+    reviewer,
+    backup: "",
+    documentId: 12,
+    versionId: 24,
+  })
+  const exchanged = portable({ ...configuration, ...{ grants: ["admin"], bindings, approvals: ["old"] } })
+  assert.deepEqual(JSON.parse(exchanged), configuration)
+  assert.deepEqual(bindings.calendars?.local?.holidays, ["2028-04-17"])
+  assert.equal(bindings.facts?.["registration.active"]?.[0]?.value, null)
+  assert.equal(JSON.parse(exchanged).rules[0].period.step, 3)
+  assert.equal(exchanged.includes(owner), false)
+  assert.equal(exchanged.includes("documentId"), false)
+  const head = latest(
+    [
+      { pack: "a", revision: 2, stage: "approved" },
+      { pack: "a", revision: 3, stage: "draft" },
+      { pack: "b", revision: 5, stage: "active" },
+    ] as Revision[],
+    "a",
+  )
+  assert.equal(head?.stage, "draft")
+})
+
+test("calendar, approvals, accounting, tasks and briefing agree after a reschedule and reload", () => {
+  const initial = { ...row, kind: "Scheduled", state: "InReview" as const }
+  const changed = { ...initial, dueMicros: "1836745200000000", revision: 2 }
+  const restored: Duty = JSON.parse(JSON.stringify(changed))
+  for (const item of [initial, changed, restored]) {
+    const deadline = asDeadline(item)
+    assert.equal(deadline.isRecurring, false)
+    assert.equal(deadline.startTime.getTime(), Number(item.dueMicros) / 1000)
+    assert.equal(deadline.id, "formality-1")
+    assert.equal(href(item.id, 2), "/formalities?companyId=2&occurrence=1")
+    const local = (zone: string) => deadline.startTime.toLocaleString("en-GB", { timeZone: zone })
+    assert.notEqual(local("Africa/Kigali"), local("America/New_York"))
+    for (const view of ["overview", "tasks", "accounting", "approvals"] as const) {
+      const list = openWork(
+        [item, { ...item, state: "Verified" }],
+        view === "approvals" ? reviewer : owner,
+        view,
+      )
+      assert.deepEqual(list, [item])
+      assert.equal(asDeadline(list[0]!).startTime.toISOString(), deadline.startTime.toISOString())
+    }
+    assert.equal(openWork([item], owner, "approvals").length, 0)
+  }
+})

@@ -5,6 +5,10 @@ use crate::{auth_password::identity_cell_to_hex, session::load_field_access_cont
 use lumiere_policy_core::formalities::{Action, Occurrence, Receipt, State as DutyState};
 use stdb_auth::{identity_sql_literal, FieldAccessContext};
 
+#[path = "formalities_rules.rs"]
+mod rules;
+pub(crate) use rules::{rule_result, rules};
+
 fn hidden() -> ApiError {
     ApiError::NotFound("Formality unavailable".into())
 }
@@ -69,6 +73,21 @@ fn event(r: &Receipt) -> Value {
         Action::Assign { .. } => ("Reassigned", None),
         Action::Attach { .. } => ("Attached proof", None),
         Action::RequestReview => ("Requested review", None),
+        Action::Rescheduled => ("Schedule updated", None),
+        Action::Acknowledge => ("Acknowledged", None),
+        Action::Snooze { .. } => ("Snoozed reminders", None),
+        Action::ReminderConsent { enabled } => (
+            if *enabled {
+                "Enabled reminders"
+            } else {
+                "Muted reminders"
+            },
+            None,
+        ),
+        Action::RequestEvidence { reason } => ("Requested evidence", Some(reason)),
+        Action::Return { reason } => ("Returned for correction", Some(reason)),
+        Action::Escalate { reason } => ("Escalated", Some(reason)),
+        Action::Extend { reason, .. } => ("Deadline extended", Some(reason)),
         Action::Verify => ("Verified", None),
         Action::Waive { reason } => ("Waived", Some(reason)),
         Action::Cancel { reason } => ("Cancelled", Some(reason)),
@@ -286,12 +305,25 @@ async fn register(
         }
         result.rows.push(view);
     }
+    if publication_read_allowed(access) {
+        rules::enrich(state, session, company, org, &mut result).await?;
+    } else {
+        result.rows.retain(|row| row["kind"] != "Scheduled");
+        result.actionable = result
+            .rows
+            .iter()
+            .filter(|r| r["actionable"] == true)
+            .count();
+    }
     let fresh = load_field_access_context(&state.stdb, &actor, org)
         .await
         .map_err(ApiError::Internal)?
         .ok_or_else(hidden)?;
     if !allowed(&fresh)
-        || result.rows.iter().any(|row| row["hasProof"] == true)
+        || result
+            .rows
+            .iter()
+            .any(|row| row["hasProof"] == true || row["kind"] == "Scheduled")
             && !publication_read_allowed(&fresh)
         || result.rows.iter().any(|row| !row["deadlineId"].is_null())
             && !has_resource_field_read_permission(Some(&fresh), "tax-deadlines", "status")

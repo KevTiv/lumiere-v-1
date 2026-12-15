@@ -177,6 +177,7 @@ fn service_permits(service_name: &str, reducer: &str) -> bool {
                 | "worker_heartbeat"
                 | "register_queue_worker"
                 | "fire_workflow_timer"
+                | "run_formality_job"
                 | "dispatch_cycle_count_rotation"
                 | "record_workflow_outbox_result"
         ),
@@ -383,6 +384,34 @@ mod tests {
         assert!(validate_scheduled_operation_scope(unscoped, &serde_json::json!([]), 7).is_err());
     }
 
+    #[test]
+    fn worker_only_dispatches_scoped_formality_jobs() {
+        use crate::service_identity::{OWNER_REPORT_WORKER_SERVICE, WORKFLOW_WORKER_SERVICE};
+        let name = "run_formality_job";
+        assert!(service_permits(WORKFLOW_WORKER_SERVICE, name));
+        assert!(!service_permits(OWNER_REPORT_WORKER_SERVICE, name));
+        for forbidden in [
+            "change_formality",
+            "change_formality_rule",
+            "start_workflow",
+            "signal_workflow",
+        ] {
+            assert!(!service_permits(WORKFLOW_WORKER_SERVICE, forbidden));
+        }
+        let contract = stdb_client::reducer_contract(name).unwrap();
+        assert!(validate_scheduled_operation_scope(
+            contract,
+            &serde_json::json!([19, 3, 7, true]),
+            19
+        )
+        .is_ok());
+        assert!(validate_scheduled_operation_scope(
+            contract,
+            &serde_json::json!([19, 3, 7, true]),
+            20
+        )
+        .is_err());
+    }
     #[test]
     fn project_delivery_operations_require_the_project_identity_and_bound_scope() {
         let key = "a".repeat(64);

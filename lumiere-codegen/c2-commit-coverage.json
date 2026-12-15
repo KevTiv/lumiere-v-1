@@ -33,6 +33,24 @@
   ],
   "reducers": [
     {
+      "source": "spacetimedb/src/formalities/schedule.rs",
+      "function": "change_formality_rule",
+      "operation": "change_formality_rule",
+      "operation_id": "erp.change_formality_rule",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ]
+    },
+    {
+      "source": "spacetimedb/src/formalities/schedule.rs",
+      "function": "run_formality_job",
+      "operation": "run_formality_job",
+      "operation_id": "erp.run_formality_job",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ]
+    },
+    {
       "source": "spacetimedb/src/formalities/mod.rs",
       "function": "change_formality",
       "operation": "change_formality",
@@ -362,7 +380,7 @@
     },
     {
       "source": "spacetimedb/src/workflow/runtime.rs",
-      "function": "start_workflow_internal",
+      "function": "start_bound",
       "operation": "start_workflow",
       "operation_id": "erp.start_workflow",
       "change_constructors": ["upsert_stdb_row"]

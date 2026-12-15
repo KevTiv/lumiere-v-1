@@ -2,6 +2,16 @@
   "version": 1,
   "reducers": [
     {
+      "name": "change_formality_rule",
+      "exposure": "session",
+      "reason": "Company-bound formality rules with live role, assignment and source checks."
+    },
+    {
+      "name": "run_formality_job",
+      "exposure": "denied",
+      "reason": "Dedicated workflow worker only. Job determines company."
+    },
+    {
       "name": "change_formality",
       "exposure": "session",
       "reason": "Company-bound manual formalities with live role, assignment and source checks."

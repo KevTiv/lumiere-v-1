@@ -3371,6 +3371,9 @@
   "FleetVehicleServiceType": [
     "company_id"
   ],
+  "FormalJob": [
+    "lease_owner"
+  ],
   "FormalObligation": [
     "tax_deadline_id",
     "original_status",

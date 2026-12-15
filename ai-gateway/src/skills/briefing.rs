@@ -1,5 +1,8 @@
 //! Activity context collection for the daily_briefing skill.
 
+#[path = "briefing_formalities.rs"]
+mod formalities;
+
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -279,12 +282,16 @@ pub async fn collect_briefing_context(
         })
         .collect::<Vec<_>>();
 
-    let sections = build_sections(&activities);
-    let summary_md = build_summary_md(&sections, retrieval_degraded);
-    let sources = activities
+    let mut sections = build_sections(&activities);
+    let mut sources = activities
         .into_iter()
         .map(activity_to_source)
         .collect::<Vec<_>>();
+    if let Some((section, mut duties)) = formalities::load(state, actor, &req, top_k.min(8)).await {
+        sections.push(section);
+        sources.append(&mut duties);
+    }
+    let summary_md = build_summary_md(&sections, retrieval_degraded);
     let source_count = sources.len();
 
     Ok(BriefingContext {

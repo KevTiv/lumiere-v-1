@@ -234,6 +234,13 @@ pub(crate) async fn get_query(
         let company = q
             .company_id
             .ok_or_else(|| ApiError::BadRequest("Select a company".into()))?;
+        if q.work_view.as_deref() == Some("rules") {
+            return crate::document_blobs::publications::formalities::rules(
+                &state, &session, company,
+            )
+            .await
+            .map(Json);
+        }
         if q.work_view.as_deref() == Some("tax-preview") {
             return crate::document_blobs::publications::formalities::candidates(
                 &state, &session, company,

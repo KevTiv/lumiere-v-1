@@ -1665,3 +1665,33 @@ fn required_reason(value: &str, field: &str) -> Result<String, String> {
         Ok(trimmed.to_string())
     }
 }
+
+/// The private in-app timer is also its outbox receipt. Delivery and the
+/// recipient-visible entry commit together, with no external side effect.
+pub(crate) fn deliver_formality_reminder(
+    ctx: &ReducerContext,
+    job: &mut crate::formalities::schedule::FormalJob,
+    c: &lumiere_policy_core::formalities::Occurrence,
+    now: i64,
+) -> Result<(), String> {
+    if !is_active_cold_tier_service_identity(ctx, job.organization_id, WORKFLOW_WORKER_SERVICE)
+        || job.company_id != c.key.scope.company_id
+        || job.organization_id != c.key.scope.organization_id
+        || job.occurrence_id != c.key.occurrence_id
+        || job.recipient.to_be_byte_array() != c.owner
+        || job.kind != "Reminder"
+        || job.status != "Leased"
+    {
+        return Err("Reminder unavailable".into());
+    }
+    let mut payload: serde_json::Value =
+        serde_json::from_str(&job.payload_json).map_err(|_| "Invalid reminder")?;
+    if payload["channel"] != "inbox" {
+        return Err("Unknown delivery channel".into());
+    }
+    payload["deliveredMicros"] = serde_json::json!(now);
+    job.payload_json = payload.to_string();
+    job.status = "Delivered".into();
+    job.next_micros = i64::MAX;
+    Ok(())
+}

@@ -85,6 +85,13 @@ pub fn change_formality(
         organization_id,
         company_id,
     };
+    if crate::core::cold_tier_identity::is_active_cold_tier_service_identity(
+        ctx,
+        organization_id,
+        crate::core::cold_tier_identity::WORKFLOW_WORKER_SERVICE,
+    ) {
+        return Err(HIDDEN.into());
+    }
     let actor = ctx.sender().to_be_byte_array();
     require_company_membership(ctx, organization_id, company_id)?;
     if action_json.len() > 8192 || request_id.len() > 128 {
@@ -103,6 +110,7 @@ pub fn change_formality(
         Action::Assign { .. }
         | Action::Cancel { .. }
         | Action::Waive { .. }
+        | Action::Extend { .. }
         | Action::Correct { .. } => "admin",
         _ => "write",
     };
@@ -267,6 +275,17 @@ pub fn change_formality(
         }
         current_proof = Some(proof(ctx, scope, actor, *document_id, *version_id)?);
     }
+    if let Action::Extend {
+        document_id,
+        version_id,
+        ..
+    } = &input.action
+    {
+        if duty.tax_deadline_id.is_some() {
+            return Err("Use the linked Accounting deadline".into());
+        }
+        proof(ctx, scope, actor, *document_id, *version_id)?;
+    }
     let auth = Authority {
         scope,
         actor,
@@ -324,6 +343,7 @@ pub fn change_formality(
         json!({"id":event.id}),
         &event,
     )?);
+    schedule::sync_case(ctx, &receipt, &mut changes)?;
     if let Some(deadline) = accounting::project(ctx, scope, &duty, outcome.state, creating)? {
         changes.push(RowChange::upsert_stdb_row(
             "tax_deadline",
@@ -413,3 +433,4 @@ struct Input {
     kind: Option<String>,
     migration: Option<accounting::Migration>,
 }
+pub(crate) mod schedule;

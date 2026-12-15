@@ -70,6 +70,29 @@ pub enum Action {
         version_id: u64,
     },
     RequestReview,
+    Rescheduled,
+    RequestEvidence {
+        reason: String,
+    },
+    Return {
+        reason: String,
+    },
+    Acknowledge,
+    Snooze {
+        until_micros: i64,
+    },
+    ReminderConsent {
+        enabled: bool,
+    },
+    Escalate {
+        reason: String,
+    },
+    Extend {
+        due_micros: i64,
+        reason: String,
+        document_id: u64,
+        version_id: u64,
+    },
     Verify,
     Waive {
         reason: String,
@@ -179,10 +202,13 @@ pub fn decide(
         return Err(InvalidRequest);
     }
     let allowed = match &command.action {
-        Attach { .. } | RequestReview => {
-            auth.can_prepare && current.is_some_and(|row| row.owner == auth.actor)
-        }
-        Verify => {
+        Attach { .. }
+        | RequestReview
+        | Acknowledge
+        | Snooze { .. }
+        | ReminderConsent { .. }
+        | Escalate { .. } => auth.can_prepare && current.is_some_and(|row| row.owner == auth.actor),
+        Verify | RequestEvidence { .. } | Return { .. } => {
             auth.can_verify
                 && current.is_some_and(|row| {
                     row.reviewer == auth.actor
@@ -271,6 +297,37 @@ pub fn decide(
                 RequestReview if row.state == State::Open => {
                     require_current_proof(auth, &row)?;
                     row.state = State::InReview;
+                }
+                RequestEvidence { reason } | Return { reason }
+                    if row.state == State::InReview
+                        || (matches!(action, RequestEvidence { .. })
+                            && row.state == State::Open) =>
+                {
+                    if !meaningful(reason, 500) {
+                        return Err(InvalidRequest);
+                    }
+                    row.state = State::Open;
+                    row.proof = None;
+                }
+                Acknowledge | ReminderConsent { .. }
+                    if matches!(row.state, State::Open | State::InReview) => {}
+                Snooze { until_micros }
+                    if row.state == State::Open
+                        && *until_micros > auth.now_micros
+                        && *until_micros < row.due_micros => {}
+                Escalate { reason } if row.state == State::Open && meaningful(reason, 500) => {}
+                Extend {
+                    due_micros,
+                    reason,
+                    document_id,
+                    version_id,
+                } if row.state == State::Open
+                    && *due_micros > row.due_micros
+                    && meaningful(reason, 500)
+                    && *document_id > 0
+                    && *version_id > 0 =>
+                {
+                    row.due_micros = *due_micros;
                 }
                 Verify if row.state == State::InReview => {
                     require_current_proof(auth, &row)?;

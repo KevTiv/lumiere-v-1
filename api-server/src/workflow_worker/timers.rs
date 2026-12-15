@@ -146,3 +146,34 @@ pub(super) fn timestamp_value_micros(value: &Value) -> Option<u64> {
     }
     None
 }
+
+/// A lost response leaves a short lease. The revision is also the fencing
+/// token, so a second poller cannot finish a reclaimed claim.
+pub(super) async fn run_formalities(
+    source: &stdb_client::StdbClient,
+    service: &ScheduledService,
+) -> anyhow::Result<()> {
+    let org = service.organization_id();
+    let now = now_micros();
+    let jobs=source.query_sql(&format!("SELECT id, revision FROM formal_job WHERE organization_id = {org} AND next_micros <= {now} LIMIT {BATCH_SIZE}")).await?;
+    for job in jobs {
+        let (Some(id), Some(rev)) = (job["id"].as_u64(), job["revision"].as_u64()) else {
+            continue;
+        };
+        if service
+            .call("run_formality_job", json!([org, id, rev, true]))
+            .await
+            .is_err()
+        {
+            continue;
+        }
+        if service
+            .call("run_formality_job", json!([org, id, rev + 1, false]))
+            .await
+            .is_err()
+        {
+            tracing::warn!(org, id, "formality job deferred until lease expiry");
+        }
+    }
+    Ok(())
+}

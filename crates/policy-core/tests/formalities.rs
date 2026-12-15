@@ -334,3 +334,110 @@ fn untrusted_requests_cannot_supply_authority() {
         Err(Rejection::InvalidRequest)
     );
 }
+
+#[test]
+fn reminder_preferences_never_extend_the_legal_cutoff() {
+    let owner = authority(PREPARER);
+    let initial = apply(&owner, None, create()).outcome;
+    for action in [
+        Action::Snooze { until_micros: 99 },
+        Action::Acknowledge,
+        Action::ReminderConsent { enabled: false },
+        Action::Escalate {
+            reason: "No response".into(),
+        },
+    ] {
+        let after = apply(&owner, Some(&initial), command(action, 1)).outcome;
+        assert_eq!(after.due_micros, initial.due_micros);
+        assert_eq!(after.state, State::Open);
+    }
+    for until_micros in [41, 42, 100, 101] {
+        assert_eq!(
+            decide(
+                &owner,
+                Some(&initial),
+                None,
+                command(Action::Snooze { until_micros }, 1)
+            ),
+            Err(Rejection::InvalidTransition)
+        );
+    }
+    for action in [
+        Action::Rescheduled,
+        Action::Extend {
+            due_micros: 101,
+            reason: "".into(),
+            document_id: 12,
+            version_id: 3,
+        },
+        Action::Extend {
+            due_micros: 101,
+            reason: "Granted".into(),
+            document_id: 0,
+            version_id: 3,
+        },
+    ] {
+        assert_eq!(
+            decide(&owner, Some(&initial), None, command(action, 1)),
+            Err(Rejection::InvalidTransition)
+        );
+    }
+    let extended = apply(
+        &owner,
+        Some(&initial),
+        command(
+            Action::Extend {
+                due_micros: 101,
+                reason: "Granted".into(),
+                document_id: 12,
+                version_id: 3,
+            },
+            1,
+        ),
+    );
+    assert_eq!(extended.outcome.due_micros, 101);
+}
+#[test]
+fn returning_work_requires_current_independent_authority_and_a_reason() {
+    let history = review_history();
+    let review = &history[2].outcome;
+    let mut delegate = authority(REVIEWER);
+    for action in [
+        Action::RequestEvidence {
+            reason: "Missing receipt".into(),
+        },
+        Action::Return {
+            reason: "Wrong year".into(),
+        },
+    ] {
+        let cmd = command(action, 3);
+        delegate.can_verify = false;
+        assert_eq!(
+            decide(&delegate, Some(review), None, cmd.clone()),
+            Err(Rejection::Unavailable)
+        );
+        assert_eq!(
+            decide(&authority(PREPARER), Some(review), None, cmd.clone()),
+            Err(Rejection::Unavailable)
+        );
+        delegate.can_verify = true;
+        let after = apply(&delegate, Some(review), cmd).outcome;
+        assert_eq!(after.state, State::Open);
+        assert!(after.proof.is_none());
+        assert_eq!(review.proof, Some(FILE));
+    }
+    assert_eq!(
+        decide(
+            &delegate,
+            Some(review),
+            None,
+            command(
+                Action::Return {
+                    reason: "  ".into()
+                },
+                3
+            )
+        ),
+        Err(Rejection::InvalidRequest)
+    );
+}
