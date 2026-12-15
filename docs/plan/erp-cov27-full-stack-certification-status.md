@@ -5,8 +5,8 @@
 | Gate | Owners | Remaining work |
 | --- | ---: | --- |
 | `finance-alpha-only` | 7 | The existing finance pilot covers CRM, Sales, Purchasing, Accounting, Expenses, Subscriptions and Reports. Each needs U5 acceptance for a full launch. |
-| `review-pending` | 14 | Review the recorded examples, repeat the release tests and resolve the module-specific blockers listed in the manifest. Imports and forms span other modules and have no independent route admission. |
-| `blocked-by-visible-stubs` | 1 | HR and Payroll still display the unavailable STP action. Payroll journal tests cannot establish live statutory submission. |
+| `review-pending` | 15 | Review the recorded examples, repeat the release tests and resolve the module-specific blockers listed in the manifest. Payroll still needs provider verification for statutory submission. Imports and forms span other modules and have no independent route admission. |
+| `blocked-by-visible-stubs` | 0 | The payslip toolbar no longer offers the unavailable Single Touch Payroll action. The validator continues to check for visible stubs. |
 | `admitted` | 0 | All four dimensions, U5 acceptance and explicit catalog exposure are required. |
 
 ## Checks

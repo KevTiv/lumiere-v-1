@@ -17,6 +17,7 @@ import type {
   CreateStatutoryIdParams,
   CreateWorkScheduleParams,
 } from "@lumiere/stdb/types"
+import { hrIntegrationUnavailableReason } from "@lumiere/query-hooks/hooks/hr-stp-availability"
 
 import {
   field,
@@ -146,7 +147,7 @@ export function toCreateHrIntegrationIntentParams(
   const intentKind = optionalTrimmedString(field(formData, "intentKind", "intent_kind"))
   const idempotencyKey = optionalTrimmedString(field(formData, "idempotencyKey", "idempotency_key"))
   const payload = optionalTrimmedString(field(formData, "payload", "payload"))
-  if (!intentKind || !idempotencyKey || !payload) return null
+  if (!intentKind || !idempotencyKey || !payload || hrIntegrationUnavailableReason(intentKind)) return null
 
   return {
     companyId: optionalBigIntU64(field(formData, "companyId", "company_id")),
