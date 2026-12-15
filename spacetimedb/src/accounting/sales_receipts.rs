@@ -322,11 +322,11 @@ pub(super) fn check_payment_target(
     ctx: &ReducerContext,
     p: &AccountPayment,
     allocation: Option<(&[u64], bool)>,
-) -> Result<(), String> {
-    super::reviewed_sales::check_target(ctx, p, allocation)?;
+) -> Result<Option<Vec<i64>>, String> {
+    let plan = super::reviewed_sales::check_target(ctx, p, allocation)?;
     let key = receipt_id(p.organization_id, p.company_id, TARGET, &p.id.to_string());
     let Some(target) = ctx.db.accounting_operation_receipt().id().find(&key) else {
-        return Ok(());
+        return Ok(plan);
     };
     if allocation.is_some_and(|(ids, bill)| bill || ids != [target.result_id])
         || !p.reconciled_invoice_ids.is_empty()
@@ -355,5 +355,5 @@ pub(super) fn check_payment_target(
     {
         return Err("The invoice balance changed. Review the payment in Accounting".into());
     }
-    Ok(())
+    Ok(plan)
 }

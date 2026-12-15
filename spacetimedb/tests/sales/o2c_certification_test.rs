@@ -11,6 +11,7 @@ use crate::accounting::chart_of_accounts::{
 use crate::accounting::journal_entries::{
     create_invoice_from_sale_order, AddAccountMoveLineParams, CreateInvoiceFromSaleOrderParams,
 };
+use crate::accounting::payments::unregister_payment_allocations;
 use crate::inventory::stock::{
     assign_stock_picking, confirm_stock_picking, validate_stock_picking,
     validate_stock_picking_backorder,
@@ -612,6 +613,115 @@ fn shipment(
     )
 }
 
+fn billing_marker(
+    order: &crate::sales::sales_core::SaleOrder,
+    due: f64,
+    qty: f64,
+) -> serde_json::Value {
+    serde_json::json!({"salesBilling":{
+        "companyId":order.company_id.to_string(),"orderId":order.id.to_string(),
+        "invoiceIds":order.invoice_ids.iter().map(u64::to_string).collect::<Vec<_>>(),
+        "pickingIds":order.picking_ids.iter().map(u64::to_string).collect::<Vec<_>>(),
+        "lines":[[order.order_line[0].to_string(),due]],"quantities":[qty]
+    }})
+}
+
+fn reviewed_payment(
+    ctx: &ReducerContext,
+    org: u64,
+    reference: &str,
+) -> Result<crate::accounting::payments::AccountPayment, String> {
+    use crate::accounting::payments::account_payment;
+    let mut matches = ctx
+        .db
+        .account_payment()
+        .payment_by_org()
+        .filter(&org)
+        .filter(|p| p.ref_.as_deref() == Some(reference));
+    let payment = matches
+        .next()
+        .ok_or_else(|| format!("missing payment {reference}"))?;
+    if matches.next().is_some() {
+        return Err(format!("duplicated payment {reference}"));
+    }
+    Ok(payment)
+}
+
+// Read back both the ledger allocation and the exact operation receipts used for retries.
+fn expect_settled(
+    ctx: &ReducerContext,
+    fixture: &OrgFixture,
+    request: &serde_json::Value,
+    id: u64,
+    targets: &[u64],
+    keys: &[String],
+) -> Result<(), String> {
+    use crate::accounting::idempotency::{accounting_operation_receipt, receipt_id};
+    use crate::types::{PaymentState, PaymentType};
+    let (kind, direction) = match request["kind"].as_str() {
+        Some("combined") => ("sales_collection", PaymentType::InBound),
+        Some("refund") => ("sales_refund", PaymentType::OutBound),
+        _ => return Err("unexpected payment kind".into()),
+    };
+    let org = fixture.organization_id;
+    let payment = reviewed_payment(
+        ctx,
+        org,
+        request["reference"].as_str().ok_or("missing reference")?,
+    )?;
+    if payment.id != id
+        || payment.payment_type != direction
+        || payment.state != PaymentState::Paid
+        || payment.reconciled_invoice_ids != targets
+        || !payment.reconciled_bill_ids.is_empty()
+    {
+        return Err(format!("unexpected allocation for payment {id}"));
+    }
+    expect_close(
+        "posted amount",
+        payment.amount,
+        request["amount"].as_f64().ok_or("missing amount")?,
+    )?;
+    expect_balance(ctx, payment.move_id.ok_or("missing payment move")?, 0.0)?;
+    for key in keys {
+        let receipt = ctx
+            .db
+            .accounting_operation_receipt()
+            .id()
+            .find(&receipt_id(org, fixture.company_id, kind, key))
+            .ok_or_else(|| format!("missing {kind} receipt {key}"))?;
+        if receipt.result_id != id
+            || receipt.result_table != "account_payment"
+            || receipt.payload_fingerprint != request.to_string()
+        {
+            return Err(format!("changed {kind} receipt {key}"));
+        }
+    }
+    Ok(())
+}
+
+fn expect_balance(ctx: &ReducerContext, id: u64, due: f64) -> Result<(), String> {
+    use crate::accounting::journal_entries::account_move;
+    use crate::types::PaymentState;
+    let invoice = ctx
+        .db
+        .account_move()
+        .id()
+        .find(id)
+        .ok_or("missing accounting move")?;
+    let state = if due == 0.0 {
+        PaymentState::Paid
+    } else if due == invoice.amount_total {
+        PaymentState::NotPaid
+    } else {
+        PaymentState::Partial
+    };
+    if invoice.payment_state != state {
+        return Err(format!("unexpected payment state on move {id}"));
+    }
+    expect_close("outstanding balance", invoice.amount_residual, due)
+}
+
 fn split_collection(
     ctx: &ReducerContext,
     fixture: &OrgFixture,
@@ -621,7 +731,7 @@ fn split_collection(
 ) -> Result<(), String> {
     use super::backorder_certification_test::on_hand;
     use crate::accounting::journal_entries::{account_move, post_invoice};
-    use crate::accounting::payments::{account_payment, post_payment, register_payment_on_invoice};
+    use crate::accounting::payments::{post_payment, register_payment_on_invoice};
     use crate::sales::return_orders::{
         confirm_return_order, create_credit_note_from_return_order, return_order,
         CreateCreditNoteFromReturnOrderParams,
@@ -667,37 +777,21 @@ fn split_collection(
             "dateMicros":ctx.timestamp.to_micros_since_unix_epoch(),"reference":reference,"deposit":sequence==1,"balances":balances});
         step(request.clone())?;
         step(request)?;
-        let ids = ctx
-            .db
-            .account_payment()
-            .payment_by_org()
-            .filter(&org)
-            .filter(|p| p.ref_.as_deref() == Some(&reference))
-            .map(|p| p.id)
-            .collect::<Vec<_>>();
-        let [payment] = ids.as_slice() else {
-            return Err("missing or duplicate payment".into());
-        };
-        post_payment(ctx, org, *payment)?;
-        Ok(*payment)
+        let payment = reviewed_payment(ctx, org, &reference)?;
+        post_payment(ctx, org, payment.id)?;
+        Ok(payment.id)
     };
     let deposit = collect(1, unit, serde_json::json!([]))?;
     let picking = ready_delivery(ctx, fixture, id)?;
     let (movement, _, _) = only_move(ctx, org, picking)?;
     step(shipment(ctx, picking, movement, 10.0)?)?;
     let mut bill = invoice_params(ctx, fixture)?;
-    let marker = |due: f64, qty: f64, so: &crate::sales::sales_core::SaleOrder| {
-        serde_json::json!({"salesBilling":{
-        "companyId":company.to_string(),"orderId":id.to_string(),"invoiceIds":so.invoice_ids.iter().map(u64::to_string).collect::<Vec<_>>(),
-        "pickingIds":[picking.to_string()],"lines":[[so.order_line[0].to_string(),due]],"quantities":[qty]}}).to_string()
-    };
-    bill.metadata = Some(marker(10.0, 11.0, &order()?));
+    bill.metadata = Some(billing_marker(&order()?, 10.0, 11.0).to_string());
     if create_invoice_from_sale_order(ctx, org, id, bill.clone()).is_ok() {
         return Err("overbilling permitted".into());
     }
     for (due, qty) in [(10.0, 3.0), (7.0, 7.0)] {
-        let mut request: serde_json::Value =
-            serde_json::from_str(&marker(due, qty, &order()?)).unwrap();
+        let mut request = billing_marker(&order()?, due, qty);
         if due == 10.0 {
             request["salesBilling"]["basisPoints"] = serde_json::json!(3000);
             bill.metadata = Some(request.to_string());
@@ -870,109 +964,253 @@ fn split_collection(
                 .amount_total,
             unit * qty,
         )?;
-        if number == 1 {
-            let refund = serde_json::json!({"kind":"refund","sequence":number,"creditId":credit.to_string(),"amount":unit*qty,"reference":"customer payout","dateMicros":ctx.timestamp.to_micros_since_unix_epoch(),"journalId":journal.to_string()});
+        // Keep the original single-refund wire format for return one. Return two is
+        // paid in two instalments with independent refund sequences and references.
+        let total = unit * qty;
+        let partial = 3.0 * unit + 0.25;
+        let instalments = if number == 1 {
+            vec![("customer payout", total)]
+        } else {
+            vec![
+                ("first instalment", partial),
+                ("last instalment", total - partial),
+            ]
+        };
+        let mut balance = total;
+        let mut refunds = vec![];
+        for (index, (reference, amount)) in instalments.into_iter().enumerate() {
+            let mut refund = serde_json::json!({"kind":"refund","sequence":number,"creditId":credit.to_string(),
+                "amount":amount,"reference":reference,"dateMicros":ctx.timestamp.to_micros_since_unix_epoch(),
+                "journalId":journal.to_string()});
+            let mut key = format!("sales-order:{id}:{number}");
+            if number == 2 {
+                refund["refundSequence"] = serde_json::json!(index + 1);
+                if index == 0 && step(refund.clone()).is_ok() {
+                    return Err("partial refund accepted without a reviewed balance".into());
+                }
+                refund["balance"] = serde_json::json!(balance);
+                if index > 0 {
+                    key.push_str(&format!(":{}", index + 1));
+                }
+                for (field, value) in [
+                    ("refundSequence", serde_json::json!(index + 2)),
+                    (
+                        "balance",
+                        serde_json::json!(if index == 0 { total - 1.0 } else { total }),
+                    ),
+                    (
+                        "reference",
+                        serde_json::json!(if index == 0 {
+                            "customer payout"
+                        } else {
+                            "first instalment"
+                        }),
+                    ),
+                    ("amount", serde_json::json!(1.001)),
+                ] {
+                    let mut invalid = refund.clone();
+                    invalid[field] = value;
+                    if step(invalid).is_ok() {
+                        return Err(format!("invalid refund {field} accepted"));
+                    }
+                }
+            }
             let mut excessive = refund.clone();
-            excessive["amount"] = serde_json::json!(unit * qty + 1.0);
+            excessive["amount"] = serde_json::json!(balance + 1.0);
             if step(excessive).is_ok() {
                 return Err("over-refund allowed".into());
             }
             step(refund.clone())?;
             step(refund.clone())?;
-            let payment = ctx
-                .db
-                .account_payment()
-                .payment_by_org()
-                .filter(&org)
-                .find(|p| p.ref_.as_deref() == Some("customer payout"))
-                .ok_or("missing refund")?;
-            if payment.payment_type != crate::types::PaymentType::OutBound {
-                return Err("wrong refund direction".into());
-            }
+            let payment = reviewed_payment(ctx, org, reference)?;
             post_payment(ctx, org, payment.id)?;
+            if amount < balance {
+                let mut premature = refund.clone();
+                premature["refundSequence"] = serde_json::json!(2);
+                premature["reference"] = serde_json::json!("premature payout");
+                if step(premature).is_ok() {
+                    return Err("accepted refund before applying the previous payment".into());
+                }
+            }
             if register_payment_on_invoice(ctx, org, payment.id, vec![*first], false).is_ok() {
                 return Err("misdirected refund".into());
             }
             register_payment_on_invoice(ctx, org, payment.id, vec![credit], false)?;
-            step(refund)?;
-            expect_close(
-                "refunded credit balance",
-                ctx.db
-                    .account_move()
-                    .id()
-                    .find(credit)
-                    .ok_or("missing credit")?
-                    .amount_residual,
-                0.0,
-            )?;
+            if index > 0 && unregister_payment_allocations(ctx, org, payment.id).is_ok() {
+                return Err("unwound a refund on a credit shared with a prior payment".into());
+            }
+            balance -= amount;
+            expect_balance(ctx, credit, balance)?;
+            refunds.push((refund, key, payment.id));
         }
+        for (request, key, payment) in refunds {
+            step(request.clone())?;
+            let mut changed = request.clone();
+            changed["reference"] = serde_json::json!("changed on retry");
+            if step(changed).is_ok() {
+                return Err("conflicting refund replay accepted".into());
+            }
+            expect_settled(ctx, fixture, &request, payment, &[credit], &[key])?;
+        }
+        expect_balance(ctx, credit, 0.0)?;
+        expect_close(
+            "order paid after refund",
+            order()?.amount_paid,
+            order()?.amount_total,
+        )?;
     }
-    // Pay two distinct orders with one receipt. Each invoice and each
-    // order must retain its own immutable allocation record.
-    let mut parts = vec![];
-    let mut targets = vec![];
-    let mut orders = vec![];
-    let mut total = 0.0;
-    for (qty, tag) in [(2.0, "combined-left"), (3.0, "combined-right")] {
-        let sale = confirmed_order_with_policy(ctx, fixture, qty, tag, Some("order"))?;
-        create_invoice_from_sale_order(ctx, org, sale, invoice_params(ctx, fixture)?)?;
-        let saved = ctx
-            .db
+    combined_collections(ctx, fixture, cogs, inventory, journal, unit)
+}
+
+// Leave the second invoice of the first order untouched even though the total
+// payment could clear that order. FIFO applies within each reviewed share.
+fn combined_collections(
+    ctx: &ReducerContext,
+    fixture: &OrgFixture,
+    cogs: u64,
+    inventory: u64,
+    journal: u64,
+    unit: f64,
+) -> Result<(), String> {
+    use crate::accounting::journal_entries::post_invoice;
+    use crate::accounting::payments::{post_payment, register_payment_on_invoice};
+    use serde_json::json;
+    let (org, company) = (fixture.organization_id, fixture.company_id);
+    let order = |id: u64| {
+        ctx.db
             .sale_order()
             .id()
-            .find(sale)
-            .ok_or("missing combined sale")?;
-        let invoice = *saved
-            .invoice_ids
-            .first()
-            .ok_or("missing combined invoice")?;
-        post_invoice(ctx, org, invoice, cogs, inventory)?;
-        total += saved.amount_total;
-        orders.push(sale);
-        targets.push(invoice);
-        parts.push(serde_json::json!({"orderId":sale.to_string(),"sequence":1,"balances":[[invoice.to_string(),saved.amount_total]]}));
+            .find(id)
+            .ok_or("missing combined sale")
+    };
+    let left = confirmed_order_with_policy(ctx, fixture, 2.0, "combined-left", Some("order"))?;
+    let right = confirmed_order_with_policy(ctx, fixture, 3.0, "combined-right", Some("order"))?;
+    let mut bill = invoice_params(ctx, fixture)?;
+    bill.metadata = Some(billing_marker(&order(left)?, 2.0, 1.0).to_string());
+    create_invoice_from_sale_order(ctx, org, left, bill)?;
+    for sale in [left, right] {
+        create_invoice_from_sale_order(ctx, org, sale, invoice_params(ctx, fixture)?)?;
+        for invoice in order(sale)?.invoice_ids {
+            post_invoice(ctx, org, invoice, cogs, inventory)?;
+        }
     }
-    let combined = serde_json::json!({"kind":"combined","orders":parts,"amount":total,"reference":"combined receipt","dateMicros":ctx.timestamp.to_micros_since_unix_epoch(),"journalId":journal.to_string()});
-    let submit = |q: serde_json::Value| {
+    let [a, b] = order(left)?.invoice_ids[..] else {
+        return Err("missing split invoices".into());
+    };
+    let [c] = order(right)?.invoice_ids[..] else {
+        return Err("missing combined invoice".into());
+    };
+    let submit = |q: &serde_json::Value| {
         crate::accounting::reviewed_sales::execute_reviewed_sale_step(
             ctx,
             org,
             company,
-            orders[0],
+            left,
             q.to_string(),
         )
     };
-    let mut duplicate = combined.clone();
-    duplicate["orders"][1] = parts[0].clone();
-    if submit(duplicate).is_ok() {
-        return Err("combined duplicate accepted".into());
+    let keys = |sequence: u32| [left, right].map(|id| format!("sales-order:{id}:{sequence}"));
+    let partial = json!({"kind":"combined","amount":3.0*unit,"reference":"combined instalment",
+    "dateMicros":ctx.timestamp.to_micros_since_unix_epoch(),"journalId":journal.to_string(),
+    "orders":[
+        {"orderId":left.to_string(),"sequence":1,"balances":[[a.to_string(),unit],[b.to_string(),unit]],"amount":unit-0.25},
+        {"orderId":right.to_string(),"sequence":1,"balances":[[c.to_string(),3.0*unit]],"amount":2.0*unit+0.25}
+    ]});
+    for (first, second) in [
+        (0.0, 3.0 * unit),
+        (2.0 * unit + 1.0, unit - 1.0),
+        (1.001, 3.0 * unit - 1.001),
+        (unit, unit),
+    ] {
+        let mut invalid = partial.clone();
+        invalid["orders"][0]["amount"] = json!(first);
+        invalid["orders"][1]["amount"] = json!(second);
+        if submit(&invalid).is_ok() {
+            return Err(format!("invalid shares {first} and {second} accepted"));
+        }
     }
-    submit(combined.clone())?;
-    submit(combined.clone())?;
-    let payment = ctx
-        .db
-        .account_payment()
-        .payment_by_org()
-        .filter(&org)
-        .find(|p| p.ref_.as_deref() == Some("combined receipt"))
-        .ok_or("missing combined payment")?;
+    let mut duplicate = partial.clone();
+    duplicate["orders"][1] = partial["orders"][0].clone();
+    duplicate["amount"] = json!(2.0 * (unit - 0.25));
+    let mut incomplete = partial.clone();
+    incomplete["orders"][0]["balances"] = json!([[a.to_string(), unit]]);
+    if submit(&duplicate).is_ok() || submit(&incomplete).is_ok() {
+        return Err("accepted duplicate order or incomplete invoice snapshot".into());
+    }
+    submit(&partial)?;
+    submit(&partial)?;
+    let payment = reviewed_payment(ctx, org, "combined instalment")?;
     post_payment(ctx, org, payment.id)?;
-    if register_payment_on_invoice(ctx, org, payment.id, vec![targets[1]], false).is_ok() {
-        return Err("changed combined targets".into());
+    let mut stale = partial.clone();
+    stale["orders"][0]["sequence"] = json!(2);
+    stale["orders"][1]["sequence"] = json!(2);
+    stale["reference"] = json!("new receipt");
+    if submit(&stale).is_ok() {
+        return Err("combined payment accepted before allocation".into());
     }
-    register_payment_on_invoice(ctx, org, payment.id, targets.clone(), false)?;
-    submit(combined)?;
-    for invoice in targets {
-        expect_close(
-            "combined invoice balance",
-            ctx.db
-                .account_move()
-                .id()
-                .find(invoice)
-                .ok_or("missing invoice")?
-                .amount_residual,
-            0.0,
-        )?;
+    for wrong in [vec![a, b, c], vec![a], vec![c, a]] {
+        if register_payment_on_invoice(ctx, org, payment.id, wrong, false).is_ok() {
+            return Err("changed combined targets".into());
+        }
+    }
+    register_payment_on_invoice(ctx, org, payment.id, vec![a, c], false)?;
+    expect_balance(ctx, a, 0.25)?;
+    expect_balance(ctx, b, unit)?;
+    expect_balance(ctx, c, unit - 0.25)?;
+    expect_close("left allocated", order(left)?.amount_paid, unit - 0.25)?;
+    expect_close(
+        "right allocated",
+        order(right)?.amount_paid,
+        2.0 * unit + 0.25,
+    )?;
+    if submit(&stale).is_ok() {
+        return Err("stale combined balances accepted".into());
+    }
+
+    // A legacy request omits both per-order amounts and settles the full balance.
+    let combined = json!({"kind":"combined","amount":2.0*unit,"reference":"combined receipt",
+    "dateMicros":ctx.timestamp.to_micros_since_unix_epoch(),"journalId":journal.to_string(),
+    "orders":[
+        {"orderId":left.to_string(),"sequence":2,"balances":[[a.to_string(),0.25],[b.to_string(),unit]]},
+        {"orderId":right.to_string(),"sequence":2,"balances":[[c.to_string(),unit-0.25]]}
+    ]});
+    let mut reused = combined.clone();
+    reused["reference"] = partial["reference"].clone();
+    if submit(&reused).is_ok() {
+        return Err("duplicate combined reference accepted".into());
+    }
+    submit(&combined)?;
+    submit(&combined)?;
+    let final_payment = reviewed_payment(ctx, org, "combined receipt")?;
+    post_payment(ctx, org, final_payment.id)?;
+    register_payment_on_invoice(ctx, org, final_payment.id, vec![a, b, c], false)?;
+    if unregister_payment_allocations(ctx, org, final_payment.id).is_ok() {
+        return Err("unwound a receipt on invoices shared with a prior payment".into());
+    }
+    submit(&partial)?;
+    submit(&combined)?;
+    let mut changed = partial.clone();
+    changed["orders"][0]["amount"] = json!(unit);
+    changed["orders"][1]["amount"] = json!(2.0 * unit);
+    if submit(&changed).is_ok() {
+        return Err("reallocated payment replay accepted".into());
+    }
+    expect_settled(ctx, fixture, &partial, payment.id, &[a, c], &keys(1))?;
+    expect_settled(
+        ctx,
+        fixture,
+        &combined,
+        final_payment.id,
+        &[a, b, c],
+        &keys(2),
+    )?;
+    for invoice in [a, b, c] {
+        expect_balance(ctx, invoice, 0.0)?;
+    }
+    for sale in [left, right] {
+        let saved = order(sale)?;
+        expect_close("combined order paid", saved.amount_paid, saved.amount_total)?;
+        expect_close("combined order balance", saved.amount_residual, 0.0)?;
     }
     Ok(())
 }

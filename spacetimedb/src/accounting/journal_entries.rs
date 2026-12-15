@@ -5062,7 +5062,13 @@ pub fn reconcile_payment_with_invoice(
             payment.id,
         )?;
     }
-    reconcile_payment_with_invoice_impl(ctx, organization_id, payment_move_id, invoice_move_id)
+    reconcile_payment_with_invoice_impl(
+        ctx,
+        organization_id,
+        payment_move_id,
+        invoice_move_id,
+        None,
+    )
 }
 
 /// A bank-owned payment can only be the payment side of its authorized settlement.
@@ -5080,6 +5086,9 @@ pub(super) fn require_invoice_not_bank_payment(
         .filter(&organization_id)
         .filter(|payment| payment.move_id == Some(invoice_move_id))
     {
+        if super::reviewed_sales::is_bound(ctx, &payment) {
+            return Err("Allocate the receipt through its Sales order".into());
+        }
         crate::accounting::bank_reconciliation::require_payment_not_bank_linked(
             ctx,
             organization_id,
@@ -5094,6 +5103,7 @@ pub(super) fn reconcile_payment_with_invoice_impl(
     organization_id: u64,
     payment_move_id: u64,
     invoice_move_id: u64,
+    allocation_minor: Option<i64>,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "account_move", "write")?;
     require_invoice_not_bank_payment(ctx, organization_id, invoice_move_id)?;
@@ -5189,7 +5199,19 @@ pub(super) fn reconcile_payment_with_invoice_impl(
         return Err("Payment is already fully applied".to_string());
     }
 
-    let mut remaining_payment = payment_amount;
+    // A reviewed order may receive less than the first open invoice even
+    // when the payment has enough money to clear it. Reserve the rest for
+    // the other orders on the same payment.
+    let budget = allocation_minor.unwrap_or(payment_amount);
+    if allocation_minor.is_some()
+        && (budget <= 0
+            || budget > payment_amount
+            || budget > invoice_amount
+            || minor(invoice_move.amount_residual)? != invoice_amount)
+    {
+        return Err("Reviewed allocation no longer matches journal balances".into());
+    }
+    let mut remaining_payment = budget;
 
     for line in &invoice_lines {
         if remaining_payment == 0 {
@@ -5219,7 +5241,7 @@ pub(super) fn reconcile_payment_with_invoice_impl(
 
     // A3: reduce payment residual by amount applied to this invoice only — never zero
     // the full payment when registering against the first of several invoices.
-    let applied_to_invoices = payment_amount - remaining_payment;
+    let applied_to_invoices = budget - remaining_payment;
     let mut remaining_apply_on_payment = applied_to_invoices;
     for line in &payment_lines {
         let current = minor(line.amount_residual)?;
@@ -5258,16 +5280,20 @@ pub(super) fn reconcile_payment_with_invoice_impl(
         PaymentState::Partial
     };
 
-    // Update SO amount_paid / amount_residual if this invoice links to a SO
-    if let Some(so_id) = invoice_move.sale_order_id {
+    // A refund clears the credit note, never a second receipt on the sale.
+    if let Some(so_id) = invoice_move
+        .sale_order_id
+        .filter(|_| invoice_move.move_type == MoveType::OutInvoice)
+    {
         if let Some(so) = ctx.db.sale_order().id().find(&so_id) {
-            let applied = (payment_amount - remaining_payment) as f64 / scale;
             ctx.db
                 .sale_order()
                 .id()
                 .update(crate::sales::sales_core::SaleOrder {
-                    amount_paid: so.amount_paid + applied,
-                    amount_residual: (so.amount_residual - applied).max(0.0),
+                    amount_paid: (minor(so.amount_paid)? + applied_to_invoices) as f64 / scale,
+                    amount_residual: (minor(so.amount_residual)? - applied_to_invoices).max(0)
+                        as f64
+                        / scale,
                     write_uid: ctx.sender(),
                     write_date: ctx.timestamp,
                     ..so
@@ -5326,6 +5352,7 @@ pub(super) fn reconcile_payment_with_invoice_impl(
                 serde_json::json!({
                     "payment_move_id": payment_move_id,
                     "matching_number": matching_number,
+                    "applied_amount_minor": applied_to_invoices,
                 })
                 .to_string(),
             ),
