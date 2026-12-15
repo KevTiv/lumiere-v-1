@@ -10,6 +10,7 @@ import { ErpSessionProvider, useErpSession } from "@lumiere/erp-session";
 import { I18nProvider } from "@lumiere/i18n";
 import { RBACProvider } from "@lumiere/ui/lib/rbac-context";
 import type { PolicyRule, User } from "@lumiere/ui/lib/rbac-types";
+import { RelatedProductionJobs } from "../../../../components/related-production-jobs";
 import { DailyWorkSources } from "../../../../components/daily-work-sources";
 
 const identity = "ab".repeat(32);
@@ -33,6 +34,7 @@ const permissions: PolicyRule[] = [
   "module:projects",
   "module:inventory",
   "sale_order",
+  "farm_batch",
 ].map((resource) => ({
   id: resource,
   subject: identity,
@@ -97,6 +99,7 @@ export default function DailyWorkSourcesFixture() {
             >
               <main className="mx-auto max-w-4xl space-y-4 p-4">
                 <CompanyControl />
+                <RelatedProductionJobs source="sale" recordId="31" companyId={11n} />
                 <button type="button" onClick={() => setBilling(false)}>
                   Revoke billing
                 </button>

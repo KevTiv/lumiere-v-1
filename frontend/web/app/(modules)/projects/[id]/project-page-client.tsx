@@ -1,5 +1,6 @@
 'use client';
 
+import { RelatedProductionJobs } from '../../../../components/related-production-jobs';
 import { AskAboutWorkspaceRecord } from '../../../../components/ask-about-record-button';
 import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -267,6 +268,7 @@ function ProjectPageLoaded({
 
   return (
     <>
+      <RelatedProductionJobs source="project" recordId={String(projectId)} companyId={operatingCompanyId} />
       <RecordPage
         testIdPrefix="project"
         breadcrumbs={[

@@ -27,7 +27,7 @@ export const AI_WORKSPACE_SCOPES: readonly AiWorkspaceScopeOption[] = [
   { value: "module:reports", label: "Reports", group: "Modules", pathname: "/reports", commands: ["reports"] },
   { value: "module:products", label: "Products", group: "Modules", pathname: "/products", commands: ["inventory"] },
   { value: "module:warehouse", label: "Warehouse", group: "Modules", pathname: "/warehouse", commands: ["inventory"] },
-  { value: "module:farm-batches", label: "Farm Batches", group: "Modules", pathname: "/farm-batches" },
+  { value: "module:farm-batches", label: "Production & Jobs", group: "Modules", pathname: "/farm-batches" },
   { value: "module:fleet", label: "Fleet", group: "Modules", pathname: "/fleet" },
   { value: "module:workflows", label: "Workflows", group: "Modules", pathname: "/workflows" },
   { value: "module:distributor", label: "Distributor", group: "Modules", pathname: "/distributor" },

@@ -54,6 +54,7 @@ type CostProof = {
   amount: string
   kind: CostKind
   allocationBasis: string
+  stepNumber?: number
   expenseReportId: string | null
   businessDate: string
 }
@@ -211,7 +212,7 @@ export function FarmNativeLinks({
           }
         />
       ) : (
-        <CostRows links={rows.costLinks} locale={locale} />
+        <CostRows links={rows.costLinks} locale={locale} workflow={batch.workflow} />
       )}
       {(before || nextPage) && (
         <nav aria-label={t("farmBatches.linkedRecordPages")} className="flex flex-wrap gap-2">
@@ -380,7 +381,7 @@ function ProcessingRows({
   )
 }
 
-function CostRows({ links, locale }: { links: CostLink[]; locale: string }) {
+function CostRows({ links, locale, workflow }: { links: CostLink[]; locale: string; workflow: FarmBatchDetail["workflow"] }) {
   const { t } = useTranslation()
   const currencies = useCurrencies()
   const currencyById = new Map(currencies.data?.map((row) => [String(row.id), row.code]))
@@ -421,6 +422,7 @@ function CostRows({ links, locale }: { links: CostLink[]; locale: string }) {
                   </Link>
                 </TableCell>
                 <TableCell className="max-w-56 whitespace-normal wrap-anywhere">
+                  {item.stepNumber && <p className="font-medium">{workflow?.steps[item.stepNumber - 1]?.name}</p>}
                   {item.allocationBasis}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
@@ -526,6 +528,7 @@ function ProcessingForm({
 function CostForm({ batch, companyId, onSaved, onClose }: LinkFormProps) {
   const { t } = useTranslation()
   const [kind, setKind] = useState<CostKind>("vendor_bill")
+  const [step, setStep] = useState("all")
   return (
     <FarmForm<CostProof>
       title={t("farmBatches.linkPostedCost")}
@@ -541,6 +544,7 @@ function CostForm({ batch, companyId, onSaved, onClose }: LinkFormProps) {
             kind,
             journalLineId: recordInput(data, "journalLineId", t("farmBatches.postedJournalLineID"), t),
             allocationBasis: fieldValue(data, "allocationBasis"),
+            stepNumber: step === "all" ? undefined : Number(step),
             ...(kind === "expense_report"
               ? { expenseReportId: recordInput(data, "expenseReportId", t("farmBatches.expenseReportID"), t) }
               : {}),
@@ -572,6 +576,8 @@ function CostForm({ batch, companyId, onSaved, onClose }: LinkFormProps) {
           maxLength={20}
         />
       )}
+      {batch.workflow && <FarmSelect label={t("batchFlow.allocate")} name="stepNumber" value={step} onChange={setStep}
+        options={[["all", t("batchFlow.wholeJob")], ...batch.workflow.steps.map((item, i) => [String(i + 1), item.name] as const)]} />}
       <FarmField label={t("farmBatches.allocationBasis")} name="allocationBasis" maxLength={500} />
     </FarmForm>
   )

@@ -7,6 +7,7 @@ import type { NavGroup } from "./navigation-catalog"
 import { useRBAC } from "./rbac-context"
 
 const queueLabels = {
+  openJobs: ["Open jobs", "production farming manufacturing service work"],
   proposalReview: ["Review proposals", "pending proposal review"],
   timesheetReview: ["Review timesheets", "validate hours time entries projects"],
   leaveReview: ["Review leave", "approve absence leave requests hr"],
@@ -50,7 +51,7 @@ export function useWorkspaceQueueLinks(groups: readonly NavGroup[], enabled = tr
             ...parent,
             key,
             href,
-            label: t(`workspace.queues.${key}`, { defaultValue: label }),
+            label: key === "openJobs" ? t("batchFlow.filter_open") : t(`workspace.queues.${key}`, { defaultValue: label }),
             keywords,
           },
         ]

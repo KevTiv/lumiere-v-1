@@ -1,5 +1,6 @@
 'use client';
 
+import { RelatedProductionJobs } from '../../../../../components/related-production-jobs';
 import { PurchaseImportChecks } from '@lumiere/ui/components/purchase-import-checks';
 import { OrderFlowActions, useOrderTabs } from '../../../../../components/order-flow-actions';
 import { AskAboutRecordButton } from '../../../../../components/ask-about-record-button';
@@ -508,6 +509,7 @@ function PurchaseOrderPageLoaded({
 
   return (
     <>
+      <RelatedProductionJobs source="purchase" recordId={String(orderId)} companyId={operatingCompanyId} />
       <RecordPage
         testIdPrefix="purchase-order"
         breadcrumbs={[

@@ -601,6 +601,8 @@ test("operational cards require parent visibility, their native permission and c
 })
 
 test("farm requests open exact scoped forms and records", () => {
+  assert.equal(assistantActionHref(action("Open Production and Jobs")), "/farm-batches")
+  assert.equal(assistantActionHref(action("Create a service job")), "/farm-batches?form=new-batch")
   assert.equal(assistantActionHref(action("Open Farm Batches")), "/farm-batches")
   assert.equal(assistantActionHref(action("Create a flock")), "/farm-batches?form=new-batch")
   assert.equal(assistantActionHref(action("Open flock 9007199254740993")), "/farm-batches/9007199254740993")

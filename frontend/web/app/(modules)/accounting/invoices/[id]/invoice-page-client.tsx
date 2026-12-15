@@ -1,5 +1,6 @@
 'use client';
 
+import { RelatedProductionJobs } from '../../../../../components/related-production-jobs';
 import { AskAboutRecordButton } from '../../../../../components/ask-about-record-button';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -746,6 +747,7 @@ function InvoicePageLoaded({
     <>
       {emailDialog}
       <ModuleDataNotice state={movesRead.state} />
+      {isCommercialDocument && <RelatedProductionJobs source="invoice" recordId={String(moveId)} companyId={operatingCompanyId} />}
       <RecordPage
         testIdPrefix="invoice"
         breadcrumbs={[
