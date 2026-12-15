@@ -698,6 +698,10 @@
       "name": "cancel_workflow_timer",
       "shape_fingerprint": "sha256:ae8158f455ad0cbee1052d91fda9d11994426c7327a0074276c3cd1a9ebf4e81"
     },
+    "erp.change_formality": {
+      "name": "change_formality",
+      "shape_fingerprint": "sha256:f3d5b819e5edcbfcaf6eb9b6a48e8bc1c54cec6eb16d7ba01a80b6b366cb756e"
+    },
     "erp.check_ai_agent_activation": {
       "name": "check_ai_agent_activation",
       "shape_fingerprint": "sha256:325ae57fbf992252df2f760f124b96e8cf51fb746998b0d8b638edeed59cc8b7"
@@ -6672,6 +6676,14 @@
       "current_operations_fingerprint": "sha256:0da10dcf288bdf18796041186132a0d2370a965f1c705d12e90be28570eeaaa1",
       "operation_count": 1548,
       "reason": "release on top of v0.3.195: add dispatch_cycle_count_rotation, save_workflow_builder_draft, set_cycle_count_rotation_paused; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.197",
+      "previous_ir_sha256": "sha256:d97f94aefc90b037d66581c8c2ac0c99501e8310f9de0dee9344843f2ec038a4",
+      "previous_operations_fingerprint": "sha256:0da10dcf288bdf18796041186132a0d2370a965f1c705d12e90be28570eeaaa1",
+      "current_operations_fingerprint": "sha256:e7a49ad53ef36ce60758431b051ba0eabbe6461132dc64a18b1aed530a725f9d",
+      "operation_count": 1549,
+      "reason": "release on top of v0.3.197: add change_formality; change the shape of none"
     }
   ]
 }
