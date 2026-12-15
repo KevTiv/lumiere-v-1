@@ -982,6 +982,10 @@
       "name": "consume_mo_materials",
       "shape_fingerprint": "sha256:3f46f03c75892079af40aa91259323ec796d5cd148e67b7024fc4154e451b990"
     },
+    "erp.control_workflow_schedule": {
+      "name": "control_workflow_schedule",
+      "shape_fingerprint": "sha256:cbd4c25335bf69ed76af84828d17155db87807296f610046221b24ee24f60654"
+    },
     "erp.convert_lead_to_customer": {
       "name": "convert_lead_to_customer",
       "shape_fingerprint": "sha256:75cbc5df07510290eda49ef74e03adf96d9c82d06d252b4601e1fbf882077ce9"
@@ -4822,6 +4826,10 @@
       "name": "run_workflow_runtime_tests",
       "shape_fingerprint": "sha256:1e1735d61a21517c67effd1e78e16a73a38333b57398f2e3556e24281bf9bfd5"
     },
+    "erp.run_workflow_schedule": {
+      "name": "run_workflow_schedule",
+      "shape_fingerprint": "sha256:8f29057274eefa32fc02a2464213f8089adad84ff5da0f9380fca43e712d6e15"
+    },
     "erp.run_workflow_subject_snapshot_tests": {
       "name": "run_workflow_subject_snapshot_tests",
       "shape_fingerprint": "sha256:018a23d399143380aa9cc6006c880bcaaa66e570c099d18b3891b775fef88cff"
@@ -4849,6 +4857,10 @@
     "erp.save_proposal_version": {
       "name": "save_proposal_version",
       "shape_fingerprint": "sha256:e2aacebd7ff15e0b03dc04ba6ad1ee5bb271179b605a2cb3123a406943dcd399"
+    },
+    "erp.save_workflow_design": {
+      "name": "save_workflow_design",
+      "shape_fingerprint": "sha256:702be3eeb71b701f032194efdbba05667d3df42660531e74870311bb2949b260"
     },
     "erp.schedule_document_retention_purge": {
       "name": "schedule_document_retention_purge",
@@ -6504,6 +6516,14 @@
       "current_operations_fingerprint": "sha256:d0417740e2d77583323e992302a8ada2dffe2eb2dd0c812cb3612d09db6116ad",
       "operation_count": 1528,
       "reason": "release on top of v0.3.175: add enroll_ai_company_defaults, ensure_ai_managed_allowance, publish_ai_platform_skill, register_ai_platform_template, set_ai_platform_default; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.178",
+      "previous_ir_sha256": "sha256:f1bc3cce4749d409789d8cc75d59f0516c847704fb04e62e8a56e18c92095679",
+      "previous_operations_fingerprint": "sha256:d0417740e2d77583323e992302a8ada2dffe2eb2dd0c812cb3612d09db6116ad",
+      "current_operations_fingerprint": "sha256:f76b8ef9581cc56f153139288f8ac70d164c6d0bf16a7fe171262a5b25dc559b",
+      "operation_count": 1531,
+      "reason": "release on top of v0.3.178: add control_workflow_schedule, run_workflow_schedule, save_workflow_design; change the shape of none"
     }
   ]
 }
