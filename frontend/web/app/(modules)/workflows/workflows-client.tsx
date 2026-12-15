@@ -4,8 +4,11 @@ import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dash
 import { useEffect, useMemo, useState } from "react"
 import { canUseModuleData, mergeModuleStates, moduleCollection } from "@lumiere/ui/lib/module-data-state"
 import { useTranslation } from "@lumiere/i18n"
-import { ModuleView, FormModal, newWorkflowForm, MissingOrganization } from "@lumiere/ui"
+import { ModuleView, FormModal, newWorkflowForm, MissingOrganization, usePermission } from "@lumiere/ui"
 import type { FormConfig, ModuleConfig } from "@lumiere/ui"
+import { WorkflowSchedules } from "./workflow-schedules"
+import { WorkflowBuilder } from "./workflow-builder"
+import { newDraft, readDesign, type Draft } from "./workflow-design"
 import { workflowsModuleConfig } from "@/lib/module-dashboard-configs"
 import { useWorkflowsModuleSubscription } from "@/lib/module-subscription-hooks"
 import {
@@ -78,6 +81,10 @@ function WorkflowsClientLoaded({
   const baseConfig = useMemo(() => workflowsModuleConfig(t), [t])
   const { orgId } = orgBigInts(organizationId)
   const operatingCompanyId = useOperatingCompanyId(organizationId)
+  const canWrite = usePermission("workflow", "write").allowed
+  const canCreate = usePermission("workflow", "create").allowed
+  const [builder, setBuilder] = useState<{ draft: Draft; editable: boolean; scope: string } | null>(null)
+  const scope = `${organizationId}:${operatingCompanyId}`
   const [quickActionForm, setQuickActionForm] = useState<{
     form: FormConfig
     action: string
@@ -91,8 +98,10 @@ function WorkflowsClientLoaded({
   const workflows = workflowsRead.rows
   const versionsRead = moduleCollection(useWorkflowVersions(orgId, initialVersions))
   const versionsRaw = versionsRead.rows
-  const { data: nodesRaw = [] } = useWorkflowNodes(orgId)
-  const { data: edgesRaw = [] } = useWorkflowEdges(orgId)
+  const nodesRead = moduleCollection(useWorkflowNodes(orgId))
+  const nodesRaw = nodesRead.rows
+  const edgesRead = moduleCollection(useWorkflowEdges(orgId))
+  const edgesRaw = edgesRead.rows
   const instancesRead = moduleCollection(useWorkflowInstances(orgId, initialInstances))
   const instancesRaw = instancesRead.rows
   const timersRead = moduleCollection(useWorkflowTimersLate(orgId))
@@ -107,19 +116,25 @@ function WorkflowsClientLoaded({
 
   const versions = useMemo(
     () => {
-      const modelByWorkflowId = new Map<string, string>()
+      const byId = new Map<string, Workflow>()
       for (const w of workflows) {
-        modelByWorkflowId.set(String(w.id), String(w.model ?? ""))
+        byId.set(String(w.id), w)
       }
       return versionsRaw.map((row) => {
         const workflowId = String(row.workflowId ?? row.workflow_id ?? "")
+        const design = readDesign(row.metadata)
+        const schedule = design?.schedule
         return {
           ...row,
+          workflowKey: byId.get(workflowId)?.workflowKey,
+          startLabel: schedule ? `${schedule.cron} ${schedule.timezone} · ${schedule.subject_id ? "#" + schedule.subject_id : "Overdue invoices"}`
+            : design?.purchase_gate ? "Purchase confirmation" : design?.sales_shortage ? "Sales shortfall"
+              : design ? "Manual" : String(row.trigger ?? "—"),
           statusTag: versionStatusTag(row.status),
           draftRevision: row.draftRevision ?? row.draft_revision,
           schemaVersion: row.schemaVersion ?? row.schema_version,
           workflowId: row.workflowId ?? row.workflow_id,
-          model: row.model ?? modelByWorkflowId.get(workflowId) ?? "",
+          model: row.model ?? byId.get(workflowId)?.model ?? "",
         }
       })
     },
@@ -290,6 +305,11 @@ function WorkflowsClientLoaded({
     })
   }, [migrationPlanBaseForm, workflows, versionsRaw])
 
+  const builderReady = workflowsRead.state.status === "ready" && versionsRead.state.status === "ready" && operatingCompanyId != null
+  useEffect(() => {
+    if (builder && (!builderReady || builder.scope !== scope || (builder.editable && !canWrite))) setBuilder(null)
+  }, [scope, builderReady, builder, canWrite])
+
   const liveSections = useMemo(() => {
     const published = versions.filter((v) => v.statusTag === "Published").length
     const activeInst = instances.filter((i) => i.stateTag === "Active").length
@@ -328,6 +348,7 @@ function WorkflowsClientLoaded({
         }
         if (w.type === "quick-actions") {
           const handlers: Record<string, () => void> = {
+            workflow_builder: () => setBuilder({ draft: newDraft(), editable: true, scope }),
             new_workflow: () =>
               setQuickActionForm({ form: newWorkflowForm(t), action: "createWorkflow" }),
             import_workflow_csv: () =>
@@ -361,7 +382,7 @@ function WorkflowsClientLoaded({
             ...w,
             data: {
               ...w.data,
-              actions: w.data.actions.map((a) => ({
+              actions: w.data.actions.filter(a => a.id !== "workflow_builder" || (builderReady && canWrite && canCreate)).map((a) => ({
                 ...a,
                 onClick: handlers[a.id],
               })),
@@ -370,16 +391,22 @@ function WorkflowsClientLoaded({
         }
         return w
           })
-  }, [workflows, versions, instances, baseConfig, t])
+  }, [workflows, versions, instances, baseConfig, t, scope, builderReady, canCreate, canWrite])
 
   const config = useMemo<ModuleConfig>(
     () => ({
       ...baseConfig,
-      tabs: withDashboardSections(baseConfig, liveSections).tabs.map((tab) => {
-        return tab
-      }),
+      tabs: withDashboardSections(baseConfig, liveSections).tabs.map(tab =>
+        tab.id === "schedules" ? {
+          ...tab,
+          customContent: <WorkflowSchedules organizationId={orgId} companyId={operatingCompanyId}
+            versions={versions} versionsReady={builderReady}
+            instances={instances} instancesReady={instancesRead.state.status === "ready"}
+            onOpenVersion={row => setRowDialog({ tabId: "versions", row })} />,
+        } : tab
+      ),
     }),
-    [liveSections, baseConfig, migrationPlanForm],
+    [liveSections, baseConfig, orgId, operatingCompanyId, versions, builderReady, instances, instancesRead.state.status],
   )
 
   const data = useMemo(
@@ -422,6 +449,8 @@ function WorkflowsClientLoaded({
     return tab == null || canUseModuleData(dataState[tab])
   }
   const quickActionUsable = quickActionForm == null || actionUsable(quickActionForm.action)
+  const executionVersion = rowDialog?.tabId === "instances" ? versionsRaw.find(v =>
+    String(v.id) === String(rowDialog.row.workflowVersionId ?? rowDialog.row.workflow_version_id)) : undefined
   const rowDialogUsable = rowDialog == null || canUseModuleData(dataState[rowDialog.tabId])
   useEffect(() => {
     // Dialogs close when the collection they act on becomes denied or fails.
@@ -507,6 +536,16 @@ function WorkflowsClientLoaded({
           }
         }}
       />
+      {builder && builderReady && builder.scope === scope && (
+        <WorkflowBuilder
+          initial={builder.draft}
+          organizationId={orgId}
+          companyId={operatingCompanyId}
+          editable={builder.editable && canWrite && (builder.draft.versionId !== null || canCreate)}
+          onClose={() => setBuilder(null)}
+          onSaved={row => { setBuilder(null); setRowDialog({ tabId: "versions", row }) }}
+        />
+      )}
       <WorkflowsRowDialog
         key={rowDialog ? `${rowDialog.tabId}-${String(rowDialog.row.id)}` : "closed"}
         open={rowDialog !== null && rowDialogUsable}
@@ -517,6 +556,15 @@ function WorkflowsClientLoaded({
         decisionEvents={eventsRaw as Record<string, unknown>[]}
         activePlans={activePlans}
         workflowEdges={edgesRaw as Record<string, unknown>[]}
+        organizationId={orgId}
+        executionVersion={executionVersion}
+        workflowNodes={nodesRaw as Record<string, unknown>[]}
+        emptyVersion={nodesRead.state.status === "ready" && edgesRead.state.status === "ready" &&
+          ![...nodesRaw, ...edgesRaw].some(n => String(n.workflowVersionId ?? n.workflow_version_id) === String(rowDialog?.row.id))}
+        onDesign={builderReady ? (draft, editable) => {
+          setRowDialog(null)
+          setBuilder({ draft, editable, scope })
+        } : undefined}
         operatingCompanyId={operatingCompanyId}
         mutations={{
           publishVersion,

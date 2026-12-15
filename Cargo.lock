@@ -167,6 +167,7 @@ dependencies = [
  "lumiere-contracts",
  "lumiere-file-inspection",
  "lumiere-finance-review-core",
+ "lumiere-policy-core",
  "lumiere-presentation-core",
  "openssl",
  "printpdf",
@@ -2187,6 +2188,9 @@ dependencies = [
 [[package]]
 name = "lumiere-policy-core"
 version = "0.1.0"
+dependencies = [
+ "chrono",
+]
 
 [[package]]
 name = "lumiere-presentation-core"

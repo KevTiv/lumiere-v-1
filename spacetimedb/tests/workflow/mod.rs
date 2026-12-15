@@ -7,11 +7,14 @@ mod calendar_test;
 mod cancellation_repair_test;
 mod definitions_test;
 mod delivery_test;
+mod designer_test;
 mod evaluator_simulation_test;
 mod human_tasks_test;
 mod migration_test;
 mod recovery_test;
 mod runtime_test;
+mod sales_event_test;
+mod schedule_test;
 mod subject_snapshot_test;
 mod task_mutation_authorization_test;
 
@@ -20,6 +23,10 @@ use spacetimedb::ReducerContext;
 #[spacetimedb::reducer]
 pub fn run_all_workflow_foundation_tests(ctx: &ReducerContext) -> Result<(), String> {
     definitions_test::test_workflow_definitions(ctx)?;
+    designer_test::test_scheduled_design(ctx)?;
+    designer_test::test_purchase_gate(ctx)?;
+    schedule_test::test_overdue_receivables_schedule(ctx)?;
+    sales_event_test::test_sales_event(ctx)?;
     calendar_test::test_foundation_asset_covers_pilot_markets()?;
     calendar_test::test_dst_gap_overlap_and_quarter_hour_zone()?;
     calendar_test::test_deadline_uses_observed_and_local_overlays()?;

@@ -16,7 +16,7 @@ use crate::workflow::definitions::{
     workflow_version, Workflow, WorkflowBranchKind, WorkflowEdge, WorkflowNode, WorkflowNodeKind,
     WorkflowVersion, WorkflowVersionStatus,
 };
-use crate::workflow::evaluator::{evaluate_condition_program, ConditionSnapshot};
+use crate::workflow::evaluator::{evaluate_workflow_condition, ConditionSnapshot};
 
 const MAX_SIMULATION_NODES: usize = 512;
 const MAX_SIMULATION_STEPS: usize = 4096;
@@ -314,10 +314,9 @@ pub fn plan_workflow_simulation(
                 (false, "signal_not_matched".to_string())
             } else if let Some(program) = edge.condition.as_ref() {
                 let outcome =
-                    evaluate_condition_program(program, &version.snapshot_fields, snapshot)
-                        .map_err(|error| {
-                            format!("edge '{}' condition failed: {error}", edge.edge_key)
-                        })?;
+                    evaluate_workflow_condition(program, version, snapshot).map_err(|error| {
+                        format!("edge '{}' condition failed: {error}", edge.edge_key)
+                    })?;
                 (
                     outcome,
                     if outcome {

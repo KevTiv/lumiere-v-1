@@ -1,6 +1,6 @@
-//! Bounded workflow delivery worker: timers always, external outbox optional.
+//! Workflow delivery worker for published schedules, timers and optional external actions.
 //!
-//! Cycle: heartbeat → reclaim expired leases → fire due timers → (if enabled)
+//! Cycle: discover schedules and timers → authorize per organization → start due workflows → fire due timers → (if enabled)
 //! claim `workflow-external` jobs → adapter → `record_workflow_outbox_result` →
 //! `complete_queue_job`.
 //!
@@ -10,6 +10,7 @@
 
 mod adapter;
 mod outbox;
+mod schedules;
 #[cfg(test)]
 mod tests;
 mod timers;
@@ -116,27 +117,67 @@ async fn process_cycle(
     source_stdb: &stdb_client::StdbClient,
     shutting_down: &AtomicBool,
 ) -> anyhow::Result<()> {
-    let org_ids = resolve_org_ids(state, source_stdb).await?;
-    if org_ids.is_empty() {
-        tracing::debug!("workflow worker: no organizations to scan");
-        return Ok(());
-    }
+    // Continue independent work after a tenant failure while surfacing a
+    // degraded worker through the existing readiness probe.
+    let mut failed = false;
+    let mut org_ids = resolve_org_ids(state, source_stdb).await?;
+    let due = schedules::due_versions(source_stdb, &state.config.workflow_worker_org_ids)
+        .await
+        .unwrap_or_else(|error| {
+            failed = true;
+            tracing::error!(%error, "workflow schedule discovery failed");
+            Default::default()
+        });
+    org_ids.extend(due.keys().copied());
+    org_ids.sort_unstable();
+    org_ids.dedup();
     for organization_id in org_ids {
         if shutting_down.load(Ordering::Relaxed) {
             break;
         }
-        let service = ScheduledService::authorize(
+        let service = match ScheduledService::authorize(
             state,
             organization_id,
             crate::service_identity::WORKFLOW_WORKER_SERVICE,
         )
-        .await?;
-        let worker_id = ensure_worker_registration(state, &service).await?;
-        fire_due_timers(source_stdb, &service).await?;
+        .await
+        {
+            Ok(service) => service,
+            Err(error) => {
+                failed = true;
+                tracing::warn!(%error, organization_id, "workflow worker authorization failed");
+                continue;
+            }
+        };
+        for version in due.get(&organization_id).into_iter().flatten() {
+            if shutting_down.load(Ordering::Relaxed) {
+                return Ok(());
+            }
+            if let Err(error) = service
+                .call("run_workflow_schedule", json!([organization_id, version]))
+                .await
+            {
+                failed = true;
+                tracing::warn!(%error, organization_id, version, "scheduled workflow failed");
+            }
+        }
+        if let Err(error) = fire_due_timers(source_stdb, &service).await {
+            failed = true;
+            tracing::warn!(%error, organization_id, "workflow timer polling failed");
+        }
         if state.config.workflow_external_dispatch_enabled {
-            dispatch_external_jobs(state, source_stdb, &service, worker_id, shutting_down).await?;
+            let outcome = async {
+                let worker_id = ensure_worker_registration(state, &service).await?;
+                dispatch_external_jobs(state, source_stdb, &service, worker_id, shutting_down).await
+            }
+            .await;
+            if let Err(error) = outcome {
+                failed = true;
+                tracing::warn!(%error, organization_id, "workflow external dispatch failed");
+            }
         }
     }
+    anyhow::ensure!(!failed, "workflow cycle completed with errors");
     Ok(())
 }
 

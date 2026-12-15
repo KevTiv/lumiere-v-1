@@ -3240,6 +3240,7 @@ export const workflowsModuleConfig = (t: TFunction): ModuleConfig => ({
               data: {
                 columns: undefined,
                 actions: [
+                  { id: "workflow_builder", label: "Workflow builder", icon: "template", color: "blue" },
                   { id: "new_workflow", label: "New Workflow", icon: "plus", color: "purple" },
                   { id: "import_workflow_csv", label: "Import CSV", icon: "upload", color: "teal" },
                 ],
@@ -3282,6 +3283,11 @@ export const workflowsModuleConfig = (t: TFunction): ModuleConfig => ({
       label: "Versions",
       type: "entity",
       entityConfig: workflowVersionsTableConfig(t),
+    },
+    {
+      id: "schedules",
+      label: t("workflows.tabs.schedules", { defaultValue: "Schedules" }),
+      type: "custom",
     },
     {
       id: "instances",

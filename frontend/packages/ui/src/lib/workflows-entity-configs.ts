@@ -103,6 +103,7 @@ export const workflowVersionsTableConfig = (t: TFunction): EntityViewConfig => (
         type: "badge",
         ...versionStatusBadges(t),
       },
+      { key: "startLabel", label: "Trigger", width: "min-w-36" },
       { key: "draftRevision", label: "Draft rev", type: "number", align: "right" },
       { key: "schemaVersion", label: "Schema", type: "number", align: "right" },
     ],

@@ -246,6 +246,8 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                 const recordHref = approvalRecordHref(model, resId)
                 const isAiDraft = isAiDraftApprovalRequest(row)
                 const status = taskStatusTag(row)
+                const taskKind = typeof row.kind === "string" ? row.kind : row.kind?.tag ?? Object.keys(row.kind ?? {})[0]
+                const completeOnly = taskKind === "Complete" || taskKind === "EvidenceReview"
                 const requireComment =
                   row.requireCommentOnReject ?? row.require_comment_on_reject ?? false
                 const requestedActor = Object.hasOwn(actingForByTask, taskId)
@@ -276,6 +278,7 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="space-y-1">
                         <h2 className="flex flex-wrap items-center gap-2 font-medium">
+                          {row.stepName && <span>{row.stepName} ·</span>}
                           {kindLabels[kind]} {resId > 0 ? `#${resId}` : ""}
                           {isAiDraft ? (
                             <span className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs font-normal">
@@ -378,14 +381,14 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                       ) : null}
                       <Button
                         size="sm"
-                        data-testid={`approval-approve-${taskId}`}
-                        onClick={() => void runAction(() => handleDecide(row, "Approve"))}
+                        data-testid={`approval-${completeOnly ? "complete" : "approve"}-${taskId}`}
+                        onClick={() => void runAction(() => handleDecide(row, completeOnly ? "Complete" : "Approve"))}
                         disabled={busy || needsActorSelection}
                       >
                         <CheckCircle2 className="mr-1.5 h-4 w-4" />
-                        Approve
+                        {completeOnly ? t("approvals.completeTask", { defaultValue: "Complete task" }) : "Approve"}
                       </Button>
-                      <Button
+                      {!completeOnly && <Button
                         size="sm"
                         variant="outline"
                         data-testid={`approval-reject-${taskId}`}
@@ -398,7 +401,7 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                       >
                         <XCircle className="mr-1.5 h-4 w-4" />
                         Reject
-                      </Button>
+                      </Button>}
                       <Button
                         size="sm"
                         variant="ghost"

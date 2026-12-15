@@ -343,6 +343,26 @@ pub fn start_workflow(
     params: StartWorkflowParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "workflow_instance", "create")?;
+    if params.idempotency_key.starts_with("cron:")
+        || params.idempotency_key.starts_with("guarded:")
+        || params.idempotency_key.starts_with("sale-shortage:")
+    {
+        return Err("reserved workflow trigger key".into());
+    }
+    if let Some(version) = ctx
+        .db
+        .workflow_version()
+        .id()
+        .find(&params.workflow_version_id)
+    {
+        if version.organization_id == organization_id
+            && super::designer::design(&version)?.is_some_and(|d| {
+                d.purchase_gate.is_some() || d.sales_shortage || d.schedule.is_some()
+            })
+        {
+            return Err("this workflow starts automatically from its configured trigger".into());
+        }
+    }
     start_workflow_internal(ctx, organization_id, params)
 }
 
@@ -458,7 +478,8 @@ pub(crate) fn start_workflow_internal(
         }
     }
 
-    let start_node = &start_nodes[0];
+    let entry = super::designer::entry_node(ctx, &version, &params)?;
+    let start_node = entry.as_ref().unwrap_or(&start_nodes[0]);
     let instance = ctx.db.workflow_instance().insert(WorkflowInstance {
         id: 0,
         organization_id,
@@ -499,6 +520,9 @@ pub(crate) fn start_workflow_internal(
         consumed_at: None,
     });
 
+    if entry.is_some() {
+        super::designer::enter_wait(ctx, &instance, &token)?;
+    }
     record_event(
         ctx,
         &instance,
@@ -624,6 +648,9 @@ pub fn signal_workflow(
         .id()
         .find(&instance.workflow_version_id)
         .ok_or("workflow version not found")?;
+    if super::designer::design(&version)?.is_some() {
+        return Err("use the assigned task or timer to advance this workflow".into());
+    }
     validate_condition_snapshot(&version.snapshot_fields, &params.snapshot)
         .map_err(|error| format!("condition snapshot is invalid: {error}"))?;
     let mut transitions = Vec::new();
@@ -772,6 +799,7 @@ pub fn cancel_workflow(
         },
         RuntimeMutation::Cancel,
     )?;
+    super::designer::cancel_delays(ctx, &updated)?;
     super::approvals::cancel_active_workflow_human_tasks(
         ctx,
         &updated,
@@ -1231,6 +1259,22 @@ fn apply_transitions(
             &event.correlation_id,
             event.causation_id.as_deref(),
         );
+        if !target_is_end
+            && matches!(
+                event.command_kind,
+                WorkflowCommandKind::Timer | WorkflowCommandKind::HumanDecision
+            )
+        {
+            let version = ctx
+                .db
+                .workflow_version()
+                .id()
+                .find(&instance.workflow_version_id)
+                .ok_or("workflow version missing")?;
+            if super::designer::design(&version)?.is_some_and(|d| d.purchase_gate.is_none()) {
+                super::designer::enter_wait(ctx, instance, &target)?;
+            }
+        }
         let _ = item.edge_id;
     }
 
@@ -1590,7 +1634,7 @@ fn validate_revision_hash(value: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn receipt_scope_key(
+pub(super) fn receipt_scope_key(
     organization_id: u64,
     command_kind: &WorkflowCommandKind,
     idempotency_key: &str,

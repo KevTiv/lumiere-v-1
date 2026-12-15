@@ -1528,6 +1528,9 @@
     "register_ai_platform_template": "erp.register_ai_platform_template",
     "set_ai_platform_default": "erp.set_ai_platform_default",
     "publish_ai_platform_skill": "erp.publish_ai_platform_skill",
-    "ensure_ai_managed_allowance": "erp.ensure_ai_managed_allowance"
+    "ensure_ai_managed_allowance": "erp.ensure_ai_managed_allowance",
+    "run_workflow_schedule": "erp.run_workflow_schedule",
+    "save_workflow_design": "erp.save_workflow_design",
+    "control_workflow_schedule": "erp.control_workflow_schedule"
   }
 }

@@ -2,6 +2,21 @@
   "version": 1,
   "reducers": [
     {
+      "name": "control_workflow_schedule",
+      "exposure": "session",
+      "reason": "Company and workflow schedule permissions required. Changes and manual starts require the current control revision."
+    },
+    {
+      "name": "save_workflow_design",
+      "exposure": "session",
+      "reason": "Company membership and workflow write permission required. New keys are unique and draft replacement requires the expected revision."
+    },
+    {
+      "name": "run_workflow_schedule",
+      "exposure": "denied",
+      "reason": "Registered workflow worker only. Revalidates the published schedule and deduplicates UTC slots by start receipt."
+    },
+    {
       "name": "ensure_ai_managed_allowance",
       "exposure": "denied",
       "reason": "Reviewed managed AI setup; native authorization enforces organization configuration permissions or platform superuser authority."

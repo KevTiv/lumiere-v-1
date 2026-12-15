@@ -19,7 +19,7 @@ use crate::sales::sales_core::{
 use crate::test_harness::{ensure_test_superuser, OrgFixture};
 use crate::types::{DiscountPolicy, SaleState};
 
-fn seed_so(
+pub(crate) fn seed_so(
     ctx: &ReducerContext,
     fixture: &OrgFixture,
     pricelist_name: &str,

@@ -14,6 +14,7 @@ mod candidate_scope;
 mod company_scope;
 mod definitions;
 mod human_tasks;
+mod module_schedules;
 mod operations;
 mod work_boards;
 
@@ -118,6 +119,7 @@ pub fn is_private_workflow_resource(resource: &str) -> bool {
             | "workflow-migration-preflights"
             | "workflow-migration-results"
             | "workflow-subject-snapshots"
+            | "workflow-module-schedules"
             // Legacy keys: fail closed with empty/not-found via early arms below.
             | "approval-requests-inbox"
             | "approval-requests"
@@ -134,8 +136,14 @@ pub async fn execute_private_workflow_query(
     organization_id: u64,
     identity_hex: &str,
     field_access: Option<&FieldAccessContext>,
+    requested_company_id: Option<u64>,
 ) -> Result<Option<Vec<Value>>, ApiError> {
     match resource {
+        "workflow-module-schedules" => {
+            module_schedules::read(owner, organization_id, requested_company_id, field_access)
+                .await
+                .map(Some)
+        }
         "approval-requests-inbox" | "approval-requests" | "approval-rules" => {
             // Replaced by human-task resources; keep keys briefly so clients get [].
             Ok(Some(Vec::new()))
@@ -196,6 +204,16 @@ pub async fn execute_private_workflow_query(
                 .filter(|r| row_optional_company_allowed(r, &company_ids))
                 .map(project_workflow_version)
                 .collect();
+            if rows.iter().any(definitions::has_schedule) {
+                let controls = query_org_table(
+                    owner,
+                    "workflow_schedule_control",
+                    "workflow_version_id, company_id, paused, revision",
+                    organization_id,
+                )
+                .await?;
+                definitions::attach_controls(&mut rows, controls);
+            }
             sort_rows_by_id_desc(&mut rows);
             Ok(Some(rows))
         }
@@ -470,6 +488,7 @@ mod tests {
         assert!(is_private_workflow_resource("workflow-human-tasks-inbox"));
         assert!(is_private_workflow_resource("workflows"));
         assert!(is_private_workflow_resource("workflow-subject-snapshots"));
+        assert!(is_private_workflow_resource("workflow-module-schedules"));
         assert!(!is_private_workflow_resource("contacts"));
     }
 

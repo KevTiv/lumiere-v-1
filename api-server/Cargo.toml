@@ -48,6 +48,7 @@ path = "src/bin/reconstruct-organization.rs"
 
 [dependencies]
 lumiere-auth-context.workspace = true
+lumiere-policy-core = { path = "../crates/policy-core" }
 lumiere-finance-review-core.workspace = true
 lumiere-file-inspection.workspace = true
 lumiere-presentation-core.workspace = true

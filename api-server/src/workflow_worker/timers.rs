@@ -58,13 +58,13 @@ pub(super) async fn fire_due_timers(
                 json!([
                     organization_id,
                     {
-                        "companyId": timer.company_id,
-                        "timerId": timer.id,
-                        "expectedTimerRevision": timer.revision,
-                        "expectedInstanceRevision": instance_revision,
-                        "idempotencyKey": idem,
-                        "correlationId": format!("workflow-timer:{}", timer.id),
-                        "causationId": format!("workflow-timer:{}", timer.id),
+                        "company_id": timer.company_id,
+                        "timer_id": timer.id,
+                        "expected_timer_revision": timer.revision,
+                        "expected_instance_revision": instance_revision,
+                        "idempotency_key": idem,
+                        "correlation_id": format!("workflow-timer:{}", timer.id),
+                        "causation_id": {"some": format!("workflow-timer:{}", timer.id)},
                     }
                 ]),
             )

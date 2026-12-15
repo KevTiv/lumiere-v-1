@@ -6240,6 +6240,36 @@
         "version": 1
       },
       "evidence": "spacetimedb/src/ai/platform_defaults.rs: immutable template and enrollment uniqueness guards preserve settings and funding on retry"
+    },
+    "run_workflow_schedule": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "request_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/workflow/designer.rs: Registered workflow worker only. Revalidates the published schedule and deduplicates UTC slots by start receipt."
+    },
+    "save_workflow_design": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/workflow/designer.rs: Company membership and workflow write permission required. New keys are unique and draft replacement requires the expected revision."
+    },
+    "control_workflow_schedule": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/workflow/designer/control.rs: Company and workflow schedule permissions required. Changes and manual starts require the current control revision."
     }
   }
 }

@@ -14,7 +14,8 @@ import {
   Label,
   usePermission,
 } from "@lumiere/ui"
-import type { UseMutationResult } from "@tanstack/react-query"
+import { workflowRecordChoices } from "./workflow-builder"
+import { useQuery, type UseMutationResult } from "@tanstack/react-query"
 import type {
   SignalWorkflowInput,
   StartWorkflowInput,
@@ -28,6 +29,9 @@ import type {
   PreflightWorkflowMigrationParams,
   SimulateWorkflowParams,
 } from "@lumiere/stdb/types"
+import { WorkflowScheduleControls } from "./workflow-schedule-controls"
+import { WorkflowExecutionTrace } from "./workflow-execution-trace"
+import { models, newDraft, readDesign, type Draft, type Model } from "./workflow-design"
 import { instanceStateTag, versionStatusTag } from "@/lib/workflow-enum"
 import {
   Select,
@@ -130,6 +134,11 @@ export interface WorkflowsRowDialogProps {
   decisionEvents?: Record<string, unknown>[]
   activePlans?: Record<string, unknown>[]
   workflowEdges?: Record<string, unknown>[]
+  workflowNodes?: Record<string, unknown>[]
+  executionVersion?: Record<string, unknown>
+  organizationId?: bigint
+  emptyVersion?: boolean
+  onDesign?: (draft: Draft, editable: boolean) => void
   operatingCompanyId?: number | null
 }
 
@@ -144,6 +153,7 @@ export function WorkflowsRowDialog({
   activePlans = [],
   workflowEdges = [],
   operatingCompanyId,
+  onDesign, emptyVersion, executionVersion, workflowNodes = [], organizationId,
 }: WorkflowsRowDialogProps) {
   const [migratePlanId, setMigratePlanId] = useState("")
   const [migrateReason, setMigrateReason] = useState("Operator cutover")
@@ -151,9 +161,23 @@ export function WorkflowsRowDialog({
   const [singletonTriggerKey, setSingletonTriggerKey] = useState("")
   const [signalKey, setSignalKey] = useState("")
   const [error, setError] = useState<string | null>(null)
+  const canWrite = usePermission("workflow", "write").allowed
+  const canWriteOrder = usePermission("purchase_order", "write").allowed
+  const canReadStock = usePermission("stock_quant", "read").allowed
   const canStartWorkflow = usePermission("workflow_instance", "create")
   const canSignalWorkflow = usePermission("workflow_instance", "write")
 
+  const candidateModel = String(row?.model ?? "")
+  const currentDesign = readDesign(row?.metadata)
+  const manual = !!currentDesign && !currentDesign.purchase_gate && !currentDesign.sales_shortage && !currentDesign.schedule
+  const records = useQuery({
+    queryKey: ["workflow-designer-records", `${organizationId}:${operatingCompanyId}`, candidateModel],
+    enabled: open && manual && tabId === "versions" && !!organizationId && !!operatingCompanyId
+      && canStartWorkflow.allowed && Object.hasOwn(models, candidateModel)
+      && row?.statusTag === "Published" && Number(row?.companyId ?? row?.company_id) === operatingCompanyId,
+    queryFn: () => workflowRecordChoices(organizationId!, operatingCompanyId!, candidateModel as Model),
+    retry: false,
+  })
   if (!row || !tabId) return null
 
   const id = rowId(row)
@@ -165,6 +189,15 @@ export function WorkflowsRowDialog({
   const subjectId = num(row, "subjectId", "subject_id")
   const isPublished =
     versionStatusTag(row.status) === "Published" || row.statusTag === "Published"
+  const design = currentDesign
+  const designerInstance = readDesign(executionVersion?.metadata)
+  const eventDriven = !!(design?.purchase_gate || design?.sales_shortage)
+  const canActivate = canWrite && companyId === operatingCompanyId
+    && (!(eventDriven || design?.schedule) || canStartWorkflow.allowed)
+    && (!design?.purchase_gate || canWriteOrder) && (!design?.sales_shortage || canReadStock)
+  const isDraft = versionStatusTag(row.status) === "Draft" || row.statusTag === "Draft"
+  const canOpenBuilder = onDesign && companyId === operatingCompanyId && row.workflowKey &&
+    Object.hasOwn(models, subjectModel) && (design || (isDraft && emptyVersion && !row.metadata && row.trigger === "Manual" && canWrite))
   const isActive = instanceStateTag(row.state) === "Active" || row.stateTag === "Active"
   const signalKeys = Array.from(
     new Set(
@@ -256,14 +289,47 @@ export function WorkflowsRowDialog({
                 <dt className="text-muted-foreground">Draft revision</dt>
                 <dd>{String(row.draftRevision ?? row.draft_revision ?? "—")}</dd>
               </dl>
-              {isPublished &&
+              {design?.schedule && <div className="space-y-1 rounded-lg border p-3">
+                <p className="font-medium">Scheduled review · {design.schedule.subject_id ? `${subjectModel} #${design.schedule.subject_id}` : "All overdue customer invoices"}</p>
+                <p className="font-mono text-xs">{design.schedule.cron} · {design.schedule.timezone}</p>
+                <p className="text-xs text-muted-foreground">{isDraft ? "Publishing activates this schedule." : isPublished
+                  ? row.schedulePaused ? "Paused. Existing runs continue." : "Active. Pausing stops new runs."
+                  : "Schedule retired."}</p>
+                {isPublished && canActivate && organizationId && <WorkflowScheduleControls
+                  organizationId={organizationId} companyId={companyId} versionId={workflowVersionId}
+                  revision={Number(row.scheduleRevision ?? 0)} paused={row.schedulePaused === true}
+                  onComplete={() => onOpenChange(false)} />}
+              </div>}
+              {eventDriven && <div className="space-y-1 rounded-lg border p-3 text-sm">
+                <p className="font-medium">{design?.purchase_gate ? "Purchase confirmation policy" : "Sales order follow-up"}</p>
+                <p className="text-muted-foreground">{design?.purchase_gate
+                  ? "Orders over the threshold and orders in another currency require approval. Approving confirms the order."
+                  : "When a confirmed sale needs another warehouse to cover a shortfall, create a follow-up task."}</p>
+                {isDraft && <p>Publishing activates this rule for the operating company.</p>}
+              </div>}
+              {canOpenBuilder ? <Button variant="outline" onClick={() => onDesign?.({
+                ...(design ?? newDraft()), versionId: workflowVersionId,
+                revision: num(row, "draftRevision", "draft_revision"),
+                name: String(row.name), workflowKey: String(row.workflowKey), model: subjectModel as Model,
+              }, isDraft && canWrite)}>{isDraft && canWrite ? "Edit in builder" : "View in builder"}</Button> : null}
+              {isPublished && !eventDriven && !design?.schedule &&
               canStartWorkflow.allowed &&
-              operatingCompanyId != null &&
+              operatingCompanyId != null && (!design || companyId === operatingCompanyId) &&
               workflowId > 0 &&
               workflowVersionId > 0 &&
               subjectModel ? (
                 <div className="space-y-3 rounded border p-3">
                   <p className="font-medium">Start workflow</p>
+                  {design ? <label className="grid gap-2 text-sm">
+                    {models[subjectModel as Model]?.label ?? "Record"}
+                    <select className="h-9 w-full min-w-0 rounded-lg border bg-background px-2"
+                      disabled={!records.isSuccess || !records.data.length}
+                      value={startSubjectId} onChange={event => setStartSubjectId(event.target.value)}>
+                      <option value="">{records.isLoading ? "Loading…" : records.isError ? "Unable to load records" :
+                        records.data?.length ? "Choose a record" : "No available records"}</option>
+                      {records.isSuccess && records.data.map(item => <option key={item.id} value={item.id}>{item.name} · #{item.id}</option>)}
+                    </select>
+                  </label> : <>
                   <div className="space-y-2">
                     <Label htmlFor="workflow-version-start-subject-id">
                       Subject id ({subjectModel})
@@ -287,11 +353,13 @@ export function WorkflowsRowDialog({
                       data-testid="workflow-version-start-singleton-key"
                     />
                   </div>
+                  </>}
                   <Button
                     size="sm"
                     data-testid="workflow-version-start"
                     disabled={
                       !/^[1-9]\d*$/.test(startSubjectId.trim()) ||
+                      (manual && (!records.isSuccess || !records.data.some(item => item.id === startSubjectId))) ||
                       mutations.startWorkflow.isPending
                     }
                     onClick={() =>
@@ -328,9 +396,9 @@ export function WorkflowsRowDialog({
                         }),
                       )
                     }
-                    disabled={mutations.publishVersion.isPending}
+                    disabled={mutations.publishVersion.isPending || (!!design && !canActivate)}
                   >
-                    Publish
+                    {design?.schedule ? "Publish and schedule" : eventDriven ? "Publish and activate" : "Publish"}
                   </Button>
                 ) : null}
                 <Button
@@ -351,7 +419,7 @@ export function WorkflowsRowDialog({
                 >
                   Clone to draft
                 </Button>
-                <Button
+                {!design && <Button
                   size="sm"
                   variant="outline"
                   data-testid="workflow-version-simulate"
@@ -376,7 +444,7 @@ export function WorkflowsRowDialog({
                   disabled={mutations.simulateWorkflow.isPending}
                 >
                   Simulate
-                </Button>
+                </Button>}
                 {versionStatusTag(row.status) === "Published" ||
                 row.statusTag === "Published" ? (
                   <Button
@@ -393,7 +461,7 @@ export function WorkflowsRowDialog({
                         }),
                       )
                     }
-                    disabled={mutations.retireVersion.isPending}
+                    disabled={mutations.retireVersion.isPending || (!!design && !canActivate)}
                   >
                     Retire
                   </Button>
@@ -418,7 +486,10 @@ export function WorkflowsRowDialog({
                 <dd>{String(row.revision ?? "—")}</dd>
               </dl>
 
-              {isActive && canSignalWorkflow.allowed && signalKeys.length > 0 ? (
+              {designerInstance && <WorkflowExecutionTrace design={designerInstance} instance={row}
+                events={decisionEvents} nodes={workflowNodes} edges={workflowEdges}
+                versionName={String(executionVersion?.name ?? "Workflow")} />}
+              {isActive && !designerInstance && canSignalWorkflow.allowed && signalKeys.length > 0 ? (
                 <div className="space-y-3 rounded border p-3">
                   <p className="font-medium">Signal instance</p>
                   <div className="space-y-2">

@@ -361,7 +361,14 @@ pub fn fire_workflow_timer(
     organization_id: u64,
     params: FireWorkflowTimerParams,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "workflow_timer", "write")?;
+    use crate::core::cold_tier_identity::{
+        is_active_cold_tier_service_identity, WORKFLOW_WORKER_SERVICE,
+    };
+    if is_active_cold_tier_service_identity(ctx, organization_id, WORKFLOW_WORKER_SERVICE) {
+        crate::core::reconstruction::require_writes_unfenced(ctx, organization_id)?;
+    } else {
+        check_permission(ctx, organization_id, "workflow_timer", "write")?;
+    }
     fire_workflow_timer_internal(ctx, organization_id, params)?;
     Ok(())
 }

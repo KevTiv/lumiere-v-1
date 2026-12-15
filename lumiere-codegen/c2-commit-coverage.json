@@ -33,6 +33,15 @@
   ],
   "reducers": [
     {
+      "source": "spacetimedb/src/workflow/designer/control.rs",
+      "function": "control_workflow_schedule",
+      "operation": "control_workflow_schedule",
+      "operation_id": "erp.control_workflow_schedule",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ]
+    },
+    {
       "source": "spacetimedb/src/documents/documents.rs",
       "function": "move_document",
       "operation": "move_document",

@@ -263,7 +263,7 @@ export function usePublishWorkflowVersion(organizationId: bigint, _companyId?: n
     }) => {
       const { urlPath, init } = stdbBffCommandPost("publish_workflow_version", { workflowVersionId: input.workflowVersionId, expectedRevision: input.expectedDraftRevision })
       const r = await apiFetch(urlPath, init)
-      if (!r.ok) throw new Error("Failed to publish workflow version")
+      if (!r.ok) throw new Error(await responseErrorMessage(r, "Failed to publish workflow version"))
       await requireWorkflowVersionState(organizationId, input.workflowVersionId, "Published")
     },
     onSuccess: () => invalidateAllWorkflowQueries(qc, organizationId),

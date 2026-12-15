@@ -410,7 +410,7 @@ fn assert_field(
     Ok(())
 }
 
-fn seed_purchase_order(
+pub(super) fn seed_purchase_order(
     ctx: &ReducerContext,
     fixture: &OrgFixture,
     tag: &str,

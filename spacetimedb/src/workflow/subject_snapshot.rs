@@ -343,7 +343,7 @@ fn require_snapshot_command_permission(
     })
 }
 
-fn load_subject_row(
+pub(super) fn load_subject_row(
     ctx: &ReducerContext,
     organization_id: u64,
     company_id: u64,
