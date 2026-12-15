@@ -1,10 +1,9 @@
+import type { QueryRow as Row } from "@lumiere/query-hooks/http"
 import { encodeIdentity, stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { stateName } from "@lumiere/query-hooks/hooks/order-to-cash"
 import { stdbBffCommandPost as command } from "@lumiere/stdb/commands"
 import type { ModuleAction } from "./reviewed-module-actions"
-
-type Row = Record<string, unknown>
 
 function micros(value: unknown) {
   const raw = value && typeof value === "object" ? (value as Row).microsSinceUnixEpoch : value

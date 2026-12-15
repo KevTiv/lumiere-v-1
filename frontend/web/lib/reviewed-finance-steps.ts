@@ -1,9 +1,9 @@
+import type { QueryRow as Row } from "@lumiere/query-hooks/http"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { stateName } from "@lumiere/query-hooks/hooks/order-to-cash"
 import { stdbBffCommandPost as command } from "@lumiere/stdb/commands"
 import type { ModuleAction } from "./reviewed-module-actions"
 
-type Row = Record<string, unknown>
 const id = parseStrictU64
 const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n)
 const same = (after: Row, before: Row, keys: string[]) =>

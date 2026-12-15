@@ -228,6 +228,18 @@ export function reducerReachability(root: string, files: string[]) {
             }
           }
         } else if (name === 'apiFetch' || name === 'fetch') {
+          // The scoped Sales POST dispatches one reducer. The longer receipt URLs only read.
+          const options = part.arguments[1]
+          if (
+            first && ts.isTemplateExpression(first) &&
+            first.head.text === '/api/accounting/reviewed-sales/' &&
+            first.templateSpans.length === 2 &&
+            first.templateSpans[0].literal.text === '/' && first.templateSpans[1].literal.text === '' &&
+            options && ts.isObjectLiteralExpression(options) &&
+            options.properties.some(prop => ts.isPropertyAssignment(prop) &&
+              ts.isIdentifier(prop.name) && prop.name.text === 'method' &&
+              ts.isStringLiteralLike(prop.initializer) && prop.initializer.text === 'POST')
+          ) binding.reducers.add('execute_reviewed_sale_step')
           for (const url of values(first)) {
             const hit = /^\/api\/(?:operations\/erp\.|compat\/reducer\/|call\/)([a-z_][a-z0-9_]*)$/.exec(url)
             if (hit) binding.reducers.add(hit[1])

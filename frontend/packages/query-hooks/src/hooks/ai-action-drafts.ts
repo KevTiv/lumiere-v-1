@@ -198,7 +198,7 @@ function parseDraftMetadata(raw?: string | null): Pick<AiActionDraftPayload, "wo
     const reviewLocked = (parseStrictU64(parsed?.run_id) ?? 0n) > 0n && (parseStrictU64(parsed?.review_batch_size) ?? 0n) > 0n
     const review = parsed?.sales_review
     const customer = review?.contacts?.[0]?.name
-    const lines = Array.isArray(review?.lines) ? review.lines.flatMap((line: Record<string, unknown> | null) =>
+    const lines = Array.isArray(review?.lines) ? review.lines.flatMap((line: JsonObject | null) =>
       typeof line?.name === "string" && typeof line.quantity === "number" && typeof line.price_unit === "number"
         ? [{ name: line.name, quantity: line.quantity, price: line.price_unit, ...(typeof line.tax === "number" && { tax: line.tax }) }] : []) : []
     return {

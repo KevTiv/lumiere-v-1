@@ -38,7 +38,7 @@
     },
     {
       "path": "docs/evidence/cov-00a-operation-census.json",
-      "sha256": "762f524cac24fc4663a80d998b77e4439a0bf6eb5a1b30e9ac2244f9503e15f1"
+      "sha256": "8584db46e7e3b86b37206385b57e46a81546d59cb63ed52b1ab84b4d4d57e580"
     },
     {
       "path": "lumiere-codegen/operation-contracts/finance-commercial.json",
@@ -4781,7 +4781,7 @@
     {"operation":"end_contact_role","operation_id":"erp.end_contact_role","modules":["CRM"],"source":"spacetimedb/src/crm/contact_roles.rs","line":287,"exposure":"session","audit_signal":"before-and-after","params":["EndContactRoleParams"],"capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"error_intercompany_transaction","operation_id":"erp.error_intercompany_transaction","modules":["Accounting"],"source":"spacetimedb/src/accounting/intercompany.rs","line":916,"exposure":"session","audit_signal":"after-only","params":["ErrorIntercompanyTransactionParams"],"capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"evaluate_dynamic_segment","operation_id":"erp.evaluate_dynamic_segment","modules":["CRM"],"source":"spacetimedb/src/crm/segments.rs","line":689,"exposure":"session","audit_signal":"after-only","capture_signal":"partial-control-flow-owner-review-required"},
-    {"operation":"execute_reviewed_sale_step","operation_id":"erp.execute_reviewed_sale_step","modules":["Accounting"],"source":"spacetimedb/src/accounting/reviewed_sales.rs","line":147,"exposure":"session","audit_signal":"not-observed","legacy_reachability":"not-in-census"},
+    {"operation":"execute_reviewed_sale_step","operation_id":"erp.execute_reviewed_sale_step","modules":["Accounting"],"source":"spacetimedb/src/accounting/reviewed_sales.rs","line":147,"exposure":"session","audit_signal":"not-observed"},
     {"operation":"export_financial_report","operation_id":"erp.export_financial_report","modules":["Accounting"],"source":"spacetimedb/src/accounting/financial_statements.rs","line":1389,"exposure":"session","audit_signal":"after-only","params":["ExportFinancialReportParams"],"capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"fail_expense_integration_intent","operation_id":"erp.fail_expense_integration_intent","modules":["Expenses"],"source":"spacetimedb/src/expenses/expense_wave_d.rs","line":662,"exposure":"unregistered","audit_signal":"after-only","kind":"internal","params":["FailExpenseIntegrationIntentParams"],"legacy_reachability":"command-only","capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"fail_scheduled_owner_report_run","operation_id":"erp.fail_scheduled_owner_report_run","modules":["Reports"],"source":"spacetimedb/src/analytics/reports.rs","line":1329,"exposure":"unregistered","audit_signal":"before-and-after","kind":"internal","legacy_reachability":"backend-only","capture_signal":"partial-control-flow-owner-review-required"},

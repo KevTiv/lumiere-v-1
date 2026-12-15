@@ -15,6 +15,7 @@ export const EXPLICIT_REDUCER_CLASSIFICATIONS: Record<
   claim_project_delivery: "internal/background",
   dev_promote_caller_superuser: "dev-only",
   ensure_dev_admin: "dev-only",
+  fire_ai_draft_review: "internal/background",
   mark_embedding_synced: "internal/background",
   mark_all_notifications_read: "user-facing",
   mark_notification_read: "user-facing",

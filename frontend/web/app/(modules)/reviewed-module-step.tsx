@@ -8,6 +8,7 @@ import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { useClaimHumanTask, useDecideHumanTask } from "@lumiere/query-hooks/hooks/approvals"
 import { invalidateQueryResources } from "@lumiere/query-hooks/hooks/workflow"
 import { Button } from "@lumiere/ui/components/button"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import { decideReviewedTask, nextModuleActions, canReview, eligible, moduleActions, readModuleRecord, runModuleStep, type ModuleReview } from "../../lib/reviewed-module-actions"
 
@@ -125,15 +126,19 @@ export default function ReviewedModuleStep({ organizationId, companyId, actorIde
       <input type="search" aria-label="Find ERP actions" placeholder="Search by action or module" className={style}
         value={filter} maxLength={120} disabled={busy}
         onChange={event => { reset(); setFilter(event.target.value); setSelected(""); setRecord("") }} />
-      <select aria-label="ERP action" className={style} value={action?.label ?? ""} disabled={busy}
-        onChange={event => { reset(); setFilter(""); setSelected(event.target.value); setRecord("") }}>
-        <option value="">{choices.length ? "Choose an action" : "No matching actions"}</option>
-        {Array.from(new Set(choices.map(item => item.module))).sort().map(group =>
-          <optgroup key={group} label={group === "farm-batches" ? "Production" : group.replace(/^(.)/, c => c.toUpperCase())}>
-            {choices.filter(item => item.module === group).map(item =>
-              <option key={item.label} value={item.label}>{item.label}</option>)}
-          </optgroup>)}
-      </select>
+      <Select value={action?.label ?? "__none__"} disabled={busy}
+        onValueChange={value => { reset(); setFilter(""); setSelected(value === "__none__" ? "" : value); setRecord("") }}>
+        <SelectTrigger aria-label="ERP action" className={style}><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__none__">{choices.length ? "Choose an action" : "No matching actions"}</SelectItem>
+          {Array.from(new Set(choices.map(item => item.module))).sort().map(group =>
+            <SelectGroup key={group}>
+              <SelectLabel>{group === "farm-batches" ? "Production" : group.replace(/^(.)/, c => c.toUpperCase())}</SelectLabel>
+              {choices.filter(item => item.module === group).map(item =>
+                <SelectItem key={item.label} value={item.label}>{item.label}</SelectItem>)}
+            </SelectGroup>)}
+        </SelectContent>
+      </Select>
       {action && <>
         <label className="block text-xs">{action.resource} · Record ID
           <input className={style} inputMode="numeric" value={record} disabled={busy}

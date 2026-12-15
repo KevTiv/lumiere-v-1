@@ -12,7 +12,7 @@ function lifecycle(module: string, resource: string, capability: string, default
 }
 
 const lead = lifecycle("crm", "leads", "lead", { organizationOnly: true })
-function lockable(row: Record<string, unknown>) {
+function lockable(row: { state?: unknown }) {
   const state = stateName(row.state)
   return !!state && state !== "done" && state !== "cancelled"
 }

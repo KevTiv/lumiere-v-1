@@ -1,9 +1,10 @@
+import type { QueryRow } from "@lumiere/query-hooks/http"
 import { advanceReviewedStep } from "@lumiere/query-hooks/hooks/reviewed-step"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { inOrderScope, stateName, type OrderToCashScope } from "@lumiere/query-hooks/hooks/order-to-cash"
 import type { AiActionDraftPayload } from "@lumiere/query-hooks/hooks/ai-action-drafts"
 
-export type SalesRow = Record<string, unknown>
+export type SalesRow = QueryRow
 export type SalesStage = keyof typeof salesCommands | "approval" | "settled" | "credited"
 
 export const salesCommands = {

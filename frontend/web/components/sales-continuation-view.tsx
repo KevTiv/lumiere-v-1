@@ -1,7 +1,8 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { Button } from "@lumiere/ui/components/button"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
 import { accountPaymentHref, invoiceRecordPageHref, stockTransferRecordPageHref } from "@lumiere/erp-shared/record-links"
 import { advanceSales, combinedTotal, orderBalance, type Share, salesCommands, type SalesPermission, type SalesProgress } from "../lib/sales-continuation"
 
@@ -30,6 +31,7 @@ type Props = {
 }
 
 export function SalesContinuationView({ read, permitted, write, previewOrders }: Props) {
+  const pickerId = useId()
   const [progress, setProgress] = useState<SalesProgress>()
   const [percentage, setPercentage] = useState("")
   const [otherOrders, setOtherOrders] = useState("")
@@ -214,13 +216,15 @@ export function SalesContinuationView({ read, permitted, write, previewOrders }:
                   </>}
                 </>}
                 {stage === "refund" && credit && <>
-                  <label>Credit to refund
-                    <select className={inputStyle} name="creditId" required disabled={busy} value={String(credit.creditId)}
-                      onChange={event => setCreditId(event.target.value)}>
+                  <label htmlFor={pickerId}>Credit to refund</label>
+                  <Select name="creditId" required disabled={busy} value={String(credit.creditId)}
+                    onValueChange={value => { setCreditId(value); setAuthorized(false) }}>
+                    <SelectTrigger id={pickerId} className="min-h-9"><SelectValue /></SelectTrigger>
+                    <SelectContent>
                       {refundable?.map(c =>
-                        <option key={String(c.creditId)} value={String(c.creditId)}>Credit #{String(c.creditId)} · {c.residual}</option>)}
-                    </select>
-                  </label>
+                        <SelectItem key={String(c.creditId)} value={String(c.creditId)}>Credit #{String(c.creditId)} · {c.residual}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
                   <label>Refund amount · Up to {credit.residual}
                     <input key={String(credit.creditId)} className={inputStyle} name="amount" type="number" required
                       step="0.000001" min="0.000001" max={credit.residual} defaultValue={credit.residual}
@@ -229,11 +233,14 @@ export function SalesContinuationView({ read, permitted, write, previewOrders }:
                   <p>This records an outbound payment in the ledger. It does not send funds to the customer.</p>
                 </>}
                 {stage === "startReturn" && <>
-                  <label>Delivered item
-                    <select className={inputStyle} name="lineId" required disabled={busy}>
-                      {progress.returnable?.map(item => <option key={item.id} value={item.id}>{item.name} · {item.quantity} delivered</option>)}
-                    </select>
-                  </label>
+                  <label htmlFor={pickerId}>Delivered item</label>
+                  <Select name="lineId" required disabled={busy} defaultValue={progress.returnable?.[0]?.id}
+                    onValueChange={() => setAuthorized(false)}>
+                    <SelectTrigger id={pickerId} className="min-h-9"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {progress.returnable?.map(item => <SelectItem key={item.id} value={item.id}>{item.name} · {item.quantity} delivered</SelectItem>)}
+                    </SelectContent>
+                  </Select>
                   <label>Quantity returned<input className={inputStyle} name="quantity" required type="number" step="any" min="0" disabled={busy} /></label>
                   <label>Reason for return<input className={inputStyle} name="reason" required maxLength={240} disabled={busy} /></label>
                 </>}

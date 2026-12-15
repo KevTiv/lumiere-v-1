@@ -1,3 +1,4 @@
+import type { QueryRow as Row } from "@lumiere/query-hooks/http"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 import { stdbBffCommandPost as command } from "@lumiere/stdb/commands"
@@ -6,7 +7,6 @@ import { buildPostParams, buildReimburseParams } from "../app/(modules)/expenses
 import { buildTaskStateCommand } from "@lumiere/query-hooks/hooks/task-state-command"
 import type { ModuleAction } from "./reviewed-module-actions"
 
-type Row = Record<string, unknown>
 export type StepFields = Record<string, string>
 export type Controls = readonly (readonly [string, string, "id" | "date" | "amount" | "text"])[]
 const journalFields: Controls = [

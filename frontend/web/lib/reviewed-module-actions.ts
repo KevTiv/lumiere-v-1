@@ -7,10 +7,9 @@ import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 import { stdbBffCommandPost as command } from "@lumiere/stdb/commands"
 import { stateName } from "@lumiere/query-hooks/hooks/order-to-cash"
 import { advanceReviewedStep } from "@lumiere/query-hooks/hooks/reviewed-step"
-import { apiFetch } from "@lumiere/query-hooks/http"
+import { apiFetch, type QueryRow as Row } from "@lumiere/query-hooks/http"
 import { parseWorkBoardPage, workActionsForActor, workBoardQueryPath, type WorkBoardScope } from "@lumiere/query-hooks/hooks/work-board-model"
 
-type Row = Record<string, unknown>
 type Permission = "admin" | "validate" | "read" | "confirm" | "write" | "update" | "approve" | "cancel" | "delete" | "post" | "create" | "close"
 export type ModulePermission = (resource: string, operation: Permission | "read") => boolean
 type Action = ModuleAction

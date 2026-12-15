@@ -131,3 +131,16 @@ test('Next lazy imports follow just the selected component and its mounted trans
   assert.equal(result.mountedBy(hooks, 'save', client), true)
   assert.deepEqual([...result.uiCallers.keys()], ['save_order'])
 })
+
+test('tracks the scoped Sales write through a mounted helper and excludes receipt reads', () => {
+  const operation = 'execute_reviewed_sale_step'
+  const route = '`/api/accounting/reviewed-sales/${company}/${order}`'
+  const receipt = '`/api/accounting/reviewed-sales/${company}/${order}/returns/${sequence}`'
+  const run = (call: string) => scan({
+    [page]: 'import { save } from "./client"; export default function Page() { return save() }',
+    [client]: 'export function save() { return ' + call + ' }',
+  }).uiCallers.get(operation)
+  assert.deepEqual(run(`apiFetch(${route}, { method: "POST" })`), new Set([client]))
+  assert.equal(run(`apiFetch(${route})`), undefined)
+  assert.equal(run(`apiFetch(${receipt}, { method: "POST" })`), undefined)
+})
