@@ -1,3 +1,5 @@
+import { businessSteps, checkStepFields, type Controls, type StepFields } from "./reviewed-business-steps"
+import { lifecycleActions } from "./reviewed-lifecycles"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 import { stdbBffCommandPost as command } from "@lumiere/stdb/commands"
@@ -7,9 +9,17 @@ import { apiFetch } from "@lumiere/query-hooks/http"
 import { parseWorkBoardPage, workActionsForActor, workBoardQueryPath, type WorkBoardScope } from "@lumiere/query-hooks/hooks/work-board-model"
 
 type Row = Record<string, unknown>
-type Permission = "read" | "confirm" | "write" | "update" | "approve"
+type Permission = "validate" | "read" | "confirm" | "write" | "update" | "approve" | "cancel" | "delete" | "post" | "create" | "close"
 export type ModulePermission = (resource: string, operation: Permission | "read") => boolean
-type Action = {
+type Action = ModuleAction
+export type ModuleAction = {
+  allowed?: string[]
+  outcomes?: string[]
+  controls?: Controls
+  grants?: readonly (readonly [string, Permission])[]
+  requires?: (row: Row, scope: WorkBoardScope) => boolean
+  verify?: (row: Row, before: Row, fields: StepFields, scope: WorkBoardScope) => boolean
+  decision?: "Approve" | "Reject" | "Complete"
   module: string
   label: string
   resource: string
@@ -20,7 +30,7 @@ type Action = {
   from: string
   to: string
   input?: string
-  build?: (id: bigint, companyId: bigint, row: Row, text: string) => ReturnType<typeof command>
+  build?: (id: bigint, companyId: bigint, row: Row, text: string, fields: StepFields) => ReturnType<typeof command>
 }
 
 // Only these compiled command builders can write. The assistant, the URL and
@@ -87,6 +97,13 @@ export const moduleActions: readonly Action[] = [
     organizationOnly: true, field: "readAt", from: "empty", to: "timestamp", build: messageId => command("mark_notification_read", { messageId }) },
   { module: "distributor", label: "Activate consignment agreement", resource: "consignment-agreements", capability: "purchase_order",
     field: "state", from: "draft", to: "active", build: (agreementId, companyId) => command("activate_consignment_agreement", { companyId, agreementId }) },
+  ...lifecycleActions,
+  ...businessSteps,
+  ...(["Approve", "Reject", "Complete"] as const).map(decision => ({
+    module: "approvals", label: `${decision} claimed workflow task`,
+    resource: "workflow-human-tasks", capability: "workflow_task", field: "status",
+    from: "claimed", to: { Approve: "approved", Reject: "rejected", Complete: "completed" }[decision], decision,
+  })),
 ]
 
 function recordId(value: unknown) {
@@ -104,7 +121,8 @@ function micros(value: unknown) {
 export function canReview(action: Action, modules: string[], permit: ModulePermission) {
   return moduleActions.includes(action) && (modules.includes(action.module) ||
     (action.module === "approvals" && (modules.includes("workflows") || modules.includes("tasks")))) &&
-    permit(action.capability, "read") && permit(action.capability, action.permission ?? "write")
+    permit(action.capability, "read") && permit(action.capability, action.permission ?? "write") &&
+    (!action.grants || action.grants.every(([resource, operation]) => permit(resource, operation)))
 }
 
 export interface ModuleReview {
@@ -131,11 +149,13 @@ export function inspectModuleRecord(action: Action, id: bigint, scope: WorkBoard
       (action.resource === "mail-messages" && (!identityText(row.recipient) || identityText(row.recipient) !== identityText(scope.actorIdentity))) ||
       (action.organizationOnly && row.companyId != null && recordId(row.companyId) !== BigInt(scope.companyId)) ||
       (action.resource === "calendar-events" && row.privacy !== "public") ||
-      (action.resource === "proposals" && stateName(row.status) !== "submitted") ||
+      (action.resource === "proposals" && action.field === "awardApprovedAt" && stateName(row.status) !== "submitted") ||
       (action.resource === "form-config-fields" && (!recordId(row.configurationId) || !row.fieldId || !micros(row.updatedAt))) ||
       !Object.hasOwn(row, action.field)) throw new Error("The requested record could not be verified in this workspace.")
   const raw = row[action.field]
-  const value = action.input ? (typeof raw === "string" ? raw : raw === null ? "" : undefined) :
+  const value = action.field === "driverId" ? (raw === null ? "empty" : recordId(raw) && "assigned") :
+    action.field === "consignedQuantity" ? (typeof raw === "number" && Number.isFinite(raw) ? String(raw) : undefined) :
+    action.input ? (typeof raw === "string" ? raw : raw === null ? "" : undefined) :
     action.to === "timestamp" ? (raw === null ? "empty" : micros(raw) && "timestamp") :
     typeof raw === "boolean" ? String(raw) : stateName(raw).replaceAll("_", "")
   if (typeof value !== "string" || (!action.input && !value)) throw new Error("The record state is unavailable.")
@@ -161,7 +181,7 @@ export async function readModuleRecord(action: Action, id: bigint, scope: WorkBo
         (stateName(task.status) === "open" && !workActionsForActor(task).includes("claim"))) {
       throw new Error("This workflow task is not available to claim.")
     }
-    row = { ...task, organizationId: task.organizationId ?? task.organization_id, companyId: task.companyId ?? task.company_id }
+    row = { ...task, allowedDecisions: workActionsForActor(task), organizationId: task.organizationId ?? task.organization_id, companyId: task.companyId ?? task.company_id }
   } else if (list) {
     // Preserve folder visibility and sharing checks on the document owner route.
     const matches = Array.isArray(body.data) ? body.data.filter((item: Row) => String(item.id) === String(id)) : []
@@ -172,18 +192,106 @@ export async function readModuleRecord(action: Action, id: bigint, scope: WorkBo
     }
   }
   if (!row) throw new Error("No matching record is visible.")
+  if (action.resource === "pos-sessions") {
+    // The assistant projection verifies company ownership via the register.
+    // Only the native POS reader can supply the operator's drawer details.
+    inspectModuleRecord(action, id, scope, row)
+    const sessions = await apiFetch("/api/query/pos-sessions", { cache: "no-store" })
+    if (!sessions.ok) throw new Error("Drawer details are unavailable.")
+    const { data } = await sessions.json()
+    const matches = Array.isArray(data) ? data.filter(session => String(session.id) === String(id)) : []
+    const session = matches[0]
+    if (matches.length !== 1 || recordId(session.organizationId) !== BigInt(scope.organizationId) ||
+        (session.companyId != null && recordId(session.companyId) !== BigInt(scope.companyId)) ||
+        recordId(session.configId) !== recordId(row.configId) || stateName(session.state) !== stateName(row.state) ||
+        !Object.hasOwn(session, "metadata") || !session.userId) {
+      throw new Error("The register or drawer details changed. Review the session again.")
+    }
+    const { metadata, userId, orderCount, cashRegisterBalanceStart, cashRegisterBalanceEndReal,
+      cashRegisterTotalEntryEncoding } = session
+    row = { ...row, metadata, userId, orderCount, cashRegisterBalanceStart, cashRegisterBalanceEndReal,
+      cashRegisterTotalEntryEncoding }
+  }
+  if (action.resource === "expense-sheets" && action.controls) {
+    for (const [field, effect] of [["accountMoveId","postedMove"], ["reimbursementMoveId","postedReimbursement"]] as const) {
+      if (!row[field]) continue
+      const linked = await detail("account-moves", recordId(row[field]), scope)
+      if (stateName(linked.data.state) !== "posted") throw new Error("Expense journal entry is not posted.")
+      row[effect] = true
+    }
+  }
+  if (action.field === "consignedQuantity") {
+    const { data: warehouse } = await detail("warehouses", recordId(row.warehouseId), scope)
+    if (warehouse.active !== true) throw new Error("The stock warehouse is inactive.")
+    const location = recordId(warehouse.lotStockId)
+    const result = await detail("stock-locations", location, scope, true)
+    const quants = result.relations?.quants
+    if (!Array.isArray(quants)) throw new Error("Stock could not be verified.")
+    const owner = recordId(row.partnerId)
+    const product = recordId(row.productId)
+    const seen = new Set<bigint>()
+    let total = 0
+    for (const quant of quants) {
+      if (recordId(quant.companyId) !== BigInt(scope.companyId) || recordId(quant.organizationId) !== BigInt(scope.organizationId) ||
+          recordId(quant.locationId) !== location || seen.has(recordId(quant.id)) || !Object.hasOwn(quant,"ownerId") ||
+          !Object.hasOwn(quant,"lotId") || !Object.hasOwn(quant,"packageId")) throw new Error("Incomplete stock details.")
+      seen.add(recordId(quant.id))
+      if (parseStrictU64(quant.ownerId) === owner && recordId(quant.productId) === product && !quant.lotId && !quant.packageId) {
+        if (typeof quant.quantity !== "number" || !Number.isFinite(quant.quantity)) throw new Error("Missing stock quantity.")
+        total += quant.quantity
+      }
+    }
+    row.stockLocation = String(location)
+    row.consignedQuantity = total
+  }
   return inspectModuleRecord(action, id, scope, row)
 }
 
+async function detail(resource: string, key: bigint, scope: WorkBoardScope, relations = false) {
+  const res = await apiFetch(`/api/authoritative/${resource}/${key}?companyId=${scope.companyId}&includeRelations=${relations}`, { cache: "no-store" })
+  if (!res.ok) throw new Error("Linked record unavailable.")
+  const body = await res.json()
+  const row = body.data
+  if (!row || recordId(row.id) !== key || recordId(row.organizationId) !== BigInt(scope.organizationId) ||
+      recordId(row.companyId) !== BigInt(scope.companyId)) throw new Error("The linked record changed workspace.")
+  return body
+}
+
 export function eligible(review: ModuleReview) {
-  return review.action.input ? true : review.value === review.action.from
+  const { action, value, row, scope } = review
+  if (action.requires && !action.requires(row, scope)) return false
+  if (action.decision && (row.workAssignedToMe !== true || !Array.isArray(row.allowedDecisions) ||
+      !row.allowedDecisions.includes(action.decision.toLowerCase()))) return false
+  if (action.resource === "documents" && action.to === "false" &&
+      identity(row.lockedBy) !== identityText(scope.actorIdentity)) return false
+  return action.field === "consignedQuantity" || !!action.input || value === action.from || !!action.allowed?.includes(value)
+}
+
+/** Offer another review only for a valid outgoing transition on the same
+ * authorized row. The next click performs a fresh read before dispatch. */
+export function nextModuleActions(review: ModuleReview, actions: readonly Action[]) {
+  return actions.filter(next => {
+    if (next === review.action || next.resource !== review.action.resource || !moduleActions.includes(next)) return false
+    // Activation does not read stock. Offer the stock review only after a linked
+    // agreement is active. The receipt still needs its own fresh quantity check.
+    if (next.field === "consignedQuantity") {
+      return review.row.state === "active" &&
+        [review.row.partnerId, review.row.productId, review.row.warehouseId].every(value => !!parseStrictU64(value))
+    }
+    try { return eligible(inspectModuleRecord(next, review.id, review.scope, review.row)) }
+    catch { return false }
+  })
 }
 
 export function runModuleStep(reviewed: ModuleReview, input: string, permitted: () => boolean,
   claim: (taskId: number, revision: number) => Promise<void>,
-  read = () => readModuleRecord(reviewed.action, reviewed.id, reviewed.scope)) {
+  read = () => readModuleRecord(reviewed.action, reviewed.id, reviewed.scope), supplied: StepFields = {}) {
   const { action, scope, id } = reviewed
   const text = input.trim()
+  const fields: StepFields = {}
+  for (const [name] of action.controls ?? []) fields[name] = supplied[name]?.trim()
+  if (action.resource === "pos-sessions" && action.from === "opened") fields.requestId = crypto.randomUUID()
+  if (action.decision) throw new Error("Workflow decisions require canonical task verification.")
   const matches = (current: ModuleReview) => current.action === action && current.id === id &&
     JSON.stringify(current.scope) === JSON.stringify(scope) && moduleActions.includes(action) && permitted()
   return advanceReviewedStep({
@@ -192,6 +300,7 @@ export function runModuleStep(reviewed: ModuleReview, input: string, permitted: 
       if (!matches(current) || !eligible(current) || reviewed.revision !== current.revision) {
         throw new Error("The record or your access changed. Review it again.")
       }
+      if (action.controls) checkStepFields(action.controls, fields)
       if (action.input && (!text || text === current.value || text.length > 120)) throw new Error("Enter a new value.")
     },
     async write(current) {
@@ -199,22 +308,43 @@ export function runModuleStep(reviewed: ModuleReview, input: string, permitted: 
         if (!Number.isSafeInteger(Number(id))) throw new Error("Invalid task ID.")
         return claim(Number(id), Number(current.row.revision))
       }
-      const request = action.build!(id, BigInt(scope.companyId), current.row, text)
+      const request = action.build!(id, BigInt(scope.companyId), current.row, text, fields)
       const response = await apiFetch(request.urlPath, request.init)
       if (!response.ok) throw new Error("The ERP did not confirm the command. Check approvals and refresh.")
     },
     verified(current, result) {
-      if (!matches(result) || result.value !== (action.input ? text : action.to)) return false
+      if (!matches(result) || current.value === result.value ||
+          (action.field !== "consignedQuantity" && result.value !== (action.input ? text : action.to) && !action.outcomes?.includes(result.value)) ||
+          (action.verify && !action.verify(result.row, current.row, fields, scope))) return false
       switch (action.resource) {
         case "workflow-human-tasks": return result.row.workAssignedToMe === true &&
           Number(result.row.revision) > Number(current.row.revision)
         case "activities": return stateName(result.row.state) === "done"
-        case "documents": return identity(result.row.lockedBy) === identityText(scope.actorIdentity)
-        case "proposals": return identity(result.row.awardApprovedBy) === identityText(scope.actorIdentity)
+        case "documents": return action.to === "false" ? !identity(result.row.lockedBy) :
+          identity(result.row.lockedBy) === identityText(scope.actorIdentity)
+        case "proposals": return action.field !== "awardApprovedAt" ||
+          identity(result.row.awardApprovedBy) === identityText(scope.actorIdentity)
         case "form-config-fields": return result.row.configurationId === current.row.configurationId &&
           result.row.fieldId === current.row.fieldId && micros(result.row.updatedAt) > micros(current.row.updatedAt)
         default: return true
       }
     },
   })
+}
+
+/** A decision can remove a task from the eligible inbox. Require the existing
+ * workflow hook's actor-bound command receipt before declaring it complete. */
+export async function decideReviewedTask(reviewed: ModuleReview, permitted: () => boolean,
+  decide: (taskId: number, taskRevision: number, instanceRevision: number, decision: "Approve" | "Reject" | "Complete") => Promise<void>,
+  read = () => readModuleRecord(reviewed.action, reviewed.id, reviewed.scope)) {
+  const { action, id } = reviewed
+  const fresh = await read()
+  const taskRevision = Number(fresh.row.revision)
+  const instanceRevision = Number(fresh.row.instanceRevision ?? fresh.row.instance_revision)
+  if (!action.decision || !moduleActions.includes(action) || !permitted() || fresh.action !== action ||
+      fresh.id !== id || !eligible(fresh) || fresh.revision !== reviewed.revision ||
+      ![Number(id), taskRevision, instanceRevision].every(n => Number.isSafeInteger(n) && n > 0)) {
+    throw new Error("The workflow task or your access changed. Review it again.")
+  }
+  await decide(Number(id), taskRevision, instanceRevision, action.decision)
 }

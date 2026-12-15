@@ -179,7 +179,7 @@ export function salesScenario(split = false) {
       default: throw new Error("Unexpected write")
     }
   }
-  const secondary = { ...order, id: 28, state: "Sale", invoiceIds: [75] }
+  const secondary: SalesRow = { ...order, id: 28, state: "Sale", invoiceIds: [75] }
   const previewOrders = (current: SalesProgress, input: string) => reviewCombinedOrders({organizationId: 7n, companyId: 4n}, current, input,
     async (resource, id) => ({ data: resource === "sale-orders" && id === 28n ? secondary : resource === "account-moves" && id === 75n ?
       { ...invoice, id: 75, saleOrderId: 28, state: "posted", amountTotal: 50, amountResidual: 50 } : null }))

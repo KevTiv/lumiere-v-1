@@ -29,7 +29,7 @@ Choose **Continue Sales workflow** on the approved card. Each action requires a 
 | Confirm order | Check the quotation and customer authorization. If Sales requires another approval, wait for that decision and refresh. |
 | Confirm transfer and reserve stock | Review the linked outgoing delivery. Resolve stock shortages in Inventory before reserving. |
 | Validate delivery | Enter the quantity delivered for each item. A short shipment creates a backorder for the remaining units. Each listed quantity must be positive. |
-| Create invoice | Choose how many units of each eligible line to bill. Enter the sales journal, income account and receivable account IDs. |
+| Create invoice | Choose quantities per eligible line or a percentage of the remaining eligible quantities. Enter the sales journal, income account and receivable account IDs. |
 | Post invoice | Check the draft invoice and enter the cost of goods sold and inventory account IDs. |
 | Record customer payment | Enter the amount actually received up to the outstanding balance, date, journal and a unique receipt reference. This records a payment in the ERP. It does not collect money from a customer. |
 | Post payment | Review the payment and complete any required finance approval. |
@@ -48,17 +48,27 @@ The card checks the transfer revision and the full set of moves, including each 
 ## Take a deposit and split billing
 
 1. After confirmation and before the first invoice, choose **Record deposit**. Enter the actual amount received, date, journal and a unique reference. Post the payment. The deposit stays on account until posted invoices cover it.
-2. Deliver ten units priced at 10 each. For an untaxed order with a deposit of 10, enter three units on the first invoice. Post the invoice for 30 and apply the deposit. Its balance is now 20.
+2. Deliver ten units priced at 10 each. For an untaxed order with a deposit of 10, enter **30%** on the first invoice, or choose three units. Post the invoice for 30 and apply the deposit. Its balance is now 20.
 3. Choose **Create invoice** again while the first balance remains open. Post the remaining seven units for 70. When another delivery is due, the card also lets you work on the backorder before collecting payment.
 4. Record a payment of 80, post it and review the allocation. Reconcile 20 against the first invoice and 60 against the second. The last invoice still has 10 due. The card applies each payment once, starting with the oldest outstanding invoice on this order.
 
-Invoice quantities can be zero on individual lines. The invoice must have a positive total. Each payment must fit the current balance. The card supports up to 64 receipts per invoice for individual collections and 64 in the order sequence for deposits, combined payments and bank settlements. Keep using the order sequence after starting it.
+Enter a percentage from 0.01 to 100 with up to two decimal places. It applies to each remaining billable quantity. For example, 50% after a 30% invoice bills 35% of the original unsplit quantity if nothing else changed. The ERP checks the invoice against the currency precision. Use individual quantities when a percentage would leave an amount between currency units. Individual lines can have zero quantity. The invoice must have a positive total. Each payment must fit the current balance. The card supports up to 64 receipts per invoice for individual collections and 64 in the order sequence for deposits, combined payments and bank settlements. Keep using the order sequence after starting it.
+
+## Collect one payment across orders
+
+1. Choose **Combine orders** on a sale with an open invoice. Enter the other order IDs separated by commas. Include the current order only once by leaving it out of that field.
+2. Choose **Check balances**. Verify the customer, every invoice, each balance and the total. The card accepts two to twelve distinct confirmed sales in one organization and company with the same customer, invoice customer and currency.
+3. Confirm only when the payment received exactly covers the listed balances. Supply a unique reference, journal and date. Post the payment, complete any approval, then reconcile it. Check the same payment ID and each order’s allocated share. A changed balance requires another review. Use Accounting for partial cross-order allocations.
 
 ## Match a statement and issue a credit
 
 For the remaining 10, choose **Reconcile bank statement line** and enter the imported line ID. Use a matching inbound statement line for this company and invoice customer, in the supported base currency, covering the full open balance. This action records the payment. Do not separately record the same money. If approval is required, refresh after the decision and finish matching the same line. Check that the line is reconciled, the payment is linked and the invoice balance is zero.
 
-After settlement, choose **Request return**, select a delivered item, specify the quantity and enter a reason. Confirm the return and the incoming transfer, reserve it and confirm physical receipt. Then create and post the linked credit note. The card checks the quantity, customer, currency and credit amount. It supports a single return of one order line. Use the native workspaces for further returns, cash refunds, reversals, unlinked external payments and bank differences.
+After settlement, choose **Request return**, select a delivered item, specify the quantity and enter a reason. Confirm the return and the incoming transfer, reserve it and confirm physical receipt. Then create and post the linked credit note. The card checks the quantity, customer, currency and credit amount. Repeat for another line or a later return of the same item. Each request covers one line. The card tracks up to 64 returns, subtracts prior returns and verifies each linked credit before continuing.
+
+For a cash or bank refund, choose **Record customer refund** and select the outstanding credit. Verify the full open amount, the cash or bank journal, payment date and a unique refund reference. Choose **Post refund**, complete any required approval and choose **Apply refund to credit**. Check the outbound customer payment, its link to the posted credit and the zero residual. The ERP records the refund in the ledger. The operator handles the actual cash or bank transfer separately.
+
+Use the native workspaces for partial cash refunds, exchanges, reversals, unlinked external payments and bank differences.
 
 ## Recover a lost response
 
@@ -71,21 +81,26 @@ After settlement, choose **Request return**, select a delivered item, specify th
 
 Open **Review an ERP action** in the assistant. Choose an available action and a record ID. Check the organization, company, record and current state. Confirm one change at a time. The card reads the record again before submitting and verifies the expected field afterward. A stale record, missing field, inaccessible row or unverified outcome stops the step. Check pending approvals before resubmitting.
 
-| Workspace | Actions currently available for review |
+After a verified change, the card offers available follow-up actions on the same record. Review each one again. Changing an input clears the authorization checkbox. A command that requires approval can stay pending. Refresh before attempting any repeat.
+
+| Workspace | Reviewed paths |
 | --- | --- |
-| Sales, CRM and Purchasing | Confirm a sales or purchase order, complete an activity or reopen a Helpdesk ticket |
-| Inventory, Warehouse and Products | Resolve an inventory exception or IoT alert, start a picking batch or rename a product |
-| Manufacturing and Production | Confirm a manufacturing order, start a quality check or start a ready work order |
-| Accounting, Expenses and Reports | Confirm a fixed asset, submit an expense sheet or generate a financial report |
-| HR and Projects | Submit a leave request or reactivate a project |
-| Subscriptions, POS and Distributor | Activate a subscription, register or consignment agreement |
-| Fleet and Proposals | Rename a vehicle or approve a submitted proposal for award |
-| Documents and Calendar | Lock a document for five minutes or change a public event location |
-| Approvals, My work and Workflows | Claim an eligible workflow task |
-| Settings and Forms | Change a form field label with a revision check or update the active company’s city |
+| Sales, CRM and Helpdesk | Confirm and lock or unlock a sales order, qualify and convert a lead to a customer, complete an activity, close or reopen a ticket |
+| Purchasing | Send a quotation, confirm, cancel, lock or unlock a purchase order |
+| Inventory, Warehouse and Products | Resolve exceptions, start and complete or cancel batches and warehouse tasks, rename a product |
+| Manufacturing and Production | Confirm, start, record remaining production and finish an order, cancel eligible orders, start or pass visual checks, start and finish work orders |
+| Accounting, Expenses and Reports | Confirm and close a fixed asset, submit and approve or refuse an expense sheet, post and reimburse it in full, generate a report, register a PDF export and archive it |
+| HR and Projects | Submit, reset, approve, refuse or cancel leave. Archive and reactivate projects, request changes, resume, approve, complete or cancel tasks, validate, reject or reopen timesheets |
+| Subscriptions and Distributor | Activate, pause, resume or close a billed subscription, activate consignment and receive vendor-owned stock at the warehouse stock location |
+| POS | Activate and deactivate a register, submit a drawer count, approve or reject a pending close as a separate reviewer |
+| Fleet and IoT | Rename vehicles, assign or remove drivers, record device status changes and resolve alerts |
+| Proposals | Send for review, return for edits, submit, approve for award, award, reject or archive |
+| Documents and Calendar | Lock a document for five minutes and release your own lock, change a public event location, confirm or cancel the event |
+| Approvals, My work and Workflows | Claim eligible finance tasks, then approve, reject or complete them when allowed |
+| Settings and Forms | Relabel, enable or disable a field with a revision check, update the active company’s city |
 | Overview | Mark a notification addressed to the signed-in user as read |
 
-These are selected actions. The broader ERP command catalog still requires each module’s own workflow. Access follows workspace visibility, record permissions and the native command’s approval rules. Organization-wide edits apply across companies.
+The menu contains 97 reviewed choices across 22 ERP coverage groups. They use 72 distinct native commands. Availability depends on module visibility, record permissions and native approval rules. Organization-wide edits apply across companies. Expense posting requires a linked posted journal entry. Reimbursement requires a second posted entry. Consignment receipts check the vendor, product, location and quantity change. Recording device status does not control hardware. Use the native workspaces for operations outside this menu, including initial setup, payroll, imports and complex adjustments.
 
 ## Setup and verification
 
@@ -93,8 +108,8 @@ Configure the default agent for action drafts and live reads, the runtime writer
 
 Both users need active company membership, draft read access and Sales create permission. The proposer needs `ai_action_draft:create` and `ai_agent_run:write`. The reviewer needs `ai_action_draft:write`. Continuing requires read access to each linked record and the native permission for each command, including `sale_order:confirm`, `stock_picking:write`, `stock_move:write` for short shipments, `account_move:create`, `account_move:write`, and `payment:create`, `payment:post` and `payment:reconcile`.
 
-The #141 terminal guards and #579 checked approval binding protect the generation run. Saving the proposal and entering the wait share a transaction. The review reducer verifies the immutable request, current authority and Sales terms. It creates the native order and writes the run receipt in one transaction. That run ends with the quotation. Later steps use the normal module commands, permissions, approval gates and linked records. Regenerate and publish the contracts for `execute_reviewed_sale_step` and the internal scheduled job `fire_ai_draft_review`, update the deployment pin and deploy the database module, API, gateway and web changes together.
+The #141 terminal guards and #579 checked approval binding protect the generation run. Saving the proposal and entering the wait share a transaction. The review reducer verifies the immutable request, current authority and Sales terms. It creates the native order and writes the run receipt in one transaction. That run ends with the quotation. Later steps use the normal module commands, permissions, approval gates and linked records. Contracts `v0.3.198` include `execute_reviewed_sale_step` and the internal scheduled job `fire_ai_draft_review`. Check the release manifest, apply the durable projection through catalog version 68 and deploy the matching database module, API, gateway and web changes together. Publishing the contracts alone leaves running services unchanged.
 
-- Run `pnpm test:reviewed-execution` from `frontend/web` to check the action builders, stale reviews, readback and payment allocation. The browser fixture in `frontend/web/tests/accounting-workflow-ui.spec.ts` covers lost responses, split delivery, combined settlement and the return-to-credit flow with simulated ERP records.
+- Run `pnpm test:reviewed-execution` from `frontend/web` to check the action builders, stale reviews, readback and payment allocation. The browser fixture in `frontend/web/tests/accounting-workflow-ui.spec.ts` covers lost responses, split delivery, percentage billing, cross-order settlement, repeat returns and refunds with simulated ERP records. It also checks a warehouse task from review to completion after a stale read and lost responses.
 - In an isolated development module built with `LUMIERE_ENABLE_DEV_REDUCERS=1`, run `run_all_ai_tests`, `run_all_sales_tests` and `run_accounting_payment_multi_invoice_residual_test`. The Sales fixture checks changed move membership, duplicate sale lines, competing quantities and replay against the database.
 - The authenticated chat scenario in `frontend/web/tests/e2e/ai-harness-policy.spec.ts` races two warehouse operators with quantities of five and six on the same transfer. It checks a single winning quantity, an idempotent replay by the losing operator and a single backorder. Use a disposable seeded web, API, database and gateway stack with fixture account provisioning, a working provider, available stock and an open accounting period. Set `E2E_REQUIRE_AI=1` to fail when the gateway is unavailable.

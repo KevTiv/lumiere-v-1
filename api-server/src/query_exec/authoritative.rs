@@ -37,6 +37,9 @@ pub(crate) fn authoritative_resource_scope(resource: &str) -> Option<Authoritati
         | "picking-batches"
         | "financial-reports"
         | "consignment-agreements"
+        | "warehouses"
+        | "warehouse-tasks"
+        | "iot-devices"
         | "iot-alerts"
         | "pos-configs"
         | "return-orders"
@@ -93,7 +96,13 @@ fn authoritative_columns(
     // These native detail fields are absent from their default list projection.
     let detail_fields: &[&str] = match resource {
         "picking-batches" => &["organization_id"],
+        "purchase-orders" => &["is_locked"],
+        "quality-checks" => &["tolerance_min", "tolerance_max"],
+        "financial-reports" => &["export_format"],
         "iot-alerts" => &["company_id"],
+        "iot-devices" => &["company_id"],
+        "warehouses" => &["lot_stock_id"],
+        "fleet-vehicles" => &["driver_id"],
         "proposals" => &["award_approved_at", "award_approved_by"],
         "form-config-fields" => &["organization_id", "updated_at"],
         "payment-transactions" => &["updated_at"],
@@ -772,6 +781,9 @@ mod tests {
             "picking-batches",
             "financial-reports",
             "consignment-agreements",
+            "iot-devices",
+            "warehouses",
+            "warehouse-tasks",
             "iot-alerts",
             "pos-configs",
             "stock-pickings",
@@ -935,8 +947,23 @@ mod tests {
     }
 
     #[test]
-    fn sales_continuation_can_verify_links_without_widening_selective_grants() {
+    fn reviewed_actions_can_verify_links_without_widening_selective_grants() {
         for (resource, required) in [
+            ("purchase-orders", &["is_locked"][..]),
+            ("warehouses", &["lot_stock_id", "active"]),
+            ("warehouse-tasks", &["state"]),
+            ("iot-devices", &["status"]),
+            ("fleet-vehicles", &["driver_id"]),
+            ("financial-reports", &["export_format"]),
+            ("quality-checks", &["tolerance_min", "tolerance_max"]),
+            (
+                "stock-quants",
+                &["owner_id", "quantity", "lot_id", "package_id"],
+            ),
+            (
+                "expense-sheets",
+                &["account_move_id", "reimbursement_move_id"],
+            ),
             (
                 "sale-orders",
                 &[
