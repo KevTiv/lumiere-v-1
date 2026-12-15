@@ -67,7 +67,7 @@ export function AvatarStack({
   if (people.length === 0) return null
   const shown = people.slice(0, max)
   const rest = people.length - shown.length
-  const dim = size === "sm" ? "h-6 w-6 text-[10px]" : "h-8 w-8 text-xs"
+  const dim = size === "sm" ? "h-6 w-6 text-[11px]" : "h-8 w-8 text-xs"
   return (
     <div className="flex items-center -space-x-1.5" aria-label={people.map((p) => p.name).join(", ")}>
       {shown.map((person) => (
@@ -112,7 +112,7 @@ export function KanbanCardContent({
       {priority || topRight ? (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {priority ? (
-            <Badge variant={PRIORITY_BADGE[priority.tone]} className="h-auto min-h-5 max-w-full whitespace-normal px-1.5 text-[10px]">
+            <Badge variant={PRIORITY_BADGE[priority.tone]} className="h-auto min-h-5 max-w-full whitespace-normal px-1.5 text-[11px]">
               {priority.label}
             </Badge>
           ) : null}
@@ -127,7 +127,7 @@ export function KanbanCardContent({
 
       {pct != null ? (
         <div className="space-y-1">
-          <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-muted-foreground">
             <span>{labels?.progress ?? "Progress"}</span>
             <span className="tabular-nums">{Math.round(pct)}%</span>
           </div>
