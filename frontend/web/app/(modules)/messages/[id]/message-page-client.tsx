@@ -48,6 +48,7 @@ import { useRecordNavigation } from '@/hooks/use-record-navigation';
 import { hasValidOrganizationId, orgBigInts } from '@/lib/org-scoped';
 import { moduleCollection } from '@lumiere/ui/lib/module-data-state';
 import { ModuleDataNotice } from '@lumiere/ui/pages/module-data-notice';
+import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
 import { UnconfirmedPostedMessageError } from '@lumiere/query-hooks/hooks/mail-message-post';
 import { newCorrelationId } from '@lumiere/erp-workflows';
 import { sameMessageSource } from '../message-conversations';
@@ -327,6 +328,96 @@ function MessagePageLoaded({
             <Button size="sm" data-testid="message-reply" disabled={!checkPermission("mail_message", "create").allowed || !recordTarget} onClick={() => setReplying(true)}>
               {t('messages.page.reply', { defaultValue: 'Reply' })}
             </Button>
+          </>
+        }
+        rail={
+          <>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('messages.page.summary', { defaultValue: 'Message details' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('messages.page.summary', { defaultValue: 'Message details' })}
+                </h2>
+              </div>
+              <dl className="divide-y divide-divider px-4 text-[13px]">
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('messages.page.author', { defaultValue: 'Author' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{author || '—'}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('messages.page.type', { defaultValue: 'Type' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{kind}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('messages.messages.columns.date')}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">{when}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('messages.messages.columns.model')}</dt>
+                  <dd className="min-w-0 truncate text-right text-foreground">{model || '—'}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('messages.messages.columns.resId')}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">{resId ? `#${resId}` : '—'}</dd>
+                </div>
+                {String(message.subtype ?? '').trim() ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('messages.messages.columns.subtype')}</dt>
+                    <dd className="min-w-0 truncate text-right text-foreground">{String(message.subtype).trim()}</dd>
+                  </div>
+                ) : null}
+                {recordTarget ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('crm.chatter.follow', { defaultValue: 'Following' })}</dt>
+                    <dd className="min-w-0 truncate text-right font-medium text-foreground">
+                      {following
+                        ? t('common.yes', { defaultValue: 'Yes' })
+                        : t('common.no', { defaultValue: 'No' })}
+                    </dd>
+                  </div>
+                ) : null}
+              </dl>
+            </section>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('common.related', { defaultValue: 'Related' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('common.related', { defaultValue: 'Related' })}
+                </h2>
+              </div>
+              <div className="divide-y divide-divider text-[13px]">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('thread')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('messages.page.replies', { defaultValue: 'Replies' })}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">{replies.length}</span>
+                </button>
+                {parentId ? (
+                  <Link
+                    href={`/messages/${parentId}`}
+                    className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
+                  >
+                    <span className="truncate text-muted-foreground">{t('messages.page.inReplyTo', { defaultValue: 'In reply to' })}</span>
+                    <span className="shrink-0 font-medium tabular-nums text-primary">#{parentId}</span>
+                  </Link>
+                ) : null}
+                {recordHref ? (
+                  <Link
+                    href={recordHref}
+                    className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
+                  >
+                    <span className="truncate text-muted-foreground">{t('messages.page.filedOn', { defaultValue: 'Filed on' })}</span>
+                    <span className="shrink-0 font-medium text-primary">{`${model} #${resId}`}</span>
+                  </Link>
+                ) : null}
+              </div>
+            </section>
           </>
         }
         activeTab={activeTab}

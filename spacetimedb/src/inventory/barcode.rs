@@ -385,7 +385,7 @@ pub fn record_barcode_scan(
     Ok(())
 }
 
-fn resolve_barcode(
+pub(super) fn resolve_barcode(
     ctx: &ReducerContext,
     organization_id: u64,
     barcode: &str,

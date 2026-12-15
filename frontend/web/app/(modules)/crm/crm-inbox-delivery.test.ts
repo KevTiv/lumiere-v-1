@@ -51,3 +51,41 @@ test("cross-scope, missing, unsafe and ambiguous provider linkage fail closed", 
   assert.deepEqual(crmInboxDelivery(crm, thread, [crm], [], scope), { status: "inconclusive" })
   assert.equal(crmWhatsAppConversation({ ...thread, channel: { tag: "Email" } }, scope), false)
 })
+
+test("only a corroborated, unsent CRM queue item offers provider review", () => {
+  const account = { ...thread, provider_account_id: { some: "13" }, status: "open" }
+  const message = {
+    ...queued,
+    body: "Invoice 42",
+    operational_message_id: { some: linkedId },
+    provider_message_id: { none: [] },
+  }
+  const intent = {
+    ...operational,
+    message_batch_id: "0",
+    status: { tag: "Queued" },
+    rendered_body: message.body,
+    subject_model: "crm_conversation",
+    subject_id: thread.id,
+  }
+
+  assert.deepEqual(crmInboxDelivery(message, account, [message], [intent], scope), {
+    status: "queued", reviewable: true,
+  })
+  const unknown = { status: "inconclusive" }
+  for (const other of [
+    { ...intent, company_id: "9" },
+    { ...intent, phone_identity_id: "9" },
+    { ...intent, subject_model: "account_move" },
+    { ...intent, subject_id: "9" },
+    { ...intent, message_batch_id: "77" },
+    { ...intent, rendered_body: "Invoice 41" },
+    { ...intent, status: { tag: "Sent" } },
+  ]) assert.deepEqual(crmInboxDelivery(message, account, [message], [other], scope), unknown)
+  assert.deepEqual(crmInboxDelivery(message, thread, [message], [intent], scope), unknown)
+  assert.deepEqual(crmInboxDelivery(message, account, [], [intent], scope), unknown)
+  assert.deepEqual(crmInboxDelivery(message, account, [message, message], [intent], scope), unknown)
+  assert.deepEqual(crmInboxDelivery(message, account, [message], [], scope), unknown)
+  const attempted = { ...message, provider_message_id: { some: "provider-7" } }
+  assert.deepEqual(crmInboxDelivery(attempted, account, [attempted], [intent], scope), unknown)
+})

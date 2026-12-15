@@ -1,5 +1,6 @@
 "use client"
 
+import { useMemo } from "react"
 import { useErpSession } from "@lumiere/erp-session"
 import { workspaceQueueRoutes, type WorkspaceQueue } from "@lumiere/erp-shared/record-links"
 import { useTranslation } from "@lumiere/i18n"
@@ -19,21 +20,25 @@ const queueLabels = {
 
 const queueKeys = Object.keys(queueLabels) as WorkspaceQueue[]
 
+/** Hide company-specific actions while the session, membership or policy is changing. */
+export function useWorkspaceScope() {
+  const { permissionsReady, currentUser } = useRBAC()
+  const { identity, organizationId, activeCompanyReady, activeCompanyId, companyIds } = useErpSession()
+  const ready = permissionsReady === true && activeCompanyReady === true &&
+    (!currentUser || currentUser.id === identity) && activeCompanyId != null && companyIds?.includes(activeCompanyId)
+  return useMemo(() => {
+    if (!ready || !identity || identity === "unknown" || !organizationId || !activeCompanyId) return null
+    return { identity, organizationId, companyId: activeCompanyId }
+  }, [ready, identity, organizationId, activeCompanyId])
+}
+
 /** Resolve shortcuts only where the native page, operation and company are available. */
 export function useWorkspaceQueueLinks(groups: readonly NavGroup[], enabled = true) {
   const { t } = useTranslation()
-  const { checkPermission, permissionsReady } = useRBAC()
-  const { identity, organizationId, activeCompanyReady, activeCompanyId, companyIds } = useErpSession()
-  const ready =
-    enabled &&
-    permissionsReady === true &&
-    identity &&
-    organizationId &&
-    activeCompanyReady &&
-    activeCompanyId &&
-    companyIds?.includes(activeCompanyId)
+  const { checkPermission } = useRBAC()
+  const activeCompanyId = useWorkspaceScope()?.companyId
   const parents = new Map(groups.flatMap((group) => group.items.map((item) => [item.surfaceId, item])))
-  const links = ready
+  const links = enabled && activeCompanyId
     ? queueKeys.flatMap((key) => {
         const { module, permission, href } = workspaceQueueRoutes[key]
         const parent = parents.get(module)
@@ -51,7 +56,7 @@ export function useWorkspaceQueueLinks(groups: readonly NavGroup[], enabled = tr
             ...parent,
             key,
             href,
-            label: key === "openJobs" ? t("batchFlow.filter_open") : t(`workspace.queues.${key}`, { defaultValue: label }),
+            label: key === "openJobs" ? t("batchFlow.filter_open", { defaultValue: label }) : t(`workspace.queues.${key}`, { defaultValue: label }),
             keywords,
           },
         ]

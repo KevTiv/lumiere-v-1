@@ -1,14 +1,10 @@
 import type { useTranslation } from "@lumiere/i18n"
-import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import { farmImportPath } from "@lumiere/erp-shared/record-links"
+import { parseRecordId } from "@lumiere/erp-shared/u64"
 import { sourceReviewHistoryHref } from "@lumiere/query-hooks/hooks/source-review-navigation"
 
+export { farmImportHref, farmImportPath } from "@lumiere/erp-shared/record-links"
 export const farmBatchPath = "/farm-batches"
-export const farmImportPath = "/farm-batches/import"
-
-export function farmImportHref(companyId: string): string {
-  if (!farmRecordId(companyId)) throw new Error("Invalid farm company")
-  return `${farmImportPath}?companyId=${companyId}#start-import`
-}
 
 export function farmSourceReviewHref(companyId: string, source: FarmEvent["source"]): string | undefined {
   const revision = source?.revision
@@ -30,9 +26,7 @@ export function farmSourceReviewHref(companyId: string, source: FarmEvent["sourc
 }
 
 export function farmRecordId(value: unknown): value is string {
-  return (
-    typeof value === "string" && /^[1-9]\d{0,19}$/.test(value) && parseStrictU64(value) !== undefined
-  )
+  return typeof value === "string" && parseRecordId(value) !== undefined
 }
 
 export const farmEventLabels = {

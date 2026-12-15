@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { Button } from "../components/button"
+import { DropdownMenuItem } from "../components/dropdown-menu"
 import { DashboardHeader } from "./dashboard-header"
 
 vi.mock("next/link", () => ({
@@ -56,5 +57,60 @@ describe("DashboardHeader action hierarchy", () => {
     ]} />)
     expect(screen.getByRole("button", { name: "New invoice" }).classList.contains("bg-primary")).toBe(false)
     expect(screen.getByRole("button", { name: "Import" }).classList.contains("bg-primary")).toBe(false)
+  })
+
+  it("places customizePageAction and extraOverflowItems inside the trailing overflow menu", async () => {
+    const onCustomize = vi.fn()
+    const onExtra = vi.fn()
+    render(
+      <DashboardHeader
+        title="Sales"
+        customizePageAction={{ label: "Customize page", onClick: onCustomize }}
+        extraOverflowItems={
+          <DropdownMenuItem onClick={onExtra} data-testid="header-extra-item">
+            Duplicate layout
+          </DropdownMenuItem>
+        }
+      />,
+    )
+
+    const overflow = screen.getByTestId("page-header-overflow")
+    fireEvent.keyDown(overflow, { key: "ArrowDown" })
+    const customizeItem = await screen.findByTestId("header-overflow-customize-page")
+    expect(customizeItem.textContent).toContain("Customize page")
+    fireEvent.click(customizeItem)
+    expect(onCustomize).toHaveBeenCalledOnce()
+
+    fireEvent.keyDown(overflow, { key: "ArrowDown" })
+    const extraItem = await screen.findByTestId("header-extra-item")
+    fireEvent.click(extraItem)
+    expect(onExtra).toHaveBeenCalledOnce()
+  })
+
+  it("marks header container, collapsible secondary action labels, and protected primary CTA slot", () => {
+    render(
+      <DashboardHeader
+        title="Orders"
+        actions={[
+          { label: "Sync", icon: <svg aria-hidden="true" />, variant: "outline", onClick: vi.fn(), testId: "hdr-sync" },
+          { label: "New order", variant: "default", onClick: vi.fn(), testId: "hdr-new" },
+        ]}
+        onRefresh={vi.fn()}
+      />,
+    )
+
+    const header = document.querySelector('[data-ui="page-header"]') as HTMLElement
+    expect(header.className).toContain("@container/page-header")
+    expect(header.className).toContain("ui-page-header")
+
+    const syncButton = screen.getByTestId("hdr-sync")
+    expect(syncButton.querySelector('[data-slot="header-action-label"]')?.textContent).toBe("Sync")
+
+    const primaryButton = screen.getByTestId("hdr-new")
+    expect(primaryButton.closest('[data-slot="header-primary-action"]')).toBeTruthy()
+
+    const actionsRow = document.querySelector('[data-ui="page-header-actions"]') as HTMLElement
+    const buttons = Array.from(actionsRow.querySelectorAll("button"))
+    expect(buttons.at(-1)).toBe(screen.getByTestId("page-header-overflow"))
   })
 })

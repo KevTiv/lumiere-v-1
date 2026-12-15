@@ -59,7 +59,7 @@ export type InvoiceHandoff = {
   readonly state: string
   readonly name: string
   readonly paymentState: string
-  readonly residual: number
+  readonly residual: number | null
   readonly dueMicros: bigint | null
 }
 export type OrderHandoffs = {
@@ -77,6 +77,7 @@ export type OrderToCashException =
   | "delivery_incomplete"
   | "not_invoiced"
   | "collection_overdue"
+  | "collection_unverified"
   | "credit_hold"
 
 export type OrderToCashStage = "to_deliver" | "to_invoice" | "to_collect" | "settled"
@@ -88,8 +89,8 @@ export type OrderToCashRow = {
   readonly stage: OrderToCashStage
   readonly exceptions: readonly OrderToCashException[]
   readonly handoffs: OrderHandoffs
-  /** Sum of the open residual on posted invoices. */
-  readonly openBalance: number
+  /** Only report a sum when every posted invoice has a usable balance. */
+  readonly openBalance: number | null
 }
 
 const EPSILON = 0.0001
@@ -148,7 +149,7 @@ export function reconciledPaymentHandoffs(
     if (!inOrderScope(payment, scope)) continue
     const raw = payment.reconciledInvoiceIds ?? payment.reconciled_invoice_ids
     if (!Array.isArray(raw)) {
-      paymentNotice = "relation_unavailable"
+      paymentNotice ??= "relation_unavailable"
       continue
     }
     const reconciled = raw.map(parseStrictU64)
@@ -199,13 +200,18 @@ export function orderHandoffs(
     if (stateName(move.moveType ?? move.move_type) !== "outinvoice") continue
     const state = stateName(move.state)
     if (state === "cancelled" || state === "cancel") continue
-    const residual = Number(move.amountResidual ?? move.amount_residual ?? 0)
+    const rawResidual = move.amountResidual ?? move.amount_residual
+    const residual = typeof rawResidual === "number"
+      ? rawResidual
+      : typeof rawResidual === "string" && /^\d+(?:\.\d+)?$/.test(rawResidual.trim())
+        ? Number(rawResidual)
+        : Number.NaN
     invoices.push({
       id,
       state,
       name: String(move.name ?? ""),
       paymentState: stateName(move.paymentState ?? move.payment_state),
-      residual: Number.isFinite(residual) ? residual : 0,
+      residual: Number.isFinite(residual) && residual >= 0 ? residual : null,
       dueMicros: timestampMicros(move.invoiceDateDue ?? move.invoice_date_due),
     })
   }
@@ -265,13 +271,18 @@ export function orderToCashRows(
     const partnerId = parseStrictU64(order.partnerId ?? order.partner_id) ?? null
     const handoffs = orderHandoffs(orderId, scope, pickings, moves)
     const posted = handoffs.invoices.filter((invoice) => invoice.state === "posted")
-    const open = posted.filter((invoice) => invoice.residual > EPSILON)
+    const balanceUnknown = posted.some((invoice) => invoice.residual == null)
+    const open = posted.filter(
+      (invoice): invoice is InvoiceHandoff & { residual: number } =>
+        invoice.residual != null && invoice.residual > EPSILON,
+    )
     const delivered = handoffs.pickings.length > 0 && handoffs.pickings.every((picking) => picking.state === "done")
 
     const exceptions: OrderToCashException[] = []
     if (handoffs.pickings.length === 0) exceptions.push("no_delivery")
     else if (!delivered) exceptions.push("delivery_incomplete")
     if (delivered && posted.length === 0) exceptions.push("not_invoiced")
+    if (balanceUnknown) exceptions.push("collection_unverified")
     if (open.some((invoice) => invoice.dueMicros != null && invoice.dueMicros < nowMicros)) {
       exceptions.push("collection_overdue")
     }
@@ -281,7 +292,7 @@ export function orderToCashRows(
       ? "to_deliver"
       : posted.length === 0
         ? "to_invoice"
-        : open.length > 0
+        : balanceUnknown || open.length > 0
           ? "to_collect"
           : "settled"
     rows.push({
@@ -291,7 +302,7 @@ export function orderToCashRows(
       stage,
       exceptions,
       handoffs,
-      openBalance: open.reduce((sum, invoice) => sum + invoice.residual, 0),
+      openBalance: balanceUnknown ? null : open.reduce((sum, invoice) => sum + invoice.residual, 0),
     })
   }
   return rows.sort((a, b) => (a.orderId < b.orderId ? -1 : a.orderId > b.orderId ? 1 : 0))

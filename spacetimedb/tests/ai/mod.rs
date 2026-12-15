@@ -3,6 +3,7 @@ pub mod adversarial_drafts_test;
 pub mod capability_grants_test;
 pub mod chat_acceptance_test;
 pub mod company_defaults_test;
+mod count_receipt_test;
 pub mod decision_events_test;
 pub mod embedding_isolation_test;
 pub mod evidence_provenance_test;
@@ -233,6 +234,7 @@ pub fn run_all_ai_tests(ctx: &ReducerContext) -> Result<(), String> {
     owner_configuration_test::test_legacy_missing_period_and_recovery(ctx)?;
     run_ai_evidence_provenance_tests(ctx)?;
     run_workflow_provenance_tests(ctx)?;
+    count_receipt_test::test_count_receipt(ctx)?;
     adversarial_drafts_test::test_correlated_draft_replay(ctx)?;
     adversarial_drafts_test::test_payment_bound_draft_rejects_stale_source(ctx)?;
     adversarial_drafts_test::test_payment_reversal_draft_is_bound_and_idempotent(ctx)?;

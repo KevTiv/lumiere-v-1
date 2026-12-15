@@ -620,7 +620,9 @@
     "unverifiedJournalLine": "Não foi possível verificar a linha contábil nº {{id}}.",
     "loadBatchListFailed": "Não foi possível carregar os lotes de criação.",
     "loadRevisionsFailed": "Não foi possível carregar as revisões do evento.",
-    "backToProcessing": "Voltar ao processamento nº {{id}}"
+    "backToProcessing": "Voltar ao processamento nº {{id}}",
+    "currentPage": "Página atual",
+    "summary": "Resumo do lote"
   },
   "manufacturing": {
     "page": {

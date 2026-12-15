@@ -421,7 +421,7 @@ async function setup(page: Page) {
   await expect(page.getByTestId("document-viewer-disclosure")).toHaveAttribute(
     "data-hydrated",
     "true",
-    { timeout: 20_000 },
+    { timeout: test.info().timeout },
   )
   return state
 }

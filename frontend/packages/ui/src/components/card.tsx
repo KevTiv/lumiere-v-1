@@ -27,7 +27,7 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-header"
       className={cn(
-        "group/card-header @container/card-header min-w-0 grid auto-rows-min items-start gap-1 rounded-t-(--panel-radius) px-(--panel-padding) group-data-[size=sm]/card:px-3 has-data-[slot=card-action]:grid-cols-[minmax(0,1fr)_fit-content(50%)] has-data-[slot=card-description]:grid-rows-[auto_auto] [.border-b]:pb-(--panel-padding) group-data-[size=sm]/card:[.border-b]:pb-3",
+        "group/card-header @container/card-header min-w-0 grid auto-rows-min items-start gap-1 rounded-t-(--panel-radius) px-(--panel-padding) group-data-[size=sm]/card:px-3 has-data-[slot=card-action]:grid-cols-[minmax(0,1fr)_fit-content(50%)] has-data-[slot=card-description]:grid-rows-[auto_auto] [.border-b]:border-divider [.border-b]:pb-(--panel-padding) group-data-[size=sm]/card:[.border-b]:pb-3",
         className
       )}
       {...props}
@@ -63,7 +63,7 @@ function CardAction({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-action"
       className={cn(
-        "min-w-0 max-w-full [overflow-wrap:anywhere] col-start-2 row-span-2 row-start-1 self-start justify-self-end @max-[20rem]/card-header:col-start-1 @max-[20rem]/card-header:row-span-1 @max-[20rem]/card-header:row-start-auto @max-[20rem]/card-header:justify-self-start [&>button]:h-auto [&>button]:max-w-full [&>button]:whitespace-normal [&>a]:max-w-full [&>a]:whitespace-normal",
+        "min-w-0 max-w-full [overflow-wrap:anywhere] col-start-2 row-span-2 row-start-1 self-start justify-self-end @max-[20rem]/card-header:col-start-1 @max-[20rem]/card-header:row-span-1 @max-[20rem]/card-header:row-start-auto @max-[20rem]/card-header:justify-self-start [&>button]:max-w-full [&>button]:whitespace-normal [&>a]:max-w-full [&>a]:whitespace-normal",
         className
       )}
       {...props}
@@ -86,7 +86,7 @@ function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-footer"
       className={cn(
-        "min-w-0 max-w-full [overflow-wrap:anywhere] flex flex-wrap items-center gap-(--control-gap) rounded-b-(--panel-radius) border-t bg-muted/30 p-(--panel-padding) group-data-[size=sm]/card:p-3",
+        "min-w-0 max-w-full [overflow-wrap:anywhere] flex flex-wrap items-center gap-(--control-gap) rounded-b-(--panel-radius) border-t border-divider bg-muted/30 p-(--panel-padding) group-data-[size=sm]/card:p-3",
         className
       )}
       {...props}

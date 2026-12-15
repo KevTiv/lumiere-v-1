@@ -128,19 +128,9 @@ export function InventoryOpsPanel({
             {state.status === 'loading' ? (
               <TableSkeleton rows={3} />
             ) : canUseModuleData(state) ? (
-              <Table bounded viewportLabel={label}>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t('inventory.ops.summary')}</TableHead>
-                    <TableHead>
-                      {t('inventory.byRecord.product', {
-                        defaultValue: 'Product',
-                      })}
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {companyRows.length === 0 ? (
+              <div className="rounded-lg border border-border bg-card text-card-foreground">
+                <Table bounded viewportLabel={label}>
+                  <TableHeader>
                     <TableRow>
                       <TableCell
                         colSpan={2}
@@ -149,23 +139,35 @@ export function InventoryOpsPanel({
                         {t('inventory.ops.empty')}
                       </TableCell>
                     </TableRow>
-                  ) : (
-                    companyRows.map((row) => (
-                      <TableRow key={String(row.id)}>
-                        <TableCell className="whitespace-normal wrap-anywhere">
-                          {row.summary || unknown}
-                        </TableCell>
-                        <TableCell className="whitespace-normal wrap-anywhere">
-                          {row.productId == null
-                            ? '—'
-                            : (productNames.get(String(row.productId)) ??
-                              unknown)}
+                  </TableHeader>
+                  <TableBody>
+                    {companyRows.length === 0 ? (
+                      <TableRow>
+                        <TableCell
+                          colSpan={2}
+                          className="py-6 text-center text-sm text-muted-foreground"
+                        >
+                          {t('inventory.ops.empty')}
                         </TableCell>
                       </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
+                    ) : (
+                      companyRows.map((row) => (
+                        <TableRow key={String(row.id)}>
+                          <TableCell className="whitespace-normal wrap-anywhere">
+                            {row.summary || unknown}
+                          </TableCell>
+                          <TableCell className="whitespace-normal wrap-anywhere">
+                            {row.productId == null
+                              ? '—'
+                              : (productNames.get(String(row.productId)) ??
+                                unknown)}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
             ) : null}
           </TabsContent>
         );

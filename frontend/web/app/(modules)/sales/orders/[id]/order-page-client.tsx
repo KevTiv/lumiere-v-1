@@ -3,7 +3,7 @@
 import { RelatedProductionJobs } from '../../../../../components/related-production-jobs';
 import { OrderFlowActions, useOrderTabs } from '../../../../../components/order-flow-actions';
 import { AskAboutRecordButton } from '../../../../../components/ask-about-record-button';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -23,6 +23,7 @@ import {
   MissingOrganization,
   RecordAuditTab,
   RecordChatter,
+  RecordNextStepCard,
   RecordPage,
   RecordWorkflowActions,
   SaleOrderLineGrid,
@@ -52,6 +53,8 @@ import { PageSkeleton } from '@lumiere/ui/components/skeleton';
 import { buttonVariants } from '@lumiere/ui/components/button';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import { moduleQueryState } from '@lumiere/ui/lib/module-data-state';
+import { formatTimestampLike } from '@lumiere/ui/lib/entity-row-values';
+import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
 import {
   isSaleOrderConfirmed,
   isSaleOrderLocked,
@@ -197,6 +200,25 @@ function SaleOrderPageLoaded({
   const documentUploads = useManagedDocumentUpload(orgId, operatingCompanyId);
 
   const [transitionError, setTransitionError] = useState<string>();
+  const handoffRef = useRef<{
+    label: string;
+    canCreateInvoice: boolean;
+    canConfirm: boolean;
+    canAccept: boolean;
+    openDeliveries: () => void;
+    openInvoice: () => void;
+    runConfirm: () => void;
+    runAccept: () => void;
+  }>({
+    label: `#${orderId}`,
+    canCreateInvoice: false,
+    canConfirm: false,
+    canAccept: false,
+    openDeliveries: () => undefined,
+    openInvoice: () => undefined,
+    runConfirm: () => undefined,
+    runAccept: () => undefined,
+  });
   const workflowSurface = useWorkflowSurface({ organizationId });
   const saleOrderWorkflow = useSaleOrderWorkflow(
     orgId,
@@ -219,10 +241,67 @@ function SaleOrderPageLoaded({
         if (notice.kind === 'error' && INLINE_ERROR_TRANSITIONS.has(notice.transitionId)) return;
         if (notice.kind === 'error') setTransitionError(notice.error?.message);
         else setTransitionError(undefined);
-        workflowSurface.notify(notice);
         if (notice.kind === 'success' && notice.transitionId === 'sales.order.confirm') {
           phCapture('sale_order_confirmed', { organization_id: organizationId });
+          const ctx = handoffRef.current;
+          const hasDeliveries = (notice.result?.createdRecords?.length ?? 0) > 0;
+          showWorkflowToast({
+            kind: 'success',
+            title: t('sales.order.confirmedToast', { defaultValue: 'Sales order confirmed' }),
+            description: ctx.label,
+            action: hasDeliveries
+              ? {
+                  label: t('sales.actions.viewDeliveries', { defaultValue: 'View deliveries' }),
+                  onClick: ctx.openDeliveries,
+                }
+              : ctx.canCreateInvoice
+                ? {
+                    label: t('sales.actions.createInvoice', { defaultValue: 'Create invoice' }),
+                    onClick: ctx.openInvoice,
+                  }
+                : {
+                    label: t('sales.actions.viewDeliveries', { defaultValue: 'View deliveries' }),
+                    onClick: ctx.openDeliveries,
+                  },
+          });
+          return;
         }
+        if (notice.kind === 'success' && notice.transitionId === 'sales.order.send-quotation') {
+          const ctx = handoffRef.current;
+          showWorkflowToast({
+            kind: 'success',
+            title: t('sales.order.quotationSentToast', { defaultValue: 'Quotation sent' }),
+            description: ctx.label,
+            action: ctx.canAccept
+              ? {
+                  label: t('sales.actions.acceptQuotation', { defaultValue: 'Accept quotation' }),
+                  onClick: ctx.runAccept,
+                }
+              : ctx.canConfirm
+                ? {
+                    label: t('sales.actions.confirmSelected', { defaultValue: 'Confirm order' }),
+                    onClick: ctx.runConfirm,
+                  }
+                : undefined,
+          });
+          return;
+        }
+        if (notice.kind === 'success' && notice.transitionId === 'sales.order.accept-quotation') {
+          const ctx = handoffRef.current;
+          showWorkflowToast({
+            kind: 'success',
+            title: t('sales.order.quotationAcceptedToast', { defaultValue: 'Quotation accepted' }),
+            description: ctx.label,
+            action: ctx.canConfirm
+              ? {
+                  label: t('sales.actions.confirmSelected', { defaultValue: 'Confirm order' }),
+                  onClick: ctx.runConfirm,
+                }
+              : undefined,
+          });
+          return;
+        }
+        workflowSurface.notify(notice);
         if (notice.kind === 'success' && notice.transitionId === 'sales.order.cancel') {
           phCapture('sale_order_cancelled', { organization_id: organizationId });
         }
@@ -302,13 +381,34 @@ function SaleOrderPageLoaded({
   }, [contacts]);
 
   // Previous / next follow the list the record was opened from, else newest first.
+  const scopedOrders = useMemo(() => {
+    const rows = orders as unknown as OrderRow[];
+    if (operatingCompanyId <= 0n) return rows;
+    const filtered = rows.filter((row) => {
+      const cid = row.companyId ?? row.company_id;
+      return cid == null || String(cid) === String(operatingCompanyId);
+    });
+    return filtered.some((row) => String(row.id) === orderId) ? filtered : rows;
+  }, [orders, operatingCompanyId, orderId]);
   const navigation = useRecordNavigation<OrderRow>({
-    rows: orders as unknown as OrderRow[],
+    rows: scopedOrders,
     currentId: orderId,
     basePath: '/sales/orders',
     returnHref: ordersReturnHref === ordersHref ? undefined : ordersReturnHref,
     labelOf: (row) => saleOrderPrimaryLabel(row as never) || String(row.id),
   });
+  const pager = useMemo(
+    () =>
+      navigation && navigation.total > 1
+        ? {
+            current: navigation.position,
+            total: navigation.total,
+            onPrev: navigation.previous ? () => router.push(navigation.previous!.href) : undefined,
+            onNext: navigation.next ? () => router.push(navigation.next!.href) : undefined,
+          }
+        : undefined,
+    [navigation, router],
+  );
 
   const report = useCallback((error: unknown, title: string) => {
     showWorkflowToast({
@@ -661,6 +761,8 @@ function SaleOrderPageLoaded({
     ? <p role="status" className="text-sm text-muted-foreground">{t('sales.workspace.handoffsUnavailable', { defaultValue: 'Linked records are unavailable. Wait for loading to finish or refresh to try again.' })}</p>
     : <div data-testid="sale-order-handoffs"><OrderHandoffLinks testIdPrefix="sale-order-handoff" handoffs={handoffs} /></div>;
   const currencyId = order.currencyId ?? order.currency_id;
+  const currency = currenciesQuery.data?.find((row) => String(row.id) === String(currencyId));
+  const code = currenciesQuery.isSuccess && typeof currency?.code === 'string' ? currency.code : undefined;
   const money = (raw: unknown, amountCurrencyId: unknown = currencyId): string => {
     const currency = currenciesQuery.data?.find((row) => String(row.id) === String(amountCurrencyId));
     const code = currenciesQuery.isSuccess && typeof currency?.code === 'string' ? currency.code : undefined;
@@ -691,6 +793,87 @@ function SaleOrderPageLoaded({
     { label: t('sales.workspace.tax', { defaultValue: 'Tax' }), value: money(order.amountTax ?? order.amount_tax) },
     { label: t('sales.workspace.total', { defaultValue: 'Total' }), value: money(order.amountTotal ?? order.amount_total) },
   ];
+  const formatOrderDate = (value: unknown) =>
+    formatTimestampLike(value)?.toLocaleDateString(locale, { dateStyle: 'medium' }) ?? '—';
+  const statusLabel = status.terminal?.label ?? status.steps.find((s) => s.id === status.current)?.label ?? '—';
+  const confirmWorkflowAction = recordActions.find((action) => action.id === 'sales.order.confirm');
+  const sentRecordPreview = { ...record, state: 'Sent' } as RowValueMap;
+  const saleRecordPreview = { ...record, state: 'Sale', invoiceStatus: 'ToInvoice' } as RowValueMap;
+  handoffRef.current = {
+    label,
+    canCreateInvoice: saleOrderWorkflow.createInvoice.canPresent(saleRecordPreview),
+    canConfirm: Boolean(confirmWorkflowAction?.canPresent(sentRecordPreview) && confirmWorkflowAction.blockedReason?.(sentRecordPreview) == null),
+    canAccept: saleOrderWorkflow.acceptQuotation.canPresent(sentRecordPreview) && saleOrderWorkflow.acceptQuotation.blockedReason?.(sentRecordPreview) == null,
+    openDeliveries: () => setActiveTab('handoffs'),
+    openInvoice: () => setDialog('invoice'),
+    runConfirm: () => {
+      if (confirmWorkflowAction) void runWorkflowAction(confirmWorkflowAction, sentRecordPreview);
+    },
+    runAccept: () => {
+      void runWorkflowAction(saleOrderWorkflow.acceptQuotation, sentRecordPreview);
+    },
+  };
+
+  const railNextStep =
+    continueStep && !blockedReason
+      ? step === 'add-products'
+        ? {
+            title: t('sales.workspace.steps.add-products.title', { defaultValue: 'Add products to this quotation' }),
+            description: t('sales.workspace.steps.add-products.description', { defaultValue: 'Add at least one product line before sending or confirming.' }),
+            actionLabel: t('sales.workspace.steps.add-products.action', { defaultValue: 'Add products' }),
+            onAction: continueStep,
+          }
+        : step === 'send' && recommendedAction
+          ? {
+              title: t('sales.workspace.steps.send.title', { defaultValue: 'Send quotation' }),
+              description: t('sales.workspace.steps.send.description', { defaultValue: 'Review prices and send this draft quotation to the customer.' }),
+              actionLabel: recommendedAction.label,
+              onAction: continueStep,
+            }
+          : step === 'accept' && recommendedAction
+            ? {
+                title: t('sales.workspace.steps.accept.title', { defaultValue: 'Record customer acceptance' }),
+                description: t('sales.workspace.steps.accept.description', { defaultValue: 'Record who accepted the quotation before confirming.' }),
+                actionLabel: recommendedAction.label,
+                onAction: continueStep,
+              }
+            : step === 'confirm' && recommendedAction
+              ? {
+                  title: t('sales.workspace.steps.confirm.title', { defaultValue: 'Confirm sales order' }),
+                  description: t('sales.workspace.steps.confirm.description', { defaultValue: 'Confirm the order to unlock delivery and invoicing.' }),
+                  actionLabel: recommendedAction.label,
+                  onAction: continueStep,
+                }
+              : step === 'approval'
+                ? {
+                    title: t('sales.workspace.steps.approval.title', { defaultValue: 'Awaiting approval' }),
+                    description: t('sales.workspace.steps.approval.description', { defaultValue: 'Review the pending approval request before continuing.' }),
+                    actionLabel: t('sales.workspace.steps.approval.action', { defaultValue: 'View approvals' }),
+                    onAction: continueStep,
+                  }
+                : step === 'delivery'
+                  ? {
+                      title: t('sales.workspace.steps.delivery.title', { defaultValue: 'Complete delivery' }),
+                      description: t('sales.workspace.steps.delivery.description', { defaultValue: 'Open linked deliveries before invoicing delivered quantities.' }),
+                      actionLabel: t('sales.workspace.steps.delivery.action', { defaultValue: 'View deliveries' }),
+                      onAction: continueStep,
+                    }
+                  : step === 'invoice' && recommendedAction
+                    ? {
+                        title: t('sales.workspace.steps.invoice.title', { defaultValue: 'Create customer invoice' }),
+                        description: t('sales.workspace.steps.invoice.description', { defaultValue: 'Generate an invoice for the confirmed quantities on this order.' }),
+                        actionLabel: recommendedAction.label,
+                        onAction: continueStep,
+                      }
+                    : step === 'locked' && recommendedAction
+                      ? {
+                          title: t('sales.workspace.steps.locked.title', { defaultValue: 'Unlock order' }),
+                          description: t('sales.workspace.steps.locked.description', { defaultValue: 'Unlock this order to resume workflow actions.' }),
+                          actionLabel: recommendedAction.label,
+                          onAction: continueStep,
+                        }
+                      : null
+      : null;
 
   return (
     <>
@@ -705,7 +888,7 @@ function SaleOrderPageLoaded({
         title={label}
         subtitle={customer || undefined}
         statusBar={<StatusBar steps={status.steps} current={status.current} terminal={status.terminal} />}
-        navigation={navigation}
+        pager={pager}
         smartButtons={
           <div className="space-y-4">
           <OrderFlowActions
@@ -786,6 +969,132 @@ function SaleOrderPageLoaded({
             ) : null}
           </>
         }
+        rail={
+          <>
+            {railNextStep ? (
+              <RecordNextStepCard
+                testId="sale-order-rail-next-step"
+                title={railNextStep.title}
+                description={railNextStep.description}
+                actionLabel={railNextStep.actionLabel}
+                onAction={railNextStep.onAction}
+                disabled={saleOrderWorkflow.isPending}
+              />
+            ) : null}
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('sales.order.summary', { defaultValue: 'Order summary' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('sales.order.summary', { defaultValue: 'Order summary' })}
+                </h2>
+              </div>
+              <dl className="divide-y divide-divider px-4 text-[13px]">
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('sales.salesOrders.columns.partnerName', { defaultValue: 'Customer' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{customer || '—'}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('common.status', { defaultValue: 'Status' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{statusLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('sales.salesOrders.columns.dateOrder', { defaultValue: 'Order date' })}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">
+                    {formatOrderDate(order.dateOrder ?? order.date_order)}
+                  </dd>
+                </div>
+                {(order.validityDate ?? order.validity_date ?? order.commitmentDate ?? order.commitment_date) != null ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">
+                      {(order.commitmentDate ?? order.commitment_date) != null
+                        ? t('sales.salesOrders.columns.commitmentDate', { defaultValue: 'Delivery date' })
+                        : t('sales.salesOrders.columns.validityDate', { defaultValue: 'Valid until' })}
+                    </dt>
+                    <dd className="min-w-0 truncate text-right tabular-nums text-foreground">
+                      {formatOrderDate(order.commitmentDate ?? order.commitment_date ?? order.validityDate ?? order.validity_date)}
+                    </dd>
+                  </div>
+                ) : null}
+                {code ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('common.currency', { defaultValue: 'Currency' })}</dt>
+                    <dd className="min-w-0 truncate text-right font-medium tabular-nums text-foreground">{code}</dd>
+                  </div>
+                ) : null}
+                {totals.map((item, idx) => (
+                  <div key={item.label} className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{item.label}</dt>
+                    <dd
+                      className={`min-w-0 truncate text-right tabular-nums text-foreground ${
+                        idx === totals.length - 1 ? 'font-semibold' : 'font-medium'
+                      }`}
+                    >
+                      {item.value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('common.related', { defaultValue: 'Related' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('common.related', { defaultValue: 'Related' })}
+                </h2>
+              </div>
+              <div className="divide-y divide-divider text-[13px]">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('lines')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('sales.orderLines.title')}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">{lines.length}</span>
+                </button>
+                {optionRows.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('options')}
+                    className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                  >
+                    <span className="truncate text-muted-foreground">{t('sales.order.optionalProducts', { defaultValue: 'Optional products' })}</span>
+                    <span className="shrink-0 font-medium tabular-nums text-foreground">{optionRows.length}</span>
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('handoffs')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('sales.order.deliveries', { defaultValue: 'Deliveries' })}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">{handoffs.pickings.length}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('handoffs')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('sales.order.invoices', { defaultValue: 'Invoices' })}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">{handoffs.invoices.length}</span>
+                </button>
+                {(handoffs.returns?.length ?? 0) > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('handoffs')}
+                    className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                  >
+                    <span className="truncate text-muted-foreground">{t('sales.returnOrders.title', { defaultValue: 'Returns' })}</span>
+                    <span className="shrink-0 font-medium tabular-nums text-foreground">{handoffs.returns?.length ?? 0}</span>
+                  </button>
+                ) : null}
+              </div>
+            </section>
+          </>
+        }
         activeTab={activeTab}
         onTabChange={setActiveTab}
         tabs={[
@@ -837,6 +1146,7 @@ function SaleOrderPageLoaded({
           },
           {
             id: 'handoffs',
+            fullWidth: true,
             label: t('sales.relatedRecords.title', { defaultValue: 'Related records' }),
             content: hasFlow || searchParams.has('relatedRecord') ? (
               <SaleOrderRelatedRecords

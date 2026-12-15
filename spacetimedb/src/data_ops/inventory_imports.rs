@@ -2,9 +2,11 @@
 ///                         Warehouse, StockLocation, StockQuant, StockProductionLot
 use spacetimedb::{ReducerContext, Table};
 
+use crate::core::persistence::{record_organization_commit, OrganizationCommitInput, RowChange};
 use crate::data_ops::helpers::*;
 use crate::data_ops::import_tracker::{
-    begin_import_job, finish_import_job, record_import_created_id, record_import_error,
+    begin_import_job, finish_import_job, import_job, import_job_error, record_import_created_id,
+    record_import_error,
 };
 use crate::helpers::check_permission;
 use crate::inventory::product::{product, product_variant, CatalogSkus, Product, ProductVariant};
@@ -31,6 +33,7 @@ pub fn import_product_category_csv(
         None,
         rows.len() as u32,
     );
+    let mut categories = Vec::new();
     let mut imported = 0u32;
     let mut errors = 0u32;
 
@@ -46,7 +49,7 @@ pub fn import_product_category_csv(
 
         let parent_id = opt_u64(col(&headers, row, "parent_id"));
 
-        ctx.db.product_category().insert(ProductCategory {
+        let category = ctx.db.product_category().insert(ProductCategory {
             id: 0,
             organization_id,
             name: name.clone(),
@@ -60,10 +63,51 @@ pub fn import_product_category_csv(
             write_date: ctx.timestamp,
             metadata: opt_str(col(&headers, row, "metadata")),
         });
+        categories.push(RowChange::upsert_stdb_row(
+            "product_category",
+            serde_json::json!({"id": category.id}),
+            &category,
+        )?);
         imported += 1;
     }
 
+    let job_id = job.id;
     finish_import_job(ctx, job, imported, errors);
+    let completed = ctx
+        .db
+        .import_job()
+        .id()
+        .find(&job_id)
+        .ok_or("Category import job disappeared before commit recording")?;
+    let mut changes = vec![RowChange::upsert_stdb_row(
+        "import_job",
+        serde_json::json!({"id": job_id}),
+        &completed,
+    )?];
+    let mut failures: Vec<_> = ctx
+        .db
+        .import_job_error()
+        .import_error_by_job()
+        .filter(&job_id)
+        .collect();
+    failures.sort_by_key(|error| error.id);
+    for failure in failures {
+        changes.push(RowChange::upsert_stdb_row(
+            "import_job_error",
+            serde_json::json!({"id": failure.id}),
+            &failure,
+        )?);
+    }
+    changes.extend(categories);
+    record_organization_commit(
+        ctx,
+        OrganizationCommitInput {
+            organization_id,
+            operation_id: "erp.import_product_category_csv".into(),
+            correlation_id: format!("category-import:{job_id}"),
+            changes,
+        },
+    )?;
     log::info!(
         "Import product_category: imported={}, errors={}",
         imported,
@@ -215,7 +259,7 @@ pub fn import_product_csv(
         imported += 1;
     }
 
-    finish_import_job(ctx, job, imported, errors);
+    super::import_tracker::finish_assistant_import(ctx, job, imported, errors, &csv_data);
     log::info!("Import product: imported={}, errors={}", imported, errors);
     Ok(())
 }

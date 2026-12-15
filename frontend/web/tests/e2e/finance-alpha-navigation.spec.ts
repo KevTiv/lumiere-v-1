@@ -62,7 +62,10 @@ test.describe("Finance Alpha discovery", { tag: ["@p0", "@finance-alpha"] }, () 
         await expect(sidebar(page)).toHaveCount(0)
         await expect(page.getByTestId("workspace-navigation-toggle")).toHaveAttribute("aria-expanded", "false")
       } else {
-        await sidebar(page).getByRole("button", { name: "Collapse navigation", exact: true }).click()
+        const toggle = page.getByTestId("workspace-navigation-toggle")
+        await expect(toggle).toHaveAttribute("aria-expanded", "true")
+        await toggle.click()
+        await expect(toggle).toHaveAttribute("aria-expanded", "false")
         await expectFinanceNavigation(page)
       }
       await page.keyboard.press("Control+k")
@@ -95,6 +98,24 @@ test.describe("Finance Alpha discovery", { tag: ["@p0", "@finance-alpha"] }, () 
       await page.screenshot({ path: test.info().outputPath(`finance-navigation-${width}.png`), fullPage: false })
     })
   }
+
+  test("finds the low-stock work queue from Reports without dispatching a business action", async ({ page }) => {
+    const writes = observeWrites(page)
+    await gotoModule(page, "/reports", "reports")
+    await page.getByTestId("workspace-search").click()
+    const palette = page.getByRole("dialog", { name: "Command Palette", exact: true })
+    const search = palette.getByRole("combobox")
+    await search.fill("low stock")
+    await expect(palette.getByRole("option", { name: "Low stock" })).toHaveAttribute("aria-selected", "true")
+    await search.press("Enter")
+    await expect(page).toHaveURL((url) => url.pathname === "/warehouse"
+      && url.searchParams.get("tab") === "stock"
+      && url.searchParams.get("ownerQueue") === "low-stock")
+    await expect(page.getByTestId("owner-queue-scope")).toContainText("Low-stock alerts")
+    await page.goBack()
+    await expect(page.getByTestId("module-view-reports")).toBeVisible()
+    expect(writes).toEqual([])
+  })
 
   test("keeps supporting Settings and limits form and import catalogs", async ({ page }) => {
     const writes = observeWrites(page)

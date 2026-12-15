@@ -320,7 +320,8 @@ export function saleOrderFlowSummary(
     linked.length > 0 &&
     !invoices.some(
       ({ paymentState, residual }) =>
-        residual > 0 && ['paid', 'reversed'].includes(paymentState),
+        residual == null ||
+        (residual > 0 && ['paid', 'reversed'].includes(paymentState)),
     ) &&
     linked.every(
       ({ state, openBalance }) =>

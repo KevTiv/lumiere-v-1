@@ -240,3 +240,29 @@ test("bad record and task identifiers cannot reach navigation or the import read
   assert.deepEqual(pushes, [])
   assert.deepEqual(importReads, [])
 })
+
+test("the cycle wizard preserves only the originating company, thread and saved message", async () => {
+  const resolved = resolveAssistantActionRequest("Open cycle count wizard", {
+    scope,
+    allowedModules: ["warehouse"],
+  })
+  if (resolved.kind !== "action") assert.fail("Expected a count action")
+  const { ports, pushes } = workspace()
+  for (const messageId of ["42", "not-saved"]) {
+    const outcome = await dispatchAssistantPresentation(
+      resolved.action,
+      {
+        ...ports,
+        current: () => ({ ...ports.current(), allowedModules: ["warehouse"] }),
+        pageComposition: () => null,
+        nativeForms: null,
+      },
+      { isCurrent: () => true, origin: { sessionKey: "chat-1", messageId } },
+    )
+    assert.equal(outcome, "requested")
+  }
+  assert.deepEqual(pushes, [
+    "/warehouse?tab=cycle-wizard&countOrigin=chat&assistantCompany=4097&assistantThread=chat-1&assistantMessage=42",
+    "/warehouse?tab=cycle-wizard",
+  ])
+})

@@ -232,9 +232,9 @@ export function FormModal({
                 : <p role="alert" className="text-destructive">{initialState.message}</p>}
             </ErpModalBody>
             {initialState.status === "error" ? (
-              <ErpModalFooter>
-                <Button type="button" variant="outline" onClick={handleCancel}>{t("common.close")}</Button>
-                {initialState.onRetry ? <Button type="button" variant="outline" onClick={initialState.onRetry}>{t("common.retry")}</Button> : null}
+              <ErpModalFooter className="border-divider bg-background/95">
+                <Button type="button" variant="outline" size="sm" onClick={handleCancel}>{t("common.close")}</Button>
+                {initialState.onRetry ? <Button type="button" variant="outline" size="sm" onClick={initialState.onRetry}>{t("common.retry")}</Button> : null}
               </ErpModalFooter>
             ) : null}
           </>

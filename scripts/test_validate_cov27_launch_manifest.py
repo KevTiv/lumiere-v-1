@@ -35,6 +35,39 @@ class Cov27LaunchManifestTest(unittest.TestCase):
     def test_current_blocked_manifest_is_consistent(self) -> None:
         self.assertEqual(self.validate(), [])
 
+    def test_pilot_catalog_is_explicit_and_never_grants_full_launch(self) -> None:
+        manifest = copy.deepcopy(self.manifest)
+        pilots = [row for row in manifest["modules"] if row["launch_gate"] == "finance-alpha-only"]
+        self.assertEqual({row["surface_ids"][0] for row in pilots},
+                         {"accounting", "sales", "crm", "purchasing", "expenses", "subscriptions", "reports"})
+        manifest["status"] = "launch-ready"
+        self.assertTrue(any("launch-ready" in err for err in self.validate(manifest=manifest)))
+
+    def test_pilot_requires_the_catalog_helper_and_actual_evidence(self) -> None:
+        lifecycle = copy.deepcopy(self.lifecycle)
+        lifecycle["rows"][0]["dimensions"]["E"]["status"] = "partial"
+        self.assertTrue(any("finance-alpha-only" in err for err in self.validate(lifecycle=lifecycle)))
+        manifest = copy.deepcopy(self.manifest)
+        next(row for row in manifest["modules"] if row["id"] == "COV-06")["launch_gate"] = "finance-alpha-only"
+        self.assertTrue(any("finance-alpha-only" in err for err in self.validate(manifest=manifest)))
+
+    def test_catalog_reader_rejects_ambiguous_or_missing_exposures(self) -> None:
+        entry = validator.catalog_entry
+        self.assertIsNone(entry("sales", 'pendingU5("sales", "x")\nalphaFinanceSurface("sales", "y")'))
+        self.assertIsNone(entry("x", '{ id: "x", }, { id: "y", firstOrgExposure: "enabled" },'))
+        self.assertEqual(entry("crm", self.catalog), ("alphaFinanceSurface", "enabled"))
+        self.assertEqual(entry("hr", self.catalog), ("pendingU5", "review"))
+        self.assertEqual(entry("settings", self.catalog), ("explicit", "review"))
+
+    def test_review_pending_requires_evidence_and_unexposed_catalog(self) -> None:
+        lifecycle = copy.deepcopy(self.lifecycle)
+        inventory = next(row for row in lifecycle["rows"] if row["id"] == "COV-06")
+        inventory["dimensions"]["O"]["status"] = "partial"
+        self.assertTrue(any("review-pending" in err for err in self.validate(lifecycle=lifecycle)))
+        manifest = copy.deepcopy(self.manifest)
+        manifest["modules"][0]["launch_gate"] = "review-pending"
+        self.assertTrue(any("review-pending" in err for err in self.validate(manifest=manifest)))
+
     def test_missing_target_module_fails_closed(self) -> None:
         manifest = copy.deepcopy(self.manifest)
         manifest["modules"].pop()

@@ -594,15 +594,15 @@ function TimelineItem({
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground mb-1">
         <div className="flex items-center gap-2">
-          <Badge variant="outline" className="uppercase text-[10px]">
+          <Badge variant="outline" className="uppercase text-[11px]">
             {t(`crm.chatter.activityTypes.${entry.activityType}`) || entry.activityType}
           </Badge>
           {entry.isDone ? (
-            <Badge variant="secondary" className="text-[10px]">
+            <Badge variant="secondary" className="text-[11px]">
               {t("crm.chatter.activityDone")}
             </Badge>
           ) : (
-            <Badge variant="default" className="text-[10px]">
+            <Badge variant="default" className="text-[11px]">
               {t("crm.chatter.activityPlanned")}
             </Badge>
           )}

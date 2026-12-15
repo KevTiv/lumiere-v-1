@@ -19,14 +19,15 @@ for (const width of [320, 390, 768, 1440]) {
     const generic = page.getByRole("region", { name: "Generic records", exact: true })
     const search = generic.getByRole("textbox", { name: "Search records", exact: true })
     const settings = generic.getByRole("button", { name: "View settings", exact: true })
-    const status = generic.getByRole("combobox", { name: "Status", exact: true })
-    for (const control of [search, status, settings,
+    const status = generic.getByRole("group", { name: "Status", exact: true })
+    const allStatusSegment = generic.getByTestId("entity-status-segment-state-__all__")
+    for (const control of [search, status, allStatusSegment, settings,
       ...["List", "Board", "Summary"].map((name) => generic.getByRole("button", { name, exact: true }))]) {
       await expect(control).toBeVisible()
       expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     }
     if (width >= 768) {
-      const controls = await geometry([search, status, settings])
+      const controls = await geometry([status, search, settings])
       expect(controls[0]!.y).toBeCloseTo(controls[1]!.y, 0)
       expect(controls[0]!.y).toBeCloseTo(controls[2]!.y, 0)
     }
@@ -104,6 +105,13 @@ async function geometry(controls: Locator[]) {
   }))
 }
 
+async function expandSearch(search: Locator) {
+  // Narrow toolbars render the empty search as an icon until it receives focus.
+  await search.focus()
+  await expect(search).toBeFocused()
+  await expect.poll(async () => (await search.boundingBox())?.width ?? 0).toBeGreaterThan(44)
+}
+
 async function selectCompactRows(list: Locator) {
   await list.getByRole("button", { name: "View settings", exact: true }).click()
   const panel = list.getByRole("region", { name: "View settings", exact: true })
@@ -126,20 +134,26 @@ for (const [width, hasTouch] of [[390, true], [1440, false]] as const) {
       await page.goto("/list-toolbar", { waitUntil: "domcontentloaded" })
       await expect(page.getByTestId("toolbar-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 60_000 })
       expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(hasTouch)
-      const toolbarTarget = hasTouch ? 44 : 36
+      const toolbarTarget = hasTouch ? 44 : 32
       const generic = page.getByRole("region", { name: "Generic records", exact: true })
+      const searchInput = generic.getByRole("textbox", { name: "Search records", exact: true })
+      if (hasTouch) {
+        await expect(searchInput).toHaveCSS("width", "44px")
+        await expandSearch(searchInput)
+      }
       const fields = await geometry([
-        generic.getByRole("textbox", { name: "Search records", exact: true }),
-        generic.getByRole("combobox", { name: "Status", exact: true }),
+        generic.getByRole("group", { name: "Status", exact: true }),
+        searchInput,
         generic.getByRole("button", { name: "View settings", exact: true }),
       ])
+      // Clear-all and active filter chips render on demand only when a filter or search is active.
+      await expect(generic.getByTestId("entity-clear-filters")).toHaveCount(0)
       const actions = await geometry([
-        generic.getByTestId("entity-clear-filters"),
         generic.getByTestId("entity-table-export"),
         generic.getByTestId("entity-action-new-order"),
       ])
-      expect([...fields, ...actions].map(({ height }) => height)).toEqual(Array(6).fill(toolbarTarget))
-      expect(fields[0]!.width).toBeGreaterThan(fields[2]!.width)
+      expect([...fields, ...actions].map(({ height }) => height)).toEqual(Array(5).fill(toolbarTarget))
+      expect(fields[1]!.width).toBeGreaterThan(fields[2]!.width)
       if (!hasTouch) {
         expect(new Set(fields.map(({ y }) => y)).size).toBe(1)
         expect(new Set(actions.map(({ y }) => y)).size).toBe(1)
@@ -147,6 +161,12 @@ for (const [width, hasTouch] of [[390, true], [1440, false]] as const) {
         expect(fields[0]!.y).toBeLessThan(fields[1]!.y)
         expect(fields[1]!.y).toBeCloseTo(fields[2]!.y, 0)
       }
+
+      await generic.getByTestId("entity-status-segment-state-Draft").click()
+      await expect(generic.getByTestId("entity-active-filter-state")).toBeVisible()
+      await expect(generic.getByTestId("entity-clear-filters")).toBeVisible()
+      await generic.getByTestId("entity-clear-filters").click()
+      await expect(generic.getByTestId("entity-active-filters")).toHaveCount(0)
 
       const orderHeader = generic.getByRole("columnheader", { name: /Order/ })
       const sort = orderHeader.getByRole("button", { name: "Order", exact: true })
@@ -165,10 +185,13 @@ for (const [width, hasTouch] of [[390, true], [1440, false]] as const) {
       const rowTrigger = generic.getByTestId("entity-row-actions-1")
       await rowTrigger.click()
       const rowAction = page.getByTestId("entity-row-action-long-action-1")
-      const [menuBox, actionBox] = await geometry([page.getByRole("menu"), rowAction])
-      expect(menuBox.x).toBeGreaterThanOrEqual(0)
-      expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(width)
-      expect(actionBox.height).toBeGreaterThanOrEqual(44)
+      // Measure the positioned popup after its entry animation.
+      await expect(async () => {
+        const [menuBox, actionBox] = await geometry([page.getByRole("menu"), rowAction])
+        expect(menuBox.x).toBeGreaterThanOrEqual(0)
+        expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(width)
+        expect(actionBox.height).toBeGreaterThanOrEqual(44)
+      }).toPass({ timeout: 5_000 })
       await rowAction.click()
       await expect(generic.getByTestId("last-row-action")).toHaveText("1")
 
@@ -176,8 +199,10 @@ for (const [width, hasTouch] of [[390, true], [1440, false]] as const) {
         const finance = page.getByRole("region", { name, exact: true })
         const toolbar = finance.getByTestId("accounting-worklist-toolbar")
         const settings = toolbar.getByRole("button", { name: "View settings", exact: true })
+        const financeSearch = toolbar.getByRole("textbox", { name: "Search", exact: true })
+        if (hasTouch) await expandSearch(financeSearch)
         const [search, currency, settingsBox, clear, exportBox, create] = await geometry([
-          toolbar.getByRole("textbox", { name: "Search", exact: true }),
+          financeSearch,
           toolbar.getByRole("combobox", { name: "Currency", exact: true }),
           settings,
           toolbar.getByRole("button", { name: "Clear filters", exact: true }),

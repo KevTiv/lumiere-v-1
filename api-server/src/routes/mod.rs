@@ -34,6 +34,7 @@ mod inventory;
 mod knowledge_guides;
 mod mail;
 mod messaging;
+mod offline;
 pub(crate) mod operations;
 mod pagination;
 mod presentation;
@@ -48,6 +49,7 @@ mod settings;
 mod statement_imports;
 mod statutory_adapters;
 mod vertical_packs;
+pub(crate) mod whatsapp_meta;
 mod whatsapp_webhooks;
 
 use std::sync::Arc;
@@ -83,6 +85,7 @@ pub fn domain_router() -> Router<Arc<AppState>> {
         .merge(mail::router())
         .merge(messaging::router())
         .merge(inventory::router())
+        .merge(offline::router())
         .merge(settings::router())
         .merge(statement_imports::router())
         .merge(bootstrap::router())
@@ -100,4 +103,5 @@ pub fn domain_router() -> Router<Arc<AppState>> {
         .merge(rwanda_statutory_readiness::router())
         .merge(vertical_packs::router())
         .merge(whatsapp_webhooks::router())
+        .merge(whatsapp_meta::router())
 }

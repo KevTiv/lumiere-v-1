@@ -90,6 +90,7 @@ import { lowStockReply } from "@/lib/assistant-low-stock"
 import { parseAssistantSupportRecord, readAssistantSupportRecord } from "@/lib/assistant-support-records"
 import { useErpAiSelectionReporter } from "@lumiere/query-hooks/erp-ai-selection-context"
 import { performSignOut } from "@/lib/auth-sign-out"
+import { revokeOfflineReaders } from "@/lib/offline-lifecycle"
 import {
   assistantAnswer, assistantHistoryResult, assistantOutputWithheld, assistantRagPath, assistantSetupFailure, coordinateAssistantTurn,
   parseStoredAssistantRecovery, parseStoredContextRecovery, readAssistantReply, withAssistantRecoveryMetadata, type AssistantTurnFailure,
@@ -116,6 +117,8 @@ import type { ImportPreparation } from "@/lib/import-preparation"
 type SelectionImportHandler = (files: File[], preparation: ImportPreparation) => Promise<void>
 
 import { recordPageHref } from "@/lib/record-page-href"
+import { renderWorkflowResults } from "../../components/command-palette-workflow-results"
+import { useWorkflowSearchEvents } from "../../hooks/use-workflow-search-events"
 import { parseStoredImportTaskIds, scopedImportTaskStatuses } from "@/lib/import-task-status"
 import { canDisplayAssistantAction, dispatchAssistantPresentation } from "@/lib/assistant-presentation-dispatcher"
 import { assistantPresentationReply, modelNativeChatActions, parseNativeChatActions, withNativeActionsMetadata } from "@/lib/assistant-native-actions"
@@ -1457,8 +1460,16 @@ function ModulesContent({
   const orgReady = organizationId != null && organizationId > 0
   const operatingCompanyId = useOperatingCompanyId(organizationId)
   const nativeFormScope = assistantHistoryScope(identity, organizationId, operatingCompanyId)
+  const previousReaderScope = useRef(nativeFormScope)
+  useEffect(() => {
+    if (previousReaderScope.current && previousReaderScope.current !== nativeFormScope) {
+      revokeOfflineReaders()
+    }
+    previousReaderScope.current = nativeFormScope
+  }, [nativeFormScope])
   const farmOperationsEnabled = useFarmOperationsEnabled(operatingCompanyId)
   const nativeForms = useAssistantNativeFormController(nativeFormScope)
+  const searchEvents = useWorkflowSearchEvents(nativeFormScope)
   useEffect(() => {
     const status = nativeForms.outcome?.status
     if (status === "opened") toast.info(i18n.t("aiChat.native.formOpened"))
@@ -1590,6 +1601,9 @@ function ModulesContent({
               firstOrgProfile={firstOrgProfile}
               farmOperationsEnabled={farmOperationsEnabled}
               recordHref={recordPageHref}
+              renderWorkflowResults={renderWorkflowResults}
+              onWorkflowSelect={searchEvents.onWorkflowSelect}
+              onEmptySearch={searchEvents.onEmptySearch}
               onOpenAIChat={openAiChat}
               onOpenNotebook={notebookVisible ? openNotebook : undefined}
               onOpenJournal={journalVisible ? () => setIsJournalOpen(true) : undefined}

@@ -178,6 +178,7 @@ dependencies = [
  "pulldown-cmark",
  "rand 0.8.5",
  "reqwest",
+ "ring",
  "rsa",
  "rust-s3",
  "rust_xlsxwriter",
@@ -201,6 +202,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "unicode-normalization",
+ "url",
  "urlencoding",
 ]
 

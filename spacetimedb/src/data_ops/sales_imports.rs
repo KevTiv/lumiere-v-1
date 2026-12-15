@@ -4,7 +4,7 @@ use spacetimedb::{ReducerContext, Table};
 use crate::crm::contacts::contact;
 use crate::data_ops::helpers::*;
 use crate::data_ops::import_tracker::{
-    begin_import_job, finish_import_job, record_import_created_id, record_import_error,
+    begin_import_job, finish_assistant_import, record_import_created_id, record_import_error,
 };
 use crate::forms::record_creation::import_fields::{
     is_custom_import_column, persist_sales_import_fields, sales_import_fields,
@@ -165,7 +165,7 @@ fn import_sale_order_rows(
         imported += 1;
     }
 
-    finish_import_job(ctx, job, imported, errors);
+    finish_assistant_import(ctx, job, imported, errors, &csv_data);
     log::info!(
         "Import sale_order: imported={}, errors={}",
         imported,
@@ -416,7 +416,7 @@ pub fn import_sale_order_line_csv(
         imported += 1;
     }
 
-    finish_import_job(ctx, job, imported, errors);
+    finish_assistant_import(ctx, job, imported, errors, &csv_data);
     log::info!(
         "Import sale_order_line: imported={}, errors={}",
         imported,

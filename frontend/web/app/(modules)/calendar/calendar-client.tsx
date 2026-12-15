@@ -240,7 +240,7 @@ function CalendarClientLoaded({ initialEvents, organizationId }: CalendarClientL
             ...tab,
             type: "custom" as const,
             primaryAction: canCreateEvent && eventsRead.state.status === "ready" ? (
-              <Button onClick={openNewEvent} disabled={createCalendarEvent.isPending}>
+              <Button size="sm" onClick={openNewEvent} disabled={createCalendarEvent.isPending}>
                 <Plus aria-hidden="true" />
                 {t("calendar.view.newEvent")}
               </Button>

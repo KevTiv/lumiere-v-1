@@ -64,7 +64,7 @@ export function MicroTooltip({
           {keys.length > 0 && (
             <KbdGroup className="gap-0.5">
               {keys.map((key) => (
-                <Kbd key={key} className="h-4 min-w-4 px-1 text-[10px]">
+                <Kbd key={key} className="h-4 min-w-4 px-1 text-[11px]">
                   {key}
                 </Kbd>
               ))}
