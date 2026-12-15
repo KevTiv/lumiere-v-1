@@ -3,6 +3,7 @@ import { parseCsvText } from "@lumiere/erp-shared/csv-import-safety"
 import { z } from "zod"
 import { apiFetch } from "./api-fetch"
 import { importsPausedFrom } from "./import-write-pause"
+import { assertReviewedProducts, type ProductReview } from "./reviewed-product-import"
 import {
   durableImportRunIdSchema,
   durableImportSourceRowSchema,
@@ -71,8 +72,20 @@ export async function durableImportRequestId(taskId: string, approval: Approval)
     byte.toString(16).padStart(2, "0")).join("")
 }
 
-export async function startDurableImportRun(taskId: string, approval: Approval) {
+export async function startDurableImportRun(taskId: string, input: Approval, review?: ProductReview) {
+  // Hash and post the same snapshot, including across asynchronous digest calls.
+  const approval = structuredClone(input)
+  if (approval.adapter === "tracked_master_data" && approval.config.entity === "product") {
+    const batchId = approval.rows[0]?.batchId
+    if (!batchId || JSON.stringify(approvedMasterDataRows(approval.config.csvData, batchId)) !== JSON.stringify(approval.rows)) {
+      throw new Error("Check the reviewed product row identities before importing.")
+    }
+    await assertReviewedProducts({ ...approval.config, taskId, batchId, companyId: approval.companyId }, review)
+  } else if (review) {
+    throw new Error("Reopen the saved product review before changing the import destination.")
+  }
   const requestId = await durableImportRequestId(taskId, approval)
+  if (review && !review.current()) throw new Error("The product preview changed. Check the current matches before importing.")
   const response = await apiFetch("/api/import-tasks/" + encodeURIComponent(taskId) + "/runs", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

@@ -5766,7 +5766,13 @@
       },
       "cardNativeBoundary": "Ces totaux proviennent de l’import. Ouvrez la tâche enregistrée pour vérifier chaque enregistrement."
     },
+    "importJob": {
+      "rollbackProducts": "Les produits créés par cet import seront désactivés. Les autres produits resteront inchangés."
+    },
     "importWorkflow": {
+      "retryProductHint": "Vérifiez et corrigez uniquement les produits dont l’import a échoué. Les enregistrements importés restent inchangés.",
+      "openProductRetry": "Ouvrir la nouvelle vérification des produits",
+      "retryProducts": "Préparer les produits en échec pour vérification",
       "pendingSourceTitle": "Lignes sources à réviser",
       "openPendingSource": "{{title}} · examiner les lignes non résolues ({{rows}})",
       "nativeReceiptBoundary": "Les reçus couvrent les lignes soumises. Les lignes en attente de révision sont exclues. Un lien vers l’enregistrement apparaît uniquement si les preuves de l’import et l’accès actuel à l’enregistrement peuvent être vérifiés.",
@@ -5827,6 +5833,8 @@
     "import": {
       "vocabularyUnavailable": "Le vocabulaire de la société est indisponible. Réessayez avant l’import.",
       "duplicatesUnavailable": "En attente des données pour vérifier les doublons.",
+      "allProductsSkipped": "Toutes les lignes ont été ignorées. Il ne reste aucun produit à importer.",
+      "productReviewHash": "Fichier et correspondance des colonnes vérifiés · SHA-256 {{hash}}",
       "duplicatesPending": "Choisissez une action pour chaque doublon potentiel. Lignes restantes {{total}}.",
       "duplicatesChanged": "Les correspondances ont changé. Vérifiez-les avant l’import.",
       "duplicatesRetry": "Vérifier à nouveau",

@@ -5,6 +5,13 @@ import { previewPreparedProducts } from "./prepared-product-preview"
 const header = "name,category_id,uom_id,uom_po_id,sale_price,cost_price,active"
 const args = { organizationId: 7, categories: [{ id: 12, organizationId: 7 }], uoms: [{ id: 13, organizationId: 7 }] }
 
+test("preview identifies both rows sharing a barcode and invalid product metadata", () => {
+  const csv = `${header},barcode,metadata\nTea,12,13,13,10,5,true,001,{}\nCoffee,12,13,13,20,7,true,001,[]`
+  const { preview } = previewPreparedProducts({ ...args, csv })
+  assert.deepEqual(preview.validation_errors.map(issue => [issue.row_index, issue.field]),
+    [[0, "barcode"], [1, "metadata"], [1, "barcode"]])
+})
+
 test("prepared products retain explicit zero and archived status without an AI request", () => {
   const result = previewPreparedProducts({ ...args, csv: `${header}\nBones,12,13,13,0,0,false` })
   assert.deepEqual(result.preview.validation_errors, [])
