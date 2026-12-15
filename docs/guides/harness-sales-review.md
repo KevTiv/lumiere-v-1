@@ -86,6 +86,18 @@ You can also open **Review an ERP action** in the assistant and search by module
 
 After a verified change, the card offers available follow-up actions on the same record. Review each one again. Changing an input clears the authorization checkbox. A command that requires approval can stay pending. Refresh before attempting any repeat.
 
+### Workflow handoffs
+
+For a warehouse task, check the transfer and assignment. Chat accepts an unassigned task or one assigned to you. It rechecks both fields before sending the command and when reading back the result. A hidden assignment or transfer blocks the review. The native warehouse status command has no revision parameter, so these checks cannot prevent simultaneous changes after the last read.
+
+Use **Claim workflow task** to claim eligible finance work for yourself. Chat checks the current assignment, task revision, workflow instance revision, company and linked business record. Each decision requires its own permission (`workflow_task:approve`, `workflow_task:reject` or `workflow_task:complete`). Use **Open approval** for delegated work or a decision that requires a comment. A reassignment, disconnect or change in permissions requires a new review.
+
+After a lost response, return to the same conversation in the original browser tab and review the same task and action. Chat checks the saved command receipt without sending a second command. If the receipt remains unavailable, check the task in Approvals before taking further action. Another actor or conversation cannot claim that receipt.
+
+### What chat can verify
+
+Inventory exception reviews check the issue and the linked stock record. The native audit records who resolved the issue. Consignment reviews check the vendor, product, warehouse and record timestamps. Timesheet reviews reject billed entries and running timers. The records do not supply a separate agreement validity range or timesheet period lock. The service still applies its own business rules.
+
 | Workspace | Reviewed paths |
 | --- | --- |
 | Sales, CRM and Helpdesk | Confirm and lock or unlock a sales order, qualify and convert a lead to a customer, mark an opportunity won or lost and reopen it, complete an activity, assign, reprioritize, close or reopen a ticket |
@@ -111,7 +123,7 @@ Configure the default agent for action drafts and live reads, the runtime writer
 
 Chat uses the same permissions for typed requests, action cards, record questions and the review menu. Chat and the approvals inbox also share draft controls. A change to the signed-in operator, company or permissions clears pending confirmations. Review the current record again before continuing. Each service still checks access to the record and enforces its approval rules when processing the command.
 
-Both users need active company membership, draft read access and Sales create permission. The proposer needs `ai_action_draft:create` and `ai_agent_run:write`. The reviewer needs `ai_action_draft:write`. Continuing requires read access to each linked record and the native permission for each command, including `sale_order:confirm`, `stock_picking:write`, `stock_move:write`, `stock_picking:create` and `stock_move:create` for short shipments, `account_move:create`, `account_move:write`, and `payment:create`, `payment:post` and `payment:reconcile`.
+Both users need active company membership, draft read access and Sales create permission. The proposer needs access to the Sales module for both chat and direct order draft requests. The proposer needs `ai_action_draft:create` and `ai_agent_run:write`. The reviewer needs `ai_action_draft:write`. Continuing requires read access to each linked record and the native permission for each command, including `sale_order:confirm`, `stock_picking:write`, `stock_move:write`, `stock_picking:create` and `stock_move:create` for short shipments, `account_move:create`, `account_move:write`, and `payment:create`, `payment:post` and `payment:reconcile`.
 
 The #141 terminal guards and #579 checked approval binding protect the generation run. Saving the proposal and entering the wait share a transaction. The review reducer verifies the immutable request, current authority and Sales terms. It creates the native order and writes the run receipt in one transaction. That run ends with the quotation. Later steps use the normal module commands, permissions, approval gates and linked records. Contracts `v0.3.198` include `execute_reviewed_sale_step` and the internal scheduled job `fire_ai_draft_review`. Check the release manifest, apply the durable projection through catalog version 68 and deploy the matching database module, API, gateway and web changes together. Publishing the contracts alone leaves running services unchanged.
 
@@ -131,5 +143,7 @@ LUMIERE_E2E=1 node scripts/e2e-seed-sales-ollama.mjs
 E2E_REQUIRE_AI=1 PLAYWRIGHT_BASE_URL=http://127.0.0.1:3974 \
   pnpm exec playwright test tests/e2e/ai-harness-policy.spec.ts --grep P4-AI-02 --workers=1
 ```
+
+The authenticated cases use a reviewer who can approve an order but cannot propose one. The chat case uses a dedicated test price of 10, splits a delivery between competing operators, partially settles a second invoice, and matches its last 10 against a bank statement. It also checks two returns and two partial refunds. The combined receipt case applies 50 and 40 against balances of 80 and 60, loses the response and checks the original payment and remaining balances of 30 and 20.
 
 The local fixture answers only the expected quotation request and checks that retries use one completion. It replaces the language model. Authentication, approval, stock and accounting use the local services. Omit `E2E_SALES_OLLAMA_PORT` to exercise a configured provider. The test creates records, so use a disposable environment.

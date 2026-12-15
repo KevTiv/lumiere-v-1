@@ -9,6 +9,8 @@ import {
   callRaw, callRawOk, field, idOf, openActorPages, provisionActor, queryRows, tagOf,
 } from "./pretenant-support"
 import { withSalesProvider } from "./sales-ollama-fixture"
+import { verifyCombinedReceipts } from "./sales-combined-receipts"
+import { createSalesTestPricelist, returnAndRefundSales, settleSalesByBank } from "./sales-settlement-scenarios"
 
 /**
  * Phase 0 AI harness policy scenarios.
@@ -129,11 +131,11 @@ test.describe("AI harness policy", { tag: "@p0" }, () => {
     expect(body.draftId).toBeUndefined()
   })
 
-  for (const surface of ["bridge", "chat"] as const) {
+  for (const surface of ["bridge", "chat", "combined"] as const) {
     test(`P4-AI-02 ${surface}: independent approval creates one quotation and an exact receipt`, { tag: "@dev-fixture" }, async ({
       page, browser,
     }) => {
-      test.setTimeout(300_000)
+      test.setTimeout(600_000)
       const organizationId = await fetchSessionOrganizationId(page)
       const companyId = await fetchDefaultCompanyId(page)
       const scoped = (resource: string) => queryRows(page, `${resource}?companyId=${companyId}`)
@@ -142,15 +144,20 @@ test.describe("AI harness policy", { tag: "@p0" }, () => {
       const prices = (await scoped("pricelists")).find(row => field(row, "isActive", "is_active") !== false)
       const warehouse = (await scoped("warehouses")).find(row => idOf(field(row, "companyId", "company_id")) === companyId)
       const reference = smokeName("reviewed-sales")
+      const units = surface === "combined" ? 8 : 10
       const input = {
         partner_id: idOf(customer?.id),
         pricelist_id: idOf(prices?.id),
         currency_id: idOf(field(prices, "currencyId", "currency_id")),
         warehouse_id: idOf(warehouse?.id),
         client_order_ref: reference,
-        order_lines: [{ product_id: idOf(product?.id), uom_id: idOf(field(product, "uomId", "uom_id")), quantity: 10 }],
+        order_lines: [{ product_id: idOf(product?.id), uom_id: idOf(field(product, "uomId", "uom_id")), quantity: units }],
       }
       expect(JSON.stringify(input)).not.toContain("null")
+      if (surface !== "bridge") {
+        input.pricelist_id = await createSalesTestPricelist(page, organizationId, companyId,
+          input.currency_id, input.order_lines[0]!.product_id, reference)
+      }
       const proposal = {
         execution: {
           skill: { skill_key: "create_sale_order_draft", version: 1 },
@@ -180,7 +187,7 @@ test.describe("AI harness policy", { tag: "@p0" }, () => {
         await page.getByTestId("erp-ai-chat-input").fill(
           `@create sales order for customer ID ${input.partner_id}, pricelist ID ${input.pricelist_id}, ` +
           `currency ID ${input.currency_id}, warehouse ID ${input.warehouse_id}. ` +
-          `Add 10 of product ID ${input.order_lines[0]!.product_id} in sales unit ID ${input.order_lines[0]!.uom_id}. ` +
+          `Add ${units} of product ID ${input.order_lines[0]!.product_id} in sales unit ID ${input.order_lines[0]!.uom_id}. ` +
           `Use the pricelist price and client_order_ref ${reference}.`,
         )
         const [response] = await Promise.all([
@@ -201,7 +208,7 @@ test.describe("AI harness policy", { tag: "@p0" }, () => {
           expect(replay.ok()).toBe(true)
           expect(await replay.json()).toMatchObject({ run_id: result.run_id, recovered_draft_id: id, drafts: [] })
         }
-        const conflict = await page.request.post("/api/ai/actions/draft", { data: { ...data, query: data.query.replace("Add 10", "Add 3") } })
+        const conflict = await page.request.post("/api/ai/actions/draft", { data: { ...data, query: data.query.replace(`Add ${units}`, "Add 3") } })
         expect(conflict.status()).toBe(409)
         await expect(page.getByTestId(`ai-action-draft-card-${id}`)).toBeVisible()
         return id
@@ -224,6 +231,16 @@ test.describe("AI harness policy", { tag: "@p0" }, () => {
       const session = await openActorPages(browser, [reviewer])
       try {
         const independent = session.pages[0]!
+        // Reviewing a pending quotation does not entitle the reviewer to create a generation run.
+        const denied = surface === "bridge"
+          ? await independent.request.post("/api/ai/action-draft/bridge", { data: proposal })
+          : await independent.request.post("/api/ai/actions/draft", { data: {
+              company_id: companyId, query: "Create a sales order", allowed_reducers: ["create_sale_order"],
+              turn_id: crypto.randomUUID(),
+            } })
+        expect(denied.status()).toBe(403)
+        expect(await denied.json()).toMatchObject({ error: "Order draft access required" })
+        expect((await read()).status).toBe("pending")
         await independent.goto("/approvals?view=ai-drafts")
         const review = independent.getByTestId(`approval-draft-${draftId}`)
         await expect(review).toBeVisible()
@@ -249,7 +266,7 @@ test.describe("AI harness policy", { tag: "@p0" }, () => {
       expect(idOf(saved[0]?.id)).toBe(idOf(field(receipt, "executionRecordId", "execution_record_id")))
       expect(tagOf(saved[0]?.state)).toBe("draft")
       expect(field(saved[0], "orderLine", "order_line")).toHaveLength(1)
-      if (surface === "chat") {
+      if (surface !== "bridge") {
         await page.bringToFront()
         const card = page.getByTestId(`ai-action-draft-card-${draftId}`)
         await expect(card.getByRole("link", { name: "Open created record" })).toHaveAttribute(
@@ -284,18 +301,25 @@ test.describe("AI harness policy", { tag: "@p0" }, () => {
         await click("Continue Sales workflow")
         await advance("Confirm order")
         const orderId = idOf(saved[0]?.id)
+        const invoiceFields = {
+          journalId: byCode(journals, "INV"), defaultIncomeAccountId: byCode(accounts, "4000"),
+          receivableAccountId: byCode(accounts, "1100"),
+        }
+        const postFields = { cogsAccountId: byCode(accounts, "5000"), inventoryAccountId: byCode(accounts, "1400") }
+        const bankJournalId = byCode(journals, "BNK")
+        const sale = { workflow, companyId, organizationId, orderId, reference, click, advance, bankJournalId }
         const invoiceIds = []
         const paymentIds = new Set<number>()
         let firstShipment = 0
-        for (const index of [0, 1]) {
-          const quantity = index === 0 ? 6 : 10 - firstShipment
+        for (const index of surface === "combined" ? [0] : [0, 1]) {
+          const quantity = surface === "combined" ? units : index === 0 ? 6 : units - firstShipment
           await advance("Confirm transfer")
           await advance("Reserve stock")
           await click("Review · Validate delivery")
           await workflow.locator('input[name^="quantity-"]').fill(String(quantity))
           await (await center(workflow.getByRole("checkbox"))).check()
           const validate = () => click("Validate delivery")
-          if (index === 0) {
+          if (surface === "chat" && index === 0) {
             // Race two authenticated operators on the same reviewed revisions.
             // A partial shipment creates a backorder picking and stock move.
             // Both operators must be able to do that even if one loses the race.
@@ -339,11 +363,12 @@ test.describe("AI harness policy", { tag: "@p0" }, () => {
             await validate()
           }
           await expect(workflow.getByRole("button", { name: "Review · Create invoice" })).toBeVisible()
-          await advance("Create invoice", {
-            journalId: byCode(journals, "INV"), defaultIncomeAccountId: byCode(accounts, "4000"),
-            receivableAccountId: byCode(accounts, "1100"),
-          })
-          await advance("Post invoice", { cogsAccountId: byCode(accounts, "5000"), inventoryAccountId: byCode(accounts, "1400") })
+          await advance("Create invoice", invoiceFields)
+          await advance("Post invoice", postFields)
+          if (surface === "combined") {
+            await verifyCombinedReceipts(page, { ...sale, input, invoiceFields, postFields })
+            return
+          }
           const invoice = async () => {
             const response = await page.request.get(`/api/accounting/sales-invoice-results/${companyId}/${orderId}/${index + 1}`)
             expect(response.ok()).toBe(true)
@@ -352,10 +377,12 @@ test.describe("AI harness policy", { tag: "@p0" }, () => {
           const bill = await invoice()
           const invoiceId = idOf(bill.id)
           invoiceIds.push(invoiceId)
-          const amounts = index === 0 ? ["25", ""] : [""]
+          // Either shipper can win the first validation. Bill only what actually shipped.
+          expect(Number(bill.amountTotal)).toBe((index === 0 ? firstShipment : quantity) * 10)
+          const amounts = index === 0 ? ["25", ""] : [String(Number(bill.amountTotal) - 10)]
           for (const [n, amount] of amounts.entries()) {
             await advance("Record customer payment", {
-              journalId: byCode(journals, "BNK"), date: new Date().toISOString().slice(0, 10),
+              journalId: bankJournalId, date: new Date().toISOString().slice(0, 10),
               ref: `${reference}-${index}-${n}`, ...(amount && { amount }),
             })
             await advance("Post payment")
@@ -372,12 +399,16 @@ test.describe("AI harness policy", { tag: "@p0" }, () => {
             paymentIds.add(paymentId)
           }
         }
+        await settleSalesByBank({
+          ...sale, page, partnerId: input.partner_id, currencyId: input.currency_id, invoiceId: invoiceIds[1],
+        })
         await expect(workflow.getByText("Reconciled · Invoice balance 0")).toBeVisible()
         await expect(workflow.getByRole("link", { name: /Delivery #/ })).toHaveCount(2)
         const invoices = (await scoped("account-moves")).filter(row => idOf(field(row, "saleOrderId", "sale_order_id")) === orderId)
         expect(invoices).toHaveLength(2)
         expect(new Set(invoices.map(row => idOf(row.id)))).toEqual(new Set(invoiceIds))
         expect(paymentIds.size).toBe(3)
+        await returnAndRefundSales({ ...sale, page, invoiceFields, postingFields: postFields })
       }
     })
   }
