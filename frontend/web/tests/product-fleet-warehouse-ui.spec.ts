@@ -85,7 +85,7 @@ for (const [width, height, hasTouch] of [[1280, 720, false], [390, 844, true], [
       await products.getByTestId("entity-select-row-42").check();
       const selection = products.getByTestId("entity-selection-actions");
       await expect(selection.getByTestId("entity-action-edit-product")).toBeVisible();
-      if (hasTouch) await selection.getByTestId("selection-actions-toggle").tap();
+      await expect(selection).toHaveAccessibleName("Bulk actions");
       await expect(selection.getByTestId("entity-action-delete-product")).toBeVisible();
       await selection.getByTestId("entity-selection-clear").click();
       await expect(selection).toHaveCount(0);
