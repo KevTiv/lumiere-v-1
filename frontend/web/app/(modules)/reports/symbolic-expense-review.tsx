@@ -2,8 +2,10 @@
 
 import { useId, useLayoutEffect, useRef, useState } from "react"
 import { useErpSession } from "@lumiere/erp-session"
-import { apiFetch } from "@lumiere/query-hooks/http"
 import { downloadPrivatePdf } from "./symbolic-expense-download"
+import { postPrivateExpense } from "./symbolic-expense-http"
+import { ExpenseProposalInbox } from "./symbolic-expense-inbox"
+import { readInbox, type ProposalInbox } from "./symbolic-expense-proposals"
 import { Button } from "@lumiere/ui/components/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@lumiere/ui/components/card"
 import { Input } from "@lumiere/ui/components/input"
@@ -41,6 +43,8 @@ export function SymbolicExpenseReview(props: Props) {
 type ReviewState =
   | { kind: "example" | "idle" | "loading" | "denied" | "failed" | "unconfirmed" }
   | { kind: "ready" | "downloading"; review: PrivateReview }
+  | { kind: "listing" | "unavailable" | "declined" | "saved" | "stale" }
+  | { kind: "inbox"; inbox: ProposalInbox }
 
 function ReviewForm({ scope, companyName, month, timezone, refreshHistory }: Props & { scope: ReviewScope | null }) {
   const id = useId()
@@ -48,7 +52,7 @@ function ReviewForm({ scope, companyName, month, timezone, refreshHistory }: Pro
   const [state, setState] = useState<ReviewState>({ kind: "example" })
   const active = useRef<AbortController | null>(null)
   const request = scope && reviewRequest(scope, period)
-  const busy = state.kind === "loading" || state.kind === "downloading"
+  const busy = state.kind === "loading" || state.kind === "downloading" || state.kind === "listing"
 
   function clear() {
     active.current?.abort()
@@ -68,25 +72,17 @@ function ReviewForm({ scope, companyName, month, timezone, refreshHistory }: Pro
     }
   }, [])
 
-  async function load(action: "preview" | "pdf") {
-    if (!scope || !request || active.current) return
+  async function load(action: "preview" | "pdf" | "proposals/list") {
+    if (!scope || !request || active.current || state.kind === "inbox") return
     if (action === "pdf" && state.kind !== "ready") return
     const controller = new AbortController()
     active.current = controller
     setState(action === "pdf" && state.kind === "ready"
       ? { kind: "downloading", review: state.review }
-      : { kind: "loading" })
+      : { kind: action === "proposals/list" ? "listing" : "loading" })
     try {
-      const response = await apiFetch("/api/reports/expense_posting_review_v1/symbolic/" + action, {
-        method: "POST", cache: "no-store", redirect: "error", referrerPolicy: "origin",
-        signal: controller.signal,
-        headers: {
-          "Content-Type": "application/json",
-          "x-lumiere-organization-id": String(scope.organizationId),
-          "x-lumiere-expected-actor": scope.actor,
-        },
-        body: JSON.stringify(request),
-      })
+      const body = action === "proposals/list" ? { companyId: scope.companyId } : request
+      const response = await postPrivateExpense(scope, action, body, controller.signal)
       if (controller.signal.aborted) return
       if ([401, 403].includes(response.status)) {
         setState({ kind: "denied" })
@@ -95,7 +91,10 @@ function ReviewForm({ scope, companyName, month, timezone, refreshHistory }: Pro
       }
       if (!response.ok) throw new Error("Report unavailable")
       const mime = response.headers.get("content-type")?.split(";")[0]?.trim()
-      if (action === "preview" && mime === "application/json") {
+      if (action === "proposals/list" && mime === "application/json") {
+        const inbox = readInbox(await response.json(), scope)
+        if (!controller.signal.aborted) setState(inbox ? { kind: "inbox", inbox } : { kind: "unavailable" })
+      } else if (action === "preview" && mime === "application/json") {
         const review = privateReview(await response.json(), scope, period)
         if (!controller.signal.aborted) setState(review ? { kind: "ready", review } : { kind: "failed" })
       } else if (action === "pdf" && state.kind === "ready") {
@@ -109,7 +108,7 @@ function ReviewForm({ scope, companyName, month, timezone, refreshHistory }: Pro
     } catch {
       if (!controller.signal.aborted) {
         if (action === "pdf") refreshHistory()
-        setState({ kind: action === "pdf" ? "unconfirmed" : "failed" })
+        setState({ kind: action === "pdf" ? "unconfirmed" : action === "proposals/list" ? "unavailable" : "failed" })
       }
     } finally {
       if (active.current === controller) active.current = null
@@ -155,11 +154,32 @@ function ReviewForm({ scope, companyName, month, timezone, refreshHistory }: Pro
                   aria-invalid={!request && !!period.month}
                   onChange={event => { clear(); setPeriod({ ...period, timezone: event.target.value }) }} />
               </label>
-              <Button type="submit" disabled={!request || busy}>{state.kind === "ready" ? "Refresh summary" : "View private summary"}</Button>
+              {state.kind === "inbox" ? (
+                <Button type="button" variant="outline" onClick={clear}>Back to standard summary</Button>
+              ) : (
+                <Button type="submit" disabled={!request || busy}>{state.kind === "ready" ? "Refresh summary" : "View private summary"}</Button>
+              )}
               {!request && <p role="alert" className="text-sm text-destructive sm:col-span-2">Select a valid month and time zone, such as Europe/Paris.</p>}
             </form>
           )}
-          {busy && <p role="status" className="text-sm">{state.kind === "loading" ? "Checking access and reading expenses…" : "Preparing a fresh PDF…"}</p>}
+          {scope && state.kind !== "inbox" && (
+            <Button type="button" variant="outline" className="w-fit" disabled={!request || busy} onClick={() => void load("proposals/list")}>
+              Review proposed layouts
+            </Button>
+          )}
+          {scope && companyName && state.kind === "inbox" && (
+            <ExpenseProposalInbox scope={scope} period={period} companyName={companyName} inbox={state.inbox}
+              onFinish={(kind, id) => {
+                setState({ kind })
+                if (kind === "saved" || kind === "denied") refreshHistory(id)
+              }} />
+          )}
+          {state.kind === "listing" && <p role="status">Checking proposed layouts…</p>}
+          {state.kind === "unavailable" && <p role="status">Proposed layouts are unavailable. You can still use the standard summary.</p>}
+          {state.kind === "saved" && <p role="status">Private report saved. Reopen the original PDF from report history.</p>}
+          {state.kind === "declined" && <p role="status">Layout declined. No report was run.</p>}
+          {state.kind === "stale" && <p role="alert">This layout or its authorization changed. Check report history before reviewing layouts again.</p>}
+          {(state.kind === "loading" || state.kind === "downloading") && <p role="status" className="text-sm">{state.kind === "loading" ? "Checking access and reading expenses…" : "Preparing a fresh PDF…"}</p>}
           {state.kind === "denied" && <p role="alert" className="text-sm text-destructive">Your current access does not allow this request. Check your account and company.</p>}
           {state.kind === "failed" && <p role="alert" className="text-sm text-destructive">The private report could not be verified. Check your selection and try again.</p>}
           {state.kind === "unconfirmed" && <p role="alert" className="text-sm text-destructive">The download could not be confirmed. Check report history for a saved copy before requesting another.</p>}

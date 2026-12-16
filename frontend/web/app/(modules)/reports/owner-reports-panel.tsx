@@ -528,7 +528,8 @@ export function OwnerReportsPanel({
               const id = exactReportId(item.idText ?? item.id)
               if (item.rendererVersion === "private_expense_review_v1") {
                 if (!id || item.companyId !== selectedCompanyNumber || item.reportKey !== "expense_posting_review_v1") return null
-                return <PrivateExpenseHistoryRow key={id} id={id} generatedAt={item.generatedAt} onSaved={history.refreshPrivate} />
+                return <PrivateExpenseHistoryRow key={id} id={id} generatedAt={item.generatedAt} onSaved={history.refreshPrivate}
+                  requiresConfirmation={"requiresConfirmation" in item && item.requiresConfirmation !== false} />
               }
               return <div key={id ?? item.correlationId} className="flex items-center justify-between gap-3 rounded border p-3">
                 <span>{item.reportKey} · v{item.schemaVersion}</span>

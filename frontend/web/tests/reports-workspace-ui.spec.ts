@@ -304,3 +304,126 @@ test("private monthly summary binds only on request, protects stale results and 
   await expect(panel.getByRole("button", { name: /private summary/ })).toHaveCount(0)
   await expect(reopen).toHaveCount(0)
 })
+
+test("private monthly summary reviews unbound layouts and runs only the exact confirmed offer", async ({ page }, info) => {
+  test.setTimeout(120_000)
+  const fixture = symbolicExpenseFixture()
+  const key = fixture.source.reportKey
+  const path = "/reports-workspace?tab=owner-reports&ownerReportKey=" + key
+  const pending = {
+    proposalId: "18446744073709551615", designDigest: "ab".repeat(32), clientId: "synthetic-client",
+    status: "pending", blocks: ["receipts", "posting", "count_and_total"],
+  }
+  const offer = { requestId: "4ac51530-c4e8-47d2-8b5a-b2b9f1ee0900", nonce: "f3bc47b7-d117-4b79-ac1d-c252866e91ac" }
+  const reportId = "9007199254740993"
+  const calls: string[] = []
+  let mode: "disabled" | "view" | "pending" | "accepted" = "disabled"
+  let period = "2026-03"
+  let confirms = 0
+
+  await page.route("**/api/reports/catalog", route => route.fulfill({ json: { catalogSchemaVersion: 1, reports: [{
+    key, schemaVersion: 1, title: "Expense posting review", description: "Monthly expense review",
+    mandatorySections: [], authoritativeSources: [], availability: "preview", maxWindowDays: 31, manualOnly: true,
+  }] } }))
+  await page.route("**/api/reports/history?**", route => {
+    const saved = new URL(route.request().url()).searchParams.get("preferredReportId") === reportId
+    return route.fulfill({ json: saved ? [{ idText: reportId, companyId: 1, reportKey: key, schemaVersion: 1,
+      rendererVersion: "private_expense_review_v1", requiresConfirmation: true, generatedAt: fixture.source.generatedAt }] : [] })
+  })
+  await page.route("**/api/reports/" + key + "/symbolic/**", async route => {
+    const req = route.request()
+    const url = new URL(req.url())
+    expect(url.search).toBe("")
+    expect(req.method()).toBe("POST")
+    expect(req.headers()["x-lumiere-expected-actor"]).toBe(fixture.source.generatedBy)
+    expect(req.headers()["x-lumiere-organization-id"]).toBe("1")
+    const action = url.pathname.split("/").at(-1)!
+    calls.push(action)
+    const reference = { companyId: 1, proposalId: pending.proposalId, designDigest: pending.designDigest }
+    if (action === "list") {
+      expect(req.postDataJSON()).toEqual({ companyId: 1 })
+      if (mode === "disabled") return route.fulfill({ status: 404 })
+      return route.fulfill({ json: { companyId: 1, canRun: mode !== "view",
+        proposals: [{ ...pending, status: mode === "accepted" ? "accepted" : "pending" }] } })
+    }
+    if (action === "decline") {
+      expect(req.postDataJSON()).toEqual(reference)
+      return route.fulfill({ status: 204 })
+    }
+    if (action === "prepare") {
+      expect(req.postDataJSON()).toEqual({ ...reference, date: period + "-01", timezone: "Europe/Paris" })
+      return route.fulfill({ json: period === "2026-03"
+        ? { ...offer, nonce: "4cfe7601-938e-42b0-93de-1d3de464401c" } : offer })
+    }
+    expect(action).toBe("confirm")
+    expect(req.postDataJSON()).toEqual({ companyId: 1, ...offer })
+    confirms++
+    if (confirms === 1) return route.fulfill({ status: 503, body: "internal-error-marker" })
+    return route.fulfill({ headers: { "X-Lumiere-Owner-Report-Id": reportId }, contentType: "application/pdf", body: "%PDF-1.4" })
+  })
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(path + "&syntheticSession=1", { waitUntil: "domcontentloaded" })
+  const panel = page.getByRole("region", { name: "Private monthly expense summary" })
+  const check = panel.getByRole("button", { name: "Review proposed layouts" })
+  const open = panel.getByRole("button", { name: "Review layout 1" })
+  const run = panel.getByRole("button", { name: "Confirm run and save PDF" })
+  await expect(check).toBeVisible({ timeout: 60_000 })
+  await panel.getByLabel("Summary month").fill(period)
+  await panel.getByLabel("Summary time zone").fill("Europe/Paris")
+  expect(calls).toEqual([])
+  await check.click()
+  await expect(panel.getByRole("status")).toContainText("layouts are unavailable")
+  await expect(panel.getByRole("button", { name: "View private summary" })).toBeEnabled()
+
+  mode = "view"
+  await check.click()
+  await open.click()
+  await expect(panel.getByRole("listitem")).toHaveText(["Missing receipts", "Posting evidence", "Expense count and total"])
+  await expect(panel.getByRole("button", { name: "Accept and review run" })).toHaveCount(0)
+  await panel.getByRole("button", { name: "Decline layout" }).click()
+  expect(calls).toEqual(["list", "list"])
+  await panel.getByRole("button", { name: "Confirm decline" }).click()
+  await expect(panel.getByRole("status")).toContainText("Layout declined")
+
+  mode = "pending"
+  await check.click()
+  await open.click()
+  await panel.getByRole("button", { name: "Accept and review run" }).click()
+  await expect(run).toBeVisible()
+  expect(confirms).toBe(0)
+  period = "2026-04"
+  await panel.getByLabel("Summary month").fill(period)
+  await expect(run).toHaveCount(0)
+  mode = "accepted"
+  await check.click()
+  await open.click()
+  await expect(panel.getByRole("button", { name: "Decline layout" })).toHaveCount(0)
+  await panel.getByRole("button", { name: "Review run" }).click()
+  await expect(run).toBeVisible()
+  await expect(panel).toContainText("Synthetic Alpha Ltd · 2026-04 · Europe/Paris")
+  expect(await panel.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
+  await panel.screenshot({ path: info.outputPath("private-proposals-390.png") })
+  await run.evaluate(element => { (element as HTMLButtonElement).click(); (element as HTMLButtonElement).click() })
+  await expect(panel.getByRole("alert")).toContainText("same request")
+  await expect(panel).not.toContainText("internal-error-marker")
+  expect(confirms).toBe(1)
+  const download = page.waitForEvent("download")
+  await panel.getByRole("button", { name: "Recover same request" }).click()
+  await download
+  await expect(panel.getByRole("status")).toContainText("Private report saved")
+  await expect(page.getByRole("button", { name: "Download saved PDF" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Rerun and save new PDF" })).toHaveCount(0)
+  expect(calls).toEqual(["list", "list", "decline", "list", "prepare", "list", "prepare", "confirm", "confirm"])
+  await check.click()
+  await open.click()
+  await panel.getByRole("button", { name: "Review run" }).click()
+  await expect(run).toBeVisible()
+  await page.evaluate(url => window.history.replaceState(null, "", url), path)
+  await expect(run).toHaveCount(0)
+  await expect(panel).not.toContainText(pending.clientId)
+  const state = await page.evaluate(() => JSON.stringify([location.href, localStorage, sessionStorage, history.state]))
+  for (const privateValue of [pending.proposalId, pending.designDigest, pending.clientId, offer.requestId, offer.nonce, reportId]) {
+    expect(state).not.toContain(privateValue)
+  }
+})

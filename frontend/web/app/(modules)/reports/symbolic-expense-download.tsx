@@ -26,10 +26,11 @@ export async function downloadPrivatePdf(response: Response, signal: AbortSignal
   return id
 }
 
-export function PrivateExpenseHistoryRow({ id, generatedAt, onSaved }: {
+export function PrivateExpenseHistoryRow({ id, generatedAt, onSaved, requiresConfirmation }: {
   id: string
   generatedAt: string
   onSaved: (id: string) => void
+  requiresConfirmation: boolean
 }) {
   const active = useRef<AbortController | null>(null)
   const [status, setStatus] = useState<"idle" | "loading" | "failed">("idle")
@@ -50,7 +51,7 @@ export function PrivateExpenseHistoryRow({ id, generatedAt, onSaved }: {
   }, [])
 
   async function download(action: "pdf" | "rerun") {
-    if (active.current) return
+    if (active.current || (action === "rerun" && requiresConfirmation)) return
     const controller = new AbortController()
     active.current = controller
     setStatus("loading")
@@ -78,7 +79,9 @@ export function PrivateExpenseHistoryRow({ id, generatedAt, onSaved }: {
       </div>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="outline" disabled={status === "loading"} onClick={() => void download("pdf")}>Download saved PDF</Button>
-        <Button size="sm" variant="outline" disabled={status === "loading"} onClick={() => void download("rerun")}>Rerun and save new PDF</Button>
+        {requiresConfirmation
+          ? <span className="self-center text-muted-foreground">Review the accepted layout to run it again.</span>
+          : <Button size="sm" variant="outline" disabled={status === "loading"} onClick={() => void download("rerun")}>Rerun and save new PDF</Button>}
       </div>
       {status === "loading" && <p role="status">Checking access…</p>}
       {status === "failed" && <p role="alert">Could not verify the download. Check your access and report history before trying again.</p>}
