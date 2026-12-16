@@ -38,3 +38,16 @@ export function symbolicExpenseFixture() {
     source,
   }
 }
+
+export const syntheticConsentNowUnix = 1_775_000_000 // 2026-03-31T23:33:20Z
+
+export const defaultPermittedConsentActions = [
+  "Propose unbound expense layout only",
+]
+
+export const defaultDeniedConsentActions = [
+  "No ERP values",
+  "No report execution",
+  "No PDF bytes",
+  "No internal identifiers",
+]

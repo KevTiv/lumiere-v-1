@@ -143,8 +143,9 @@ it("only forwards narrowing scope preconditions to approved routes", async t => 
   const approved = ["operations/erp.create_warehouse_sync_intent", "operations/erp.apply_warehouse_sync_intent",
     "offline/warehouse/receipts?deviceId=dev", "offline/warehouse/reviews?companyId=5",
     review + "/preview", review + "/pdf",
-    ...["list", "decline", "prepare", "confirm"].map(action => review + "/proposals/" + action)]
-  for (const path of [...approved, review + "/other", review + "/proposals/other", "reports/other/symbolic/preview", "guides"]) {
+    ...["list", "decline", "prepare", "confirm"].map(action => review + "/proposals/" + action),
+    ...["list", "endpoint", "activation", "grant"].map(action => review + "/consent/" + action)]
+  for (const path of [...approved, review + "/other", review + "/proposals/other", review + "/consent/other", "reports/other/symbolic/preview", "guides"]) {
     const response = await forwardToApiServerRequired(new NextRequest("http://web.invalid/api/" + path, {
       method: path.startsWith("operations/") || path.startsWith("reports/") ? "POST" : "GET",
       headers,

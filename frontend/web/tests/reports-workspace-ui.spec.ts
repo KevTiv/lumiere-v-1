@@ -1,5 +1,11 @@
 import { expect, test } from "@playwright/test"
-import { symbolicExpenseFixture } from "./symbolic-expense-fixture"
+import {
+  defaultDeniedConsentActions,
+  defaultPermittedConsentActions,
+  symbolicExpenseFixture,
+  syntheticActor,
+  syntheticConsentNowUnix,
+} from "./symbolic-expense-fixture"
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
   test.describe(`Reports journey at ${viewport.width}px`, () => {
@@ -384,7 +390,7 @@ test("private monthly summary reviews unbound layouts and runs only the exact co
   await panel.getByRole("button", { name: "Decline layout" }).click()
   expect(calls).toEqual(["list", "list"])
   await panel.getByRole("button", { name: "Confirm decline" }).click()
-  await expect(panel.getByRole("status")).toContainText("Layout declined")
+  await expect(panel.getByRole("status").filter({ hasText: "Layout declined" })).toBeVisible()
 
   mode = "pending"
   await check.click()
@@ -426,4 +432,295 @@ test("private monthly summary reviews unbound layouts and runs only the exact co
   for (const privateValue of [pending.proposalId, pending.designDigest, pending.clientId, offer.requestId, offer.nonce, reportId]) {
     expect(state).not.toContain(privateValue)
   }
+})
+
+for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+  test(`external client consent manages registration, tenant activation, grant, revocation, conflicts and scope changes at ${viewport.width}px`, async ({ page }, info) => {
+    test.setTimeout(120_000)
+    const key = "expense_posting_review_v1"
+    const path = "/reports-workspace?tab=owner-reports&ownerReportKey=" + key
+    const nowUnix = syntheticConsentNowUnix
+    type MockGrant = {
+      grantId: string
+      endpointRevision: number
+      revision: number
+      expiresAtUnix: number
+      revoked: boolean
+      active: boolean
+    }
+    type MockEndpoint = {
+      endpointRowId: string
+      endpointId: string
+      clientId: string
+      issuer: string
+      audience: string
+      placementGeneration: number
+      validUntilUnix: number
+      zeroRetention: boolean
+      enabled: boolean
+      revision: number
+      permittedActions: string[]
+      deniedActions: string[]
+      grant: MockGrant | null
+    }
+    const endpointsByCompany: Record<number, MockEndpoint[]> = { 1: [], 2: [] }
+    let nextConflict = false
+    let company2Status: 200 | 401 | 403 = 401
+    const consentCalls: string[] = []
+
+    await page.route("**/api/reports/catalog", route => route.fulfill({ json: { catalogSchemaVersion: 1, reports: [{
+      key, schemaVersion: 1, title: "Expense posting review", description: "Monthly expense review",
+      mandatorySections: [], authoritativeSources: [], availability: "preview", maxWindowDays: 31, manualOnly: true,
+    }] } }))
+    await page.route("**/api/reports/history?**", route => route.fulfill({ json: [] }))
+    await page.route("**/api/reports/" + key + "/symbolic/consent/*", async route => {
+      const req = route.request()
+      const url = new URL(req.url())
+      expect(url.search).toBe("")
+      expect(req.method()).toBe("POST")
+      expect(req.headers()["x-lumiere-expected-actor"]).toBe(syntheticActor)
+      expect(req.headers()["x-lumiere-organization-id"]).toBe("1")
+      const action = url.pathname.split("/").at(-1)!
+      consentCalls.push(action)
+      const body = req.postDataJSON() as Record<string, unknown>
+      const companyId = Number(body.companyId)
+      if (companyId === 2 && company2Status !== 200) {
+        return route.fulfill({ status: company2Status, body: "private-auth-error" })
+      }
+      const list = endpointsByCompany[companyId] ?? []
+      if (action === "list") {
+        return route.fulfill({
+          json: {
+            organizationId: "1",
+            companyId,
+            actorIdentity: syntheticActor,
+            nowUnix,
+            canConfigureEndpoints: true,
+            canManageTenantActivation: true,
+            canManagePersonalGrant: true,
+            endpoints: list.map(ep => ({
+              ...ep,
+              grant: ep.grant
+                ? {
+                    ...ep.grant,
+                    active: !ep.grant.revoked && ep.enabled && ep.validUntilUnix > nowUnix &&
+                      ep.grant.endpointRevision === ep.revision && ep.grant.expiresAtUnix > nowUnix,
+                  }
+                : null,
+            })),
+          },
+        })
+      }
+      if (action === "endpoint") {
+        const endpointId = String(body.endpointId)
+        const existing = list.find(ep => ep.endpointId === endpointId)
+        const expectedRevision = Number(body.expectedRevision)
+        if ((existing?.revision ?? 0) !== expectedRevision) {
+          return route.fulfill({ status: 409, body: "revision-conflict" })
+        }
+        const updated: MockEndpoint = {
+          endpointRowId: existing?.endpointRowId ?? "9007199254740993",
+          endpointId,
+          clientId: String(body.clientId),
+          issuer: String(body.issuer),
+          audience: String(body.audience),
+          placementGeneration: Number(body.placementGeneration),
+          validUntilUnix: Number(body.validUntilUnix),
+          zeroRetention: Boolean(body.zeroRetention),
+          enabled: false,
+          revision: expectedRevision + 1,
+          permittedActions: [...defaultPermittedConsentActions],
+          deniedActions: [...defaultDeniedConsentActions],
+          grant: existing?.grant ?? null,
+        }
+        endpointsByCompany[companyId] = [...list.filter(ep => ep.endpointId !== endpointId), updated]
+        return route.fulfill({ status: 204 })
+      }
+      if (action === "activation") {
+        const endpointId = String(body.endpointId)
+        const ep = list.find(item => item.endpointId === endpointId)
+        if (!ep) return route.fulfill({ status: 404 })
+        if (nextConflict) {
+          nextConflict = false
+          ep.revision += 1
+          return route.fulfill({ status: 409, body: "stale-revision-marker" })
+        }
+        if (ep.revision !== Number(body.expectedRevision)) {
+          return route.fulfill({ status: 409, body: "stale-revision-marker" })
+        }
+        ep.enabled = Boolean(body.enabled)
+        ep.revision += 1
+        return route.fulfill({ status: 204 })
+      }
+      if (action === "grant") {
+        const endpointId = String(body.endpointId)
+        const ep = list.find(item => item.endpointId === endpointId)
+        if (!ep) return route.fulfill({ status: 404 })
+        const expectedRevision = Number(body.expectedRevision)
+        if ((ep.grant?.revision ?? 0) !== expectedRevision) {
+          return route.fulfill({ status: 409, body: "grant-conflict" })
+        }
+        const revoke = Boolean(body.revoke)
+        if (revoke) {
+          if (!ep.grant) return route.fulfill({ status: 400 })
+          ep.grant = { ...ep.grant, revision: expectedRevision + 1, revoked: true, active: false }
+        } else {
+          if (!ep.enabled || Number(body.endpointRevision) !== ep.revision) {
+            return route.fulfill({ status: 409, body: "endpoint-revision-mismatch" })
+          }
+          const expiresAtUnix = Number(body.expiresAtUnix)
+          expect(expiresAtUnix).toBeGreaterThan(nowUnix)
+          expect(expiresAtUnix).toBeLessThanOrEqual(ep.validUntilUnix)
+          expect(expiresAtUnix).toBeLessThanOrEqual(nowUnix + 30 * 86_400)
+          ep.grant = {
+            grantId: ep.grant?.grantId ?? "18446744073709551615",
+            endpointRevision: ep.revision,
+            revision: expectedRevision + 1,
+            expiresAtUnix,
+            revoked: false,
+            active: true,
+          }
+        }
+        return route.fulfill({ status: 204 })
+      }
+      return route.fulfill({ status: 404 })
+    })
+
+    await page.setViewportSize(viewport)
+    await page.goto(path + "&syntheticSession=1", { waitUntil: "domcontentloaded" })
+    const panel = page.getByRole("region", { name: "Private monthly expense summary" })
+    const manageButton = panel.getByRole("button", { name: "Manage external client consent" })
+    await expect(manageButton).toBeVisible({ timeout: 60_000 })
+    await manageButton.click()
+
+    const consentSection = panel.getByRole("region", { name: "External client consent" })
+    await expect(consentSection).toContainText("No external client endpoints are registered for this company.")
+
+    // 1. Platform Operator registers an endpoint
+    await consentSection.getByRole("button", { name: "Register external endpoint" }).click()
+    await consentSection.getByLabel("Endpoint ID").fill("claude-pilot-eu")
+    await consentSection.getByLabel("Client ID").fill("client-symbolic-v1")
+    await consentSection.getByLabel("OAuth Issuer (HTTPS)").fill("https://issuer.example.test")
+    await consentSection.getByLabel("OAuth Audience (HTTPS)").fill("https://api.lumiere.example.test/mcp")
+    await consentSection.getByLabel("Placement generation").fill("1")
+    await consentSection.getByLabel("Valid until (UTC date)").fill("2026-07-01")
+    await consentSection.getByRole("button", { name: "Save endpoint registration" }).click()
+
+    const card = consentSection.getByRole("article", { name: "External client client-symbolic-v1" })
+    await expect(card).toBeVisible()
+    await expect(card).toContainText("claude-pilot-eu")
+    await expect(card).toContainText("https://issuer.example.test")
+    await expect(card).toContainText("https://api.lumiere.example.test/mcp")
+    await expect(card).toContainText("Zero retention")
+    await expect(card).toContainText("Tenant disabled")
+    await expect(card).toContainText("Not granted")
+    await expect(card).toContainText("Propose unbound expense layout only")
+    await expect(card).toContainText("No ERP values")
+    await expect(card).toContainText("No report execution")
+    await expect(card).toContainText("No PDF bytes")
+    await expect(card).toContainText("No internal identifiers")
+    await expect(card.locator('time[datetime^="2026-07-01"]')).toBeVisible()
+
+    // 2. Tenant Admin enables the endpoint with explicit confirmation
+    await card.getByRole("button", { name: "Enable for tenant" }).click()
+    await card.getByRole("button", { name: "Confirm enable for tenant" }).click()
+    await expect(card).toContainText("Tenant enabled")
+
+    // 3. Individual user grants bounded 14-day consent with explicit confirmation
+    await card.getByLabel("Grant duration for client-symbolic-v1").selectOption("14")
+    await card.getByRole("button", { name: "Grant consent" }).click()
+    await card.getByRole("button", { name: "Confirm grant" }).click()
+    await expect(card).toContainText("Active")
+    await expect(card.locator("time")).toHaveCount(3) // validUntil + grant expiresAt + renewal preview
+
+    // Check layout has no horizontal overflow on desktop and mobile
+    expect(await panel.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+    await panel.screenshot({ path: info.outputPath(`private-consent-${viewport.width}.png`) })
+
+    // 4. Stale revision (409) triggers alert and reloads fresh revision
+    nextConflict = true
+    await card.getByRole("button", { name: "Disable for tenant" }).click()
+    await card.getByRole("button", { name: "Confirm disable for tenant" }).click()
+    await expect(consentSection.getByRole("alert")).toContainText("revision changed")
+    await expect(consentSection).not.toContainText("stale-revision-marker")
+    // Because the mock incremented endpoint revision, personal grant is now stale
+    await expect(card).toContainText("Stale (endpoint updated)")
+
+    // 5. Tenant Admin disables endpoint with refreshed revision
+    await card.getByRole("button", { name: "Disable for tenant" }).click()
+    await card.getByRole("button", { name: "Confirm disable for tenant" }).click()
+    await expect(card).toContainText("Tenant disabled")
+
+    // 6. Individual user explicitly revokes grant (works even while endpoint is disabled/stale)
+    await card.getByRole("button", { name: "Revoke grant" }).click()
+    await card.getByRole("button", { name: "Confirm revoke grant" }).click()
+    await expect(card).toContainText("Revoked")
+    await expect(card.getByRole("button", { name: "Revoke grant" })).toHaveCount(0)
+
+    // 7. Company switching clears consent state immediately
+    await page.getByRole("combobox").first().click()
+    await page.getByRole("option", { name: "Synthetic Beta Corp" }).click()
+    await expect(panel.getByRole("region", { name: "External client consent" })).toHaveCount(0)
+    await expect(panel).not.toContainText("client-symbolic-v1")
+
+    // 8. Stale session / unauthorized (401 then 403) denies cleanly without leaking server errors
+    company2Status = 401
+    await panel.getByRole("button", { name: "Manage external client consent" }).click()
+    await expect(panel.getByRole("alert")).toContainText("current access")
+    await expect(panel).not.toContainText("private-auth-error")
+    company2Status = 403
+    await panel.getByRole("button", { name: "Manage external client consent" }).click()
+    await expect(panel.getByRole("alert")).toContainText("current access")
+    await expect(panel).not.toContainText("private-auth-error")
+
+    expect(consentCalls.slice(0, 6)).toEqual(["list", "endpoint", "list", "activation", "list", "grant"])
+    const persisted = await page.evaluate(() => JSON.stringify([location.href, localStorage, sessionStorage, history.state]))
+    for (const secret of ["client-symbolic-v1", "claude-pilot-eu", "9007199254740993", "18446744073709551615"]) {
+      expect(persisted).not.toContain(secret)
+    }
+  })
+}
+
+test("company switching clears pending proposal confirmation on desktop without overflow", async ({ page }) => {
+  test.setTimeout(120_000)
+  const key = "expense_posting_review_v1"
+  const pending = {
+    proposalId: "18446744073709551615", designDigest: "ab".repeat(32), clientId: "synthetic-client",
+    status: "pending", blocks: ["receipts", "posting", "count_and_total"],
+  }
+  const offer = { requestId: "4ac51530-c4e8-47d2-8b5a-b2b9f1ee0900", nonce: "f3bc47b7-d117-4b79-ac1d-c252866e91ac" }
+
+  await page.route("**/api/reports/catalog", route => route.fulfill({ json: { catalogSchemaVersion: 1, reports: [{
+    key, schemaVersion: 1, title: "Expense posting review", description: "Monthly expense review",
+    mandatorySections: [], authoritativeSources: [], availability: "preview", maxWindowDays: 31, manualOnly: true,
+  }] } }))
+  await page.route("**/api/reports/history?**", route => route.fulfill({ json: [] }))
+  await page.route("**/api/reports/" + key + "/symbolic/proposals/*", async route => {
+    const action = new URL(route.request().url()).pathname.split("/").at(-1)!
+    if (action === "list") return route.fulfill({ json: { companyId: 1, canRun: true, proposals: [pending] } })
+    if (action === "prepare") return route.fulfill({ json: offer })
+    return route.fulfill({ status: 403 })
+  })
+
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto(`/reports-workspace?tab=owner-reports&ownerReportKey=${key}&syntheticSession=1`, { waitUntil: "domcontentloaded" })
+  const panel = page.getByRole("region", { name: "Private monthly expense summary" })
+  await expect(panel.getByRole("button", { name: "Review proposed layouts" })).toBeVisible({ timeout: 60_000 })
+  await panel.getByLabel("Summary month").fill("2026-03")
+  await panel.getByLabel("Summary time zone").fill("Europe/Paris")
+  await panel.getByRole("button", { name: "Review proposed layouts" }).click()
+  await panel.getByRole("button", { name: "Review layout 1" }).click()
+  await panel.getByRole("button", { name: "Accept and review run" }).click()
+  const confirmButton = panel.getByRole("button", { name: "Confirm run and save PDF" })
+  await expect(confirmButton).toBeVisible()
+  expect(await panel.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+
+  // Switch company -> must immediately dispose of pending confirmation and client details
+  await page.getByRole("combobox").first().click()
+  await page.getByRole("option", { name: "Synthetic Beta Corp" }).click()
+  await expect(confirmButton).toHaveCount(0)
+  await expect(panel).not.toContainText("synthetic-client")
+  await expect(panel).toContainText("Synthetic Beta Corp")
 })

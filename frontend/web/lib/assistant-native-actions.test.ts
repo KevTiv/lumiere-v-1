@@ -1,8 +1,12 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import {
+  ALPHA_ASSISTANT_CAPABILITIES,
+  ASSISTANT_PAGE_CAPABILITIES,
   assistantActionHref,
   decodeAssistantAction,
+  getAssistantCapability,
+  isAssistantModelActionRelevant,
   resolveAssistantActionRequest,
   type AssistantAction,
   type AssistantActionScope,
@@ -52,6 +56,9 @@ test("the private expense command offers only the native Reports form", () => {
     scope,
   })
   assert.equal(assistantActionHref(offered), "/reports?tab=owner-reports&ownerReportKey=expense_posting_review_v1")
+  assert.equal(ALPHA_ASSISTANT_CAPABILITIES.some((cap) => cap.key === offered.capabilityKey), false)
+  assert.equal(ASSISTANT_PAGE_CAPABILITIES.some((cap) => cap.key === offered.capabilityKey), false)
+  assert.equal(isAssistantModelActionRelevant(getAssistantCapability(offered.capabilityKey)!, "reports"), false)
   assert.deepEqual(modelNativeChatActions([{ capability_key: offered.capabilityKey }], scope, command), [])
   for (const extra of [{ prompt: "run" }, { recordId: "2" }, { reviewMonth: "2026-03" }, { href: "/other" }]) {
     assert.equal(decodeAssistantAction({ ...offered, ...extra }, scope), undefined)

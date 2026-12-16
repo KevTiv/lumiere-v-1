@@ -73,7 +73,7 @@ function Preview() {
         balancesState={balanceFailed ? { status: "error", onRetry: () => setBalanceFailed(false) } : { status: "ready" }} />
     ) }
     : tab.id === "owner-reports" ? { ...tab, type: "custom" as const, customContent: (
-      <OwnerReportsPanel organizationId={1n} defaultCompanyId={1} companies={[{ id: 1, name: "Synthetic Alpha Ltd" }]} />
+      <OwnerReportsPanel organizationId={1n} defaultCompanyId={1} companies={[{ id: 1, name: "Synthetic Alpha Ltd" }, { id: 2, name: "Synthetic Beta Corp" }]} />
     ) } : tab) }
   if (before) config.workspaceNav = { label: "Workspace", overflowLabel: "Advanced", workspaces: [
     { id: "overview", label: "Overview", tabIds: ["dashboard", "owner-reports"] },
@@ -102,7 +102,7 @@ function Preview() {
 export default function Page() {
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }))
   const session = useSearchParams().get("syntheticSession") === "1"
-    ? { identity: syntheticActor, connected: true, organizationId: 1, companyIds: [1] }
+    ? { identity: syntheticActor, connected: true, organizationId: 1, companyIds: [1, 2] }
     : { identity: null, connected: false }
   return <LumiereApiProvider client={webApi}><QueryClientProvider client={client}><I18nProvider language="en"><RBACProvider useDefaultFixtures initialUser={session.identity ? syntheticUser : undefined}><ErpSessionProvider value={session}><ThemeProvider defaultTheme="light"><Preview /></ThemeProvider></ErpSessionProvider></RBACProvider></I18nProvider></QueryClientProvider></LumiereApiProvider>
 }
