@@ -84,6 +84,7 @@ test("missing or foreign session policy produces no proposals and no hidden modu
   )
   const all = serverRagUiActionOffers(authority({ isSuperuser: true }))
   const keys = new Set(all.map(({ capability_key }) => capability_key))
+  assert.equal(keys.has("reports.private_expense_summary.navigate"), false)
   for (const { key, module } of ALPHA_ASSISTANT_CAPABILITIES) {
     if (module === "farm-batches" || key.startsWith("distributor.exception."))
       assert.equal(keys.has(key), false, key)

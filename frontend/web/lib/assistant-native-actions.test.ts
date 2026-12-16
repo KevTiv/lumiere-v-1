@@ -20,6 +20,10 @@ import {
   parseNativeChatActions,
   withNativeActionsMetadata,
 } from "./assistant-native-actions"
+import {
+  canDisplayAssistantAction,
+  dispatchAssistantPresentation,
+} from "./assistant-presentation-dispatcher"
 
 const scope: AssistantActionScope = {
   actorId: "alice",
@@ -33,6 +37,72 @@ function action(text: string): AssistantAction {
     throw new Error("Expected supported presentation request")
   return result.action
 }
+
+test("the private expense command offers only the native Reports form", () => {
+  const command = "Open the private monthly expense summary"
+  const reply = assistantPresentationReply(resolveAssistantActionRequest(command, { scope }), t)!
+  assert.equal(reply.content, "aiChat.native.destinationReady")
+  assert.deepEqual(reply.sources, [])
+  assert.equal(reply.actions.length, 1)
+  const offered = reply.actions[0]!.nativeAction!
+  assert.deepEqual(offered, {
+    version: 1,
+    kind: "navigate",
+    capabilityKey: "reports.private_expense_summary.navigate",
+    scope,
+  })
+  assert.equal(assistantActionHref(offered), "/reports?tab=owner-reports&ownerReportKey=expense_posting_review_v1")
+  assert.deepEqual(modelNativeChatActions([{ capability_key: offered.capabilityKey }], scope, command), [])
+  for (const extra of [{ prompt: "run" }, { recordId: "2" }, { reviewMonth: "2026-03" }, { href: "/other" }]) {
+    assert.equal(decodeAssistantAction({ ...offered, ...extra }, scope), undefined)
+  }
+  for (const text of [command + " for 2026-03", command + " and save it", "Generate private monthly expense summary"]) {
+    assert.equal(resolveAssistantActionRequest(text, { scope }).kind, "clarify")
+  }
+  assert.equal(resolveAssistantActionRequest(command, { scope, allowedModules: ["sales"] }).kind, "clarify")
+})
+
+test("opening a private summary rechecks scope and each source permission after confirmation", async () => {
+  const offered = action("Open private monthly expense summary")
+  for (const change of ["none", "cancel", "actorId", "organizationId", "companyId",
+    "module:reports", "report", "hr_expense", "expense_sheet", "account_move"]) {
+    const destinations: string[] = []
+    let active = scope
+    let denied = ""
+    const allows = (resource: string) => resource !== denied
+    const current = () => ({
+      actionScope: active,
+      scopeKey: JSON.stringify(active),
+      allowedModules: ["reports"],
+      permissionsReady: true,
+      allows,
+      checkPermission: (resource: string) => ({ allowed: allows(resource) }),
+    })
+    assert.equal(canDisplayAssistantAction(current(), offered), true)
+    const result = await dispatchAssistantPresentation(offered, {
+      current,
+      nativeForms: null,
+      pageComposition: () => null,
+      push: (href) => destinations.push(href),
+      reveal: () => undefined,
+      navigationGuard: {
+        proceed: (open, cancel) => {
+          assert.deepEqual(destinations, [])
+          if (change === "cancel") return cancel?.()
+          if (change in scope) active = { ...scope, [change]: "99" }
+          else denied = change
+          open()
+        },
+        register: () => () => undefined,
+        changed: () => undefined,
+      },
+    }, { isCurrent: () => true })
+    assert.equal(result, change === "none" ? "requested" : change === "cancel" ? "cancelled"
+      : change in scope ? "scope_changed" : "denied", change)
+    assert.deepEqual(destinations, change === "none"
+      ? ["/reports?tab=owner-reports&ownerReportKey=expense_posting_review_v1"] : [])
+  }
+})
 
 test("native metadata roundtrip preserves existing run, draft and guide metadata", () => {
   const native = nativeChatAction(action("Create an invoice"))
