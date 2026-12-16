@@ -25,6 +25,7 @@ fn manifest() -> ManifestV2 {
 struct Machine {
     accepted: bool,
     declined: bool,
+    fail_on_pin: bool,
     request_id: Value,
     run: Value,
 }
@@ -40,7 +41,10 @@ async fn native(
     let mut machine = machine.lock().unwrap();
     let writer = matches!(
         name.as_str(),
-        "claim_ai_symbolic_run" | "pin_ai_symbolic_observation" | "register_ai_symbolic_report"
+        "claim_ai_symbolic_run"
+            | "pin_ai_symbolic_observation"
+            | "register_ai_symbolic_report"
+            | "fail_ai_symbolic_run"
     );
     assert_eq!(
         headers[header::AUTHORIZATION],
@@ -104,38 +108,50 @@ async fn native(
             });
         }
         "confirm_ai_symbolic_run" => {
-            assert_eq!(machine.run["state"], "reserved");
-            assert_eq!(
-                params["request_sha_256"],
-                machine.run["binding"]["requestSha256"]
-            );
-            assert_eq!(params["nonce"], machine.run["nonce"]);
-            machine.run["state"] = json!("confirmed");
-            machine.run["confirmed"] = json!(true);
+            if params["request_sha_256"] != machine.run["binding"]["requestSha256"]
+                || params["nonce"] != machine.run["nonce"]
+            {
+                return StatusCode::BAD_REQUEST.into_response();
+            }
+            match machine.run["state"].as_str() {
+                Some("reserved") => {
+                    machine.run["state"] = json!("confirmed");
+                    machine.run["confirmed"] = json!(true);
+                }
+                Some("confirmed" | "claimed" | "observed" | "completed") => {}
+                _ => return StatusCode::BAD_REQUEST.into_response(),
+            }
         }
         "claim_ai_symbolic_run" => {
-            assert_eq!(machine.run["state"], "confirmed");
-            assert_eq!(
-                params["request_sha_256"],
-                machine.run["binding"]["requestSha256"]
-            );
-            assert_eq!(params["observation"], machine.run["binding"]["observation"]);
+            if machine.run["state"] != "confirmed"
+                || params["request_sha_256"] != machine.run["binding"]["requestSha256"]
+                || params["observation"] != machine.run["binding"]["observation"]
+            {
+                return StatusCode::BAD_REQUEST.into_response();
+            }
             machine.run["state"] = json!("claimed");
         }
         "pin_ai_symbolic_observation" => {
-            assert_eq!(machine.run["state"], "claimed");
+            if machine.fail_on_pin || machine.run["state"] != "claimed" {
+                return StatusCode::SERVICE_UNAVAILABLE.into_response();
+            }
             machine.run["state"] = json!("observed");
             machine.run["observationSha256"] = params["observation_sha_256"].clone();
         }
         "register_ai_symbolic_report" => {
-            assert_eq!(machine.run["state"], "observed");
-            assert_eq!(
-                machine.run["observationSha256"],
-                params["observation_sha_256"]
-            );
+            if machine.run["state"] != "observed"
+                || machine.run["observationSha256"] != params["observation_sha_256"]
+            {
+                return StatusCode::BAD_REQUEST.into_response();
+            }
             machine.run["state"] = json!("completed");
             machine.run["reportId"] = params["report_id"].clone();
             machine.run["artifactSha256"] = params["artifact_sha_256"].clone();
+        }
+        "fail_ai_symbolic_run" => {
+            if matches!(machine.run["state"].as_str(), Some("claimed" | "observed")) {
+                machine.run["state"] = json!("uncertain");
+            }
         }
         _ => panic!("unexpected native call {name}"),
     }
@@ -143,8 +159,13 @@ async fn native(
     StatusCode::NO_CONTENT.into_response()
 }
 
+struct GatewayMock {
+    api: String,
+    lose_first_reply: bool,
+}
+
 async fn gateway(
-    State(api): State<String>,
+    State(mock): State<Arc<GatewayMock>>,
     headers: HeaderMap,
     Json(mut body): Json<Value>,
 ) -> Response {
@@ -161,7 +182,7 @@ async fn gateway(
         }
         body["action"] = json!(action);
         let response = client
-            .post(format!("{api}{CALLBACK}"))
+            .post(format!("{}{CALLBACK}", mock.api))
             .header(SECRET, "test-gateway-secret")
             .header("x-stdb-identity", ACTOR)
             .bearer_auth("report-actor")
@@ -169,7 +190,9 @@ async fn gateway(
             .send()
             .await
             .unwrap();
-        assert_eq!(response.status(), StatusCode::OK, "{action}");
+        if response.status() != StatusCode::OK {
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        }
         let data: Value = response.json().await.unwrap();
         let text = data.to_string();
         for private in [
@@ -186,9 +209,9 @@ async fn gateway(
             assert_eq!(data, json!({}))
         }
         if action == "verify" {
-            // Simulate losing the response after registration. The second
-            // dispatch must verify the original without any further reads.
-            if fresh {
+            // Simulate losing the response after registration when requested.
+            // The second dispatch must verify the original without any further reads.
+            if fresh && mock.lose_first_reply {
                 return StatusCode::SERVICE_UNAVAILABLE.into_response();
             }
             return Json(
@@ -262,7 +285,10 @@ async fn exercise_pilot(paired: Option<&std::path::Path>) {
         .merge(
             Router::new()
                 .route("/v1/internal/harness/symbolic-expense", post(gateway))
-                .with_state(format!("http://{}", callback.local_addr().unwrap())),
+                .with_state(Arc::new(GatewayMock {
+                    api: format!("http://{}", callback.local_addr().unwrap()),
+                    lose_first_reply: true,
+                })),
         );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -366,4 +392,224 @@ async fn exercise_pilot(paired: Option<&std::path::Path>) {
     peer.abort();
     server.abort();
     std::fs::remove_dir_all(directory).unwrap();
+}
+
+async fn setup_pilot_harness(
+    lose_first_reply: bool,
+) -> (
+    Router,
+    Arc<Fixture>,
+    Arc<Mutex<Machine>>,
+    tokio::task::JoinHandle<()>,
+    tokio::task::JoinHandle<()>,
+    std::path::PathBuf,
+) {
+    crate::install_rustls_crypto_provider();
+    let fixture = Arc::new(Fixture {
+        expected_summary: Some(
+            "1 line lacks a receipt. No posting evidence is missing. 1 expense line totals 1234.",
+        ),
+        ..Default::default()
+    });
+    let machine = Arc::new(Mutex::new(Machine::default()));
+    let callback = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let upstream = Router::new()
+        .route("/v1/database/test-module/sql", post(mock_stdb))
+        .route(
+            "/v1/database/test-module/call/record_generated_owner_report",
+            post(mock_record),
+        )
+        .route("/v1/render/private-pdf", post(mock_pdf))
+        .with_state(fixture.clone())
+        .merge(
+            Router::new()
+                .route("/v1/database/test-module/call/:name", post(native))
+                .with_state(machine.clone()),
+        )
+        .merge(
+            Router::new()
+                .route("/v1/internal/harness/symbolic-expense", post(gateway))
+                .with_state(Arc::new(GatewayMock {
+                    api: format!("http://{}", callback.local_addr().unwrap()),
+                    lose_first_reply,
+                })),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
+    let directory = std::env::temp_dir().join(format!("expense-offer-{}", rand::random::<u64>()));
+    let mut config = crate::session::test_support::test_config(Some("report-authority"));
+    config.dev_mock_org_id = Some(42);
+    config.stdb_host = base.clone();
+    config.report_renderer_url = Some(base.clone());
+    config.ai_gateway_url = base;
+    config.report_artifact_store = crate::config::ReportArtifactStoreConfig::Local {
+        root: directory.clone(),
+    };
+    let app = proposals::test_router()
+        .with_state(Arc::new(AppState::new(config)))
+        .layer(CookieManagerLayer::new());
+    let callback_app = app.clone();
+    let peer = tokio::spawn(async move { axum::serve(callback, callback_app).await.unwrap() });
+    (app, fixture, machine, peer, server, directory)
+}
+
+async fn prepare_offer(app: &Router) -> Value {
+    let digest = manifest().design_digest;
+    let (status, _, text) = request_with_scope(
+        app,
+        Method::POST,
+        &format!("{BASE}/prepare"),
+        Some(json!({
+            "companyId": 7,
+            "proposalId": "9",
+            "designDigest": digest,
+            "date": "2026-07-01",
+            "timezone": "UTC"
+        })),
+        "report-actor",
+        Some(("42", ACTOR)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let offer: Value = serde_json::from_str(&text).unwrap();
+    json!({
+        "companyId": 7,
+        "requestId": offer["requestId"],
+        "nonce": offer["nonce"]
+    })
+}
+
+#[tokio::test]
+async fn concurrent_confirmations_observe_and_render_strictly_once() {
+    let (app, fixture, _, peer, server, directory) = setup_pilot_harness(false).await;
+    let confirm = prepare_offer(&app).await;
+    let confirm_path = format!("{BASE}/confirm");
+    let send = || {
+        request_with_scope(
+            &app,
+            Method::POST,
+            &confirm_path,
+            Some(confirm.clone()),
+            "report-actor",
+            Some(("42", ACTOR)),
+        )
+    };
+    let (first, second) = tokio::join!(send(), send());
+    assert_eq!(fixture.reads.load(Ordering::SeqCst), 1);
+    assert_eq!(fixture.renders.load(Ordering::SeqCst), 1);
+    assert_eq!(fixture.saved.lock().unwrap().len(), 1);
+    let successes: Vec<_> = [first, second]
+        .into_iter()
+        .filter(|(status, _, _)| *status == StatusCode::OK)
+        .collect();
+    assert!(!successes.is_empty(), "at least one confirm must succeed");
+    for (_, headers, pdf) in successes {
+        assert_eq!(
+            headers["x-lumiere-owner-report-id"],
+            (u64::MAX - 1).to_string()
+        );
+        assert_eq!(pdf, "%PDF-1.7 reviewed fixture 1");
+    }
+    peer.abort();
+    server.abort();
+    let _ = std::fs::remove_dir_all(directory);
+}
+
+#[tokio::test]
+async fn interrupted_execution_before_receipt_blocks_retry_without_rereading_expenses() {
+    let (app, fixture, machine, peer, server, directory) = setup_pilot_harness(false).await;
+    let confirm = prepare_offer(&app).await;
+    machine.lock().unwrap().fail_on_pin = true;
+
+    let (status, _, body) = request_with_scope(
+        &app,
+        Method::POST,
+        &format!("{BASE}/confirm"),
+        Some(confirm.clone()),
+        "report-actor",
+        Some(("42", ACTOR)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(!body.contains("%PDF-"));
+    assert_eq!(machine.lock().unwrap().run["state"], "uncertain");
+    assert_eq!(fixture.reads.load(Ordering::SeqCst), 1);
+    assert_eq!(fixture.renders.load(Ordering::SeqCst), 0);
+
+    // Re-enabling pin must NOT allow the interrupted reservation to re-read expenses.
+    machine.lock().unwrap().fail_on_pin = false;
+    let (status, _, body) = request_with_scope(
+        &app,
+        Method::POST,
+        &format!("{BASE}/confirm"),
+        Some(confirm),
+        "report-actor",
+        Some(("42", ACTOR)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(!body.contains("%PDF-"));
+    assert_eq!(fixture.reads.load(Ordering::SeqCst), 1);
+    assert_eq!(fixture.renders.load(Ordering::SeqCst), 0);
+
+    // Fresh confirmation succeeds with a new reservation.
+    let fresh_confirm = prepare_offer(&app).await;
+    let (status, _, pdf) = request_with_scope(
+        &app,
+        Method::POST,
+        &format!("{BASE}/confirm"),
+        Some(fresh_confirm),
+        "report-actor",
+        Some(("42", ACTOR)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{pdf}");
+    assert_eq!(pdf, "%PDF-1.7 reviewed fixture 1");
+    assert_eq!(fixture.reads.load(Ordering::SeqCst), 2);
+    assert_eq!(fixture.renders.load(Ordering::SeqCst), 1);
+
+    peer.abort();
+    server.abort();
+    let _ = std::fs::remove_dir_all(directory);
+}
+
+#[tokio::test]
+async fn revoked_access_after_render_blocks_delivery_without_leak() {
+    let (app, fixture, _, peer, server, directory) = setup_pilot_harness(false).await;
+    let confirm = prepare_offer(&app).await;
+    fixture.revoke_on_render.store(true, Ordering::SeqCst);
+
+    let (status, headers, body) = request_with_scope(
+        &app,
+        Method::POST,
+        &format!("{BASE}/confirm"),
+        Some(confirm.clone()),
+        "report-actor",
+        Some(("42", ACTOR)),
+    )
+    .await;
+    assert!(!status.is_success());
+    assert!(!headers.contains_key("x-lumiere-owner-report-id"));
+    assert!(!body.contains("%PDF-"));
+    assert!(!body.contains("1234"));
+    assert!(fixture.saved.lock().unwrap().is_empty());
+
+    let (status, _, body) = request_with_scope(
+        &app,
+        Method::POST,
+        &format!("{BASE}/confirm"),
+        Some(confirm),
+        "report-actor",
+        Some(("42", ACTOR)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(!body.contains("%PDF-"));
+    assert_eq!(fixture.reads.load(Ordering::SeqCst), 1);
+    assert_eq!(fixture.renders.load(Ordering::SeqCst), 1);
+
+    peer.abort();
+    server.abort();
+    let _ = std::fs::remove_dir_all(directory);
 }

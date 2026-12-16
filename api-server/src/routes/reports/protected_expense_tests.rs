@@ -20,6 +20,9 @@ mod program;
 #[path = "protected_expense_tests/pilot.rs"]
 mod pilot;
 
+#[path = "protected_expense_tests/consent.rs"]
+mod consent;
+
 const ACTOR: &str = "abababababababababababababababababababababababababababababababab";
 const OTHER_ACTOR: &str = "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd";
 const PREVIEW: &str = "/reports/expense_posting_review_v1/preview";

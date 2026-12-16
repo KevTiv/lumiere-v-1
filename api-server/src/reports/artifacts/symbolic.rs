@@ -81,7 +81,7 @@ impl SymbolicSave {
         )
     }
 
-    fn encode(
+    pub(super) fn encode(
         scope: ReportScope,
         queried_at: String,
         parent: Option<u64>,
@@ -269,6 +269,69 @@ pub(crate) async fn record_work_program(
     })
 }
 
+#[allow(dead_code)]
+#[derive(Debug, Clone)]
+pub(crate) struct VerifiedSymbolicPair {
+    pub pdf_bytes: Vec<u8>,
+    pub scope: ReportScope,
+    pub is_work_program: bool,
+}
+
+/// Verify both the PDF object (hash + scoped key binding) and its paired
+/// `.private.json` sidecar (SHA-256 digest + exact `parameters_json` match +
+/// scope/run/witness integrity). Fails closed if either object is missing,
+/// truncated, corrupted, or substituted.
+pub(crate) async fn verify_symbolic_artifact_pair(
+    store: &ReportArtifactStoreConfig,
+    artifact: &GeneratedOwnerReportArtifactRow,
+    organization: u64,
+    actor: &str,
+    expected_program: Option<(&RunBinding, &Receipt)>,
+) -> Result<VerifiedSymbolicPair, ApiError> {
+    let private = read_context(store, artifact, organization, actor).await?;
+    let is_work_program = program_layout(&artifact.parameters_json)?;
+    if is_work_program {
+        let witness = private
+            .program
+            .as_ref()
+            .ok_or_else(artifact_integrity_error)?;
+        if !witness.run.valid()
+            || witness.run.organization_id != organization
+            || witness.run.company_id != artifact.company_id
+            || witness.run.actor_identity != actor
+            || witness.observation_digest().is_none()
+        {
+            return Err(artifact_integrity_error());
+        }
+        if let Some((expected_run, expected_receipt)) = expected_program {
+            if expected_receipt.report_id == 0
+                || !digest_text(&expected_receipt.artifact_sha256)
+                || !digest_text(&expected_receipt.observation_sha256)
+                || artifact.output_hash != format!("sha256:{}", expected_receipt.artifact_sha256)
+                || &witness.run != expected_run
+                || witness.observation_digest().as_deref()
+                    != Some(expected_receipt.observation_sha256.as_str())
+            {
+                return Err(artifact_integrity_error());
+            }
+        }
+    } else if expected_program.is_some() {
+        return Err(artifact_integrity_error());
+    }
+    let pdf_bytes = read_artifact(store, &artifact.artifact_key)
+        .await?
+        .ok_or_else(artifact_integrity_error)?;
+    if pdf_bytes.is_empty() {
+        return Err(artifact_integrity_error());
+    }
+    verify_artifact_bytes(artifact, &pdf_bytes)?;
+    Ok(VerifiedSymbolicPair {
+        pdf_bytes,
+        scope: private.scope,
+        is_work_program,
+    })
+}
+
 /// Verify both objects under an exact authenticated principal. Never infer
 /// success from a matching PDF hash alone, or rerun a missing observation.
 pub(crate) async fn read_work_program(
@@ -293,22 +356,17 @@ pub(crate) async fn read_work_program(
         context.actor_identity(),
     )
     .await?;
-    if artifact.company_id != run.company_id
-        || artifact.output_hash != format!("sha256:{}", receipt.artifact_sha256)
-    {
+    if artifact.company_id != run.company_id {
         return Err(artifact_integrity_error());
     }
     let store = &state.config.report_artifact_store;
-    let private = read_context(store, &artifact, run.organization_id, &run.actor_identity).await?;
-    let witness = private.program.ok_or_else(artifact_integrity_error)?;
-    if &witness.run != run
-        || witness.observation_digest().as_ref() != Some(&receipt.observation_sha256)
-    {
-        return Err(artifact_integrity_error());
-    }
-    let bytes = read_artifact(store, &artifact.artifact_key)
-        .await?
-        .ok_or_else(artifact_integrity_error)?;
-    verify_artifact_bytes(&artifact, &bytes)?;
-    Ok(bytes)
+    let verified = verify_symbolic_artifact_pair(
+        store,
+        &artifact,
+        run.organization_id,
+        &run.actor_identity,
+        Some((run, receipt)),
+    )
+    .await?;
+    Ok(verified.pdf_bytes)
 }

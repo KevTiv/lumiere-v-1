@@ -33,6 +33,7 @@ struct Fixture {
     wrong_nonce: bool,
     wrong_placement: bool,
     lose_ack: bool,
+    fail_observe: bool,
     redirect: bool,
     unexpected_redirect: bool,
     calls: Vec<String>,
@@ -94,7 +95,9 @@ async fn reports(
     let payload = match action {
         "grant" | "confirm" => {
             if action == "confirm" {
-                assert!(!fixture.confirmed);
+                if fixture.confirmed {
+                    return StatusCode::CONFLICT.into_response();
+                }
                 fixture.confirmed = true;
             }
             json!({"binding":binding,"manifestJson":manifest.canonical().unwrap(),
@@ -102,14 +105,26 @@ async fn reports(
                    "nonce":if fixture.wrong_nonce{REQUEST}else{NONCE}})
         }
         "observe" => {
-            assert!(fixture.confirmed);
-            assert!(fixture.checkpoint.is_some());
-            assert_eq!(fixture.execution.as_ref().unwrap()["status"], "claimed");
+            if !fixture.confirmed
+                || fixture.checkpoint.is_none()
+                || fixture
+                    .execution
+                    .as_ref()
+                    .and_then(|e| e["status"].as_str())
+                    != Some("claimed")
+            {
+                return StatusCode::CONFLICT.into_response();
+            }
             fixture.observed += 1;
+            if fixture.fail_observe {
+                return StatusCode::SERVICE_UNAVAILABLE.into_response();
+            }
             json!({})
         }
         "verify" => {
-            assert_eq!(fixture.observed, 1);
+            if fixture.observed != 1 || fixture.fail_observe {
+                return StatusCode::CONFLICT.into_response();
+            }
             json!({"binding":binding,"reportId":9,"artifactSha256":"d".repeat(64)})
         }
         _ => panic!("unsupported callback"),
@@ -175,14 +190,18 @@ async fn reduce(
         "record_ai_program_checkpoint" => {
             assert_eq!(args[1], company);
             assert_eq!(args[2], run);
-            assert!(fixture.checkpoint.is_none());
+            if fixture.checkpoint.is_some() {
+                return StatusCode::CONFLICT;
+            }
             let data = &args[3];
             fixture.checkpoint = Some(json!({"id":1,"shadowProfileRef":data["program_ref"],
                 "outputJson":data["checkpoint_json"],"requestHash":data["checkpoint_hash"],"model":data["graph_hash"]}));
         }
         "claim_ai_capability_execution" => {
             assert!(fixture.checkpoint.is_some());
-            assert!(fixture.execution.is_none());
+            if fixture.execution.is_some() {
+                return StatusCode::CONFLICT;
+            }
             assert_eq!(args[1]["capability"], SYMBOLIC_EXPENSE_READ);
             assert_eq!(args[1]["company_id"], company);
             assert_eq!(args[1]["run_id"], run);
@@ -452,4 +471,100 @@ async fn pilot_rejects_bad_context_unsupported_actions_stale_grants_and_redirect
     let fixture = pilot.fixture.lock().unwrap();
     assert!(!fixture.unexpected_redirect && !fixture.confirmed);
     assert_eq!(fixture.observed, 0);
+}
+
+#[tokio::test]
+async fn concurrent_gateway_confirmations_observe_strictly_once() {
+    let pilot = Pilot::start().await;
+    let (first, second) = tokio::join!(
+        pilot.send("pilot", "confirm").send(),
+        pilot.send("pilot", "confirm").send()
+    );
+    let statuses = [first.unwrap().status(), second.unwrap().status()];
+    assert!(
+        statuses.contains(&StatusCode::OK),
+        "at least one concurrent confirm should succeed: {statuses:?}"
+    );
+    assert!(
+        statuses
+            .iter()
+            .all(|status| *status == StatusCode::OK || *status == StatusCode::SERVICE_UNAVAILABLE),
+        "unexpected statuses: {statuses:?}"
+    );
+    let fixture = pilot.fixture.lock().unwrap();
+    assert_eq!(fixture.observed, 1);
+    assert_eq!(fixture.execution.as_ref().unwrap()["status"], "succeeded");
+}
+
+#[tokio::test]
+async fn interrupted_observation_cannot_retry_without_fresh_confirmation() {
+    let pilot = Pilot::start().await;
+    pilot.fixture.lock().unwrap().fail_observe = true;
+    pilot
+        .invoke("confirm", StatusCode::SERVICE_UNAVAILABLE)
+        .await;
+    assert_eq!(pilot.fixture.lock().unwrap().observed, 1);
+    assert_eq!(
+        pilot.fixture.lock().unwrap().execution.as_ref().unwrap()["status"],
+        "claimed"
+    );
+
+    // Retrying either resume or confirm must NOT call observe a second time.
+    pilot
+        .invoke("resume", StatusCode::SERVICE_UNAVAILABLE)
+        .await;
+    pilot
+        .invoke("confirm", StatusCode::SERVICE_UNAVAILABLE)
+        .await;
+    assert_eq!(pilot.fixture.lock().unwrap().observed, 1);
+}
+
+#[tokio::test]
+async fn gateway_enforces_distinct_service_principals_and_matching_placement() {
+    let fixture = Shared::default();
+    let server = ledger()
+        .route(CALLBACK, post(reports))
+        .with_state(fixture.clone());
+    let url = serve(server).await;
+
+    for (reader_token, reader_module, actor_token) in [
+        ("stdb-secret-token", "tenant_module", "actor-token"),
+        ("gateway-secret", "tenant_module", "actor-token"),
+        ("private-reader-token", "other_module", "actor-token"),
+        ("private-reader-token", "tenant_module", "stdb-secret-token"),
+        (
+            "private-reader-token",
+            "tenant_module",
+            "private-reader-token",
+        ),
+        ("private-reader-token", "tenant_module", "gateway-secret"),
+    ] {
+        let mut config = test_support::config();
+        config.api_server_url = Some(url.clone());
+        config.stdb_host = url.clone();
+        config.internal_secret = Some("gateway-secret".into());
+        let mut state = test_support::state(config).await;
+        state.spend_read_stdb = Some(Arc::new(StdbClient::new(
+            url.clone(),
+            reader_module.into(),
+            reader_token.into(),
+        )));
+        let app = Router::new().route("/pilot", route(true)).with_state(state);
+        let origin = serve(app).await;
+        let actor = ActorContext::new(&"a".repeat(64), actor_token, 7, 42).unwrap();
+        let response = reqwest::Client::new()
+            .post(format!("{origin}/pilot"))
+            .header(SECRET, "gateway-secret")
+            .headers(actor.headers().unwrap())
+            .json(&request("confirm"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            response.status(),
+            StatusCode::SERVICE_UNAVAILABLE,
+            "reader={reader_token} module={reader_module} actor={actor_token}"
+        );
+    }
+    assert!(fixture.lock().unwrap().calls.is_empty());
 }

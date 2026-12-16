@@ -35,6 +35,7 @@ pub(super) async fn dispatch(
     req: &Confirm,
     confirmed: bool,
 ) -> Result<ResultRef, ApiError> {
+    pilot.check_distinct_principals(state, &actor.token)?;
     let response = native::transport()?
         .post(gateway_url(&state.config.ai_gateway_url)?)
         .timeout(Duration::from_secs(120))
@@ -113,6 +114,7 @@ pub(super) async fn callback(
     {
         return Err(ApiError::Unauthorized);
     }
+    pilot.check_distinct_principals(&state, &session.stdb_token)?;
     let admission = ProtectedReportAdmission::for_expense(
         &state,
         &session,

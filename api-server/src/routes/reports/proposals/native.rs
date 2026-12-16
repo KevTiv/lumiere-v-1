@@ -121,12 +121,7 @@ impl<'a> ReportWriter<'a> {
         session: &ApiSession,
         pilot: &Pilot,
     ) -> Result<Self, ApiError> {
-        if pilot.writer_token.is_empty()
-            || pilot.writer_token == session.stdb_token
-            || state.stdb.token() == pilot.writer_token
-        {
-            return Err(unavailable());
-        }
+        pilot.check_distinct_principals(state, &session.stdb_token)?;
         let client = state
             .client_with_token(&pilot.writer_token)
             .with_http_client(transport()?);

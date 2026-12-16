@@ -39,6 +39,8 @@ use crate::{
     web_session::{presented_api_token, require_org, resolve_session},
 };
 
+#[path = "consent.rs"]
+mod consent;
 mod gateway;
 mod native;
 pub(super) use native::ReportWriter;
@@ -49,6 +51,28 @@ const GATEWAY_SECRET: &str = "x-lumiere-gateway-secret";
 struct Pilot {
     gateway_secret: String,
     writer_token: String,
+}
+
+impl Pilot {
+    fn check_distinct_principals(
+        &self,
+        state: &AppState,
+        actor_token: &str,
+    ) -> Result<(), ApiError> {
+        let tokens = [
+            self.gateway_secret.as_str(),
+            self.writer_token.as_str(),
+            state.stdb.token(),
+            actor_token,
+        ];
+        let valid = tokens.iter().enumerate().all(|(index, token)| {
+            !token.is_empty() && token.trim() == *token && !tokens[..index].contains(token)
+        });
+        if !valid {
+            return Err(unavailable());
+        }
+        Ok(())
+    }
 }
 
 pub(super) fn router() -> Router<Arc<AppState>> {
@@ -82,6 +106,7 @@ fn pilot_router(pilot: Pilot) -> Router<Arc<AppState>> {
         .route(&format!("{base}/decline"), post(decline))
         .route(&format!("{base}/prepare"), post(prepare))
         .route(&format!("{base}/confirm"), post(confirm))
+        .merge(consent::routes())
         .route(
             "/reports/internal/symbolic-expense",
             post(gateway::callback),
@@ -425,7 +450,14 @@ async fn confirm(
     )
     .await?;
     run.authorize(&admission, &req.nonce)?;
+    if !matches!(
+        run.state.as_str(),
+        "reserved" | "confirmed" | "claimed" | "observed" | "completed"
+    ) {
+        return Err(stale());
+    }
     let token = presented_api_token(&headers, &cookies)?;
+    pilot.check_distinct_principals(&state, &token)?;
     let actor = ActorContext::new(
         admission.context.actor_identity(),
         &token,

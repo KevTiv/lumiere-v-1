@@ -463,10 +463,9 @@ async fn execute(state: &AppState, client: ReportsClient<'_>) -> Result<PrivateR
     ensure!(
         writer.base_url() == reader.base_url()
             && writer.module() == reader.module()
-            && tokens
-                .iter()
-                .enumerate()
-                .all(|(index, token)| !token.trim().is_empty() && !tokens[..index].contains(token)),
+            && tokens.iter().enumerate().all(|(index, token)| {
+                !token.is_empty() && token.trim() == *token && !tokens[..index].contains(token)
+            }),
         "invalid private service credentials"
     );
     let checkpoint_reader = writer.with_query_limits(2, 64 * 1024)?;
@@ -502,12 +501,17 @@ async fn handle(
         return Err(StatusCode::NOT_FOUND);
     }
     let secret = state.config.internal_secret.as_deref().ok_or(unavailable)?;
+    let supplied = headers.get(SECRET).ok_or(StatusCode::UNAUTHORIZED)?;
+    let secret_mismatch = Sha256::digest(secret.as_bytes())
+        .iter()
+        .zip(Sha256::digest(supplied.as_bytes()))
+        .fold(0u8, |acc, (a, b)| acc | (a ^ b));
     if headers.contains_key(header::ORIGIN)
         || headers.contains_key("sec-fetch-site")
         || headers.contains_key(header::COOKIE)
         || headers.contains_key(header::AUTHORIZATION)
         || headers.get_all(SECRET).iter().count() != 1
-        || headers.get(SECRET).and_then(|v| v.to_str().ok()) != Some(secret)
+        || secret_mismatch != 0
     {
         return Err(StatusCode::UNAUTHORIZED);
     }
