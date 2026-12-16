@@ -1548,6 +1548,21 @@
     "claim_project_delivery": "erp.claim_project_delivery",
     "record_project_delivery": "erp.record_project_delivery",
     "dispatch_cycle_count_rotation": "erp.dispatch_cycle_count_rotation",
-    "set_cycle_count_rotation_paused": "erp.set_cycle_count_rotation_paused"
+    "set_cycle_count_rotation_paused": "erp.set_cycle_count_rotation_paused",
+    "configure_ai_symbolic_endpoint": "erp.configure_ai_symbolic_endpoint",
+    "set_ai_symbolic_endpoint_enabled": "erp.set_ai_symbolic_endpoint_enabled",
+    "set_ai_symbolic_grant": "erp.set_ai_symbolic_grant",
+    "submit_ai_symbolic_proposal": "erp.submit_ai_symbolic_proposal",
+    "decide_ai_symbolic_proposal": "erp.decide_ai_symbolic_proposal",
+    "list_ai_symbolic_proposals": "erp.list_ai_symbolic_proposals",
+    "reserve_ai_symbolic_run": "erp.reserve_ai_symbolic_run",
+    "confirm_ai_symbolic_run": "erp.confirm_ai_symbolic_run",
+    "cancel_ai_symbolic_run": "erp.cancel_ai_symbolic_run",
+    "claim_ai_symbolic_run": "erp.claim_ai_symbolic_run",
+    "pin_ai_symbolic_observation": "erp.pin_ai_symbolic_observation",
+    "register_ai_symbolic_report": "erp.register_ai_symbolic_report",
+    "fail_ai_symbolic_run": "erp.fail_ai_symbolic_run",
+    "get_ai_symbolic_run": "erp.get_ai_symbolic_run",
+    "get_ai_symbolic_report_run": "erp.get_ai_symbolic_report_run"
   }
 }

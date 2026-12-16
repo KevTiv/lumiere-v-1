@@ -5308,6 +5308,66 @@
       "name": "set_cycle_count_rotation_paused",
       "exposure": "session",
       "reason": "spacetimedb/src/inventory/cycle_count/rotation.rs: the authorized count planner sets explicit pause state on a single company-scoped batch"
+    },
+    {
+      "name": "configure_ai_symbolic_endpoint",
+      "exposure": "denied",
+      "reason": "Private symbolic proposal operation. Only dedicated, authorized callers may invoke this reducer."
+    },
+    {
+      "name": "set_ai_symbolic_endpoint_enabled",
+      "exposure": "denied",
+      "reason": "Private symbolic proposal operation. Only dedicated, authorized callers may invoke this reducer."
+    },
+    {
+      "name": "set_ai_symbolic_grant",
+      "exposure": "denied",
+      "reason": "Private symbolic proposal operation. Only dedicated, authorized callers may invoke this reducer."
+    },
+    {
+      "name": "submit_ai_symbolic_proposal",
+      "exposure": "denied",
+      "reason": "Private symbolic proposal operation. Only dedicated, authorized callers may invoke this reducer."
+    },
+    {
+      "name": "decide_ai_symbolic_proposal",
+      "exposure": "denied",
+      "reason": "Private symbolic proposal operation. Only dedicated, authorized callers may invoke this reducer."
+    },
+    {
+      "name": "reserve_ai_symbolic_run",
+      "exposure": "denied",
+      "reason": "Private symbolic run operation. Only dedicated, authorized callers may invoke this reducer."
+    },
+    {
+      "name": "confirm_ai_symbolic_run",
+      "exposure": "denied",
+      "reason": "Private symbolic run operation. Only dedicated, authorized callers may invoke this reducer."
+    },
+    {
+      "name": "cancel_ai_symbolic_run",
+      "exposure": "denied",
+      "reason": "Private symbolic run operation. Only dedicated, authorized callers may invoke this reducer."
+    },
+    {
+      "name": "claim_ai_symbolic_run",
+      "exposure": "denied",
+      "reason": "Private symbolic run operation. Only dedicated, authorized callers may invoke this reducer."
+    },
+    {
+      "name": "pin_ai_symbolic_observation",
+      "exposure": "denied",
+      "reason": "Private symbolic run operation. Only dedicated, authorized callers may invoke this reducer."
+    },
+    {
+      "name": "register_ai_symbolic_report",
+      "exposure": "denied",
+      "reason": "Private symbolic run operation. Only dedicated, authorized callers may invoke this reducer."
+    },
+    {
+      "name": "fail_ai_symbolic_run",
+      "exposure": "denied",
+      "reason": "Private symbolic run operation. Only dedicated, authorized callers may invoke this reducer."
     }
   ]
 }

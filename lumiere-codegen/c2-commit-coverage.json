@@ -521,6 +521,155 @@
       ]
     },
     {
+      "source": "spacetimedb/src/ai/symbolic_proposals.rs",
+      "function": "configure_ai_symbolic_endpoint",
+      "operation": "configure_ai_symbolic_endpoint",
+      "operation_id": "erp.configure_ai_symbolic_endpoint",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ],
+      "change_helpers": [
+        "store_endpoint",
+        "audited_change"
+      ]
+    },
+    {
+      "source": "spacetimedb/src/ai/symbolic_proposals.rs",
+      "function": "set_ai_symbolic_endpoint_enabled",
+      "operation": "set_ai_symbolic_endpoint_enabled",
+      "operation_id": "erp.set_ai_symbolic_endpoint_enabled",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ],
+      "change_helpers": [
+        "store_endpoint",
+        "audited_change"
+      ]
+    },
+    {
+      "source": "spacetimedb/src/ai/symbolic_proposals.rs",
+      "function": "set_ai_symbolic_grant",
+      "operation": "set_ai_symbolic_grant",
+      "operation_id": "erp.set_ai_symbolic_grant",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ],
+      "change_helpers": [
+        "store_grant",
+        "audited_change"
+      ]
+    },
+    {
+      "source": "spacetimedb/src/ai/symbolic_proposals.rs",
+      "function": "submit_ai_symbolic_proposal",
+      "operation": "submit_ai_symbolic_proposal",
+      "operation_id": "erp.submit_ai_symbolic_proposal",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ],
+      "change_helpers": [
+        "store_proposal",
+        "audited_change"
+      ]
+    },
+    {
+      "source": "spacetimedb/src/ai/symbolic_proposals.rs",
+      "function": "decide_ai_symbolic_proposal",
+      "operation": "decide_ai_symbolic_proposal",
+      "operation_id": "erp.decide_ai_symbolic_proposal",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ],
+      "change_helpers": [
+        "store_proposal",
+        "audited_change"
+      ]
+    },
+    {
+      "source": "spacetimedb/src/ai/symbolic_runs.rs",
+      "function": "reserve_ai_symbolic_run",
+      "operation": "reserve_ai_symbolic_run",
+      "operation_id": "erp.reserve_ai_symbolic_run",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ],
+      "change_helpers": [
+        "commit_changes"
+      ]
+    },
+    {
+      "source": "spacetimedb/src/ai/symbolic_runs.rs",
+      "function": "confirm_ai_symbolic_run",
+      "operation": "confirm_ai_symbolic_run",
+      "operation_id": "erp.confirm_ai_symbolic_run",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ],
+      "change_helpers": [
+        "commit_changes"
+      ]
+    },
+    {
+      "source": "spacetimedb/src/ai/symbolic_runs.rs",
+      "function": "cancel_ai_symbolic_run",
+      "operation": "cancel_ai_symbolic_run",
+      "operation_id": "erp.cancel_ai_symbolic_run",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ],
+      "change_helpers": [
+        "commit_changes"
+      ]
+    },
+    {
+      "source": "spacetimedb/src/ai/symbolic_runs.rs",
+      "function": "claim_ai_symbolic_run",
+      "operation": "claim_ai_symbolic_run",
+      "operation_id": "erp.claim_ai_symbolic_run",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ],
+      "change_helpers": [
+        "commit_changes"
+      ]
+    },
+    {
+      "source": "spacetimedb/src/ai/symbolic_runs.rs",
+      "function": "pin_ai_symbolic_observation",
+      "operation": "pin_ai_symbolic_observation",
+      "operation_id": "erp.pin_ai_symbolic_observation",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ],
+      "change_helpers": [
+        "commit_changes"
+      ]
+    },
+    {
+      "source": "spacetimedb/src/ai/symbolic_runs.rs",
+      "function": "register_ai_symbolic_report",
+      "operation": "register_ai_symbolic_report",
+      "operation_id": "erp.register_ai_symbolic_report",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ],
+      "change_helpers": [
+        "commit_changes"
+      ]
+    },
+    {
+      "source": "spacetimedb/src/ai/symbolic_runs.rs",
+      "function": "fail_ai_symbolic_run",
+      "operation": "fail_ai_symbolic_run",
+      "operation_id": "erp.fail_ai_symbolic_run",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ],
+      "change_helpers": [
+        "commit_changes"
+      ]
+    },
+    {
       "source": "spacetimedb/src/ai/work_programs.rs",
       "function": "save_ai_work_program_draft",
       "operation": "save_ai_work_program_draft",
@@ -529,6 +678,7 @@
         "upsert_stdb_row"
       ],
       "change_helpers": [
+        "save_draft_rows",
         "audited_changes"
       ]
     },
