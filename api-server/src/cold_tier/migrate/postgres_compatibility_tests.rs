@@ -10,6 +10,7 @@ mod business_history;
 mod import_reviews;
 mod knowledge_guides;
 mod record_creations;
+mod symbolic;
 mod work_programs;
 
 static DATABASE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
