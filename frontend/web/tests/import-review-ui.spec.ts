@@ -1166,17 +1166,34 @@ async function importHandoffFixture(
 ) {
   await mockProductVocabulary(page)
   await mockCsvInspection(page, "draft-products.csv", "name,price,cost\nDraft product,12.50,8.25")
+  const original = source()
+  // The reviewed export goes straight through the native product preview.
+  // Quantity and sale totals are review context, not product columns.
+  const values = {
+    ...original.values,
+    name: "Reviewed sausage",
+    active: "true",
+    quantity: "1",
+    unit_price: "4800",
+    amount: "4800",
+    sale_price: "4800",
+    cost_price: "3000",
+    source_unit: "pack",
+  }
   const item: ReviewRow = {
-    ...source(),
-    values: {
-      ...source().values,
-      quantity: "1",
-      unit_price: "4800",
-      amount: "4800",
-      sale_price: "4800",
-      cost_price: "3000",
-      source_unit: "pack",
+    ...original,
+    source: {
+      ...original.source,
+      fields: [
+        { key: "name", label: "Name", kind: "text", required: true, sourceValue: values.name },
+        { key: "active", label: "Active", kind: "text", required: true, sourceValue: values.active },
+        ...original.source.fields.map(field =>
+          ["quantity", "unit_price", "amount"].includes(field.key) ? { ...field, export: false } : field,
+        ),
+      ],
+      proposed: values,
     },
+    values,
     state: "confirmed",
     revision: 2,
     reason: "Confirmed source values",
@@ -1574,16 +1591,20 @@ test("review handoff keeps the selected file and edited mapping on cancel, and r
     await expect(sourceName("draft-products.csv")).toHaveCount(0)
     await expect(preview).toBeHidden()
     await expect(mapping).toBeHidden()
+    await expect(wizard.getByRole("button", { name: "Analyze with AI", exact: true })).toHaveCount(0)
     await wizard
-      .getByRole("button", { name: "Analyze with AI", exact: true })
+      .getByRole("button", { name: "Preview prepared product CSV", exact: true })
       .click()
-    await expect(mapping).toBeVisible()
-    expect(fixture.analyses).toHaveLength(2)
-    expect(fixture.analyses[1]!.csvText).toContain("4800")
-    expect(fixture.analyses[1]!.csvText).not.toContain("Draft product")
-    expect(fixture.analyses[1]!.headers).toEqual(
-      expect.arrayContaining(["sale_price", "cost_price", "_review_item_id"]),
-    )
+    await expect(preview).toBeVisible()
+    await expect(preview).toContainText("Reviewed sausage")
+    await expect(preview).not.toContainText("Draft product")
+    await expect(preview.getByRole("columnheader", { name: "sale_price" })).toBeVisible()
+    await expect(preview.getByRole("columnheader", { name: "cost_price" })).toBeVisible()
+    await expect(preview.getByText("4800", { exact: true })).toBeVisible()
+    await expect(preview.getByText("3000", { exact: true })).toBeVisible()
+    await expect(wizard.getByRole("button", { name: "Import", exact: true })).toBeEnabled()
+    expect(fixture.analyses).toHaveLength(1)
+    expect(fixture.previews).toHaveLength(1)
     expect(fixture.imports).toEqual([])
   } finally {
     fixture.releaseAnalysis()
