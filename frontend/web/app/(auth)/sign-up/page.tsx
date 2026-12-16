@@ -10,7 +10,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter }
 import { Input } from "@lumiere/ui/components/input"
 import { Label } from "@lumiere/ui/components/label"
 import { redirectToWorkOsSignUp } from "@/app/actions/workos-auth"
-import { phCapture } from "@/lib/posthog-browser"
+import { phCapture, phCaptureException } from "@/lib/posthog-browser"
 
 import { useWorkOsAuthMode } from '@/lib/auth-mode-context'
 
@@ -40,14 +40,14 @@ export default function SignUpPage() {
       })
       const data = await res.json()
       if (!res.ok) {
-        phCapture("user_sign_up_failed", { method: "email" })
+        phCapture("user_sign_up_failed")
         setError(data.error ?? t("auth.errors.signUpFailed"))
         return
       }
       phCapture("user_signed_up", { method: "email" })
       router.push(data.redirectTo ?? "/onboarding")
     } catch {
-      phCapture("user_sign_up_failed", { method: "email" })
+      phCaptureException()
       setError(t("auth.errors.generic"))
     } finally {
       setLoading(false)

@@ -14,6 +14,7 @@ members = [
     "crates/product-analytics",
     "crates/finance-review-core",
     "crates/file-inspection",
+    "crates/report-schedule",
 ]
 
 [workspace.package]
@@ -60,6 +61,7 @@ lumiere-product-analytics = { path = "crates/product-analytics" }
 lumiere-finance-review-core = { path = "crates/finance-review-core" }
 lumiere-file-inspection = { path = "crates/file-inspection" }
 lumiere-presentation-core = { path = "crates/presentation-core" }
+lumiere-policy-core = { path = "crates/policy-core" }
 
 [profile.release]
 opt-level = 3

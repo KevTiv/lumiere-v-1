@@ -5,7 +5,7 @@
 /// |-------|-------------|
 /// | **KnowledgeArticleCategory** | Article categories |
 /// | **KnowledgeArticle** | Wiki articles with hierarchy and access control |
-use crate::core::business_changes::write_business_audit;
+use crate::core::business_changes::{history_fields, write_business_audit};
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::organization::company_id_from_scope;
@@ -270,7 +270,10 @@ pub fn update_knowledge_category(
         changed_fields.push("sequence");
     }
 
-    ctx.db.kb_category().id().update(new_cat);
+    let history =
+        |source: &KnowledgeArticleCategory| history_fields!(source, name, color, sequence);
+    let history_before = history(&cat);
+    let saved = ctx.db.kb_category().id().update(new_cat);
 
     write_business_audit(
         ctx,
@@ -285,7 +288,8 @@ pub fn update_knowledge_category(
             new_values: None,
             changed_fields: changed_fields.into_iter().map(|s| s.to_string()).collect(),
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&saved)),
     )?;
 
     log::info!("Knowledge category updated: id={}", category_id);
@@ -495,7 +499,9 @@ pub fn update_knowledge_article(
         changed_fields.push("metadata");
     }
 
-    ctx.db.knowledge_article().id().update(new_article);
+    let history = |source: &KnowledgeArticle| history_fields!(source, name, is_published);
+    let history_before = history(&article);
+    let saved = ctx.db.knowledge_article().id().update(new_article);
 
     write_business_audit(
         ctx,
@@ -510,7 +516,8 @@ pub fn update_knowledge_article(
             new_values: None,
             changed_fields: changed_fields.into_iter().map(|s| s.to_string()).collect(),
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&saved)),
     )?;
 
     log::info!("Knowledge article updated: id={}", article_id);

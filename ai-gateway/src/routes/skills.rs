@@ -163,6 +163,26 @@ pub(crate) struct CompanySetup {
     company_id: u64,
     status: &'static str,
     message: &'static str,
+    stage: &'static str,
+    execution_readiness: &'static str,
+}
+
+impl CompanySetup {
+    fn binding_setup(company_id: u64, status: &'static str) -> Self {
+        Self {
+            company_id,
+            status,
+            stage: "company_defaults_checked",
+            execution_readiness: "not_verified",
+            message: match status {
+                "profile_required" => {
+                    "Ask a platform administrator to publish a default AI profile for this company."
+                }
+                "preserved" => "Existing company AI settings were preserved.",
+                _ => "Company AI defaults are configured. Open the Assistant to verify chat.",
+            },
+        }
+    }
 }
 
 /// Explicit catalog repair through the administrator's canonical API session.
@@ -191,6 +211,7 @@ pub async fn post_provision_surfaces(
     .map_err(setup_error)?;
     let skills;
     let company_setup = if let Some(company_id) = req.company_id {
+        writer.require_company_setup().map_err(setup_error)?;
         // Reuse the explicitly approved company harness binding. A missing profile
         // is an actionable setup state, never permission to select an arbitrary agent.
         if let Some((agent_id, policy)) = company_harness_binding(
@@ -213,11 +234,14 @@ pub async fn post_provision_surfaces(
             let bound = company_chat_bound(state.stdb.as_ref(), req.org_id, company_id, agent_id)
                 .await
                 .map_err(AppError::from_agent_resolution)?;
-            Some(CompanySetup {
+            Some(CompanySetup::binding_setup(
                 company_id,
-                status: if bound { "configured" } else { "preserved" },
-                message: "Default AI bindings applied where eligible. Existing custom settings and disabled features are preserved.",
-            })
+                if bound {
+                    "bindings_applied"
+                } else {
+                    "preserved"
+                },
+            ))
         } else {
             writer
                 .enroll_company_defaults(company_id)
@@ -226,18 +250,10 @@ pub async fn post_provision_surfaces(
             skills = existing_generation_surfaces(state.stdb.as_ref(), req.org_id)
                 .await
                 .map_err(setup_error)?;
-            let status = managed_company_setup_status(state.stdb.as_ref(), req.org_id, company_id)
+            let status = company_chat_setup_status(state.stdb.as_ref(), req.org_id, company_id)
                 .await
                 .map_err(AppError::from_agent_resolution)?;
-            Some(CompanySetup {
-                company_id,
-                status,
-                message: match status {
-                    "configured" => "The platform AI profile is applied. Existing custom settings and disabled features are preserved.",
-                    "preserved" => "Existing AI settings are preserved. This company's chat binding is disabled or unavailable; review the company configuration before using chat.",
-                    _ => "No managed AI defaults were applied. A platform administrator must configure an available profile, or review this organization's existing custom setup.",
-                },
-            })
+            Some(CompanySetup::binding_setup(company_id, status))
         }
     } else {
         skills = writer
@@ -252,31 +268,21 @@ pub async fn post_provision_surfaces(
     }))
 }
 
-async fn managed_company_setup_status(
+async fn company_chat_setup_status(
     reader: &stdb_client::StdbClient,
     org_id: u64,
     company_id: u64,
 ) -> anyhow::Result<&'static str> {
-    let rows = reader.query_sql(&format!(
-        "SELECT agent_id, is_enabled FROM ai_managed_enrollment WHERE organization_id = {org_id} LIMIT 2"
-    )).await?;
-    let [row] = rows.as_slice() else {
+    // Enrollment owns its private state. Report the company's actual chat
+    // binding so setup also works with a non-owner gateway identity.
+    let Some((agent_id, _)) =
+        company_harness_binding(reader, org_id, company_id, "rag_generation").await?
+    else {
         return Ok("profile_required");
     };
-    if row
-        .get("isEnabled")
-        .or_else(|| row.get("is_enabled"))
-        .and_then(serde_json::Value::as_bool)
-        != Some(true)
-    {
-        return Ok("preserved");
-    }
-    let Some(agent_id) = crate::wire_decode::row_u64(row, "agentId", "agent_id") else {
-        return Ok("preserved");
-    };
     Ok(
-        if company_chat_bound(reader, org_id, company_id, agent_id).await? {
-            "configured"
+        if company_chat_agent_available(reader, org_id, company_id, agent_id).await? {
+            "bindings_applied"
         } else {
             "preserved"
         },
@@ -284,6 +290,19 @@ async fn managed_company_setup_status(
 }
 
 async fn company_chat_bound(
+    reader: &stdb_client::StdbClient,
+    org_id: u64,
+    company_id: u64,
+    agent_id: u64,
+) -> anyhow::Result<bool> {
+    let binding = company_harness_binding(reader, org_id, company_id, "rag_generation").await?;
+    if !binding.is_some_and(|(bound, _)| bound == agent_id) {
+        return Ok(false);
+    }
+    company_chat_agent_available(reader, org_id, company_id, agent_id).await
+}
+
+async fn company_chat_agent_available(
     reader: &stdb_client::StdbClient,
     org_id: u64,
     company_id: u64,
@@ -323,8 +342,7 @@ async fn company_chat_bound(
     {
         return Ok(false);
     }
-    let binding = company_harness_binding(reader, org_id, company_id, "rag_generation").await?;
-    Ok(binding.is_some_and(|(bound, _)| bound == agent_id))
+    Ok(true)
 }
 
 async fn company_harness_binding(
@@ -425,12 +443,8 @@ pub async fn post_run(Json(req): Json<GatewayRunSkillRequest>) -> Response {
 
     let replacement_path = governed_skill_replacement(skill_key);
     let error = match replacement_path {
-        Some(path) => format!(
-            "skill '{skill_key}' has migrated from /v1/skills/run; use {path}"
-        ),
-        None => format!(
-            "skill '{skill_key}' has no governed execution adapter; register and certify one before execution"
-        ),
+        Some(path) => format!("skill '{skill_key}' has migrated from /v1/skills/run; use {path}"),
+        None => format!("skill '{skill_key}' has no governed execution adapter."),
     };
     (
         StatusCode::GONE,
@@ -447,6 +461,25 @@ pub async fn post_run(Json(req): Json<GatewayRunSkillRequest>) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn binding_setup_never_claims_execution_acceptance() {
+        for status in ["bindings_applied", "preserved", "profile_required"] {
+            let setup = serde_json::to_value(CompanySetup::binding_setup(7, status)).unwrap();
+            assert_eq!(setup["status"], status);
+            assert_eq!(setup["stage"], "company_defaults_checked");
+            assert_eq!(setup["execution_readiness"], "not_verified");
+            let expected_message = match status {
+                "profile_required" => "publish a default AI profile",
+                "preserved" => "settings were preserved",
+                _ => "verify chat",
+            };
+            assert!(setup["message"]
+                .as_str()
+                .unwrap()
+                .contains(expected_message));
+        }
+    }
 
     #[test]
     fn managed_setup_accepts_only_company_scope_from_client() {

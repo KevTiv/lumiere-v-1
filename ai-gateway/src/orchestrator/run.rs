@@ -70,7 +70,7 @@ use crate::{
         policy_engine::{
             ExecutionMetadata, ExecutionPlan, PlannedToolCall, PolicyEngine, PolicyExecutionRequest,
         },
-        release_registry::load_active_manifest,
+        release_registry::load_builtin_execution_manifest,
         skill_registry::SkillRegistry,
         ActorCredentials,
     },
@@ -530,6 +530,7 @@ async fn run_legacy_skill(state: &AppState, req: RunSkillRequest) -> Result<RunS
         &skill,
         &query,
         &tool_payloads,
+        tool_ctx.actor.as_ref(),
     )
     .await?;
 
@@ -756,6 +757,14 @@ pub async fn run_skill_admitted(
         .zip(req.triggered_by_hex.as_ref())
         .and_then(|(token, identity)| ActorCredentials::new(token.clone(), identity.clone()).ok())
         .context("admitted runs require authenticated actor credentials")?;
+    let actor_skill_access = super::skill_access::ActorSkillAccess::new(
+        state,
+        req.org_id,
+        req.company_id,
+        &actor.stdb_token,
+        &actor.identity_hex,
+    )?;
+    actor_skill_access.require(&skill_key).await?;
     let stdb = req
         .stdb_token
         .as_ref()
@@ -815,9 +824,15 @@ pub async fn run_skill_admitted(
 
     // Complete immutable manifest/policy admission before persisting a new
     // run. Invalid reviewed calls must fail without creating runtime state.
-    let manifest = load_active_manifest(&stdb, req.org_id, &skill_key, req.skill_version)
-        .await
-        .map_err(|message| anyhow::anyhow!(message))?;
+    let manifest = load_builtin_execution_manifest(
+        &stdb,
+        req.org_id,
+        req.company_id,
+        &skill_key,
+        req.skill_version,
+    )
+    .await
+    .map_err(|message| anyhow::anyhow!(message))?;
     let max_steps = req
         .max_steps
         .unwrap_or(manifest.limits.max_steps)
@@ -898,6 +913,12 @@ pub async fn run_skill_admitted(
         actor: Some(actor),
     };
 
+    let transport = crate::providers::privacy::PrivacyCheckedLlm::for_scope(
+        state,
+        req.org_id,
+        req.company_id,
+        tool_ctx.actor.as_ref(),
+    );
     if let Some(catalog) = governed_catalog {
         let model_config_store = StdbModelConfigurationStore {
             reader: tool_ctx.stdb.as_ref(),
@@ -918,7 +939,7 @@ pub async fn run_skill_admitted(
         };
         let decision_provider = RoutedDecisionProvider::new(
             &intelligence_router,
-            state.providers.llm.as_ref(),
+            &transport,
             &ledger,
             &agent,
             req.org_id,
@@ -926,10 +947,11 @@ pub async fn run_skill_admitted(
             run_id,
             IntelligenceRole::Decision,
             &shadow_recorder,
-        )?;
+        )?
+        .with_actor_skill_access(&actor_skill_access, &skill_key);
         let review_provider = RoutedDecisionProvider::new(
             &intelligence_router,
-            state.providers.llm.as_ref(),
+            &transport,
             &ledger,
             &agent,
             req.org_id,
@@ -937,25 +959,28 @@ pub async fn run_skill_admitted(
             run_id,
             IntelligenceRole::Review,
             &NoopShadowDecisionRecorder,
-        )?;
+        )?
+        .with_actor_skill_access(&actor_skill_access, &skill_key);
         let generation_provider = RoutedGenerationProvider::new(
             &intelligence_router,
-            state.providers.llm.as_ref(),
+            &transport,
             &ledger,
             &agent,
             req.org_id,
             req.company_id,
             run_id,
-        );
+        )
+        .with_actor_skill_access(&actor_skill_access, &skill_key);
         let reasoning_provider = RoutedReasoningProvider::new(
             &intelligence_router,
-            state.providers.llm.as_ref(),
+            &transport,
             &ledger,
             &agent,
             req.org_id,
             req.company_id,
             run_id,
-        );
+        )
+        .with_actor_skill_access(&actor_skill_access, &skill_key);
 
         let decision_types = StdbDecisionTypeRegistry {
             writer: state.stdb.as_ref(),
@@ -1167,6 +1192,7 @@ pub async fn run_skill_admitted(
             // This mutation happens only after the current actor, skill,
             // bounded inputs, graph and knowledge/source dependencies have
             // all been re-authorized and matched to the immutable checkpoint.
+            actor_skill_access.require(&skill_key).await?;
             resume_run(&stdb, spend_reader, req.org_id, req.company_id, run_id).await?;
         }
         let program = match executor.run(&graph, &program_context).await {
@@ -1244,6 +1270,27 @@ pub async fn run_skill_admitted(
         // wait state or approval summary can be released to the caller.
         verify_current_execution_authority(&envelope_authority, &execution_envelope, &tool_ctx)
             .await?;
+        if let Err(error) = actor_skill_access.require(&skill_key).await {
+            let steps =
+                load_run_step_count(state.stdb.as_ref(), req.org_id, req.company_id, run_id)
+                    .await?;
+            let tokens = load_run_tokens(spend_reader, req.org_id, req.company_id, run_id).await?;
+            complete_run(
+                state.stdb.as_ref(),
+                req.org_id,
+                req.company_id,
+                run_id,
+                "failed",
+                None,
+                None,
+                None,
+                steps,
+                tokens,
+                Some(error.to_string()),
+            )
+            .await?;
+            return Err(error.into());
+        }
         let trace_step_offset =
             load_run_step_count(state.stdb.as_ref(), req.org_id, req.company_id, run_id).await?;
         let durable_step_count = persist_governed_trace(
@@ -2017,6 +2064,7 @@ async fn synthesize_summary(
     skill: &LoadedSkill,
     query: &str,
     tool_payloads: &[Value],
+    actor: Option<&ActorCredentials>,
 ) -> Result<(String, u32)> {
     if tool_payloads.is_empty() {
         return Ok((
@@ -2068,6 +2116,9 @@ async fn synthesize_summary(
         reader: spend_reader,
     };
     let intelligence_policy_ref = intelligence_policy_ref(&skill.config_json)?;
+    let transport =
+        crate::providers::privacy::PrivacyCheckedLlm::for_scope(state, org_id, company_id, actor);
+    transport.require_generation().await?;
     let response = generate_routed_for_run(
         &model_store,
         &ledger,
@@ -2076,7 +2127,7 @@ async fn synthesize_summary(
         run_id,
         agent,
         intelligence_policy_ref.as_deref(),
-        state.providers.llm.as_ref(),
+        &transport,
         GenerationRequest {
             objective: user,
             context: json!({"tool_results": tool_payloads}),

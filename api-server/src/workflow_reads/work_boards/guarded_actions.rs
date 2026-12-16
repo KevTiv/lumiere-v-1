@@ -39,6 +39,9 @@ pub(super) fn may_execute_approval(
         ("sale_order", GuardedActionKey::ConfirmSalesOrder) => &[("sale_order", "confirm")],
         ("account_move", GuardedActionKey::PostAccountMove) => &[("account_move", "write")],
         ("account_payment", GuardedActionKey::PostPayment) => &[("payment", "post")],
+        ("payment_transaction", GuardedActionKey::PostPaymentTransaction) => {
+            &[("payment_transaction", "post")]
+        }
         ("hr_expense_sheet", GuardedActionKey::ApproveExpenseSheet) => {
             &[("hr_expense_sheet", "approve")]
         }
@@ -141,6 +144,11 @@ mod tests {
                 "account_payment",
                 GuardedActionKey::PostPayment,
                 "payment:post",
+            ),
+            (
+                "payment_transaction",
+                GuardedActionKey::PostPaymentTransaction,
+                "payment_transaction:post",
             ),
             (
                 "hr_expense_sheet",

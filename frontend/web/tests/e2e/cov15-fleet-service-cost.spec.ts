@@ -146,10 +146,10 @@ async function waitForServiceType(
   let id: number | null = null
   await expect
     .poll(async () => {
-      const row = (await rows(page, "fleet-service-types")).find(
+      const matches = (await rows(page, "fleet-service-types")).filter(
         (candidate) => candidate.name === name,
       )
-      id = scalarQueryId(row?.id)
+      id = matches.length === 1 ? scalarQueryId(matches[0]?.id) : null
       return id
     })
     .not.toBeNull()
@@ -157,29 +157,114 @@ async function waitForServiceType(
   return id
 }
 
+async function submitOperation(page: Page, form: string, operation: string) {
+  const [response] = await Promise.all([
+    page.waitForResponse((response) => matchesOperationResponse(response, `erp.${operation}`)),
+    submitForm(page, form),
+  ])
+  expect(response.ok(), `${operation} returned ${response.status()}`).toBe(true)
+  return response.request()
+}
+
 test.describe(
   "COV-15 Fleet service / inspection history",
   { tag: ["@p0", "@cov15"] },
   () => {
-    test("records exact service and inspection effects and preserves them on retry/denial", async ({
+    test("registers a vehicle, assigns a driver and verifies fuel, service and inspection history across retry/denial", async ({
       browser,
       page,
     }) => {
-      test.setTimeout(240_000)
+      test.setTimeout(360_000)
 
       await gotoModule(page, "/fleet", "fleet")
       const organizationId = await fetchSessionOrganizationId(page)
       const companyId = await fetchDefaultCompanyId(page)
 
-      const vehicle = (await rows(page, "fleet-vehicles")).find(
-        (row) =>
-          String(row.name ?? "") === "Truck #101" &&
-          scalarQueryId(row.companyId ?? row.company_id) === companyId,
-      )
-      const vehicleId = scalarQueryId(vehicle?.id)
-      if (vehicleId == null) {
-        throw new Error("seeded Truck #101 is unavailable")
+      const scoped = (row: Row) =>
+        scalarQueryId(row.organizationId ?? row.organization_id) === organizationId &&
+        scalarQueryId(row.companyId ?? row.company_id) === companyId
+      const vehicleName = smokeName("cov15-truck")
+      await openEntityCreate(page, "/fleet", "fleet", "fleet-vehicles", "new-fleet-vehicle")
+      await fillField(page, "name", vehicleName)
+      await submitOperation(page, "new-fleet-vehicle", "create_fleet_vehicle")
+      const vehicleSnapshot = async () => {
+        const matches = (await rows(page, "fleet-vehicles")).filter(
+          (row) => scoped(row) && row.name === vehicleName,
+        )
+        expect(matches).toHaveLength(1)
+        const row = matches[0]!
+        return {
+          id: scalarQueryId(row.id),
+          fuel: scalarQueryId(row.fuelLevel ?? row.fuel_level),
+          odometer: scalarQueryId(row.odometerKm ?? row.odometer_km),
+        }
       }
+      await expect.poll(vehicleSnapshot).toMatchObject({ id: expect.any(Number), fuel: null })
+      const vehicleId = (await vehicleSnapshot()).id
+      if (!vehicleId) throw new Error("Missing registered vehicle id")
+
+      const employees = (await rows(page, "employees")).filter(
+        (row) =>
+          scoped(row) && row.name === "Alex Rivera" && (row.isActive ?? row.is_active) === true,
+      )
+      expect(employees).toHaveLength(1)
+      const driverId = scalarQueryId(employees[0]?.id)
+      if (!driverId) throw new Error("Missing active employee id")
+      await openEntityCreate(
+        page,
+        "/fleet",
+        "fleet",
+        "fleet-driver-assignment",
+        "assign-fleet-driver",
+      )
+      await chooseSelectOptionByValue(page, "vehicle_id", vehicleId)
+      await chooseSelectOptionByValue(page, "driver_id", driverId)
+      const assignment = await submitOperation(
+        page,
+        "assign-fleet-driver",
+        "update_fleet_vehicle",
+      )
+      const { params } = assignment.postDataJSON() as { params: Row }
+      expect(scalarQueryId(params.driver_id)).toBe(driverId)
+
+      // The public vehicle projection contains the driver's display name only.
+      // Correlate committed employee IDs and fuel changes via the scoped audit.
+      const auditHistory = async () => {
+        const updates = (await rows(page, "audit-log")).filter(
+          (row) =>
+            scoped(row) &&
+            (row.tableName ?? row.table_name) === "fleet_vehicle" &&
+            scalarQueryId(row.recordId ?? row.record_id) === vehicleId &&
+            row.action === "UPDATE",
+        )
+        const fields = updates.map((row) => {
+          const values = row.newValues ?? row.new_values
+          const body = optionString(values)
+          return (body ? JSON.parse(body) : values) as Row
+        })
+        return {
+          drivers: fields
+            .filter((row) => row?.driver_id != null)
+            .map((row) => scalarQueryId(row.driver_id)),
+          levels: fields
+            .filter((row) => row?.fuel_level != null)
+            .map((row) => Number(row.fuel_level))
+            .sort(),
+        }
+      }
+      await expect.poll(auditHistory).toEqual({ drivers: [driverId], levels: [] })
+      const fuelRequests: Request[] = []
+      for (const fuel of [0, 1]) {
+        await page.goto(`/fleet/vehicles/${vehicleId}`)
+        await page.getByTestId("vehicle-action-edit-header").click()
+        await fillField(page, "fuelLevel", String(fuel))
+        fuelRequests.push(
+          await submitOperation(page, "edit-vehicle-header", "update_fleet_vehicle_details"),
+        )
+        await expect.poll(vehicleSnapshot).toMatchObject({ id: vehicleId, fuel })
+      }
+      const history = { drivers: [driverId], levels: [0, 1] }
+      await expect.poll(auditHistory).toEqual(history)
 
       const serviceTypeName = smokeName("cov15-service-type")
       await callReducerOwner("create_fleet_vehicle_service_type", [
@@ -388,6 +473,7 @@ test.describe(
         ),
       ).toEqual(inspectionEffect)
 
+      await expect.poll(vehicleSnapshot).toEqual({ id: vehicleId, fuel: 1, odometer: 13010 })
       const readerContext = await browser.newContext({
         storageState: { cookies: [], origins: [] },
       })
@@ -399,12 +485,16 @@ test.describe(
           PERSONA_PASSWORD,
         )
         for (const request of [
+          assignment,
+          ...fuelRequests,
           serviceAccepted.request(),
           inspectionAccepted.request(),
         ]) {
           const denied = await replay(readerPage, request)
           expect(denied.status()).toBe(403)
         }
+        expect(await auditHistory()).toEqual(history)
+        expect(await vehicleSnapshot()).toEqual({ id: vehicleId, fuel: 1, odometer: 13010 })
         expect(
           await historySnapshot(
             page,

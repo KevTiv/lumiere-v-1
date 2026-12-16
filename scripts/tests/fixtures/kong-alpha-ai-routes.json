@@ -1,6 +1,9 @@
 {
   "post": [
+    "/api/ai/acceptance/session",
     "/api/ai/harness/profile",
+    "/api/ai/harness/privacy-policy",
+    "/api/ai/product-discount-comparison",
     "/api/ai/rag",
     "/api/ai/rag/stream",
     "/api/ai/forms/suggest",
@@ -9,8 +12,16 @@
     "/api/ai/context/ingest",
     "/api/ai/evidence/ingestion/documents",
     "/api/ai/evidence/ingestion/documents/lifecycle",
+    "/api/ai/import/analyze",
+    "/api/ai/import/preview",
+    "/api/ai/workbooks/prepare",
+    "/api/ai/skills/import-mapping",
+    "/api/ai/skills/daily-briefing",
+    "/api/ai/skills/insights-scan",
+    "/api/ai/policy/evaluate",
     "/api/ai/skills/certifications",
     "/api/ai/skills/provision-surfaces",
+    "/api/ai/skills/published/42/run",
     "/api/ai/evidence/runs/history",
     "/api/ai/skills/report-analysis",
     "/api/ai/evidence/runs/inspect",
@@ -27,17 +38,35 @@
     "/api/ai/actions/draft",
     "/api/ai/evidence/inspect",
     "/api/ai/evidence/review-queue",
+    "/api/ai/evidence/rag-outcomes",
     "/api/ai/evidence/contributions",
     "/api/ai/evidence/decisions",
     "/api/ai/evidence/reviews",
     "/api/ai/evidence/runs/export",
     "/api/ai/knowledge/skill-promotions",
-    "/api/ai/knowledge/skill-promotions/42/review"
+    "/api/ai/knowledge/skill-promotions/42/review",
+    "/api/ai/chat/decisions",
+    "/api/ai/chat/widget-receipts",
+    "/api/ai/chat/references/resolve"
   ],
   "get": [
+    "/api/ai/local-runner/devices",
+    "/api/ai/health",
+    "/api/ai/skills",
     "/api/ai/harness/profile",
+    "/api/ai/harness/privacy-policy",
     "/api/ai/skills/certifications",
     "/api/ai/skills/certifications/42",
-    "/api/ai/knowledge/skill-promotions/company/42"
+    "/api/ai/skills/user-access",
+    "/api/ai/knowledge/skill-promotions/company/42",
+    "/api/ai/chat/decisions",
+    "/api/ai/chat/widget-receipts"
+  ],
+  "put": [
+    "/api/ai/skills/user-access",
+    "/api/ai/harness/privacy-policy"
+  ],
+  "patch": [
+    "/api/ai/skills/config"
   ]
 }

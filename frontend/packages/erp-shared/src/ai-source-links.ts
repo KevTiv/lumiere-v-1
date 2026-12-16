@@ -1,6 +1,16 @@
 /** Map RAG / activity source identifiers to in-app ERP routes (metadata only). */
 
-import { moduleTabHref } from "./record-links"
+import {
+  accountMoveDetailHref,
+  fleetVehicleHref,
+  manufacturingOrderRecordPageHref,
+  moduleTabHref,
+  posSessionRecordPageHref,
+  projectRecordPageHref,
+  reportWorkspaceHref,
+  stockTransferRecordPageHref,
+  workflowVersionHref,
+} from "./record-links"
 import { parseStrictU64, type ScalarId } from "./u64"
 
 export type AiSourceLinkInput = {
@@ -18,8 +28,8 @@ type ModuleTabTarget = {
   navigationModule?: string
   /** Existing dedicated record page, where the module list is not a record view. */
   recordPrefix?: string
-  /** Exact-record list when the normal destination is a custom, unfiltered view. */
-  recordTab?: string
+  /** Existing native result view with its own record-selection contract. */
+  recordHref?: (recordId: string) => string
 }
 
 type PathPrefixTarget = {
@@ -42,34 +52,42 @@ const SOURCE_ROUTE_MAP: Record<string, SourceRouteTarget> = {
   article: { kind: "module_tab", module: "documents", tab: "knowledge-base" },
   knowledge_article: { kind: "module_tab", module: "documents", tab: "knowledge-base" },
   // The invoice/bill custom lists do not apply id filters; the ledger does.
-  invoice: { kind: "module_tab", module: "accounting", tab: "invoices", recordTab: "journal-entries" },
-  bill: { kind: "module_tab", module: "accounting", tab: "bills", recordTab: "journal-entries" },
+  invoice: { kind: "module_tab", module: "accounting", tab: "invoices", recordHref: accountMoveDetailHref },
+  bill: { kind: "module_tab", module: "accounting", tab: "bills", recordHref: accountMoveDetailHref },
   proposal: { kind: "path_prefix", prefix: "/proposals" },
 
   // Activity memory (context_worker entity_type)
   sale_order: { kind: "module_tab", module: "sales", tab: "orders" },
   return_order: { kind: "module_tab", module: "sales", tab: "returns" },
   project_task: { kind: "module_tab", module: "projects", tab: "tasks" },
-  project_project: { kind: "module_tab", module: "projects", tab: "projects" },
+  project_project: { kind: "module_tab", module: "projects", tab: "projects", recordHref: projectRecordPageHref },
+  project_timesheet: { kind: "module_tab", module: "projects", tab: "timesheets" },
+  workflow_version: { kind: "module_tab", module: "workflows", tab: "versions", recordHref: workflowVersionHref },
+  pos_session: { kind: "module_tab", module: "pos", tab: "admin", recordHref: posSessionRecordPageHref },
   hr_leave: { kind: "module_tab", module: "hr", tab: "leaves" },
   iot_telemetry: { kind: "module_tab", module: "iot", tab: "iot-telemetry" },
-  account_move: { kind: "module_tab", module: "accounting", tab: "journal-entries" },
+  account_move: { kind: "module_tab", module: "accounting", tab: "journal-entries", recordHref: accountMoveDetailHref },
+  account_move_line: { kind: "module_tab", module: "accounting", tab: "move-lines" },
+  account_account: { kind: "module_tab", module: "accounting", tab: "accounts" },
   account_payment: { kind: "module_tab", module: "accounting", tab: "payments" },
   hr_expense: { kind: "module_tab", module: "expenses", tab: "expenses" },
   expense: { kind: "module_tab", module: "expenses", tab: "expenses" },
   hr_expense_sheet: { kind: "module_tab", module: "expenses", tab: "expense-sheets", recordPrefix: "/expenses/reports" },
-  financial_report: { kind: "module_tab", module: "reports", tab: "reports" },
+  expense_sheet: { kind: "module_tab", module: "expenses", tab: "expense-sheets", recordPrefix: "/expenses/reports" },
+  financial_report: { kind: "module_tab", module: "reports", tab: "reports", recordHref: (id) => reportWorkspaceHref("", id) },
   subscription: { kind: "module_tab", module: "subscriptions", tab: "subscriptions", recordPrefix: "/subscriptions" },
-  fleet_vehicle: { kind: "module_tab", module: "fleet", tab: "fleet-vehicles", recordPrefix: "/fleet/vehicles" },
+  fleet_vehicle: { kind: "module_tab", module: "fleet", tab: "fleet-vehicles", recordHref: fleetVehicleHref },
+  fleet_inspection: { kind: "module_tab", module: "fleet", tab: "fleet-inspections" },
+  fleet_service_record: { kind: "module_tab", module: "fleet", tab: "fleet-service-records" },
   calendar_event: { kind: "module_tab", module: "calendar", tab: "calendar", recordPrefix: "/calendar/events" },
-  mrp_production: { kind: "module_tab", module: "manufacturing", tab: "orders" },
+  mrp_production: { kind: "module_tab", module: "manufacturing", tab: "orders", recordHref: manufacturingOrderRecordPageHref },
   purchase_order: { kind: "module_tab", module: "purchasing", tab: "orders" },
   purchase_requisition: { kind: "module_tab", module: "purchasing", tab: "requisitions" },
-  stock_picking: { kind: "module_tab", module: "inventory", tab: "transfers" },
+  stock_picking: { kind: "module_tab", module: "inventory", tab: "transfers", recordHref: stockTransferRecordPageHref },
   stock_quant: { kind: "module_tab", module: "inventory", navigationModule: "warehouse", tab: "stock" },
   stock_production_serial: { kind: "module_tab", module: "inventory", navigationModule: "warehouse", tab: "serials" },
   stock_production_lot: { kind: "module_tab", module: "inventory", navigationModule: "warehouse", tab: "lots" },
-  stock_move: { kind: "module_tab", module: "inventory", navigationModule: "warehouse", tab: "stock-moves" },
+  stock_move: { kind: "module_tab", module: "inventory", tab: "stock-moves" },
   stock_location: { kind: "module_tab", module: "inventory", navigationModule: "warehouse", tab: "locations" },
   warehouse: { kind: "module_tab", module: "inventory", navigationModule: "warehouse", tab: "warehouses" },
   inventory_adjustment: { kind: "module_tab", module: "inventory", navigationModule: "warehouse", tab: "adjustments" },
@@ -108,10 +126,11 @@ function resolveTarget(target: SourceRouteTarget, recordId?: string): string | u
     if (!recordId) return target.prefix
     return `${target.prefix}/${encodeURIComponent(recordId)}`
   }
+  if (recordId && target.recordHref) return target.recordHref(recordId)
   if (recordId && target.recordPrefix) return `${target.recordPrefix}/${recordId}`
   return moduleTabHref(
     target.navigationModule ?? target.module,
-    recordId ? target.recordTab ?? target.tab : target.tab,
+    target.tab,
     recordId ? { id: recordId } : undefined,
   )
 }

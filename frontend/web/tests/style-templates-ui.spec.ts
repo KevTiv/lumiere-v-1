@@ -19,13 +19,15 @@ async function expectToken(element: Locator, property: "borderTopColor" | "backg
 
 for (const width of [320, 390, 768, 1440]) {
   test.describe(`${width}px shared template style propagation`, () => {
+    test.describe.configure({ timeout: 60_000 })
     test.use({ viewport: { width, height: width < 768 ? 844 : 1000 }, hasTouch: width < 1024 })
     test.beforeEach(async ({ page }) => {
       const requests: string[] = []
       apiRequests.set(page, requests)
       page.on("request", (request) => { if (new URL(request.url()).pathname.startsWith("/api/")) requests.push(request.url()) })
-      await page.goto("/style-templates")
-      await expect(page.getByTestId("style-fixture-disclosure")).toHaveAttribute("data-hydrated", "true")
+      await page.goto("/style-templates", { waitUntil: "domcontentloaded" })
+      // The HTML warmup can finish before the first browser loads its client bundles.
+      await expect(page.getByTestId("style-fixture-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 30_000 })
       await expect(page.getByTestId("module-view-style-templates")).toHaveAttribute("data-hydrated", "true")
       await page.evaluate(async () => { await document.fonts.ready })
       await expect(page.locator("body")).toHaveCSS("font-family", /Geist/)
@@ -163,3 +165,55 @@ for (const width of [320, 390, 768, 1440]) {
     })
   })
 }
+
+
+test("keeps Settings navigation and its first focus target below the sticky shell header", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 760 })
+  await page.goto("/style-templates?layout=settings&section=synthetic-settings-1")
+  const settings = page.getByTestId("settings-module")
+  await expect(settings.getByRole("heading", { name: "Settings example 1" })).toBeVisible()
+  const canvas = page.locator('[data-slot="sidebar-inset"]')
+  const header = page.getByTestId("workspace-header")
+  const nav = settings.getByRole("navigation")
+  const firstControl = nav.getByRole("button").first()
+  await canvas.evaluate(node => node.scrollTo({ top: 360, behavior: "instant" }))
+  const headerBox = (await header.boundingBox())!
+  const navBox = (await nav.boundingBox())!
+  expect(navBox.y).toBeGreaterThan(headerBox.y + headerBox.height)
+  expect(navBox.y + navBox.height).toBeLessThanOrEqual(760)
+  expect(await nav.evaluate(node => node.scrollHeight - node.clientHeight)).toBeGreaterThan(0)
+  await firstControl.focus()
+  await expect(firstControl).toBeFocused()
+  await expect(firstControl).toBeInViewport()
+})
+
+test("uses the mobile header action row only when it contains a rendered action", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 850 })
+  await page.goto("/style-templates?layout=settings&section=synthetic-settings-1")
+  const actions = page.locator('[data-ui="page-header-actions"]')
+  await expect(actions).toHaveCSS("display", "none")
+  await page.goto("/style-templates")
+  await expect(page.getByTestId("style-fixture-disclosure")).toHaveAttribute("data-hydrated", "true")
+  await expect(page.locator('[aria-label="Responsive action label example"]').locator(actions)).toHaveCSS("display", "flex")
+  await page.getByRole("link", { name: "Static form", exact: true }).click()
+  await expect(page.getByTestId("module-view-style-templates").locator(actions)).toHaveCSS("display", "none")
+})
+
+test("keeps the title and actions aligned in wide and constrained containers", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/style-templates", { waitUntil: "domcontentloaded" })
+  await expect(page.getByTestId("style-fixture-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 60_000 })
+  const example = page.getByRole("region", { name: "Responsive action label example" })
+  const title = example.getByRole("heading", { name: "Shared action layouts" })
+  const actions = example.locator('[data-ui="page-header-actions"]')
+  const header = example.locator('[data-ui="page-header"]')
+  const titleBox = (await title.boundingBox())!
+  const actionBox = (await actions.boundingBox())!
+  expect(Math.abs(titleBox.y - actionBox.y)).toBeLessThanOrEqual(2)
+  expect(titleBox.x).toBeCloseTo((await header.boundingBox())!.x, 0)
+  await example.evaluate((element) => { element.style.maxWidth = "32rem" })
+  const stacked = (await actions.boundingBox())!
+  expect(stacked.y).toBeGreaterThan(titleBox.y + titleBox.height)
+  expect(stacked.x).toBeCloseTo(titleBox.x, 0)
+  await expect(example.getByTestId("template-long-action")).toHaveAttribute("data-variant", "outline")
+})

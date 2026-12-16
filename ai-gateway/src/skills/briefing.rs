@@ -175,14 +175,13 @@ pub async fn collect_briefing_context(
     let top_k = req.top_k.unwrap_or(DEFAULT_TOP_K).clamp(1, MAX_TOP_K);
 
     let search_result = async {
-        state.rig.check_ready().await?;
-        let vector = crate::routes::context::admitted_query_vector(
+        let query = crate::routes::context::admitted_query_vector(
             state,
             actor,
             req.org_id,
             req.company_id,
             &query,
-            "daily_briefing",
+            crate::routes::context::QueryPurpose::PrivateActivity,
             None,
         )
         .await?;
@@ -192,7 +191,7 @@ pub async fn collect_briefing_context(
                 req.org_id,
                 req.company_id,
                 &actor.identity_hex,
-                vector,
+                query.vector,
                 top_k,
             )
             .await
@@ -212,12 +211,28 @@ pub async fn collect_briefing_context(
         Err(error) => Err(error),
     };
     if let Err(error) = &search_result {
-        tracing::warn!(
-            org_id = req.org_id,
-            company_id = req.company_id,
-            error = %error,
-            "Briefing activity retrieval unavailable"
-        );
+        if error
+            .downcast_ref::<crate::routes::context::QueryEmbeddingStage>()
+            .is_some()
+        {
+            let diagnostic = crate::routes::context::query_embedding_diagnostic(error);
+            tracing::warn!(
+                org_id = req.org_id,
+                company_id = req.company_id,
+                stage = diagnostic.stage,
+                reason = diagnostic.reason,
+                stdb_status = diagnostic.stdb_status,
+                detail = diagnostic.detail,
+                "Briefing activity retrieval unavailable"
+            );
+        } else {
+            tracing::warn!(
+                org_id = req.org_id,
+                company_id = req.company_id,
+                error = %error,
+                "Briefing activity retrieval unavailable"
+            );
+        }
     }
     let search_outcome = optional_retrieval(search_result);
     let mut retrieval_degraded = search_outcome.degraded;

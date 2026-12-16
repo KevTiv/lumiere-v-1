@@ -8,7 +8,7 @@
 use crate::core::business_changes::write_business_audit;
 use std::collections::{BTreeMap, BTreeSet};
 
-use sha2::{Digest, Sha256};
+use super::encoding::hash_fields;
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::organization::require_company_in_organization;
@@ -1317,11 +1317,11 @@ fn plan_mapping_fingerprint(plan: &WorkflowMigrationPlan) -> String {
     for m in &plan.edge_mappings {
         fields.push(format!("{}->{}", m.from_edge_key, m.to_edge_key));
     }
-    canonical_field_hash(&fields)
+    hash_fields(&fields)
 }
 
 fn preflight_input_hash(organization_id: u64, params: &PreflightWorkflowMigrationParams) -> String {
-    canonical_field_hash(&[
+    hash_fields(&[
         organization_id.to_string(),
         params.company_id.to_string(),
         params.plan_id.to_string(),
@@ -1334,7 +1334,7 @@ fn migrate_input_hash(
     params: &MigrateWorkflowInstanceParams,
     plan: &WorkflowMigrationPlan,
 ) -> String {
-    canonical_field_hash(&[
+    hash_fields(&[
         organization_id.to_string(),
         params.company_id.to_string(),
         params.plan_id.to_string(),
@@ -1343,15 +1343,6 @@ fn migrate_input_hash(
         params.reason.clone(),
         plan_mapping_fingerprint(plan),
     ])
-}
-
-fn canonical_field_hash(fields: &[String]) -> String {
-    let mut hasher = Sha256::new();
-    for field in fields {
-        hasher.update((field.len() as u64).to_be_bytes());
-        hasher.update(field.as_bytes());
-    }
-    format!("sha256:{:x}", hasher.finalize())
 }
 
 fn validate_command_key(value: &str, field: &str) -> Result<(), String> {

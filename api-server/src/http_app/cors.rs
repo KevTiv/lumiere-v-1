@@ -47,12 +47,14 @@ pub(super) fn layer(config: &Config) -> CorsLayer {
         Method::OPTIONS,
         Method::HEAD,
     ];
-    const CORS_ALLOW_HEADERS: [HeaderName; 11] = [
+    const CORS_ALLOW_HEADERS: [HeaderName; 13] = [
         AUTHORIZATION,
         CONTENT_TYPE,
         ACCEPT,
         ACCEPT_LANGUAGE,
         HeaderName::from_static("x-stdb-identity"),
+        HeaderName::from_static(lumiere_auth_context::ORGANIZATION_HEADER),
+        HeaderName::from_static(crate::routes::operations::EXPECTED_ACTOR_HEADER),
         COOKIE,
         HeaderName::from_static("connection"),
         HeaderName::from_static("upgrade"),

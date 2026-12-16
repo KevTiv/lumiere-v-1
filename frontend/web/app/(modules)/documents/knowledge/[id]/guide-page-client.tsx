@@ -7,10 +7,12 @@ import { useErpSession } from "@lumiere/erp-session"
 import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { useTranslation } from "@lumiere/i18n"
 import { AssistantGuideViewer } from "@lumiere/ui"
+import { Button } from "@lumiere/ui/components/button"
 import { useUnsavedChangesGuard } from "@lumiere/ui/forms/use-unsaved-changes-guard"
 import type { GuideDocument } from "@lumiere/ui/lib/assistant-guide-types"
 import { useAssistantGuideConversation } from "@/lib/assistant-guide-context"
-import { assistantGuideHistory, guideAccessRevoked, guideId as parseGuideId, guideLibraryHref, guideReturnHref, guideRevision, guideSaveRequestKey, readAssistantGuide, saveAssistantGuide, guideVerificationChoices, requestGuideVerification, recordGuideReview } from "@/lib/assistant-guides"
+import { guideAccessRevoked, guideId as parseGuideId, guideLibraryHref, guideReturnHref, guideRevision, guideSaveRequestKey, readAssistantGuide, saveAssistantGuide, guideVerificationChoices, requestGuideVerification, recordGuideReview } from "@/lib/assistant-guides"
+import { useAssistantGuideRevisions } from "@/lib/use-assistant-guide-revisions"
 
 export function AssistantGuidePageClient({ guideId }: { guideId: string }) {
   const { organizationId, identity } = useErpSession()
@@ -27,7 +29,6 @@ export function AssistantGuidePageClient({ guideId }: { guideId: string }) {
   currentScope.current = scope
   const sequence = useRef(0)
   const [state, setState] = useState<{ scope: string; document: GuideDocument } | null>(null)
-  const [history, setHistory] = useState<GuideDocument[]>([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [dirty, setDirty] = useState(false)
@@ -37,6 +38,7 @@ export function AssistantGuidePageClient({ guideId }: { guideId: string }) {
   const verificationRead = useRef(0)
   const navigationGuard = useUnsavedChangesGuard(dirty, saving)
   const guide = state?.scope === scope ? state.document : null
+  const revisions = useAssistantGuideRevisions(guide, scope)
   const latestDocument = useRef(guide)
   latestDocument.current = guide
   const inCompany = Boolean(companyId && (!companyParam || companyParam === String(companyId)))
@@ -45,7 +47,6 @@ export function AssistantGuidePageClient({ guideId }: { guideId: string }) {
     const epoch = ++sequence.current
     const controller = new AbortController()
     setState(null)
-    setHistory([])
     setError(null)
     setBusy(false)
     setVerificationUnavailable(false)
@@ -70,13 +71,10 @@ export function AssistantGuidePageClient({ guideId }: { guideId: string }) {
     void load().catch((cause) => {
       if (!controller.signal.aborted && epoch === sequence.current) setError(cause instanceof Error ? cause.message : "The guide is unavailable.")
     }).finally(() => { if (epoch === sequence.current) setBusy(false) })
-    void assistantGuideHistory({ guideId, revision: revision ?? 1 }, String(companyId), controller.signal).then((documents) => {
-      if (epoch === sequence.current && currentScope.current === scope) setHistory(documents)
-    }).catch(() => { if (epoch === sequence.current) setHistory([]) })
     const revalidate = () => {
       void load().catch((cause) => {
         if (!controller.signal.aborted && epoch === sequence.current && currentScope.current === scope) {
-          if (guideAccessRevoked(cause)) { setState(null); setHistory([]) }
+          if (guideAccessRevoked(cause)) setState(null)
           else setVerificationUnavailable(true)
           setError(guideAccessRevoked(cause) ? "This guide is no longer available in your current access scope." : "The guide's current access could not be checked. Your edits are retained. Retry before saving or asking a question.")
         }
@@ -95,16 +93,16 @@ export function AssistantGuidePageClient({ guideId }: { guideId: string }) {
     router.replace(`/documents/knowledge/${guideId}?${query}`)
   }
 
-  return <div className="flex min-h-[calc(100dvh-5rem)] min-w-0 flex-col p-4 sm:p-6">
+  return <div className="flex min-h-[calc(100dvh-5rem)] min-w-0 flex-col p-(--panel-padding) sm:p-(--group-gap)">
     {navigationGuard}
-    <nav className="mb-4 flex flex-wrap items-center gap-4 text-sm" aria-label={t("aiChat.guide.navigation", { defaultValue: "Guide navigation" })}>
+    <nav className="mb-(--section-gap) flex flex-wrap items-center gap-(--section-gap) text-sm" aria-label={t("aiChat.guide.navigation", { defaultValue: "Guide navigation" })}>
       <Link href={backHref} className="text-primary underline underline-offset-4">{t("aiChat.guide.backToTask", { defaultValue: "Back to task" })}</Link>
       <Link href={companyId ? guideLibraryHref(String(companyId), guide?.module) : "/documents"} className="text-muted-foreground underline underline-offset-4">{t("aiChat.guide.savedGuides", { defaultValue: "Saved guides" })}</Link>
     </nav>
-    {!inCompany ? <p role="alert">{t("aiChat.guide.chooseCompany", { defaultValue: "Select the company this guide belongs to before opening it." })}</p>
-      : !parseGuideId(guideId) || revision === null ? <p role="alert">{t("aiChat.guide.invalidReference", { defaultValue: "This guide link is invalid." })}</p>
-      : guide ? <div className="flex h-[calc(100dvh-10rem)] min-h-96 flex-col overflow-hidden rounded-xl border border-border bg-background">
-        <AssistantGuideViewer document={guide} history={history} busy={busy} error={error} onDirtyChange={setDirty}
+    {!inCompany ? <p role="alert" className="rounded-lg border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-foreground">{t("aiChat.guide.chooseCompany", { defaultValue: "Select the company this guide belongs to before opening it." })}</p>
+      : !parseGuideId(guideId) || revision === null ? <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{t("aiChat.guide.invalidReference", { defaultValue: "This guide link is invalid." })}</p>
+      : guide ? <div className="flex h-[calc(100dvh-10rem)] min-h-96 flex-col overflow-hidden rounded-lg border border-border bg-card">
+        <AssistantGuideViewer document={guide} {...revisions} busy={busy} error={error} onDirtyChange={setDirty}
           onLoadVerificationChoices={async()=>{
             const epoch=sequence.current
             if(verificationUnavailable || currentScope.current!==scope)throw new Error("Reopen the current guide before selecting evidence.")
@@ -165,7 +163,7 @@ export function AssistantGuidePageClient({ guideId }: { guideId: string }) {
             } finally { setSaving(false) }
           }} />
       </div>
-      : error ? <div className="space-y-3"><p role="alert" className="text-sm text-destructive">{error}</p><button type="button" className="text-sm text-primary underline" onClick={() => retryVerification.current?.()}>{t("aiChat.guide.retryAccess", { defaultValue: "Retry access check" })}</button></div>
+      : error ? <div className="space-y-3 rounded-lg border border-destructive/30 bg-destructive/10 p-4"><p role="alert" className="text-sm text-destructive">{error}</p><Button type="button" variant="outline" size="sm" onClick={() => retryVerification.current?.()}>{t("aiChat.guide.retryAccess", { defaultValue: "Retry access check" })}</Button></div>
       : <p role="status" className="text-sm text-muted-foreground">{t("aiChat.guide.loading", { defaultValue: "Loading the guide in your current access scope…" })}</p>}
   </div>
 }

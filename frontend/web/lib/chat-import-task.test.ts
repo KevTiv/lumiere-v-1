@@ -2,14 +2,24 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { createHash } from "node:crypto"
 import {
+  asksToContinueSavedImport,
   chatImportScopeKey, listChatImportTasks, parseChatImportTask, readChatImportPointer,
   recoverChatImportPointer, submitChatImportFiles, submitChatImportDecision, recoverChatImportDecision,
   retryChatImportDecision, readChatImportDecisionPointer, type ChatImportScope, type ChatImportTask,
   parseSavedImportTask, readSavedImportTask, listSavedImportTasks,
 } from "./chat-import-task"
+import { openDocumentImportTask } from "./document-import-source"
 import type { ImportPreparation } from "./import-preparation"
 
 const scope: ChatImportScope = { identity: "actor", organizationId: 7, companyId: 3, conversationKey: "conversation" }
+
+test("only explicit continuation requests open the saved import picker", () => {
+  assert.equal(asksToContinueSavedImport("Continue the Kicukiro electricity CSV"), true)
+  assert.equal(asksToContinueSavedImport("Please reopen the sales import"), true)
+  assert.equal(asksToContinueSavedImport("Import this new CSV"), false)
+  assert.equal(asksToContinueSavedImport("What is the status of this import?"), false)
+  assert.equal(asksToContinueSavedImport("Continue the purchase order"), false)
+})
 const id = "a".repeat(32)
 const content = "name,sale_price,cost_price\nEggs,600,400\n"
 const source = { fileName: "farm.csv", size: Buffer.byteLength(content), sha256: createHash("sha256").update(content).digest("hex") }
@@ -34,6 +44,80 @@ test("saved tasks reopen outside their original conversation without crossing co
   const saved = await readSavedImportTask(async () => json(original), 3, id)
   assert.equal(saved?.requestId, id)
   await assert.rejects(readSavedImportTask(async () => json(original), 4, id), /company/)
+})
+
+test("a managed import opens a native or existing range task by exact reference only", async () => {
+  const document = { documentId: "41", versionId: "9", checksum: source.sha256, current: false }
+  const saved = task({ managedDocument: { documentId: document.documentId, versionId: document.versionId } })
+  const open = (receipt: unknown) => openDocumentImportTask(async (url, init) => {
+    assert.equal(url, "/api/import-tasks/from-document")
+    assert.equal(init?.method, "POST")
+    assert.deepEqual(JSON.parse(String(init?.body)), { companyId: 3, ...document })
+    return json(receipt)
+  }, 3, document)
+  assert.equal((await open(saved)).requestId, id)
+  assert.equal((await open(task({
+    preparation: {
+      version: 1,
+      files: [{
+        fileName: source.fileName,
+        sourceSha256: source.sha256,
+        managedSelection: {
+          documentId: "41",
+          versionId: "9",
+          current: false,
+          sheetName: "CSV",
+          firstRow: 1,
+          lastRow: 2,
+          firstColumn: 1,
+          lastColumn: 3,
+        },
+      }],
+    },
+  }))).requestId, id)
+  await assert.rejects(open(task()), /document version/)
+  await assert.rejects(open({ ...saved, managedDocument: { documentId: "41", versionId: "10" } }), /document version/)
+  await assert.rejects(open({ ...saved, files: [{ ...saved.files[0], sha256: "d".repeat(64) }] }), /document version/)
+  await assert.rejects(open({ ...saved, companyId: "4" }), /company/)
+})
+
+test("a handed-off task reopens with the original review, creator and authenticated decision actor", async () => {
+  const creator = "d".repeat(64)
+  const reviewer = "e".repeat(64)
+  const note = { decisionId: id, optionId: "other" as const, otherText: "Please verify", revision: 2, createdAt: "2026-11-01T12:00:00Z", actor: creator }
+  const delegated = task({
+    decisionHistory: [note],
+    handoff: { creator, recipient: reviewer, revision: 1, canManage: false, canReview: true },
+  })
+  const loaded = await readSavedImportTask(async () => json(delegated), 3, id)
+  assert.equal(loaded?.requestId, id)
+  assert.equal(loaded?.handoff?.canManage, false)
+  assert.equal(loaded?.handoff?.recipient, reviewer)
+  assert.equal(loaded?.decisionHistory[0]?.actor, creator)
+  await assert.rejects(readSavedImportTask(async () => json(delegated), 4, id), /company/)
+  assert.equal(await readSavedImportTask(async () => json({ error: "not found" }, 404), 3, id), null)
+  assert.equal(parseSavedImportTask(task(), 3).handoff, undefined)
+})
+
+test("saved workbook coverage accepts separate sheets bound to one exact original", () => {
+  const workbook = { ...source, fileName: "farm.xlsx" }
+  const worksheet = {
+    fileName: workbook.fileName, sourceSha256: workbook.sha256, byteCount: workbook.size,
+    status: "prepared" as const, worksheet: "Intake", availableWorksheets: ["Intake", "Growth"],
+    recordCount: 0, reviewRecords: 0, blankRecords: 0, headerRecords: 0, records: [],
+    sections: [], layoutSha256: null, error: null,
+  }
+  const files = [worksheet, { ...worksheet, worksheet: "Growth" }]
+  const saved = task({
+    files: [{ ...workbook, ordinal: 0 }],
+    coverage: { version: 1, complete: true, files, reconciliation: [] },
+  })
+  assert.equal(parseSavedImportTask(saved, 3).coverage?.files.length, 2)
+  for (const conflict of [worksheet, { ...files[1]!, byteCount: workbook.size + 1 }, { ...files[1]!, worksheet: "Unknown" }]) {
+    assert.throws(() => parseSavedImportTask({
+      ...saved, coverage: { ...saved.coverage, files: [worksheet, conflict] },
+    }, 3), /coverage/)
+  }
 })
 
 test("saved task pagination omits conversation and keeps the opaque cursor", async () => {
@@ -313,4 +397,93 @@ test("invalid decisions and unavailable receipt storage stop before dispatch", a
     fetcher: async () => { calls++; return json(acknowledged()) } }), /storage unavailable/)
   assert.equal(calls, 0)
   assert.throws(() => parseChatImportTask(task({ reviews: [{ id: "8", targetEntity: "product", title: "Unapproved", total: 1, pending: 1, confirmed: 0, excluded: 0 }] }), scope), /decision is inconsistent/)
+})
+
+
+test("a lost initial-mode submission retains its original intent and verifies that revision", async () => {
+  const saved = storage()
+  const args = { files: [file()], scope, storage: saved, isCurrent: () => true, createRequestId: () => id }
+  const inspected = acknowledged("inspect_only")
+  await assert.rejects(submitChatImportFiles({
+    ...args, initialMode: "inspect_only",
+    fetcher: async (_url, init) => {
+      if (init?.method === "POST") throw new Error("lost reply")
+      return new Response(null, { status: 404 })
+    },
+  }), /uncertain/)
+  assert.equal(readChatImportPointer(saved, scope)?.initialMode, "inspect_only")
+  const retry = {
+    ...args, initialMode: "prepare_import" as const,
+    fetcher: async (_url: string, init?: RequestInit) => {
+      assert.equal(JSON.parse(String(init?.body)).initialMode, "inspect_only")
+      return json({ ...inspected, status: "saved" })
+    },
+  }
+  await assert.rejects(recoverChatImportPointer({
+    ...args, fetcher: async () => json(acknowledged("prepare_import")),
+  }), /does not match/)
+  const task = await submitChatImportFiles(retry)
+  assert.equal(task.status, "saved")
+  assert.equal(task.decision.selectedOptionId, "inspect_only")
+  assert.equal(saved.values.size, 0)
+})
+
+test("assessment recovery verifies its saved intake mode in addition to the preparation decision", async () => {
+  const saved = storage()
+  const args = { files: [file()], scope, storage: saved, isCurrent: () => true, createRequestId: () => id }
+  const prepared = acknowledged()
+  await assert.rejects(submitChatImportFiles({
+    ...args, initialMode: "assess_import",
+    fetcher: async (_url, init) => {
+      if (init?.method === "POST") return json(prepared)
+      return new Response(null, { status: 404 })
+    },
+  }), /does not match/)
+  assert.equal(readChatImportPointer(saved, scope)?.initialMode, "assess_import")
+  const assessment = { ...prepared, initialMode: "assess_import" as const }
+  const recovered = await recoverChatImportPointer({ ...args, fetcher: async () => json(assessment) })
+  assert.equal(recovered.task?.initialMode, "assess_import")
+  assert.equal(saved.values.size, 0)
+})
+
+test("an explicit inspection of earlier assessment files gets its own request", async () => {
+  const assessment = { ...acknowledged(), initialMode: "assess_import" as const }
+  const inspectionId = "b".repeat(32)
+  const inspected = acknowledged("inspect_only")
+  const result = await submitChatImportFiles({
+    files: [file()], scope, storage: storage(), isCurrent: () => true, createRequestId: () => inspectionId,
+    knownTasks: [assessment], initialMode: "inspect_only",
+    fetcher: async (url, init) => {
+      assert.equal(url, "/api/import-tasks")
+      assert.equal(init?.method, "POST")
+      assert.equal(JSON.parse(String(init?.body)).initialMode, "inspect_only")
+      return json({ ...inspected, requestId: inspectionId, decision: { ...inspected.decision, id: `${inspectionId}:purpose` } })
+    },
+  })
+  assert.equal(result.requestId, inspectionId)
+})
+
+test("preparation can follow a completed inspection at the revision of the same task", async () => {
+  const inspected = acknowledged("inspect_only")
+  const first = inspected.decisionReceipt!
+  const next = { ...first, decisionId: "f".repeat(32), revision: first.revision + 1, optionId: "prepare_import" as const }
+  const result = await submitChatImportDecision({
+    task: inspected, scope, storage: storage(), isCurrent: () => true, createDecisionId: () => next.decisionId,
+    answer: { requestId: inspected.decision.id, expectedRevision: first.revision, optionId: "prepare_import" },
+    fetcher: async (url, init) => {
+      assert.equal(url, `/api/import-tasks/${id}/decision`)
+      assert.deepEqual(JSON.parse(String(init?.body)), {
+        companyId: scope.companyId, decisionId: next.decisionId,
+        expectedRevision: first.revision, optionId: next.optionId,
+      })
+      return json({
+        ...inspected, status: "needs_review",
+        decision: { ...inspected.decision, revision: next.revision, decisionId: next.decisionId, selectedOptionId: next.optionId },
+        decisionReceipt: next, decisionHistory: [next, first],
+      })
+    },
+  })
+  assert.equal(result.requestId, inspected.requestId)
+  assert.equal(result.decision.selectedOptionId, "prepare_import")
+  assert.deepEqual(result.decisionHistory, [next, first])
 })

@@ -1,7 +1,9 @@
 "use client"
 
 import {
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useMemo,
@@ -56,16 +58,63 @@ import {
   type PageWidgetPlacement,
   type PageWidgetWidth,
 } from "../lib/page-composition"
+import type { ModuleDataState } from "../lib/module-data-state"
+import { InsightLayoutContext } from "./module-insight-actions"
 import { PageCompositionGallery } from "./page-composition-gallery"
 import {
   PageCompositionSortableWidget,
   PageCompositionWidgetBody,
 } from "./page-composition-widget"
 
+export interface PageCompositionEditAction {
+  label: string
+  onClick: () => void
+  disabled: boolean
+}
+
+const PageCompositionEditActionContext = createContext<
+  ((action: PageCompositionEditAction | null) => void) | null
+>(null)
+
+/**
+ * Allows a page shell (such as ModuleView) to receive a descendant PageComposition's
+ * edit action and surface it inside DashboardHeader's trailing `⋯` overflow menu.
+ */
+export const PageCompositionEditActionProvider =
+  PageCompositionEditActionContext.Provider
+
+/** Stateful registration pair for wiring PageComposition into DashboardHeader's `⋯` menu. */
+export function usePageCompositionOverflowAction() {
+  const [action, setAction] = useState<PageCompositionEditAction | null>(null)
+  const onRegisterEditAction = useCallback(
+    (next: PageCompositionEditAction | null) => {
+      setAction((prev) => {
+        if (prev === next) return prev
+        if (
+          prev &&
+          next &&
+          prev.label === next.label &&
+          prev.disabled === next.disabled &&
+          prev.onClick === next.onClick
+        ) {
+          return prev
+        }
+        return next
+      })
+    },
+    [],
+  )
+  return {
+    customizePageAction: action ?? undefined,
+    onRegisterEditAction,
+  }
+}
+
 export interface PageCompositionProps {
   value: PageCompositionValue
   defaultValue: readonly PageWidgetPlacement[]
   catalog: readonly PageWidgetCatalogItem[]
+  savedCatalogState?: ModuleDataState
   revision?: string | null
   onSave: (
     value: PageCompositionValue,
@@ -78,12 +127,19 @@ export interface PageCompositionProps {
   ) => void | Promise<PageWidgetCatalogItem | null | void>
   onDraftChange?: (value: PageCompositionValue) => void
   request?: PageCompositionRequest | null
+  focusSavedWidgetId?: string
+  focusSavedPlacementId?: string
+  onAssistantWidgetPlaced?: (requestId: string, placement: PageWidgetPlacement) => void
   onRequestHandled?: (requestId: string) => void
   canEdit?: boolean
   isLoading?: boolean
   /** The module's unchanged dashboard, rendered while following its default layout. */
   children?: ReactNode
   actionTarget?: HTMLElement | null
+  /** Optional host callback to surface the edit trigger inside DashboardHeader's `⋯` overflow menu. */
+  onRegisterEditAction?: (
+    action: PageCompositionEditAction | null,
+  ) => void
   insights?: boolean
   scopeNote?: string
   className?: string
@@ -95,17 +151,22 @@ export function PageComposition({
   value,
   defaultValue,
   catalog,
+  savedCatalogState,
   revision = null,
   onSave,
   onCreateWidget,
   onConfigureWidget,
   onDraftChange,
   request,
+  focusSavedWidgetId,
+  focusSavedPlacementId,
+  onAssistantWidgetPlaced,
   onRequestHandled,
   canEdit = true,
   isLoading = false,
   children,
   actionTarget,
+  onRegisterEditAction,
   insights = false,
   scopeNote,
   className,
@@ -129,6 +190,7 @@ export function PageComposition({
   const [gallery, setGallery] = useState<{
     prompt?: string
     afterId?: string
+    assistantRequestId?: string
   } | null>(null)
   const [operation, setOperation] = useState<
     "save" | "create" | "configure" | null
@@ -303,7 +365,7 @@ export function PageComposition({
           }),
         )
       } else {
-        setGallery({ prompt: request.prompt })
+        setGallery({ prompt: request.prompt, assistantRequestId: request.id })
       }
     }
     onRequestHandled?.(request.id)
@@ -385,6 +447,7 @@ export function PageComposition({
     if (!onCreateWidget || controlsDisabled || pending.current || atCapacity)
       return
     const afterId = gallery?.afterId
+    const assistantRequestId = gallery?.assistantRequestId
     setGallery(null)
     pending.current = true
     setOperation("create")
@@ -398,13 +461,11 @@ export function PageComposition({
           return
         }
         remember(item)
+        const placement = createPageWidgetPlacement(item, assistantRequestId ? `assistant-${assistantRequestId}` : undefined)
+        if (assistantRequestId && item.source === "saved") onAssistantWidgetPlaced?.(assistantRequestId, placement)
         dispatch({
           type: "change",
-          value: insertPageWidget(
-            widgets,
-            createPageWidgetPlacement(item),
-            afterId,
-          ),
+          value: insertPageWidget(widgets, placement, afterId),
         })
         setAnnouncement(
           t("pageComposition.added", {
@@ -517,34 +578,82 @@ export function PageComposition({
     }
   }
 
+  const contextRegisterEditAction = useContext(PageCompositionEditActionContext)
+  const registerEditAction =
+    onRegisterEditAction ?? contextRegisterEditAction ?? undefined
   const editLabel = insights
     ? t("pageComposition.editInsights", { defaultValue: "Customize insights" })
     : t("pageComposition.edit", { defaultValue: "Edit page" })
+  const openEditor = useCallback(() => {
+    if (startEditing()) {
+      restoreLauncher.current = true
+    }
+  }, [startEditing])
+  useEffect(() => {
+    if (!registerEditAction) return
+    if (canEdit && !editing) {
+      registerEditAction({
+        label: editLabel,
+        onClick: openEditor,
+        disabled: isLoading,
+      })
+    } else {
+      registerEditAction(null)
+    }
+    return () => registerEditAction(null)
+  }, [canEdit, editLabel, editing, isLoading, registerEditAction, openEditor])
+  // When mounted inside a DashboardHeader slot, render as a quiet icon-only button
+  // placed at the far right after the primary CTA so "Edit page" never competes visually.
   const launcher =
-    canEdit && !editing ? (
+    canEdit && !editing && !registerEditAction ? (
       <Button
         ref={launcherRef}
         type="button"
-        variant="outline"
-        size="sm"
+        variant={actionTarget ? "ghost" : "outline"}
+        size={actionTarget ? "icon-sm" : "sm"}
+        className={actionTarget ? "text-muted-foreground hover:text-foreground" : undefined}
         disabled={isLoading}
-        onClick={() => {
-          if (startEditing()) {
-            restoreLauncher.current = true
-          }
-        }}
+        title={editLabel}
+        aria-label={editLabel}
+        onClick={openEditor}
       >
         <Pencil aria-hidden="true" />
-        {editLabel}
+        {actionTarget ? null : editLabel}
       </Button>
     ) : null
+  const focusPlacement = focusSavedWidgetId
+    ? widgets.find(widget => widget.source === "saved" && widget.widgetId === focusSavedWidgetId
+      && (!focusSavedPlacementId || widget.id === focusSavedPlacementId))
+    : undefined
+  const focusWidgetItem = focusPlacement ? itemsByKey.get(pageWidgetKey(focusPlacement)) : undefined
+  const lastFocusedWidget = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (!focusSavedWidgetId) {
+      lastFocusedWidget.current = undefined
+      return
+    }
+    if (editing || isLoading || !focusPlacement || !focusWidgetItem?.widget
+      || focusWidgetItem.unavailableReason || lastFocusedWidget.current === focusPlacement.id) return
+    const target = Array.from(rootRef.current?.querySelectorAll<HTMLElement>("[data-saved-widget-id]") ?? [])
+      .find(element => element.dataset.placementId === focusPlacement.id)
+    if (!target) return
+    for (let ancestor = target.parentElement; ancestor; ancestor = ancestor.parentElement) {
+      if (ancestor instanceof HTMLDetailsElement) ancestor.open = true
+    }
+    target.focus({ preventScroll: true })
+    target.scrollIntoView({ block: "nearest" })
+    lastFocusedWidget.current = focusPlacement.id
+  }, [editing, focusPlacement, focusSavedWidgetId, focusWidgetItem, isLoading])
+  const focusedWidgetUnavailable = focusSavedWidgetId && !editing && !isLoading
+    && (!focusPlacement || !focusWidgetItem?.widget || !!focusWidgetItem.unavailableReason)
   const headerAction =
     actionTarget && launcher ? createPortal(launcher, actionTarget) : null
   if (
     insights &&
     !editing &&
     widgets.length === 0 &&
-    actionTarget !== undefined
+    !focusSavedWidgetId &&
+    (actionTarget !== undefined || registerEditAction !== undefined)
   ) {
     return (
       <>
@@ -559,10 +668,10 @@ export function PageComposition({
     scopeNote &&
     (editing || widgets.some((widget) => widget.source === "saved"))
 
-  return (
+  const page = (
     <div
       ref={rootRef}
-      className={cn("space-y-4", className)}
+      className={cn("space-y-(--section-gap)", className)}
       data-testid={testId}
       data-editing={editing || undefined}
       tabIndex={editing ? -1 : undefined}
@@ -574,6 +683,9 @@ export function PageComposition({
       }
     >
       {headerAction}
+      {focusedWidgetUnavailable && <p role="status" className="text-sm text-muted-foreground">
+        {t("pageComposition.unavailable.description")}
+      </p>}
       {insights ? (
         <h2 className="text-lg font-semibold">
           {t("pageComposition.insights", { defaultValue: "Page insights" })}
@@ -586,7 +698,7 @@ export function PageComposition({
         <div
           className={cn(
             "flex flex-wrap items-center justify-between gap-3",
-            editing && "rounded-xl border bg-muted/20 p-3",
+            editing && "rounded-(--panel-radius) border bg-muted/20 p-3",
           )}
         >
           {editing ? (
@@ -735,7 +847,7 @@ export function PageComposition({
               strategy={rectSortingStrategy}
             >
               <div
-                className="grid grid-cols-12 items-stretch gap-4"
+                className="grid grid-cols-12 items-stretch gap-(--section-gap)"
                 data-testid={`${testId}-grid`}
               >
                 {widgets.map((placement, index) => {
@@ -789,7 +901,7 @@ export function PageComposition({
           </DndContext>
         ) : (
           <div
-            className="grid grid-cols-12 items-stretch gap-4"
+            className="grid grid-cols-12 items-stretch gap-(--section-gap)"
             data-testid={`${testId}-grid`}
           >
             {widgets.map((placement) => (
@@ -800,6 +912,9 @@ export function PageComposition({
                   pageWidgetWidthClasses[placement.width],
                 )}
                 data-placement-id={placement.id}
+                data-builtin-widget-id={placement.source === "builtin" ? placement.widgetId : undefined}
+                data-saved-widget-id={placement.source === "saved" ? placement.widgetId : undefined}
+                tabIndex={placement.source === "builtin" || focusPlacement?.id === placement.id ? -1 : undefined}
               >
                 <PageCompositionWidgetBody
                   item={itemsByKey.get(pageWidgetKey(placement))}
@@ -811,7 +926,7 @@ export function PageComposition({
           </div>
         )
       ) : editing ? (
-        <div className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-6 text-center">
+        <div className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-(--panel-radius) border border-dashed p-6 text-center">
           <p className="text-sm text-muted-foreground">
             {t("pageComposition.empty", {
               defaultValue:
@@ -834,6 +949,7 @@ export function PageComposition({
       {gallery ? (
         <PageCompositionGallery
           catalog={items}
+          savedCatalogState={savedCatalogState}
           placements={widgets}
           prompt={gallery.prompt}
           disabled={controlsDisabled || atCapacity}
@@ -853,5 +969,10 @@ export function PageComposition({
       </span>
       {guard}
     </div>
+  )
+  return (
+    <InsightLayoutContext.Provider value={editing || isLoading ? null : rootRef}>
+      {page}
+    </InsightLayoutContext.Provider>
   )
 }

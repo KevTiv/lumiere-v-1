@@ -58,6 +58,30 @@ services:
           content_type: application/json
           body: '{"status":"ok","service":"api-gateway"}'
 
+  # The release workflow runs on GitHub's runners and cannot reach Railway's
+  # private network, while api-server stays unexposed. Admit exactly one GET
+  # path to its readiness report, which serves the migration catalog version
+  # that Phase 5 must verify before lifting the import pause. The report holds
+  # only fixed component details. Each call checks PostgreSQL and SpacetimeDB,
+  # so it keeps its own limit; a release polls about six times a minute.
+  - name: api-server-readiness
+    url: http://__API_SERVER_UPSTREAM_HOST__:__API_SERVER_UPSTREAM_PORT__/health/ready
+    routes:
+      - name: api-server-readiness
+        paths:
+          - '~/health/api$'
+        methods: [GET]
+        regex_priority: 10
+        strip_path: true
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 60
+          hour: 600
+          limit_by: ip
+          fault_tolerant: false
+          policy: cluster
+
   - name: web
     url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__
     routes:
@@ -127,6 +151,24 @@ services:
         config:
           minute: 240
           hour: 3000
+          limit_by: ip
+          fault_tolerant: false
+          policy: cluster
+
+  - name: api-history-source-links
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__
+    routes:
+      - name: api-history-source-links
+        methods: [POST]
+        paths:
+          - '~/api/history/records/(?:account_move|account_move_line)/[0-9]+/source-links$'
+        regex_priority: 10
+        strip_path: false
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 90
+          hour: 1000
           limit_by: ip
           fault_tolerant: false
           policy: cluster
@@ -280,6 +322,17 @@ services:
         strip_path: true
     plugins: *domain_plugins
 
+  - name: api-offline
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__
+    routes:
+      - name: api-offline
+        paths:
+          - ~/api/offline/product-categories/(?:scope|snapshot|pull|grant)$
+          - ~/api/offline/warehouse/(?:receipts|reviews)$
+        methods: [GET]
+        strip_path: false
+    plugins: *domain_plugins
+
   - name: api-settings
     url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__/api/settings
     routes:
@@ -318,6 +371,17 @@ services:
         strip_path: true
     plugins: *domain_plugins
 
+  # Meta verifies the sender and posts signed callbacks directly to Rust.
+  # All staff-facing operations continue through the authenticated web gateway.
+  - name: whatsapp-meta-callback
+    url: http://__API_SERVER_UPSTREAM_HOST__:__API_SERVER_UPSTREAM_PORT__
+    routes:
+      - name: whatsapp-meta-callback
+        paths: ['~/v1/webhooks/whatsapp/meta$']
+        methods: [GET, POST]
+        strip_path: false
+    plugins: *domain_plugins
+
   - name: api-realtime
     url: http://__API_SERVER_UPSTREAM_HOST__:__API_SERVER_UPSTREAM_PORT__/v1/realtime
     routes:
@@ -345,6 +409,36 @@ services:
   - name: web-ai-alpha-pilot
     url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__
     routes:
+      - name: web-ai-alpha-acceptance-session
+        paths:
+          - '~/api/ai/acceptance/session$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-local-runner-discovery
+        paths:
+          - '~/api/ai/local-runner/devices$'
+        methods: [GET]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-diagnostics
+        paths:
+          - '~/api/ai/health$'
+        methods: [GET]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-skills-catalog
+        paths:
+          - '~/api/ai/skills$'
+        methods: [GET]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-skill-config
+        paths:
+          - '~/api/ai/skills/config$'
+        methods: [PATCH]
+        regex_priority: 10
+        strip_path: false
       - name: web-ai-alpha-contextual-chat
         paths:
           - '~/api/ai/rag(?:/stream)?$'
@@ -353,9 +447,41 @@ services:
         methods: [POST]
         regex_priority: 10
         strip_path: false
+      - name: web-ai-alpha-chat-history
+        paths:
+          - '~/api/ai/chat/(?:decisions|widget-receipts)$'
+        methods: [GET, POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-chat-reference-resolution
+        paths:
+          - '~/api/ai/chat/references/resolve$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
       - name: web-ai-alpha-document-evidence
         paths:
           - '~/api/ai/evidence/ingestion/documents(?:/lifecycle)?$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-import-mapping
+        paths:
+          - '~/api/ai/import/(?:analyze|preview)$'
+          - '~/api/ai/workbooks/prepare$'
+          - '~/api/ai/skills/import-mapping$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-operational-skills
+        paths:
+          - '~/api/ai/skills/(?:daily-briefing|insights-scan)$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-policy-evaluate
+        paths:
+          - '~/api/ai/policy/evaluate$'
         methods: [POST]
         regex_priority: 10
         strip_path: false
@@ -371,10 +497,34 @@ services:
         methods: [POST]
         regex_priority: 10
         strip_path: false
+      - name: web-ai-alpha-published-skill-run
+        paths:
+          - '~/api/ai/skills/published/[1-9][0-9]*/run$'
+        methods: [POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-skill-user-access
+        paths:
+          - '~/api/ai/skills/user-access$'
+        methods: [GET, PUT]
+        regex_priority: 10
+        strip_path: false
       - name: web-ai-alpha-platform-profile
         paths:
           - '~/api/ai/harness/profile$'
         methods: [GET, POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-harness-privacy
+        paths:
+          - '~/api/ai/harness/privacy-policy$'
+        methods: [GET, POST, PUT]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-discount-comparison
+        paths:
+          - '~/api/ai/product-discount-comparison$'
+        methods: [POST]
         regex_priority: 10
         strip_path: false
       - name: web-ai-alpha-surface-provisioning
@@ -436,7 +586,7 @@ services:
         strip_path: false
       - name: web-ai-alpha-evidence-workflows
         paths:
-          - '~/api/ai/evidence/(?:inspect|review-queue|contributions|decisions|reviews)$'
+          - '~/api/ai/evidence/(?:inspect|review-queue|rag-outcomes|contributions|decisions|reviews)$'
           - '~/api/ai/evidence/runs/export$'
         methods: [POST]
         regex_priority: 10

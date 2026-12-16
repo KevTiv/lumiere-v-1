@@ -23,15 +23,16 @@ import type {
   CreateWorkorderParams,
 } from "@lumiere/stdb/types"
 
-import { formValue as field, optionalBigIntU64, u64IdArrayFromForm } from "./form-coercion"
-import { stbTimestampFromDate } from "./stb-timestamp"
+import {
+  finiteNumberFromForm,
+  formValue as field,
+  optionalBigIntU64,
+  optionalTimestampFromForm,
+  optionalTrimmedString,
+  requiredTimestampFromForm,
+  u64IdArrayFromForm,
+} from "./form-coercion"
 import type { ScalarId } from "./u64"
-
-function optionalTrimmedString(v: unknown): string | undefined {
-  if (v == null) return undefined
-  const s = String(v).trim()
-  return s === "" ? undefined : s
-}
 
 function requiredBigIntU64(v: unknown): bigint | null {
   const b = optionalBigIntU64(v)
@@ -40,26 +41,7 @@ function requiredBigIntU64(v: unknown): bigint | null {
 
 function num(v: unknown, fallback = 0): number {
   if (v == null || (typeof v === "string" && v.trim() === "")) return fallback
-  const n = Number(v)
-  return Number.isFinite(n) ? n : fallback
-}
-
-/**
- * Parse a date from form input.
- * Returns null if the value is absent or unparseable — no fallback to current time.
- */
-function requiredTimestampFromForm(v: unknown): ReturnType<typeof stbTimestampFromDate> | null {
-  if (v == null || String(v).trim() === "") return null
-  const d = new Date(String(v))
-  if (Number.isNaN(d.getTime())) return null
-  return stbTimestampFromDate(d)
-}
-
-function optionalTimestampFromForm(v: unknown) {
-  if (v == null || String(v).trim() === "") return undefined
-  const d = new Date(String(v))
-  if (Number.isNaN(d.getTime())) return undefined
-  return stbTimestampFromDate(d)
+  return finiteNumberFromForm(v, fallback)
 }
 
 function bomTypeFromForm(raw: unknown): BomType {

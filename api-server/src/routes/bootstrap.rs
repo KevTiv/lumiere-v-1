@@ -14,6 +14,8 @@ use tower_cookies::Cookies;
 
 use crate::commands::dispatch_tenant_bootstrap;
 use crate::error::ApiError;
+use crate::query_exec::plain_row_u64;
+use crate::sats::sats_option;
 use crate::session::{membership_rows_for_identity, resolve_api_session};
 use crate::state::AppState;
 use crate::trusted_context::TrustedOperationContext;
@@ -111,13 +113,6 @@ struct OrganizationReducerArg {
     metadata: Value,
 }
 
-fn stdb_option<T: Serialize>(value: Option<&T>) -> Value {
-    match value {
-        Some(value) => json!({ "some": value }),
-        None => json!({ "none": [] }),
-    }
-}
-
 fn tenant_currency_sql(organization_id: u64) -> String {
     format!(
         "SELECT id, code, name, symbol, decimal_places, rounding_factor FROM currency WHERE organization_id = {organization_id} AND active = true"
@@ -133,13 +128,13 @@ impl From<&OrganizationInput> for OrganizationReducerArg {
             date_format: value.date_format.clone(),
             language: value.language.clone(),
             is_active: value.is_active,
-            description: stdb_option(value.description.as_ref()),
-            logo_url: stdb_option(value.logo_url.as_ref()),
-            website: stdb_option(value.website.as_ref()),
-            email: stdb_option(value.email.as_ref()),
-            phone: stdb_option(value.phone.as_ref()),
-            currency_id: stdb_option(value.currency_id.as_ref()),
-            metadata: stdb_option(value.metadata.as_ref()),
+            description: sats_option(value.description.as_ref()),
+            logo_url: sats_option(value.logo_url.as_ref()),
+            website: sats_option(value.website.as_ref()),
+            email: sats_option(value.email.as_ref()),
+            phone: sats_option(value.phone.as_ref()),
+            currency_id: sats_option(value.currency_id.as_ref()),
+            metadata: sats_option(value.metadata.as_ref()),
         }
     }
 }
@@ -150,15 +145,15 @@ fn reducer_arg(body: &BootstrapTenantBody) -> BootstrapReducerArg {
         default_company_name: body.default_company_name.clone(),
         default_company_code: body.default_company_code.clone(),
         default_company_currency_id: body.default_company_currency_id,
-        default_company_currency_code: stdb_option(body.default_company_currency_code.as_ref()),
+        default_company_currency_code: sats_option(body.default_company_currency_code.as_ref()),
         fiscal_year_end_month: body.fiscal_year_end_month,
         fiscal_year_end_day: body.fiscal_year_end_day,
         seed_form_configs: body.seed_form_configs,
         settings: SettingsReducerArg {
-            module_config: stdb_option(body.settings.module_config.as_ref()),
+            module_config: sats_option(body.settings.module_config.as_ref()),
             feature_flags: body.settings.feature_flags.clone(),
-            integration_keys: stdb_option(body.settings.integration_keys.as_ref()),
-            metadata: stdb_option(body.settings.metadata.as_ref()),
+            integration_keys: sats_option(body.settings.integration_keys.as_ref()),
+            metadata: sats_option(body.settings.metadata.as_ref()),
         },
     }
 }
@@ -258,10 +253,7 @@ async fn bootstrap_tenant_post(
 
     let payload = serde_json::to_value(&arg).map_err(ApiError::internal)?;
     dispatch_tenant_bootstrap(&state, &session, json!([payload])).await?;
-    state.analytics.capture(
-        &session.identity_hex,
-        lumiere_product_analytics::ProductEvent::TenantBootstrapped,
-    );
+    state.analytics.capture(lumiere_product_analytics::ProductEvent::TenantBootstrapped);
     Ok(Json(json!({ "ok": true })))
 }
 
@@ -373,10 +365,7 @@ fn lookup_code_is_valid(code: &str) -> bool {
 }
 
 fn row_id(row: &Value, camel: &str, snake: &str) -> Option<u64> {
-    row.get(camel)
-        .or_else(|| row.get(snake))
-        .and_then(|v| v.as_u64().or_else(|| v.as_str()?.parse().ok()))
-        .filter(|id| *id > 0)
+    plain_row_u64(row, camel, snake).filter(|id| *id > 0)
 }
 
 /// Bootstrap metadata discovery follows the verified identity's memberships,

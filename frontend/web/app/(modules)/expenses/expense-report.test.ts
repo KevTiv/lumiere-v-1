@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { i18n } from '@lumiere/i18n/config';
 
 import { expenseReportHref, expenseReportStatusBar, expensesOfReport, reportMoveIds } from './expense-report';
 
-const t = (_key: string, options?: Record<string, unknown>) => String(options?.defaultValue ?? _key);
+const t = i18n.getFixedT('en');
 
 test('a report links to its own page', () => {
   assert.equal(expenseReportHref({ id: 4 }), '/expenses/reports/4');
@@ -15,6 +16,10 @@ test('the status bar runs draft to done and puts a refused report outside the fl
 
   assert.deepEqual(bar.steps.map((s) => s.id), ['Draft', 'Submitted', 'Approved', 'Posted', 'Done']);
   assert.equal(bar.current, 'Submitted');
+  const french = expenseReportStatusBar({ state: { posted: [] } }, i18n.getFixedT('fr'));
+  assert.equal(french.current, 'Posted');
+  assert.equal(french.steps.find((step) => step.id === french.current)?.label, 'Comptabilisé');
+  assert.equal(expenseReportStatusBar({ state: 'Comptabilisé' }, t).current, '');
   const refused = expenseReportStatusBar({ state: 'Refused' }, t);
   assert.equal(refused.current, '');
   assert.equal(refused.terminal?.label, 'Refused');

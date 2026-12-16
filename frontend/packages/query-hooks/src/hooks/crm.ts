@@ -853,14 +853,20 @@ export function useCompleteActivity(organizationId: bigint) {
 // ── CSV imports (organization_id + csv_data) ─────────────────────────────────
 
 import { responseErrorMessage as parseCallErrorCrm } from "@lumiere/api-client/response-error"
+import { resolveImportCommitEffect, sha256Hex } from "./form-import-effect"
 
 export function useImportContactCsv(organizationId: bigint) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (csvData: string) => {
-      const { urlPath, init } = stdbBffCommandPost("import_contact_csv", { csvData: csvData })
+      const digest = await sha256Hex(csvData)
+      const { urlPath, init } = stdbBffCommandPost("import_contact_csv", { csvData })
       const res = await apiFetch(urlPath, init)
       if (!res.ok) throw new Error(await parseCallErrorCrm(res))
+      const jobs = await fetchQueryList("/api/query/import-jobs", "Failed to read the contact import job")
+      const receipt = resolveImportCommitEffect(jobs, organizationId, "contact", digest)
+      if (!receipt) throw new Error("Cannot verify the submitted contact import job")
+      return receipt
     },
     onSuccess: () =>
       void invalidateResourceQueries(qc, organizationId, ['contacts']),

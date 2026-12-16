@@ -9,8 +9,8 @@
 //! - `recognize_deferred_revenue` – post revenue recognition entry
 //! - `create_revenue_recognition_rule` – configure auto-deferral rules
 
-use crate::core::business_changes::write_business_audit;
 use crate::core::business_changes::{capture_business_audit, merge_business_audit_changes};
+use crate::core::business_changes::{history_fields, write_business_audit};
 use spacetimedb::{ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::accounting::fiscal_periods::ensure_accounting_period_open_for_date;
@@ -768,6 +768,8 @@ pub fn activate_subscription(
         return Err("Subscription must have at least one line to activate".to_string());
     }
 
+    let history = |source: &Subscription| history_fields!(source, state, is_active, health);
+    let history_before = history(&subscription);
     let activated = Subscription {
         state: "active".to_string(),
         is_active: true,
@@ -798,7 +800,8 @@ pub fn activate_subscription(
             ),
             changed_fields: vec!["state".to_string(), "is_active".to_string()],
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&activated)),
     )?;
 
     log::info!("Activated subscription {}", subscription_id);
@@ -853,7 +856,11 @@ pub fn close_subscription(
         subscription_id,
     );
 
-    ctx.db.subscription().id().update(Subscription {
+    let history = |source: &Subscription| {
+        history_fields!(source, state, is_active, close_date, close_reason_id)
+    };
+    let history_before = history(&subscription);
+    let saved = ctx.db.subscription().id().update(Subscription {
         state: "closed".to_string(),
         is_active: false,
         close_reason_id: params.close_reason_id,
@@ -888,7 +895,8 @@ pub fn close_subscription(
                 })
                 .to_string(),
             ),
-        },
+        }
+        .with_private_changes(history_before, history(&saved)),
     )?;
 
     log::info!("Closed subscription {}", subscription_id);
@@ -964,6 +972,9 @@ pub fn generate_subscription_invoice(
         );
     }
 
+    let history =
+        |source: &Subscription| history_fields!(source, invoice_count, recurring_next_date);
+    let history_before = history(&subscription);
     let old_invoice_count = subscription.invoice_count;
     let result = create_subscription_ar_invoice(
         ctx,
@@ -1048,7 +1059,8 @@ pub fn generate_subscription_invoice(
                 })
                 .to_string(),
             ),
-        },
+        }
+        .with_private_changes(history_before, history(&refreshed)),
     )?;
 
     log::info!(

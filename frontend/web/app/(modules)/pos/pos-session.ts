@@ -1,11 +1,34 @@
+import { parseStrictU64 } from '@lumiere/erp-shared/u64';
 import { variantTag } from '@lumiere/erp-workflows';
+import { canCountDrawer } from '@lumiere/query-hooks/hooks/pos-drawer';
+import type { RBACContext } from '@lumiere/ui/lib/rbac-types';
 
 type Row = Record<string, unknown>;
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
+/** Match the session reducer: another cashier's session does not block this cashier. */
+export function registerSetup(
+  configs: readonly { id: unknown; isActive: boolean }[],
+  ownSessions: readonly { configId: unknown; state: unknown }[],
+) {
+  const occupied = new Set(ownSessions
+    .filter((row) => variantTag(row.state).toLowerCase() !== 'closed')
+    .map((row) => String(row.configId)));
+  const available = configs.filter((config) => config.isActive === true && !occupied.has(String(config.id)));
+  if (available.length) return { action: 'openSession' as const, available };
+  if (!configs.length) return { action: 'createConfig' as const, available };
+  if (configs.every((config) => config.isActive === false)) return { action: 'activateConfig' as const, available };
+  return { action: null, available };
+}
+
 /** Where a POS session's page lives. */
 export function posSessionHref(session: Row): string | undefined {
   return session.id == null ? undefined : `/pos/sessions/${String(session.id)}`;
+}
+
+export function posHourlySalesHref(sessionId: string): string | undefined {
+  const id = parseStrictU64(sessionId);
+  return id ? `${posSessionHref({ id })}?tab=orders&view=hourly` : undefined;
 }
 
 /** New → opening control → open → closing control → closed. */
@@ -29,6 +52,16 @@ export function posSessionStatusBar(
 export function isPosSessionOpen(session: Row): boolean {
   const state = variantTag(session.state).toLowerCase();
   return state === 'opened' || state === 'closingcontrol' || state === 'openingcontrol';
+}
+
+/** A pending drawer can only be released by manager review. */
+export const posSessionCanClose = canCountDrawer;
+
+/** General cashier grants must not expose the independent drawer controls. */
+export function canManageDrawer({ checkPermission, isAdmin, permissionsReady }: Pick<RBACContext, 'checkPermission' | 'isAdmin' | 'permissionsReady'>) {
+  if (permissionsReady === false || !checkPermission('pos_config', 'write').allowed) return false;
+  const approval = checkPermission('pos_session', 'approve');
+  return approval.allowed && (isAdmin() || approval.rule?.resource === 'pos_session');
 }
 
 /** Cash counted at close minus cash at open, when the session has been counted. */

@@ -1,6 +1,13 @@
 import { type NextRequest } from 'next/server'
 import { forwardToApiServerRequired } from '@/lib/api-server-forward'
+import { captureServerEvent } from '@/lib/posthog-server'
 
-export async function POST(request: NextRequest) {
-  return forwardToApiServerRequired(request)
+export async function POST(req: NextRequest) {
+  const res = await forwardToApiServerRequired(req)
+
+  if (res.status >= 200 && res.status < 300) {
+    await captureServerEvent("api_user_signed_up")
+  }
+
+  return res
 }

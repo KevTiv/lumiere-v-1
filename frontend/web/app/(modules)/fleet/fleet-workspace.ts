@@ -1,6 +1,8 @@
 import { parseStrictU64 } from "@lumiere/erp-shared/u64";
+import { stdbTimestampToDate } from "@lumiere/erp-shared/timestamp-values";
+import { kpiDate } from "@lumiere/ui/lib/kpi-tiles";
 import type { EntityRow } from "@lumiere/ui/lib/entity-view-types";
-import { fleetEnumTag } from "./fleet-record";
+import { inspectionValue, vehicleStatusValue } from "@lumiere/ui/lib/fleet-state";
 
 function optionalValue(value: unknown): unknown {
   if (value && typeof value === "object" && !Array.isArray(value)) {
@@ -8,6 +10,30 @@ function optionalValue(value: unknown): unknown {
     if ("none" in value) return null;
   }
   return value;
+}
+
+/** Fleet maps are based on a saved position observation. */
+export function fleetPosition(row: EntityRow, now: Date = new Date()) {
+  const number = (snake: string, camel: string) => {
+    const value = optionalValue(field(row, snake, camel));
+    if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return undefined;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  };
+  const latitude = number("latitude", "latitude");
+  const longitude = number("longitude", "longitude");
+  if (latitude == null || longitude == null || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return undefined;
+
+  const timestamp = kpiDate(optionalValue(field(row, "last_position_at", "lastPositionAt")));
+  const observedAt = timestamp && Number.isFinite(timestamp.getTime()) ? timestamp : undefined;
+  const ageMs = observedAt ? now.getTime() - observedAt.getTime() : undefined;
+  return {
+    latitude,
+    longitude,
+    speedKmh: number("speed_kmh", "speedKmh"),
+    observedAt,
+    recent: ageMs != null && ageMs >= 0 && ageMs < 5 * 60_000,
+  };
 }
 
 /** Client-side narrowing of authorized reads, never a substitute for server policy. */
@@ -47,7 +73,7 @@ export function fleetVehicleRows(rows: readonly EntityRow[]): EntityRow[] {
     last_position_at: optionalValue(
       field(row, "last_position_at", "lastPositionAt"),
     ),
-    status: fleetEnumTag(row.status).toLowerCase(),
+    status: vehicleStatusValue(row.status),
   }));
 }
 
@@ -118,8 +144,28 @@ export function fleetHistoryRows(
     serviced_at: row.serviced_at ?? row.servicedAt,
     inspected_at: row.inspected_at ?? row.inspectedAt,
     odometer_km: optionalValue(field(row, "odometer_km", "odometerKm")),
-    outcome: fleetEnumTag(row.outcome).toLowerCase(),
+    outcome: inspectionValue(row.outcome),
   }));
+}
+
+export function fleetMaintenanceEntries(
+  serviceRecords: readonly EntityRow[],
+  inspections: readonly EntityRow[],
+) {
+  const entries = [
+    { rows: serviceRecords, tab: "service", dateField: "serviced_at" },
+    { rows: inspections, tab: "inspections", dateField: "inspected_at" },
+  ] as const;
+  return entries
+    .flatMap(({ rows, tab, dateField }) =>
+      rows.flatMap((row) => {
+        const id = parseStrictU64(row.id);
+        const date = stdbTimestampToDate(row[dateField]) ?? kpiDate(row[dateField]);
+        if (!id || !date || !Number.isFinite(date.getTime()) || date.getTime() <= 0) return [];
+        return [{ id: id.toString(), date, tab, row }];
+      }),
+    )
+    .sort((left, right) => right.date.getTime() - left.date.getTime());
 }
 
 /** Facets describe the scoped dataset; no guessed vehicle categories are offered. */

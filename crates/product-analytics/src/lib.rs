@@ -18,64 +18,33 @@ pub struct ProductAnalytics {
 #[derive(Clone, Copy)]
 pub enum ProductEvent {
     TenantBootstrapped,
-    AssistantTurnCompleted {
-        organization_id: u64,
-        company_id: u64,
-        run_id: u64,
-    },
-    AssistantSetupBlocked {
-        organization_id: u64,
-        company_id: u64,
-        code: &'static str,
-    },
+    AssistantTurnCompleted,
+    AssistantSetupBlocked,
 }
 
 struct Capture {
-    distinct_id: String,
     event: ProductEvent,
     timestamp: DateTime<Utc>,
 }
 
 impl Capture {
     fn payload(self, key: &str) -> Value {
-        let (name, mut properties) = match self.event {
-            ProductEvent::TenantBootstrapped => {
-                ("api_tenant_bootstrapped", json!({ "source": "api" }))
-            }
-            ProductEvent::AssistantTurnCompleted {
-                organization_id,
-                company_id,
-                run_id,
-            } => (
-                "assistant_turn_completed",
-                json!({
-                    "source": "ai_gateway",
-                    "organization_id": organization_id.to_string(),
-                    "company_id": company_id.to_string(),
-                    "run_id": run_id.to_string(),
-                }),
-            ),
-            ProductEvent::AssistantSetupBlocked {
-                organization_id,
-                company_id,
-                code,
-            } => (
-                "assistant_setup_blocked",
-                json!({
-                    "source": "ai_gateway",
-                    "organization_id": organization_id.to_string(),
-                    "company_id": company_id.to_string(),
-                    "code": code,
-                }),
-            ),
+        let (name, source) = match self.event {
+            ProductEvent::TenantBootstrapped => ("api_tenant_bootstrapped", "api"),
+            ProductEvent::AssistantTurnCompleted => ("assistant_turn_completed", "ai_gateway"),
+            ProductEvent::AssistantSetupBlocked => ("assistant_setup_blocked", "ai_gateway"),
         };
-        properties["$geoip_disable"] = json!(true);
+        // Platform counters, never actor, tenant, company, run, or source data.
         json!({
             "api_key": key,
             "event": name,
-            "distinct_id": self.distinct_id,
+            "distinct_id": "server",
             "timestamp": self.timestamp.to_rfc3339_opts(SecondsFormat::Millis, true),
-            "properties": properties,
+            "properties": {
+                "source": source,
+                "$geoip_disable": true,
+                "$process_person_profile": false,
+            },
         })
     }
 }
@@ -131,15 +100,11 @@ impl ProductAnalytics {
     }
 
     /// Queue an event without waiting on capacity or network delivery.
-    pub fn capture(&self, identity_hex: &str, event: ProductEvent) {
+    pub fn capture(&self, event: ProductEvent) {
         let Some(sender) = &self.sender else {
             return;
         };
-        let Some(distinct_id) = distinct_id(identity_hex) else {
-            return;
-        };
         let capture = Capture {
-            distinct_id,
             event,
             timestamp: Utc::now(),
         };
@@ -147,16 +112,6 @@ impl ProductAnalytics {
             tracing::debug!("Dropped product analytics event because the queue is unavailable");
         }
     }
-}
-
-fn distinct_id(identity: &str) -> Option<String> {
-    let identity = identity.trim();
-    let hex = identity
-        .strip_prefix("0x")
-        .or_else(|| identity.strip_prefix("0X"))
-        .unwrap_or(identity);
-    (hex.len() == 64 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()))
-        .then(|| format!("lumiere:{}", hex.to_ascii_lowercase()))
 }
 
 fn capture_endpoint(host: &str) -> Option<Url> {
@@ -179,8 +134,6 @@ fn capture_endpoint(host: &str) -> Option<Url> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const IDENTITY: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
     #[test]
     fn capture_endpoint_defaults_to_eu_and_rejects_non_origins() {
@@ -206,19 +159,14 @@ mod tests {
     }
 
     #[test]
-    fn capture_normalizes_ids_and_drops_when_the_queue_is_full() {
+    fn capture_exports_only_platform_counts_and_drops_when_full() {
         let (sender, mut receiver) = mpsc::channel(1);
         let analytics = ProductAnalytics {
             sender: Some(sender),
         };
-        let scoped = ProductEvent::AssistantSetupBlocked {
-            organization_id: 42,
-            company_id: 7,
-            code: "ai_default_agent_not_provisioned",
-        };
-        analytics.capture("user@example.com", scoped);
-        analytics.capture(&format!(" 0X{IDENTITY} "), scoped);
-        analytics.capture(IDENTITY, ProductEvent::TenantBootstrapped);
+
+        analytics.capture(ProductEvent::AssistantSetupBlocked);
+        analytics.capture(ProductEvent::TenantBootstrapped);
 
         let mut payload = receiver.try_recv().unwrap().payload("test_project_token");
         let timestamp = payload
@@ -232,13 +180,11 @@ mod tests {
             json!({
                 "api_key": "test_project_token",
                 "event": "assistant_setup_blocked",
-                "distinct_id": format!("lumiere:{}", IDENTITY.to_ascii_lowercase()),
+                "distinct_id": "server",
                 "properties": {
                     "source": "ai_gateway",
-                    "organization_id": "42",
-                    "company_id": "7",
-                    "code": "ai_default_agent_not_provisioned",
                     "$geoip_disable": true,
+                    "$process_person_profile": false,
                 },
             })
         );

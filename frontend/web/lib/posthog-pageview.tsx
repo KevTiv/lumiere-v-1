@@ -2,25 +2,17 @@
 
 import { usePathname } from "next/navigation"
 import { useEffect } from "react"
-import { initializeBrowserAnalytics, phCapture, phIdentifySession } from "./posthog-browser"
-import { analyticsPage } from "./posthog-events"
+import { initializeBrowserAnalytics, phCapture } from "./posthog-browser"
+import { analyticsRouteGroup } from "./posthog-event-privacy"
 import type { PostHogBrowserConfig } from "./posthog-config"
 
-export function PostHogPageView({
-  identity,
-  config,
-}: {
-  identity?: string
-  config?: PostHogBrowserConfig
-}) {
+/** Only coarse route groups are captured; no full URL or actor identifier. */
+export function PostHogPageView({ config }: { config?: PostHogBrowserConfig }) {
   const pathname = usePathname()
-
   useEffect(() => {
-    if (!config) return
     initializeBrowserAnalytics(config)
-    phIdentifySession(identity)
-    if (pathname) phCapture("$pageview", { $pathname: analyticsPage(pathname) })
-  }, [config, identity, pathname])
+    if (pathname) phCapture("$pageview", { route_group: analyticsRouteGroup(pathname) })
+  }, [config, pathname])
 
   return null
 }

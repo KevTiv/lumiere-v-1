@@ -8,12 +8,11 @@ import { Button } from "@lumiere/ui/components/button"
 import { FileIdentity } from "@lumiere/ui/components/file-identity"
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
-  DialogHeader,
   DialogSkeleton,
   DialogTitle,
 } from "@lumiere/ui/components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import {
   Select,
   SelectContent,
@@ -29,7 +28,6 @@ import {
 } from "@lumiere/ui/documents/spreadsheet-grid"
 import { columnLabel } from "@lumiere/ui/documents/spreadsheet-grid-model"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
-import { cn } from "@lumiere/ui/lib/utils"
 import { apiFetch } from "../lib/api-fetch"
 import {
   DocumentCsvError,
@@ -58,24 +56,22 @@ import {
 export type DocumentViewerDialogProps = {
   organizationId: bigint
   documentId: string | null
+  /** The owning company from the Documents listing. Other surfaces use the active company. */
+  documentCompanyId?: bigint | null
   versionId?: string
   recordHref?: string
   onOpenChange(open: boolean): void
 }
 
-/** One file viewer for Documents and ERP attachment entry points. */
-export function DocumentViewerDialog({
-  organizationId,
-  documentId,
-  versionId,
-  recordHref,
-  onOpenChange,
-}: DocumentViewerDialogProps) {
+/** Bind each preview or comparison to the workspace where it was opened. */
+export function useDocumentViewerAccess(
+  organizationId: bigint,
+  documentId: string | null,
+  target: string,
+  documentCompanyId?: bigint | null,
+) {
   const session = useErpSession()
   const { currentUser, checkPermission, permissionsReady } = useRBAC()
-  const { t } = useTranslation()
-  const [fullscreenTarget, setFullscreenTarget] = useState<string | null>(null)
-  const titleRef = useRef<HTMLHeadingElement>(null)
   const returnFocusRef = useRef<HTMLElement | null>(null)
   const opening = useRef<{ target: string; scope: string } | null>(null)
   const permissionRevision = useRef({ checkPermission, revision: 0 })
@@ -85,14 +81,22 @@ export function DocumentViewerDialog({
       revision: permissionRevision.current.revision + 1,
     }
   }
+  const activeCompany = session.activeCompanyId
+  const activeCompanyId =
+    typeof activeCompany === "number" &&
+    Number.isSafeInteger(activeCompany) &&
+    activeCompany > 0
+      ? BigInt(activeCompany)
+      : null
+  const companyId =
+    documentCompanyId === undefined ? activeCompanyId : documentCompanyId
   const scopeKey = JSON.stringify([
     String(organizationId),
     session.organizationId,
     session.identity,
-    session.activeCompanyId,
+    activeCompany,
+    companyId?.toString() ?? null,
   ])
-  const target = JSON.stringify([documentId, versionId])
-  const fullscreen = documentId !== null && fullscreenTarget === target
   if (documentId === null) opening.current = null
   else if (opening.current?.target !== target) {
     if (opening.current === null)
@@ -103,24 +107,60 @@ export function DocumentViewerDialog({
           : null
     opening.current = { target, scope: scopeKey }
   }
-  const companyId = session.activeCompanyId
   const scopeReady =
     organizationId > 0n &&
     String(session.organizationId) === String(organizationId) &&
     Boolean(session.identity) &&
     session.identity !== "unknown" &&
     session.activeCompanyReady === true &&
-    (companyId === null ||
-      (typeof companyId === "number" &&
-        Number.isSafeInteger(companyId) &&
-        companyId > 0 &&
-        session.companyIds?.includes(companyId) === true))
+    (activeCompany === null ||
+      (activeCompanyId !== null &&
+        typeof activeCompany === "number" &&
+        session.companyIds?.includes(activeCompany) === true))
   const permissionReady =
     permissionsReady && currentUser?.id === session.identity
   const currentScope = opening.current?.scope === scopeKey
+  const canReadCompany =
+    companyId === null ||
+    session.companyIds?.some(
+      (allowed) =>
+        Number.isSafeInteger(allowed) && BigInt(allowed) === companyId,
+    ) === true
   const canRead =
-    scopeReady && permissionReady && checkPermission("document", "read").allowed
+    scopeReady &&
+    permissionReady &&
+    canReadCompany &&
+    checkPermission("document", "read").allowed
   const includeVersions = checkPermission("document_version", "read").allowed
+
+  return {
+    currentScope,
+    ready: scopeReady && permissionReady,
+    canRead,
+    includeVersions,
+    scope: { organizationId, companyId },
+    allowSelectionActions: companyId === null || companyId === activeCompanyId,
+    viewerKey: `${scopeKey}:${target}:${permissionRevision.current.revision}:${includeVersions}`,
+    finalFocus: (): HTMLElement | true => returnFocusRef.current?.isConnected ? returnFocusRef.current : true,
+  }
+}
+
+/** One file viewer for Documents and ERP attachment entry points. */
+export function DocumentViewerDialog({
+  organizationId,
+  documentId,
+  documentCompanyId,
+  versionId,
+  recordHref,
+  onOpenChange,
+}: DocumentViewerDialogProps) {
+  const { t } = useTranslation()
+  const [fullscreenTarget, setFullscreenTarget] = useState<string | null>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  const target = JSON.stringify([documentId, versionId])
+  const fullscreen = documentId !== null && fullscreenTarget === target
+  const { currentScope, ready, canRead, includeVersions, scope, viewerKey, finalFocus, allowSelectionActions } =
+    useDocumentViewerAccess(organizationId, documentId, target, documentCompanyId)
 
   return (
     <Dialog
@@ -135,20 +175,14 @@ export function DocumentViewerDialog({
         onOpenChange(open)
       }}
     >
-      <DialogContent
-        size={fullscreen ? undefined : "document"}
-        className={cn(
-          "flex min-w-0 flex-col overflow-hidden",
-          fullscreen
-            ? "h-dvh max-h-dvh max-w-none gap-2 rounded-none sm:max-w-none"
-            : "h-[min(90dvh,56rem)]",
-        )}
+      <ErpModalContent
+        size="document"
+        viewport={fullscreen ? "fullscreen" : undefined}
+        className={fullscreen ? undefined : "h-[min(90dvh,56rem)]"}
         initialFocus={titleRef}
-        finalFocus={() =>
-          returnFocusRef.current?.isConnected ? returnFocusRef.current : true
-        }
+        finalFocus={finalFocus}
       >
-        <DialogHeader className="shrink-0 pr-10">
+        <ErpModalHeader>
           <DialogTitle ref={titleRef} tabIndex={-1}>
             {t("documents.viewer.title", { defaultValue: "File preview" })}
           </DialogTitle>
@@ -157,45 +191,44 @@ export function DocumentViewerDialog({
               defaultValue: "View a saved file and its permitted versions.",
             })}
           </DialogDescription>
-        </DialogHeader>
-        {!currentScope ? (
-          <p role="alert">
-            {t("documents.viewer.scopeChanged", {
-              defaultValue:
-                "Your workspace changed. Close this preview and reopen the file.",
-            })}
-          </p>
-        ) : !scopeReady || !permissionReady ? (
-          <DialogSkeleton variant="document" className="min-h-0 overflow-hidden" />
-        ) : !canRead ? (
-          <p role="alert">
-            {t("documents.viewer.denied", {
-              defaultValue: "You do not have access to this file.",
-            })}
-          </p>
-        ) : documentId ? (
-          <DocumentViewerBody
-            key={`${scopeKey}:${target}:${permissionRevision.current.revision}:${includeVersions}`}
-            documentId={documentId}
-            initialVersionId={versionId}
-            includeVersions={includeVersions}
-            fullscreen={fullscreen}
-            onSelectionComplete={() => {
-              setFullscreenTarget(null)
-              onOpenChange(false)
-            }}
-            onFullscreenChange={(next) =>
-              setFullscreenTarget(next ? target : null)
-            }
-            recordHref={recordHref}
-            scope={{
-              organizationId,
-              companyId:
-                typeof companyId === "number" ? BigInt(companyId) : null,
-            }}
-          />
-        ) : null}
-      </DialogContent>
+        </ErpModalHeader>
+        <ErpModalBody scroll="contained">
+          {!currentScope ? (
+            <p role="alert">
+              {t("documents.viewer.scopeChanged", {
+                defaultValue:
+                  "Your workspace changed. Close this preview and reopen the file.",
+              })}
+            </p>
+          ) : !ready ? (
+            <DialogSkeleton variant="document" className="min-h-0 overflow-hidden" />
+          ) : !canRead ? (
+            <p role="alert">
+              {t("documents.viewer.denied", {
+                defaultValue: "You do not have access to this file.",
+              })}
+            </p>
+          ) : documentId ? (
+            <DocumentViewerBody
+              key={viewerKey}
+              documentId={documentId}
+              initialVersionId={versionId}
+              includeVersions={includeVersions}
+              allowSelectionActions={allowSelectionActions}
+              fullscreen={fullscreen}
+              onSelectionComplete={() => {
+                setFullscreenTarget(null)
+                onOpenChange(false)
+              }}
+              onFullscreenChange={(next) =>
+                setFullscreenTarget(next ? target : null)
+              }
+              recordHref={recordHref}
+              scope={scope}
+            />
+          ) : null}
+        </ErpModalBody>
+      </ErpModalContent>
     </Dialog>
   )
 }
@@ -292,6 +325,7 @@ function DocumentViewerBody({
   documentId,
   initialVersionId,
   includeVersions,
+  allowSelectionActions,
   fullscreen,
   onFullscreenChange,
   onSelectionComplete,
@@ -301,6 +335,7 @@ function DocumentViewerBody({
   documentId: string
   initialVersionId?: string
   includeVersions: boolean
+  allowSelectionActions: boolean
   fullscreen: boolean
   onFullscreenChange(fullscreen: boolean): void
   onSelectionComplete(): void
@@ -410,18 +445,56 @@ function DocumentViewerBody({
     request,
   ])
 
+  const stateRef = useRef<ViewerState>(state)
+  stateRef.current = state
+
   useEffect(() => {
-    const refresh = () => setReload((value) => value + 1)
-    const visibility = () => {
-      if (document.visibilityState === "visible") refresh()
+    let checkController: AbortController | null = null
+    const verify = () => {
+      const currentState = stateRef.current
+      if (currentState.request !== requestRef.current || currentState.status !== "ready") return
+      const shown = currentState.manifest.source
+      checkController?.abort()
+      const controller = new AbortController()
+      checkController = controller
+      void readDocumentViewerManifest({
+        scope,
+        documentId,
+        versionId: selectedVersion === "current" ? undefined : selectedVersion,
+        includeVersions,
+        fetcher: apiFetch,
+        signal: controller.signal,
+      })
+        .then((manifest) => {
+          if (controller.signal.aborted || requestRef.current !== currentState.request) return
+          const next = manifest.source
+          if (
+            next.url !== shown.url ||
+            next.versionId !== shown.versionId ||
+            next.checksum !== shown.checksum ||
+            next.size !== shown.size ||
+            next.mimeType !== shown.mimeType
+          ) {
+            setReload((value) => value + 1)
+          }
+        })
+        .catch((error: unknown) => {
+          if (controller.signal.aborted || requestRef.current !== currentState.request) return
+          if (error instanceof DOMException && error.name === "AbortError") return
+          setState({ request: currentState.request, status: "error", error })
+        })
     }
-    window.addEventListener("focus", refresh)
+    const visibility = () => {
+      if (document.visibilityState === "visible") verify()
+    }
+    window.addEventListener("focus", verify)
     document.addEventListener("visibilitychange", visibility)
     return () => {
-      window.removeEventListener("focus", refresh)
+      checkController?.abort()
+      window.removeEventListener("focus", verify)
       document.removeEventListener("visibilitychange", visibility)
     }
-  }, [])
+  }, [scope.organizationId, scope.companyId, documentId, includeVersions, selectedVersion])
 
   useEffect(() => {
     setDownloading(false)
@@ -613,44 +686,48 @@ function DocumentViewerBody({
           {errorMessage(active.error, t)}
         </p>
       ) : (
-        <ActivePreview
-          key={request}
-          preview={active.preview}
-          objectUrl={active.objectUrl}
-          source={active.manifest.source}
-          fullscreen={fullscreen}
-          onFullscreenChange={onFullscreenChange}
-          onReadError={(error) => {
-            if (requestRef.current !== request) return
-            if (previewOnlyFailure(error)) {
-              setState({
-                ...active,
-                preview: { kind: "preview-error", error },
-              })
-            } else {
-              setState({ request, status: "error", error })
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col [@media(max-height:24rem)]:min-h-56">
+          <ActivePreview
+            key={request}
+            preview={active.preview}
+            objectUrl={active.objectUrl}
+            source={active.manifest.source}
+            fullscreen={fullscreen}
+            onFullscreenChange={onFullscreenChange}
+            onReadError={(error) => {
+              if (requestRef.current !== request) return
+              if (previewOnlyFailure(error)) {
+                setState({
+                  ...active,
+                  preview: { kind: "preview-error", error },
+                })
+              } else {
+                setState({ request, status: "error", error })
+              }
+            }}
+            onSelectionAction={
+              allowSelectionActions &&
+              selectionActions &&
+              active.manifest.source.versionId
+                ? async (action, selection, signal, parsing) => {
+                    await selectionActions(
+                      action,
+                      {
+                        ...scope,
+                        source: active.manifest.source,
+                        includeVersions,
+                        ...selection,
+                        parsing,
+                      },
+                      signal,
+                    )
+                    if (!signal.aborted && requestRef.current === request)
+                      onSelectionComplete()
+                  }
+                : undefined
             }
-          }}
-          onSelectionAction={
-            selectionActions && active.manifest.source.versionId
-              ? async (action, selection, signal, parsing) => {
-                  await selectionActions(
-                    action,
-                    {
-                      ...scope,
-                      source: active.manifest.source,
-                      includeVersions,
-                      ...selection,
-                      parsing,
-                    },
-                    signal,
-                  )
-                  if (!signal.aborted && requestRef.current === request)
-                    onSelectionComplete()
-                }
-              : undefined
-          }
-        />
+          />
+        </div>
       )}
     </div>
   )
@@ -1000,7 +1077,7 @@ function CsvPreview({
   )
 }
 
-function FilePreview({
+export function FilePreview({
   preview,
   objectUrl,
   fileName,

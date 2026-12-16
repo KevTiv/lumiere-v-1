@@ -2,6 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
+import { dispatchNamedOperation } from "../../operation-dispatch"
 import { apiFetch, fetchQueryList, coalesceQueryInitialData, type QueryRows, rqBigIntKey } from "../../http"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 import { workflowErrorFromResponse } from "@lumiere/erp-workflows"
@@ -13,8 +14,9 @@ import {
 
 // ── Shared helpers ───────────────────────────────────────────────────────────
 import {
+  inventoryInitialData,
+  inventoryListQueryOptions,
   companyScopeParams,
-  mergeReducerParams,
   CREATE_PRODUCT_DEFAULTS,
   CREATE_STOCK_QUANT_DEFAULTS,
   CREATE_STOCK_PICKING_DEFAULTS,
@@ -116,17 +118,12 @@ export function useInventoryAdjustments(
   organizationId: bigint,
   initialData?: InventoryAdjustment[],
   enabled = true,
+  companyId?: bigint,
 ) {
   return useQuery<InventoryAdjustment[]>({
     enabled,
-    queryKey: ['inventory-adjustments', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList(
-        '/api/query/inventory-adjustments',
-        'Failed to fetch inventory adjustments',
-      ),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    ...inventoryListQueryOptions('inventory-adjustments', organizationId, 'Failed to fetch inventory adjustments', companyId),
+    initialData: inventoryInitialData(initialData, companyId),
   });
 }
 
@@ -135,17 +132,12 @@ export function useStockCycleCounts(
   organizationId: bigint,
   initialData?: StockCycleCount[],
   enabled = true,
+  companyId?: bigint,
 ) {
   return useQuery<StockCycleCount[]>({
     enabled,
-    queryKey: ['stock-cycle-counts', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList(
-        '/api/query/stock-cycle-counts',
-        'Failed to fetch cycle counts',
-      ),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    ...inventoryListQueryOptions('stock-cycle-counts', organizationId, 'Failed to fetch cycle counts', companyId),
+    initialData: inventoryInitialData(initialData, companyId),
   });
 }
 
@@ -153,17 +145,12 @@ export function useStockInventories(
   organizationId: bigint,
   initialData?: StockInventory[],
   enabled = true,
+  companyId?: bigint,
 ) {
   return useQuery<StockInventory[]>({
     enabled,
-    queryKey: ['stock-inventories', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList(
-        '/api/query/stock-inventories',
-        'Failed to fetch stock inventories',
-      ),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    ...inventoryListQueryOptions('stock-inventories', organizationId, 'Failed to fetch stock inventories', companyId),
+    initialData: inventoryInitialData(initialData, companyId),
   });
 }
 
@@ -237,7 +224,7 @@ export function useCreateCycleCountPlan(
   return useMutation<
     void,
     Error,
-    { locationId: ScalarId; params: CreateCycleCountPlanParams }
+    { locationId: ScalarId; params: CreateCycleCountPlanParams; deferRefresh?: boolean }
   >({
     mutationFn: async ({ locationId, params }) => {
       if (companyId == null || companyId <= 0n)
@@ -251,12 +238,32 @@ export function useCreateCycleCountPlan(
         ),
       });
       const r = await apiFetch(urlPath, init);
-      if (!r.ok) throw new Error('Failed to create cycle count plan');
+      if (!r.ok) throw workflowErrorFromResponse(r.status, await r.text().catch(() => ''), 'Failed to create cycle count plan');
     },
-    onSuccess: () =>
-      qc.invalidateQueries({
+    // A rotation submits one reducer per slot. Refresh once at the end or on any failure.
+    onSettled: (_, error, { deferRefresh }) => {
+      if (deferRefresh && !error) return;
+      return qc.invalidateQueries({
         queryKey: ['stock-cycle-counts', rqBigIntKey(organizationId)],
-      }),
+      });
+    },
+  });
+}
+
+export function usePauseCountRotation(organizationId: bigint, companyId: bigint) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ cycleCountId, paused }: { cycleCountId: bigint; paused: boolean }) => {
+      if (companyId <= 0n || cycleCountId <= 0n) throw new Error('Invalid cycle count scope');
+      await dispatchNamedOperation(
+        'set_cycle_count_rotation_paused',
+        { companyId, cycleCountId, paused },
+        'Could not change rotation',
+      );
+    },
+    onSettled: () => qc.invalidateQueries({
+      queryKey: ['stock-cycle-counts', rqBigIntKey(organizationId)],
+    }),
   });
 }
 
@@ -305,7 +312,7 @@ export function useRecordCycleCountLine(
         ),
       });
       const r = await apiFetch(urlPath, init);
-      if (!r.ok) throw new Error('Failed to record cycle count line');
+      if (!r.ok) throw workflowErrorFromResponse(r.status, await r.text().catch(() => ''), 'Failed to record cycle count line');
     },
     onSuccess: () =>
       qc.invalidateQueries({
@@ -328,7 +335,7 @@ export function useValidateCycleCount(
         cycleCountId: toScalarU64(cycleCountId),
       });
       const r = await apiFetch(urlPath, init);
-      if (!r.ok) throw new Error('Failed to validate cycle count');
+      if (!r.ok) throw workflowErrorFromResponse(r.status, await r.text().catch(() => ''), 'Failed to validate cycle count');
     },
     onSuccess: () =>
       qc.invalidateQueries({
@@ -508,17 +515,12 @@ export function useInventoryExceptionsShortAtp(
   organizationId: bigint,
   initialData?: InventoryException[],
   enabled = true,
+  companyId?: bigint,
 ) {
   return useQuery<InventoryException[]>({
     enabled,
-    queryKey: ['inventory-exceptions-short-atp', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList(
-        '/api/query/inventory-exceptions-short-atp',
-        'Failed to fetch short ATP exceptions',
-      ),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    ...inventoryListQueryOptions('inventory-exceptions-short-atp', organizationId, 'Failed to fetch short ATP exceptions', companyId),
+    initialData: inventoryInitialData(initialData, companyId),
   });
 }
 
@@ -527,20 +529,12 @@ export function useInventoryExceptionsExpiredLots(
   organizationId: bigint,
   initialData?: InventoryException[],
   enabled = true,
+  companyId?: bigint,
 ) {
   return useQuery<InventoryException[]>({
     enabled,
-    queryKey: [
-      'inventory-exceptions-expired-lots',
-      rqBigIntKey(organizationId),
-    ],
-    queryFn: () =>
-      fetchQueryList(
-        '/api/query/inventory-exceptions-expired-lots',
-        'Failed to fetch expired lot exceptions',
-      ),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    ...inventoryListQueryOptions('inventory-exceptions-expired-lots', organizationId, 'Failed to fetch expired lot exceptions', companyId),
+    initialData: inventoryInitialData(initialData, companyId),
   });
 }
 
@@ -549,17 +543,12 @@ export function useInventoryExceptionsOpenQc(
   organizationId: bigint,
   initialData?: InventoryException[],
   enabled = true,
+  companyId?: bigint,
 ) {
   return useQuery<InventoryException[]>({
     enabled,
-    queryKey: ['inventory-exceptions-open-qc', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList(
-        '/api/query/inventory-exceptions-open-qc',
-        'Failed to fetch open QC exceptions',
-      ),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    ...inventoryListQueryOptions('inventory-exceptions-open-qc', organizationId, 'Failed to fetch open QC exceptions', companyId),
+    initialData: inventoryInitialData(initialData, companyId),
   });
 }
 
@@ -609,17 +598,12 @@ export function useInventoryValuations(
   organizationId: bigint,
   initialData?: InventoryValuation[],
   enabled = true,
+  companyId?: bigint,
 ) {
   return useQuery<InventoryValuation[]>({
     enabled,
-    queryKey: ['inventory-valuations', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList(
-        '/api/query/inventory-valuations',
-        'Failed to fetch inventory valuations',
-      ),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    ...inventoryListQueryOptions('inventory-valuations', organizationId, 'Failed to fetch inventory valuations', companyId),
+    initialData: inventoryInitialData(initialData, companyId),
   });
 }
 

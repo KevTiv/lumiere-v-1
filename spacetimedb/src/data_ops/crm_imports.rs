@@ -635,7 +635,7 @@ pub fn import_lead_csv(
         imported += 1;
     }
 
-    finish_import_job(ctx, job, imported, errors);
+    super::import_tracker::finish_assistant_import(ctx, job, imported, errors, &csv_data);
     log::info!("Import lead: imported={}, errors={}", imported, errors);
     Ok(())
 }
@@ -954,7 +954,7 @@ pub fn import_opportunity_csv(
         imported += 1;
     }
 
-    finish_import_job(ctx, job, imported, errors);
+    super::import_tracker::finish_assistant_import(ctx, job, imported, errors, &csv_data);
     log::info!(
         "Import opportunity: imported={}, errors={}",
         imported,

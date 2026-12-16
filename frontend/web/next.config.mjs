@@ -22,6 +22,14 @@ const nextConfig = {
       headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }],
     }]
   },
+  async rewrites() {
+    return [
+      // Browsers request this path independently of metadata. Serve an existing
+      // static icon instead of rendering not-found through the authenticated layout.
+      { source: '/favicon.ico', destination: '/icon.svg' },
+      { source: '/offline/categories/', destination: '/offline/categories/index.html' },
+    ]
+  },
   typescript: {
     ignoreBuildErrors: true,
   },

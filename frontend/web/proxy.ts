@@ -4,8 +4,8 @@ import { isWorkOsEnabled } from './lib/auth-mode'
 import { withoutPkceCookie } from './lib/workos-pkce-cookie'
 import { NextResponse, NextRequest } from 'next/server'
 import { requiresPrivatePageLogin } from './lib/private-release-policy'
-import { readPostHogProjectToken } from './lib/posthog-config'
-import { posthogIngestRequest } from './lib/posthog-ingest'
+import { posthogIngestRequest } from "./lib/posthog-ingest"
+import { readPostHogProjectToken } from "./lib/posthog-config"
 
 /**
  * Extracts Bearer token from Authorization header.
@@ -47,6 +47,10 @@ export async function proxy(request: NextRequest) {
     return upstream
       ? NextResponse.rewrite(upstream.url, { request: { headers: upstream.headers } })
       : new NextResponse(null, { status: 404 })
+  }
+
+  if (pathname === "/api/documents/workbook-remote/notifications") {
+    return NextResponse.next()
   }
 
   if (isWorkOsEnabled()) {

@@ -12,7 +12,7 @@ import { Label } from "@lumiere/ui/components/label"
 import {
   redirectToWorkOsSignIn,
 } from "@/app/actions/workos-auth"
-import { phCapture } from "@/lib/posthog-browser"
+import { phCapture, phCaptureException } from "@/lib/posthog-browser"
 
 import { safeAuthReturnTo } from '@/lib/auth-mode'
 import { useWorkOsAuthMode } from '@/lib/auth-mode-context'
@@ -47,7 +47,7 @@ export default function SignInPage() {
       })
       const data = await res.json()
       if (!res.ok) {
-        phCapture("user_sign_in_failed", { method: "email" })
+        phCapture("user_sign_in_failed")
         setError(data.error ?? t("auth.errors.signInFailed"))
         return
       }
@@ -59,7 +59,7 @@ export default function SignInPage() {
       // the newly signed-in user can retain stale RBAC state until a reload.
       window.location.assign(redirectTo)
     } catch {
-      phCapture("user_sign_in_failed", { method: "email" })
+      phCaptureException()
       setError(t("auth.errors.generic"))
     } finally {
       setLoading(false)

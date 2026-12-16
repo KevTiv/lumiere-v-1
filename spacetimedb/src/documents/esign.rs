@@ -170,6 +170,8 @@ pub fn complete_document_signature_request(
         organization_id,
         document_id,
         AddDocumentVersionParams {
+            restore_from_version_id: None,
+            restore_base_version_id: None,
             file_name: params.file_name,
             file_size: params.file_size,
             mimetype: params.mimetype,

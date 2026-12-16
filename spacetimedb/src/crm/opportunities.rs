@@ -1,4 +1,3 @@
-use crate::core::business_changes::write_business_audit;
 /// Opportunities Module — Opportunity Management
 ///
 /// Tables:
@@ -6,6 +5,7 @@ use crate::core::business_changes::write_business_audit;
 ///   - OpportunityStage
 ///   - OpportunityLine
 use crate::core::business_changes::{capture_business_audit, merge_business_audit_changes};
+use crate::core::business_changes::{history_fields, write_business_audit};
 use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::accounting::tax_management::account_tax;
@@ -867,7 +867,20 @@ pub fn update_opportunity_stage(
     }
     let metadata = params.metadata.or_else(|| stage.metadata.clone());
 
-    ctx.db.opp_stage().id().update(OpportunityStage {
+    let history = |source: &OpportunityStage| {
+        history_fields!(
+            source,
+            name,
+            sequence,
+            probability,
+            fold,
+            is_won,
+            team_id,
+            is_active
+        )
+    };
+    let history_before = history(&stage);
+    let saved = ctx.db.opp_stage().id().update(OpportunityStage {
         name,
         sequence,
         probability,
@@ -893,7 +906,8 @@ pub fn update_opportunity_stage(
             new_values: None,
             changed_fields,
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&saved)),
     )?;
 
     Ok(())
@@ -1110,7 +1124,24 @@ pub fn update_opportunity(
         &changed_fields,
     )?;
 
-    ctx.db.opportunity().id().update(Opportunity {
+    let history = |source: &Opportunity| {
+        history_fields!(
+            source,
+            name,
+            expected_revenue,
+            probability,
+            stage_id,
+            priority,
+            is_won,
+            is_lost,
+            partner_id,
+            contact_id,
+            date_deadline,
+            date_closed
+        )
+    };
+    let history_before = history(&opp);
+    let saved = ctx.db.opportunity().id().update(Opportunity {
         name,
         expected_revenue,
         probability,
@@ -1143,7 +1174,8 @@ pub fn update_opportunity(
             new_values: None,
             changed_fields,
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&saved)),
     )?;
 
     Ok(())

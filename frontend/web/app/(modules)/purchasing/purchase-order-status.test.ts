@@ -43,3 +43,11 @@ test('a cancelled order is outside the flow', () => {
 test('the state may also be a plain string', () => {
   assert.equal(purchaseOrderStatusBar({ state: 'Sent' }, t).current, 'Sent');
 });
+
+test('status accepts HTTP and legacy tags but never a translated label or saved-filter alias', () => {
+  assert.equal(purchaseOrderStatusBar({ state: { to_approve: [] } }, t).current, 'ToApprove');
+  assert.equal(purchaseOrderStatusBar({ state: 'Cancel' }, t).terminal?.label, 'Cancelled');
+  for (const state of ['Approved', 'Commande fournisseur', { tag: 'Draft', value: 'Sent' }]) {
+    assert.equal(purchaseOrderStatusBar({ state }, t).current, '');
+  }
+});

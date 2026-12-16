@@ -71,6 +71,7 @@ services:
       NEXT_PUBLIC_WORKOS_REDIRECT_URI: ${NEXT_PUBLIC_WORKOS_REDIRECT_URI:-}
       WORKOS_REDIRECT_URI: ${WORKOS_REDIRECT_URI:-}
       POSTHOG_WEB_TOKEN: ${POSTHOG_WEB_TOKEN:-}
+      POSTHOG_KEY: ${POSTHOG_KEY:-}
       POSTHOG_HOST: ${POSTHOG_HOST:-}
       POSTHOG_ASSETS_HOST: ${POSTHOG_ASSETS_HOST:-}
       POSTHOG_UI_HOST: ${POSTHOG_UI_HOST:-}
@@ -259,8 +260,8 @@ services:
       LUMIERE_API_SERVER_URL: http://api-server:8082
       STDB_MODULE: ${STDB_MODULE:?set STDB_MODULE}
       STDB_TOKEN: ${STDB_TOKEN:?set STDB_TOKEN}
-      AI_CERTIFICATION_STDB_TOKEN: ${AI_CERTIFICATION_STDB_TOKEN:?set dedicated AI_CERTIFICATION_STDB_TOKEN}
-      AI_CERTIFICATION_RUNTIME_HASH: ${AI_CERTIFICATION_RUNTIME_HASH:?set AI_CERTIFICATION_RUNTIME_HASH}
+      AI_CERTIFICATION_STDB_TOKEN: ${AI_CERTIFICATION_STDB_TOKEN:-}
+      AI_CERTIFICATION_RUNTIME_HASH: ${AI_CERTIFICATION_RUNTIME_HASH:-}
       AI_SPEND_READ_STDB_TOKEN: ${AI_SPEND_READ_STDB_TOKEN:-}
       AI_CERTIFICATION_POLL_SECS: ${AI_CERTIFICATION_POLL_SECS:-5}
       AI_CERTIFICATION_BATCH_SIZE: ${AI_CERTIFICATION_BATCH_SIZE:-10}
@@ -282,7 +283,9 @@ services:
     restart: unless-stopped
 
   qdrant:
-    image: qdrant/qdrant:v1.12.6
+    # Match the gateway client and Dockerfile.qdrant-health. Existing older
+    # volumes require a backed-up, staged upstream upgrade before using this image.
+    image: qdrant/qdrant:v1.17.0
     ports:
       - "127.0.0.1:6333:6333"
       - "127.0.0.1:6334:6334"

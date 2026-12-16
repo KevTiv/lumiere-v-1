@@ -3,7 +3,7 @@
 /// # 7.1 Chart of Accounts
 ///
 /// Tables for managing the chart of accounts, account types, groups, and journals.
-use crate::core::business_changes::write_business_audit;
+use crate::core::business_changes::{history_fields, write_business_audit};
 use std::collections::HashSet;
 
 use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table, Timestamp};
@@ -803,7 +803,22 @@ pub fn update_account_account(
         account.is_bank_account
     };
 
-    ctx.db.account_account().id().update(AccountAccount {
+    let history = |source: &AccountAccount| {
+        history_fields!(
+            source,
+            code,
+            name,
+            currency_id,
+            deprecated,
+            internal_type,
+            internal_group,
+            group_id,
+            reconcile,
+            is_bank_account
+        )
+    };
+    let history_before = history(&account);
+    let saved = ctx.db.account_account().id().update(AccountAccount {
         name: params.name.unwrap_or(account.name),
         code: params.code.unwrap_or(account.code),
         deprecated: params.deprecated.unwrap_or(account.deprecated),
@@ -838,7 +853,8 @@ pub fn update_account_account(
             new_values: None,
             changed_fields: vec![],
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&saved)),
     )?;
 
     Ok(())
@@ -989,7 +1005,11 @@ pub fn update_account_journal(
         }
     }
 
-    ctx.db.account_journal().id().update(AccountJournal {
+    let history = |source: &AccountJournal| {
+        history_fields!(source, code, name, active, currency_id, default_account_id)
+    };
+    let history_before = history(&journal);
+    let saved = ctx.db.account_journal().id().update(AccountJournal {
         name: params.name.unwrap_or(journal.name),
         code: params.code.unwrap_or(journal.code),
         active: params.active.unwrap_or(journal.active),
@@ -1035,7 +1055,8 @@ pub fn update_account_journal(
             new_values: None,
             changed_fields: vec![],
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&saved)),
     )?;
 
     Ok(())
@@ -1068,7 +1089,9 @@ pub fn deprecate_account_account(
         return Err("Account does not belong to this organization and company".to_string());
     }
 
-    ctx.db.account_account().id().update(AccountAccount {
+    let history = |source: &AccountAccount| history_fields!(source, deprecated);
+    let history_before = history(&account);
+    let saved = ctx.db.account_account().id().update(AccountAccount {
         deprecated: params.deprecated,
         write_uid: Some(ctx.sender()),
         write_date: Some(ctx.timestamp),
@@ -1092,7 +1115,8 @@ pub fn deprecate_account_account(
             new_values: None,
             changed_fields: vec!["deprecated".to_string()],
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&saved)),
     )?;
 
     Ok(())

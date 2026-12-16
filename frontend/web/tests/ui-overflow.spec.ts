@@ -70,6 +70,58 @@ for (const scenario of [
   })
 }
 
+test("loading, long badges and empty actions fit narrow panels at both densities", { tag: "@card-fit" }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await openFixture(page, 320)
+  await page.getByLabel("Panel width").selectOption("240")
+  const panel = page.getByTestId("page-states")
+  const badge = panel.locator('[data-slot="badge"]')
+  const workspace = panel.getByRole("status", { name: "Loading workspace" })
+  const record = panel.getByRole("status", { name: "Loading record" })
+  for (const [density, gap] of [["compact", "12px"], ["comfortable", "16px"]] as const) {
+    await page.evaluate((choice) => { document.documentElement.dataset.density = choice }, density)
+    for (const state of [workspace, record]) {
+      await expect(state).toHaveAttribute("aria-busy", "true")
+      const blocks = state.locator('[data-slot="skeleton"]')
+      await expect(blocks.first()).toHaveCSS("animation-name", "none")
+      await expect(state.locator(":scope > *").first()).toHaveCSS("margin-bottom", gap)
+      await expectContained(state, blocks)
+    }
+    await expectContained(panel, panel.locator("button, [data-slot=badge]"))
+    await expectContained(badge)
+    expect(await badge.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
+    await expect(panel.getByTestId("new-order")).toHaveAttribute("data-variant", "default")
+    await expect(panel.getByTestId("import-orders")).toHaveAttribute("data-variant", "ghost")
+  }
+  await panel.getByTestId("import-orders").press("Enter")
+  await expect(page.getByTestId("last-action")).toHaveText("import-orders")
+})
+
+test("dashboard and board spacing follows density without clipping values or losing keyboard actions", { tag: "@card-fit" }, async ({ page }) => {
+  await openFixture(page, 1280)
+  await page.getByLabel("Panel width").selectOption("320")
+  const stat = page.getByTestId("stress-stat-0")
+  const metric = stat.getByText("RWF 123,456,789,012,345.67", { exact: true })
+  const card = page.getByTestId("kanban-card-stress")
+  const value = page.getByTestId("kpi-tile-stress-value")
+  for (const [density, panel, item, font] of [
+    ["comfortable", "16px", "12px", "24px"],
+    ["compact", "12px", "8px", "20px"],
+  ] as const) {
+    await page.evaluate((choice) => { document.documentElement.dataset.density = choice }, density)
+    await expect(stat).toHaveCSS("padding-top", panel)
+    await expect(metric).toHaveCSS("font-size", font)
+    await expect(card).toHaveCSS("padding-top", item)
+    await expectContained(stat, metric)
+    await expectContained(value)
+    await expectContained(card, card.locator("h4, [data-slot=badge]"))
+  }
+  await card.press("Enter")
+  await expect(page.getByTestId("last-action")).toHaveText("kanban-card")
+  await stat.press("Enter")
+  await expect(page.getByTestId("last-action")).toHaveText("stat-card")
+})
+
 for (const width of [320, 390, 768, 1280]) {
   test(`shared layouts contain long content at ${width}px`, async ({ page }) => {
     await openFixture(page, width)
@@ -123,6 +175,9 @@ for (const width of [320, 390, 768, 1280]) {
     const dialog = page.getByRole("dialog")
     const tabs = dialog.getByRole("tablist", { name: "Record views" })
     await expectContained(dialog)
+    await dialog.evaluate(async (element) => {
+      await Promise.allSettled(element.getAnimations().map((animation) => animation.finished))
+    })
     await expectContained(tabs, tabs.getByRole("tab"))
     await tabs.getByRole("tab", { name: "Overview", exact: true }).focus()
     await page.keyboard.press("End")
@@ -224,11 +279,11 @@ test("query builder added filters fit the panel and remain removable", async ({ 
   await expect(page.getByTestId("qb-source-row-count")).toContainText("1")
   await page.getByRole("button", { name: "Add filter", exact: true }).click()
   const filter = page.getByTestId("qb-filter-row")
-  await filter.getByRole("combobox").first().click()
+  await filter.getByRole("combobox", { name: "Field", exact: true }).click()
   await page.getByRole("option", { name: "Name", exact: true }).click()
-  await filter.getByRole("combobox").nth(1).click()
+  await filter.getByRole("combobox", { name: "Operator", exact: true }).click()
   await page.getByRole("option", { name: "in (comma-separated)", exact: true }).click()
-  await filter.getByRole("textbox").fill("value".repeat(50))
+  await filter.getByRole("textbox", { name: "Value", exact: true }).fill("value".repeat(50))
   for (const width of ["240", "560", "1200"]) {
     await page.getByLabel("Panel width").selectOption(width)
     await expectContained(filter, filter.locator("button, input"))
@@ -247,7 +302,8 @@ test("read-only action/tab changes preserve access to the remaining content", as
   await page.getByRole("button", { name: "Open record sheet", exact: true }).click()
   await expect(page.getByRole("tab", { name: "Privileged", exact: true })).toHaveCount(0)
   await page.getByRole("tab", { name: "Offboarding", exact: true }).click()
-  await expect(page.getByRole("tabpanel")).toHaveText("Offboarding content")
+  // The previous panel stays mounted (inert) while its exit transition runs.
+  await expect(page.getByRole("tabpanel", { name: "Offboarding", exact: true })).toHaveText("Offboarding content")
 })
 
 for (const mode of ["floating", "docked"] as const) {
@@ -364,6 +420,42 @@ for (const viewport of [
   })
 }
 
+test("short form dialog scrolls as a whole and keeps validation and discard reachable", { tag: "@dialog-fit" }, async ({ page }) => {
+  await openFixture(page, 390)
+  await page.setViewportSize({ width: 390, height: 340 })
+  await page.evaluate(() => { document.documentElement.style.fontSize = "150%" })
+
+  const opener = page.getByRole("button", { name: "Open stressed form dialog", exact: true })
+  await opener.click()
+  const dialog = page.getByTestId("form-modal-overflow-stress")
+  const save = dialog.getByTestId("form-submit-overflow-stress")
+  const close = dialog.getByRole("button", { name: "Close", exact: true })
+  const body = dialog.locator("[data-form-body]")
+
+  await expectInViewport(page, dialog)
+  await expect(body).toHaveCSS("overflow-y", "visible")
+  expect(await dialog.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
+  await body.getByTestId("form-field-reference-0").fill("Unsaved reference")
+  const last = body.getByTestId("form-field-reference-19")
+  await last.fill("")
+  await save.scrollIntoViewIfNeeded()
+  await expectInViewport(page, save)
+  await save.click()
+  await expect(last).toBeFocused()
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await expect(body.getByText("This field is required", { exact: true })).toBeVisible()
+
+  await close.scrollIntoViewIfNeeded()
+  await expectInViewport(page, close)
+  await close.click()
+  const discard = page.getByTestId("discard-changes-dialog")
+  await expectInViewport(page, discard)
+  await expect(discard.getByTestId("discard-changes-keep")).toBeFocused()
+  await discard.getByTestId("discard-changes-confirm").click()
+  await expect(dialog).toBeHidden()
+  await expect(opener).toBeFocused()
+})
+
 test("bounded dialog fallback keeps the body and footer reachable at 390x340", { tag: "@dialog-fit" }, async ({ page }) => {
   await openFixture(page, 390)
   await page.setViewportSize({ width: 390, height: 340 })
@@ -391,7 +483,8 @@ test("bounded dialog fallback keeps the body and footer reachable at 390x340", {
 })
 
 test("wide import dialog scrolls preview columns locally and keeps confirmation reachable", { tag: "@dialog-fit" }, async ({ page }) => {
-  const headers = ["name", "registered_company_name", "primary_contact_email", "business_phone_number", "registered_business_address", "company_registration_reference"]
+  const longHeading = "registered_company_name".repeat(12)
+  const headers = ["name", longHeading, "primary_contact_email", "business_phone_number", "registered_business_address", "company_registration_reference"]
   const values = ["Synthetic Contact", "Synthetic Trading Company", "contact@example.test", "5550123", "123 Example Street", "Historical registration 2023"]
   const safety = { findings: [], blocked_cell_count: 0, is_safe_for_ai: true }
   await openFixture(page, 390)
@@ -431,6 +524,25 @@ test("wide import dialog scrolls preview columns locally and keeps confirmation 
     buffer: Buffer.from([headers.join(","), values.join(",")].join("\n")),
   })
   await dialog.getByRole("button", { name: "Analyze columns", exact: true }).click()
+  const mapping = dialog.getByRole("region", { name: "Map columns", exact: true })
+  const source = mapping.getByRole("cell", { name: longHeading, exact: true })
+  const target = mapping.getByRole("combobox", { name: longHeading, exact: true })
+  for (const { width, fontSize } of [
+    { width: 390, fontSize: "100%" },
+    { width: 320, fontSize: "100%" },
+    { width: 320, fontSize: "200%" },
+  ]) {
+    await page.setViewportSize({ width, height: 560 })
+    await page.evaluate((size) => { document.documentElement.style.fontSize = size }, fontSize)
+    await source.scrollIntoViewIfNeeded()
+    await expect.poll(() => source.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
+    await target.scrollIntoViewIfNeeded()
+    await expect(target).toBeInViewport()
+    await expect(target).toBeEnabled()
+    await expectContained(body)
+  }
+  await page.evaluate(() => { document.documentElement.style.fontSize = "" })
+  await page.setViewportSize({ width: 390, height: 560 })
   await dialog.getByRole("button", { name: "Preview import", exact: true }).click()
 
   const preview = dialog.getByRole("region", { name: "Preview import", exact: true })

@@ -173,6 +173,7 @@ async fn native_mapping_receipt(
         "product" => "import_product_csv",
         "contact" => "import_contact_csv",
         "stock_location" => "import_stock_location_csv",
+        "sale_order" => "import_sale_order_csv",
         "account_move" => "import_account_move_csv",
         "account_move_line" => "import_account_move_line_csv",
         _ => return Ok(false),
@@ -251,6 +252,32 @@ async fn native_mapping_receipt(
         }
     }
     Ok(false)
+}
+
+/// Confirm a task's exact native mapping under the same evidence and record policy as History.
+pub(crate) async fn verified_import_destination(
+    owner: &StdbClient,
+    context: &TrustedOperationContext,
+    mapping: &Value,
+    job: &Value,
+    company: u64,
+    table: &str,
+    record: u64,
+) -> Result<bool, ApiError> {
+    let org = context.organization_id();
+    let adapter = record_adapter(table)?;
+    let access = load_field_access_context(owner, context.actor_identity(), org)
+        .await
+        .map_err(ApiError::Internal)?
+        .ok_or_else(|| ApiError::Forbidden("Import source access revoked".into()))?;
+    let columns = read_columns(&access, &adapter)?;
+    if project_mapping(mapping, job, org, company, table, record, &columns)?.is_none()
+        || !native_mapping_receipt(owner, mapping, job, org, company, table, record).await?
+    {
+        return Ok(false);
+    }
+    require_record_with_access(owner, context, &adapter, company, record, &access).await?;
+    Ok(true)
 }
 
 async fn read_sources(

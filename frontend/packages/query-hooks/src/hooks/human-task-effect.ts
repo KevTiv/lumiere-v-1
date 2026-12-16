@@ -1,18 +1,16 @@
+import {
+  humanTaskAssignment,
+  humanTaskDecision,
+  humanTaskStatus,
+  type HumanTaskAssignmentId,
+  type HumanTaskDecisionId,
+  type HumanTaskStatusId,
+} from "@lumiere/erp-shared/state-registry"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 
 import { AmbiguousOperationEffectError, type CanonicalRecordRef } from "./operation-effect"
 
-type HumanTaskTag =
-  | "AllCandidates"
-  | "AnyCandidate"
-  | "Approve"
-  | "Approved"
-  | "Claimed"
-  | "Complete"
-  | "Completed"
-  | "Open"
-  | "Reject"
-  | "Rejected"
+type HumanTaskTag = HumanTaskStatusId | HumanTaskDecisionId | HumanTaskAssignmentId
 
 type Tagged =
   | string
@@ -34,16 +32,6 @@ export type HumanTaskEffectProjection = {
   readonly decided_by?: unknown
 }
 
-function tag(value: Tagged): string {
-  if (typeof value === "string") return value
-  if (value && typeof value === "object") {
-    if ("tag" in value && typeof value.tag === "string") return value.tag
-    const keys = Object.keys(value)
-    if (keys.length === 1) return keys[0]!
-  }
-  return ""
-}
-
 function exactTask(
   rows: readonly HumanTaskEffectProjection[],
   organizationId: bigint,
@@ -56,6 +44,13 @@ function exactTask(
   const row = matches[0]
   if (!row || parseStrictU64(row.organizationId ?? row.organization_id) !== organizationId) return null
   return row
+}
+
+// The reducer records precisely one revision per claim, vote or decision.
+// A later vote, a repeated read of the previous revision or an unsafe JS
+// integer cannot certify the original operation.
+function isNextRevision(value: unknown, expected: number): boolean {
+  return Number.isSafeInteger(expected) && expected >= 0 && parseStrictU64(value) === BigInt(expected) + 1n
 }
 
 const ref = (taskId: bigint): CanonicalRecordRef => ({
@@ -75,11 +70,11 @@ export function resolveHumanTaskClaimEffect(
 ): CanonicalRecordRef | null {
   const row = exactTask(rows, organizationId, taskId)
   if (!row) return null
-  if (tag(row.status) !== "Claimed" || (row.claimedBy ?? row.claimed_by ?? null) == null) return null
-  return Number(row.revision) === expectedRevision + 1 ? ref(taskId) : null
+  if (humanTaskStatus.id(row.status) !== "Claimed" || (row.claimedBy ?? row.claimed_by ?? null) == null) return null
+  return isNextRevision(row.revision, expectedRevision) ? ref(taskId) : null
 }
 
-const TERMINAL_STATUS: Record<string, string> = {
+const TERMINAL_STATUS: Record<HumanTaskDecisionId, HumanTaskStatusId> = {
   Approve: "Approved",
   Reject: "Rejected",
   Complete: "Completed",
@@ -94,19 +89,20 @@ export function resolveHumanTaskDecisionEffect(
   rows: readonly HumanTaskEffectProjection[],
   organizationId: bigint,
   taskId: bigint,
-  decision: "Approve" | "Reject" | "Complete",
+  decision: HumanTaskDecisionId,
   expectedTaskRevision: number,
 ): CanonicalRecordRef | null {
   const row = exactTask(rows, organizationId, taskId)
-  if (!row) return null
+  if (!row || !isNextRevision(row.revision, expectedTaskRevision)) return null
+  const status = humanTaskStatus.id(row.status)
   const decided =
-    tag(row.decision) === decision &&
-    tag(row.status) === TERMINAL_STATUS[decision] &&
+    humanTaskDecision.id(row.decision) === decision &&
+    status === TERMINAL_STATUS[decision] &&
     (row.decidedBy ?? row.decided_by ?? null) != null
   if (decided) return ref(taskId)
   const partialVote =
-    tag(row.assignment) === "AllCandidates" &&
-    ["Open", "Claimed"].includes(tag(row.status)) &&
-    Number(row.revision) > expectedTaskRevision
+    humanTaskAssignment.id(row.assignment) === "AllCandidates" &&
+    decision !== "Reject" &&
+    (status === "Open" || status === "Claimed")
   return partialVote ? ref(taskId) : null
 }

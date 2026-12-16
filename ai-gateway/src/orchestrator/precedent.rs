@@ -32,6 +32,7 @@ use super::{
     intelligence::{DecisionTypeRef, PrecedentSummaryRef},
     skill_loader::sats_option,
 };
+use crate::wire_decode::{row_f64, row_string, row_u64_by_key as row_u64, row_value};
 
 /// Mirrors `decision-precedent-memory-layer.md`'s `DecisionCaseStatus`.
 /// Ordering here is not `Ord`-derived on purpose: `Rejected`/`Superseded`
@@ -373,48 +374,19 @@ fn decode_case(row: &Value) -> Result<Option<DecisionCaseRecord>> {
         confidence: row_f64(row, "confidence"),
         status,
         correction_of: row_u64(row, "correctionOf"),
-        recorded_at_micros: timestamp_micros(
-            row.get("createDate").or_else(|| row.get("create_date")),
-        ),
+        recorded_at_micros: timestamp_micros(row_value(row, "createDate")),
     }))
 }
 
 fn parse_json_field(row: &Value, camel: &str) -> Result<Value> {
-    let snake = camel_to_snake(camel);
-    let raw = row
-        .get(camel)
-        .or_else(|| row.get(&snake))
+    let raw = row_value(row, camel)
         .and_then(Value::as_str)
         .with_context(|| format!("missing JSON field '{camel}'"))?;
     serde_json::from_str(raw).with_context(|| format!("parse JSON field '{camel}'"))
 }
 
-fn row_u64(row: &Value, key: &str) -> Option<u64> {
-    let snake = camel_to_snake(key);
-    row.get(key)
-        .or_else(|| row.get(&snake))
-        .and_then(|value| value.as_u64().or_else(|| value.as_str()?.parse().ok()))
-}
-
-fn row_f64(row: &Value, key: &str) -> Option<f64> {
-    let snake = camel_to_snake(key);
-    row.get(key)
-        .or_else(|| row.get(&snake))
-        .and_then(|value| value.as_f64().or_else(|| value.as_str()?.parse().ok()))
-}
-
-fn row_string(row: &Value, key: &str) -> Option<String> {
-    let snake = camel_to_snake(key);
-    row.get(key)
-        .or_else(|| row.get(&snake))
-        .and_then(Value::as_str)
-        .map(str::to_string)
-}
-
 fn row_u64_list(row: &Value, key: &str) -> Vec<u64> {
-    let snake = camel_to_snake(key);
-    row.get(key)
-        .or_else(|| row.get(&snake))
+    row_value(row, key)
         .and_then(Value::as_array)
         .map(|items| items.iter().filter_map(Value::as_u64).collect())
         .unwrap_or_default()
@@ -430,19 +402,6 @@ fn timestamp_micros(value: Option<&Value>) -> i64 {
         .and_then(Value::as_i64)
         .or_else(|| value.as_i64())
         .unwrap_or_default()
-}
-
-fn camel_to_snake(value: &str) -> String {
-    let mut out = String::with_capacity(value.len() + 4);
-    for ch in value.chars() {
-        if ch.is_ascii_uppercase() {
-            out.push('_');
-            out.push(ch.to_ascii_lowercase());
-        } else {
-            out.push(ch);
-        }
-    }
-    out
 }
 
 fn sql_escape(value: &str) -> String {

@@ -1,83 +1,63 @@
 import posthog from "posthog-js"
 import type { PostHogBrowserConfig } from "./posthog-config"
-import {
-  analyticsDistinctId,
-  filterAnalyticsEvent,
-  type BrowserAnalyticsEvent,
-  type BrowserAnalyticsProperties,
-} from "./posthog-events"
+import { privateProductEvent } from "./posthog-event-privacy"
 
 let enabled = false
 
-export function initializeBrowserAnalytics(config: PostHogBrowserConfig | undefined) {
+/** Runtime configuration is public; all SDK data is filtered at the send boundary. */
+export function initializeBrowserAnalytics(config?: PostHogBrowserConfig) {
   if (!config || enabled) return
   try {
     posthog.init(config.token, {
       api_host: "/ingest",
       ui_host: config.uiHost,
-      person_profiles: "identified_only",
+      person_profiles: "never",
+      persistence: "memory",
+      ip: false,
+      save_referrer: false,
+      save_campaign_params: false,
+      capture_pageview: false,
+      capture_pageleave: false,
       autocapture: false,
       capture_dead_clicks: false,
       capture_exceptions: false,
-      capture_heatmaps: false,
-      capture_pageview: false,
-      capture_pageleave: false,
       capture_performance: false,
+      debug: false,
+      enable_heatmaps: false,
       disable_session_recording: true,
+      disable_external_dependency_loading: true,
       disable_surveys: true,
+      disable_web_experiments: true,
       advanced_disable_flags: true,
-      before_send: (event) => event && filterAnalyticsEvent(event),
+      before_send: privateProductEvent,
     })
     enabled = true
   } catch {
-    // The browser can deny access to analytics storage.
+    // Product actions must remain available when browser analytics is unavailable.
   }
 }
 
-export function phCapture<E extends BrowserAnalyticsEvent>(
-  event: E,
-  properties?: BrowserAnalyticsProperties<NoInfer<E>>,
-) {
+export function phCapture(event: string, properties?: Record<string, unknown>) {
   if (!enabled) return
   try {
     posthog.capture(event, properties)
   } catch {
-    // Analytics must never affect a product action.
+    // Analytics must not affect a product action.
   }
 }
 
-export function phIdentifySession(identity?: string | null) {
-  const distinctId = analyticsDistinctId(identity)
-  if (!enabled) return
-  try {
-    const previous = posthog.get_property("$user_id")
-    if (previous && previous !== distinctId) posthog.reset()
-    if (distinctId && posthog.get_distinct_id() !== distinctId) posthog.identify(distinctId)
-    return distinctId
-  } catch {
-    // The browser can deny access to analytics storage.
-  }
-}
-
-export function captureAssistantIntent(
-  event: "assistant_opened" | "assistant_turn_submitted" | "assistant_recovery_clicked",
-  identity: string | null | undefined,
-  organizationId: number | null | undefined,
-  companyId: number | null | undefined,
-) {
-  if (!phIdentifySession(identity)) return
-  phCapture(event, { organization_id: organizationId, company_id: companyId })
+export function phCaptureException() {
+  phCapture("application_error")
 }
 
 export function phReset() {
-  if (enabled) {
-    try {
-      posthog.reset()
-    } catch {
-      // Sign-out continues if analytics storage is unavailable.
+  try {
+    if (enabled) posthog.reset()
+  } catch {
+    // Sign-out and local scope revocation must still finish.
+  } finally {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("lumiere:posthog-reset"))
     }
-  }
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event("lumiere:posthog-reset"))
   }
 }

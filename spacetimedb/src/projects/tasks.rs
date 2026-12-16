@@ -4,9 +4,13 @@
 /// | Table | Description |
 /// |-------|-------------|
 /// | **ProjectTask** | Task definitions within projects |
+use super::audit_values::{identity_to_json, optional_identity_to_json, timestamp_to_json};
 use serde_json::{Map, Value};
 use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
+use crate::core::business_changes::{
+    capture_business_audit, merge_business_audit_changes, write_business_audit,
+};
 use crate::core::organization::company_id_from_scope;
 use crate::core::persistence::{record_organization_commit, OrganizationCommitInput, RowChange};
 use crate::core::users::{find_user_profile_for_organization, user_organization};
@@ -264,29 +268,6 @@ fn validate_task_dependencies(
     }
 
     Ok(())
-}
-
-fn timestamp_to_json(timestamp: Option<Timestamp>) -> Value {
-    match timestamp {
-        Some(ts) => Value::String(
-            ts.to_duration_since_unix_epoch()
-                .unwrap_or_default()
-                .as_micros()
-                .to_string(),
-        ),
-        None => Value::Null,
-    }
-}
-
-fn identity_to_json(identity: Identity) -> Value {
-    Value::String(identity.to_hex().to_string())
-}
-
-fn optional_identity_to_json(identity: Option<Identity>) -> Value {
-    match identity {
-        Some(id) => identity_to_json(id),
-        None => Value::Null,
-    }
 }
 
 fn identity_vec_to_json(identities: &[Identity]) -> Value {
@@ -704,9 +685,10 @@ pub fn create_task(
         }
     }
 
-    write_audit_log_v2(
+    let evidence = capture_business_audit(
         ctx,
         organization_id,
+        "create_task",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "project_task",
@@ -772,7 +754,7 @@ pub fn create_task(
                 serde_json::json!({"company_membership_superuser_bypass": true}).to_string()
             }),
         },
-    );
+    )?;
 
     let task = ctx
         .db
@@ -818,7 +800,7 @@ pub fn create_task(
             organization_id,
             operation_id: "erp.create_task".to_string(),
             correlation_id: format!("project-task:{}", task.id),
-            changes,
+            changes: merge_business_audit_changes(changes, evidence)?,
         },
     )?;
 
@@ -939,9 +921,10 @@ pub fn update_task_state(
         }
     }
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_task_state",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "project_task",
@@ -965,7 +948,7 @@ pub fn update_task_state(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!("Task state updated: id={}", task_id);
     Ok(())

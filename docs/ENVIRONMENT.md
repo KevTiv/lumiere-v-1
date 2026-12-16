@@ -150,7 +150,7 @@ Use the same public `phc_` project token from [PostHog project settings](https:/
 
 Configure these as Railway runtime variables before releasing the corresponding code. The immutable web image reads them when it serves the app. The existing `NEXT_PUBLIC_POSTHOG_*` variables are local-development fallbacks.
 
-The Next.js proxy forwards supported analytics requests and strips ERP credentials. Confirm a successful `/ingest` POST from the browser and check for `assistant_turn_submitted` and `assistant_turn_completed` on the same distinct ID in PostHog. A setup-blocked turn produces `assistant_setup_blocked` instead.
+The Next.js proxy forwards supported analytics requests and strips ERP credentials. Confirm a successful `/ingest` POST from the browser and check for anonymous `assistant_turn_submitted` browser counts and platform-only `assistant_turn_completed` server counts. A setup-blocked turn produces `assistant_setup_blocked` instead. Neither actor, organization, company, run IDs nor private prompt/output content are sent; browser and server counts cannot be joined to identify individual users.
 
 ## Backup and export
 

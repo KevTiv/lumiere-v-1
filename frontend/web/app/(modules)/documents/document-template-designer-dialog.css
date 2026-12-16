@@ -1,23 +1,7 @@
-.document-template-dialog {
-  display: flex;
-  flex-direction: column;
-  height: 94dvh;
-  gap: 0;
-  overflow: hidden;
-  padding: 0;
-  border-radius: 18px;
-  background: hsl(var(--card));
-  box-shadow: 0 24px 90px hsl(var(--foreground) / 0.16);
-}
-
 .document-template-dialog__header {
-  display: flex;
-  flex: none;
+  flex-direction: row;
   align-items: center;
-  gap: 12px;
   min-height: 78px;
-  padding: 12px 22px 12px 14px;
-  border-bottom: 1px solid hsl(var(--border) / 0.65);
 }
 
 .document-template-dialog__back {
@@ -171,19 +155,12 @@
 }
 .document-template-dialog__workspace {
   --template-studio-height: 100%;
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-  overflow: hidden;
 }
-.document-template-dialog__error {
-  flex: none;
-  margin: 0;
-  padding: 10px 24px;
-  border-top: 1px solid hsl(var(--destructive) / 0.2);
-  color: hsl(var(--destructive));
-  background: hsl(var(--destructive) / 0.04);
-  font-size: 12px;
+
+@media (max-height: 24rem) {
+  .document-template-dialog__workspace {
+    --template-studio-height: 20rem;
+  }
 }
 
 @media (max-width: 900px) {
@@ -191,16 +168,9 @@
   .document-template-dialog__hint {
     display: none;
   }
-  .document-template-dialog__header {
-    padding-right: 14px;
-  }
 }
 
 @media (max-width: 640px) {
-  .document-template-dialog {
-    height: 100dvh;
-    border-radius: 0;
-  }
   .document-template-dialog__header {
     gap: 6px;
     min-height: 68px;

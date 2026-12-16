@@ -2,7 +2,7 @@
 
 use anyhow::{Context, Result};
 use async_trait::async_trait;
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::json;
 
 use crate::config::{Config, MistralReasoningEffort};
@@ -45,6 +45,34 @@ impl std::fmt::Debug for MistralAssistantReplay {
 }
 
 const MAX_MISTRAL_REPLAY_BYTES: usize = 1024 * 1024;
+const MAX_COMPLETION_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
+
+async fn bounded_response(mut response: reqwest::Response, limit: usize) -> Result<Vec<u8>> {
+    anyhow::ensure!(
+        response
+            .content_length()
+            .is_none_or(|bytes| bytes <= limit as u64),
+        "provider response exceeded its byte limit"
+    );
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        anyhow::ensure!(
+            chunk.len() <= limit.saturating_sub(bytes.len()),
+            "provider response exceeded its byte limit"
+        );
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
+}
+
+async fn bounded_completion<T: DeserializeOwned>(response: reqwest::Response) -> Result<T> {
+    let bytes = bounded_response(response, MAX_COMPLETION_RESPONSE_BYTES)
+        .await
+        .map_err(|_| anyhow::anyhow!("could not read bounded provider completion"))?;
+    // A JSON type error can quote a provider-controlled value in its message.
+    serde_json::from_slice(&bytes)
+        .map_err(|_| anyhow::anyhow!("invalid provider completion envelope"))
+}
 
 impl LlmMessage {
     /// Bytes of opaque native history included in a matching direct request.
@@ -225,7 +253,9 @@ impl LlmCompletion for LlmClient {
 impl LlmClient {
     pub fn from_config(config: &Config) -> Result<Self> {
         Ok(LlmClient {
-            http: reqwest::Client::new(),
+            http: reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .build()?,
             kong_url: config.kong_llm_url.clone(),
             kong_token: config.kong_llm_service_token.clone(),
             mistral_api_key: config.mistral_api_key.clone(),
@@ -286,14 +316,17 @@ impl LlmClient {
             request = request.header("Authorization", format!("Bearer {token}"));
         }
 
-        let resp = request.send().await.context("Kong LLM request failed")?;
+        let resp = request
+            .send()
+            .await
+            .map_err(|_| anyhow::anyhow!("Kong LLM request failed"))?;
         if !resp.status().is_success() {
-            let status = resp.status();
-            let body = resp.text().await.unwrap_or_default();
-            anyhow::bail!("Kong LLM error {status}: {body}");
+            anyhow::bail!("Kong LLM error {}", resp.status());
         }
 
-        let body: OpenAiChatResponse = resp.json().await.context("parse Kong LLM response")?;
+        let body: OpenAiChatResponse = bounded_completion(resp)
+            .await
+            .context("parse Kong LLM response")?;
         Ok(self.from_openai_response(body, &req.provider, &req.model))
     }
 
@@ -396,7 +429,7 @@ impl LlmClient {
             .json(&self.mistral_payload(req))
             .send()
             .await
-            .context("Mistral chat request failed")?;
+            .map_err(|_| anyhow::anyhow!("Mistral chat request failed"))?;
 
         // Error bodies may echo signed/private history. Never read or attach
         // them to errors: the spend layer persists provider error messages.
@@ -404,8 +437,7 @@ impl LlmClient {
             resp.status(),
             resp.headers().get(reqwest::header::RETRY_AFTER),
         )?;
-        let body = resp
-            .json()
+        let body = bounded_completion(resp)
             .await
             .map_err(|_| anyhow::anyhow!("invalid Mistral response envelope"))?;
         decode_mistral_response(body, &req.model)
@@ -434,15 +466,15 @@ impl LlmClient {
             .json(&body)
             .send()
             .await
-            .context("Ollama chat request failed")?;
+            .map_err(|_| anyhow::anyhow!("Ollama chat request failed"))?;
 
         if !resp.status().is_success() {
-            let status = resp.status();
-            let text = resp.text().await.unwrap_or_default();
-            anyhow::bail!("Ollama error {status}: {text}");
+            anyhow::bail!("Ollama error {}", resp.status());
         }
 
-        let parsed: OllamaChatResponse = resp.json().await.context("parse Ollama response")?;
+        let parsed: OllamaChatResponse = bounded_completion(resp)
+            .await
+            .context("parse Ollama response")?;
         Ok(Self::from_ollama_response(parsed, req, model))
     }
 
@@ -542,7 +574,7 @@ impl LlmClient {
         };
 
         let url = format!(
-            "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+            "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         );
 
         let body = self.gemini_payload(req);
@@ -550,18 +582,19 @@ impl LlmClient {
         let resp = self
             .http
             .post(&url)
+            .header("x-goog-api-key", key)
             .json(&body)
             .send()
             .await
-            .context("Gemini chat request failed")?;
+            .map_err(|_| anyhow::anyhow!("Gemini chat request failed"))?;
 
         if !resp.status().is_success() {
-            let status = resp.status();
-            let text = resp.text().await.unwrap_or_default();
-            anyhow::bail!("Gemini error {status}: {text}");
+            anyhow::bail!("Gemini error {}", resp.status());
         }
 
-        let parsed: GeminiGenerateResponse = resp.json().await.context("parse Gemini response")?;
+        let parsed: GeminiGenerateResponse = bounded_completion(resp)
+            .await
+            .context("parse Gemini response")?;
         Ok(Self::from_gemini_response(parsed, model))
     }
 
@@ -1278,6 +1311,52 @@ struct GeminiUsageMetadata {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn provider_failures_never_return_echoed_tenant_content() {
+        use axum::{http::StatusCode, response::IntoResponse, routing::post, Json, Router};
+
+        const MARKER: &str = "protected-provider-response-fixture";
+        let reply = |Json(request): Json<serde_json::Value>| async move {
+            assert!(request.to_string().contains(MARKER));
+            if request["model"] == "rejected-model" {
+                (StatusCode::BAD_REQUEST, MARKER).into_response()
+            } else {
+                Json(json!({ "choices": MARKER, "message": MARKER })).into_response()
+            }
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let app = Router::new()
+            .route("/v1/chat/completions", post(reply))
+            .route("/api/chat", post(reply));
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let mut config = crate::routes::harness_descriptor::test_support::config();
+        config.ollama_url = base.clone();
+        for (provider, kong_url) in [("mistral", Some(base)), ("ollama", None)] {
+            config.kong_llm_url = kong_url;
+            let transport = LlmClient::from_config(&config).unwrap();
+            for model in ["rejected-model", "malformed-model"] {
+                let mut req = request(Vec::new());
+                req.provider = provider.into();
+                req.model = model.into();
+                req.messages = vec![LlmMessage::text("user", MARKER)];
+                let err = transport.complete(req).await.unwrap_err();
+                let diagnostic = format!("{err:#}");
+                assert!(
+                    !diagnostic.contains(MARKER),
+                    "provider echoed protected data"
+                );
+                if model == "rejected-model" {
+                    assert!(diagnostic.contains("400"));
+                } else {
+                    assert!(diagnostic.contains("invalid provider completion envelope"));
+                }
+            }
+        }
+        server.abort();
+    }
 
     fn native_fixture(reason: &str) -> OpenAiChatResponse {
         serde_json::from_value(json!({

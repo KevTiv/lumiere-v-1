@@ -2,7 +2,8 @@
 
 import type { JsonObject } from "@lumiere/api-client/json-object"
 
-import { type FormEvent, useMemo, useRef, useState } from "react"
+import Link from "next/link"
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import { AlertCircle, GitCompareArrows, MessagesSquare, PauseCircle, PlayCircle } from "lucide-react"
 import { Button } from "@lumiere/ui/components/button"
@@ -11,25 +12,28 @@ import { Badge } from "@lumiere/ui/components/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@lumiere/ui/components/card"
 import { Field, FieldGroup, FieldLabel } from "@lumiere/ui/components/field"
 import { Input } from "@lumiere/ui/components/input"
+import { Textarea } from "@lumiere/ui/components/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
 import { Skeleton } from "@lumiere/ui/components/skeleton"
 
 import { companyRowsToSelectOptions } from "@/lib/form-lookup"
 import {
-  lifecycleRequest,
-  mapContinuation,
-  mapRunLifecycle,
-  type LifecycleIntent,
+  executeLifecycleAction,
+  lifecycleRunHref,
+  type LifecycleAction,
   type RunLifecycleView,
 } from "./run-lifecycle"
-import { mapRunObservation } from "./run-observation"
-import { RunObservation, type ObservationState } from "./run-observation-panel"
+import { compareObservedSteps, type RunObservationView } from "./run-observation"
+import { RunObservation, useSavedRunObservation, type ObservationState } from "./run-observation-panel"
 import { RunHistoryPanel } from "./run-history-panel"
+import { RunLineagePanel } from "./run-lineage-panel"
 import { HarnessInspector } from "./harness-inspector"
 import { eventKindLabel, questionStatusLabel, runStatusLabel } from "./enum-labels"
 
 interface RunLifecyclePanelProps {
   companies: JsonObject[]
+  timeZone?: string
+  savedRun?: { companyId: number; runId: number }
 }
 
 type CommandKind = "ask" | "reply" | "steer" | "interrupt" | "resume" | "fork" | "compare"
@@ -41,92 +45,53 @@ type RequestState =
   | { status: "success"; data: RunLifecycleView }
 
 
-export function RunLifecyclePanel({ companies }: RunLifecyclePanelProps) {
+export function RunLifecyclePanel({ companies, timeZone = "UTC", savedRun }: RunLifecyclePanelProps) {
   const { t } = useTranslation()
   const companyOptions = useMemo(() => companyRowsToSelectOptions(companies), [companies])
-  const [companyId, setCompanyId] = useState(() => companyOptions[0]?.value ?? "")
-  const [runId, setRunId] = useState("")
+  const linkedCompany = savedRun && companyOptions.some(({ value }) => value === String(savedRun.companyId))
+    ? savedRun.companyId : undefined
+  const linkedRun = savedRun?.runId
+  const [companyId, setCompanyId] = useState(() => linkedCompany ? String(linkedCompany) : companyOptions[0]?.value ?? "")
+  const [runId, setRunId] = useState(() => linkedCompany && linkedRun ? String(linkedRun) : "")
   const [request, setRequest] = useState<RequestState>({ status: "idle" })
-  const [observation, setObservation] = useState<ObservationState>({ status: "idle" })
-  const lifecycleRequestId = useRef(0)
-  const observationRequest = useRef(0)
+  const pendingRequest = useRef<AbortController | null>(null)
   const loading = request.status === "loading"
+  useEffect(() => () => pendingRequest.current?.abort(), [])
 
-  const loadObservation = async (selectedCompanyId: number, selectedRunId: number) => {
-    const requestId = ++observationRequest.current
-    setObservation({ status: "loading" })
-    try {
-      const response = await fetch("/api/ai/evidence/runs/inspect", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ companyId: selectedCompanyId, runId: selectedRunId }),
-      })
-      const payload = await response.json().catch(() => ({})) as JsonObject
-      if (requestId !== observationRequest.current) return
-      if (!response.ok) {
-        setObservation({
-          status: "unavailable",
-          message: response.status === 401 || response.status === 403
-            ? t("aiHarness.runLifecycle.errors.transcriptUnauthorized")
-            : response.status === 404
-              ? t("aiHarness.runLifecycle.errors.transcriptNotFound")
-              : t("aiHarness.runLifecycle.errors.transcriptUnavailable"),
-        })
-        return
-      }
-      const mapped = mapRunObservation(payload)
-      setObservation(mapped && mapped.runId === selectedRunId
-        ? { status: "success", data: mapped }
-        : { status: "unavailable", message: t("aiHarness.runLifecycle.errors.transcriptIncomplete") })
-    } catch {
-      if (requestId === observationRequest.current) {
-        setObservation({ status: "unavailable", message: t("aiHarness.runLifecycle.errors.transcriptUnavailable") })
-      }
-    }
-  }
-
-  const submit = async (intent: LifecycleIntent) => {
-    const requestId = ++lifecycleRequestId.current
-    observationRequest.current += 1
-    const parsedCompanyId = Number(companyId)
+  const runAction = useCallback(async (parsedCompanyId: number, action: LifecycleAction) => {
+    pendingRequest.current?.abort()
+    const controller = new AbortController()
+    pendingRequest.current = controller
     if (!Number.isSafeInteger(parsedCompanyId) || parsedCompanyId <= 0) {
       setRequest({ status: "error", message: t("aiHarness.runLifecycle.errors.chooseCompany") })
       return
     }
     setRequest({ status: "loading" })
     try {
-      const response = await fetch("/api/ai/runs/lifecycle", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(lifecycleRequest(parsedCompanyId, intent)),
+      const result = await executeLifecycleAction(parsedCompanyId, action, controller.signal)
+      if (controller.signal.aborted) return
+      if (result.ok) setRequest({ status: "success", data: result.data })
+      else setRequest({
+        status: result.error === "runDenied" ? "denied" : "error",
+        message: t(`aiHarness.runLifecycle.errors.${result.error}`),
       })
-      const payload = await response.json().catch(() => ({})) as JsonObject
-      if (requestId !== lifecycleRequestId.current) return
-      if (response.status === 401 || response.status === 403) {
-        setRequest({ status: "denied", message: t("aiHarness.runLifecycle.errors.runDenied") })
-        return
-      }
-      if (!response.ok) {
-        setRequest({
-          status: "error",
-          message: response.status === 404 ? t("aiHarness.runLifecycle.errors.runNotFound") : t("aiHarness.runLifecycle.errors.operationFailed"),
-        })
-        return
-      }
-      const mapped = mapRunLifecycle(payload)
-      if (!mapped) {
-        setRequest({ status: "error", message: t("aiHarness.runLifecycle.errors.responseIncomplete") })
-        setObservation({ status: "idle" })
-        return
-      }
-      setRequest({ status: "success", data: mapped })
-      await loadObservation(parsedCompanyId, mapped.runId)
     } catch {
-      if (requestId !== lifecycleRequestId.current) return
-      setRequest({ status: "error", message: t("aiHarness.runLifecycle.errors.serviceUnavailable") })
-      setObservation({ status: "idle" })
+      if (!controller.signal.aborted) {
+        setRequest({ status: "error", message: t("aiHarness.runLifecycle.errors.serviceUnavailable") })
+      }
     }
-  }
+  }, [t])
+
+  useEffect(() => {
+    if (!linkedRun) return
+    if (!linkedCompany) {
+      setRequest({ status: "denied", message: t("aiHarness.runLifecycle.errors.runDenied") })
+      return
+    }
+    void runAction(linkedCompany, { kind: "inspect", runId: linkedRun })
+  }, [linkedCompany, linkedRun, runAction, t])
+
+  const submit = (action: LifecycleAction) => runAction(Number(companyId), action)
 
   const inspect = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -139,15 +104,18 @@ export function RunLifecyclePanel({ companies }: RunLifecyclePanelProps) {
   }
 
   const changeRun = (update: () => void) => {
-    lifecycleRequestId.current += 1
-    observationRequest.current += 1
+    pendingRequest.current?.abort()
     update()
     setRequest({ status: "idle" })
-    setObservation({ status: "idle" })
+  }
+
+  const openRun = (selectedRunId: number) => {
+    changeRun(() => setRunId(String(selectedRunId)))
+    void submit({ kind: "inspect", runId: selectedRunId })
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-(--group-gap)">
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
           <MessagesSquare />
@@ -172,16 +140,13 @@ export function RunLifecyclePanel({ companies }: RunLifecyclePanelProps) {
 
 
 
-      <RunHistoryPanel key={companyId} companyId={Number(companyId) || null} selectRunDisabled={loading} onSelectRun={(selectedRunId) => {
-        changeRun(() => setRunId(String(selectedRunId)))
-        void submit({ kind: "inspect", runId: selectedRunId })
-      }} />
+      <RunHistoryPanel key={companyId} companyId={Number(companyId) || null} timeZone={timeZone} selectRunDisabled={loading} onSelectRun={openRun} />
 
       <HarnessInspector title={t("aiHarness.inspector.runLookup", { defaultValue: "Advanced: find a run by identifier" })}>
       <Card>
         <CardHeader><CardTitle className="text-base">{t("aiHarness.runLifecycle.inspectTitle")}</CardTitle><CardDescription>{t("aiHarness.runLifecycle.inspectDescription")}</CardDescription></CardHeader>
         <CardContent>
-          <form className="flex flex-col gap-4 md:flex-row md:items-end" onSubmit={inspect}>
+          <form className="flex flex-col gap-(--section-gap) md:flex-row md:items-end" onSubmit={inspect}>
 
             <Field className="flex-1">
               <FieldLabel htmlFor="lifecycle-run-id">{t("aiHarness.runLifecycle.runId")}</FieldLabel>
@@ -198,21 +163,21 @@ export function RunLifecyclePanel({ companies }: RunLifecyclePanelProps) {
       {request.status === "loading" ? <div className="flex flex-col gap-3"><Skeleton className="h-28 w-full" /><Skeleton className="h-52 w-full" /></div> : null}
       {request.status === "denied" ? <Alert variant="destructive"><AlertCircle /><AlertTitle>{t("aiHarness.runLifecycle.accessDenied")}</AlertTitle><AlertDescription>{request.message}</AlertDescription></Alert> : null}
       {request.status === "error" ? <Alert variant="destructive"><AlertCircle /><AlertTitle>{t("aiHarness.runLifecycle.unavailable")}</AlertTitle><AlertDescription>{request.message}</AlertDescription></Alert> : null}
-      {request.status === "success" ? <LifecycleResult data={request.data} observation={observation} loading={loading} submit={submit} /> : null}
+      {request.status === "success" ? <LifecycleResult data={request.data} companyId={Number(companyId)} loading={loading} submit={submit} openRun={openRun} /> : null}
     </div>
   )
 }
 
-function LifecycleResult({ data, observation, loading, submit }: { data: RunLifecycleView; observation: ObservationState; loading: boolean; submit: (intent: LifecycleIntent) => Promise<void> }) {
+function LifecycleResult({ data, companyId, loading, submit, openRun }: { data: RunLifecycleView; companyId: number; loading: boolean; submit: (intent: LifecycleAction) => Promise<void>; openRun: (id: number) => void }) {
+  const observation = useSavedRunObservation(companyId, data.runId, data.comparison !== null)
   const { t } = useTranslation()
   const [command, setCommand] = useState<CommandKind>("resume")
   const [primary, setPrimary] = useState("")
   const [secondary, setSecondary] = useState("")
   const [selectedQuestion, setSelectedQuestion] = useState("")
   const [rightRunId, setRightRunId] = useState("")
-  const [rightHash, setRightHash] = useState("")
-  const [rightCursor, setRightCursor] = useState("")
-  const [rightVersion, setRightVersion] = useState("")
+  const otherId = Number(rightRunId)
+  const validOtherId = /^[1-9]\d*$/.test(rightRunId) && Number.isSafeInteger(otherId) && otherId !== data.runId
   const continuation = data.continuation
   const commandLabels = {
     ask: t("aiHarness.runLifecycle.commands.ask"),
@@ -228,7 +193,7 @@ function LifecycleResult({ data, observation, loading, submit }: { data: RunLife
     event.preventDefault()
     if (!continuation) return
     const idempotencyKey = crypto.randomUUID()
-    let intent: LifecycleIntent | null = null
+    let intent: LifecycleAction | null = null
     if (command === "resume") intent = { kind: "resume", continuation, idempotencyKey }
     if (command === "interrupt" && primary.trim()) intent = { kind: "interrupt", continuation, reason: primary.trim(), idempotencyKey }
     if (command === "steer" && primary.trim()) intent = { kind: "steer", continuation, instruction: primary.trim(), idempotencyKey }
@@ -238,17 +203,34 @@ function LifecycleResult({ data, observation, loading, submit }: { data: RunLife
       const question = data.questions.find((item) => String(item.id) === selectedQuestion)
       if (question?.contentAvailable && primary.trim()) intent = { kind: "reply", continuation, questionId: question.id, expectedQuestionRevision: question.revision, answer: { text: primary.trim() }, idempotencyKey }
     }
-    if (command === "compare") {
-      const right = mapContinuation({ runId: Number(rightRunId), checkpointHash: rightHash, cursor: Number(rightCursor), concurrencyVersion: Number(rightVersion) })
-      if (right) intent = { kind: "compare", continuation, rightRunId: right.runId, right, idempotencyKey }
+    if (command === "compare" && validOtherId) {
+      intent = { kind: "compare", continuation, rightRunId: otherId, idempotencyKey }
     }
     if (intent) void submit(intent)
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-(--section-gap)">
       <Card>
-        <CardHeader><div className="flex flex-wrap items-center gap-2"><CardTitle className="text-base">{t("aiHarness.runLifecycle.runNumber", { id: data.runId })}</CardTitle><Badge>{runStatusLabel(t, data.state)}</Badge>{!continuation ? <Badge variant="destructive">{t("aiHarness.runLifecycle.noContinuation")}</Badge> : null}</div></CardHeader>
+        <CardHeader>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <CardTitle className="text-base">
+              <Link className="underline-offset-4 hover:underline" href={lifecycleRunHref(companyId, data.runId)}>
+                {t("aiHarness.runLifecycle.runNumber", { id: data.runId })}
+              </Link>
+            </CardTitle>
+            <Badge>{runStatusLabel(t, data.state)}</Badge>
+            {!continuation && <Badge variant="destructive">{t("aiHarness.runLifecycle.noContinuation")}</Badge>}
+            <RunLineagePanel
+              key={data.runId}
+              data={data}
+              onOpenRun={openRun}
+              onCompareRun={continuation ? (rightRunId) => {
+                void submit({ kind: "compare", continuation, rightRunId, idempotencyKey: crypto.randomUUID() })
+              } : undefined}
+            />
+          </div>
+        </CardHeader>
       </Card>
 
       <p className="text-sm leading-6 text-muted-foreground">{t("aiHarness.ux.lifecycle.nextStep", { defaultValue: "Review the output and any open questions before choosing an action below. Actions run only when you explicitly submit them; a missing continuation keeps controls unavailable." })}</p>
@@ -262,7 +244,7 @@ function LifecycleResult({ data, observation, loading, submit }: { data: RunLife
         </dl> : <p>{t("aiHarness.runLifecycle.noValidContinuation")}</p>}
       </HarnessInspector>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-(--section-gap) lg:grid-cols-2">
         <Card>
           <CardHeader><CardTitle className="text-base">{t("aiHarness.runLifecycle.questions")}</CardTitle><CardDescription>{t("aiHarness.runLifecycle.answersHidden")}</CardDescription></CardHeader>
           <CardContent>{data.questions.length === 0 ? <p className="text-sm text-muted-foreground">{t("aiHarness.runLifecycle.noQuestions")}</p> : <ul className="flex flex-col gap-3">{data.questions.map((question) => <li key={question.id} className="rounded-md border p-3 text-sm"><div className="flex gap-2"><span className="font-medium">{question.contentAvailable ? question.prompt : t("aiHarness.runLifecycle.questionContentUnavailable", { defaultValue: "Question content unavailable" })}</span>{question.required ? <Badge variant="destructive">{t("aiHarness.runLifecycle.required")}</Badge> : null}</div><p className="text-muted-foreground">{t("aiHarness.runLifecycle.questionStatus", { status: questionStatusLabel(t, question.status), revision: question.revision, answered: question.answered ? t("aiHarness.runLifecycle.answeredSuffix") : "" })}</p></li>)}</ul>}</CardContent>
@@ -277,10 +259,10 @@ function LifecycleResult({ data, observation, loading, submit }: { data: RunLife
         <CardHeader><CardTitle className="text-base">{t("aiHarness.runLifecycle.controlTitle")}</CardTitle><CardDescription>{t("aiHarness.runLifecycle.controlDescription")}</CardDescription></CardHeader>
         <CardContent>
           {!continuation ? <Alert><AlertCircle /><AlertTitle>{t("aiHarness.runLifecycle.controlsUnavailable")}</AlertTitle><AlertDescription>{t("aiHarness.runLifecycle.noValidContinuation")}</AlertDescription></Alert> : (
-            <form className="flex flex-col gap-4" onSubmit={execute}>
+            <form className="flex flex-col gap-(--section-gap)" onSubmit={execute}>
               <Field><FieldLabel htmlFor="lifecycle-command">{t("aiHarness.runLifecycle.command")}</FieldLabel><Select value={command} onValueChange={(value) => setCommand(value as CommandKind)} disabled={loading}><SelectTrigger id="lifecycle-command"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="ask">{t("aiHarness.runLifecycle.commands.ask")}</SelectItem><SelectItem value="reply">{t("aiHarness.runLifecycle.commands.reply")}</SelectItem><SelectItem value="steer">{t("aiHarness.runLifecycle.commands.steer")}</SelectItem><SelectItem value="interrupt">{t("aiHarness.runLifecycle.commands.interrupt")}</SelectItem><SelectItem value="resume">{t("aiHarness.runLifecycle.commands.resume")}</SelectItem><SelectItem value="fork">{t("aiHarness.runLifecycle.commands.fork")}</SelectItem><SelectItem value="compare">{t("aiHarness.runLifecycle.commands.compare")}</SelectItem></SelectContent></Select></Field>
-              <CommandFields command={command} questions={data.questions} primary={primary} secondary={secondary} setPrimary={setPrimary} setSecondary={setSecondary} selectedQuestion={selectedQuestion} setSelectedQuestion={setSelectedQuestion} right={{ runId: rightRunId, hash: rightHash, cursor: rightCursor, version: rightVersion }} setRight={{ runId: setRightRunId, hash: setRightHash, cursor: setRightCursor, version: setRightVersion }} />
-              <Button type="submit" disabled={loading}>{command === "interrupt" ? <PauseCircle /> : command === "compare" ? <GitCompareArrows /> : <PlayCircle />} {t("aiHarness.runLifecycle.executeCommand", { command: commandLabels[command] })}</Button>
+              <CommandFields command={command} questions={data.questions} primary={primary} secondary={secondary} setPrimary={setPrimary} setSecondary={setSecondary} selectedQuestion={selectedQuestion} setSelectedQuestion={setSelectedQuestion} rightRunId={rightRunId} setRightRunId={setRightRunId} />
+              <Button type="submit" disabled={loading || (command === "compare" && !validOtherId)}>{command === "interrupt" ? <PauseCircle /> : command === "compare" ? <GitCompareArrows /> : <PlayCircle />} {t("aiHarness.runLifecycle.executeCommand", { command: commandLabels[command] })}</Button>
             </form>
           )}
         </CardContent>
@@ -293,13 +275,14 @@ function LifecycleResult({ data, observation, loading, submit }: { data: RunLife
             <p>{t("aiHarness.runLifecycle.comparisonSummary", { leftRunId: data.comparison.leftRunId, leftCursor: data.comparison.leftContinuation.cursor, rightRunId: data.comparison.rightRunId, rightCursor: data.comparison.rightContinuation.cursor })}</p>
             {data.comparison.details ? (
               <div className="mt-3 flex flex-col gap-2 text-muted-foreground">
-                <p>Left: {data.comparison.details.leftStatus}, {data.comparison.details.leftStepCount} steps, {data.comparison.details.leftTokensUsed.toLocaleString()} tokens.</p>
-                <p>Right: {data.comparison.details.rightStatus}, {data.comparison.details.rightStepCount} steps, {data.comparison.details.rightTokensUsed.toLocaleString()} tokens.</p>
+                <p>Left: {data.comparison.details.leftStatus}, {data.comparison.details.leftStepCount} steps.</p>
+                <p>Right: {data.comparison.details.rightStatus}, {data.comparison.details.rightStepCount} steps.</p>
                 {data.comparison.details.toolsOnlyLeft.length > 0 ? <p>Only left: {data.comparison.details.toolsOnlyLeft.join(", ")}.</p> : null}
                 {data.comparison.details.toolsOnlyRight.length > 0 ? <p>Only right: {data.comparison.details.toolsOnlyRight.join(", ")}.</p> : null}
                 {data.comparison.details.toolDiffTruncated ? <Badge variant="outline">Tool difference truncated</Badge> : null}
               </div>
             ) : <p className="mt-1 text-muted-foreground">No bounded comparison details were available.</p>}
+            <RecordedRunComparison companyId={companyId} left={observation} rightRunId={data.comparison.rightRunId} />
           </CardContent>
         </Card>
       ) : null}
@@ -308,7 +291,64 @@ function LifecycleResult({ data, observation, loading, submit }: { data: RunLife
 }
 
 
-function CommandFields({ command, questions, primary, secondary, setPrimary, setSecondary, selectedQuestion, setSelectedQuestion, right, setRight }: {
+function RecordedRunComparison({ companyId, left, rightRunId }: {
+  companyId: number
+  left: ObservationState
+  rightRunId: number
+}) {
+  const { t } = useTranslation()
+  const right = useSavedRunObservation(companyId, rightRunId, true)
+  if (left.status === "unavailable" || right.status === "unavailable") {
+    return <p role="status" className="mt-3">{t("aiHarness.runLifecycle.comparisonEvidenceUnavailable")}</p>
+  }
+  if (left.status !== "success" || right.status !== "success") return <Skeleton className="mt-3 h-16 w-full" />
+
+  const runs = [left.data, right.data]
+  const rows = compareObservedSteps(left.data, right.data)
+  const unavailable = t("aiHarness.runLifecycle.unavailableValue")
+  const usage = (run: RunObservationView) => {
+    if (run.tokensUsed !== null) return t("aiHarness.runLifecycle.tokenCount", { count: run.tokensUsed })
+    const meter = run.economics?.meteredUsage
+    if (!meter?.complete || run.economics?.outcomeUnknown) return unavailable
+    return meter.totals.map(({ actualUnits, unit }) => `${actualUnits?.toLocaleString()} ${unit}`).join(", ")
+  }
+  const metrics = [
+    { label: t("aiHarness.runLifecycle.visibleContributions"), values: runs.map((run) => run.contributionIds.join(", ")) },
+    { label: t("aiHarness.runLifecycle.visibleClaims"), values: runs.map((run) => run.claimIds.join(", ")) },
+    { label: t("aiHarness.runLifecycle.recordedUsage"), values: runs.map(usage) },
+  ]
+  return (
+    <div className="mt-4 space-y-3">
+      <p className="text-muted-foreground">{t("aiHarness.runLifecycle.comparisonDescription")}</p>
+      <table className="w-full table-fixed text-left text-sm [overflow-wrap:anywhere]">
+        <caption className="sr-only">{t("aiHarness.runLifecycle.comparison")}</caption>
+        <thead><tr>
+          <td />
+          {runs.map((run) => <th key={run.runId} scope="col" className="p-1">{t("aiHarness.runLifecycle.runNumber", { id: run.runId })}</th>)}
+        </tr></thead>
+        <tbody>
+          {metrics.map((metric) => <tr key={metric.label} className="border-t">
+            <th scope="row" className="p-1 font-medium">{metric.label}</th>
+            {metric.values.map((value, i) => <td key={runs[i].runId} className="p-1">{value || unavailable}</td>)}
+          </tr>)}
+          {rows.map((row) => <tr key={row.stepNo} className="border-t align-top">
+            <th scope="row" className="p-1 font-medium">
+              {t("aiHarness.runLifecycle.stepNumber", { number: row.stepNo })}
+              {row.inputMatch !== null && <span className="block text-xs font-normal">
+                {t(row.inputMatch ? "aiHarness.runLifecycle.matchingInputs" : "aiHarness.runLifecycle.changedInputs")}
+              </span>}
+            </th>
+            {[row.left, row.right].map((steps, i) => <td key={runs[i].runId} className="p-1">
+              {steps.length === 0 ? unavailable : steps.map((step) => <p key={step.id}>{step.toolName} · {step.resultSummary}</p>)}
+            </td>)}
+          </tr>)}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function CommandFields({ command, questions, primary, secondary, setPrimary, setSecondary, selectedQuestion, setSelectedQuestion, rightRunId, setRightRunId }: {
   command: CommandKind
   questions: RunLifecycleView["questions"]
   primary: string
@@ -317,14 +357,19 @@ function CommandFields({ command, questions, primary, secondary, setPrimary, set
   setSecondary: (value: string) => void
   selectedQuestion: string
   setSelectedQuestion: (value: string) => void
-  right: { runId: string; hash: string; cursor: string; version: string }
-  setRight: { runId: (value: string) => void; hash: (value: string) => void; cursor: (value: string) => void; version: (value: string) => void }
+  rightRunId: string
+  setRightRunId: (value: string) => void
 }) {
   const { t } = useTranslation()
   if (command === "resume") return null
-  if (command === "compare") return <FieldGroup className="grid grid-cols-1 gap-3 md:grid-cols-2"><Field><FieldLabel htmlFor="lifecycle-other-run-id">{t("aiHarness.runLifecycle.fields.otherRunId")}</FieldLabel><Input id="lifecycle-other-run-id" inputMode="numeric" value={right.runId} onChange={(event) => setRight.runId(event.target.value)} /></Field><Field><FieldLabel htmlFor="lifecycle-other-checkpoint">{t("aiHarness.runLifecycle.fields.otherCheckpointHash")}</FieldLabel><Input id="lifecycle-other-checkpoint" value={right.hash} maxLength={64} onChange={(event) => setRight.hash(event.target.value)} /></Field><Field><FieldLabel htmlFor="lifecycle-other-cursor">{t("aiHarness.runLifecycle.fields.otherCursor")}</FieldLabel><Input id="lifecycle-other-cursor" inputMode="numeric" value={right.cursor} onChange={(event) => setRight.cursor(event.target.value)} /></Field><Field><FieldLabel htmlFor="lifecycle-other-version">{t("aiHarness.runLifecycle.fields.otherConcurrencyVersion")}</FieldLabel><Input id="lifecycle-other-version" inputMode="numeric" value={right.version} onChange={(event) => setRight.version(event.target.value)} /></Field></FieldGroup>
-  if (command === "reply") return <FieldGroup className="grid grid-cols-1 gap-3 md:grid-cols-2"><Field><FieldLabel htmlFor="lifecycle-question">{t("aiHarness.runLifecycle.fields.question")}</FieldLabel><Select value={selectedQuestion} onValueChange={setSelectedQuestion}><SelectTrigger id="lifecycle-question"><SelectValue placeholder={t("aiHarness.runLifecycle.fields.questionPlaceholder")} /></SelectTrigger><SelectContent>{questions.filter((question) => question.contentAvailable).map((question) => <SelectItem key={question.id} value={String(question.id)}>{question.questionKey || t("aiHarness.runLifecycle.questionNumber", { id: question.id })}</SelectItem>)}</SelectContent></Select></Field><Field><FieldLabel htmlFor="lifecycle-answer">{t("aiHarness.runLifecycle.fields.answer")}</FieldLabel><Input id="lifecycle-answer" value={primary} maxLength={2_000} onChange={(event) => setPrimary(event.target.value)} /></Field></FieldGroup>
-  if (command === "ask") return <FieldGroup className="grid grid-cols-1 gap-3 md:grid-cols-2"><Field><FieldLabel htmlFor="lifecycle-question-key">{t("aiHarness.runLifecycle.fields.questionKey")}</FieldLabel><Input id="lifecycle-question-key" value={primary} maxLength={128} onChange={(event) => setPrimary(event.target.value)} /></Field><Field><FieldLabel htmlFor="lifecycle-question-prompt">{t("aiHarness.runLifecycle.fields.prompt")}</FieldLabel><Input id="lifecycle-question-prompt" value={secondary} maxLength={2_000} onChange={(event) => setSecondary(event.target.value)} /></Field></FieldGroup>
+  if (command === "compare") return (
+    <Field>
+      <FieldLabel htmlFor="lifecycle-other-run-id">{t("aiHarness.runLifecycle.fields.otherRunId")}</FieldLabel>
+      <Input id="lifecycle-other-run-id" inputMode="numeric" pattern="[1-9][0-9]*" required value={rightRunId} onChange={(event) => setRightRunId(event.target.value)} />
+    </Field>
+  )
+  if (command === "reply") return <FieldGroup className="grid grid-cols-1 gap-3 md:grid-cols-2"><Field><FieldLabel htmlFor="lifecycle-question">{t("aiHarness.runLifecycle.fields.question")}</FieldLabel><Select value={selectedQuestion} onValueChange={setSelectedQuestion}><SelectTrigger id="lifecycle-question"><SelectValue placeholder={t("aiHarness.runLifecycle.fields.questionPlaceholder")} /></SelectTrigger><SelectContent>{questions.filter((question) => question.contentAvailable).map((question) => <SelectItem key={question.id} value={String(question.id)}>{question.questionKey || t("aiHarness.runLifecycle.questionNumber", { id: question.id })}</SelectItem>)}</SelectContent></Select></Field><Field><FieldLabel htmlFor="lifecycle-answer">{t("aiHarness.runLifecycle.fields.answer")}</FieldLabel><Textarea rows={3} id="lifecycle-answer" value={primary} maxLength={2_000} onChange={(event) => setPrimary(event.target.value)} /></Field></FieldGroup>
+  if (command === "ask") return <FieldGroup className="grid grid-cols-1 gap-3 md:grid-cols-2"><Field><FieldLabel htmlFor="lifecycle-question-key">{t("aiHarness.runLifecycle.fields.questionKey")}</FieldLabel><Input id="lifecycle-question-key" value={primary} maxLength={128} onChange={(event) => setPrimary(event.target.value)} /></Field><Field><FieldLabel htmlFor="lifecycle-question-prompt">{t("aiHarness.runLifecycle.fields.prompt")}</FieldLabel><Textarea rows={3} id="lifecycle-question-prompt" value={secondary} maxLength={2_000} onChange={(event) => setSecondary(event.target.value)} /></Field></FieldGroup>
   if (command === "fork") return <FieldGroup className="grid grid-cols-1 gap-3 md:grid-cols-2"><Field><FieldLabel htmlFor="lifecycle-fork-key">{t("aiHarness.runLifecycle.fields.forkKey")}</FieldLabel><Input id="lifecycle-fork-key" value={primary} maxLength={128} onChange={(event) => setPrimary(event.target.value)} /></Field><Field><FieldLabel htmlFor="lifecycle-child-run-key">{t("aiHarness.runLifecycle.fields.childRunKey")}</FieldLabel><Input id="lifecycle-child-run-key" value={secondary} maxLength={128} onChange={(event) => setSecondary(event.target.value)} /></Field></FieldGroup>
-  return <Field><FieldLabel htmlFor="lifecycle-instruction">{command === "interrupt" ? t("aiHarness.runLifecycle.fields.reason") : t("aiHarness.runLifecycle.fields.instruction")}</FieldLabel><Input id="lifecycle-instruction" value={primary} maxLength={2_000} onChange={(event) => setPrimary(event.target.value)} /></Field>
+  return <Field><FieldLabel htmlFor="lifecycle-instruction">{command === "interrupt" ? t("aiHarness.runLifecycle.fields.reason") : t("aiHarness.runLifecycle.fields.instruction")}</FieldLabel><Textarea rows={3} id="lifecycle-instruction" value={primary} maxLength={2_000} onChange={(event) => setPrimary(event.target.value)} /></Field>
 }

@@ -204,6 +204,28 @@ fn authoritative_company_sql_is_bounded_by_scope_and_id() {
 }
 
 #[test]
+fn authoritative_sale_order_pricelist_respects_field_projection() {
+    let mut access = authoritative_access("sale_order:read");
+    let (sql, _) = authoritative_record_sql("sale-orders", 42, 7, 99, Some(&access)).unwrap();
+    assert!(sql.contains("pricelist_id"), "{sql}");
+    let list_columns = stdb_auth::resolve_http_sql_columns("sale-orders", Some(&access)).unwrap();
+    assert!(!list_columns.iter().any(|column| column == "pricelist_id"));
+
+    access.field_permissions.push(
+        serde_json::from_value(json!({
+            "organizationId": 42,
+            "roleId": 7,
+            "resource": "sale-orders",
+            "action": "read",
+            "allowedFields": ["state"],
+        }))
+        .unwrap(),
+    );
+    let (sql, _) = authoritative_record_sql("sale-orders", 42, 7, 99, Some(&access)).unwrap();
+    assert!(!sql.contains("pricelist_id"), "{sql}");
+}
+
+#[test]
 fn authoritative_sql_fails_closed_without_read_permission() {
     let access = authoritative_access("sale_order:write");
     assert!(authoritative_record_sql("sale-orders", 42, 7, 99, Some(&access)).is_err());
@@ -534,6 +556,16 @@ fn inventory_resource_classification_covers_expected_resources() {
     assert!(!inventory_resource("quality-teams"));
     assert!(inventory_resource("replenishment-rules"));
     assert!(inventory_resource("picking-batches"));
+    for resource in [
+        "inventory-adjustments",
+        "inventory-valuations",
+        "inventory-exceptions",
+        "inventory-exceptions-expired-lots",
+        "inventory-exceptions-open-qc",
+        "inventory-exceptions-short-atp",
+    ] {
+        assert!(inventory_resource(resource), "{resource}");
+    }
     assert!(!inventory_resource("account-moves"));
     assert!(!inventory_resource("contacts"));
 }
@@ -784,6 +816,9 @@ fn domain_postfilters_preserve_shared_and_projected_company_contracts() {
     for (resource, expected) in [
         ("product-categories", &expected_shared),
         ("stock-locations", &expected_owned),
+        ("inventory-adjustments", &expected_owned),
+        ("inventory-valuations", &expected_owned),
+        ("inventory-exceptions-short-atp", &expected_owned),
     ] {
         let mut rows = input.clone();
         inventory::filter_inventory_company_rows(resource, 7, &mut rows);

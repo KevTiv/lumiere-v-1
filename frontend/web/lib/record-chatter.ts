@@ -1,5 +1,7 @@
-import { contactPrimaryLabel } from "@lumiere/stdb/read-models"
+import type { EntityRow } from "@lumiere/ui/lib/entity-view-types"
+import { recordIdFromRow } from "@lumiere/erp-shared/u64"
 import {
+  contactPrimaryLabel,
   purchaseOrderPrimaryLabel,
   saleOrderPrimaryLabel,
 } from "@lumiere/stdb/read-models"
@@ -31,28 +33,26 @@ const MODULE_TAB_RES_MODEL: Record<string, Record<string, string>> = {
   },
 }
 
-export function rowIdBigInt(row: Record<string, unknown>): bigint {
-  const r = row.id ?? row.Id
-  if (typeof r === "bigint") return r
-  if (typeof r === "number" && Number.isFinite(r)) return BigInt(Math.trunc(r))
-  if (typeof r === "string" && r.trim() !== "") return BigInt(r)
-  if (typeof r === "object" && r !== null && !Array.isArray(r)) {
-    const obj = r as Record<string, unknown>
-    if ("some" in obj) {
-      const inner = obj.some
-      if (typeof inner === "bigint") return inner
-      if (typeof inner === "number" && Number.isFinite(inner)) return BigInt(Math.trunc(inner))
-      if (typeof inner === "string" && inner.trim() !== "") return BigInt(inner)
-    }
+/** Reject an invalid selection before a mutation can report a successful edit. */
+export function requireRecordId(row: EntityRow | undefined): bigint {
+  const id = row && recordIdFromRow(row)
+  if (!id) throw new RangeError("Invalid record ID")
+  return id
+}
+
+/** Bind record sheet content only when the row identifies a real target. */
+export function withRecordId<T>(render: (id: bigint, row: EntityRow) => T) {
+  return (row: EntityRow): T | null => {
+    const id = recordIdFromRow(row)
+    return id === undefined ? null : render(id, row)
   }
-  return BigInt(String(r ?? 0))
 }
 
 export function moduleTabToResModel(moduleId: string, tabId: string): string | null {
   return MODULE_TAB_RES_MODEL[moduleId]?.[tabId] ?? null
 }
 
-function accountMovePrimaryLabel(row: Record<string, unknown>): string {
+function accountMovePrimaryLabel(row: EntityRow): string {
   const candidates = [row.name, row.ref, row.number, row.invoiceNumber, row.invoice_number]
   for (const c of candidates) {
     const t = String(c ?? "").trim()
@@ -62,7 +62,7 @@ function accountMovePrimaryLabel(row: Record<string, unknown>): string {
   return id ? `Entry #${id}` : "Journal entry"
 }
 
-function accountPaymentPrimaryLabel(row: Record<string, unknown>): string {
+function accountPaymentPrimaryLabel(row: EntityRow): string {
   const candidates = [row.name, row.ref, row.paymentReference, row.payment_reference]
   for (const c of candidates) {
     const t = String(c ?? "").trim()
@@ -75,7 +75,7 @@ function accountPaymentPrimaryLabel(row: Record<string, unknown>): string {
 export function rowChatterLabel(
   moduleId: string,
   tabId: string,
-  row: Record<string, unknown>,
+  row: EntityRow,
 ): string {
   if (moduleId === "crm") {
     const id = String(row.id ?? "")
@@ -125,13 +125,14 @@ export function rowChatterLabel(
 export function chatterTargetFromRow(
   moduleId: string,
   tabId: string,
-  row: Record<string, unknown>,
+  row: EntityRow,
 ): ChatterTarget | null {
   const resModel = moduleTabToResModel(moduleId, tabId)
-  if (!resModel) return null
+  const resId = recordIdFromRow(row)
+  if (!resModel || !resId) return null
   return {
     resModel,
-    resId: rowIdBigInt(row),
+    resId,
     recordTitle: rowChatterLabel(moduleId, tabId, row),
   }
 }

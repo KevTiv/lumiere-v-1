@@ -69,3 +69,20 @@ describe('resolveAiPrivacyPolicy', () => {
     assert.deepStrictEqual(policy.suppressedFields, [])
   })
 })
+
+it('suppresses matching read fields once and ignores missing or secondary roles', () => {
+  const ctx = {
+    ...context([
+      { resource: 'ai:output:secondary', subjectRoleId: 9, action: 'read' },
+      { resource: 'ai:output:missing', action: 'read' },
+      { resource: 'ai:output:phone', subject_role_id: '42', action: { Read: [] } },
+      { resource: 'ai:output:*', roleId: 42, action: 'READ', allowedFields: ['phone', 'address'] },
+      { resource: 'ai:output:email', subject_user_hex: 'A'.repeat(64), action: 'read' },
+      { resource: 'ai:output:other', roleId: 42, action: 'write' },
+    ]),
+    roleIds: [42, 9],
+  }
+  assert.deepStrictEqual(resolveAiPrivacyPolicy(ctx).suppressedFields, ['phone', 'address', 'email'])
+  assert.deepStrictEqual(resolveAiPrivacyPolicy({ ...ctx, roleName: 'owner', isSuperuser: true }), DEFAULT_AI_PRIVACY_POLICY)
+  assert.deepStrictEqual(resolveAiPrivacyPolicy({ ...ctx, roleName: 'admin', rolePermissions: ['*:*'] }), DEFAULT_AI_PRIVACY_POLICY)
+})

@@ -20,7 +20,6 @@ import {
 } from "@/components/ui/select"
 import {
   User,
-  Bell,
   Palette,
   Users,
   Shield,
@@ -43,7 +42,6 @@ import { SsoSettings } from "./sso-settings"
 
 const iconMap: Record<string, ComponentType<{ className?: string }>> = {
   user: User,
-  bell: Bell,
   palette: Palette,
   users: Users,
   shield: Shield,
@@ -59,7 +57,7 @@ const settingsGroups = [
   {
     id: "account",
     title: "Account",
-    sectionIds: ["profile", "notifications", "appearance", "custom-fields"],
+    sectionIds: ["profile", "appearance", "custom-fields"],
   },
   {
     id: "organization",
@@ -201,7 +199,6 @@ export function SettingsModule({
       case "my-profile":
         return <ProfileSettings section="profile" />
       case "profile":
-      case "notifications":
       case "appearance":
         return <ProfileSettings section={active.id} />
       case "form-config":
@@ -219,15 +216,15 @@ export function SettingsModule({
 
   return (
     <div className={cn("@container/settings min-w-0", className)} data-testid="settings-module">
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 @min-[56rem]/settings:grid-cols-[220px_minmax(0,1fr)] @min-[56rem]/settings:items-start">
-        <nav aria-label={t("settings.page.title")} className="min-w-0 @min-[56rem]/settings:sticky @min-[56rem]/settings:top-4">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-(--group-gap) @min-[56rem]/settings:grid-cols-[220px_minmax(0,1fr)] @min-[56rem]/settings:items-start">
+        <nav aria-label={t("settings.page.title")} className="min-w-0 @min-[56rem]/settings:sticky @min-[56rem]/settings:top-[calc(var(--workspace-header-height,0rem)+1rem)] @min-[56rem]/settings:max-h-[calc(100svh-var(--workspace-header-height,0rem)-3rem)] @min-[56rem]/settings:overflow-y-auto">
           {active ? (
             <div className="space-y-1 @min-[56rem]/settings:hidden">
               <label htmlFor={sectionId} className="text-sm font-medium">
                 {t("settings.selectSection", { defaultValue: "Settings section" })}
               </label>
               <Select value={active.id} onValueChange={selectSection}>
-                <SelectTrigger id={sectionId} className="h-10 rounded-md">
+                <SelectTrigger id={sectionId} className="w-full min-w-0">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -255,7 +252,7 @@ export function SettingsModule({
               {t("settings.adminAccess")}
             </Badge>
           )}
-          <div className="hidden max-h-[calc(100dvh-6rem)] flex-col gap-5 overflow-y-auto p-1 @min-[56rem]/settings:flex">
+          <div className="hidden flex-col gap-5 p-1 @min-[56rem]/settings:flex">
             {groups.map((group) => (
               <div key={group.id} className="flex flex-col gap-1">
                 <p className="px-2 pb-1 text-xs font-medium text-muted-foreground">
@@ -270,7 +267,7 @@ export function SettingsModule({
                       data-testid={`settings-section-${section.id}`}
                       aria-current={isActive ? "page" : undefined}
                       className={cn(
-                        "flex min-h-9 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        "flex min-h-(--control-height) items-center gap-2 rounded-(--control-radius) px-2 py-1.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         isActive
                           ? "bg-muted font-medium text-foreground"
                           : "text-muted-foreground hover:bg-muted/40 hover:text-foreground",
@@ -288,9 +285,9 @@ export function SettingsModule({
         </nav>
 
         {active ? (
-          <section aria-labelledby={headingId} className="min-w-0 space-y-6">
+          <section aria-labelledby={headingId} className="min-w-0 space-y-(--group-gap)">
             <header>
-              <h2 id={headingId} className="text-xl font-semibold tracking-[-0.02em]">{active.title}</h2>
+              <h2 id={headingId} className="text-base font-semibold leading-6 tracking-tight">{active.title}</h2>
               <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">{active.description}</p>
             </header>
             {renderSectionContent()}

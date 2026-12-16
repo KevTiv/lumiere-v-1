@@ -1,3 +1,4 @@
+import { mobileAccountingQueuePicker, selectAccountingQueue } from "./accounting-queue-picker"
 import { reviewInvoiceAccountingChoices } from "./invoice-accounting-choices"
 import { test, expect, type Page } from "@playwright/test"
 
@@ -8,12 +9,15 @@ async function expectNoHorizontalOverflow(page: Page) {
 
 for (const viewport of [{ width: 320, height: 844 }, { width: 390, height: 844 }, { width: 768, height: 1000 }, { width: 1440, height: 1000 }]) {
   test.describe(`${viewport.width}px production components with synthetic data`, () => {
-    test.use({ viewport, hasTouch: viewport.width < 1024 })
+    // The Next dev fixture can recompile after its initial warmup.
+    test.describe.configure({ timeout: 60_000 })
+    const hasTouch = viewport.width < 1024
+    test.use({ viewport, hasTouch })
 
     test.beforeEach(async ({ page }) => {
       await page.goto("/")
       await expect(page.getByTestId("fixture-disclosure")).toContainText("no backend operations")
-      await expect(page.getByTestId("fixture-disclosure")).toHaveAttribute("data-hydrated", "true")
+      await expect(page.getByTestId("fixture-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 20_000 })
       await page.evaluate(async () => { await document.fonts.ready })
       await expect(page.getByTestId("workspace-header")).toBeVisible()
     })
@@ -47,18 +51,24 @@ for (const viewport of [{ width: 320, height: 844 }, { width: 390, height: 844 }
       await page.getByTestId("workspace-account-menu").click()
       await expect(page.getByTestId("workspace-user")).toContainText("Alpha Accountant")
       await expect(page.getByTestId("workspace-sign-out")).toBeVisible()
-      await expect(page.getByRole("group", { name: "Content width", exact: true })).toHaveCount(0)
-      await expect(page.getByRole("group", { name: "Table density", exact: true })).toHaveCount(0)
+      await expect(page.getByRole("group", { name: "Content width", exact: true })).toHaveCount(viewport.width >= 768 ? 1 : 0)
+      await expect(page.getByRole("group", { name: "Workspace density", exact: true })).toBeVisible()
+      const root = page.locator("html")
+      await expect(root).toHaveAttribute("data-density-auto", "")
+      await expect(root).toHaveAttribute("data-density", hasTouch ? "comfortable" : "compact")
+      const choice = hasTouch ? "compact" : "comfortable"
+      await page.getByTestId(`workspace-density-${choice}`).click()
       await page.getByRole("button", { name: "Dark", exact: true }).click()
       await page.keyboard.press("Escape")
       await expect(page.getByTestId("workspace-content")).toHaveAttribute("data-content-width", "centered")
       await page.reload()
       await expect(page.getByTestId("workspace-content")).toHaveAttribute("data-content-width", "centered")
-      await expect(page.locator("html")).toHaveClass(/dark/)
-      await expect(page.locator("html")).toHaveAttribute("data-density", "comfortable")
+      await expect(root).toHaveClass(/dark/)
+      await expect(root).toHaveAttribute("data-density", choice)
+      await expect(root).not.toHaveAttribute("data-density-auto", "")
       await page.getByTestId("module-workspace-accounting-ledger").click()
       await page.getByTestId("module-tab-accounting-move-lines").click()
-      await expect(page.getByTestId("fixture-density-cell")).toHaveCSS("padding-top", "10px")
+      await expect(page.getByTestId("fixture-density-cell")).toHaveCSS("padding-top", hasTouch ? "12px" : "10px")
     })
 
     test("journal review keeps typed values and actions readable at the viewport", { tag: "@dialog-fit" }, async ({ page }) => {
@@ -71,6 +81,7 @@ for (const viewport of [{ width: 320, height: 844 }, { width: 390, height: 844 }
       await expect(invoiceDialog.getByText("Partial", { exact: true })).toBeVisible()
       await expect(invoiceDialog.locator("dt").filter({ hasText: /^Partner$/ }).locator("xpath=following-sibling::dd")).toHaveText("—")
       await invoiceDialog.getByRole("button", { name: "Close", exact: true }).click()
+      await expect(invoice).toBeFocused()
 
       const bill = page.getByRole("button", { name: "BILL/2026/0902" })
       await bill.press("Enter")
@@ -108,25 +119,89 @@ for (const viewport of [{ width: 320, height: 844 }, { width: 390, height: 844 }
       await expect(overview).toBeVisible()
       const activity = overview.getByRole("region", { name: "Document activity", exact: true })
       await expect(activity.getByRole("img")).toBeVisible()
-      await activity.getByText("View monthly counts", { exact: true }).click()
+      await activity.getByText("View period counts", { exact: true }).click()
       const activityTable = activity.getByRole("table", { name: "Document activity" })
-      await expect(activityTable.getByRole("row", { name: "September 2026 2 0", exact: true })).toBeVisible()
-      await expect(activityTable.getByRole("row", { name: "October 2026 0 1", exact: true })).toBeVisible()
-      await activity.getByText("View monthly counts", { exact: true }).click()
+      const totals = await activityTable.locator("tbody tr").evaluateAll(rows => rows.reduce((sum, row) => {
+        const cells = row.querySelectorAll("td")
+        return [sum[0]! + Number(cells[0]!.textContent), sum[1]! + Number(cells[1]!.textContent)]
+      }, [0, 0]))
+      expect(totals).toEqual([2, 1])
+      await expect(activityTable).toContainText("2026")
+      await activity.getByText("View period counts", { exact: true }).click()
       await expect(overview).not.toContainText("OTHER COMPANY MUST STAY HIDDEN")
       await expect(overview.getByRole("link", { name: /INV\/2026\/0101/ }).first()).toHaveAttribute("href", "/accounting/invoices/101")
       await expect(overview.getByRole("link", { name: /INV\/2026\/0102/ }).first()).toHaveAttribute("href", "/accounting/invoices/102")
       await expect(overview).toContainText("EUR")
       await expect(overview).toContainText("USD")
-      await page.getByTestId("accountant-queue-unlinked-payments").click()
-      await expect(page.getByRole("region", { name: "Payments without invoice links", exact: true })).toContainText("Access restricted")
-      await expect(page.getByRole("region", { name: "Payments without invoice links", exact: true })).not.toContainText("Nothing waiting")
-      await page.getByTestId("accountant-queue-bank-lines").click()
+      await selectAccountingQueue(page, "unlinked-payments")
+      await expect(page.getByRole("region", { name: "Payments with funds to allocate", exact: true })).toContainText("Access restricted")
+      await expect(page.getByRole("region", { name: "Payments with funds to allocate", exact: true })).not.toContainText("Nothing waiting")
+      await selectAccountingQueue(page, "bank-lines")
       await overview.getByRole("button", { name: /Incoming Acme transfer/ }).click()
       await expect(page.getByText("Synthetic bank selection: statement 201, line 301", { exact: true })).toBeVisible()
       await expectNoHorizontalOverflow(page)
       await page.screenshot({ path: testInfo.outputPath(`accounting-queue-${viewport.width}.png`), fullPage: true })
     })
+
+    if (viewport.width === 390 || viewport.width === 1440) {
+      test("queue picker keeps selected records next to the controls at each layout", async ({ page }) => {
+        const picker = mobileAccountingQueuePicker(page)
+        const controls = page.getByRole("region", { name: "Needs attention", exact: true })
+        const records = page.locator("#accountant-queue-records")
+        const [controlsBox, recordsBox] = await Promise.all([controls.boundingBox(), records.boundingBox()])
+
+        if (viewport.width === 390) {
+          await expect(picker).toHaveRole("combobox")
+          await expect(picker).toHaveAccessibleName("Needs attention")
+          await expect(picker).toHaveAccessibleDescription("Records: 2")
+          await expect(controls.getByRole("button")).toHaveCount(0)
+          const pickerBox = (await picker.boundingBox())!
+          const firstRow = (await records.getByRole("link", { name: /INV\/2026\/0101/ }).boundingBox())!
+          expect(pickerBox.height).toBeGreaterThanOrEqual(44)
+          expect(controlsBox!.x).toBeCloseTo(recordsBox!.x, 0)
+          expect(recordsBox!.y - controlsBox!.y - controlsBox!.height).toBeCloseTo(12, 0)
+          expect(firstRow.y - pickerBox.y).toBeLessThan(180)
+
+          await picker.press("ArrowDown")
+          const options = page.getByRole("listbox")
+          await expect(options.getByRole("option", { name: "Overdue receivables", exact: true })).toBeFocused()
+          await page.keyboard.press("ArrowDown")
+          await expect(options.getByRole("option", { name: "Bills due soon", exact: true })).toBeFocused()
+          await page.keyboard.press("Enter")
+          await expect(picker).toBeFocused()
+          await expect(picker).toHaveText("Bills due soon")
+          await expect(records.getByRole("heading", { name: "Bills due soon", exact: true })).toBeVisible()
+        } else {
+          await expect(picker).toBeHidden()
+          await expect(controls.getByRole("button")).toHaveCount(8)
+          expect(controlsBox!.y).toBeCloseTo(recordsBox!.y, 0)
+          expect(recordsBox!.x).toBeGreaterThan(controlsBox!.x + controlsBox!.width)
+        }
+
+        for (const [key, label] of [
+          ["bills-due", "Bills due soon"],
+          ["draft-invoices", "Draft customer invoices"],
+          ["draft-bills", "Draft vendor bills"],
+          ["bank-lines", "Unreconciled bank lines"],
+          ["unlinked-payments", "Payments with funds to allocate"],
+          ["deadlines", "Tax deadlines"],
+          ["periods", "Open accounting periods"],
+          ["overdue", "Overdue receivables"],
+        ] as const) {
+          await selectAccountingQueue(page, key)
+          await expect(records.getByRole("heading", { name: label, exact: true })).toBeVisible()
+          if (key === "bank-lines" && viewport.width === 390) {
+            await expect(picker).toHaveAccessibleDescription("Records: 1")
+          }
+          if (key === "unlinked-payments") {
+            await expect(records.getByRole("status")).toHaveText("Access restricted")
+            if (viewport.width === 390) await expect(picker).toHaveAccessibleDescription("Access restricted")
+          }
+        }
+
+        await expectNoHorizontalOverflow(page)
+      })
+    }
 
     test("invoice composer updates its document preview and captures a synthetic draft", async ({ page }, testInfo) => {
       await page.getByRole("button", { name: "New invoice", exact: true }).click()
@@ -152,31 +227,41 @@ for (const viewport of [{ width: 320, height: 844 }, { width: 390, height: 844 }
       await expect(page.getByText("Synthetic draft captured", { exact: true })).toBeVisible()
     })
 
-    test("document review keeps the draft next action reachable", { tag: "@aside-fit" }, async ({ page }, testInfo) => {
-      await page.getByRole("button", { name: "Review invoice", exact: true }).click()
-      const dialog = page.getByTestId("invoice-detail-modal")
-      await expect(dialog).toContainText("INV/2026/0103")
-      await expect(dialog).toContainText("Acme Corporation")
-      await expect(dialog).toContainText("EUR")
-      const document = dialog.getByTestId("invoice-document")
-      const summary = dialog.locator("aside")
-      if (viewport.width === 1440) {
-        const [paper, rail] = await Promise.all([document.boundingBox(), summary.boundingBox()])
-        expect(rail!.x).toBeGreaterThanOrEqual(paper!.x + paper!.width - 1)
-        // A constrained host must stack even though the desktop viewport is unchanged.
-        await dialog.evaluate((node) => node.style.setProperty("max-width", "36rem"))
-      }
-      await expect.poll(async () => {
-        const [paper, rail] = await Promise.all([document.boundingBox(), summary.boundingBox()])
-        return paper && rail ? rail.y - (paper.y + paper.height) : Number.NEGATIVE_INFINITY
-      }).toBeGreaterThanOrEqual(-1)
-      await expect(page.getByTestId("invoice-detail-post-draft")).toBeVisible()
-      await expectNoHorizontalOverflow(page)
-      await page.screenshot({ path: testInfo.outputPath(`invoice-review-${viewport.width}.png`), fullPage: true })
-      await page.getByTestId("invoice-detail-post-draft").click()
-      await page.keyboard.press("Escape")
-      await expect(page.getByText("Synthetic posting requested", { exact: true })).toBeVisible()
-    })
+    for (const density of hasTouch ? ["comfortable"] : ["compact", "comfortable"]) {
+      test(`document review spaces the panes and keeps the draft next action reachable in ${density}`, { tag: ["@aside-fit", "@dialog-fit"] }, async ({ page }, testInfo) => {
+        if (!hasTouch && density === "comfortable") {
+          await page.getByTestId("workspace-account-menu").click()
+          await page.getByTestId("workspace-density-comfortable").click()
+          await page.keyboard.press("Escape")
+        }
+        await expect(page.locator("html")).toHaveAttribute("data-density", density)
+        const expectedGap = density === "compact" ? 12 : 16
+        await page.getByRole("button", { name: "Review invoice", exact: true }).click()
+        const dialog = page.getByTestId("invoice-detail-modal")
+        await expect(dialog).toContainText("INV/2026/0103")
+        await expect(dialog).toContainText("Acme Corporation")
+        await expect(dialog).toContainText("EUR")
+        const panes = dialog.locator('[data-slot="modal-split-layout"]')
+        const paneGap = (sideBySide: boolean) => panes.evaluate((layout, horizontal) => {
+          const preview = layout.querySelector('[data-slot="modal-split-main"]')!.getBoundingClientRect()
+          const actions = layout.querySelector('[data-slot="modal-split-aside"]')!.getBoundingClientRect()
+          return horizontal ? actions.left - preview.right : actions.top - preview.bottom
+        }, sideBySide)
+        await expect(panes).toHaveCSS("gap", `${expectedGap}px`)
+        if (viewport.width === 1440) {
+          await expect.poll(() => paneGap(true)).toBeCloseTo(expectedGap, 0)
+          // A constrained host stacks even though the desktop viewport is unchanged.
+          await dialog.evaluate((node) => node.style.setProperty("max-width", "36rem"))
+        }
+        await expect.poll(() => paneGap(false)).toBeCloseTo(expectedGap, 0)
+        await expect(page.getByTestId("invoice-detail-post-draft")).toBeVisible()
+        await expectNoHorizontalOverflow(page)
+        await page.screenshot({ path: testInfo.outputPath(`invoice-review-${viewport.width}-${density}.png`), fullPage: true })
+        await page.getByTestId("invoice-detail-post-draft").click()
+        await page.keyboard.press("Escape")
+        await expect(page.getByText("Synthetic posting requested", { exact: true })).toBeVisible()
+      })
+    }
 
     if (viewport.width < 768) {
       test("mobile drawer closes on Escape, returns focus, and closes after navigation", async ({ page }) => {
@@ -366,11 +451,19 @@ test(`refined invoice linked currency filters use business labels and clear only
   const filters = list.getByLabel("Linked record filters", { exact: true })
   await expect(filters).toContainText("Currency: Euro")
   await expect(filters).not.toContainText("currencyId:")
+  if (width === 390) {
+    const toggle = list.getByTestId("list-filters-toggle")
+    await expect(toggle).toContainText("1")
+    await expect(toggle).toHaveAttribute("aria-expanded", "false")
+    await toggle.click()
+    await expect(toggle).toHaveAttribute("aria-expanded", "true")
+  }
   await expect(list.getByRole("combobox", { name: "Currency", exact: true })).toContainText("Euro (EUR)")
   await expect(list.getByRole("combobox", { name: "Currency", exact: true })).toBeDisabled()
   await expect(list.getByTestId("entity-row-9007199254740992")).toHaveCount(0)
   await list.getByRole("textbox", { name: "Search", exact: true }).fill("Synthetic")
   await filters.getByRole("button", { name: "Clear Currency filter", exact: true }).click()
+  if (width === 390) await expect(list.getByTestId("list-filters-toggle")).not.toContainText("1")
   await expect(list.getByRole("combobox", { name: "Currency", exact: true })).toBeEnabled()
   await expect(list.getByRole("textbox", { name: "Search", exact: true })).toHaveValue("Synthetic")
   await expect(list.getByTestId("entity-row-9007199254740992")).toBeVisible()
@@ -395,9 +488,16 @@ test("refined bills keep the first record above the fold while draft intake stay
   await expect(list.getByRole("heading", { name: "Bills (Accounts Payable)", exact: true })).toBeVisible()
   await expect(list.getByRole("button", { name: "New Bill", exact: true })).toBeVisible()
   await expect(list.getByRole("textbox", { name: "Search", exact: true })).toBeVisible()
+  await expect(page.getByTestId("finance-money-list")).toHaveAttribute("data-density", "compact")
+  const toolbar = list.getByTestId("accounting-worklist-toolbar")
+  const search = toolbar.getByRole("textbox", { name: "Search", exact: true })
+  const exportCsv = toolbar.getByRole("button", { name: "Export CSV", exact: true })
+  await expect(search).toHaveCSS("height", "32px")
+  await expect(exportCsv).toBeVisible()
+  expect((await search.boundingBox())!.y).toBeCloseTo((await exportCsv.boundingBox())!.y, 0)
   const first = list.getByTestId("entity-row-319")
   await expect(first).toBeVisible()
-  let bounds = await first.boundingBox()
+  const bounds = await first.boundingBox()
   expect(bounds!.y).toBeGreaterThanOrEqual(0)
   expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(720)
   await expectNoHorizontalOverflow(page)
@@ -413,8 +513,8 @@ test("refined bills keep the first record above the fold while draft intake stay
   await expect(list.getByRole("textbox", { name: "Search", exact: true })).toHaveValue("INTAKE-20")
   await expect(first).toBeVisible()
   await page.getByTestId("workspace-content").evaluate((element) => element.parentElement?.scrollTo(0, 0))
-  bounds = await first.boundingBox()
-  expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(720)
+  // The intake panel animates closed after aria-expanded changes.
+  await expect(first).toBeInViewport({ ratio: 1 })
 })
 
 for (const width of [390, 1440]) {
@@ -431,9 +531,15 @@ for (const width of [390, 1440]) {
         await page.evaluate(async () => { await document.fonts.ready })
         const list = page.getByTestId("accounting-invoice-worklist")
         const search = list.getByRole("textbox", { name: "Search", exact: true })
-        const currency = list.getByRole("combobox", { name: "Currency", exact: true })
-        await expect(currency).toContainText("Euro (EUR)")
-        await expect(currency).toBeDisabled()
+        const checkLinkedCurrency = async () => {
+          const toggle = list.getByTestId("list-filters-toggle")
+          if (width === 390) await toggle.click()
+          const currency = list.getByRole("combobox", { name: "Currency", exact: true })
+          await expect(currency).toContainText("Euro (EUR)")
+          await expect(currency).toBeDisabled()
+          if (width === 390) await toggle.click()
+        }
+        await checkLinkedCurrency()
         await search.fill("Return journey")
         const numberColumn = list.getByRole("columnheader", { name: /^Invoices/ })
         await numberColumn.getByRole("button").click()
@@ -449,8 +555,13 @@ for (const width of [390, 1440]) {
         if (entry === "number link") await numberLink.focus()
         else await row.focus()
         const tableScroll = list.locator('[data-slot="table-container"]')
-        await tableScroll.evaluate((element) => { element.scrollLeft = Math.min(100, element.scrollWidth - element.clientWidth) })
+        await tableScroll.evaluate((element) => {
+          element.scrollLeft = Math.min(100, element.scrollWidth - element.clientWidth)
+          element.scrollTop = 80
+        })
         const horizontalBefore = await tableScroll.evaluate((element) => element.scrollLeft)
+        const tableVerticalBefore = await tableScroll.evaluate((element) => element.scrollTop)
+        expect(tableVerticalBefore).toBeGreaterThan(0)
         if (width === 390) expect(horizontalBefore).toBeGreaterThan(0)
         const owner = page.locator('[data-slot="sidebar-inset"]')
         const verticalBefore = await owner.evaluate((element) => element.scrollTop)
@@ -466,14 +577,16 @@ for (const width of [390, 1440]) {
         await expect(page).toHaveURL(new RegExp(`/accounting/invoices/${recordId}$`))
         await expect(page.getByTestId("return-record-ready")).toHaveAttribute("data-hydrated", "true", { timeout: test.info().timeout })
         await expect(page.getByTestId("return-record-id")).toContainText(recordId)
-        await expect(page.getByTestId("invoice-page").getByRole("link", { name: "Invoices", exact: true })).toHaveAttribute("href", sourceHref)
+        const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb", exact: true })
+        await expect(breadcrumb).toHaveCount(1)
+        await expect(breadcrumb.locator('[aria-current="page"]')).toHaveText("INV/RETURN/031")
+        await expect(breadcrumb.getByRole("link", { name: "Accounting", exact: true })).toHaveAttribute("href", "/accounting")
+        await expect(breadcrumb.getByRole("link", { name: "Invoices", exact: true })).toHaveAttribute("href", sourceHref)
 
         await page.goBack({ waitUntil: "domcontentloaded" })
         await expect.poll(() => new URL(page.url()).pathname + new URL(page.url()).search).toBe(sourceHref)
         await expect(page.getByTestId("list-refinement-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: test.info().timeout })
         await expect(search).toHaveValue("Return journey")
-        await expect(currency).toContainText("Euro (EUR)")
-        await expect(currency).toBeDisabled()
         await expect(numberColumn).toHaveAttribute("aria-sort", "ascending")
         await expect(pagination).toContainText("2 / 3")
         await expect.poll(() => list.locator('[data-testid^="entity-row-"]').evaluateAll((elements) => elements.map((element) => element.getAttribute("data-testid")))).toEqual(rowOrderBefore)
@@ -482,9 +595,13 @@ for (const width of [390, 1440]) {
         await expect(list.getByTestId("entity-row-9007199254741300")).toHaveCount(0)
         await expect.poll(() => tableScroll.evaluate((element) => element.scrollLeft)).toBeCloseTo(horizontalBefore, 0)
         await expect.poll(() => owner.evaluate((element) => element.scrollTop)).toBeCloseTo(verticalBefore, 0)
+        await expect.poll(() => tableScroll.evaluate((element) => element.scrollTop)).toBeCloseTo(tableVerticalBefore, 0)
+        await expect.poll(() => row.evaluate((element) => element.getBoundingClientRect().top + 1 >= (element.closest("table")?.tHead?.getBoundingClientRect().bottom ?? 0))).toBe(true)
         await expect.poll(() => row.evaluate((element) => element === document.activeElement || element.contains(document.activeElement))).toBe(true)
         await expectNoHorizontalOverflow(page)
         await page.screenshot({ path: testInfo.outputPath(`worklist-return-${entry.replaceAll(" ", "-")}-${width}.png`) })
+        // Opening the narrow filter controls moves focus. Check them after restoration.
+        await checkLinkedCurrency()
         expect(requests, "Real fixture navigation must not call ERP APIs").toEqual([])
       })
     }

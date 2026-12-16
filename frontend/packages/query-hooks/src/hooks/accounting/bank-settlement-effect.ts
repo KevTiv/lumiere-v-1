@@ -1,4 +1,4 @@
-import { bankSettlementAttempt, bankSettlementRecoveryCorrelates, type BankSettlementAttempt, type BankSettlementPhase, type BankSettlementRecoveryRequest } from "@lumiere/erp-shared/bank-settlement-lifecycle"
+import { bankSettlementAttempt, finiteAmount, bankSettlementRecoveryCorrelates, type BankSettlementAttempt, type BankSettlementPhase, type BankSettlementRecoveryRequest } from "@lumiere/erp-shared/bank-settlement-lifecycle"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 
 /** Finite canonical fields used to verify settlement and reversal effects. */
@@ -82,17 +82,12 @@ export interface BankSettlementCanonicalRows {
 const field = (row: Row, name: keyof Row): unknown => row[name] ?? row[name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`) as keyof Row]
 const id = (value: unknown): string | null => { const parsed = parseStrictU64(value); return parsed != null && parsed > 0n ? String(parsed) : null }
 const tag = (value: unknown): string => typeof value === "string" ? value.toLowerCase() : value && typeof value === "object" && "tag" in value ? String(value.tag).toLowerCase() : ""
-const number = (value: unknown): number | null => {
-  if ((typeof value !== "number" && typeof value !== "string") || String(value).trim() === "") return null
-  const amount = Number(value)
-  return Number.isFinite(amount) ? amount : null
-}
 const exact = (rows: readonly Row[], recordId: string | null | undefined): Row | null => {
   if (!recordId) return null
   const matches = rows.filter((row) => id(row.id) === recordId)
   return matches.length === 1 ? matches[0]! : null
 }
-const equalAmount = (value: unknown, expected: number): boolean => { const actual = number(value); return actual != null && Math.abs(actual - expected) <= 0.000001 }
+const equalAmount = (value: unknown, expected: number): boolean => { const actual = finiteAmount(value); return actual != null && Math.abs(actual - expected) <= 0.000001 }
 const ids = (value: unknown): string[] | null => {
   if (!Array.isArray(value)) return null
   const parsed = value.map(id)
@@ -129,7 +124,7 @@ export function resolveBankSettlementLifecycleEffect(
   const attempt = bankSettlementAttempt(line.metadata)
   if (!statement || !scoped(statement) || !["open", "posted"].includes(tag(statement.state)) || !attempt
     || typeof attempt.allocationApplied !== "boolean" || (scope.request && !bankSettlementRecoveryCorrelates(attempt, scope.request))) return null
-  const bankAmount = number(line.amount), journalId = id(field(statement, "journalId")), currencyId = id(field(statement, "currencyId"))
+  const bankAmount = finiteAmount(line.amount), journalId = id(field(statement, "journalId")), currencyId = id(field(statement, "currencyId"))
   const payment = exact(rows.payments, attempt.paymentId)
   const partnerId = payment && id(field(payment, "partnerId"))
   if (bankAmount == null || bankAmount === 0 || !journalId || !currencyId || !payment || !partnerId || !scoped(payment)
@@ -152,9 +147,9 @@ export function resolveBankSettlementLifecycleEffect(
       || id(field(row, "partnerId")) !== partnerId || id(field(invoice, "partnerId")) !== partnerId
       || id(field(row, "currencyId")) !== currencyId || id(field(invoice, "currencyId")) !== currencyId
       || tag(field(row, "accountInternalType")) !== (bankAmount > 0 ? "receivable" : "payable")
-      || number(row.balance) == null || Math.sign(Number(row.balance)) !== Math.sign(snapshot.residual)
+      || finiteAmount(row.balance) == null || Math.sign(Number(row.balance)) !== Math.sign(snapshot.residual)
       || Math.abs(snapshot.residual) > Math.abs(Number(row.balance)) + 0.000001
-      || number(row.debit) == null || number(row.credit) == null || Number(row.debit) < 0 || Number(row.credit) < 0
+      || finiteAmount(row.debit) == null || finiteAmount(row.credit) == null || Number(row.debit) < 0 || Number(row.credit) < 0
       || !equalAmount(Number(row.debit) - Number(row.credit), Number(row.balance))) return null
     targets.push({ row, invoice, residual: snapshot.residual, residualCurrency: snapshot.residualCurrency! })
     invoiceResiduals.set(snapshot.moveId!, (invoiceResiduals.get(snapshot.moveId!) ?? 0) + snapshot.residual)
@@ -171,7 +166,7 @@ export function resolveBankSettlementLifecycleEffect(
   const validOriginal = () => originalMove && attempt.paymentMoveId === paymentMoveId && originalLines.length >= 2 && clearing.length > 0
     && ids(originalLines.map((row) => row.id)) != null
     && originalLines.every((row) => scoped(row) && tag(field(row, "parentState")) === "posted" && id(field(row, "accountId")) != null
-      && id(field(row, "currencyId")) === currencyId && number(row.debit) != null && Number(row.debit) >= 0 && number(row.credit) != null && Number(row.credit) >= 0)
+      && id(field(row, "currencyId")) === currencyId && finiteAmount(row.debit) != null && Number(row.debit) >= 0 && finiteAmount(row.credit) != null && Number(row.credit) >= 0)
     && equalAmount(originalLines.reduce((total, row) => total + Number(row.debit), 0), Math.abs(bankAmount))
     && equalAmount(originalLines.reduce((total, row) => total + Number(row.credit), 0), Math.abs(bankAmount))
   const openTargets = () => targets.every(({ row, invoice, residual, residualCurrency }) => equalAmount(field(row, "amountResidual"), residual)
@@ -188,7 +183,7 @@ export function resolveBankSettlementLifecycleEffect(
     if (attempt.allocationApplied || !unmatched() || !sameIds(linePaymentIds, [attempt.paymentId]) || tag(payment.state) !== "notpaid" || paymentMoveId || reversalMoveId) return null
   } else if (attempt.status === "payment_posted") {
     if (attempt.allocationApplied || !unmatched() || !sameIds(linePaymentIds, [attempt.paymentId]) || tag(payment.state) !== "paid" || reversalMoveId || !validOriginal()
-      || !equalAmount(clearing.reduce((total, row) => total + (number(field(row, "amountResidual")) ?? Number.NaN), 0), -bankAmount)) return null
+      || !equalAmount(clearing.reduce((total, row) => total + (finiteAmount(field(row, "amountResidual")) ?? Number.NaN), 0), -bankAmount)) return null
   } else if (attempt.status === "abandoned") {
     if (attempt.allocationApplied || !unmatched() || !sameIds(linePaymentIds, []) || id(field(line, "moveId")) != null || tag(payment.state) !== "reversed" || paymentMoveId || reversalMoveId) return null
   } else if (attempt.status === "reversed") {
@@ -201,13 +196,13 @@ export function resolveBankSettlementLifecycleEffect(
       || !openTargets() || reversalLines.length !== originalLines.length || ids(reversalLines.map((row) => row.id)) == null
       || clearing.some((row) => !equalAmount(field(row, "amountResidual"), 0))
       || reversalLines.some((row) => !scoped(row) || tag(field(row, "parentState")) !== "posted" || !equalAmount(field(row, "amountResidual"), 0))) return null
-    const signature = (row: Row, reverse: boolean) => JSON.stringify([id(field(row, "accountId")), id(field(row, "partnerId")), id(field(row, "currencyId")), number(reverse ? row.credit : row.debit), number(reverse ? row.debit : row.credit)])
+    const signature = (row: Row, reverse: boolean) => JSON.stringify([id(field(row, "accountId")), id(field(row, "partnerId")), id(field(row, "currencyId")), finiteAmount(reverse ? row.credit : row.debit), finiteAmount(reverse ? row.debit : row.credit)])
     const originals = originalLines.map((row) => signature(row, false)).sort(), reversals = reversalLines.map((row) => signature(row, true)).sort()
     if (originals.some((value, index) => value !== reversals[index])) return null
   } else {
     const stillUnallocated = attempt.status !== "settled" && !attempt.allocationApplied && field(line, "isReconciled") === false
     if (!sameIds(linePaymentIds, [attempt.paymentId]) || tag(payment.state) !== "paid" || reversalMoveId || !validOriginal()) return null
-    if (stillUnallocated ? !unmatched() || !equalAmount(clearing.reduce((total, row) => total + (number(field(row, "amountResidual")) ?? Number.NaN), 0), -bankAmount)
+    if (stillUnallocated ? !unmatched() || !equalAmount(clearing.reduce((total, row) => total + (finiteAmount(field(row, "amountResidual")) ?? Number.NaN), 0), -bankAmount)
       : field(line, "isReconciled") !== true || !sameIds(lineMoveIds, attempt.selectedMoveLineIds) || !equalAmount(field(line, "amountResidual"), 0)
         || !attempt.allocationApplied || !settledTargets() || clearing.some((row) => !equalAmount(field(row, "amountResidual"), 0))) return null
     if (attempt.status === "reversal_awaiting_approval" && (!attempt.reversalRequestId || !attempt.reversalDateMicros || !attempt.recoveryKey)) return null

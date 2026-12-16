@@ -56,6 +56,7 @@ use serde_json::Value;
 use stdb_client::StdbClient;
 
 use super::intelligence::EvidenceRef;
+use crate::wire_decode::{row_string, row_u64_by_key as row_u64};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct CalibrationProfileRef {
@@ -368,11 +369,11 @@ impl CalibrationProfileStore for StdbCalibrationProfileStore<'_> {
 }
 
 fn decode_calibration_profile(row: &Value) -> Result<CalibrationProfile> {
-    let name = calibration_row_string(row, "profileName")
-        .context("calibration profile row missing profileName")?;
-    let version = calibration_row_u64(row, "profileVersion")
+    let name =
+        row_string(row, "profileName").context("calibration profile row missing profileName")?;
+    let version = row_u64(row, "profileVersion")
         .context("calibration profile row missing profileVersion")? as u32;
-    let breakpoints_json = calibration_row_string(row, "breakpointsJson")
+    let breakpoints_json = row_string(row, "breakpointsJson")
         .context("calibration profile row missing breakpointsJson")?;
     let raw_pairs: Vec<(f64, f64)> = serde_json::from_str(&breakpoints_json)
         .context("decode calibration profile breakpoints_json")?;
@@ -382,37 +383,6 @@ fn decode_calibration_profile(row: &Value) -> Result<CalibrationProfile> {
     };
     profile.validate()?;
     Ok(profile)
-}
-
-fn calibration_row_field<'a>(row: &'a Value, key: &str) -> Option<&'a Value> {
-    row.get(key).or_else(|| row.get(snake_case(key)))
-}
-
-fn snake_case(key: &str) -> String {
-    let mut out = String::with_capacity(key.len() + 4);
-    for ch in key.chars() {
-        if ch.is_ascii_uppercase() {
-            out.push('_');
-            out.push(ch.to_ascii_lowercase());
-        } else {
-            out.push(ch);
-        }
-    }
-    out
-}
-
-fn calibration_row_string(row: &Value, key: &str) -> Option<String> {
-    calibration_row_field(row, key)
-        .and_then(Value::as_str)
-        .map(str::to_string)
-}
-
-fn calibration_row_u64(row: &Value, key: &str) -> Option<u64> {
-    calibration_row_field(row, key).and_then(|value| {
-        value
-            .as_u64()
-            .or_else(|| value.as_str().and_then(|raw| raw.parse().ok()))
-    })
 }
 
 #[cfg(test)]

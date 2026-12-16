@@ -534,7 +534,7 @@ mod generated_registry_tests {
             api_server_url: None,
         };
         let http = reqwest::Client::new();
-        let providers = providers::build(&config, http.clone()).expect("test providers");
+        let providers = providers::build(&config).expect("test providers");
         let vector_store = Arc::new(
             VectorStore::new(
                 &config.qdrant_url,

@@ -17,7 +17,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await expect(page.getByTestId("report-start")).toBeVisible()
       await page.screenshot({ path: info.outputPath(`after-${viewport.width}.png`), fullPage: true })
       await page.getByRole("button", { name: "Reject synthetic save", exact: true }).click()
-      await page.getByRole("button", { name: "Run Profit & loss", exact: true }).click()
+      await page.getByRole("button", { name: "Profit & loss", exact: true }).click()
       const form = page.getByTestId("form-modal-new-financial-report")
       await expect(form.getByRole("combobox", { name: /Report type/ })).toContainText("Profit & loss")
       await form.getByRole("textbox", { name: /Report Name/ }).fill("Synthetic October P&L")
@@ -68,7 +68,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     test("period-launched catalog offers only its locked report type and readers cannot generate", async ({ page }) => {
       await page.goto("/reports-workspace?locked=1", { waitUntil: "domcontentloaded" })
       await expect(page.getByTestId("reports-fixture-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 60_000 })
-      await expect(page.getByRole("button", { name: "Run Trial balance", exact: true })).toBeVisible()
+      await expect(page.getByRole("button", { name: "Trial balance", exact: true })).toBeVisible()
       await expect(page.getByRole("heading", { name: "Profit & loss", exact: true })).toHaveCount(0)
       await page.goto("/reports-workspace?readOnly=1", { waitUntil: "domcontentloaded" })
       await expect(page.getByTestId("reports-fixture-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 60_000 })
@@ -77,3 +77,111 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
     })
   })
 }
+
+
+test("pivot amounts render in both modes and disappear when balances cannot be verified", async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.route("**/api/query/saved-reports?**", (route) => route.fulfill({ status: 503, json: { error: "Synthetic definitions unavailable" } }))
+  await page.goto("/reports-workspace?tab=pivot-explorer")
+  await expect(page.getByTestId("pivot-saved-select")).toBeDisabled()
+  await expect(page.getByRole("alert").filter({ hasText: "Records could not be loaded" })).toBeVisible()
+  await page.getByRole("combobox", { name: "Source financial report" }).click()
+  await page.getByRole("option", { name: "October trial balance" }).click()
+  await expect(page.getByRole("cell", { name: "125", exact: true })).toBeVisible()
+  await page.getByRole("combobox", { name: "Column dimension" }).click()
+  await page.getByRole("option", { name: "accountType", exact: true }).click()
+  await expect(page.getByRole("columnheader", { name: "Expense", exact: true })).toBeVisible()
+  await expect(page.getByRole("cell", { name: "125", exact: true })).toBeVisible()
+  const exportButton = page.getByRole("button", { name: "Export XLSX", exact: true })
+  await expect(exportButton).toBeEnabled()
+  await page.getByRole("button", { name: "Fail pivot balances", exact: true }).click()
+  await expect(page.getByRole("cell", { name: "125", exact: true })).toHaveCount(0)
+  await expect(exportButton).toBeDisabled()
+})
+
+test("owner report scheduling previews the server-calculated delivery and submits its timing", async ({ page }) => {
+  test.setTimeout(120_000)
+  const firstDelivery = "2026-11-16T08:00:00Z"
+  let previewOK = false
+  await page.route("**/api/reports/catalog", (route) => route.fulfill({ json: { catalogSchemaVersion: 1, reports: [{
+    key: "daily_business_summary_v1", schemaVersion: 1, title: "Daily summary", description: "Synthetic",
+    mandatorySections: [], authoritativeSources: [], availability: "preview", maxWindowDays: 1,
+  }] } }))
+  await page.route("**/api/reports/history?**", (route) => route.fulfill({ json: [] }))
+  await page.route("**/api/reports/schedules/recipients", (route) => route.fulfill({ json: [{ userIdentity: "test-recipient" }] }))
+  await page.route("**/api/reports/schedules?**", (route) => route.fulfill({ json: { schedules: [], runs: [] } }))
+  await page.route("**/api/reports/schedules/preview?**", (route) => route.fulfill({
+    status: previewOK ? 200 : 503,
+    json: previewOK ? { nextRun: firstDelivery } : { error: "Synthetic preview failure" },
+  }))
+  await page.route("**/api/reports/schedules", (route) => route.fulfill({ status: 201 }))
+  await page.goto("/reports-workspace?tab=owner-reports")
+  const create = page.getByRole("button", { name: "Create schedule", exact: true })
+  await expect(create).toBeDisabled()
+  await expect(page.getByRole("alert").filter({ hasText: "Could not preview the first delivery" })).toBeVisible()
+  previewOK = true
+  await page.getByRole("button", { name: "Retry", exact: true }).click()
+  await expect(page.locator(`time[datetime="${firstDelivery}"]`)).toBeVisible()
+  await page.getByRole("spinbutton", { name: "Hour", exact: true }).fill("14")
+  const requestPromise = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/api/reports/schedules"))
+  await create.click()
+  const request = await requestPromise
+  expect(request.postDataJSON()).toMatchObject({ hour: 14, minute: 0, frequency: "daily", companyId: 1 })
+  expect(request.postDataJSON()).not.toHaveProperty("nextRun")
+})
+
+test("expense posting review opens exact evidence and reruns the saved period only on request", async ({ page }) => {
+  test.setTimeout(120_000)
+  const key = "expense_posting_review_v1"
+  const total = { minorUnits: 1200, scale: 2 }
+  let reruns = 0
+  const firstId = "9007199254740995"
+  const rerunId = "18446744073709551615"
+  await page.route("**/api/reports/catalog", route => route.fulfill({ json: { catalogSchemaVersion: 1, reports: [{
+    key, schemaVersion: 1, title: "Expense posting review", description: "Monthly expense review",
+    mandatorySections: [], authoritativeSources: [], availability: "preview", maxWindowDays: 31, manualOnly: true,
+  }] } }))
+  await page.route("**/api/reports/schedules/**", route => route.fulfill({ json: [] }))
+  await page.route("**/api/reports/schedules?**", route => route.fulfill({ json: { schedules: [], runs: [] } }))
+  await page.route("**/api/reports/history?**", route => {
+    const pinned = new URL(route.request().url()).searchParams.get("preferredReportId")
+    const rows = pinned === rerunId && reruns > 0 ? [rerunId, firstId] : [firstId]
+    return route.fulfill({ json: rows.map(idText => ({
+      id: Number(idText), idText, reportKey: key, schemaVersion: 1, generatedAt: "2026-10-05",
+    })) })
+  })
+  await page.route(`**/api/reports/${key}/preview`, route => {
+    const { companyId, date, timezone } = route.request().postDataJSON()
+    return route.fulfill({ json: {
+      reportKey: key, schemaVersion: 1, scope: { companyId, organizationId: 1, localDate: date.slice(0, 7) + "-01", timezone },
+      report: { expenseCount: 1, total, states: [{ state: "posted", count: 1, total }], missingReceiptCount: 1,
+        holdCount: 0, postedEvidenceCount: 1, missingPostingCount: 0, excludedOtherCurrencyCount: 0,
+        evidence: [{ expenseId: "9007199254740993", sheetId: "4", postedMoveId: "5", state: "posted", missingReceipt: true, onHold: false }],
+        evidenceOmittedCount: 0 },
+      sourceWatermark: { cutoffLabel: date, windowStartUtc: date, windowEndUtc: date }, caveats: [], watermark: "Synthetic evidence",
+    } })
+  })
+  await page.route(`**/api/reports/history/${firstId}/rerun`, route => {
+    expect(route.request().method()).toBe("POST")
+    expect(route.request().postData()).toBeNull()
+    reruns++
+    return route.fulfill({ contentType: "application/pdf", headers: { "X-Lumiere-Owner-Report-Id": rerunId }, body: "%PDF-1.4" })
+  })
+
+  await page.goto(`/reports-workspace?tab=owner-reports&ownerReportKey=${key}`, { waitUntil: "domcontentloaded" })
+  await expect(page.getByTestId("reports-fixture-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 60_000 })
+  await expect(page.getByRole("button", { name: "Create schedule" })).toHaveCount(0)
+  await page.getByRole("button", { name: "Preview", exact: true }).click()
+  await expect(page.getByRole("link", { name: "9007199254740993" })).toHaveAttribute("href", "/expenses?tab=expenses&filter=id%3A9007199254740993&companyId=1")
+  await expect(page.getByRole("link", { name: "5", exact: true })).toHaveAttribute("href", "/accounting?tab=journal-entries&filter=id%3A5&companyId=1")
+  await expect(page.getByRole("button", { name: "XLSX" })).toHaveCount(0)
+  await expect(page.locator(`a[href="/api/reports/history/${firstId}/pdf"]`)).toBeVisible()
+  expect(reruns).toBe(0)
+  await page.getByRole("button", { name: "Rerun for the same period" }).click()
+  await expect(page.locator(`a[href="/api/reports/history/${rerunId}/pdf"]`)).toBeVisible()
+  expect(new URL(page.url()).searchParams.get("ownerReportId")).toBe(rerunId)
+  await page.reload({ waitUntil: "domcontentloaded" })
+  await expect(page.getByTestId("reports-fixture-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 60_000 })
+  await expect(page.locator(`a[href="/api/reports/history/${rerunId}/pdf"]`)).toBeVisible()
+  expect(reruns).toBe(1)
+})
