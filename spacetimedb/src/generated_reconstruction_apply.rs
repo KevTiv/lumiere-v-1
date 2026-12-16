@@ -441,111 +441,112 @@ pub(crate) fn generated_restore_order(table: &str) -> Option<u32> {
         "ai_agent_run_step" => Some(428),
         "ai_capability_execution" => Some(429),
         "ai_decision_case" => Some(430),
-        "ai_evidence_source_version" => Some(431),
-        "ai_intelligence_event" => Some(432),
-        "ai_knowledge_entry_version" => Some(433),
-        "ai_owner_configuration" => Some(434),
-        "ai_prepaid_account" => Some(435),
-        "ai_provider_attempt" => Some(436),
-        "ai_run_budget_park" => Some(437),
-        "ai_run_budget_resume_job" => Some(438),
-        "ai_run_effect" => Some(439),
-        "ai_run_lifecycle_event" => Some(440),
-        "ai_run_lifecycle_state" => Some(441),
-        "ai_run_question" => Some(442),
-        "ai_run_queued_input" => Some(443),
-        "ai_run_review" => Some(444),
-        "ai_skill_release" => Some(445),
-        "ai_skill_version" => Some(446),
-        "ai_spend_reservation" => Some(447),
-        "ai_work_program_version" => Some(448),
-        "amortization_line" => Some(449),
-        "balance_sheet_line" => Some(450),
-        "bank_statement_import_line" => Some(451),
-        "cash_flow_line" => Some(452),
-        "contact_category_assignment" => Some(453),
-        "contact_role_assignment" => Some(454),
-        "contact_segment_rule" => Some(455),
-        "contact_tag_assignment" => Some(456),
-        "crm_conversation_message" => Some(457),
-        "deferred_revenue_line" => Some(458),
-        "delivery_price_rule" => Some(459),
-        "document_version" => Some(460),
-        "fleet_inspection" => Some(461),
-        "fleet_service_record" => Some(462),
-        "form_config_field" => Some(463),
-        "form_role_config" => Some(464),
-        "helpdesk_team_member" => Some(465),
-        "helpdesk_ticket_related_record" => Some(466),
-        "hr_expense_advance_application" => Some(467),
-        "hr_expense_allocation" => Some(468),
-        "hr_expense_policy_exception" => Some(469),
-        "hr_leave_allocation" => Some(470),
-        "hr_onboarding_template_item" => Some(471),
-        "import_job_error" => Some(472),
-        "import_job_record" => Some(473),
-        "mrp_bom_byproduct" => Some(474),
-        "mrp_bom_line" => Some(475),
-        "mrp_production_cost" => Some(476),
-        "mrp_productivity_cost" => Some(477),
-        "mrp_valuation_config" => Some(478),
-        "mrp_workcenter_cost_rate" => Some(479),
-        "opportunity_line" => Some(480),
-        "pos_order_line" => Some(481),
-        "pos_payment" => Some(482),
-        "presentation_module_version" => Some(483),
-        "product_attribute_line" => Some(484),
-        "product_pricelist_item" => Some(485),
-        "project_rate_card_line" => Some(486),
-        "project_revenue_line" => Some(487),
-        "proposal_line_item" => Some(488),
-        "proposal_section" => Some(489),
-        "proposal_version" => Some(490),
-        "purchase_blanket_order_line" => Some(491),
-        "purchase_blanket_release" => Some(492),
-        "purchase_order_line" => Some(493),
-        "purchase_requisition_line" => Some(494),
-        "purchase_return_line" => Some(495),
-        "purchase_rfq_bid" => Some(496),
-        "purchase_rfq_line" => Some(497),
-        "return_order_creation" => Some(498),
-        "return_order_line" => Some(499),
-        "sale_commission_plan_split" => Some(500),
-        "sale_order_line" => Some(501),
-        "sale_order_option" => Some(502),
-        "segment_member" => Some(503),
-        "stock_inventory_line" => Some(504),
-        "stock_landed_cost_allocation" => Some(505),
-        "stock_landed_cost_application" => Some(506),
-        "stock_move_line" => Some(507),
-        "stock_picking" => Some(508),
-        "subscription_bundle_item" => Some(509),
-        "subscription_line" => Some(510),
-        "subscription_usage_event" => Some(511),
-        "tax_deadline_reminder" => Some(512),
-        "workflow_calendar_version" => Some(513),
-        "workflow_decision_event" => Some(514),
-        "workflow_human_task_candidate" => Some(515),
-        "workflow_human_task_event" => Some(516),
-        "workflow_simulation_step" => Some(517),
-        "workflow_version" => Some(518),
-        "ai_knowledge_review" => Some(519),
-        "ai_knowledge_skill_promotion" => Some(520),
-        "ai_metered_usage" => Some(521),
-        "ai_owner_configuration_receipt" => Some(522),
-        "ai_prepaid_funding_entry" => Some(523),
-        "ai_work_program_output_nomination" => Some(524),
-        "ai_work_program_recipe" => Some(525),
-        "bank_statement_settlement_attempt" => Some(526),
-        "form_field_label" => Some(527),
-        "workflow_calendar_exception" => Some(528),
-        "ai_work_program_recipe_revocation" => Some(529),
-        "bank_statement_settlement_reversal" => Some(530),
+        "ai_draft_review_job" => Some(431),
+        "ai_evidence_source_version" => Some(432),
+        "ai_intelligence_event" => Some(433),
+        "ai_knowledge_entry_version" => Some(434),
+        "ai_owner_configuration" => Some(435),
+        "ai_prepaid_account" => Some(436),
+        "ai_provider_attempt" => Some(437),
+        "ai_run_budget_park" => Some(438),
+        "ai_run_budget_resume_job" => Some(439),
+        "ai_run_effect" => Some(440),
+        "ai_run_lifecycle_event" => Some(441),
+        "ai_run_lifecycle_state" => Some(442),
+        "ai_run_question" => Some(443),
+        "ai_run_queued_input" => Some(444),
+        "ai_run_review" => Some(445),
+        "ai_skill_release" => Some(446),
+        "ai_skill_version" => Some(447),
+        "ai_spend_reservation" => Some(448),
+        "ai_work_program_version" => Some(449),
+        "amortization_line" => Some(450),
+        "balance_sheet_line" => Some(451),
+        "bank_statement_import_line" => Some(452),
+        "cash_flow_line" => Some(453),
+        "contact_category_assignment" => Some(454),
+        "contact_role_assignment" => Some(455),
+        "contact_segment_rule" => Some(456),
+        "contact_tag_assignment" => Some(457),
+        "crm_conversation_message" => Some(458),
+        "deferred_revenue_line" => Some(459),
+        "delivery_price_rule" => Some(460),
+        "document_version" => Some(461),
+        "fleet_inspection" => Some(462),
+        "fleet_service_record" => Some(463),
+        "form_config_field" => Some(464),
+        "form_role_config" => Some(465),
+        "helpdesk_team_member" => Some(466),
+        "helpdesk_ticket_related_record" => Some(467),
+        "hr_expense_advance_application" => Some(468),
+        "hr_expense_allocation" => Some(469),
+        "hr_expense_policy_exception" => Some(470),
+        "hr_leave_allocation" => Some(471),
+        "hr_onboarding_template_item" => Some(472),
+        "import_job_error" => Some(473),
+        "import_job_record" => Some(474),
+        "mrp_bom_byproduct" => Some(475),
+        "mrp_bom_line" => Some(476),
+        "mrp_production_cost" => Some(477),
+        "mrp_productivity_cost" => Some(478),
+        "mrp_valuation_config" => Some(479),
+        "mrp_workcenter_cost_rate" => Some(480),
+        "opportunity_line" => Some(481),
+        "pos_order_line" => Some(482),
+        "pos_payment" => Some(483),
+        "presentation_module_version" => Some(484),
+        "product_attribute_line" => Some(485),
+        "product_pricelist_item" => Some(486),
+        "project_rate_card_line" => Some(487),
+        "project_revenue_line" => Some(488),
+        "proposal_line_item" => Some(489),
+        "proposal_section" => Some(490),
+        "proposal_version" => Some(491),
+        "purchase_blanket_order_line" => Some(492),
+        "purchase_blanket_release" => Some(493),
+        "purchase_order_line" => Some(494),
+        "purchase_requisition_line" => Some(495),
+        "purchase_return_line" => Some(496),
+        "purchase_rfq_bid" => Some(497),
+        "purchase_rfq_line" => Some(498),
+        "return_order_creation" => Some(499),
+        "return_order_line" => Some(500),
+        "sale_commission_plan_split" => Some(501),
+        "sale_order_line" => Some(502),
+        "sale_order_option" => Some(503),
+        "segment_member" => Some(504),
+        "stock_inventory_line" => Some(505),
+        "stock_landed_cost_allocation" => Some(506),
+        "stock_landed_cost_application" => Some(507),
+        "stock_move_line" => Some(508),
+        "stock_picking" => Some(509),
+        "subscription_bundle_item" => Some(510),
+        "subscription_line" => Some(511),
+        "subscription_usage_event" => Some(512),
+        "tax_deadline_reminder" => Some(513),
+        "workflow_calendar_version" => Some(514),
+        "workflow_decision_event" => Some(515),
+        "workflow_human_task_candidate" => Some(516),
+        "workflow_human_task_event" => Some(517),
+        "workflow_simulation_step" => Some(518),
+        "workflow_version" => Some(519),
+        "ai_knowledge_review" => Some(520),
+        "ai_knowledge_skill_promotion" => Some(521),
+        "ai_metered_usage" => Some(522),
+        "ai_owner_configuration_receipt" => Some(523),
+        "ai_prepaid_funding_entry" => Some(524),
+        "ai_work_program_output_nomination" => Some(525),
+        "ai_work_program_recipe" => Some(526),
+        "bank_statement_settlement_attempt" => Some(527),
+        "form_field_label" => Some(528),
+        "workflow_calendar_exception" => Some(529),
+        "ai_work_program_recipe_revocation" => Some(530),
+        "bank_statement_settlement_reversal" => Some(531),
         _ => None,
     }
 }
 
-pub(crate) const GENERATED_FINAL_RESTORE_ORDER: u32 = 530;
+pub(crate) const GENERATED_FINAL_RESTORE_ORDER: u32 = 531;
 
 pub(crate) fn apply_generated_reconstruction_row(
     ctx: &ReducerContext,
@@ -20023,6 +20024,52 @@ pub(crate) fn apply_generated_reconstruction_row(
                     if generated_id > desired_id {
                         break Err(format!(
                             "reconstruction sequence for ai_decision_case advanced past restored primary key {desired_id}"
+                        ));
+                    }
+                }
+            }
+        },
+        "ai_draft_review_job" => {
+            use crate::ai::action_drafts::{ai_draft_review_job as _, AiDraftReviewJob};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiDraftReviewJob>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for ai_draft_review_job: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.ai_draft_review_job();
+            if let Some(existing) = rows.scheduled_id().find(&row.scheduled_id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing ai_draft_review_job row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming ai_draft_review_job row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                let desired_id = row.scheduled_id;
+                loop {
+                    let spacetimedb_sats::serde::SerdeWrapper(candidate) =
+                        serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiDraftReviewJob>>(row_json)
+                            .map_err(|error| format!("invalid canonical row JSON for ai_draft_review_job: {error}"))?;
+                    let inserted = rows.insert(AiDraftReviewJob {
+                        scheduled_id: 0,
+                        ..candidate
+                    });
+                    if inserted.scheduled_id == desired_id {
+                        break Ok(GeneratedApplyOutcome::Inserted);
+                    }
+                    let generated_id = inserted.scheduled_id;
+                    rows.scheduled_id().delete(&generated_id);
+                    if generated_id > desired_id {
+                        break Err(format!(
+                            "reconstruction sequence for ai_draft_review_job advanced past restored primary key {desired_id}"
                         ));
                     }
                 }

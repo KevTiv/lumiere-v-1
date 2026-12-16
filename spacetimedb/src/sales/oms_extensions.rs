@@ -1810,6 +1810,30 @@ pub fn create_exchange_order_from_return(
     company_id: u64,
     return_order_id: u64,
 ) -> Result<(), String> {
+    let (replacement, reviewed_key) =
+        create_exchange_order_record(ctx, organization_id, company_id, return_order_id)?;
+    if let Some(key) = reviewed_key {
+        crate::accounting::idempotency::record_result(
+            ctx,
+            organization_id,
+            company_id,
+            crate::accounting::reviewed_sales::EXCHANGE,
+            key,
+            format!("native-exchange:{return_order_id}"),
+            "sale_order",
+            replacement,
+        );
+    }
+    Ok(())
+}
+
+/// Return the exact replacement and, for reviewed returns, its receipt key.
+pub(crate) fn create_exchange_order_record(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    return_order_id: u64,
+) -> Result<(u64, Option<String>), String> {
     check_permission(ctx, organization_id, "sale_order", "create")?;
     let rma = ctx
         .db
@@ -1834,40 +1858,94 @@ pub fn create_exchange_order_from_return(
         return Err("Return order has no linked sale order".to_string());
     };
 
+    if so.organization_id != organization_id
+        || so.company_id != company_id
+        || so.partner_id != rma.partner_id
+        || rma.credit_move_id.is_some()
+    {
+        return Err("Check the original order, customer and credit status".into());
+    }
+    let reviewed_key =
+        crate::accounting::reviewed_sales::reviewed_exchange_key(ctx, &so, return_order_id)?;
+    let origin = format!("exchange:RMA/{return_order_id}");
+    // Include native replacements created before reviewed receipts existed.
+    if reviewed_key.is_some()
+        && ctx
+            .db
+            .sale_order()
+            .sale_order_by_partner()
+            .filter(&so.partner_id)
+            .any(|o| {
+                o.organization_id == organization_id
+                    && o.company_id == company_id
+                    && o.origin_so_id == Some(so.id)
+                    && o.origin.as_deref() == Some(origin.as_str())
+            })
+    {
+        return Err("A replacement order already exists for this return".into());
+    }
+
     let lines: Vec<_> = ctx
         .db
         .return_order_line()
-        .iter()
-        .filter(|l| l.return_order_id == return_order_id)
+        .return_line_by_order()
+        .filter(&return_order_id)
         .collect();
-    if lines.is_empty() {
-        return Err("Return order has no lines".to_string());
+    if lines.is_empty() || lines.len() != rma.line_ids.len() {
+        return Err("Check the linked return lines".into());
     }
 
-    let order_lines: Vec<CreateSaleOrderLineParams> = lines
-        .iter()
-        .map(|l| CreateSaleOrderLineParams {
+    let mut order_lines = Vec::with_capacity(lines.len());
+    for l in lines {
+        if l.organization_id != organization_id
+            || l.company_id != company_id
+            || !rma.line_ids.contains(&l.id)
+        {
+            return Err("Return line does not belong to this return".into());
+        }
+        let (tax_ids, product_variant_id) = if let Some(id) = l.sale_order_line_id {
+            let source = ctx
+                .db
+                .sale_order_line()
+                .id()
+                .find(id)
+                .filter(|line| {
+                    line.organization_id == organization_id
+                        && line.company_id == company_id
+                        && line.order_id == so.id
+                        && line.product_id == l.product_id
+                        && line.product_uom == l.product_uom
+                })
+                .ok_or("Exchange line does not match the original order")?;
+            (source.tax_id, source.product_variant_id)
+        } else {
+            (Vec::new(), None)
+        };
+        order_lines.push(CreateSaleOrderLineParams {
             product_id: l.product_id,
             quantity: l.product_uom_qty,
             uom_id: l.product_uom,
             price_unit: Some(l.price_unit),
             discount: 0.0,
-            tax_ids: vec![],
+            tax_ids,
             name: Some(format!("Exchange: product {}", l.product_id)),
             sequence: 10,
             is_downpayment: false,
             display_type: None,
-            product_variant_id: None,
+            product_variant_id,
             packaging_id: None,
             route_id: None,
             analytic_tag_ids: vec![],
             customer_lead: None,
-            metadata: Some(format!(
-                r#"{{"exchange_return_id":{return_order_id},"sale_order_line_id":{:?}}}"#,
-                l.sale_order_line_id
-            )),
-        })
-        .collect();
+            metadata: Some(
+                serde_json::json!({
+                    "exchange_return_id": return_order_id,
+                    "sale_order_line_id": l.sale_order_line_id,
+                })
+                .to_string(),
+            ),
+        });
+    }
 
     let exchange_order_id = create_sale_order_record(
         ctx,
@@ -1881,7 +1959,7 @@ pub fn create_exchange_order_from_return(
             currency_id: so.currency_id,
             warehouse_id: so.warehouse_id,
             order_lines,
-            origin: Some(format!("exchange:RMA/{return_order_id}")),
+            origin: Some(origin),
             client_order_ref: so.client_order_ref.clone(),
             payment_term_id: so.payment_term_id,
             fiscal_position_id: so.fiscal_position_id,
@@ -1941,7 +2019,7 @@ pub fn create_exchange_order_from_return(
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "sale_order",
-            record_id: return_order_id,
+            record_id: exchange_order_id,
             action: "CREATE",
             old_values: None,
             new_values: Some(
@@ -1955,5 +2033,5 @@ pub fn create_exchange_order_from_return(
             metadata: None,
         },
     )?;
-    Ok(())
+    Ok((exchange_order_id, reviewed_key))
 }

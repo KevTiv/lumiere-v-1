@@ -1,0 +1,17 @@
+name: Reconciliation module preview
+
+# Temporary, draft-only source extraction. This workflow never publishes a
+# contract, accesses environment credentials, or deploys a module.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  preview:
+    if: github.event.pull_request.draft && github.head_ref == 'codex/draft-backend-reconciliation-module-preview'
+    uses: ./.github/workflows/build-contracts-module.yml
+    with:
+      source_ref: ${{ github.event.pull_request.head.sha }}
+      production: false

@@ -1,5 +1,7 @@
 //! AI action drafts — human-approved ERP mutations proposed by the harness.
 
+mod sales_review;
+
 use crate::core::business_changes::write_business_audit;
 use std::collections::BTreeSet;
 
@@ -17,16 +19,20 @@ use crate::ai::action_draft_lifecycle::{
     on_draft_approved, on_draft_created, on_draft_expired, on_draft_rejected,
 };
 use crate::ai::reducer_allowlist::is_allowed_ai_reducer;
-use crate::ai::skills::{ai_agent_run, AiAgentRun};
+use crate::ai::run_lifecycle::draft_review;
+use crate::ai::skills::{
+    ai_agent_run, set_ai_agent_run_wait_state, AiAgentRun, SetAiAgentRunWaitStateParams,
+};
 use crate::core::organization::require_company_in_organization;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
-use crate::projects::tasks::{create_task, project_task, CreateTaskParams};
+use crate::projects::tasks::{create_task_record, CreateTaskParams};
 use crate::purchasing::purchase_orders::{
-    add_purchase_order_line, create_purchase_order, purchase_order, AddPurchaseOrderLineParams,
+    add_purchase_order_line, create_purchase_order_record, AddPurchaseOrderLineParams,
     CreatePurchaseOrderParams,
 };
 use crate::sales::sales_core::{
-    create_sale_order, sale_order, CreateSaleOrderLineParams, CreateSaleOrderParams,
+    create_sale_order_record, sale_order, sale_order_line, CreateSaleOrderLineParams,
+    CreateSaleOrderParams,
 };
 use crate::types::{PaymentTransactionStatus, TaskState};
 use crate::workflow::action_registry::{
@@ -193,6 +199,19 @@ fn create_ai_action_draft_inner(
         params.metadata.as_deref(),
     )?;
 
+    if reducer_name == "create_sale_order" {
+        check_permission(ctx, organization_id, "sale_order", "create")?;
+        let input: Value =
+            serde_json::from_str(&params.params_json).map_err(|_| "invalid quotation")?;
+        sales_review::bind(
+            ctx,
+            organization_id,
+            company_id,
+            &input,
+            &mut params.metadata,
+        )?;
+    }
+
     let expires_at = params
         .expires_at
         .or_else(|| Some(ctx.timestamp + std::time::Duration::from_secs(DRAFT_TTL_SECS)));
@@ -226,6 +245,7 @@ fn create_ai_action_draft_inner(
     });
 
     on_draft_created(ctx, &row);
+    schedule_review(ctx, &row);
 
     // Note: the guarded-action gate is checked inside `approve_ai_action_draft`
     // (like every other guarded action — confirm_sales_order, approve_leave,
@@ -303,8 +323,10 @@ pub fn create_ai_run_action_draft(
     if run.organization_id != organization_id || run.company_id != company_id {
         return Err("AI agent run does not belong to this organization/company".to_string());
     }
+    draft_review::require_proposer(ctx, &run)?;
     let payload_hash =
         creation_payload_hash(organization_id, company_id, run_id, request_key, &params);
+    super::skills::require_generic_run(ctx, &run)?;
     let existing = ctx
         .db
         .ai_action_draft_request()
@@ -328,6 +350,22 @@ pub fn create_ai_run_action_draft(
         return Err("cannot create a new draft for a terminal AI agent run".to_string());
     }
 
+    let batch = draft_review::batch(&run, params.metadata.as_deref())?;
+    if batch.is_some() {
+        let input: Value =
+            serde_json::from_str(&params.params_json).map_err(|_| "invalid review input")?;
+        match params.reducer_name.as_str() {
+            "create_sale_order"
+                if params.elevated && batch.as_ref().is_some_and(|b| b.size == 1) => {}
+            "create_purchase_order" if params.elevated => {
+                build_create_purchase_order_params(company_id, &input)?;
+            }
+            "create_task" if !params.elevated => {
+                build_create_task_params(company_id, &input)?;
+            }
+            _ => return Err("unsupported draft review action or risk level".into()),
+        }
+    }
     let draft = create_ai_action_draft_inner(ctx, organization_id, company_id, params)?;
     ctx.db
         .ai_action_draft_request()
@@ -343,11 +381,25 @@ pub fn create_ai_run_action_draft(
         });
     let mut draft_ids = run.action_draft_ids;
     draft_ids.push(draft.id);
+    let sealed = batch.as_ref().is_some_and(|b| b.size == draft_ids.len());
     ctx.db.ai_agent_run().id().update(AiAgentRun {
+        step_count: batch.as_ref().map_or(run.step_count, |b| b.steps),
+        tokens_used: batch.as_ref().map_or(run.tokens_used, |b| b.tokens),
         action_draft_ids: draft_ids,
         write_date: ctx.timestamp,
         ..run
     });
+    if sealed {
+        set_ai_agent_run_wait_state(
+            ctx,
+            organization_id,
+            company_id,
+            run_id,
+            SetAiAgentRunWaitStateParams {
+                status: "awaiting_approval".into(),
+            },
+        )?;
+    }
     Ok(())
 }
 
@@ -370,6 +422,10 @@ pub fn update_ai_action_draft_params(
         return Err("params_json is required".to_string());
     }
 
+    if draft.reducer_name == "create_sale_order" {
+        return Err("reject and resubmit to change a reviewed quotation".into());
+    }
+    draft_review::require_editable(ctx, &draft)?;
     let updated = AiActionDraft {
         params_json: params.params_json,
         summary: params
@@ -450,6 +506,10 @@ pub fn approve_ai_action_draft_core(
     if draft.elevated && draft.proposed_by == ctx.sender() {
         return Err("elevated drafts require a different approver than the proposer".to_string());
     }
+    draft_review::require_review(ctx, &draft)?;
+    if draft.reducer_name == "create_sale_order" {
+        sales_review::revalidate(ctx, &draft)?;
+    }
     // Re-check allowlist on approve so emptying/disabling blocks pending drafts.
     is_allowed_ai_reducer(ctx, organization_id, &draft.reducer_name)?;
     // Compare the authoritative source in this reducer transaction, before
@@ -487,6 +547,7 @@ pub fn approve_ai_action_draft_core(
             };
             ctx.db.ai_action_draft().id().update(updated.clone());
 
+            draft_review::settle(ctx, &updated)?;
             on_draft_approved(ctx, &updated, record_id);
 
             write_business_audit(
@@ -593,6 +654,7 @@ pub fn reject_ai_action_draft_core(
     };
     ctx.db.ai_action_draft().id().update(updated.clone());
 
+    draft_review::settle(ctx, &updated)?;
     on_draft_rejected(ctx, &updated, updated.reject_reason.as_deref());
 
     write_audit_log_v2(
@@ -641,24 +703,116 @@ pub fn expire_ai_action_drafts(
         .collect();
 
     for draft in &expired {
-        mark_expired(ctx, draft);
-        on_draft_expired(ctx, draft);
-        write_business_audit(
-            ctx,
-            organization_id,
-            "expire_ai_action_drafts",
-            AuditLogParams {
-                company_id: Some(company_id),
-                table_name: "ai_action_draft",
-                record_id: draft.id,
-                action: "UPDATE",
-                old_values: Some(serde_json::json!({ "status": "pending" }).to_string()),
-                new_values: Some(serde_json::json!({ "status": "expired" }).to_string()),
-                changed_fields: vec!["status".to_string()],
-                metadata: None,
-            },
-        )?;
+        expire_pending(ctx, draft)?;
     }
+    Ok(())
+}
+
+#[derive(Clone)]
+#[spacetimedb::table(
+    accessor = ai_draft_review_job,
+    index(accessor = ai_draft_review_job_by_org, btree(columns = [organization_id])),
+    index(accessor = ai_draft_review_job_by_draft, btree(columns = [draft_id])),
+    scheduled(fire_ai_draft_review)
+)]
+pub struct AiDraftReviewJob {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: spacetimedb::ScheduleAt,
+    pub organization_id: u64,
+    pub company_id: u64,
+    pub draft_id: u64,
+    pub deadline: Timestamp,
+    pub reminder: bool,
+}
+
+fn schedule_review(ctx: &ReducerContext, draft: &AiActionDraft) {
+    let Some(deadline) = draft.expires_at else {
+        return;
+    };
+    let schedule = |at, reminder| {
+        ctx.db.ai_draft_review_job().insert(AiDraftReviewJob {
+            scheduled_id: 0,
+            scheduled_at: spacetimedb::ScheduleAt::Time(at),
+            organization_id: draft.organization_id,
+            company_id: draft.company_id,
+            draft_id: draft.id,
+            deadline,
+            reminder,
+        });
+    };
+    let remaining = deadline
+        .to_micros_since_unix_epoch()
+        .saturating_sub(ctx.timestamp.to_micros_since_unix_epoch());
+    if remaining >= 3_600_000_000 {
+        schedule(
+            Timestamp::from_micros_since_unix_epoch(
+                deadline.to_micros_since_unix_epoch() - remaining / 4,
+            ),
+            true,
+        );
+    }
+    schedule(deadline, false);
+}
+
+/// A reminder may arrive after its deadline. Re-read the current disposition
+/// in this transaction so neither a late job nor inbox polling repeats it.
+#[reducer]
+pub fn fire_ai_draft_review(ctx: &ReducerContext, job: AiDraftReviewJob) -> Result<(), String> {
+    if ctx.sender() != ctx.database_identity() {
+        return Err("scheduled reducer is internal".into());
+    }
+    process_review_job(ctx, &job)
+}
+
+pub(crate) fn process_review_job(
+    ctx: &ReducerContext,
+    job: &AiDraftReviewJob,
+) -> Result<(), String> {
+    let Some(row) = ctx
+        .db
+        .ai_action_draft()
+        .id()
+        .find(job.draft_id)
+        .filter(|d| {
+            d.organization_id == job.organization_id
+                && d.company_id == job.company_id
+                && d.status == "pending"
+                && d.expires_at == Some(job.deadline)
+        })
+    else {
+        return Ok(());
+    };
+    if is_expired(ctx, &row) {
+        expire_pending(ctx, &row)?;
+    } else if job.reminder {
+        super::action_draft_lifecycle::remind_reviewers(ctx, &row);
+    }
+    Ok(())
+}
+
+fn expire_pending(ctx: &ReducerContext, draft: &AiActionDraft) -> Result<(), String> {
+    let organization_id = draft.organization_id;
+    let company_id = draft.company_id;
+    mark_expired(ctx, draft);
+    draft_review::settle(ctx, draft)?;
+    on_draft_expired(ctx, draft);
+    write_business_audit(
+        ctx,
+        organization_id,
+        "expire_ai_action_drafts",
+        AuditLogParams {
+            company_id: Some(company_id),
+            table_name: "ai_action_draft",
+            record_id: draft.id,
+            action: "UPDATE",
+            old_values: Some(serde_json::json!({ "status": "pending" }).to_string()),
+            new_values: Some(serde_json::json!({ "status": "expired" }).to_string()),
+            changed_fields: vec!["status".to_string()],
+            metadata: None,
+        },
+    )?;
 
     Ok(())
 }
@@ -854,6 +1008,20 @@ fn validate_draft_payload_and_sources(
     elevated: bool,
     metadata: Option<&str>,
 ) -> Result<(), String> {
+    if matches!(reducer_name, "create_sale_order" | "create_purchase_order") {
+        if !elevated {
+            return Err("order drafts require independent approval".into());
+        }
+        let params: Value =
+            serde_json::from_str(params_json).map_err(|_| "invalid order parameters")?;
+        if params.get("metadata").is_some()
+            || params["order_lines"]
+                .as_array()
+                .is_some_and(|lines| lines.iter().any(|line| line.get("metadata").is_some()))
+        {
+            return Err("native order metadata is server-owned".into());
+        }
+    }
     if reducer_name == REVERSE_PAYMENT_TRANSACTION {
         if !elevated {
             return Err("payment reversal drafts must be elevated".to_string());
@@ -1367,48 +1535,48 @@ fn execute_whitelisted_draft(
         "create_task" => {
             check_permission(ctx, organization_id, "project_task", "create")?;
             let task_params = build_create_task_params(company_id, &params)?;
-            create_task(ctx, organization_id, task_params)?;
-
-            let latest = ctx
-                .db
-                .project_task()
-                .task_by_company()
-                .filter(&company_id)
-                .max_by_key(|task| task.id);
-
-            Ok(latest.map(|task| task.id))
+            create_task_record(ctx, organization_id, task_params).map(Some)
         }
         "create_sale_order" => {
             check_permission(ctx, organization_id, "sale_order", "create")?;
-            let so_params = build_create_sale_order_params(company_id, &params)?;
-            create_sale_order(ctx, organization_id, so_params)?;
-
-            let latest = ctx
-                .db
+            let so_params = sales_review::prepare(ctx, organization_id, company_id, &params)?;
+            let id = create_sale_order_record(ctx, organization_id, so_params.clone())?;
+            ctx.db
                 .sale_order()
-                .sale_order_by_company()
-                .filter(&company_id)
-                .max_by_key(|order| order.id);
-
-            Ok(latest.map(|order| order.id))
+                .id()
+                .find(&id)
+                .filter(|order| {
+                    order.organization_id == organization_id
+                        && order.company_id == company_id
+                        && order.partner_id == so_params.partner_id
+                        && order.pricelist_id == so_params.pricelist_id
+                        && order.currency_id == so_params.currency_id
+                        && order.warehouse_id == so_params.warehouse_id
+                        && order.order_line.len() == so_params.order_lines.len()
+                        && order.order_line.iter().zip(&so_params.order_lines).all(
+                            |(line_id, requested)| {
+                                ctx.db
+                                    .sale_order_line()
+                                    .id()
+                                    .find(line_id)
+                                    .is_some_and(|line| {
+                                        line.order_id == id
+                                            && line.company_id == company_id
+                                            && line.product_id == requested.product_id
+                                            && line.product_uom == requested.uom_id
+                                            && line.product_uom_qty == requested.quantity
+                                    })
+                            },
+                        )
+                        && order.state == crate::types::SaleState::Draft
+                })
+                .ok_or("sales order receipt does not match the reviewed draft")?;
+            Ok(Some(id))
         }
         "create_purchase_order" => {
             check_permission(ctx, organization_id, "purchase_order", "create")?;
             let (po_params, line_params) = build_create_purchase_order_params(company_id, &params)?;
-            create_purchase_order(ctx, organization_id, po_params)?;
-
-            let latest = ctx
-                .db
-                .purchase_order()
-                .purchase_order_by_org()
-                .filter(&organization_id)
-                .filter(|order| order.company_id == company_id)
-                .max_by_key(|order| order.id);
-
-            let Some(order_id) = latest.map(|order| order.id) else {
-                return Ok(None);
-            };
-
+            let order_id = create_purchase_order_record(ctx, organization_id, po_params)?;
             for line in line_params {
                 add_purchase_order_line(ctx, organization_id, order_id, line)?;
             }
@@ -1500,7 +1668,7 @@ fn execute_whitelisted_draft(
     }
 }
 
-fn build_create_sale_order_params(
+pub(crate) fn build_create_sale_order_params(
     company_id: u64,
     value: &Value,
 ) -> Result<CreateSaleOrderParams, String> {

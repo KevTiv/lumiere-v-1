@@ -49,6 +49,28 @@ fn test_start_replay_mismatch_singleton_and_scope(ctx: &ReducerContext) -> Resul
         Some("record-101"),
     );
 
+    // Generic starts must not preempt the organization-wide receipt key
+    // of a reviewed formality or submit a private occurrence as their subject.
+    let mut reserved = params.clone();
+    reserved.idempotency_key = format!(
+        "formality:{}:{}:{subject_id}",
+        fixture.organization_id, fixture.company_id
+    );
+    let error = start_workflow(ctx, fixture.organization_id, reserved)
+        .err()
+        .ok_or("generic workflow used a reserved formality receipt key")?;
+    if !error.contains("reserved workflow trigger key") {
+        return Err(format!("wrong formality receipt-key denial: {error}"));
+    }
+    let mut occurrence = params.clone();
+    occurrence.subject_model = "formal_occurrence".into();
+    let error = start_workflow(ctx, fixture.organization_id, occurrence)
+        .err()
+        .ok_or("generic workflow accepted a private formality occurrence")?;
+    if !error.contains("Only reviewed rules") {
+        return Err(format!("wrong formality subject denial: {error}"));
+    }
+
     start_workflow(ctx, fixture.organization_id, params.clone())?;
     let instance = latest_instance(ctx, fixture.organization_id, workflow_id)?;
     let commits: Vec<_> = ctx

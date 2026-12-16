@@ -2883,7 +2883,78 @@ pub fn test_wave_release_orchestrates_tasks(ctx: &ReducerContext) -> Result<(), 
         Ok(()) => return Err("complete should block while pick tasks are open".into()),
     }
 
-    update_warehouse_task_status(ctx, org_id, company_id, task_id, "done".to_string())?;
+    // A reviewed start must still match the exact shared task at commit.
+    let actor = ctx.sender().to_hex().to_string();
+    let review = serde_json::json!({
+        "organizationId": org_id.to_string(),
+        "companyId": company_id.to_string(),
+        "taskId": task_id.to_string(),
+        "actor": actor,
+        "expectedState": "pending",
+        "expectedUserId": null,
+        "expectedPickingId": picking_id.to_string(),
+        "status": "in_progress",
+    });
+    let update = |input| update_warehouse_task_status(ctx, org_id, company_id, task_id, input);
+    let reviewed = |body: &serde_json::Value| update(format!("reviewed-v1:{body}"));
+    for (field, invalid) in [
+        ("organizationId", "0"),
+        ("companyId", "0"),
+        ("taskId", "0"),
+        ("actor", "another"),
+        ("expectedUserId", actor.as_str()),
+        ("expectedPickingId", "0"),
+        ("expectedState", "in_progress"),
+        ("status", "done"),
+        ("unexpected", "field"),
+    ] {
+        let mut stale = review.clone();
+        stale[field] = invalid.into();
+        if reviewed(&stale).is_ok() {
+            return Err(format!(
+                "warehouse task accepted a stale or invalid {field}"
+            ));
+        }
+    }
+    let mut missing = review.clone();
+    missing.as_object_mut().unwrap().remove("expectedUserId");
+    if reviewed(&missing).is_ok() || update("done".into()).is_ok() {
+        return Err("warehouse task accepted a masked owner or skipped start".into());
+    }
+    let load_task = || {
+        ctx.db
+            .warehouse_task()
+            .id()
+            .find(&task_id)
+            .ok_or("missing task")
+    };
+    let shared = load_task()?;
+    let mut reassigned = shared.clone();
+    reassigned.user_id = Some(spacetimedb::Identity::from_byte_array([0x9a; 32]));
+    ctx.db.warehouse_task().id().update(reassigned);
+    if reviewed(&review).is_ok() || update("in_progress".into()).is_ok() {
+        return Err("warehouse task started after reassignment".into());
+    }
+    ctx.db.warehouse_task().id().update(shared);
+    reviewed(&review)?;
+    let claimed = load_task()?;
+    if claimed.state != "in_progress"
+        || claimed.user_id != Some(ctx.sender())
+        || claimed.date_started != Some(ctx.timestamp)
+        || claimed.date_finished.is_some()
+        || reviewed(&review).is_ok()
+        || update("pending".into()).is_ok()
+    {
+        return Err("warehouse task start was not exclusive".into());
+    }
+    // The existing scalar inventory action can finish the operator's own work.
+    update("done".into())?;
+    if update("done".into()).is_ok()
+        || update("cancelled".into()).is_ok()
+        || load_task()?.date_finished != Some(ctx.timestamp)
+    {
+        return Err("warehouse task completion was not final".into());
+    }
 
     match complete_picking_wave(ctx, org_id, company_id, wave_id) {
         Err(msg) if msg.to_lowercase().contains("validated") || msg.contains("done") => {}
@@ -3948,9 +4019,10 @@ pub fn test_directed_putaway_moves_stock(ctx: &ReducerContext) -> Result<(), Str
         .find(&fixture.warehouse_id)
         .ok_or("warehouse")?;
 
-    create_stock_location(
+    create_company_stock_location(
         ctx,
         org_id,
+        company_id,
         CreateStockLocationParams {
             name: "Input Stage".to_string(),
             usage: "internal".to_string(),
@@ -3976,9 +4048,10 @@ pub fn test_directed_putaway_moves_stock(ctx: &ReducerContext) -> Result<(), Str
             metadata: None,
         },
     )?;
-    create_stock_location(
+    create_company_stock_location(
         ctx,
         org_id,
+        company_id,
         CreateStockLocationParams {
             name: "Bin-A1".to_string(),
             usage: "internal".to_string(),

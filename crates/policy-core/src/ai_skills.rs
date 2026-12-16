@@ -3,6 +3,7 @@
 pub const BUILTIN_SKILL_KEYS: &[&str] = &[
     "action_draft_generation",
     "bank_reconciliation_review",
+    "create_purchase_order_draft",
     "create_sale_order_draft",
     "credit_hold_summary",
     "daily_briefing",
@@ -21,6 +22,7 @@ pub const BUILTIN_SKILL_KEYS: &[&str] = &[
     "report_analysis",
     "report_composer",
     "supplier_discovery",
+    "symbolic_expense_review",
 ];
 
 pub const USER_SKILL_PERMISSION_PREFIX: &str = "ai_skill.";

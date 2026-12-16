@@ -1076,6 +1076,7 @@ fn load_scoped_instance(
     if instance.organization_id != organization_id || instance.company_id != company_id {
         return Err("workflow instance does not belong to this company".to_string());
     }
+    super::runtime::require_generic_workflow_instance(&instance)?;
     Ok(instance)
 }
 
