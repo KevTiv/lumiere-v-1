@@ -6401,6 +6401,26 @@
       },
       "evidence": "spacetimedb/src/ai/symbolic_proposals.rs: Private scoped read of the current actor’s design inbox."
     },
+    "list_ai_symbolic_consent": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "not_applicable",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/symbolic_proposals.rs: Private scoped read of operator, tenant activation, and current actor consent state."
+    },
+    "resolve_ai_symbolic_intake_grant": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "not_applicable",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/symbolic_proposals.rs: Service-only live grant and endpoint resolution restricted to symbolic_proposal_intake."
+    },
     "reserve_ai_symbolic_run": {
       "semantic_kind": "internal",
       "client_facing": false,

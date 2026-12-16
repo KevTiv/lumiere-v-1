@@ -89,4 +89,11 @@ Run these independent checks against disposable local services. Do not reuse the
 * **PostgreSQL upgrade.** Set the project's PostgreSQL variables for a disposable local cluster and set `CONTRACTS_STAGING_DIR` to the freshly generated candidate. Run `C4_TEST_PG=1 cargo test --locked -p api-server --lib symbolic_staged_upgrade_preserves_work_and_private_receipts -- --ignored`. This exercises the pending SQL against the populated application catalog without reserving a migration number.
 * **Reconstruction.** Follow the setup in `scripts/tests/test-symbolic-reconstruction.py` using an empty disposable module, a fresh bootstrap identity and the matching reconstruction manifest. The test verifies private table restoration separately from PDF and private-context object recovery.
 
-The WebMCP trace used Chromium 154.0.8037.57. The default build lacked tool registration. The opt-in run used `--enable-blink-features=WebMCP`. The test serves a document with synthetic assets in memory, checks cancellation and permission denial, and makes no ERP requests. Actual Claude and ChatGPT client interoperability remains unverified.
+The WebMCP trace used Chromium 159.0.8154.107 (earlier baseline: Chromium 154.0.8037.57). The default build lacked tool registration. The opt-in run used `--enable-blink-features=WebMCP`. The test serves a document with synthetic assets in memory, checks cancellation and permission denial, and makes no ERP requests. Actual Claude and ChatGPT client interoperability remains unverified.
+
+## Related review and verification packages
+
+- [Migration lineage reconciliation and release safety](../evidence/symbolic-expense-migration-reconciliation.md)
+- [Independent verification evidence matrix](../evidence/symbolic-expense-verification.md)
+- [Finance validation and PR coordination checklist](./symbolic-expense-finance-acceptance.md)
+- [Remote MCP independent capability review and client interoperability](./symbolic-expense-mcp-review.md)

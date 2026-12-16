@@ -22,7 +22,7 @@
   "inputs": [
     {
       "path": "lumiere-codegen/contract-operation-ids.json",
-      "sha256": "5e8560c153b4f0c62002e5eacebcc6c83296c8c48024529bc258b321e7c2ac6a"
+      "sha256": "95fe66b94f92bc11e45f884ee443272c71eac4c2ed5023739a5b6b402b69294e"
     },
     {
       "path": "lumiere-codegen/reducer-exposure.json",
@@ -34,7 +34,7 @@
     },
     {
       "path": "lumiere-codegen/c2-commit-coverage.json",
-      "sha256": "abc4fb2f785798b9155c209c16fd0e187e9fc7f10e2b4c46c0cffcc7e38b0bb4"
+      "sha256": "e7164cdf546a8cd82300a84a8f1525271e7371fee51279ea449f426d66b4d6b4"
     },
     {
       "path": "docs/evidence/cov-00a-operation-census.json",
@@ -50,7 +50,7 @@
     },
     {
       "path": "lumiere-codegen/operation-contracts/people-platform.json",
-      "sha256": "95e0b9f727267004ab5d7eae1dfdaf270cfaea9606969f29cccc872fa713e781"
+      "sha256": "edf1cffa5a8d472ffcad49dee1fe3a339e48f5a9debd3fb27325811f450423b4"
     },
     {
       "path": "lumiere-codegen/operation-contracts/presentation.json",

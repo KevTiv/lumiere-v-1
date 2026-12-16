@@ -1555,6 +1555,8 @@
     "submit_ai_symbolic_proposal": "erp.submit_ai_symbolic_proposal",
     "decide_ai_symbolic_proposal": "erp.decide_ai_symbolic_proposal",
     "list_ai_symbolic_proposals": "erp.list_ai_symbolic_proposals",
+    "list_ai_symbolic_consent": "erp.list_ai_symbolic_consent",
+    "resolve_ai_symbolic_intake_grant": "erp.resolve_ai_symbolic_intake_grant",
     "reserve_ai_symbolic_run": "erp.reserve_ai_symbolic_run",
     "confirm_ai_symbolic_run": "erp.confirm_ai_symbolic_run",
     "cancel_ai_symbolic_run": "erp.cancel_ai_symbolic_run",

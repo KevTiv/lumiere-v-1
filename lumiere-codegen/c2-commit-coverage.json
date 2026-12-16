@@ -678,7 +678,7 @@
         "upsert_stdb_row"
       ],
       "change_helpers": [
-        "save_draft_rows",
+        "save_draft_rows_inner",
         "audited_changes"
       ]
     },
