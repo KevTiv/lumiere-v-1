@@ -2,6 +2,8 @@
 
 These files are immutable evidence only. They are **not** ledger entries and
 must never be included in the application migration catalog from this directory.
+The archive is intentionally outside the active migration ledger so the
+integration preflight continues to enforce unique executable migration IDs.
 They preserve the exact bytes that were published under mutually incompatible
 immutable contracts tags. Do not edit them or move a tag.
 
