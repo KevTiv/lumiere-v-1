@@ -2165,7 +2165,7 @@ dependencies = [
 
 [[package]]
 name = "lumiere-contracts"
-version = "0.3.201"
+version = "0.3.202"
 dependencies = [
  "serde_json",
  "sha2 0.10.9",
