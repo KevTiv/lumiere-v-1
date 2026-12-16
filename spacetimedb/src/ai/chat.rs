@@ -5,6 +5,9 @@ use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Times
 use crate::documents::knowledge_guides::require_company_membership;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 
+mod count_receipt;
+pub(crate) use count_receipt::{append_count_receipt, validate_count_chat_origin};
+
 // ── Tables ───────────────────────────────────────────────────────────────────
 
 #[derive(Clone)]
@@ -13,7 +16,8 @@ use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
     index(accessor = ai_chat_session_by_org, btree(columns = [organization_id])),
     index(accessor = ai_chat_session_by_company, btree(columns = [company_id])),
     index(accessor = ai_chat_session_by_key, btree(columns = [session_key])),
-    index(accessor = ai_chat_session_by_owner_id, btree(columns = [organization_id, company_id, create_uid, id]))
+    index(accessor = ai_chat_session_by_owner_id, btree(columns = [organization_id, company_id, create_uid, id])),
+    index(accessor = ai_chat_session_by_activity, btree(columns = [organization_id, company_id, create_uid, archived, last_message_micros, id]))
 )]
 pub struct AiChatSession {
     #[primary_key]
@@ -32,6 +36,21 @@ pub struct AiChatSession {
     pub write_uid: Identity,
     pub write_date: Timestamp,
     pub metadata: Option<String>,
+    /// Zero marks sessions from before the activity index was introduced.
+    #[default(0)]
+    pub last_message_micros: i64,
+}
+
+impl AiChatSession {
+    // Freeze the legacy activity estimate before any metadata edit. Subsequent
+    // renames and archive changes must never promote a thread.
+    fn activity_micros(&self) -> i64 {
+        if self.last_message_micros == 0 {
+            self.write_date.to_micros_since_unix_epoch()
+        } else {
+            self.last_message_micros
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -240,6 +259,7 @@ pub fn create_ai_chat_session(
         write_uid: ctx.sender(),
         write_date: ctx.timestamp,
         metadata: params.metadata,
+        last_message_micros: ctx.timestamp.to_micros_since_unix_epoch(),
     });
 
     write_audit_log_v2(
@@ -327,12 +347,23 @@ pub fn append_ai_chat_message(
     if session.archived {
         return Err("Restore this AI chat session before sending a message".into());
     }
+    persist_message(ctx, session, params, turn_id.unwrap_or_default());
+    Ok(())
+}
 
+fn persist_message(
+    ctx: &ReducerContext,
+    session: AiChatSession,
+    params: AppendAiChatMessageParams,
+    turn_id: String,
+) {
+    let organization_id = session.organization_id;
+    let company_id = session.company_id;
     let message = ctx.db.ai_chat_message().insert(AiChatMessage {
         id: 0,
         organization_id,
         company_id,
-        session_key,
+        session_key: session.session_key.clone(),
         role: params.role,
         content: params.content,
         sources_json: params.sources_json,
@@ -343,11 +374,12 @@ pub fn append_ai_chat_message(
         created_by: ctx.sender(),
         create_date: ctx.timestamp,
         metadata: params.metadata,
-        turn_id: turn_id.unwrap_or_default(),
+        turn_id,
     });
     ctx.db.ai_chat_session().id().update(AiChatSession {
         write_uid: ctx.sender(),
         write_date: ctx.timestamp,
+        last_message_micros: ctx.timestamp.to_micros_since_unix_epoch(),
         ..session
     });
 
@@ -368,8 +400,6 @@ pub fn append_ai_chat_message(
             metadata: None,
         },
     );
-
-    Ok(())
 }
 
 #[reducer]
@@ -404,6 +434,7 @@ pub fn update_ai_chat_session_title(
         title,
         write_uid: ctx.sender(),
         write_date: ctx.timestamp,
+        last_message_micros: session.activity_micros(),
         ..session
     };
     ctx.db.ai_chat_session().id().update(updated.clone());
@@ -448,6 +479,7 @@ pub fn archive_ai_chat_session(
         archived,
         write_uid: ctx.sender(),
         write_date: ctx.timestamp,
+        last_message_micros: session.activity_micros(),
         ..session
     };
     ctx.db.ai_chat_session().id().update(updated.clone());

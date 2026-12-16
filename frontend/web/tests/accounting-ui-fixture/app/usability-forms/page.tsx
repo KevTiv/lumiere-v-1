@@ -12,6 +12,7 @@ import { newProductForm, newProductPackagingForm, newReplenishmentRuleForm } fro
 import { newFleetVehicleForm } from "../../../../../packages/ui/src/lib/fleet-form-configs"
 import { mergeSelectOptionsForFields } from "../../../../../packages/ui/src/lib/form-config-merge"
 import { withFormChoiceSetup } from "../../../../../packages/ui/src/lib/form-choice-setup"
+import { WorkflowSetup, BatchProgress } from "../../../../app/(modules)/farm-batches/batch-workflows"
 import { CreateFarmBatchForm, FarmEventForm } from "../../../../app/(modules)/farm-batches/farm-forms"
 
 
@@ -21,6 +22,13 @@ function UsabilityForms() {
   const [hydrated, setHydrated] = useState(false)
   const [active, setActive] = useState<"quotation" | "product" | "vehicle" | "pricing" | "replenishment" | "packaging" | "split" | null>(null)
   const [farm, setFarm] = useState<"batch" | "event" | null>(null)
+  const workflow = {
+    id: "8", name: "Bakery", kind: "production" as const,
+    steps: [{ name: "Mix", unit: "" }, { name: "Bake", unit: "kg" }],
+  }
+  const [automation, setAutomation] = useState<"ready" | "uncertain" | "verified">()
+  const [service, setService] = useState(false)
+  const [production, setProduction] = useState(false)
   const [attempts, setAttempts] = useState(0)
   useEffect(() => setHydrated(true), [])
   const one = [{ value: "7", label: "Synthetic available choice" }]
@@ -65,6 +73,41 @@ function UsabilityForms() {
       <Button variant="outline" onClick={() => setTheme("light")}>Light theme</Button>
       <Button variant="outline" onClick={() => setTheme("dark")}>Dark theme</Button>
     </div>
+    <WorkflowSetup companyId="1" workflows={[workflow]} onSaved={() => {}} />
+    <Button onClick={() => setProduction(true)}>New production batch fixture</Button>
+    {production && <CreateFarmBatchForm companyId="1" workflows={[workflow]}
+      onClose={() => setProduction(false)} onSaved={() => setProduction(false)} />}
+    <Button onClick={() => setService(true)}>Service job fixture</Button>
+    <Button onClick={() => setAutomation("ready")}>Payroll step fixture</Button>
+    {automation ? <BatchProgress companyId="1" locale="en" canComplete canReview
+      onSaved={() => setAutomation(automation === "ready" ? "uncertain" : "verified")} batch={{
+      id: "5", revision: 3, reference: "S5", productName: "Repairs", location: "Workshop",
+      workflow: {
+        id: "10", name: "Team payroll", kind: "service", steps: [
+          { name: "Review work", unit: "" },
+          { name: "Post wages", unit: "", automation: { kind: "payroll" }, review: true },
+        ],
+      }, liveHeadcount: null, startDate: "2026-01-01", asOf: "2026-01-03", events: [],
+      completions: [{ stepNumber: 1, businessDate: "2026-01-02", quantity: null, note: null },
+        ...(automation === "ready" ? [] : [{
+          stepNumber: 2, businessDate: "2026-01-03", quantity: null, note: null,
+          automation: { kind: "payroll" as const, status: automation, resultId: automation === "verified" ? "48" : null },
+          details: { record: { source: "payslip" as const, id: "91" } },
+        }])],
+    }} /> : service ? <BatchProgress companyId="1" locale="en" canComplete onSaved={() => {}} batch={{
+      id: "4", revision: 2, reference: "S4", productName: "Repairs", location: "Workshop",
+      workflow: {
+        id: "9", name: "Repairs", kind: "service", steps: [
+          { name: "Inspect", unit: "" },
+          { name: "Deliver", unit: "", fields: [{ label: "Report", kind: "text" }], source: "task" },
+        ],
+      }, liveHeadcount: null, startDate: "2026-01-01", asOf: "2026-01-03", events: [],
+      completions: [{ stepNumber: 1, businessDate: "2026-01-02", quantity: null, note: null }],
+    }} /> : <BatchProgress companyId="1" locale="en" canComplete onSaved={() => {}} batch={{
+      id: "3", revision: 2, reference: "B3", productName: "Bread", location: "Kitchen",
+      workflow, liveHeadcount: null, startDate: "2026-01-01", asOf: "2026-01-03", events: [],
+      completions: [{ stepNumber: 1, businessDate: "2026-01-02", quantity: null, note: "Mixed" }],
+    }} />}
     <output data-testid="usability-forms-theme">{resolvedTheme}</output>
     <output data-testid="usability-forms-attempts">{attempts} synthetic save attempts</output>
     {active ? <FormModal

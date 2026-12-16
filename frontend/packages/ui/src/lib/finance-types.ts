@@ -595,7 +595,7 @@ export const sampleJournalEntries: JournalEntry[] = [
 // ── POS Types ────────────────────────────────────────────────────────────────
 
 export type POSOrderStatus = "open" | "paid" | "refunded" | "voided"
-export type POSPaymentMethod = "cash" | "card" | "split" | "voucher"
+export type POSPaymentMethod = "cash" | "card" | "bank" | "digitalwallet" | "split" | "voucher"
 
 export interface POSProduct {
   id: string
@@ -627,6 +627,7 @@ export interface POSOrder {
   amountTendered: number
   change: number
   paymentMethod: POSPaymentMethod
+  tenders?: readonly { label: string; amount: number }[]
   status: POSOrderStatus
   createdAt: string
 }

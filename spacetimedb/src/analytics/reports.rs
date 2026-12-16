@@ -1,5 +1,5 @@
-use crate::core::business_changes::write_business_audit;
 use crate::core::business_changes::{capture_business_audit, merge_business_audit_changes};
+use crate::core::business_changes::{history_fields, write_business_audit};
 /// Reports Module — Report templates, scheduling, and analytics metrics
 ///
 /// # Tables
@@ -871,7 +871,7 @@ pub fn create_report_template(
         metadata: params.metadata,
     });
 
-    write_business_audit(
+    write_private_business_audit(
         ctx,
         organization_id,
         "create_report_template",
@@ -881,7 +881,15 @@ pub fn create_report_template(
             record_id: tmpl.id,
             action: "create",
             old_values: None,
-            new_values: None,
+            new_values: Some(history_fields!(
+                tmpl,
+                name,
+                model,
+                report_type,
+                paper_format,
+                orientation,
+                is_active
+            )),
             changed_fields: vec!["created".to_string()],
             metadata: None,
         },
@@ -930,7 +938,9 @@ pub fn update_report_template(
         }
     }
 
-    ctx.db.report_template().id().update(ReportTemplate {
+    let history = |source: &ReportTemplate| history_fields!(source, orientation, paper_format);
+    let history_before = history(&tmpl);
+    let saved = ctx.db.report_template().id().update(ReportTemplate {
         template_content: params.template_content,
         paper_format: params.paper_format,
         orientation: params.orientation,
@@ -944,7 +954,7 @@ pub fn update_report_template(
         organization_id,
         "update_report_template",
         AuditLogParams {
-            company_id: None,
+            company_id: saved.company_id,
             table_name: "report_template",
             record_id: template_id,
             action: "write",
@@ -952,7 +962,8 @@ pub fn update_report_template(
             new_values: None,
             changed_fields: vec!["updated".to_string()],
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&saved)),
     )?;
 
     log::info!("Report template updated: id={}", template_id);
@@ -1017,7 +1028,7 @@ pub fn create_scheduled_report(
         metadata: params.metadata,
     });
 
-    write_business_audit(
+    write_private_business_audit(
         ctx,
         organization_id,
         "create_scheduled_report",
@@ -1027,7 +1038,9 @@ pub fn create_scheduled_report(
             record_id: report.id,
             action: "create",
             old_values: None,
-            new_values: None,
+            new_values: Some(history_fields!(
+                report, name, frequency, is_active, next_run, run_count
+            )),
             changed_fields: vec!["created".to_string()],
             metadata: None,
         },
@@ -1080,7 +1093,10 @@ pub fn update_owner_report_schedule(
         }
     }
 
-    let history_before = native_row_snapshot(&report)?;
+    let history = |source: &ScheduledReport| {
+        history_fields!(source, name, frequency, next_run, is_active, hour, minute, timezone)
+    };
+    let history_before = history(&report);
     ctx.db.scheduled_report().id().update(ScheduledReport {
         name: params.name.unwrap_or(report.name),
         frequency: params.frequency.unwrap_or(report.frequency),
@@ -1114,7 +1130,7 @@ pub fn update_owner_report_schedule(
             record_id: report_id,
             action: "UPDATE",
             old_values: Some(history_before),
-            new_values: Some(native_row_snapshot(&history_after)?),
+            new_values: Some(history(&history_after)),
             changed_fields: vec![],
             metadata: None,
         },
@@ -1407,7 +1423,9 @@ pub fn record_report_run(
         return Err("next_run must be later than the current next_run".to_string());
     }
 
-    ctx.db.scheduled_report().id().update(ScheduledReport {
+    let history = |source: &ScheduledReport| history_fields!(source, last_run, next_run, run_count);
+    let history_before = history(&report);
+    let saved = ctx.db.scheduled_report().id().update(ScheduledReport {
         last_run: Some(ctx.timestamp),
         next_run,
         // System-managed: incremented on each run
@@ -1422,7 +1440,7 @@ pub fn record_report_run(
         organization_id,
         "record_report_run",
         AuditLogParams {
-            company_id: None,
+            company_id: saved.company_id,
             table_name: "scheduled_report",
             record_id: report_id,
             action: "write",
@@ -1430,7 +1448,8 @@ pub fn record_report_run(
             new_values: None,
             changed_fields: vec!["run_recorded".to_string()],
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&saved)),
     )?;
 
     log::info!("Scheduled report run recorded: id={}", report_id);
@@ -1478,7 +1497,7 @@ pub fn create_analytics_metric(
         metadata: params.metadata,
     });
 
-    write_business_audit(
+    write_private_business_audit(
         ctx,
         organization_id,
         "create_analytics_metric",
@@ -1488,7 +1507,13 @@ pub fn create_analytics_metric(
             record_id: metric.id,
             action: "create",
             old_values: None,
-            new_values: None,
+            new_values: Some(history_fields!(
+                metric,
+                name,
+                category,
+                metric_type,
+                is_active
+            )),
             changed_fields: vec!["created".to_string()],
             metadata: None,
         },

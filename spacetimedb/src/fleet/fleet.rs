@@ -1,4 +1,3 @@
-use crate::core::business_changes::write_business_audit;
 /// Fleet & Geo Module — Vehicle tracking, POS terminals, warehouse geo
 ///
 /// # Tables
@@ -8,6 +7,7 @@ use crate::core::business_changes::write_business_audit;
 /// | **PosTerminal** | POS terminal with lat/lng, status, revenue |
 /// | **WarehouseGeo** | Lat/lng enrichment for warehouse records |
 use crate::core::business_changes::{capture_business_audit, merge_business_audit_changes};
+use crate::core::business_changes::{history_fields, write_business_audit};
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::organization::require_company_in_organization;
@@ -631,7 +631,11 @@ pub fn update_fleet_vehicle_details(
         None => vehicle.metadata.clone(),
     };
 
-    ctx.db.fleet_vehicle().id().update(FleetVehicle {
+    let history = |source: &FleetVehicle| {
+        history_fields!(source, name, vehicle_type, odometer_km, fuel_level)
+    };
+    let history_before = history(&vehicle);
+    let saved = ctx.db.fleet_vehicle().id().update(FleetVehicle {
         name: next_name.clone(),
         vehicle_type: next_vehicle_type.clone(),
         license_plate: next_license_plate.clone(),
@@ -675,7 +679,8 @@ pub fn update_fleet_vehicle_details(
                 "metadata".to_string(),
             ],
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&saved)),
     )?;
 
     Ok(())

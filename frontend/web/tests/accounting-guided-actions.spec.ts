@@ -138,7 +138,20 @@ for (const width of [390, 768, 1440]) {
       await page.getByRole("button", { name: form.trigger, exact: true }).click()
       const modal = page.getByTestId(`form-modal-${form.id}`)
       await expect(modal).toHaveAttribute("data-size", form.preview ? "review" : "form")
-      const controls = await Promise.all(form.fields.map(async (field) => (await modal.getByTestId(`form-field-${field}`).boundingBox())!))
+      await modal.evaluate(async (element) => {
+        await Promise.allSettled(element.getAnimations().map((animation) => animation.finished))
+      })
+      // Capture the controls in one animation frame so the dialog's scale is the same for each.
+      const controls = await modal.evaluate((dialog, fields) => {
+        return fields.map((field) => {
+          const control = dialog.querySelector(`[data-testid="form-field-${field}"]`)
+          if (!control?.getClientRects().length) {
+            throw new Error(`Form control ${field} has no layout box`)
+          }
+          const { x, y } = control.getBoundingClientRect()
+          return { x, y }
+        })
+      }, form.fields)
       if (width === 390) {
         for (let index = 1; index < controls.length; index++) {
           expect(controls[index]!.x).toBeCloseTo(controls[0]!.x)
@@ -164,3 +177,161 @@ for (const width of [390, 768, 1440]) {
     }
   })
 }
+
+test("Batch workflow setup, product selection and measured completion on mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 660 })
+  const writes: { path: string; body: unknown }[] = []
+  await page.route(/\/api\/farm-batches(?:\/|\?)/, async (route) => {
+    const request = route.request()
+    writes.push({ path: new URL(request.url()).pathname, body: request.postDataJSON() })
+    await route.fulfill({ json: { data: { id: "3" } } })
+  })
+  await page.goto("/usability-forms")
+  await expect(page.getByTestId("usability-forms-disclosure")).toHaveAttribute("data-hydrated", "true")
+  const dialog = page.getByRole("dialog")
+  await page.getByRole("button", { name: "Use chicken preset" }).click()
+  await expect(dialog.getByLabel("Workflow name")).toHaveValue("Raising chickens")
+  await dialog.getByRole("button", { name: "Move step 3 up" }).click()
+  await expect(dialog.getByLabel("Step 2", { exact: true })).toHaveValue("Grow-out")
+  await dialog.getByRole("button", { name: "Save workflow" }).click()
+  await expect(dialog).toBeHidden()
+  expect(writes[0]).toMatchObject({
+    path: "/api/farm-batches/workflows",
+    body: { kind: "poultry", companyId: "1", steps: [
+      { unit: "birds" }, { name: "Grow-out" }, { name: "Brooding" }, { unit: "kg" },
+    ] },
+  })
+  await page.getByRole("button", { name: "New production batch fixture" }).click()
+  await dialog.getByRole("combobox").click()
+  await page.getByRole("option", { name: "Bakery" }).click()
+  await dialog.getByLabel("Job reference").fill("B3")
+  await dialog.getByLabel("Product", { exact: true }).fill("Bread")
+  await dialog.getByLabel("Location").fill("Kitchen")
+  await dialog.getByLabel("Start date").fill("1/1/2026")
+  await dialog.getByLabel("Start date").press("Tab")
+  await dialog.getByRole("button", { name: "Create job" }).click()
+  await expect(dialog).toBeHidden()
+  expect(writes[1]).toMatchObject({
+    path: "/api/farm-batches", body: { reference: "B3", workflowId: "8", productName: "Bread", companyId: "1" },
+  })
+  await page.getByRole("button", { name: "Complete step" }).click()
+  await expect(dialog).toHaveAccessibleName("Bake")
+  await dialog.getByLabel("Quantity (kg)").fill("12.345")
+  await dialog.getByRole("button", { name: "Complete step" }).click()
+  await expect(dialog).toBeHidden()
+  expect(writes[2]).toMatchObject({
+    path: "/api/farm-batches/3/steps",
+    body: { expectedRevision: 2, stepNumber: 2, quantity: "12.345", businessDate: "2026-01-03" },
+  })
+})
+
+test("Production & Jobs templates and service handover retain scoped ERP evidence", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 660 })
+  const writes: unknown[] = []
+  await page.route(/\/api\/farm-batches\//, async (route) => {
+    writes.push(route.request().postDataJSON())
+    await route.fulfill({ json: { data: { id: "4" } } })
+  })
+  await page.route("**/api/query/tasks?companyId=1", async (route) =>
+    route.fulfill({ json: { data: [
+      { id: "31", companyId: "1", name: "Close repair", state: "Done" },
+      { id: "32", companyId: "2", name: "Other company", state: "Done" },
+    ] } }))
+  await page.goto("/usability-forms")
+  await expect(page.getByTestId("usability-forms-disclosure")).toHaveAttribute("data-hydrated", "true")
+  const dialog = page.getByRole("dialog")
+  for (const [label, kind] of [["Crop farming", "farming"], ["Manufacturing", "manufacturing"], ["Service work", "service"]]) {
+    await page.getByRole("button", { name: label, exact: true }).click()
+    await expect(dialog.getByLabel("Workflow name")).toHaveValue(label)
+    if (kind === "service") {
+      await dialog.getByLabel("Responsible team").first().fill("Support")
+      await dialog.getByText("Require sign-off", { exact: false }).last().click()
+    }
+    await dialog.getByRole("button", { name: "Save workflow" }).click()
+    await expect(dialog).toBeHidden()
+    expect(writes.at(-1)).toMatchObject({ kind })
+  }
+  expect(writes[1]).toMatchObject({ steps: [
+    { source: "transfer" }, { source: "manufacturing" }, { fields: [{ kind: "check" }] },
+  ] })
+  expect(writes[2]).toMatchObject({ steps: [
+    { team: "Support", source: "project" }, { source: "task" }, { review: true, unit: "" },
+  ] })
+  await page.getByRole("button", { name: "Service job fixture" }).click()
+  await page.getByRole("button", { name: "Complete step" }).click()
+  await expect(dialog.getByText(/Quantity/)).toHaveCount(0)
+  await dialog.getByLabel("Report").fill("Handed over")
+  await dialog.getByLabel(/Work time/).fill("90")
+  await dialog.getByRole("combobox").click()
+  await expect(page.getByText(/Other company/)).toHaveCount(0)
+  await page.getByText(/Close repair/).click()
+  await dialog.getByRole("button", { name: "Complete step" }).click()
+  await expect(dialog).toBeHidden()
+  expect(writes[3]).toMatchObject({
+    stepNumber: 2, companyId: "1", details: {
+      values: ["Handed over"], minutes: 90, record: { source: "task", id: "31" },
+    },
+  })
+})
+
+test("Production & Jobs saves automated steps and recovers an uncertain posting on mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 660 })
+  const writes: unknown[] = []
+  await page.route(/\/api\/farm-batches\//, async (route) => {
+    writes.push(route.request().postDataJSON())
+    await route.fulfill({ json: { data: { id: "5" } } })
+  })
+  const resources: Record<string, object[]> = {
+    "account-journals": [{ id: "7", active: true, type: "Sale", name: "Retail journal" },
+      { id: "8", active: true, type: "General", name: "Wages journal" }],
+    "account-accounts": ["Income", "Receivable", "Expense", "Payable"].map((role, i) => ({
+      id: String(20 + i), deprecated: false, name: "Ledger " + role, internalType: role,
+    })),
+    payslips: [{ id: "91", name: "March wages", state: "Verify" },
+      { id: "92", name: "Unapproved", state: "Draft" },
+      { id: "93", name: "Other company", state: "Verify", companyId: "2" }],
+  }
+  for (const [key, rows] of Object.entries(resources)) {
+    await page.route("**/api/query/" + key + "?companyId=1", async (route) =>
+      route.fulfill({ json: { data: rows.map((row) => ({ companyId: "1", ...row })) } }))
+  }
+  await page.goto("/usability-forms")
+  await expect(page.getByTestId("usability-forms-disclosure")).toHaveAttribute("data-hydrated", "true")
+  await page.getByRole("button", { name: "Manufacturing", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  for (const [i, name] of ["Consume materials", "Create draft invoice", "Post approved payslip"].entries()) {
+    await dialog.getByLabel("Automatic action on completion").nth(i).click()
+    await page.getByRole("option", { name }).click()
+  }
+  await dialog.getByRole("button", { name: "Save workflow" }).click()
+  await expect(dialog.getByText(/Choose a journal and the required accounts/)).toBeVisible()
+  expect(writes).toHaveLength(0)
+  for (const [label, choice, index] of [
+    ["Journal", "Retail journal", 0], ["Income account", "Ledger Income", 0],
+    ["Receivable account", "Ledger Receivable", 0], ["Journal", "Wages journal", 1],
+    ["Payroll expense account", "Ledger Expense", 0], ["Salaries payable account", "Ledger Payable", 0],
+  ] as const) {
+    await dialog.getByLabel(label, { exact: true }).nth(index).click()
+    await page.getByText(new RegExp(choice)).click()
+  }
+  await dialog.getByRole("button", { name: "Save workflow" }).click()
+  await expect(dialog).toBeHidden()
+  expect(writes[0]).toMatchObject({ steps: [
+    { automation: { kind: "consume" } },
+    { automation: { kind: "invoice", journalId: "7", incomeAccountId: "20", receivableAccountId: "21" } },
+    { automation: { kind: "payroll", journalId: "8", expenseAccountId: "22", payableAccountId: "23" } },
+  ] })
+  await page.getByRole("button", { name: "Payroll step fixture" }).click()
+  await page.getByRole("button", { name: "Complete step" }).click()
+  await dialog.getByLabel("Approved payslip", { exact: true }).click()
+  await expect(page.getByText(/Other company|Unapproved/)).toHaveCount(0)
+  await page.getByText(/March wages/).click()
+  await dialog.getByRole("button", { name: "Post approved payslip" }).click()
+  await expect(dialog).toBeHidden()
+  expect(writes[1]).toMatchObject({ stepNumber: 2, details: { record: { source: "payslip", id: "91" } } })
+  await expect(page.getByRole("progressbar")).toHaveAttribute("value", "1")
+  await page.getByRole("button", { name: "Check and retry" }).click()
+  await expect(page.getByRole("link", { name: "Posted payroll entry #48" })).toHaveAttribute("href", /journal-entries.*48/)
+  expect(writes[2]).toEqual({ stepNumber: 2, companyId: "1" })
+  await expect(page.getByRole("progressbar")).toHaveAttribute("value", "2")
+})

@@ -1,5 +1,7 @@
 //! Allowlisted ERP snapshots and fields for grounded answers.
 
+use lumiere_policy_core::assistant_records::{self, AssistantRecord};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScopeKind {
     Company,
@@ -82,6 +84,17 @@ const PURCHASE_ORDER_LINES: RelationSnapshotSpec = RelationSnapshotSpec {
     derived_prompt_fields: &[],
 };
 
+// Both sales creation reducers start at Draft. State is visible on the snapshot,
+// but neither CSV mappings nor action drafts may select a workflow transition.
+const SALE_ORDER_STATE: &str = "state";
+pub(crate) const SALE_ORDER_STATE_READ_ONLY: &str =
+    "New sales orders start in Draft. Leave state unset and use the order workflow to change it.";
+
+pub(crate) fn is_sale_order_state(field: &str) -> bool {
+    let field = field.trim();
+    field.eq_ignore_ascii_case(SALE_ORDER_STATE) || field.eq_ignore_ascii_case("status")
+}
+
 const SALE_ORDER: EntitySnapshotSpec = EntitySnapshotSpec {
     entity_type: "sale_order",
     api_resource: "sale-orders",
@@ -93,7 +106,7 @@ const SALE_ORDER: EntitySnapshotSpec = EntitySnapshotSpec {
     prompt_fields: &[
         "id",
         "reference",
-        "state",
+        SALE_ORDER_STATE,
         "amount_total",
         "amount_untaxed",
         "amount_tax",
@@ -789,7 +802,26 @@ const SUBSCRIPTION: EntitySnapshotSpec = company_snapshot(
     )],
 );
 
+/// These projections must go through the authenticated reader, including the
+/// register lookup for sessions and the private workflow version reader.
+const fn live_record(record: AssistantRecord, label: &'static str) -> EntitySnapshotSpec {
+    let mut spec = company_snapshot(record.entity, record.resource, label, record.fields, &[]);
+    if record.shared_company {
+        spec.scope = ScopeKind::OrganizationOptionalCompany;
+    }
+    spec
+}
+
 const REGISTRY: &[EntitySnapshotSpec] = &[
+    live_record(assistant_records::PROJECT, "Project #{id}"),
+    live_record(assistant_records::TIMESHEET, "Timesheet #{id}"),
+    live_record(assistant_records::LEAVE, "Leave request #{id}"),
+    live_record(assistant_records::PROPOSAL, "Proposal #{id}"),
+    live_record(assistant_records::POS_SESSION, "POS session #{id}"),
+    live_record(
+        assistant_records::WORKFLOW_VERSION,
+        "Workflow version #{id}",
+    ),
     SALE_ORDER,
     PURCHASE_ORDER,
     PROJECT_TASK,
@@ -831,8 +863,16 @@ pub fn lookup_entity_spec(entity_type: &str) -> Option<&'static EntitySnapshotSp
     REGISTRY.iter().find(|spec| spec.entity_type == key)
 }
 
+/// Adding an authorized live read does not opt a table into raw reads or indexing.
+pub fn lookup_indexable_spec(entity_type: &str) -> Option<&'static EntitySnapshotSpec> {
+    lookup_entity_spec(entity_type)
+        .filter(|spec| assistant_records::by_entity(spec.entity_type).is_none())
+}
+
+/// A semantic index hit must be from an indexable source, even if a live
+/// adapter exists for the same key.
 pub fn content_type_to_entity(content_type: &str) -> Option<&'static str> {
-    lookup_entity_spec(content_type).map(|spec| spec.entity_type)
+    lookup_indexable_spec(content_type).map(|spec| spec.entity_type)
 }
 
 pub fn format_snapshot_label(template: &str, id: u64) -> String {
@@ -852,6 +892,21 @@ pub fn entity_type_allowed(entity_type: &str, allowed_entity_types: Option<&[Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn workspace_reads_share_the_api_projection_without_enabling_activity_indexing() {
+        for record in assistant_records::LIVE_RECORDS {
+            let spec = lookup_entity_spec(record.entity).expect("live record");
+            assert_eq!(spec.api_resource, record.resource);
+            assert_eq!(spec.prompt_fields, record.fields);
+            assert!(spec.relations.is_empty());
+            assert!(spec.derived_prompt_fields.is_empty());
+            assert!(lookup_indexable_spec(record.entity).is_none());
+            assert!(content_type_to_entity(record.entity).is_none());
+            assert!(lookup_indexable_spec(&record.entity.replace('_', "-")).is_none());
+        }
+        assert!(lookup_indexable_spec("sale_order").is_some());
+    }
 
     #[test]
     fn lookup_sale_order_spec() {
@@ -881,8 +936,13 @@ mod tests {
             assert!(entities.insert(spec.entity_type));
             assert!(resources.insert(spec.api_resource));
             assert_eq!(
-                content_type_to_entity(spec.entity_type),
+                lookup_entity_spec(spec.entity_type).map(|s| s.entity_type),
                 Some(spec.entity_type)
+            );
+            let indexable = assistant_records::by_entity(spec.entity_type).is_none();
+            assert_eq!(
+                content_type_to_entity(spec.entity_type),
+                indexable.then_some(spec.entity_type)
             );
             assert!(spec.prompt_fields.contains(&spec.id_column));
             if let Some(organization) = spec.org_column {

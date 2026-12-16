@@ -3,14 +3,60 @@
 use spacetimedb::{ReducerContext, Table};
 
 use crate::crm::contacts::contact;
-use crate::data_ops::crm_imports::import_contact_csv;
+use crate::data_ops::crm_imports::{import_contact_csv, import_lead_csv, import_opportunity_csv};
 use crate::data_ops::hr_imports::import_hr_payslip_csv;
 use crate::data_ops::import_mapping_templates::{
     finalize_import_assistant_job, FinalizeImportAssistantJobParams,
 };
 use crate::data_ops::import_tracker::{import_content_sha256, import_job, import_job_error};
+use crate::data_ops::inventory_imports::import_product_csv;
+use crate::data_ops::project_imports::import_task_csv;
+use crate::data_ops::sales_imports::{import_sale_order_csv, import_sale_order_line_csv};
 use crate::hr::payroll::hr_payslip;
 use crate::test_harness::{ensure_test_superuser, OrgFixture};
+
+pub fn test_legacy_assistant_job_digests(ctx: &ReducerContext) -> Result<(), String> {
+    ensure_test_superuser(ctx)?;
+    let fixture = OrgFixture::seed_minimal(ctx)?;
+    let org = fixture.organization_id;
+    let company = fixture.company_id;
+    // All six owners reject this row. Even a failed retry needs its own
+    // receipt so the assistant cannot attach a previous job's metadata.
+    let csv = "name,partner_id\r\n  ,0\r\n";
+    import_lead_csv(ctx, org, csv.into())?;
+    import_opportunity_csv(ctx, org, csv.into())?;
+    import_product_csv(ctx, org, fixture.currency_id, csv.into())?;
+    import_task_csv(ctx, org, company, csv.into())?;
+    import_sale_order_csv(ctx, org, company, csv.into())?;
+    import_sale_order_line_csv(ctx, org, company, csv.into())?;
+    let expected = serde_json::json!({ "sha256": import_content_sha256(csv) }).to_string();
+    for table in [
+        "lead",
+        "opportunity",
+        "product",
+        "project_task",
+        "sale_order",
+        "sale_order_line",
+    ] {
+        let count = ctx
+            .db
+            .import_job()
+            .import_job_by_org()
+            .filter(&org)
+            .filter(|job| {
+                job.table_name == table
+                    && job.status == "failed"
+                    && job.metadata.as_deref() == Some(expected.as_str())
+            })
+            .count();
+        if count != 1 {
+            return Err(format!(
+                "expected one exact failed {table} job, got {count}"
+            ));
+        }
+    }
+    Ok(())
+}
 
 fn payslip_count(ctx: &ReducerContext, organization_id: u64) -> usize {
     ctx.db

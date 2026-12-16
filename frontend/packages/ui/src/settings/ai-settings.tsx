@@ -43,15 +43,8 @@ import {
 import { aiAgentCreateFormConfig, aiAgentEditFormConfig } from "@/lib/ai-agent-form-configs"
 import { aiReducerAllowlistCreateFormConfig } from "@/lib/ai-reducer-allowlist-form-configs"
 import { apiFetch } from "@/lib/api-fetch"
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import {
   Select,
   SelectContent,
@@ -431,7 +424,7 @@ export function AiSettings() {
     allowlistPending
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-center gap-4">
           <div className="p-3 rounded-lg bg-primary/10">
@@ -486,7 +479,7 @@ export function AiSettings() {
           {allowlistEntries.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t("settings.ai.allowlistEmpty")}</p>
           ) : (
-            <ul className="divide-y rounded-md border">
+            <ul className="divide-y divide-divider rounded-lg border border-border">
               {allowlistEntries.map((row) => {
                 const id = num(row.id)
                 return (
@@ -755,7 +748,7 @@ export function AiSettings() {
                 return (
                   <li
                     key={id}
-                    className="flex flex-col gap-3 rounded-lg border p-4 md:flex-row md:items-center md:justify-between"
+                    className="flex flex-col gap-3 rounded-lg border border-border p-4 md:flex-row md:items-center md:justify-between"
                   >
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
@@ -898,7 +891,7 @@ export function AiSettings() {
           {members.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t("settings.ai.noMembers")}</p>
           ) : (
-            <ul className="divide-y rounded-md border">
+            <ul className="divide-y divide-divider rounded-lg border border-border">
               {members.map((m) => {
                 const mid = num(m.id)
                 const agentName = str(agents.find((x) => num(x.id) === num(m.aiAgentId))?.name) || `#${num(m.aiAgentId)}`
@@ -943,7 +936,7 @@ export function AiSettings() {
               {activeInsights.map((ins) => {
                 const iid = num(ins.id)
                 return (
-                  <li key={iid} className="rounded-lg border p-3 space-y-2">
+                  <li key={iid} className="rounded-lg border border-border p-3 space-y-2">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
@@ -1036,12 +1029,12 @@ export function AiSettings() {
       ) : null}
 
       <Dialog open={createMemberOpen} onOpenChange={setCreateMemberOpen}>
-        <DialogContent size="form" layout="bounded">
-          <DialogHeader>
+        <ErpModalContent size="form">
+          <ErpModalHeader>
             <DialogTitle>{t("settings.ai.createMemberTitle")}</DialogTitle>
             <DialogDescription>{t("settings.ai.createMemberDescription")}</DialogDescription>
-          </DialogHeader>
-          <DialogBody className="@container grid gap-3 py-2">
+          </ErpModalHeader>
+          <ErpModalBody spacing="compact" className="@container">
             <div className="grid gap-2">
               <Label>{t("settings.ai.agent")}</Label>
               <Select value={newMember.aiAgentId} onValueChange={(v) => setNewMember({ ...newMember, aiAgentId: v })}>
@@ -1090,16 +1083,16 @@ export function AiSettings() {
                 onChange={(e) => setNewMember({ ...newMember, expertiseAreas: e.target.value })}
               />
             </div>
-          </DialogBody>
-          <DialogFooter>
+          </ErpModalBody>
+          <ErpModalFooter>
             <Button variant="outline" onClick={() => setCreateMemberOpen(false)}>
               {t("common.cancel")}
             </Button>
             <Button onClick={() => void handleCreateMember()} disabled={mutating}>
               {mutating ? <Loader2 className="h-4 w-4 animate-spin" /> : t("settings.ai.create")}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </ErpModalFooter>
+        </ErpModalContent>
       </Dialog>
 
       <FormModal
@@ -1127,12 +1120,12 @@ export function AiSettings() {
       />
 
       <Dialog open={sampleInsightOpen} onOpenChange={setSampleInsightOpen}>
-        <DialogContent size="form" layout="bounded">
-          <DialogHeader>
+        <ErpModalContent size="form">
+          <ErpModalHeader>
             <DialogTitle>{t("settings.ai.sampleInsightTitle")}</DialogTitle>
             <DialogDescription>{t("settings.ai.sampleInsightDescription")}</DialogDescription>
-          </DialogHeader>
-          <DialogBody className="@container grid gap-3 py-2">
+          </ErpModalHeader>
+          <ErpModalBody spacing="compact" className="@container">
             <div className="grid gap-2">
               <Label>{t("settings.ai.severity")}</Label>
               <Select value={sampleSeverity} onValueChange={setSampleSeverity}>
@@ -1156,16 +1149,16 @@ export function AiSettings() {
               <Label>{t("settings.ai.insightDescriptionField")}</Label>
               <Textarea rows={3} value={sampleDescription} onChange={(e) => setSampleDescription(e.target.value)} />
             </div>
-          </DialogBody>
-          <DialogFooter>
+          </ErpModalBody>
+          <ErpModalFooter>
             <Button variant="outline" onClick={() => setSampleInsightOpen(false)}>
               {t("common.cancel")}
             </Button>
             <Button onClick={() => void handleCreateSampleInsight()} disabled={mutating}>
               {mutating ? <Loader2 className="h-4 w-4 animate-spin" /> : t("settings.ai.create")}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </ErpModalFooter>
+        </ErpModalContent>
       </Dialog>
     </div>
   )

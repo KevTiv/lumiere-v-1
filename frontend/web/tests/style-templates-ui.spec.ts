@@ -19,13 +19,15 @@ async function expectToken(element: Locator, property: "borderTopColor" | "backg
 
 for (const width of [320, 390, 768, 1440]) {
   test.describe(`${width}px shared template style propagation`, () => {
+    test.describe.configure({ timeout: 60_000 })
     test.use({ viewport: { width, height: width < 768 ? 844 : 1000 }, hasTouch: width < 1024 })
     test.beforeEach(async ({ page }) => {
       const requests: string[] = []
       apiRequests.set(page, requests)
       page.on("request", (request) => { if (new URL(request.url()).pathname.startsWith("/api/")) requests.push(request.url()) })
-      await page.goto("/style-templates")
-      await expect(page.getByTestId("style-fixture-disclosure")).toHaveAttribute("data-hydrated", "true")
+      await page.goto("/style-templates", { waitUntil: "domcontentloaded" })
+      // The HTML warmup can finish before the first browser loads its client bundles.
+      await expect(page.getByTestId("style-fixture-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 30_000 })
       await expect(page.getByTestId("module-view-style-templates")).toHaveAttribute("data-hydrated", "true")
       await page.evaluate(async () => { await document.fonts.ready })
       await expect(page.locator("body")).toHaveCSS("font-family", /Geist/)
@@ -193,6 +195,25 @@ test("uses the mobile header action row only when it contains a rendered action"
   await page.goto("/style-templates")
   await expect(page.getByTestId("style-fixture-disclosure")).toHaveAttribute("data-hydrated", "true")
   await expect(page.locator('[aria-label="Responsive action label example"]').locator(actions)).toHaveCSS("display", "flex")
-  await page.getByRole("tab", { name: "Static form", exact: true }).click()
+  await page.getByRole("link", { name: "Static form", exact: true }).click()
   await expect(page.getByTestId("module-view-style-templates").locator(actions)).toHaveCSS("display", "none")
+})
+
+test("keeps the title and actions aligned in wide and constrained containers", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/style-templates", { waitUntil: "domcontentloaded" })
+  await expect(page.getByTestId("style-fixture-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 60_000 })
+  const example = page.getByRole("region", { name: "Responsive action label example" })
+  const title = example.getByRole("heading", { name: "Shared action layouts" })
+  const actions = example.locator('[data-ui="page-header-actions"]')
+  const header = example.locator('[data-ui="page-header"]')
+  const titleBox = (await title.boundingBox())!
+  const actionBox = (await actions.boundingBox())!
+  expect(Math.abs(titleBox.y - actionBox.y)).toBeLessThanOrEqual(2)
+  expect(titleBox.x).toBeCloseTo((await header.boundingBox())!.x, 0)
+  await example.evaluate((element) => { element.style.maxWidth = "32rem" })
+  const stacked = (await actions.boundingBox())!
+  expect(stacked.y).toBeGreaterThan(titleBox.y + titleBox.height)
+  expect(stacked.x).toBeCloseTo(titleBox.x, 0)
+  await expect(example.getByTestId("template-long-action")).toHaveAttribute("data-variant", "outline")
 })

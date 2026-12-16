@@ -56,7 +56,7 @@ export function MarginSupplyScenarioImport({ onApply }: MarginSupplyScenarioImpo
   }
 
   return (
-    <div className="mt-6 space-y-4 border-t pt-5" data-testid="margin-supply-scenario-import">
+    <div className="mt-(--group-gap) space-y-(--section-gap) border-t pt-(--section-gap)" data-testid="margin-supply-scenario-import">
       <div>
         <p className="text-sm font-medium">Controlled scenario CSV</p>
         <p id={hintId} className="text-sm text-muted-foreground">

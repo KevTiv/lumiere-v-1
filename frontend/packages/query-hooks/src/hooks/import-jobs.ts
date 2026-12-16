@@ -25,6 +25,15 @@ export type ImportJobRow = {
   metadata?: string | null
 }
 
+/** Display counts for job panels. Receipt verification still requires the raw fields. */
+export function importJobCounts(row: ImportJobRow) {
+  return {
+    totalRows: Number(row.totalRows ?? row.total_rows ?? 0),
+    importedRows: Number(row.importedRows ?? row.imported_rows ?? 0),
+    errorRows: Number(row.errorRows ?? row.error_rows ?? 0),
+  }
+}
+
 export type ImportJobErrorRow = {
   id?: number | string
   jobId?: number | string

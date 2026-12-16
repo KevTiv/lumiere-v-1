@@ -1,8 +1,7 @@
 name: Release contracts
-# Keeps every branch pinned to a lumiere-contracts release that matches its
-# sources. It runs on each push that changes a contract source, and does
-# nothing when the generated contracts still match the pin. Otherwise it
-# publishes the next free version and pins it on the branch.
+# Contract release is manual while the migration lineage is reconciled.
+# PR CI still validates generated contracts. A reviewed dispatch checks all
+# published migration history before committing or publishing a candidate.
 #
 # Version: one patch step above the highest of the branch pin and every
 # published tag, so concurrent branches never reuse a number. Each component
@@ -54,10 +53,10 @@ on:
 permissions:
   contents: write
 
-# One release at a time per branch; a newer push waits and then releases
-# whatever the branch holds by then.
+# The contracts repository and migration version space are shared across branches.
+# Serialize publication globally, not by application branch.
 concurrency:
-  group: release-contracts-${{ github.ref }}
+  group: release-contracts-global
   cancel-in-progress: false
 
 env:
@@ -72,9 +71,11 @@ env:
 
 jobs:
   contracts-module:
+    if: github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/build-contracts-module.yml
 
   release:
+    if: github.event_name == 'workflow_dispatch'
     needs: contracts-module
     runs-on: ubuntu-latest
     steps:
@@ -135,8 +136,8 @@ jobs:
                   raise SystemExit(f"requested version {requested!r} is not x.y.z")
               if wanted in published:
                   raise SystemExit(f"lumiere-contracts v{requested} already exists")
-              if wanted <= pinned:
-                  raise SystemExit(f"requested version {requested} must be above the current pin {previous}")
+              if wanted <= floor:
+                  raise SystemExit(f"requested version {requested} must be above all published releases and current pin")
               version = requested
           else:
               major, minor, patch = floor
@@ -198,20 +199,27 @@ jobs:
           CHECKOUT="$(bash scripts/resolve-pinned-contracts.sh)"
           if python3 scripts/verify-contract-ir.py .contracts-staging/ir/lumiere-contract-ir-v2.json \
               --expect-schema-hash-from "$CHECKOUT/ir/lumiere-contract-ir-v2.json" >/dev/null 2>&1; then
-            # The IR hash does not cover the durable PostgreSQL migrations, which
-            # are generated from the same sources (and the migration ledger), so a
-            # change there is a release on its own.
+            # Presentation schemas and durable PostgreSQL artifacts ship with the
+            # release but are outside the IR hash.
             if diff -rq "$CHECKOUT/manifests/pg_ddl/migrations" .contracts-staging/manifests/pg_ddl/migrations >/dev/null 2>&1 \
-                && cmp -s "$CHECKOUT/manifests/durable-pg-schema-manifest.json" .contracts-staging/manifests/durable-pg-schema-manifest.json; then
+                && cmp -s "$CHECKOUT/manifests/durable-pg-schema-manifest.json" .contracts-staging/manifests/durable-pg-schema-manifest.json \
+                && diff -rq "$CHECKOUT/manifests/presentation" .contracts-staging/manifests/presentation; then
               echo "Generated contracts match v$PREVIOUS_VERSION; nothing to release."
               echo "release=false" >> "$GITHUB_OUTPUT"
             else
-              echo "IR matches v$PREVIOUS_VERSION but the durable PostgreSQL migrations differ; releasing."
+              echo "IR matches v$PREVIOUS_VERSION but the durable PostgreSQL artifacts or presentation schemas differ; releasing."
               echo "release=true" >> "$GITHUB_OUTPUT"
             fi
           else
             echo "release=true" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Verify published migration lineage
+        if: steps.changes.outputs.release == 'true'
+        run: |
+          git clone --quiet --no-checkout "$CONTRACTS_REMOTE" "$RUNNER_TEMP/contract-history"
+          python3 scripts/verify-published-migrations.py \
+            .contracts-staging "$RUNNER_TEMP/contract-history" "v$PREVIOUS_VERSION"
 
       # Every operation added or reshaped since the pinned release is recorded
       # as one release-bound revision.
@@ -382,10 +390,14 @@ jobs:
         if: steps.changes.outputs.release == 'true'
         working-directory: ${{ runner.temp }}/contracts-release/repo
         run: |
-          git push origin HEAD:main
+          # Recheck the exact prepared artifacts and fresh refs immediately before
+          # publishing. Atomic, non-force push rejects any concurrent publisher.
+          git fetch origin main --tags
+          python3 "$GITHUB_WORKSPACE/scripts/verify-published-migrations.py" \
+            "$PWD" "$PWD" "v$PREVIOUS_VERSION"
           git -c user.name="lumiere-codegen" -c user.email="codegen@lumiere.local" \
             tag -a "v$VERSION" -m "Generated contracts release v$VERSION"
-          git push origin "v$VERSION"
+          git push --atomic origin HEAD:main "refs/tags/v$VERSION"
 
       - name: Pin the release
         if: steps.changes.outputs.release == 'true'

@@ -13,12 +13,15 @@ use crate::core::business_changes::{
 };
 use crate::core::persistence::{record_organization_commit, OrganizationCommitInput, RowChange};
 use crate::crm::contacts::contact;
+use crate::forms::record_custom_field_value;
 use crate::inventory::product::product;
 use crate::inventory::warehouse::stock_location;
+use crate::sales::sales_core::sale_order;
 
 fn source_changes(
     ctx: &ReducerContext,
     record: &ImportJobRecord,
+    job_company_id: Option<u64>,
 ) -> Result<Vec<RowChange>, String> {
     macro_rules! source {
         ($table:ident)=>{{
@@ -31,6 +34,38 @@ fn source_changes(
         "product" => source!(product),
         "contact" => source!(contact),
         "stock_location" => source!(stock_location),
+        "sale_order" => {
+            let order = ctx
+                .db
+                .sale_order()
+                .id()
+                .find(&record.record_id)
+                .ok_or("Tracked Sales order missing")?;
+            if order.organization_id != record.organization_id
+                || Some(order.company_id) != job_company_id
+            {
+                return Err("Tracked Sales order scope mismatch".into());
+            }
+            let mut rows = vec![RowChange::upsert_stdb_row(
+                "sale_order",
+                serde_json::json!({"id":order.id}),
+                &order,
+            )?];
+            for value in ctx
+                .db
+                .record_custom_field_value()
+                .record_custom_field_by_org_company_record()
+                .filter((&record.organization_id, &order.company_id, &order.id))
+                .filter(|value| value.model == "sale_order")
+            {
+                rows.push(RowChange::upsert_stdb_row(
+                    "record_custom_field_value",
+                    serde_json::json!({"id":value.id}),
+                    &value,
+                )?);
+            }
+            rows
+        }
         "account_move" => source!(account_move),
         "account_move_line" => {
             let line = ctx
@@ -90,6 +125,7 @@ pub(super) fn persist_tracked_import_history(
     organization_id: u64,
     job_id: u64,
     submission: &AuditLog,
+    revision_changes: Vec<RowChange>,
 ) -> Result<(), String> {
     let job = ctx
         .db
@@ -99,7 +135,12 @@ pub(super) fn persist_tracked_import_history(
         .ok_or("Tracked import outcome job missing")?;
     if !matches!(
         job.table_name.as_str(),
-        "product" | "contact" | "stock_location" | "account_move" | "account_move_line"
+        "product"
+            | "contact"
+            | "stock_location"
+            | "account_move"
+            | "account_move_line"
+            | "sale_order"
     ) {
         return Ok(());
     }
@@ -114,6 +155,12 @@ pub(super) fn persist_tracked_import_history(
         .as_deref()
         .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
         .ok_or("Tracked import correlation metadata missing")?;
+    if job.table_name == "sale_order"
+        && metadata[super::sales_imports::SALES_CUSTOM_IMPORT_MARKER].as_u64() != Some(1)
+        && !metadata[super::sales_workbook::RECEIPT_KEY].is_object()
+    {
+        return Ok(());
+    }
     if metadata["correlation_version"] != 1
         || metadata["request_id"].as_str().is_none()
         || metadata["sha256"].as_str().is_none()
@@ -149,7 +196,7 @@ pub(super) fn persist_tracked_import_history(
         if record.organization_id != organization_id || record.table_name != job.table_name {
             return Err("Tracked import mapping scope mismatch".into());
         }
-        for row in source_changes(ctx, &record)? {
+        for row in source_changes(ctx, &record, metadata["company_id"].as_u64())? {
             let key = (row.table_name.clone(), row.row_identity.to_string());
             if sources.insert(key) {
                 changes.push(row);
@@ -232,13 +279,20 @@ pub(super) fn persist_tracked_import_history(
             &error,
         )?);
     }
+    changes.extend(revision_changes);
     let changes = merge_business_audit_changes(changes, evidence)?;
+    let workbook = &metadata[super::sales_workbook::RECEIPT_KEY];
+    let correlation_id = if workbook.is_object() {
+        super::sales_workbook::commit_correlation(job_id, workbook)
+    } else {
+        format!("tracked-import:{job_id}")
+    };
     record_organization_commit(
         ctx,
         OrganizationCommitInput {
             organization_id,
             operation_id: "erp.import_csv_tracked".into(),
-            correlation_id: format!("tracked-import:{job_id}"),
+            correlation_id,
             changes,
         },
     )?;

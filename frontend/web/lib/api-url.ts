@@ -15,6 +15,7 @@
 const GATEWAY_PREFIXES = [
   '/api/query/',
   '/api/authoritative/',
+  '/api/authoritative-search/',
   '/api/operations/',
   '/api/compat/reducer/',
   '/api/auth/signin',
@@ -27,6 +28,7 @@ const GATEWAY_PREFIXES = [
   '/api/sales/',
   '/api/accounting/',
   '/api/inventory/',
+  '/api/reports/dashboards/',
   '/api/settings/',
   '/api/proposals/',
 ] as const

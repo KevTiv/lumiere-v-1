@@ -4,7 +4,7 @@
 ///   - Lead
 ///   - LeadSource
 ///   - LeadLostReason
-use crate::core::business_changes::write_business_audit;
+use crate::core::business_changes::{history_fields, write_business_audit};
 use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::organization::{
@@ -722,7 +722,18 @@ pub fn update_lead(
         changed_fields.push("team_id".to_string());
     }
 
-    ctx.db.lead().id().update(Lead {
+    let history = |source: &Lead| {
+        history_fields!(
+            source,
+            state,
+            probability,
+            expected_revenue,
+            stage_id,
+            team_id
+        )
+    };
+    let history_before = history(&lead);
+    let saved = ctx.db.lead().id().update(Lead {
         state: params.state.unwrap_or_else(|| lead.state.clone()),
         contact_name: params
             .contact_name
@@ -763,7 +774,8 @@ pub fn update_lead(
             new_values: None,
             changed_fields,
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&saved)),
     )?;
 
     // CRM-RI-016: this reducer mutates fields consumed by `compute_factors`,

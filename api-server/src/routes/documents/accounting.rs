@@ -12,15 +12,12 @@ use serde_json::Value;
 use tower_cookies::Cookies;
 
 use crate::document_blobs::read_completed_branding_blob;
-use crate::document_render::{
-    financial::row_id,
-    invoice::{
-        document_snapshot, draft_invoice_snapshot, needs_draft_profile, project_invoice,
-        render_invoice_html, row_u64,
-    },
+use crate::document_render::invoice::{
+    document_snapshot, draft_invoice_snapshot, needs_draft_profile, project_invoice,
+    render_invoice_html, row_u64,
 };
 use crate::error::ApiError;
-use crate::query_exec::execute_resource_query;
+use crate::query_exec::{execute_resource_query, row_id};
 use crate::session::ApiSession;
 use crate::state::AppState;
 use crate::trusted_context::TrustedOperationContext;

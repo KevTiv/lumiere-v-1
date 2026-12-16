@@ -322,6 +322,17 @@ services:
         strip_path: true
     plugins: *domain_plugins
 
+  - name: api-offline
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__
+    routes:
+      - name: api-offline
+        paths:
+          - ~/api/offline/product-categories/(?:scope|snapshot|pull|grant)$
+          - ~/api/offline/warehouse/(?:receipts|reviews)$
+        methods: [GET]
+        strip_path: false
+    plugins: *domain_plugins
+
   - name: api-settings
     url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__/api/settings
     routes:
@@ -358,6 +369,17 @@ services:
         paths:
           - /api/compat/reducer
         strip_path: true
+    plugins: *domain_plugins
+
+  # Meta verifies the sender and posts signed callbacks directly to Rust.
+  # All staff-facing operations continue through the authenticated web gateway.
+  - name: whatsapp-meta-callback
+    url: http://__API_SERVER_UPSTREAM_HOST__:__API_SERVER_UPSTREAM_PORT__
+    routes:
+      - name: whatsapp-meta-callback
+        paths: ['~/v1/webhooks/whatsapp/meta$']
+        methods: [GET, POST]
+        strip_path: false
     plugins: *domain_plugins
 
   - name: api-realtime
@@ -446,6 +468,7 @@ services:
       - name: web-ai-alpha-import-mapping
         paths:
           - '~/api/ai/import/(?:analyze|preview)$'
+          - '~/api/ai/workbooks/prepare$'
           - '~/api/ai/skills/import-mapping$'
         methods: [POST]
         regex_priority: 10
@@ -490,6 +513,18 @@ services:
         paths:
           - '~/api/ai/harness/profile$'
         methods: [GET, POST]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-harness-privacy
+        paths:
+          - '~/api/ai/harness/privacy-policy$'
+        methods: [GET, POST, PUT]
+        regex_priority: 10
+        strip_path: false
+      - name: web-ai-alpha-discount-comparison
+        paths:
+          - '~/api/ai/product-discount-comparison$'
+        methods: [POST]
         regex_priority: 10
         strip_path: false
       - name: web-ai-alpha-surface-provisioning

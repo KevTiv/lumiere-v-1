@@ -7,14 +7,8 @@ import { useTranslation } from "@lumiere/i18n"
 import { apiFetch } from "@lumiere/query-hooks/http"
 import { validHistoryId } from "@lumiere/query-hooks/hooks/account-move-history-model"
 import { Button } from "@lumiere/ui/components/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@lumiere/ui/components/dialog"
+import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@lumiere/ui/components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import { DocumentViewerDialog } from "../../../components/document-viewer-dialog"
 import { LedgerSourceAttach } from "./ledger-source-attach"
@@ -233,8 +227,8 @@ export function LedgerSourceAction({
       >
         {t("businessHistory.sources")}
       </DialogTrigger>
-      <DialogContent onClick={(event) => event.stopPropagation()}>
-        <DialogHeader>
+      <ErpModalContent onClick={(event) => event.stopPropagation()}>
+        <ErpModalHeader>
           <DialogTitle>{t("businessHistory.sources")}</DialogTitle>
           <DialogDescription>
             {t("accounting.ledger.sourcesDescription", {
@@ -242,16 +236,18 @@ export function LedgerSourceAction({
                 "Document versions and rows linked to this ledger record by a reviewer.",
             })}
           </DialogDescription>
-        </DialogHeader>
-        {open ? (
-          <LedgerSourceLinks
-            key={scopeKey}
-            organizationId={organizationId}
-            authorization={authorization}
-            scope={{ resource, companyId, recordId }}
-          />
-        ) : null}
-      </DialogContent>
+        </ErpModalHeader>
+        <ErpModalBody>
+          {open ? (
+            <LedgerSourceLinks
+              key={scopeKey}
+              organizationId={organizationId}
+              authorization={authorization}
+              scope={{ resource, companyId, recordId }}
+            />
+          ) : null}
+        </ErpModalBody>
+      </ErpModalContent>
     </Dialog>
   )
 }

@@ -1,5 +1,6 @@
 import {
   accountMoveHref,
+  distributorExceptionHref,
   fleetVehicleHref,
   invoiceRecordPageHref,
   moduleTabHref,
@@ -7,9 +8,12 @@ import {
   purchaseOrderRecordPageHref,
   saleOrderRecordPageHref,
   stockTransferRecordPageHref,
+  workspaceQueueRoutes,
   type OwnerQueue,
+  type WorkspaceQueue,
 } from "@lumiere/erp-shared/record-links"
 import { resolveAiSourceHref } from "@lumiere/erp-shared/ai-source-links"
+import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import {
   PERSONAL_PAGE_MODULES,
   isPersonalPageModule,
@@ -116,6 +120,14 @@ export const ALPHA_ASSISTANT_MODULES = [
   "warehouse",
   "farm-batches",
   "fleet",
+  "inventory",
+  "manufacturing",
+  "workflows",
+  "distributor",
+  "pos",
+  "proposals",
+  "projects",
+  "hr",
 ] as const
 export const ASSISTANT_SUPPORT_SURFACES = [
   "overview",
@@ -164,6 +176,7 @@ interface EntityBinding {
   entityType: string
   label: string
   aliases: readonly string[]
+  queue?: WorkspaceQueue
   create?: true | "generate"
   review?: readonly string[]
   reviewLabels?: Readonly<Record<string, string>>
@@ -397,12 +410,88 @@ const ENTITIES: readonly EntityBinding[] = [
     create: true,
   },
   {
+    key: "inventory.move",
+    module: "inventory",
+    tab: "stock-moves",
+    entityType: "stock_move",
+    label: "stock movement",
+    aliases: ["stock move", "stock moves", "stock movement", "stock movements", "inventory movement", "inventory movements"],
+  },
+  {
+    key: "manufacturing.order",
+    module: "manufacturing",
+    tab: "orders",
+    queue: "manufacturingOrders",
+    entityType: "mrp_production",
+    label: "manufacturing order",
+    aliases: ["manufacturing order", "manufacturing orders", "production order", "production orders"],
+  },
+  {
+    key: "workflows.version",
+    module: "workflows",
+    tab: "versions",
+    queue: "workflowVersions",
+    entityType: "workflow_version",
+    label: "workflow version",
+    aliases: ["workflow version", "workflow versions"],
+  },
+  {
+    key: "distributor.exception",
+    module: "distributor",
+    tab: "dashboard",
+    queue: "deliveryExceptions",
+    entityType: "sale_order",
+    label: "Distributor order",
+    aliases: ["delivery exception", "delivery exceptions", "delivery exception for order", "distributor order"],
+  },
+  {
+    key: "pos.session",
+    module: "pos",
+    tab: "admin",
+    queue: "posSessions",
+    entityType: "pos_session",
+    label: "POS session",
+    aliases: ["pos session", "pos sessions", "register session", "register sessions"],
+  },
+  {
+    key: "proposals.proposal",
+    module: "proposals",
+    tab: "proposals",
+    entityType: "proposal",
+    label: "proposal",
+    aliases: ["proposal", "proposals"],
+  },
+  {
+    key: "projects.project",
+    module: "projects",
+    tab: "projects",
+    entityType: "project_project",
+    label: "project",
+    aliases: ["project", "projects"],
+  },
+  {
+    key: "projects.timesheet",
+    module: "projects",
+    tab: "timesheets",
+    entityType: "project_timesheet",
+    label: "timesheet",
+    aliases: ["timesheet", "timesheets", "time entry", "time entries"],
+  },
+  {
+    key: "hr.leave",
+    module: "hr",
+    tab: "leaves",
+    entityType: "hr_leave",
+    label: "leave request",
+    aliases: ["leave request", "leave requests"],
+  },
+  {
     key: "farm.batch",
     module: "farm-batches",
     tab: "batches",
     entityType: "farm_batch",
     label: "farm batch",
-    aliases: ["farm batch", "farm batches", "flock", "flocks"],
+    aliases: ["farm batch", "farm batches", "flock", "flocks", "production job", "production jobs", "service job", "service jobs", "production and jobs"],
     create: true,
   },
   {
@@ -482,7 +571,84 @@ export interface AssistantCapability {
   tab?: string
   entityType?: string
   label: string
-  permission: { resource: string; action: "read" | "create" | "write" }
+  permission: {
+    resource: string
+    action: "read" | "create" | "write" | "validate" | "approve"
+  }
+  queue?: WorkspaceQueue
+}
+
+/** Only the Distributor workspace can inspect an order for a current delivery issue.
+ * A live sale_order alone says nothing about whether an issue exists. */
+export function isAssistantModelActionRelevant(
+  capability: AssistantCapability,
+  moduleId?: string,
+): boolean {
+  if (capability.key === "distributor.exception.open")
+    return moduleId === "distributor"
+  // Farm records have direct API reads, without a gateway snapshot adapter.
+  return (
+    capability.module !== "farm-batches" ||
+    (capability.kind !== "open_record" &&
+      capability.kind !== "prepare_workflow" &&
+      !capability.key.endsWith(".list"))
+  )
+}
+
+/** Reuse the same checks for model offers, local commands and replayed cards. */
+export function canPresentAssistantCapability(
+  capability: AssistantCapability,
+  allows: (
+    resource: string,
+    action: AssistantCapability["permission"]["action"],
+  ) => boolean,
+  distributorEnabled = false,
+) {
+  const {
+    module,
+    permission: { resource, action },
+  } = capability
+  if (
+    module === "distributor" &&
+    (capability.queue || capability.entityType) &&
+    !distributorEnabled
+  )
+    return false
+  const surface = surfaceReadResource(module)
+  if (!allows(surface, "read")) return false
+  if (action === "read" && resource === surface) return true
+  return allows(resource, action)
+}
+
+/** Recheck a row from a cached table before pinning it as explicit Assistant context. */
+export function assistantRecordQuestion(
+  actionKey: string,
+  record: { id: unknown; companyId: unknown },
+  activeCompany: number | bigint | null,
+  allows: Parameters<typeof canPresentAssistantCapability>[1],
+  distributorEnabled = false,
+) {
+  const capability = getAssistantCapability(actionKey)
+  const companyId = parseStrictU64(activeCompany)
+  const id = parseStrictU64(record.id)
+  if (
+    !companyId ||
+    !id ||
+    String(record.id) !== id.toString() ||
+    capability?.kind !== "open_record" ||
+    !capability.entityType ||
+    !canPresentAssistantCapability(capability, allows, distributorEnabled)
+  )
+    return undefined
+  const sharedVersion =
+    capability.entityType === "workflow_version" && record.companyId === null
+  if (!sharedVersion && parseStrictU64(record.companyId) !== companyId)
+    return undefined
+  return {
+    entityType: capability.entityType,
+    entityId: id.toString(),
+    activeTab: capability.tab,
+  }
 }
 
 const SURFACES: readonly AssistantSurface[] = [
@@ -491,6 +657,53 @@ const SURFACES: readonly AssistantSurface[] = [
 ]
 export const assistantSurfaceNavigationKey = (module: string) =>
   `${module.replaceAll("-", "_")}.navigate`
+
+const WORKSPACE_NAMES: Partial<Record<AssistantSurface, string>> = {
+  "farm-batches": "Production & Jobs",
+  hr: "Human Resources",
+  pos: "Point of Sale",
+  tasks: "My work",
+}
+
+const REVIEW_QUEUES = [
+  {
+    key: "hr.leave_review.navigate",
+    queue: "leaveReview",
+    aliases: [
+      "submitted leave",
+      "submitted leave requests",
+      "pending leave",
+      "pending leave requests",
+      "leave review",
+    ],
+    review: ["leave", "leave requests"],
+    label: "Review submitted leave",
+  },
+  {
+    key: "projects.timesheet_review.navigate",
+    queue: "timesheetReview",
+    aliases: [
+      "timesheet review",
+      "pending timesheets",
+      "timesheets to validate",
+    ],
+    review: ["timesheets"],
+    label: "Review timesheets",
+  },
+  {
+    key: "proposals.review.navigate",
+    queue: "proposalReview",
+    aliases: ["pending proposals", "proposal review", "proposals to review"],
+    review: ["proposals"],
+    label: "Review pending proposals",
+  },
+] satisfies {
+  key: string
+  queue: WorkspaceQueue
+  aliases: string[]
+  review: string[]
+  label: string
+}[]
 
 const FARM_ACTIONS = [
   { suffix: "intake", label: "Record intake", formKind: "intake", aliases: ["intake"] },
@@ -513,7 +726,7 @@ const capabilities: AssistantCapability[] = SURFACES.map((module) => ({
   key: assistantSurfaceNavigationKey(module),
   kind: "navigate",
   module,
-  label: module === "farm-batches" ? "Open Farm Batches" : `Open ${module}`,
+  label: `Open ${WORKSPACE_NAMES[module] ?? module}`,
   permission: {
     resource: surfaceReadResource(module),
     action: "read",
@@ -537,6 +750,10 @@ capabilities.push({
 for (const { key, label, module, resource } of OWNER_QUEUE_ACTIONS) {
   capabilities.push({ key, label, module, kind: "navigate", permission: { resource, action: "read" } })
 }
+for (const { key, label, queue } of REVIEW_QUEUES) {
+  const { module, permission } = workspaceQueueRoutes[queue]
+  capabilities.push({ key, label, module, queue, kind: "navigate", permission })
+}
 for (const entity of ENTITIES) {
   const base = {
     module: entity.module,
@@ -547,8 +764,12 @@ for (const entity of ENTITIES) {
     ...base,
     key: `${entity.key}.list`,
     kind: "navigate",
-    label: entity.key === "warehouse.count" ? "Open cycle count wizard" : `Open ${entity.label} list`,
-    permission: { resource: entity.entityType, action: "read" },
+    label: entity.key === "warehouse.count" ? "Open cycle count wizard"
+      : entity.key === "distributor.exception" ? "Open delivery exceptions"
+      : `Open ${entity.label} list`,
+    queue: entity.queue,
+    permission: entity.queue ? workspaceQueueRoutes[entity.queue].permission
+      : { resource: entity.entityType, action: "read" },
   })
   // Count wizard has no exact-record presentation contract.
   if (entity.key !== "warehouse.count")
@@ -556,7 +777,9 @@ for (const entity of ENTITIES) {
       ...base,
       key: `${entity.key}.open`,
       kind: "open_record",
-      label: `Open ${entity.label}`,
+      label: entity.key === "distributor.exception"
+        ? "Review order in Distributor"
+        : `Open ${entity.label}`,
       permission: { resource: entity.entityType, action: "read" },
     })
   if (entity.create)
@@ -843,6 +1066,9 @@ export function assistantActionHref(
   }
   const ownerQueue = OWNER_QUEUE_ACTIONS.find(({ key }) => key === capability.key)
   if (ownerQueue) return ownerQueueHref(ownerQueue.queue)
+  if (capability.queue) return workspaceQueueRoutes[capability.queue].href
+  if (capability.key === "distributor.exception.open" && action.recordId)
+    return distributorExceptionHref(action.scope.companyId, action.recordId)
   if (capability.module === "tasks" && capability.entityType === "project_task") {
     const params = new URLSearchParams({ source: "projects" })
     if (action.recordId) {
@@ -943,7 +1169,7 @@ function resolvePageActionRequest(
   context: AssistantRequestContext,
 ): AssistantActionResolution | undefined {
   const edit =
-    /^(?:edit|customi[sz]e|rearrange|personali[sz]e)\s+(?:(?:the|this|current|my)\s+)?(?:(\w+)\s+)?(?:page|dashboard|layout)(?:\s+layout)?[.!?]*$/i.exec(
+    /^(?:edit|customi[sz]e|rearrange|personali[sz]e)\s+(?:(?:the|this|current|my)\s+)?(?:([\w-]+)\s+)?(?:page|dashboard|layout)(?:\s+layout)?[.!?]*$/i.exec(
       command,
     )
   const add =
@@ -1002,6 +1228,46 @@ function resolvePageActionRequest(
     : { kind: "clarify", reason: "unavailable", candidates: [] }
 }
 
+/** Let the authenticated reader resolve names and dates. The browser never
+ * converts a label into a record ID or assumes a date has a single match. */
+function requestsLiveLookup(
+  entity: EntityBinding,
+  alias: string,
+  rest: string,
+) {
+  if (
+    !rest ||
+    alias.endsWith("s") ||
+    /^(?:#|id\s|number\s|[-+]?\d+$)/.test(rest)
+  )
+    return false
+  const day =
+    /^(?:(?:on|dated|for)\s+)?(?:\d{4}-\d{2}-\d{2}|[a-z]+ \d{1,2},? \d{4}|\d{1,2} [a-z]+ \d{4})$/.test(
+      rest,
+    )
+  switch (entity.entityType) {
+    case "hr_leave":
+    case "project_timesheet":
+      return day
+    case "pos_session":
+      if (day) return true
+      break
+    case "proposal":
+    case "project_project":
+    case "workflow_version":
+    case "sale_order":
+    case "stock_move":
+    case "mrp_production":
+      break
+    default:
+      return false
+  }
+  return (
+    /^(?:(?:named|called|titled|reference|ref)\s+.+|".+"|'.+')$/.test(rest) ||
+    (!/\s/.test(rest) && /[0-9]/.test(rest) && /[-_/]/.test(rest))
+  )
+}
+
 /** Bounded explicit-command fallback, not a semantic planner. Unrecognized prose stays in RAG. */
 export function resolveAssistantActionRequest(
   text: string,
@@ -1033,6 +1299,7 @@ export function resolveAssistantActionRequest(
   const surface = SURFACES.find(
     (module) =>
       target === module ||
+      target === WORKSPACE_NAMES[module]?.toLowerCase() ||
       target === `${module} page` ||
       target === `${module} module`,
   )
@@ -1089,21 +1356,31 @@ export function resolveAssistantActionRequest(
   }
   if (OPEN_NEW_PRODUCT_FORM.test(command)) return finish("products.product.create")
   if (surface && mode === "open") return finish(assistantSurfaceNavigationKey(surface))
-  if (mode === "open" && target === "my work") return finish("tasks.navigate")
   if (mode === "open" || verb === "review") {
     const ownerQueue = OWNER_QUEUE_ACTIONS.find(({ aliases }) => aliases.some((alias) => target === alias))
     if (ownerQueue) return finish(ownerQueue.key)
+    const reviewQueue = REVIEW_QUEUES.find(({ aliases, review }) =>
+      aliases.includes(target) || (verb === "review" && review.includes(target)),
+    )
+    if (reviewQueue) return finish(reviewQueue.key)
   }
   if (mode === "open" && /^(?:data import|saved imports|import settings|imports)$/.test(target)) {
     return finish("settings.imports.navigate")
   }
+  const entityTarget = mode === "open" ? target.replace(/^this\s+/, "") : target
+  if (
+    mode === "open" &&
+    context.module === "distributor" &&
+    /^order\s+/.test(entityTarget)
+  )
+    return { kind: "none" }
   const matches = ENTITIES.flatMap((entity) =>
     entity.aliases
       .filter(
         (alias) =>
-          target === alias ||
-          target.startsWith(`${alias} `) ||
-          target.startsWith(`${alias}#`),
+          entityTarget === alias ||
+          entityTarget.startsWith(`${alias} `) ||
+          entityTarget.startsWith(`${alias}#`),
       )
       .map((alias) => ({ entity, alias })),
   )
@@ -1162,7 +1439,7 @@ export function resolveAssistantActionRequest(
     return finish(
       `${entity.key}.${entity.create === "generate" ? "generate" : "create"}`,
     )
-  const rest = target.slice(alias.length).trim()
+  const rest = entityTarget.slice(alias.length).trim()
   if (mode === "open" && entity.key === "warehouse.count" && rest === "wizard")
     return finish(`${entity.key}.list`)
   const idMatch = /^(?:#\s*|(?:id|number)\s*#?\s*)?([1-9][0-9]*)(?:\s|$)/.exec(
@@ -1172,6 +1449,19 @@ export function resolveAssistantActionRequest(
     context.selection?.entityType === entity.entityType
       ? parseAssistantActionId(context.selection.entityId)
       : undefined
+  const isList =
+    rest === "list" || rest === "page" || (alias.endsWith("s") && rest === "")
+  if (mode === "open" && isList && !target.startsWith("this "))
+    return finish(`${entity.key}.list`)
+  if (mode === "open" && requestsLiveLookup(entity, alias, rest))
+    return { kind: "none" }
+  // An exact handoff cannot guess between multiple IDs or trailing qualifiers.
+  if (mode === "open" && idMatch && rest !== idMatch[0].trim())
+    return {
+      kind: "clarify",
+      reason: "ambiguous_target",
+      candidates: [entity.key],
+    }
   const id = idMatch
     ? parseAssistantActionId(idMatch[1])
     : rest === ""
@@ -1191,11 +1481,6 @@ export function resolveAssistantActionRequest(
         : "review"
     return finish(`${entity.key}.${capability}`, id)
   }
-  if (
-    mode === "open" &&
-    (rest === "list" || rest === "page" || (alias.endsWith("s") && rest === ""))
-  )
-    return finish(`${entity.key}.list`)
   return {
     kind: "clarify",
     reason: "record_required",

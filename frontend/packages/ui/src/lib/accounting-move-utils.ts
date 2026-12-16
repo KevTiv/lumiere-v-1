@@ -1,3 +1,4 @@
+import { accountMoveState } from "@lumiere/erp-shared/state-registry"
 import { entityEnumTag } from "./entity-row-values"
 
 /** Parse SpacetimeDB timestamp objects from HTTP SQL (micros may be number or bigint). */
@@ -66,5 +67,5 @@ export function moveTypeIsInvoiceOrRefund(moveType: unknown): boolean {
 }
 
 export function moveStateIsDraft(state: unknown): boolean {
-  return stbEnumTag(state) === "Draft"
+  return accountMoveState.id(state) === "Draft"
 }

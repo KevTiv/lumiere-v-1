@@ -1,7 +1,7 @@
 "use client"
 
 import { useTranslation } from "@lumiere/i18n"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Button } from "@lumiere/ui/components/button"
 import { Skeleton } from "@lumiere/ui/components/skeleton"
@@ -60,12 +60,23 @@ function Source({ source, companyId }: { source: FarmEvent["source"]; companyId:
   )
 }
 
-export function FarmEventHistory({ events, ...scope }: Scope & { events: FarmEvent[] }) {
+export function FarmEventHistory({
+  events,
+  initialEventId,
+  ...scope
+}: Scope & { events: FarmEvent[]; initialEventId: string | null }) {
   const { t } = useTranslation()
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selected, setSelected] = useState(initialEventId)
+  const selectedEvent = events.find((event) => event.id === selected)
+  const initialRow = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    initialRow.current?.focus()
+  }, [])
   if (events.length === 0)
     return (
-      <p className="text-sm text-muted-foreground">{t("farmBatches.noFarmEventsAreRecordedForThis")}</p>
+      <p className={`${workspaceStyles.surface} p-4 text-sm text-muted-foreground`}>
+        {t("farmBatches.noFarmEventsAreRecordedForThis")}
+      </p>
     )
   return (
     <div className="min-w-0 space-y-4">
@@ -82,17 +93,18 @@ export function FarmEventHistory({ events, ...scope }: Scope & { events: FarmEve
           <TableBody>
             {[...events].reverse().map((event) => (
               <TableRow key={event.id}>
-                <TableCell>{farmDateLabel(event.businessDate, scope.locale)}</TableCell>
+                <TableCell className="tabular-nums">{farmDateLabel(event.businessDate, scope.locale)}</TableCell>
                 <TableCell>{t(farmEventLabels[event.kind])}</TableCell>
                 <TableCell className="max-w-64 whitespace-normal wrap-anywhere">
                   <Source source={event.source} companyId={scope.companyId} />
                 </TableCell>
-                <TableCell className="text-right">
+                <TableCell className="text-right tabular-nums">
                   <Button
+                    ref={event.id === initialEventId ? initialRow : undefined}
                     type="button"
                     variant="ghost"
                     size="sm"
-                    aria-expanded={selected === event.id}
+                    aria-expanded={selectedEvent?.id === event.id}
                     aria-label={t("farmBatches.revisionLabel", { event: t(farmEventLabels[event.kind]), date: farmDateLabel(event.businessDate, scope.locale) })}
                     onClick={() => setSelected(selected === event.id ? null : event.id)}
                   >
@@ -104,7 +116,7 @@ export function FarmEventHistory({ events, ...scope }: Scope & { events: FarmEve
           </TableBody>
         </Table>
       </div>
-      {selected && <Revisions {...scope} eventId={selected} />}
+      {selectedEvent && <Revisions {...scope} eventId={selectedEvent.id} />}
     </div>
   )
 }
@@ -129,16 +141,16 @@ function Revisions({ scopeKey, companyId, batchId, eventId, locale }: Scope & { 
   return (
     <section className={`${workspaceStyles.surface} space-y-2 p-4`}>
       <h2 className={workspaceStyles.sectionTitle}>{t("farmBatches.eventRevisions", { id: eventId })}</h2>
-      <ol className="divide-y divide-border text-sm">
+      <ol className="divide-y divide-divider text-sm">
         {result.data.map(({ event, reason, recordedAt }) => (
           <li key={event.revision} className="space-y-1 py-3">
-            <p className="font-medium">
+            <p className="font-medium tabular-nums text-foreground">
               {t("farmBatches.revision")} {event.revision} · {t(farmEventLabels[event.kind])} ·{" "}
               {farmDateLabel(event.businessDate, locale)}
             </p>
             <p>{eventSummary(event, locale, t)}</p>
             {reason && <p>{reason}</p>}
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs tabular-nums text-muted-foreground">
               <Source source={event.source} companyId={companyId} /> · {new Date(recordedAt).toLocaleString(locale, { timeZone: "UTC" })}
             </p>
           </li>

@@ -151,6 +151,104 @@ fn inventory_activity_reuses_canonical_sources_without_duplicating_overview() {
 }
 
 #[test]
+fn expanded_activity_reuses_canonical_sources_instead_of_queue_or_payment_records() {
+    let overview = activity_adapters("overview");
+    for (module, tables) in [
+        ("distributor", &["sale_order"][..]),
+        ("manufacturing", &["mrp_production"]),
+        ("hr", &["hr_leave"]),
+        ("pos", &["pos_session"]),
+        (
+            "projects",
+            &["project_project", "project_task", "project_timesheet"],
+        ),
+        ("proposals", &["proposal"]),
+        ("workflows", &["workflow_instance", "workflow_version"]),
+    ] {
+        let selection = activity_adapters(module);
+        assert_eq!(selection.len(), tables.len(), "{module}");
+        for &table in tables {
+            assert!(
+                selection.iter().any(|adapter| adapter.table == table),
+                "{module}:{table}"
+            );
+            assert_eq!(
+                overview
+                    .iter()
+                    .filter(|adapter| adapter.table == table)
+                    .count(),
+                1
+            );
+        }
+    }
+}
+
+#[test]
+fn decision_history_requires_source_and_field_access_and_hides_non_decision_values() {
+    for (table, field, private_field) in [
+        ("hr_leave", "state", "employee_id"),
+        ("project_timesheet", "validation_status", "employee_cost"),
+        ("pos_session", "state", "cash_register_balance_start"),
+    ] {
+        let adapter = record_adapter(table).unwrap();
+        let grant = format!("{table}:read");
+        let mut context = access(&["business_history:read", &grant], None);
+        if table == "pos_session" {
+            assert!(visible_fields(&context, &adapter).is_err());
+            context.role_permissions.push("pos_config:read".into());
+        }
+        let fields = visible_fields(&context, &adapter).unwrap();
+        assert_eq!(fields, HashSet::from([field.to_owned()]));
+        assert!(!summary_allowed(&context, &adapter, &fields).unwrap());
+        let mut row = evidence(json!([
+            {"field":field,"before":"old","after":"new"},
+            {"field":private_field,"before":"private","after":"hidden"}
+        ]));
+        row["resource"] = json!(table);
+        row["subject_resource"] = json!(table);
+        let entry = generic_entry(&row, 42, Some(7), &adapter, &fields)
+            .unwrap()
+            .unwrap();
+        let result = serde_json::to_value(entry).unwrap();
+        assert_eq!(
+            result["changes"],
+            json!([{"field":field,"before":"old","after":"new"}])
+        );
+        assert!(generic_entry(&row, 42, Some(8), &adapter, &fields).is_err());
+        context.field_permissions.push(serde_json::from_value(json!({
+            "organizationId":42,"roleId":2,"resource":adapter.resource,"action":"read","allowedFields":["id"]
+        })).unwrap());
+        assert!(visible_fields(&context, &adapter).unwrap().is_empty());
+    }
+}
+
+#[test]
+fn company_scoped_activity_never_infers_missing_ownership_from_membership() {
+    assert!(matches_activity_company(
+        &json!({"companyId":"7"}),
+        7,
+        false
+    ));
+    assert!(matches_activity_company(
+        &json!({"company_id":null}),
+        7,
+        true
+    ));
+    for row in [
+        json!({"company_id":8}),
+        json!({}),
+        json!({"companyId":"07"}),
+    ] {
+        assert!(!matches_activity_company(&row, 7, true));
+    }
+    assert!(!matches_activity_company(
+        &json!({"company_id":null}),
+        7,
+        false
+    ));
+}
+
+#[test]
 fn inventory_activity_uses_independent_product_and_warehouse_read_permissions() {
     let inventory = activity_adapters("inventory");
     let product = inventory
@@ -255,6 +353,122 @@ fn field_redaction_preserves_exact_values_and_hides_private_only_events() {
         exact.entry.changes[0].after.as_deref(),
         Some("9007199254740993.20")
     );
+}
+
+#[test]
+fn native_comparisons_follow_current_registry_and_field_permissions() {
+    for (table, field, operation) in [
+        ("sale_order", "commitment_date", "update_sale_order"),
+        (
+            "sale_order_line",
+            "product_uom_qty",
+            "update_sale_order_line",
+        ),
+        (
+            "purchase_order",
+            "date_planned",
+            "clear_purchase_order_field",
+        ),
+        (
+            "purchase_order_line",
+            "product_id",
+            "update_purchase_order_line",
+        ),
+        ("hr_expense", "total_amount", "update_expense"),
+        ("hr_expense_sheet", "currency_rate", "submit_expense_sheet"),
+        ("scheduled_report", "next_run", "record_report_run"),
+        (
+            "fleet_vehicle",
+            "odometer_km",
+            "update_fleet_vehicle_details",
+        ),
+        ("warehouse", "wh_qc_stock_loc_id", "update_warehouse"),
+        ("opportunity", "probability", "update_opportunity"),
+        (
+            "account_journal",
+            "default_account_id",
+            "update_account_journal",
+        ),
+        ("subscription", "close_date", "close_subscription"),
+    ] {
+        let adapter = record_adapter(table).unwrap();
+        let grant = format!("{}:read", adapter.resource);
+        assert!(visible_fields(&access(&[&grant], None), &adapter).is_err());
+        assert!(visible_fields(&access(&["business_history:read"], None), &adapter).is_err());
+        let mut reader = access(&["business_history:read", &grant], None);
+        let mut row = evidence(json!([{"field":field,"before":"recorded","after":null}]));
+        row["resource"] = json!(table);
+        row["subject_resource"] = json!(table);
+        row["operation"] = json!(operation);
+        let fields = visible_fields(&reader, &adapter).unwrap();
+        assert!(fields.contains(field), "{table}.{field}");
+        let event = generic_entry(&row, 42, Some(7), &adapter, &fields)
+            .unwrap()
+            .unwrap();
+        assert_eq!(event.entry.changes.len(), 1);
+        assert_eq!(event.entry.changes[0].before.as_deref(), Some("recorded"));
+        assert!(event.entry.changes[0].after.is_none());
+        assert!(generic_entry(&row, 42, Some(8), &adapter, &fields).is_err());
+
+        reader.field_permissions.push(
+            serde_json::from_value(json!({
+                "organizationId":42, "roleId":2, "resource":adapter.resource, "action":"read",
+                "allowedFields":["id","storage_key","integration_keys","provider_api_key"]
+            }))
+            .unwrap(),
+        );
+        let restricted = visible_fields(&reader, &adapter).unwrap();
+        for denied in [field, "storage_key", "integration_keys", "provider_api_key"] {
+            assert!(!restricted.contains(denied), "{table}.{denied}");
+        }
+        assert!(generic_entry(&row, 42, Some(7), &adapter, &restricted)
+            .unwrap()
+            .is_none());
+    }
+}
+
+#[test]
+fn document_comparison_requires_both_exact_visible_versions_and_fields() {
+    let adapter = record_adapter("document").unwrap();
+    let access = access(&["document:read", "business_history:read"], None);
+    let fields = visible_fields(&access, &adapter).unwrap();
+    let mut row = evidence(json!([
+        {"field":"current_version_id","before":"9007199254740993","after":"9007199254740994"},
+        {"field":"version_count","before":"2","after":"3"},
+        {"field":"file_name","before":"first.txt","after":"next.txt"},
+        {"field":"url","before":"/private/1","after":"/private/2"},
+    ]));
+    row["resource"] = json!("document");
+    row["subject_resource"] = json!("document");
+    row["operation"] = json!("add_document_version");
+    let project = |versions: &[Value]| {
+        let mut event = generic_entry(&row, 42, Some(7), &adapter, &fields)
+            .unwrap()
+            .unwrap();
+        retain_visible_file_revision(&mut event.entry, 42, 9, versions);
+        serde_json::to_value(event).unwrap()["changes"].clone()
+    };
+    let from = json!({"organization_id":42,"document_id":9,"id":"9007199254740993","file_name":"first.txt"});
+    let to =
+        json!({"organizationId":42,"documentId":9,"id":"9007199254740994","fileName":"next.txt"});
+    let changes = project(&[from.clone(), to.clone()]);
+    assert_eq!(changes.as_array().unwrap().len(), 3);
+    assert_eq!(changes[0]["before"], "9007199254740993");
+    assert_eq!(changes[0]["after"], "9007199254740994");
+    assert_eq!(changes[2]["field"], "file_name");
+    let mut hidden = from.clone();
+    hidden.as_object_mut().unwrap().remove("file_name");
+    assert_eq!(project(&[hidden, to.clone()]).as_array().unwrap().len(), 2);
+
+    let count = json!([{"field":"version_count","before":"2","after":"3"}]);
+    assert_eq!(project(&[]), count);
+    assert_eq!(project(std::slice::from_ref(&from)), count);
+    assert_eq!(project(&[from.clone(), from.clone(), to.clone()]), count);
+    for field in ["document_id", "organization_id"] {
+        let mut other = from.clone();
+        other[field] = json!(1000);
+        assert_eq!(project(&[other, to.clone()]), count);
+    }
 }
 
 #[test]

@@ -66,7 +66,7 @@ export function HrRecruitmentPanel({ organizationId, companyId }: HrRecruitmentP
   }
 
   return (
-    <div className="flex flex-col gap-6 p-4">
+    <div className="flex flex-col gap-(--group-gap) p-4">
       <section className="space-y-2">
         <h3 className="text-sm font-medium">
           {t("hr.recruitment.openPositions", {

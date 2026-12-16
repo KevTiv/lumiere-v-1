@@ -66,3 +66,10 @@ test('recent notes run newest first', () => {
   assert.equal(noteUrl.searchParams.get('filter'), 'id:2');
   assert.ok(isTaskDone({ state: 'Cancelled', isClosed: false }));
 });
+
+test('my work recognizes wire states and shows unknown tasks read-only', () => {
+  assert.ok(isTaskDone({ state: { done: [] }, isClosed: false }));
+  const items = myWorkTasks([{ ...tasks[0]!, state: { tag: 'Done', other: [] } }], options);
+  assert.equal(items[0]?.readOnly, true);
+  assert.equal(myWorkTasks(tasks, options)[0]?.readOnly, false);
+});

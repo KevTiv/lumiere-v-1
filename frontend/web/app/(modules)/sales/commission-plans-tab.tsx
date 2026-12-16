@@ -25,7 +25,7 @@ export function CommissionPlansTab({
   );
   const splitRows = useMemo(() => commissionSplitListRows(planRows), [planRows]);
   return (
-    <div className="space-y-6" data-testid="sales-commission-plans">
+    <div className="space-y-(--group-gap)" data-testid="sales-commission-plans">
       <ReadOnlyRows
         id="sale-commission-plans-read"
         testId="sales-commission-plans-table"

@@ -15,7 +15,6 @@ import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import { Label } from "@lumiere/ui/components/label"
 import { currencyOptionsFromRows } from "./form-lookup"
 import { CompanySetupPanel } from "./company-setup-panel"
-import { FarmOperationsSetting } from "./farm-operations-setting"
 import {
   CompanySetupAdmissionError,
   companySetupFromQuery,
@@ -235,12 +234,12 @@ export function CompanySetupWorkspace({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-(--section-gap)">
       <div className="max-w-lg space-y-2">
         <Label htmlFor="setup-company">Company to set up</Label>
         <select
           id="setup-company"
-          className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+          className="h-(--control-height) w-full rounded-(--control-radius) border border-input bg-background px-3 text-sm"
           value={companyId}
           onChange={(event) => setSelection(event.target.value)}
         >
@@ -311,14 +310,6 @@ export function CompanySetupWorkspace({
               ? reviewed.companyId
               : null
           }}
-        />
-      )}
-      {company && canSave && (
-        <FarmOperationsSetting
-          key={company.id}
-          companyId={BigInt(company.id)}
-          companyName={company.name}
-          organizationId={organizationId}
         />
       )}
     </div>

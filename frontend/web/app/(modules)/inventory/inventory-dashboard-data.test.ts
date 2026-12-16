@@ -33,8 +33,9 @@ test('reorder locations use the exact active company rule and aggregate the lots
 
 test('inventory values retain currency and refuse a partial or mixed-currency fiction', () => {
   const currencies = new Map([['1', 'USD'], ['2', 'RWF']]);
-  assert.equal(inventoryStockValue([{ value: 18, currencyId: 1 }, { value: 5, currencyId: { some: 2 } }], currencies, 'RWF', 'en-US'), 'RWF\u00a05 · $18.00');
-  assert.equal(inventoryStockValue([{ value: 9, currencyId: null }], currencies, 'RWF', 'en-US'), 'RWF\u00a09');
+  assert.equal(inventoryStockValue([{ value: 18, currencyId: 1 }, { value: 5, currencyId: { some: 2 } }], currencies, 'RWF', 'en-US'), '5 RWF · 18.00 USD');
+  assert.equal(inventoryStockValue([{ value: 9, currencyId: null }], currencies, 'RWF', 'en-US'), '9 RWF');
+  assert.equal(inventoryStockValue([{ value: 1_200_000, currencyId: { some: 2 } }], currencies, 'RWF', 'en-US'), '1,200,000 RWF');
   assert.equal(inventoryStockValue([{ value: 9, currencyId: 44 }], currencies, 'RWF'), '—');
   assert.equal(inventoryStockValue([{ currencyId: 1 }], currencies, 'RWF'), '—');
 });
@@ -75,6 +76,8 @@ test('3D view displays scoped active warehouse zones and real location stock and
   const view = buildWarehouse3DView(7n, zones, locations, quants, products, reorder.entries);
   assert.equal(view.zones.length, 1);
   assert.deepEqual(view.slots.map((slot) => slot.locationId), ['22']);
+  assert.equal(view.slots[0]?.name, 'Rack one');
+  assert.equal(view.slots[0]?.positionEstimated, true);
   assert.deepEqual(view.items.map((item) => [
     item.id, item.category, item.quantity, item.availableQuantity, item.lowStock, item.minStock, item.lastUpdated,
   ]), [

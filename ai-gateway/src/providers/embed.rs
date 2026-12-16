@@ -44,15 +44,17 @@ struct OllamaEmbedResponse {
 }
 
 impl OllamaEmbed {
-    pub fn new(base_url: &str, model: &str) -> Self {
+    pub fn new(base_url: &str, model: &str) -> Result<Self> {
         // nomic-embed-text → 768 dims; mxbai-embed-large → 1024
         let dimensions = if model.contains("large") { 1024 } else { 768 };
-        OllamaEmbed {
-            client: reqwest::Client::new(),
+        Ok(OllamaEmbed {
+            client: reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .build()?,
             base_url: base_url.trim_end_matches('/').to_string(),
             model: model.to_string(),
             dimensions,
-        }
+        })
     }
 }
 
@@ -73,15 +75,22 @@ impl EmbedProvider for OllamaEmbed {
             "input": texts,
         });
 
-        let resp: OllamaEmbedResponse = self
+        let response = self
             .client
             .post(&url)
             .json(&body)
             .send()
-            .await?
-            .error_for_status()?
+            .await
+            .map_err(|_| anyhow::anyhow!("Ollama embedding request failed"))?;
+        anyhow::ensure!(
+            response.status().is_success(),
+            "Ollama embedding error {}",
+            response.status()
+        );
+        let resp: OllamaEmbedResponse = response
             .json()
-            .await?;
+            .await
+            .map_err(|_| anyhow::anyhow!("invalid Ollama embedding envelope"))?;
 
         Ok(resp
             .embeddings
@@ -263,12 +272,14 @@ struct GeminiEmbeddingValues {
 }
 
 impl GeminiEmbed {
-    pub fn new(api_key: &str, model: &str) -> Self {
-        GeminiEmbed {
-            client: reqwest::Client::new(),
+    pub fn new(api_key: &str, model: &str) -> Result<Self> {
+        Ok(GeminiEmbed {
+            client: reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .build()?,
             api_key: api_key.to_string(),
             model: model.to_string(),
-        }
+        })
     }
 
     fn embed_url(&self) -> String {
@@ -292,22 +303,28 @@ impl EmbedProvider for GeminiEmbed {
     async fn embed_batch(&self, texts: &[String]) -> Result<Vec<Vec<f32>>> {
         let mut out = Vec::with_capacity(texts.len());
         for text in texts {
-            let url = format!("{}?key={}", self.embed_url(), self.api_key);
             let body = serde_json::json!({
                 "content": {
                     "parts": [{ "text": text }]
                 }
             });
-
-            let resp: GeminiEmbedResponse = self
+            let response = self
                 .client
-                .post(&url)
+                .post(self.embed_url())
+                .header("x-goog-api-key", &self.api_key)
                 .json(&body)
                 .send()
-                .await?
-                .error_for_status()?
+                .await
+                .map_err(|_| anyhow::anyhow!("Gemini embedding request failed"))?;
+            anyhow::ensure!(
+                response.status().is_success(),
+                "Gemini embedding error {}",
+                response.status()
+            );
+            let resp: GeminiEmbedResponse = response
                 .json()
-                .await?;
+                .await
+                .map_err(|_| anyhow::anyhow!("invalid Gemini embedding envelope"))?;
 
             out.push(resp.embedding.values);
         }

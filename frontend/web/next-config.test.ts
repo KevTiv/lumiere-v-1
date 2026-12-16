@@ -63,3 +63,14 @@ test('API routes always use the runtime BFF, including builds without WorkOS con
     else process.env.LUMIERE_API_SERVER_URL = previousApi
   }
 })
+
+test("the category reader resolves to the standalone offline shell", async () => {
+  const config: NextConfig = nextConfig
+  assert.ok(config.rewrites)
+  const result = await config.rewrites()
+  const rewrites = Array.isArray(result) ? result : result.afterFiles ?? []
+  assert.deepEqual(rewrites.find((entry) => entry.source === '/offline/categories/'), {
+    source: '/offline/categories/',
+    destination: '/offline/categories/index.html',
+  })
+})

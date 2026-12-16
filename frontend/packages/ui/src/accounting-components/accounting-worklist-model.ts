@@ -5,7 +5,6 @@ import {
   readTableView,
   type SavedTableFilter,
 } from "../lib/entity-table-view"
-import { stbEnumTag } from "../lib/accounting-move-utils"
 import {
   accountingListStatus,
   type AccountingListStatus,
@@ -226,20 +225,6 @@ export function accountingWorklistRow(
   currency: string
 ): AccountingWorklistRow {
   const due = worklistTimestamp(move.invoiceDateDue)
-  const state = stbEnumTag(move.state).toLowerCase()
-  const knownPayment = [
-    "paid",
-    "notpaid",
-    "inpayment",
-    "partial",
-    "reversed",
-  ].includes(stbEnumTag(move.paymentState).toLowerCase())
-  const knownState =
-    ["draft", "cancelled", "cancel"].includes(state) ||
-    (state === "posted" &&
-      knownPayment &&
-      typeof move.amountResidual === "number" &&
-      Number.isFinite(move.amountResidual))
   const safeMove = {
     ...move,
     invoiceDateDue:
@@ -260,6 +245,6 @@ export function accountingWorklistRow(
       : undefined,
     currencyId: worklistId(move.currencyId) ?? "",
     currency,
-    status: knownState ? accountingListStatus(safeMove, kind) : "unavailable",
+    status: accountingListStatus(safeMove, kind),
   }
 }

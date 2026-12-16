@@ -49,6 +49,20 @@ def field_key(value: Any) -> str:
 
 # Deliberately excludes IDs, money, quantities, dates, status and approval fields.
 # Localized numbers/dates have their own strict rules; aliases never convert units.
+# Explicit recipe destinations. Never classify historical or payroll files
+# by filename or a few matching headers.
+SUBMITTED_REQUIRED = {
+    "mrp_workcenter": ["name", "capacity", "active"],
+    "mrp_bom": ["product_id", "product_qty", "product_uom_id"],
+    "mrp_production": ["product_id", "product_qty", "product_uom_id", "warehouse_id", "location_src_id", "location_dest_id", "picking_type_id", "date_planned_start", "date_planned_finished"],
+    "project_project": ["name", "currency_id"],
+    "project_task": ["name", "project_id"],
+    "project_timesheet": ["project_id", "employee_id", "date", "unit_amount", "currency_id"],
+    "hr_contract": ["name", "employee_id", "date_start", "wage", "currency_id"],
+    "hr_leave": ["employee_id", "leave_type_id", "date_from", "date_to", "number_of_days"],
+    "hr_payslip": ["employee_id", "struct_id", "date_from", "date_to", "basic_wage", "gross_wage", "net_wage"],
+}
+
 TEXT_RULE_FIELDS = frozenset({
     "name", "description", "internal_reference", "barcode", "first_name", "last_name",
     "title", "email", "email_secondary", "phone", "mobile", "fax", "website", "street",
@@ -72,6 +86,73 @@ OBSERVATION_FIELDS = frozenset({
 def normalized_header(value: str) -> str:
     plain = "".join(char for char in normalize("NFKD", value.casefold()) if not combining(char))
     return re.sub(r"[\W_]+", " ", plain).strip()
+
+
+def product_term(value: str) -> str:
+    """Keep punctuation, accents and qualifiers significant for exact product aliases."""
+    return " ".join(normalize("NFC", value).lower().split())
+
+
+@dataclass(frozen=True)
+class ProductTarget:
+    product_id: str
+    label: str
+    sku: str | None
+    barcode: str | None
+
+
+@dataclass(frozen=True)
+class ProductVocabulary:
+    revision: int
+    terms: dict[str, tuple[str, ProductTarget] | None]
+
+
+def parse_product_vocabulary(value: Any) -> ProductVocabulary:
+    """Parse a single API-authorized snapshot. It is never a user recipe option."""
+    keys = {"version", "organizationId", "companyId", "revision", "entries"}
+    snapshot = object_keys(value, keys, keys, "Product vocabulary")
+    positive_int(snapshot["version"], 1, "Product vocabulary version")
+    revision = positive_int(snapshot["revision"], 2_147_483_647, "Product vocabulary revision")
+    entries = snapshot["entries"]
+    if not isinstance(entries, list) or len(entries) > 100:
+        raise PreparationError("Product vocabulary exceeds the 100-entry limit.")
+
+    def identifier(raw: Any) -> str:
+        if (not isinstance(raw, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", raw)
+                or int(raw) > 2**64 - 1):
+            raise PreparationError("Product vocabulary contains an invalid identifier.")
+        return raw
+
+    def text(raw: Any) -> str:
+        result = bounded_text(raw, 160, "Product vocabulary value")
+        if result.strip().lower() in {"", "unknown"} or any(127 <= ord(c) <= 159 for c in result):
+            raise PreparationError("Product vocabulary contains an unsupported value.")
+        return result.strip()
+
+    identifier(snapshot["organizationId"])
+    identifier(snapshot["companyId"])
+    terms: dict[str, tuple[str, ProductTarget] | None] = {}
+    labels: dict[str, set[ProductTarget]] = defaultdict(set)
+    required = {"term", "productId", "label"}
+    for entry in entries:
+        object_keys(entry, required | {"sku", "barcode"}, required, "Product vocabulary entry")
+        target = ProductTarget(identifier(entry["productId"]), text(entry["label"]),
+                               text(entry["sku"]) if "sku" in entry else None,
+                               text(entry["barcode"]) if "barcode" in entry else None)
+        term = text(entry["term"])
+        key = product_term(term)
+        terms[key] = (term, target) if key not in terms else None
+        labels[product_term(target.label)].add(target)
+    # Treat a term shadowing another product or a non-unique target label as
+    # ambiguous. Never use entry order to break a tie or chain aliases.
+    for key, match in terms.items():
+        if match is not None:
+            _, target = match
+            label = product_term(target.label)
+            chained = label in terms and (terms[label] is None or terms[label][1] != target)
+            if chained or len(labels[label]) > 1 or labels.get(key, {target}) != {target}:
+                terms[key] = None
+    return ProductVocabulary(revision, terms)
 
 
 SHOP_SALE_HEADER_ALIASES = {
@@ -259,7 +340,7 @@ def parse_section(value: Any) -> Section:
     if not header < first <= last:
         raise PreparationError("A section needs a header before its ordered data records.")
     target = row["targetEntity"]
-    if not isinstance(target, str) or target not in {"product", "contact", "stock_location", "source_observation", "farm_event"}:
+    if not isinstance(target, str) or target not in {*SUBMITTED_REQUIRED, "product", "contact", "stock_location", "source_observation", "farm_event"}:
         raise PreparationError("This destination requires a registered preparation contract.")
     headers = row["expectedHeaders"]
     if (not isinstance(headers, list) or not 1 <= len(headers) <= 200
@@ -440,20 +521,26 @@ def parse_date(raw: str, order: str = "iso") -> dict[str, str]:
         return {"precision": "invalid", "raw": raw}
 
 
-def apply_text_rules(value: str | None, field: str, section: Section) -> str | None:
+def text_rule_result(value: str | None, field: str, section: Section) -> tuple[str | None, bool]:
     if value is None:
-        return None
+        return None, False
     candidate = value
     for rule in section.transforms:
         if rule["field"] == field:
             candidate = {"trim": str.strip, "uppercase": str.upper, "lowercase": str.lower}[rule["operation"]](candidate)
+    alias_applied = False
     for rule in section.aliases:
         if rule["field"] == field and rule["from"] == candidate:
+            alias_applied = candidate != rule["to"]
             candidate = rule["to"]
             break
     if len(candidate.encode("utf-8")) > 2000:
         raise PreparationError("A transformed value exceeds the source review field limit.")
-    return candidate
+    return candidate, alias_applied
+
+
+def apply_text_rules(value: str | None, field: str, section: Section) -> str | None:
+    return text_rule_result(value, field, section)[0]
 
 
 def reconcile_identities(records: list[dict]) -> list[dict]:

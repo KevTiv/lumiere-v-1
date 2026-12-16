@@ -35,3 +35,10 @@ export function operatingCompanyCurrencyCode(
   const code = String(currency?.code ?? "").trim().toUpperCase()
   return code === "" ? undefined : code
 }
+
+/** Forms may provide a scalar or the company lookup result. Callers validate the ID. */
+export function currencyIdFromLookup(value: unknown): unknown {
+  return typeof value === "object" && value !== null && "currencyId" in value
+    ? value.currencyId
+    : value
+}

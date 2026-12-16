@@ -82,8 +82,14 @@ export async function expectAuthenticatedShell(page: Page) {
   await expect(accountMenu).toHaveCount(1, { timeout: 30_000 })
   await expect(accountMenu).toBeVisible()
   const accountWasOpen = (await accountMenu.getAttribute("aria-expanded")) === "true"
-  if (!accountWasOpen) await accountMenu.click()
-  await expect(page.getByTestId("workspace-user")).toBeVisible()
+  // On a fresh sign-in the streamed trigger may be visible before hydration.
+  // Only retry opening a closed menu, and still require the account controls.
+  await expect(async () => {
+    if ((await accountMenu.getAttribute("aria-expanded")) !== "true") {
+      await accountMenu.click({ timeout: 3_000 })
+    }
+    await expect(page.getByTestId("workspace-user")).toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 20_000 })
   await expect(page.getByTestId("workspace-sign-out")).toBeVisible()
   if (!accountWasOpen) {
     await page.keyboard.press("Escape")
@@ -210,7 +216,10 @@ export async function openEntityCreate(
   tabId: string,
   formId: string,
 ) {
-  await gotoModule(page, route, moduleId)
+  // For a module root, land on the requested tab before the task-area picker mounts.
+  // Keep explicit deep links and their existing record or company filters intact.
+  const target = route === `/${moduleId}` ? `${route}?tab=${encodeURIComponent(tabId)}` : route
+  await gotoModule(page, target, moduleId)
   await selectModuleTab(page, moduleId, tabId)
   const createBtn = (await currentModuleView(page, moduleId)).getByTestId(`module-create-${moduleId}-${tabId}`)
   // click scrolls and retries if a streamed render replaces the button.
@@ -746,7 +755,7 @@ export async function waitForPurchaseOrderState(
 ): Promise<void> {
   const deadline = Date.now() + 30_000
   while (Date.now() < deadline) {
-    const res = await page.request.get("/api/query/purchase-orders")
+    const res = await page.request.get("/api/query/purchase-orders", { maxRetries: 2 })
     if (res.ok()) {
       const json = (await res.json()) as { data?: Record<string, unknown>[] }
       const row = (json.data ?? []).find((r) => scalarQueryId(r.id) === orderId)

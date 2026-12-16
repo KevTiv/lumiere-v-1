@@ -1,5 +1,6 @@
 "use client"
 
+import { SUBMITTED_ROW_ENTITIES } from "@lumiere/query-hooks/hooks/csv-import-request"
 import { useEffect, useId, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useErpSession } from "@lumiere/erp-session"
@@ -241,6 +242,21 @@ function PreparationEditor({
             },
           )}
         </p>
+      )}
+      {!!task.coverage?.shopSalesTotals?.length && (
+        <div className="space-y-1 text-sm">
+          <h4 className="font-medium">{t("settings.importPreparation.shopSalesTotals", { defaultValue: "Prepared Shop Sales totals" })}</h4>
+          <ul className="space-y-1">
+            {task.coverage.shopSalesTotals.map(({ currency, rows, amount }) => (
+              <li key={currency}>
+                {t("settings.importPreparation.shopSalesTotal", {
+                  defaultValue: "{{currency}} {{amount}} · {{count}} source rows",
+                  currency, amount, count: rows,
+                })}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {task.coverage?.files.some((file) => file.error) && (
         <ul className="list-disc pl-5 text-sm">
@@ -680,9 +696,11 @@ function SectionEditor({
   const change = (patch: Partial<ImportPreparationSection>) =>
     onChange({ ...section, ...patch })
   const fieldLabel = (field: PreparationField) =>
-    t(`settings.importPreparation.fields.${field}`, {
-      defaultValue: preparationFieldLabels[field],
-    })
+    field === "type_" && section.targetEntity === "mrp_bom"
+      ? t("manufacturing.billsOfMaterials.columns.type")
+      : t(`settings.importPreparation.fields.${field}`, {
+          defaultValue: preparationFieldLabels[field],
+        })
   return (
     <div className="space-y-3 rounded border p-3">
       <div className="grid gap-3 md:grid-cols-2">
@@ -761,6 +779,10 @@ function SectionEditor({
                 defaultValue: "Warehouse locations",
               }),
             },
+            ...SUBMITTED_ROW_ENTITIES.map((value) => ({
+              value,
+              label: t(`settings.importTask.nativeEntity.${value}`),
+            })),
           ]}
         />
         <TextField
@@ -912,9 +934,11 @@ function SectionReuseRules({
 }) {
   const { t } = useTranslation()
   const fieldLabel = (field: PreparationField) =>
-    t(`settings.importPreparation.fields.${field}`, {
-      defaultValue: preparationFieldLabels[field],
-    })
+    field === "type_" && section.targetEntity === "mrp_bom"
+      ? t("manufacturing.billsOfMaterials.columns.type")
+      : t(`settings.importPreparation.fields.${field}`, {
+          defaultValue: preparationFieldLabels[field],
+        })
   const textFields = editablePreparationTextFields(section)
   const identityFields = identityPreparationFields(section)
   const selectedIdentities = section.identityFields ?? []
@@ -1412,6 +1436,53 @@ function ReportControls({ files }: { files: CoverageFile[] }) {
   )
 }
 
+function ReconciliationProductDetails({
+  evidence,
+  conflict,
+}: {
+  evidence?: ImportCoverage["reconciliation"][number]["productEvidence"]
+  conflict?: ImportCoverage["reconciliation"][number]["productConflict"]
+}) {
+  const { t } = useTranslation()
+  const details = evidence ?? conflict
+  if (!details) return null
+
+  const reason = "value" in details ? {
+    source_sku: t("settings.importPreparation.matchingSourceSku", {
+      defaultValue: "Matching source SKU {{value}}", value: details.value,
+    }),
+    source_barcode: t("settings.importPreparation.matchingSourceBarcode", {
+      defaultValue: "Matching source barcode {{value}}", value: details.value,
+    }),
+    reviewed_alias: t("settings.importPreparation.reviewedProductAlias", {
+      defaultValue: "Reviewed product alias · {{value}}", value: details.value,
+    }),
+  }[details.kind] : {
+    unconfirmed_label: t("settings.importPreparation.unconfirmedProductLabel", {
+      defaultValue: "These labels need a matching SKU, barcode, or reviewed product alias.",
+    }),
+    conflicting_identifiers: t("settings.importPreparation.conflictingProductIdentifiers", {
+      defaultValue: "Check the different product identifiers in the source rows.",
+    }),
+    conflicting_variant: t("settings.importPreparation.conflictingProductVariant", {
+      defaultValue: "Check which product variant was sold. The source rows describe different variants.",
+    }),
+  }[details.kind]
+  return (
+    <div className="mt-1 space-y-1">
+      <p className="break-words">{reason}</p>
+      <p className="text-muted-foreground">{t("settings.importPreparation.originalProductLabels", {
+        defaultValue: "Original product labels",
+      })}</p>
+      <ul className="list-disc space-y-1 pl-5">
+        {details.labels.map((label, index) => (
+          <li key={index} className="whitespace-pre-wrap break-words">{label}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 function ReconciliationCoverage({
   groups,
   files,
@@ -1458,22 +1529,28 @@ function ReconciliationCoverage({
       <summary className="cursor-pointer font-medium">
         {t("settings.importPreparation.reconciliationGroups", {
           defaultValue:
-            "{{count}} source overlap or identity groups need review",
+            "{{count}} source overlap or identity groups",
           count: groups.length,
         })}
       </summary>
       <p>
         {t("settings.importPreparation.reconciliationBoundary", {
           defaultValue:
-            "These comparisons hold source rows for review. They do not establish a payment, overwrite existing records, or combine report totals.",
+            "Matching records with a retained row count once in the proposal. Other groups need review.",
         })}
       </p>
       <ul className="space-y-2">
-        {groups.slice(page * 50, (page + 1) * 50).map((group, index) => (
+        {groups.slice(page * 50, (page + 1) * 50).map(({ retainedSource, sources, status, productEvidence, productConflict }, index) => (
           <li key={page * 50 + index} className="rounded border p-2">
-            <p className="font-medium">{statusLabel(group.status)}</p>
+            <p className="font-medium">{retainedSource
+              ? t("settings.importPreparation.reconciledRecord", { defaultValue: "Matching rows counted once" })
+              : statusLabel(status)}</p>
+            <ReconciliationProductDetails evidence={productEvidence} conflict={productConflict} />
             <ul className="mt-2 grid gap-2 sm:grid-cols-2">
-              {group.sources.slice(0, 10).map((source) => {
+              {(retainedSource
+                ? [retainedSource, ...sources.filter(source => JSON.stringify(source) !== JSON.stringify(retainedSource)).slice(0, 9)]
+                : sources.slice(0, 10)
+              ).map((source) => {
                 const key = JSON.stringify([
                   source.fileName,
                   source.sourceSha256,
@@ -1506,6 +1583,9 @@ function ReconciliationCoverage({
                       {" · "}
                       {source.sourceSha256.slice(0, 12)}
                     </p>
+                    {retainedSource ? <p>{source === retainedSource
+                      ? t("settings.importPreparation.retainedSource", { defaultValue: "Used in the proposal" })
+                      : t("settings.importPreparation.repeatedSource", { defaultValue: "Kept as duplicate evidence" })}</p> : null}
                     {controls.map((control) => (
                       <div
                         key={JSON.stringify([control.sectionKey, control.row])}
@@ -1518,12 +1598,12 @@ function ReconciliationCoverage({
                 )
               })}
             </ul>
-            {group.sources.length > 10 && (
+            {sources.length > 10 && (
               <p>
                 {t("settings.importPreparation.otherRecords", {
                   defaultValue:
                     "Plus {{count}} other source records in this group.",
-                  count: group.sources.length - 10,
+                  count: sources.length - 10,
                 })}
               </p>
             )}

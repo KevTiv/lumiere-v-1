@@ -6,6 +6,7 @@
  * three-way match.
  */
 
+import { accountMoveState } from "@lumiere/erp-shared/state-registry"
 import { firstNonNullKey, type RowValueMap } from "@lumiere/erp-shared/row-values"
 import type { WorkflowAction, WorkflowExecuteContext } from "../core/action"
 import { recordRef } from "../core/record-ref"
@@ -48,9 +49,10 @@ export function isInvoiceLikeMoveType(moveType: unknown): boolean {
 
 /** A draft invoice/refund; other draft entries post through `post_account_move`. */
 export function isInvoicePostable(row: RowValueMap): boolean {
+  const state = accountMoveState.decode(row.state)
   return (
     isInvoiceLikeMoveType(firstNonNullKey(row, "moveType", "move_type")) &&
-    normalizedTag(firstNonNullKey(row, "state")) === "draft"
+    state.kind === "known" && state.id === "Draft"
   )
 }
 
@@ -61,7 +63,8 @@ export function isInvoicePostable(row: RowValueMap): boolean {
  */
 export function observePostedInvoice(moveId: string, moves: readonly RowValueMap[]): ObservedTransition {
   const move = moves.find((row) => rowId(row) === moveId)
-  if (!move || normalizedTag(firstNonNullKey(move, "state")) !== "posted") return {}
+  const state = accountMoveState.decode(move?.state)
+  if (state.kind !== "known" || state.id !== "Posted") return {}
   return { outcome: "applied", next: recordRef(invoiceWorkflow.resource, moveId, invoiceWorkflow.module) }
 }
 

@@ -1,6 +1,7 @@
 'use client';
 
 import { useTranslation } from '@lumiere/i18n';
+import type { ReactNode } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { cn } from '../lib/utils';
 
@@ -15,6 +16,8 @@ export interface HistoryFieldDiffRow {
   label: string;
   before: HistoryDiffValue;
   after: HistoryDiffValue;
+  status?: ReactNode;
+  action?: ReactNode;
 }
 
 interface HistoryFieldDiffProps {
@@ -25,14 +28,42 @@ interface HistoryFieldDiffProps {
   valueTestIdPrefix?: string;
 }
 
+/** Match only whole tokens at the edges. Keep long values intact and avoid quadratic text comparisons. */
+function highlightEdit(before: string, after: string) {
+  if (!before || !after || before.length + after.length > 4096) return { before, after };
+  const left = before.split(/(\s+)/);
+  const right = after.split(/(\s+)/);
+  const limit = Math.min(left.length, right.length);
+  let start = 0;
+  while (start < limit && left[start] === right[start]) start++;
+  let end = 0;
+  while (end < limit - start && left.at(-end - 1) === right.at(-end - 1)) end++;
+  if (!start && !end) return { before, after };
+
+  function side(tokens: string[], removed: boolean) {
+    const stop = tokens.length - end;
+    const changed = tokens.slice(start, stop).join("");
+    if (!changed) return tokens.join("");
+    return <>
+      {tokens.slice(0, start).join("")}
+      {removed
+        ? <del className="rounded-sm bg-destructive/20 no-underline">{changed}</del>
+        : <ins className="rounded-sm bg-success/25 no-underline">{changed}</ins>}
+      {tokens.slice(stop).join("")}
+    </>;
+  }
+  return { before: side(left, true), after: side(right, false) };
+}
+
 interface DiffValueCellProps {
+  highlighted?: ReactNode;
   label: string;
   value: HistoryDiffValue;
   mark: 'added' | 'removed' | null;
   testId?: string;
 }
 
-function DiffValueCell({ label, value, mark, testId }: DiffValueCellProps) {
+function DiffValueCell({ label, value, mark, testId, highlighted }: DiffValueCellProps) {
   const { t } = useTranslation();
   let text: string;
   switch (value.kind) {
@@ -58,7 +89,7 @@ function DiffValueCell({ label, value, mark, testId }: DiffValueCellProps) {
   return (
     <div
       className={cn(
-        'grid min-w-0 grid-cols-[1rem_minmax(0,1fr)] items-start gap-2 px-3 py-2',
+        'grid min-w-0 grid-cols-[1rem_minmax(0,1fr)] items-start gap-2 px-3 py-[min(0.5rem,var(--table-cell-y))]',
         mark === 'added' && 'bg-success/10 dark:bg-success/15',
         mark === 'removed' && 'bg-destructive/10 dark:bg-destructive/15',
       )}
@@ -83,7 +114,7 @@ function DiffValueCell({ label, value, mark, testId }: DiffValueCellProps) {
           )}
           data-testid={testId}
         >
-          {text}
+          {highlighted ?? text}
         </span>
       </div>
     </div>
@@ -108,7 +139,9 @@ export function HistoryFieldDiff({
       )}
       data-testid="history-field-diff"
     >
-      {fields.map(({ id, label, before, after }) => {
+      {fields.map(({ id, label, before, after, status, action }) => {
+        const edit = before.kind === 'value' && after.kind === 'value' && before.value && after.value
+          ? highlightEdit(before.value, after.value) : undefined;
         const changed =
           before.kind === 'value' &&
           after.kind === 'value' &&
@@ -118,24 +151,28 @@ export function HistoryFieldDiff({
         const added =
           after.kind === 'value' && (changed || before.kind === 'absent');
         return (
-          <div key={id} className="min-w-0">
-            <dt className="border-b border-border bg-muted/50 px-3 py-1.5 text-xs font-medium [overflow-wrap:anywhere]">
+          <div key={id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-stretch">
+            <dt className={cn("border-b border-border bg-muted/50 px-3 py-1.5 text-xs font-medium [overflow-wrap:anywhere]", !status && "col-span-full")}>
               {label}
             </dt>
-            <dd className="grid min-w-0 grid-cols-1 divide-y divide-border @min-[35rem]/history-diff:grid-cols-2 @min-[35rem]/history-diff:divide-x @min-[35rem]/history-diff:divide-y-0">
+            {status && <dd className="flex items-center border-b border-border bg-muted/50 pe-3">{status}</dd>}
+            <dd className="col-span-full grid min-w-0 grid-cols-1 divide-y divide-border @min-[35rem]/history-diff:grid-cols-2 @min-[35rem]/history-diff:divide-x @min-[35rem]/history-diff:divide-y-0">
               <DiffValueCell
                 label={beforeLabel ?? t('recordChanges.beforeThisSave')}
                 value={before}
+                highlighted={edit?.before}
                 mark={removed ? 'removed' : null}
                 testId={valueTestIdPrefix && `${valueTestIdPrefix}-before`}
               />
               <DiffValueCell
                 label={afterLabel ?? t('recordChanges.afterThisSave')}
                 value={after}
+                highlighted={edit?.after}
                 mark={added ? 'added' : null}
                 testId={valueTestIdPrefix && `${valueTestIdPrefix}-after`}
               />
             </dd>
+            {action && <dd className="col-span-full px-3 py-2">{action}</dd>}
           </div>
         );
       })}

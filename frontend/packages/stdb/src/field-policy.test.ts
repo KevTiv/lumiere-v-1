@@ -3,6 +3,7 @@ import { test } from 'node:test'
 
 import {
   RESOURCE_REGISTRY,
+  resolveReadColumns,
   resolveHttpSqlColumns,
   selectCompanyScopedSql,
   sqlColumnListForGeneratedType,
@@ -95,4 +96,25 @@ test('finance browser SQL retains tenant predicates while resolving owner relati
   assert.equal(subscriptionQueriesForResource('expenses', { fieldAccess }), null)
   const asset = selectCompanyScopedSql('account-assets', 'account_asset', 33, access('account_asset', ['depreciation_board_ids']), '')
   assert.match(asset, /id, company_id, depreciation_board_ids FROM account_asset WHERE company_id = 33$/)
+})
+
+test('field selection combines matching reads and recognizes additional subject roles only', () => {
+  const resource = 'subscription-lines'
+  const context = {
+    ...access(resource),
+    roleIds: [9, 42],
+    fieldPermissions: [
+      { resource, action: { Read: [] }, subject_role_id: '42', allowed_fields: ['quantity'] },
+      { resource, action: 'READ', roleId: 9, allowedFields: ['quantity', 'price_unit'] },
+      { resource, action: 'read', subjectUserHex: '0xACTOR', allowedFields: ['product_id'] },
+      { resource, action: 'read', roleId: 42, allowedFields: ['discount'] },
+      { resource, action: 'read', allowedFields: ['active'] },
+      { resource, action: 'write', roleId: 9, allowedFields: ['company_id'] },
+    ],
+  }
+  assert.deepEqual(resolveReadColumns(resource, context), [
+    ...RESOURCE_REGISTRY[resource].mandatory, 'quantity', 'price_unit', 'product_id',
+  ])
+  assert.equal(resolveReadColumns(resource, { ...context, roleName: 'owner', isSuperuser: true }), null)
+  assert.equal(resolveReadColumns(resource, { ...context, roleName: 'admin', rolePermissions: ['*:*'] }), null)
 })

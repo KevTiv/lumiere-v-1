@@ -17,6 +17,7 @@
  *   # Preflight only (token already in STDB_SERVER_TOKEN)
  *   STDB_SERVER_TOKEN=... STDB_MODULE=... node scripts/e2e-local-stdb-token.mjs --verify
  */
+import { isLocalStdbHost } from './lib/stdb-host.mjs'
 import { readFileSync, existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -28,16 +29,6 @@ const host = (process.env.E2E_STDB_HOST ?? process.env.STDB_HOST ?? 'http://127.
 )
 const cliConfigPath =
   process.env.E2E_STDB_CLI_CONFIG?.trim() || join(homedir(), '.config', 'spacetime', 'cli.toml')
-
-function isLocalHost(hostUrl) {
-  try {
-    const u = new URL(hostUrl.startsWith('http') ? hostUrl : `https://${hostUrl}`)
-    const h = u.hostname.toLowerCase()
-    return h === 'localhost' || h === '127.0.0.1' || h === '::1'
-  } catch {
-    return false
-  }
-}
 
 function readCliToken() {
   if (!existsSync(cliConfigPath)) return null
@@ -56,7 +47,7 @@ function loginLocal({ forceLogout = false } = {}) {
     spawnSync('spacetime', [...cliArgs, 'logout'], { stdio: 'ignore' })
   }
 
-  const serverArg = isLocalHost(host) ? 'local' : host
+  const serverArg = isLocalStdbHost(host) ? 'local' : host
   const result = spawnSync(
     'spacetime',
     [...cliArgs, 'login', '--server-issued-login', serverArg, '--no-browser'],

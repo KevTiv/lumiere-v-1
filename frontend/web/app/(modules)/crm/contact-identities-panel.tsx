@@ -1,5 +1,6 @@
 "use client"
 
+import { contactIdentityKind, contactVerificationState, type ContactVerificationStateId } from "@lumiere/erp-shared/state-registry"
 import { useMemo, useState } from "react"
 import {
   ArchiveIcon,
@@ -31,7 +32,7 @@ import {
   useUpdateContactIdentity,
 } from "@lumiere/query-hooks/hooks/crm"
 import { nullableBigIntU64 as asId, unwrapSome as optionValue } from "@lumiere/erp-shared/form-coercion"
-import type { ContactIdentityKind } from "@lumiere/stdb/types"
+import { contactIdentityKindLabels, contactVerificationLabels } from "@lumiere/i18n/state-labels"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -52,34 +53,6 @@ import {
 } from "@/components/ui/empty"
 
 type Row = Record<string, unknown>
-type IdentityKindName = "Primary" | "WhatsApp" | "MobileMoney"
-type VerificationStateName = "Unverified" | "Pending" | "Verified" | "Failed" | "OptedOut"
-
-const IDENTITY_KINDS: Array<{ value: IdentityKindName; label: string }> = [
-  { value: "Primary", label: "Primary phone" },
-  { value: "WhatsApp", label: "WhatsApp" },
-  { value: "MobileMoney", label: "Mobile money" },
-]
-
-const VERIFICATION_STATES: Array<{ value: VerificationStateName; label: string }> = [
-  { value: "Unverified", label: "Unverified" },
-  { value: "Pending", label: "Pending" },
-  { value: "Verified", label: "Verified" },
-  { value: "Failed", label: "Failed" },
-  { value: "OptedOut", label: "Opted out" },
-]
-
-function enumName(value: unknown): string {
-  if (value != null && typeof value === "object" && "tag" in value) {
-    return String((value as { tag: unknown }).tag)
-  }
-  return String(value ?? "")
-}
-
-function enumValue<T>(tag: string): T {
-  return { tag } as T
-}
-
 function stringValue(value: unknown): string {
   return typeof value === "string" ? value.trim() : ""
 }
@@ -100,21 +73,7 @@ function rowId(row: Row): bigint | null {
   return asId(row.id)
 }
 
-function identityKind(row: Row): IdentityKindName {
-  const kind = enumName(row.kind)
-  return IDENTITY_KINDS.some((option) => option.value === kind)
-    ? (kind as IdentityKindName)
-    : "Primary"
-}
-
-function verificationState(row: Row): VerificationStateName {
-  const state = enumName(row.verificationState ?? row.verification_state)
-  return VERIFICATION_STATES.some((option) => option.value === state)
-    ? (state as VerificationStateName)
-    : "Unverified"
-}
-
-function identityStateVariant(state: VerificationStateName) {
+function identityStateVariant(state: ContactVerificationStateId | undefined) {
   if (state === "Verified") return "default" as const
   if (state === "Failed" || state === "OptedOut") return "destructive" as const
   return "secondary" as const
@@ -174,7 +133,7 @@ export function ContactIdentitiesPanel({
     () =>
       contactIdentityForm(t, {
         mode: editingIdentity ? "edit" : "create",
-        kind: editingIdentity ? identityKind(editingIdentity) : "Primary",
+        kind: editingIdentity ? contactIdentityKind.id(editingIdentity.kind) : "Primary",
         isPreferred: editingIdentity
           ? Boolean(editingIdentity.isPreferred ?? editingIdentity.is_preferred)
           : true,
@@ -187,10 +146,12 @@ export function ContactIdentitiesPanel({
     try {
       setIdentityFormError(null)
       if (identityDialog === "create") {
+        const kind = formData.kind ?? "Primary"
+        if (!contactIdentityKind.isId(kind)) throw new Error("Invalid phone identity kind")
         await createIdentity.mutateAsync({
           contactId,
           companyId: companyId && companyId > 0n ? companyId : undefined,
-          kind: enumValue<ContactIdentityKind>(stringValue(formData.kind) || "Primary"),
+          kind: { tag: kind },
           rawValue,
           isPreferred: booleanValue(formData.isPreferred),
           verificationState: undefined,
@@ -295,14 +256,15 @@ export function ContactIdentitiesPanel({
             <ModuleDataNotice state={identityState} />
           ) : identities.length > 0 ? identities.map((identity) => {
             const id = rowId(identity)
-            const state = verificationState(identity)
+            const kind = contactIdentityKind.id(identity.kind)
+            const state = contactVerificationState.id(identity.verificationState ?? identity.verification_state)
             return (
               <div key={String(id)} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
                 <div className="flex min-w-0 flex-col gap-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium">{displayMasked(identity)}</span>
-                    <Badge variant="outline">{IDENTITY_KINDS.find((option) => option.value === identityKind(identity))?.label ?? identityKind(identity)}</Badge>
-                    <Badge variant={identityStateVariant(state)}>{VERIFICATION_STATES.find((option) => option.value === state)?.label ?? state}</Badge>
+                    <Badge variant="outline">{kind ? contactIdentityKindLabels.label(kind, t) : "—"}</Badge>
+                    <Badge variant={identityStateVariant(state)}>{state ? contactVerificationLabels.label(state, t) : "—"}</Badge>
                     {Boolean(identity.isPreferred ?? identity.is_preferred) ? <Badge variant="secondary">Preferred</Badge> : null}
                   </div>
                   <span className="text-xs text-muted-foreground">The full number is never displayed in this workspace.</span>

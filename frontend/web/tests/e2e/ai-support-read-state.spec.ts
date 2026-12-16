@@ -45,7 +45,14 @@ test("skills runs use selected-company reads and show a cancellation rejection o
       await route.fulfill({ status: 503, json: { error: "Runs unavailable" } })
       return
     }
-    await route.fulfill({ json: { data: [{ id: runId, companyId, runKey: "Selected company run", status: "running" }] } })
+    await route.fulfill({
+      json: {
+        data: [
+          { id: "900", companyId, runKey: "Another run", status: "running" },
+          { id: runId, companyId, runKey: "Selected company run", status: "running" },
+        ],
+      },
+    })
   })
   await page.route("**/api/operations/erp.cancel_ai_agent_run", async (route) => {
     expect(route.request().postDataJSON()).toMatchObject({ companyId, runId })
@@ -62,6 +69,19 @@ test("skills runs use selected-company reads and show a cancellation rejection o
   const run = panel.getByRole("listitem").filter({ hasText: "Selected company run" })
   await run.getByRole("button", { name: "Cancel", exact: true }).click()
   await expect(run.getByRole("alert")).toHaveText("This run has already finished.")
+  await expect(panel.getByRole("listitem").filter({ hasText: "Another run" }).getByRole("alert")).toHaveCount(0)
+})
+
+test("skills runs distinguish denied access from a retryable company read", async ({ page }) => {
+  await page.route((url) => url.pathname === "/api/query/ai-agent-runs", async (route) => {
+    await route.fulfill({ status: 403, json: { error: "Forbidden" } })
+  })
+
+  await page.goto("/ai-skills")
+  const panel = page.getByTestId("ai-agent-runs-panel")
+  await expect(panel.getByRole("status")).toContainText("You do not have access to these records.")
+  await expect(panel.getByRole("button", { name: "Retry" })).toHaveCount(0)
+  await expect(panel.getByRole("listitem")).toHaveCount(0)
 })
 
 test("skills assignments distinguish unavailable and verified empty lists", async ({ page }) => {

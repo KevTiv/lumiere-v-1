@@ -11,6 +11,7 @@ use stdb_client::normalize_spacetime_identity_header;
 
 fn test_config(server_token: Option<&str>, dev_mock_org_id: Option<u64>) -> Config {
     Config {
+        offline_grants: None,
         port: 8082,
         stdb_host: "http://127.0.0.1:3000".into(),
         stdb_module: "test-module".into(),
@@ -36,6 +37,7 @@ fn test_config(server_token: Option<&str>, dev_mock_org_id: Option<u64>) -> Conf
         report_artifact_store: ReportArtifactStoreConfig::Local {
             root: std::env::temp_dir().join("lumiere-owner-reports-test"),
         },
+        document_git_exports: Default::default(),
         document_blob_store: DocumentBlobStoreConfig::Local {
             root: std::env::temp_dir().join("lumiere-document-blobs-test"),
         },

@@ -13,7 +13,10 @@ use crate::accounting::fiscal_periods::{account_period, close_account_period};
 use crate::accounting::journal_entries::{account_move, account_move_line};
 use crate::core::persistence::{organization_commit, organization_row_change};
 use crate::inventory::product::product;
-use crate::inventory::stock::{stock_move, stock_quant};
+use crate::inventory::stock::{
+    reserve_stock_quant, stock_move, stock_quant, unreserve_stock_quant, StockQuantReserveParams,
+    StockQuantUnreserveParams,
+};
 use crate::manufacturing::bill_of_materials::{create_bom, mrp_bom, BomLineInput, CreateBomParams};
 use crate::manufacturing::costing::{
     configure_manufacturing_valuation, configure_workcenter_cost_rate, mrp_production_cost,
@@ -21,10 +24,10 @@ use crate::manufacturing::costing::{
     ConfigureManufacturingValuationParams,
 };
 use crate::manufacturing::manufacturing_orders::{
-    confirm_manufacturing_order, consume_mo_materials, finish_manufacturing_order,
-    finish_workorder, mrp_production, mrp_workorder, produce_manufacturing_order,
-    start_manufacturing_order, start_workorder, update_manufacturing_order, MrpProduction,
-    UpdateManufacturingOrderParams,
+    cancel_manufacturing_order, check_mo_availability, confirm_manufacturing_order,
+    consume_mo_materials, finish_manufacturing_order, finish_workorder, mrp_production,
+    mrp_workorder, produce_manufacturing_order, start_manufacturing_order, start_workorder,
+    update_manufacturing_order, MrpProduction, UpdateManufacturingOrderParams,
 };
 use crate::manufacturing::work_centers::{
     log_workcenter_productivity, CreateWorkcenterProductivityParams,
@@ -170,10 +173,7 @@ fn valuation_config(
     })
 }
 
-fn fractional_production(
-    ctx: &ReducerContext,
-    fixture: &OrgFixture,
-) -> Result<MrpProduction, String> {
+fn equal_ratio_bom(ctx: &ReducerContext, fixture: &OrgFixture) -> Result<u64, String> {
     let product = ctx
         .db
         .product()
@@ -222,7 +222,15 @@ fn fractional_production(
             bom.organization_id == fixture.organization_id && bom.company_id == fixture.company_id
         })
         .ok_or("fractional BOM missing")?;
-    let mo = create_test_production_with_bom(ctx, fixture, "COV07K-FRACTIONAL-COST", Some(bom.id))?;
+    Ok(bom.id)
+}
+
+fn fractional_production(
+    ctx: &ReducerContext,
+    fixture: &OrgFixture,
+) -> Result<MrpProduction, String> {
+    let bom_id = equal_ratio_bom(ctx, fixture)?;
+    let mo = create_test_production_with_bom(ctx, fixture, "COV07K-FRACTIONAL-COST", Some(bom_id))?;
     update_manufacturing_order(
         ctx,
         fixture.organization_id,
@@ -245,6 +253,128 @@ fn fractional_production(
         .id()
         .find(&mo.id)
         .ok_or("fractional MO missing".to_string())
+}
+
+/// Exercise actual reducer transitions against the fixture's 100 units.
+pub(super) fn test_competing_component_reservations(ctx: &ReducerContext) -> Result<(), String> {
+    ensure_test_superuser(ctx)?;
+    let fixture = OrgFixture::seed_minimal(ctx)?;
+    let org = fixture.organization_id;
+    let company = fixture.company_id;
+    let bom_id = equal_ratio_bom(ctx, &fixture)?;
+    let make_order = |origin: &str| -> Result<u64, String> {
+        let mo = create_test_production_with_bom(ctx, &fixture, origin, Some(bom_id))?;
+        update_manufacturing_order(
+            ctx,
+            org,
+            company,
+            mo.id,
+            UpdateManufacturingOrderParams {
+                product_qty: Some(60.0),
+                date_planned_start: None,
+                date_planned_finished: None,
+                date_deadline: None,
+                origin: None,
+                // A caller-supplied payload must never count as a reservation.
+                metadata: Some(Some(
+                    r#"{"reservation_state":"reserved","mo_materials_v1":{}}"#.into(),
+                )),
+            },
+        )?;
+        confirm_manufacturing_order(ctx, org, company, mo.id)?;
+        Ok(mo.id)
+    };
+    let balance = |quantity: f64, reserved: f64| -> Result<u64, String> {
+        let quant = ctx
+            .db
+            .stock_quant()
+            .quant_by_product()
+            .filter(&fixture.product_id)
+            .find(|q| q.company_id == company && q.location_id == fixture.location_id)
+            .ok_or("material fixture quant missing")?;
+        near(quant.quantity, quantity, "material stock")?;
+        near(quant.reserved_quantity, reserved, "material reservation")?;
+        near(
+            quant.available_quantity,
+            quantity - reserved,
+            "material ATP",
+        )?;
+        near(quant.value, quantity * quant.cost, "material value")?;
+        Ok(quant.id)
+    };
+    let verify = |mo_id: u64, state: &str| -> Result<(), String> {
+        let mo = ctx
+            .db
+            .mrp_production()
+            .id()
+            .find(&mo_id)
+            .ok_or("material MO missing")?;
+        let reserved = state == "reserved";
+        if mo.reservation_state != state
+            || (mo.availability == "available") != reserved
+            || (mo.components_availability_state == "available") != reserved
+            || mo.components_availability.is_empty() == reserved
+            || mo.move_raw_ids.len() != usize::from(state == "consumed")
+        {
+            return Err(format!(
+                "MO {mo_id} material state mismatch, expected {state}"
+            ));
+        }
+        Ok(())
+    };
+    let first = make_order("RESERVE-FIRST")?;
+    let second = make_order("RESERVE-SECOND")?;
+    check_mo_availability(ctx, org, company, first)?;
+    check_mo_availability(ctx, org, company, first)?;
+    verify(first, "reserved")?;
+    let quant_id = balance(100.0, 60.0)?;
+    let shortage = check_mo_availability(ctx, org, company, second)
+        .err()
+        .ok_or("competing order oversold stock")?;
+    if !shortage.contains("shortage 20") {
+        return Err(format!("missing competition shortage: {shortage}"));
+    }
+    start_manufacturing_order(ctx, org, company, second)?;
+    if consume_mo_materials(ctx, org, company, second).is_ok()
+        || unreserve_stock_quant(
+            ctx,
+            org,
+            quant_id,
+            StockQuantUnreserveParams {
+                company_id: Some(company),
+                unreserve_qty: 1.0,
+            },
+        )
+        .is_ok()
+    {
+        return Err("another order or generic unreserve stole reserved stock".into());
+    }
+    verify(second, "none")?;
+    balance(100.0, 60.0)?;
+    cancel_manufacturing_order(ctx, org, company, first)?;
+    cancel_manufacturing_order(ctx, org, company, first)?;
+    verify(first, "released")?;
+    balance(100.0, 0.0)?;
+    // A non-MO reservation must survive both reservation and consumption.
+    reserve_stock_quant(
+        ctx,
+        org,
+        quant_id,
+        StockQuantReserveParams {
+            company_id: Some(company),
+            reserve_qty: 10.0,
+        },
+    )?;
+    check_mo_availability(ctx, org, company, second)?;
+    balance(100.0, 70.0)?;
+    consume_mo_materials(ctx, org, company, second)?;
+    consume_mo_materials(ctx, org, company, second)?;
+    verify(second, "consumed")?;
+    if check_mo_availability(ctx, org, company, second).is_ok() {
+        return Err("consumed materials could be reserved again".into());
+    }
+    balance(40.0, 10.0)?;
+    Ok(())
 }
 
 pub fn test_actual_cost_and_posted_valuation(ctx: &ReducerContext) -> Result<(), String> {

@@ -1,6 +1,7 @@
 import { useTranslation } from "@lumiere/i18n"
 import { useQuery } from "@tanstack/react-query"
 import { useCurrencies } from "@lumiere/query-hooks/hooks/settings"
+import { KpiStrip, type KpiStripTile } from "@lumiere/ui/components/kpi-strip"
 import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import {
   FarmApiError,
@@ -8,8 +9,11 @@ import {
   farmDateLabel,
   farmRequest,
   type FarmBatchDetail,
+  type FarmEvent,
   type FarmMetric,
 } from "./farm-batch-model"
+import { FarmPerformanceCharts } from "./farm-performance-charts"
+import { FarmScenario } from "./farm-scenario"
 
 const unavailableNotes = {
   missingIntake: "farmBatches.recordTheOpeningIntake",
@@ -93,14 +97,17 @@ type PostedCostSummary = {
   unverifiedLinks: number
   truncated: boolean
   totals: { currencyId: string; amount: string }[]
+  stepTotals?: Record<string, { currencyId: string; amount: string }[]>
 }
 
-function LinkedPostedCosts({
+export function LinkedPostedCosts({
+  workflow,
   batchId,
   companyId,
   scopeKey,
   asOf,
 }: {
+  workflow?: FarmBatchDetail["workflow"]
   batchId: string
   companyId: string
   scopeKey: string
@@ -140,14 +147,21 @@ function LinkedPostedCosts({
       )}
       {data &&
         (data.totals.length ? (
-          <dl className={`divide-y divide-border ${workspaceStyles.surface}`}>
+          <dl className={`divide-y divide-divider ${workspaceStyles.surface}`}>
             {data.totals.map(({ currencyId, amount }) => (
               <div
                 key={currencyId}
                 className="flex flex-wrap items-baseline justify-between gap-3 px-4 py-3 text-sm"
               >
-                <dt>{String(currencyById.get(currencyId) ?? t("farmBatches.currencyLabel", { id: currencyId }))}</dt>
+                <dt className="text-muted-foreground">{String(currencyById.get(currencyId) ?? t("farmBatches.currencyLabel", { id: currencyId }))}</dt>
                 <dd className={workspaceStyles.metricValue}>{amount}</dd>
+              </div>
+            ))}
+            {workflow && Object.entries(data.stepTotals ?? {}).map(([n, totals]) => (
+              <div key={n} className="flex flex-wrap justify-between gap-2 px-4 py-2 text-sm text-muted-foreground">
+                <dt>{workflow.steps[Number(n) - 1]?.name}</dt>
+                <dd className="tabular-nums">{totals.map(({ currencyId, amount }) =>
+                  amount + " " + (currencyById.get(currencyId) ?? t("farmBatches.currencyLabel", { id: currencyId }))).join(" · ")}</dd>
               </div>
             ))}
           </dl>
@@ -172,11 +186,15 @@ export function FarmMetricsView({
   locale,
   companyId,
   scopeKey,
+  events,
+  onOpenEvent,
 }: {
   batch: FarmBatchDetail
   locale: string
   companyId: string
   scopeKey: string
+  events: readonly FarmEvent[]
+  onOpenEvent: (id: string) => void
 }) {
   const { t } = useTranslation()
   const metrics = batch.metrics
@@ -190,11 +208,54 @@ export function FarmMetricsView({
   const quantity = new Intl.NumberFormat(locale, { maximumFractionDigits: 3 })
   const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 2 })
   const kg = (value: number) => `${quantity.format(value)} kg`
+  const marginMinor = metrics.margin.status === "available" ? BigInt(metrics.margin.value.amountMinor) : null
+  const summaryKpis: KpiStripTile[] = [
+    {
+      key: "live-headcount",
+      label: t("farmBatches.liveHeadcount"),
+      value: metrics.liveHeadcount.status === "available" ? quantity.format(metrics.liveHeadcount.value) : "—",
+      tone: "info",
+      active: false,
+    },
+    {
+      key: "mortality-rate",
+      label: t("farmBatches.mortalityRate"),
+      value: metrics.mortalityRate.status === "available" ? percent.format(metrics.mortalityRate.value) : "—",
+      tone: metrics.mortalityRate.status === "available" && metrics.mortalityRate.value > 0 ? "warning" : "default",
+      active: false,
+    },
+    {
+      key: "fcr",
+      label: t("farmBatches.feedConversionRatio"),
+      value:
+        metrics.feedConversionRatio.status === "available"
+          ? quantity.format(metrics.feedConversionRatio.value)
+          : "—",
+      active: false,
+    },
+    {
+      key: "processing-yield",
+      label: t("farmBatches.processingYield"),
+      value: metrics.processingYield.status === "available" ? percent.format(metrics.processingYield.value) : "—",
+      tone: metrics.processingYield.status === "available" ? "success" : "default",
+      active: false,
+    },
+    {
+      key: "margin",
+      label: t("farmBatches.margin"),
+      value: metrics.margin.status === "available" ? formatMargin(locale, metrics.margin.value) : "—",
+      tone:
+        marginMinor == null ? "default" : marginMinor > 0n ? "success" : marginMinor < 0n ? "destructive" : "default",
+      active: false,
+    },
+  ]
   return (
     <div className="space-y-5">
+      <KpiStrip tiles={summaryKpis} />
+      <FarmPerformanceCharts events={events} asOf={metrics.asOf} locale={locale} onOpenEvent={onOpenEvent} />
       <section className="space-y-2" aria-label={t("farmBatches.growthAndSurvival")}>
         <h2 className={workspaceStyles.sectionTitle}>{t("farmBatches.growthAndSurvival")}</h2>
-        <dl className={`divide-y divide-border ${workspaceStyles.surface}`}>
+        <dl className={`divide-y divide-divider ${workspaceStyles.surface}`}>
           <MetricRow label={t("farmBatches.liveHeadcount")} metric={metrics.liveHeadcount} format={quantity.format} />
           <MetricRow
             label={t("farmBatches.recordedDeaths")}
@@ -228,7 +289,7 @@ export function FarmMetricsView({
       </section>
       <section className="space-y-2" aria-label={t("farmBatches.processingAndFinancialMetrics")}>
         <h2 className={workspaceStyles.sectionTitle}>{t("farmBatches.processingAndFinancialMetrics")}</h2>
-        <dl className={`divide-y divide-border ${workspaceStyles.surface}`}>
+        <dl className={`divide-y divide-divider ${workspaceStyles.surface}`}>
           <MetricRow label={t("farmBatches.liveProcessingInput")} metric={metrics.processingLiveInputKg} format={kg} />
           <MetricRow label={t("farmBatches.sellableOutput")} metric={metrics.processingSellableOutputKg} format={kg} />
           <MetricRow
@@ -251,7 +312,9 @@ export function FarmMetricsView({
             format={(value) => formatMargin(locale, value)}
           />
         </dl>
+        <FarmScenario key={`${batch.id}:${batch.revision}:${metrics.asOf}`} locale={locale} metrics={metrics} />
         <LinkedPostedCosts
+          workflow={batch.workflow}
           batchId={batch.id}
           companyId={companyId}
           scopeKey={scopeKey}

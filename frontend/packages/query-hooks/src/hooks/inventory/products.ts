@@ -18,7 +18,6 @@ import { productCategoryUpdateParams, renameCategory } from "../product-category
 // ── Shared helpers ───────────────────────────────────────────────────────────
 import {
   companyScopeParams,
-  mergeReducerParams,
   CREATE_PRODUCT_DEFAULTS,
   CREATE_STOCK_QUANT_DEFAULTS,
   CREATE_STOCK_PICKING_DEFAULTS,
@@ -26,6 +25,7 @@ import {
   invalidateInventoryQueries,
   inventoryListQueryOptions,
 } from "./shared"
+import { mergeReducerParams } from "../params-merge-utils"
 
 
 import type {
@@ -290,7 +290,7 @@ export function useCreateProductCategory(
   const qc = useQueryClient();
   return useMutation<void, Error, CreateProductCategoryParams>({
     mutationFn: async (params) => {
-      const base = companyId != null ? { companyId: Number(companyId) } : {};
+      const base = companyId != null ? { companyId } : {};
       const merged = mergeReducerParams(base, params);
       const { urlPath, init } = stdbBffCommandPost('create_product_category', {
         params: stdbParamsToJson(

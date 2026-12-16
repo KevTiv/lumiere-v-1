@@ -269,10 +269,16 @@ async function expectDialogFitsViewport(page: Page, dialog: Locator) {
   if (!viewport) throw new Error("Test requires a fixed viewport")
   const bounds = await dialog.boundingBox()
   if (!bounds) throw new Error("Dialog is outside the viewport")
-  expect(bounds.x).toBeGreaterThanOrEqual(0)
-  expect(bounds.y).toBeGreaterThanOrEqual(0)
-  expect(bounds.x + bounds.width).toBeLessThanOrEqual(viewport.width)
-  expect(bounds.y + bounds.height).toBeLessThanOrEqual(viewport.height)
+  // Chromium can report fractional coordinates at the viewport edges.
+  const subpixelTolerance = 0.5
+  expect(bounds.x).toBeGreaterThanOrEqual(-subpixelTolerance)
+  expect(bounds.y).toBeGreaterThanOrEqual(-subpixelTolerance)
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(
+    viewport.width + subpixelTolerance,
+  )
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(
+    viewport.height + subpixelTolerance,
+  )
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth - innerWidth,
@@ -415,7 +421,7 @@ async function setup(page: Page) {
   await expect(page.getByTestId("document-viewer-disclosure")).toHaveAttribute(
     "data-hydrated",
     "true",
-    { timeout: 20_000 },
+    { timeout: test.info().timeout },
   )
   return state
 }
@@ -772,6 +778,24 @@ for (const width of [390, 1440]) {
     expect(state.blobReads).toHaveLength(0)
   })
 }
+
+test("a short document modal keeps the workbook grid reachable", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 340 })
+  await setup(page)
+  const trigger = page.getByRole("region", { name: "Documents entry point" })
+    .getByRole("button", { name: "Season workbook", exact: true })
+  await trigger.click()
+  const dialog = page.getByRole("dialog", { name: "File preview" })
+  const grid = dialog.getByRole("grid")
+  const cell = grid.getByText("Coffee", { exact: true })
+
+  await expectDialogFitsViewport(page, dialog)
+  await cell.scrollIntoViewIfNeeded()
+  await expect(cell).toBeInViewport()
+  expect(await grid.evaluate((element) => element.clientHeight)).toBeGreaterThan(32)
+  await page.keyboard.press("Escape")
+  await expect(trigger).toBeFocused()
+})
 
 test("overrides the detected CSV delimiter without fetching the file again", async ({
   page,

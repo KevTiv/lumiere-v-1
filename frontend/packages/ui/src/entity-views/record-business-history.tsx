@@ -15,13 +15,14 @@ import { sourceImportTaskHref, sourceReviewHistoryHref } from "@lumiere/query-ho
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "../components/button";
 import { useRBAC } from "../lib/rbac-context";
-import { RecordChangeHistory, type RecordChangeHistoryState } from "./record-change-history";
+import { RecordChangeHistory, type RecordChangeHistoryState, type RecordChangeHistoryProps } from "./record-change-history";
 
 export interface RecordBusinessHistoryProps {
   tableName: string;
   recordId: string | number | bigint;
   companyId?: string | number | bigint;
   className?: string;
+  renderChangeAction?: RecordChangeHistoryProps["renderChangeAction"];
 }
 
 function exactId(value: string | number | bigint | null | undefined): string {
@@ -56,7 +57,7 @@ function stateFor(ready: boolean, allowed: boolean, query: ReadStatus): RecordCh
 }
 
 /** History reads use server scope and pagination, never an organization-wide audit download. */
-export function RecordBusinessHistory({ tableName, recordId, companyId, className }: RecordBusinessHistoryProps) {
+export function RecordBusinessHistory({ tableName, recordId, companyId, className, renderChangeAction }: RecordBusinessHistoryProps) {
   const { t } = useTranslation();
   const authority = useHistoryAuthority(companyId);
   const scope = { ...authority.scope, resource: canonicalBusinessHistoryResource(tableName), recordId: exactId(recordId) };
@@ -91,13 +92,13 @@ export function RecordBusinessHistory({ tableName, recordId, companyId, classNam
   return <div className={className} data-testid="record-history-and-sources">
     {revoked && allowed && <Button className="mb-3" variant="outline" disabled={query.isFetching || sources.isFetching} onClick={() => { void refreshBoth(); }}>{t("businessHistory.refreshAll")}</Button>}
     <h3 className="mb-3 font-medium">{t("businessHistory.changes")}</h3>
-    <RecordChangeHistory state={state} variant="record" entries={entries}
+    <RecordChangeHistory state={state} variant="record" entries={entries} renderChangeAction={renderChangeAction}
       coverage={query.data?.pages[0]?.coverage}
       hasMore={query.hasNextPage} loadingMore={query.isFetchingNextPage}
       isRefreshing={Boolean(query.isFetching && !query.isPending && !query.isFetchingNextPage)}
       onLoadMore={() => { void query.fetchNextPage(); }}
       onRefresh={allowed ? () => { void refreshBoth(); } : undefined} />
-    <section className="mt-6 min-w-0 space-y-3 border-t pt-4" aria-label={t("businessHistory.sources")}>
+    <section className="mt-(--group-gap) min-w-0 space-y-3 border-t pt-(--section-gap)" aria-label={t("businessHistory.sources")}>
       <h3 className="font-medium">{t("businessHistory.sources")}</h3>
       <RecordHistorySources state={sourceState} entries={sourceEntries}
         companyId={scope.companyId}
@@ -132,13 +133,13 @@ export function RecordHistorySources({ state, entries, coverage, companyId, hasM
   return <div className="min-w-0 space-y-3" aria-busy={pending} data-testid="record-history-sources">
     {coverage && <p className="max-w-prose text-sm text-muted-foreground">{coverage}</p>}
     {!entries.length ? <p role="status" className="text-sm text-muted-foreground">{hasMore ? t("businessHistory.sourcesEmptyPage") : t("businessHistory.sourcesEmpty")}</p> : <ol className="min-w-0 divide-y rounded-lg border">
-      {entries.map((entry) => <li key={entry.id} className="min-w-0 space-y-2 p-4">
+      {entries.map((entry) => <li key={entry.id} className="min-w-0 space-y-2 p-(--panel-padding)">
         <p className="break-words font-medium">{entry.fileName ?? t("businessHistory.fileUnavailable")}</p>
         <p className="text-sm">{t("businessHistory.importReference", { job: entry.jobId, row: entry.rowNumber })}</p>
         <p className="text-sm text-muted-foreground">{t("businessHistory.importStatus", { status: entry.status })}</p>
         <time className="block text-xs text-muted-foreground" dateTime={entry.importedAt}>{t("businessHistory.importedAt", { time: new Date(entry.importedAt).toLocaleString(locale, { timeZoneName: "short" }) })}</time>
-        {entry.contentSha256 && <details className="min-w-0 text-xs text-muted-foreground"><summary className="cursor-pointer">{t("businessHistory.contentHash")}</summary><code className="mt-2 block break-all">{entry.contentSha256}</code></details>}
-        {entry.sourceRelationship === "user_prepared_derivative" && entry.sourceSha256 && <div className="space-y-2 text-xs text-muted-foreground"><p>{t("businessHistory.sourceDerivative")}</p><details className="min-w-0"><summary className="cursor-pointer">{t("businessHistory.sourceHash")}</summary><code className="mt-2 block break-all">{entry.sourceSha256}</code></details></div>}
+        {entry.contentSha256 && <details className="min-w-0 text-xs text-muted-foreground"><summary className="cursor-pointer pointer-coarse:min-h-11">{t("businessHistory.contentHash")}</summary><code className="mt-2 block break-all">{entry.contentSha256}</code></details>}
+        {entry.sourceRelationship === "user_prepared_derivative" && entry.sourceSha256 && <div className="space-y-2 text-xs text-muted-foreground"><p>{t("businessHistory.sourceDerivative")}</p><details className="min-w-0"><summary className="cursor-pointer pointer-coarse:min-h-11">{t("businessHistory.sourceHash")}</summary><code className="mt-2 block break-all">{entry.sourceSha256}</code></details></div>}
         {entry.review && companyId && validHistoryId(companyId) && <div className="space-y-1 text-sm"><p className="text-muted-foreground">{t("businessHistory.reviewReference", { item: entry.review.itemId, revision: entry.review.revision })}</p><a className="font-medium underline underline-offset-4" href={sourceReviewHistoryHref(companyId, entry.review)}>{t("businessHistory.openSourceReview")}</a>
           {entry.review.source && <p className="break-words">{entry.review.source.file}{entry.review.source.sheet && ` · ${entry.review.source.sheet}`}:{entry.review.source.row}</p>}
           {entry.review.taskRequestId && <a className="block font-medium underline underline-offset-4" href={sourceImportTaskHref(companyId, entry.review.taskRequestId, entry.review.batchId)}>{t("businessHistory.openImportTask", { defaultValue: "Open saved import and ERP results" })}</a>}
@@ -153,6 +154,7 @@ export function RecordHistorySources({ state, entries, coverage, companyId, hasM
 }
 
 export interface ModuleBusinessHistoryProps {
+  renderChangeAction?: RecordChangeHistoryProps["renderChangeAction"];
   moduleId: string;
   className?: string;
   renderRecordLink?: (entry: BusinessHistoryEntry & { resource?: string; recordId?: string }) => ReactNode;
@@ -161,7 +163,7 @@ export interface ModuleBusinessHistoryProps {
 }
 
 /** Module feeds share the exact scope/cache/error handling used by record history. */
-export function ModuleBusinessHistory({ moduleId, className, renderRecordLink, renderEventLink, selection }: ModuleBusinessHistoryProps) {
+export function ModuleBusinessHistory({ moduleId, className, renderRecordLink, renderEventLink, renderChangeAction, selection }: ModuleBusinessHistoryProps) {
   const { t } = useTranslation();
   const authority = useHistoryAuthority();
   const scope = { ...authority.scope, module: moduleId, eventId: selection?.eventId };
@@ -186,5 +188,5 @@ export function ModuleBusinessHistory({ moduleId, className, renderRecordLink, r
     onRefresh={allowed ? () => { void query.refetch(); } : undefined}
     selectedEventId={selection?.eventId}
     renderEventLink={renderEventLink && ((entry) => renderEventLink(entry, scope.companyId))}
-    renderRecordLink={renderRecordLink} />;
+    renderRecordLink={renderRecordLink} renderChangeAction={renderChangeAction} />;
 }

@@ -6,7 +6,7 @@
 ///
 /// To add a new helper: add the function here and `use crate::helpers::…`
 /// in the domain module that needs it.
-use spacetimedb::{Identity, ReducerContext, Table};
+use spacetimedb::{Identity, ReducerContext, Table, Timestamp};
 
 use crate::accounting::tax_management::account_tax;
 use crate::core::audit::{audit_log, AuditLog};
@@ -17,6 +17,31 @@ use crate::core::permissions::{
 use crate::core::reference::{document_sequence, DocumentSequence};
 use crate::core::users::find_user_profile_for_organization;
 use crate::types::TaxAmountType;
+
+/// Project and expense rates include both endpoints. Missing bounds are open.
+pub(crate) fn rate_effective_on(
+    at: Timestamp,
+    from: Option<Timestamp>,
+    to: Option<Timestamp>,
+) -> bool {
+    from.is_none_or(|start| start <= at) && to.is_none_or(|end| at <= end)
+}
+
+#[cfg(test)]
+mod rate_tests {
+    use super::*;
+    #[test]
+    fn rates_include_both_endpoints() {
+        let start = Timestamp::from_micros_since_unix_epoch(10);
+        let end = Timestamp::from_micros_since_unix_epoch(20);
+        for at in [start, end] {
+            assert!(rate_effective_on(at, Some(start), Some(end)));
+            assert!(rate_effective_on(at, None, None));
+        }
+        assert!(!rate_effective_on(start, Some(end), None));
+        assert!(!rate_effective_on(end, None, Some(start)));
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PermissionResolution {

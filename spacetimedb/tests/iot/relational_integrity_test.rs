@@ -4,7 +4,7 @@ use spacetimedb::{ReducerContext, Table};
 
 use crate::core::persistence::{organization_commit, organization_row_change};
 use crate::iot::actions::{
-    acknowledge_iot_action, create_iot_action, iot_action, CreateActionParams,
+    acknowledge_iot_action, create_iot_action, fail_iot_action, iot_action, CreateActionParams,
 };
 use crate::iot::alerts::{create_iot_alert, iot_alert, resolve_iot_alert};
 use crate::iot::integrations::link_device_to_location;
@@ -116,6 +116,36 @@ pub fn test_telemetry_and_threshold_company_id(ctx: &ReducerContext) -> Result<(
             "threshold company_id {} != device company_id {}",
             threshold.company_id, fixture.company_id
         ));
+    }
+    // A degraded measurement is history, never a trusted threshold breach.
+    for quality in ["bad", "uncertain", "good"] {
+        record_telemetry(
+            ctx,
+            fixture.organization_id,
+            device_id,
+            RecordTelemetryParams {
+                sensor_type: "temperature".to_string(),
+                value: 31.0,
+                raw_value: None,
+                unit: "Celsius".to_string(),
+                quality: quality.to_string(),
+            },
+        )?;
+        let readings = ctx
+            .db
+            .iot_telemetry()
+            .iter()
+            .filter(|row| row.device_id == device_id && row.value == 31.0 && row.quality == quality)
+            .count();
+        let alerts = ctx
+            .db
+            .iot_alert()
+            .iter()
+            .filter(|row| row.device_id == device_id)
+            .count();
+        if readings != 1 || alerts != usize::from(quality == "good") {
+            return Err(format!("unexpected {quality} telemetry or alert count"));
+        }
     }
     Ok(())
 }
@@ -396,14 +426,14 @@ pub fn test_resolve_alert_rejects_replay(ctx: &ReducerContext) -> Result<(), Str
 pub fn test_acknowledge_action_rejects_stale_state(ctx: &ReducerContext) -> Result<(), String> {
     ensure_test_superuser(ctx)?;
     let fixture = OrgFixture::seed_minimal(ctx)?;
-    let device_id = seed_device(ctx, &fixture, "Cov16 Action Device", "Scale")?;
+    let device_id = seed_device(ctx, &fixture, "Cov16 Action Device", "WeighingScale")?;
     create_iot_action(
         ctx,
         fixture.organization_id,
         device_id,
         CreateActionParams {
-            action_type: "ReadWeight".to_string(),
-            payload: "{}".to_string(),
+            action_type: "Custom".to_string(),
+            payload: r#"{"cmd":"get_reading"}"#.to_string(),
             triggered_by: "cov16".to_string(),
         },
     )?;
@@ -440,6 +470,16 @@ pub fn test_acknowledge_action_rejects_stale_state(ctx: &ReducerContext) -> Resu
     .is_ok()
     {
         return Err("acknowledged action replay must be rejected".to_string());
+    }
+    if fail_iot_action(
+        ctx,
+        fixture.organization_id,
+        pending.id,
+        "late failure".to_string(),
+    )
+    .is_ok()
+    {
+        return Err("late failure overwrote a terminal acknowledgement".to_string());
     }
     let after_replay = ctx
         .db

@@ -1,14 +1,10 @@
 import type { useTranslation } from "@lumiere/i18n"
-import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import { farmImportPath } from "@lumiere/erp-shared/record-links"
+import { parseRecordId } from "@lumiere/erp-shared/u64"
 import { sourceReviewHistoryHref } from "@lumiere/query-hooks/hooks/source-review-navigation"
 
+export { farmImportHref, farmImportPath } from "@lumiere/erp-shared/record-links"
 export const farmBatchPath = "/farm-batches"
-export const farmImportPath = "/farm-batches/import"
-
-export function farmImportHref(companyId: string): string {
-  if (!farmRecordId(companyId)) throw new Error("Invalid farm company")
-  return `${farmImportPath}?companyId=${companyId}#start-import`
-}
 
 export function farmSourceReviewHref(companyId: string, source: FarmEvent["source"]): string | undefined {
   const revision = source?.revision
@@ -30,9 +26,7 @@ export function farmSourceReviewHref(companyId: string, source: FarmEvent["sourc
 }
 
 export function farmRecordId(value: unknown): value is string {
-  return (
-    typeof value === "string" && /^[1-9]\d{0,19}$/.test(value) && parseStrictU64(value) !== undefined
-  )
+  return typeof value === "string" && parseRecordId(value) !== undefined
 }
 
 export const farmEventLabels = {
@@ -75,15 +69,65 @@ export type FarmEvent = FarmEventInput & {
 
 export interface FarmBatchInput {
   reference: string
-  species: string
+  species?: string
+  productName?: string
   startDate: string
   location: string
 }
 
+export const jobSources = ["purchase","transfer","manufacturing","project","task","timesheet","sale","invoice"] as const
+export type JobSource = typeof jobSources[number] | "payslip"
+export const automationSources = { consume: "manufacturing", invoice: "sale", payroll: "payslip" } as const
+export type AutomationKind = keyof typeof automationSources
+export type Automation = {
+  kind: AutomationKind
+  journalId?: string
+  incomeAccountId?: string
+  receivableAccountId?: string
+  expenseAccountId?: string
+  payableAccountId?: string
+  withholdingAccountId?: string
+}
+export type JobField = { label: string; kind: "text" | "number" | "check" }
+export type JobStep = {
+  name: string
+  unit: string
+  fields?: JobField[]
+  team?: string
+  automation?: Automation
+  source?: JobSource
+  review?: boolean
+}
+
+export function usesFlockEvents(workflow?: BatchWorkflow) {
+  return !workflow || workflow.kind === "poultry"
+}
+
+export interface BatchWorkflow {
+  id: string
+  name: string
+  kind: "production" | "poultry" | "manufacturing" | "farming" | "service"
+  steps: JobStep[]
+}
+
+export interface StepCompletion {
+  automation?: { kind: AutomationKind; status: "pending" | "uncertain" | "review" | "verified"; resultId: string | null } | null
+  mine?: boolean
+  recordUnavailable?: boolean
+  details?: { minutes?: number; values?: string[]; record?: { source: JobSource; id: string } | null }
+  stepNumber: number
+  businessDate: string
+  quantity: string | null
+  note: string | null
+}
+
 export interface FarmBatch extends FarmBatchInput {
+  workflow?: BatchWorkflow
+  completedSteps?: number
+  pendingAction?: "pending" | "uncertain" | "review" | null
   id: string
   revision: number
-  liveHeadcount: number
+  liveHeadcount: number | null
 }
 
 export type FarmMetric<T> =
@@ -114,6 +158,7 @@ export interface FarmMetrics {
 
 export interface FarmBatchDetail extends FarmBatch {
   asOf: string
+  completions?: StepCompletion[]
   events: FarmEvent[]
   metrics?: FarmMetrics
 }
@@ -174,11 +219,11 @@ export async function farmResponse<T extends { data: unknown }>(
     const error =
       typeof body?.error === "string"
         ? body.error
-        : "Farm Batches could not complete the request. Try again."
+        : "Production & Jobs could not complete the request. Try again."
     throw new FarmApiError(error, response.status)
   }
   if (body == null || typeof body !== "object" || !("data" in body)) {
-    throw new FarmApiError("Farm Batches could not verify the response. Try again.", 502)
+    throw new FarmApiError("Production & Jobs could not verify the response. Try again.", 502)
   }
   return body as T
 }

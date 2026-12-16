@@ -70,7 +70,7 @@ export function ProfileSettings({ section }: ProfileSettingsProps) {
 
   if (section === "profile") {
     return (
-      <div className="space-y-6">
+      <div className="space-y-(--group-gap)">
         <Card>
           <CardHeader>
             <CardTitle className="text-base">{t("settings.profile.personalInfo")}</CardTitle>
@@ -129,7 +129,7 @@ export function ProfileSettings({ section }: ProfileSettingsProps) {
 
   if (section === "appearance") {
     return (
-      <div className="space-y-6">
+      <div className="space-y-(--group-gap)">
         <Card>
           <CardHeader>
             <CardTitle className="text-base">{t("settings.profile.theme")}</CardTitle>

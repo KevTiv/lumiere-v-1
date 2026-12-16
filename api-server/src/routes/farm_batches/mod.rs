@@ -8,6 +8,7 @@ mod portfolio;
 #[cfg(test)]
 mod postgres_tests;
 mod storage;
+mod workflows;
 
 use std::sync::Arc;
 
@@ -36,7 +37,6 @@ pub(crate) use storage::{
 };
 
 const FARM_RESOURCE: &str = "farm_batch";
-const FARM_PACK: &str = "farm_operations";
 
 pub(crate) struct FarmScope {
     pub organization: u64,
@@ -61,6 +61,7 @@ pub(crate) enum FarmAccess {
     Read,
     Create,
     Write,
+    Configure,
 }
 
 impl FarmAccess {
@@ -68,7 +69,7 @@ impl FarmAccess {
         match self {
             Self::Read => "read",
             Self::Create => "create",
-            Self::Write => "write",
+            Self::Write | Self::Configure => "write",
         }
     }
 }
@@ -82,9 +83,14 @@ pub(crate) async fn authorize(
     let context = TrustedOperationContext::for_resource_read(state, session)?;
     context.require_current_placement(&state.organization_placements)?;
     let field_access = context.field_access();
+    let resource = if matches!(access, FarmAccess::Configure) {
+        "company"
+    } else {
+        FARM_RESOURCE
+    };
     let action = access.action();
     if !permission_allowed(field_access, FARM_RESOURCE, "read")
-        || !permission_allowed(field_access, FARM_RESOURCE, action)
+        || !permission_allowed(field_access, resource, action)
     {
         return Err(ApiError::Forbidden("Farm batch access is required".into()));
     }
@@ -97,22 +103,6 @@ pub(crate) async fn authorize(
         "farm batch company scope mismatch",
     )
     .await?;
-    let enabled = context
-        .client()
-        .query_sql(&format!(
-            "SELECT enabled FROM company_vertical_pack
-         WHERE organization_id={organization} AND company_id={company} AND pack_key='{FARM_PACK}'"
-        ))
-        .await
-        .map_err(ApiError::internal)?;
-    if !enabled
-        .iter()
-        .any(|pack| pack.get("enabled").and_then(Value::as_bool) == Some(true))
-    {
-        return Err(ApiError::Forbidden(
-            "Farm Operations is unavailable for this company".into(),
-        ));
-    }
     let organization_settings = context
         .client()
         .query_sql(&format!(
@@ -139,6 +129,7 @@ struct ScopeQuery {
     company_id: u64,
     as_of: Option<String>,
     before_id: Option<i64>,
+    jobs: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -165,6 +156,7 @@ struct CreateBody {
     #[serde(deserialize_with = "company_id")]
     company_id: u64,
     request_key: String,
+    workflow_id: Option<String>,
     #[serde(flatten)]
     input: BatchInput,
 }
@@ -216,10 +208,22 @@ async fn list(
     let as_of = query.as_of(scope.local_date)?;
     let pool = pg_pool::required_pool().map_err(ApiError::unavailable)?;
     let db = pool.get().await.map_err(ApiError::internal)?;
-    let (data, next) =
-        storage::list_batches(&db, &scope, as_of, query.before_id.unwrap_or(i64::MAX)).await?;
+    let (data, next) = storage::list_batches(
+        &db,
+        &scope,
+        as_of,
+        query.before_id.unwrap_or(i64::MAX),
+        query.jobs.as_deref(),
+    )
+    .await?;
+    let summary = storage::job_summary(&db, &scope, as_of).await?;
+    let mut workflows = workflows::active(&db, &scope).await?;
+    let context = native_links::context(&state, &session, scope.company)?;
+    if !permission_allowed(context.field_access(), "company", "write") {
+        workflows.iter_mut().for_each(workflows::hide_setup);
+    }
     Ok(Json(
-        json!({"data": data, "asOf": as_of.to_string(), "nextBeforeId": next}),
+        json!({"data": data, "summary": summary, "workflows": workflows, "asOf": as_of.to_string(), "nextBeforeId": next}),
     ))
 }
 
@@ -246,8 +250,15 @@ async fn create(
     let pool = pg_pool::required_pool().map_err(ApiError::unavailable)?;
     let mut db = pool.get().await.map_err(ApiError::internal)?;
     let transaction = db.transaction().await.map_err(ApiError::internal)?;
-    let batch =
-        storage::create_batch(&transaction, &scope, &body.request_key, &body.input, false).await?;
+    let batch = storage::create_batch(
+        &transaction,
+        &scope,
+        &body.request_key,
+        &body.input,
+        false,
+        body.workflow_id.as_deref(),
+    )
+    .await?;
     let live_headcount = if batch.revision == 1 {
         0
     } else {
@@ -288,8 +299,26 @@ async fn detail(
         .map(storage::FarmEvent::view)
         .collect::<Result<Vec<_>, _>>()?);
     data["asOf"] = json!(as_of.to_string());
-    data["metrics"] = json!(metrics::compute(&events, as_of, None));
+    if !batch.is_production() {
+        data["metrics"] = json!(metrics::compute(&events, as_of, None));
+    }
+    let completions = if batch.workflow.is_some() {
+        Some(workflows::history(&transaction, &scope, batch_id, as_of).await?)
+    } else {
+        None
+    };
     transaction.commit().await.map_err(ApiError::internal)?;
+    drop(db);
+    if let Some(mut rows) = completions {
+        let context = native_links::context(&state, &session, scope.company)?;
+        let reader = native_links::NativeReader {
+            context: &context,
+            scope: &scope,
+        };
+        workflows::check_records(&mut rows, &reader).await;
+        context.require_current_placement(&state.organization_placements)?;
+        data["completions"] = Value::Array(rows);
+    }
     Ok(Json(json!({"data": data})))
 }
 
@@ -362,6 +391,16 @@ async fn history(
 pub(super) fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/farm-batches", get(list).post(create))
+        .route(
+            "/farm-batches/related",
+            get(native_links::job_records::related),
+        )
+        .route("/farm-batches/workflows", post(workflows::save))
+        .route(
+            "/farm-batches/:batch_id/automation",
+            post(native_links::automation::retry),
+        )
+        .route("/farm-batches/:batch_id/steps", post(workflows::complete))
         .route("/farm-batches/resolve", get(resolve_reference))
         .route("/farm-batches/portfolio", get(portfolio::read))
         .route("/farm-batches/:batch_id", get(detail))
@@ -381,6 +420,17 @@ pub(super) fn router() -> Router<Arc<AppState>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn production_creation_accepts_a_product_instead_of_a_species() {
+        let body: CreateBody = serde_json::from_value(json!({
+            "companyId":"1", "requestKey":"bakery", "workflowId":"8",
+            "reference":"B3", "productName":"Bread", "location":"Kitchen", "startDate":"2026-01-01"
+        }))
+        .unwrap();
+        assert_eq!(body.workflow_id.as_deref(), Some("8"));
+        assert_eq!(body.input.species, "Bread");
+    }
 
     #[test]
     fn create_body_accepts_lossless_browser_company_ids() {

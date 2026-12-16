@@ -5,37 +5,17 @@ import type {
   ExpensePaymentMode,
 } from "@lumiere/stdb/types"
 
-import { optionalBigIntU64 } from "@lumiere/erp-shared/form-coercion"
-import { stbTimestampFromDate } from "@/lib/stb-timestamp"
-
-function optionalString(v: unknown): string | undefined {
-  if (v == null) return undefined
-  const s = String(v).trim()
-  return s === "" ? undefined : s
-}
+import {
+  optionalBigIntU64,
+  optionalTimestampFromForm,
+  optionalTrimmedString,
+  requiredTimestampFromForm,
+} from "@lumiere/erp-shared/form-coercion"
+import { currencyIdFromLookup } from "./operating-company-currency"
 
 /** An untouched quantity input submits "", which must mean the default single unit, not 0. */
 export function expenseQuantity(v: unknown): number {
   return v == null || String(v).trim() === "" ? 1 : Number(v)
-}
-
-function requiredTimestamp(v: unknown): CreateExpenseParams["date"] | null {
-  if (v == null || String(v).trim() === "") return null
-  const d = new Date(String(v))
-  return Number.isNaN(d.getTime()) ? null : stbTimestampFromDate(d)
-}
-
-function optionalTimestamp(v: unknown): CreateExpenseSheetParams["accountingDate"] {
-  if (v == null || String(v).trim() === "") return undefined
-  const d = new Date(String(v))
-  return Number.isNaN(d.getTime()) ? undefined : stbTimestampFromDate(d)
-}
-
-function currencyIdFromLookup(v: unknown): unknown {
-  if (typeof v === "object" && v !== null && "currencyId" in v) {
-    return (v as { currencyId: unknown }).currencyId
-  }
-  return v
 }
 
 function parseLineKind(v: unknown): ExpenseLineKind {
@@ -101,7 +81,7 @@ export function toCreateExpenseParams(
 ): Partial<CreateExpenseParams> | null {
   const employeeId = optionalBigIntU64(formData.employeeId)
   const parsedCurrencyId = optionalBigIntU64(currencyIdFromLookup(currencyId))
-  const date = requiredTimestamp(formData.date)
+  const date = requiredTimestampFromForm(formData.date)
   if (employeeId === undefined || parsedCurrencyId === undefined || date === null) return null
 
   const lineKind = parseLineKind(formData.lineKind)
@@ -121,7 +101,7 @@ export function toCreateExpenseParams(
     unitAmount: Number(formData.totalAmount ?? formData.unitAmount ?? 0),
     quantity: expenseQuantity(formData.quantity),
     currencyId: parsedCurrencyId,
-    description: optionalString(formData.description),
+    description: optionalTrimmedString(formData.description),
     productId: optionalBigIntU64(formData.productId),
     taxIds: parseU64IdList(formData.taxIds),
     accountId: optionalBigIntU64(formData.accountId),
@@ -133,10 +113,10 @@ export function toCreateExpenseParams(
     perDiemDays: Number.isFinite(perDiemDays) ? perDiemDays : undefined,
     perDiemRateId: optionalBigIntU64(formData.perDiemRateId),
     attachmentIds,
-    clientRequestId: optionalString(formData.clientRequestId),
+    clientRequestId: optionalTrimmedString(formData.clientRequestId),
     paymentMode: parsePaymentMode(formData.paymentMode),
-    merchantKey: optionalString(formData.merchantKey),
-    policyExceptionReason: optionalString(formData.policyExceptionReason),
+    merchantKey: optionalTrimmedString(formData.merchantKey),
+    policyExceptionReason: optionalTrimmedString(formData.policyExceptionReason),
   }
 }
 
@@ -152,7 +132,7 @@ export function toCreateExpenseSheetParams(
     employeeId,
     name: String(formData.name ?? ""),
     currencyId: parsedCurrencyId,
-    notes: optionalString(formData.notes),
-    accountingDate: optionalTimestamp(formData.accountingDate),
+    notes: optionalTrimmedString(formData.notes),
+    accountingDate: optionalTimestampFromForm(formData.accountingDate),
   }
 }

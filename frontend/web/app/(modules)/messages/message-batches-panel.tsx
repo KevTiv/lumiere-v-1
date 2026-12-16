@@ -1,5 +1,6 @@
 "use client"
 
+import { accountMoveState, accountMoveType, messageBatchChannel, messageBatchStatus, operationalMessageStatus } from "@lumiere/erp-shared/state-registry"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { CheckIcon, FileTextIcon, MessageSquareMoreIcon, PlusIcon, ScrollTextIcon, XIcon } from "lucide-react"
 
@@ -41,12 +42,6 @@ import { batchEvidenceComplete, batchExclusions, batchExclusionReason, batchInSc
 type Row = Record<string, unknown>
 type PickerOption = { value: string; label: string; description?: string }
 type PickerField = CustomField & { options?: PickerOption[] }
-
-function enumName(value: unknown): string {
-  return value != null && typeof value === "object" && "tag" in value
-    ? String((value as { tag: unknown }).tag)
-    : String(value ?? "")
-}
 
 function enumValue<T>(tag: string): T {
   return { tag } as T
@@ -157,8 +152,8 @@ export function MessageBatchesPanel({ organizationId, companyId, contacts, invoi
   })), [contacts])
   const invoiceOptions = useMemo(() => invoices
     .filter((invoice) => {
-      const type = enumName(invoice.moveType ?? invoice.move_type)
-      const state = enumName(invoice.state)
+      const type = accountMoveType.id(invoice.moveType ?? invoice.move_type)
+      const state = accountMoveState.id(invoice.state)
       const residual = Number(invoice.amountResidual ?? invoice.amount_residual ?? 0)
       const invoiceCompany = asId(invoice.companyId ?? invoice.company_id)
       return type === "OutInvoice" && state === "Posted" && Number.isFinite(residual) && residual > 0 && companyId > 0n && invoiceCompany === companyId
@@ -242,7 +237,7 @@ export function MessageBatchesPanel({ organizationId, companyId, contacts, invoi
 
   const reviewedBatch: BatchReviewEnvelope | undefined = batches.find((batch) => String(batch.id) === reviewTarget?.id)
   const reviewedMessages = reviewedBatch ? messagesForBatch(evidence, reviewedBatch, organization, companyId) : []
-  const reviewReady = batchesState.status === "ready" && reviewedBatch != null && enumName(reviewedBatch.status) === "PendingApproval"
+  const reviewReady = batchesState.status === "ready" && reviewedBatch != null && messageBatchStatus.id(reviewedBatch.status) === "PendingApproval"
   const reviewConfig: FormConfig = {
     id: reviewTarget?.approved ? "approve-message-batch" : "reject-message-batch",
     title: reviewTarget?.approved
@@ -277,7 +272,7 @@ export function MessageBatchesPanel({ organizationId, companyId, contacts, invoi
             <p className="font-medium">{contactOptions.find((option) => option.value === String(message.contactId ?? message.contact_id))?.label ?? t("messages.batchReview.recipientUnavailable", { defaultValue: "Recipient name unavailable" })}</p>
             {typeof (message.renderedSubject ?? message.rendered_subject) === "string" ? <p>{String(message.renderedSubject ?? message.rendered_subject)}</p> : null}
             <p className="whitespace-pre-wrap break-words">{typeof (message.renderedBody ?? message.rendered_body) === "string" ? String(message.renderedBody ?? message.rendered_body) : t("messages.batchReview.bodyUnavailable", { defaultValue: "Message content unavailable" })}</p>
-            <Badge variant="outline">{enumName(message.status)}</Badge>
+            <Badge variant="outline">{operationalMessageStatus.id(message.status) ?? "—"}</Badge>
             <p className="text-xs text-muted-foreground">{providerLabel}</p>
             {provider ? <p className="break-all text-xs">{t("messages.batchReview.providerReference", { defaultValue: "Provider reference" })}: {provider.providerMessageId}</p> : null}
             {provider?.status === "failed" ? <p className="text-xs">{messageFailureReason(message) ?? t("messages.batchReview.failureUnavailable", { defaultValue: "The provider failure reason is unavailable." })}</p> : null}
@@ -333,14 +328,14 @@ export function MessageBatchesPanel({ organizationId, companyId, contacts, invoi
       {batchesState.status === "loading" ? <p role="status">{t("messages.batchReview.loading", { defaultValue: "Loading message batches…" })}</p> : null}
       {templatesState.status === "loading" ? <p role="status">{t("messages.batchReview.templatesLoading", { defaultValue: "Loading message templates…" })}</p> : null}
       {batchesState.status === "ready" && companyId > 0n ? batches.length > 0 ? batches.map((batch: BatchReviewEnvelope) => {
-        const status = enumName(batch.status)
+        const status = messageBatchStatus.id(batch.status)
         const awaitingReview = status === "PendingApproval"
         const isInvoiceReminder = ["account_move", "account.move"].includes(stringValue(batch.subjectModel ?? batch.subject_model))
         return <div key={String(batch.id)} className="space-y-3 rounded-lg border p-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className="flex items-center gap-2"><p className="font-medium">{isInvoiceReminder ? "Invoice reminder batch" : String(batch.subjectModel ?? batch.subject_model ?? "Message batch")}</p><Badge variant={awaitingReview ? "secondary" : status === "Approved" ? "default" : "outline"}>{status || "Draft"}</Badge></div>
-              <p className="mt-1 text-sm text-muted-foreground">{enumName(batch.channel)} · {String(batch.recipientCount ?? batch.recipient_count ?? "—")} recipients · {String(batch.excludedCount ?? batch.excluded_count ?? "—")} excluded</p>
+              <div className="flex items-center gap-2"><p className="font-medium">{isInvoiceReminder ? "Invoice reminder batch" : String(batch.subjectModel ?? batch.subject_model ?? "Message batch")}</p><Badge variant={awaitingReview ? "secondary" : status === "Approved" ? "default" : "outline"}>{status ?? "—"}</Badge></div>
+              <p className="mt-1 text-sm text-muted-foreground">{messageBatchChannel.id(batch.channel) ?? "—"} · {String(batch.recipientCount ?? batch.recipient_count ?? "—")} recipients · {String(batch.excludedCount ?? batch.excluded_count ?? "—")} excluded</p>
             </div>
             {awaitingReview ? <div className="flex gap-2">
               <Button size="sm" variant="outline" disabled={mutationBusy} onClick={() => { setError(null); setReviewTarget({ id: String(batch.id), approved: false }) }}><XIcon data-icon="inline-start" />Reject</Button>

@@ -67,7 +67,7 @@ export function PartnerCreditControlPanel({
   )
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       <Card>
         <CardHeader>
           <CardTitle>{t("accounting.creditControl.panelTitle")}</CardTitle>

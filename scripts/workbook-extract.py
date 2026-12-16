@@ -27,7 +27,11 @@ import zipfile
 import xml.etree.ElementTree as ET
 import zlib  # Load the extension before filesystem access is removed.
 
-POLICY_VERSION = "xlsx-static-seccomp-v1"
+POLICY_VERSION = "xlsx-static-seccomp-v2"
+SALES_POLICY_VERSION = "sales-workbook-cached-v1"
+XLSM_MAIN_TYPE = "application/vnd.ms-excel.sheet.macroenabled.main+xml"
+VBA_TYPE = "application/vnd.ms-office.vbaproject"
+VBA_REL = "http://schemas.microsoft.com/office/2006/relationships/vbaProject"
 VIEWER_POLICY_VERSION = "xlsx-viewer-seccomp-v1"
 MAX_VIEWER_SHEETS = 100
 MAX_VIEWER_MERGES = 2_000
@@ -187,7 +191,30 @@ def parse_xml(data: bytes) -> ET.Element:
     return root
 
 
-def unpack(data: bytes, *, viewer=False, word=False) -> tuple[dict[str, ET.Element], set[str]]:
+CHART_NS = "http://schemas.openxmlformats.org/drawingml/2006/chart"
+# Literal local worksheet references used by charts, filters and print areas.
+# Workbook names, expressions, external file references and URLs do not match.
+LOCAL_AREA = re.compile(
+    r"(?:[\w.]+|'(?:[^'\[\]\\/:*?!]|'')+')!"
+    r"\$?[A-Z]{1,3}\$?[1-9][0-9]{0,6}(?::\$?[A-Z]{1,3}\$?[1-9][0-9]{0,6})?"
+)
+
+
+def sales_formula_nodes(root, name):
+    if re.fullmatch(r"xl/worksheets/[^/]+\.xml", name):
+        return set(root.findall("s:sheetData/s:row/s:c/s:f", NS))
+    if re.fullmatch(r"xl/charts/[^/]+\.xml", name):
+        return {node for parent in root.iter()
+                if parent.tag in (f"{{{CHART_NS}}}numRef", f"{{{CHART_NS}}}strRef", f"{{{CHART_NS}}}multiLvlStrRef")
+                for node in parent if node.tag == f"{{{CHART_NS}}}f" and not len(node)
+                and LOCAL_AREA.fullmatch(node.text or "")}
+    if name == "xl/workbook.xml":
+        return {node for node in root.findall("s:definedNames/s:definedName", NS)
+                if not len(node) and LOCAL_AREA.fullmatch(node.text or "")}
+    return set()
+
+
+def unpack(data: bytes, *, viewer=False, word=False, sales_format=None, preserve_annotations=False) -> tuple[dict[str, ET.Element], set[str]]:
     if viewer and data.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
         raise Rejected("workbook_password_protected_or_legacy_binary")
     if not data or len(data) > MAX_INPUT or not data.startswith(b"PK\x03\x04"):
@@ -218,9 +245,13 @@ def unpack(data: bytes, *, viewer=False, word=False) -> tuple[dict[str, ET.Eleme
             if (info.file_size > MAX_ENTRY or declared > MAX_EXPANDED or
                     info.file_size > max(info.compress_size, 1) * 100):
                 raise Rejected("zip_expansion_budget")
-            if any(part in lower for part in (
+            # VBA stays opaque even for static review. All ZIP bounds above still
+            # apply. The presence of this exact part prevents admission.
+            if sales_format == "xlsm" and name == "xl/vbaProject.bin":
+                continue
+            if (not preserve_annotations and "comment" in lower) or any(part in lower for part in (
                 "vbaproject", "macrosheet", "dialogsheet", "externallink",
-                "embedding", "activex", "customui", "comment", "threadedcomment",
+                "embedding", "activex", "customui",
                 "connection", "querytable", "afchunk",
             )) or lower.endswith((".bin", ".exe", ".dll", ".vbs", ".js")):
                 raise Rejected("workbook_active_or_hidden_content")
@@ -228,7 +259,8 @@ def unpack(data: bytes, *, viewer=False, word=False) -> tuple[dict[str, ET.Eleme
                 continue
             # This alpha profile accepts XML package parts and static raster
             # thumbnails only. Unknown binary parts never become implicitly safe.
-            if not lower.endswith((".xml", ".rels", ".png", ".jpeg", ".jpg")):
+            annotation_drawing = preserve_annotations and re.fullmatch(r"xl/drawings/vmldrawing[0-9]+\.vml", lower)
+            if not lower.endswith((".xml", ".rels", ".png", ".jpeg", ".jpg")) and not annotation_drawing:
                 raise Rejected("workbook_unsupported_part")
             chunks = []
             entry_size = 0
@@ -245,11 +277,15 @@ def unpack(data: bytes, *, viewer=False, word=False) -> tuple[dict[str, ET.Eleme
             if entry_size != info.file_size:
                 raise Rejected("zip_size_mismatch")
             raw = b"".join(chunks)
-            if lower.endswith((".xml", ".rels")):
+            if lower.endswith((".xml", ".rels")) or annotation_drawing:
                 root = parse_xml(raw)
+                formula_nodes = sales_formula_nodes(root, name) if sales_format else set()
                 for node in root.iter():
                     kind = local_name(node.tag)
-                    if not viewer and kind in ("f", "formula", "formula1", "formula2", "definedName"):
+                    if annotation_drawing and (kind in ("script", "iframe", "object")
+                            or any(re.fullmatch(r"on[a-z]+", local_name(name).lower()) for name in node.attrib)):
+                        raise Rejected("workbook_active_or_hidden_content")
+                    if not viewer and node not in formula_nodes and kind in ("f", "formula", "formula1", "formula2", "definedName"):
                         raise Rejected("workbook_formula_requires_values_only_copy")
                     if kind in ("connection", "queryTable", "externalBook", "oleObject", "control", "webPr"):
                         raise Rejected("workbook_active_or_hidden_content")
@@ -258,14 +294,28 @@ def unpack(data: bytes, *, viewer=False, word=False) -> tuple[dict[str, ET.Eleme
                 if lower == "[content_types].xml":
                     for node in root:
                         content_type = node.attrib.get("ContentType", "").lower()
-                        if any(s in content_type for s in ("macro", "activex", "oleobject")):
+                        if preserve_annotations and not sales_format and "digital-signature" in content_type:
+                            raise Rejected("writeback_signed_workbook")
+                        if sales_format == "xlsm" and (
+                            (content_type == XLSM_MAIN_TYPE and node.get("PartName") == "/xl/workbook.xml")
+                            or (content_type == VBA_TYPE and (node.get("PartName") == "/xl/vbaProject.bin"
+                                                              or node.get("Extension") == "bin"))
+                        ):
+                            continue
+                        if any(s in content_type for s in ("macro", "vba", "activex", "oleobject")):
                             raise Rejected("workbook_active_content_type")
                 if lower.endswith(".rels"):
                     for node in root.iter():
                         target = node.attrib.get("Target", "").strip()
                         kind = node.attrib.get("Type", "").lower()
+                        if preserve_annotations and not sales_format and "digital-signature" in kind:
+                            raise Rejected("writeback_signed_workbook")
                         if node.attrib.get("TargetMode", "").strip().lower() == "external" or re.match(r"(?:[a-z][a-z0-9+.-]*:|//)", target, re.I):
                             raise Rejected("workbook_external_relationship")
+                        if (sales_format == "xlsm" and name == "xl/_rels/workbook.xml.rels"
+                                and node.get("Type") == VBA_REL and target in ("vbaProject.bin", "/xl/vbaProject.bin")
+                                and "xl/vbaproject.bin" in {item.filename.lower() for item in infos}):
+                            continue
                         if any(s in kind for s in ("oleobject", "activex", "vba", "externallink", "connection", "querytable")):
                             raise Rejected("workbook_active_relationship")
                 if lower in ("xl/workbook.xml", "xl/_rels/workbook.xml.rels",
@@ -300,24 +350,26 @@ def bounded_text(node: ET.Element) -> str:
     return value
 
 
-def date_styles(styles: ET.Element | None) -> set[int]:
+def import_number_styles(styles: ET.Element | None):
     if styles is None:
-        return set()
+        return set(), {}
     custom = {}
     for node in styles.iter():
         if local_name(node.tag) == "numFmt":
             custom[int(node.attrib.get("numFmtId", "0"))] = node.attrib.get("formatCode", "")
-    result = set()
+    dates, padded_identifiers = set(), {}
     xfs = styles.find("{%s}cellXfs" % SHEET_NS)
     for index, node in enumerate(xfs if xfs is not None else []):
         number = int(node.attrib.get("numFmtId", "0"))
         code = re.sub(r'"[^\"]*"|\[[^\]]*\]|\\.', "", custom.get(number, "")).lower()
         if 14 <= number <= 22 or 45 <= number <= 47 or re.search("[ymdhis]", code):
-            result.add(index)
-    return result
+            dates.add(index)
+        elif re.fullmatch(r"0{2,255}", custom.get(number, "")):
+            padded_identifiers[index] = len(code)
+    return dates, padded_identifiers
 
 
-def workbook_parts(documents, seen, preview=False, visible_selection=False):
+def workbook_parts(documents, seen, preview=False, visible_selection=False, sheet_limit=PREVIEW_SHEETS, sales_format=None):
     required = ("[content_types].xml", "xl/workbook.xml", "xl/_rels/workbook.xml.rels")
     if not all(name in seen for name in required):
         raise Rejected("workbook_required_parts")
@@ -334,7 +386,7 @@ def workbook_parts(documents, seen, preview=False, visible_selection=False):
     if preview and (not sheets or len(sheets) != len(worksheet_names) or
                     any(sheet.attrib.get("state", "visible") not in allowed_states for sheet in sheets)):
         raise Rejected("workbook_visible_sheets_required")
-    if preview and len(sheets) > (IMPORT_SHEETS if visible_selection else PREVIEW_SHEETS):
+    if preview and len(sheets) > sheet_limit:
         raise Rejected("sheet_budget")
     if preview:
         if relationships.tag != "{%s}Relationships" % REL_NS:
@@ -345,7 +397,8 @@ def workbook_parts(documents, seen, preview=False, visible_selection=False):
             if node.tag == "{%s}Override" % CONTENT_NS and node.attrib.get("PartName") == "/xl/workbook.xml"
         ]
         if (types is None or types.tag != "{%s}Types" % CONTENT_NS or overrides != [
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"
+            ("application/vnd.ms-excel.sheet.macroEnabled.main+xml" if sales_format == "xlsm"
+             else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml")
         ]):
             raise Rejected("workbook_content_type")
     sheet_parts = []
@@ -379,13 +432,116 @@ def workbook_parts(documents, seen, preview=False, visible_selection=False):
     if strings_root is not None and len(strings_root) > MAX_CELLS:
         raise Rejected("shared_strings_budget")
     strings = [] if strings_root is None else [bounded_text(node) for node in strings_root]
-    styles = date_styles(documents.get("xl/styles.xml"))
+    styles = import_number_styles(documents.get("xl/styles.xml"))
     properties = workbook.find("{%s}workbookPr" % SHEET_NS)
     dates1904 = properties is not None and properties.attrib.get("date1904") in ("1", "true")
     return sheet_parts, strings, styles, dates1904
 
 
-def worksheet_values(sheet, strings, styles, dates1904, preview=False, preserve_blank_rows=False):
+def has_external_formula_reference(formula):
+    # String literals can contain punctuation and function names as ordinary text.
+    expression = re.sub(r'"(?:[^"]|"")*"', '""', formula)
+    return bool(
+        re.search(r"\b(?:WEBSERVICE|HYPERLINK|RTD|DDE|CALL|REGISTER\.ID|IMAGE|STOCKHISTORY)\s*\(", expression, re.I)
+        or re.search(r"\[[^\]]+\][\w. -]*'?!", expression)
+        or "|" in expression
+    )
+
+
+def import_cell_value(node, strings, styles, dates1904, formula_cells=None):
+    formulas = [child for child in node if local_name(child.tag) == "f"]
+    if formulas and formula_cells is None:
+        raise Rejected("workbook_formula_requires_values_only_copy")
+    value_nodes = node.findall("{%s}v" % SHEET_NS)
+    if len(value_nodes) > 1:
+        raise Rejected("workbook_cell_structure")
+    value_node = value_nodes[0] if value_nodes else None
+    value = "" if value_node is None else value_node.text or ""
+    cell_type = node.attrib.get("t", "n")
+    if formulas:
+        if len(formulas) != 1 or len(formulas[0]) or formulas[0].tag != f"{{{SHEET_NS}}}f":
+            raise Rejected("workbook_formula_structure")
+        if value_node is None or not value.strip():
+            raise Rejected("workbook_formula_missing_cache")
+        if len(node) != 2 or len(value_node):
+            raise Rejected("workbook_formula_structure")
+        if cell_type == "e":
+            raise Rejected("workbook_formula_error_cache")
+        if cell_type not in ("n", "str", "b", "d"):
+            raise Rejected("workbook_formula_invalid_cache")
+        if cell_type == "n" and (
+            not re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", value)
+            or not math.isfinite(float(value))
+        ):
+            raise Rejected("workbook_formula_invalid_cache")
+        if cell_type == "d":
+            try:
+                datetime.datetime.fromisoformat(value)
+            except ValueError as error:
+                raise Rejected("workbook_formula_invalid_cache") from error
+        formula = formulas[0]
+        if has_external_formula_reference(formula.text or ""):
+            raise Rejected("workbook_external_formula_reference")
+        if formula.get("t", "normal") == "normal":
+            if formula.attrib.keys() - {"t", "ca"} or not (formula.text or "").strip():
+                raise Rejected("workbook_formula_type")
+        elif formula.get("t") == "shared":
+            if (formula.attrib.keys() - {"t", "ca", "si", "ref"}
+                    or not re.fullmatch(r"[0-9]{1,10}", formula.get("si", ""))
+                    or bool((formula.text or "").strip()) != bool(formula.get("ref"))):
+                raise Rejected("workbook_formula_shared_group")
+        else:
+            raise Rejected("workbook_formula_type")
+    if cell_type == "inlineStr":
+        inline = node.findall("{%s}is" % SHEET_NS)
+        if len(inline) != 1:
+            raise Rejected("workbook_string_structure")
+        value = bounded_text(inline[0])
+    elif cell_type == "s":
+        if not value.isdecimal() or int(value) >= len(strings):
+            raise Rejected("shared_string_reference")
+        value = strings[int(value)]
+    elif cell_type == "b":
+        if value not in ("0", "1"):
+            raise Rejected("boolean_cell")
+        value = "TRUE" if value == "1" else "FALSE"
+    elif cell_type == "e":
+        raise Rejected("workbook_error_cell")
+    elif cell_type not in ("n", "str", "d"):
+        raise Rejected("unsupported_cell_type")
+    elif cell_type == "n" and value:
+        dates, padded_identifiers = styles
+        style = int(node.attrib.get("s", "0"))
+        if style in dates:
+            serial = float(value)
+            if not math.isfinite(serial) or (not dates1904 and 60 <= serial < 61):
+                raise Rejected("date_cell")
+            epoch = (datetime.datetime(1904, 1, 1) if dates1904
+                     else datetime.datetime(1899, 12, 31 if serial < 60 else 30))
+            try:
+                date = epoch + datetime.timedelta(days=serial)
+            except OverflowError as error:
+                raise Rejected("date_cell") from error
+            value = (date.date().isoformat() if serial.is_integer()
+                     else date.isoformat(timespec="milliseconds").removesuffix(".000") + "Z")
+        elif style in padded_identifiers:
+            integer = re.fullmatch(r"([+-]?)([0-9]+)(?:\.0+)?", value)
+            if integer:
+                value = integer[1] + integer[2].zfill(padded_identifiers[style])
+    if len(value.encode("utf-8")) > MAX_CELL or "\x00" in value:
+        raise Rejected("cell_budget")
+    if formulas:
+        evidence = {"cell": node.get("r"), "formula": bounded_metadata(formula.text or ""),
+                    "savedValue": value}
+        if formula.get("t") == "shared":
+            evidence["group"] = int(formula.get("si"))
+            if formula.get("ref"):
+                evidence["range"] = formula.get("ref")
+        formula_cells.append(evidence)
+    return value
+
+
+def worksheet_values(sheet, strings, styles, dates1904, preview=False, preserve_blank_rows=False, formula_cells=None):
     if sheet.tag != "{%s}worksheet" % SHEET_NS:
         raise Rejected("workbook_sheet_structure")
     rows = {}
@@ -437,40 +593,16 @@ def worksheet_values(sheet, strings, styles, dates1904, preview=False, preserve_
         row = int(match[2])
         if row > MAX_ROWS:
             raise Rejected("row_budget")
-        if any(local_name(child.tag) == "f" for child in node):
-            raise Rejected("workbook_formula_requires_values_only_copy")
-        value_nodes = node.findall("{%s}v" % SHEET_NS)
-        if len(value_nodes) > 1:
-            raise Rejected("workbook_cell_structure")
-        value_node = value_nodes[0] if value_nodes else None
-        value = "" if value_node is None else value_node.text or ""
-        cell_type = node.attrib.get("t", "n")
-        if cell_type == "inlineStr":
-            inline = node.findall("{%s}is" % SHEET_NS)
-            if len(inline) != 1:
-                raise Rejected("workbook_string_structure")
-            value = bounded_text(inline[0])
-        elif cell_type == "s":
-            if not value.isdecimal() or int(value) >= len(strings):
-                raise Rejected("shared_string_reference")
-            value = strings[int(value)]
-        elif cell_type == "b":
-            if value not in ("0", "1"):
-                raise Rejected("boolean_cell")
-            value = "TRUE" if value == "1" else "FALSE"
-        elif cell_type == "e":
-            raise Rejected("workbook_error_cell")
-        elif cell_type not in ("n", "str", "d"):
-            raise Rejected("unsupported_cell_type")
-        elif cell_type == "n" and int(node.attrib.get("s", "-1")) in styles and value:
-            serial = float(value)
-            if not math.isfinite(serial):
-                raise Rejected("date_cell")
-            epoch = datetime.datetime(1904, 1, 1) if dates1904 else datetime.datetime(1899, 12, 30)
-            date = epoch + datetime.timedelta(days=serial)
-            value = date.date().isoformat() if serial.is_integer() else date.isoformat(timespec="milliseconds").replace(".000", "") + "Z"
-        if len(value.encode("utf-8")) > MAX_CELL or "\x00" in value:
-            raise Rejected("cell_budget")
+        try:
+            value = import_cell_value(node, strings, styles, dates1904, formula_cells)
+        except Rejected as error:
+            if formula_cells is not None and str(error) in (
+                "workbook_formula_missing_cache", "workbook_formula_error_cache",
+                "workbook_formula_invalid_cache", "workbook_external_formula_reference",
+                "workbook_formula_type",
+            ):
+                error.cell = reference
+            raise
         rows.setdefault(row, {})[column - 1] = value
         width = max(width, column)
         if len(rows) * width > MAX_MATRIX:
@@ -478,13 +610,50 @@ def worksheet_values(sheet, strings, styles, dates1904, preview=False, preserve_
     return rows, width, count
 
 
-def extract(data: bytes) -> dict[str, str]:
-    documents, seen = unpack(data)
-    sheets, strings, styles, dates1904 = workbook_parts(documents, seen)
-    sheet_name, sheet = sheets[0]
-    rows, width, _ = worksheet_values(sheet, strings, styles, dates1904)
-    matrix = [[columns.get(i, "") for i in range(width)] for _, columns in sorted(rows.items())]
-    matrix = [row for row in matrix if any(cell.strip() for cell in row)]
+def resolve_shared_formulas(formulas):
+    groups = {}
+    for item in formulas:
+        group = item.pop("group", None)
+        if group is not None:
+            groups.setdefault(group, []).append(item)
+    for members in groups.values():
+        anchors = [item for item in members if item.get("range")]
+        if len(anchors) != 1:
+            raise Rejected("workbook_formula_shared_group")
+        anchor = anchors[0]
+        start, _, end = anchor.pop("range").partition(":")
+        top, left = coordinate(start)
+        bottom, right = coordinate(end or start)
+        if (top > bottom or left > right
+                or len(members) != (bottom - top + 1) * (right - left + 1)):
+            raise Rejected("workbook_formula_shared_group")
+        for item in members:
+            row, col = coordinate(item["cell"])
+            if not (top <= row <= bottom and left <= col <= right):
+                raise Rejected("workbook_formula_shared_group")
+            if item is not anchor:
+                # The expression belongs to the anchor. Excel owns reference
+                # translation. Only each cell's individual cache is imported.
+                item["sharedFrom"] = anchor["cell"]
+
+
+def extract(data: bytes, sales_format=None, worksheet_index=None) -> dict:
+    documents, seen = unpack(data, sales_format=sales_format, preserve_annotations=bool(sales_format))
+    sheets, strings, styles, dates1904 = workbook_parts(
+        documents, seen, preview=bool(sales_format), sales_format=sales_format,
+    )
+    if sales_format and len(sheets) > 1 and worksheet_index is None:
+        return {"worksheetNames": [name for name, _ in sheets],
+                "sourceSha256": hashlib.sha256(data).hexdigest(),
+                "policyVersion": SALES_POLICY_VERSION}
+    if worksheet_index is not None and not 0 <= worksheet_index < len(sheets):
+        raise Rejected("workbook_import_worksheet_selection")
+    sheet_name, sheet = sheets[worksheet_index or 0]
+    formulas = [] if sales_format else None
+    rows, width, _ = worksheet_values(sheet, strings, styles, dates1904,
+                                       preview=bool(sales_format), formula_cells=formulas)
+    source_rows = [row for row in sorted(rows) if any(value.strip() for value in rows[row].values())]
+    matrix = [[rows[row].get(i, "") for i in range(width)] for row in source_rows]
     if not matrix or not matrix[0]:
         raise Rejected("header_required")
     output = io.StringIO(newline="")
@@ -493,23 +662,38 @@ def extract(data: bytes) -> dict[str, str]:
     csv_text = output.getvalue()
     if len(csv_text.encode("utf-8")) > MAX_CSV:
         raise Rejected("csv_output_budget")
-    return {"csvText": csv_text, "sheetName": sheet_name,
-            "sourceSha256": hashlib.sha256(data).hexdigest(),
-            "policyVersion": POLICY_VERSION}
+    result = {"csvText": csv_text, "sheetName": sheet_name, "sourceRows": source_rows,
+              "sourceSha256": hashlib.sha256(data).hexdigest(), "policyVersion": POLICY_VERSION}
+    rich_parts = sales_format and (
+        any(name.startswith("xl/charts/") or "comment" in name or name.endswith(".vml") for name in seen)
+        or documents["xl/workbook.xml"].find("s:definedNames/s:definedName", NS) is not None
+    )
+    if sales_format and (formulas or rich_parts or sales_format == "xlsm" or worksheet_index is not None):
+        resolve_shared_formulas(formulas)
+        if len(json.dumps(formulas, ensure_ascii=True).encode("ascii")) > 2_000_000:
+            raise Rejected("workbook_formula_review_budget")
+        result["policyVersion"] = SALES_POLICY_VERSION
+        result["workbookReview"] = {"formulas": formulas, "containsVba": "xl/vbaproject.bin" in seen}
+    return result
 
 
-def extract_import_worksheets(data, selected_names):
-    """Return workbook structure or exact original rows from explicitly selected sheets."""
+def extract_import_worksheets(data, selected_names, *, automatic=None):
+    """Return workbook structure or exact original rows from selected sheets."""
     if len(selected_names) > IMPORT_SHEETS or len(set(selected_names)) != len(selected_names):
         raise Rejected("workbook_import_worksheet_selection")
     documents, seen = unpack(data)
-    sheets, strings, styles, dates1904 = workbook_parts(documents, seen, preview=True, visible_selection=True)
+    sheets, strings, styles, dates1904 = workbook_parts(
+        documents, seen, preview=True, visible_selection=True, sheet_limit=IMPORT_SHEETS,
+    )
     available_names = [name for name, _ in sheets]
+    multi_worksheet = len([part for part in documents if re.fullmatch(r"xl/worksheets/[^/]+\.xml", part)]) > 1
     if any(any(ord(character) < 32 or ord(character) == 127 for character in name)
            for name in available_names):
         raise Rejected("sheet_name_budget")
     if set(selected_names) - set(available_names):
         raise Rejected("workbook_import_worksheet_selection")
+    if automatic == "visible" or (automatic == "single" and not multi_worksheet):
+        selected_names = available_names
 
     selected = []
     total_matrix = total_cells = total_rows = total_output = 0
@@ -532,6 +716,59 @@ def extract_import_worksheets(data, selected_names):
             raise Rejected("csv_output_budget")
         selected.append({"name": name, "rows": matrix})
     return {"worksheetNames": available_names, "worksheets": selected,
+            "multiWorksheet": multi_worksheet,
+            "sourceSha256": hashlib.sha256(data).hexdigest(), "policyVersion": POLICY_VERSION}
+
+
+def extract_import_range(data, sheet_name, bounds):
+    """Read an exact viewer selection without interpreting cells outside it."""
+    first_row, last_row, first_column, last_column, header_row = bounds
+    if (not 1 <= first_row <= last_row <= MAX_VIEWER_ROWS
+            or not 1 <= first_column <= last_column <= MAX_COLUMNS
+            or not 0 <= header_row <= first_row
+            or (last_row - first_row + 1) * (last_column - first_column + 1) > 5000):
+        raise Rejected("workbook_import_range_bounds")
+    # A formula in another cell may be present in the viewer. Only the exact
+    # selection becomes data. Package-level checks still apply to every part.
+    documents, seen = unpack(data, viewer=True)
+    sheets, strings, styles, dates1904 = workbook_parts(
+        documents, seen, preview=True, visible_selection=True, sheet_limit=MAX_VIEWER_SHEETS,
+    )
+    matching = [sheet for name, sheet in sheets if name == sheet_name]
+    if len(matching) != 1:
+        raise Rejected("workbook_import_worksheet_selection")
+    sheet = matching[0]
+    data_nodes = sheet.findall("{%s}sheetData" % SHEET_NS)
+    if sheet.tag != "{%s}worksheet" % SHEET_NS or len(data_nodes) != 1:
+        raise Rejected("workbook_sheet_structure")
+    rows = []
+    previous_row = max_column = 0
+    for row_node in data_nodes[0]:
+        if row_node.tag != "{%s}row" % SHEET_NS:
+            raise Rejected("workbook_sheet_structure")
+        row = int(row_node.attrib.get("r", str(previous_row + 1)))
+        if not previous_row < row <= MAX_VIEWER_ROWS:
+            raise Rejected("row_budget")
+        previous_row = row
+        selected = row == header_row or first_row <= row <= last_row
+        cells = [""] * (last_column - first_column + 1) if selected else []
+        previous_column = 0
+        for node in row_node.findall("{%s}c" % SHEET_NS):
+            cell_row, cell_column = coordinate(node.attrib.get("r", ""))
+            column = cell_column + 1
+            if cell_row + 1 != row or column <= previous_column:
+                raise Rejected("cell_coordinate")
+            previous_column = column
+            if selected and first_column <= column <= last_column:
+                cells[column - first_column] = import_cell_value(node, strings, styles, dates1904)
+        max_column = max(max_column, previous_column)
+        if selected:
+            rows.append([row, cells])
+    if previous_row < last_row or max_column < last_column:
+        raise Rejected("workbook_import_range_bounds")
+    if len(json.dumps(rows, ensure_ascii=True, separators=(",", ":")).encode("utf-8")) > MAX_CSV:
+        raise Rejected("csv_output_budget")
+    return {"worksheets": [{"name": sheet_name, "rows": rows}],
             "multiWorksheet": len([part for part in documents if re.fullmatch(r"xl/worksheets/[^/]+\.xml", part)]) > 1,
             "sourceSha256": hashlib.sha256(data).hexdigest(), "policyVersion": POLICY_VERSION}
 
@@ -991,21 +1228,41 @@ def probe() -> dict[str, bool]:
 
 def main() -> int:
     try:
+        writeback = None
+        if sys.argv[1:] == ["--writeback"]:
+            import runpy
+            writeback = runpy.run_path(os.path.join(os.path.dirname(__file__), "workbook-writeback.py"))
         install_sandbox()
     except Exception:
         sys.stdout.write('{"error":"isolation_unavailable"}\n')
         return 78
     try:
-        if sys.argv[1:] == ["--probe"]:
+        if writeback is not None:
+            request = sys.stdin.buffer.read(8_000_001)
+            if len(request) > 8_000_000:
+                raise Rejected("writeback_input_limit")
+            try:
+                result = writeback["update_workbook"](request, globals())
+            except writeback["Rejected"] as error:
+                raise Rejected(str(error)) from error
+        elif sys.argv[1:] == ["--probe"]:
             result = probe()
             if not all(result.values()):
                 raise RuntimeError("isolation probe failed")
+        elif len(sys.argv) == 2 and (mode := re.fullmatch(r"--sales-(xlsx|xlsm)(?::([0-9]{1,2}))?", sys.argv[1])):
+            index = int(mode[2]) if mode[2] is not None else None
+            result = extract(sys.stdin.buffer.read(MAX_INPUT + 1), sales_format=mode[1], worksheet_index=index)
         elif sys.argv[1:] == ["--viewer"]:
             result = extract_viewer(sys.stdin.buffer.read(MAX_INPUT + 1))
         elif sys.argv[1:] in (["--preview-xlsx"], ["--preview-docx"]):
             result = preview(sys.stdin.buffer.read(MAX_INPUT + 1), sys.argv[1][10:])
         elif sys.argv[1:2] == ["--import-worksheets"]:
             result = extract_import_worksheets(sys.stdin.buffer.read(MAX_INPUT + 1), sys.argv[2:])
+        elif sys.argv[1:] in (["--import-single-sheet"], ["--import-visible"]):
+            automatic = "single" if sys.argv[1] == "--import-single-sheet" else "visible"
+            result = extract_import_worksheets(sys.stdin.buffer.read(MAX_INPUT + 1), (), automatic=automatic)
+        elif sys.argv[1:2] == ["--import-range"] and len(sys.argv) == 8:
+            result = extract_import_range(sys.stdin.buffer.read(MAX_INPUT + 1), sys.argv[2], list(map(int, sys.argv[3:])))
         elif sys.argv[1:]:
             raise Rejected("invalid_protocol")
         else:
@@ -1013,7 +1270,10 @@ def main() -> int:
         sys.stdout.write(json.dumps(result, ensure_ascii=True, separators=(",", ":")) + "\n")
         return 0
     except Rejected as error:
-        sys.stdout.write(json.dumps({"error": str(error)}) + "\n")
+        message = {"error": str(error)}
+        if hasattr(error, "cell"):
+            message["cell"] = error.cell
+        sys.stdout.write(json.dumps(message) + "\n")
         return 65
     except Exception:
         # Never echo filenames, XML snippets, paths, source bytes or tracebacks.

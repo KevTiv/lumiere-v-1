@@ -1,9 +1,15 @@
 'use client';
 
+import { numericFormId, optionalFormId, recordIdFromForm, requiredFormId } from '@lumiere/erp-shared/u64';
 import { ModuleBackfillRecords, useCanReadModuleBackfill } from '../../../components/module-backfill-records';
 import { moduleBackfillEmptyHref, moduleBackfillTabs } from '@/lib/module-backfill-navigation';
 import { savedImportIntakeHref } from "@/lib/saved-import-intake-navigation";
 import { InventoryOpsPanel } from './inventory-ops-panel';
+import { createPageContentSection } from '@lumiere/ui/lib/page-composition';
+import { useWarehouseOperationsSections } from './warehouse-operations';
+import { WarehouseOfflinePanel } from './warehouse-offline-panel';
+import type { StockFocus } from './stock-availability-selection';
+import { FloorPlanAction } from './floor-plan-action';
 import { CatalogQualityReviewDialog } from './catalog-quality-review-dialog';
 import { CATALOG_QUALITY_REVIEW_PARAM, catalogQualityProductId, catalogQualityReviewHref } from './catalog-quality-review';
 
@@ -27,6 +33,8 @@ import { withInlineEdits } from '@lumiere/ui/lib/with-inline-edits';
 import { getRowField, unwrapEntityValue } from '@lumiere/ui/lib/entity-row-values';
 import type { EntityRow } from '@lumiere/ui/lib/entity-view-types';
 import { inlineNumberAtLeast, requiredInlineText } from '@/lib/inline-edit-params';
+import { useRequestAssistantDiscountComparison } from '@/lib/erp-ai-context';
+import { comparisonProductIds } from '@/lib/product-discount-comparison';
 
 import { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { canUseModuleData, mergeModuleStates, moduleCollection } from '@lumiere/ui/lib/module-data-state';
@@ -84,6 +92,7 @@ import {
   transferStatusBadges,
   runRecordActionForRows,
   stockMovesTableConfig,
+  EntityRecordSheet,
   EntityView,
   type TimeRangeValue,
   timeRangeToMs,
@@ -359,7 +368,6 @@ import type {
   Product,
   StockQuant,
   StockPicking,
-  Warehouse,
   Uom,
   CreateProductParams,
   CreateStockPickingParams,
@@ -381,13 +389,23 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 function InventoryViewLoading() {
   const { t } = useTranslation();
   return (
-    <div role="status" className="space-y-3">
+    <div role="status" className="space-y-(--section-gap)">
       <span className="sr-only">{t('common.loading')}</span>
-      <Skeleton aria-hidden="true" className="h-6 w-48 max-w-full motion-reduce:animate-none" />
-      <Skeleton aria-hidden="true" className="h-40 w-full motion-reduce:animate-none" />
+      <Skeleton aria-hidden="true" className="h-6 w-48" />
+      <Skeleton aria-hidden="true" className="h-40 w-full" />
     </div>
   );
 }
+
+const StockAvailabilityPanel = dynamic(
+  () => import('./stock-availability-panel').then((module) => module.StockAvailabilityPanel),
+  { loading: InventoryViewLoading },
+);
+
+const ProductPerformancePanel = dynamic(
+  () => import('./product-performance-panel').then((module) => module.ProductPerformancePanel),
+  { loading: InventoryViewLoading },
+);
 
 // WarehouseViewer uses Three.js — must be loaded client-side only, imported directly to avoid SSR barrel evaluation
 const WarehouseViewer = dynamic(
@@ -565,11 +583,12 @@ function InventoryClientLoaded({
   const [dashboardTimeRange, setDashboardTimeRange] =
     useState<TimeRangeValue>('30d');
   const openErpAiChat = useOpenErpAiChat();
+  const requestDiscountComparison = useRequestAssistantDiscountComparison();
 
   const productsRead = moduleCollection(useProducts(orgId, initialProducts, readEnabled('products')));
   const products = productsRead.rows;
   const productsLoading = productsRead.state.status === 'loading';
-  const productCategoriesRead = moduleCollection(useProductCategories(orgId, undefined, readEnabled('product-categories'), operatingCompanyId));
+  const productCategoriesRead = moduleCollection(useProductCategories(orgId, undefined, readEnabled('product-categories') || activeTab === 'cycle-wizard', operatingCompanyId));
   const productCategories = productCategoriesRead.rows;
   const uomsRead = moduleCollection(useUoms(orgId, initialUoms, readEnabled('uoms')));
   const uoms = uomsRead.rows;
@@ -613,7 +632,7 @@ function InventoryClientLoaded({
   const qualityChecks = qualityChecksRead.rows;
   const qualityAlertsRead = moduleCollection(useQualityAlerts(orgId, undefined, activeTab === 'quality-alerts' && readEnabled('quality-alerts'), operatingCompanyId));
   const qualityAlerts = qualityAlertsRead.rows;
-  const { data: qualityTeams = [] } = useQualityTeams(orgId, undefined, readEnabled('quality-teams'));
+  const { data: qualityTeams = [] } = useQualityTeams(orgId, undefined, readEnabled('quality-teams') || activeTab === 'cycle-wizard');
   const cycleCountsRead = moduleCollection(useStockCycleCounts(orgId, undefined, readEnabled('stock-cycle-counts'), operatingCompanyId));
   const cycleCounts = cycleCountsRead.rows;
   const pickingWavesRead = moduleCollection(usePickingWaves(orgId, undefined, readEnabled('picking-waves'), operatingCompanyId));
@@ -1100,14 +1119,17 @@ function InventoryClientLoaded({
     return withDefaultsFromRow(base, editWarehouseRow);
   }, [t, editWarehouseRow, qcLocationOptions]);
 
-  const [warehouseSelection, setWarehouseSelection] = useState('');
+  const stockScope = useMemo(() => ({ organizationId: orgId, companyId: operatingCompanyId }), [orgId, operatingCompanyId]);
+  const [warehouseSelection, setWarehouseSelection] = useState<{ warehouseId: string; locationId?: string }>();
+  const [warehouseLotId, setWarehouseLotId] = useState<string | null>(null);
   const activeWarehouses = useMemo(
-    () => scopedStockRows(warehouses, { organizationId: orgId, companyId: operatingCompanyId }).filter(
+    () => scopedStockRows(warehouses, stockScope).filter(
       (warehouse) => warehouse.active !== false && warehouse.isActive !== false,
-    ), [warehouses, orgId, operatingCompanyId],
+    ), [warehouses, stockScope],
   );
-  const selectedWarehouse = activeWarehouses.find((warehouse) => String(warehouse.id) === warehouseSelection)
+  const selectedWarehouse = activeWarehouses.find((warehouse) => String(warehouse.id) === warehouseSelection?.warehouseId)
     ?? (activeWarehouses.length === 1 ? activeWarehouses[0] : undefined);
+  useEffect(() => setWarehouseLotId(null), [catalogScope, selectedWarehouse?.id, activeTab]);
   const warehouseZonesRead = moduleCollection(useWarehouse3DZones(orgId, operatingCompanyId, workspace === 'inventory' && activeTab === '3d-view'));
   const warehouseViewerState = mergeModuleStates([
     warehousesRead.state, warehouseZonesRead.state, locationsRead.state,
@@ -1165,6 +1187,22 @@ function InventoryClientLoaded({
     detailConfig: trackingDetailConfig(lotDetailForm(t), t),
     auditTableName: 'stock_production_lot',
   }), [t]);
+  const canReadLotTrace = permissionsReady !== false && checkPermission('serial_lot_traceability', 'read').allowed;
+  const warehouseLotRecordSheet = useMemo((): EntityRecordSheetConfig => ({
+    ...lotRecordSheet,
+    actions: canReadLotTrace ? (record, close) => {
+      const lotId = parseStrictU64(getRowField(record, 'id'));
+      if (!lotId) return null;
+      return (
+        <Button type="button" size="sm" variant="outline" onClick={() => {
+          close();
+          navigateToTab('traceability-records', { key: 'lotId', value: String(lotId) });
+        }}>
+          {t('ui.stock3d.details.openLotHistory')}
+        </Button>
+      );
+    } : undefined,
+  }), [lotRecordSheet, canReadLotTrace, navigateToTab, t]);
 
   const createTraceabilityRecord = useCreateTraceabilityRecord(
     orgId,
@@ -1512,6 +1550,20 @@ function InventoryClientLoaded({
         ...base,
         view: {
           ...view,
+          actions: workspace === 'products' && requestDiscountComparison
+            ? [...(view.actions ?? []), {
+              id: 'compare-discount-room',
+              label: t('aiChat.discountComparison.title', { defaultValue: 'Discount room' }),
+              requiresSelection: true,
+              selection: 'multiple',
+              permission: { resource: 'product', action: 'read' },
+              isApplicable: (rows) => comparisonProductIds(rows) !== null,
+              onClick: (rows) => {
+                const ids = comparisonProductIds(rows);
+                if (ids) requestDiscountComparison(ids, String(operatingCompanyId));
+              },
+            }]
+            : view.actions,
           emptyState: {
             ...view.emptyState,
             onAction: openCreateProduct,
@@ -1544,7 +1596,8 @@ function InventoryClientLoaded({
         },
       },
     );
-  }, [t, openCreateProduct, updateProduct, workspace, referenceCategories, checkPermission, permissionsReady]);
+  }, [t, openCreateProduct, updateProduct, workspace, referenceCategories, checkPermission,
+    permissionsReady, requestDiscountComparison, operatingCompanyId]);
 
   const recordedCountsHref = moduleBackfillEmptyHref('warehouse', {
     canRead: workspace === 'warehouse' && canReadBackfill,
@@ -1615,6 +1668,64 @@ function InventoryClientLoaded({
     };
   }, [t, openCreateTransfer, workspace, organizationId, operatingCompanyId]);
 
+  // Capture a checked row only when the operator opens a shortcut. Checking
+  // another row must not discard a scenario in an existing page placement.
+  const checkedProduct = useRef<string | undefined>(undefined);
+  const checkedStock = useRef<string | undefined>(undefined);
+  const [stockFocus, setStockFocus] = useState<StockFocus>();
+  const [historyProduct, setHistoryProduct] = useState<string>();
+  const availability = useMemo(() => {
+    const canRead = (...resources: string[]) => permissionsReady === true &&
+      ['product', 'uom', ...resources].every((resource) => checkPermission(resource, 'read').allowed);
+    const allowed = canRead('stock_quant', 'stock_move', 'stock_picking', 'stock_location', 'warehouse');
+    const salesAllowed = canRead('module:sales', 'sale_order', 'sale_order_line');
+    const salesLabel = t('operationalWorkspaces.availability.salesTitle', { defaultValue: 'Sales history' });
+    const label = t('operationalWorkspaces.availability.title', { defaultValue: 'Stock availability' });
+    const scope = { organizationId: orgId, companyId: operatingCompanyId };
+    const kind = activeTab === 'products' ? 'product' : activeTab === 'stock' ? 'stock' : undefined;
+    const focus = stockFocus?.kind === kind ? stockFocus : undefined;
+    const tabs = (kind: 'product' | 'stock') => allowed ? [{
+      id: 'stock-availability',
+      label,
+      content: (record: EntityRow) => (
+        <StockAvailabilityPanel key={`${catalogScope}/${record.id}`} scope={scope} focus={{ kind, id: record.id }} />
+      ),
+    }] : [];
+    return {
+      productSelection: allowed || salesAllowed ? (value: unknown) => {
+        checkedProduct.current = (parseStrictU64(value) || undefined)?.toString();
+      } : undefined,
+      stockSelection: allowed ? (value: unknown) => {
+        checkedStock.current = (parseStrictU64(value) || undefined)?.toString();
+      } : undefined,
+      tabs,
+      sections: allowed ? [createPageContentSection({
+        id: 'stock-availability',
+        title: label,
+        shortcut: t('operationalWorkspaces.availability.checkStock', { defaultValue: 'Check stock' }),
+        onShortcut: () => {
+          const id = kind === 'product' ? checkedProduct.current : checkedStock.current;
+          setStockFocus(kind && id ? { kind, id } : undefined);
+        },
+        content: <StockAvailabilityPanel key={`${catalogScope}/${focus?.kind}/${focus?.id}`} scope={scope} focus={focus} />,
+      })] : [],
+      salesTabs: salesAllowed ? [{
+        id: 'product-sales-history',
+        label: salesLabel,
+        content: (record: EntityRow) => (
+          <ProductPerformancePanel key={`${catalogScope}/${record.id}`} scope={scope} productId={String(record.id)} />
+        ),
+      }] : [],
+      salesSections: salesAllowed ? [createPageContentSection({
+        id: 'product-sales-history',
+        title: salesLabel,
+        shortcut: salesLabel,
+        onShortcut: () => setHistoryProduct(checkedProduct.current),
+        content: <ProductPerformancePanel key={`${catalogScope}/${historyProduct}`} scope={scope} productId={historyProduct} />,
+      })] : [],
+    };
+  }, [permissionsReady, checkPermission, t, orgId, operatingCompanyId, catalogScope, activeTab, stockFocus, historyProduct]);
+
   const productRecordSheet = useMemo((): EntityRecordSheetConfig => {
     const status = productStatusBadges(t);
     return {
@@ -1636,6 +1747,8 @@ function InventoryClientLoaded({
       ),
       discussion: {},
       customTabs: [
+        ...availability.tabs('product'),
+        ...availability.salesTabs,
         {
           id: 'variants',
           label: t('inventory.productTabs.variants.title', { defaultValue: 'Variants' }),
@@ -1655,37 +1768,65 @@ function InventoryClientLoaded({
         },
       ],
     };
-  }, [t, orgId, vendorNameById, workspace]);
+  }, [t, orgId, vendorNameById, workspace, availability]);
+
+  const floorPlanAction = useCallback((locationId: unknown, close: () => void) => {
+    if (workspace !== 'inventory' || !permissionsReady ||
+      warehousesRead.state.status !== 'ready' || locationsRead.state.status !== 'ready' ||
+      !['module:inventory', 'warehouse', 'stock_location', 'stock_quant'].every((resource) => checkPermission(resource, 'read').allowed)
+    ) return null;
+    return (
+      <FloorPlanAction
+        scope={stockScope}
+        locationId={locationId}
+        locations={locations}
+        warehouses={activeWarehouses}
+        onOpen={(target) => {
+          close();
+          setWarehouseSelection(target);
+          setActiveTab('3d-view');
+        }}
+      />
+    );
+  }, [workspace, permissionsReady, checkPermission, warehousesRead.state.status, locationsRead.state.status,
+    stockScope, locations, activeWarehouses, setActiveTab]);
 
   const stockQuantRecordSheet = useMemo((): EntityRecordSheetConfig => ({
     titleKey: 'sheetTitle',
     detailConfig: warehouseStockDetail(stockQuantDetailConfig(t), t),
     auditTableName: 'stock_quant',
+    customTabs: availability.tabs('stock'),
     actions: (record, close) => (
-      <AskAboutRecordButton
-        entityType="stock_quant"
-        recordId={record.id}
-        label={String(record.sheetTitle ?? '')}
-        activeTab="stock"
-        closeRecord={close}
-      />
+      <>
+        {floorPlanAction(getRowField(record, 'locationId'), close)}
+        <AskAboutRecordButton
+          entityType="stock_quant"
+          recordId={record.id}
+          label={String(record.sheetTitle ?? '')}
+          activeTab="stock"
+          closeRecord={close}
+        />
+      </>
     ),
-  }), [t]);
+  }), [t, availability, floorPlanAction]);
 
   const locationRecordSheet = useMemo((): EntityRecordSheetConfig => ({
     titleKey: 'name',
     detailConfig: stockLocationDetailConfig(t),
     auditTableName: 'stock_location',
     actions: (record, close) => (
-      <AskAboutRecordButton
-        entityType="stock_location"
-        recordId={record.id}
-        label={String(record.name ?? '')}
-        activeTab="locations"
-        closeRecord={close}
-      />
+      <>
+        {floorPlanAction(record.id, close)}
+        <AskAboutRecordButton
+          entityType="stock_location"
+          recordId={record.id}
+          label={String(record.name ?? '')}
+          activeTab="locations"
+          closeRecord={close}
+        />
+      </>
     ),
-  }), [t]);
+  }), [t, floorPlanAction]);
 
   const transferRecordSheet = useMemo((): EntityRecordSheetConfig => {
     const status = transferStatusBadges(t);
@@ -1828,7 +1969,6 @@ function InventoryClientLoaded({
   const [isMounted, setIsMounted] = useState(false);
   useEffect(() => setIsMounted(true), []);
 
-  const stockScope = useMemo(() => ({ organizationId: orgId, companyId: operatingCompanyId }), [orgId, operatingCompanyId]);
   const scopedQuants = useMemo(() => scopedStockRows(stockQuants, stockScope), [stockQuants, stockScope]);
   const stockQueue = useMemo(
     () => stockReorderQueue(scopedQuants, replenishmentRulesList, stockScope),
@@ -1901,12 +2041,21 @@ function InventoryClientLoaded({
         };
       }
       if (widget.id === 'inv-by-category' && widget.type === 'metrics') {
-        const colors = ['#6366f1', '#8b5cf6', '#22c55e', '#f59e0b', '#ef4444'];
         const counts = inventoryCategoryCounts(scopedQuants, categoryByProduct, t('inventory.dashboard.categoryUnavailable', { defaultValue: 'Category unavailable' }));
-        const metrics = counts.slice(0, 5).map((row, index) => ({
-          ...row, max: Math.max(1, scopedQuants.length), color: colors[index] ?? '#6366f1',
-        }));
-        return { ...widget, data: { metrics } };
+        return {
+          ...widget,
+          type: 'ranked-bars' as const,
+          data: {
+            items: counts.slice(0, 5).map((row) => ({
+              label: row.label,
+              value: row.value,
+            })),
+            maxItems: 5,
+            emptyLabel: t('inventory.dashboard.emptyCategoryPositions', {
+              defaultValue: 'No stock positions recorded yet.',
+            }),
+          },
+        };
       }
       if (widget.id === 'inv-movements' && widget.type === 'bar-chart') {
         return { ...widget, data: { ...widget.data, values: completedTransferCounts(transfers, range) } };
@@ -1971,6 +2120,24 @@ function InventoryClientLoaded({
     );
   }, [selectedWarehouse, warehouseZonesRead.rows, locations, scopedQuants, products, categoryByProduct, stockQueue]);
   const zones = warehouseView?.zones ?? [];
+  const warehouseLowStockLocationIds = useMemo(
+    () => new Set(stockQueue.entries.map((entry) => entry.locationId)),
+    [stockQueue.entries],
+  );
+  const canReadWarehouseLots = permissionsReady !== false && checkPermission('stock_production_lot', 'read').allowed;
+  const warehouseLots = useMemo(
+    () => new Map(canReadWarehouseLots && lotsRead.state.status === 'ready'
+      ? scopedStockRows(lots, stockScope).map((lot) => [String(lot.id), lot] as const)
+      : []),
+    [canReadWarehouseLots, lotsRead.state.status, lots, stockScope],
+  );
+  const warehouseLot = warehouseLotId === null ? undefined : warehouseLots.get(warehouseLotId);
+  const getWarehouseLotAction = useCallback((itemId: string) => {
+    const quant = scopedQuants.find((row) => String(row.id) === itemId);
+    const lotId = quant && parseStrictU64(unwrapEntityValue(getRowField(quant, 'lotId')));
+    if (!lotId || !warehouseLots.has(String(lotId))) return undefined;
+    return () => setWarehouseLotId(String(lotId));
+  }, [scopedQuants, warehouseLots]);
   const canMoveQuant = permissionsReady !== false && checkPermission('stock_quant', 'write').allowed;
   const canEditWarehouseZone = permissionsReady !== false && checkPermission('warehouse', 'write').allowed;
   const canDeleteWarehouseZone = permissionsReady !== false && checkPermission('warehouse', 'delete').allowed;
@@ -1983,13 +2150,13 @@ function InventoryClientLoaded({
       customContent: !isMounted || warehouseViewerState.status === 'loading' ? <InventoryViewLoading /> : activeWarehouses.length === 0 ? (
         <EmptyStateCard compact title={t('inventory.warehouse3d.noWarehouses', { defaultValue: 'No active warehouses in this company.' })} />
       ) : (
-        <div className="min-w-0 space-y-4">
+        <div className="min-w-0 space-y-(--section-gap)">
           <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
             <label htmlFor="warehouse-3d-selection">{t('inventory.forms.newWarehouse3dZone.fields.warehouseId')}</label>
             <Select
               value={selectedWarehouse ? String(selectedWarehouse.id) : ''}
               onValueChange={(warehouseId) => {
-                setWarehouseSelection(warehouseId);
+                setWarehouseSelection({ warehouseId });
                 setMoveQuantRow(null);
                 setQuickActionForm(null);
                 cancelForm();
@@ -2049,7 +2216,7 @@ function InventoryClientLoaded({
                   const color = formText(values.color);
                   try {
                     await updateWarehouse3dZone.mutateAsync({
-                      zoneId: Number(values.zoneId),
+                      zoneId: requiredFormId(values.zoneId),
                       params: color ? { color } : {},
                     });
                   } catch (error) {
@@ -2084,7 +2251,7 @@ function InventoryClientLoaded({
                   });
                   if (!values) return;
                   try {
-                    await deleteWarehouse3dZone.mutateAsync(Number(values.zoneId));
+                    await deleteWarehouse3dZone.mutateAsync(requiredFormId(values.zoneId));
                   } catch (error) {
                     showWorkflowToast({
                       kind: 'error',
@@ -2108,10 +2275,13 @@ function InventoryClientLoaded({
             <div className="h-[60dvh] min-h-72 min-w-0">
               <WarehouseViewer
                 key={String(selectedWarehouse?.id)}
+                initialFloorLocationId={warehouseSelection?.warehouseId === String(selectedWarehouse?.id) ? warehouseSelection.locationId : undefined}
                 zones={warehouseView.zones}
                 slots={warehouseView.slots}
                 items={warehouseView.items}
                 warehouseName={selectedWarehouse?.name}
+                lowStockLocationIds={warehouseLowStockLocationIds}
+                getLotAction={getWarehouseLotAction}
                 onMoveItem={canMoveQuant ? (itemId) => {
                   const quant = scopedQuants.find((row) => String(row.id) === itemId);
                   if (!quant || (inventoryQuantity(quant.availableQuantity) ?? 0) <= 0) return;
@@ -2125,7 +2295,8 @@ function InventoryClientLoaded({
       ),
     }),
     [
-      activeWarehouses, selectedWarehouse, warehouseView, warehouseViewerState.status, zones, scopedQuants, stockQueue.incomplete,
+      activeWarehouses, selectedWarehouse, warehouseSelection, warehouseView, warehouseViewerState.status, zones, scopedQuants, stockQueue.incomplete,
+      warehouseLowStockLocationIds, getWarehouseLotAction,
       canMoveQuant, canEditWarehouseZone, canDeleteWarehouseZone, t, isMounted, warehouse3dZoneFormConfig, updateWarehouse3dZone, deleteWarehouse3dZone, askForm, cancelForm,
     ],
   );
@@ -2146,6 +2317,10 @@ function InventoryClientLoaded({
           operatingCompanyId={operatingCompanyId}
           locations={locations}
           cycleCounts={cycleCounts}
+          categories={referenceCategories}
+          users={orgUsers}
+          teams={qualityTeams}
+          lots={lots}
           products={products}
           uoms={uoms}
           initialCycleCountId={wizardCycleCountId}
@@ -2159,6 +2334,10 @@ function InventoryClientLoaded({
       currentUser?.id,
       locations,
       cycleCounts,
+      referenceCategories,
+      orgUsers,
+      qualityTeams,
+      lots,
       products,
       uoms,
       wizardCycleCountId,
@@ -2287,7 +2466,9 @@ function InventoryClientLoaded({
   });
 
   const canStartSavedImport = permissionsReady === true && operatingCompanyId > 0n && checkPermission('module:settings', 'read').allowed;
+  const warehouseOps = useWarehouseOperationsSections({ organizationId: orgId, companyId: operatingCompanyId, openTransferHref });
   const config = useMemo(() => {
+    const importMenu = { id: 'imports', label: t('common.importMenu') };
     const withTransferActions = (
       tab: (typeof moduleConfig.tabs)[number],
     ): (typeof moduleConfig.tabs)[number] => {
@@ -2354,6 +2535,7 @@ function InventoryClientLoaded({
             ...tab.entityConfig,
             view: {
               ...v,
+              onSingleSelectionChange: availability.productSelection,
               actions: [
                 ...(workspace === 'products' ? [{
                   id: 'review-catalog-quality',
@@ -2364,37 +2546,37 @@ function InventoryClientLoaded({
                 }] : []),
                 {
                   id: 'csv-uom-category',
-                  toolbarGroup: { id: 'imports', label: t('inventory.productActions.importMenu', { defaultValue: 'Import' }) },
+                  toolbarGroup: importMenu,
                   label: t('inventory.csvImport.toolbarUomCategories'),
                   onClick: () => setCsvKind('uomCategory'),
                 },
                 {
                   id: 'csv-uom',
-                  toolbarGroup: { id: 'imports', label: t('inventory.productActions.importMenu', { defaultValue: 'Import' }) },
+                  toolbarGroup: importMenu,
                   label: t('inventory.csvImport.toolbarUoms'),
                   onClick: () => setCsvKind('uom'),
                 },
                 {
                   id: 'csv-product-category',
-                  toolbarGroup: { id: 'imports', label: t('inventory.productActions.importMenu', { defaultValue: 'Import' }) },
+                  toolbarGroup: importMenu,
                   label: t('inventory.csvImport.toolbarProductCategories'),
                   onClick: () => setCsvKind('productCategory'),
                 },
                 ...(canStartSavedImport ? [{
                   id: 'saved-import-products',
-                  toolbarGroup: { id: 'imports', label: t('inventory.productActions.importMenu', { defaultValue: 'Import' }) },
+                  toolbarGroup: importMenu,
                   label: t('settings.importTask.start'),
                   onClick: () => router.push(savedImportIntakeHref('product')),
                 }] : []),
                 {
                   id: 'csv-product',
-                  toolbarGroup: { id: 'imports', label: t('inventory.productActions.importMenu', { defaultValue: 'Import' }) },
+                  toolbarGroup: importMenu,
                   label: t('inventory.csvImport.toolbarProducts'),
                   onClick: () => setCsvKind('product'),
                 },
                 {
                   id: 'csv-product-variant',
-                  toolbarGroup: { id: 'imports', label: t('inventory.productActions.importMenu', { defaultValue: 'Import' }) },
+                  toolbarGroup: importMenu,
                   label: t('inventory.csvImport.toolbarVariants'),
                   onClick: () => setCsvKind('productVariant'),
                 },
@@ -2663,7 +2845,7 @@ function InventoryClientLoaded({
                       ],
                     });
                     if (!values) return;
-                    const categoryId = formNumber(values.categoryId);
+                    const categoryId = recordIdFromForm(values.categoryId);
                     const name = formText(values.name);
                     const symbol = formText(values.symbol);
                     if (categoryId == null || name == null || symbol == null)
@@ -2730,8 +2912,8 @@ function InventoryClientLoaded({
                     await createUomConversion.mutateAsync({
                       categoryId: categoryId as ScalarId,
                       params: {
-                        from_uom_id: Number(values.fromUomId),
-                        to_uom_id: Number(values.toUomId),
+                        from_uom_id: requiredFormId(values.fromUomId),
+                        to_uom_id: requiredFormId(values.toUomId),
                         factor,
                         product_id: null,
                         is_active: true,
@@ -2770,7 +2952,7 @@ function InventoryClientLoaded({
                     });
                     if (!values) return;
                     await updateProductSupplierInfo.mutateAsync({
-                      supplierInfoId: Number(values.recordId),
+                      supplierInfoId: requiredFormId(values.recordId),
                       params: { price: formNumber(values.price), minQty: formNumber(values.minQty) },
                     });
                   },
@@ -2804,7 +2986,7 @@ function InventoryClientLoaded({
                     });
                     if (!values) return;
                     await updateProductPackaging.mutateAsync({
-                      packagingId: Number(values.recordId),
+                      packagingId: requiredFormId(values.recordId),
                       params: { name: formText(values.name) },
                     });
                   },
@@ -2922,6 +3104,7 @@ function InventoryClientLoaded({
             ...tab.entityConfig,
             view: {
               ...v,
+              onSingleSelectionChange: availability.stockSelection,
               actions: [
                 // Keep the stock tab's own actions (move-stock-quant).
                 ...(v.actions ?? []),
@@ -3006,11 +3189,13 @@ function InventoryClientLoaded({
               actions: [
                 ...(canStartSavedImport ? [{
                   id: 'saved-import-locations',
+                  toolbarGroup: importMenu,
                   label: t('settings.importTask.start'),
                   onClick: () => router.push(savedImportIntakeHref('stock_location')),
                 }] : []),
                 {
                   id: 'csv-stock-location',
+                  toolbarGroup: importMenu,
                   label: t('inventory.csvImport.toolbarLocations'),
                   onClick: () => setCsvKind('stockLocation'),
                 },
@@ -3118,6 +3303,16 @@ function InventoryClientLoaded({
             view: {
               ...v,
               actions: [
+                ...(operatingCompanyId > 0n ? [{
+                  id: 'offline-category-reader',
+                  label: t('inventory.categoryActions.openSavedReader'),
+                  permission: { resource: 'product_category', action: 'read' as const },
+                  onClick: () => {
+                    const url = new URL('/offline/categories/index.html', window.location.origin);
+                    url.searchParams.set('companyId', String(operatingCompanyId));
+                    window.location.assign(url.href);
+                  },
+                }] : []),
                 {
                   id: 'csv-product-category-tab',
                   label: t('inventory.csvImport.toolbarProductCategories'),
@@ -3171,7 +3366,7 @@ function InventoryClientLoaded({
                       ],
                     });
                     if (!values) return;
-                    await restoreProductCategory.mutateAsync(Number(values.categoryId));
+                    await restoreProductCategory.mutateAsync(requiredFormId(values.categoryId));
                   },
                 },
               ],
@@ -3234,6 +3429,7 @@ function InventoryClientLoaded({
           if (tab.id === 'ops' && workspace === 'inventory') {
             return {
               ...tab,
+              insightSections: [...(tab.insightSections ?? []), ...availability.sections, ...warehouseOps.schedule, ...warehouseOps.stock],
               customContent: (
                 <InventoryOpsPanel
                   organizationId={orgId}
@@ -3246,6 +3442,7 @@ function InventoryClientLoaded({
           if (tab.id === 'products') {
             return withTransferActions({
               ...tab,
+              insightSections: [...(tab.insightSections ?? []), ...availability.sections, ...availability.salesSections],
               entityConfig: productsEntityConfig,
               recordSheet: productRecordSheet,
             });
@@ -3253,6 +3450,7 @@ function InventoryClientLoaded({
           if (tab.id === 'transfers') {
             return withTransferActions({
               ...tab,
+              insightSections: [...(tab.insightSections ?? []), ...warehouseOps.schedule],
               entityConfig: transfersEntityConfig,
               recordSheet: transferRecordSheet,
             });
@@ -3262,6 +3460,7 @@ function InventoryClientLoaded({
           if (tab.id === 'stock') {
             return withTransferActions({
               ...tab,
+              insightSections: [...(tab.insightSections ?? []), ...availability.sections, ...warehouseOps.stock],
               entityConfig: stockEntityConfig,
               recordSheet: stockQuantRecordSheet,
             });
@@ -3348,6 +3547,8 @@ function InventoryClientLoaded({
     productsEntityConfig,
     stockEntityConfig,
     transfersEntityConfig,
+    availability,
+    warehouseOps,
     productRecordSheet,
     stockQuantRecordSheet,
     locationRecordSheet,
@@ -3649,13 +3850,8 @@ function InventoryClientLoaded({
       const productRow = products.find(
         (p) => String(p.id) === String(productRaw),
       );
-      const uomFromProduct =
-        productRow?.uomId != null
-          ? Number(productRow.uomId)
-          : productRow?.uomPoId != null
-            ? Number(productRow.uomPoId)
-            : undefined;
-      if (uomFromProduct == null || Number.isNaN(uomFromProduct)) throw new Error(t('inventory.warehouseWorkspace.requiredValues', { defaultValue: 'Complete the required fields using available records. Your entries have been retained.' }));
+      const uomFromProduct = recordIdFromForm(productRow?.uomId ?? productRow?.uomPoId);
+      if (uomFromProduct == null) throw new Error(t('inventory.warehouseWorkspace.requiredValues', { defaultValue: 'Complete the required fields using available records. Your entries have been retained.' }));
       const adjustmentParams = toCreateInventoryAdjustmentParamsFromForm(
         formData,
         uomFromProduct,
@@ -3695,13 +3891,13 @@ function InventoryClientLoaded({
       await createQualityCheck.mutateAsync({
         name: String(formData.name ?? 'Quality Check'),
         testType: String(formData.testType ?? 'measure'),
-        productId: BigInt(Number(productRaw)),
+        productId: requiredFormId(productRaw),
         productVariantId: undefined,
         pickingId: undefined,
         moveLineId: undefined,
-        controlPointId: formData.pointId ? BigInt(Number(formData.pointId)) : undefined,
-        lotId: formData.lotId ? BigInt(Number(formData.lotId)) : undefined,
-        teamId: formData.teamId ? BigInt(Number(formData.teamId)) : undefined,
+        controlPointId: optionalFormId(formData.pointId),
+        lotId: optionalFormId(formData.lotId),
+        teamId: optionalFormId(formData.teamId),
         userId: undefined,
         qtyTested: Number.isFinite(qtyTested) ? qtyTested : 0,
         toleranceMin: undefined,
@@ -3721,13 +3917,11 @@ function InventoryClientLoaded({
         '3': 'critical',
       };
       await createQualityAlert.mutateAsync({
-        teamId: Number(teamRaw),
+        teamId: requiredFormId(teamRaw),
         params: {
           title: name,
           priority: priorityByValue[priorityKey] ?? 'high',
-          productId: formData.productId
-            ? BigInt(Number(formData.productId))
-            : undefined,
+          productId: optionalFormId(formData.productId),
           productVariantId: undefined,
           lotId: undefined,
           reasonId: undefined,
@@ -3755,17 +3949,15 @@ function InventoryClientLoaded({
       const qtyMultipleRaw = Number(formData.qtyMultiple ?? 1);
       const leadDaysRaw = Math.floor(Number(formData.leadDays ?? 0));
       await createReplenishmentRule.mutateAsync({
-        productId: Number(productRaw),
-        locationId: Number(locRaw),
-        warehouseId: formData.warehouseId
-          ? Number(formData.warehouseId)
-          : undefined,
-        uomId: Number(uomRaw),
+        productId: requiredFormId(productRaw),
+        locationId: requiredFormId(locRaw),
+        warehouseId: optionalFormId(formData.warehouseId),
+        uomId: requiredFormId(uomRaw),
         productMinQty: Number(formData.minQty ?? 0),
         productMaxQty: Number(formData.maxQty ?? 0),
         qtyMultiple: Number.isFinite(qtyMultipleRaw) ? qtyMultipleRaw : 1,
         leadDays: Number.isFinite(leadDaysRaw) ? leadDaysRaw : 0,
-        routeId: formData.routeId ? Number(formData.routeId) : undefined,
+        routeId: optionalFormId(formData.routeId),
         trigger: String(formData.trigger ?? 'auto'),
         active: formData.active == null ? true : Boolean(formData.active),
       });
@@ -3921,6 +4113,30 @@ function InventoryClientLoaded({
           if ('onRetry' in locationsRead.state) locationsRead.state.onRetry?.();
         } : undefined}
       />}
+      {workspace === 'warehouse' && (activeTab === 'stock' || activeTab === 'cycle-counts' || (activeTab === 'cycle-wizard' && searchParams.has('countOrigin')))
+        && identity && sessionOrganizationId === organizationId && operatingCompanyId > 0n && (
+        <details className="mb-3 rounded-lg border bg-background" key={`offline:${catalogScope}`}
+          data-testid="warehouse-offline-panel"
+          open={searchParams.has('reviewIntent') || searchParams.has('countOrigin') || undefined}>
+          <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
+            {t('inventory.offlineWarehouse.title')}
+          </summary>
+          <div className="px-4 pb-4">
+            <WarehouseOfflinePanel
+              actorIdentity={identity}
+              organizationId={orgId}
+              companyId={operatingCompanyId}
+              allowCapture={permissionsReady === true && !!currentUser && checkPermission('stock_picking', 'write').allowed}
+              warehouses={warehousesRead.state.status === 'ready' ? activeWarehouses : NO_REFERENCE_ROWS}
+              cycleCounts={cycleCountsRead.state.status === 'ready' ? cycleCounts : NO_REFERENCE_ROWS}
+              products={referenceProducts}
+              uoms={referenceUoms}
+              locations={referenceLocations}
+              stockQuants={stockQuantsRead.state.status === 'ready' ? scopedQuants : undefined}
+            />
+          </div>
+        </details>
+      )}
       {lowStockQueue && (
         <div className="mb-3 space-y-2">
           <OwnerQueueScope queue="lowStockProducts" />
@@ -3954,9 +4170,19 @@ function InventoryClientLoaded({
         onDashboardTimeRangeChange={setDashboardTimeRange}
         onActiveTabChange={setActiveTab}
       />
+      {workspace === 'inventory' && activeTab === '3d-view' && warehouseLot && (
+        <EntityRecordSheet
+          open
+          onOpenChange={(open) => {
+            if (!open) setWarehouseLotId(null);
+          }}
+          config={warehouseLotRecordSheet}
+          record={warehouseLot}
+        />
+      )}
       {showCatalogReview && (
         <CatalogQualityReviewDialog
-          key={catalogScope}
+          key={`catalog-review:${catalogScope}`}
           organizationId={orgId}
           rows={catalogReviewRows}
           selectedIds={catalogReviewSelection?.scope === catalogScope ? catalogReviewSelection.ids : []}
@@ -4350,14 +4576,14 @@ function InventoryClientLoaded({
           const tmplRaw = fd.productTmplId;
           const tmplOpt =
             tmplRaw !== '' && tmplRaw != null && String(tmplRaw).trim() !== ''
-              ? Number(tmplRaw)
-              : Number(supplierLineProductId);
+              ? requiredFormId(tmplRaw)
+              : requiredFormId(supplierLineProductId);
           await createProductSupplierInfo.mutateAsync({
-            partnerId: Number(partnerRaw),
+            partnerId: requiredFormId(partnerRaw),
             productTmplId: tmplOpt,
             minQty: Number(fd.minQty ?? 0),
             price: Number(fd.price ?? 0),
-            currencyId: Number(curRaw),
+            currencyId: requiredFormId(curRaw),
             delay: Math.floor(Number(fd.delay ?? 0)),
             sequence: Math.floor(Number(fd.sequence ?? 10)),
           });
@@ -4384,7 +4610,7 @@ function InventoryClientLoaded({
             params: {
               name,
               qty: Number(fd.qty ?? 1),
-              uomId: Number(uomRaw),
+              uomId: requiredFormId(uomRaw),
               barcode:
                 fd.barcode != null && String(fd.barcode).trim() !== ''
                   ? String(fd.barcode)
@@ -4418,7 +4644,7 @@ function InventoryClientLoaded({
             }
             await csvImports.importProduct.mutateAsync({
               csvData,
-              currencyId: Number(pl.currencyId),
+              currencyId: numericFormId(pl.currencyId),
             });
           }}
         />

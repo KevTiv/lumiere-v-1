@@ -48,7 +48,7 @@ test("invoice and bill evidence uses the ledger which actually applies record fi
   )
 })
 
-test("all ten Alpha modules have exact destinations using existing bounded workspaces", () => {
+test("the original Alpha modules have exact destinations using existing bounded workspaces", () => {
   const destinations = [
     ["account_move", "/accounting?tab=journal-entries&filter=id%3A42&openRecord=1"],
     ["hr_expense", "/expenses?tab=expenses&filter=id%3A42"],
@@ -82,6 +82,17 @@ test("new snapshot row selections and citations use the same native records", ()
     ["fleet-service-records-table", "fleet_service_record", "/fleet?tab=fleet-service-records&filter=id%3A42"],
     ["expenses-table", "hr_expense", "/expenses?tab=expenses&filter=id%3A42"],
     ["subscriptions-table", "subscription", "/subscriptions/42"],
+    ["stock-moves-table", "stock_move", "/inventory?tab=stock-moves&filter=id%3A42"],
+    ["manufacturing-orders-table", "mrp_production", "/manufacturing/orders/42"],
+    ["workflow-versions-table", "workflow_version", "/workflows?tab=versions&highlight=42"],
+    ["pos-sessions-admin-table", "pos_session", "/pos/sessions/42"],
+    ["proposals-table", "proposal", "/proposals/42"],
+    ["proposal-review-table", "proposal", "/proposals/42"],
+    ["projects-table", "project_project", "/projects/42"],
+    ["timesheets-table", "project_timesheet", "/projects?tab=timesheets&filter=id%3A42"],
+    ["timesheet-review-table", "project_timesheet", "/projects?tab=timesheets&filter=id%3A42"],
+    ["leave-requests-table", "hr_leave", "/hr?tab=leaves&filter=id%3A42"],
+    ["leave-review-table", "hr_leave", "/hr?tab=leaves&filter=id%3A42"],
   ] as const) {
     assert.equal(resolveAiEntityType({ id: configuration }), entity)
     assert.equal(resolveAiSourceHref({ entity_type: entity, entity_id: "42" }), href)

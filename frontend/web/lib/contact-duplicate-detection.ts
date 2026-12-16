@@ -1,9 +1,12 @@
-/**
- * CRM contact duplicate detection — mirrors import-duplicate-detection contact keys
- * (email; name + phone) for the merge UI.
- */
-
-import { rowId, rowEmail, rowPhone, rowName } from "@lumiere/erp-shared/contact-matching"
+import {
+  activeContactInScope,
+  contactIdentityKeys,
+  contactMatchFields,
+  rowEmail,
+  rowId,
+  type ContactScope,
+} from "@lumiere/erp-shared/contact-matching"
+import { parseRecordId } from "@lumiere/erp-shared/u64"
 
 export type ContactDuplicatePair = {
   contactIdA: string
@@ -15,77 +18,39 @@ export type ContactDuplicatePair = {
 
 type QueryRow = Record<string, unknown>
 
-function isActiveContact(row: QueryRow): boolean {
-  const deleted = row.deletedAt ?? row.deleted_at
-  const mergeTarget = row.mergeTargetId ?? row.merge_target_id
-  return deleted == null && mergeTarget == null
-}
-
-function contactMatches(a: QueryRow, b: QueryRow): string | null {
-  const emailA = rowEmail(a)
-  const emailB = rowEmail(b)
-  if (emailA && emailB && emailA === emailB) {
-    return "email"
-  }
-
-  const nameA = rowName(a)
-  const nameB = rowName(b)
-  const phoneA = rowPhone(a)
-  const phoneB = rowPhone(b)
-  if (nameA && phoneA && nameA === nameB && phoneA === phoneB) {
-    return "name + phone"
-  }
-
-  return null
-}
-
-function canonicalPair(idA: string, idB: string): [string, string] {
-  return idA < idB ? [idA, idB] : [idB, idA]
-}
-
+/** Compare only records sharing a key. An email match takes priority over name + phone. */
 export function detectContactDuplicatePairs(
   contacts: QueryRow[],
-  companyId?: string | bigint,
+  scope: ContactScope,
 ): ContactDuplicatePair[] {
-  const companyKey =
-    companyId != null && companyId !== "" ? String(companyId) : null
-
-  const active = contacts.filter((row) => {
-    if (!isActiveContact(row)) return false
-    if (!companyKey) return true
-    const rowCompany = String(row.companyId ?? row.company_id ?? "")
-    return rowCompany === companyKey
-  })
-
+  const buckets = new Map<string, Map<bigint, QueryRow>>()
   const seen = new Set<string>()
   const pairs: ContactDuplicatePair[] = []
 
-  for (let i = 0; i < active.length; i++) {
-    for (let j = i + 1; j < active.length; j++) {
-      const a = active[i]!
-      const b = active[j]!
-      const reason = contactMatches(a, b)
-      if (!reason) continue
-
-      const idA = rowId(a)
-      const idB = rowId(b)
-      const [canonA, canonB] = canonicalPair(idA, idB)
-      const key = `${canonA}:${canonB}:${reason}`
-      if (seen.has(key)) continue
-      seen.add(key)
-
-      const contactA = idA === canonA ? a : b
-      const contactB = idB === canonB ? b : a
-      pairs.push({
-        contactIdA: canonA,
-        contactIdB: canonB,
-        matchReason: reason,
-        contactA,
-        contactB,
-      })
+  for (const row of contacts) {
+    if (!activeContactInScope(row, scope)) continue
+    const id = parseRecordId(row.id)
+    if (!id) continue
+    for (const { key, reason } of contactIdentityKeys(contactMatchFields(row))) {
+      const bucket = buckets.get(key) ?? new Map<bigint, QueryRow>()
+      for (const [otherId, other] of bucket) {
+        if (otherId === id) continue
+        const [contactIdA, contactIdB] = id < otherId ? [id, otherId] : [otherId, id]
+        const pairKey = contactIdA + ":" + contactIdB
+        if (seen.has(pairKey)) continue
+        seen.add(pairKey)
+        pairs.push({
+          contactIdA: String(contactIdA),
+          contactIdB: String(contactIdB),
+          matchReason: reason === "email" ? "email" : "name + phone",
+          contactA: id < otherId ? row : other,
+          contactB: id < otherId ? other : row,
+        })
+      }
+      bucket.set(id, row)
+      buckets.set(key, bucket)
     }
   }
-
   return pairs
 }
 

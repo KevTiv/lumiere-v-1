@@ -12,13 +12,12 @@ use lumiere_auth_context::ACTOR_TOKEN_HEADER;
 use std::{sync::Arc, time::Duration};
 
 use axum::{
-    body::Body,
     extract::State,
     http::{
-        header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_DISPOSITION},
-        HeaderMap, HeaderValue, Request, StatusCode,
+        header::{CACHE_CONTROL, CONTENT_DISPOSITION},
+        HeaderMap, HeaderValue, StatusCode,
     },
-    middleware::{self, Next},
+    middleware,
     response::{IntoResponse, Response},
     routing::post,
     Json, Router,
@@ -27,9 +26,12 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::{
-    error::ApiError, query_exec::resolve_membership_company_id,
-    routes::ai_capabilities::resolve_effective_capability_grants, state::AppState,
-    trusted_context::TrustedOperationContext, web_session::OrgSession,
+    error::ApiError,
+    query_exec::resolve_membership_company_id,
+    routes::ai_capabilities::resolve_effective_capability_grants,
+    state::AppState,
+    trusted_context::TrustedOperationContext,
+    web_session::{presented_api_token, OrgSession},
 };
 
 const INSPECT_CAPABILITY: &str = "ai.evidence.inspect";
@@ -59,6 +61,25 @@ struct ReviewQueueBody {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct RunEvidenceBody {
+    company_id: u64,
+    run_id: u64,
+    #[serde(default)]
+    metadata_only: bool,
+}
+
+impl RunEvidenceBody {
+    fn gateway_body(&self) -> Value {
+        if self.metadata_only {
+            json!({ "runId": self.run_id, "metadataOnly": true })
+        } else {
+            json!({ "runId": self.run_id })
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct RunExportBody {
     company_id: u64,
     run_id: u64,
 }
@@ -167,30 +188,6 @@ fn gateway_secret() -> Result<String, ApiError> {
         .ok_or_else(|| ApiError::Unavailable("Evidence inspection is unavailable".into()))
 }
 
-// OrgSession has verified this presented credential. The gateway calls the
-// API to recheck grants, so it must receive the API credential, not the
-// native SpacetimeDB token resolved inside the API's WorkOS binding.
-fn presented_api_token(
-    headers: &HeaderMap,
-    cookies: &tower_cookies::Cookies,
-) -> Result<String, ApiError> {
-    if let Some(value) = headers.get(AUTHORIZATION) {
-        return value
-            .to_str()
-            .ok()
-            .and_then(|value| value.strip_prefix("Bearer "))
-            .map(str::trim)
-            .filter(|token| !token.is_empty())
-            .map(str::to_owned)
-            .ok_or(ApiError::Unauthorized);
-    }
-    cookies
-        .get("stdb_token")
-        .map(|cookie| cookie.value().trim().to_owned())
-        .filter(|token| !token.is_empty())
-        .ok_or(ApiError::Unauthorized)
-}
-
 async fn inspect_evidence(
     State(state): State<Arc<AppState>>,
     org: OrgSession,
@@ -235,7 +232,7 @@ async fn inspect_run_evidence(
         body.company_id,
         &api_token,
         "/v1/evidence/run",
-        json!({ "runId": body.run_id }),
+        body.gateway_body(),
         "Run evidence inspection",
     )
     .await
@@ -246,7 +243,7 @@ async fn export_run_evidence(
     org: OrgSession,
     headers: HeaderMap,
     cookies: tower_cookies::Cookies,
-    Json(body): Json<RunEvidenceBody>,
+    Json(body): Json<RunExportBody>,
 ) -> Result<Response, ApiError> {
     let api_token = presented_api_token(&headers, &cookies)?;
     if body.company_id == 0 || body.run_id == 0 {
@@ -419,14 +416,6 @@ async fn forward_evidence_read(
     Ok((status, headers, Json(payload)).into_response())
 }
 
-async fn no_store(request: Request<Body>, next: Next) -> Response {
-    let mut response = next.run(request).await;
-    response
-        .headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
-}
-
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/ai/evidence/inspect", post(inspect_evidence))
@@ -435,12 +424,13 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/ai/evidence/runs/history", post(run_history))
         .route("/ai/evidence/review-queue", post(review_queue))
         .route("/ai/evidence/rag-outcomes", post(rag_outcomes))
-        .route_layer(middleware::from_fn(no_store))
+        .route_layer(middleware::from_fn(crate::middleware::no_store))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::http::header::AUTHORIZATION;
 
     #[test]
     fn inspection_forwards_the_verified_api_credential_for_grant_readback() {
@@ -567,12 +557,20 @@ mod tests {
     }
 
     #[test]
-    fn run_inspection_accepts_only_company_and_run_intent() {
-        assert!(serde_json::from_value::<RunEvidenceBody>(json!({
+    fn run_inspection_preserves_legacy_requests_and_scopes_metadata_requests() {
+        let legacy = serde_json::from_value::<RunEvidenceBody>(json!({
             "companyId": 9,
             "runId": 42
         }))
-        .is_ok());
+        .unwrap();
+        assert_eq!(legacy.gateway_body(), json!({ "runId": 42 }));
+        let request = json!({ "companyId": 9, "runId": 42, "metadataOnly": true });
+        let metadata = serde_json::from_value::<RunEvidenceBody>(request.clone()).unwrap();
+        assert_eq!(
+            metadata.gateway_body(),
+            json!({ "runId": 42, "metadataOnly": true })
+        );
+        assert!(serde_json::from_value::<RunExportBody>(request).is_err());
         for extra in [
             json!({ "organizationId": 7 }),
             json!({ "actorIdentity": "forged" }),

@@ -262,7 +262,7 @@
       },
       {
         "path": "api-server/src/routes/import_reviews/durable_master_data.rs",
-        "marker": "\"product\" | \"contact\" | \"stock_location\""
+        "marker": "native_requests::supported(&export.entity)"
       }
     ]
   },
@@ -1082,7 +1082,7 @@
       },
       {
         "path": "api-server/src/routes/import_reviews/durable_master_data.rs",
-        "marker": "\"product\" | \"contact\" | \"stock_location\""
+        "marker": "native_requests::supported(&export.entity)"
       }
     ]
   },
@@ -1197,7 +1197,7 @@
       },
       {
         "path": "api-server/src/routes/import_reviews/durable_master_data.rs",
-        "marker": "\"product\" | \"contact\" | \"stock_location\""
+        "marker": "native_requests::supported(&export.entity)"
       }
     ]
   },
@@ -1339,6 +1339,13 @@
         "availability": "wizard_profile",
         "path": "frontend/packages/ui/src/lib/workspace-profile.ts",
         "marker": "\"hr_department\""
+      },
+      {
+        "surface": "hr",
+        "format": "csv_file_or_paste",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/hr/hr-client.tsx",
+        "marker": "setCsvKind(\"department\")"
       }
     ],
     "native": {
@@ -1630,7 +1637,7 @@
       {
         "surface": "farm-batches",
         "format": "csv_xlsx",
-        "availability": "company_farm_pack",
+        "availability": "workspace_authority",
         "path": "frontend/web/app/(modules)/farm-batches/import/farm-import-workspace.tsx",
         "marker": "preparationTarget=\"farm_event\""
       }
@@ -1729,17 +1736,37 @@
   {
     "id": "tasks",
     "module": "tasks",
-    "entryPoints": [],
+    "entryPoints": [
+      {
+        "surface": "projects",
+        "format": "csv_file_or_paste",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/projects/projects-client.tsx",
+        "marker": "setCsvKind(\"task\")"
+      },
+      {
+        "surface": "settings",
+        "format": "csv_xlsx",
+        "availability": "wizard_profile",
+        "path": "frontend/packages/ui/src/lib/workspace-profile.ts",
+        "marker": "\"task\""
+      },
+      {
+        "surface": "projects",
+        "format": "saved_task",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/projects/projects-client.tsx",
+        "marker": "savedImport(\"project_task\")"
+      }
+    ],
     "native": {
       "kind": "csv",
       "target": "task",
       "scope": "company"
     },
     "savedTask": {
-      "state": "evidence_only",
-      "capability": "tasks",
-      "reason": "The wider product has a task CSV reducer, but Finance Alpha exposes no standalone Tasks CSV action.",
-      "recovery": "Resume the open import question in its saved task."
+      "state": "native_preview",
+      "capability": "project_tasks"
     },
     "served": "unverified",
     "evidence": [
@@ -1749,7 +1776,19 @@
       },
       {
         "path": "api-server/src/routes/import_reviews/capabilities.rs",
-        "marker": "\"tasks\""
+        "marker": "native(\"project_tasks\""
+      },
+      {
+        "path": "frontend/web/lib/guided-import-wizard.tsx",
+        "marker": "previewSubmittedReview(source.targetEntity, parsed)"
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/native_requests.rs",
+        "marker": "submitted_record(&receipt, company, *import_row)"
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/durable_master_data.rs",
+        "marker": "native_requests::supported(&export.entity)"
       }
     ]
   },
@@ -1955,6 +1994,788 @@
       {
         "path": "frontend/web/app/(modules)/purchasing/purchasing-client.tsx",
         "marker": "const billOrder"
+      }
+    ]
+  },
+  {
+    "id": "manufacturing_order",
+    "module": "manufacturing",
+    "entryPoints": [
+      {
+        "surface": "manufacturing",
+        "format": "csv_file_or_paste",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/manufacturing/manufacturing-client.tsx",
+        "marker": "setCsvKind(\"mo\")"
+      },
+      {
+        "surface": "settings",
+        "format": "csv_xlsx",
+        "availability": "wizard_profile",
+        "path": "frontend/packages/ui/src/lib/workspace-profile.ts",
+        "marker": "\"manufacturing_order\""
+      },
+      {
+        "surface": "manufacturing",
+        "format": "saved_task",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/manufacturing/manufacturing-client.tsx",
+        "marker": "savedImport(\"mrp_production\")"
+      }
+    ],
+    "native": {
+      "kind": "csv",
+      "target": "manufacturing_order",
+      "scope": "company"
+    },
+    "savedTask": {
+      "state": "native_preview",
+      "capability": "manufacturing_orders"
+    },
+    "served": "unverified",
+    "evidence": [
+      {
+        "path": "api-server/src/routes/import.rs",
+        "marker": "table_name: \"manufacturing_order\""
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/capabilities.rs",
+        "marker": "native(\"manufacturing_orders\""
+      },
+      {
+        "path": "frontend/web/lib/guided-import-wizard.tsx",
+        "marker": "previewSubmittedReview(source.targetEntity, parsed)"
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/native_requests.rs",
+        "marker": "submitted_record(&receipt, company, *import_row)"
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/durable_master_data.rs",
+        "marker": "native_requests::supported(&export.entity)"
+      }
+    ]
+  },
+  {
+    "id": "bom",
+    "module": "manufacturing",
+    "entryPoints": [
+      {
+        "surface": "manufacturing",
+        "format": "csv_file_or_paste",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/manufacturing/manufacturing-client.tsx",
+        "marker": "setCsvKind(\"bom\")"
+      },
+      {
+        "surface": "settings",
+        "format": "csv_xlsx",
+        "availability": "wizard_profile",
+        "path": "frontend/packages/ui/src/lib/workspace-profile.ts",
+        "marker": "\"bom\""
+      },
+      {
+        "surface": "manufacturing",
+        "format": "saved_task",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/manufacturing/manufacturing-client.tsx",
+        "marker": "savedImport(\"mrp_bom\")"
+      }
+    ],
+    "native": {
+      "kind": "csv",
+      "target": "bom",
+      "scope": "company"
+    },
+    "savedTask": {
+      "state": "native_preview",
+      "capability": "boms"
+    },
+    "served": "unverified",
+    "evidence": [
+      {
+        "path": "api-server/src/routes/import.rs",
+        "marker": "table_name: \"bom\""
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/capabilities.rs",
+        "marker": "native(\"boms\""
+      },
+      {
+        "path": "frontend/web/lib/guided-import-wizard.tsx",
+        "marker": "previewSubmittedReview(source.targetEntity, parsed)"
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/native_requests.rs",
+        "marker": "submitted_record(&receipt, company, *import_row)"
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/durable_master_data.rs",
+        "marker": "native_requests::supported(&export.entity)"
+      }
+    ]
+  },
+  {
+    "id": "bom_line",
+    "module": "manufacturing",
+    "entryPoints": [
+      {
+        "surface": "manufacturing",
+        "format": "csv_file_or_paste",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/manufacturing/manufacturing-client.tsx",
+        "marker": "setCsvKind(\"bom_line\")"
+      }
+    ],
+    "native": {
+      "kind": "csv",
+      "target": "bom_line",
+      "scope": "company"
+    },
+    "savedTask": {
+      "state": "not_connected",
+      "reason": "This import has a native command and no dedicated Assistant saved-task adapter.",
+      "recovery": "Open the authorized module import and review the native result."
+    },
+    "served": "unverified",
+    "evidence": [
+      {
+        "path": "api-server/src/routes/import.rs",
+        "marker": "table_name: \"bom_line\""
+      }
+    ]
+  },
+  {
+    "id": "workcenter",
+    "module": "manufacturing",
+    "entryPoints": [
+      {
+        "surface": "manufacturing",
+        "format": "csv_file_or_paste",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/manufacturing/manufacturing-client.tsx",
+        "marker": "setCsvKind(\"workcenter\")"
+      },
+      {
+        "surface": "settings",
+        "format": "csv_xlsx",
+        "availability": "wizard_profile",
+        "path": "frontend/packages/ui/src/lib/workspace-profile.ts",
+        "marker": "\"workcenter\""
+      },
+      {
+        "surface": "manufacturing",
+        "format": "saved_task",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/manufacturing/manufacturing-client.tsx",
+        "marker": "savedImport(\"mrp_workcenter\")"
+      }
+    ],
+    "native": {
+      "kind": "csv",
+      "target": "workcenter",
+      "scope": "company"
+    },
+    "savedTask": {
+      "state": "native_preview",
+      "capability": "workcenters"
+    },
+    "served": "unverified",
+    "evidence": [
+      {
+        "path": "api-server/src/routes/import.rs",
+        "marker": "table_name: \"workcenter\""
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/capabilities.rs",
+        "marker": "native(\"workcenters\""
+      },
+      {
+        "path": "frontend/web/lib/guided-import-wizard.tsx",
+        "marker": "previewSubmittedReview(source.targetEntity, parsed)"
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/native_requests.rs",
+        "marker": "submitted_record(&receipt, company, *import_row)"
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/durable_master_data.rs",
+        "marker": "native_requests::supported(&export.entity)"
+      }
+    ]
+  },
+  {
+    "id": "project",
+    "module": "projects",
+    "entryPoints": [
+      {
+        "surface": "projects",
+        "format": "csv_file_or_paste",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/projects/projects-client.tsx",
+        "marker": "setCsvKind(\"project\")"
+      },
+      {
+        "surface": "settings",
+        "format": "csv_xlsx",
+        "availability": "wizard_profile",
+        "path": "frontend/packages/ui/src/lib/workspace-profile.ts",
+        "marker": "\"project\""
+      },
+      {
+        "surface": "projects",
+        "format": "saved_task",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/projects/projects-client.tsx",
+        "marker": "savedImport(\"project_project\")"
+      }
+    ],
+    "native": {
+      "kind": "csv",
+      "target": "project",
+      "scope": "company"
+    },
+    "savedTask": {
+      "state": "native_preview",
+      "capability": "projects"
+    },
+    "served": "unverified",
+    "evidence": [
+      {
+        "path": "api-server/src/routes/import.rs",
+        "marker": "table_name: \"project\""
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/capabilities.rs",
+        "marker": "native(\"projects\""
+      },
+      {
+        "path": "frontend/web/lib/guided-import-wizard.tsx",
+        "marker": "previewSubmittedReview(source.targetEntity, parsed)"
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/native_requests.rs",
+        "marker": "submitted_record(&receipt, company, *import_row)"
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/durable_master_data.rs",
+        "marker": "native_requests::supported(&export.entity)"
+      }
+    ]
+  },
+  {
+    "id": "timesheet",
+    "module": "projects",
+    "entryPoints": [
+      {
+        "surface": "projects",
+        "format": "csv_file_or_paste",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/projects/projects-client.tsx",
+        "marker": "setCsvKind(\"timesheet\")"
+      },
+      {
+        "surface": "settings",
+        "format": "csv_xlsx",
+        "availability": "wizard_profile",
+        "path": "frontend/packages/ui/src/lib/workspace-profile.ts",
+        "marker": "\"timesheet\""
+      },
+      {
+        "surface": "projects",
+        "format": "saved_task",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/projects/projects-client.tsx",
+        "marker": "savedImport(\"project_timesheet\")"
+      }
+    ],
+    "native": {
+      "kind": "csv",
+      "target": "timesheet",
+      "scope": "company"
+    },
+    "savedTask": {
+      "state": "native_preview",
+      "capability": "timesheets"
+    },
+    "served": "unverified",
+    "evidence": [
+      {
+        "path": "api-server/src/routes/import.rs",
+        "marker": "table_name: \"timesheet\""
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/capabilities.rs",
+        "marker": "native(\"timesheets\""
+      },
+      {
+        "path": "frontend/web/lib/guided-import-wizard.tsx",
+        "marker": "previewSubmittedReview(source.targetEntity, parsed)"
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/native_requests.rs",
+        "marker": "submitted_record(&receipt, company, *import_row)"
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/durable_master_data.rs",
+        "marker": "native_requests::supported(&export.entity)"
+      }
+    ]
+  },
+  {
+    "id": "hr_leave",
+    "module": "hr",
+    "entryPoints": [
+      {
+        "surface": "hr",
+        "format": "csv_file_or_paste",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/hr/hr-client.tsx",
+        "marker": "setCsvKind(\"leave\")"
+      },
+      {
+        "surface": "settings",
+        "format": "csv_xlsx",
+        "availability": "wizard_profile",
+        "path": "frontend/packages/ui/src/lib/workspace-profile.ts",
+        "marker": "\"hr_leave\""
+      },
+      {
+        "surface": "hr",
+        "format": "saved_task",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/hr/hr-client.tsx",
+        "marker": "savedImport(\"hr_leave\")"
+      }
+    ],
+    "native": {
+      "kind": "csv",
+      "target": "hr_leave",
+      "scope": "organization"
+    },
+    "savedTask": {
+      "state": "native_preview",
+      "capability": "leave_requests"
+    },
+    "served": "unverified",
+    "evidence": [
+      {
+        "path": "api-server/src/routes/import.rs",
+        "marker": "table_name: \"hr_leave\""
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/capabilities.rs",
+        "marker": "native(\"leave_requests\""
+      },
+      {
+        "path": "frontend/web/lib/guided-import-wizard.tsx",
+        "marker": "previewSubmittedReview(source.targetEntity, parsed)"
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/native_requests.rs",
+        "marker": "submitted_record(&receipt, company, *import_row)"
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/durable_master_data.rs",
+        "marker": "native_requests::supported(&export.entity)"
+      }
+    ]
+  },
+  {
+    "id": "hr_leave_type",
+    "module": "hr",
+    "entryPoints": [
+      {
+        "surface": "hr",
+        "format": "csv_file_or_paste",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/hr/hr-client.tsx",
+        "marker": "setCsvKind(\"leave_type\")"
+      }
+    ],
+    "native": {
+      "kind": "csv",
+      "target": "hr_leave_type",
+      "scope": "organization"
+    },
+    "savedTask": {
+      "state": "not_connected",
+      "reason": "This import has a native command and no dedicated Assistant saved-task adapter.",
+      "recovery": "Open the authorized module import and review the native result."
+    },
+    "served": "unverified",
+    "evidence": [
+      {
+        "path": "api-server/src/routes/import.rs",
+        "marker": "table_name: \"hr_leave_type\""
+      }
+    ]
+  },
+  {
+    "id": "hr_contract",
+    "module": "hr",
+    "entryPoints": [
+      {
+        "surface": "hr",
+        "format": "csv_file_or_paste",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/hr/hr-client.tsx",
+        "marker": "setCsvKind(\"contract\")"
+      },
+      {
+        "surface": "settings",
+        "format": "csv_xlsx",
+        "availability": "wizard_profile",
+        "path": "frontend/packages/ui/src/lib/workspace-profile.ts",
+        "marker": "\"hr_contract\""
+      },
+      {
+        "surface": "hr",
+        "format": "saved_task",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/hr/hr-client.tsx",
+        "marker": "savedImport(\"hr_contract\")"
+      }
+    ],
+    "native": {
+      "kind": "csv",
+      "target": "hr_contract",
+      "scope": "organization"
+    },
+    "savedTask": {
+      "state": "native_preview",
+      "capability": "contracts"
+    },
+    "served": "unverified",
+    "evidence": [
+      {
+        "path": "api-server/src/routes/import.rs",
+        "marker": "table_name: \"hr_contract\""
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/capabilities.rs",
+        "marker": "native(\"contracts\""
+      },
+      {
+        "path": "frontend/web/lib/guided-import-wizard.tsx",
+        "marker": "previewSubmittedReview(source.targetEntity, parsed)"
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/native_requests.rs",
+        "marker": "submitted_record(&receipt, company, *import_row)"
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/durable_master_data.rs",
+        "marker": "native_requests::supported(&export.entity)"
+      }
+    ]
+  },
+  {
+    "id": "hr_payslip",
+    "module": "hr",
+    "entryPoints": [
+      {
+        "surface": "hr",
+        "format": "csv_file_or_paste",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/hr/hr-client.tsx",
+        "marker": "setCsvKind(\"payslip\")"
+      },
+      {
+        "surface": "settings",
+        "format": "csv_xlsx",
+        "availability": "wizard_profile",
+        "path": "frontend/packages/ui/src/lib/workspace-profile.ts",
+        "marker": "\"hr_payslip\""
+      },
+      {
+        "surface": "hr",
+        "format": "saved_task",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/hr/hr-client.tsx",
+        "marker": "savedImport(\"hr_payslip\")"
+      }
+    ],
+    "native": {
+      "kind": "csv",
+      "target": "hr_payslip",
+      "scope": "organization"
+    },
+    "savedTask": {
+      "state": "native_preview",
+      "capability": "payslips"
+    },
+    "served": "unverified",
+    "evidence": [
+      {
+        "path": "api-server/src/routes/import.rs",
+        "marker": "table_name: \"hr_payslip\""
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/capabilities.rs",
+        "marker": "native(\"payslips\""
+      },
+      {
+        "path": "frontend/web/lib/guided-import-wizard.tsx",
+        "marker": "previewSubmittedReview(source.targetEntity, parsed)"
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/native_requests.rs",
+        "marker": "submitted_record(&receipt, company, *import_row)"
+      },
+      {
+        "path": "api-server/src/routes/import_reviews/durable_master_data.rs",
+        "marker": "native_requests::supported(&export.entity)"
+      }
+    ]
+  },
+  {
+    "id": "hr_payroll_structure",
+    "module": "hr",
+    "entryPoints": [
+      {
+        "surface": "hr",
+        "format": "csv_file_or_paste",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/hr/hr-client.tsx",
+        "marker": "setCsvKind(\"payroll_structure\")"
+      }
+    ],
+    "native": {
+      "kind": "csv",
+      "target": "hr_payroll_structure",
+      "scope": "organization"
+    },
+    "savedTask": {
+      "state": "not_connected",
+      "reason": "This import has a native command and no dedicated Assistant saved-task adapter.",
+      "recovery": "Open the authorized module import and review the native result."
+    },
+    "served": "unverified",
+    "evidence": [
+      {
+        "path": "api-server/src/routes/import.rs",
+        "marker": "table_name: \"hr_payroll_structure\""
+      }
+    ]
+  },
+  {
+    "id": "hr_salary_rule",
+    "module": "hr",
+    "entryPoints": [
+      {
+        "surface": "hr",
+        "format": "csv_file_or_paste",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/hr/hr-client.tsx",
+        "marker": "setCsvKind(\"salary_rule\")"
+      }
+    ],
+    "native": {
+      "kind": "csv",
+      "target": "hr_salary_rule",
+      "scope": "organization"
+    },
+    "savedTask": {
+      "state": "not_connected",
+      "reason": "This import has a native command and no dedicated Assistant saved-task adapter.",
+      "recovery": "Open the authorized module import and review the native result."
+    },
+    "served": "unverified",
+    "evidence": [
+      {
+        "path": "api-server/src/routes/import.rs",
+        "marker": "table_name: \"hr_salary_rule\""
+      }
+    ]
+  },
+  {
+    "id": "hr_job_position",
+    "module": "hr",
+    "entryPoints": [
+      {
+        "surface": "hr",
+        "format": "csv_file_or_paste",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/hr/hr-client.tsx",
+        "marker": "setCsvKind(\"job_position\")"
+      }
+    ],
+    "native": {
+      "kind": "csv",
+      "target": "hr_job_position",
+      "scope": "organization"
+    },
+    "savedTask": {
+      "state": "not_connected",
+      "reason": "This import has a native command and no dedicated Assistant saved-task adapter.",
+      "recovery": "Open the authorized module import and review the native result."
+    },
+    "served": "unverified",
+    "evidence": [
+      {
+        "path": "api-server/src/routes/import.rs",
+        "marker": "table_name: \"hr_job_position\""
+      }
+    ]
+  },
+  {
+    "id": "hr_resource",
+    "module": "hr",
+    "entryPoints": [
+      {
+        "surface": "hr",
+        "format": "csv_file_or_paste",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/hr/hr-client.tsx",
+        "marker": "setCsvKind(\"resource\")"
+      }
+    ],
+    "native": {
+      "kind": "csv",
+      "target": "hr_resource",
+      "scope": "organization"
+    },
+    "savedTask": {
+      "state": "not_connected",
+      "reason": "This import has a native command and no dedicated Assistant saved-task adapter.",
+      "recovery": "Open the authorized module import and review the native result."
+    },
+    "served": "unverified",
+    "evidence": [
+      {
+        "path": "api-server/src/routes/import.rs",
+        "marker": "table_name: \"hr_resource\""
+      }
+    ]
+  },
+  {
+    "id": "workflow",
+    "module": "workflows",
+    "entryPoints": [
+      {
+        "surface": "workflows",
+        "format": "csv_file_or_paste",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/workflows/workflows-client.tsx",
+        "marker": "action: \"importWorkflowCsv\""
+      }
+    ],
+    "native": {
+      "kind": "csv",
+      "target": "workflow",
+      "scope": "organization"
+    },
+    "savedTask": {
+      "state": "not_connected",
+      "reason": "This import has a native command and no dedicated Assistant saved-task adapter.",
+      "recovery": "Open the authorized module import and review the native result."
+    },
+    "served": "unverified",
+    "evidence": [
+      {
+        "path": "api-server/src/routes/import.rs",
+        "marker": "table_name: \"workflow\""
+      }
+    ]
+  },
+  {
+    "id": "distributor",
+    "module": "distributor",
+    "entryPoints": [],
+    "native": {
+      "kind": "none"
+    },
+    "savedTask": {
+      "state": "not_connected",
+      "reason": "Distributor projects orders and deliveries from their owning modules.",
+      "recovery": "Use the owning workflow from this workspace."
+    },
+    "served": "unverified",
+    "evidence": [
+      {
+        "path": "frontend/packages/ui/src/lib/product-surface-catalog.ts",
+        "marker": "\"distributor\""
+      }
+    ]
+  },
+  {
+    "id": "pos",
+    "module": "pos",
+    "entryPoints": [],
+    "native": {
+      "kind": "none"
+    },
+    "savedTask": {
+      "state": "not_connected",
+      "reason": "POS transactions start from a register session and an authorized payment.",
+      "recovery": "Use the owning workflow from this workspace."
+    },
+    "served": "unverified",
+    "evidence": [
+      {
+        "path": "frontend/packages/ui/src/lib/product-surface-catalog.ts",
+        "marker": "\"pos\""
+      }
+    ]
+  },
+  {
+    "id": "proposals",
+    "module": "proposals",
+    "entryPoints": [],
+    "native": {
+      "kind": "none"
+    },
+    "savedTask": {
+      "state": "not_connected",
+      "reason": "Proposal lifecycles require the version editor and an explicit conversion.",
+      "recovery": "Use the owning workflow from this workspace."
+    },
+    "served": "unverified",
+    "evidence": [
+      {
+        "path": "frontend/packages/ui/src/lib/product-surface-catalog.ts",
+        "marker": "\"proposals\""
+      }
+    ]
+  },
+  {
+    "id": "ai-harness",
+    "module": "ai-harness",
+    "entryPoints": [],
+    "native": {
+      "kind": "none"
+    },
+    "savedTask": {
+      "state": "not_connected",
+      "reason": "Run inspection is readback of an existing authorized run.",
+      "recovery": "Use the owning workflow from this workspace."
+    },
+    "served": "unverified",
+    "evidence": [
+      {
+        "path": "frontend/packages/ui/src/lib/product-surface-catalog.ts",
+        "marker": "\"ai-harness\""
+      }
+    ]
+  },
+  {
+    "id": "ai-skills",
+    "module": "ai-skills",
+    "entryPoints": [],
+    "native": {
+      "kind": "none"
+    },
+    "savedTask": {
+      "state": "not_connected",
+      "reason": "Skills are created and managed through the governed catalog.",
+      "recovery": "Use the owning workflow from this workspace."
+    },
+    "served": "unverified",
+    "evidence": [
+      {
+        "path": "frontend/packages/ui/src/lib/product-surface-catalog.ts",
+        "marker": "\"ai-skills\""
       }
     ]
   }

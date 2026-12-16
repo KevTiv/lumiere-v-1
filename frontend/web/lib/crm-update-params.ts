@@ -13,41 +13,8 @@ import type {
   UpdateContactDetailsParams,
   UpdateLeadParams,
 } from "@lumiere/query-hooks/hooks/crm-params-merge"
-import type { Timestamp } from "spacetimedb"
-
-import { optionalTrimmedString } from "@lumiere/erp-shared/form-coercion"
-
-import { stbTimestampFromDate } from "@/lib/stb-timestamp"
-
-function parseF64(v: unknown, fallback = 0): number {
-  if (v == null || v === "") return fallback
-  const n = Number(v)
-  return Number.isFinite(n) ? n : fallback
-}
-
-function parseU64Field(v: unknown): bigint | null {
-  if (typeof v === "bigint") return v >= 0n ? v : null
-  if (typeof v === "number" && Number.isFinite(v) && v >= 0 && Number.isInteger(v)) {
-    return BigInt(v)
-  }
-  if (typeof v === "string") {
-    const t = v.trim()
-    if (t === "") return null
-    try {
-      const b = BigInt(t)
-      return b >= 0n ? b : null
-    } catch {
-      return null
-    }
-  }
-  return null
-}
-
-function optionalDateDeadlineFromForm(v: unknown): Timestamp | undefined {
-  if (v == null || String(v).trim() === "") return undefined
-  const d = new Date(String(v))
-  return Number.isNaN(d.getTime()) ? undefined : stbTimestampFromDate(d)
-}
+import { finiteNumberFromForm, optionalTimestampFromForm, optionalTrimmedString } from "@lumiere/erp-shared/form-coercion"
+import { recordIdFromForm } from "@lumiere/erp-shared/u64"
 
 /** Convert SpacetimeDB timestamp (or wire value) to `<input type="date">` value. */
 export function timestampToDateInputValue(v: unknown): string {
@@ -69,8 +36,8 @@ export function timestampToDateInputValue(v: unknown): string {
 export function toUpdateOpportunityStageParams(
   formData: Record<string, unknown>,
 ): Partial<UpdateOpportunityParams> | null {
-  const stageId = parseU64Field(formData.stageId)
-  if (stageId === null) return null
+  const stageId = recordIdFromForm(formData.stageId)
+  if (stageId == null) return null
   return { stageId }
 }
 
@@ -81,22 +48,19 @@ export function toUpdateOpportunityParams(
 
   const expectedRevenueRaw = formData.expectedRevenue
   if (expectedRevenueRaw != null && String(expectedRevenueRaw).trim() !== "") {
-    out.expectedRevenue = parseF64(expectedRevenueRaw, 0)
+    out.expectedRevenue = finiteNumberFromForm(expectedRevenueRaw, 0)
   }
 
-  const stageId = parseU64Field(formData.stageId)
-  if (stageId !== null) out.stageId = stageId
-
-  const partnerRaw = formData.partnerId
-  if (partnerRaw != null && String(partnerRaw).trim() !== "") {
-    const partnerId = parseU64Field(partnerRaw)
-    if (partnerId !== null) out.partnerId = partnerId
-  }
+  const stageId = recordIdFromForm(formData.stageId)
+  const partnerId = recordIdFromForm(formData.partnerId)
+  if (stageId === null || partnerId === null) return null
+  if (stageId !== undefined) out.stageId = stageId
+  if (partnerId !== undefined) out.partnerId = partnerId
 
   const description = optionalTrimmedString(formData.description)
   if (description !== undefined) out.description = description
 
-  const dateDeadline = optionalDateDeadlineFromForm(formData.dateDeadline)
+  const dateDeadline = optionalTimestampFromForm(formData.dateDeadline)
   if (dateDeadline !== undefined) out.dateDeadline = dateDeadline
 
   return Object.keys(out).length > 0 ? out : null
@@ -245,11 +209,12 @@ export function toCreateContactCategoryParamsFromForm(
 ): { name: string; color?: string; parentId?: bigint; isActive: boolean } | null {
   const name = optionalTrimmedString(formData.name)
   if (!name) return null
-  const parentId = parseU64Field(formData.parentId)
+  const parentId = recordIdFromForm(formData.parentId)
+  if (parentId === null) return null
   return {
     name,
     color: optionalTrimmedString(formData.color),
-    parentId: parentId ?? undefined,
+    parentId,
     isActive: formData.isActive !== false,
   }
 }
@@ -268,8 +233,9 @@ export function toUpdateContactCategoryParamsFromForm(
   if (name !== undefined) out.name = name
   const color = optionalTrimmedString(formData.color)
   if (color !== undefined) out.color = color
-  const parentId = parseU64Field(formData.parentId)
-  if (parentId !== null) out.parentId = parentId
+  const parentId = recordIdFromForm(formData.parentId)
+  if (parentId === null) return null
+  if (parentId !== undefined) out.parentId = parentId
   if (typeof formData.isActive === "boolean") out.isActive = formData.isActive
   return Object.keys(out).length > 0 ? out : null
 }

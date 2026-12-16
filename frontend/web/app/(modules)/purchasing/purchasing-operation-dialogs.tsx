@@ -1,18 +1,12 @@
 "use client"
 
-import { useState, type FormEvent, type ReactNode } from "react"
+import { useId, useState, type FormEvent, type ReactNode } from "react"
 import type { TFunction } from "i18next"
-import {
-  Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Input,
-  Label,
-} from "@lumiere/ui"
+import { Button } from "@lumiere/ui/components/button"
+import { Dialog, DialogDescription, DialogTitle } from "@lumiere/ui/components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader, ModalStack } from "@lumiere/ui/components/erp-modal"
+import { Input } from "@lumiere/ui/components/input"
+import { Label } from "@lumiere/ui/components/label"
 import {
   Select,
   SelectContent,
@@ -217,37 +211,37 @@ function OperationDialog({
   children,
   t,
 }: OperationDialogProps) {
+  const formId = useId()
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !pending) onDismiss() }}>
-      <DialogContent size="form" className="flex min-h-0 flex-col gap-0 overflow-hidden p-0">
-        <DialogHeader className="min-w-0 shrink-0 p-6 pr-12">
+      <ErpModalContent size="form">
+        <ErpModalHeader>
           <DialogTitle className="[overflow-wrap:anywhere]">{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        <form className="flex min-h-0 min-w-0 flex-1 flex-col" onSubmit={onSubmit}>
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-6 pb-6">
-          {error ? (
-            <p
-              role="alert"
-              className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive [overflow-wrap:anywhere]"
-            >
-              {error}
-            </p>
-          ) : null}
-            <fieldset disabled={pending} className="flex min-w-0 flex-col gap-4 border-0 p-0">
-              {children}
-            </fieldset>
-          </div>
-          <DialogFooter className="shrink-0 border-t px-6 py-4">
-            <Button type="button" variant="outline" disabled={pending} onClick={onDismiss}>
-              {t("purchasing.forms.common.cancel", { defaultValue: "Cancel" })}
-            </Button>
-            <Button type="submit" disabled={pending}>
-              {pending ? t("purchasing.forms.common.saving", { defaultValue: "Saving…" }) : submitLabel}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
+        </ErpModalHeader>
+        <ErpModalBody>
+          <form id={formId} onSubmit={onSubmit}>
+            <ModalStack>
+              {error ? (
+                <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-destructive">
+                  {error}
+                </p>
+              ) : null}
+              <fieldset disabled={pending} className="flex min-w-0 flex-col gap-4 border-0 p-0">
+                {children}
+              </fieldset>
+            </ModalStack>
+          </form>
+        </ErpModalBody>
+        <ErpModalFooter>
+          <Button type="button" variant="outline" disabled={pending} onClick={onDismiss}>
+            {t("purchasing.forms.common.cancel", { defaultValue: "Cancel" })}
+          </Button>
+          <Button type="submit" form={formId} disabled={pending}>
+            {pending ? t("purchasing.forms.common.saving", { defaultValue: "Saving…" }) : submitLabel}
+          </Button>
+        </ErpModalFooter>
+      </ErpModalContent>
     </Dialog>
   )
 }

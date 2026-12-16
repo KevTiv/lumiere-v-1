@@ -12,6 +12,25 @@ test("history links preserve exact record identity and canonical record owners",
   assert.equal(product.searchParams.get("tab"), "products")
 })
 
+test("expanded Activity opens exact source records after they leave review queues", () => {
+  const id = "9007199254740993"
+  for (const [table, path] of Object.entries({
+    hr_leave: "/hr?tab=leaves&filter=id%3A",
+    stock_move: "/inventory?tab=stock-moves&filter=id%3A",
+    project_task: "/projects?tab=tasks&filter=id%3A",
+    project_timesheet: "/projects?tab=timesheets&filter=id%3A",
+    project_project: "/projects/",
+    mrp_production: "/manufacturing/orders/",
+    pos_session: "/pos/sessions/",
+    proposal: "/proposals/",
+    workflow_version: "/workflows?tab=versions&highlight=",
+    workflow_instance: "/workflows?tab=instances&filter=id%3A",
+  })) {
+    assert.equal(historyRecordHref(table, id), path + id)
+    assert.equal(historyRecordHref(table, "0"), undefined)
+  }
+})
+
 test("unknown resources and malformed identifiers cannot construct destinations", () => {
   for (const id of ["0", "01", "-2", "18446744073709551616", "1/../2", undefined]) {
     assert.equal(historyRecordHref("sale_order", id), undefined)

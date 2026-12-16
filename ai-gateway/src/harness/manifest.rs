@@ -31,6 +31,15 @@ pub struct ReviewMetadata {
     pub reviewed_at: String,
 }
 
+/// Review provenance for the original migrated skills only.
+pub(super) fn legacy_review_metadata() -> ReviewMetadata {
+    ReviewMetadata {
+        status: ReviewStatus::Promoted,
+        reviewed_by: "legacy-migration".to_string(),
+        reviewed_at: "2026-07-23T00:00:00Z".to_string(),
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RiskClass {
@@ -147,7 +156,7 @@ fn default_true() -> bool {
     true
 }
 
-fn normalized_field(field: &str) -> String {
+pub(super) fn normalized_field(field: &str) -> String {
     field
         .chars()
         .filter(|character| character.is_ascii_alphanumeric())
@@ -199,6 +208,25 @@ mod tests {
             "payment_reference",
             "internal_note",
         ])
+    }
+
+    #[test]
+    fn migrated_skills_keep_their_original_review_provenance() {
+        let review = legacy_review_metadata();
+        assert_eq!(review.status, ReviewStatus::Promoted);
+        assert_eq!(review.reviewed_by, "legacy-migration");
+        assert_eq!(review.reviewed_at, "2026-07-23T00:00:00Z");
+    }
+
+    #[test]
+    fn suppressing_a_field_suppresses_every_colliding_alias() {
+        let policy =
+            PrivacyPolicy::new(["customer_phone", "customerPhone", "customer-phone", "name"]);
+        let org = OrgPrivacyPolicy {
+            suppressed_fields: vec!["Customer Phone".into()],
+            ..OrgPrivacyPolicy::default()
+        };
+        assert_eq!(policy.merge_with_org(&org).allowed_fields, ["name"]);
     }
 
     #[test]

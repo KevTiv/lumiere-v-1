@@ -1,4 +1,5 @@
 'use client';
+import { requiredFormId } from '@lumiere/erp-shared/u64';
 import { useTranslation } from '@lumiere/i18n';
 import { formNumber, formText, useFormDialog } from '@lumiere/ui';
 import type { EntityTableConfig, SelectField } from '@lumiere/ui';
@@ -131,11 +132,11 @@ export function useStockMoveTabActions({
                     toCreateStockMoveParams({
                       companyId: operatingCompanyId,
                       name: formText(values.name) ?? 'Manual Stock Move',
-                      productId: Number(values.productId),
-                      productUom: Number(values.productUom),
+                      productId: requiredFormId(values.productId),
+                      productUom: requiredFormId(values.productUom),
                       quantity,
-                      locationId: Number(values.locationId),
-                      locationDestId: Number(values.locationDestId),
+                      locationId: requiredFormId(values.locationId),
+                      locationDestId: requiredFormId(values.locationDestId),
                     }),
                   );
                 },

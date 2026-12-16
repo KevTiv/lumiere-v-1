@@ -1,5 +1,6 @@
 "use client"
 
+import { supportsSubmittedRows } from "@lumiere/query-hooks/hooks/csv-import-request"
 import { useState } from "react"
 import { useInfiniteQuery } from "@tanstack/react-query"
 import { moduleTabHref } from "@lumiere/erp-shared/record-links"
@@ -8,6 +9,7 @@ import { sourceReviewHistoryHref } from "@lumiere/query-hooks/hooks/source-revie
 import { Button } from "@/components/ui/button"
 import { apiFetch } from "./api-fetch"
 import { readNativeReceiptRows, type ImportNativeResult, type WorkflowScope } from "./import-workflow"
+import { submittedImportDestinations } from "./submitted-import-records"
 
 const destinations = {
   product: ["products", "products"],
@@ -30,7 +32,12 @@ export function NativeImportReceiptRows({ actor, scope, result }: {
     getNextPageParam: (page) => page.nextRow ?? undefined,
     retry: false,
   })
-  const [module, tab] = destinations[result.entity]
+  const { entity } = result
+  const recordHref = (id: string) => {
+    if (supportsSubmittedRows(entity)) return submittedImportDestinations[entity].href(id)
+    const [module, tab] = destinations[entity]
+    return moduleTabHref(module, tab, { id })
+  }
   const labels = {
     verified: t("settings.importWorkflow.receiptRowVerified"),
     failed: t("settings.importWorkflow.receiptRowFailed"),
@@ -41,12 +48,12 @@ export function NativeImportReceiptRows({ actor, scope, result }: {
   return <details onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary className="w-fit cursor-pointer py-2 underline">{t("settings.importWorkflow.receiptRows")}</summary>
     {open && <div className="space-y-2">
-      {rows.isPending && <p role="status">{t("common.loading")}</p>}
+      {(rows.isPending || rows.isRefetching) && <p role="status">{t("common.loading")}</p>}
       {rows.isError && <div className="space-y-2">
         <p role="alert">{t("settings.importWorkflow.receiptRowsUnavailable")}</p>
         <Button type="button" size="sm" variant="outline" onClick={() => void (rows.isFetchNextPageError ? rows.fetchNextPage() : rows.refetch())}>{t("common.retry")}</Button>
       </div>}
-      {!rows.isError && <ul className="divide-y">
+      {!rows.isError && !rows.isRefetching && <ul className="divide-y">
         {rows.data?.pages.flatMap(page => page.rows).map(row => <li key={row.importRow} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2">
           <span className="break-all">{row.sourceFile && row.sourceRow != null
             ? t("settings.importWorkflow.receiptSourceRow", { file: row.sourceFile, row: row.sourceRow })
@@ -54,7 +61,7 @@ export function NativeImportReceiptRows({ actor, scope, result }: {
           <span>{labels[row.state]}</span>
           {row.batchId && row.itemId && row.revision != null && <a className="underline" href={sourceReviewHistoryHref(String(scope.companyId), { batchId: row.batchId, itemId: row.itemId, revision: row.revision })}>
             {t("settings.importWorkflow.receiptOpenSource")}</a>}
-          {row.recordId && <a className="underline" href={moduleTabHref(module, tab, { id: row.recordId })}>
+          {row.recordId && <a className="underline" href={recordHref(row.recordId)}>
             {t("settings.importWorkflow.receiptOpenRecord", { id: row.recordId })}</a>}
         </li>)}
       </ul>}

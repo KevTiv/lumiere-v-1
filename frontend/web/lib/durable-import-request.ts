@@ -1,15 +1,29 @@
+import { type SavedNativeEntity } from "@lumiere/query-hooks/hooks/csv-import-request"
 import { parseCsvText } from "@lumiere/erp-shared/csv-import-safety"
 import { z } from "zod"
 import { apiFetch } from "./api-fetch"
 import { importsPausedFrom } from "./import-write-pause"
+import {
+  durableImportRunIdSchema,
+  durableImportSourceRowSchema,
+  parseShopSalesTrace,
+  type SourceRow,
+} from "./durable-import-contract"
 
-const positiveId = z.string().regex(/^[1-9]\d{0,18}$/)
-const sourceRow = z.object({
-  batchId: positiveId,
-  itemId: positiveId,
-  revision: z.number().int().positive().max(2_147_483_647),
-})
-type SourceRow = z.infer<typeof sourceRow>
+export async function readShopSalesTrace(
+  taskId: string,
+  runId: string,
+  companyId: number,
+  signal: AbortSignal,
+) {
+  const response = await apiFetch(
+    `/api/import-tasks/${encodeURIComponent(taskId)}/runs/${encodeURIComponent(runId)}?companyId=${companyId}`,
+    { cache: "no-store", signal },
+  )
+  if (!response.ok) throw new Error("The saved Shop Sales receipt is unavailable.")
+  return parseShopSalesTrace(await response.json(), taskId, runId)
+}
+
 export type ShopSaleDuplicateApproval = {
   recordIds: string[]
   note: string
@@ -25,7 +39,7 @@ type BackfillRow = SourceRow & {
 type Approval = { companyId: number; rows: SourceRow[] } & (
   | {
     adapter: "tracked_master_data"
-    config: { entity: "product" | "contact" | "stock_location"; csvData: string; fileName: string; currencyId?: string }
+    config: { entity: SavedNativeEntity; csvData: string; fileName: string; currencyId?: string }
   }
   | {
     adapter: "sales" | "shop_sales" | "warehouse"
@@ -38,7 +52,7 @@ export function approvedMasterDataRows(csv: string, batchId: string): SourceRow[
   const item = headers.indexOf("_review_item_id")
   const revision = headers.indexOf("_review_revision")
   if (item < 0 || revision < 0 || rows.length === 0) throw new Error("Reopen the saved review before importing.")
-  const parsed = rows.map(row => sourceRow.parse({
+  const parsed = rows.map(row => durableImportSourceRowSchema.parse({
     batchId,
     itemId: row[item],
     revision: /^[1-9]\d*$/.test(row[revision] ?? "") ? Number(row[revision]) : NaN,
@@ -49,11 +63,16 @@ export function approvedMasterDataRows(csv: string, batchId: string): SourceRow[
   return parsed
 }
 
-export async function startDurableImportRun(taskId: string, approval: Approval) {
+/** Retry the same task and approved source after a timeout, even on a new page. */
+export async function durableImportRequestId(taskId: string, approval: Approval) {
   const input = new TextEncoder().encode(JSON.stringify([taskId, approval]))
   const digest = await crypto.subtle.digest("SHA-256", input)
-  const requestId = Array.from(new Uint8Array(digest).slice(0, 16), byte =>
+  return Array.from(new Uint8Array(digest).slice(0, 16), byte =>
     byte.toString(16).padStart(2, "0")).join("")
+}
+
+export async function startDurableImportRun(taskId: string, approval: Approval) {
+  const requestId = await durableImportRequestId(taskId, approval)
   const response = await apiFetch("/api/import-tasks/" + encodeURIComponent(taskId) + "/runs", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -67,7 +86,7 @@ export async function startDurableImportRun(taskId: string, approval: Approval) 
     throw new Error("Check the saved task before retrying the import.")
   }
   const run = z.object({
-    id: z.string().regex(/^[0-9a-f]{64}$/),
+    id: durableImportRunIdSchema,
     taskId: z.literal(taskId),
     adapter: z.literal(approval.adapter),
   }).parse(await response.json())

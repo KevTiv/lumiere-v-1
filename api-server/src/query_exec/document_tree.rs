@@ -191,11 +191,10 @@ impl DocumentTree {
     pub(super) fn document_visible(&self, row: &Value, deleted: bool) -> bool {
         if document_row_id(row, "organizationId", "organization_id") != Some(self.organization_id)
             || document_row_id(row, "id", "id").is_none()
-            || value(row, "ownerId", "owner_id")
+            || !value(row, "ownerId", "owner_id")
                 .and_then(Value::as_str)
                 .and_then(|identity| identity_sql_literal(identity).ok())
-                .as_deref()
-                != Some(self.actor.as_str())
+                .is_some_and(|owner| deleted || owner == self.actor)
             || value(row, "isDeleted", "is_deleted") != Some(&Value::Bool(deleted))
         {
             return false;
@@ -234,6 +233,25 @@ pub(super) async fn read_tree(
     ))
 }
 
+/// A company publication can only originate in a fully unrestricted, live
+/// chain. Omit restricted ancestors even if the submitting owner can open them.
+pub(crate) async fn publication_folders(
+    client: &StdbClient,
+    organization_id: u64,
+    company_id: u64,
+) -> Result<BTreeSet<u64>, ApiError> {
+    let folders = client.query_sql(&format!(
+        "SELECT id, organization_id, company_id, parent_id, owner_id, is_access_restricted, metadata FROM doc_folder WHERE organization_id = {organization_id} AND is_access_restricted = false"
+    )).await.map_err(ApiError::internal)?;
+    let tree = DocumentTree::from_rows(organization_id, String::new(), vec![company_id], &folders);
+    Ok(tree
+        .folders
+        .keys()
+        .copied()
+        .filter(|id| tree.folder_visible(*id, false))
+        .collect())
+}
+
 pub(super) async fn visible_document_rows(
     client: &StdbClient,
     organization_id: u64,
@@ -242,8 +260,13 @@ pub(super) async fn visible_document_rows(
     deleted: bool,
 ) -> Result<Vec<Value>, ApiError> {
     let actor = identity_sql_literal(identity_hex).map_err(ApiError::Internal)?;
+    let owner_filter = if deleted {
+        String::new()
+    } else {
+        format!(" AND owner_id = {actor}")
+    };
     let mut rows = client.query_sql(&format!(
-        "SELECT id, organization_id, company_id, folder_id, owner_id, is_deleted FROM document WHERE organization_id = {organization_id} AND is_deleted = {deleted} AND owner_id = {actor}"
+        "SELECT id, organization_id, company_id, folder_id, owner_id, is_deleted FROM document WHERE organization_id = {organization_id} AND is_deleted = {deleted}{owner_filter}"
     )).await.map_err(ApiError::internal)?;
     rows.retain(|row| tree.document_visible(row, deleted));
     Ok(rows)

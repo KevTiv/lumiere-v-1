@@ -100,6 +100,7 @@ async fn exercise(pool: &deadpool_postgres::Pool) -> Result<()> {
         include_str!("../../../cold_tier/import_review_expand.sql"),
         include_str!("../../../cold_tier/import_tasks_expand.sql"),
         include_str!("../../../cold_tier/farm_batches_expand.sql"),
+        include_str!("../../../cold_tier/batch_workflows_expand.sql"),
         include_str!("../../../cold_tier/farm_native_links_expand.sql"),
         include_str!("../../../cold_tier/farm_import_events_expand.sql"),
     ] {

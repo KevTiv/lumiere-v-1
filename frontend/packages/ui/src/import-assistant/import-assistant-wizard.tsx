@@ -1,5 +1,6 @@
 "use client"
 
+import { hasUnresolvedImportChoices, reviewImportMapping } from "@lumiere/erp-shared/csv-import-transform"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import {
@@ -27,9 +28,15 @@ import {
   type ImportAnalyzeResponse,
   type ImportPreviewResponse,
 } from "@lumiere/query-hooks/hooks/ai-import-mapping"
+import { parseRecordId, parseStrictU64 } from "@lumiere/erp-shared/u64"
+import {
+  resolveAssistantImportJob,
+  sha256Hex,
+  type ImportJobEffectProjection,
+  type ImportJobRecordRef,
+} from "@lumiere/query-hooks/hooks/form-import-effect"
 import {
   errorsForJob,
-  findLatestImportJob,
   jobsForEntity,
   useImportJobErrors,
   useImportJobs,
@@ -52,14 +59,11 @@ import { Badge } from "../components/badge"
 import { Button } from "../components/button"
 import {
   Dialog,
-  DialogBody,
-  DialogContent,
   DialogDescription,
-  DialogFooter,
-  DialogHeader,
   DialogSkeleton,
   DialogTitle,
 } from "../components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "../components/erp-modal"
 import { FileUploadField } from "../components/file-upload-field"
 import { Label } from "../components/label"
 import { ImportJobHistoryPanel } from "./import-job-history-panel"
@@ -89,7 +93,7 @@ export type ImportAssistantWizardProps = {
   targetEntity: string
   importJobTableName?: string
   title: string
-  onImport: (csvData: string) => Promise<void>
+  onImport: (csvData: string) => Promise<void | ImportJobRecordRef>
   isImportPending?: boolean
   /** Gate new work without discarding an already submitted import or its results. */
   sourceState?: ModuleDataState
@@ -140,6 +144,7 @@ export function ImportAssistantWizard({
   const [headers, setHeaders] = useState<string[]>([])
   const [rows, setRows] = useState<string[][]>([])
   const [safety, setSafety] = useState<CsvSafetyReport | null>(null)
+  const [lineChoices, setLineChoices] = useState<ImportPreviewResponse["mapping_choices"]>()
   const [analysis, setAnalysis] = useState<ImportAnalyzeResponse | null>(null)
   const [mapping, setMapping] = useState<Record<string, string>>({})
   const [lineMapping, setLineMapping] = useState<Record<string, string>>({})
@@ -148,6 +153,8 @@ export function ImportAssistantWizard({
   const [error, setError] = useState<string | null>(null)
   const [isRetrySession, setIsRetrySession] = useState(false)
   const [trackJobs, setTrackJobs] = useState(false)
+  const [receipt, setReceipt] = useState<ImportJobRecordRef | null>(null)
+  const [lineReceipt, setLineReceipt] = useState<ImportJobRecordRef | null>(null)
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null)
   const [templateSaveName, setTemplateSaveName] = useState("")
   const [appliedTemplateId, setAppliedTemplateId] = useState<string | null>(null)
@@ -171,15 +178,31 @@ export function ImportAssistantWizard({
   )
   const selectedTemplate = selectedTemplateRow(entityTemplates, selectedTemplateId)
   const bundleActive = Boolean(importBundle && analysis?.bundle)
-  const lineAnalysis = analysis ? lineAnalysisFromBundle(analysis) : null
+  const bundleAnalysis = analysis ? lineAnalysisFromBundle(analysis) : null
+  const lineAnalysis = bundleAnalysis && { ...bundleAnalysis, mapping_choices: lineChoices }
+  const needsChoice = hasUnresolvedImportChoices(mapping, analysis?.mapping_choices)
+    || (bundleActive && hasUnresolvedImportChoices(lineMapping, lineChoices))
   const parentHeaders = headersForMapping(headers, mapping)
   const lineHeaders = headersForMapping(headers, lineMapping)
 
   const jobsQuery = useImportJobs(orgId, trackJobs && step === "done")
   const errorsQuery = useImportJobErrors(orgId, trackJobs && step === "done")
-  const latestJob = findLatestImportJob(jobsQuery.data as ImportJobRow[] | undefined, jobTable)
-  const entityJobs = jobsForEntity(jobsQuery.data as ImportJobRow[] | undefined, jobTable)
-  const jobErrors = errorsForJob((errorsQuery.data ?? []) as ImportJobErrorRow[], latestJob)
+  // History is for manual inspection. Never use its ordering to select the
+  // submission that receives metadata, error rows or a rollback action.
+  const jobs = jobsQuery.data as (ImportJobRow & ImportJobEffectProjection)[] | undefined
+  const submittedJobFor = (ref: ImportJobRecordRef | null, table: string | undefined) => {
+    if (!ref || !table) return undefined
+    const matches = jobs?.filter((row) =>
+      parseRecordId(row.organizationId ?? row.organization_id) === orgId &&
+      parseRecordId(row.id)?.toString() === ref.id &&
+      (row.tableName ?? row.table_name) === table,
+    )
+    return matches?.length === 1 ? matches[0] : undefined
+  }
+  const submittedJob = submittedJobFor(receipt, jobTable)
+  const submittedLines = submittedJobFor(lineReceipt, importBundle?.lineEntity)
+  const entityJobs = jobsForEntity(jobs, jobTable)
+  const jobErrors = errorsForJob((errorsQuery.data ?? []) as ImportJobErrorRow[], submittedJob)
   const failedRowNumbers = uniqueFailedRowNumbers(jobErrors)
 
   const reset = useCallback(() => {
@@ -189,6 +212,7 @@ export function ImportAssistantWizard({
     setHeaders([])
     setRows([])
     setSafety(null)
+    setLineChoices(undefined)
     setAnalysis(null)
     setMapping({})
     setLineMapping({})
@@ -197,6 +221,8 @@ export function ImportAssistantWizard({
     setError(null)
     setIsRetrySession(false)
     setTrackJobs(false)
+    setReceipt(null)
+    setLineReceipt(null)
     setSelectedTemplateId(null)
     setTemplateSaveName("")
     setAppliedTemplateId(null)
@@ -252,12 +278,13 @@ export function ImportAssistantWizard({
   }, [step, trackJobs, jobsQuery.refetch, errorsQuery.refetch])
 
   useEffect(() => {
-    if (step !== "done" || !importCompletedRef.current || !latestJob?.id) return
-    const jobId = String(latestJob.id)
+    if (step !== "done" || !importCompletedRef.current || !submittedJob?.id) return
+    if (submittedJob.status !== "success" && submittedJob.status !== "partial") return
+    const jobId = String(submittedJob.id)
     if (finalizedJobIdRef.current === jobId) return
     finalizedJobIdRef.current = jobId
-    void finalizeAssistantJob(latestJob)
-  }, [step, latestJob, finalizeAssistantJob])
+    void finalizeAssistantJob(submittedJob)
+  }, [step, submittedJob, finalizeAssistantJob])
 
   const handleRollbackJob = useCallback(
     async (job: ImportJobRow) => {
@@ -266,9 +293,9 @@ export function ImportAssistantWizard({
       setRollingBackJobId(jobId)
       setError(null)
       try {
-        await rollbackJob.mutateAsync(
-          typeof job.id === "string" ? Number(job.id) : job.id,
-        )
+        const id = parseStrictU64(job.id)
+        if (!id) throw new Error(t("common.importAssistant.jobNotFound"))
+        await rollbackJob.mutateAsync(id)
       } catch (e) {
         setError(e instanceof Error ? e.message : t("common.importAssistant.rollbackFailed"))
       } finally {
@@ -283,6 +310,7 @@ export function ImportAssistantWizard({
     const sourceEpoch = sourceEpochRef.current
     setError(null)
     setPreviewResult(null)
+    setLineChoices(undefined)
     setAnalysis(null)
     setIsReading(true)
 
@@ -379,7 +407,8 @@ export function ImportAssistantWizard({
       if (priorMappings) setAppliedTemplateId(selectedTemplateId)
       if (selectedTemplate && !templateMatches) setError(t("settings.import.templateLayoutChanged"))
       setAnalysis(result)
-      setMapping(mappingRecordFromAnalysis(result))
+      setLineChoices(undefined)
+      setMapping(mappingRecordFromAnalysis(result, priorMappings))
       setLineMapping(mappingRecordFromLineBundle(result))
       setStep("map")
     } catch (e) {
@@ -388,6 +417,7 @@ export function ImportAssistantWizard({
   }
 
   const handleSaveTemplate = async () => {
+    if (needsChoice) return
     if (!sourceReadyRef.current || importBusy || submissionStartedRef.current) return
     setError(null)
     try {
@@ -418,6 +448,7 @@ export function ImportAssistantWizard({
   }
 
   const runPreview = async () => {
+    if (needsChoice || !analysis) return
     if (!sourceReadyRef.current || importBusy || submissionStartedRef.current || preview.isPending) return
     const sourceEpoch = sourceEpochRef.current
     setError(null)
@@ -430,7 +461,13 @@ export function ImportAssistantWizard({
         maxRows: 25,
       })
       if (!sourceReadyRef.current || sourceEpoch !== sourceEpochRef.current) return
-      setPreviewResult(result)
+      if (result.mapping_choices?.length) {
+        setAnalysis({ ...analysis, mapping_choices: result.mapping_choices })
+        setMapping(reviewImportMapping(mapping, result.mapping_choices))
+        setPreviewResult(null)
+        setLinePreviewResult(null)
+        return
+      }
       if (bundleActive && lineAnalysis && Object.keys(lineMapping).length > 0) {
         const lineResult = await preview.mutateAsync({
           targetEntity: lineAnalysis.target_entity,
@@ -440,10 +477,18 @@ export function ImportAssistantWizard({
           maxRows: 25,
         })
         if (!sourceReadyRef.current || sourceEpoch !== sourceEpochRef.current) return
+        if (lineResult.mapping_choices?.length) {
+          setLineChoices(lineResult.mapping_choices)
+          setLineMapping(reviewImportMapping(lineMapping, lineResult.mapping_choices))
+          setLinePreviewResult(null)
+          setPreviewResult(null)
+          return
+        }
         setLinePreviewResult(lineResult)
       } else {
         setLinePreviewResult(null)
       }
+      setPreviewResult(result)
       setStep("preview")
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -462,6 +507,24 @@ export function ImportAssistantWizard({
     const requireReady = () => {
       if (!sourceReadyRef.current || sourceEpoch !== sourceEpochRef.current) throw new Error(t("common.recordsUnavailable", { defaultValue: "Records could not be loaded." }))
     }
+    const readJobs = async () => {
+      const { data } = await jobsQuery.refetch({ throwOnError: true })
+      if (!data) throw new Error(t("common.recordsUnavailable"))
+      return data
+    }
+    const submitLegacy = async (
+      table: string,
+      csv: string,
+      dispatch: ImportAssistantWizardProps["onImport"],
+    ) => {
+      const [before, digest] = await Promise.all([readJobs(), sha256Hex(csv)])
+      requireReady()
+      markSubmitted()
+      await dispatch(csv)
+      const job = resolveAssistantImportJob(before, await readJobs(), orgId, table, digest)
+      if (!job) throw new Error(t("common.csvImportDialog.manualResultNotice"))
+      return job
+    }
     try {
       if (bundleActive && importBundle && onImportLines && Object.keys(lineMapping).length > 0) {
         const linkColumn =
@@ -479,9 +542,9 @@ export function ImportAssistantWizard({
           parentLinkSourceColumn: linkColumn,
         })
         const parentCsv = buildBundleParentCsv(split.parentHeaders, split.parentRows, mapping)
-        requireReady()
-        markSubmitted()
-        await onImport(parentCsv)
+        const parent = await submitLegacy(jobTable, parentCsv, onImport)
+        setReceipt(parent)
+        if (parent.status !== "success") return
         requireReady()
         const orderIdByRef = resolveOrderIds
           ? await resolveOrderIds(split.parentLinkValues)
@@ -493,27 +556,36 @@ export function ImportAssistantWizard({
           lineMapping,
           orderIdByRef,
           importBundle,
+          { requireAllParentReferences: true },
         )
         if (lineCsv.trim().split("\n").length > 1) {
-          await onImportLines(lineCsv)
+          const lines = await submitLegacy(importBundle.lineEntity, lineCsv, onImportLines)
+          setLineReceipt(lines)
+          if (lines.status !== "success") return
         }
       } else {
         const canonical = buildCanonicalCsv(headers, rows, mapping)
-        requireReady()
-        markSubmitted()
-        await onImport(canonical)
+        if (jobTable === "contact") {
+          requireReady()
+          markSubmitted()
+          const result = await onImport(canonical)
+          if (!result) throw new Error(t("common.csvImportDialog.manualResultNotice"))
+          setReceipt(result)
+        } else {
+          const result = await submitLegacy(jobTable, canonical, onImport)
+          setReceipt(result)
+          if (result.status === "failed") return
+        }
       }
       importCompletedRef.current = true
-      setTrackJobs(true)
-      setStep("done")
       onSuccess?.({ fileName, rowCount: rows.length, mapping })
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
+    } finally {
       if (submissionStartedRef.current) {
         setTrackJobs(true)
         setStep("done")
       }
-    } finally {
       setIsSubmitting(false)
     }
   }
@@ -527,6 +599,8 @@ export function ImportAssistantWizard({
     setLinePreviewResult(null)
     setIsRetrySession(true)
     setTrackJobs(false)
+    setReceipt(null)
+    setLineReceipt(null)
     finalizedJobIdRef.current = null
     submissionStartedRef.current = false
     importCompletedRef.current = false
@@ -538,6 +612,7 @@ export function ImportAssistantWizard({
   const linePreviewErrors =
     linePreviewResult?.validation_errors.filter((item) => item.severity === "error") ?? []
   const canImport =
+    !needsChoice &&
     sourceReady && !submissionStarted &&
     previewResult != null &&
     previewErrors.length === 0 &&
@@ -547,13 +622,13 @@ export function ImportAssistantWizard({
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!importBusy && !isReading) onOpenChange(next) }}>
-      <DialogContent size="review" layout="bounded">
-        <DialogHeader>
+      <ErpModalContent size="review">
+        <ErpModalHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{t("common.importAssistant.description")}</DialogDescription>
-        </DialogHeader>
+        </ErpModalHeader>
 
-        <DialogBody className="space-y-4">
+        <ErpModalBody>
           <ModuleDataNotice state={sourceState} />
           {sourceState?.status === "loading" ? (
             step === "upload" && !fileName ? <DialogSkeleton /> :
@@ -588,7 +663,7 @@ export function ImportAssistantWizard({
           ) : null}
 
           {step === "upload" && sourceReady ? (
-            <div className="space-y-4">
+            <div className="space-y-(--section-gap)">
               <div className="space-y-2">
                 <Label htmlFor="import-assistant-file">{t("common.csvImport.fileLabel")}</Label>
                 <FileUploadField
@@ -639,26 +714,28 @@ export function ImportAssistantWizard({
           ) : null}
 
           {step === "map" && analysis && sourceReady ? (
-            <div className="space-y-4">
+            <div className="space-y-(--section-gap)">
               {bundleActive ? (
                 <p className="text-sm text-muted-foreground">
                   {t("common.importAssistant.bundleModeHint")}
                 </p>
               ) : null}
               <ImportMappingTable
-                headers={parentHeaders.length ? parentHeaders : headers}
+                headers={analysis.mapping_choices?.length || !parentHeaders.length ? headers : parentHeaders}
                 analysis={analysis}
                 mapping={mapping}
                 onMappingChange={setMapping}
+                disabled={preview.isPending}
               />
               {bundleActive && lineAnalysis ? (
                 <div className="space-y-2">
                   <p className="text-sm font-medium">{t("common.importAssistant.lineMappingTitle")}</p>
                   <ImportMappingTable
-                    headers={lineHeaders.length ? lineHeaders : headers}
+                    headers={lineChoices?.length || !lineHeaders.length ? headers : lineHeaders}
                     analysis={lineAnalysis}
                     mapping={lineMapping}
                     onMappingChange={setLineMapping}
+                    disabled={preview.isPending}
                     viewportLabel={t("common.importAssistant.lineMappingTitle")}
                   />
                 </div>
@@ -671,6 +748,7 @@ export function ImportAssistantWizard({
                 onSaveNameChange={setTemplateSaveName}
                 onSaveTemplate={() => void handleSaveTemplate()}
                 onDeleteTemplate={() => void handleDeleteTemplate()}
+                disableSave={needsChoice || preview.isPending}
                 isSaving={saveTemplate.isPending}
                 isDeleting={deleteTemplate.isPending}
                 showLoad={false}
@@ -680,7 +758,7 @@ export function ImportAssistantWizard({
           ) : null}
 
           {step === "preview" && previewResult && showDraft ? (
-            <div className="space-y-4">
+            <div className="space-y-(--section-gap)">
               <ImportPreviewGrid preview={previewResult} />
               {linePreviewResult ? (
                 <div className="space-y-2">
@@ -692,22 +770,41 @@ export function ImportAssistantWizard({
           ) : null}
 
           {step === "done" ? (
-            <div className="space-y-4">
+            <div className="space-y-(--section-gap)">
+              {submittedJob && receipt ? (
+                <a className="text-sm text-primary underline" href={receipt.href} data-testid="submitted-import-job">
+                  {t("common.importAssistant.jobStatusTitle")} #{receipt.id}
+                </a>
+              ) : null}
               <ImportJobStatusPanel
-                job={latestJob}
+                job={submittedJob}
                 errors={(errorsQuery.data ?? []) as ImportJobErrorRow[]}
-                isLoading={jobsQuery.isLoading || String(latestJob?.status ?? "") === "pending"}
+                isLoading={jobsQuery.isLoading || String(submittedJob?.status ?? "") === "pending"}
                 fileName={fileName}
                 onRetryFailedRows={sourceReady ? handleRetryFailedRows : undefined}
                 retryRowCount={failedRowNumbers.length}
                 onRollback={
-                  sourceReady && latestJob ? () => void handleRollbackJob(latestJob) : undefined
+                  sourceReady && submittedJob ? () => void handleRollbackJob(submittedJob) : undefined
                 }
                 isRollbackPending={
                   rollingBackJobId != null &&
-                  rollingBackJobId === String(latestJob?.id ?? "")
+                  rollingBackJobId === String(submittedJob?.id ?? "")
                 }
               />
+              {lineReceipt ? (
+                <>
+                  {submittedLines ? (
+                    <a className="block text-sm text-primary underline" href={lineReceipt.href} data-testid="submitted-import-lines">
+                      {t("sales.orderLines.title")} #{lineReceipt.id}
+                    </a>
+                  ) : null}
+                  <ImportJobStatusPanel
+                    job={submittedLines}
+                    errors={(errorsQuery.data ?? []) as ImportJobErrorRow[]}
+                    isLoading={jobsQuery.isLoading}
+                  />
+                </>
+              ) : null}
               <ImportJobHistoryPanel
                 jobs={entityJobs}
                 rollingBackJobId={rollingBackJobId}
@@ -715,9 +812,9 @@ export function ImportAssistantWizard({
               />
             </div>
           ) : null}
-        </DialogBody>
+        </ErpModalBody>
 
-        <DialogFooter className="sm:justify-between">
+        <ErpModalFooter className="sm:justify-between">
           <div className="text-xs text-muted-foreground">
             {t("common.importAssistant.targetEntity")}: <code>{targetEntity}</code>
             {bundleActive ? (
@@ -757,7 +854,7 @@ export function ImportAssistantWizard({
             ) : null}
 
             {step === "map" ? (
-              <Button type="button" onClick={() => void runPreview()} disabled={!sourceReady || importBusy || preview.isPending}>
+              <Button type="button" onClick={() => void runPreview()} disabled={!sourceReady || importBusy || needsChoice || preview.isPending}>
                 {preview.isPending ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -788,8 +885,8 @@ export function ImportAssistantWizard({
               </Button>
             ) : null}
           </div>
-        </DialogFooter>
-      </DialogContent>
+        </ErpModalFooter>
+      </ErpModalContent>
     </Dialog>
   )
 }

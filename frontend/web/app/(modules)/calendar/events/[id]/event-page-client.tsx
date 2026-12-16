@@ -42,7 +42,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@lumiere/ui/components/dropdown-menu';
-import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { PageSkeleton } from '@lumiere/ui/components/skeleton';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import {
   useCalendarEvents,
@@ -63,6 +63,7 @@ import { useErpSession } from '@lumiere/erp-session';
 import { useRBAC } from '@lumiere/ui/lib/rbac-context';
 import { moduleCollection } from '@lumiere/ui/lib/module-data-state';
 import { ModuleDataNotice } from '@lumiere/ui/pages/module-data-notice';
+import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
 import { variantTag } from '@lumiere/erp-workflows';
 import {
   eventAttendees,
@@ -181,11 +182,11 @@ function CalendarEventPageLoaded({
     if (eventsRead.state.status !== 'loading' && eventsRead.state.status !== 'ready') return <ModuleDataNotice state={eventsRead.state} />;
     if (eventsRead.state.status === 'loading' || !calendarTimezone.ready) {
       return (
-        <div className="space-y-4" data-testid="calendar-event-page-loading">
-          <Skeleton className="h-6 w-64" />
-          <Skeleton className="h-10 w-96" />
-          <Skeleton className="h-64 w-full" />
-        </div>
+        <PageSkeleton
+          kind="record"
+          aria-label={t('common.loading')}
+          data-testid="calendar-event-page-loading"
+        />
       );
     }
     return (
@@ -208,6 +209,12 @@ function CalendarEventPageLoaded({
   const id = BigInt(eventId);
   const label = eventText(event.name)?.trim() || `#${eventId}`;
   const status = eventStatusBar(event, t);
+  const statusLabel = status.terminal?.label ?? status.steps.find((step) => step.id === status.current)?.label ?? '—';
+  const privacyLabel = variantTag(event.privacy) || String(event.privacy ?? '').trim() || '—';
+  const locationLabel = eventText(event.location) || '—';
+  const recurrenceLabel = event.recurrency
+    ? (String(event.rrule ?? '').trim() || t('common.yes', { defaultValue: 'Yes' }))
+    : t('common.no', { defaultValue: 'No' });
   const stateActions = eventStateActions(event);
   const attendees = eventAttendees(event, contacts as unknown as Row[]);
   const changeState = (state: 'confirmed' | 'cancelled', title: string) =>
@@ -305,19 +312,6 @@ function CalendarEventPageLoaded({
         actions={
           <>
             <AskAboutRecordButton entityType="calendar_event" recordId={eventId} label={label} activeTab={activeTab} />
-            {stateActions.confirm ? (
-              <Button
-                size="sm"
-                disabled={!canWrite || updateEvent.isPending}
-                data-testid="calendar-event-confirm"
-                onClick={() => changeState('confirmed', t('calendar.eventDetail.confirm', { defaultValue: 'Confirm event' }))}
-              >
-                {t('calendar.eventDetail.confirm', { defaultValue: 'Confirm event' })}
-              </Button>
-            ) : null}
-            <Button variant={stateActions.confirm ? 'outline' : 'default'} size="sm" disabled={!canWrite || !calendarTimezone.ready} data-testid="calendar-event-edit" onClick={() => { setFormTimezone(timeZone); setEditing(true); }}>
-              {t('calendar.eventDetail.edit')}
-            </Button>
             <Button variant="outline" size="sm" disabled={!canWrite} data-testid="calendar-event-recurrence" onClick={() => { setRecurrenceError(null); setEditingRecurrence(true); }}>
               {t('calendar.eventDetail.editRecurrence', { defaultValue: 'Edit recurrence' })}
             </Button>
@@ -330,6 +324,28 @@ function CalendarEventPageLoaded({
                 onClick={() => setConfirmCancel(true)}
               >
                 {t('calendar.eventDetail.cancel', { defaultValue: 'Cancel event' })}
+              </Button>
+            ) : null}
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!canDelete || deleteEvent.isPending}
+              data-testid="calendar-event-delete"
+              onClick={() => setConfirmDelete(true)}
+            >
+              {t('calendar.eventDetail.delete')}
+            </Button>
+            <Button variant={stateActions.confirm ? 'outline' : 'default'} size="sm" disabled={!canWrite || !calendarTimezone.ready} data-testid="calendar-event-edit" onClick={() => { setFormTimezone(timeZone); setEditing(true); }}>
+              {t('calendar.eventDetail.edit')}
+            </Button>
+            {stateActions.confirm ? (
+              <Button
+                size="sm"
+                disabled={!canWrite || updateEvent.isPending}
+                data-testid="calendar-event-confirm"
+                onClick={() => changeState('confirmed', t('calendar.eventDetail.confirm', { defaultValue: 'Confirm event' }))}
+              >
+                {t('calendar.eventDetail.confirm', { defaultValue: 'Confirm event' })}
               </Button>
             ) : null}
             <DropdownMenu>
@@ -345,15 +361,91 @@ function CalendarEventPageLoaded({
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!canDelete || deleteEvent.isPending}
-              data-testid="calendar-event-delete"
-              onClick={() => setConfirmDelete(true)}
+          </>
+        }
+        rail={
+          <>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('calendar.eventDetail.summary', { defaultValue: 'Event summary' })}
             >
-              {t('calendar.eventDetail.delete')}
-            </Button>
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('calendar.eventDetail.summary', { defaultValue: 'Event summary' })}
+                </h2>
+              </div>
+              <dl className="divide-y divide-divider px-4 text-[13px]">
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('common.status', { defaultValue: 'Status' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{statusLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('calendar.events.columns.start')}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">{startLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('calendar.events.columns.stop')}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">{endLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('calendar.eventDetail.timezone', { defaultValue: 'Timezone' })}</dt>
+                  <dd className="min-w-0 truncate text-right text-foreground">{timeZone}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('calendar.events.columns.location')}</dt>
+                  <dd className="min-w-0 truncate text-right text-foreground">{locationLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('calendar.events.columns.privacy')}</dt>
+                  <dd className="min-w-0 truncate text-right capitalize text-foreground">{privacyLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('calendar.events.columns.recurrency')}</dt>
+                  <dd className="min-w-0 truncate text-right text-foreground">{recurrenceLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('calendar.eventDetail.attendees', { defaultValue: 'Attendees' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium tabular-nums text-foreground">
+                    {contactsRead.state.status === 'ready' ? attendees.length : '—'}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('common.related', { defaultValue: 'Related' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('common.related', { defaultValue: 'Related' })}
+                </h2>
+              </div>
+              <div className="divide-y divide-divider text-[13px]">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('discussion')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('calendar.page.discussion', { defaultValue: 'Discussion' })}</span>
+                  <span className="shrink-0 font-medium text-primary">{t('common.open', { defaultValue: 'Open' })}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('audit')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('businessHistory.title', { defaultValue: 'History & sources' })}</span>
+                  <span className="shrink-0 font-medium text-primary">{t('common.open', { defaultValue: 'Open' })}</span>
+                </button>
+                <Link
+                  href={returnHref}
+                  className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('calendar.events.title')}</span>
+                  <span className="shrink-0 font-medium text-primary">{t('common.viewAll', { defaultValue: 'View all' })}</span>
+                </Link>
+              </div>
+            </section>
           </>
         }
         activeTab={activeTab}
@@ -363,7 +455,7 @@ function CalendarEventPageLoaded({
             id: 'overview',
             label: t('common.overview', { defaultValue: 'Overview' }),
             content: (
-              <div className="space-y-6">
+              <div className="space-y-(--group-gap)">
                 <EntityDetail config={detailConfig} data={event} />
                 <section data-testid="calendar-event-attendees" className="space-y-2">
                   <h3 className="text-sm font-medium">{t('calendar.eventDetail.attendees', { defaultValue: 'Attendees' })}</h3>

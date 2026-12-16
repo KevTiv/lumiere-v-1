@@ -1,8 +1,9 @@
 "use client"
 
+import { contactIdentityKind, contactVerificationState, crmConversationChannel } from "@lumiere/erp-shared/state-registry"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { MessageCircleIcon, SendIcon } from "lucide-react"
+import { MessageCircleIcon } from "lucide-react"
 
 import { useErpSession } from "@lumiere/erp-session"
 import { useTranslation } from "@lumiere/i18n"
@@ -36,6 +37,8 @@ import { mergeModuleStates, moduleQueryState } from "@lumiere/ui/lib/module-data
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import { crmInboxDelivery, crmInboxRowInScope, crmWhatsAppConversation, type InboxRow } from "./crm-inbox-delivery"
 import { CrmInboxDeliveryStatus } from "./crm-inbox-delivery-status"
+import { WhatsAppDispatchAction } from "./whatsapp-dispatch-action"
+import { WhatsAppTriagePanel } from "./whatsapp-triage-panel"
 
 type Row = InboxRow
 type InboxResource = "crm-conversations" | "crm-conversation-messages" | "operational-messages" | "contact-phone-identities"
@@ -55,19 +58,12 @@ function useInboxRows(resource: InboxResource, organizationId: number, companyId
   })
 }
 
-function channelTag(value: unknown): string {
-  if (value != null && typeof value === "object" && "tag" in value) {
-    return String((value as { tag: unknown }).tag)
-  }
-  return String(value ?? "")
-}
-
 function isPhoneIdentityUsable(row: Row, contactId: bigint): boolean {
   if (asId(row.contactId ?? row.contact_id) !== contactId) return false
   if (optionValue(row.archivedAt ?? row.archived_at) != null) return false
-  const kind = channelTag(row.kind)
-  const state = channelTag(row.verificationState ?? row.verification_state)
-  return (kind === "WhatsApp" || kind === "Primary") && state !== "OptedOut"
+  const kind = contactIdentityKind.id(row.kind)
+  const state = contactVerificationState.id(row.verificationState ?? row.verification_state)
+  return (kind === "WhatsApp" || kind === "Primary") && state !== undefined && state !== "OptedOut"
 }
 
 export interface CrmInboxPanelProps {
@@ -123,14 +119,18 @@ function ScopedCrmInboxPanel({ organizationId, companyId, contactId }: CrmInboxP
   }
 
   const conversation = useMemo(() => {
-    return (
-      conversations.find((row) =>
-        crmWhatsAppConversation(row, scope) && String(row.status ?? "") !== "closed",
-      ) ?? null
-    )
+    const scoped = conversations.filter((row) => crmWhatsAppConversation(row, scope))
+    return scoped.find((row) => row.status === "open")
+      ?? scoped.find((row) => row.status === "snoozed")
+      ?? scoped.find((row) => row.status === "closed")
+      ?? null
   }, [conversations, scope])
 
   const conversationId = conversation ? asId(conversation.id) : null
+  const accountId = conversation
+    ? asId(conversation.providerAccountId ?? conversation.provider_account_id)
+    : null
+  const canCompose = conversation?.status === "open"
   const operationalQuery = useInboxRows("operational-messages", organizationId, companyId, ready && Boolean(conversationId))
   const operational = moduleQueryState(operationalQuery).status === "ready" ? operationalQuery.data ?? [] : []
 
@@ -147,7 +147,11 @@ function ScopedCrmInboxPanel({ organizationId, companyId, contactId }: CrmInboxP
     return messages.filter(
       (row) => crmInboxRowInScope(row, scope)
         && asId(row.conversationId ?? row.conversation_id) === conversationId,
-    )
+    ).sort((left, right) => {
+      const a = asId(left.id) ?? 0n
+      const b = asId(right.id) ?? 0n
+      return a < b ? -1 : a > b ? 1 : 0
+    })
   }, [messages, conversationId, scope])
 
   return (
@@ -156,11 +160,11 @@ function ScopedCrmInboxPanel({ organizationId, companyId, contactId }: CrmInboxP
         <CardTitle>{t("crm.inbox.title", "WhatsApp inbox")}</CardTitle>
         <CardDescription>
           {t(
-            "crm.inbox.description",
-            "Review this contact's WhatsApp conversation. Queued messages have not yet been confirmed delivered.",
+            "crm.whatsapp.description",
+            "Queue a message, review its exact recipient and content, then confirm provider sending.",
           )}
         </CardDescription>
-        <CardAction className="flex gap-2">
+        <CardAction className="flex flex-wrap gap-2">
           {!conversation ? (
             <Button
               size="sm"
@@ -192,7 +196,7 @@ function ScopedCrmInboxPanel({ organizationId, companyId, contactId }: CrmInboxP
                   await updateConversation.mutateAsync({
                     conversationId,
                     params: {
-                      status: "closed",
+                      status: canCompose ? "closed" : "open",
                       assignedUserId: undefined,
                       externalThreadId: undefined,
                       metadata: undefined,
@@ -202,12 +206,12 @@ function ScopedCrmInboxPanel({ organizationId, companyId, contactId }: CrmInboxP
                 })
               }
             >
-              {t("crm.inbox.close", "Close")}
+              {canCompose ? t("crm.inbox.close", "Close") : t("crm.whatsapp.reopen", "Reopen thread")}
             </Button>
           )}
         </CardAction>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="min-w-0 space-y-4">
         <ModuleDataNotice state={sourceState} />
         {actionError ? <p role="alert" className="text-sm text-destructive">{actionError}</p> : null}
         {sourceState.status === "loading" ? (
@@ -228,78 +232,109 @@ function ScopedCrmInboxPanel({ organizationId, companyId, contactId }: CrmInboxP
           </Empty>
         ) : (
           <>
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <Badge variant="secondary">{channelTag(conversation.channel)}</Badge>
+            <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+              <Badge variant="secondary">{crmConversationChannel.id(conversation.channel) ?? "—"}</Badge>
               <Badge variant="outline">{String(conversation.status)}</Badge>
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={messagesQuery.isFetching || operationalQuery.isFetching}
-                onClick={() => { void messagesQuery.refetch(); void operationalQuery.refetch() }}
+                disabled={conversationsQuery.isFetching || messagesQuery.isFetching || operationalQuery.isFetching}
+                onClick={() => { void conversationsQuery.refetch(); void messagesQuery.refetch(); void operationalQuery.refetch() }}
               >
                 {t("crm.inbox.delivery.refresh")}
               </Button>
               {conversation.lastPreview || conversation.last_preview ? (
-                <span className="text-muted-foreground truncate">
-                  {String(optionValue(conversation.lastPreview ?? conversation.last_preview))}
+                <span className="min-w-0 truncate text-muted-foreground">
+                  {String(optionValue(conversation.lastPreview ?? conversation.last_preview) ?? "")}
                 </span>
               ) : null}
             </div>
-            <ul aria-live="polite" className="max-h-64 space-y-2 overflow-y-auto">
-              {thread.map((msg) => (
-                <li
-                  key={String(msg.id)}
-                  className="rounded-md border border-border/70 px-3 py-2 text-sm"
-                >
-                  <div className="mb-1 flex items-center gap-2">
-                    <Badge variant="outline">{String(msg.direction)}</Badge>
-                    {msg.direction !== "outbound" && <span className="text-muted-foreground text-xs">{String(msg.status)}</span>}
-                  </div>
-                  <p className="[overflow-wrap:anywhere]">{String(msg.body)}</p>
-                  {msg.direction === "outbound" && (
-                    <CrmInboxDeliveryStatus delivery={crmInboxDelivery(msg, conversation, messages, operational, scope)} />
-                  )}
-                </li>
-              ))}
+            <ul aria-live="polite" className="max-h-[36rem] min-w-0 space-y-2 overflow-y-auto">
+              {thread.map((msg) => {
+                const delivery = msg.direction === "outbound"
+                  ? crmInboxDelivery(msg, conversation, messages, operational, scope)
+                  : null
+                return (
+                  <li
+                    key={String(msg.id)}
+                    className="min-w-0 rounded-md border border-border/70 px-3 py-2 text-sm"
+                  >
+                    <div className="mb-1 flex flex-wrap items-center gap-2">
+                      <Badge variant="outline">{String(msg.direction)}</Badge>
+                      {!delivery && <span className="text-xs text-muted-foreground">{String(msg.status)}</span>}
+                    </div>
+                    <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{String(msg.body ?? "")}</p>
+                    {delivery && <CrmInboxDeliveryStatus delivery={delivery} />}
+                    {canCompose && delivery?.status === "queued" && delivery.reviewable && (
+                      <WhatsAppDispatchAction
+                        key={String(accountId)}
+                        companyId={String(companyId)}
+                        messageId={String(msg.id)}
+                        onUseTemplate={setBody}
+                      />
+                    )}
+                  </li>
+                )
+              })}
             </ul>
-            <div className="space-y-2">
-              <Label htmlFor="crm-inbox-body">{t("crm.inbox.compose", "Outbound message")}</Label>
-              <div className="flex items-center gap-2">
-                <Input
-                  id="crm-inbox-body"
-                  value={body}
-                  onChange={(e) => setBody(e.target.value)}
-                  placeholder={t("crm.inbox.placeholder", "Type a message…")}
-                />
-                <Button
-                  aria-label={t("crm.inbox.queueMessage", { defaultValue: "Queue message" })}
-                  disabled={!ready || !body.trim() || busy}
-                  onClick={() => {
-                    const submittedBody = body.trim()
-                    void runAction(async () => {
-                      await appendMessage.mutateAsync({
-                        conversationId,
-                        params: {
-                          direction: "outbound",
-                          body: submittedBody,
-                          status: "queued",
-                          providerMessageId: undefined,
-                          operationalMessageId: undefined,
-                          metadata: undefined,
-                        },
+            {canCompose && (
+              <div className="space-y-2">
+                <Label htmlFor={`crm-inbox-body-${contactId}`}>
+                  {t("crm.inbox.compose", "Outbound message")}
+                </Label>
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <Input
+                    id={`crm-inbox-body-${contactId}`}
+                    value={body}
+                    className="min-w-0 flex-1"
+                    maxLength={4000}
+                    onChange={(event) => setBody(event.target.value)}
+                    placeholder={t("crm.inbox.placeholder", "Type a message…")}
+                  />
+                  <Button
+                    size="sm"
+                    aria-label={t("crm.inbox.queueMessage", { defaultValue: "Queue message" })}
+                    disabled={!ready || !body.trim() || busy}
+                    onClick={() => {
+                      const submittedBody = body.trim()
+                      void runAction(async () => {
+                        await appendMessage.mutateAsync({
+                          conversationId,
+                          params: {
+                            direction: "outbound",
+                            body: submittedBody,
+                            status: "queued",
+                            providerMessageId: undefined,
+                            operationalMessageId: undefined,
+                            metadata: undefined,
+                          },
+                        })
+                        if (mounted.current) {
+                          setBody((current) => current.trim() === submittedBody ? "" : current)
+                          await Promise.all([conversationsQuery.refetch(), messagesQuery.refetch(), operationalQuery.refetch()])
+                        }
                       })
-                      if (mounted.current) {
-                        setBody((current) => current.trim() === submittedBody ? "" : current)
-                        await Promise.all([conversationsQuery.refetch(), messagesQuery.refetch()])
-                      }
-                    })
-                  }}
-                >
-                  <SendIcon className="size-4" />
-                </Button>
+                    }}
+                  >
+                    {t("crm.whatsapp.queueForReview", "Queue for review")}
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {t(
+                    "crm.whatsapp.queueNotice",
+                    "Queueing does not send a WhatsApp message. A connected sender, recorded consent and a separate confirmation are required.",
+                  )}
+                </p>
               </div>
-            </div>
+            )}
+            {accountId != null && accountId > 0n && (
+              <WhatsAppTriagePanel
+                key={String(accountId)}
+                companyId={String(companyId)}
+                accountId={String(accountId)}
+              />
+            )}
           </>
         )}
       </CardContent>

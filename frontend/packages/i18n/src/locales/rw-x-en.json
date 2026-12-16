@@ -1,4 +1,20 @@
 {
+  "workbookDrive": {
+    "automation": {
+      "hint": "File ihujwe ikomeza kugenzurwa na nyuma yo gufunga uru rupapuro. Suzuma buri mpinduka mbere yo kuyemeza mu igurisha.",
+      "unchanged": "File y’umwimerere ihuye na verisiyo yemejwe.",
+      "needsReview": "Zana file iheruka kugira ngo usuzume inkomoko yayo cyangwa uko inkingi zahujwe."
+    },
+    "watch": {
+      "title": "Amakuru y’impinduka muri file y’umwimerere"
+    }
+  },
+  "workbookActivity": {
+    "remote_change_reported": "Impinduka kuri file y’umwimerere yamenyeshejwe",
+    "remote_linked": "File y’umwimerere yahujwe",
+    "remote_pulled": "File y’umwimerere yabonetse",
+    "remote_published": "File y’umwimerere yavuguruwe yatangajwe"
+  },
   "aiChat": {
     "recovery": {
       "chooseSavedImport": "Hitamo file yabitswe yo kwinjiza amakuru y’iyi sosiyete kugira ngo ukomeze ku ntambwe ikurikira."
@@ -8,6 +24,10 @@
     },
     "import": {
       "noFiles": "Nta file yo kwinjiza yongewemo."
+    },
+    "output": {
+      "html": "Report ya HTML",
+      "openFile": "Fungura file yabitswe"
     }
   },
   "moduleInsights": {
@@ -18,6 +38,20 @@
     }
   },
   "commandPalette": {
+    "workflows": {
+      "reports": {
+        "label": "Kora report",
+        "aliases": "kora report|report zabitswe"
+      },
+      "overdueInvoices": {
+        "label": "Invoice zarengeje igihe cyo kwishyurwa",
+        "aliases": "invoice zarengeje igihe|ubwishyu bwatinze"
+      },
+      "draftBills": {
+        "label": "Imbanzirizamushinga za invoice z’abatanga ibicuruzwa",
+        "aliases": "invoice zitaranozwa|invoice z’abatanga ibicuruzwa zitaranozwa"
+      }
+    },
     "quickCreate": {
       "invoice": "Invoice nshya y’umukiriya",
       "bill": "Invoice nshya y’utanga ibicuruzwa",
@@ -26,6 +60,12 @@
   },
   "workspaceShell": {
     "accountAndPreferences": "Account n’ibyifuzo"
+  },
+  "workflows": {
+    "builder": {
+      "sale_order": "Order yo kugurisha",
+      "purchase_order": "Order yo kugura"
+    }
   },
   "common": {
     "importSource": {
@@ -302,6 +342,10 @@
     }
   },
   "purchasing": {
+    "checks": {
+      "line": "Umurongo wa order",
+      "scope": "Suzuma order, sosiyete n’inkomoko."
+    },
     "handoffs": {
       "title": "Ibyakiriwe na invoice z’abatanga ibicuruzwa",
       "bill": "Invoice y’utanga ibicuruzwa"
@@ -311,15 +355,7 @@
       "columns": {
         "fulfillment": "Kuzuza order"
       },
-      "filters": {
-        "state": {
-          "options": {
-            "Approved": "Order y’amasoko"
-          }
-        }
-      },
       "states": {
-        "Approved": "Order y’amasoko",
         "Purchase": "Order y’amasoko"
       }
     },
@@ -417,7 +453,8 @@
       "bills": "Invoice z’abatanga ibicuruzwa",
       "status": {
         "purchase": "Order y’amasoko"
-      }
+      },
+      "summary": "Incamake ya order"
     },
     "blanket": {
       "release": {
@@ -431,11 +468,17 @@
     }
   },
   "sales": {
+    "relatedRecords": {
+      "order": "Order y’umukiriya",
+      "invoice": "Invoice",
+      "creditNote": "Inyandiko ikosora invoice"
+    },
     "order": {
       "invoices": "Invoice",
       "status": {
         "sale": "Order y’umukiriya"
-      }
+      },
+      "summary": "Incamake ya order"
     },
     "ops": {
       "expenseAccount": "Account y’amafaranga asohoka",
@@ -506,8 +549,12 @@
         "salesOrder": "Order y’umukiriya"
       }
     },
+    "page": {
+      "summary": "Ibisobanuro bya file"
+    },
     "browser": {
-      "upload": "Ohereza file"
+      "upload": "Ohereza file",
+      "filesLoaded_one": "File {{count}} yafunguwe"
     },
     "viewer": {
       "open": "Reba file",
@@ -574,6 +621,9 @@
     "dueToBill": {
       "tabLabel": "Ibitegereje invoice",
       "title": "Ibitegereje invoice"
+    },
+    "page": {
+      "unpaidInvoices": "Invoice zitarishyurwa"
     },
     "workflow": {
       "queues": {
@@ -648,6 +698,9 @@
           "incomeAccountId": "Account y’amafaranga yinjira"
         }
       }
+    },
+    "page": {
+      "summary": "Incamake ya report"
     }
   },
   "messages": {
@@ -689,9 +742,21 @@
       "widgets": {
         "openPurchaseOrders": "Order z’amasoko zitararangira"
       }
+    },
+    "createMenu": {
+      "invoice": "Invoice",
+      "purchaseOrder": "Order yo kugura"
     }
   },
   "settings": {
+    "workbookWriteback": {
+      "title": "Andika indangamuntu z’amakomande muri file y’imbonerahamwe",
+      "savedOriginal": "Koresha file y’umwimerere yabitswe",
+      "savedSourceUnavailable": "File y’umwimerere yemejwe ntiyashoboye gusomwa.",
+      "originalFile": "File y’umwimerere",
+      "checking": "File iri kugenzurwa…",
+      "download": "Manura file yasuzumwe"
+    },
     "importOperator": {
       "inspect": "Suzuma file z’isoko"
     },
@@ -702,7 +767,32 @@
       "description": "Gena account yawe n’imikorere ya sisitemu"
     },
     "import": {
-      "file": "File ya CSV cyangwa Excel"
+      "duplicateReason": {
+        "repeated_sku": "Kode y’igicuruzwa isubirwamo muri iyi file"
+      },
+      "formulaReview": {
+        "explanation": "Aya makuru yabazwe na Excel igihe file yabikwaga. Yagereranye n’amaforimile mbere yo kuyinjiza.",
+        "vba": "Iyi file irimo VBA. Ushobora kugenzura amakuru yayo. Bika kopi itarimo amakoro kugira ngo uyinjize.",
+        "fileHint": "Hitamo CSV, .xlsx cyangwa .xlsm. Niba file ifite impapuro nyinshi zigaragara, hitamo urwo winjiza. File zirimo VBA ushobora kuzigenzura."
+      },
+      "file": "File ya CSV cyangwa Excel",
+      "workbook": {
+        "connection": "Ihuza rya file y’imbonerahamwe",
+        "connectNew": "Huza file nshya y’imbonerahamwe",
+        "connectionHint": "Ohereza file y’umwimerere cyangwa verisiyo nshya. Suzuma impinduka mbere yo kuzemeza mu byagurishijwe.",
+        "name": "Izina rya file",
+        "keyHint": "Koresha ikiranga buri order gikomeza kuba kimwe nubwo imirongo ihindura umwanya.",
+        "usingKey": "Iyi file ikoresha {{column}} kugira ngo ihuze amakomande.",
+        "preview": "Gereranya verisiyo ya file",
+        "previewTitle": "Isuzuma rya verisiyo ya file",
+        "apply": "Emeza verisiyo ya file",
+        "pendingProposal": "Hari isuzuma rya file ryabitswe. Ongera ufungure aha kugira ngo urisuzume.",
+        "sourceChanged": "Verisiyo yasabwe itandukanye na file yasuzumwe."
+      },
+      "customFieldSourceRequired": "Ohereza file y’umwimerere ya order z’abakiriya mbere yo guhuza imyanya yihariye.",
+      "customFieldSetup": "Tangaza umwanya usangiwe ku ifishi ya order y’umukiriya mu igenamiterere ry’amafishi kugira ngo winjize inkingi y’inyongera.",
+      "savedOrders": "Order z’abakiriya zabitswe",
+      "savedOrderLink": "Umurongo watanzwe {{row}} · Order y’umukiriya #{{id}}"
     },
     "importPreparation": {
       "reportControlPurpose": "Koresha ibi biteranyo kugira ngo ugenzure imirongo yabazwe kandi usuzume ibinyuranyo biri muri report y’umwimerere."
@@ -851,8 +941,20 @@
     "sourceHash": "Ikimenyetso cya file y’umwimerere",
     "sourceDerivative": "Amakuru yoherejwe yateguwe ahereye kuri iyi file. Iri sano ntirigaragaza umurongo wa file y’umwimerere."
   },
+  "batchFlow": {
+    "source_invoice": "Invoice y’umukiriya yanditswe mu ibaruramari",
+    "auto_invoice": "Kora umushinga wa invoice",
+    "explain_invoice": "Iki cyiciro gikora umushinga wa invoice y’ibishobora kwishyuzwa byose ku itumiza ryemejwe. Abashinzwe ibaruramari barayisuzuma bakayandika.",
+    "explain_payroll": "Iki cyiciro cyandika mu ibaruramari umushahara wose wemejwe n’abakozi ku itariki y’icyiciro. Hitamo account y’ibikurwa ku mushahara niba hari itandukaniro hagati y’umushahara mbumbe n’usigara. Nta mafaranga yoherezwa.",
+    "incomeAccountId": "Account y’ibyinjiye",
+    "receivableAccountId": "Account y’amafaranga agomba kwinjira",
+    "expenseAccountId": "Account y’ikiguzi cy’imishahara",
+    "payableAccountId": "Account y’imishahara igomba kwishyurwa",
+    "withholdingAccountId": "Account y’ibikurwa ku mushahara (iyo bikenewe)",
+    "mapRequired": "Hitamo igitabo na account zikenewe kuri buri gikorwa cyikora.",
+    "receipt_invoice": "Invoice y’umukiriya"
+  },
   "farmBatches": {
-    "importCSVOrExcel": "Tumiza file ya CSV cyangwa Excel",
     "unavailableUntilPostedInvoicesAndCreditNotes": "Ntibiboneka kugeza invoice n’inyandiko zo kugabanya umwenda bihujwe n’amatsinda yagejejwe ku bakiriya n’ayagaruwe hamwe n’ikiguzi cyayo.",
     "vendorBill": "Invoice y’uwatanze ibicuruzwa",
     "expenseReport": "Report y’amafaranga yakoreshejwe",

@@ -28,6 +28,12 @@ jobs:
       - id: scope
         name: Determine validation scope
         run: python3 scripts/ci-change-scope.py --github-output "$GITHUB_OUTPUT"
+      - name: Rehearse the candidate against the actual PR base
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 -B scripts/pr-integration-preflight.py --base "$BASE_SHA" "$HEAD_SHA"
       - name: Preview affected frontend browser groups
         if: github.event_name == 'pull_request' && steps.scope.outputs.run_frontend == 'true'
         env:
@@ -48,6 +54,8 @@ jobs:
           node-version-file: .nvmrc
       - name: Verify Finance Alpha import coverage
         run: node --test scripts/tests/alpha-import-coverage.test.mjs
+      - name: Verify midmarket acceptance scenarios
+        run: node --test scripts/tests/midmarket-acceptance.test.mjs
       - name: Test external readiness probe
         run: node scripts/tests/test-compose-readiness.mjs
       - name: Test operational Node scripts
@@ -174,6 +182,10 @@ jobs:
       - name: Workspace members (api-server, ai-gateway, lumiere-codegen, stdb-auth)
         run: cargo check --locked -p api-server -p ai-gateway -p lumiere-codegen -p stdb-auth
 
+      - name: Offline category authorization, grants and feed replay
+        run: |
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib offline::
+
       - name: Query authorization and field projection tests
         run: cargo test --locked -p stdb-auth --lib
 
@@ -192,6 +204,7 @@ jobs:
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::bootstrap::tests
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib tenant_services::tests
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib integration_worker::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib project_integration_worker::
 
       - name: Work board authorization and pagination tests
         run: |
@@ -202,6 +215,10 @@ jobs:
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::history::general::
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::history::sources::
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::authoritative::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::authoritative_search::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::authoritative_workspace::tests
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::queries::tests::only_workflow_versions_add_private_authoritative_reads
+          python3 scripts/run-required-cargo-tests.py --locked -p lumiere-policy-core --lib assistant_records::tests
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::tests::private_workflow_reads
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib realtime::
 
@@ -240,6 +257,20 @@ jobs:
           python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway routes::rag::tests::import_authority_changes_before_or_during_provenance_withhold_the_answer
           python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway routes::rag::tests::import_task_references_do_not_bypass_generated_claim_review
 
+      - name: WhatsApp transport, policy, and PostgreSQL recovery
+        env:
+          WHATSAPP_TEST_PG: "1"
+          PG_HOST: 127.0.0.1
+          PG_PORT: "5432"
+          PG_DATABASE: lumiere_whatsapp_test
+          PG_USER: lumiere
+          PG_PASSWORD: lumiere
+          PGPASSWORD: lumiere
+          PG_TLS_MODE: disable
+        run: |
+          psql -h 127.0.0.1 -p 5432 -U lumiere -d lumiere -v ON_ERROR_STOP=1 -c 'CREATE DATABASE lumiere_whatsapp_test'
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::whatsapp_meta -- --include-ignored --test-threads=1
+
       - name: Managed document storage and scoped byte access
         run: |
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib document_blob
@@ -248,6 +279,10 @@ jobs:
           python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway routes::rag::spreadsheet::tests
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib config::tests::document_
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --bin document-blob-migrate
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib document_pdf_preview::tests
+          cargo build --locked -p api-server --bin document-blob-migrate
+          DOCUMENT_BLOB_MIGRATE_BIN="${CARGO_TARGET_DIR:-target}/debug/document-blob-migrate" bash scripts/tests/test-document-archive.sh
+          python3 -m unittest discover -s scripts/tests -p test_document_recovery_drill.py
 
       - name: Alpha saved-effect readback and retention authorization
         run: |
@@ -282,6 +317,10 @@ jobs:
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib cold_tier::migrate::postgres_compatibility_tests:: -- --nocapture --test-threads=1
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::import_reviews:: -- --nocapture --test-threads=1
           python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::history::source_links::tests -- --nocapture --test-threads=1
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::documents::workbook_remote::automation::tests:: -- --nocapture
+          python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib document_blobs::publications::tests -- --nocapture --test-threads=1
+          PGPASSWORD="$PG_PASSWORD" createdb -h "$PG_HOST" -U "$PG_USER" lumiere_document_workflow_test
+          PG_DATABASE=lumiere_document_workflow_test python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib postgres_document_publication_workflow -- --nocapture
           bash scripts/tests/test-ai-index-migration.sh
 
       - name: C5 manifest-driven finalization
@@ -424,6 +463,7 @@ jobs:
         run: |
           spacetime call lumiere-ci-contracts run_data_ops_commit_test --server local -y --no-config
           spacetime call lumiere-ci-contracts run_documents_wave_a_tests --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_documents_wave_b_tests --server local -y --no-config
 
       - name: Alpha capability saved-effect regressions
         run: |
@@ -432,8 +472,20 @@ jobs:
           spacetime call lumiere-ci-contracts run_all_expenses_tests --server local -y --no-config
           spacetime call lumiere-ci-contracts run_all_subscriptions_tests --server local -y --no-config
           spacetime call lumiere-ci-contracts run_documents_wave_c_tests --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_documents_wave_d_tests --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_documents_wave_e_tests --server local -y --no-config
           spacetime call lumiere-ci-contracts run_core_operational_messaging_test --server local -y --no-config
           spacetime call lumiere-ci-contracts run_knowledge_guide_tests --server local -y --no-config
+
+      - name: Register, production, project and period close regressions
+        run: |
+          spacetime call lumiere-ci-contracts run_pos_order_finalize_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_hr_wave_a_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_manufacturing_actual_cost_valuation_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_manufacturing_tracked_output_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_projects_wave_c_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_projects_wave_e_test --server local -y --no-config
+          spacetime call lumiere-ci-contracts run_accounting_period_lock_test --server local -y --no-config
 
       - name: Native history and complete outcome regression suites
         run: |
@@ -502,6 +554,9 @@ jobs:
       - name: Enforce shared select controls
         run: pnpm selects:check
 
+      - name: Enforce shared ERP modals
+        run: pnpm modals:check
+
       - name: Enforce immutable browser operation transport
         run: pnpm operation-transport:check
 
@@ -509,7 +564,16 @@ jobs:
         run: pnpm cov-correctness:check
 
       - name: Enforce COV lifecycle evidence matrix
-        run: pnpm cov-evidence:check
+        run: |
+          pnpm cov-evidence:check --require-complete
+          pnpm cov-launch-manifest:check
+          (cd .. && python3 -B -m unittest scripts.tests.test_lifecycle_evidence scripts.tests.test_operation_census)
+
+      - name: Verify operation ownership against the current contracts and UI
+        working-directory: frontend/web
+        run: |
+          node --import tsx scripts/track-reducer-coverage.ts --check --census-only
+          python3 -B ../../scripts/generate-operation-census.py --check
 
       - name: Enforce COV seed and persona inventory
         run: pnpm cov-seed-inventory:check
@@ -524,6 +588,13 @@ jobs:
       - name: Unit tests (erp-shared)
         run: pnpm --dir packages/erp-shared test
 
+      - name: Unit tests (offline SQLite projection)
+        run: pnpm --dir packages/offline test
+
+      - name: Offline projection emitter tests
+        working-directory: .
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts/tests/test_offline_projection.py
+
       - name: Unit tests (query-hooks params)
         run: pnpm --dir packages/query-hooks test
 
@@ -535,6 +606,9 @@ jobs:
 
       - name: Unit tests (presentation core)
         run: pnpm --dir packages/presentation-core test
+
+      - name: Automation capability evidence
+        run: pnpm --dir web test:automation
 
       - name: Unit tests (web BFF helpers)
         run: pnpm --dir web test:unit
@@ -581,6 +655,10 @@ jobs:
       - name: Install Playwright Chromium
         timeout-minutes: 12
         uses: ./.github/actions/install-playwright-chromium
+
+      - name: Offline reader, OPFS recovery and signed grant browser regressions
+        if: matrix.group == 'work-board'
+        run: pnpm --dir packages/offline test:browser
 
       - name: Shared controls and work-board browser regressions
         if: matrix.group == 'work-board'

@@ -1,0 +1,3 @@
+import { forwardToApiServerRequired } from '@/lib/api-server-forward'
+export const GET = forwardToApiServerRequired
+export const POST = forwardToApiServerRequired

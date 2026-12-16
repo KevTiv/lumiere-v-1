@@ -10,6 +10,12 @@ function isRecordId(segment: string | undefined) {
 async function forward(request: NextRequest, context: Context) {
   const { segments } = await context.params
   const [batchId, resource, recordId, detail] = segments
+  if (segments.length === 1 && batchId === "workflows" && request.method === "POST") {
+    return forwardToApiServerRequired(request)
+  }
+  if (segments.length === 1 && batchId === "related" && request.method === "GET") {
+    return forwardToApiServerRequired(request)
+  }
   const allowed =
     isRecordId(batchId) &&
     ((request.method === "GET" &&
@@ -23,6 +29,8 @@ async function forward(request: NextRequest, context: Context) {
       (request.method === "POST" &&
         segments.length === 2 &&
         (resource === "events" ||
+          resource === "steps" ||
+          resource === "automation" ||
           resource === "processing-links" ||
           resource === "processing-runs" ||
           resource === "cost-links")) ||

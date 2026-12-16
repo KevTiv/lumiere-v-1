@@ -1,5 +1,7 @@
 //! Bounded SQL reads over the private Assistant transcript tables.
 
+pub(crate) mod session_order;
+
 use anyhow::{ensure, Context, Result};
 use lumiere_policy_core::withheld_answer::{
     is_withheld_answer_notice, WITHHELD_VERIFICATION_OUTCOMES,
@@ -491,6 +493,8 @@ impl StdbClient {
 
 #[cfg(test)]
 mod tests {
+    mod session_order;
+
     use super::*;
     use axum::{routing::post, Router};
     use serde_json::json;

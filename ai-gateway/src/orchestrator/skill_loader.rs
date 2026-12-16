@@ -4,6 +4,7 @@ use sha2::{Digest, Sha256};
 use stdb_client::StdbClient;
 
 use crate::skills::{compose_prompt, load_bundled_skill};
+pub(crate) use crate::wire_decode::sats_option;
 
 /// Recheck the effective catalog and company binding at the point of use.
 pub(crate) async fn require_enabled_skill(
@@ -91,13 +92,6 @@ fn row_string_list(row: &Value, key: &str) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default()
-}
-
-pub(crate) fn sats_option(value: Option<Value>) -> Value {
-    match value {
-        Some(value) => serde_json::json!({ "some": value }),
-        None => serde_json::json!({ "none": [] }),
-    }
 }
 
 pub fn intelligence_policy_ref(config: &Value) -> Result<Option<String>> {

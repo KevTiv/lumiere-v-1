@@ -23,17 +23,10 @@ import {
   type AiSkillVersionRow,
 } from "@lumiere/query-hooks/hooks/ai-skill-registry"
 import type { AiSkillListItem } from "@lumiere/query-hooks/hooks/ai-skills"
-import { Button, Input } from "@lumiere/ui"
+import { Button, Input, useRBAC } from "@lumiere/ui"
 import { Textarea } from "@lumiere/ui/components/textarea"
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@lumiere/ui/components/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@lumiere/ui/components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import {
   Select,
   SelectContent,
@@ -152,6 +145,10 @@ async function versionManifest(rawManifest: string): Promise<string> {
 
 export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillRegistryPanelProps) {
   const { t } = useTranslation()
+  const { permissionsReady, checkPermission } = useRBAC()
+  const canCreate = permissionsReady === true && checkPermission("ai_skill", "create").allowed
+  const canWrite = permissionsReady === true && checkPermission("ai_skill", "write").allowed
+  const canReviewKnowledge = canCreate && checkPermission("ai_knowledge_review", "update").allowed
   const orgNumber = Number(organizationId)
   const versions = useAiSkillVersions(organizationId, skills.length > 0)
   const releases = useAiSkillReleases(organizationId, skills.length > 0)
@@ -310,15 +307,15 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
   }
 
   return (
-    <section className="rounded-xl border border-border bg-card">
-      <div className="border-b border-border px-4 py-4">
+    <section className="rounded-lg border border-border bg-card">
+      <div className="border-b border-divider px-4 py-4">
         <h2 className="text-base font-semibold">{t("aiSkills.registry.title")}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           {t("aiSkills.registry.description")}
         </p>
       </div>
 
-      <div className="flex flex-col gap-6 p-4">
+      <div className="flex flex-col gap-(--group-gap) p-4">
         {skills.length > 0 ? <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-muted-foreground">{t("aiSkills.registry.fields.skill")}</span>
@@ -349,7 +346,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
               })}
             </p>
           ) : (
-            <p className="text-sm text-amber-600 dark:text-amber-400">{t("aiSkills.registry.noActiveRelease")}</p>
+            <p className="text-sm text-warning">{t("aiSkills.registry.noActiveRelease")}</p>
           )}
         </div> : null}
 
@@ -397,7 +394,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
                   return (
                     <li
                       key={id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded border border-border px-3 py-2"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-divider px-3 py-2"
                     >
                       <div>
                         <p className="font-medium">
@@ -408,7 +405,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
-                      {hasProjectionExecutor(version) && status === "reviewed" ? (
+                      {canWrite && hasProjectionExecutor(version) && status === "reviewed" ? (
                         <Button
                           size="sm"
                           variant="outline"
@@ -420,7 +417,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
                           {t("aiSkills.registry.draftTest.title", { defaultValue: "Test draft" })}
                         </Button>
                       ) : null}
-                      <Button
+                      {canWrite ? <Button
                         size="sm"
                         variant="outline"
                         disabled={promoteVersion.isPending || status === "promoted"}
@@ -433,7 +430,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
                         }}
                       >
                         {t("aiSkills.registry.validation.reviewActivate", { defaultValue: "Review and activate" })}
-                      </Button>
+                      </Button> : null}
                       </div>
                     </li>
                   )
@@ -441,7 +438,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
               </ul>
             )}
 
-            {draftTestVersionId != null ? (
+            {canWrite && draftTestVersionId != null ? (
               <div className="space-y-3 rounded-md border border-border p-3">
                 <h4 className="font-medium">{t("aiSkills.registry.draftTest.examples", { defaultValue: "Test examples" })} · v{skillVersions.find((version) => versionId(version) === draftTestVersionId)?.version}</h4>
                 <p className="text-sm text-muted-foreground">{t("aiSkills.registry.draftTest.exampleHelp", { defaultValue: "Use sample data. Every saved example must pass before this skill version can be published." })}</p>
@@ -457,9 +454,9 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
                   <span>{t("aiSkills.registry.draftTest.expected", { defaultValue: "Expected output JSON" })}</span>
                   <Textarea variant="plain" rows={3} value={exampleExpected} onChange={(event) => setExampleExpected(event.target.value)} />
                 </label>
-                <Button size="sm" variant="outline" disabled={!exampleName.trim() || createFixture.isPending} onClick={() => void runAction(saveExample)}>
+                {canCreate ? <Button size="sm" variant="outline" disabled={!exampleName.trim() || createFixture.isPending} onClick={() => void runAction(saveExample)}>
                   {t("aiSkills.registry.draftTest.saveExample", { defaultValue: "Save example" })}
-                </Button>
+                </Button> : null}
                 {fixtures.isError || draftTests.isError ? (
                   <p className="text-sm text-destructive" role="alert">{t("aiSkills.registry.draftTest.loadError", { defaultValue: "Could not load test examples or results." })}</p>
                 ) : null}
@@ -495,7 +492,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
             ) : null}
 
             {publishedProjection && companyId != null ? (
-              <details className="space-y-2 rounded-md border border-border p-3">
+              <details className="space-y-2 rounded-md border border-divider p-3">
                 <summary className="cursor-pointer text-sm font-medium">
                   {t("aiSkills.registry.draftTest.runPublished", { defaultValue: "Run published skill" })}
                 </summary>
@@ -514,7 +511,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
               </details>
             ) : null}
 
-            <details className="space-y-2 border-t border-border pt-3">
+            {canCreate ? <details className="space-y-2 border-t border-divider pt-3">
               <summary className="cursor-pointer text-sm text-muted-foreground">{t("aiSkills.registry.validation.advanced", { defaultValue: "Advanced manifest" })}</summary>
               <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 {t("aiSkills.registry.sections.createVersion")}
@@ -548,7 +545,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
               >
                 {t("aiSkills.registry.actions.createReviewedVersion")}
               </Button>
-            </details>
+            </details> : null}
           </div>
         ) : null}
 
@@ -558,7 +555,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
           {skillReleases.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t("aiSkills.registry.empty.noReleases")}</p>
           ) : (
-            <ul className="divide-y divide-border rounded-lg border border-border text-sm">
+            <ul className="divide-y divide-divider rounded-lg border border-border text-sm">
               {skillReleases.map((release) => {
                 const id = releaseId(release)
                 const isActive = release.isActive === true || release.is_active === true
@@ -575,7 +572,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
                         {release.reason ? ` · ${release.reason}` : ""}
                       </p>
                     </div>
-                    {!isActive ? (
+                    {canWrite && !isActive ? (
                       <Button
                         size="sm"
                         variant="outline"
@@ -608,7 +605,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
               {t("aiSkills.registry.knowledge.description")}
             </p>
           </div>
-          <div className="flex flex-wrap items-end gap-2">
+          {canCreate ? <div className="flex flex-wrap items-end gap-2">
             <label className="flex min-w-[220px] flex-col gap-1 text-xs">
               <span className="text-muted-foreground">{t("aiSkills.registry.fields.approvedKnowledgeVersionId")}</span>
               <Input
@@ -626,7 +623,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
                 ? t("aiSkills.registry.actions.proposing")
                 : t("aiSkills.registry.actions.proposeForReview")}
             </Button>
-          </div>
+          </div> : null}
           {knowledgePromotions.isLoading ? (
             <p className="text-sm text-muted-foreground" role="status">{t("aiSkills.registry.states.loadingPromotions")}</p>
           ) : knowledgePromotions.error ? (
@@ -637,7 +634,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
           ) : (knowledgePromotions.data ?? []).length === 0 ? (
             <p className="text-sm text-muted-foreground">{t("aiSkills.registry.empty.noPromotions")}</p>
           ) : (
-            <ul className="divide-y divide-border rounded-lg border border-border text-sm">
+            <ul className="divide-y divide-divider rounded-lg border border-border text-sm">
               {(knowledgePromotions.data ?? []).map((promotion) => {
                 const status = String(promotion.status ?? "unknown").toLowerCase()
                 return (
@@ -653,7 +650,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
                         status: registryStatusLabel(t, status),
                       })}
                     </p>
-                    {status === "proposed" ? (
+                    {canReviewKnowledge && status === "proposed" ? (
                       <div className="flex flex-wrap gap-2">
                         <Input value={promotionReviewNote} onChange={(event) => setPromotionReviewNote(event.target.value)} placeholder={t("aiSkills.registry.placeholders.reviewNote")} />
                         {(["accepted", "rejected"] as const).map((outcome) => (
@@ -678,13 +675,13 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
           )}
         </div> : null}
       </div>
-      <Dialog open={activationVersionId != null} onOpenChange={(open) => { if (!open) setActivationVersionId(null) }}>
-        <DialogContent size="form" layout="bounded">
-          <DialogHeader>
+      <Dialog open={canWrite && activationVersionId != null} onOpenChange={(open) => { if (!open) setActivationVersionId(null) }}>
+        <ErpModalContent size="form">
+          <ErpModalHeader>
             <DialogTitle>{t("aiSkills.registry.validation.reviewActivate", { defaultValue: "Review and activate" })}</DialogTitle>
             <DialogDescription>{t("aiSkills.registry.validation.releaseApprovalPolicy", { defaultValue: "Owners and organization administrators can approve their own skill versions. Other authors and reviewers need an independent approver. The decision and approval note are recorded." })}</DialogDescription>
-          </DialogHeader>
-          <DialogBody className="space-y-4">
+          </ErpModalHeader>
+          <ErpModalBody>
             <p className="text-sm">{selectedSkill?.name} · v{activationVersion?.version} · {activationVersion?.risk}</p>
             {!activationTested ? (
               <p className="text-sm text-muted-foreground">
@@ -700,8 +697,8 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
               {t("aiSkills.registry.validation.confirmRelease", { defaultValue: "I reviewed this skill version and approve activation for this organization." })}
             </label>
             {actionError ? <p role="alert" className="text-sm text-destructive">{actionError}</p> : null}
-          </DialogBody>
-          <DialogFooter>
+          </ErpModalBody>
+          <ErpModalFooter>
             <Button variant="outline" disabled={promoteVersion.isPending} onClick={() => setActivationVersionId(null)}>{t("common.cancel")}</Button>
             <Button disabled={!activationVersion || !activationTested || !activationNote.trim() || !activationConfirmed || promoteVersion.isPending} onClick={() => void runAction(async () => {
               if (activationVersionId == null || !activationVersion) return
@@ -709,8 +706,8 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
               setActivationVersionId(null)
               if (draftTestVersionId === activationVersionId) setDraftTestVersionId(null)
             })}>{t("aiSkills.registry.validation.activateVersion", { defaultValue: "Activate skill version" })}</Button>
-          </DialogFooter>
-        </DialogContent>
+          </ErpModalFooter>
+        </ErpModalContent>
       </Dialog>
     </section>
   )

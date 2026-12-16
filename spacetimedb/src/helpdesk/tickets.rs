@@ -727,6 +727,12 @@ pub fn assign_ticket(
     if ticket.organization_id != organization_id {
         return Err("Ticket belongs to a different organization".to_string());
     }
+    if matches!(
+        ticket.state,
+        HelpdeskTicketState::Closed | HelpdeskTicketState::Cancelled
+    ) {
+        return Err("Reopen the ticket before assigning an agent".to_string());
+    }
     // HLP-003: validate agent_id is a known contact (user_id) in this org
     let agent_known = ctx
         .db
@@ -820,8 +826,7 @@ pub fn reopen_ticket(
     if ticket.organization_id != organization_id {
         return Err("Ticket belongs to a different organization".to_string());
     }
-    if ticket.state != HelpdeskTicketState::Closed
-        && ticket.state != HelpdeskTicketState::Cancelled
+    if ticket.state != HelpdeskTicketState::Closed && ticket.state != HelpdeskTicketState::Cancelled
     {
         return Err("Only closed or cancelled tickets can be reopened".to_string());
     }

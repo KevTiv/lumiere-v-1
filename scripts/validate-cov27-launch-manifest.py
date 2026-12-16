@@ -4,11 +4,12 @@
 from __future__ import annotations
 
 import json
-import re
 import sys
 from collections import Counter
 from pathlib import Path
 from typing import Any
+
+from lifecycle_evidence import EXPECTED_IDS, catalog_entry, recorded
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -19,9 +20,11 @@ CATALOG_PATH = REPO_ROOT / "frontend/packages/ui/src/lib/product-surface-catalog
 MODULE_ROUTES = REPO_ROOT / "frontend/web/app/(modules)"
 
 VALID_GATES = {
+    "finance-alpha-only",
     "admitted",
     "runtime-pending",
     "evidence-incomplete",
+    "review-pending",
     "blocked-by-visible-stubs",
 }
 ADMITTED_EXPOSURES = {"enabled", "admin-only"}
@@ -43,24 +46,8 @@ VISIBLE_STUB_PATTERNS = (
 )
 
 
-def catalog_exposure(surface_id: str, catalog: str) -> str | None:
-    pending = re.search(rf'pendingU5\(\s*"{re.escape(surface_id)}"\s*,', catalog)
-    if pending:
-        return "review"
-    explicit = re.search(
-        rf'\{{\s*id:\s*"{re.escape(surface_id)}"[\s\S]*?'
-        r'firstOrgExposure:\s*"(?P<exposure>enabled|admin-only|hidden|review)"[\s\S]*?\n\s*\},',
-        catalog,
-    )
-    return explicit.group("exposure") if explicit else None
-
-
 def complete_lifecycle(row: dict[str, Any]) -> bool:
-    dimensions = row.get("dimensions", {})
-    return row.get("current_floor") == "U5" and all(
-        dimensions.get(key, {}).get("status") in {"proven", "not-applicable"}
-        for key in ("D", "A", "O", "E")
-    )
+    return row.get("current_floor") == "U5" and recorded(row)
 
 
 def scan_visible_stubs(
@@ -111,6 +98,8 @@ def validate(
 
     lifecycle_rows = lifecycle.get("rows", [])
     expected = {row.get("id"): row for row in lifecycle_rows if isinstance(row, dict)}
+    if set(expected) != EXPECTED_IDS or len(lifecycle_rows) != len(EXPECTED_IDS):
+        failures.append("lifecycle inventory must contain each of the 22 owners exactly once")
     modules = manifest.get("modules")
     if not isinstance(modules, list):
         return failures + ["modules must be a list"]
@@ -141,11 +130,17 @@ def validate(
             failures.append(f"{module_id}: non-admitted module requires explicit blockers")
 
         exposures: list[str] = []
+        alpha_only = bool(lifecycle_row.get("surface_ids"))
         for surface_id in lifecycle_row.get("surface_ids", []):
-            exposure = catalog_exposure(surface_id, catalog)
-            if exposure is None:
+            entry = catalog_entry(surface_id, catalog)
+            if entry is None:
+                alpha_only = False
                 failures.append(f"{module_id}: surface {surface_id!r} missing from exposure catalog")
                 continue
+            kind, exposure = entry
+            alpha_only = alpha_only and kind == "alphaFinanceSurface"
+            if exposure != lifecycle_row.get("launch_admission"):
+                failures.append(f"{module_id}: exposure for {surface_id} differs from COV-00D")
             exposures.append(exposure)
             if not (repo_root / "frontend/web/app/(modules)" / surface_id / "page.tsx").is_file():
                 failures.append(f"{module_id}: route /{surface_id} has no page.tsx")
@@ -156,8 +151,18 @@ def validate(
             failures.append(f"{module_id}: admitted requires authoritative U5 D/A/O/E evidence")
         if gate == "admitted" and not catalog_ready:
             failures.append(f"{module_id}: admitted requires enabled/admin-only catalog exposure")
-        if catalog_ready and gate != "admitted":
+        # The existing finance pilot is not authorization for a full launch.
+        if gate == "finance-alpha-only":
+            if not alpha_only or not catalog_ready or not recorded(lifecycle_row):
+                failures.append(f"{module_id}: finance-alpha-only requires a finance pilot entry and proven D/A/O/E")
+        elif catalog_ready and gate != "admitted":
             failures.append(f"{module_id}: exposed catalog surface is not admitted by the launch manifest")
+        if gate == "review-pending" and (
+            not recorded(lifecycle_row) or lifecycle_row.get("launch_admission") != "review"
+        ):
+            failures.append(f"{module_id}: review-pending requires recorded D/A/O/E and review exposure")
+        if gate == "evidence-incomplete" and recorded(lifecycle_row):
+            failures.append(f"{module_id}: evidence-incomplete contradicts the recorded evidence")
         if gate == "runtime-pending" and not lifecycle_ready:
             failures.append(f"{module_id}: runtime-pending cannot mask a non-U5 evidence gap")
 

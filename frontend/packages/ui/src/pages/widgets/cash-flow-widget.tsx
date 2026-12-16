@@ -16,8 +16,8 @@ export function CashFlowWidget({ data }: { data: CashFlowData }) {
   const isPositive = data.netPosition >= 0
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3">
+    <div className="space-y-(--section-gap) tabular-nums [overflow-wrap:anywhere]">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-3">
         <div className="rounded-lg bg-success/10 p-3 text-center">
           <p className="text-xs text-muted-foreground">Receivable (AR)</p>
           <p className="text-lg font-bold text-success">{fmt.format(data.arTotal)}</p>
@@ -33,7 +33,7 @@ export function CashFlowWidget({ data }: { data: CashFlowData }) {
           style={{ width: `${arPct}%` }}
         />
       </div>
-      <div className="flex items-center justify-between text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm">
         <span className="text-muted-foreground">Net position</span>
         <span className={`font-semibold ${isPositive ? "text-success" : "text-destructive"}`}>
           {isPositive ? "+" : ""}

@@ -15,11 +15,9 @@ import {
 } from "@/components/ui/table"
 import {
   Dialog,
-  DialogContent,
-  DialogHeader,
   DialogTitle,
-  DialogFooter,
 } from "@/components/ui/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { Label } from "@/components/ui/label"
 import {
   Select,
@@ -308,13 +306,13 @@ export function ChartOfAccountsView({
   ]
 
   const main = (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       {/* Summary Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-(--section-gap)">
         {(["asset", "liability", "equity", "income", "expense"] as DisplayGroup[]).map((g) => {
           const conf = groupConfig[g]
           return (
-            <Card key={g}><CardContent className="p-4">
+            <Card key={g}><CardContent>
               <div className="flex items-center gap-3">
                 <div className={cn("p-2 rounded-lg", conf.iconSurfaceClass)}>{conf.icon}</div>
                 <div>
@@ -370,64 +368,64 @@ export function ChartOfAccountsView({
 
       {/* Create Account Dialog */}
       <Dialog open={showCreateModal} onOpenChange={setShowCreateModal}>
-        <DialogContent size="form">
-          <DialogHeader><DialogTitle>{t("accounting.forms.newAccount.createTitle")}</DialogTitle></DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="grid grid-cols-2 gap-4">
+        <ErpModalContent size="form">
+          <ErpModalHeader><DialogTitle>{t("accounting.forms.newAccount.createTitle")}</DialogTitle></ErpModalHeader>
+          <ErpModalBody>
+              <div className="grid gap-(--section-gap) sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="coa-create-code">{t("accounting.forms.newAccount.fields.code")}</Label>
+                  <Input
+                    id="coa-create-code"
+                    value={newCode}
+                    onChange={(e) => setNewCode(e.target.value)}
+                    placeholder={t("accounting.forms.newAccount.fields.codePlaceholder")}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="coa-create-purpose">{t("accounting.accounts.create.purpose", { defaultValue: "Account purpose" })}</Label>
+                  <Select value={newPurpose} onValueChange={(value) => {
+                    const purpose = ACCOUNT_PURPOSES.find((candidate) => candidate.value === value)
+                    if (purpose) setNewPurpose(purpose.value)
+                  }}>
+                    <SelectTrigger id="coa-create-purpose">
+                      <SelectValue placeholder={t("accounting.forms.newAccount.fields.accountTypePlaceholder")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ACCOUNT_PURPOSES.map((purpose) => (
+                        <SelectItem key={purpose.value} value={purpose.value}>
+                          {t(`accounting.accounts.create.purposes.${purpose.value}`, { defaultValue: purpose.label })}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    {newPurpose === "receivable" || newPurpose === "payable" || newPurpose === "liquidity"
+                      ? t("accounting.accounts.create.reconciliationEnabled", { defaultValue: "Reconciliation will be enabled for this account." })
+                      : t("accounting.accounts.create.classificationSaved", { defaultValue: "This purpose sets the account classification when it is created." })}
+                  </p>
+                </div>
+              </div>
               <div className="space-y-2">
-                <Label htmlFor="coa-create-code">{t("accounting.forms.newAccount.fields.code")}</Label>
+                <Label htmlFor="coa-create-name">{t("accounting.forms.newAccount.fields.name")}</Label>
                 <Input
-                  id="coa-create-code"
-                  value={newCode}
-                  onChange={(e) => setNewCode(e.target.value)}
-                  placeholder={t("accounting.forms.newAccount.fields.codePlaceholder")}
+                  id="coa-create-name"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder={t("accounting.forms.newAccount.fields.namePlaceholder")}
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="coa-create-purpose">{t("accounting.accounts.create.purpose", { defaultValue: "Account purpose" })}</Label>
-                <Select value={newPurpose} onValueChange={(value) => {
-                  const purpose = ACCOUNT_PURPOSES.find((candidate) => candidate.value === value)
-                  if (purpose) setNewPurpose(purpose.value)
-                }}>
-                  <SelectTrigger id="coa-create-purpose">
-                    <SelectValue placeholder={t("accounting.forms.newAccount.fields.accountTypePlaceholder")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ACCOUNT_PURPOSES.map((purpose) => (
-                      <SelectItem key={purpose.value} value={purpose.value}>
-                        {t(`accounting.accounts.create.purposes.${purpose.value}`, { defaultValue: purpose.label })}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">
-                  {newPurpose === "receivable" || newPurpose === "payable" || newPurpose === "liquidity"
-                    ? t("accounting.accounts.create.reconciliationEnabled", { defaultValue: "Reconciliation will be enabled for this account." })
-                    : t("accounting.accounts.create.classificationSaved", { defaultValue: "This purpose sets the account classification when it is created." })}
-                </p>
+                <Label htmlFor="coa-create-opening">{t("accounting.forms.newAccount.fields.openingBalance")}</Label>
+                <Input
+                  id="coa-create-opening"
+                  type="number"
+                  value={newOpening}
+                  onChange={(e) => setNewOpening(e.target.value)}
+                  placeholder={t("accounting.forms.newAccount.fields.openingBalancePlaceholder")}
+                />
               </div>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="coa-create-name">{t("accounting.forms.newAccount.fields.name")}</Label>
-              <Input
-                id="coa-create-name"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder={t("accounting.forms.newAccount.fields.namePlaceholder")}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="coa-create-opening">{t("accounting.forms.newAccount.fields.openingBalance")}</Label>
-              <Input
-                id="coa-create-opening"
-                type="number"
-                value={newOpening}
-                onChange={(e) => setNewOpening(e.target.value)}
-                placeholder={t("accounting.forms.newAccount.fields.openingBalancePlaceholder")}
-              />
-            </div>
-          </div>
-          <DialogFooter>
+          </ErpModalBody>
+          <ErpModalFooter>
             <Button
               variant="outline"
               disabled={isCreating || !onCreate}
@@ -460,15 +458,15 @@ export function ChartOfAccountsView({
             >
               {t("accounting.forms.newAccount.submitLabel")}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </ErpModalFooter>
+        </ErpModalContent>
       </Dialog>
     </div>
   )
 
   if (chartStructureContent) {
     return (
-      <Tabs defaultValue="accounts" className="flex flex-col gap-6">
+      <Tabs defaultValue="accounts" className="flex flex-col gap-(--group-gap)">
         <ContextTabsList>
           <ContextTabsTrigger value="accounts">{t("accounting.accounts.coasTab")}</ContextTabsTrigger>
           <ContextTabsTrigger value="structure">{t("accounting.chartStructure.tabLabel")}</ContextTabsTrigger>

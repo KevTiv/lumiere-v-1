@@ -19,6 +19,8 @@ use crate::{
 };
 
 const PAGE_SIZE: usize = 25;
+pub(super) mod automation;
+pub(super) mod job_records;
 mod processing;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -58,6 +60,8 @@ struct CostInput {
     kind: CostKind,
     expense_report_id: Option<NativeId>,
     allocation_basis: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    step_number: Option<u8>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -66,6 +70,8 @@ pub(super) struct CostSource {
     kind: CostKind,
     expense_report_id: Option<String>,
     allocation_basis: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) step_number: Option<u8>,
 }
 
 #[derive(Deserialize)]
@@ -359,7 +365,7 @@ async fn link_cost(
         .map(|value| value.positive())
         .transpose()?;
     let scope = authorize(&state, &session, company, FarmAccess::Write).await?;
-    let prepared = preview_cost(
+    let mut prepared = preview_cost(
         &state,
         &session,
         &scope,
@@ -375,6 +381,7 @@ async fn link_cost(
         .await
         .map_err(ApiError::unavailable)?;
     let tx = connection.transaction().await.map_err(ApiError::internal)?;
+    prepared.source.step_number = body.step_number;
     let result = persist_cost(&tx, &scope, batch, &prepared).await?;
     tx.commit().await.map_err(ApiError::internal)?;
     Ok(Json(json!({ "data": result })))
@@ -414,6 +421,7 @@ pub(crate) async fn preview_cost(
         kind,
         expense_report_id: expense_report.map(|value| value.to_string()),
         allocation_basis: basis.to_string(),
+        step_number: None,
     };
     let context = context(state, session, scope.company)?;
     if context.organization_id() != scope.organization || context.actor_identity() != scope.actor {
@@ -443,7 +451,18 @@ pub(crate) async fn persist_cost(
     if scope.organization != prepared.organization || scope.company != prepared.company {
         return Err(ApiError::Forbidden("Farm account scope mismatch".into()));
     }
-    lock_batch(tx, scope, batch).await?;
+    let job = lock_batch(tx, scope, batch).await?;
+    if let Some(step) = prepared.source.step_number {
+        if !job
+            .workflow
+            .as_ref()
+            .is_some_and(|wf| wf.includes_step(step))
+        {
+            return Err(ApiError::BadRequest(
+                "cost allocation requires a step on this job".into(),
+            ));
+        }
+    }
     let organization = scope.organization.to_string();
     let company = scope.company.to_string();
     let line = prepared.line_id.to_string();
@@ -478,6 +497,9 @@ pub(crate) async fn persist_cost(
     let mut proof = prepared.proof.clone();
     proof["linkedAt"] = json!(stored.get::<_, String>(2));
     proof["status"] = json!("verified");
+    if let Some(step) = prepared.source.step_number {
+        proof["stepNumber"] = json!(step);
+    }
     Ok(proof)
 }
 
@@ -591,6 +613,9 @@ async fn read_links(
             Ok(mut proof) => {
                 proof["linkedAt"] = json!(linked_at);
                 proof["status"] = json!("verified");
+                if let Some(step) = origin.step_number {
+                    proof["stepNumber"] = json!(step);
+                }
                 cost_results.push(proof);
             }
             Err(ApiError::NotFound(_) | ApiError::Conflict(_)) => {

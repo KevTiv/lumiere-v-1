@@ -1,3 +1,4 @@
+import { SAVED_NATIVE_ENTITIES } from "@lumiere/query-hooks/hooks/csv-import-request"
 import { z } from "zod"
 import type {
   ChatImportPostingStatus,
@@ -17,7 +18,7 @@ const taskIdSchema = z.string().regex(/^[a-f0-9]{32}$/)
 const nativeResultSchema = z
   .object({
     requestId: z.string().regex(/^[a-f0-9]{32}$/),
-    entity: z.enum(["product", "contact", "stock_location"]),
+    entity: z.enum(SAVED_NATIVE_ENTITIES),
     state: z.enum(["awaiting_receipt", "receipt_available"]),
     verification: z.literal("native_receipt_only"),
     receipt: z

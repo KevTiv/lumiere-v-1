@@ -1,3 +1,4 @@
+import { humanTaskStatus } from "@lumiere/erp-shared/state-registry"
 export type ApprovalControlRow = {
   id: number | string
   companyId?: number
@@ -37,16 +38,8 @@ function positiveInteger(value: unknown, label: string): number {
 export type ApprovalActorOption = { identityHex: string; label: string }
 
 /** Accept canonical string, tagged SDK, and single-variant HTTP SQL enums. */
-export function approvalTaskStatus(row: { status?: unknown }): string | undefined {
-  const raw = row.status
-  if (typeof raw === "string") return raw
-  if (raw == null || typeof raw !== "object" || Array.isArray(raw)) return undefined
-  const value = raw as { tag?: unknown; value?: unknown }
-  const keys = Object.keys(value)
-  if (typeof value.tag === "string") {
-    return keys.every((key) => key === "tag" || key === "value") ? value.tag : undefined
-  }
-  return keys.length === 1 ? keys[0] : undefined
+export function approvalTaskStatus(row: { status?: unknown }) {
+  return humanTaskStatus.id(row.status)
 }
 
 function normalizedDelegates(row: ApprovalControlRow): ApprovalActorOption[] {

@@ -15,6 +15,7 @@
 /// | **ResourceUtilisationSnapshot** | Available vs billable hours |
 /// | **CapacityForecastSnapshot** / **ProjectChangeOrder** / **ProjectEarnedValueSnapshot** | Wave E |
 /// | **ProjectSubcontractorCost** / **ProjectRevenueSchedule** / **ProjectIntegrationIntent** | Wave E |
+mod audit_values;
 pub mod capacity;
 pub mod milestones;
 pub mod project_accounting;

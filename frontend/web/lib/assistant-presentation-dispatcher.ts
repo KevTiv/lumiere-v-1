@@ -1,9 +1,11 @@
 import {
   ASSISTANT_PAGE_MODULES,
   assistantActionHref,
+  canPresentAssistantCapability,
   decodeAssistantAction,
   getAssistantCapability,
   isAssistantPageAction,
+  sameAssistantScope,
   type AssistantAction,
   type AssistantActionScope,
   type AssistantCapability,
@@ -39,6 +41,7 @@ type PresentationContext = Pick<
   actionScope: AssistantActionScope | null
   scopeKey: string | null
   allowedModules: readonly string[]
+  distributorEnabled?: boolean
 }
 
 type PresentationPorts = {
@@ -76,10 +79,27 @@ function hasPermission(
 ): boolean {
   return Boolean(
     context.permissionsReady &&
-    context.checkPermission(
-      capability.permission.resource,
-      capability.permission.action,
-    ).allowed,
+    canPresentAssistantCapability(
+      capability,
+      (resource, action) => context.checkPermission(resource, action).allowed,
+      context.distributorEnabled,
+    ),
+  )
+}
+
+export function canDisplayAssistantAction(
+  context: PresentationContext,
+  action: AssistantAction | undefined,
+): boolean {
+  const capability = action && getAssistantCapability(action.capabilityKey)
+  return Boolean(
+    action &&
+    context.actionScope &&
+    sameAssistantScope(action.scope, context.actionScope) &&
+    capability &&
+    (isAssistantPageAction(action) ||
+      context.allowedModules.includes(capability.module)) &&
+    hasPermission(context, capability),
   )
 }
 
@@ -210,7 +230,22 @@ export function dispatchAssistantPresentation(
           })
           if (result !== "pending") return settle(result)
         }
-        ports.push(href)
+        const origin = options.origin
+        if (
+          capability.key === "warehouse.count.list" &&
+          origin && /^[A-Za-z0-9_-]{1,150}$/.test(origin.sessionKey) &&
+          /^[1-9][0-9]{0,19}$/.test(origin.messageId)
+        ) {
+          const query = new URLSearchParams({
+            countOrigin: "chat",
+            assistantCompany: action.scope.companyId,
+            assistantThread: origin.sessionKey,
+            assistantMessage: origin.messageId,
+          })
+          ports.push(href + (href.includes("?") ? "&" : "?") + query)
+        } else {
+          ports.push(href)
+        }
         if (action.kind !== "open_form" && !farmEventForm) settle("requested")
       }
       ports.reveal()

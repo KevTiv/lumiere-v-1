@@ -102,7 +102,7 @@ export function KanbanDraggableCard({
       data-draggable={!dragDisabled}
       data-testid={isDragOverlay ? undefined : `kanban-card-${id}`}
       className={cn(
-        "min-w-0 max-w-full [overflow-wrap:anywhere] bg-card border border-border rounded-xl p-3 shadow-xs transition-[border-color,box-shadow] duration-150",
+        "min-w-0 max-w-full [overflow-wrap:anywhere] bg-card border border-border rounded-(--panel-radius) p-(--item-padding) pointer-coarse:min-h-11 transition-[border-color,box-shadow] duration-150",
         !dragDisabled &&
           "cursor-grab active:cursor-grabbing select-none touch-none",
         (onClick || !dragDisabled) && "hover:border-primary/50 hover:shadow-md",

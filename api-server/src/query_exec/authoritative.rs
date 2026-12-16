@@ -1,7 +1,9 @@
 //! Actor-authorized single-record reads and bounded child projections.
 
+use super::authoritative_workspace;
 use super::row_values::{filter_and_strip_soft_deleted, row_company_matches, row_u64};
 use crate::error::ApiError;
+use lumiere_policy_core::assistant_records::{by_resource, POS_SESSION, WORKFLOW_VERSION};
 use serde_json::{Map, Value};
 use std::collections::{BTreeSet, HashMap};
 use stdb_auth::{
@@ -32,10 +34,16 @@ pub(crate) fn authoritative_resource_scope(resource: &str) -> Option<Authoritati
         | "account-moves"
         | "account-move-lines"
         | "account-payments"
+        | "payment-transactions"
         | "account-accounts"
         | "expense-sheets"
         | "expenses"
         | "mrp-productions"
+        | "projects"
+        | "timesheets"
+        | "leave-requests"
+        | "proposals"
+        | "pos-sessions"
         | "subscriptions"
         | "subscription-lines"
         | "stock-pickings"
@@ -51,18 +59,29 @@ pub(crate) fn authoritative_resource_scope(resource: &str) -> Option<Authoritati
 }
 
 fn soft_deletable(resource: &str) -> bool {
-    matches!(resource, "contacts" | "leads" | "opportunities")
+    matches!(
+        resource,
+        "contacts" | "leads" | "opportunities" | "leave-requests"
+    )
 }
 
 fn authoritative_columns(
     resource: &str,
     field_access: Option<&FieldAccessContext>,
 ) -> Result<Vec<String>, ApiError> {
+    if let Some(spec) = by_resource(resource) {
+        return authoritative_workspace::columns(
+            spec,
+            field_access
+                .ok_or_else(|| ApiError::NotFound("Authoritative resource not found".into()))?,
+        );
+    }
     let mut columns =
         resolve_http_sql_columns(resource, field_access).map_err(ApiError::Internal)?;
     // These native detail fields are absent from their default list projection.
     let detail_fields: &[&str] = match resource {
         "sale-orders" => &["pricelist_id"],
+        "payment-transactions" => &["updated_at"],
         "stock-pickings" => &["scheduled_date", "date_done"],
         "stock-cycle-counts" => &["last_count_date", "next_count_date"],
         "stock-moves" | "stock-quants" => &["product_variant_id"],
@@ -143,7 +162,9 @@ pub(crate) fn authoritative_record_sql(
         columns.join(", "),
         registry.table,
     );
-    if scope == AuthoritativeResourceScope::OrganizationAndCompany {
+    if scope == AuthoritativeResourceScope::OrganizationAndCompany
+        && resource != POS_SESSION.resource
+    {
         sql.push_str(&format!(" AND company_id = {company_id}"));
     }
     sql.push_str(&format!(" AND id = {record_id}"));
@@ -182,6 +203,21 @@ pub async fn execute_authorized_resource_record(
     record_id: u64,
     field_access: Option<&FieldAccessContext>,
 ) -> Result<Option<Value>, ApiError> {
+    if resource == WORKFLOW_VERSION.resource {
+        if record_id == 0 {
+            return Err(ApiError::Unprocessable("record ID must be positive".into()));
+        }
+        let access = field_access
+            .ok_or_else(|| ApiError::NotFound("Authoritative resource not found".into()))?;
+        let rows =
+            authoritative_workspace::workflow_versions(client, organization_id, company_id, access)
+                .await?;
+        let mut matches = rows
+            .into_iter()
+            .filter(|row| row_u64(row, "id", "id") == Ok(Some(record_id)));
+        let row = matches.next();
+        return Ok(if matches.next().is_none() { row } else { None });
+    }
     let (sql, scope) = authoritative_record_sql(
         resource,
         organization_id,
@@ -189,7 +225,22 @@ pub async fn execute_authorized_resource_record(
         record_id,
         field_access,
     )?;
-    let mut rows = client.query_sql(&sql).await.map_err(ApiError::internal)?;
+    let mut rows = if by_resource(resource).is_some() {
+        bounded_rows(client, &sql, 2)
+            .await
+            .map_err(ApiError::internal)?
+    } else {
+        client.query_sql(&sql).await.map_err(ApiError::internal)?
+    };
+    if resource == POS_SESSION.resource {
+        authoritative_workspace::bind_session_companies(
+            client,
+            &mut rows,
+            organization_id,
+            company_id,
+        )
+        .await?;
+    }
 
     rows.retain(|row| {
         record_matches_scope(row, organization_id, company_id, record_id, scope)
@@ -198,6 +249,9 @@ pub async fn execute_authorized_resource_record(
     });
     if soft_deletable(resource) {
         filter_and_strip_soft_deleted(&mut rows);
+    }
+    if by_resource(resource).is_some() && rows.len() != 1 {
+        return Ok(None);
     }
     Ok(rows.into_iter().next())
 }
@@ -852,69 +906,6 @@ mod tests {
     }
 
     #[test]
-    fn relation_sql_requires_child_grant_and_filters_by_exact_parent_and_company() {
-        let journal = &related_resources("account-moves")[0];
-        assert!(
-            relation_sql(journal, 42, 7, 9, &access(&["account_move:read"]))
-                .unwrap()
-                .is_none()
-        );
-        let mut actor = access(&[
-            "account_move_line:read",
-            "stock_move:read",
-            "stock_count_sheet:*",
-        ]);
-        let sql = relation_sql(journal, 42, 7, 9, &actor).unwrap().unwrap();
-        assert!(sql.ends_with("FROM account_move_line WHERE organization_id = 42 AND company_id = 7 AND move_id = 9 LIMIT 21"), "{sql}");
-        actor.field_permissions.push(serde_json::from_value(json!({
-            "organizationId": 42, "roleId":1, "resource": "account-move-lines", "action": "read",
-            "allowedFields": ["debit"]
-        })).unwrap());
-        assert!(relation_sql(journal, 42, 7, 9, &actor).unwrap().is_none());
-        let picking = &related_resources("stock-pickings")[0];
-        let sql = relation_sql(picking, 42, 7, 9, &actor).unwrap().unwrap();
-        assert!(sql.ends_with("FROM stock_move WHERE organization_id = 42 AND company_id = 7 AND picking_key = 9 LIMIT 21"), "{sql}");
-        let count = &related_resources("stock-cycle-counts")[0];
-        let sql = relation_sql(count, 42, 7, 9, &actor).unwrap().unwrap();
-        assert!(
-            sql.ends_with(
-                "FROM stock_count_sheet WHERE organization_id = 42 AND cycle_count_id = 9 LIMIT 21"
-            ),
-            "{sql}"
-        );
-        assert!(authoritative_resource_scope("stock_count_sheet").is_none());
-    }
-
-    #[test]
-    fn relation_rows_distinguish_authorized_empty_reads_from_wrong_scope_and_overflow() {
-        let journal = &related_resources("account-moves")[0];
-        let valid = json!({"id": 1, "organization_id": 42, "company_id": 7, "move_id": 9});
-        assert_eq!(
-            verified_relation_rows(Vec::new(), journal, 42, 7, 9),
-            Some(Vec::new())
-        );
-        assert_eq!(
-            verified_relation_rows(vec![valid.clone()], journal, 42, 7, 9),
-            Some(vec![valid.clone()])
-        );
-        assert!(
-            verified_relation_rows(vec![valid; RELATION_LIMIT + 1], journal, 42, 7, 9).is_none()
-        );
-        for wrong in [
-            json!({"id": 1, "organization_id": 43, "company_id": 7, "move_id": 9}),
-            json!({"id": 2, "organization_id": 42, "company_id": 8, "move_id": 9}),
-            json!({"id": 3, "organization_id": 42, "company_id": 7, "move_id": 10}),
-            json!({"id": 4, "organization_id": 42, "move_id": 9}),
-        ] {
-            assert!(verified_relation_rows(vec![wrong], journal, 42, 7, 9).is_none());
-        }
-        let count = &related_resources("stock-cycle-counts")[0];
-        let row = json!({"id": 1, "organization_id": 42, "cycle_count_id": 9});
-        assert!(verified_relation_rows(vec![row.clone()], count, 42, 7, 9).is_some());
-        assert!(verified_relation_rows(vec![row], count, 42, 7, 10).is_none());
-    }
-
-    #[test]
     fn expense_report_line_projection_is_bounded_and_obeys_child_field_grants() {
         let report_only = access(&["expense_sheet:read"]);
         assert!(expense_report_line_sql(42, 7, 81, &report_only).is_none());
@@ -984,6 +975,69 @@ mod tests {
             9
         )
         .is_none());
+    }
+
+    #[test]
+    fn relation_sql_requires_child_grant_and_filters_by_exact_parent_and_company() {
+        let journal = &related_resources("account-moves")[0];
+        assert!(
+            relation_sql(journal, 42, 7, 9, &access(&["account_move:read"]))
+                .unwrap()
+                .is_none()
+        );
+        let mut actor = access(&[
+            "account_move_line:read",
+            "stock_move:read",
+            "stock_count_sheet:*",
+        ]);
+        let sql = relation_sql(journal, 42, 7, 9, &actor).unwrap().unwrap();
+        assert!(sql.ends_with("FROM account_move_line WHERE organization_id = 42 AND company_id = 7 AND move_id = 9 LIMIT 21"), "{sql}");
+        actor.field_permissions.push(serde_json::from_value(json!({
+            "organizationId": 42, "roleId":1, "resource": "account-move-lines", "action": "read",
+            "allowedFields": ["debit"]
+        })).unwrap());
+        assert!(relation_sql(journal, 42, 7, 9, &actor).unwrap().is_none());
+        let picking = &related_resources("stock-pickings")[0];
+        let sql = relation_sql(picking, 42, 7, 9, &actor).unwrap().unwrap();
+        assert!(sql.ends_with("FROM stock_move WHERE organization_id = 42 AND company_id = 7 AND picking_key = 9 LIMIT 21"), "{sql}");
+        let count = &related_resources("stock-cycle-counts")[0];
+        let sql = relation_sql(count, 42, 7, 9, &actor).unwrap().unwrap();
+        assert!(
+            sql.ends_with(
+                "FROM stock_count_sheet WHERE organization_id = 42 AND cycle_count_id = 9 LIMIT 21"
+            ),
+            "{sql}"
+        );
+        assert!(authoritative_resource_scope("stock_count_sheet").is_none());
+    }
+
+    #[test]
+    fn relation_rows_distinguish_authorized_empty_reads_from_wrong_scope_and_overflow() {
+        let journal = &related_resources("account-moves")[0];
+        let valid = json!({"id": 1, "organization_id": 42, "company_id": 7, "move_id": 9});
+        assert_eq!(
+            verified_relation_rows(Vec::new(), journal, 42, 7, 9),
+            Some(Vec::new())
+        );
+        assert_eq!(
+            verified_relation_rows(vec![valid.clone()], journal, 42, 7, 9),
+            Some(vec![valid.clone()])
+        );
+        assert!(
+            verified_relation_rows(vec![valid; RELATION_LIMIT + 1], journal, 42, 7, 9).is_none()
+        );
+        for wrong in [
+            json!({"id": 1, "organization_id": 43, "company_id": 7, "move_id": 9}),
+            json!({"id": 2, "organization_id": 42, "company_id": 8, "move_id": 9}),
+            json!({"id": 3, "organization_id": 42, "company_id": 7, "move_id": 10}),
+            json!({"id": 4, "organization_id": 42, "move_id": 9}),
+        ] {
+            assert!(verified_relation_rows(vec![wrong], journal, 42, 7, 9).is_none());
+        }
+        let count = &related_resources("stock-cycle-counts")[0];
+        let row = json!({"id": 1, "organization_id": 42, "cycle_count_id": 9});
+        assert!(verified_relation_rows(vec![row.clone()], count, 42, 7, 9).is_some());
+        assert!(verified_relation_rows(vec![row], count, 42, 7, 10).is_none());
     }
 
     #[test]

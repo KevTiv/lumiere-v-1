@@ -16,20 +16,13 @@ import {
   approvalSelection,
   resolveApprovalActor,
 } from '@lumiere/query-hooks/hooks/approval-controls'
+import { purchaseOrderState } from '@lumiere/erp-shared/state-registry'
 import { useOperatingCompanyId } from '@lumiere/query-hooks/hooks/use-operating-company'
 import { Button, formText, useFormDialog } from '@lumiere/ui'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
 
 function rowId(row: Record<string, unknown>): string {
   return String(row.id ?? '')
-}
-
-function poState(row: Record<string, unknown>): string {
-  const raw = row.state
-  if (raw && typeof raw === 'object' && 'tag' in (raw as object)) {
-    return String((raw as { tag: string }).tag)
-  }
-  return String(raw ?? '')
 }
 
 function normalizeIdentityHex(v: unknown): string {
@@ -124,7 +117,7 @@ export function PurchasingOpsSod({
       ).map((task) => String(humanTaskSubjectId(task))))
       // Guarded send/confirm leaves the PO in its original state. Include the
       // exact task subjects, not only the historical ToApprove worklist.
-      const queued = new Map((ordersToApprove ?? orders.filter((order) => poState(order) === 'ToApprove'))
+      const queued = new Map((ordersToApprove ?? orders.filter((order) => purchaseOrderState.id(order.state) === 'ToApprove'))
         .map((order) => [rowId(order), order]))
       for (const order of orders) if (pendingOrderIds.has(rowId(order))) queued.set(rowId(order), order)
       return [...queued.values()]
@@ -206,9 +199,9 @@ export function PurchasingOpsSod({
     <div className="mb-4 space-y-4" data-testid="purchasing-ops-sod">
       {formDialog}
       {queueRows.length > 0 ? (
-        <div className="space-y-3 rounded-md border p-3">
+        <section className="space-y-3 rounded-lg border border-border bg-card p-4 text-card-foreground">
           <div>
-            <h3 className="text-sm font-medium">
+            <h3 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
               {t('purchasing.ops.toApproveTitle', {
                 defaultValue: 'Purchase orders awaiting approval',
               })}
@@ -225,7 +218,7 @@ export function PurchasingOpsSod({
               {actionError}
             </p>
           ) : null}
-          <ul className="max-h-40 space-y-1 overflow-y-auto text-sm">
+          <ul className="max-h-48 divide-y divide-divider overflow-y-auto rounded-md border border-border bg-card text-sm">
             {queueRows.map((row) => {
               const id = rowId(row)
               const selected = id === selectedOrderId
@@ -233,8 +226,8 @@ export function PurchasingOpsSod({
                 <li key={id}>
                   <button
                     type="button"
-                    className={`w-full rounded px-2 py-1 text-left hover:bg-muted ${
-                      selected ? 'bg-muted' : ''
+                    className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left transition-colors hover:bg-muted/50 ${
+                      selected ? 'bg-muted font-medium' : ''
                     }`}
                     data-testid={`purchasing-ops-po-${id}`}
                     onClick={() => {
@@ -243,19 +236,23 @@ export function PurchasingOpsSod({
                       setActionError(null)
                     }}
                   >
-                    {String(row.name ?? `PO-${id}`)} ·{' '}
-                    {Number(
-                      row.amountTotal ?? row.amount_total ?? 0,
-                    ).toLocaleString()}
+                    <span className="min-w-0 truncate text-foreground">
+                      {String(row.name ?? `PO-${id}`)}
+                    </span>
+                    <span className="shrink-0 tabular-nums text-muted-foreground">
+                      {Number(
+                        row.amountTotal ?? row.amount_total ?? 0,
+                      ).toLocaleString()}
+                    </span>
                   </button>
                 </li>
               )
             })}
           </ul>
           {selectedOrderId ? (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2 border-t border-divider pt-3">
               {showActorSelection ? (
-                <label className="flex items-center gap-2 text-sm">
+                <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
                   {t('purchasing.ops.actingAs', { defaultValue: 'Acting as' })}
                   <Select
                     value={String(selectedActor ?? "") || "__none__"}
@@ -266,7 +263,7 @@ export function PurchasingOpsSod({
                     disabled={approveRequest.isPending || rejectRequest.isPending}
                   >
                     <SelectTrigger
-                      className="rounded border bg-background px-2 py-1"
+                      className="h-8 w-auto min-w-44 rounded-md border-ctl-border bg-card px-2.5 text-xs text-foreground"
                       data-testid="purchasing-ops-acting-for"
                       aria-label={t("purchasing.ops.actingAs", { defaultValue: "Acting as" })}
                     >
@@ -437,25 +434,27 @@ export function PurchasingOpsSod({
               ) : null}
             </div>
           ) : null}
-        </div>
+        </section>
       ) : null}
 
       {hasAdvanced ? (
-        <div
-          className="space-y-2 rounded-md border p-3"
+        <section
+          className="space-y-3 rounded-lg border border-border bg-card p-4 text-card-foreground"
           data-testid="purchasing-ops-advanced"
         >
-          <h3 className="text-sm font-medium">
-            {t('purchasing.ops.advancedTitle', {
-              defaultValue: 'Advanced procurement',
-            })}
-          </h3>
-          <p className="text-xs text-muted-foreground">
-            {t('purchasing.ops.advancedHelp', {
-              defaultValue:
-                'Blanket orders, contracts, scorecards, consignment, and customs/e-invoice intents (no list subscriptions yet).',
-            })}
-          </p>
+          <div className="space-y-0.5">
+            <h3 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
+              {t('purchasing.ops.advancedTitle', {
+                defaultValue: 'Advanced procurement',
+              })}
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              {t('purchasing.ops.advancedHelp', {
+                defaultValue:
+                  'Blanket orders, contracts, scorecards, consignment, and customs/e-invoice intents (no list subscriptions yet).',
+              })}
+            </p>
+          </div>
           {actionError && queueRows.length === 0 ? (
             <p className="text-xs text-destructive" role="alert">
               {actionError}
@@ -639,8 +638,8 @@ export function PurchasingOpsSod({
               })}
             </Button>
           </div>
-          {children ? <div className="pt-2">{children}</div> : null}
-        </div>
+          {children ? <div className="border-t border-divider pt-3">{children}</div> : null}
+        </section>
       ) : null}
     </div>
   )

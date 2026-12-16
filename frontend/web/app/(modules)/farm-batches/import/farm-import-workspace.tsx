@@ -1,12 +1,14 @@
 "use client"
 
-import { useTranslation } from "@lumiere/i18n"
 import Link from "next/link"
+
+import { useTranslation } from "@lumiere/i18n"
 import { useSearchParams } from "next/navigation"
 import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { pinnedSourceReview } from "@lumiere/query-hooks/hooks/source-review-navigation"
 import { DashboardHeader } from "@lumiere/ui"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
+import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { DataImportWorkspace } from "@/lib/data-import-workspace"
 import { ImportReviewPanel } from "@/lib/import-review-workspace"
 import { farmBatchPath } from "../farm-batch-model"
@@ -30,18 +32,40 @@ function FarmImportContent({ organizationId, companyId }: { organizationId: numb
   const { checkPermission } = useRBAC()
   const company = String(companyId)
   const pinned = pinnedSourceReview(search.toString(), company)
+  const pageTitle = pinned
+    ? t("farmBatches.farmEventSourceReview")
+    : t("farmBatches.importFarmBatchEvents")
+  const breadcrumbs = [
+    { label: t("farmBatches.farmBatches"), href: farmBatchPath },
+    { label: pageTitle },
+  ]
   if (search.has("sourceReview") && !pinned)
-    return <p>{t("farmBatches.theFarmSourceReviewLinkIsIncomplete")}</p>
+    return (
+      <div className="min-w-0 space-y-5">
+        <DashboardHeader title={pageTitle} breadcrumbs={breadcrumbs} />
+        <p role="status" className={`${workspaceStyles.surface} p-4 text-sm text-muted-foreground`}>
+          {t("farmBatches.theFarmSourceReviewLinkIsIncomplete")}
+        </p>
+      </div>
+    )
   if (!pinned && !checkPermission("farm_batch", "create").allowed)
-    return <p>{t("farmBatches.farmBatchCreationAccessIsRequiredTo")}</p>
+    return (
+      <div className="min-w-0 space-y-5">
+        <DashboardHeader title={pageTitle} breadcrumbs={breadcrumbs} />
+        <p role="status" className={`${workspaceStyles.surface} p-4 text-sm text-muted-foreground`}>
+          {t("farmBatches.farmBatchCreationAccessIsRequiredTo")}
+        </p>
+      </div>
+    )
 
   return (
-    <div className="min-w-0 space-y-6">
+    <div className="min-w-0 space-y-(--group-gap)">
       <Link className="text-sm text-primary underline underline-offset-4" href={farmBatchPath}>
         {t("farmBatches.farmBatches")}
       </Link>
       <DashboardHeader
-        title={pinned ? t("farmBatches.farmEventSourceReview") : t("farmBatches.importFarmBatchEvents")}
+        breadcrumbs={breadcrumbs}
+        title={pageTitle}
         description={pinned
           ? t("farmBatches.reviewTheSavedSourceRowAndDecision")
           : t("farmBatches.saveACSVOrExcelSourceAnd")}

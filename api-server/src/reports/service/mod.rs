@@ -13,6 +13,7 @@ use super::{
     },
     common::{ReportEnvelope, ReportKey, ReportPreviewRequest},
     daily_business_summary::DailyBusinessSummaryReportV1,
+    expense_posting::ExpensePostingReviewReportV1,
     financial_position::CashMobileMoneyReportV1,
     low_stock::LowStockReportV1,
     margin_supply::MarginSupplyOutlookReportV1,
@@ -26,6 +27,7 @@ const PREVIEW_WATERMARK: &str = "PREVIEW — NOT AN ACCOUNTING STATEMENT";
 
 mod commercial;
 mod daily_summary;
+mod expense_posting;
 mod financial;
 mod history;
 mod inventory;
@@ -37,11 +39,13 @@ use self::commercial::{
     preview_sales_by_product,
 };
 use self::daily_summary::preview_daily_business_summary;
+use self::expense_posting::preview_expense_posting_review;
 use self::financial::{preview_cash_mobile_money, preview_open_balances};
 use self::inventory::{preview_low_stock, preview_stock_movement};
 use self::margin_supply::preview_margin_supply_outlook;
 
-pub use self::history::{report_artifact_key, report_history};
+pub(crate) use self::history::report_artifact;
+pub use self::history::report_history;
 use self::source_queries::{
     query_company, query_typed, scope_for, source_watermark, sql_id_list, validate_request,
     StdbTimestamp,
@@ -79,6 +83,7 @@ pub enum ReportPreview {
     PaymentFeeSummaryV1(ReportEnvelope<PaymentFeeSummaryReportV1>),
     MonthlyOwnerReportV1(ReportEnvelope<MonthlyOwnerReportV1>),
     MarginSupplyOutlookV1(ReportEnvelope<MarginSupplyOutlookReportV1>),
+    ExpensePostingReviewV1(ReportEnvelope<ExpensePostingReviewReportV1>),
 }
 
 pub async fn preview_report(
@@ -150,6 +155,12 @@ pub async fn preview_report(
         }
         ReportKey::MarginSupplyOutlookV1 => {
             preview_margin_supply_outlook(client, organization_id, identity_hex, request).await
+        }
+        ReportKey::ExpensePostingReviewV1 => {
+            let client = client
+                .with_query_limits(QUERY_LIMIT, 512 * 1024)
+                .map_err(ApiError::internal)?;
+            preview_expense_posting_review(&client, organization_id, identity_hex, request).await
         }
     }
 }

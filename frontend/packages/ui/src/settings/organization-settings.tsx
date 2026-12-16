@@ -52,7 +52,6 @@ import {
 import { createCountryForm, createCurrencyForm } from "../lib/settings-platform-form-configs"
 import { useRBAC } from "@/lib/rbac-context"
 import { useWorkspaceProfile } from "../lib/workspace-profile-context"
-import { isWorkspaceSurfaceVisible } from "../lib/workspace-profile"
 import { cn } from "@/lib/utils"
 import { mergeModuleStates, moduleQueryState } from "../lib/module-data-state"
 import { CountryPackReadinessPanel } from "./country-pack-readiness-panel"
@@ -399,7 +398,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       <div className="flex items-center gap-4">
         <div className="p-3 rounded-lg bg-primary/10">
           <Building className="h-6 w-6 text-primary" />
@@ -447,7 +446,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
             />
           </div>
           <div className="flex justify-end gap-2">
-            <Button onClick={handleUpdateOrganization} disabled={isLoading} variant="outline">
+            <Button onClick={handleUpdateOrganization} disabled={isLoading} variant="outline" size="sm">
               {isLoading ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -504,7 +503,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                   />
                 </div>
 
-                <div className="border-t pt-4 space-y-3">
+                <div className="border-t border-divider pt-4 space-y-3">
                   <h4 className="text-sm font-medium">{t("settings.organization.company.hierarchyTitle")}</h4>
                   <div
                     className={cn(
@@ -537,7 +536,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                   </div>
                 </div>
 
-                <div className="border-t pt-4 space-y-3">
+                <div className="border-t border-divider pt-4 space-y-3">
                   <h4 className="text-sm font-medium">{t("settings.organization.company.createTitle")}</h4>
                   <p className="text-sm text-muted-foreground">{t("settings.organization.company.createHint")}</p>
                   <div
@@ -549,7 +548,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                       className="max-w-xl"
                       onSubmit={async (data) => {
                         const cid = companyIdFromForm(data)
-                        if (!cid) return
+                        if (!cid) throw new Error(t("common.formSubmit.validationFailed"))
                         const row = companies.find((c) => String(c.id) === cid)
                         if (row?.currencyId == null) {
                           throw new Error("The parent company does not have a currency")
@@ -566,7 +565,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                           },
                           { currencyId: cur },
                         )
-                        if (!params) return
+                        if (!params) throw new Error(t("common.formSubmit.validationFailed"))
                         await createCompany.mutateAsync(params)
                         toast.success(t("settings.organization.company.createSuccess"))
                       }}
@@ -575,7 +574,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                 </div>
 
                 {companies.length > 1 ? (
-                  <div className="border-t pt-4">
+                  <div className="border-t border-divider pt-4">
                     <Button
                       type="button"
                       variant="destructive"
@@ -664,7 +663,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                 : t("common.noOrganization.description")}
             </p>
           )}
-          <div className="space-y-2 max-w-xl pt-2 border-t">
+          <div className="space-y-2 max-w-xl pt-2 border-t border-divider">
             <Label htmlFor="org-state">{t("settings.organization.state")}</Label>
             <p className="text-xs text-muted-foreground">{t("settings.organization.stateOrgOnlyHint")}</p>
             <Input
@@ -750,7 +749,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
             <CardTitle>{t("settings.organization.privacy.cardTitle")}</CardTitle>
             <CardDescription>{t("settings.organization.privacy.cardDescription")}</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-6">
+          <CardContent className="space-y-(--group-gap)">
             <ModularForm
               key={`privacy-dc-${privacyDcFormKey}`}
               config={privacyDcFormConfig}
@@ -796,7 +795,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
               </p>
             )}
 
-            <div className="border-t pt-4 space-y-4">
+            <div className="border-t border-divider pt-4 space-y-4">
               {dataClassifications.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
                   {t("settings.organization.privacy.noClassificationsForRules")}
@@ -849,7 +848,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
             )}
 
             {canManagePrivacyOps ? (
-              <div className="space-y-4 border-t border-border pt-6">
+              <div className="space-y-4 border-t border-divider pt-6">
                 <div>
                   <p className="font-medium">{t("settings.organization.privacy.delegatedAdminHeading")}</p>
                   <p className="text-sm text-muted-foreground">
@@ -962,7 +961,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                   </ul>
                 )}
 
-                <div className="space-y-2 border-t border-border pt-6">
+                <div className="space-y-2 border-t border-divider pt-6">
                   <p className="font-medium">{t("settings.organization.privacy.retentionPurgeHeading")}</p>
                   <p className="text-sm text-muted-foreground">
                     {t("settings.organization.privacy.retentionPurgeDescription")}
@@ -1115,7 +1114,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                 {t("settings.organization.csvImport.toolbarRoles")}
               </Button>
             ) : null}
-            {isWorkspaceSurfaceVisible(workspaceProfile, "ai-skills") && canImportCsv("aiAgent") ? (
+            {workspaceProfile === "full" && canImportCsv("aiAgent") ? (
               <Button type="button" variant="outline" size="sm" onClick={() => setCsvKind("aiAgent")}>
                 {t("settings.organization.csvImport.toolbarAiAgents")}
               </Button>
@@ -1130,12 +1129,12 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
           <CardTitle>{t("settings.organization.integrations.title")}</CardTitle>
           <CardDescription>{t("settings.organization.integrations.description")}</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-6">
+        <CardContent className="space-y-(--group-gap)">
           {/* Google Drive Integration */}
-          <div className="flex items-start justify-between p-4 border rounded-lg">
+          <div className="flex items-start justify-between p-4 border border-border rounded-lg">
             <div className="flex items-start gap-4">
-              <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-900">
-                <Cloud className="h-5 w-5 text-blue-600 dark:text-blue-300" />
+              <div className="p-2 rounded-md bg-info/10">
+                <Cloud className="h-5 w-5 text-info" />
               </div>
               <div>
                 <h4 className="font-medium">{t("settings.organization.integrations.googleDrive.title")}</h4>
@@ -1192,10 +1191,10 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
           </div>
 
           {/* WhatsApp Integration */}
-          <div className="flex items-start justify-between p-4 border rounded-lg">
+          <div className="flex items-start justify-between p-4 border border-border rounded-lg">
             <div className="flex items-start gap-4">
-              <div className="p-2 rounded-lg bg-green-100 dark:bg-green-900">
-                <MessageCircle className="h-5 w-5 text-green-600 dark:text-green-300" />
+              <div className="p-2 rounded-md bg-success/10">
+                <MessageCircle className="h-5 w-5 text-success" />
               </div>
               <div>
                 <h4 className="font-medium">{t("settings.organization.integrations.whatsapp.title")}</h4>

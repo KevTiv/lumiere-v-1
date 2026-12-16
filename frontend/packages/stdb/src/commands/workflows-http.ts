@@ -6,6 +6,7 @@ import type { ReducerCommandContractMeta } from "./types";
  */
 export const WORKFLOWS_BFF_REDUCERS = [
   "create_workflow",
+  "save_workflow_builder_draft",
   "update_workflow_draft",
   "upsert_workflow_node",
   "upsert_workflow_edge",
@@ -53,6 +54,7 @@ const WORKFLOWS_HINT_OVERRIDES: Partial<
   Record<WorkflowsBffReducerKey, readonly string[]>
 > = {
   create_workflow: WORKFLOW_RESOURCE_KEYS,
+  save_workflow_builder_draft: WORKFLOW_RESOURCE_KEYS,
   update_workflow_draft: WORKFLOW_RESOURCE_KEYS,
   upsert_workflow_node: WORKFLOW_RESOURCE_KEYS,
   upsert_workflow_edge: WORKFLOW_RESOURCE_KEYS,

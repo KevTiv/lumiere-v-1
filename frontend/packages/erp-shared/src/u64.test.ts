@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { parseStrictU64, scalarToU64, parseDelimitedU64Ids } from "./u64"
+import { parseRecordId, recordIdFromForm, recordIdFromRow, parseStrictU64, scalarToU64, parseDelimitedU64Ids } from "./u64"
 import { optionalBigIntU64, nullableBigIntU64 } from "./form-coercion"
 
 // ── parseStrictU64 ─────────────────────────────────────────────────────────
@@ -136,4 +136,29 @@ test("nullableBigIntU64 preserves Option::Some and rejects negatives", () => {
   assert.equal(nullableBigIntU64({ some: "9007199254740993" }), 9007199254740993n)
   assert.equal(nullableBigIntU64("-1"), null)
   assert.equal(nullableBigIntU64(null), null)
+})
+
+
+test("record keys distinguish canonical IDs from editable decimal fields", () => {
+  for (const id of ["1", "9007199254740993", "18446744073709551615"]) {
+    assert.equal(parseRecordId(id), BigInt(id))
+    assert.equal(recordIdFromForm(" 00" + id + " "), BigInt(id))
+  }
+  for (const raw of [" 1 ", "01", { some: 1 }, "", 0, "0"]) assert.equal(parseRecordId(raw), undefined)
+  for (const raw of [null, undefined, "", "   "]) assert.equal(recordIdFromForm(raw), undefined)
+  for (const raw of [false, [], "1 2", "+2", "1_2", "1,2", "0xA", "1e2", -1, 0, 1.1, 2 ** 53, "18446744073709551616"]) {
+    assert.equal(parseRecordId(raw), undefined)
+    assert.equal(recordIdFromForm(raw), null)
+  }
+})
+
+test("only valid and consistent row keys can target a record", () => {
+  const cyclic: { some?: unknown } = {}
+  cyclic.some = cyclic
+  assert.equal(recordIdFromRow({ id: { some: { some: "9007199254740993" } } }), 9007199254740993n)
+  assert.equal(recordIdFromRow({ Id: 2, id: "2" }), 2n)
+  for (const row of [{}, { id: 1, Id: 2 }, { id: -1 }, { id: 0 }, { Id: 1.5 }, { id: cyclic },
+    { id: { some: "1,2" } }, { id: { some: 2, none: 0 } }, { Id: { some: 2 ** 53 } }]) {
+    assert.equal(recordIdFromRow(row), undefined)
+  }
 })

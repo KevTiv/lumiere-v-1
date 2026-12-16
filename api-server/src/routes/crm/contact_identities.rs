@@ -14,18 +14,12 @@ use tower_cookies::Cookies;
 use crate::commands::dispatch_session_reducer;
 use crate::error::ApiError;
 use crate::query_exec::execute_resource_query;
+use crate::sats::to_unit_enum;
 use crate::state::AppState;
 use crate::trusted_context::TrustedOperationContext;
 use crate::web_session::{require_org, resolve_session};
 
 use super::paginate_limit_offset;
-
-pub(super) fn to_unit_enum(value: &Value) -> Result<Value, ApiError> {
-    match value {
-        Value::String(s) => Ok(json!({ s: [] })),
-        _ => Err(ApiError::BadRequest("expected enum variant string".into())),
-    }
-}
 
 pub(super) fn contact_identity_create_params(body: &Value) -> Result<Value, ApiError> {
     let contact_id = body

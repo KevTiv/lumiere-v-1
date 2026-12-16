@@ -78,6 +78,10 @@ pub(super) struct UploadRegistration {
     pub(super) version_document_id: Option<String>,
     #[serde(default)]
     changes_description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    restore_from_version_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    restore_base_version_id: Option<String>,
 }
 
 impl UploadRegistration {
@@ -101,6 +105,8 @@ impl UploadRegistration {
                 &self.partner_id,
                 &self.classification_id,
                 &self.version_document_id,
+                &self.restore_from_version_id,
+                &self.restore_base_version_id,
             ]
             .into_iter()
             .flatten()
@@ -114,6 +120,14 @@ impl UploadRegistration {
                 .as_ref()
                 .is_some_and(|value| value.len() > 8_000)
             || (self.version_document_id.is_none() && self.changes_description.is_some())
+            || self.restore_from_version_id.is_some() != self.restore_base_version_id.is_some()
+            || (self.restore_from_version_id.is_some()
+                && (self.version_document_id.is_none()
+                    || self.restore_from_version_id == self.restore_base_version_id
+                    || self
+                        .changes_description
+                        .as_deref()
+                        .is_none_or(|note| note.trim().is_empty())))
         {
             return Err(ApiError::Unprocessable(
                 "invalid document submission details".into(),
@@ -150,6 +164,13 @@ impl UploadRegistration {
             }
         }
         Ok(())
+    }
+
+    fn matches_restore(&self, metadata: Option<&str>) -> bool {
+        let value = metadata.and_then(|raw| serde_json::from_str::<Value>(raw).ok());
+        let field = |key| value.as_ref()?.get(key)?.as_str();
+        field("restoredFromVersionId") == self.restore_from_version_id.as_deref()
+            && field("restoreBaseVersionId") == self.restore_base_version_id.as_deref()
     }
 
     /// Provenance belongs to the accepted actor and immutable reservation, not form values.
@@ -518,6 +539,7 @@ pub(super) async fn receipt(
                         != Some(meta.expected_size)
                     || text("changesDescription", "changes_description")
                         != registration.changes_description.as_deref()
+                    || !registration.matches_restore(text("metadata", "metadata"))
                 {
                     return Err(ApiError::Conflict(
                         "the saved document version does not match this submission".into(),
@@ -874,6 +896,36 @@ fn combine_worker_statuses(statuses: &[&str]) -> &'static str {
         "completed"
     } else {
         "queued"
+    }
+}
+
+#[cfg(test)]
+mod restore_registration_tests {
+    use super::*;
+
+    #[test]
+    fn restores_require_exact_receipt_provenance_and_a_reason() {
+        let mut request: UploadRegistration = serde_json::from_value(serde_json::json!({
+            "name":"terms.txt","versionDocumentId":"12",
+            "changesDescription":"Reinstate terms approved on Friday",
+            "restoreFromVersionId":"9007199254740993","restoreBaseVersionId":"9007199254740994"
+        }))
+        .expect("restore registration");
+        assert!(request.validate().is_ok());
+        assert!(request.matches_restore(Some(r#"{"restoredFromVersionId":"9007199254740993","restoreBaseVersionId":"9007199254740994"}"#)));
+        assert!(!request.matches_restore(None));
+        assert!(!request.matches_restore(Some(r#"{"restoredFromVersionId":"9007199254740993","restoreBaseVersionId":"9007199254740995"}"#)));
+        request.changes_description = None;
+        assert!(request.validate().is_err());
+        request.changes_description = Some("Restore the document".into());
+        request.restore_base_version_id = request.restore_from_version_id.clone();
+        assert!(request.validate().is_err());
+        request.restore_base_version_id = None;
+        assert!(request.validate().is_err());
+        request.restore_from_version_id = None;
+        assert!(request.validate().is_ok());
+        assert!(request.matches_restore(None));
+        assert!(!request.matches_restore(Some(r#"{"restoredFromVersionId":"12"}"#)));
     }
 }
 

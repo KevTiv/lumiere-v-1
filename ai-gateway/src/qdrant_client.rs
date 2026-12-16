@@ -90,7 +90,7 @@ fn semantic_payload(record: &SemanticIndexRecord) -> Result<HashMap<String, Valu
     Ok(payload.into())
 }
 
-fn payload_string(payload: &HashMap<String, Value>, key: &str) -> Option<String> {
+pub(crate) fn payload_string(payload: &HashMap<String, Value>, key: &str) -> Option<String> {
     payload
         .get(key)?
         .as_str()
@@ -113,7 +113,9 @@ fn payload_strings(payload: &HashMap<String, Value>, key: &str) -> Option<Vec<St
         .collect()
 }
 
-fn semantic_record_from_payload(payload: &HashMap<String, Value>) -> Option<SemanticIndexRecord> {
+pub(crate) fn semantic_record_from_payload(
+    payload: &HashMap<String, Value>,
+) -> Option<SemanticIndexRecord> {
     if ["text", "text_snippet", "content", "filename", "source"]
         .iter()
         .any(|key| payload.contains_key(*key))

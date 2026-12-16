@@ -5,7 +5,7 @@
 ///   - Activity
 ///   - ActivityType
 ///   - CalendarEvent
-use crate::core::business_changes::write_business_audit;
+use crate::core::business_changes::{history_fields, write_business_audit};
 use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::accounting::journal_entries::account_move;
@@ -848,7 +848,11 @@ pub fn update_calendar_event(
     let old_name = event.name.clone();
     let old_state = event.state.clone();
 
-    ctx.db.calendar_event().id().update(CalendarEvent {
+    let history = |source: &CalendarEvent| {
+        history_fields!(source, start, stop, allday, state, recurrency, show_as, privacy)
+    };
+    let history_before = history(&event);
+    let saved = ctx.db.calendar_event().id().update(CalendarEvent {
         name: params.name.unwrap_or(event.name),
         description: params.description.or(event.description),
         start: new_start,
@@ -892,7 +896,8 @@ pub fn update_calendar_event(
             new_values: None,
             changed_fields,
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&saved)),
     )?;
 
     Ok(())

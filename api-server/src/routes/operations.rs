@@ -5,18 +5,52 @@ use crate::commands::{
     session_operation_contract, session_reducer_contract, validate_reducer_scope,
 };
 use crate::error::ApiError;
-use crate::session::resolve_api_session;
+use crate::session::{parse_stdb_identity_hex, resolve_api_session};
 use crate::state::AppState;
 use crate::trusted_context::TrustedOperationContext;
 use crate::web_session::stdb_identity_hex_hint;
 use axum::{
     extract::{Path, State},
     http::{header::AUTHORIZATION, HeaderMap},
+    response::{IntoResponse, Response},
     Json,
 };
 use lumiere_auth_context::ORGANIZATION_HEADER;
 use serde_json::Value;
 use std::sync::Arc;
+
+pub(crate) const EXPECTED_ACTOR_HEADER: &str = "x-lumiere-expected-actor";
+
+/// An untyped reducer rejection and a malformed operation both use 422.
+/// Only the latter is known to be validation without inspecting user-facing text.
+#[derive(Debug)]
+pub(crate) enum OperationError {
+    Preflight(ApiError),
+    Dispatch(ApiError),
+}
+
+impl From<ApiError> for OperationError {
+    fn from(error: ApiError) -> Self {
+        Self::Preflight(error)
+    }
+}
+
+impl IntoResponse for OperationError {
+    fn into_response(self) -> Response {
+        let error = match self {
+            Self::Dispatch(error @ ApiError::Unprocessable(_)) => return error.into_response(),
+            Self::Preflight(error) | Self::Dispatch(error) => error,
+        };
+        let code = match &error {
+            ApiError::Unauthorized | ApiError::Forbidden(_) => Some("permission_denied"),
+            ApiError::BadRequest(_) | ApiError::Unprocessable(_) => Some("validation"),
+            ApiError::Conflict(_) => Some("conflict"),
+            ApiError::Gone(_) | ApiError::NotFound(_) => Some("not_found"),
+            _ => None,
+        };
+        error.into_response_with_code(code)
+    }
+}
 
 pub(crate) async fn post_operation(
     State(state): State<Arc<AppState>>,
@@ -24,7 +58,7 @@ pub(crate) async fn post_operation(
     cookies: tower_cookies::Cookies,
     Path(operation): Path<String>,
     Json(body): Json<Value>,
-) -> Result<Json<Value>, ApiError> {
+) -> Result<Json<Value>, OperationError> {
     let operation_id = operation.clone();
     match post_operation_inner(state, headers, cookies, operation, body).await {
         Ok(response) => {
@@ -44,7 +78,7 @@ async fn post_operation_inner(
     cookies: tower_cookies::Cookies,
     operation: String,
     body: Value,
-) -> Result<Json<Value>, ApiError> {
+) -> Result<Json<Value>, OperationError> {
     let auth = headers.get(AUTHORIZATION).and_then(|v| v.to_str().ok());
     let id_hint = stdb_identity_hex_hint(&headers, &cookies);
     let cookie_tok = cookies.get("stdb_token").map(|c| c.value().to_string());
@@ -60,11 +94,14 @@ async fn post_operation_inner(
         &state.organization_placements,
     )?;
     let organization_id = context.organization_id();
-    require_expected_organization(&headers, organization_id)?;
+    require_command_account(
+        &headers,
+        contract.name,
+        organization_id,
+        context.actor_identity(),
+    )?;
     if !body.is_object() {
-        return Err(ApiError::Unprocessable(
-            "Operation body must be a named object".into(),
-        ));
+        return Err(ApiError::Unprocessable("Operation body must be a named object".into()).into());
     }
     let args = named_command_args(contract, body, organization_id)?;
     let company_scope = validate_reducer_scope(contract, &args, organization_id)?;
@@ -74,7 +111,9 @@ async fn post_operation_inner(
 
     let correlation_id = context.correlation_id().to_string();
     let index_target = crate::ai_index_queue::indexable_target(contract, &args);
-    let response = execute_reducer_call(&context, contract, args).await?;
+    let response = execute_reducer_call(&context, contract, args)
+        .await
+        .map_err(OperationError::Dispatch)?;
     if let Some(target) = index_target {
         enqueue_ai_index_job(&context, target).await;
     }
@@ -83,6 +122,7 @@ async fn post_operation_inner(
         contract.contract_operation_id,
         correlation_id.as_str(),
     )
+    .map_err(OperationError::Dispatch)
 }
 
 /// Queue the committed record for actor-authorized AI indexing. Strictly best
@@ -158,6 +198,51 @@ fn require_expected_organization(
     Ok(())
 }
 
+fn warehouse_observation(reducer: &str) -> bool {
+    use stdb_client::reducer_names::{
+        APPLY_WAREHOUSE_SYNC_INTENT, CREATE_WAREHOUSE_SYNC_INTENT, FAIL_WAREHOUSE_SYNC_INTENT,
+    };
+    reducer == CREATE_WAREHOUSE_SYNC_INTENT.as_str()
+        || reducer == APPLY_WAREHOUSE_SYNC_INTENT.as_str()
+        || reducer == FAIL_WAREHOUSE_SYNC_INTENT.as_str()
+}
+
+/// Existing interactive commands may carry only the organization precondition.
+/// Queued observations opt in by supplying the expected actor and must bind both.
+fn require_command_account(
+    headers: &HeaderMap,
+    reducer: &str,
+    organization_id: u64,
+    actor: &str,
+) -> Result<(), ApiError> {
+    if warehouse_observation(reducer) && headers.contains_key(EXPECTED_ACTOR_HEADER) {
+        return require_expected_account(headers, organization_id, actor);
+    }
+    require_expected_organization(headers, organization_id)
+}
+
+/// Caller-supplied expectations can narrow, never grant, server scope. Receipt
+/// reads must enforce both before a missing row can mean "safe to submit".
+pub(super) fn require_expected_account(
+    headers: &HeaderMap,
+    organization_id: u64,
+    actor: &str,
+) -> Result<(), ApiError> {
+    let mismatch = || ApiError::Conflict("Warehouse observation account changed".into());
+    let mut actors = headers.get_all(EXPECTED_ACTOR_HEADER).iter();
+    let expected = actors
+        .next()
+        .and_then(|value| value.to_str().ok())
+        .and_then(parse_stdb_identity_hex);
+    if actors.next().is_some()
+        || expected.as_deref() != Some(actor)
+        || !headers.contains_key(ORGANIZATION_HEADER)
+    {
+        return Err(mismatch());
+    }
+    require_expected_organization(headers, organization_id).map_err(|_| mismatch())
+}
+
 fn attach_operation_receipt(
     mut response: Json<Value>,
     operation_id: &str,
@@ -198,6 +283,14 @@ pub(crate) async fn post_compat_reducer(
         contract.contract_operation_id,
         &state.organization_placements,
     )?;
+    if warehouse_observation(contract.name) {
+        require_command_account(
+            &headers,
+            contract.name,
+            context.organization_id(),
+            context.actor_identity(),
+        )?;
+    }
     let args = body.as_array().cloned().ok_or_else(|| {
         ApiError::Unprocessable(
             "Compatibility reducer body must be a positional argument array".into(),
@@ -220,10 +313,47 @@ pub(crate) async fn post_compat_reducer(
 mod tests {
     use super::*;
     use axum::{
+        body::to_bytes,
         http::{HeaderValue, StatusCode},
-        response::IntoResponse,
     };
     use serde_json::json;
+
+    #[tokio::test]
+    async fn operation_codes_preserve_legacy_rejections_and_redaction() {
+        let rejected = || ApiError::Unprocessable("Picking already validated".into());
+        for (error, status, expected) in [
+            (
+                OperationError::from(rejected()),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                json!({"code": "validation", "error": "Picking already validated"}),
+            ),
+            (
+                OperationError::Dispatch(rejected()),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                json!({"error": "Picking already validated"}),
+            ),
+            (
+                OperationError::Dispatch(ApiError::Forbidden("Refusé".into())),
+                StatusCode::FORBIDDEN,
+                json!({"code": "permission_denied", "error": "Refusé"}),
+            ),
+            (
+                OperationError::from(ApiError::Conflict("Verouderd".into())),
+                StatusCode::CONFLICT,
+                json!({"code": "conflict", "error": "Verouderd"}),
+            ),
+            (
+                OperationError::Dispatch(ApiError::Internal("private details".into())),
+                StatusCode::INTERNAL_SERVER_ERROR,
+                json!({"error": "Internal server error"}),
+            ),
+        ] {
+            let response = error.into_response();
+            assert_eq!(response.status(), status);
+            let bytes = to_bytes(response.into_body(), 1024).await.unwrap();
+            assert_eq!(serde_json::from_slice::<Value>(&bytes).unwrap(), expected);
+        }
+    }
 
     fn organization_header(value: &str) -> HeaderMap {
         let mut headers = HeaderMap::new();
@@ -296,6 +426,37 @@ mod tests {
                 error.into_response().status(),
                 StatusCode::UNPROCESSABLE_ENTITY
             );
+        }
+    }
+
+    #[test]
+    fn queued_warehouse_commands_cannot_cross_accounts() {
+        let actor = "ab".repeat(32);
+        for command in [
+            "create_warehouse_sync_intent",
+            "apply_warehouse_sync_intent",
+            "fail_warehouse_sync_intent",
+        ] {
+            let mut headers = organization_header("7");
+            require_command_account(&headers, command, 7, &actor).unwrap();
+            headers.insert(
+                EXPECTED_ACTOR_HEADER,
+                HeaderValue::from_str(&actor).unwrap(),
+            );
+            require_command_account(&headers, command, 7, &actor).unwrap();
+            assert!(require_command_account(&headers, command, 8, &actor).is_err());
+            assert!(require_command_account(&headers, command, 7, &"cd".repeat(32)).is_err());
+            headers.append(
+                EXPECTED_ACTOR_HEADER,
+                HeaderValue::from_str(&actor).unwrap(),
+            );
+            assert!(require_command_account(&headers, command, 7, &actor).is_err());
+            headers.remove(ORGANIZATION_HEADER);
+            headers.insert(
+                EXPECTED_ACTOR_HEADER,
+                HeaderValue::from_str(&actor).unwrap(),
+            );
+            assert!(require_command_account(&headers, command, 7, &actor).is_err());
         }
     }
 

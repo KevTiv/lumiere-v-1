@@ -19,6 +19,13 @@ import {
   previousPeriodMs,
   timeRangeToMs,
 } from "@lumiere/ui"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@lumiere/ui/components/dropdown-menu"
+import { ChevronDown, FileSpreadsheet, Plus, Receipt, ShoppingCart, UserPlus } from "lucide-react"
 import { Skeleton } from "@lumiere/ui/components/skeleton"
 import { ModulePageComposition, usePageCompositionActionSlot } from "@lumiere/ui/pages/page-composition-host"
 import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
@@ -120,7 +127,7 @@ function OverviewClientLoaded({
   const { target: compositionTarget, slot: compositionSlot } = usePageCompositionActionSlot()
   const historyBounds = useMemo(() => invalidPeriod ? null : resolveHistoryPeriod(timeRange, { timeZone: "UTC" }), [invalidPeriod, timeRange])
   const { orgId } = orgBigInts(organizationId)
-  const { activeCompanyReady } = useErpSession()
+  const { activeCompanyReady, identity } = useErpSession()
   const operatingCompanyId = useOperatingCompanyId(organizationId)
   const companies = useCompanies(organizationId, true)
   const companyName = companies.data?.find((company) => String(company.id) === String(operatingCompanyId))?.name
@@ -142,7 +149,9 @@ function OverviewClientLoaded({
   const expenseApprovalsQuery = useExpenseSheetsToApprove(orgId)
   const aiDraftsQuery = useAiActionDraftInboxCount(
     organizationId,
-    operatingCompanyId != null && operatingCompanyId > 0,
+    activeCompanyReady && Boolean(identity) && operatingCompanyId != null && operatingCompanyId > 0,
+    identity ?? undefined,
+    operatingCompanyId ?? undefined,
   )
   // Arrays are calculation inputs only; canonical statuses gate every displayed value.
   const orders = ordersQuery.data ?? []
@@ -361,11 +370,56 @@ function OverviewClientLoaded({
     createPageContentSection({ id: "overview-activation", title: t("activation.title", { defaultValue: "Getting started" }), content: activationContent }),
   ]
 
+  const createMenuItems = useMemo(
+    () => [
+      ...(isWorkspaceSurfaceVisible(workspaceProfile, "purchasing")
+        ? [{ id: "purchase-order", label: t("overview.createMenu.purchaseOrder", { defaultValue: "Purchase order" }), href: "/purchasing?tab=orders", icon: ShoppingCart }]
+        : []),
+      ...(isWorkspaceSurfaceVisible(workspaceProfile, "sales")
+        ? [{ id: "sales-quotation", label: t("overview.createMenu.salesQuotation", { defaultValue: "Sales quotation" }), href: "/sales?tab=orders", icon: FileSpreadsheet }]
+        : []),
+      ...(isWorkspaceSurfaceVisible(workspaceProfile, "accounting")
+        ? [{ id: "invoice", label: t("overview.createMenu.invoice", { defaultValue: "Invoice" }), href: "/accounting?tab=invoices", icon: Receipt }]
+        : []),
+      ...(isWorkspaceSurfaceVisible(workspaceProfile, "crm")
+        ? [{ id: "lead", label: t("overview.createMenu.lead", { defaultValue: "Lead" }), href: "/crm?tab=leads", icon: UserPlus }]
+        : []),
+    ],
+    [t, workspaceProfile],
+  )
+  const createPrimaryAction = createMenuItems.length > 0 ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" size="sm" data-testid="overview-create-menu">
+          <Plus className="size-3.5" aria-hidden="true" />
+          <span>{t("common.create", { defaultValue: "Create" })}</span>
+          <ChevronDown className="size-3.5 opacity-75" aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48">
+        {createMenuItems.map((item) => {
+          const Icon = item.icon
+          return (
+            <DropdownMenuItem
+              key={item.id}
+              data-testid={`overview-create-${item.id}`}
+              onClick={() => router.push(item.href)}
+            >
+              <Icon className="size-3.5 text-muted-foreground" aria-hidden="true" />
+              <span>{item.label}</span>
+            </DropdownMenuItem>
+          )
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : undefined
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       <DashboardHeader
         title={t(overviewDashboardDefinition.titleKey)}
         description={companyName ? t("overview.financial.companyContext", { defaultValue: "Overview for {{company}}", company: companyName }) : t(overviewDashboardDefinition.descriptionKey)}
+        primaryAction={createPrimaryAction}
         secondaryAction={compositionSlot}
         timeZone="UTC"
         timeRange={timeRange}
@@ -374,7 +428,7 @@ function OverviewClientLoaded({
       />
       {invalidPeriod && <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive"><p>{salesState}</p><Button type="button" variant="outline" onClick={() => setTimeRange("all")}>{t("common.historyPeriod.clear", { defaultValue: "Clear date range" })}</Button></div>}
       {isHydrated ? (
-        <div ref={dashboardGridRef} data-testid="overview-dashboard" className="flex flex-col gap-6">
+        <div ref={dashboardGridRef} data-testid="overview-dashboard" className="flex flex-col gap-(--group-gap)">
           <section aria-label="Dashboard resource status" data-testid="overview-resource-status" className="space-y-1 text-sm">
             {Object.entries(resourceStates).flatMap(([resource, state]) => {
               const label = resourceStatusLabel(state)
@@ -391,13 +445,15 @@ function OverviewClientLoaded({
             historyBounds={historyBounds}
             savedWidgetScopeNote={t("pageComposition.overviewScope", { defaultValue: "Saved widgets follow the operating company and selected date range. Open work and other current-state totals use the period stated on each built-in section." })}
           >
-            <div className="flex flex-col gap-6">
-              {ownerContent}
+            <div className="flex flex-col gap-(--group-gap)">
+              <div className="grid items-start gap-4 lg:grid-cols-3">
+                <div className="min-w-0 lg:col-span-2">{ownerContent}</div>
+                <div className="min-w-0">{activationContent}</div>
+              </div>
               <DashboardGrid sections={keyMetrics} testId="overview-key-metrics" widgetTestIdPrefix="overview-widget" />
               <DashboardGrid sections={analysisSections} testId="overview-analysis" widgetTestIdPrefix="overview-widget" />
               {dailyWorkContent}
               <DashboardGrid sections={workSections} testId="overview-my-work" widgetTestIdPrefix="overview-widget" />
-              {activationContent}
             </div>
           </ModulePageComposition>
           <details className="border-t pt-3 text-sm">

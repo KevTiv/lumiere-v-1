@@ -32,7 +32,7 @@ const resources = [
 function Workspace() {
   const reads = [
     { resource: resources[0], ...moduleCollection(useDocuments(7n)) },
-    { resource: resources[1], ...moduleCollection(useDeletedDocuments(7n)) },
+    { resource: resources[1], ...moduleCollection(useDeletedDocuments(7n, true, "admin-3")) },
     { resource: resources[2], ...moduleCollection(useDocumentFolders(7n)) },
     {
       resource: resources[3],
@@ -103,6 +103,29 @@ afterEach(() => {
 })
 
 describe("document HTTP refresh in a mounted workspace", () => {
+  it("does not reuse or preload discarded rows outside the authorized scope", async () => {
+    function Discarded({ enabled, scope }: { enabled: boolean; scope: string }) {
+      const result = useDeletedDocuments(7n, enabled, scope)
+      return <div>{String(result.data?.[0]?.name ?? "")}</div>
+    }
+    const panel = (enabled: boolean, scope: string) => (
+      <QueryClientProvider client={client}><Discarded enabled={enabled} scope={scope} /></QueryClientProvider>
+    )
+    const view = render(panel(false, "admin-3"))
+    await advance(0)
+    expect(transport.read).not.toHaveBeenCalled()
+    view.rerender(panel(true, "admin-3"))
+    await advance(0)
+    expect(screen.getByText("Previously permitted row")).toBeTruthy()
+    view.rerender(panel(false, "admin-3"))
+    expect(screen.queryByText("Previously permitted row")).toBeNull()
+    transport.read.mockResolvedValue([])
+    view.rerender(panel(true, "admin-4"))
+    expect(screen.queryByText("Previously permitted row")).toBeNull()
+    await advance(0)
+    expect(transport.read).toHaveBeenCalledTimes(2)
+  })
+
   it("removes rows revoked by ancestor access on every document surface after 15 seconds", async () => {
     mountWorkspace()
     await advance(0)

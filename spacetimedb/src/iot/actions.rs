@@ -314,6 +314,10 @@ pub fn fail_iot_action(
         return Err("Action does not belong to this organization".to_string());
     }
 
+    if action.status != "Pending" && action.status != "Sent" {
+        return Err(format!("Cannot fail action in state {}", action.status));
+    }
+
     ctx.db.iot_action().id().update(IoTAction {
         status: "Failed".to_string(),
         error: Some(error),

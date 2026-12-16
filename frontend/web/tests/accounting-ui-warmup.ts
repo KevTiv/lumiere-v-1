@@ -7,7 +7,10 @@ export default async function warmAccountingUiRoutes(config: FullConfig) {
     ["/guided-workflows", "/", "/style-templates", "/personalization", "/workflows", "/insights", "/module-insights", "/navigation", "/authoring-refinement", "/usability-forms", "/harness-inspector", "/list-toolbar", "/operations"]
   try {
     for (const route of routes) {
-      const response = await context.get(route, { timeout: route === "/operations" ? 600_000 : 120_000 })
+      const response = await context.get(route, {
+        timeout: route === "/operations" ? 600_000 : 120_000,
+        maxRetries: 1,
+      })
       if (!response.ok()) throw new Error(`Synthetic UI fixture warmup failed for ${route}: HTTP ${response.status()}`)
     }
   } finally { await context.dispose() }

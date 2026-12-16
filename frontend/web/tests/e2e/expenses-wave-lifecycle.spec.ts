@@ -10,6 +10,7 @@ import { matchesOperationFaultTarget, matchesOperationResponse } from "./operati
 import { expect, test, type Page } from "@playwright/test"
 
 import {
+  selectEntityRowById,
   selectModuleTab,
   activeTabEntityTable,
   callReducerBff,
@@ -40,14 +41,7 @@ async function openExpensesTab(page: Page, tabId: string) {
 /** Report rows open their page; checkbox selection is the toolbar action context. */
 async function selectExpenseReport(page: Page, id: number | string) {
   const table = activeTabEntityTable(page)
-  await expect(table).toBeVisible()
-  const selected = table.locator('[data-testid^="entity-select-row-"][aria-checked="true"]')
-  const selectedCount = await selected.count()
-  for (let index = 0; index < selectedCount; index += 1) await selected.first().click()
-  const checkbox = table.getByTestId(`entity-select-row-${id}`)
-  await expect(checkbox).toBeVisible({ timeout: 30_000 })
-  await checkbox.click()
-  await expect(checkbox).toBeChecked()
+  await selectEntityRowById(page, id)
   await expect(table.getByTestId(`entity-row-${id}`)).toHaveAttribute("data-state", "selected")
   await expect(page).toHaveURL(/\/expenses(?:\?[^#]*)?$/)
 }
