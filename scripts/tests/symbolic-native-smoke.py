@@ -44,6 +44,7 @@ DENIALS = (
     "symbolic proposal idempotency conflict",
     "symbolic proposal draft keys are reserved for proposal approval",
     "symbolic run unavailable",
+    "use the private report run owner",
 )
 
 
@@ -205,6 +206,7 @@ class Scenario:
         self.members("tenant_admin", [tenant_admin_id], ["organization:write"])
         self.members("writer", [writer_id], [
             "ai_agent_run:write", "ai_intelligence_event:create", "ai_capability_execution:write",
+            "ai_run_review:create",
         ])
         policy = dict(revision=1, policy=dict(
             preset="lessRestrictive", providerMode="tenantApproved", externalSearch=False,
@@ -556,6 +558,15 @@ class Scenario:
         assert self.db.read(self.actor, "get_ai_symbolic_report_run", args) == receipt
         assert self.db.read(self.peer, "get_ai_symbolic_report_run", args) is None
         passed("Only matching owner-report provenance creates an idempotent, private receipt")
+        # Even a writer with the generic review permission cannot attach public
+        # rationale or provider metadata to the protected run.
+        review = dict(run_id=run_id, program_ref="skill:symbolic_expense_review@1",
+                      disposition="healthy", rationale=some("synthetic review"),
+                      provider="synthetic", model="none")
+        denial = self.db.call(self.writer, "record_ai_run_review", [org, company, review], deny=True)
+        assert denial.startswith("use the private report run owner")
+        assert self.db.sql(f"SELECT id FROM ai_run_review WHERE run_id = {run_id}") == []
+        passed("Generic run review cannot write free-text metadata to a private trace")
         return args
 
     def acknowledge(self, recovery, *, premature=False):
