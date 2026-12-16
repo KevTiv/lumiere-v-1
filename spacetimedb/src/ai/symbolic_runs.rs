@@ -8,6 +8,7 @@ use crate::{
     core::{
         audit::{audit_log, AuditLog},
         persistence::{record_organization_commit, OrganizationCommitInput, RowChange},
+        reconstruction::require_writes_unfenced,
     },
     helpers::check_permission,
 };
@@ -245,6 +246,7 @@ pub fn reserve_ai_symbolic_run(
     organization_id: u64,
     params: ReserveAiSymbolicRunParams,
 ) -> Result<(), String> {
+    require_writes_unfenced(ctx, organization_id)?;
     let actor = ctx.sender();
     let company = params.company_id;
     params.validate()?;
@@ -441,6 +443,7 @@ pub fn confirm_ai_symbolic_run(
     organization_id: u64,
     params: ConfirmAiSymbolicRunParams,
 ) -> Result<(), String> {
+    require_writes_unfenced(ctx, organization_id)?;
     let row = owned(ctx, organization_id, &params)?;
     check_proposal(
         ctx,

@@ -42,6 +42,7 @@ DENIALS = (
     "capability execution already claimed",
     "symbolic proposal denied",
     "symbolic proposal idempotency conflict",
+    "symbolic proposal draft keys are reserved for proposal approval",
     "symbolic run unavailable",
 )
 
@@ -130,9 +131,14 @@ def local_module(cli, standalone, wasm, root):
            "XDG_CONFIG_HOME": str(root), "XDG_DATA_HOME": str(root)}
     options = dict(cwd=root, env=env, stdin=subprocess.DEVNULL,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    private, public = root / "private.pem", root / "public.pem"
-    subprocess.run(["openssl", "genpkey", "-algorithm", "EC", "-pkeyopt",
-                    "ec_paramgen_curve:prime256v1", "-out", private], check=True, **options)
+    private_raw, private, public = root / "private-raw.pem", root / "private.pem", root / "public.pem"
+    subprocess.run(["openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout",
+                    "-out", private_raw], check=True, **options)
+    # Normalize to unencrypted PKCS#8 named-curve PEM so both Linux OpenSSL and
+    # macOS LibreSSL produce the exact ES256 key format SpacetimeDB expects.
+    subprocess.run(["openssl", "pkcs8", "-topk8", "-nocrypt", "-in", private_raw,
+                    "-out", private], check=True, **options)
+    private_raw.unlink()
     subprocess.run(["openssl", "pkey", "-in", private, "-pubout", "-out", public],
                    check=True, **options)
     with socket.socket() as sock:
@@ -181,18 +187,22 @@ class Scenario:
         self.db = module
         _, self.admin = module.identity()
         self.actor_id, self.actor = module.identity()
-        peer_id, self.peer = module.identity()
+        self.peer_id, self.peer = module.identity()
+        tenant_admin_id, self.tenant_admin = module.identity()
+        _, self.outsider = module.identity()
         intake_id, self.intake = module.identity()
         writer_id, self.writer = module.identity()
         assert module.read(self.peer, "list_ai_symbolic_proposals", [1, 1]) is None
+        assert module.read(self.peer, "list_ai_symbolic_consent", [1, 1]) is None
 
         module.call(self.admin, "ensure_dev_admin", [])
         self.org = module.sql("SELECT id FROM organization")[0]["id"]
         self.company = module.sql("SELECT id FROM company")[0]["id"]
-        self.role = self.members("author", [self.actor_id, peer_id], [
+        self.role = self.members("author", [self.actor_id, self.peer_id], [
             "ai_work_program:write", "ai_agent_run:create", "report:read", "report:export",
             "hr_expense:read", "expense_sheet:read", "account_move:read",
         ])
+        self.members("tenant_admin", [tenant_admin_id], ["organization:write"])
         self.members("writer", [writer_id], [
             "ai_agent_run:write", "ai_intelligence_event:create", "ai_capability_execution:write",
         ])
@@ -232,6 +242,25 @@ class Scenario:
     def inbox(self, who=None):
         return self.db.read(who or self.actor, "list_ai_symbolic_proposals", [self.org, self.company])
 
+    def consent_view(self, who=None, company=None):
+        return self.db.read(
+            who or self.actor,
+            "list_ai_symbolic_consent",
+            [self.org, self.company if company is None else company],
+        )
+
+    def intake_grant(self, who=None, *, company=None, endpoint_id="test-v1", actor_hex=None):
+        return self.db.read(
+            who or self.intake,
+            "resolve_ai_symbolic_intake_grant",
+            [
+                self.org,
+                self.company if company is None else company,
+                endpoint_id,
+                self.actor_id if actor_hex is None else actor_hex,
+            ],
+        )
+
     def counts(self):
         tables = ("ai_symbolic_proposal", "audit_log", "organization_commit",
                   "ai_work_program_version", "ai_agent_run", "generated_owner_report")
@@ -242,7 +271,7 @@ class Scenario:
         endpoint = dict(
             company_id=self.company, endpoint_id="test-v1", expected_revision=0,
             issuer="https://id.test", audience="https://mcp.test/mcp", client_id="client",
-            placement_generation=1, valid_until_unix=now + 7200, zero_retention=False,
+            placement_generation=1, valid_until_unix=now + 7200, zero_retention=True,
         )
         self.reduce(self.actor, "configure_ai_symbolic_endpoint", endpoint, deny=True)
         self.reduce(self.admin, "configure_ai_symbolic_endpoint", endpoint)
@@ -267,7 +296,69 @@ class Scenario:
         ]
         fingerprint = digest("lumiere:proposal-grant:v1\0" + compact(scope))
         assert self.db.sql("SELECT grant_digest FROM ai_symbolic_grant")[0]["grant_digest"] == fingerprint
-        passed("Platform verification, tenant consent and revision-bound member grant")
+
+        # Verify list_ai_symbolic_consent live authorities, isolation, and zero secret exposure.
+        actor_consent = self.consent_view(self.actor)
+        assert actor_consent is not None
+        assert actor_consent["organizationId"] == str(self.org)
+        assert actor_consent["companyId"] == self.company
+        assert actor_consent["actorIdentity"] == self.actor_id
+        assert actor_consent["canConfigureEndpoints"] is False
+        assert actor_consent["canManageTenantActivation"] is False
+        assert actor_consent["canManagePersonalGrant"] is True
+        assert "grantDigest" not in compact(actor_consent) and fingerprint not in compact(actor_consent)
+        ep_view, = actor_consent["endpoints"]
+        assert ep_view["endpointId"] == "test-v1" and ep_view["zeroRetention"] is True
+        assert ep_view["enabled"] is True and ep_view["revision"] == 2
+        assert ep_view["permittedActions"] == ["propose_unbound_expense_layout"]
+        assert ep_view["deniedActions"] == [
+            "read_erp_values", "execute_report", "receive_report_bytes", "receive_internal_ids",
+        ]
+        assert ep_view["grant"]["revoked"] is False and ep_view["grant"]["active"] is True
+        assert ep_view["grant"]["endpointRevision"] == 2 and ep_view["grant"]["revision"] == 1
+
+        peer_consent = self.consent_view(self.peer)
+        assert peer_consent["endpoints"][0]["grant"] is None
+        admin_consent = self.consent_view(self.admin)
+        assert admin_consent["canConfigureEndpoints"] is True
+        assert admin_consent["canManageTenantActivation"] is True
+        assert admin_consent["endpoints"][0]["grant"] is None
+        tenant_consent = self.consent_view(self.tenant_admin)
+        assert tenant_consent["canConfigureEndpoints"] is False
+        assert tenant_consent["canManageTenantActivation"] is True
+        assert tenant_consent["canManagePersonalGrant"] is False
+        assert tenant_consent["endpoints"][0]["grant"] is None
+        for denied_caller in (self.intake, self.writer, self.outsider):
+            assert self.consent_view(denied_caller) is None
+        assert self.consent_view(self.actor, company=self.company + 1) is None
+
+        # Verify resolve_ai_symbolic_intake_grant restricts to intake service only.
+        for unauthorized in (self.admin, self.tenant_admin, self.actor, self.peer, self.writer, self.outsider):
+            assert self.intake_grant(unauthorized) is None
+        assert self.intake_grant(company=self.company + 1) is None
+        assert self.intake_grant(endpoint_id="unknown") is None
+        assert self.intake_grant(actor_hex=self.actor_id.upper()) is None
+        assert self.intake_grant(actor_hex="0" * 64) is None
+        assert self.intake_grant(actor_hex=self.peer_id) is None
+        resolved = self.intake_grant()
+        assert resolved is not None
+        assert resolved["grantDigest"] == fingerprint
+        assert resolved["tenantEnabled"] is True
+        assert resolved["policyRevision"] == 1
+        assert resolved["authorizationRevision"] == int(snapshot["version_hash"], 16)
+        assert resolved["activeRoleIds"] == [self.role]
+        assert resolved["activeCompanyIds"] == [self.company]
+        assert resolved["interactiveMember"] is True
+        assert resolved["grant"]["operation"] == OPERATION
+        assert resolved["grant"]["profile"] == "monthly_expense_review_v1"
+        assert resolved["grant"]["revoked"] is False
+        assert resolved["grant"]["scope"]["actorIdentity"] == self.actor_id
+        assert resolved["grant"]["scope"]["subject"] == self.actor_id
+        assert resolved["grant"]["scope"]["endpointId"] == "test-v1"
+        assert resolved["endpoint"]["endpointId"] == "test-v1"
+        assert resolved["endpoint"]["zeroRetention"] is True
+
+        passed("Platform verification, tenant consent, revision-bound member grant, and live read procedures")
         return grant, fingerprint
 
     def approve(self):
@@ -313,6 +404,14 @@ class Scenario:
         decide(first, True)
         decide(first, False, deny=True)
         assert self.counts() == after
+        tamper = json.loads(accepted["manifestJson"])
+        tamper["version"] = "2"
+        self.reduce(self.actor, "save_ai_work_program_draft", dict(
+            company_id=self.company,
+            expected_revision=some(1),
+            idempotency_key="tamper-proposal-head",
+            manifest_json=compact(tamper),
+        ), deny=True)
         passed("Owner approval writes one revision and two audits in one commit without running")
 
         submit(request_id=str(uuid.uuid4()))
@@ -324,11 +423,15 @@ class Scenario:
         submit(request_id=str(uuid.uuid4()))
         third = self.inbox()[0]
         self.reduce(self.actor, "set_ai_symbolic_grant", dict(grant, expected_revision=1, revoke=True))
+        revoked_consent = self.consent_view(self.actor)
+        assert revoked_consent["endpoints"][0]["grant"]["revoked"] is True
+        assert revoked_consent["endpoints"][0]["grant"]["active"] is False
+        assert self.intake_grant() is None
         submit(deny=True)
         decide(third, True, deny=True)
         decide(third, False)
         assert self.inbox() == [accepted]
-        passed("Decline is final and disconnect blocks intake and pending approval")
+        passed("Decline is final and disconnect blocks intake, intake resolution and pending approval")
         return accepted
 
     def run(self, who=None):

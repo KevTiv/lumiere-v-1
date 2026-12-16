@@ -1088,6 +1088,13 @@ fn load_event(
     if event.organization_id != organization_id {
         return Err("Intelligence event does not belong to this organization".to_string());
     }
+    let run = ctx
+        .db
+        .ai_agent_run()
+        .id()
+        .find(&event.run_id)
+        .ok_or("Run not found")?;
+    super::skills::require_generic_run(ctx, &run)?;
     Ok(event)
 }
 

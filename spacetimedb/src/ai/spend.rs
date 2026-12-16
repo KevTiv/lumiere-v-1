@@ -608,6 +608,7 @@ pub fn settle_ai_spend(
     {
         return Err("reservation run binding is invalid".into());
     }
+    super::skills::require_generic_run(ctx, &run)?;
     if settlement_replay(
         &reservation.status,
         (

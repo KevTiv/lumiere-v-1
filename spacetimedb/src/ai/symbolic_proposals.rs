@@ -24,7 +24,7 @@ use spacetimedb::{
 use super::{
     platform_defaults::require_platform,
     work_programs::{
-        ai_work_program_version, save_draft_rows, AiWorkProgramVersion,
+        ai_work_program_version, save_proposal_draft_rows, AiWorkProgramVersion,
         SaveAiWorkProgramDraftParams,
     },
 };
@@ -32,14 +32,16 @@ use crate::{
     core::{
         audit::{audit_log, AuditLog},
         cold_tier_identity::{cold_tier_service_identity, require_active_service_identity},
-        organization::{company, organization_settings},
+        organization::{company, organization, organization_settings},
         permissions::{
             build_policy_snapshot_row, caller_delegated_company_scope, effective_roles,
             PolicyActionGrant,
         },
         persistence::{record_organization_commit, OrganizationCommitInput, RowChange},
         reconstruction::require_writes_unfenced,
-        users::{find_user_profile_for_identity, find_user_profile_for_organization},
+        users::{
+            find_user_profile_for_identity, find_user_profile_for_organization, user_organization,
+        },
     },
     helpers::{check_permission, roles_allow_permission},
     workflow::authorization::require_workflow_company_access,
@@ -54,6 +56,13 @@ const DECLINED: &str = "declined";
 const MAX_PENDING: usize = 20;
 const MAX_INBOX: usize = 50;
 const DAY: i64 = 86_400;
+const PERMITTED_ACTIONS: &[&str] = &["propose_unbound_expense_layout"];
+const DENIED_ACTIONS: &[&str] = &[
+    "read_erp_values",
+    "execute_report",
+    "receive_report_bytes",
+    "receive_internal_ids",
+];
 
 #[derive(Clone)]
 #[spacetimedb::table(accessor = ai_symbolic_endpoint,
@@ -461,6 +470,238 @@ fn store_proposal(ctx: &ReducerContext, row: AiSymbolicProposal) -> Result<Vec<R
     )
 }
 
+fn is_service_identity(ctx: &ReducerContext, identity: Identity) -> bool {
+    ctx.db
+        .cold_tier_service_identity()
+        .cold_tier_service_identity_by_identity()
+        .filter(&identity)
+        .next()
+        .is_some()
+}
+
+fn active_company_in_org(ctx: &ReducerContext, organization_id: u64, company_id: u64) -> bool {
+    ctx.db
+        .organization()
+        .id()
+        .find(organization_id)
+        .is_some_and(|org| org.is_active)
+        && ctx
+            .db
+            .company()
+            .id()
+            .find(company_id)
+            .is_some_and(|c| c.organization_id == organization_id && c.deleted_at.is_none())
+}
+
+fn parse_canonical_identity_hex(raw: &str) -> Result<Identity, String> {
+    if raw.len() != 64
+        || !raw
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        || raw.bytes().all(|b| b == b'0')
+    {
+        return Err(DENIED.into());
+    }
+    let identity = Identity::from_hex(raw).map_err(|_| DENIED)?;
+    if identity.to_hex().as_str() != raw {
+        return Err(DENIED.into());
+    }
+    Ok(identity)
+}
+
+fn can_manage_tenant_activation(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    caller: Identity,
+) -> bool {
+    !is_service_identity(ctx, caller)
+        && check_permission(ctx, organization_id, "organization", "write").is_ok()
+        && require_member_write(ctx, organization_id, caller, "organization").is_ok()
+        && caller_delegated_company_scope(ctx, organization_id).is_none()
+        && matches!(
+            require_workflow_company_access(ctx, organization_id, company_id, caller),
+            Ok(false)
+        )
+}
+
+fn can_manage_personal_grant(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    caller: Identity,
+) -> bool {
+    check_permission(ctx, organization_id, "ai_work_program", "write").is_ok()
+        && privacy_context(ctx, organization_id, company_id, caller).is_ok()
+        && require_member_write(ctx, organization_id, caller, "ai_work_program").is_ok()
+}
+
+fn active_company_ids_for_actor(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    actor: Identity,
+) -> Result<Vec<u64>, String> {
+    let memberships: Vec<_> = ctx
+        .db
+        .user_organization()
+        .user_org_by_user()
+        .filter(&actor)
+        .filter(|m| m.organization_id == organization_id && m.is_active)
+        .collect();
+    let [membership] = memberships.as_slice() else {
+        return Err(DENIED.into());
+    };
+    let mut companies = BTreeSet::new();
+    match membership.company_id {
+        Some(company_id) => {
+            if ctx
+                .db
+                .company()
+                .id()
+                .find(company_id)
+                .is_some_and(|c| c.organization_id == organization_id && c.deleted_at.is_none())
+            {
+                companies.insert(company_id);
+            }
+        }
+        None => {
+            for c in ctx.db.company().company_by_org().filter(&organization_id) {
+                if c.organization_id == organization_id && c.deleted_at.is_none() {
+                    companies.insert(c.id);
+                }
+            }
+        }
+    }
+    if companies.is_empty() {
+        return Err(DENIED.into());
+    }
+    Ok(companies.into_iter().collect())
+}
+
+fn grant_matches_endpoint_window(
+    endpoint: &AiSymbolicEndpoint,
+    grant: &AiSymbolicGrant,
+    now_unix: i64,
+) -> bool {
+    now_unix > 0
+        && !grant.revoked
+        && grant.expires_at_unix > now_unix
+        && grant.endpoint_revision == endpoint.revision
+        && endpoint.enabled
+        && endpoint.valid_until_unix > now_unix
+        && endpoint.zero_retention
+}
+
+fn consent_endpoint_json(
+    ep: &AiSymbolicEndpoint,
+    grant: Option<&AiSymbolicGrant>,
+    active: bool,
+) -> serde_json::Value {
+    let grant_json = grant.map(|g| {
+        json!({
+            "grantId": g.id.to_string(),
+            "endpointRevision": g.endpoint_revision,
+            "revision": g.revision,
+            "expiresAtUnix": g.expires_at_unix,
+            "revoked": g.revoked,
+            "active": active,
+        })
+    });
+    json!({
+        "endpointRowId": ep.id.to_string(),
+        "endpointId": ep.endpoint_id,
+        "clientId": ep.client_id,
+        "issuer": ep.issuer,
+        "audience": ep.audience,
+        "placementGeneration": ep.placement_generation,
+        "validUntilUnix": ep.valid_until_unix,
+        "zeroRetention": ep.zero_retention,
+        "enabled": ep.enabled,
+        "revision": ep.revision,
+        "permittedActions": PERMITTED_ACTIONS,
+        "deniedActions": DENIED_ACTIONS,
+        "grant": grant_json,
+    })
+}
+
+fn consent_response_json(
+    organization_id: u64,
+    company_id: u64,
+    actor_identity: &str,
+    now_unix: i64,
+    can_configure_endpoints: bool,
+    can_manage_tenant_activation: bool,
+    can_manage_personal_grant: bool,
+    endpoints: Vec<serde_json::Value>,
+) -> serde_json::Value {
+    json!({
+        "organizationId": organization_id.to_string(),
+        "companyId": company_id,
+        "actorIdentity": actor_identity,
+        "nowUnix": now_unix,
+        "canConfigureEndpoints": can_configure_endpoints,
+        "canManageTenantActivation": can_manage_tenant_activation,
+        "canManagePersonalGrant": can_manage_personal_grant,
+        "endpoints": endpoints,
+    })
+}
+
+fn recipient_profile_name(profile: RecipientProfile) -> &'static str {
+    match profile {
+        RecipientProfile::MonthlyExpenseReviewV1 => "monthly_expense_review_v1",
+    }
+}
+
+fn intake_grant_response_json(
+    now_unix: i64,
+    grant: &RecipientGrant,
+    ep: &AiSymbolicEndpoint,
+    active_company_ids: &[u64],
+    grant_digest: &str,
+) -> serde_json::Value {
+    let active_role_ids: Vec<u64> = grant.scope.role_ids.iter().copied().collect();
+    json!({
+        "nowUnix": now_unix,
+        "grant": {
+            "scope": {
+                "organizationId": grant.scope.organization_id,
+                "companyId": grant.scope.company_id,
+                "actorIdentity": grant.scope.actor_identity,
+                "subject": grant.scope.subject,
+                "roleIds": active_role_ids,
+                "issuer": grant.scope.issuer,
+                "audience": grant.scope.audience,
+                "clientId": grant.scope.client_id,
+                "endpointId": grant.scope.endpoint_id,
+                "placementGeneration": grant.scope.placement_generation,
+                "authorizationRevision": grant.scope.authorization_revision,
+                "privacyRevision": grant.scope.privacy_revision,
+                "grantRevision": grant.scope.grant_revision,
+            },
+            "operation": grant.operation,
+            "profile": recipient_profile_name(grant.profile),
+            "expiresAtUnix": grant.expires_at_unix,
+            "revoked": grant.revoked,
+        },
+        "endpoint": {
+            "endpointId": ep.endpoint_id,
+            "issuer": ep.issuer,
+            "audience": ep.audience,
+            "clientId": ep.client_id,
+            "placementGeneration": ep.placement_generation,
+            "validUntilUnix": ep.valid_until_unix,
+            "zeroRetention": ep.zero_retention,
+        },
+        "tenantEnabled": ep.enabled,
+        "policyRevision": grant.scope.privacy_revision,
+        "authorizationRevision": grant.scope.authorization_revision,
+        "activeRoleIds": active_role_ids,
+        "activeCompanyIds": active_company_ids,
+        "interactiveMember": true,
+        "grantDigest": grant_digest,
+    })
+}
+
 fn valid_registration(params: &ConfigureAiSymbolicEndpointParams, at: i64) -> bool {
     let reference = |s: &str| {
         !s.is_empty() && s.len() <= 512 && s.bytes().all(|b| b.is_ascii_graphic() && b != b'*')
@@ -471,7 +712,8 @@ fn valid_registration(params: &ConfigureAiSymbolicEndpointParams, at: i64) -> bo
                 !rest.is_empty() && !rest.starts_with('/') && !rest.contains(['?', '#', '@', '\\'])
             })
     };
-    reference(&params.client_id)
+    at > 0
+        && reference(&params.client_id)
         && https(&params.issuer)
         && https(&params.audience)
         && params.placement_generation > 0
@@ -491,12 +733,7 @@ pub fn configure_ai_symbolic_endpoint(
     require_writes_unfenced(ctx, organization_id)?;
     let scope_key = key(organization_id, params.company_id, &params.endpoint_id)?;
     if !valid_registration(&params, now(ctx))
-        || !ctx
-            .db
-            .company()
-            .id()
-            .find(params.company_id)
-            .is_some_and(|c| c.organization_id == organization_id && c.deleted_at.is_none())
+        || !active_company_in_org(ctx, organization_id, params.company_id)
     {
         return Err(DENIED.into());
     }
@@ -541,11 +778,9 @@ pub fn set_ai_symbolic_endpoint_enabled(
     organization_id: u64,
     params: SetAiSymbolicEndpointEnabledParams,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "organization", "write")?;
-    require_member_write(ctx, organization_id, ctx.sender(), "organization")?;
-    if caller_delegated_company_scope(ctx, organization_id).is_some()
-        || require_workflow_company_access(ctx, organization_id, params.company_id, ctx.sender())?
-    {
+    require_writes_unfenced(ctx, organization_id)?;
+    if !can_manage_tenant_activation(ctx, organization_id, params.company_id, ctx.sender()) {
+        check_permission(ctx, organization_id, "organization", "write")?;
         return Err(DENIED.into());
     }
     let mut row = endpoint(ctx, organization_id, params.company_id, &params.endpoint_id)?;
@@ -591,6 +826,7 @@ pub fn set_ai_symbolic_grant(
         if row.owner_identity != owner
             || row.organization_id != organization_id
             || row.company_id != params.company_id
+            || row.endpoint_row_id != ep.id
         {
             return Err(DENIED.into());
         }
@@ -752,7 +988,13 @@ pub fn submit_ai_symbolic_proposal(
     let request_digest = request_digest(&request_key, &design, &row.grant_digest)?;
     let proposals = ctx.db.ai_symbolic_proposal();
     if let Some(prior) = proposals.request_key().find(&request_key) {
-        return if prior.request_digest == request_digest && prior.grant_id == row.id {
+        return if prior.request_digest == request_digest
+            && prior.grant_id == row.id
+            && prior.grant_revision == row.revision
+            && prior.organization_id == organization_id
+            && prior.company_id == params.company_id
+            && prior.owner_identity == row.owner_identity
+        {
             Ok(())
         } else {
             Err(CONFLICT.into())
@@ -908,6 +1150,7 @@ pub fn decide_ai_symbolic_proposal(
     organization_id: u64,
     params: DecideAiSymbolicProposalParams,
 ) -> Result<(), String> {
+    require_writes_unfenced(ctx, organization_id)?;
     let mut row = owner_proposal(ctx, organization_id, params.company_id, params.proposal_id)?;
     check_permission(ctx, organization_id, "ai_work_program", "write")?;
     if require_workflow_company_access(ctx, organization_id, params.company_id, ctx.sender())? {
@@ -921,7 +1164,7 @@ pub fn decide_ai_symbolic_proposal(
     if params.accept {
         reauthorize(ctx, &active_consent(ctx, &row)?)?;
         let expected = manifest(&row)?;
-        let (version, draft_changes) = save_draft_rows(
+        let (version, draft_changes) = save_proposal_draft_rows(
             ctx,
             organization_id,
             SaveAiWorkProgramDraftParams {
@@ -997,6 +1240,142 @@ pub fn list_ai_symbolic_proposals(
             }));
         }
         serde_json::to_string(&result).map_err(|_| DENIED.into())
+    })
+    .unwrap_or_else(|_| "null".into())
+}
+
+/// Strictly private, read-only live consent view for platform operators,
+/// tenant activation admins, and interactive human members. Denials return
+/// JSON null, distinct from an authorized empty endpoint list.
+#[procedure]
+pub fn list_ai_symbolic_consent(
+    ctx: &mut ProcedureContext,
+    organization_id: u64,
+    company_id: u64,
+) -> String {
+    ctx.try_with_tx(|tx| -> Result<String, String> {
+        let caller = tx.sender();
+        if organization_id == 0
+            || company_id == 0
+            || !active_company_in_org(tx, organization_id, company_id)
+            || is_service_identity(tx, caller)
+        {
+            return Err(DENIED.into());
+        }
+        let can_configure_endpoints = require_platform(tx).is_ok();
+        let can_manage_tenant_activation =
+            can_manage_tenant_activation(tx, organization_id, company_id, caller);
+        let can_manage_personal_grant =
+            can_manage_personal_grant(tx, organization_id, company_id, caller);
+        if !can_configure_endpoints && !can_manage_tenant_activation && !can_manage_personal_grant {
+            return Err(DENIED.into());
+        }
+        let mut endpoints: Vec<_> = tx
+            .db
+            .ai_symbolic_endpoint()
+            .ai_symbolic_endpoint_by_org()
+            .filter(&organization_id)
+            .filter(|ep| ep.organization_id == organization_id && ep.company_id == company_id)
+            .collect();
+        endpoints.sort_by(|a, b| {
+            a.endpoint_id
+                .cmp(&b.endpoint_id)
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        let caller_hex = caller.to_hex().to_string();
+        let now_unix = now(tx);
+        let mut items = Vec::with_capacity(endpoints.len());
+        for ep in &endpoints {
+            let scope_key = format!("{}:{}", ep.id, caller_hex);
+            let grant = tx
+                .db
+                .ai_symbolic_grant()
+                .scope_key()
+                .find(&scope_key)
+                .filter(|g| {
+                    g.organization_id == organization_id
+                        && g.company_id == company_id
+                        && g.owner_identity == caller
+                        && g.endpoint_row_id == ep.id
+                });
+            let active = grant.as_ref().is_some_and(|g| {
+                grant_matches_endpoint_window(ep, g, now_unix) && reauthorize(tx, g).is_ok()
+            });
+            items.push(consent_endpoint_json(ep, grant.as_ref(), active));
+        }
+        let response = consent_response_json(
+            organization_id,
+            company_id,
+            &caller_hex,
+            now_unix,
+            can_configure_endpoints,
+            can_manage_tenant_activation,
+            can_manage_personal_grant,
+            items,
+        );
+        serde_json::to_string(&response).map_err(|_| DENIED.into())
+    })
+    .unwrap_or_else(|_| "null".into())
+}
+
+/// Restricted strictly to the active registered `symbolic_proposal_intake`
+/// service identity. Resolves and live-reauthorizes one actor's grant for an
+/// exact endpoint. Any missing, mismatched, revoked, or unauthorized input
+/// fails closed with JSON null.
+#[procedure]
+pub fn resolve_ai_symbolic_intake_grant(
+    ctx: &mut ProcedureContext,
+    organization_id: u64,
+    company_id: u64,
+    endpoint_id: String,
+    actor_identity_hex: String,
+) -> String {
+    ctx.try_with_tx(|tx| -> Result<String, String> {
+        if organization_id == 0 || company_id == 0 {
+            return Err(DENIED.into());
+        }
+        require_active_service_identity(tx, organization_id, INTAKE_SERVICE).map_err(|_| DENIED)?;
+        if find_user_profile_for_identity(tx, tx.sender()).is_some() {
+            return Err(DENIED.into());
+        }
+        let actor = parse_canonical_identity_hex(&actor_identity_hex)?;
+        if actor == tx.sender() {
+            return Err(DENIED.into());
+        }
+        let ep = endpoint(tx, organization_id, company_id, &endpoint_id)?;
+        if ep.organization_id != organization_id
+            || ep.company_id != company_id
+            || ep.endpoint_id != endpoint_id
+        {
+            return Err(DENIED.into());
+        }
+        let scope_key = format!("{}:{}", ep.id, actor_identity_hex);
+        let grant_row = tx
+            .db
+            .ai_symbolic_grant()
+            .scope_key()
+            .find(&scope_key)
+            .ok_or(DENIED)?;
+        if grant_row.organization_id != organization_id
+            || grant_row.company_id != company_id
+            || grant_row.owner_identity != actor
+            || grant_row.endpoint_row_id != ep.id
+        {
+            return Err(DENIED.into());
+        }
+        let grant = reauthorize(tx, &grant_row)?;
+        let active_company_ids = active_company_ids_for_actor(tx, organization_id, actor)?;
+        if !active_company_ids.contains(&company_id) {
+            return Err(DENIED.into());
+        }
+        let response = intake_grant_response_json(
+            now(tx),
+            &grant,
+            &ep,
+            &active_company_ids,
+            &grant_row.grant_digest,
+        );
+        serde_json::to_string(&response).map_err(|_| DENIED.into())
     })
     .unwrap_or_else(|_| "null".into())
 }
@@ -1188,5 +1567,202 @@ mod tests {
         assert!(transition(ACCEPTED, false).is_err());
         assert!(transition(DECLINED, true).is_err());
         assert!(transition("unknown", true).is_err());
+    }
+
+    #[test]
+    fn canonical_identity_hex_rejects_non_canonical_and_zero_inputs() {
+        let canonical = "0123456789abcdef".repeat(4);
+        let parsed = parse_canonical_identity_hex(&canonical).expect("valid canonical hex");
+        assert_eq!(parsed.to_hex().as_str(), canonical);
+
+        for bad in [
+            "".to_string(),
+            "0".repeat(64),
+            "0x".to_string() + &"a".repeat(64),
+            "A".repeat(64),
+            "a".repeat(63),
+            "a".repeat(65),
+            "g".repeat(64),
+        ] {
+            assert!(
+                parse_canonical_identity_hex(&bad).is_err(),
+                "accepted {bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn consent_window_and_projection_match_contract_without_leaking_grant_digest() {
+        let now_unix = 1_700_000_000;
+        let ep = AiSymbolicEndpoint {
+            id: 11,
+            scope_key: "7:42:endpoint-v1".into(),
+            organization_id: 7,
+            company_id: 42,
+            endpoint_id: "endpoint-v1".into(),
+            issuer: "https://id.test".into(),
+            audience: "https://mcp.test/mcp".into(),
+            client_id: "client".into(),
+            placement_generation: 1,
+            valid_until_unix: now_unix + 7200,
+            zero_retention: true,
+            enabled: true,
+            revision: 2,
+            updated_at: Timestamp::from_micros_since_unix_epoch(now_unix * 1_000_000),
+        };
+        let digest = "f".repeat(64);
+        let grant_row = AiSymbolicGrant {
+            id: 19,
+            scope_key: format!("11:{}", "a".repeat(64)),
+            grant_digest: digest.clone(),
+            organization_id: 7,
+            company_id: 42,
+            owner_identity: Identity::from_byte_array([0xaa; 32]),
+            endpoint_row_id: 11,
+            endpoint_revision: 2,
+            revision: 1,
+            expires_at_unix: now_unix + 3600,
+            revoked: false,
+            updated_at: ep.updated_at,
+        };
+        assert!(grant_matches_endpoint_window(&ep, &grant_row, now_unix));
+        assert!(!grant_matches_endpoint_window(&ep, &grant_row, 0));
+        assert!(!grant_matches_endpoint_window(
+            &ep,
+            &AiSymbolicGrant {
+                revoked: true,
+                ..grant_row.clone()
+            },
+            now_unix
+        ));
+        assert!(!grant_matches_endpoint_window(
+            &ep,
+            &AiSymbolicGrant {
+                expires_at_unix: now_unix,
+                ..grant_row.clone()
+            },
+            now_unix
+        ));
+        assert!(!grant_matches_endpoint_window(
+            &ep,
+            &AiSymbolicGrant {
+                endpoint_revision: 1,
+                ..grant_row.clone()
+            },
+            now_unix
+        ));
+        assert!(!grant_matches_endpoint_window(
+            &AiSymbolicEndpoint {
+                enabled: false,
+                ..ep.clone()
+            },
+            &grant_row,
+            now_unix
+        ));
+        assert!(!grant_matches_endpoint_window(
+            &AiSymbolicEndpoint {
+                valid_until_unix: now_unix,
+                ..ep.clone()
+            },
+            &grant_row,
+            now_unix
+        ));
+        assert!(!grant_matches_endpoint_window(
+            &AiSymbolicEndpoint {
+                zero_retention: false,
+                ..ep.clone()
+            },
+            &grant_row,
+            now_unix
+        ));
+
+        let item = consent_endpoint_json(&ep, Some(&grant_row), true);
+        let response = consent_response_json(
+            7,
+            42,
+            &"a".repeat(64),
+            now_unix,
+            false,
+            false,
+            true,
+            vec![item],
+        );
+        let wire = serde_json::to_string(&response).expect("serialize consent response");
+        assert!(!wire.contains(&digest));
+        assert!(!wire.contains("grantDigest"));
+        assert!(!wire.contains("grant_digest"));
+        assert_eq!(response["organizationId"], "7");
+        assert_eq!(response["companyId"], 42);
+        assert_eq!(response["actorIdentity"], "a".repeat(64));
+        assert_eq!(response["nowUnix"], now_unix);
+        assert_eq!(response["canConfigureEndpoints"], false);
+        assert_eq!(response["canManageTenantActivation"], false);
+        assert_eq!(response["canManagePersonalGrant"], true);
+        assert_eq!(response["endpoints"][0]["endpointRowId"], "11");
+        assert_eq!(
+            response["endpoints"][0]["permittedActions"],
+            json!(["propose_unbound_expense_layout"])
+        );
+        assert_eq!(
+            response["endpoints"][0]["deniedActions"],
+            json!([
+                "read_erp_values",
+                "execute_report",
+                "receive_report_bytes",
+                "receive_internal_ids"
+            ])
+        );
+        assert_eq!(response["endpoints"][0]["grant"]["grantId"], "19");
+        assert_eq!(response["endpoints"][0]["grant"]["active"], true);
+
+        let without_grant = consent_endpoint_json(&ep, None, false);
+        assert!(without_grant["grant"].is_null());
+    }
+
+    #[test]
+    fn intake_grant_projection_matches_exact_schema_and_bound_digest() {
+        let now_unix = 1_700_000_000;
+        let g = grant();
+        let digest = g.fingerprint().expect("fingerprint");
+        let ep = AiSymbolicEndpoint {
+            id: 11,
+            scope_key: "7:42:endpoint-v1".into(),
+            organization_id: 7,
+            company_id: 42,
+            endpoint_id: "endpoint-v1".into(),
+            issuer: "https://id.test".into(),
+            audience: "https://mcp.test/mcp".into(),
+            client_id: "client".into(),
+            placement_generation: 1,
+            valid_until_unix: now_unix + 7200,
+            zero_retention: true,
+            enabled: true,
+            revision: 2,
+            updated_at: Timestamp::from_micros_since_unix_epoch(now_unix * 1_000_000),
+        };
+        let payload = intake_grant_response_json(now_unix, &g, &ep, &[42], &digest);
+        assert_eq!(payload["nowUnix"], now_unix);
+        assert_eq!(payload["grant"]["scope"]["organizationId"], 7);
+        assert_eq!(payload["grant"]["scope"]["companyId"], 42);
+        assert_eq!(payload["grant"]["scope"]["actorIdentity"], "a".repeat(64));
+        assert_eq!(payload["grant"]["scope"]["subject"], "a".repeat(64));
+        assert_eq!(payload["grant"]["scope"]["roleIds"], json!([2]));
+        assert_eq!(payload["grant"]["scope"]["endpointId"], "endpoint-v1");
+        assert_eq!(payload["grant"]["scope"]["authorizationRevision"], 1);
+        assert_eq!(payload["grant"]["scope"]["privacyRevision"], 1);
+        assert_eq!(payload["grant"]["scope"]["grantRevision"], 1);
+        assert_eq!(payload["grant"]["operation"], "expense_posting_review_v1");
+        assert_eq!(payload["grant"]["profile"], "monthly_expense_review_v1");
+        assert_eq!(payload["grant"]["expiresAtUnix"], 200);
+        assert_eq!(payload["grant"]["revoked"], false);
+        assert_eq!(payload["endpoint"]["endpointId"], "endpoint-v1");
+        assert_eq!(payload["endpoint"]["zeroRetention"], true);
+        assert_eq!(payload["tenantEnabled"], true);
+        assert_eq!(payload["policyRevision"], 1);
+        assert_eq!(payload["authorizationRevision"], 1);
+        assert_eq!(payload["activeRoleIds"], json!([2]));
+        assert_eq!(payload["activeCompanyIds"], json!([42]));
+        assert_eq!(payload["interactiveMember"], true);
+        assert_eq!(payload["grantDigest"], digest);
     }
 }

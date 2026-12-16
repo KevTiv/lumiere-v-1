@@ -68,6 +68,16 @@ fn authorize(
     phase: &str,
 ) -> Result<Option<AiSymbolicRun>, String> {
     let Some(row) = ctx.db.ai_symbolic_run().run_id().find(run_id) else {
+        // Fail closed if a protected trace lost its private row.
+        if ctx
+            .db
+            .ai_agent_run()
+            .id()
+            .find(run_id)
+            .is_some_and(|run| crate::ai::skills::symbolic_run_key(&run.run_key))
+        {
+            return Err(DENIED.into());
+        }
         return Ok(None);
     };
     writer(ctx, org)?;
@@ -77,6 +87,14 @@ fn authorize(
     reauthorize(ctx, &row)?;
     native_run(ctx, &row)?;
     Ok(Some(row))
+}
+
+pub(super) fn is_reserved_checkpoint(program_ref: &str, graph_hash: &str) -> bool {
+    program_ref == PROGRAM || graph_hash == GRAPH_HASH
+}
+
+pub(super) fn is_reserved_capability(capability: &str) -> bool {
+    capability == CAPABILITY
 }
 
 // The gateway serializes a struct, so key order differs from serde_json::Value.
@@ -101,6 +119,9 @@ pub(in crate::ai) fn allow_checkpoint(
         "confirmed",
     )?
     else {
+        if is_reserved_checkpoint(&params.program_ref, &params.graph_hash) {
+            return Err(DENIED.into());
+        }
         return Ok(());
     };
     if params.status != "running"
@@ -119,6 +140,9 @@ pub(in crate::ai) fn allow_claim(
     params: &ClaimAiCapabilityExecutionParams,
 ) -> Result<(), String> {
     let Some(row) = authorize(ctx, params.run_id, org, params.company_id, "confirmed")? else {
+        if is_reserved_capability(&params.capability) {
+            return Err(DENIED.into());
+        }
         return Ok(());
     };
     if params.capability != CAPABILITY
@@ -185,6 +209,9 @@ pub(in crate::ai) fn allow_outcome(
         "completed",
     )?
     else {
+        if is_reserved_capability(&execution.capability) {
+            return Err(DENIED.into());
+        }
         return Ok(());
     };
     if execution.claimed_by != ctx.sender()

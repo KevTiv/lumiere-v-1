@@ -412,3 +412,55 @@ fn successful_runtime_acknowledgement_cannot_contain_a_result() {
     ack.output_hash = Some(state::digest(body));
     assert!(!runtime::valid_ack(&ack));
 }
+
+#[test]
+fn generic_runs_cannot_spoof_reserved_symbolic_checkpoint_or_capability() {
+    assert!(runtime::is_reserved_checkpoint(
+        "skill:symbolic_expense_review@1",
+        "0".repeat(64).as_str()
+    ));
+    assert!(runtime::is_reserved_checkpoint(
+        "skill:other@1",
+        lumiere_policy_core::symbolic::GRAPH_HASH
+    ));
+    assert!(!runtime::is_reserved_checkpoint(
+        "skill:expense_evidence_review@1",
+        "1".repeat(64).as_str()
+    ));
+    assert!(runtime::is_reserved_capability("symbolic_expense_read"));
+    assert!(!runtime::is_reserved_capability("expense_read"));
+}
+
+#[test]
+fn uncertain_run_without_pinned_observation_cannot_register_report() {
+    let mut row = reserved();
+    let source = "a".repeat(64);
+    let artifact = "b".repeat(64);
+    assert_eq!(row.transition(Confirm), Ok(true));
+    assert_eq!(row.transition(Claim), Ok(true));
+    assert_eq!(row.transition(Stop { uncertain: true }), Ok(true));
+    assert_eq!(row.state, "uncertain");
+    assert!(row.observation_sha_256.is_none());
+    assert!(row.transition(Register(82, &source, &artifact)).is_err());
+    assert!(row.transition(Pin(&source)).is_err());
+    assert!(row.transition(Claim).is_err());
+    assert!(row.transition(Confirm).is_err());
+}
+
+#[test]
+fn reservation_expires_at_exact_fifteen_minute_boundary() {
+    let mut row = reserved();
+    assert_eq!(LIFETIME_SECS, 900);
+    assert_eq!(row.verify_pins((3, 2), 900), Ok(()));
+    assert!(row.verify_pins((3, 2), 901).is_err());
+    assert_eq!(row.transition(Confirm), Ok(true));
+    assert_eq!(row.verify_pins((3, 2), 900), Ok(()));
+    assert!(row.verify_pins((3, 2), 901).is_err());
+    // Completed runs remain readable after the reservation window expires.
+    let source = "a".repeat(64);
+    let artifact = "b".repeat(64);
+    assert_eq!(row.transition(Claim), Ok(true));
+    assert_eq!(row.transition(Pin(&source)), Ok(true));
+    assert_eq!(row.transition(Register(42, &source, &artifact)), Ok(true));
+    assert_eq!(row.verify_pins((3, 2), 10_000), Ok(()));
+}

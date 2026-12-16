@@ -659,6 +659,9 @@ pub fn fork_ai_run_checked(
     authorize(ctx, organization_id)?;
     validate_key("fork_key", &params.fork_key)?;
     validate_key("child_run_key", &params.child_run_key)?;
+    if super::skills::symbolic_run_key(&params.child_run_key) {
+        return Err("use the private report run owner".into());
+    }
     let request_hash = command_hash("forked", &params);
     let event_key = event_key(organization_id, run_id, &params.idempotency_key);
     if replayed(ctx, &event_key, "forked", &request_hash)? {

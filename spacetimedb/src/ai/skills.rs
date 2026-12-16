@@ -286,6 +286,7 @@ pub fn create_ai_skill(
     if skill_key.is_empty() {
         return Err("skill_key is required".to_string());
     }
+    reject_reserved_symbolic_skill(&skill_key)?;
     if params.name.trim().is_empty() {
         return Err("name is required".to_string());
     }
@@ -363,6 +364,7 @@ pub fn upsert_ai_skill(
     if skill_key.is_empty() {
         return Err("skill_key is required".to_string());
     }
+    reject_reserved_symbolic_skill(&skill_key)?;
     if params.name.trim().is_empty() {
         return Err("name is required".to_string());
     }
@@ -520,6 +522,7 @@ pub fn upsert_ai_skill_config(
     }
 
     let skill = load_org_or_system_skill(ctx, organization_id, params.skill_id)?;
+    reject_reserved_symbolic_skill(&skill.skill_key)?;
 
     if let Some(company_id) = params.company_id {
         if company_id == 0 {
@@ -618,7 +621,8 @@ pub fn assign_team_member_skill(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "ai_team_member", "write")?;
 
-    let _skill = load_org_or_system_skill(ctx, organization_id, params.skill_id)?;
+    let skill = load_org_or_system_skill(ctx, organization_id, params.skill_id)?;
+    reject_reserved_symbolic_skill(&skill.skill_key)?;
 
     let member = ctx
         .db
@@ -747,7 +751,8 @@ pub fn create_ai_agent_run(
     }
 
     let skill = load_org_or_system_skill(ctx, organization_id, params.skill_id)?;
-    if skill.skill_key == lumiere_policy_core::symbolic::SKILL || symbolic_run_key(&run_key) {
+    reject_reserved_symbolic_skill(&skill.skill_key)?;
+    if symbolic_run_key(&run_key) {
         return Err("use the private report run owner".into());
     }
     if !skill.is_active {
@@ -1203,7 +1208,14 @@ fn load_org_or_system_skill(
     Ok(skill)
 }
 
-fn symbolic_run_key(key: &str) -> bool {
+fn reject_reserved_symbolic_skill(skill_key: &str) -> Result<(), String> {
+    if skill_key == lumiere_policy_core::symbolic::SKILL {
+        return Err("use the private report run owner".into());
+    }
+    Ok(())
+}
+
+pub(super) fn symbolic_run_key(key: &str) -> bool {
     key.strip_prefix("symbolic-").is_some_and(|suffix| {
         suffix.len() == 64
             && suffix
@@ -1311,6 +1323,8 @@ mod tests {
         for ordinary in ["run", "symbolic-manual", "symbolic-", "meter:request"] {
             assert!(!super::symbolic_run_key(ordinary));
         }
+        assert!(super::reject_reserved_symbolic_skill("symbolic_expense_review").is_err());
+        assert!(super::reject_reserved_symbolic_skill("expense_evidence_review").is_ok());
     }
 
     #[test]
