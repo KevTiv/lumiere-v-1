@@ -11,6 +11,7 @@ pub(crate) mod generation;
 pub mod low_stock;
 pub mod margin_supply;
 pub mod open_balances;
+pub mod pilot_preflight;
 pub mod render;
 pub mod service;
 pub mod stock_movement;
