@@ -72,7 +72,10 @@ pub enum AppError {
 
 impl AppError {
     pub(crate) fn is_setup_blocked(&self) -> bool {
-        matches!(self, Self::DefaultAgentNotProvisioned(_) | Self::SkillNotProvisioned(_))
+        matches!(
+            self,
+            Self::DefaultAgentNotProvisioned(_) | Self::SkillNotProvisioned(_)
+        )
     }
 
     /// Preserve skill availability failures during execution.

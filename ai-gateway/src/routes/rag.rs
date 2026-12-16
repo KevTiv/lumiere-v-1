@@ -2179,7 +2179,9 @@ pub async fn post_rag(
     .await
     .map_err(|e| AppError::Internal(e.to_string()))?;
     if release.answer_released && run_status == "completed" && !release.answer.trim().is_empty() {
-        state.analytics.capture(ProductEvent::AssistantTurnCompleted);
+        state
+            .analytics
+            .capture(ProductEvent::AssistantTurnCompleted);
     }
     let RagRelease {
         answer,

@@ -253,7 +253,9 @@ async fn bootstrap_tenant_post(
 
     let payload = serde_json::to_value(&arg).map_err(ApiError::internal)?;
     dispatch_tenant_bootstrap(&state, &session, json!([payload])).await?;
-    state.analytics.capture(lumiere_product_analytics::ProductEvent::TenantBootstrapped);
+    state
+        .analytics
+        .capture(lumiere_product_analytics::ProductEvent::TenantBootstrapped);
     Ok(Json(json!({ "ok": true })))
 }
 

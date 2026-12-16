@@ -8,7 +8,6 @@
 import { expect, test, type Page } from "@playwright/test"
 
 import {
-  selectModuleTab,
   callReducerBff,
   callReducerOwner,
   clickEntityActionAndWaitForReducer,
@@ -25,10 +24,10 @@ import {
   gotoModule,
   scalarQueryId,
   selectEntityRowById,
-  selectEntityRowByText,
   smokeName,
   submitForm,
 } from "./helpers"
+import { openProposalConversion } from "./proposal-actions"
 import { actorIdentity, canonicalRow, sessionActor } from "./sod-evidence"
 
 const some = <T,>(value: T) => ({ some: value })
@@ -230,10 +229,7 @@ test.describe("PRO-007 proposal → publish → convert lifecycle @proposals @p0
       }, { timeout: 45_000 })
       .toMatch(/Awarded/i)
 
-    await gotoModule(page, "/proposals", "proposals")
-    await selectModuleTab(page, "proposals", "proposals")
-    await selectEntityRowByText(page, proposalTitle)
-    await page.getByRole("button", { name: /convert to sale order/i }).click()
+    await openProposalConversion(page, proposalId)
     await chooseSelectOptionByValue(page, "pricelistId", pricelistId)
     await chooseSelectOptionByValue(page, "warehouseId", warehouseId)
     await submitForm(page, "convert-proposal-order")
