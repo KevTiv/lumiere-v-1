@@ -119,18 +119,32 @@ function toColor(seed: string): string {
 }
 
 
-function toPosProduct(row: Product, taxRate: number, price: number): POSProduct {
+export type PosProductRow = Partial<
+  Pick<Product, 'name' | 'defaultCode' | 'code' | 'categId' | 'qtyAvailable'>
+> & {
+  id: bigint | number | string;
+  categoryName?: string | null;
+  category?: string | null;
+};
+
+export function toPosProduct(row: PosProductRow, taxRate = 0, price = 0): POSProduct {
   const id = String(row.id);
-  const name = row.name;
+  const nameIsFallback = row.name == null;
+  const name = row.name ?? 'Product';
   const sku = row.defaultCode ?? row.code ?? '';
-  const category = String(row.categId);
+  const rawCategory =
+    row.categoryName ??
+    row.category ??
+    (row.categId != null ? String(row.categId) : undefined);
+  const categoryIsFallback = rawCategory == null;
+  const category = rawCategory == null ? 'General' : String(rawCategory);
   const stock = Number(row.qtyAvailable);
 
   return {
     id,
     name,
-    nameIsFallback: row.name == null,
-    categoryIsFallback: row.categoryName == null && row.category == null,
+    nameIsFallback,
+    categoryIsFallback,
     sku,
     price,
     taxRate,

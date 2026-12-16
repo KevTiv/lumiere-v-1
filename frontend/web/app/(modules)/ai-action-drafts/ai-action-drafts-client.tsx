@@ -1,6 +1,4 @@
 "use client"
-import { useTranslation } from "@lumiere/i18n"
-
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
