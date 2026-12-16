@@ -2001,6 +2001,16 @@
       },
       "evidence": "spacetimedb/src/data_ops/import_mapping_templates.rs: body inserts or appends a new effect without a replay guard"
     },
+    "fire_ai_draft_review": {
+      "client_facing": false,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/action_drafts.rs checks scheduled invocation and draft state",
+      "idempotency": "state_guarded",
+      "semantic_kind": "internal"
+    },
     "fire_ai_run_budget_resume": {
       "semantic_kind": "internal",
       "client_facing": false,
@@ -6340,6 +6350,206 @@
         "version": 1
       },
       "evidence": "spacetimedb/src/hr/leaves.rs: cancellation requires an approved leave in an open payroll period and preserves the original decision."
+    },
+    "run_workflow_schedule": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "request_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/workflow/designer.rs: Registered workflow worker only. Revalidates the published schedule and deduplicates UTC slots by start receipt."
+    },
+    "save_workflow_design": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/workflow/designer.rs: Company membership and workflow write permission required. New keys are unique and draft replacement requires the expected revision."
+    },
+    "control_workflow_schedule": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/workflow/designer/control.rs: Company and workflow schedule permissions required. Changes and manual starts require the current control revision."
+    },
+    "configure_ai_symbolic_endpoint": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/symbolic_proposals.rs: Platform verification of a company endpoint with expected revision and placement generation."
+    },
+    "set_ai_symbolic_endpoint_enabled": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/symbolic_proposals.rs: Company administrator consent for the exact verified endpoint revision."
+    },
+    "set_ai_symbolic_grant": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/symbolic_proposals.rs: Actor consent or revocation for a company endpoint with expected revision and bounded expiry."
+    },
+    "submit_ai_symbolic_proposal": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "request_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/symbolic_proposals.rs: Validated design inbox submission bound to the live actor grant and immutable request digest."
+    },
+    "decide_ai_symbolic_proposal": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/symbolic_proposals.rs: Owner decision on a pending design. Acceptance saves an immutable private draft in the same commit."
+    },
+    "list_ai_symbolic_proposals": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "not_applicable",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/symbolic_proposals.rs: Private scoped read of the current actor’s design inbox."
+    },
+    "list_ai_symbolic_consent": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "not_applicable",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/symbolic_proposals.rs: Private scoped read of operator, tenant activation, and current actor consent state."
+    },
+    "resolve_ai_symbolic_intake_grant": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "not_applicable",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/symbolic_proposals.rs: Service-only live grant and endpoint resolution restricted to symbolic_proposal_intake."
+    },
+    "reserve_ai_symbolic_run": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "request_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/symbolic_runs.rs: Private owner reservation bound to a reviewed draft version, company and request digest."
+    },
+    "confirm_ai_symbolic_run": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/symbolic_runs.rs: Explicit owner confirmation of the exact pending reservation."
+    },
+    "cancel_ai_symbolic_run": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/symbolic_runs.rs: Owner cancellation of an existing scoped reservation."
+    },
+    "claim_ai_symbolic_run": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/symbolic_runs.rs: Trusted service claim of a confirmed, unexpired reservation."
+    },
+    "pin_ai_symbolic_observation": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/symbolic_runs.rs: Trusted service records the exact private observation digest on a claimed run."
+    },
+    "register_ai_symbolic_report": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/symbolic_runs.rs: Trusted service binds an existing report and artifact digest to a pinned run."
+    },
+    "fail_ai_symbolic_run": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/symbolic_runs.rs: Trusted service closes an unfinished run without recording private error details."
+    },
+    "get_ai_symbolic_run": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "not_applicable",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/symbolic_runs.rs: Private owner read by scoped request identifier."
+    },
+    "get_ai_symbolic_report_run": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "not_applicable",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/symbolic_runs.rs: Private owner read by scoped report identifier."
     }
   }
 }

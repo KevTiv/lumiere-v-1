@@ -15,3 +15,81 @@ jobs:
     with:
       source_ref: ${{ github.event.pull_request.head.sha }}
       production: false
+
+  generate-preview:
+    needs: preview
+    if: github.event.pull_request.draft && github.head_ref == 'codex/draft-backend-reconciliation-module-preview'
+    runs-on: ubuntu-latest
+    env:
+      SPACETIME_CLI_VERSION: '2.8.2'
+      STDB_MODULE: lumiere-reconcile-preview
+      STDB_SCHEMA_SERVER: local
+      STDB_SCHEMA_HOST: http://127.0.0.1:3000
+      STDB_GENERATE_WASM: .ci/contracts-module.wasm
+      C0_ENFORCE_TENANT_OWNERSHIP: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/prepare-contracts
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: .
+          cache-on-failure: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: contracts-module
+          path: .ci
+      - uses: ./.github/actions/setup-spacetime-cli
+        with:
+          version: ${{ env.SPACETIME_CLI_VERSION }}
+      - name: Extract exact schema and raw SDKs on isolated loopback
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          sha256sum .ci/contracts-module.wasm
+          nohup spacetime start --listen-addr 127.0.0.1:3000 > /tmp/lumiere-reconcile-preview.log 2>&1 &
+          for attempt in {1..60}; do
+            if curl -fsS -X POST http://127.0.0.1:3000/v1/identity >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS -X POST http://127.0.0.1:3000/v1/identity >/dev/null
+          spacetime publish "$STDB_MODULE" --bin-path .ci/contracts-module.wasm --server local --delete-data=always -y --no-config
+          make schema-snapshot generate-stdb-rust-sdk generate-stdb-ts-sdk STDB_MODULE="$STDB_MODULE"
+      - name: Preserve raw source extraction for local integration
+        uses: actions/upload-artifact@v4
+        with:
+          name: reconciliation-raw-schema-and-sdks
+          path: |
+            .contracts-staging/module-schema.json
+            .contracts-staging/bindings
+            .contracts-staging/ts/generated
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+      - name: Generate the candidate without release or publication
+        run: |
+          set -euo pipefail
+          make generate-presentation-schemas codegen STDB_MODULE="$STDB_MODULE"
+          python3 scripts/verify-contract-ir.py .contracts-staging/ir/lumiere-contract-ir-v2.json --require-clean
+          python3 scripts/verify-agent-capability-artifact.py .contracts-staging/ir/agent-capability-registry-v1.json
+          mkdir -p "$RUNNER_TEMP/reconciliation-preview"
+          git rev-parse HEAD > "$RUNNER_TEMP/reconciliation-preview/source-sha.txt"
+          sha256sum .ci/contracts-module.wasm > "$RUNNER_TEMP/reconciliation-preview/wasm.sha256"
+          git diff --binary > "$RUNNER_TEMP/reconciliation-preview/generated-source.patch"
+          git diff --name-status > "$RUNNER_TEMP/reconciliation-preview/generated-source-paths.txt"
+          sha256sum .contracts-staging/manifests/pg_ddl/migrations/*.sql > "$RUNNER_TEMP/reconciliation-preview/migrations.sha256"
+      - name: Preserve generated candidate for review (never publish)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reconciliation-generated-candidate
+          path: |
+            .contracts-staging
+            ${{ runner.temp }}/reconciliation-preview
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7

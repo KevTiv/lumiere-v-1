@@ -1,4 +1,12 @@
 {
+  "change_formality_rule": [
+    "formalities",
+    "tax-deadlines"
+  ],
+  "change_formality": [
+    "formalities",
+    "tax-deadlines"
+  ],
   "create_ai_reducer_allowlist": [
     "ai-reducer-allowlist"
   ],
