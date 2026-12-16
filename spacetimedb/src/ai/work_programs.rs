@@ -4,6 +4,7 @@
 //! publication, storage or evidence authority. Runtime admission and independent
 //! certification remain separate. All rows participate in canonical commits.
 
+use lumiere_policy_core::symbolic::{ManifestV2, SKILL as SYMBOLIC_SKILL};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
@@ -224,7 +225,7 @@ pub fn save_ai_work_program_draft(
             owner_identity: ctx.sender(),
             program_id: head.id,
             revision,
-            manifest_hash: digest(canonical.as_bytes()),
+            manifest_hash: manifest.manifest_hash,
             manifest_json: canonical,
             graph_hash: manifest.graph_hash,
             application_contract: manifest.application_contract,
@@ -286,6 +287,11 @@ pub fn nominate_ai_work_program_output(
         || version.owner_identity != ctx.sender()
     {
         return Err("work program version is outside the caller scope".into());
+    }
+    // A symbolic report can only be linked by its protected report owner.
+    // Generic run artifact JSON is never an admissible source for this skill.
+    if version.reviewed_skill_key == SYMBOLIC_SKILL {
+        return Err("symbolic reports require the protected report owner".into());
     }
     let run = ctx
         .db
@@ -428,9 +434,46 @@ fn audited_changes(
     Ok(changes)
 }
 
-fn prepare_manifest(raw: &str) -> Result<(DraftManifest, String), String> {
+struct PreparedDraft {
+    program_key: String,
+    version: u64,
+    graph_hash: String,
+    application_contract: String,
+    reviewed_skill_key: String,
+    manifest_hash: String,
+}
+
+fn prepare_manifest(raw: &str) -> Result<(PreparedDraft, String), String> {
     if raw.len() > MAX_MANIFEST_BYTES {
         return Err("work program manifest exceeds 64 KiB".into());
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Schema {
+        schema_version: u32,
+    }
+    let schema: Schema = serde_json::from_str(raw).map_err(|_| "invalid manifest schema")?;
+    if schema.schema_version == 2 {
+        // Decode the original bytes with the same strict codec as the gateway.
+        // Save only the unbound design through the existing revision, request,
+        // audit and organization commit transaction.
+        let v2 = ManifestV2::parse(raw.as_bytes())?;
+        let canonical = v2.canonical()?;
+        let manifest_hash = v2.content_hash()?;
+        return Ok((
+            PreparedDraft {
+                program_key: v2.program_key,
+                version: v2.version,
+                graph_hash: v2.graph_hash,
+                application_contract: v2.application_contract,
+                reviewed_skill_key: v2.reviewed_skill_key,
+                manifest_hash,
+            },
+            canonical,
+        ));
+    }
+    if schema.schema_version != 1 {
+        return Err("unsupported manifest schema".into());
     }
     let manifest: DraftManifest = serde_json::from_str(raw)
         .map_err(|error| format!("invalid work program manifest: {error}"))?;
@@ -476,7 +519,17 @@ fn prepare_manifest(raw: &str) -> Result<(DraftManifest, String), String> {
     if canonical.len() > MAX_MANIFEST_BYTES {
         return Err("canonical manifest exceeds 64 KiB".into());
     }
-    Ok((manifest, canonical))
+    Ok((
+        PreparedDraft {
+            program_key: manifest.program_key,
+            version: manifest.version,
+            graph_hash: manifest.graph_hash,
+            application_contract: manifest.application_contract,
+            reviewed_skill_key: manifest.reviewed_skill_key,
+            manifest_hash: digest(canonical.as_bytes()),
+        },
+        canonical,
+    ))
 }
 
 fn source_artifact(raw: Option<&str>, index: u32) -> Result<(String, u32), String> {
@@ -634,6 +687,30 @@ mod tests {
                 "accepted {key}"
             );
         }
+    }
+
+    #[test]
+    fn symbolic_versions_preserve_v1_and_bind_only_canonical_v2() {
+        let v1 = manifest().to_string();
+        let (old, canonical) = prepare_manifest(&v1).unwrap();
+        assert_eq!(old.manifest_hash, digest(canonical.as_bytes()));
+        let golden = include_str!("../../../crates/policy-core/src/symbolic/expense-v2.json");
+        let (prepared, bytes) = prepare_manifest(golden).unwrap();
+        assert_eq!(bytes, golden.trim_end());
+        assert_eq!(prepared.version, u64::MAX);
+        assert_eq!(
+            prepared.manifest_hash,
+            "1373ed95f7aa0bf766a6729b33f233f83e7b081c853f1d2f192e7266b3c5ce0e"
+        );
+        assert_ne!(prepared.manifest_hash, digest(bytes.as_bytes()));
+        assert!(prepare_manifest(
+            &golden.replace("posting\",\"count_and_total", "count_and_total\",\"posting")
+        )
+        .is_err());
+        assert!(prepare_manifest(&golden.replacen('{', r#"{"schemaVersion":1,"#, 1)).is_err());
+        assert!(
+            prepare_manifest(&golden.replace("schemaVersion\":2", "schemaVersion\":3")).is_err()
+        );
     }
 
     #[test]
