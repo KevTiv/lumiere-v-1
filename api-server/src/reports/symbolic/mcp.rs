@@ -24,6 +24,9 @@ use super::{
     },
 };
 
+#[cfg(test)]
+mod interop_tests;
+pub(in crate::reports) mod jwks;
 pub(in crate::reports) mod oauth;
 #[cfg(test)]
 mod tests;

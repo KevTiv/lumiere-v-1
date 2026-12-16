@@ -118,14 +118,43 @@ The tool definition is pinned statically in `api-server/src/reports/symbolic/mcp
 - Valid authenticated token missing exact scope `reports.expense.propose` → `403 Forbidden`:
   `WWW-Authenticate: Bearer resource_metadata="https://<host>/.well-known/oauth-protected-resource<path>", scope="reports.expense.propose", error="insufficient_scope"`
 
-### 5.3 Token Validation (RFC 7662 & RFC 8707 / Asymmetric JWT)
+### 5.3 Token Validation (RFC 7662, Pinned Asymmetric JWT & Live Cached HTTPS JWKS)
 1. **Introspection (RFC 7662):** `POST <https-introspection-url>` with `application/x-www-form-urlencoded` (`token=<bearer>&token_type_hint=access_token`), authenticated via RFC 7662 resource-server credentials (`ClientSecretBasic` or dedicated introspection bearer), `no_proxy()`, `redirect::Policy::none()`, 10 s timeout, 64 KiB body limit, `application/json` content-type. Requires `active == true` and `token_type` (if present) equal to `Bearer` (case-insensitive).
-2. **Asymmetric JWT (optional backend):** Verifies signature against host-pinned `JwkSet` using explicit asymmetric algorithm allowlist (`RS256/384/512`, `PS256/384/512`, `ES256/384`, `EdDSA`). Rejects `HS*`, `none`, `jku`, `x5u`, `jwk`, missing/invalid `kid`, and non-access-token `typ`.
-3. **Claim Checks (both backends):**
+2. **Asymmetric JWT — Pinned or Live Cached HTTPS JWKS (`mcp/jwks.rs` + `mcp/oauth.rs`):**
+   - Supports both static host-pinned `JwkSet` (`OAuthBackend::Jwt`) and live rotating HTTPS JWKS (`OAuthBackend::LiveJwks` backed by `CachedJwksClient`).
+   - Explicit asymmetric signing algorithm allowlist only (`RS256/384/512`, `PS256/384/512`, `ES256/384`, `EdDSA`); unconditionally rejects `HS*`, `none`, `jku`, `x5u`, `jwk`, missing/invalid `kid`, non-access-token `typ`, non-signature `use`, and key-algorithm mismatches.
+   - **`CachedJwksClient` (`mcp/jwks.rs`)**:
+     - Enforces strict HTTPS URL (no userinfo, query, or fragment), `no_proxy()`, `redirect::Policy::none()`, 10 s timeout, strict `application/json` content-type, bounded streaming read (`<= 64 KiB`), and `<= 128` keys.
+     - Filters fetched keysets to asymmetric public signing keys (`RSA`, `EC`, `OKP`) and unconditionally rejects symmetric `oct` keys (and ambiguous duplicate `kid` entries) even if returned by the IdP.
+     - Enforces bounded cache TTL (`1 s..=3600 s`) and bounded minimum refresh interval (`1 s..=300 s`) with single-flight refresh coalescing so `kid`-miss traffic cannot trigger refresh storms against the IdP. On expiry or `kid` miss (when cooldown permits), refreshes once and fails closed (`None`) without leaking upstream HTTP errors or key material.
+3. **Server-Side Subject Directory (`SubjectDirectory` in `mcp/oauth.rs`):**
+   - Production JSON-backed `SubjectMapper` loaded via `SubjectDirectory::from_json_bytes(&[u8])` (`schemaVersion: 1`, `#[serde(deny_unknown_fields, rename_all = "camelCase")]`, bounded `<= 256 KiB`):
+     ```json
+     {
+       "schemaVersion": 1,
+       "entries": [
+         {
+           "issuer": "https://auth.example.com",
+           "externalSubject": "idp-user-01J9XYZ",
+           "clientId": "claude-expense-client",
+           "organizationId": 1,
+           "companyId": 1,
+           "endpointId": "mcp-expense-pilot",
+           "actorIdentity": "<64-lowercase-hex-spacetimedb-identity>",
+           "expectedGrantRevision": 1
+         }
+       ]
+     }
+     ```
+   - Fails closed at load time on unknown fields, oversized payloads, non-HTTPS `issuer`, wildcard or malformed `externalSubject`/`clientId`, non-canonical `actorIdentity`, zero `organizationId`/`companyId`/`expectedGrantRevision`, or duplicate `(issuer, externalSubject, clientId)` keys. Redacts `Debug` output to entry count only.
+4. **Deployment Cohesion Validator (`OAuthHostConfig` in `mcp/oauth.rs`):**
+   - Validates cohesion across `Endpoint`, `OAuthBackend`, `SubjectDirectory`, and `IntakePrincipal` before constructing runtime verifiers/hosts: enforces strict HTTPS `resource` and `issuer`, strict duplicate-free HTTPS `origins`, asymmetric-only JWT algorithms, non-empty `SubjectDirectory`, exact `issuer` alignment for every mapped subject, and exact `organization_id` alignment against `IntakePrincipal`.
+   - Always constructs with `enabled == false` (default-off posture) and redacts credentials/subjects in `Debug` output.
+5. **Claim Checks (all backends):**
    - `iss == endpoint.issuer` (exact string equality; HTTPS URL)
    - `aud` (string or array `<= 32` valid identifiers) contains exact `endpoint.resource` (RFC 8707 resource indicator)
    - `client_id` (or `azp` if JWT; if both present, must be identical) is non-empty valid identifier
-   - `sub` is non-empty valid identifier, explicitly mapped server-side via `SubjectMapper` on `(iss, sub, client_id)` to canonical 64-hex `actor_identity` + `(organization_id, company_id, endpoint_id)` (never read from request body)
+   - `sub` is non-empty valid identifier, explicitly mapped server-side via `SubjectMapper` (`SubjectDirectory` / `StaticSubjectMapper`) on `(iss, sub, client_id)` to canonical 64-hex `actor_identity` + `(organization_id, company_id, endpoint_id)` (never read from request body)
    - `exp > now_unix` (checked against verifier clock AND live SpacetimeDB `nowUnix`)
    - `nbf` (if present): `0 < nbf <= now_unix + clock_skew` and `nbf < exp` (default `clock_skew = 0`, max configurable `30 s`)
    - `iat` (if present): `0 < iat <= now_unix + clock_skew` and `iat < exp`
@@ -155,7 +184,8 @@ The tool definition is pinned statically in `api-server/src/reports/symbolic/mcp
 | Canonical `design_json` | `<= 1,024` bytes | SpacetimeDB `symbolic_proposals.rs` |
 | Bearer token length | `<= 16 KiB` (`16,384` bytes) | `mcp/oauth.rs` (`MAX_BEARER_BYTES`) |
 | JSON-RPC string `id` length | `<= 128` bytes | `mcp/wire.rs` |
-| Introspection response body | `<= 64 KiB`, `10 s` timeout | `mcp/oauth.rs` |
+| Introspection / live JWKS response body | `<= 64 KiB`, `10 s` timeout (JWKS TTL `1 s..=3600 s`, refresh cooldown `1 s..=300 s`) | `mcp/oauth.rs`, `mcp/jwks.rs` |
+| Server-side `SubjectDirectory` JSON | `<= 256 KiB`, `schemaVersion: 1`, `deny_unknown_fields`, unique `(iss, sub, client_id)` | `mcp/oauth.rs` |
 | Native grant resolution body | `<= 64 KiB`, `15 s` timeout | `lifecycle.rs` |
 | Native proposal commit timeout | `20 s` timeout | `lifecycle.rs` |
 | Pending proposals per actor | `<= 20` active pending (across companies/clients) | SpacetimeDB `submit_ai_symbolic_proposal` |
@@ -210,6 +240,7 @@ Four independent kill-switches exist, ordered from broadest to narrowest blast r
   5. Sends `notifications/initialized` with `MCP-Protocol-Version: 2025-11-25` → receives `202 Accepted`.
   6. Calls `tools/list` → discovers `lumiere_propose_expense_review` with `readOnlyHint: false`, `idempotentHint: true`.
   7. Calls `tools/call` with UUIDv4 `requestId` and 3-block `proposal` → receives `"Request received. Open Reports in Lumière."`
+- **Loopback Wire Conformance Status:** Full synthetic loopback handshake (RFC 9728 `401` challenge + metadata → live JWKS RS256 JWT → `initialize` → `notifications/initialized` → `ping` → `tools/list` parity with `public-tool-v1.json` → `tools/call` + identical replay + conflicting replay → post-revocation `403`) is verified in `api-server/src/reports/symbolic/mcp/interop_tests.rs`. Live production Claude connector registration and execution remain **unverified / pending**.
 - **Known Integration Requirements Before Live Testing:**
   - Confirm external OAuth AS supports RFC 8414 metadata, RFC 8707 `resource` audience binding, PKCE `S256`, and either RFC 7662 introspection or RS256/ES256/EdDSA access tokens.
   - Confirm whether Claude's production connector currently negotiates `2025-11-25` cleanly or requires backwards-negotiated `2025-06-18` support (currently intentionally pinned strictly to `2025-11-25`).
@@ -217,6 +248,7 @@ Four independent kill-switches exist, ordered from broadest to narrowest blast r
 
 #### ChatGPT (OpenAI MCP / Apps SDK)
 - **Expected Handshake:** Follows the same RFC 9728 → RFC 8414 → OAuth 2.1 + PKCE + RFC 8707 → Streamable HTTP `initialize` → `notifications/initialized` → `tools/list` → `tools/call` sequence.
+- **Loopback Wire Conformance Status:** Full synthetic loopback handshake (`GET`/`DELETE` `405 Allow: POST`, `Accept` negotiation, `initialize` version negotiation to `2025-11-25`, `notifications/initialized`, `resources/list` & `prompts/list` `404`/`-32601`, `403 error="insufficient_scope"` challenge, and zero-leak `tools/call` via RFC 7662 introspection) is verified in `api-server/src/reports/symbolic/mcp/interop_tests.rs`. Live production ChatGPT connector registration and execution remain **unverified / pending**.
 - **Known Integration Requirements Before Live Testing:**
   - Verify ChatGPT's connector handles `405 Method Not Allowed` on `GET` gracefully (stateless Streamable HTTP).
   - Verify ChatGPT respects `annotations.readOnlyHint: false` (triggers user confirmation UI before invoking write tool) and does not require `outputSchema` or Apps SDK `_meta["openai/outputTemplate"]` extensions for plain text tool responses.
@@ -238,10 +270,14 @@ Four independent kill-switches exist, ordered from broadest to narrowest blast r
 The following controls are verified by automated tests in this repository (using local loopback HTTP servers, synthetic RSA keys, synthetic SpacetimeDB stubs, and isolated Playwright/Chromium runs):
 - **Static tool contract:** `public-tool-v1.json` schema parity with `monthly-expense-review-v1.json` and zero ERP/instance data leakage (`api-server/src/reports/symbolic/mcp/tests.rs`).
 - **Compiler & wire strictness:** Duplicate JSON key rejection via `RawValue`, 16 KiB proposal cap, 20 KiB RPC cap, exact 3-block permutation, strict lowercase UUIDv4 `requestId`, rejection of unknown fields, `resources/*`, malformed envelopes, and bad HTTP methods/headers (`compiler.rs`, `mcp/tests.rs`).
-- **OAuth 2.0 validation (`mcp/oauth.rs`):**
+- **OAuth 2.1 validation, live HTTPS JWKS & deployment cohesion (`mcp/oauth.rs`, `mcp/jwks.rs`):**
   - Loopback HTTP RFC 7662 introspection (active/inactive, issuer mismatch, audience mismatch, expired `exp`, future `nbf`, future/invalid `iat`, missing scope → `403 insufficient_scope`, unmapped `sub`, non-Bearer `token_type`, HTTP redirect denial, oversized response denial, non-JSON content-type denial).
-  - Asymmetric RS256 JWT verification with real RSA keypair (`jsonwebtoken` + `rsa`), rejecting `HS256` symmetric algorithms, unknown `kid`, tampered signature, `jku`/`jwk` header injection, and non-access-token `typ`.
-  - Server-side `SubjectMapper` enforcing canonical 64-hex `actor_identity` without trusting any client-supplied body field.
+  - Asymmetric RS256 JWT verification with real RSA keypairs (`jsonwebtoken` + `rsa`), rejecting `HS256` symmetric algorithms, unknown `kid`, tampered signature, `jku`/`jwk` header injection, and non-access-token `typ`.
+  - Live loopback HTTPS/loopback JWKS caching (`CachedJwksClient` + `OAuthBackend::LiveJwks` in `mcp/interop_tests.rs`): key rotation from `key-v1` → `key-v2`, retired `key-v1` rejection, unknown-`kid` anti-storm refresh rate limiting (`min_refresh_interval`), cache TTL expiry forced refresh, symmetric `oct` JWK injection rejection, and transport hardening (HTTPS-only production URL, bounded TTL/cooldown, redirect/non-JSON/oversized rejection).
+  - Server-side `SubjectDirectory::from_json_bytes` & `OAuthHostConfig` fail-closed validation (`mcp/interop_tests.rs`): rejects duplicate `(issuer, externalSubject, clientId)` keys, non-HTTPS issuers, non-canonical actor identities, zero org/company/grant-revision IDs, wildcard identifiers, unknown fields, oversized JSON (`> 256 KiB`), empty directories, issuer/organization mismatches against `Endpoint` and `IntakePrincipal`, and enforces default `enabled == false` with redacted `Debug` output.
+- **External client loopback wire-protocol conformance (`mcp/interop_tests.rs`):**
+  - **Claude Remote MCP conformance (synthetic loopback):** Unauthenticated `401` with exact RFC 9728 `WWW-Authenticate` (`Cache-Control: no-store`), `GET /.well-known/oauth-protected-resource<path>` exact JSON, authenticated `initialize` (`2025-11-25`), `notifications/initialized` (`202` empty body), `ping`, `tools/list` byte-exact match against `public-tool-v1.json`, `tools/call` fixed acknowledgement + identical replay + conflicting replay (`-32602 Request ID conflict`), and immediate post-revocation `403` on both `tools/list` and `tools/call`.
+  - **ChatGPT MCP connector conformance (synthetic loopback):** `GET` & `DELETE` returning `405 Allow: POST`, `Accept` header enforcement, `initialize` version negotiation down/up to `2025-11-25`, `resources/list` & `prompts/list` returning `404` / `-32601`, insufficient-scope token returning `403` with `error="insufficient_scope"`, and `tools/call` verifying zero ERP data, internal IDs, secrets, or grant digests in any response.
 - **Dedicated intake identity & live native grant binding (`lifecycle.rs`, `mcp/tests.rs`):**
   - `IntakePrincipal` rejects empty/malformed tokens and rejects reuse of browser, ERP, API admin, and `ai_spend_writer` tokens.
   - `handle_native_delegated` rejects any incoming OAuth bearer equal to the dedicated intake token.

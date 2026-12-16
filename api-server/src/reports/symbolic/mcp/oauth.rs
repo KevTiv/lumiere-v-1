@@ -1,5 +1,6 @@
-//! OAuth 2.0 token verification (RFC 7662 introspection and asymmetric JWT)
-//! with server-side subject-to-canonical-actor mapping.
+//! OAuth 2.1 token verification (RFC 7662 introspection, pinned asymmetric JWT,
+//! and live cached HTTPS JWKS) with server-side subject-to-canonical-actor
+//! mapping and deployment cohesion validation.
 //!
 //! No fallback to browser sessions, WorkOS cookies, ERP tokens, or report
 //! writer tokens. All verification failures are opaque to remote callers.
@@ -11,17 +12,29 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use jsonwebtoken::{decode, decode_header, jwk::JwkSet, Algorithm, DecodingKey, Validation};
+use jsonwebtoken::{
+    decode, decode_header,
+    jwk::{Jwk, JwkSet, KeyAlgorithm},
+    Algorithm, DecodingKey, Validation,
+};
 use lumiere_policy_core::tenant_privacy::recipient::RecipientScope;
 use serde::Deserialize;
 use url::Url;
 
-use super::{https_url, media_type, TokenVerifier, VerifiedToken, REQUIRED_SCOPE};
+use super::{
+    https_url,
+    jwks::{is_allowed_asymmetric_jwk, CachedJwksClient},
+    media_type, Endpoint, TokenVerifier, VerifiedToken, REQUIRED_SCOPE,
+};
+use crate::reports::symbolic::lifecycle::{
+    IntakeCredentialError, IntakePrincipal, NativeIntakeHost,
+};
 
 const MAX_BEARER_BYTES: usize = 16 * 1024;
 const MAX_INTROSPECTION_RESPONSE_BYTES: usize = 64 * 1024;
+const MAX_SUBJECT_DIRECTORY_BYTES: usize = 256 * 1024;
+const SUBJECT_DIRECTORY_SCHEMA_VERSION: u32 = 1;
 const MAX_CLAIM_LEN: usize = 512;
-#[allow(dead_code)] // Used by with_clock_skew_secs once MCP host wiring is mounted.
 const MAX_ALLOWED_CLOCK_SKEW_SECS: i64 = 30;
 const INTROSPECTION_TIMEOUT_SECS: u64 = 10;
 
@@ -39,6 +52,8 @@ pub(in crate::reports) enum OAuthRejection {
 pub(in crate::reports) enum OAuthConfigError {
     #[error("invalid https url")]
     InvalidUrl,
+    #[error("invalid https origin")]
+    InvalidOrigin,
     #[error("invalid oauth client credential")]
     InvalidCredential,
     #[error("forbidden or unsupported jwt algorithm")]
@@ -47,6 +62,16 @@ pub(in crate::reports) enum OAuthConfigError {
     InvalidClockSkew,
     #[error("invalid subject mapping entry")]
     InvalidSubjectMapping,
+    #[error("invalid or oversized subject directory json")]
+    InvalidSubjectDirectory,
+    #[error("duplicate subject mapping entry")]
+    DuplicateSubjectMapping,
+    #[error("subject directory must contain at least one verified entry")]
+    EmptySubjectDirectory,
+    #[error("subject directory issuer does not match endpoint issuer")]
+    IssuerMismatch,
+    #[error("subject directory organization does not match intake principal")]
+    OrganizationMismatch,
     #[error("failed to construct hardened http client")]
     HttpClientBuild,
 }
@@ -153,6 +178,146 @@ impl SubjectMapper for StaticSubjectMapper {
             .get(&(issuer.to_owned(), subject.to_owned(), client_id.to_owned()))
             .filter(|entry| entry.is_valid())
             .cloned()
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct WireSubjectDirectory {
+    schema_version: u32,
+    entries: Vec<WireSubjectEntry>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct WireSubjectEntry {
+    issuer: String,
+    external_subject: String,
+    client_id: String,
+    organization_id: u64,
+    company_id: u64,
+    endpoint_id: String,
+    actor_identity: String,
+    #[serde(default)]
+    expected_grant_revision: Option<u64>,
+}
+
+/// Production server-side subject directory loaded from strict, schema-validated
+/// JSON. Rejects unknown fields, oversized payloads (`> 256 KiB`), non-HTTPS
+/// issuers, wildcard identifiers, non-canonical actor identities, zero tenant
+/// or company IDs, and duplicate `(issuer, external_subject, client_id)` keys.
+#[derive(Clone)]
+pub(in crate::reports) struct SubjectDirectory {
+    entries: BTreeMap<String, BTreeMap<String, BTreeMap<String, MappedSubject>>>,
+    len: usize,
+}
+
+impl std::fmt::Debug for SubjectDirectory {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SubjectDirectory")
+            .field("entry_count", &self.len)
+            .finish_non_exhaustive()
+    }
+}
+
+impl SubjectDirectory {
+    /// Parse and validate a server-side subject directory from UTF-8 JSON bytes.
+    pub(in crate::reports) fn from_json_bytes(bytes: &[u8]) -> Result<Self, OAuthConfigError> {
+        if bytes.is_empty() || bytes.len() > MAX_SUBJECT_DIRECTORY_BYTES {
+            return Err(OAuthConfigError::InvalidSubjectDirectory);
+        }
+
+        let wire: WireSubjectDirectory =
+            serde_json::from_slice(bytes).map_err(|_| OAuthConfigError::InvalidSubjectDirectory)?;
+        if wire.schema_version != SUBJECT_DIRECTORY_SCHEMA_VERSION {
+            return Err(OAuthConfigError::InvalidSubjectDirectory);
+        }
+
+        let mut entries: BTreeMap<String, BTreeMap<String, BTreeMap<String, MappedSubject>>> =
+            BTreeMap::new();
+        let mut len = 0usize;
+
+        for entry in wire.entries {
+            let mapped = MappedSubject {
+                organization_id: entry.organization_id,
+                company_id: entry.company_id,
+                endpoint_id: entry.endpoint_id,
+                actor_identity: entry.actor_identity,
+                expected_grant_revision: entry.expected_grant_revision,
+            };
+            if https_url(&entry.issuer).is_none()
+                || !is_valid_identifier(&entry.external_subject)
+                || !is_valid_identifier(&entry.client_id)
+                || !mapped.is_valid()
+            {
+                return Err(OAuthConfigError::InvalidSubjectMapping);
+            }
+
+            let by_client = entries
+                .entry(entry.issuer)
+                .or_default()
+                .entry(entry.external_subject)
+                .or_default();
+            if by_client.contains_key(&entry.client_id) {
+                return Err(OAuthConfigError::DuplicateSubjectMapping);
+            }
+            by_client.insert(entry.client_id, mapped);
+            len = len.saturating_add(1);
+        }
+
+        Ok(Self { entries, len })
+    }
+
+    #[allow(dead_code)] // Directory inspection accessor for host startup validation.
+    #[must_use]
+    pub(in crate::reports) fn len(&self) -> usize {
+        self.len
+    }
+
+    #[must_use]
+    pub(in crate::reports) fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    #[must_use]
+    pub(in crate::reports) fn all_match_issuer(&self, expected_issuer: &str) -> bool {
+        self.entries.keys().all(|issuer| issuer == expected_issuer)
+    }
+
+    #[must_use]
+    pub(in crate::reports) fn all_match_organization(&self, expected_org_id: u64) -> bool {
+        self.entries
+            .values()
+            .flat_map(BTreeMap::values)
+            .flat_map(BTreeMap::values)
+            .all(|mapped| mapped.organization_id == expected_org_id)
+    }
+}
+
+impl SubjectMapper for SubjectDirectory {
+    async fn map_subject(
+        &self,
+        issuer: &str,
+        subject: &str,
+        client_id: &str,
+    ) -> Option<MappedSubject> {
+        self.entries
+            .get(issuer)?
+            .get(subject)?
+            .get(client_id)
+            .filter(|entry| entry.is_valid())
+            .cloned()
+    }
+}
+
+impl SubjectMapper for Arc<SubjectDirectory> {
+    async fn map_subject(
+        &self,
+        issuer: &str,
+        subject: &str,
+        client_id: &str,
+    ) -> Option<MappedSubject> {
+        self.as_ref().map_subject(issuer, subject, client_id).await
     }
 }
 
@@ -304,10 +469,226 @@ fn is_asymmetric_algorithm(alg: Algorithm) -> bool {
     )
 }
 
+fn key_algorithm_matches(key_alg: KeyAlgorithm, alg: Algorithm) -> bool {
+    matches!(
+        (key_alg, alg),
+        (KeyAlgorithm::RS256, Algorithm::RS256)
+            | (KeyAlgorithm::RS384, Algorithm::RS384)
+            | (KeyAlgorithm::RS512, Algorithm::RS512)
+            | (KeyAlgorithm::PS256, Algorithm::PS256)
+            | (KeyAlgorithm::PS384, Algorithm::PS384)
+            | (KeyAlgorithm::PS512, Algorithm::PS512)
+            | (KeyAlgorithm::ES256, Algorithm::ES256)
+            | (KeyAlgorithm::ES384, Algorithm::ES384)
+            | (KeyAlgorithm::EdDSA, Algorithm::EdDSA)
+    )
+}
+
+fn validate_backend(backend: &OAuthBackend) -> Result<(), OAuthConfigError> {
+    match backend {
+        OAuthBackend::Introspection(_) => Ok(()),
+        OAuthBackend::Jwt(config) => {
+            if config.algorithms.is_empty()
+                || config
+                    .algorithms
+                    .iter()
+                    .any(|alg| !is_asymmetric_algorithm(*alg))
+            {
+                return Err(OAuthConfigError::UnsupportedAlgorithm);
+            }
+            Ok(())
+        }
+        OAuthBackend::LiveJwks {
+            allowed_algorithms, ..
+        } => {
+            if allowed_algorithms.is_empty()
+                || allowed_algorithms
+                    .iter()
+                    .any(|alg| !is_asymmetric_algorithm(*alg))
+            {
+                return Err(OAuthConfigError::UnsupportedAlgorithm);
+            }
+            Ok(())
+        }
+    }
+}
+
 #[derive(Clone)]
 pub(in crate::reports) enum OAuthBackend {
     Introspection(IntrospectionConfig),
     Jwt(JwtConfig),
+    LiveJwks {
+        client: Arc<CachedJwksClient>,
+        allowed_algorithms: Vec<Algorithm>,
+    },
+}
+
+/// Production deployment cohesion validator pairing an MCP `Endpoint`,
+/// `OAuthBackend`, server-side `SubjectDirectory`, and dedicated
+/// `IntakePrincipal`. Defaults strictly to `enabled = false`.
+#[allow(dead_code)] // Intentionally unmounted host configuration validator until review completes.
+pub(in crate::reports) struct OAuthHostConfig {
+    enabled: bool,
+    resource: String,
+    issuer: String,
+    origins: Vec<String>,
+    backend: OAuthBackend,
+    subjects: SubjectDirectory,
+    principal: IntakePrincipal,
+    clock_skew_secs: i64,
+}
+
+impl std::fmt::Debug for OAuthHostConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let backend_kind = match &self.backend {
+            OAuthBackend::Introspection(_) => "Introspection",
+            OAuthBackend::Jwt(_) => "Jwt",
+            OAuthBackend::LiveJwks { .. } => "LiveJwks",
+        };
+        f.debug_struct("OAuthHostConfig")
+            .field("enabled", &self.enabled)
+            .field("resource", &self.resource)
+            .field("issuer", &self.issuer)
+            .field("origin_count", &self.origins.len())
+            .field("backend", &backend_kind)
+            .field("subjects", &self.subjects)
+            .field("principal", &self.principal)
+            .field("clock_skew_secs", &self.clock_skew_secs)
+            .finish()
+    }
+}
+
+#[allow(dead_code)] // Intentionally unmounted host configuration builder until review completes.
+impl OAuthHostConfig {
+    /// Validate cohesion across `resource`, `issuer`, HTTPS `origins`,
+    /// `OAuthBackend`, `SubjectDirectory`, and `IntakePrincipal`.
+    /// Constructs in the default-off (`enabled == false`) posture.
+    pub(in crate::reports) fn new(
+        resource: impl Into<String>,
+        issuer: impl Into<String>,
+        origins: Vec<String>,
+        backend: OAuthBackend,
+        subjects: SubjectDirectory,
+        principal: IntakePrincipal,
+    ) -> Result<Self, OAuthConfigError> {
+        let resource = resource.into();
+        let issuer = issuer.into();
+        let origin_refs: Vec<&str> = origins.iter().map(String::as_str).collect();
+        let endpoint = Endpoint {
+            enabled: false,
+            resource: &resource,
+            issuer: &issuer,
+            origins: &origin_refs,
+        };
+        Self::validate_cohesion(&endpoint, &backend, &subjects, &principal)?;
+        Ok(Self {
+            enabled: false,
+            resource,
+            issuer,
+            origins,
+            backend,
+            subjects,
+            principal,
+            clock_skew_secs: 0,
+        })
+    }
+
+    /// Validate that an `Endpoint`, `OAuthBackend`, `SubjectDirectory`, and
+    /// `IntakePrincipal` agree on HTTPS URLs, strict HTTPS origins, asymmetric
+    /// algorithm allowlists, issuer binding, and tenant organization binding.
+    pub(in crate::reports) fn validate_cohesion(
+        endpoint: &Endpoint<'_>,
+        backend: &OAuthBackend,
+        subjects: &SubjectDirectory,
+        principal: &IntakePrincipal,
+    ) -> Result<(), OAuthConfigError> {
+        if https_url(endpoint.resource).is_none() || https_url(endpoint.issuer).is_none() {
+            return Err(OAuthConfigError::InvalidUrl);
+        }
+
+        let mut seen_origins: BTreeSet<&str> = BTreeSet::new();
+        for origin in endpoint.origins {
+            let valid_origin =
+                https_url(origin).is_some_and(|url| url.origin().ascii_serialization() == *origin);
+            if !valid_origin || !seen_origins.insert(*origin) {
+                return Err(OAuthConfigError::InvalidOrigin);
+            }
+        }
+
+        validate_backend(backend)?;
+
+        if subjects.is_empty() {
+            return Err(OAuthConfigError::EmptySubjectDirectory);
+        }
+        if !subjects.all_match_issuer(endpoint.issuer) {
+            return Err(OAuthConfigError::IssuerMismatch);
+        }
+        if !subjects.all_match_organization(principal.organization_id()) {
+            return Err(OAuthConfigError::OrganizationMismatch);
+        }
+
+        Ok(())
+    }
+
+    /// Returns whether external exposure is enabled (always `false` by default).
+    #[must_use]
+    pub(in crate::reports) fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
+    /// Explicitly toggle endpoint enablement (remains `false` unless opted in).
+    #[must_use]
+    pub(in crate::reports) fn with_enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+
+    /// Configure bounded clock skew tolerance (`0..=30` seconds).
+    pub(in crate::reports) fn with_clock_skew_secs(
+        mut self,
+        secs: i64,
+    ) -> Result<Self, OAuthConfigError> {
+        if !(0..=MAX_ALLOWED_CLOCK_SKEW_SECS).contains(&secs) {
+            return Err(OAuthConfigError::InvalidClockSkew);
+        }
+        self.clock_skew_secs = secs;
+        Ok(self)
+    }
+
+    #[must_use]
+    pub(in crate::reports) fn origin_strs(&self) -> Vec<&str> {
+        self.origins.iter().map(String::as_str).collect()
+    }
+
+    #[must_use]
+    pub(in crate::reports) fn as_endpoint<'a>(&'a self, origins: &'a [&'a str]) -> Endpoint<'a> {
+        Endpoint {
+            enabled: self.enabled,
+            resource: &self.resource,
+            issuer: &self.issuer,
+            origins,
+        }
+    }
+
+    /// Construct an [`OAuthTokenVerifier`] bound to this validated deployment.
+    pub(in crate::reports) fn build_verifier(
+        &self,
+    ) -> Result<OAuthTokenVerifier<SubjectDirectory>, OAuthConfigError> {
+        OAuthTokenVerifier::new(
+            &self.issuer,
+            &self.resource,
+            self.backend.clone(),
+            self.subjects.clone(),
+        )?
+        .with_clock_skew_secs(self.clock_skew_secs)
+    }
+
+    /// Construct a [`NativeIntakeHost`] bound to this validated principal.
+    pub(in crate::reports) fn build_native_host(
+        &self,
+    ) -> Result<NativeIntakeHost, IntakeCredentialError> {
+        NativeIntakeHost::new(self.principal.clone())
+    }
 }
 
 type ClockFn = Arc<dyn Fn() -> i64 + Send + Sync>;
@@ -351,6 +732,7 @@ impl<M: SubjectMapper> OAuthTokenVerifier<M> {
         if https_url(issuer).is_none() || https_url(resource).is_none() {
             return Err(OAuthConfigError::InvalidUrl);
         }
+        validate_backend(&backend)?;
         Ok(Self {
             expected_issuer: issuer.to_owned(),
             expected_resource: resource.to_owned(),
@@ -395,7 +777,14 @@ impl<M: SubjectMapper> OAuthTokenVerifier<M> {
         }
         match &self.backend {
             OAuthBackend::Introspection(config) => self.introspect(config, bearer).await,
-            OAuthBackend::Jwt(config) => self.verify_jwt(config, bearer),
+            OAuthBackend::Jwt(config) => self.verify_static_jwt(config, bearer),
+            OAuthBackend::LiveJwks {
+                client,
+                allowed_algorithms,
+            } => {
+                self.verify_live_jwks_jwt(client, allowed_algorithms, bearer)
+                    .await
+            }
         }
     }
 
@@ -476,13 +865,12 @@ impl<M: SubjectMapper> OAuthTokenVerifier<M> {
         })
     }
 
-    fn verify_jwt(
-        &self,
-        config: &JwtConfig,
+    fn parse_jwt_header(
         bearer: &str,
-    ) -> Result<RawOAuthClaims, OAuthRejection> {
+        allowed_algorithms: &[Algorithm],
+    ) -> Result<(Algorithm, String), OAuthRejection> {
         let header = decode_header(bearer).map_err(|_| OAuthRejection::Unauthorized)?;
-        if !is_asymmetric_algorithm(header.alg) || !config.algorithms.contains(&header.alg) {
+        if !is_asymmetric_algorithm(header.alg) || !allowed_algorithms.contains(&header.alg) {
             return Err(OAuthRejection::Unauthorized);
         }
         // Never allow untrusted embedded or remote key references in JWT headers.
@@ -502,10 +890,54 @@ impl<M: SubjectMapper> OAuthTokenVerifier<M> {
             .as_deref()
             .filter(|k| is_valid_identifier(k))
             .ok_or(OAuthRejection::Unauthorized)?;
-        let jwk = config.jwks.find(kid).ok_or(OAuthRejection::Unauthorized)?;
+        Ok((header.alg, kid.to_owned()))
+    }
+
+    fn verify_static_jwt(
+        &self,
+        config: &JwtConfig,
+        bearer: &str,
+    ) -> Result<RawOAuthClaims, OAuthRejection> {
+        let (alg, kid) = Self::parse_jwt_header(bearer, &config.algorithms)?;
+        let jwk = config.jwks.find(&kid).ok_or(OAuthRejection::Unauthorized)?;
+        self.decode_jwt_with_jwk(bearer, alg, jwk)
+    }
+
+    async fn verify_live_jwks_jwt(
+        &self,
+        client: &CachedJwksClient,
+        allowed_algorithms: &[Algorithm],
+        bearer: &str,
+    ) -> Result<RawOAuthClaims, OAuthRejection> {
+        let (alg, kid) = Self::parse_jwt_header(bearer, allowed_algorithms)?;
+        let now_unix = (self.clock)();
+        if now_unix <= 0 {
+            return Err(OAuthRejection::Unauthorized);
+        }
+        let jwk = client
+            .resolve_key(&kid, now_unix)
+            .await
+            .ok_or(OAuthRejection::Unauthorized)?;
+        self.decode_jwt_with_jwk(bearer, alg, &jwk)
+    }
+
+    fn decode_jwt_with_jwk(
+        &self,
+        bearer: &str,
+        alg: Algorithm,
+        jwk: &Jwk,
+    ) -> Result<RawOAuthClaims, OAuthRejection> {
+        if !is_allowed_asymmetric_jwk(jwk) {
+            return Err(OAuthRejection::Unauthorized);
+        }
+        if let Some(key_alg) = jwk.common.key_algorithm {
+            if !key_algorithm_matches(key_alg, alg) {
+                return Err(OAuthRejection::Unauthorized);
+            }
+        }
         let key = DecodingKey::from_jwk(jwk).map_err(|_| OAuthRejection::Unauthorized)?;
 
-        let mut validation = Validation::new(header.alg);
+        let mut validation = Validation::new(alg);
         validation.validate_exp = false;
         validation.validate_nbf = false;
         validation.validate_aud = true;
