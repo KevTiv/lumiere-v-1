@@ -54,3 +54,8 @@ contracts release republishes the same bytes, so the catalog never depends on a
 contracts constant that is not pinned yet. (A constant from the pinned crate would
 break every `cargo watch -w api-server` service until the release landed.)
 `Dockerfile.rust` copies this directory for the same reason.
+
+Published fork evidence is archived outside the executable ledger at
+[`docs/evidence/contract-migration-forks`](../../docs/evidence/contract-migration-forks/README.md).
+Never copy historical variants into this directory: released IDs and SQL
+checksums must remain unique in the active application catalog.

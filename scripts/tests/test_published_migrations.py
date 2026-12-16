@@ -116,7 +116,7 @@ class MigrationLineageTests(unittest.TestCase):
 
 class ArchivedIncidentTests(unittest.TestCase):
     def test_historical_sql_bytes_are_preserved(self):
-        archive = ROOT / "lumiere-codegen/pg-migration-ledger/historical-forks"
+        archive = ROOT / "docs/evidence/contract-migration-forks"
         expected = {
             "v0.3.198/0068_durable_projection_delta.sql": "9fffc9f041df3632f8c4ca450e612fbcf654369dcdc572ece0a22fb1baad8e07",
             "v0.3.199/0041_durable_projection_delta.sql": "6609c570904ced8b314856d45a0217ea4bf290365cc67d01eb444ddc286c3c78",
@@ -127,7 +127,7 @@ class ArchivedIncidentTests(unittest.TestCase):
         for path, digest in expected.items():
             with self.subTest(path=path):
                 self.assertEqual(hashlib.sha256((archive / path).read_bytes()).hexdigest(), digest)
-        ledger = json.loads((archive.parent / "ledger.json").read_text())
+        ledger = json.loads((ROOT / "lumiere-codegen/pg-migration-ledger/ledger.json").read_text())
         self.assertTrue(all("/" not in entry["file"] for entry in ledger["released"]))
 
 
