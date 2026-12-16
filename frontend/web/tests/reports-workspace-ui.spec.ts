@@ -627,7 +627,8 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
     await expect(card).toContainText("Tenant enabled")
 
     // 3. Individual user grants bounded 14-day consent with explicit confirmation
-    await card.getByLabel("Grant duration for client-symbolic-v1").selectOption("14")
+    await card.getByRole("combobox", { name: "Grant duration for client-symbolic-v1" }).click()
+    await page.getByRole("option", { name: "14 days" }).click()
     await card.getByRole("button", { name: "Grant consent" }).click()
     await card.getByRole("button", { name: "Confirm grant" }).click()
     await expect(card).toContainText("Active")

@@ -4,6 +4,13 @@ import { useId, useLayoutEffect, useRef, useState } from "react"
 import { Badge } from "@lumiere/ui/components/badge"
 import { Button } from "@lumiere/ui/components/button"
 import { Input } from "@lumiere/ui/components/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@lumiere/ui/components/select"
 import { postPrivateExpense } from "./symbolic-expense-http"
 import type { ReviewScope } from "./symbolic-expense-model"
 import {
@@ -615,25 +622,31 @@ export function SymbolicExpenseConsent({
                         </div>
                       ) : (
                         <div className="flex flex-wrap items-end gap-3">
-                          <label className="grid min-w-0 gap-1 text-xs font-medium">
-                            Grant duration
-                            <select
-                              aria-label={`Grant duration for ${endpoint.clientId}`}
-                              className="h-9 rounded-md border border-input bg-background px-2.5 text-sm"
-                              value={selectedDays}
+                          <div className="grid min-w-0 gap-1 text-xs font-medium">
+                            <span>Grant duration</span>
+                            <Select
+                              value={String(selectedDays)}
                               disabled={busy}
-                              onChange={event => {
-                                const days = Number(event.target.value) as GrantDurationDays
+                              onValueChange={value => {
+                                const days = Number(value) as GrantDurationDays
                                 setDurationByEndpoint(current => ({ ...current, [endpoint.endpointId]: days }))
                               }}
                             >
-                              {GRANT_DURATION_OPTIONS.map(days => (
-                                <option key={days} value={days}>
-                                  {days === 1 ? "1 day" : `${days} days`}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
+                              <SelectTrigger
+                                aria-label={`Grant duration for ${endpoint.clientId}`}
+                                className="h-9 min-w-[7.5rem] text-sm"
+                              >
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {GRANT_DURATION_OPTIONS.map(days => (
+                                  <SelectItem key={days} value={String(days)}>
+                                    {days === 1 ? "1 day" : `${days} days`}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
                           <Button
                             type="button"
                             size="sm"
