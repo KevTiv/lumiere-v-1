@@ -119,6 +119,10 @@ else
 fi
 
 git clone --quiet "$CONTRACTS_REPO" "$WORK/repo"
+if [[ -z "${LUMIERE_CONTRACTS_PREPARE_DIR:-}" ]]; then
+  PINNED_TAG="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["lumiere_contracts"]["tag"])' "$ROOT/release-compatibility-manifest.json")"
+  python3 "$ROOT/scripts/verify-published-migrations.py" "$STAGING" "$WORK/repo" "$PINNED_TAG"
+fi
 cd "$WORK/repo"
 
 # Immutable source handoff. Downstream emitters must eventually consume only
@@ -350,9 +354,8 @@ if [[ -n "${LUMIERE_CONTRACTS_PREPARE_DIR:-}" ]]; then
   echo "No remote commit or tag was published."
   exit 0
 fi
-git push --quiet origin main
 git tag -a "v$VERSION" -m "Generated contracts release v$VERSION"
-git push --quiet origin "v$VERSION"
+git push --quiet --atomic origin HEAD:main "refs/tags/v$VERSION"
 
 echo
 echo "Published lumiere-contracts v$VERSION."
