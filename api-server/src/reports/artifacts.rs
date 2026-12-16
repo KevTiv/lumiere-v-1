@@ -564,6 +564,9 @@ fn disabled_store_error() -> ApiError {
 }
 
 #[cfg(test)]
+mod symbolic_s3_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::config::ReportArtifactStoreConfig;
