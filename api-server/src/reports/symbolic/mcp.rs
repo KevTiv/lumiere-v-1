@@ -16,11 +16,20 @@ use lumiere_policy_core::tenant_privacy::recipient::{
 };
 use url::Url;
 
-use super::compiler::CompiledDesign;
+use super::{
+    compiler::CompiledDesign,
+    lifecycle::{
+        GrantLookup, GrantResolveError, GrantResolver, NativeIntakeHost, ResolvedNativeGrant,
+        TokenBindingRejection,
+    },
+};
 
+pub(in crate::reports) mod oauth;
 #[cfg(test)]
 mod tests;
 mod wire;
+
+use oauth::{DelegatedTokenVerifier, OAuthRejection};
 
 const REQUIRED_SCOPE: &str = "reports.expense.propose";
 const MAX_RPC_BYTES: usize = 20 * 1024;
@@ -87,6 +96,55 @@ pub(in crate::reports) async fn handle(
             Err(_) => StatusCode::PAYLOAD_TOO_LARGE.into_response(),
         },
     };
+    no_store(response)
+}
+
+/// Strictly unmounted delegated Streamable HTTP entry point.
+///
+/// Authenticates the OAuth bearer credential via `verifier`, resolves LIVE
+/// native endpoint/grant/membership state on EVERY request (including discovery
+/// and retries) via `resolver`, validates token-to-grant binding, and commits
+/// unbound proposals through `intake`. Never falls back to browser cookies,
+/// WorkOS sessions, ERP tokens, or report writer credentials.
+pub(in crate::reports) async fn handle_delegated(
+    request: Request,
+    endpoint: &Endpoint<'_>,
+    verifier: &impl DelegatedTokenVerifier,
+    resolver: &impl GrantResolver,
+    intake: &impl ProposalIntake,
+) -> Response {
+    let (parts, body) = request.into_parts();
+    let response = match authorize_delegated(&parts, endpoint, verifier, resolver, None).await {
+        Err(rejection) => rejection,
+        Ok(resolved) => match to_bytes(body, MAX_RPC_BYTES).await {
+            Ok(bytes) => wire::dispatch(&parts.headers, &bytes, &resolved.grant, intake).await,
+            Err(_) => StatusCode::PAYLOAD_TOO_LARGE.into_response(),
+        },
+    };
+    no_store(response)
+}
+
+/// Strictly unmounted native delegated entry point pairing an OAuth verifier
+/// with `NativeIntakeHost`, ensuring both `resolve_ai_symbolic_intake_grant`
+/// and `submit_ai_symbolic_proposal` run under the same dedicated
+/// `symbolic_proposal_intake` principal and rejecting any attempt to present
+/// that service token as an OAuth bearer credential.
+pub(in crate::reports) async fn handle_native_delegated(
+    request: Request,
+    endpoint: &Endpoint<'_>,
+    verifier: &impl DelegatedTokenVerifier,
+    host: &NativeIntakeHost,
+) -> Response {
+    let (parts, body) = request.into_parts();
+    let intake = host.proposal_service();
+    let response =
+        match authorize_delegated(&parts, endpoint, verifier, host.resolver(), Some(host)).await {
+            Err(rejection) => rejection,
+            Ok(resolved) => match to_bytes(body, MAX_RPC_BYTES).await {
+                Ok(bytes) => wire::dispatch(&parts.headers, &bytes, &resolved.grant, &intake).await,
+                Err(_) => StatusCode::PAYLOAD_TOO_LARGE.into_response(),
+            },
+        };
     no_store(response)
 }
 
@@ -174,23 +232,19 @@ fn check_endpoint(request: &Parts, endpoint: &Endpoint<'_>) -> Result<Url, Statu
     https_url(endpoint.resource).ok_or(StatusCode::NOT_FOUND)
 }
 
-async fn authorize(
-    request: &Parts,
+fn extract_bearer<'a>(
+    request: &'a Parts,
     endpoint: &Endpoint<'_>,
-    verifier: &impl TokenVerifier,
-    grant: &RecipientGrant,
-    current: &RecipientContext<'_>,
-) -> Result<(), Response> {
+) -> Result<(Url, &'a str), Response> {
     let resource = check_endpoint(request, endpoint).map_err(IntoResponse::into_response)?;
     if request.uri.path() != resource.path() {
         return Err(StatusCode::NOT_FOUND.into_response());
     }
-    let headers = &request.headers;
     if request.method != Method::POST {
         return Err((StatusCode::METHOD_NOT_ALLOWED, [(header::ALLOW, "POST")]).into_response());
     }
     let denied = || challenge(&resource, StatusCode::UNAUTHORIZED);
-    let bearer = single_header(headers, "authorization")
+    let bearer = single_header(&request.headers, "authorization")
         .and_then(|value| value.split_once(' '))
         .filter(|(scheme, token)| {
             scheme.eq_ignore_ascii_case("bearer")
@@ -199,22 +253,10 @@ async fn authorize(
         })
         .ok_or_else(denied)?
         .1;
-    let token = verifier.verify(bearer).await.ok_or_else(denied)?;
-    if token.delegation.issuer != endpoint.issuer
-        || token.delegation.audience != endpoint.resource
-        || token.delegation != grant.scope
-        || token.expires_at_unix <= current.now_unix
-    {
-        return Err(denied());
-    }
-    if !token
-        .scope
-        .split_ascii_whitespace()
-        .any(|scope| scope == REQUIRED_SCOPE)
-    {
-        return Err(challenge(&resource, StatusCode::FORBIDDEN));
-    }
-    authorize_proposal(grant, current).map_err(|_| StatusCode::FORBIDDEN.into_response())?;
+    Ok((resource, bearer))
+}
+
+fn check_negotiation(headers: &HeaderMap) -> Result<(), Response> {
     if !single_header(headers, "content-type")
         .is_some_and(|value| media_type(value, "application/json"))
     {
@@ -232,6 +274,84 @@ async fn authorize(
         }
     }
     Ok(())
+}
+
+async fn authorize(
+    request: &Parts,
+    endpoint: &Endpoint<'_>,
+    verifier: &impl TokenVerifier,
+    grant: &RecipientGrant,
+    current: &RecipientContext<'_>,
+) -> Result<(), Response> {
+    let (resource, bearer) = extract_bearer(request, endpoint)?;
+    let denied = || challenge(&resource, StatusCode::UNAUTHORIZED);
+    let token = verifier.verify(bearer).await.ok_or_else(denied)?;
+    if token.delegation.issuer != endpoint.issuer
+        || token.delegation.audience != endpoint.resource
+        || token.delegation != grant.scope
+        || token.expires_at_unix <= current.now_unix
+    {
+        return Err(denied());
+    }
+    if !token
+        .scope
+        .split_ascii_whitespace()
+        .any(|scope| scope == REQUIRED_SCOPE)
+    {
+        return Err(challenge(&resource, StatusCode::FORBIDDEN));
+    }
+    authorize_proposal(grant, current).map_err(|_| StatusCode::FORBIDDEN.into_response())?;
+    check_negotiation(&request.headers)
+}
+
+async fn authorize_delegated(
+    request: &Parts,
+    endpoint: &Endpoint<'_>,
+    verifier: &impl DelegatedTokenVerifier,
+    resolver: &impl GrantResolver,
+    native_host: Option<&NativeIntakeHost>,
+) -> Result<ResolvedNativeGrant, Response> {
+    let (resource, bearer) = extract_bearer(request, endpoint)?;
+    let denied = || challenge(&resource, StatusCode::UNAUTHORIZED);
+    if native_host.is_some_and(|host| host.principal().matches_token(bearer)) {
+        return Err(denied());
+    }
+    let token = verifier
+        .authenticate(bearer)
+        .await
+        .map_err(|reason| match reason {
+            OAuthRejection::Unauthorized => denied(),
+            OAuthRejection::InsufficientScope => challenge(&resource, StatusCode::FORBIDDEN),
+        })?;
+    if token.delegation.issuer != endpoint.issuer || token.delegation.audience != endpoint.resource
+    {
+        return Err(denied());
+    }
+    if !token
+        .scope
+        .split_ascii_whitespace()
+        .any(|scope| scope == REQUIRED_SCOPE)
+    {
+        return Err(challenge(&resource, StatusCode::FORBIDDEN));
+    }
+    let lookup = GrantLookup {
+        organization_id: token.delegation.organization_id,
+        company_id: token.delegation.company_id,
+        endpoint_id: &token.delegation.endpoint_id,
+        actor_identity_hex: &token.delegation.actor_identity,
+    };
+    let resolved = resolver.resolve(&lookup).await.map_err(|err| match err {
+        GrantResolveError::Denied => StatusCode::FORBIDDEN.into_response(),
+        GrantResolveError::Unavailable => StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    })?;
+    resolved
+        .verify_token_binding(&token, endpoint)
+        .map_err(|reason| match reason {
+            TokenBindingRejection::Unauthorized => denied(),
+            TokenBindingRejection::Forbidden => StatusCode::FORBIDDEN.into_response(),
+        })?;
+    check_negotiation(&request.headers)?;
+    Ok(resolved)
 }
 
 fn media_type(value: &str, required: &str) -> bool {

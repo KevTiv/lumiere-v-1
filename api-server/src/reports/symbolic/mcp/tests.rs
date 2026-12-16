@@ -546,3 +546,970 @@ async fn receipt_round_trips_through_the_native_manifest_without_observing_priva
         assert!(!response.to_string().contains(secret));
     }
 }
+
+mod delegated_oauth_and_native_tests {
+    use std::collections::HashMap;
+    use std::sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc, Mutex,
+    };
+
+    use axum::{
+        body::{to_bytes, Body},
+        extract::State,
+        http::{header, HeaderMap, HeaderValue, StatusCode},
+        response::IntoResponse,
+        routing::post,
+        Json, Router,
+    };
+    use base64::Engine as _;
+    use jsonwebtoken::{
+        jwk::{AlgorithmParameters, CommonParameters, Jwk, JwkSet, PublicKeyUse, RSAKeyParameters},
+        Algorithm, EncodingKey, Header,
+    };
+    use lumiere_policy_core::tenant_privacy::{
+        recipient::{RecipientGrant, RecipientProfile, RecipientScope},
+        ProtectedOperation,
+    };
+    use rsa::{pkcs8::EncodePrivateKey as _, traits::PublicKeyParts as _, RsaPrivateKey};
+    use serde_json::{json, Value};
+
+    use super::{call, MAX_RPC_BYTES, TOOL};
+    use crate::reports::symbolic::{
+        lifecycle::{ForbiddenTokens, IntakePrincipal, NativeIntakeHost},
+        mcp::{
+            handle_native_delegated,
+            oauth::{
+                DelegatedTokenVerifier, IntrospectionAuth, IntrospectionConfig, JwtConfig,
+                MappedSubject, OAuthBackend, OAuthConfigError, OAuthRejection, OAuthTokenVerifier,
+                StaticSubjectMapper,
+            },
+            Endpoint, TokenVerifier, REQUIRED_SCOPE,
+        },
+    };
+
+    const ISSUER: &str = "https://auth.example.com";
+    const RESOURCE: &str = "https://mcp.lumiere.example/v1/mcp/symbolic-expense";
+    const RESOURCE_PATH: &str = "/v1/mcp/symbolic-expense";
+    const CLIENT_ID: &str = "claude-expense-client";
+    const ENDPOINT_ID: &str = "mcp-expense-pilot";
+    const EXTERNAL_SUB: &str = "idp-user-01J9XYZ";
+    const INTAKE_TOKEN: &str = "stdb-dedicated-intake-secret-token";
+    const NOW_UNIX: i64 = 1_700_000_000;
+
+    fn actor_hex() -> String {
+        "a".repeat(64)
+    }
+
+    fn endpoint() -> Endpoint<'static> {
+        Endpoint {
+            enabled: true,
+            resource: RESOURCE,
+            issuer: ISSUER,
+            origins: &["https://claude.ai"],
+        }
+    }
+
+    fn delegated_request(bearer: &str, body: impl Into<Body>) -> axum::extract::Request {
+        axum::extract::Request::builder()
+            .method("POST")
+            .uri(RESOURCE_PATH)
+            .header(header::AUTHORIZATION, format!("Bearer {bearer}"))
+            .header(header::CONTENT_TYPE, "application/json; charset=utf-8")
+            .header(header::ACCEPT, "application/json, text/event-stream")
+            .header("mcp-protocol-version", "2025-11-25")
+            .body(body.into())
+            .unwrap()
+    }
+
+    fn base_grant() -> RecipientGrant {
+        RecipientGrant {
+            scope: RecipientScope {
+                organization_id: 1,
+                company_id: 1,
+                actor_identity: actor_hex(),
+                subject: actor_hex(),
+                role_ids: [2].into(),
+                issuer: ISSUER.into(),
+                audience: RESOURCE.into(),
+                client_id: CLIENT_ID.into(),
+                endpoint_id: ENDPOINT_ID.into(),
+                placement_generation: 1,
+                authorization_revision: 12_345,
+                privacy_revision: 1,
+                grant_revision: 1,
+            },
+            operation: ProtectedOperation::ExpensePostingReviewV1,
+            profile: RecipientProfile::MonthlyExpenseReviewV1,
+            expires_at_unix: 1_798_000_000,
+            revoked: false,
+        }
+    }
+
+    #[derive(Clone)]
+    struct NativeMockState {
+        grant: RecipientGrant,
+        endpoint_client_id: String,
+        endpoint_placement_generation: u64,
+        endpoint_valid_until_unix: i64,
+        endpoint_zero_retention: bool,
+        tenant_enabled: bool,
+        policy_revision: u64,
+        authorization_revision: u64,
+        active_role_ids: Vec<u64>,
+        active_company_ids: Vec<u64>,
+        interactive_member: bool,
+        force_null: bool,
+        tamper_digest: bool,
+        resolve_calls: usize,
+        submit_calls: usize,
+        submitted: HashMap<String, String>,
+        seen_auth_headers: Vec<String>,
+    }
+
+    impl NativeMockState {
+        fn new() -> Self {
+            let g = base_grant();
+            Self {
+                endpoint_client_id: g.scope.client_id.clone(),
+                endpoint_placement_generation: g.scope.placement_generation,
+                endpoint_valid_until_unix: 1_799_999_999,
+                endpoint_zero_retention: true,
+                tenant_enabled: true,
+                policy_revision: g.scope.privacy_revision,
+                authorization_revision: g.scope.authorization_revision,
+                active_role_ids: g.scope.role_ids.iter().copied().collect(),
+                active_company_ids: vec![g.scope.company_id],
+                interactive_member: true,
+                force_null: false,
+                tamper_digest: false,
+                resolve_calls: 0,
+                submit_calls: 0,
+                submitted: HashMap::new(),
+                seen_auth_headers: Vec::new(),
+                grant: g,
+            }
+        }
+
+        fn to_json(&self) -> Value {
+            let digest = if self.tamper_digest {
+                "f".repeat(64)
+            } else {
+                self.grant.fingerprint().unwrap()
+            };
+            json!({
+                "nowUnix": NOW_UNIX,
+                "grant": {
+                    "scope": {
+                        "organizationId": self.grant.scope.organization_id,
+                        "companyId": self.grant.scope.company_id,
+                        "actorIdentity": self.grant.scope.actor_identity,
+                        "subject": self.grant.scope.subject,
+                        "roleIds": self.grant.scope.role_ids,
+                        "issuer": self.grant.scope.issuer,
+                        "audience": self.grant.scope.audience,
+                        "clientId": self.grant.scope.client_id,
+                        "endpointId": self.grant.scope.endpoint_id,
+                        "placementGeneration": self.grant.scope.placement_generation,
+                        "authorizationRevision": self.grant.scope.authorization_revision,
+                        "privacyRevision": self.grant.scope.privacy_revision,
+                        "grantRevision": self.grant.scope.grant_revision
+                    },
+                    "operation": "expense_posting_review_v1",
+                    "profile": "monthly_expense_review_v1",
+                    "expiresAtUnix": self.grant.expires_at_unix,
+                    "revoked": self.grant.revoked
+                },
+                "endpoint": {
+                    "endpointId": self.grant.scope.endpoint_id,
+                    "issuer": self.grant.scope.issuer,
+                    "audience": self.grant.scope.audience,
+                    "clientId": self.endpoint_client_id,
+                    "placementGeneration": self.endpoint_placement_generation,
+                    "validUntilUnix": self.endpoint_valid_until_unix,
+                    "zeroRetention": self.endpoint_zero_retention
+                },
+                "tenantEnabled": self.tenant_enabled,
+                "policyRevision": self.policy_revision,
+                "authorizationRevision": self.authorization_revision,
+                "activeRoleIds": self.active_role_ids,
+                "activeCompanyIds": self.active_company_ids,
+                "interactiveMember": self.interactive_member,
+                "grantDigest": digest
+            })
+        }
+    }
+
+    async fn spawn_native_mock(
+        state: Arc<Mutex<NativeMockState>>,
+    ) -> (String, tokio::task::JoinHandle<()>) {
+        let app = Router::new()
+            .route(
+                "/v1/database/lumiere_pilot/call/resolve_ai_symbolic_intake_grant",
+                post(
+                    |headers: HeaderMap,
+                     State(st): State<Arc<Mutex<NativeMockState>>>,
+                     Json(_args): Json<Value>| async move {
+                        let mut guard = st.lock().unwrap();
+                        guard.resolve_calls += 1;
+                        let auth = headers
+                            .get(header::AUTHORIZATION)
+                            .and_then(|v| v.to_str().ok())
+                            .unwrap_or_default()
+                            .to_owned();
+                        guard.seen_auth_headers.push(auth.clone());
+                        if auth != format!("Bearer {INTAKE_TOKEN}") {
+                            return StatusCode::UNAUTHORIZED.into_response();
+                        }
+                        if guard.force_null {
+                            return (StatusCode::OK, Json(Value::String("null".into())))
+                                .into_response();
+                        }
+                        let encoded = guard.to_json().to_string();
+                        (StatusCode::OK, Json(Value::String(encoded))).into_response()
+                    },
+                ),
+            )
+            .route(
+                "/v1/database/lumiere_pilot/call/submit_ai_symbolic_proposal",
+                post(
+                    |headers: HeaderMap,
+                     State(st): State<Arc<Mutex<NativeMockState>>>,
+                     Json(args): Json<Value>| async move {
+                        let mut guard = st.lock().unwrap();
+                        guard.submit_calls += 1;
+                        let auth = headers
+                            .get(header::AUTHORIZATION)
+                            .and_then(|v| v.to_str().ok())
+                            .unwrap_or_default()
+                            .to_owned();
+                        guard.seen_auth_headers.push(auth.clone());
+                        if auth != format!("Bearer {INTAKE_TOKEN}") {
+                            return StatusCode::UNAUTHORIZED.into_response();
+                        }
+                        if guard.grant.revoked || !guard.tenant_enabled {
+                            return (StatusCode::BAD_REQUEST, "symbolic proposal denied")
+                                .into_response();
+                        }
+                        let params = &args[1];
+                        let req_id = params["request_id"].as_str().unwrap().to_owned();
+                        let design_json = params["design_json"].as_str().unwrap().to_owned();
+                        let grant_digest = params["grant_digest"].as_str().unwrap().to_owned();
+                        let key = format!("{grant_digest}:{req_id}");
+                        match guard.submitted.get(&key) {
+                            Some(prior) if prior == &design_json => StatusCode::OK.into_response(),
+                            Some(_) => (
+                                StatusCode::CONFLICT,
+                                "symbolic proposal idempotency conflict",
+                            )
+                                .into_response(),
+                            None => {
+                                guard.submitted.insert(key, design_json);
+                                StatusCode::OK.into_response()
+                            }
+                        }
+                    },
+                ),
+            )
+            .with_state(state);
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let handle = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        (format!("http://{addr}"), handle)
+    }
+
+    fn base_introspection_payload() -> Value {
+        json!({
+            "active": true,
+            "iss": ISSUER,
+            "aud": [RESOURCE],
+            "sub": EXTERNAL_SUB,
+            "client_id": CLIENT_ID,
+            "scope": format!("openid {REQUIRED_SCOPE}"),
+            "exp": NOW_UNIX + 600,
+            "iat": NOW_UNIX - 60,
+            "nbf": NOW_UNIX - 30,
+            "token_type": "Bearer",
+            "grant_revision": 1
+        })
+    }
+
+    fn subject_mapper() -> StaticSubjectMapper {
+        let mut mapper = StaticSubjectMapper::new();
+        mapper
+            .insert(
+                ISSUER,
+                EXTERNAL_SUB,
+                CLIENT_ID,
+                MappedSubject {
+                    organization_id: 1,
+                    company_id: 1,
+                    endpoint_id: ENDPOINT_ID.into(),
+                    actor_identity: actor_hex(),
+                    expected_grant_revision: Some(1),
+                },
+            )
+            .unwrap();
+        // Cross-tenant & cross-company & cross-client mappings for replay tests
+        mapper
+            .insert(
+                ISSUER,
+                "other-tenant-user",
+                CLIENT_ID,
+                MappedSubject {
+                    organization_id: 99,
+                    company_id: 1,
+                    endpoint_id: ENDPOINT_ID.into(),
+                    actor_identity: actor_hex(),
+                    expected_grant_revision: Some(1),
+                },
+            )
+            .unwrap();
+        mapper
+            .insert(
+                ISSUER,
+                "other-company-user",
+                CLIENT_ID,
+                MappedSubject {
+                    organization_id: 1,
+                    company_id: 2,
+                    endpoint_id: ENDPOINT_ID.into(),
+                    actor_identity: actor_hex(),
+                    expected_grant_revision: Some(1),
+                },
+            )
+            .unwrap();
+        mapper
+            .insert(
+                ISSUER,
+                EXTERNAL_SUB,
+                "other-client",
+                MappedSubject {
+                    organization_id: 1,
+                    company_id: 1,
+                    endpoint_id: ENDPOINT_ID.into(),
+                    actor_identity: actor_hex(),
+                    expected_grant_revision: Some(1),
+                },
+            )
+            .unwrap();
+        mapper
+    }
+
+    async fn assert_private_response(
+        resp: axum::response::Response,
+        grant_digest: &str,
+    ) -> (StatusCode, Vec<u8>) {
+        assert_eq!(resp.headers()[header::CACHE_CONTROL], "no-store");
+        let status = resp.status();
+        let bytes = to_bytes(resp.into_body(), MAX_RPC_BYTES)
+            .await
+            .unwrap()
+            .to_vec();
+        let text = String::from_utf8_lossy(&bytes);
+        for forbidden in [
+            "192.13",
+            "Europe/Paris",
+            "2026-03",
+            &actor_hex(),
+            grant_digest,
+            INTAKE_TOKEN,
+            "introspect-secret",
+            EXTERNAL_SUB,
+        ] {
+            assert!(
+                !text.contains(forbidden),
+                "response leaked sensitive value {forbidden:?}: {text}"
+            );
+        }
+        (status, bytes)
+    }
+
+    #[test]
+    fn oauth_config_and_subject_mapper_reject_insecure_parameters() {
+        assert_eq!(
+            IntrospectionConfig::new(
+                "http://auth.example.com/introspect",
+                IntrospectionAuth::Bearer("secret".into()),
+            )
+            .err(),
+            Some(OAuthConfigError::InvalidUrl)
+        );
+        assert_eq!(
+            IntrospectionConfig::new(
+                "https://user:pass@auth.example.com/introspect",
+                IntrospectionAuth::Bearer("secret".into()),
+            )
+            .err(),
+            Some(OAuthConfigError::InvalidUrl)
+        );
+        assert_eq!(
+            IntrospectionConfig::new(
+                "https://auth.example.com/introspect?foo=bar",
+                IntrospectionAuth::Bearer("secret".into()),
+            )
+            .err(),
+            Some(OAuthConfigError::InvalidUrl)
+        );
+        assert_eq!(
+            IntrospectionConfig::new(
+                "https://auth.example.com/introspect",
+                IntrospectionAuth::ClientSecretBasic {
+                    client_id: "id:with:colon".into(),
+                    client_secret: "secret".into(),
+                },
+            )
+            .err(),
+            Some(OAuthConfigError::InvalidCredential)
+        );
+        assert_eq!(
+            JwtConfig::new(JwkSet { keys: vec![] }, vec![Algorithm::HS256]).err(),
+            Some(OAuthConfigError::UnsupportedAlgorithm)
+        );
+        let mut mapper = StaticSubjectMapper::new();
+        assert_eq!(
+            mapper
+                .insert(
+                    ISSUER,
+                    EXTERNAL_SUB,
+                    CLIENT_ID,
+                    MappedSubject {
+                        organization_id: 1,
+                        company_id: 1,
+                        endpoint_id: ENDPOINT_ID.into(),
+                        actor_identity: "not-64-hex".into(),
+                        expected_grant_revision: None,
+                    },
+                )
+                .err(),
+            Some(OAuthConfigError::InvalidSubjectMapping)
+        );
+    }
+
+    #[tokio::test]
+    async fn delegated_rfc7662_introspection_and_native_intake_full_security_matrix() {
+        let introspect_mode = Arc::new(Mutex::new(String::from("valid")));
+        let redirect_hits = Arc::new(AtomicUsize::new(0));
+        let mode_state = introspect_mode.clone();
+        let redirect_state = redirect_hits.clone();
+
+        let oauth_app = Router::new()
+            .route(
+                "/oauth/introspect",
+                post(
+                    move |headers: HeaderMap,
+                          State((mode, _hits)): State<(Arc<Mutex<String>>, Arc<AtomicUsize>)>,
+                          body: String| async move {
+                        // Verify RFC 7662 resource-server Basic auth is sent
+                        let auth = headers
+                            .get(header::AUTHORIZATION)
+                            .and_then(|v| v.to_str().ok())
+                            .unwrap_or_default();
+                        assert!(auth.starts_with("Basic "));
+                        assert!(body.contains("token_type_hint=access_token"));
+
+                        let current = mode.lock().unwrap().clone();
+                        let mut payload = base_introspection_payload();
+                        match current.as_str() {
+                            "valid" => (StatusCode::OK, Json(payload)).into_response(),
+                            "inactive" => {
+                                payload["active"] = json!(false);
+                                (StatusCode::OK, Json(payload)).into_response()
+                            }
+                            "wrong-issuer" => {
+                                payload["iss"] = json!("https://evil-idp.example");
+                                (StatusCode::OK, Json(payload)).into_response()
+                            }
+                            "wrong-audience" => {
+                                payload["aud"] = json!(["https://other.example/mcp"]);
+                                (StatusCode::OK, Json(payload)).into_response()
+                            }
+                            "expired" => {
+                                payload["exp"] = json!(NOW_UNIX);
+                                (StatusCode::OK, Json(payload)).into_response()
+                            }
+                            "future-nbf" => {
+                                payload["nbf"] = json!(NOW_UNIX + 5);
+                                (StatusCode::OK, Json(payload)).into_response()
+                            }
+                            "future-iat" => {
+                                payload["iat"] = json!(NOW_UNIX + 5);
+                                (StatusCode::OK, Json(payload)).into_response()
+                            }
+                            "missing-scope" => {
+                                payload["scope"] = json!("openid profile");
+                                (StatusCode::OK, Json(payload)).into_response()
+                            }
+                            "unmapped-sub" => {
+                                payload["sub"] = json!("unknown-external-user");
+                                (StatusCode::OK, Json(payload)).into_response()
+                            }
+                            "refresh-token-type" => {
+                                payload["token_type"] = json!("refresh_token");
+                                (StatusCode::OK, Json(payload)).into_response()
+                            }
+                            "cross-client" => {
+                                payload["client_id"] = json!("other-client");
+                                (StatusCode::OK, Json(payload)).into_response()
+                            }
+                            "cross-tenant" => {
+                                payload["sub"] = json!("other-tenant-user");
+                                (StatusCode::OK, Json(payload)).into_response()
+                            }
+                            "cross-company" => {
+                                payload["sub"] = json!("other-company-user");
+                                (StatusCode::OK, Json(payload)).into_response()
+                            }
+                            "redirect" => (
+                                StatusCode::FOUND,
+                                [(header::LOCATION, "/leaked-redirect-target")],
+                            )
+                                .into_response(),
+                            "oversized" => {
+                                payload["padding"] = json!("x".repeat(70 * 1024));
+                                (StatusCode::OK, Json(payload)).into_response()
+                            }
+                            "plain-text" => {
+                                (StatusCode::OK, [(header::CONTENT_TYPE, "text/plain")], "{}")
+                                    .into_response()
+                            }
+                            _ => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+                        }
+                    },
+                ),
+            )
+            .route(
+                "/leaked-redirect-target",
+                post(move || {
+                    let hits = redirect_state.clone();
+                    async move {
+                        hits.fetch_add(1, Ordering::SeqCst);
+                        StatusCode::OK
+                    }
+                }),
+            )
+            .with_state((mode_state, redirect_hits.clone()));
+
+        let oauth_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let oauth_addr = oauth_listener.local_addr().unwrap();
+        let oauth_server =
+            tokio::spawn(async move { axum::serve(oauth_listener, oauth_app).await.unwrap() });
+
+        let native_state = Arc::new(Mutex::new(NativeMockState::new()));
+        let (native_url, native_server) = spawn_native_mock(native_state.clone()).await;
+
+        let introspect_cfg = IntrospectionConfig::new_for_loopback_test(
+            &format!("http://{oauth_addr}/oauth/introspect"),
+            IntrospectionAuth::ClientSecretBasic {
+                client_id: "lumiere-mcp-rs".into(),
+                client_secret: "introspect-secret".into(),
+            },
+        )
+        .unwrap();
+        let verifier = OAuthTokenVerifier::new(
+            ISSUER,
+            RESOURCE,
+            OAuthBackend::Introspection(introspect_cfg),
+            subject_mapper(),
+        )
+        .unwrap()
+        .with_clock(|| NOW_UNIX);
+
+        let principal = IntakePrincipal::new(
+            &native_url,
+            "lumiere_pilot",
+            INTAKE_TOKEN,
+            1,
+            1,
+            &ForbiddenTokens {
+                api_server_token: Some("api-admin"),
+                report_writer_token: Some("writer"),
+                browser_or_erp_tokens: &["browser-tok"],
+            },
+        )
+        .unwrap();
+        let host = NativeIntakeHost::new(principal).unwrap();
+        let ep = endpoint();
+        let grant_digest = base_grant().fingerprint().unwrap();
+
+        // 1. Full valid flow: initialize -> tools/list -> tools/call -> identical replay -> conflict
+        let mut init_req = delegated_request(
+            "oauth-valid-token",
+            json!({"jsonrpc":"2.0","method":"initialize","id":0,"params":{
+                "protocolVersion":"2025-11-25","capabilities":{},
+                "clientInfo":{"name":"claude","version":"1.0"}
+            }})
+            .to_string(),
+        );
+        init_req.headers_mut().remove("mcp-protocol-version");
+        let resp = handle_native_delegated(init_req, &ep, &verifier, &host).await;
+        let (status, bytes) = assert_private_response(resp, &grant_digest).await;
+        assert_eq!(status, StatusCode::OK);
+        let init_json: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(init_json["result"]["protocolVersion"], "2025-11-25");
+
+        let list_req = delegated_request(
+            "oauth-valid-token",
+            json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}).to_string(),
+        );
+        let resp = handle_native_delegated(list_req, &ep, &verifier, &host).await;
+        let (status, bytes) = assert_private_response(resp, &grant_digest).await;
+        assert_eq!(status, StatusCode::OK);
+        let list_json: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(list_json["result"]["tools"][0]["name"], TOOL);
+
+        // First tools/call + identical replay both return the exact fixed reply
+        let expected_ack = json!({"content":[{"type":"text","text":"Request received. Open Reports in Lumière."}]});
+        for rpc_id in [json!(10), json!("retry-10")] {
+            let mut body = call();
+            body["id"] = rpc_id.clone();
+            let req = delegated_request("oauth-valid-token", body.to_string());
+            let resp = handle_native_delegated(req, &ep, &verifier, &host).await;
+            let (status, bytes) = assert_private_response(resp, &grant_digest).await;
+            assert_eq!(status, StatusCode::OK);
+            let parsed: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(
+                parsed,
+                json!({"jsonrpc":"2.0","id":rpc_id,"result":expected_ack})
+            );
+        }
+
+        // Conflicting replay (same requestId, different block order) -> opaque conflict
+        let mut conflicting = call();
+        conflicting["params"]["arguments"]["proposal"]["blocks"]
+            .as_array_mut()
+            .unwrap()
+            .swap(0, 1);
+        let resp = handle_native_delegated(
+            delegated_request("oauth-valid-token", conflicting.to_string()),
+            &ep,
+            &verifier,
+            &host,
+        )
+        .await;
+        let (status, bytes) = assert_private_response(resp, &grant_digest).await;
+        assert_eq!(status, StatusCode::OK);
+        let conflict_json: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(
+            conflict_json,
+            json!({"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"Request ID conflict"}})
+        );
+
+        // Live grant resolution happened on EVERY request (init, tools/list, call, replay, conflict = 5)
+        {
+            let st = native_state.lock().unwrap();
+            assert_eq!(st.resolve_calls, 5);
+            assert_eq!(st.submit_calls, 3);
+            assert_eq!(st.submitted.len(), 1);
+            assert!(st
+                .seen_auth_headers
+                .iter()
+                .all(|h| h == &format!("Bearer {INTAKE_TOKEN}")));
+        }
+
+        // 2. Presenting the dedicated intake token as an OAuth bearer is rejected (401)
+        let replay_intake = delegated_request(INTAKE_TOKEN, call().to_string());
+        let resp = handle_native_delegated(replay_intake, &ep, &verifier, &host).await;
+        let (status, bytes) = assert_private_response(resp, &grant_digest).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert!(bytes.is_empty());
+
+        // 3. Browser cookie alone with no bearer is rejected (zero fallback)
+        let mut cookie_only = delegated_request("unused", call().to_string());
+        cookie_only.headers_mut().remove(header::AUTHORIZATION);
+        cookie_only.headers_mut().insert(
+            header::COOKIE,
+            HeaderValue::from_static("wos-session=real-looking-cookie"),
+        );
+        let resp = handle_native_delegated(cookie_only, &ep, &verifier, &host).await;
+        let (status, bytes) = assert_private_response(resp, &grant_digest).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert!(bytes.is_empty());
+
+        // 4. OAuth / Introspection rejection matrix (all opaque & empty body)
+        for (mode_name, expected_status) in [
+            ("inactive", StatusCode::UNAUTHORIZED),
+            ("wrong-issuer", StatusCode::UNAUTHORIZED),
+            ("wrong-audience", StatusCode::UNAUTHORIZED),
+            ("expired", StatusCode::UNAUTHORIZED),
+            ("future-nbf", StatusCode::UNAUTHORIZED),
+            ("future-iat", StatusCode::UNAUTHORIZED),
+            ("unmapped-sub", StatusCode::UNAUTHORIZED),
+            ("refresh-token-type", StatusCode::UNAUTHORIZED),
+            ("redirect", StatusCode::UNAUTHORIZED),
+            ("oversized", StatusCode::UNAUTHORIZED),
+            ("plain-text", StatusCode::UNAUTHORIZED),
+            ("missing-scope", StatusCode::FORBIDDEN),
+        ] {
+            *introspect_mode.lock().unwrap() = mode_name.into();
+            // Also verify direct TokenVerifier::verify returns None on every bad mode (including missing-scope)
+            assert!(
+                verifier.verify("oauth-test-token").await.is_none(),
+                "TokenVerifier::verify must return None for {mode_name}"
+            );
+            let resp = handle_native_delegated(
+                delegated_request("oauth-test-token", call().to_string()),
+                &ep,
+                &verifier,
+                &host,
+            )
+            .await;
+            if mode_name == "missing-scope" {
+                let www = resp.headers()[header::WWW_AUTHENTICATE].to_str().unwrap();
+                assert!(www.contains(r#"error="insufficient_scope""#));
+            }
+            let (status, bytes) = assert_private_response(resp, &grant_digest).await;
+            assert_eq!(status, expected_status, "mode {mode_name}");
+            assert!(
+                bytes.is_empty(),
+                "mode {mode_name} must have opaque empty body"
+            );
+        }
+        assert_eq!(redirect_hits.load(Ordering::SeqCst), 0);
+
+        // 5. Cross-client, cross-tenant, cross-company replay
+        for (mode_name, expected_status) in [
+            ("cross-client", StatusCode::UNAUTHORIZED),
+            ("cross-tenant", StatusCode::FORBIDDEN),
+            ("cross-company", StatusCode::FORBIDDEN),
+        ] {
+            *introspect_mode.lock().unwrap() = mode_name.into();
+            let resp = handle_native_delegated(
+                delegated_request("oauth-replay-token", call().to_string()),
+                &ep,
+                &verifier,
+                &host,
+            )
+            .await;
+            let (status, bytes) = assert_private_response(resp, &grant_digest).await;
+            assert_eq!(status, expected_status, "replay {mode_name}");
+            assert!(bytes.is_empty());
+        }
+
+        // 6. Live native grant invalidations (checked on BOTH tools/list and tools/call retries)
+        *introspect_mode.lock().unwrap() = "valid".into();
+        let mutations: Vec<(&str, Box<dyn Fn(&mut NativeMockState)>)> = vec![
+            ("revoked-grant", Box::new(|s| s.grant.revoked = true)),
+            (
+                "stale-grant-revision",
+                Box::new(|s| s.grant.scope.grant_revision = 2),
+            ),
+            (
+                "placement-mismatch",
+                Box::new(|s| {
+                    s.grant.scope.placement_generation = 2;
+                    s.endpoint_placement_generation = 2;
+                }),
+            ),
+            ("tampered-digest", Box::new(|s| s.tamper_digest = true)),
+            ("tenant-disabled", Box::new(|s| s.tenant_enabled = false)),
+            (
+                "non-interactive-member",
+                Box::new(|s| s.interactive_member = false),
+            ),
+            (
+                "company-access-lost",
+                Box::new(|s| s.active_company_ids = vec![99]),
+            ),
+            ("role-drift", Box::new(|s| s.active_role_ids = vec![9])),
+            ("policy-revision-drift", Box::new(|s| s.policy_revision = 9)),
+            (
+                "stale-endpoint-expired",
+                Box::new(|s| s.endpoint_valid_until_unix = NOW_UNIX),
+            ),
+            ("native-null-denial", Box::new(|s| s.force_null = true)),
+        ];
+        for (label, mutate) in mutations {
+            {
+                let mut guard = native_state.lock().unwrap();
+                *guard = NativeMockState::new();
+                mutate(&mut guard);
+            }
+            for body in [
+                json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}).to_string(),
+                call().to_string(),
+            ] {
+                let resp = handle_native_delegated(
+                    delegated_request("oauth-valid-token", body),
+                    &ep,
+                    &verifier,
+                    &host,
+                )
+                .await;
+                let (status, bytes) = assert_private_response(resp, &grant_digest).await;
+                assert_eq!(status, StatusCode::FORBIDDEN, "mutation {label}");
+                assert!(bytes.is_empty(), "mutation {label} must return empty body");
+            }
+            assert_eq!(
+                native_state.lock().unwrap().submit_calls,
+                0,
+                "mutation {label} must never invoke submit_ai_symbolic_proposal"
+            );
+        }
+
+        oauth_server.abort();
+        native_server.abort();
+    }
+
+    #[tokio::test]
+    async fn delegated_asymmetric_rs256_jwt_verifies_end_to_end_and_rejects_forgeries() {
+        let mut rng = rand::thread_rng();
+        let private_key = RsaPrivateKey::new(&mut rng, 2048).unwrap();
+        let pem = private_key
+            .to_pkcs8_pem(rsa::pkcs8::LineEnding::LF)
+            .unwrap();
+        let encoding_key = EncodingKey::from_rsa_pem(pem.as_bytes()).unwrap();
+
+        let n =
+            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(private_key.n().to_bytes_be());
+        let e =
+            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(private_key.e().to_bytes_be());
+        let jwk = Jwk {
+            common: CommonParameters {
+                public_key_use: Some(PublicKeyUse::Signature),
+                key_id: Some("rs256-key-1".into()),
+                ..Default::default()
+            },
+            algorithm: AlgorithmParameters::RSA(RSAKeyParameters {
+                key_type: jsonwebtoken::jwk::RSAKeyType::RSA,
+                n,
+                e,
+            }),
+        };
+        let jwt_cfg = JwtConfig::new(JwkSet { keys: vec![jwk] }, vec![Algorithm::RS256]).unwrap();
+        let verifier = OAuthTokenVerifier::new(
+            ISSUER,
+            RESOURCE,
+            OAuthBackend::Jwt(jwt_cfg),
+            subject_mapper(),
+        )
+        .unwrap()
+        .with_clock(|| NOW_UNIX);
+
+        let sign = |mut header: Header, claims: Value| -> String {
+            header.kid = Some("rs256-key-1".into());
+            jsonwebtoken::encode(&header, &claims, &encoding_key).unwrap()
+        };
+
+        let valid_claims = json!({
+            "iss": ISSUER,
+            "aud": RESOURCE,
+            "sub": EXTERNAL_SUB,
+            "client_id": CLIENT_ID,
+            "scope": REQUIRED_SCOPE,
+            "exp": NOW_UNIX + 300,
+            "iat": NOW_UNIX - 10,
+            "nbf": NOW_UNIX - 10,
+            "grant_revision": 1
+        });
+        let mut at_header = Header::new(Algorithm::RS256);
+        at_header.typ = Some("at+jwt".into());
+        let valid_jwt = sign(at_header.clone(), valid_claims.clone());
+
+        // End-to-end call through handle_native_delegated succeeds with RS256 JWT
+        let native_state = Arc::new(Mutex::new(NativeMockState::new()));
+        let (native_url, native_server) = spawn_native_mock(native_state.clone()).await;
+        let principal = IntakePrincipal::new(
+            &native_url,
+            "lumiere_pilot",
+            INTAKE_TOKEN,
+            1,
+            1,
+            &ForbiddenTokens::default(),
+        )
+        .unwrap();
+        let host = NativeIntakeHost::new(principal).unwrap();
+        let ep = endpoint();
+        let grant_digest = base_grant().fingerprint().unwrap();
+
+        let resp = handle_native_delegated(
+            delegated_request(&valid_jwt, call().to_string()),
+            &ep,
+            &verifier,
+            &host,
+        )
+        .await;
+        let (status, bytes) = assert_private_response(resp, &grant_digest).await;
+        assert_eq!(status, StatusCode::OK);
+        let reply: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(
+            reply["result"],
+            json!({"content":[{"type":"text","text":"Request received. Open Reports in Lumière."}]})
+        );
+
+        // Reject HS256 symmetric forgery
+        let hs256_token = jsonwebtoken::encode(
+            &Header::new(Algorithm::HS256),
+            &valid_claims,
+            &EncodingKey::from_secret(b"attacker-secret"),
+        )
+        .unwrap();
+        assert_eq!(
+            verifier.authenticate(&hs256_token).await.err(),
+            Some(OAuthRejection::Unauthorized)
+        );
+
+        // Reject unknown kid
+        let mut bad_kid = at_header.clone();
+        bad_kid.kid = Some("unknown-kid".into());
+        let unknown_kid_jwt = jsonwebtoken::encode(&bad_kid, &valid_claims, &encoding_key).unwrap();
+        assert_eq!(
+            verifier.authenticate(&unknown_kid_jwt).await.err(),
+            Some(OAuthRejection::Unauthorized)
+        );
+
+        // Reject jku header injection
+        let mut jku_header = at_header.clone();
+        jku_header.jku = Some("https://evil.example/jwks.json".into());
+        let jku_jwt = sign(jku_header, valid_claims.clone());
+        assert_eq!(
+            verifier.authenticate(&jku_jwt).await.err(),
+            Some(OAuthRejection::Unauthorized)
+        );
+
+        // Reject non-access-token typ (e.g. id+jwt)
+        let mut id_typ = at_header.clone();
+        id_typ.typ = Some("id+jwt".into());
+        let id_jwt = sign(id_typ, valid_claims.clone());
+        assert_eq!(
+            verifier.authenticate(&id_jwt).await.err(),
+            Some(OAuthRejection::Unauthorized)
+        );
+
+        // Reject tampered signature
+        let tampered = format!("{}X", &valid_jwt[..valid_jwt.len().saturating_sub(1)]);
+        assert_eq!(
+            verifier.authenticate(&tampered).await.err(),
+            Some(OAuthRejection::Unauthorized)
+        );
+
+        // Reject missing scope with InsufficientScope (403)
+        let mut no_scope = valid_claims.clone();
+        no_scope["scope"] = json!("openid");
+        let no_scope_jwt = sign(at_header.clone(), no_scope);
+        assert_eq!(
+            verifier.authenticate(&no_scope_jwt).await.err(),
+            Some(OAuthRejection::InsufficientScope)
+        );
+
+        // Reject future nbf & expired exp
+        let mut future_nbf = valid_claims.clone();
+        future_nbf["nbf"] = json!(NOW_UNIX + 60);
+        assert_eq!(
+            verifier
+                .authenticate(&sign(at_header.clone(), future_nbf))
+                .await
+                .err(),
+            Some(OAuthRejection::Unauthorized)
+        );
+        let mut expired = valid_claims;
+        expired["exp"] = json!(NOW_UNIX - 1);
+        assert_eq!(
+            verifier.authenticate(&sign(at_header, expired)).await.err(),
+            Some(OAuthRejection::Unauthorized)
+        );
+
+        native_server.abort();
+    }
+}
