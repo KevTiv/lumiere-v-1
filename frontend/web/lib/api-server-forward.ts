@@ -60,7 +60,9 @@ export async function forwardToApiServerIfEnabled(request: NextRequest): Promise
 
   // These preconditions only narrow the authenticated scope. Never forward a
   // caller-supplied actor identity or tenant routing header to another service.
-  if (path.startsWith("/v1/operations/") || /^\/v1\/offline\/warehouse\/(receipts|reviews)$/.test(path)) {
+  const privateExpenseReview = request.method === "POST"
+    && /^\/v1\/reports\/expense_posting_review_v1\/symbolic\/(preview|pdf)$/.test(path)
+  if (privateExpenseReview || path.startsWith("/v1/operations/") || /^\/v1\/offline\/warehouse\/(receipts|reviews)$/.test(path)) {
     for (const name of ["x-lumiere-organization-id", "x-lumiere-expected-actor"]) {
       const expected = request.headers.get(name)
       if (expected !== null) headers.set(name, expected)
@@ -113,10 +115,10 @@ export async function forwardToApiServerIfEnabled(request: NextRequest): Promise
   const out = new Headers(res.headers)
   out.delete("transfer-encoding")
   out.delete("connection")
-  if (isWorkOsEnabled()) {
-    out.delete('set-cookie')
+  if (privateExpenseReview || isWorkOsEnabled()) {
     out.set('Cache-Control', 'private, no-store')
   }
+  if (isWorkOsEnabled()) out.delete('set-cookie')
 
   return new NextResponse(res.body, {
     status: res.status,

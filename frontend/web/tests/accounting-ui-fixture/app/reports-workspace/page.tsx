@@ -9,6 +9,8 @@ import { ErpSessionProvider } from "@lumiere/erp-session"
 import { I18nProvider, useTranslation } from "@lumiere/i18n"
 import { ThemeProvider } from "@lumiere/ui/components/theme-provider"
 import { RBACProvider } from "@lumiere/ui/lib/rbac-context"
+import { defaultUsers } from "@lumiere/ui/lib/rbac-defaults"
+import { syntheticActor } from "../../../symbolic-expense-fixture"
 import { ModuleView } from "@lumiere/ui/pages/module-view"
 import { Button } from "@lumiere/ui/components/button"
 import { FormModal } from "@lumiere/ui/forms/form-modal"
@@ -25,6 +27,7 @@ import { selectedReport, reportCanDownload, type ReportRow } from "../../../../a
 
 const first: ReportRow = { id: "9007199254740993", name: "October trial balance", companyId: "1", organizationId: "1", createDate: "2026-10-01", dateFrom: "2026-10-01", dateTo: "2026-10-31", currencyId: "1", targetMove: "posted", comparisonMode: "previous_period", state: "generated" }
 const storageKey = "synthetic-reports-workspace"
+const syntheticUser = { ...defaultUsers[0]!, id: syntheticActor }
 
 function Preview() {
   const { t } = useTranslation()
@@ -98,5 +101,8 @@ function Preview() {
 
 export default function Page() {
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }))
-  return <LumiereApiProvider client={webApi}><QueryClientProvider client={client}><I18nProvider language="en"><RBACProvider useDefaultFixtures><ErpSessionProvider value={{ identity: null, connected: false }}><ThemeProvider defaultTheme="light"><Preview /></ThemeProvider></ErpSessionProvider></RBACProvider></I18nProvider></QueryClientProvider></LumiereApiProvider>
+  const session = useSearchParams().get("syntheticSession") === "1"
+    ? { identity: syntheticActor, connected: true, organizationId: 1, companyIds: [1] }
+    : { identity: null, connected: false }
+  return <LumiereApiProvider client={webApi}><QueryClientProvider client={client}><I18nProvider language="en"><RBACProvider useDefaultFixtures initialUser={session.identity ? syntheticUser : undefined}><ErpSessionProvider value={session}><ThemeProvider defaultTheme="light"><Preview /></ThemeProvider></ErpSessionProvider></RBACProvider></I18nProvider></QueryClientProvider></LumiereApiProvider>
 }
