@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { Button } from "@lumiere/ui/components/button"
+import { FormalitySelect } from "./formality-select"
 import type { Duty } from "./register"
 
 type Props = {
@@ -125,17 +126,16 @@ export function CaseActions({ duty, actor, manage, write, files, submit }: Props
           {manage && open && !duty.deadlineId && (
             <details>
               <summary>Extend the legal deadline</summary>
-              <label>
-                Evidence
-                <select value={source} onChange={(e) => setSource(e.target.value)} className={field}>
-                  <option value="">Select an authorized file</option>
-                  {files?.map((f) => (
-                    <option key={f.value} value={f.value}>
-                      {f.label} · v{f.version}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <FormalitySelect
+                label="Evidence"
+                emptyLabel="Select an authorized file"
+                value={source}
+                onValueChange={setSource}
+                options={(files ?? []).map((f) => ({
+                  value: f.value,
+                  label: `${f.label} · v${f.version}`,
+                }))}
+              />
               <Button
                 variant="outline"
                 disabled={!reason.trim() || !file || !(micros > Number(duty.dueMicros))}

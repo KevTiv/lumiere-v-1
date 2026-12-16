@@ -2,6 +2,7 @@
 import { useRef, useState, type FormEvent } from "react"
 import { useQuery, useMutation } from "@tanstack/react-query"
 import { Button } from "@lumiere/ui/components/button"
+import { FormalitySelect } from "./formality-select"
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
 import { apiFetch } from "@/lib/api-fetch"
 import { paymentFileChoices } from "@/lib/payment-review"
@@ -38,6 +39,8 @@ function Editor({ scope: { org, company, actor }, path, people }: Props) {
   const [revert, setRevert] = useState<number>()
   const [reason, setReason] = useState("")
   const [event, setEvent] = useState(false)
+  const [setupError, setSetupError] = useState("")
+  const reviewerAvailable = people.some((person) => person.value === reviewer && person.value !== actor)
   const pending = useRef({ key: "", id: "" })
   const page = useQuery({
     queryKey: ["formalities", org, company, actor, "rules"],
@@ -100,8 +103,14 @@ function Editor({ scope: { org, company, actor }, path, people }: Props) {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
     const v = (key: string) => String(f.get(key) ?? "")
-    const file = files.data?.find((x) => x.value === v("source"))
-    if (!file) return
+    const file = !files.isError && files.data?.find((x) => x.value === v("source"))
+    if (!file || !v("owner") || !v("cadence") || !reviewerAvailable) {
+      setSetupError(
+        "Select a cycle, an authorized owner, an independent reviewer and a current source version.",
+      )
+      return
+    }
+    setSetupError("")
     const input: Setup = {
       key: v("key"),
       start: v("start"),
@@ -128,11 +137,6 @@ function Editor({ scope: { org, company, actor }, path, people }: Props) {
     return <p role="alert">Rule access unavailable.</p>
   if (!page.data) return <p>Loading rules…</p>
   const manager = page.data.canManage
-  const options = people.map((p) => (
-    <option key={p.value} value={p.value}>
-      {p.label}
-    </option>
-  ))
   const blocked = head?.plans.some((p) => p.blockers.length > 0)
   return (
     <fieldset disabled={save.isPending} className="mt-4 min-w-0 space-y-4">
@@ -172,19 +176,13 @@ function Editor({ scope: { org, company, actor }, path, people }: Props) {
       ))}
       {manager && (
         <>
-          <label className="block">
-            Independent reviewer
-            <select className={field} value={reviewer} onChange={(e) => setReviewer(e.target.value)}>
-              <option value="">Select a reviewer</option>
-              {people
-                .filter((p) => p.value !== actor)
-                .map((p) => (
-                  <option key={p.value} value={p.value}>
-                    {p.label}
-                  </option>
-                ))}
-            </select>
-          </label>
+          <FormalitySelect
+            label="Independent reviewer"
+            emptyLabel="Select a reviewer"
+            value={reviewer}
+            onValueChange={setReviewer}
+            options={people.filter((p) => p.value !== actor)}
+          />
           <details>
             <summary className="cursor-pointer font-medium">Guided setup</summary>
             <p className="mt-2 text-muted-foreground">
@@ -199,18 +197,17 @@ function Editor({ scope: { org, company, actor }, path, people }: Props) {
                 Effective from
                 <input name="start" type="date" className={field} required />
               </label>
-              <label>
-                Cycle
-                <select
-                  className={field}
-                  name="cadence"
-                  onChange={(e) => setEvent(e.target.value === "event")}
-                >
-                  {["month", "quarter", "year", "fiscal", "once", "event"].map((k) => (
-                    <option key={k}>{k}</option>
-                  ))}
-                </select>
-              </label>
+              <FormalitySelect
+                label="Cycle"
+                name="cadence"
+                required
+                defaultValue="month"
+                onValueChange={(value) => setEvent(value === "event")}
+                options={["month", "quarter", "year", "fiscal", "once", "event"].map((k) => ({
+                  value: k,
+                  label: k,
+                }))}
+              />
               {event ? (
                 <label>
                   Term end
@@ -255,39 +252,33 @@ function Editor({ scope: { org, company, actor }, path, people }: Props) {
                   <input name="holidays" placeholder="YYYY-MM-DD" className={field} />
                 </label>
               )}
-              <label>
-                Registration active
-                <select className={field} name="registration">
-                  <option value="">Unknown</option>
-                  <option value="yes">Yes</option>
-                  <option value="no">No</option>
-                </select>
-              </label>
-              <label>
-                Owner
-                <select name="owner" defaultValue={actor} required className={field}>
-                  {options}
-                </select>
-              </label>
-              <label>
-                Backup
-                <select name="backup" className={field}>
-                  <option value="">Unassigned</option>
-                  {options}
-                </select>
-              </label>
-              <label>
-                Source document
-                <select className={field} name="source" required>
-                  <option value="">Select a version</option>
-                  {files.data?.map((x) => (
-                    <option key={x.value} value={x.value}>
-                      {x.label} · v{x.version}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <Button type="submit" disabled={!reviewer}>
+              <FormalitySelect
+                label="Registration active"
+                name="registration"
+                emptyLabel="Unknown"
+                options={[
+                  { value: "yes", label: "Yes" },
+                  { value: "no", label: "No" },
+                ]}
+              />
+              <FormalitySelect label="Owner" name="owner" defaultValue={actor} required options={people} />
+              <FormalitySelect label="Backup" name="backup" emptyLabel="Unassigned" options={people} />
+              <FormalitySelect
+                label="Source document"
+                name="source"
+                required
+                placeholder="Select a version"
+                options={(files.isError ? [] : (files.data ?? [])).map((x) => ({
+                  value: x.value,
+                  label: `${x.label} · v${x.version}`,
+                }))}
+              />
+              {setupError && (
+                <p role="alert" className="sm:col-span-3">
+                  {setupError}
+                </p>
+              )}
+              <Button type="submit" disabled={!reviewerAvailable}>
                 Prepare configuration
               </Button>
             </form>
@@ -332,7 +323,7 @@ function Editor({ scope: { org, company, actor }, path, people }: Props) {
             discarded on import.
           </p>
           <Button
-            disabled={!configuration || !reviewer || !pack}
+            disabled={!configuration || !reviewerAvailable || !pack}
             onClick={() => save.mutate({ draft: { configuration, bindings, reviewer, revert } })}
           >
             Save draft and preview

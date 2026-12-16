@@ -14,6 +14,7 @@ import {
   gotoModule,
   scalarQueryId,
   selectEntityRowById,
+  selectEntityRowForAction,
   selectModuleTab,
   submitForm,
   waitForPurchaseOrderState,
@@ -153,9 +154,9 @@ export async function confirmPurchaseOrderViaUi(
   page: Page,
   orderId: number,
 ): Promise<void> {
-  await gotoModule(page, "/purchasing", "purchasing")
+  await gotoModule(page, `/purchasing?tab=orders&filter=${encodeURIComponent(`id:${orderId}`)}`, "purchasing")
   await selectModuleTab(page, "purchasing", "orders")
-  await selectEntityRowById(page, orderId)
+  await selectEntityRowForAction(page, orderId, "entity-action-po-confirm")
   await clickEntityActionAndWaitForReducer(
     page,
     "entity-action-po-confirm",

@@ -224,7 +224,7 @@ export async function openEntityCreate(
   const createBtn = (await currentModuleView(page, moduleId)).getByTestId(`module-create-${moduleId}-${tabId}`)
   // click scrolls and retries if a streamed render replaces the button.
   await createBtn.click()
-  await expect(page.getByTestId(`form-modal-${formId}`)).toBeVisible()
+  await expectFormModalVisible(page, formId)
 }
 
 export async function openAccountingTab(page: Page, tabId: string) {
@@ -990,6 +990,18 @@ export async function selectEntityRowById(page: Page, id: number | string) {
   }
   await checkEntityRow(row)
   if (await selection.isVisible()) await expect(soleSelection).toBeVisible()
+}
+
+/** Select the exact row and wait for its action; refreshes may replace the selection. */
+export async function selectEntityRowForAction(page: Page, id: number | string, actionTestId: string) {
+  const table = activeTabEntityTable(page)
+  const action = page.getByTestId(actionTestId)
+  // Retry read-only selection, never the mutation triggered by the caller.
+  await expect(async () => {
+    await selectEntityRowById(page, id)
+    await expect(table.getByTestId("entity-selection-actions")).toContainText("1 selected", { timeout: 2_000 })
+    await expect(action).toBeEnabled({ timeout: 2_000 })
+  }).toPass({ timeout: 30_000 })
 }
 
 /** Wait until a selection-gated entity action is enabled (proves row context is applied). */

@@ -9,6 +9,7 @@ import { useTranslation } from "@lumiere/i18n"
 import { useErpSession } from "@lumiere/erp-session"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import { Button } from "@lumiere/ui/components/button"
+import { FormalitySelect } from "./formality-select"
 import { useAuthorizedPeople } from "@/lib/use-authorized-people"
 import { personIdentity } from "@/lib/authorized-people"
 import { paymentFileChoices } from "@/lib/payment-review"
@@ -76,25 +77,16 @@ function AssignmentFields({
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       {(["owner", "reviewer"] as const).map((role) => (
-        <label key={role}>
-          {role === "owner" ? "Preparer" : "Independent reviewer"}
-          <select
-            className={field}
-            required
-            name={role}
-            value={selected[role]}
-            onChange={(event) => setSelected({ ...selected, [role]: event.target.value })}
-          >
-            <option value="">Select a person</option>
-            {people.options
-              .filter((p) => role === "owner" || p.value !== (duty?.createdBy ?? actor))
-              .map((p) => (
-                <option key={p.value} value={p.value}>
-                  {p.label}
-                </option>
-              ))}
-          </select>
-        </label>
+        <FormalitySelect
+          key={role}
+          label={role === "owner" ? "Preparer" : "Independent reviewer"}
+          placeholder="Select a person"
+          required
+          name={role}
+          value={selected[role]}
+          onValueChange={(value) => setSelected((previous) => ({ ...previous, [role]: value }))}
+          options={people.options.filter((p) => role === "owner" || p.value !== (duty?.createdBy ?? actor))}
+        />
       ))}
       {people.status !== "ready" && <p className={muted}>Waiting for access to the people directory.</p>}
     </div>
@@ -203,8 +195,11 @@ function Register(scope: Scope) {
         )
       } else {
         const reason = value("reason")
+        const decision = value("decision")
+        const allowed = duty?.state === "Open" ? ["Waive", "Cancel"] : ["Correct"]
+        if (!duty || !allowed.includes(decision)) throw new Error("Select a decision for this duty.")
         if (!reason) throw new Error("Provide a reason for this decision.")
-        await submit({ action: { [value("decision")]: { reason } } }, duty)
+        await submit({ action: { [decision]: { reason } } }, duty)
       }
     } catch (e) {
       notify(e instanceof Error ? e.message : "Check the selected values.")
@@ -317,36 +312,32 @@ function Register(scope: Scope) {
           {adding && page.canCreate ? (
             <form className="space-y-4" onSubmit={(e) => form(e, "Create")}>
               <h2 className="text-lg font-semibold">Register a duty</h2>
-              <label className="block">
-                Type
-                <select
-                  className={field}
-                  value={kind}
-                  onChange={(e) => {
-                    setKind(e.target.value)
-                    setTaxId("")
-                  }}
-                >
-                  {["Registration", "Permit", "Insurance", "Other"].map((k) => (
-                    <option key={k}>{k}</option>
-                  ))}
-                  {checkPermission("tax_deadline", "write").allowed && (
-                    <option value="Tax">Import an Accounting deadline</option>
-                  )}
-                </select>
-              </label>
+              <FormalitySelect
+                label="Type"
+                value={kind}
+                onValueChange={(value) => {
+                  setKind(value)
+                  setTaxId("")
+                }}
+                options={[
+                  ...["Registration", "Permit", "Insurance", "Other"].map((k) => ({ value: k, label: k })),
+                  ...(checkPermission("tax_deadline", "write").allowed
+                    ? [{ value: "Tax", label: "Import an Accounting deadline" }]
+                    : []),
+                ]}
+              />
               {kind === "Tax" && (
-                <label className="block">
-                  Standalone deadline
-                  <select required className={field} value={taxId} onChange={(e) => setTaxId(e.target.value)}>
-                    <option value="">{tax.isError ? "Unable to load deadlines" : "Select a deadline"}</option>
-                    {tax.data?.data.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        #{t.id} · {t.title} · {localTime(t.due)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <FormalitySelect
+                  label="Standalone deadline"
+                  placeholder={tax.isError ? "Unable to load deadlines" : "Select a deadline"}
+                  required
+                  value={taxId}
+                  onValueChange={setTaxId}
+                  options={(tax.isError ? [] : (tax.data?.data ?? [])).map((t) => ({
+                    value: t.id,
+                    label: `#${t.id} · ${t.title} · ${localTime(t.due)}`,
+                  }))}
+                />
               )}
               <label className="block" key={source?.id ?? "new"}>
                 Title
@@ -412,7 +403,7 @@ function Register(scope: Scope) {
                 key={duty.id + "-" + duty.revision}
                 duty={duty}
                 actor={actor}
-                files={files.data}
+                files={files.isError ? undefined : files.data}
                 manage={page.canManage}
                 write={page.canWrite}
                 submit={submit}
@@ -430,20 +421,15 @@ function Register(scope: Scope) {
               {duty.state === "Open" && duty.owner === actor && page.canWrite && (
                 <>
                   <form className="space-y-2" onSubmit={(e) => form(e, "Attach")}>
-                    <label>
-                      Current company document
-                      <select required name="file" className={field}>
-                        <option value="">Choose your file</option>
-                        {!files.isError &&
-                          files.data?.map((f) => (
-                            <option value={f.value} key={f.value}>
-                              {f.label}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
+                    <FormalitySelect
+                      label="Current company document"
+                      placeholder="Choose your file"
+                      required
+                      name="file"
+                      options={files.isError ? [] : (files.data ?? [])}
+                    />
                     <div className="flex items-center gap-3">
-                      <Button type="submit" variant="outline" disabled={!files.data?.length}>
+                      <Button type="submit" variant="outline" disabled={files.isError || !files.data?.length}>
                         {duty.hasProof ? "Replace proof" : "Attach proof"}
                       </Button>
                       <Link href="/documents" className="text-primary underline">
@@ -474,19 +460,23 @@ function Register(scope: Scope) {
                 <details>
                   <summary className="cursor-pointer">Manage outcome</summary>
                   <form className="mt-2 space-y-2" onSubmit={(e) => form(e, "Decision")}>
-                    <select required aria-label="Decision" className={field} name="decision" defaultValue="">
-                      <option value="">Select a decision</option>
-                      {duty.state === "Open" ? (
-                        <>
-                          <option value="Waive">Waive duty</option>
-                          <option value="Cancel">
-                            {duty.deadlineId ? "Cancel and reverse import" : "Cancel duty"}
-                          </option>
-                        </>
-                      ) : (
-                        <option value="Correct">Reopen for correction and require fresh proof</option>
-                      )}
-                    </select>
+                    <FormalitySelect
+                      label="Decision"
+                      placeholder="Select a decision"
+                      name="decision"
+                      required
+                      options={
+                        duty.state === "Open"
+                          ? [
+                              { value: "Waive", label: "Waive duty" },
+                              {
+                                value: "Cancel",
+                                label: duty.deadlineId ? "Cancel and reverse import" : "Cancel duty",
+                              },
+                            ]
+                          : [{ value: "Correct", label: "Reopen for correction and require fresh proof" }]
+                      }
+                    />
                     <input
                       name="reason"
                       placeholder="Reason"
