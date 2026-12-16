@@ -10,6 +10,7 @@ mod evidence_recorder;
 pub(crate) mod generation_surface_certification;
 pub(crate) mod governed_bootstrap;
 mod governed_program;
+pub(crate) use governed_program::symbolic_expense_route;
 pub(crate) mod governed_programs;
 mod governed_services;
 mod graduation;

@@ -236,7 +236,9 @@ impl ProgramCheckpointStore for Store {
 
 async fn confirmed(program: &CompiledSymbolicProgram, owner: &Owner) -> ConfirmedRun {
     let pin = owner.0.lock().unwrap().grant.clone();
-    let offer = ExpenseOffer::prepare(program, pin, owner).await.unwrap();
+    let offer = ExpenseOffer::prepare(program, pin, Uuid::new_v4(), owner)
+        .await
+        .unwrap();
     let nonce = offer.nonce();
     offer.confirm(nonce, owner).await.unwrap()
 }
@@ -293,7 +295,7 @@ async fn confirmation_is_single_use_and_rechecks_nonce_expiry_scope_and_policy()
     assert!(ConfirmedRun::restore(&program, original.run_id, &owner)
         .await
         .is_err());
-    let prepare = || ExpenseOffer::prepare(&program, original.clone(), &owner);
+    let prepare = || ExpenseOffer::prepare(&program, original.clone(), Uuid::new_v4(), &owner);
     assert!(prepare()
         .await
         .unwrap()
@@ -352,7 +354,7 @@ async fn replay_recovers_only_the_bound_report_and_rechecks_admission() {
     assert_eq!(first.report_id, second.report_id);
     assert!(first.binding == second.binding && second.binding == pin);
     let journal = store.0.lock().unwrap().clone();
-    assert_eq!(journal.len(), 2);
+    assert_eq!(journal.len(), 1);
     for raw in journal {
         for canary in [
             &pin.actor_identity,
@@ -438,7 +440,7 @@ async fn private_values_never_reach_recovery_and_uncertain_execution_is_not_repe
 }
 
 #[tokio::test]
-async fn lost_verify_checkpoint_recovers_by_receipt_and_tainted_continuation_is_rejected() {
+async fn terminal_receipt_replaces_the_final_checkpoint_and_tainted_continuation_is_rejected() {
     let program = program();
     let pin = pin(&program);
     let owner = Owner::new(&pin);
@@ -447,18 +449,15 @@ async fn lost_verify_checkpoint_recovers_by_receipt_and_tainted_continuation_is_
     let run = |run| GovernedProgramExecutor::run_symbolic(&program, run, &owner, &store, &recovery);
     let restore = || ConfirmedRun::restore(&program, pin.run_id, &owner);
     run(confirmed(&program, &owner).await).await.unwrap();
-    // Simulate a crash after durable recovery recorded the observation but
-    // before the next checkpoint could commit.
-    store.0.lock().unwrap().truncate(1);
     let receipt = run(restore().await.unwrap()).await.unwrap();
     assert!(receipt.binding == pin);
     {
         let mut journal = store.0.lock().unwrap();
-        assert_eq!(journal.len(), 2);
-        let mut saved: Value = serde_json::from_str(&journal[1]).unwrap();
+        assert_eq!(journal.len(), 1);
+        let mut saved: Value = serde_json::from_str(&journal[0]).unwrap();
         saved["trace"] =
             json!([{"node_id":"observe","kind":"capability","summary":"private canary"}]);
-        journal[1] = saved.to_string();
+        journal[0] = saved.to_string();
     }
     let error = run(restore().await.unwrap()).await.err().unwrap();
     assert!(!error.to_string().contains("private canary"));

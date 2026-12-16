@@ -5,7 +5,8 @@
 //! route through the shared governed execution service, and reasoning can only
 //! return proposals that are re-admitted by the runtime.
 
-pub(super) mod symbolic;
+mod symbolic;
+pub(crate) use symbolic::symbolic_expense_route;
 
 use std::collections::HashMap;
 

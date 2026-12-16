@@ -278,6 +278,10 @@ async fn main() -> anyhow::Result<()> {
 
     let v1_routes = Router::new()
         .route(
+            "/v1/internal/harness/symbolic-expense",
+            orchestrator::symbolic_expense_route(),
+        )
+        .route(
             "/v1/skills/finance/:skill",
             post(routes::harness_skills::post_finance_review),
         )

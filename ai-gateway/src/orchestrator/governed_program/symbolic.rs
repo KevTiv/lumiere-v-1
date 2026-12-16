@@ -3,9 +3,10 @@
 //! The protected Reports owner alone observes, binds, verifies and stores facts.
 //! Capability recovery contains a constant acknowledgement. Checkpoints commit
 //! to the scoped reservation by hash. Neither can reproduce the report.
-//! No route, provider or production Reports adapter is registered in this build.
+//! Only the gated, authenticated internal Reports adapter can dispatch this graph.
 
-#![allow(dead_code)]
+mod adapter;
+pub(crate) use adapter::symbolic_expense_route;
 
 use std::num::NonZeroU64;
 
@@ -46,14 +47,16 @@ use crate::{
 
 /// Resolved from an immutable, reserved run. A fresh run gets a new reservation.
 /// The observation reference is assigned before the read and is never reusable.
-#[derive(Clone, PartialEq, Eq)]
-pub(in crate::orchestrator) struct RunBinding {
+#[derive(Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RunBinding {
     pub organization_id: u64,
     pub company_id: u64,
     pub actor_identity: String,
     pub run_id: u64,
     pub manifest_sha256: String,
     pub request_sha256: String,
+    #[serde(deserialize_with = "adapter::uuid")]
     pub observation: Uuid,
     pub placement_generation: u64,
     pub authorization_revision: u64,
@@ -63,7 +66,9 @@ pub(in crate::orchestrator) struct RunBinding {
 
 /// A capability to locate a verified report under a fresh actor grant. Never a
 /// NodeValue, model input, generic run artifact, or serializable tool result.
-pub(in crate::orchestrator) struct PrivateReportRef {
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PrivateReportRef {
     pub binding: RunBinding,
     pub report_id: NonZeroU64,
     pub artifact_sha256: String,
@@ -74,9 +79,7 @@ pub(in crate::orchestrator) struct PrivateReportRef {
 /// The adapter must hold the durable run lease and atomically claim the immutable
 /// reservation before any read. Reopening must never implicitly refresh it.
 #[async_trait]
-pub(in crate::orchestrator) trait ProtectedReports:
-    CapabilityAdmission
-{
+trait ProtectedReports: CapabilityAdmission {
     async fn current_grant(&self, run_id: u64) -> Result<(RunBinding, EffectivePrivacy)>;
     /// Atomically confirm the exact current reservation for the signed-in actor.
     async fn confirm_once(&self, pin: &RunBinding, nonce: Uuid) -> Result<()>;
@@ -89,42 +92,40 @@ pub(in crate::orchestrator) trait ProtectedReports:
 
 /// Server-held, single-use Reports offer. Only the nonce is suitable for the
 /// actor's confirmation control. It does not grant access by itself.
-pub(in crate::orchestrator) struct ExpenseOffer {
+struct ExpenseOffer {
     nonce: Uuid,
     pin: RunBinding,
     expires_at_unix: i64,
 }
 
-pub(in crate::orchestrator) struct ConfirmedRun {
+struct ConfirmedRun {
     pin: RunBinding,
     resume_only: bool,
 }
 
 impl ExpenseOffer {
-    pub(in crate::orchestrator) async fn prepare(
+    async fn prepare(
         program: &CompiledSymbolicProgram,
         pin: RunBinding,
+        nonce: Uuid,
         owner: &dyn ProtectedReports,
     ) -> Result<Self> {
-        ensure!(cfg!(test), "private expense runtime awaiting admission");
+        ensure!(!nonce.is_nil(), "invalid symbolic offer");
         pin.context(program)?;
         pin.authorize(owner).await?;
         Ok(Self {
-            nonce: Uuid::new_v4(),
+            nonce,
             expires_at_unix: pin.expires_at_unix.min(Utc::now().timestamp() + 300),
             pin,
         })
     }
 
-    pub(in crate::orchestrator) fn nonce(&self) -> Uuid {
+    #[cfg(test)]
+    fn nonce(&self) -> Uuid {
         self.nonce
     }
 
-    pub(in crate::orchestrator) async fn confirm(
-        self,
-        selected: Uuid,
-        owner: &dyn ProtectedReports,
-    ) -> Result<ConfirmedRun> {
+    async fn confirm(self, selected: Uuid, owner: &dyn ProtectedReports) -> Result<ConfirmedRun> {
         ensure!(selected == self.nonce, "invalid symbolic offer");
         self.pin.authorize(owner).await?;
         ensure!(
@@ -144,12 +145,11 @@ impl ExpenseOffer {
 }
 
 impl ConfirmedRun {
-    pub(in crate::orchestrator) async fn restore(
+    async fn restore(
         program: &CompiledSymbolicProgram,
         run_id: u64,
         owner: &dyn ProtectedReports,
     ) -> Result<Self> {
-        ensure!(cfg!(test), "private expense runtime awaiting admission");
         let pin = owner
             .confirmed_run(run_id)
             .await
@@ -212,9 +212,13 @@ impl RunBinding {
             .current_grant(self.run_id)
             .await
             .map_err(|_| anyhow!("symbolic run authority unavailable"))?;
+        ensure!(&current == self, "symbolic run access denied");
+        self.validate_privacy(&privacy)
+    }
+
+    fn validate_privacy(&self, privacy: &EffectivePrivacy) -> Result<()> {
         ensure!(
-            &current == self
-                && self.expires_at_unix > Utc::now().timestamp()
+            self.expires_at_unix > Utc::now().timestamp()
                 && privacy.configured
                 && privacy.revision == self.privacy_revision
                 && privacy.allows(ProtectedOperation::ExpensePostingReviewV1),
@@ -229,6 +233,15 @@ struct Observation<'a> {
     program: &'a CompiledSymbolicProgram,
     pin: &'a RunBinding,
     resume: bool,
+}
+
+fn acknowledgement() -> ToolOutput {
+    ToolOutput {
+        summary: String::new(),
+        data: Value::Null,
+        citations: vec![],
+        row_count: None,
+    }
 }
 
 fn validate_ack(output: &ToolOutput) -> Result<()> {
@@ -284,12 +297,7 @@ impl CapabilityExecutor for Observation<'_> {
         self.owner
             .observe_once(self.pin, &self.program.manifest().design)
             .await?;
-        Ok(ToolOutput {
-            summary: String::new(),
-            data: Value::Null,
-            citations: vec![],
-            row_count: None,
-        })
+        Ok(acknowledgement())
     }
 }
 
@@ -303,10 +311,11 @@ fn validate_checkpoint(
         saved.schema_version == 2
             && saved.program_ref == context.program_ref
             && saved.graph_hash == graph_hash
-            && matches!(
-                (saved.current_node.as_str(), saved.capability_calls),
-                ("observe", 0) | ("verify", 1)
-            )
+            && saved.checkpoint_sequence == 1
+            && saved.concurrency_version == 1
+            && saved.parent_checkpoint_hash.is_none()
+            && saved.current_node == "observe"
+            && saved.capability_calls == 0
             && saved.values.is_empty()
             && saved.trace.is_empty()
             && saved.event_step == 0
@@ -322,17 +331,15 @@ fn validate_checkpoint(
 
 impl GovernedProgramExecutor<'_> {
     /// This entry deliberately has no model dependency or general-purpose
-    /// context parameter. An independent release decision is required to wire
-    /// real adapters. The v1 WorkProgram switch cannot open this path. Consume
+    /// context parameter. The v1 WorkProgram switch cannot open this path. Consume
     /// the confirmation so all subsequent attempts must restore the durable run.
-    pub(in crate::orchestrator) async fn run_symbolic(
+    async fn run_symbolic(
         program: &CompiledSymbolicProgram,
         run: ConfirmedRun,
         owner: &dyn ProtectedReports,
         checkpoints: &dyn ProgramCheckpointStore,
         recovery: &dyn ExecutionRecovery,
     ) -> Result<PrivateReportRef> {
-        ensure!(cfg!(test), "private expense runtime awaiting admission");
         let pin = &run.pin;
         let graph = program.graph();
         let [compute, read, verify] = graph.nodes.as_slice() else {
@@ -394,9 +401,8 @@ impl GovernedProgramExecutor<'_> {
         }
 
         pin.authorize(owner).await?;
-        if !saved.is_some_and(|checkpoint| checkpoint.current_node == verify.id) {
-            Self::private_checkpoint(checkpoints, &context, graph_hash, &verify.id, 1).await?;
-        }
+        // Registration atomically completes the native run. The verified owner
+        // receipt is its terminal state. Completed runs cannot be checkpointed.
         let receipt = owner
             .verified_report(pin)
             .await
