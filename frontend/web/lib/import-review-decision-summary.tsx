@@ -71,7 +71,7 @@ export function ImportReviewDecisionSummary({
         <div>
           <dt className="text-muted-foreground">{t("settings.importReview.decisionSummary.target")}</dt>
           <dd className="font-medium">
-            {target?.label ?? t("settings.importReview.decisionSummary.sourceEvidence")}
+            {target ? t(target.labelKey, { defaultValue: target.label }) : t("settings.importReview.decisionSummary.sourceEvidence")}
           </dd>
         </div>
         <div>

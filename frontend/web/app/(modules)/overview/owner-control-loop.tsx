@@ -26,7 +26,10 @@ interface OwnerControlLoopProps {
 const CONTROL_ITEMS: Array<{
   key: "overdueInvoices" | "unreconciledPayments" | "lowStockProducts" | "pendingMessageApprovals" | "draftBills" | "expenseApprovals"
   resource: Resource
+  title: string
+  description: string
   href: string
+  action: string
   icon: typeof CircleDollarSignIcon
 }> = [
   { key: "overdueInvoices", resource: "account_move", title: "Overdue customer balances", description: "Review open receivables and follow up from accounting.", href: ownerQueueHref("overdueInvoices"), action: "Open invoices", icon: CircleDollarSignIcon },

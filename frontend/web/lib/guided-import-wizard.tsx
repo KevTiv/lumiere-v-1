@@ -470,7 +470,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
               id: "entity",
               name: "entity",
               label: t("settings.import.entity", "Entity"),
-              defaultValue: entityOption.label,
+              defaultValue: t(entityOption.labelKey, { defaultValue: entityOption.label }),
               disabled: true,
               width: "full",
             },
@@ -478,7 +478,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
         },
       ],
     }),
-    [entityOption.label, t],
+    [entityOption.label, entityOption.labelKey, t],
   )
 
   const resetFlow = useCallback(() => {
@@ -866,7 +866,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
     submitting.current = true
     setBusy(true); setError(null)
     try {
-      const dataset = await reviewDatasetFromCsv({ companyId, title: sourceFileName || entityOption.label, targetEntity: trackedImportEntity(targetEntity), fileName: sourceFileName || "source.csv", csv: csvText, headers, rows, mapping, requiredFields: analysis?.mappings.filter(item => item.required).map(item => item.target_field) ?? [], issues: previewResult.validation_errors })
+      const dataset = await reviewDatasetFromCsv({ companyId, title: sourceFileName || t(entityOption.labelKey, { defaultValue: entityOption.label }), targetEntity: trackedImportEntity(targetEntity), fileName: sourceFileName || "source.csv", csv: csvText, headers, rows, mapping, requiredFields: analysis?.mappings.filter(item => item.required).map(item => item.target_field) ?? [], issues: previewResult.validation_errors })
       if (!mounted.current) return
       const response = await apiFetch("/api/import-reviews", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ companyId, dataset }) })
       const result = await response.json()
@@ -1152,10 +1152,10 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
                 if (options.length === 0) return null
                 return (
                   <SelectGroup key={group.key}>
-                    <SelectLabel>{group.label}</SelectLabel>
+                    <SelectLabel>{t(group.labelKey, { defaultValue: group.label })}</SelectLabel>
                     {options.map((opt: ImportEntityOption) => (
                       <SelectItem key={opt.wizardKey} value={opt.wizardKey}>
-                        {opt.label}
+                        {t(opt.labelKey, { defaultValue: opt.label })}
                       </SelectItem>
                     ))}
                   </SelectGroup>

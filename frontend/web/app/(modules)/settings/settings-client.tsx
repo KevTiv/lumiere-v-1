@@ -554,7 +554,7 @@ function SettingsLoaded({
   title: string
   description: string
 }) {
-  useRootTranslation()
+  const { t } = useRootTranslation()
   const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog()
   useSettingsModuleSubscription()
   const { orgId } = orgBigInts(organizationId)
