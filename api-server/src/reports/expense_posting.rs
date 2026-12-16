@@ -237,6 +237,31 @@ pub(super) fn sandbox_fixture() -> (Vec<ExpenseReviewLine>, serde_json::Value) {
     (lines, fixture["report"].clone())
 }
 
+/// Project just the aggregate schema emitted by the reviewed QuickJS program.
+#[cfg(test)]
+pub(super) fn sandbox_report(report: &ExpensePostingReviewReportV1) -> serde_json::Value {
+    let states = report
+        .states
+        .iter()
+        .map(|state| {
+            serde_json::json!({
+                "state": state.state,
+                "count": state.count,
+                "amountMinorUnits": state.total.minor_units
+            })
+        })
+        .collect::<Vec<_>>();
+    serde_json::json!({
+        "expenseCount": report.expense_count,
+        "totalMinorUnits": report.total.minor_units,
+        "states": states,
+        "missingReceiptCount": report.missing_receipt_count,
+        "holdCount": report.hold_count,
+        "postedEvidenceCount": report.posted_evidence_count,
+        "missingPostingCount": report.missing_posting_count
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -298,29 +323,7 @@ mod tests {
     fn calculation_matches_the_reviewed_sandbox_fixture() {
         let (lines, expected) = sandbox_fixture();
         let report = build_report(lines, 0, 3).unwrap();
-        let states = report
-            .states
-            .iter()
-            .map(|state| {
-                serde_json::json!({
-                    "state": state.state,
-                    "count": state.count,
-                    "amountMinorUnits": state.total.minor_units
-                })
-            })
-            .collect::<Vec<_>>();
-        assert_eq!(
-            serde_json::json!({
-                "expenseCount": report.expense_count,
-                "totalMinorUnits": report.total.minor_units,
-                "states": states,
-                "missingReceiptCount": report.missing_receipt_count,
-                "holdCount": report.hold_count,
-                "postedEvidenceCount": report.posted_evidence_count,
-                "missingPostingCount": report.missing_posting_count
-            }),
-            expected
-        );
+        assert_eq!(sandbox_report(&report), expected);
         assert_eq!(report.total.scale, 3);
     }
 }

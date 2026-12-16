@@ -1,0 +1,125 @@
+{
+  "accepted": [
+    {
+      "name": "excluded currencies leave no lines",
+      "rows": [],
+      "scale": 2, "excluded": 3, "omitted": 0,
+      "summary": "No included expense lines for this period.",
+      "report": {
+        "expenseCount": 0, "totalMinorUnits": 0,
+        "states": [
+          {"state": "draft", "count": 0, "amountMinorUnits": 0},
+          {"state": "submitted", "count": 0, "amountMinorUnits": 0},
+          {"state": "approved", "count": 0, "amountMinorUnits": 0},
+          {"state": "posted", "count": 0, "amountMinorUnits": 0},
+          {"state": "done", "count": 0, "amountMinorUnits": 0},
+          {"state": "refused", "count": 0, "amountMinorUnits": 0}
+        ],
+        "missingReceiptCount": 0, "holdCount": 0, "postedEvidenceCount": 0, "missingPostingCount": 0
+      }
+    },
+    {
+      "name": "negative total and overlapping exceptions",
+      "rows": [
+        {"state":"posted","amountMinorUnits":-2030,"missingReceipt":true,"onHold":true,"postedEntry":false},
+        {"state":"done","amountMinorUnits":1119,"missingReceipt":false,"onHold":true,"postedEntry":true},
+        {"state":"submitted","amountMinorUnits":700,"missingReceipt":false,"onHold":false,"postedEntry":false},
+        {"state":"refused","amountMinorUnits":-100,"missingReceipt":false,"onHold":false,"postedEntry":false}
+      ],
+      "scale": 2, "excluded": 2, "omitted": 0,
+      "summary": "1 expense lacks posting evidence. 4 expense lines total -3.11. 1 line lacks a receipt.",
+      "report": {
+        "expenseCount": 4, "totalMinorUnits": -311,
+        "states": [
+          {"state": "draft", "count": 0, "amountMinorUnits": 0},
+          {"state": "submitted", "count": 1, "amountMinorUnits": 700},
+          {"state": "approved", "count": 0, "amountMinorUnits": 0},
+          {"state": "posted", "count": 1, "amountMinorUnits": -2030},
+          {"state": "done", "count": 1, "amountMinorUnits": 1119},
+          {"state": "refused", "count": 1, "amountMinorUnits": -100}
+        ],
+        "missingReceiptCount": 1, "holdCount": 2, "postedEvidenceCount": 1, "missingPostingCount": 1
+      }
+    },
+    {
+      "name": "verified zero with offsetting amounts",
+      "rows": [
+        {"state":"posted","amountMinorUnits":10,"missingReceipt":true,"onHold":false,"postedEntry":true},
+        {"state":"done","amountMinorUnits":-10,"missingReceipt":true,"onHold":false,"postedEntry":true}
+      ],
+      "scale": 3, "excluded": 0, "omitted": 0,
+      "summary": "No posting evidence is missing. 2 expense lines total 0.000. 2 lines lack receipts.",
+      "report": {
+        "expenseCount": 2, "totalMinorUnits": 0,
+        "states": [
+          {"state": "draft", "count": 0, "amountMinorUnits": 0},
+          {"state": "submitted", "count": 0, "amountMinorUnits": 0},
+          {"state": "approved", "count": 0, "amountMinorUnits": 0},
+          {"state": "posted", "count": 1, "amountMinorUnits": 10},
+          {"state": "done", "count": 1, "amountMinorUnits": -10},
+          {"state": "refused", "count": 0, "amountMinorUnits": 0}
+        ],
+        "missingReceiptCount": 2, "holdCount": 0, "postedEvidenceCount": 2, "missingPostingCount": 0
+      }
+    },
+    {
+      "name": "a linked credit outside the exception evidence cap",
+      "rows": [
+        {"repeat":50,"state":"posted","amountMinorUnits":100,"missingReceipt":true,"onHold":true,"postedEntry":false},
+        {"state":"done","amountMinorUnits":-99,"missingReceipt":false,"onHold":false,"postedEntry":true}
+      ],
+      "scale": 2, "excluded": 1, "omitted": 1,
+      "summary": "50 expenses lack posting evidence. 51 expense lines total 49.01. 50 lines lack receipts.",
+      "report": {
+        "expenseCount": 51, "totalMinorUnits": 4901,
+        "states": [
+          {"state": "draft", "count": 0, "amountMinorUnits": 0},
+          {"state": "submitted", "count": 0, "amountMinorUnits": 0},
+          {"state": "approved", "count": 0, "amountMinorUnits": 0},
+          {"state": "posted", "count": 50, "amountMinorUnits": 5000},
+          {"state": "done", "count": 1, "amountMinorUnits": -99},
+          {"state": "refused", "count": 0, "amountMinorUnits": 0}
+        ],
+        "missingReceiptCount": 50, "holdCount": 50, "postedEvidenceCount": 1, "missingPostingCount": 50
+      }
+    },
+    {
+      "name": "largest safe minor unit amount at six decimal places",
+      "rows": [
+        {"state":"done","amountMinorUnits":9007199254740991,"missingReceipt":true,"onHold":false,"postedEntry":false}
+      ],
+      "scale": 6, "excluded": 0, "omitted": 0,
+      "summary": "1 expense lacks posting evidence. 1 expense line totals 9007199254.740991. 1 line lacks a receipt.",
+      "report": {
+        "expenseCount": 1, "totalMinorUnits": 9007199254740991,
+        "states": [
+          {"state": "draft", "count": 0, "amountMinorUnits": 0},
+          {"state": "submitted", "count": 0, "amountMinorUnits": 0},
+          {"state": "approved", "count": 0, "amountMinorUnits": 0},
+          {"state": "posted", "count": 0, "amountMinorUnits": 0},
+          {"state": "done", "count": 1, "amountMinorUnits": 9007199254740991},
+          {"state": "refused", "count": 0, "amountMinorUnits": 0}
+        ],
+        "missingReceiptCount": 1, "holdCount": 0, "postedEvidenceCount": 0, "missingPostingCount": 1
+      }
+    }
+  ],
+  "rejected": [
+    {
+      "name": "unsafe running total even when the final total would fit",
+      "rows": [
+        {"state":"posted","amountMinorUnits":9007199254740991,"missingReceipt":false,"onHold":false,"postedEntry":true},
+        {"state":"done","amountMinorUnits":1,"missingReceipt":false,"onHold":false,"postedEntry":true},
+        {"state":"posted","amountMinorUnits":-1,"missingReceipt":false,"onHold":false,"postedEntry":true}
+      ]
+    },
+    {
+      "name": "unsafe negative state subtotal with a safe running total",
+      "rows": [
+        {"state":"draft","amountMinorUnits":-9007199254740991,"missingReceipt":false,"onHold":false,"postedEntry":false},
+        {"state":"submitted","amountMinorUnits":1,"missingReceipt":false,"onHold":false,"postedEntry":false},
+        {"state":"draft","amountMinorUnits":-1,"missingReceipt":false,"onHold":false,"postedEntry":false}
+      ]
+    }
+  ]
+}
