@@ -1,7 +1,7 @@
 # Symbolic Expense Pilot — Contracts & Migration Lineage Reconciliation (PR #594)
 
-**Branch:** `codex/symbolic-expense-continuation` (PR #594, base `main`)  
-**Audit Date:** 2026-12-16  
+**Branch:** `codex/symbolic-expense-continuation` (PR #594, base `main`)
+**Audit Date:** 2026-12-16
 **Scope:** Migration lineage audit, `.github/workflows/release-contracts.yml` safety audit, `lumiere-codegen` & reconstruction audit, Phase 2 regeneration runbook, and post-PR #593 promotion procedure.
 
 ---

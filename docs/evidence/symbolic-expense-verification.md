@@ -1,7 +1,7 @@
 # Symbolic Expense Pilot — Independent Verification Evidence Matrix (PR #594)
 
-**Branch:** `codex/symbolic-expense-continuation` (base `main` `b4a9ef298`)  
-**Verification Date:** 2026-12-16  
+**Branch:** `codex/symbolic-expense-continuation` (base `main` `b4a9ef298`)
+**Verification Date:** 2026-12-16
 **Scope:** Independent regression, integration, native WASM smoke, PostgreSQL staged upgrade, SpacetimeDB per-table reconstruction, frontend/Playwright, sandbox/QuickJS parity, WebMCP, and privacy/leakage verification on the integrated tree.
 
 ---

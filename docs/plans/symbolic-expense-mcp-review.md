@@ -1,8 +1,8 @@
 # Symbolic Expense Review — Independent Capability Review & External Client Interoperability Package
 
-**Status:** Unmounted / Public Exposure Disabled (Gate Pending Independent Security, Privacy, and Platform Sign-Off)  
-**Target Branch:** `codex/symbolic-expense-continuation` (PR #594)  
-**Pinned Public Tool Contract:** `api-server/src/reports/symbolic/mcp/public-tool-v1.json` (`lumiere_propose_expense_review`)  
+**Status:** Unmounted / Public Exposure Disabled (Gate Pending Independent Security, Privacy, and Platform Sign-Off)
+**Target Branch:** `codex/symbolic-expense-continuation` (PR #594)
+**Pinned Public Tool Contract:** `api-server/src/reports/symbolic/mcp/public-tool-v1.json` (`lumiere_propose_expense_review`)
 **Pinned Protocol Revision:** MCP Streamable HTTP `2025-11-25` (stateless JSON subset)
 
 ---
