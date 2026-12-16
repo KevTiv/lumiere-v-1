@@ -14,6 +14,12 @@ use tower_cookies::CookieManagerLayer;
 
 use super::*;
 
+#[path = "protected_expense_tests/program.rs"]
+mod program;
+
+#[path = "protected_expense_tests/pilot.rs"]
+mod pilot;
+
 const ACTOR: &str = "abababababababababababababababababababababababababababababababab";
 const OTHER_ACTOR: &str = "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd";
 const PREVIEW: &str = "/reports/expense_posting_review_v1/preview";
@@ -33,6 +39,8 @@ struct Fixture {
     reads: AtomicUsize,
     renders: AtomicUsize,
     symbolic_renders: AtomicUsize,
+    expected_summary: Option<&'static str>,
+    completion: Mutex<Option<Value>>,
     saved: Mutex<Vec<Value>>,
 }
 
@@ -79,6 +87,7 @@ async fn mock_stdb(
         vec![json!({"isActive":true,"isSuperuser":false})]
     } else if sql.contains(" FROM role ") {
         let mut permissions = vec![
+            "ai_agent_run:create",
             "report:read",
             "hr_expense:read",
             "expense_sheet:read",
@@ -176,6 +185,11 @@ async fn mock_record(
     assert_eq!(watermark["sourceRows"], json!([]));
     if params["renderer_version"] == "private_expense_review_v1" {
         assert!(!watermark.to_string().contains("2026-07"));
+        assert_eq!(params["metadata"], json!({"none":[]}));
+    } else {
+        let metadata: Value =
+            serde_json::from_str(params["metadata"]["some"].as_str().unwrap()).unwrap();
+        assert!(metadata.get("watermark").is_some());
     }
     let mut saved = fixture.saved.lock().unwrap();
     let id = (u64::MAX - 1) + saved.len() as u64;
@@ -200,7 +214,10 @@ async fn mock_pdf(State(fixture): State<Arc<Fixture>>, Json(request): Json<Value
     assert!(html.contains("Posted entry 933"));
     assert!(html.contains("Total: 1234"));
     let symbolic = request["filename"] == "monthly_expense_review_v1.pdf";
-    assert_eq!(html.contains(SUMMARY), symbolic);
+    assert_eq!(
+        html.contains(fixture.expected_summary.unwrap_or(SUMMARY)),
+        symbolic
+    );
     if symbolic {
         assert!(html.contains("Source coverage"));
         assert!(html.contains("Expenses: 1 · Expense sheets: 1 · Journal entries: 1"));
@@ -280,9 +297,25 @@ async fn request_with_scope(
 async fn test_app(
     fixture: &Arc<Fixture>,
 ) -> (Router, tokio::task::JoinHandle<()>, std::path::PathBuf) {
+    let (state, server, directory) = test_state(fixture).await;
+    let app = router().with_state(state).layer(CookieManagerLayer::new());
+    (app, server, directory)
+}
+
+async fn test_state(
+    fixture: &Arc<Fixture>,
+) -> (
+    Arc<AppState>,
+    tokio::task::JoinHandle<()>,
+    std::path::PathBuf,
+) {
     crate::install_rustls_crypto_provider();
     let upstream = Router::new()
         .route("/v1/database/test-module/sql", post(mock_stdb))
+        .route(
+            "/v1/database/test-module/call/get_ai_symbolic_report_run",
+            post(program::lookup_report),
+        )
         .route(
             "/v1/database/test-module/call/record_generated_owner_report",
             post(mock_record),
@@ -301,10 +334,7 @@ async fn test_app(
     config.report_artifact_store = crate::config::ReportArtifactStoreConfig::Local {
         root: directory.clone(),
     };
-    let app = router()
-        .with_state(Arc::new(AppState::new(config)))
-        .layer(CookieManagerLayer::new());
-    (app, server, directory)
+    (Arc::new(AppState::new(config)), server, directory)
 }
 
 #[tokio::test]

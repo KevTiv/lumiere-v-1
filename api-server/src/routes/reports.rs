@@ -20,8 +20,8 @@ use crate::{
     query_exec::{resolve_membership_company_id, row_u64},
     reports::{
         artifacts::{
-            is_symbolic_report, read_artifact, record_generated_report, symbolic_rerun_request,
-            verify_artifact_bytes, verify_artifact_key,
+            is_symbolic_report, program_layout, read_artifact, record_generated_report,
+            symbolic_rerun_request, verify_artifact_bytes, verify_artifact_key,
         },
         auth::{
             ensure_report_access, ensure_report_history_access, mask_report_preview, ReportAccess,
@@ -216,6 +216,7 @@ async fn history_get(
                 ReportAccess::Preview,
             )
             .await?;
+            symbolic::work_program::filter_history(&state, &session, &admission, &mut rows).await;
             admission.recheck(&state, &mut session).await
         }
         .await;
@@ -496,6 +497,15 @@ async fn artifact_get(
         None
     };
     verify_artifact_key(&artifact, organization_id, trusted.actor_identity())?;
+    if is_symbolic_report(&artifact)? && program_layout(&artifact.parameters_json)? {
+        return symbolic::work_program::reopen(
+            &state,
+            &mut session,
+            artifact.company_id,
+            report_id,
+        )
+        .await;
+    }
     let bytes = read_artifact(&state.config.report_artifact_store, &artifact.artifact_key)
         .await?
         .ok_or_else(|| ApiError::NotFound("report artifact is unavailable".into()))?;
@@ -570,6 +580,25 @@ impl ProtectedReportAdmission {
         })
     }
 
+    async fn preview(
+        &self,
+        state: &AppState,
+        session: &mut ApiSession,
+        request: ReportPreviewRequest,
+    ) -> Result<ReportPreview, ApiError> {
+        self.context.require_company_scope(&[request.company_id])?;
+        let preview = preview_report(
+            self.context.client(),
+            EXPENSE_REPORT,
+            self.context.organization_id(),
+            self.context.actor_identity(),
+            request,
+        )
+        .await?;
+        self.recheck(state, session).await?;
+        Ok(preview)
+    }
+
     async fn recheck(
         &self,
         state: &AppState,
@@ -597,16 +626,7 @@ async fn protected_expense_preview(
 ) -> Result<(ReportPreview, ProtectedReportAdmission), ApiError> {
     let admission =
         ProtectedReportAdmission::for_expense(state, session, request.company_id, access).await?;
-    let context = &admission.context;
-    let preview = preview_report(
-        context.client(),
-        EXPENSE_REPORT,
-        context.organization_id(),
-        context.actor_identity(),
-        request,
-    )
-    .await?;
-    admission.recheck(state, session).await?;
+    let preview = admission.preview(state, session, request).await?;
     Ok((preview, admission))
 }
 
@@ -743,11 +763,13 @@ async fn artifact_rerun_post(
 }
 
 mod dashboard_publication;
+mod proposals;
 mod symbolic;
 
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
         .merge(symbolic::router())
+        .merge(proposals::router())
         .route(
             "/reports/dashboards/:company_id/:dashboard_id/publish",
             post(dashboard_publication::publish),

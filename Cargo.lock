@@ -204,6 +204,7 @@ dependencies = [
  "unicode-normalization",
  "url",
  "urlencoding",
+ "uuid",
  "zip",
 ]
 

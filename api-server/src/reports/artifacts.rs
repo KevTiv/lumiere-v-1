@@ -29,7 +29,10 @@ pub(crate) struct RecordedOwnerReport {
 const STANDARD_RENDERER: &str = "chromium-worker-v1";
 
 mod symbolic;
-pub(crate) use symbolic::{is_symbolic_report, symbolic_rerun_request};
+pub(crate) use symbolic::{
+    is_symbolic_report, program_layout, read_work_program, record_work_program,
+    symbolic_rerun_request,
+};
 use symbolic::{symbolic_scope, SymbolicSave};
 
 pub(crate) async fn record_generated_report(
@@ -154,6 +157,13 @@ async fn record_report(
     } else if protected {
         watermark["sourceRows"] = json!([]);
     }
+    // Options nested inside a reducer argument use the native SATS wire
+    // representation. Symbolic reports keep their context in private storage.
+    let metadata = if layout.is_some() {
+        json!({"none": []})
+    } else {
+        json!({"some": json!({"watermark": value["watermark"]}).to_string()})
+    };
     let params = json!({
         "report_key": report_key,
         "schema_version": value["schemaVersion"].as_u64().unwrap_or(1),
@@ -164,7 +174,7 @@ async fn record_report(
         "artifact_key": artifact_key,
         "artifact_size": pdf.len(),
         "correlation_id": correlation_id,
-        "metadata": json!({ "watermark": value["watermark"] }).to_string(),
+        "metadata": metadata,
     });
     client
         .call_reducer(stdb_client::reducer_call!(

@@ -26,6 +26,7 @@ pub(super) mod compiler;
 pub(super) mod lifecycle;
 #[cfg_attr(not(test), allow(dead_code))]
 pub(super) mod mcp;
+pub(crate) mod program;
 
 pub(super) const MONTHLY_PROPOSAL: &[u8] =
     include_bytes!("fixtures/monthly-expense-review-v1.json");

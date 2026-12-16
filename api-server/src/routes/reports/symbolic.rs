@@ -1,4 +1,7 @@
-//! Private Reports endpoints for one server-owned monthly expense design.
+//! Private monthly expense reports. Direct requests select only the built-in
+//! design. The confirmed WorkProgram path is internal to the Reports owner.
+
+pub(super) mod work_program;
 
 use axum::{
     extract::{rejection::JsonRejection, State},
@@ -132,10 +135,14 @@ pub(super) async fn run(
     )
     .await?;
     admission.recheck(state, session).await?;
-    let mut response = expense_download(bytes, recorded.id);
+    Ok(download_response(bytes, recorded.id))
+}
+
+fn download_response(bytes: Vec<u8>, report_id: u64) -> Response {
+    let mut response = expense_download(bytes, report_id);
     response.headers_mut().insert(
         CONTENT_DISPOSITION,
         HeaderValue::from_static("attachment; filename=\"monthly_expense_review_v1.pdf\""),
     );
-    Ok(response)
+    response
 }
