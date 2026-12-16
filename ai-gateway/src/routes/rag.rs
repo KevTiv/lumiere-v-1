@@ -6,6 +6,7 @@ use axum::{
     Json,
 };
 use futures::stream;
+use lumiere_product_analytics::ProductEvent;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::convert::Infallible;
@@ -1201,7 +1202,13 @@ pub async fn post_rag(
         state.config.ollama_supports_tool_calling,
     )
     .await
-    .map_err(AppError::from_agent_resolution)?;
+    .map_err(|error| {
+        let error = AppError::from_agent_resolution(error);
+        if error.is_setup_blocked() {
+            state.analytics.capture(ProductEvent::AssistantSetupBlocked);
+        }
+        error
+    })?;
 
     // Authorize and meter one query vector, then reuse it across both indexes.
     // No provider charge is made for a missing or incompatible collection.
@@ -2171,6 +2178,11 @@ pub async fn post_rag(
     )
     .await
     .map_err(|e| AppError::Internal(e.to_string()))?;
+    if release.answer_released && run_status == "completed" && !release.answer.trim().is_empty() {
+        state
+            .analytics
+            .capture(ProductEvent::AssistantTurnCompleted);
+    }
     let RagRelease {
         answer,
         verification,

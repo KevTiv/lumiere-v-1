@@ -145,6 +145,7 @@ export type AIChatHistory = {
 interface AIChatPanelProps {
   open: boolean
   onClose: () => void
+  onRecoveryClick?: () => void
   /** Side chat shares the same mounted conversation as the full workspace. */
   docked?: boolean
   onDockToggle?: () => void
@@ -284,6 +285,7 @@ function ScopedChatPanel(props: AIChatPanelProps) {
 function AIChatConversation({
   open,
   onClose,
+  onRecoveryClick,
   docked: requestedDocked = false,
   onDockToggle,
   workspaceHost,
@@ -1373,7 +1375,7 @@ function AIChatConversation({
                       )}
                       {message.role === "assistant" && !provisional && message.recoveryPath === "/ai-skills" && (
                         canOpenSkillSetup ? (
-                          <a className="text-sm font-medium text-primary underline underline-offset-4" href={message.recoveryPath}>
+                          <a className="text-sm font-medium text-primary underline underline-offset-4" href={message.recoveryPath} onClick={onRecoveryClick}>
                             {t("aiSkills.title")}
                           </a>
                         ) : (

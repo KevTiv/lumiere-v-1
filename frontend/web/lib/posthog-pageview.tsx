@@ -1,19 +1,18 @@
-'use client'
+"use client"
 
-import { usePathname } from 'next/navigation'
-import { useEffect } from 'react'
-import { phCapture } from '@/lib/posthog-browser'
-import { analyticsRouteGroup } from '@/lib/posthog-event-privacy'
+import { usePathname } from "next/navigation"
+import { useEffect } from "react"
+import { initializeBrowserAnalytics, phCapture } from "./posthog-browser"
+import { analyticsRouteGroup } from "./posthog-event-privacy"
+import type { PostHogBrowserConfig } from "./posthog-config"
 
-/**
- * SPA `$pageview` events (automatic pageviews are disabled in `instrumentation-client.ts`).
- */
-export function PostHogPageView() {
+/** Only coarse route groups are captured; no full URL or actor identifier. */
+export function PostHogPageView({ config }: { config?: PostHogBrowserConfig }) {
   const pathname = usePathname()
   useEffect(() => {
-    if (!pathname) return
-    phCapture('$pageview', { route_group: analyticsRouteGroup(pathname) })
-  }, [pathname])
+    initializeBrowserAnalytics(config)
+    if (pathname) phCapture("$pageview", { route_group: analyticsRouteGroup(pathname) })
+  }, [config, pathname])
 
   return null
 }

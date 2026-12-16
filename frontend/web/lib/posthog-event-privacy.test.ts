@@ -96,3 +96,17 @@ test("page views carry only a known route group", () => {
     route_group: "other",
   })
 })
+
+test("assistant analytics allow only anonymous counts without ERP identity, scope or content", () => {
+  for (const event of ["assistant_opened", "assistant_turn_submitted", "assistant_recovery_clicked"]) {
+    assert.deepEqual(privateProductEvent({
+      event, uuid: browserId, properties: {
+        distinct_id: browserId, actor: marker, organization_id: 7, company_id: 11,
+        run_id: 42, prompt: marker, response: marker, attachment: marker,
+      },
+    })?.properties, { distinct_id: browserId, $geoip_disable: true })
+    assert.equal(privateProductEvent({
+      event, uuid: browserId, properties: { distinct_id: "lumiere:" + "a".repeat(64) },
+    }), null)
+  }
+})

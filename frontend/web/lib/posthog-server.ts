@@ -33,16 +33,20 @@ export function getPostHogClient(): PostHog | null {
   return singleton
 }
 
-type ServerProductEvent = "api_user_signed_up" | "api_tenant_bootstrapped"
+type ServerProductEvent = "api_user_signed_up"
 
 /** Send counts for completed public flows with a platform-owned event identity. */
 export async function captureServerEvent(event: ServerProductEvent): Promise<void> {
-  const ph = getPostHogClient()
-  if (!ph) return
-  ph.capture({
-    distinctId: "server",
-    event,
-    properties: { source: "api", $geoip_disable: true },
-  })
-  await ph.flush()
+  try {
+    const ph = getPostHogClient()
+    if (!ph) return
+    ph.capture({
+      distinctId: "server",
+      event,
+      properties: { source: "api", $geoip_disable: true, $process_person_profile: false },
+    })
+    await ph.flush()
+  } catch {
+    // Product analytics cannot change an already committed signup result.
+  }
 }

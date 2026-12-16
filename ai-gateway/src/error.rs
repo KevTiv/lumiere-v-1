@@ -71,6 +71,13 @@ pub enum AppError {
 }
 
 impl AppError {
+    pub(crate) fn is_setup_blocked(&self) -> bool {
+        matches!(
+            self,
+            Self::DefaultAgentNotProvisioned(_) | Self::SkillNotProvisioned(_)
+        )
+    }
+
     /// Preserve skill availability failures during execution.
     pub fn from_generation(error: anyhow::Error) -> Self {
         if let Some(access_error) =

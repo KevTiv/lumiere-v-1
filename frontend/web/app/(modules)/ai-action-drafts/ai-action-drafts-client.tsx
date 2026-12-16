@@ -166,10 +166,7 @@ function AiActionDraftsLoaded({ organizationId }: { organizationId: number }) {
                   companyId: nextDraft.companyId ?? draft.companyId,
                 })
                 if (currentScope.current !== scopeKey) return
-                if (observed.status === "approved") phCapture("ai_action_draft_approved", {
-                  reducer: nextDraft.reducerName,
-                  draft_id: nextDraft.draftId,
-                })
+                if (observed.status === "approved") phCapture("ai_action_draft_approved")
                 rememberOutcome(observed)
                 return observed
               } : undefined}

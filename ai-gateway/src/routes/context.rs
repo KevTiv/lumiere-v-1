@@ -1559,6 +1559,7 @@ mod tests {
             rig: Arc::new(rig),
             spend_read_stdb: None,
             http: Arc::new(http),
+            analytics: lumiere_product_analytics::ProductAnalytics::default(),
             activity_watermarks: Default::default(),
             download_jobs: Default::default(),
             kaggle_search_cache: Default::default(),

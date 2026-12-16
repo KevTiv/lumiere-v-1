@@ -37,6 +37,7 @@ import { guideDraftQuestion, guideQuestionEdits, guideQuestionContext, guideRequ
 import { isSavedGuide, type GuideDocument, type GuideDraft, type GuideReference, type OpenGuideRequest } from "@lumiere/ui/lib/assistant-guide-types"
 import { EntityCurrencyBoundary } from "@/lib/entity-currency-boundary"
 import { useErpSession } from "@lumiere/erp-session"
+import { phCapture } from "@/lib/posthog-browser"
 import type { ChatContext, ChatMessage, ChatMessageSourceRef, ChatAction } from "@lumiere/ui"
 import type { ChatNativeActionOutcome, ChatSkillTurn } from "@lumiere/ui/lib/ai-chat-types"
 import {
@@ -1116,6 +1117,7 @@ function ErpAiChatPanel({
     }
     recentTurns.current.delete(historyScope)
     inFlight.current.set(historyScope, request)
+    if (!restoredRunner) phCapture("assistant_turn_submitted")
     refreshSending(version => version + 1)
     try {
       const result = await runTurn(text, request.controller.signal, setProgress, deliverDelta, guideRefs, guide, hasUnsavedGuideEdits, turnId, files, restoredRunner, retryOfTurnId, outputRequest)
@@ -1391,6 +1393,7 @@ function ErpAiChatPanel({
       lowStock={{ unavailableReason: lowStockUnavailable, run: (turn, turnId) => sendTurn(turn, undefined, turnId) }}
       onSendMessage={onSendMessage}
       onStreamMessage={onStreamMessage}
+      onRecoveryClick={() => phCapture("assistant_recovery_clicked")}
       enableChatAttachments
       onImportFiles={importTasks.onImportFiles}
       onOpenSavedImports={importTasks.openSavedImports}
@@ -1489,9 +1492,10 @@ function ModulesContent({
   }, [approvalInboxCountQuery.count])
 
   const openAiChat = useCallback(() => {
+    if (!isAIChatOpen) phCapture("assistant_opened")
     setIsAIChatDocked(true)
     setWorkspaceTool("assistant")
-  }, [])
+  }, [isAIChatOpen])
   const openNotebook = () => setWorkspaceTool("notebook")
   const closeTool = (tool: "assistant" | "notebook") =>
     setWorkspaceTool((current) => current === tool ? null : current)
