@@ -20,6 +20,7 @@ pub mod posted_immutability_test;
 pub mod relational_integrity_test;
 pub mod tax_deadline_scheduler_test;
 pub mod trial_balance_test;
+pub mod vat_test;
 
 use spacetimedb::ReducerContext;
 
@@ -82,6 +83,8 @@ pub fn run_accounting_fixed_asset_ownership_test(ctx: &ReducerContext) -> Result
 
 #[spacetimedb::reducer]
 pub fn run_accounting_post_invoice_test(ctx: &ReducerContext) -> Result<(), String> {
+    business_changes_test::test_accounting_line_addition_history_is_native_and_scoped(ctx)
+        .map_err(|error| format!("trusted accounting line addition history: {error}"))?;
     business_changes_test::test_accounting_line_history_is_native_exact_and_replay_safe(ctx)
         .map_err(|error| format!("trusted accounting change history: {error}"))?;
     invoice_profile_test::test_invoice_profiles_capture_trusted_identity_and_freeze_at_posting(ctx)
@@ -144,6 +147,8 @@ pub fn run_accounting_payment_term_update_test(ctx: &ReducerContext) -> Result<(
 pub fn run_accounting_period_lock_test(ctx: &ReducerContext) -> Result<(), String> {
     period_lock_test::test_fiscal_ownership_is_derived_and_tenant_scoped(ctx)
         .map_err(|e| format!("fiscal ownership: {e}"))?;
+    period_lock_test::test_close_rechecks_records_and_preserves_sign_off(ctx)
+        .map_err(|e| format!("period close sign-off: {e}"))?;
     period_lock_test::test_post_blocked_in_closed_period(ctx)
         .map_err(|e| format!("period_lock invoice: {e}"))?;
     period_lock_test::test_post_payment_blocked_in_closed_period(ctx)

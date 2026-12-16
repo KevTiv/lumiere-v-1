@@ -1,10 +1,10 @@
 import { projectTimesheetsHref } from "@lumiere/erp-shared/record-links"
 
-type Row = Record<string, unknown>
+import type { QueryRow } from "@lumiere/api-client"
 type Translate = (key: string) => string
 
 /** Chart data keys stay canonical; only the series labels follow the display language. */
-export function projectMarginChartData(margins: readonly Row[], projects: readonly { id: unknown; name?: unknown }[], t: Translate) {
+export function projectMarginChartData(margins: readonly QueryRow[], projects: readonly { id: unknown; name?: unknown }[], t: Translate) {
   const names = new Map(projects.map(project => [String(project.id), String(project.name ?? project.id)]))
   return {
     categoryKey: "project",

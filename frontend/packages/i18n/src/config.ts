@@ -24,6 +24,9 @@ export const resources = {
   "pt-BR": {
     translation: {
       ...en,
+      farmBatches: templatePtBr.farmBatches,
+      batchFlow: templatePtBr.batchFlow,
+      nav: { ...en.nav, farmBatches: templatePtBr.farmBatches.farmBatches },
       common: {
         ...en.common,
         ...templatePtBr.common,

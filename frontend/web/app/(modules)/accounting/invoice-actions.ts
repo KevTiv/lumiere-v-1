@@ -1,21 +1,22 @@
-import { isPaymentRegistrable, variantTag } from '@lumiere/erp-workflows';
+import { accountMoveState } from '@lumiere/erp-shared/state-registry';
+import { isPaymentRegistrable } from '@lumiere/erp-workflows';
 import { invoiceKind } from './invoice-status';
 
 type Row = Record<string, unknown>;
 
 /** Cancellation does not undo posting effects, so an ever-posted move cannot reset. */
 export function canResetMove(move: Row): boolean {
-  return variantTag(move.state) === 'Cancelled' && (move.postedBefore ?? move.posted_before) === false;
+  return accountMoveState.id(move.state) === 'Cancelled' && (move.postedBefore ?? move.posted_before) === false;
 }
 
 /** Direct cancellation is draft-only. Posted moves require a credit note or reversal. */
 export function canCancelMove(move: Row): boolean {
-  return variantTag(move.state) === 'Draft';
+  return accountMoveState.id(move.state) === 'Draft';
 }
 
 /** `add_`, `update_` and `delete_account_move_line` accept only lines of a draft move. */
 export function canEditMoveLines(move: Row): boolean {
-  return variantTag(move.state) === 'Draft';
+  return accountMoveState.id(move.state) === 'Draft';
 }
 
 /** `compute_invoice_totals` rejects plain journal entries; invoices, bills and their refunds can recompute. */
@@ -26,7 +27,7 @@ export function canRecomputeInvoiceTotals(kind: string): boolean {
 /** A posted customer invoice or vendor bill that still has an open balance can take a payment. */
 export function canRegisterPayment(move: Row, kind: string): boolean {
   return (
-    variantTag(move.state) === 'Posted' &&
+    accountMoveState.id(move.state) === 'Posted' &&
     Number(move.amountResidual ?? move.amount_residual ?? 0) > 0 &&
     (kind === 'invoice' || kind === 'bill')
   );
@@ -77,7 +78,7 @@ export function reconcilablePaymentMoves(moves: readonly Row[], invoice: Row): R
   const partner = partnerOf(invoice);
   return moves.filter((candidate) => {
     if (String(candidate.id) === String(invoice.id)) return false;
-    if (variantTag(candidate.state) !== 'Posted') return false;
+    if (accountMoveState.id(candidate.state) !== 'Posted') return false;
     if (invoiceKind(candidate) !== 'entry') return false;
     const candidateCompany = companyOf(candidate);
     if (company !== '' && candidateCompany !== '' && company !== candidateCompany) return false;

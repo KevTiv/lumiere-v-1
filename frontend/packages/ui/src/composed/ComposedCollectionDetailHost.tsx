@@ -62,7 +62,7 @@ function CollectionPreview({
         ) : collection.rows.length === 0 ? (
           <p className="text-sm text-muted-foreground" data-testid={`composed-empty-${node.id}`}>{i18n.t("ui.composed.composedcollectiondetailhost.noRecords")}</p>
         ) : (
-          <Table>
+          <Table pagination={false}>
             <TableHeader><TableRow>{fields.map((field) => <TableHead key={field}>{field}</TableHead>)}</TableRow></TableHeader>
             <TableBody>
               {rowsPager.pageRows.map((row) => {

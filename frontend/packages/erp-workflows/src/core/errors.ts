@@ -40,10 +40,8 @@ export class WorkflowError extends Error {
   }
 
   /**
-   * The server refused the change. The API server reports every reducer rejection (state guard
-   * or input error alike) as one 422 with only a message, so a rejection can mean the record was
-   * changed since it was loaded. A rejected write changed nothing, so refetching is harmless; a
-   * check that failed on the client (no status) never reached the server and needs none.
+   * Legacy state guards and input errors share a 422. Refresh server rejections in case
+   * the record changed since it was loaded. A client check never reached the server.
    */
   get rejectedByServer(): boolean {
     return this.kind === "validation" && this.status !== undefined
@@ -55,41 +53,57 @@ export class WorkflowError extends Error {
   }
 }
 
-const ALREADY_APPLIED = /\balready\b.*\b(confirmed|applied|processed|posted|done|validated|cancell?ed)\b/i
+const LEGACY_ALREADY_APPLIED = /\balready\b.*\b(confirmed|applied|processed|posted|done|validated|cancell?ed)\b/i
 
 /**
- * Map an api-server failure (`{ "error": message }` with a stable status) to the taxonomy.
- * Until reducers emit machine codes, message text is the only signal separating
- * `already_applied` from `conflict` (409) and from a plain rejection (422).
+ * A code may refine a command rejection. It cannot change an authorization failure, resolve
+ * an uncertain dispatch, or make a write retryable. Replay always requires canonical readback.
  */
-export function classifyHttpFailure(status: number, message: string): WorkflowErrorKind {
+export function classifyHttpFailure(status: number, message: string, code?: unknown): WorkflowErrorKind {
   if (status === 401 || status === 403) return "permission_denied"
   if (status === 404 || status === 410) return "not_found"
-  if (status === 409) return ALREADY_APPLIED.test(message) ? "already_applied" : "conflict"
   if (status === 412) return "stale_revision"
-  // The API server reports reducer rejections as 422 (never 409), so "already done" wording is the
-  // only signal that a replayed command had in fact been applied.
-  if (status === 400 || status === 422) return ALREADY_APPLIED.test(message) ? "already_applied" : "validation"
+  if (status === 400 || status === 409 || status === 422) {
+    switch (code) {
+      case "validation":
+      case "permission_denied":
+      case "not_found":
+      case "conflict":
+      case "stale_revision":
+      case "approval_required":
+      case "already_applied":
+        return code
+      case undefined:
+        // Only legacy, uncoded reducer replies can use this migration fallback.
+        if (LEGACY_ALREADY_APPLIED.test(message)) return "already_applied"
+    }
+    return status === 409 ? "conflict" : "validation"
+  }
   // A server failure is not proof that the upstream write was never attempted.
   if (status >= 500 && status <= 599) return "outcome_unknown"
   return "server_failure"
 }
 
-function errorMessageFromBody(body: string, fallback: string): string {
+function errorFromBody(body: string, fallback: string): { message: string; code?: unknown } {
   const trimmed = body.trim()
-  if (!trimmed) return fallback
+  if (!trimmed) return { message: fallback, code: null }
   try {
-    const parsed = JSON.parse(trimmed) as { error?: unknown }
-    if (typeof parsed.error === "string" && parsed.error) return parsed.error
+    const parsed = JSON.parse(trimmed) as { error?: unknown; code?: unknown } | null
+    if (typeof parsed?.error === "string" && parsed.error) {
+      return { message: parsed.error, code: parsed.code }
+    }
+    // Neither arbitrary JSON nor a caller's fallback is legacy reducer wording.
+    return { message: fallback, code: parsed?.code ?? null }
   } catch {
-    // Plain-text body.
+    // A truncated JSON envelope can contain a partial code and misleading display text.
+    if (trimmed.startsWith("{") || trimmed.startsWith("[")) return { message: fallback, code: null }
+    return { message: trimmed }
   }
-  return trimmed
 }
 
 export function workflowErrorFromResponse(status: number, body: string, fallback: string): WorkflowError {
-  const message = errorMessageFromBody(body, fallback)
-  return new WorkflowError(classifyHttpFailure(status, message), message, { status })
+  const { message, code } = errorFromBody(body, fallback)
+  return new WorkflowError(classifyHttpFailure(status, message, code), message, { status })
 }
 
 /**

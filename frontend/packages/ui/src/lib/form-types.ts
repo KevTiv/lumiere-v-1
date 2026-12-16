@@ -31,6 +31,23 @@ export interface BaseField {
   label?: string
   placeholder?: string
   description?: string
+  /** Optional contextual explanation popover rendered next to the field label. */
+  help?:
+    | string
+    | {
+        title?: string
+        description: string
+        formula?: string
+        learnMoreHref?: string
+        learnMoreLabel?: string
+      }
+  /** Owner-supplied prerequisite guidance, kept apart from runtime field descriptions. */
+  recoveryHelp?: {
+    message: string
+    /** Opens setup separately so the current form and its entered values stay mounted. */
+    action?: { href: string; label: string }
+    retry?: { label: string; onRetry: () => void }
+  }
   required?: boolean
   disabled?: boolean
   autoComplete?: string
@@ -161,6 +178,8 @@ export interface RadioField extends BaseField {
 }
 
 export interface DateField extends BaseField {
+  /** Calendar timezone for date shortcuts; date values remain wall-date strings. */
+  timeZone?: string
   type: "date" | "time" | "datetime"
   defaultValue?: string
   /** Earliest allowed value in the field's string format (`YYYY-MM-DD` for dates). */
@@ -226,13 +245,17 @@ export interface FormConfig {
   description?: string
   /** When true, default layout omits the top title row (use inside another card). */
   hideTitle?: boolean
+  /** An explicit create-owner limit: configured custom fields cannot be committed atomically. */
+  customFieldCreateUnavailableMessage?: string
+  /** The native owner atomically validates the admitted configured field subset during creation. */
+  customFieldCreateCapability?: "atomic-configured-v1"
   /** When false, omits the footer (submit / cancel / reset). Default true. */
   showActions?: boolean
   sections: FormSection[]
   submitLabel?: string
   cancelLabel?: string
   layout?: "default" | "compact" | "card"
-  size?: "md" | "lg" | "xl"
+  size?: "sm" | "md" | "lg" | "xl"
   icon?: string
   iconColor?: string
   showReset?: boolean
@@ -255,8 +278,8 @@ export interface AiFormAssistConfig {
 
 export const fieldWidthClasses: Record<FieldWidth, string> = {
   full: "col-span-12",
-  "2/3": "col-span-12 md:col-span-8",
-  "1/2": "col-span-12 md:col-span-6",
-  "1/3": "col-span-12 md:col-span-4",
-  "1/4": "col-span-12 md:col-span-3",
+  "2/3": "col-span-12 @min-[32rem]/form-fields:col-span-8",
+  "1/2": "col-span-12 @min-[24rem]/form-fields:col-span-6",
+  "1/3": "col-span-12 @min-[32rem]/form-fields:col-span-4",
+  "1/4": "col-span-12 @min-[36rem]/form-fields:col-span-3",
 }

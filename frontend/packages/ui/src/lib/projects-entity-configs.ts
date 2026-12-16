@@ -1,3 +1,4 @@
+import { taskStateBadges, taskStateOptions } from "./project-task-state"
 import type { TFunction } from "i18next"
 import type { EntityViewConfig } from "./entity-view-types"
 
@@ -9,17 +10,6 @@ const projectStateBadges = (t: TFunction) => ({
     Paused: t("projects.projects.states.Paused"),
     Done: t("projects.projects.states.Done"),
     Cancelled: t("projects.projects.states.Cancelled"),
-  },
-})
-
-const taskStateBadges = (t: TFunction) => ({
-  badgeVariants: { InProgress: "info", ChangesRequested: "warning", Approved: "default", Cancelled: "destructive", Done: "success" },
-  badgeLabels: {
-    InProgress: t("projects.tasks.states.InProgress"),
-    ChangesRequested: t("projects.tasks.states.ChangesRequested"),
-    Approved: t("projects.tasks.states.Approved"),
-    Cancelled: t("projects.tasks.states.Cancelled"),
-    Done: t("projects.tasks.states.Done"),
   },
 })
 
@@ -95,13 +85,7 @@ export const tasksTableConfig = (t: TFunction): EntityViewConfig => ({
         label: t("projects.tasks.columns.kanbanState"),
         type: "select",
         faceted: true,
-        options: [
-          { value: "InProgress", label: t("projects.tasks.states.InProgress") },
-          { value: "ChangesRequested", label: t("projects.tasks.states.ChangesRequested") },
-          { value: "Approved", label: t("projects.tasks.states.Approved") },
-          { value: "Done", label: t("projects.tasks.states.Done") },
-          { value: "Cancelled", label: t("projects.tasks.states.Cancelled") },
-        ],
+        options: taskStateOptions(t),
       },
       {
         key: "priority",

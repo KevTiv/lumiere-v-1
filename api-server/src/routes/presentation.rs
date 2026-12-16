@@ -1,4 +1,6 @@
-//! Actor-scoped discovery, preview and personal draft persistence; no activation.
+//! Actor-scoped discovery, preview and personal draft persistence.
+//! Publication and activation explicitly remain unavailable until their native
+//! contracts and trusted-catalogue admission are released together.
 
 use std::sync::Arc;
 
@@ -25,10 +27,12 @@ use crate::{
     web_session::stdb_identity_hex_hint,
 };
 
+mod personal_pages;
 mod saved_drafts;
 
 pub(super) fn router() -> Router<Arc<AppState>> {
     Router::new()
+        .merge(publication_admission_routes())
         .route("/presentation/capabilities", get(capabilities))
         .route("/presentation/validate", post(validate))
         .route("/presentation/preview", get(preview_options).post(preview))
@@ -40,8 +44,36 @@ pub(super) fn router() -> Router<Arc<AppState>> {
             "/presentation/drafts/:module_key",
             get(saved_drafts::get_draft),
         )
+        .route(
+            "/presentation/pages/:module_id/:page_id",
+            get(personal_pages::get_layout).put(personal_pages::save_layout),
+        )
+        .route(
+            "/ai/chat/widget-receipts",
+            get(personal_pages::list_assistant_widget_receipts)
+                .post(personal_pages::save_assistant_widget_receipt),
+        )
         .layer(DefaultBodyLimit::max(96 * 1024))
 }
+
+fn publication_admission_routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
+    Router::new()
+        .route("/presentation/publication", post(publication_unavailable))
+        .route("/presentation/activation", post(publication_unavailable))
+        .route("/presentation/revert", post(publication_unavailable))
+}
+
+async fn publication_unavailable() -> ApiError {
+    // This response has no tenant-dependent contents. Do not accept authority,
+    // write metadata, dispatch a reducer, or infer admission from a saved draft.
+    ApiError::Unavailable(
+        "presentation publication is unavailable pending released native contracts and trusted catalog admission".into(),
+    )
+}
+
+#[cfg(test)]
+#[path = "presentation/publication_admission_tests.rs"]
+mod publication_admission_tests;
 
 fn dictionary_error(error: DictionaryError) -> ApiError {
     match error {
@@ -117,7 +149,7 @@ async fn validate(
 ) -> Result<Json<Value>, ApiError> {
     let context = context(&state, &headers, &cookies).await?;
     let catalog = catalog(&context)?;
-    let diagnostics = validate_module_draft(&draft, &catalog, &limits())
+    let diagnostics = validate_module_draft(&draft, &catalog, &ValidationLimits::DRAFT)
         .err()
         .unwrap_or_default();
     Ok(Json(
@@ -137,18 +169,6 @@ fn catalog(context: &TrustedOperationContext) -> Result<ValidationCatalog, ApiEr
             fields: capability.fields,
         }],
     })
-}
-
-fn limits() -> ValidationLimits {
-    ValidationLimits {
-        max_pages: 8,
-        max_nodes_per_page: 16,
-        max_fields_per_node: 32,
-        max_page_size: 100,
-        max_read_bindings: 16,
-        max_id_length: 64,
-        max_title_length: 160,
-    }
 }
 
 async fn preview_options(
@@ -173,9 +193,8 @@ async fn preview(
 ) -> Result<Json<PreviewResponse>, ApiError> {
     let context = context(&state, &headers, &cookies).await?;
     let catalog = catalog(&context)?;
-    let mut preview_limits = limits();
-    preview_limits.max_read_bindings = 4;
-    if let Err(diagnostics) = validate_module_draft(&request.definition, &catalog, &preview_limits)
+    if let Err(diagnostics) =
+        validate_module_draft(&request.definition, &catalog, &ValidationLimits::PREVIEW)
     {
         return Err(ApiError::Unprocessable(
             serde_json::to_string(&diagnostics).map_err(ApiError::internal)?,

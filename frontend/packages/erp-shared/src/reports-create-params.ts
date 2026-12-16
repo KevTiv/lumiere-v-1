@@ -7,33 +7,17 @@ import type {
   CreateTrialBalanceEntryParams,
   ReportType,
 } from '@lumiere/stdb/types'
-import type { Timestamp } from "spacetimedb"
 
 import { formValue as field } from "./form-coercion"
+import { recordIdFromForm } from "./u64"
 import { stbTimestampFromValue } from "./stb-timestamp"
 
-function parseU64(v: unknown, fallback: bigint): bigint {
-  if (typeof v === 'bigint' && v >= 0n) return v
-  if (typeof v === 'number' && Number.isFinite(v) && v >= 0) return BigInt(Math.trunc(v))
-  const t = String(v ?? '').trim()
-  if (t === '') return fallback
-  try {
-    const b = BigInt(t)
-    return b >= 0n ? b : fallback
-  } catch {
-    return fallback
-  }
-}
 
 /** Account hierarchy depth allowed by the backend (0–9). */
 function parseHierarchyLevel(v: unknown, fallback = 2): number {
   const n = Number(v)
   if (!Number.isFinite(n)) return fallback
   return Math.min(9, Math.max(0, Math.trunc(n)))
-}
-
-function timestampFromDateField(v: unknown): Timestamp | null {
-  return stbTimestampFromValue(v)
 }
 
 function toReportType(raw: unknown): ReportType {
@@ -69,8 +53,8 @@ export function toCreateFinancialReportParams(
   const name = String(formData.name ?? '').trim()
   if (!name) return null
 
-  const dateFrom = timestampFromDateField(formData.dateFrom)
-  const dateTo = timestampFromDateField(formData.dateTo)
+  const dateFrom = stbTimestampFromValue(formData.dateFrom)
+  const dateTo = stbTimestampFromValue(formData.dateTo)
   if (!dateFrom || !dateTo) return null
   if (dateTo.microsSinceUnixEpoch <= dateFrom.microsSinceUnixEpoch) return null
 
@@ -82,9 +66,9 @@ export function toCreateFinancialReportParams(
     ? comparisonRaw
     : 'none'
 
-  const currencyId = parseU64(formData.currencyId, 0n)
-  if (currencyId === 0n) return null
-  const resultCurrencyId = parseU64(formData.resultCurrencyId, currencyId)
+  const currencyId = recordIdFromForm(formData.currencyId)
+  const resultCurrencyId = recordIdFromForm(formData.resultCurrencyId)
+  if (currencyId == null || resultCurrencyId === null) return null
   const hierarchyLevel = parseHierarchyLevel(formData.hierarchyLevel, 2)
 
   return {
@@ -107,19 +91,9 @@ export function toCreateFinancialReportParams(
     reportData: undefined,
     exportFormat: undefined,
     exportedFileUrl: undefined,
-    resultCurrencyId,
+    resultCurrencyId: resultCurrencyId ?? currencyId,
     metadata: undefined,
   }
-}
-
-/** Normalize API row state (sum type or string) to a lowercase tag for filters and KPIs. */
-export function reportStateTag(state: unknown): string {
-  if (state == null) return ''
-  if (typeof state === 'object' && !Array.isArray(state)) {
-    const keys = Object.keys(state as object)
-    if (keys.length === 1) return keys[0]?.toLowerCase()
-  }
-  return String(state).toLowerCase()
 }
 
 function num(v: unknown, fallback = 0): number {
@@ -130,12 +104,13 @@ function num(v: unknown, fallback = 0): number {
 export function toCreateTrialBalanceEntryParams(
   formData: Record<string, unknown>,
 ): CreateTrialBalanceEntryParams | null {
-  const reportId = parseU64(field(formData, 'reportId', 'report_id'), 0n)
-  const accountId = parseU64(field(formData, 'accountId', 'account_id'), 0n)
+  const reportId = recordIdFromForm(field(formData, 'reportId', 'report_id'))
+  const accountId = recordIdFromForm(field(formData, 'accountId', 'account_id'))
   const accountCode = String(field(formData, 'accountCode', 'account_code') ?? '').trim()
   const accountName = String(field(formData, 'accountName', 'account_name') ?? '').trim()
-  const currencyId = parseU64(field(formData, 'currencyId', 'currency_id'), 0n)
-  if (reportId === 0n || accountId === 0n || !accountCode || !accountName || currencyId === 0n) {
+  const currencyId = recordIdFromForm(field(formData, 'currencyId', 'currency_id'))
+  const parentId = recordIdFromForm(field(formData, 'parentId', 'parent_id'))
+  if (reportId == null || accountId == null || !accountCode || !accountName || currencyId == null || parentId === null) {
     return null
   }
 
@@ -155,12 +130,7 @@ export function toCreateTrialBalanceEntryParams(
     periodDebit: num(field(formData, 'periodDebit', 'period_debit'), 0),
     periodCredit: num(field(formData, 'periodCredit', 'period_credit'), 0),
     currencyId,
-    parentId: (() => {
-      const raw = field(formData, 'parentId', 'parent_id')
-      if (raw == null || String(raw).trim() === '') return undefined
-      const id = parseU64(raw, 0n)
-      return id === 0n ? undefined : id
-    })(),
+    parentId,
     level,
     isLeaf: field(formData, 'isLeaf', 'is_leaf') === true,
   }

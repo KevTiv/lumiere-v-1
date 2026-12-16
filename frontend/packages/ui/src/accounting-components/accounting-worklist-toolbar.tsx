@@ -1,12 +1,7 @@
 "use client"
 
 import { useState, type ReactNode } from "react"
-import { ChevronDown } from "lucide-react"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "../components/collapsible"
+import { ListToolbar, ListToolbarFields, ListToolbarField, ListToolbarActions, ListToolbarSettings, ListToolbarSettingsTrigger } from "../composed/list-toolbar"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "../components/button"
 import { Input } from "../components/input"
@@ -49,12 +44,12 @@ interface AccountingWorklistToolbarProps extends Pick<
   statuses: readonly { value: string; label: string }[]
   viewSettings?: ReactNode
   persistent: boolean
+  activeFilterCount: number
+  onClearFilters: () => void
   selectedCount: number
   onExport?: () => void
   onClearSelection: () => void
 }
-
-const selectClass = "h-11 min-h-11 w-full min-w-0"
 
 export function AccountingWorklistToolbar({
   value,
@@ -69,6 +64,8 @@ export function AccountingWorklistToolbar({
   viewSettings,
   initialFilters = {},
   onInitialFilterClear,
+  activeFilterCount,
+  onClearFilters,
   selectedCount,
   onExport,
   onClearSelection,
@@ -120,28 +117,43 @@ export function AccountingWorklistToolbar({
     return filterValue
   }
   return (
-    <Collapsible
-      className="flex min-w-0 flex-col gap-3"
+    <ListToolbar
       data-testid="accounting-worklist-toolbar"
     >
-      <div className="grid min-w-0 items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))_auto]">
-        <label className="min-w-0 space-y-1 text-xs font-medium">
-          <span>{t("common.search", { defaultValue: "Search" })}</span>
-          <Input
-            className="h-11 min-h-11"
-            value={initialFilters.search ?? value.search}
-            disabled={initialFilters.search !== undefined}
-            maxLength={200}
-            onChange={(event) =>
-              onChange({ ...value, search: event.target.value })
-            }
-            placeholder={t("accounting.worklists.search", {
-              defaultValue: "Document or partner",
-            })}
-          />
-        </label>
-        <label className="min-w-0 space-y-1 text-xs font-medium">
-          <span>{t("accounting.journalEntries.state")}</span>
+      <ListToolbarFields
+        activeFilterCount={activeFilterCount}
+        actions={
+          <ListToolbarActions>
+            <Button variant="ghost" onClick={onClearFilters}>
+              {t("common.entityView.noResults.clear", {
+                defaultValue: "Clear filters",
+              })}
+            </Button>
+            {onExport && selectedCount === 0 && (
+              <Button variant="outline" onClick={onExport}>
+                {t("accounting.worklists.exportCsv", { defaultValue: "Export CSV" })}
+              </Button>
+            )}
+          </ListToolbarActions>
+        }
+        settings={<ListToolbarSettingsTrigger />}
+        search={
+          <ListToolbarField label={t("common.search", { defaultValue: "Search" })}>
+            <Input
+              value={initialFilters.search ?? value.search}
+              disabled={initialFilters.search !== undefined}
+              maxLength={200}
+              onChange={(event) =>
+                onChange({ ...value, search: event.target.value })
+              }
+              placeholder={t("accounting.worklists.search", {
+                defaultValue: "Document or partner",
+              })}
+            />
+          </ListToolbarField>
+        }
+      >
+        <ListToolbarField label={t("accounting.journalEntries.state")}>
           <Select
             value={
               String(initialFilters.status ?? value.filters.status ?? "") ||
@@ -154,7 +166,6 @@ export function AccountingWorklistToolbar({
             disabled={Boolean(initialFilters.status)}
           >
             <SelectTrigger
-              className={selectClass}
               aria-label={t("accounting.journalEntries.state")}
             >
               <SelectValue />
@@ -172,11 +183,8 @@ export function AccountingWorklistToolbar({
               </SelectGroup>
             </SelectContent>
           </Select>
-        </label>
-        <label className="min-w-0 space-y-1 text-xs font-medium">
-          <span>
-            {t("accounting.worklists.currency", { defaultValue: "Currency" })}
-          </span>
+        </ListToolbarField>
+        <ListToolbarField label={t("accounting.worklists.currency", { defaultValue: "Currency" })}>
           <Select
             value={
               String(
@@ -190,7 +198,6 @@ export function AccountingWorklistToolbar({
             disabled={Boolean(initialFilters.currencyId)}
           >
             <SelectTrigger
-              className={selectClass}
               aria-label={t("accounting.worklists.currency", {
                 defaultValue: "Currency",
               })}
@@ -215,11 +222,8 @@ export function AccountingWorklistToolbar({
               </SelectGroup>
             </SelectContent>
           </Select>
-        </label>
-        <label className="min-w-0 space-y-1 text-xs font-medium">
-          <span>
-            {t("accounting.worklists.queue", { defaultValue: "Balance queue" })}
-          </span>
+        </ListToolbarField>
+        <ListToolbarField label={t("accounting.worklists.queue", { defaultValue: "Balance queue" })}>
           <Select
             value={
               String(initialFilters.queue ?? value.filters.queue ?? "") ||
@@ -232,7 +236,6 @@ export function AccountingWorklistToolbar({
             disabled={Boolean(initialFilters.queue)}
           >
             <SelectTrigger
-              className={selectClass}
               aria-label={t("accounting.worklists.queue", {
                 defaultValue: "Balance queue",
               })}
@@ -262,16 +265,8 @@ export function AccountingWorklistToolbar({
               </SelectGroup>
             </SelectContent>
           </Select>
-        </label>
-        <CollapsibleTrigger
-          render={<Button variant="outline" className="min-h-11" />}
-        >
-          {t("accounting.worklists.viewSettings", {
-            defaultValue: "View settings",
-          })}
-          <ChevronDown data-icon="inline-end" />
-        </CollapsibleTrigger>
-      </div>
+        </ListToolbarField>
+      </ListToolbarFields>
       {Object.keys(initialFilters).length > 0 && (
         <div className="space-y-2">
           <div
@@ -290,7 +285,7 @@ export function AccountingWorklistToolbar({
                 </span>
                 {onInitialFilterClear && (
                   <Button
-                    className="min-h-11 min-w-11 shrink-0"
+                    className="min-w-8 shrink-0 pointer-coarse:min-w-11"
                     variant="ghost"
                     aria-label={t("accounting.worklists.clearLinkedFilter", {
                       defaultValue: `Clear ${filterLabel(key)} filter`,
@@ -306,14 +301,11 @@ export function AccountingWorklistToolbar({
           </div>
         </div>
       )}
-      <CollapsibleContent className="flex min-w-0 flex-col gap-3 rounded-md border p-3">
-        <div className="grid min-w-0 items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-          <label className="min-w-0 space-y-1 text-xs font-medium">
-            <span>
-              {t("accounting.worklists.savedViews", {
+      <ListToolbarSettings>
+        <div className="grid min-w-0 items-end gap-3 @min-[32rem]/worklist:grid-cols-2 @min-[60rem]/worklist:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+          <ListToolbarField label={t("accounting.worklists.savedViews", {
                 defaultValue: "Saved views",
-              })}
-            </span>
+              })}>
             <Select
               value={chosenView === "" ? "__none__" : `saved:${chosenView}`}
               onValueChange={(selectValue) => {
@@ -330,7 +322,6 @@ export function AccountingWorklistToolbar({
               }}
             >
               <SelectTrigger
-                className={selectClass}
                 aria-label={t("accounting.worklists.savedViews", {
                   defaultValue: "Saved views",
                 })}
@@ -352,15 +343,11 @@ export function AccountingWorklistToolbar({
                 </SelectGroup>
               </SelectContent>
             </Select>
-          </label>
-          <label className="min-w-0 space-y-1 text-xs font-medium">
-            <span>
-              {t("accounting.worklists.viewName", {
+          </ListToolbarField>
+          <ListToolbarField label={t("accounting.worklists.viewName", {
                 defaultValue: "View name",
-              })}
-            </span>
+              })}>
             <Input
-              className="h-11 min-h-11"
               value={name}
               maxLength={60}
               onChange={(event) => setName(event.target.value)}
@@ -368,10 +355,9 @@ export function AccountingWorklistToolbar({
                 defaultValue: "e.g. Overdue customers",
               })}
             />
-          </label>
+          </ListToolbarField>
           <div className={workspaceStyles.actions}>
             <Button
-              className="min-h-11"
               variant="outline"
               disabled={!name.trim()}
               onClick={() => {
@@ -386,7 +372,6 @@ export function AccountingWorklistToolbar({
             </Button>
             {chosenView && saved.some((view) => view.name === chosenView) && (
               <Button
-                className="min-h-11"
                 variant="ghost"
                 onClick={() => {
                   onRemove(chosenView)
@@ -413,7 +398,7 @@ export function AccountingWorklistToolbar({
           <div className={workspaceStyles.actions}>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button className="min-h-11" variant="outline">
+                <Button variant="outline">
                   {t("accounting.worklists.columns", {
                     defaultValue: "Columns",
                   })}
@@ -463,48 +448,24 @@ export function AccountingWorklistToolbar({
               "Open is a balance state, not proof of delivery or approval. CSV exports always include currency context.",
           })}
         </p>
-      </CollapsibleContent>
-      <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-        <Button
-          className="min-h-11"
-          variant="ghost"
-          onClick={() => {
-            onChange({
-              search: "",
-              filters: { status: "", currencyId: "", queue: "" },
-              hiddenColumns: value.hiddenColumns,
-            })
-            onInitialFilterClear?.("*")
-          }}
-        >
-          {t("common.entityView.noResults.clear", {
-            defaultValue: "Clear filters",
-          })}
-        </Button>
-        {selectedCount > 0 && (
-          <Button
-            className="min-h-11"
-            variant="ghost"
-            onClick={onClearSelection}
-          >
+      </ListToolbarSettings>
+      {selectedCount > 0 && (
+        <ListToolbarActions>
+          {onExport && (
+            <Button variant="outline" onClick={onExport}>
+              {t("accounting.worklists.exportSelected", {
+                defaultValue: "Export selected",
+              })}
+            </Button>
+          )}
+          <Button variant="ghost" onClick={onClearSelection}>
             {t("accounting.worklists.clearSelection", {
               defaultValue: "Clear selection",
             })}{" "}
             ({selectedCount})
           </Button>
-        )}
-        {onExport && (
-          <Button className="min-h-11" variant="outline" onClick={onExport}>
-            {selectedCount > 0
-              ? t("accounting.worklists.exportSelected", {
-                  defaultValue: "Export selected",
-                })
-              : t("accounting.worklists.exportCsv", {
-                  defaultValue: "Export CSV",
-                })}
-          </Button>
-        )}
-      </div>
-    </Collapsible>
+        </ListToolbarActions>
+      )}
+    </ListToolbar>
   )
 }

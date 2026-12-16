@@ -173,13 +173,24 @@ The release also reads `org.opencontainers.image.revision` from the pulled image
 and requires it to equal `release_sha`; a digest built from another commit is
 rejected before any Railway change.
 
-For each shared-runtime service, the release submits one environment-scoped
-Railway configuration patch that sets `source.image` to the exact digest while
-clearing `source.repo`, `source.branch`, `source.commitSha`, and
-`source.upstreamUrl`. The atomic source switch triggers the deployment. A retry
-at an already-configured digest explicitly redeploys the same source. Every
-phase then checks Railway's deployment metadata against the requested digest
-and stops the release on a mismatch.
+For each image-based service, the release submits an environment-scoped Railway
+configuration patch requesting the exact `source.image` and null repository
+selectors. Railway's CLI can omit those nulls, so the release reads back the
+applied environment configuration and waits within the source gate timeout for
+its image to equal the requested digest. The service-instance source can show
+an older image or be explicitly null; it is not the configured-image authority.
+Both reads must confirm no repository attachment, and missing or denied source
+evidence fails the release. Configuration reads filter source fields immediately
+so decrypted variables are never logged or retained by the release script.
+Before the first image-based release of a repository-connected service, switch
+its source through Railway's native image-source connection and verify the
+repository is detached.
+
+A committed configuration patch can leave an unchanged image without creating
+a deployment. When the existing successful deployment already uses the exact
+requested digest, the release explicitly redeploys that build and verifies the
+returned new deployment ID. Every phase then checks the completed deployment's
+image metadata against the requested digest and stops on a mismatch.
 
 Building the image never deploys it. Promotion remains explicit and ordered by
 the release workflow, so a newly published image cannot replace production
@@ -287,11 +298,15 @@ production; development infrastructure and data remain deferred.
 The production control plane reports `europe-west4`; the exact runtime zone is
 `europe-west4-drams3a`. The manifest records these identifiers separately.
 Preflight checks configured replicas, including explicit configuration for a
-service that has never deployed. The ordered rollout still verifies the exact
-`RAILWAY_REPLICA_REGION` after deployment. It does not move existing volumes.
+service that has never deployed. The infrastructure gate verifies the successful
+active deployment's recorded placement, resolving only Railway's explicit
+deprecated-region mapping to the exact runtime zone. It requires running replicas
+and does not depend on an SSH key or account-scoped token. It does not move volumes.
 
-1. Existing `Postgres`, `kong-postgres` and `spacetimedb` deployments must be successful and
-   report the configured EU `RAILWAY_REPLICA_REGION`. `qdrant` is required only
+1. Existing `Postgres`, `kong-postgres` and `spacetimedb` deployments must be successful,
+   active and running in the expected EU zone. A newer watch-path `SKIPPED`
+   record does not replace that active deployment; failed or pending deployments
+   still block rollout. `qdrant` is required only
    when `enable_ai=true`. Kong uses shared counters in its dedicated PostgreSQL
    database; Redis is not part of the baseline production topology.
 2. The one-shot `spacetimedb-publisher` builds the lean production module from the release commit, publishes
@@ -326,6 +341,16 @@ Configure the matching `RAILWAY_*_READINESS_URL` GitHub Environment secrets to
 add explicit HTTP readiness probes after each service deployment. Railway
 terminal deployment success remains mandatory even when no external probe URL
 is configured.
+
+`RAILWAY_API_READINESS_URL` is required: phase 5 reads the served migration
+catalog version from it before lifting the import pause. The probes run on
+GitHub's runners, and `api-server` has no public domain, so point it at the
+gateway's single admitted readiness path, `https://<api-gateway domain>/health/api`.
+Kong forwards only `GET /health/api` to `api-server` `/health/ready`. The
+gateway's own `/health` and `/health/ready` never reach `api-server`, so they
+cannot satisfy the catalog check. The gateway deploys last, so the first
+release that relies on this route needs an `api-gateway` image that already
+contains it.
 
 Every upload, deployment wait, schema check, and HTTP probe has a timeout.
 Terminal failures print recent deployment metadata and logs. A failed phase
@@ -561,6 +586,43 @@ by registering a new profile, deploy the matching token/hash together, and
 allow already-pinned jobs to finish; promotion accepts evidence from only the
 currently active profile.
 
+### Tenant AI privacy
+
+Publish the updated SpacetimeDB module before releasing the privacy settings
+API. The module checks policy revisions during the write and preserves the
+policy during organization settings and billing updates. Deploy the Chromium
+worker with its private PDF route before the Reports API. Release the API
+before the AI gateway and web. The gateway requires the API's current policy
+decision before dispatching tenant payloads.
+
+Tenant admins with organization-wide settings authority can open **Tenant AI
+privacy** from the Alpha account menu or AI Workbench. A new organization
+starts on Balanced with buying prices, supplier prices and selected contact
+fields marked sensitive, external search off, and verified zero-retention
+processing selected. Organizations created before this change retain their
+configured routing until an admin saves a policy. Review those organizations
+before admitting them to an Alpha that requires private processing.
+
+A sensitive field or private-only mode blocks free-form provider requests.
+Admins can grant a versioned calculation to an organization, role or user.
+Products compares discount room across two to eight selected products. It
+returns the winner, a tie, or an unavailable result. Repeated comparisons can
+reveal relative ranking. The monthly expense posting review in Reports requires
+its own grant and current read access to the supporting records and fields.
+PDF generation, reopening and rerunning use the initiating actor's current
+access. Scheduling this report is disabled.
+
+The ERP handles both calculations locally. The controller's synthetic
+acceptance suite exercises the pinned JavaScript programs, teardown,
+authorization and result readback. Live execution still requires the separate
+sandbox release gate.
+
+For approved zero-retention processing, configure deployment-owned evidence
+through `AI_ZERO_RETENTION_APPROVALS_JSON`. This release supports verified
+direct Mistral endpoints. The approval binds the actual credential, endpoint,
+model coverage, region, features and expiry. A tenant setting cannot establish
+a provider's retention terms. [Gateway configuration](../ai-gateway/.env.example)
+
 ## Gateway counters and ingress fencing
 
 Kong uses its bundled `rate-limiting` plugin with `policy: cluster`, backed by
@@ -588,12 +650,22 @@ Kong version upgrades still need the upstream schema-upgrade procedure. Keep
 one production gateway replica while startup owns configuration reconciliation;
 scale only after separating configuration writes into a single release job.
 
-Set `LUMIERE_ENV=production` and `KONG_TRUSTED_IPS` to verified ingress-proxy
-CIDRs. Production startup rejects missing or globally trusted proxy ranges and
-uses `X-Forwarded-For` recursively. Verify the platform's header sanitization
-and CIDRs before configuring trust; observed proxy addresses alone do not prove
-a safe range. Do not use `0.0.0.0/0`, `::/0`, or a caller-controlled header as
-the rate-limit key. Test distinct real clients and forged forwarding headers.
+Set `LUMIERE_ENV=production`. The Railway production manifest selects
+`LUMIERE_GATEWAY_RATE_LIMIT_SCOPE=service`: every route's quota is shared across
+all clients and replicas. This mode requires no ingress-proxy CIDR list and
+forces proxy trust to loopback only. Leave `KONG_TRUSTED_IPS` unset. The existing
+thresholds remain in force, so the sign-in route admits 10 requests per minute
+and 100 per hour across all users. A busy client can exhaust that shared quota.
+
+Per-client limits remain available with `LUMIERE_GATEWAY_RATE_LIMIT_SCOPE=ip`
+(the default outside this production manifest). In production, this mode
+requires `KONG_TRUSTED_IPS` containing verified ingress-proxy CIDRs and uses
+`X-Forwarded-For` recursively. Startup rejects missing or globally trusted
+ranges. Verify platform header sanitization and CIDRs before selecting it;
+observed proxy addresses alone do not prove a safe range. Never use
+`0.0.0.0/0`, `::/0`, or a caller-controlled header as a quota key. Update the
+production manifest when switching modes and test real clients and forged
+forwarding headers.
 
 Only `api-gateway` should have public networking. Point `NEXT_PUBLIC_APP_URL`,
 WorkOS callbacks and realtime at that origin, then remove the direct `web`

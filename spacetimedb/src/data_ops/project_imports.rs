@@ -2,7 +2,9 @@
 use spacetimedb::{ReducerContext, Table};
 
 use crate::data_ops::helpers::*;
-use crate::data_ops::import_tracker::{begin_import_job, finish_import_job, record_import_error};
+use crate::data_ops::import_tracker::{
+    begin_import_job, finish_import_job, record_import_error, record_import_receipt_row,
+};
 use crate::helpers::check_permission;
 use crate::projects::projects::{project_project, ProjectProject};
 use crate::projects::tasks::{project_task, ProjectTask};
@@ -42,7 +44,7 @@ pub fn import_project_csv(
 
         let currency_id = parse_u64(col(&headers, row, "currency_id"));
 
-        ctx.db.project_project().insert(ProjectProject {
+        let saved = ctx.db.project_project().insert(ProjectProject {
             id: 0,
             organization_id,
             name,
@@ -122,6 +124,7 @@ pub fn import_project_csv(
             write_date: ctx.timestamp,
             metadata: opt_str(col(&headers, row, "metadata")),
         });
+        record_import_receipt_row(ctx, &job, saved.id, row_num);
         imported += 1;
     }
 
@@ -165,7 +168,7 @@ pub fn import_task_csv(
             continue;
         }
 
-        ctx.db.project_task().insert(ProjectTask {
+        let saved = ctx.db.project_task().insert(ProjectTask {
             id: 0,
             organization_id,
             name,
@@ -227,10 +230,11 @@ pub fn import_task_csv(
             write_date: ctx.timestamp,
             metadata: opt_str(col(&headers, row, "metadata")),
         });
+        record_import_receipt_row(ctx, &job, saved.id, row_num);
         imported += 1;
     }
 
-    finish_import_job(ctx, job, imported, errors);
+    super::import_tracker::finish_assistant_import(ctx, job, imported, errors, &csv_data);
     log::info!(
         "Import project_task: imported={}, errors={}",
         imported,
@@ -257,6 +261,7 @@ pub fn import_timesheet_csv(
         None,
         rows.len() as u32,
     );
+    let mut employees = std::collections::BTreeSet::new();
     let mut imported = 0u32;
     let mut errors = 0u32;
 
@@ -331,7 +336,7 @@ pub fn import_timesheet_csv(
         };
         let timesheet_revenue = unit_amount * sell_rate;
 
-        ctx.db.project_timesheet().insert(ProjectTimesheet {
+        let saved = ctx.db.project_timesheet().insert(ProjectTimesheet {
             id: 0,
             organization_id,
             name: col(&headers, row, "name").to_string(),
@@ -372,9 +377,19 @@ pub fn import_timesheet_csv(
             write_date: ctx.timestamp,
             metadata: opt_str(col(&headers, row, "metadata")),
         });
+        employees.insert(saved.employee_id);
+        record_import_receipt_row(ctx, &job, saved.id, row_num);
         imported += 1;
     }
 
+    for employee_id in employees {
+        crate::projects::capacity::refresh_employee_capacity(
+            ctx,
+            organization_id,
+            company_id,
+            employee_id,
+        );
+    }
     finish_import_job(ctx, job, imported, errors);
     log::info!(
         "Import project_timesheet: imported={}, errors={}",

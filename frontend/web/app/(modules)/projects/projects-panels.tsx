@@ -3,6 +3,7 @@
 import { useMemo } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import type { QueryRows } from "@lumiere/query-hooks/http"
+import { capacityPeriod } from "./capacity-view"
 import { TablePager, usePagedRows } from "@lumiere/ui/components/table-pager"
 
 function microsToDateLabel(raw: unknown): string {
@@ -38,7 +39,6 @@ export function ProjectGanttPanel({
     return (tasks as Record<string, unknown>[])
       .filter((tk) => !tk.isClosed && String(tk.kanbanState) !== "Cancelled")
       .sort((a, b) => Number(a.dateDeadline ?? 0) - Number(b.dateDeadline ?? 0))
-      .slice(0, 50)
       .map((tk) => ({
         id: String(tk.id),
         task: String(tk.name ?? ""),
@@ -52,7 +52,7 @@ export function ProjectGanttPanel({
   const rowsPager = usePagedRows(rows)
 
   return (
-    <div className="space-y-4 p-1">
+    <div className="space-y-(--section-gap) p-1">
       <div>
         <h2 className="text-lg font-semibold">{t("projects.gantt.title")}</h2>
         <p className="text-sm text-muted-foreground">{t("projects.gantt.description")}</p>
@@ -109,6 +109,8 @@ export function ResourceAllocationPanel({
   capacity,
   employeeSkills,
   skills,
+  refreshing,
+  onRefreshCapacity,
   onBookAllocation,
 }: {
   employees: QueryRows
@@ -117,6 +119,8 @@ export function ResourceAllocationPanel({
   capacity: QueryRows
   employeeSkills: QueryRows
   skills: QueryRows
+  refreshing?: boolean
+  onRefreshCapacity?: () => void
   onBookAllocation?: () => void
 }) {
   const { t } = useTranslation()
@@ -159,6 +163,7 @@ export function ResourceAllocationPanel({
         const remaining = Number(c.remainingHours ?? 0)
         return {
           id: String(c.id),
+          period: capacityPeriod(c),
           label:
             (empId && empName.get(empId)) ||
             (resourceId && resName.get(resourceId)) ||
@@ -191,42 +196,59 @@ export function ResourceAllocationPanel({
         from: microsToDateLabel(a.dateFrom),
         to: microsToDateLabel(a.dateTo),
       }))
-      .slice(0, 40)
   }, [allocations, employees])
   const bookingPager = usePagedRows(bookingRows)
   const capacityPager = usePagedRows(capacityRows)
 
   return (
-    <div className="space-y-6 p-1">
+    <div className="space-y-(--group-gap) p-1">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">{t("projects.resourceAllocation.title")}</h2>
           <p className="text-sm text-muted-foreground">
-            {t("projects.projectsPanels.liveCapacityAvailableLeaveAllocationsActualTimesheetHoursSnapshotTable")}{" "}</p>
+            Remaining hours account for approved leave, hours worked and outstanding bookings.
+            Time logged against a booking reduces the hours still booked.
+          </p>
         </div>
-        {onBookAllocation ? (
-          <button
-            type="button"
-            className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground"
-            onClick={onBookAllocation}
-          >
-            {t("projects.projectsPanels.bookAllocation")}{" "}</button>
-        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {onRefreshCapacity && (
+            <button
+              type="button"
+              className="inline-flex h-8 items-center rounded-md border px-3 text-sm font-medium disabled:opacity-50"
+              disabled={refreshing}
+              onClick={onRefreshCapacity}
+            >
+              {refreshing ? "Refreshing…" : "Refresh capacity and 90-day forecast"}
+            </button>
+          )}
+          {onBookAllocation ? (
+            <button
+              type="button"
+              className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground"
+              onClick={onBookAllocation}
+            >
+              {t("projects.projectsPanels.bookAllocation")}
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {capacityRows.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          {t("projects.projectsPanels.noCapacitySnapshotsYetBookAnAllocationOrApproveLeaveTo")}{" "}</p>
+          {onRefreshCapacity
+            ? "Refresh capacity to see working hours for active employees."
+            : "No capacity data yet. A booking, approved leave or a time entry updates these hours."}
+        </p>
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border bg-muted/40 text-left">
                 <th className="px-3 py-2">{t("settings.auditLog.text.resource")}</th>
-                <th className="px-3 py-2 text-right">{t("inventory.stockOnHand.columns.availableQuantity")}</th>
+                <th className="px-3 py-2 text-right">Calendar</th>
                 <th className="px-3 py-2 text-right">{t("projects.projectsPanels.leave")}</th>
-                <th className="px-3 py-2 text-right">{t("hr.leaveAllocations.columns.allocated")}</th>
-                <th className="px-3 py-2 text-right">{t("accounting.insights.actual")}</th>
+                <th className="px-3 py-2 text-right">Still booked</th>
+                <th className="px-3 py-2 text-right">Worked</th>
                 <th className="px-3 py-2 text-right">{t("accounting.amortization.colRemaining")}</th>
                 <th className="px-3 py-2">{t("projects.projectsPanels.skillsSoftMatch")}</th>
               </tr>
@@ -234,7 +256,10 @@ export function ResourceAllocationPanel({
             <tbody>
               {capacityPager.pageRows.map((row) => (
                 <tr key={row.id} className="border-b border-border last:border-0">
-                  <td className="px-3 py-2 font-medium">{row.label}</td>
+                  <td className="px-3 py-2 font-medium">
+                    {row.label}
+                    <div className="whitespace-nowrap text-xs font-normal text-muted-foreground">{row.period}</div>
+                  </td>
                   <td className="px-3 py-2 text-right">{row.available.toFixed(1)}{t("projects.projectsPanels.h")}</td>
                   <td className="px-3 py-2 text-right">{row.leave.toFixed(1)}{t("projects.projectsPanels.h")}</td>
                   <td className="px-3 py-2 text-right">{row.allocated.toFixed(1)}{t("projects.projectsPanels.h")}</td>
@@ -312,6 +337,7 @@ export function ResourceUtilisationPanel({
         return {
           id: String(u.id),
           employee: (empName.get(empId) ?? empId) || "—",
+          period: capacityPeriod(u),
           available: Number(u.availableHours ?? 0),
           billable: Number(u.billableHours ?? 0),
           nonBillable: Number(u.nonBillableHours ?? 0),
@@ -324,15 +350,17 @@ export function ResourceUtilisationPanel({
   const rowsPager = usePagedRows(rows)
 
   return (
-    <div className="space-y-4 p-1" data-testid="proj-utilisation-panel">
+    <div className="space-y-(--section-gap) p-1" data-testid="proj-utilisation-panel">
       <div>
         <h2 className="text-lg font-semibold">{t("projects.projectsClient.utilisation")}</h2>
         <p className="text-sm text-muted-foreground">
-          {t("projects.projectsPanels.availableHoursCalendarCapacityVsBillableAndNonBillableTimesheetHours")}{" "}</p>
+          Utilisation compares hours worked with scheduled hours after holidays and approved leave.
+        </p>
       </div>
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          {t("projects.projectsPanels.noUtilisationSnapshotsYetValidateTimesheetsOrRefreshUtilisationToMaterialise")}{" "}</p>
+          Log time or refresh utilisation to see hours worked.
+        </p>
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full text-sm">
@@ -349,7 +377,10 @@ export function ResourceUtilisationPanel({
             <tbody>
               {rowsPager.pageRows.map((row) => (
                 <tr key={row.id} className="border-b border-border last:border-0">
-                  <td className="px-3 py-2 font-medium">{row.employee}</td>
+                  <td className="px-3 py-2 font-medium">
+                    {row.employee}
+                    <div className="whitespace-nowrap text-xs font-normal text-muted-foreground">{row.period}</div>
+                  </td>
                   <td className="px-3 py-2 text-right">{row.available.toFixed(1)}{t("projects.projectsPanels.h")}</td>
                   <td className="px-3 py-2 text-right">{row.billable.toFixed(1)}{t("projects.projectsPanels.h")}</td>
                   <td className="px-3 py-2 text-right">{row.nonBillable.toFixed(1)}{t("projects.projectsPanels.h")}</td>

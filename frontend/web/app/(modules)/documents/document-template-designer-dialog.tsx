@@ -6,7 +6,6 @@ import {
   Check,
   FileText,
   LoaderCircle,
-  Upload,
   X,
 } from "lucide-react"
 import { useErpSession } from "@lumiere/erp-session"
@@ -21,10 +20,10 @@ import { Button } from "@lumiere/ui/components/button"
 import { Checkbox } from "@lumiere/ui/components/checkbox"
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogTitle,
 } from "@lumiere/ui/components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import {
   DocumentTemplateDesigner,
   createQuotationTemplateStarter,
@@ -34,6 +33,7 @@ import {
 import { isManagedInvoiceLogoUrl } from "@lumiere/erp-shared/invoice-personalization"
 import { validateInvoiceLogoFile } from "@lumiere/ui/settings/invoice-personalization-settings"
 import { uploadDocumentBlob } from "../../../lib/document-blob-upload"
+import { FileUploadField } from "@lumiere/ui/components/file-upload-field"
 import { Input } from "@lumiere/ui/components/input"
 import { Label } from "@lumiere/ui/components/label"
 import { useUnsavedChangesGuard } from "@lumiere/ui/forms/use-unsaved-changes-guard"
@@ -157,7 +157,6 @@ export function DocumentTemplateDesignerDialog({
   const [logoUrl, setLogoUrl] = useState(initialLogo)
   const [logoUploading, setLogoUploading] = useState(false)
   const [logoError, setLogoError] = useState<string | null>(null)
-  const logoInput = useRef<HTMLInputElement>(null)
   const uploading = useRef(false)
   const [designDirty, setDesignDirty] = useState(false)
   const [designError, setDesignError] = useState<string | null>(null)
@@ -373,7 +372,6 @@ export function DocumentTemplateDesignerDialog({
     } finally {
       uploading.current = false
       if (mounted.current) setLogoUploading(false)
-      if (logoInput.current) logoInput.current.value = ""
     }
   }
 
@@ -552,8 +550,10 @@ export function DocumentTemplateDesignerDialog({
           if (!open) void requestClose()
         }}
       >
-        <DialogContent
-          className="document-template-dialog"
+        <ErpModalContent
+          size="document"
+          viewport="fullscreen-on-mobile"
+          className="bg-card sm:h-[94dvh]"
           showCloseButton={false}
         >
           <DialogTitle className="sr-only">
@@ -575,7 +575,7 @@ export function DocumentTemplateDesignerDialog({
                 "Design reusable page layouts or text for editor fields.",
             })}
           </DialogDescription>
-          <header className="document-template-dialog__header">
+          <ErpModalHeader className="document-template-dialog__header">
             <Button
               variant="ghost"
               size="icon"
@@ -664,7 +664,7 @@ export function DocumentTemplateDesignerDialog({
                         })}
               </Button>
             </div>
-          </header>
+          </ErpModalHeader>
           <div className="document-template-dialog__metadata">
             <div className="document-template-dialog__kind">
               <Label htmlFor="document-designer-kind">
@@ -807,36 +807,15 @@ export function DocumentTemplateDesignerDialog({
           </div>
           {kind === "document" ? (
             <div className="document-template-dialog__branding">
-              <input
-                ref={logoInput}
-                type="file"
-                accept="image/png,image/jpeg"
-                className="sr-only"
-                aria-label={t("documents.designer.uploadLogo", {
-                  defaultValue: "Upload brand logo",
-                })}
+              <FileUploadField
+                accept="image/png,image/jpeg,.png,.jpg,.jpeg"
+                aria-label={t("documents.designer.uploadLogo", { defaultValue: "Upload brand logo" })}
+                chooseLabel={logoUploading
+                  ? t("documents.designer.logoUploading", { defaultValue: "Uploading logo…" })
+                  : t("documents.designer.uploadLogo", { defaultValue: "Upload brand logo" })}
                 disabled={pending || !canSave}
-                onChange={(event) => {
-                  const file = event.target.files?.[0]
-                  if (file) void uploadLogo(file)
-                }}
+                onSelect={([file]) => { if (file) void uploadLogo(file) }}
               />
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={pending || !canSave}
-                onClick={() => logoInput.current?.click()}
-              >
-                <Upload />
-                {logoUploading
-                  ? t("documents.designer.logoUploading", {
-                      defaultValue: "Uploading logo…",
-                    })
-                  : t("documents.designer.uploadLogo", {
-                      defaultValue: "Upload brand logo",
-                    })}
-              </Button>
               {logoUrl ? (
                 <>
                   <span>
@@ -868,7 +847,7 @@ export function DocumentTemplateDesignerDialog({
               {logoError ? <p role="alert">{logoError}</p> : null}
             </div>
           ) : null}
-          <div className="document-template-dialog__workspace">
+          <ErpModalBody padding="none" scroll="contained" className="document-template-dialog__workspace">
             <DocumentTemplateDesigner
               key={`${template?.row.id ?? "new"}:${kind}:${starter}:${documentStarter}`}
               kind={kind}
@@ -888,13 +867,13 @@ export function DocumentTemplateDesignerDialog({
                 setDesignError(message)
               }}
             />
-          </div>
+          </ErpModalBody>
           {designError || saveError ? (
-            <p role="alert" className="document-template-dialog__error">
-              {designError ?? saveError}
-            </p>
+            <ErpModalFooter className="border-destructive/20 bg-destructive/5 sm:justify-start">
+              <p role="alert" className="text-xs text-destructive">{designError ?? saveError}</p>
+            </ErpModalFooter>
           ) : null}
-        </DialogContent>
+        </ErpModalContent>
       </Dialog>
     </>
   )

@@ -81,8 +81,8 @@ export const salesForms: FormRegistryEntry[] = [
           get label() { return i18n.t("sales.ops.prompt.intentStatus") },
           fieldType: "Select",
           options: [
-            { value: "draft", get label() { return i18n.t("sales.salesOrders.filters.state.options.Draft") }, color: "gray" },
-            { value: "confirmed", get label() { return i18n.t("sales.salesOrders.filters.state.options.Sale") }, color: "blue" },
+            { value: "draft", get label() { return i18n.t("forms.defaults.sales.draft") }, color: "gray" },
+            { value: "confirmed", get label() { return i18n.t("forms.defaults.sales.confirmed") }, color: "blue" },
             { value: "processing", get label() { return i18n.t("forms.defaults.sales.processing") }, color: "yellow" },
             { value: "shipped", get label() { return i18n.t("forms.defaults.sales.shipped") }, color: "purple" },
             { value: "delivered", get label() { return i18n.t("sales.salesOrders.cashSummary.delivery.complete") }, color: "green" },

@@ -20,6 +20,7 @@ import {
   selectEntityRowById,
   selectModuleTab,
   submitForm,
+  smokeName,
 } from "./helpers"
 
 export interface QuantSnapshot {
@@ -133,13 +134,15 @@ async function createTrackedProductFixture(
 
   const uomId = await fetchFirstUomId(page)
 
-  const currenciesRes = await page.request.get("/api/bootstrap/currencies")
-  if (!currenciesRes.ok()) throw new Error("Failed to query currencies")
-  const currencies = (await currenciesRes.json()) as {
-    data?: Array<Record<string, unknown>>
+  // Stock corrections require the product to use the default company's currency.
+  const companiesRes = await page.request.get("/api/query/companies")
+  await expect(companiesRes).toBeOK()
+  const { data } = (await companiesRes.json()) as {
+    data?: Array<{ currencyId?: unknown; currency_id?: unknown }>
   }
-  const currencyId = scalarQueryId(currencies.data?.[0]?.id)
-  if (currencyId == null) throw new Error("No currency in seed data")
+  const company = data?.[0]
+  const currencyId = scalarQueryId(company?.currencyId ?? company?.currency_id)
+  if (currencyId == null) throw new Error("Default company has no currency")
 
   const { urlPath, init } = stdbBffCommandPost("create_product", {
     params: stdbParamsToJson(
@@ -576,8 +579,8 @@ export async function moveQuantViaInventoryUi(
   targetLocationLabel: string,
   quantity: number,
 ): Promise<void> {
-  await gotoModule(page, "/inventory", "inventory")
-  await selectModuleTab(page, "inventory", "stock")
+  await gotoModule(page, "/warehouse", "warehouse")
+  await selectModuleTab(page, "warehouse", "stock")
   await selectEntityRowById(page, quantId)
   await page.getByTestId("entity-action-move-stock-quant").click()
   await expect(page.getByTestId("form-modal-move-stock-quant")).toBeVisible({
@@ -604,8 +607,7 @@ export async function moveQuantViaInventoryUi(
 /**
  * Drive one bounded cycle count end-to-end through the wizard UI: create plan →
  * start session → record exactly one line → validate → post adjustments.
- * The wizard auto-advances to the newest plan it created at the chosen
- * location, so this only targets the newest one at that location.
+ * The operator explicitly chooses the uniquely named plan created by this run.
  */
 export async function runCycleCountToPostedViaWizardUi(
   page: Page,
@@ -616,11 +618,21 @@ export async function runCycleCountToPostedViaWizardUi(
     countedQty: number
   },
 ): Promise<void> {
-  await gotoModule(page, "/inventory", "inventory")
-  await selectModuleTab(page, "inventory", "cycle-wizard")
+  await gotoModule(page, "/warehouse", "warehouse")
+  await selectModuleTab(page, "warehouse", "cycle-wizard")
 
   await chooseSelectOptionByTriggerValue(page, page.locator("#cc-loc"), params.locationId)
+  const planName = smokeName("cov06d-count")
+  await page.locator("#cc-name").fill(planName)
   await page.getByTestId("cycle-wizard-create-plan").click()
+
+  // Plans require an explicit choice; select the exact uniquely named plan we created.
+  await expect(page.locator("#cc-id")).toBeVisible()
+  await expect(page.getByTestId("cycle-wizard-start-session")).toBeDisabled()
+  await page.locator("#cc-id").click()
+  const plan = page.getByRole("option").filter({ hasText: planName })
+  await expect(plan).toHaveCount(1)
+  await plan.click()
 
   await expect(page.getByTestId("cycle-wizard-start-session")).toBeEnabled({
     timeout: 30_000,
@@ -704,13 +716,13 @@ export async function expectCanonicalQuantFocus(
 ): Promise<void> {
   await expect(page).toHaveURL((url) => {
     return (
-      url.pathname === "/inventory" &&
+      url.pathname === "/warehouse" &&
       url.searchParams.get("tab") === "stock" &&
       url.searchParams.getAll("filter").length === 1 &&
       url.searchParams.get("filter") === `id:${quantId}`
     )
   })
-  await expect(page.getByTestId("module-tab-inventory-stock")).toHaveAttribute(
+  await expect(page.getByTestId("module-tab-warehouse-stock")).toHaveAttribute(
     "aria-selected",
     "true",
   )
@@ -838,8 +850,8 @@ export async function scheduleReplenishmentRunViaUi(
   page: Page,
   ruleId: number,
 ): Promise<void> {
-  await gotoModule(page, "/inventory", "inventory")
-  await selectModuleTab(page, "inventory", "replenishment")
+  await gotoModule(page, "/warehouse", "warehouse")
+  await selectModuleTab(page, "warehouse", "replenishment")
   await selectEntityRowById(page, ruleId)
   await Promise.all([
     page.waitForResponse(
@@ -856,8 +868,8 @@ export async function cancelReplenishmentRunViaUi(
   page: Page,
   ruleId: number,
 ): Promise<void> {
-  await gotoModule(page, "/inventory", "inventory")
-  await selectModuleTab(page, "inventory", "replenishment")
+  await gotoModule(page, "/warehouse", "warehouse")
+  await selectModuleTab(page, "warehouse", "replenishment")
   await selectEntityRowById(page, ruleId)
   await Promise.all([
     page.waitForResponse(
@@ -896,8 +908,8 @@ export async function createSerialViaUi(
   productName: string,
   name: string,
 ): Promise<void> {
-  await gotoModule(page, "/inventory", "inventory")
-  await selectModuleTab(page, "inventory", "serials")
+  await gotoModule(page, "/warehouse", "warehouse")
+  await selectModuleTab(page, "warehouse", "serials")
 
   await page.getByTestId("entity-action-create-serial").click()
   await expect(page.getByTestId("form-modal-form-dialog")).toBeVisible()
@@ -941,8 +953,8 @@ export async function reserveSerialViaUi(
   page: Page,
   serialId: number,
 ): Promise<void> {
-  await gotoModule(page, "/inventory", "inventory")
-  await selectModuleTab(page, "inventory", "serials")
+  await gotoModule(page, "/warehouse", "warehouse")
+  await selectModuleTab(page, "warehouse", "serials")
   await selectEntityRowById(page, serialId)
 
   await Promise.all([
@@ -961,14 +973,14 @@ export async function expectCanonicalSerialFocus(
 ): Promise<void> {
   await expect(page).toHaveURL((url) => {
     return (
-      url.pathname === "/inventory" &&
+      url.pathname === "/warehouse" &&
       url.searchParams.get("tab") === "serials" &&
       url.searchParams.getAll("filter").length === 1 &&
       url.searchParams.get("filter") === `id:${serialId}`
     )
   })
   await expect(
-    page.getByTestId("module-tab-inventory-serials"),
+    page.getByTestId("module-tab-warehouse-serials"),
   ).toHaveAttribute("aria-selected", "true")
 
   const table = activeTabEntityTable(page)
@@ -985,10 +997,13 @@ export async function setWarehouseQcLocationViaUi(
   warehouseId: number,
   locationName: string | undefined,
 ): Promise<void> {
-  await gotoModule(page, "/inventory", "inventory")
-  await selectModuleTab(page, "inventory", "warehouses")
-  await selectEntityRowById(page, warehouseId)
-  await page.getByTestId("entity-action-edit-warehouse").click()
+  await gotoModule(page, `/warehouse?tab=warehouses&filter=id:${warehouseId}`, "warehouse")
+  await selectModuleTab(page, "warehouse", "warehouses")
+  const checkbox = activeTabEntityTable(page).getByTestId(`entity-select-row-${warehouseId}`)
+  await checkbox.check({ timeout: 30_000 })
+  const edit = page.getByTestId("entity-action-edit-warehouse")
+  await expect(edit).toBeEnabled({ timeout: 15_000 })
+  await edit.click()
   await expect(page.getByTestId("form-modal-edit-warehouse")).toBeVisible({
     timeout: 15_000,
   })
@@ -1013,14 +1028,14 @@ export async function fetchWarehouseQcLocationId(
   warehouseId: number,
 ): Promise<number | undefined> {
   const response = await page.request.get("/api/query/warehouses")
-  if (!response.ok()) return undefined
+  expect(response.ok()).toBe(true)
   const payload = (await response.json()) as {
     data?: Array<Record<string, unknown>>
   }
   const row = (payload.data ?? []).find(
     (candidate) => scalarQueryId(candidate.id) === warehouseId,
   )
-  if (!row) return undefined
+  if (!row) throw new Error(`Warehouse ${warehouseId} is missing from readback`)
   return (
     scalarQueryId(row.whQcStockLocId ?? row.wh_qc_stock_loc_id) ?? undefined
   )
@@ -1028,8 +1043,8 @@ export async function fetchWarehouseQcLocationId(
 
 /** Mark a serial in use through the Serial numbers tab's row action. */
 export async function useSerialViaUi(page: Page, serialId: number): Promise<void> {
-  await gotoModule(page, "/inventory", "inventory")
-  await selectModuleTab(page, "inventory", "serials")
+  await gotoModule(page, "/warehouse", "warehouse")
+  await selectModuleTab(page, "warehouse", "serials")
   await selectEntityRowById(page, serialId)
 
   await Promise.all([
@@ -1048,8 +1063,8 @@ export async function blockSerialViaUi(
   serialId: number,
   reason: string,
 ): Promise<void> {
-  await gotoModule(page, "/inventory", "inventory")
-  await selectModuleTab(page, "inventory", "serials")
+  await gotoModule(page, "/warehouse", "warehouse")
+  await selectModuleTab(page, "warehouse", "serials")
   // A row click opens the serial detail; selectEntityRowById would dismiss it.
   const row = page
     .locator('[role="tabpanel"]:visible')

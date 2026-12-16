@@ -24,15 +24,15 @@ export function OverdueInvoicesWidget({ data }: { data: OverdueInvoicesData }) {
         : "bg-warning/10"
 
   return (
-    <div className={`rounded-lg p-4 ${bgClass}`}>
-      <div className="flex items-start justify-between">
+    <div className={`rounded-lg p-(--panel-padding) ${bgClass}`}>
+      <div className="flex flex-wrap items-start justify-between gap-2 tabular-nums [overflow-wrap:anywhere]">
         <div>
-          <p className={`text-3xl font-bold ${colorClass}`}>{data.count}</p>
+          <p className={`text-(length:--metric-size) leading-snug font-semibold ${colorClass}`}>{data.count}</p>
           <p className="text-sm text-muted-foreground mt-1">
             {i18n.t("ui.pages.overdueInvoicesWidget.overdueInvoices", { count: data.count })}
           </p>
         </div>
-        <div className="text-right">
+        <div className="ml-auto text-right">
           <p className={`text-lg font-semibold ${colorClass}`}>{money(data.totalAmount)}</p>
           <p className="text-xs text-muted-foreground">{i18n.t("ui.pages.overdueInvoicesWidget.totalOutstanding")}</p>
         </div>

@@ -1,5 +1,6 @@
 //! `/v1/inventory/*` — parity with `frontend/web/app/api/inventory/*/route.ts`.
 
+mod reviewed_stock_drafts;
 use std::sync::Arc;
 
 use axum::{extract::State, http::HeaderMap, routing::get, Json, Router};
@@ -59,5 +60,7 @@ async fn pickings_post(
 }
 
 pub fn router() -> Router<Arc<AppState>> {
-    Router::new().route("/inventory/pickings", get(pickings_get).post(pickings_post))
+    Router::new()
+        .merge(reviewed_stock_drafts::router())
+        .route("/inventory/pickings", get(pickings_get).post(pickings_post))
 }

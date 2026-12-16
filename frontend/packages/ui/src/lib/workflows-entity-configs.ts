@@ -1,3 +1,5 @@
+import { workflowInstanceLabels, workflowVersionLabels } from "@lumiere/i18n/state-labels"
+import { entityColumnLayouts } from "./entity-column-layouts"
 import type { TFunction } from "i18next"
 import type { EntityViewConfig } from "./entity-view-types"
 
@@ -9,12 +11,8 @@ const instanceStateBadges = (t: TFunction) =>
       Cancelled: "outline",
       Failed: "destructive",
     },
-    badgeLabels: {
-      Active: t("workflows.instances.states.Active", { defaultValue: "Active" }),
-      Completed: t("workflows.instances.states.Complete", { defaultValue: "Completed" }),
-      Cancelled: t("workflows.instances.states.Cancelled", { defaultValue: "Cancelled" }),
-      Failed: t("workflows.instances.states.Exception", { defaultValue: "Failed" }),
-    },
+    badgeLabels: workflowInstanceLabels.badges(t),
+    searchValues: workflowInstanceLabels.searchValues,
   }) as const
 
 const versionStatusBadges = (t: TFunction) =>
@@ -24,11 +22,8 @@ const versionStatusBadges = (t: TFunction) =>
       Published: "default",
       Retired: "secondary",
     },
-    badgeLabels: {
-      Draft: t("workflows.versions.states.Draft", { defaultValue: "Draft" }),
-      Published: t("workflows.versions.states.Published", { defaultValue: "Published" }),
-      Retired: t("workflows.versions.states.Retired", { defaultValue: "Retired" }),
-    },
+    badgeLabels: workflowVersionLabels.badges(t),
+    searchValues: workflowVersionLabels.searchValues,
   }) as const
 
 export const workflowsTableConfig = (t: TFunction): EntityViewConfig => ({
@@ -86,11 +81,7 @@ export const workflowVersionsTableConfig = (t: TFunction): EntityViewConfig => (
         key: "statusTag",
         label: t("workflows.versions.filters.statusLabel", { defaultValue: "Status" }),
         type: "select",
-        options: [
-          { value: "Draft", label: t("workflows.workflows.filters.state.options.Draft", { defaultValue: "Draft" }) },
-          { value: "Published", label: t("workflows.versions.states.Published", { defaultValue: "Published" }) },
-          { value: "Retired", label: t("workflows.versions.states.Retired", { defaultValue: "Retired" }) },
-        ],
+        options: workflowVersionLabels.options(t),
       },
     ],
     columns: [
@@ -121,18 +112,13 @@ export const workflowInstancesTableConfig = (t: TFunction): EntityViewConfig => 
     rowKey: "id",
     searchable: true,
     searchPlaceholder: t("workflows.instances.searchPlaceholder"),
-    searchKeys: ["subjectModel", "subject_model", "stateTag"],
+    searchKeys: ["id", "workflowId", "workflowVersionId", "subjectId", "subjectModel", "subject_model", "stateTag"],
     filters: [
       {
         key: "stateTag",
         label: t("workflows.instances.filters.stateLabel"),
         type: "select",
-        options: [
-          { value: "Active", label: t("common.active", { defaultValue: "Active" }) },
-          { value: "Completed", label: t("workflows.instances.columns.dateEnd", { defaultValue: "Completed" }) },
-          { value: "Cancelled", label: t("workflows.instances.filters.state.options.Cancelled", { defaultValue: "Cancelled" }) },
-          { value: "Failed", label: t("workflows.builtIn.workflowsEntityConfigs.workflowInstancesTableConfig.failed.label", { defaultValue: "Failed" }) },
-        ],
+        options: workflowInstanceLabels.options(t),
       },
     ],
     columns: [
@@ -265,7 +251,7 @@ export const workflowMigrationResultsTableConfig = (t: TFunction): EntityViewCon
       { key: "planId", label: t("workflows.builtIn.workflowsEntityConfigs.workflowMigrationPlansTableConfig.id.label", { defaultValue: "Plan" }), width: "min-w-24" },
       { key: "instanceId", label: t("workflows.rowDialog.instanceTitle", { defaultValue: "Instance" }), width: "min-w-28" },
       { key: "outcomeTag", label: t("workflows.builtIn.workflowsEntityConfigs.workflowMigrationResultsTableConfig.outcomeTag.label", { defaultValue: "Outcome" }), width: "min-w-28" },
-      { key: "reason", label: t("workflows.builtIn.workflowsEntityConfigs.workflowMigrationResultsTableConfig.reason.label", { defaultValue: "Reason" }), width: "min-w-40" },
+      { key: "reason", label: t("workflows.builtIn.workflowsEntityConfigs.workflowMigrationResultsTableConfig.reason.label", { defaultValue: "Reason" }), layout: entityColumnLayouts.description },
       {
         key: "priorInstanceRevision",
         label: t("workflows.builtIn.workflowsEntityConfigs.workflowMigrationResultsTableConfig.priorInstanceRevision.label", { defaultValue: "Prior rev" }),

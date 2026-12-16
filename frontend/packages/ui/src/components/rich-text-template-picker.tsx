@@ -427,7 +427,7 @@ function ScopedTemplatePicker({
                         <span className="line-clamp-2 text-xs leading-relaxed font-medium break-words text-foreground">
                           {template.name}
                         </span>
-                        <span className="shrink-0 rounded-md bg-muted/70 px-1.5 py-0.5 text-[10px] leading-4 font-medium text-muted-foreground">
+                        <span className="shrink-0 rounded-md bg-muted/70 px-1.5 py-0.5 text-[11px] leading-4 font-medium text-muted-foreground">
                           {t(
                             `documents.templatePicker.kind.${template.preview.kind.toLowerCase()}`,
                             { defaultValue: template.preview.kind },

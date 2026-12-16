@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import type { EntityAction, EntityTableConfig } from "../lib/entity-view-types"
+import type { EntityAction, EntityRowAction, EntityTableConfig } from "../lib/entity-view-types"
 import { RBACProvider } from "../lib/rbac-context"
 import { EntityTable } from "./entity-table"
 
@@ -31,7 +31,7 @@ const rows = [
   { id: "3", reference: "SO-003", state: "closed" },
 ]
 
-function renderTable(actions: EntityAction[]) {
+function renderTable(actions: EntityAction[], options: Partial<EntityTableConfig> = {}) {
   const config: EntityTableConfig = {
     mode: "table",
     rowKey: "id",
@@ -40,6 +40,7 @@ function renderTable(actions: EntityAction[]) {
       { key: "reference", label: "Reference" },
     ],
     actions,
+    ...options,
   }
   return render(
     <RBACProvider>
@@ -56,6 +57,51 @@ afterEach(() => {
 })
 
 describe("EntityTable selection", () => {
+  it("only exposes one checked, filtered record to page shortcuts and clears it on unmount", () => {
+    const changed = vi.fn()
+    const table = renderTable([], {
+      searchable: true,
+      searchKeys: ["reference"],
+      onSingleSelectionChange: changed,
+    })
+    selectRow("1")
+    expect(changed).toHaveBeenLastCalledWith("1")
+    selectRow("2")
+    expect(changed).toHaveBeenLastCalledWith(null)
+    selectRow("1")
+    expect(changed).toHaveBeenLastCalledWith("2")
+    const search = screen.getByRole("textbox")
+    fireEvent.change(search, { target: { value: "SO-003" } })
+    expect(changed).toHaveBeenLastCalledWith(null)
+    fireEvent.change(search, { target: { value: "" } })
+    expect(changed).toHaveBeenLastCalledWith("2")
+    table.unmount()
+    expect(changed).toHaveBeenLastCalledWith(null)
+  })
+
+  it("keeps grouped actions behind a menu and preserves confirmation", async () => {
+    const onClick = vi.fn()
+    renderTable([{
+      id: "import", label: "Import products", toolbarGroup: { id: "imports", label: "Import" },
+      confirm: { title: "Review import", description: "Review before continuing", confirmLabel: "Continue import", cancelLabel: "Cancel" },
+      onClick,
+    }])
+    expect(screen.queryByRole("menuitem", { name: "Import products" })).toBeNull()
+    fireEvent.keyDown(screen.getByTestId("entity-action-group-imports"), { key: "ArrowDown" })
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Import products" }))
+    expect(onClick).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByText("Continue import"))
+    await waitFor(() => expect(onClick).toHaveBeenCalledWith([]))
+  })
+
+  it("does not expose a toolbar group when every action is denied", () => {
+    renderTable([{
+      id: "restricted", label: "Restricted import", toolbarGroup: { id: "imports", label: "Import" },
+      permission: { resource: "product", action: "create" }, onClick: vi.fn(),
+    }])
+    expect(screen.queryByTestId("entity-action-group-imports")).toBeNull()
+  })
+
   it("ticks rows with checkboxes and can untick the last one", () => {
     renderTable([{ id: "close", label: "Close", requiresSelection: true, onClick: vi.fn() }])
 
@@ -197,5 +243,60 @@ describe("EntityTable action execution", () => {
     selectRow("1")
     selectRow("3")
     expect((screen.getByTestId("entity-action-reopen") as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it("reveals an opt-in quickAction on row hover/focus and runs onClick without toggling row selection", async () => {
+    const onApprove = vi.fn()
+    const onDelete = vi.fn()
+    const onRowClick = vi.fn()
+    const rowActions: EntityRowAction[] = [
+      {
+        id: "approve",
+        label: "Approve",
+        quickAction: true,
+        isApplicable: (row) => row.state === "open",
+        onClick: onApprove,
+      },
+      {
+        id: "delete",
+        label: "Delete",
+        quickAction: true,
+        destructive: true,
+        onClick: onDelete,
+      },
+    ]
+    const config: EntityTableConfig = {
+      mode: "table",
+      rowKey: "id",
+      columns: [
+        { key: "id", label: "ID" },
+        { key: "reference", label: "Reference" },
+      ],
+      actions: [{ id: "close", label: "Close", requiresSelection: true, onClick: vi.fn() }],
+      rowActions,
+    }
+    render(
+      <RBACProvider>
+        <EntityTable config={config} data={rows} onRowClick={onRowClick} />
+      </RBACProvider>,
+    )
+
+    const row1 = screen.getByTestId("entity-row-1")
+    expect(row1.className).toContain("group/row")
+
+    const quickBtn = screen.getByTestId("entity-row-quick-action-approve-1")
+    expect(quickBtn.className).toContain("opacity-0")
+    expect(quickBtn.className).toContain("group-hover/row:opacity-100")
+    expect(quickBtn.className).toContain("group-focus-within/row:opacity-100")
+    expect(quickBtn.className).toContain("pointer-coarse:opacity-100")
+
+    // Inapplicable row ("closed") and destructive quickAction are not promoted.
+    expect(screen.queryByTestId("entity-row-quick-action-approve-3")).toBeNull()
+    expect(screen.queryByTestId("entity-row-quick-action-delete-1")).toBeNull()
+
+    fireEvent.click(quickBtn)
+    await waitFor(() => expect(onApprove).toHaveBeenCalledWith(rows[0]))
+    expect(onRowClick).not.toHaveBeenCalled()
+    expect(screen.queryByText("1 selected")).toBeNull()
   })
 })

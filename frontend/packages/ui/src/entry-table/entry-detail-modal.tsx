@@ -6,15 +6,9 @@ import { useState, useEffect } from "react"
 import { cn } from "@/lib/utils"
 import type { FormField } from "@/lib/form-types"
 import type { EntryData } from "@/lib/entry-table-types"
-import { FormFieldRenderer } from "@/components/forms/forms-field-render"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { FormFieldRenderer } from "../forms/forms-field-render"
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import { Button } from "@/components/ui/button"
 import { MarkdownView } from "@/components/ui/markdown-view"
 import { Pencil, Save, X, ImageIcon } from "lucide-react"
@@ -183,9 +177,9 @@ export function EntryDetailModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto bg-card border-border">
-        <DialogHeader>
-          <div className="flex items-center justify-between pr-8">
+      <ErpModalContent size="form" className="bg-card border-border">
+        <ErpModalHeader>
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <DialogTitle>{title || (mode === "view" ? i18n.t("ui.entryTable.entryDetailModal.viewEntry") : i18n.t("ui.entryTable.entryDetailModal.editEntry"))}</DialogTitle>
               {description && <DialogDescription>{description}</DialogDescription>}
@@ -201,9 +195,9 @@ export function EntryDetailModal({
                 {i18n.t("common.edit")}</Button>
             )}
           </div>
-        </DialogHeader>
+        </ErpModalHeader>
 
-        <div className="space-y-6 py-4">
+        <ErpModalBody>
           {mode === "view" ? (
             <div className="grid grid-cols-12 gap-4">
               {fields.map((field) => (
@@ -233,9 +227,9 @@ export function EntryDetailModal({
               ))}
             </div>
           )}
-        </div>
+        </ErpModalBody>
 
-        <DialogFooter className="gap-2">
+        <ErpModalFooter>
           <Button variant="outline" onClick={handleCancel}>
             <X className="h-4 w-4 mr-2" />
             {mode === "edit" ? i18n.t("common.cancel") : i18n.t("common.close")}
@@ -245,8 +239,8 @@ export function EntryDetailModal({
               <Save className="h-4 w-4 mr-2" />
               {i18n.t("settings.formConfig.saveChanges")}</Button>
           )}
-        </DialogFooter>
-      </DialogContent>
+        </ErpModalFooter>
+      </ErpModalContent>
     </Dialog>
   )
 }

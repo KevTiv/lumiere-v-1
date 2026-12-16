@@ -11,7 +11,8 @@ import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import { Button } from "@lumiere/ui/components/button"
 import { Checkbox } from "@lumiere/ui/components/checkbox"
 import { Input } from "@lumiere/ui/components/input"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@lumiere/ui/components/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@lumiere/ui/components/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import { showWorkflowToast } from "@lumiere/ui/lib/workflow-toast"
 
 export function TaskAssigneesDialog({
@@ -77,55 +78,55 @@ export function TaskAssigneesDialog({
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !assign.isPending) onClose() }}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] min-h-0 flex-col overflow-hidden sm:max-w-lg" showCloseButton={!assign.isPending}>
-        <DialogHeader className="shrink-0">
+      <ErpModalContent size="form" showCloseButton={!assign.isPending}>
+        <ErpModalHeader>
           <DialogTitle>{t("tasks.taskAssigneesDialog.assignTask")}</DialogTitle>
           <DialogDescription>{t("tasks.taskAssigneesDialog.selectActiveMembersOfThisCompanyClearTheSelectionToLeave")}</DialogDescription>
-        </DialogHeader>
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain" data-testid="task-assignees-body">
-        <p className="break-words text-sm font-medium">{task.name}</p>
-        <Input aria-label={t("tasks.taskAssigneesDialog.findAnAssignee")} placeholder={t("tasks.taskAssigneesDialog.findAPerson")} value={search} onChange={(event) => setSearch(event.target.value)} />
-        {canAssign && online && !ready && !directory.isError ? <p role="status">{t("tasks.taskAssigneesDialog.loadingEligiblePeople")}</p> : null}
-        {!online ? <p role="status">{t("tasks.taskAssigneesDialog.connectToTheNetworkToChangeAssignments")}</p> : null}
-        {directory.isError ? (
-          <div role="alert" className="space-y-2 text-sm text-destructive">
-            <p>{t("tasks.taskAssigneesDialog.eligiblePeopleCouldNotBeLoadedYourAccessMayHaveChanged")}</p>
-            <Button variant="outline" disabled={!canAssign || !online || directory.isFetching || assign.isPending} onClick={() => { void directory.refetch() }}>{t("common.retry")}</Button>
+        </ErpModalHeader>
+        <ErpModalBody spacing="compact" data-testid="task-assignees-body">
+          <p className="break-words text-sm font-medium">{task.name}</p>
+          <Input aria-label={t("tasks.taskAssigneesDialog.findAnAssignee")} placeholder={t("tasks.taskAssigneesDialog.findAPerson")} value={search} onChange={(event) => setSearch(event.target.value)} />
+          {canAssign && online && !ready && !directory.isError ? <p role="status">{t("tasks.taskAssigneesDialog.loadingEligiblePeople")}</p> : null}
+          {!online ? <p role="status">{t("tasks.taskAssigneesDialog.connectToTheNetworkToChangeAssignments")}</p> : null}
+          {directory.isError ? (
+            <div role="alert" className="space-y-2 text-sm text-destructive">
+              <p>{t("tasks.taskAssigneesDialog.eligiblePeopleCouldNotBeLoadedYourAccessMayHaveChanged")}</p>
+              <Button variant="outline" disabled={!canAssign || !online || directory.isFetching || assign.isPending} onClick={() => { void directory.refetch() }}>{t("common.retry")}</Button>
+            </div>
+          ) : null}
+          <div className="flex flex-col gap-1" aria-label={t("tasks.taskAssigneesDialog.eligibleAssignees")}>
+            {filtered.map((option) => (
+              <label key={option.id} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2 hover:bg-muted">
+                <Checkbox
+                  checked={selected.has(option.id)}
+                  disabled={!ready || assign.isPending}
+                  onCheckedChange={(checked) => setSelected((current) => {
+                    const next = new Set(current)
+                    if (checked) next.add(option.id)
+                    else next.delete(option.id)
+                    return next
+                  })}
+                />
+                <span className="min-w-0 break-words">{option.name}</span>
+              </label>
+            ))}
+            {ready && filtered.length === 0 ? <p className="text-sm text-muted-foreground">{t("tasks.taskAssigneesDialog.noEligiblePeopleMatch")}</p> : null}
           </div>
-        ) : null}
-        <div className="flex flex-col gap-1" aria-label={t("tasks.taskAssigneesDialog.eligibleAssignees")}>
-          {filtered.map((option) => (
-            <label key={option.id} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2 hover:bg-muted">
-              <Checkbox
-                checked={selected.has(option.id)}
-                disabled={!ready || assign.isPending}
-                onCheckedChange={(checked) => setSelected((current) => {
-                  const next = new Set(current)
-                  if (checked) next.add(option.id)
-                  else next.delete(option.id)
-                  return next
-                })}
-              />
-              <span className="min-w-0 break-words">{option.name}</span>
-            </label>
-          ))}
-          {ready && filtered.length === 0 ? <p className="text-sm text-muted-foreground">{t("tasks.taskAssigneesDialog.noEligiblePeopleMatch")}</p> : null}
-        </div>
-        {ready && unavailable.length > 0 ? (
-          <p role="alert" className="text-sm text-destructive">{t("tasks.taskAssigneesDialog.ineligibleAssignees", { count: unavailable.length })}</p>
-        ) : null}
-        {invalidAssignment ? <p role="alert" className="text-sm text-destructive">{t("tasks.taskAssigneesDialog.theCurrentAssignmentCouldNotBeReadClearTheSelectionTo")}</p> : null}
-        {!canAssign ? <p role="status" className="text-sm text-muted-foreground">{t("tasks.taskAssigneesDialog.youDoNotHavePermissionToChangeTaskAssignments")}</p> : null}
-        {error ? <p role="alert" className="break-words text-sm text-destructive">{error}</p> : null}
-        </div>
-        <DialogFooter className="shrink-0">
+          {ready && unavailable.length > 0 ? (
+            <p role="alert" className="text-sm text-destructive">{unavailable.length} current assignee(s) are no longer eligible. Clear the selection and choose active members.</p>
+          ) : null}
+          {invalidAssignment ? <p role="alert" className="text-sm text-destructive">{t("tasks.taskAssigneesDialog.theCurrentAssignmentCouldNotBeReadClearTheSelectionTo")}</p> : null}
+          {!canAssign ? <p role="status" className="text-sm text-muted-foreground">{t("tasks.taskAssigneesDialog.youDoNotHavePermissionToChangeTaskAssignments")}</p> : null}
+          {error ? <p role="alert" className="break-words text-sm text-destructive">{error}</p> : null}
+        </ErpModalBody>
+        <ErpModalFooter>
           <Button variant="ghost" disabled={!canAssign || assign.isPending} onClick={() => { setSelected(new Set()); setInvalidAssignment(false) }}>{t("accounting.worklists.clearSelection")}</Button>
           <Button variant="outline" disabled={assign.isPending} onClick={onClose}>{t("common.cancel")}</Button>
           <Button disabled={!canAssign || !ready || unavailable.length > 0 || invalidAssignment || assign.isPending} onClick={() => void save()}>
             {assign.isPending ? t("common.saving") : t("tasks.taskAssigneesDialog.saveAssignment")}
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </ErpModalFooter>
+      </ErpModalContent>
     </Dialog>
   )
 }

@@ -1,17 +1,56 @@
 'use client';
+
+import { numericFormId, optionalFormId, recordIdFromForm, requiredFormId } from '@lumiere/erp-shared/u64';
+import { ModuleBackfillRecords, useCanReadModuleBackfill } from '../../../components/module-backfill-records';
+import { moduleBackfillEmptyHref, moduleBackfillTabs } from '@/lib/module-backfill-navigation';
+import { savedImportIntakeHref } from "@/lib/saved-import-intake-navigation";
+import { InventoryOpsPanel } from './inventory-ops-panel';
+import { createPageContentSection } from '@lumiere/ui/lib/page-composition';
+import { useWarehouseOperationsSections } from './warehouse-operations';
+import { WarehouseOfflinePanel } from './warehouse-offline-panel';
+import type { StockFocus } from './stock-availability-selection';
+import { FloorPlanAction } from './floor-plan-action';
+import { CatalogQualityReviewDialog } from './catalog-quality-review-dialog';
+import { CATALOG_QUALITY_REVIEW_PARAM, catalogQualityProductId, catalogQualityReviewHref } from './catalog-quality-review';
+
+import { isInventoryWorkspaceReadEnabled } from '@lumiere/stdb/subscriptions';
+import { useStockMoveTabActions } from './stock-move-tab-actions';
+import { useInventoryCountTabActions } from './inventory-count-tab-actions';
+import { useProductionLotTabActions } from './production-lot-tab-actions';
+import { useProductionSerialTabActions } from './production-serial-tab-actions';
+import { useQualityCheckTabActions } from './quality-check-tab-actions';
+import { useReplenishmentTabActions } from './replenishment-tab-actions';
+import { usePickingWaveTabActions } from './picking-wave-tab-actions';
+import { useStockPackageTabActions } from './stock-package-tab-actions';
+import { useStockRoutingTabActions } from './stock-routing-tab-actions';
+import { useBarcodeTabActions } from './barcode-tab-actions';
+import { useWarehouseTaskTabActions } from './warehouse-task-tab-actions';
 import {
   mapDashboardWidgets,
   withDashboardSections,
 } from '@lumiere/ui/lib/dashboard-sections';
 import { withInlineEdits } from '@lumiere/ui/lib/with-inline-edits';
+import { getRowField, unwrapEntityValue } from '@lumiere/ui/lib/entity-row-values';
+import type { EntityRow } from '@lumiere/ui/lib/entity-view-types';
 import { inlineNumberAtLeast, requiredInlineText } from '@/lib/inline-edit-params';
+import { useRequestAssistantDiscountComparison } from '@/lib/erp-ai-context';
+import { comparisonProductIds } from '@/lib/product-discount-comparison';
 
-import { useMemo, useState, useEffect, useCallback } from 'react';
+import { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { canUseModuleData, mergeModuleStates, moduleCollection } from '@lumiere/ui/lib/module-data-state';
+import { EmptyStateCard } from '@lumiere/ui/components/empty-state-card';
+import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
 import dynamic from 'next/dynamic';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { OwnerQueueScope } from '../../../components/owner-queue-scope';
+import { buildWarehouse3DView } from '@lumiere/erp-shared/warehouse-3d-from-api';
+import { stockReorderQueue, scopedStockRows, inventoryQuantity } from '@lumiere/erp-shared/replenishment-stock';
+import { isOwnerQueue } from '@/lib/owner-queues';
 import { i18n, useTranslation } from '@lumiere/i18n';
 import {
   ModuleView,
+  useRBAC,
   FormModal,
   CsvImportModal,
   newProductForm,
@@ -25,19 +64,13 @@ import {
   assignUserToPickingForm,
   buildPartialDeliveryForm,
   pickingRowActions,
-  newQualityCheckForm,
-  newQualityPointForm,
-  newQualityTeamForm,
   newQualityAlertForm,
   assignQualityAlertForm,
   solveQualityAlertForm,
-  blockSerialForm,
   serialDetailForm,
   lotDetailForm,
   newTraceabilityRecordForm,
   newTraceabilityReportForm,
-  newReplenishmentRuleForm,
-  newPickingWaveForm,
   newProductCategoryForm,
   newStockQuantForm,
   newWarehouse3dZoneForm,
@@ -53,18 +86,19 @@ import {
   productStatusBadges,
   stockQuantsTableConfig,
   stockQuantDetailConfig,
+  stockLocationDetailConfig,
   transfersTableConfig,
   transferDetailConfig,
   transferStatusBadges,
   runRecordActionForRows,
   stockMovesTableConfig,
+  EntityRecordSheet,
   EntityView,
   type TimeRangeValue,
-  isTimestampInRange,
-  percentChange,
-  previousPeriodMs,
   timeRangeToMs,
 } from '@lumiere/ui';
+import { ModuleDataNotice } from '@lumiere/ui/pages/module-data-notice';
+import { useErpSession } from '@lumiere/erp-session';
 import { formNumber, formText, recordOptions, useFormDialog } from '@lumiere/ui';
 import type {
   EntityTableConfig,
@@ -83,29 +117,49 @@ import {
   ProductVendorPricesTab,
 } from './product-record-read-tabs';
 import { packagingOptionLabel, vendorPriceOptionLabel } from './product-record-tabs';
-import { canReleaseWave } from './picking-wave-actions';
-import { canConfirmPackage, canDonePackage } from './stock-package-actions';
+import {
+  PRODUCT_CATALOG_TAB_IDS,
+  productCatalogCategoryRows,
+  productCatalogDetail,
+  productCatalogRows,
+  productCatalogTable,
+  productCatalogWorkspace,
+} from './product-catalog';
+import { prepareProductCreate } from './product-create';
+import { warehouseSetup, withWarehouseSetup } from './warehouse-setup';
+import { WarehouseSetupNotice } from './warehouse-setup-notice';
+import {
+  STOCK_LOCATION_FILTER_KEY,
+  WAREHOUSE_TAB_IDS,
+  inventoryOperationalTable,
+  warehouseDataStates,
+  warehouseRows,
+  warehouseTransferRows,
+  warehouseStockDetail,
+  warehouseWorkspace,
+} from './warehouse-workspace';
+
 import { useInventoryModuleSubscription } from '@/lib/module-subscription-hooks';
 import { useWorkflowSurface } from '@/hooks/use-workflow-surface';
 import { usePickingWorkflow } from '@lumiere/query-hooks/hooks/picking-workflow';
 import { useStockQuantWorkflow } from '@lumiere/query-hooks/hooks/stock-quant-workflow';
-import { useQualityCheckFailWorkflow } from '@lumiere/query-hooks/hooks/quality-check-fail-workflow';
-import { useReplenishmentExecutionWorkflow } from '@lumiere/query-hooks/hooks/replenishment-execution-workflow';
-import { useReplenishmentScheduleWorkflow } from '@lumiere/query-hooks/hooks/replenishment-schedule-workflow';
-import { useSerialReserveWorkflow } from '@lumiere/query-hooks/hooks/serial-reserve-workflow';
-import { useSerialUseWorkflow } from '@lumiere/query-hooks/hooks/serial-use-workflow';
+
 import { useSerialBlockWorkflow } from '@lumiere/query-hooks/hooks/serial-block-workflow';
 import {
+  normalizedTag,
   planPartialDelivery,
-  replenishmentScheduleState,
-  variantTag,
 } from '@lumiere/erp-workflows';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
-import type { KpiTileDef } from '@lumiere/ui/lib/kpi-tiles';
-import { transferKpis } from './transfer-kpis';
+import { moduleHistoryTimestampMs } from '@lumiere/ui/lib/module-history-filter';
+import { currencyCodeMap, type KpiTileDef } from '@lumiere/ui/lib/kpi-tiles';
+import { isReadyTransfer, isWaitingTransfer, transferKpis } from './transfer-kpis';
+import { completedTransferCounts, inventoryCategoryCounts, inventoryStockValue, stockCategoriesByProduct } from './inventory-dashboard-data';
 import { groupBy } from '@/lib/utils';
+import { listRouteFromQuery, recordHrefWithListRoute } from '@/lib/record-list-route';
 import { transferRecordHref } from './transfer-record';
-import { InventoryOpsPanel } from './inventory-ops-panel';
+import { isStockMoveDestination, stockQuantMoveInput } from './stock-quant-move-model';
+import { SerialBlockRecordAction, trackingDetailConfig } from './tracking-record-sheet';
+
 import {
   useProducts,
   useProductCategories,
@@ -117,19 +171,16 @@ import {
   useStockLocations,
   useProductionLots,
   useQualityChecks,
+  useQualityAlerts,
   useQualityTeams,
   useStockCycleCounts,
   usePickingWaves,
   useStockPackages,
-  useConfirmStockPackage,
-  useDoneStockPackage,
   useWarehouseTasks,
   useStockRoutes,
   useStockRules,
   useStockMoves,
   useStockProductionSerials,
-  useDoneStockMove,
-  useCancelStockMove,
   useInventoryValuations,
   useReplenishmentRules,
   useBarcodeRules,
@@ -146,90 +197,47 @@ import {
   useCreateProductVariant,
   useCreateStockPicking,
   useCreateInventoryAdjustment,
-  useCreateStockInventory,
-  useCreateStockInventoryLine,
-  useUpdateStockInventoryState,
   useCreateStockLocation,
   useUpdateStockLocation,
   useCreateWarehouse,
   useUpdateWarehouse,
   useDeleteWarehouse,
   useDeleteStockLocation,
-  useCreateStockMove,
-  useConfirmStockMove,
-  useAssignStockMove,
   useAssignUserToPicking,
-  useProcessInventoryAdjustment,
   useReserveStockQuant,
   useUnreserveStockQuant,
-  useWarehouse3D,
+  useWarehouse3DZones,
   useOrgUsers,
-  // Quality management
   useCreateQualityCheck,
-  usePassQualityCheck,
   useCreateQualityAlert,
   useAssignQualityAlert,
   useCancelQualityAlert,
   useCreateQualityPoint,
-  useUpdateQualityPoint,
   useDeleteQualityPoint,
   useCreateQualityTeam,
-  useUpdateQualityTeam,
   useDeleteQualityTeam,
-  // Barcode management
   useCreateBarcodeRule,
   useUpdateBarcodeRule,
-  useDeleteBarcodeRule,
   useRecordBarcodeScan,
-  useCreateBarcodeNomenclature,
-  useUpdateBarcodeNomenclature,
-  useDeleteBarcodeNomenclature,
-  useAddRuleToNomenclature,
-  useRemoveRuleFromNomenclature,
   useCreateAdjustmentReason,
-  useCreateStockProductionLot,
-  useCreateStockProductionSerial,
   useCreateTraceabilityRecord,
   useCreateTraceabilityReport,
   useRunTraceabilityReport,
-  // Replenishment
   useCreateReplenishmentRule,
-  useScheduleReplenishmentRun,
-  useCancelReplenishmentRun,
-  // Picking waves
   useCreatePickingWave,
-  useConfirmPickingWave,
-  useCompletePickingWave,
-  // Product category
   useCreateProductCategory,
   useUpdateProductCategory,
+  useRenameProductCategory,
   useDeleteProductCategory,
-  // Stock routes and rules
   useCreateStockRoute,
   useUpdateStockRoute,
-  useDeleteStockRoute,
   useCreateStockRule,
   useUpdateStockRule,
-  useDeleteStockRule,
-  // Warehouse tasks
   useCreateWarehouseTask,
-  useStartWarehouseTask,
-  useCompleteWarehouseTask,
-  useCancelWarehouseTask,
-  useStartQualityCheck,
   useOpenQualityAlert,
   useSolveQualityAlert,
-  useCreateQualityAlertReason,
-  useUpdateQualityAlertReason,
-  useDeleteQualityAlertReason,
-  useAddMemberToQualityTeam,
-  useRemoveMemberFromQualityTeam,
   useCreateStockQuant,
   useUpdateStockQuantQuantity,
-  useUpdateStockProductionLot,
-  useDeleteStockProductionLot,
-  useUpdateStockProductionSerial,
-  useDeleteStockProductionSerial,
   useUpdateProductVariant,
   useUpdateProductInventoryData,
   useUpdateProductPricing,
@@ -239,8 +247,6 @@ import {
   useCreateWarehouse3dZone,
   useUpdateWarehouse3dZone,
   useDeleteWarehouse3dZone,
-  useUpdateWarehouseTaskStatus,
-  useLinkDeviceToQualityCheck,
   useCreateProductSupplierInfo,
   useUpdateProductSupplierInfo,
   useCreateProductPackaging,
@@ -258,9 +264,11 @@ import {
   useImportStockLocationCsv,
   useImportStockQuantCsv,
   useImportLotCsv,
-  useUpdateWhatsappQualityScore,
   useStockInventories,
 } from '@lumiere/query-hooks/hooks/inventory';
+import { useCurrencies } from '@lumiere/query-hooks/hooks/settings';
+import { useCompanies } from '@lumiere/query-hooks/hooks/organization-company';
+import { operatingCompanyCurrencyCode } from '@/lib/operating-company-currency';
 import { useIotDevices } from '@lumiere/query-hooks/hooks/iot';
 import { usePricelists, type ProductPricelist } from '@lumiere/query-hooks/hooks/sales';
 import { useContacts } from '@lumiere/query-hooks/hooks/crm';
@@ -269,7 +277,7 @@ import { hasValidOrganizationId, orgBigInts } from '@/lib/org-scoped';
 import { useDefaultOperatingCompanyBigInt } from '@lumiere/query-hooks/hooks/use-operating-company';
 import { inventoryProductPrimaryLabel } from '@lumiere/stdb/read-models';
 
-type ScalarId = bigint | number | string;
+import type { ScalarId } from './inventory-tab-actions';
 
 /** Swaps number fields that ask for a record id for searchable pickers (via `withLinkedPickers`). */
 function recordPickerFields(
@@ -283,10 +291,7 @@ function recordPickerFields(
   return picked.sections[0].fields;
 }
 
-/** Lower-cased state/status of a row (handles `{tag}` enum values), for action gating. */
-function rowState(row: Record<string, unknown>, key = 'state'): string {
-  return variantTag(row[key]).toLowerCase();
-}
+import { rowState } from './inventory-tab-actions';
 
 type InventoryCsvImportKind =
   | 'uomCategory'
@@ -299,17 +304,9 @@ type InventoryCsvImportKind =
   | 'stockQuant'
   | 'lot';
 
-function recordTimestampMs(row: Record<string, unknown>): number {
-  const raw =
-    row.writeDate ?? row.write_date ?? row.createDate ?? row.create_date;
-  if (raw == null) return 0;
-  const n = Number(raw);
-  if (!Number.isFinite(n) || n <= 0) return 0;
-  return n > 1e15 ? n / 1000 : n;
-}
-
 import {
   pricelistRowsToSelectOptions,
+  currencyOptionsFromRows,
   pickingTypeOptionsFromTransfers,
   locationOptionsFromQuantsAndTransfers,
   productRowsToSelectOptions,
@@ -334,10 +331,6 @@ import {
   UserCircle2,
   UserPlus,
   XCircle,
-  ShieldCheck,
-  AlertTriangle,
-  ScanLine,
-  RefreshCw,
   PackageOpen,
   FolderTree,
   Route,
@@ -345,16 +338,16 @@ import {
   Play,
   Sparkles,
 } from 'lucide-react';
-import { buildCreateWarehouseParamsFromTemplate } from '@/lib/warehouse-create-params';
+import { useCompanyHandoff } from "@/lib/use-company-handoff";
+import { warehouseSetupAccess } from "@/lib/warehouse-choice";
+import { buildCreateWarehouseParamsFromTemplate, buildFirstWarehouseParams } from '@/lib/warehouse-create-params';
 import {
   pickingWaveCreateParamsFromForm,
   toCreateBarcodeRuleParamsFromForm,
   toCreateAdjustmentReasonParamsFromForm,
   toCreateInventoryAdjustmentParamsFromForm,
   toCreateProductCategoryParamsFromForm,
-  toCreateProductParamsFromForm,
   toCreateStockLocationParamsFromForm,
-  toCreateStockMoveParams,
   toCreateStockPickingParamsFromForm,
   toCreateStockQuantParamsFromForm,
   toCreateStockTraceabilityReportParamsFromForm,
@@ -362,29 +355,20 @@ import {
   warehouse3dZoneParamsFromForm,
 } from '@/lib/inventory-ext-params';
 import { withDefaultsFromRow } from '@/lib/prefill-form-config';
-import { stbTimestampFromDate } from '@/lib/stb-timestamp';
+
 import {
   CycleCountWizard,
   LocationHierarchyPanel,
-  QualityAlertsPanel,
+  useQualityAlertTableConfig,
 } from './cycle-count-wizard';
 import { buildEntitySelection } from '@lumiere/query-hooks/ai-ui-context';
 import { useOpenErpAiChat } from '@/lib/erp-ai-context';
+import { AskAboutRecordButton } from '../../../components/ask-about-record-button';
 import type {
   Product,
   StockQuant,
   StockPicking,
-  Warehouse,
-  InventoryAdjustment,
-  ProductCategory,
   Uom,
-  StockLocation,
-  StockCycleCount,
-  StockMove,
-  Warehouse3DZone,
-  InventoryValuation,
-  ReplenishmentRule,
-  StockProductionSerial,
   CreateProductParams,
   CreateStockPickingParams,
   CreateInventoryAdjustmentParams,
@@ -399,36 +383,56 @@ import type {
   CreateStockQuantParams,
   CreateWarehouse3DZoneParams,
 } from '@lumiere/stdb/types';
-import { scalarToU64 } from '@lumiere/erp-shared/u64';
+import { parseStrictU64, scalarToU64 } from '@lumiere/erp-shared/u64';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@lumiere/ui/components/select';
+
+function InventoryViewLoading() {
+  const { t } = useTranslation();
+  return (
+    <div role="status" className="space-y-(--section-gap)">
+      <span className="sr-only">{t('common.loading')}</span>
+      <Skeleton aria-hidden="true" className="h-6 w-48" />
+      <Skeleton aria-hidden="true" className="h-40 w-full" />
+    </div>
+  );
+}
+
+const StockAvailabilityPanel = dynamic(
+  () => import('./stock-availability-panel').then((module) => module.StockAvailabilityPanel),
+  { loading: InventoryViewLoading },
+);
+
+const ProductPerformancePanel = dynamic(
+  () => import('./product-performance-panel').then((module) => module.ProductPerformancePanel),
+  { loading: InventoryViewLoading },
+);
 
 // WarehouseViewer uses Three.js — must be loaded client-side only, imported directly to avoid SSR barrel evaluation
 const WarehouseViewer = dynamic(
   () => import('@lumiere/ui/stock-3d/warehouse-viewer'),
   {
     ssr: false,
-    loading: () => (
-      <div className="flex items-center justify-center h-full text-muted-foreground">
-        {i18n.t("inventory.inventoryClient.loading3DViewer")}{" "}</div>
-    ),
+    loading: InventoryViewLoading,
   },
 );
 
+const INVENTORY_OPERATIONAL_LISTS = new Set([
+  'stock',
+  'transfers',
+  'stock-moves',
+  'lots',
+  'serials',
+  'cycle-counts',
+  'quality',
+]);
+const NO_REFERENCE_ROWS: readonly EntityRow[] = [];
+
 interface InventoryClientProps {
+  /** Bounded workspaces reuse Inventory's existing commands, forms and dialogs. */
+  workspace?: 'inventory' | 'products' | 'warehouse';
   initialProducts?: Product[];
-  initialStockQuants?: StockQuant[];
-  initialTransfers?: StockPicking[];
-  initialWarehouses?: Warehouse[];
-  initialAdjustments?: InventoryAdjustment[];
   initialPricelists?: ProductPricelist[];
-  initialProductCategories?: ProductCategory[];
   initialUoms?: Uom[];
-  initialStockLocations?: StockLocation[];
-  initialStockCycleCounts?: StockCycleCount[];
-  initialStockMoves?: StockMove[];
-  initialWarehouse3dZones?: Warehouse3DZone[];
-  initialInventoryValuations?: InventoryValuation[];
-  initialReplenishmentRules?: ReplenishmentRule[];
-  initialStockProductionSerials?: StockProductionSerial[];
   organizationId?: number;
 }
 
@@ -437,14 +441,28 @@ type InventoryClientLoadedProps = Omit<
   'organizationId'
 > & {
   organizationId: number;
+  operatingCompanyId: bigint;
 };
 
 export function InventoryClient(props: InventoryClientProps) {
-  if (!hasValidOrganizationId(props.organizationId)) {
-    return <MissingOrganization />;
+  const { t } = useTranslation();
+  const { identity, organizationId: sessionOrganizationId, activeCompanyReady } = useErpSession();
+  const companyId = useDefaultOperatingCompanyBigInt(props.organizationId);
+  const switchingCompany = useCompanyHandoff();
+  if (!hasValidOrganizationId(props.organizationId)) return <MissingOrganization />;
+  if (switchingCompany || !activeCompanyReady || sessionOrganizationId !== props.organizationId) {
+    return <p role="status" className="p-4 text-sm text-muted-foreground">{t('common.loading')}</p>;
+  }
+  if (!companyId) {
+    return <p role="status" className="p-4 text-sm text-muted-foreground">{t('financeReview.selectCompany', { defaultValue: 'Select a company' })}</p>;
   }
   return (
-    <InventoryClientLoaded {...props} organizationId={props.organizationId} />
+    <InventoryClientLoaded
+      {...props}
+      key={`${identity ?? 'anonymous'}:${props.organizationId}:${companyId}`}
+      organizationId={props.organizationId}
+      operatingCompanyId={companyId}
+    />
   );
 }
 
@@ -467,30 +485,21 @@ function runPickingWorkflowActionForRows(
 }
 
 function InventoryClientLoaded({
+  workspace = 'inventory',
   initialProducts,
-  initialStockQuants,
-  initialTransfers,
-  initialWarehouses,
-  initialAdjustments,
   initialPricelists,
-  initialProductCategories,
   initialUoms,
-  initialStockLocations,
-  initialStockCycleCounts,
-  initialStockMoves,
-  initialWarehouse3dZones: _initialWarehouse3dZones,
-  initialInventoryValuations,
-  initialReplenishmentRules,
-  initialStockProductionSerials,
   organizationId,
+  operatingCompanyId,
 }: InventoryClientLoadedProps) {
-  useInventoryModuleSubscription();
-  const { t } = useTranslation();
+  useInventoryModuleSubscription(workspace);
+  const canReadBackfill = useCanReadModuleBackfill(organizationId);
+  const readEnabled = (resource: string) => isInventoryWorkspaceReadEnabled(workspace, resource);
+  const { t, i18n } = useTranslation();
+  const { checkPermission, permissionsReady, currentUser } = useRBAC();
+  const { identity, organizationId: sessionOrganizationId } = useErpSession();
   const { askForm, cancelForm, formDialog } = useFormDialog();
   const { orgId } = orgBigInts(organizationId);
-  const selectedOperatingCompanyId =
-    useDefaultOperatingCompanyBigInt(organizationId);
-  const operatingCompanyId = selectedOperatingCompanyId ?? 0n;
   const [quickActionForm, setQuickActionForm] = useState<{
     form: FormConfig;
     action: string;
@@ -499,6 +508,10 @@ function InventoryClientLoaded({
     string,
     unknown
   > | null>(null);
+  const [renameCategoryRow, setRenameCategoryRow] = useState<{ id: ScalarId; name: string } | null>(null);
+  const renameCategory = useRenameProductCategory(orgId);
+  const renameCategoryEpoch = useRef(0);
+  useEffect(() => { renameCategoryEpoch.current++; setRenameCategoryRow(null); }, [identity, sessionOrganizationId, organizationId, operatingCompanyId]);
   const [variantProductId, setVariantProductId] = useState<ScalarId | null>(
     null,
   );
@@ -516,36 +529,49 @@ function InventoryClientLoaded({
     useState<ScalarId | null>(null);
   const [solveQualityAlertId, setSolveQualityAlertId] =
     useState<ScalarId | null>(null);
-  const [selectedSerialRow, setSelectedSerialRow] = useState<Record<
-    string,
-    unknown
-  > | null>(null);
-  const [selectedLotRow, setSelectedLotRow] = useState<Record<
-    string,
-    unknown
-  > | null>(null);
-  const [blockSerialId, setBlockSerialId] = useState<ScalarId | null>(null);
   // Sync the active tab with `?tab=` so record links (e.g. a receipt's
   // `/inventory?tab=transfers&filter=id:…`) land on the right tab.
   const inventoryTabIds = useMemo(
-    () => [
+    () => workspace === 'products' ? [...PRODUCT_CATALOG_TAB_IDS] : workspace === 'warehouse' ? WAREHOUSE_TAB_IDS.filter((tab) => canReadBackfill || tab !== moduleBackfillTabs.warehouse) : [
       ...inventoryModuleConfig(t).tabs.map((tab) => tab.id),
       'cycle-wizard',
       'location-tree',
       'quality-alerts',
       '3d-view',
     ],
-    [t],
+    [canReadBackfill, t, workspace],
   );
-  const { activeTab, setActiveTab } = useModuleTab(
-    'dashboard',
+  const { activeTab, setActiveTab, navigateToTab } = useModuleTab(
+    workspace === 'products' ? 'products' : workspace === 'warehouse' ? 'stock' : 'dashboard',
     inventoryTabIds,
   );
+  const searchParams = useSearchParams();
+  const transfersHref = `/${workspace}?tab=transfers`;
+  const transfersReturnHref = listRouteFromQuery(transfersHref, searchParams.toString());
+  const openTransferHref = useCallback((transfer: Parameters<typeof transferRecordHref>[0]) => {
+    const href = transferRecordHref(transfer);
+    return href && recordHrefWithListRoute(href, transfersReturnHref);
+  }, [transfersReturnHref]);
+  const router = useRouter();
+  const catalogScope = `${identity ?? 'anonymous'}:${sessionOrganizationId ?? 'no-organization'}:${organizationId}:${operatingCompanyId}`;
+  const [catalogReviewSelection, setCatalogReviewSelection] = useState<{ scope: string; ids: string[] } | null>(null);
+  const catalogReviewRequested = workspace === 'products' && activeTab === 'products'
+    && searchParams.get(CATALOG_QUALITY_REVIEW_PARAM) === '1';
+  const openCatalogReview = useCallback((rows: EntityRow[]) => {
+    const ids = rows.flatMap((row) => {
+      const id = catalogQualityProductId(row.id);
+      return id ? [id] : [];
+    });
+    setCatalogReviewSelection({ scope: catalogScope, ids });
+    router.replace(catalogQualityReviewHref(searchParams.toString(), true), { scroll: false });
+  }, [catalogScope, router, searchParams]);
+  const closeCatalogReview = useCallback(() => {
+    setCatalogReviewSelection(null);
+    router.replace(catalogQualityReviewHref(searchParams.toString(), false), { scroll: false });
+  }, [router, searchParams]);
+  const lowStockQueue = workspace === 'warehouse' && isOwnerQueue('lowStockProducts', activeTab, searchParams.get('ownerQueue'));
   const [wizardCycleCountId, setWizardCycleCountId] = useState<ScalarId | ''>(
     '',
-  );
-  const [stockLocationFilter, setStockLocationFilter] = useState<string | null>(
-    null,
   );
   const [createQualityAlertOpen, setCreateQualityAlertOpen] = useState(false);
   const [supplierLineProductId, setSupplierLineProductId] =
@@ -557,73 +583,100 @@ function InventoryClientLoaded({
   const [dashboardTimeRange, setDashboardTimeRange] =
     useState<TimeRangeValue>('30d');
   const openErpAiChat = useOpenErpAiChat();
+  const requestDiscountComparison = useRequestAssistantDiscountComparison();
 
-  const productsRead = moduleCollection(useProducts(orgId, initialProducts));
+  const productsRead = moduleCollection(useProducts(orgId, initialProducts, readEnabled('products')));
   const products = productsRead.rows;
   const productsLoading = productsRead.state.status === 'loading';
-  const productCategoriesRead = moduleCollection(useProductCategories(orgId, initialProductCategories));
+  const productCategoriesRead = moduleCollection(useProductCategories(orgId, undefined, readEnabled('product-categories') || activeTab === 'cycle-wizard', operatingCompanyId));
   const productCategories = productCategoriesRead.rows;
-  const { data: uoms = [] } = useUoms(orgId, initialUoms);
-  const { data: stockInventories = [] } = useStockInventories(orgId);
+  const uomsRead = moduleCollection(useUoms(orgId, initialUoms, readEnabled('uoms')));
+  const uoms = uomsRead.rows;
+  const { data: stockInventories = [] } = useStockInventories(orgId, undefined, readEnabled('stock-inventories'), operatingCompanyId);
   const { data: iotDevices = [] } = useIotDevices(orgId);
-  const stockQuantsRead = moduleCollection(useStockQuants(orgId, initialStockQuants));
+  const stockQuantsRead = moduleCollection(useStockQuants(orgId, undefined, readEnabled('stock-quants'), operatingCompanyId));
   const stockQuants = stockQuantsRead.rows;
   const stockQuantsLoading = stockQuantsRead.state.status === 'loading';
-  const transfersRead = moduleCollection(useStockPickings(orgId, initialTransfers));
+  const transfersRead = moduleCollection(useStockPickings(orgId, undefined, readEnabled('stock-pickings'), operatingCompanyId));
   const transfers = transfersRead.rows;
   const transfersLoading = transfersRead.state.status === 'loading';
-  const warehousesRead = moduleCollection(useWarehouses(orgId, initialWarehouses));
+  const warehousesRead = moduleCollection(useWarehouses(orgId, undefined, readEnabled('warehouses'), operatingCompanyId));
   const warehouses = warehousesRead.rows;
-  const adjustmentsRead = moduleCollection(useInventoryAdjustments(orgId, initialAdjustments));
+  const adjustmentsRead = moduleCollection(useInventoryAdjustments(orgId, undefined, readEnabled('inventory-adjustments'), operatingCompanyId));
   const adjustments = adjustmentsRead.rows;
-  const locationsRead = moduleCollection(useStockLocations(orgId, initialStockLocations));
+  const locationsRead = moduleCollection(useStockLocations(orgId, undefined, readEnabled('stock-locations'), operatingCompanyId));
   const locations = locationsRead.rows;
-  const lotsRead = moduleCollection(useProductionLots(orgId));
+  const referenceProducts = productsRead.state.status === 'ready' ? products : NO_REFERENCE_ROWS;
+  const referenceCategories = productCategoriesRead.state.status === 'ready' ? productCategories : NO_REFERENCE_ROWS;
+  const referenceLocations = locationsRead.state.status === 'ready' ? locations : NO_REFERENCE_ROWS;
+  const referenceUoms = uomsRead.state.status === 'ready' ? uoms : NO_REFERENCE_ROWS;
+  const showCatalogReview = catalogReviewRequested && productsRead.state.status === 'ready'
+    && permissionsReady !== false && checkPermission('product', 'read').allowed;
+  const catalogReviewRows = useMemo(
+    () => showCatalogReview ? productCatalogRows(referenceProducts, referenceCategories, referenceUoms) : NO_REFERENCE_ROWS,
+    [showCatalogReview, referenceProducts, referenceCategories, referenceUoms],
+  );
+  const setup = warehouseSetup({
+    organizationId: orgId,
+    companyId: operatingCompanyId,
+    warehouses,
+    locations,
+    warehouseState: warehousesRead.state,
+    locationState: locationsRead.state,
+  });
+  const lotsRead = moduleCollection(useProductionLots(orgId, undefined, readEnabled('stock-production-lots'), operatingCompanyId));
   const lots = lotsRead.rows;
-  const serialsRead = moduleCollection(useStockProductionSerials(orgId, initialStockProductionSerials));
+  const serialsRead = moduleCollection(useStockProductionSerials(orgId, undefined, readEnabled('stock-production-serials'), operatingCompanyId));
   const serials = serialsRead.rows;
-  const qualityChecksRead = moduleCollection(useQualityChecks(orgId));
+  const qualityChecksRead = moduleCollection(useQualityChecks(orgId, undefined, readEnabled('quality-checks'), operatingCompanyId));
   const qualityChecks = qualityChecksRead.rows;
-  const { data: qualityTeams = [] } = useQualityTeams(orgId);
-  const cycleCountsRead = moduleCollection(useStockCycleCounts(orgId, initialStockCycleCounts));
+  const qualityAlertsRead = moduleCollection(useQualityAlerts(orgId, undefined, activeTab === 'quality-alerts' && readEnabled('quality-alerts'), operatingCompanyId));
+  const qualityAlerts = qualityAlertsRead.rows;
+  const { data: qualityTeams = [] } = useQualityTeams(orgId, undefined, readEnabled('quality-teams') || activeTab === 'cycle-wizard');
+  const cycleCountsRead = moduleCollection(useStockCycleCounts(orgId, undefined, readEnabled('stock-cycle-counts'), operatingCompanyId));
   const cycleCounts = cycleCountsRead.rows;
-  const pickingWavesRead = moduleCollection(usePickingWaves(orgId));
+  const pickingWavesRead = moduleCollection(usePickingWaves(orgId, undefined, readEnabled('picking-waves'), operatingCompanyId));
   const pickingWaves = pickingWavesRead.rows;
-  const stockPackagesRead = moduleCollection(useStockPackages(orgId));
+  const stockPackagesRead = moduleCollection(useStockPackages(orgId, undefined, readEnabled('stock-packages'), operatingCompanyId));
   const stockPackages = stockPackagesRead.rows;
-  const warehouseTasksRead = moduleCollection(useWarehouseTasks(orgId));
+  const warehouseTasksRead = moduleCollection(useWarehouseTasks(orgId, undefined, readEnabled('warehouse-tasks'), operatingCompanyId));
   const warehouseTasks = warehouseTasksRead.rows;
-  const stockRoutesRead = moduleCollection(useStockRoutes(orgId));
+  const stockRoutesRead = moduleCollection(useStockRoutes(orgId, undefined, readEnabled('stock-routes'), operatingCompanyId));
   const stockRoutes = stockRoutesRead.rows;
-  const stockRulesRead = moduleCollection(useStockRules(orgId));
+  const stockRulesRead = moduleCollection(useStockRules(orgId, undefined, readEnabled('stock-rules'), operatingCompanyId));
   const stockRules = stockRulesRead.rows;
-  const stockMovesRead = moduleCollection(useStockMoves(orgId, initialStockMoves));
+  const stockMovesRead = moduleCollection(useStockMoves(orgId, undefined, readEnabled('stock-moves'), operatingCompanyId));
   const stockMoves = stockMovesRead.rows;
-  const inventoryValuationsRead = moduleCollection(useInventoryValuations(orgId, initialInventoryValuations));
+  const inventoryValuationsRead = moduleCollection(useInventoryValuations(orgId, undefined, readEnabled('inventory-valuations'), operatingCompanyId));
   const inventoryValuations = inventoryValuationsRead.rows;
-  const replenishmentRulesListRead = moduleCollection(useReplenishmentRules(orgId, initialReplenishmentRules));
+  const replenishmentRulesListRead = moduleCollection(useReplenishmentRules(orgId, undefined, readEnabled('replenishment-rules'), operatingCompanyId));
   const replenishmentRulesList = replenishmentRulesListRead.rows;
-  const barcodeRulesRead = moduleCollection(useBarcodeRules(orgId));
+  const barcodeRulesRead = moduleCollection(useBarcodeRules(orgId, undefined, readEnabled('barcode-rules')));
   const barcodeRules = barcodeRulesRead.rows;
-  const adjustmentReasonsRead = moduleCollection(useAdjustmentReasons(orgId));
+  const adjustmentReasonsRead = moduleCollection(useAdjustmentReasons(orgId, undefined, readEnabled('adjustment-reasons')));
   const adjustmentReasons = adjustmentReasonsRead.rows;
-  const barcodeNomenclaturesRead = moduleCollection(useBarcodeNomenclatures(orgId));
+  const barcodeNomenclaturesRead = moduleCollection(useBarcodeNomenclatures(orgId, undefined, readEnabled('barcode-nomenclatures')));
   const barcodeNomenclatures = barcodeNomenclaturesRead.rows;
-  const serialLotTraceabilityRead = moduleCollection(useSerialLotTraceability(orgId));
+  const serialLotTraceabilityRead = moduleCollection(useSerialLotTraceability(orgId, undefined, readEnabled('serial-lot-traceability')));
   const serialLotTraceability = serialLotTraceabilityRead.rows;
-  const stockTraceabilityReportsRead = moduleCollection(useStockTraceabilityReports(orgId));
+  const stockTraceabilityReportsRead = moduleCollection(useStockTraceabilityReports(orgId, undefined, readEnabled('stock-traceability-reports'), operatingCompanyId));
   const stockTraceabilityReports = stockTraceabilityReportsRead.rows;
-  const shortAtpExceptionsRead = moduleCollection(useInventoryExceptionsShortAtp(orgId));
+  const shortAtpExceptionsRead = moduleCollection(useInventoryExceptionsShortAtp(orgId, undefined, readEnabled('inventory-exceptions-short-atp'), operatingCompanyId));
   const shortAtpExceptions = shortAtpExceptionsRead.rows;
-  const expiredLotExceptionsRead = moduleCollection(useInventoryExceptionsExpiredLots(orgId));
+  const expiredLotExceptionsRead = moduleCollection(useInventoryExceptionsExpiredLots(orgId, undefined, readEnabled('inventory-exceptions-expired-lots'), operatingCompanyId));
   const expiredLotExceptions = expiredLotExceptionsRead.rows;
-  const openQcExceptionsRead = moduleCollection(useInventoryExceptionsOpenQc(orgId));
+  const openQcExceptionsRead = moduleCollection(useInventoryExceptionsOpenQc(orgId, undefined, readEnabled('inventory-exceptions-open-qc'), operatingCompanyId));
   const openQcExceptions = openQcExceptionsRead.rows;
   const { data: orgUsers = [] } = useOrgUsers();
-  const { data: pricelists = [] } = usePricelists(orgId, initialPricelists);
+  const pricelistsRead = moduleCollection(usePricelists(orgId, initialPricelists));
+  const pricelists = pricelistsRead.rows;
+  const currenciesRead = moduleCollection(useCurrencies());
+  const currencyRows = currenciesRead.rows;
+  const companiesRead = moduleCollection(useCompanies(organizationId, workspace === 'inventory'));
+  const companyCurrency = operatingCompanyCurrencyCode(currencyRows, companiesRead.rows, operatingCompanyId);
   const { data: contacts = [] } = useContacts(orgId);
-  const { data: productSupplierInfos = [] } = useProductSupplierInfos(orgId);
-  const { data: productPackagings = [] } = useProductPackagings(orgId);
+  const { data: productSupplierInfos = [] } = useProductSupplierInfos(orgId, readEnabled('product-supplier-infos'));
+  const { data: productPackagings = [] } = useProductPackagings(orgId, readEnabled('product-packagings'));
   const { data: erpDocuments = [] } = useDocuments(orgId);
   const csvImports = {
     importUomCategory: useImportUomCategoryCsv(orgId),
@@ -880,32 +933,17 @@ function InventoryClientLoaded({
     companyId: operatingCompanyId ?? undefined,
   });
   const createInventoryAdjustment = useCreateInventoryAdjustment(orgId);
-  const createStockInventory = useCreateStockInventory(
-    orgId,
-    operatingCompanyId,
-  );
-  const createStockInventoryLine = useCreateStockInventoryLine(
-    orgId,
-    operatingCompanyId,
-  );
-  const updateStockInventoryState = useUpdateStockInventoryState(
-    orgId,
-    operatingCompanyId,
-  );
-  const createStockLocation = useCreateStockLocation(orgId);
+
+  const createStockLocation = useCreateStockLocation(orgId, workspace === 'warehouse' ? operatingCompanyId : undefined);
   const updateStockLocation = useUpdateStockLocation(orgId);
-  const createWarehouse = useCreateWarehouse(orgId, selectedOperatingCompanyId);
-  const updateWarehouse = useUpdateWarehouse(orgId, selectedOperatingCompanyId);
-  const deleteWarehouse = useDeleteWarehouse(orgId, selectedOperatingCompanyId);
+  const createWarehouse = useCreateWarehouse(orgId, operatingCompanyId);
+  const updateWarehouse = useUpdateWarehouse(orgId, operatingCompanyId);
+  const deleteWarehouse = useDeleteWarehouse(orgId, operatingCompanyId);
   const updateProduct = useUpdateProduct(orgId);
   const deleteProduct = useDeleteProduct(orgId);
   const createProductVariant = useCreateProductVariant(orgId);
   const deleteStockLocation = useDeleteStockLocation(orgId);
-  const createStockMove = useCreateStockMove(orgId, operatingCompanyId);
-  const confirmStockMove = useConfirmStockMove(orgId, operatingCompanyId);
-  const assignStockMove = useAssignStockMove(orgId, operatingCompanyId);
-  const doneStockMove = useDoneStockMove(orgId, operatingCompanyId);
-  const cancelStockMove = useCancelStockMove(orgId, operatingCompanyId);
+
   const assignUserToPicking = useAssignUserToPicking(orgId, operatingCompanyId);
   const workflowSurface = useWorkflowSurface({ organizationId });
   const stockQuantWorkflow = useStockQuantWorkflow(
@@ -935,7 +973,7 @@ function InventoryClientLoaded({
       record: workflowSurface.record,
     },
   );
-  const processAdjustment = useProcessInventoryAdjustment(orgId);
+
   const reserveQuant = useReserveStockQuant(orgId, operatingCompanyId);
   const unreserveQuant = useUnreserveStockQuant(orgId, operatingCompanyId);
 
@@ -962,23 +1000,43 @@ function InventoryClientLoaded({
   );
 
   const warehouseTemplateOptions = useMemo(() => {
-    if (warehouses.length === 0)
+    if (setup.templates.length === 0)
       return [
         { value: '', label: t('common.lookup.noWarehouses'), disabled: true },
       ];
-    return warehouses.map((w) => ({
+    return setup.templates.map((w) => ({
       value: String(w.id),
       label: `${String(w.name ?? '')} (${String(w.code ?? w.id)})`,
     }));
-  }, [warehouses, t]);
+  }, [setup.templates, t]);
 
-  const warehouseFormConfig = useMemo(
-    () =>
-      mergeSelectOptionsForFields(newWarehouseForm(t), {
-        templateWarehouseId: warehouseTemplateOptions,
-      }),
-    [t, warehouseTemplateOptions],
-  );
+  const setupAccess = warehouseSetupAccess(checkPermission);
+  const warehouseCreateReady = permissionsReady !== false && setupAccess.warehouse &&
+    (setup.status === 'ready' || setup.status === 'first-warehouse');
+  const warehouseFormConfig = useMemo(() => {
+    const form = mergeSelectOptionsForFields(newWarehouseForm(t), {
+      templateWarehouseId: warehouseTemplateOptions,
+    });
+    if (setup.status !== 'first-warehouse') return form;
+    return {
+      ...form,
+      description: t('inventory.warehouseSetup.first-warehouse'),
+      sections: form.sections.map(section => ({
+        ...section,
+        fields: section.fields.map(field => {
+          if (field.type === 'checkbox' && field.name === 'active') return { ...field, defaultValue: true };
+          if (field.type !== 'select' || field.name !== 'templateWarehouseId') return field;
+          return {
+            ...field,
+            id: 'lotStockId',
+            name: 'lotStockId',
+            label: t('inventory.warehouseSetup.stockLocation'),
+            options: (setup.stockLocations ?? []).map(row => ({ value: String(row.id), label: String(row.name ?? row.id) })),
+          };
+        }),
+      })),
+    };
+  }, [setup.status, setup.stockLocations, t, warehouseTemplateOptions]);
 
   const assignUserFieldOptions = useMemo(() => {
     const rows = orgUsers as Record<string, unknown>[];
@@ -1014,10 +1072,10 @@ function InventoryClientLoaded({
   const qualityTeamOptions = useMemo(
     () =>
       qualityTeams.map((team) => ({
-        value: String((team as Record<string, unknown>).id ?? ''),
+        value: String(team.id ?? ''),
         label: String(
-          (team as Record<string, unknown>).name ??
-            (team as Record<string, unknown>).id ??
+          team.name ??
+            team.id ??
             '',
         ),
       })),
@@ -1036,50 +1094,6 @@ function InventoryClientLoaded({
       }),
     [t, products, qualityTeamOptions, transfers],
   );
-
-  const serialDetailModalConfig = useMemo((): FormConfig => {
-    const base = serialDetailForm(t);
-    if (!selectedSerialRow) return base;
-    return {
-      ...base,
-      sections: base.sections.map((section) => ({
-        ...section,
-        fields: section.fields.map((field) => {
-          const value =
-            field.name === 'isLocked'
-              ? selectedSerialRow.isLocked
-                ? 'Yes'
-                : 'No'
-              : selectedSerialRow[field.name] != null
-                ? String(selectedSerialRow[field.name])
-                : field.defaultValue != null
-                  ? String(field.defaultValue)
-                  : undefined;
-          return { ...field, defaultValue: value };
-        }),
-      })),
-    } as FormConfig;
-  }, [t, selectedSerialRow]);
-
-  const lotDetailModalConfig = useMemo((): FormConfig => {
-    const base = lotDetailForm(t);
-    if (!selectedLotRow) return base;
-    return {
-      ...base,
-      sections: base.sections.map((section) => ({
-        ...section,
-        fields: section.fields.map((field) => {
-          const value =
-            selectedLotRow[field.name] != null
-              ? String(selectedLotRow[field.name])
-              : field.defaultValue != null
-                ? String(field.defaultValue)
-                : undefined;
-          return { ...field, defaultValue: value };
-        }),
-      })),
-    } as FormConfig;
-  }, [t, selectedLotRow]);
 
   const editProductModalConfig = useMemo(() => {
     if (!editProductRow) return editProductForm(t);
@@ -1105,74 +1119,91 @@ function InventoryClientLoaded({
     return withDefaultsFromRow(base, editWarehouseRow);
   }, [t, editWarehouseRow, qcLocationOptions]);
 
-  // 3D viewer — use first warehouse found (or 0n as a no-op before warehouses load)
-  const firstWarehouseId = warehouses[0]?.id
-    ? BigInt(String(warehouses[0].id))
-    : 0n;
-  const {
-    zones,
-    slots,
-    items: warehouseItems,
-  } = useWarehouse3D(orgId, operatingCompanyId, firstWarehouseId);
+  const stockScope = useMemo(() => ({ organizationId: orgId, companyId: operatingCompanyId }), [orgId, operatingCompanyId]);
+  const [warehouseSelection, setWarehouseSelection] = useState<{ warehouseId: string; locationId?: string }>();
+  const [warehouseLotId, setWarehouseLotId] = useState<string | null>(null);
+  const activeWarehouses = useMemo(
+    () => scopedStockRows(warehouses, stockScope).filter(
+      (warehouse) => warehouse.active !== false && warehouse.isActive !== false,
+    ), [warehouses, stockScope],
+  );
+  const selectedWarehouse = activeWarehouses.find((warehouse) => String(warehouse.id) === warehouseSelection?.warehouseId)
+    ?? (activeWarehouses.length === 1 ? activeWarehouses[0] : undefined);
+  useEffect(() => setWarehouseLotId(null), [catalogScope, selectedWarehouse?.id, activeTab]);
+  const warehouseZonesRead = moduleCollection(useWarehouse3DZones(orgId, operatingCompanyId, workspace === 'inventory' && activeTab === '3d-view'));
+  const warehouseViewerState = mergeModuleStates([
+    warehousesRead.state, warehouseZonesRead.state, locationsRead.state,
+    stockQuantsRead.state, productsRead.state, productCategoriesRead.state, replenishmentRulesListRead.state,
+  ]);
 
   // Quality management hooks
   const createQualityCheck = useCreateQualityCheck(orgId, operatingCompanyId);
-  const passQualityCheck = usePassQualityCheck(orgId, operatingCompanyId);
-  const failQualityCheck = useQualityCheckFailWorkflow(
-    orgId,
-    operatingCompanyId ?? 0n,
-    workflowSurface,
-  );
+
   const createQualityAlert = useCreateQualityAlert(orgId, operatingCompanyId);
   const assignQualityAlert = useAssignQualityAlert(orgId, operatingCompanyId);
   const cancelQualityAlert = useCancelQualityAlert(orgId, operatingCompanyId);
   const createQualityPoint = useCreateQualityPoint(orgId, operatingCompanyId);
-  const updateQualityPoint = useUpdateQualityPoint(orgId, operatingCompanyId);
+
   const deleteQualityPoint = useDeleteQualityPoint(orgId, operatingCompanyId);
   const createQualityTeam = useCreateQualityTeam(orgId, operatingCompanyId);
-  const updateQualityTeam = useUpdateQualityTeam(orgId, operatingCompanyId);
+
   const deleteQualityTeam = useDeleteQualityTeam(orgId, operatingCompanyId);
 
   // Barcode hooks
   const createBarcodeRule = useCreateBarcodeRule(orgId, operatingCompanyId);
   const updateBarcodeRule = useUpdateBarcodeRule(orgId, operatingCompanyId);
-  const deleteBarcodeRule = useDeleteBarcodeRule(orgId, operatingCompanyId);
+
   const recordBarcodeScan = useRecordBarcodeScan(orgId, operatingCompanyId);
-  const createBarcodeNomenclature = useCreateBarcodeNomenclature(
-    orgId,
-    operatingCompanyId,
-  );
-  const updateBarcodeNomenclature = useUpdateBarcodeNomenclature(
-    orgId,
-    operatingCompanyId,
-  );
-  const deleteBarcodeNomenclature = useDeleteBarcodeNomenclature(
-    orgId,
-    operatingCompanyId,
-  );
-  const addRuleToNomenclature = useAddRuleToNomenclature(
-    orgId,
-    operatingCompanyId,
-  );
-  const removeRuleFromNomenclature = useRemoveRuleFromNomenclature(
-    orgId,
-    operatingCompanyId,
-  );
+
   const createAdjustmentReason = useCreateAdjustmentReason(
     orgId,
     operatingCompanyId,
   );
-  const useSerial = useSerialUseWorkflow(orgId, workflowSurface);
-  const blockSerial = useSerialBlockWorkflow(orgId, workflowSurface);
-  const reserveSerial = useSerialReserveWorkflow(orgId, workflowSurface);
-  const createStockProductionLot = useCreateStockProductionLot(
-    orgId,
-    operatingCompanyId,
-  );
-  const createStockProductionSerial = useCreateStockProductionSerial(
-    orgId,
-    operatingCompanyId,
-  );
+
+  const blockSerial = useSerialBlockWorkflow(orgId, workflowSurface, operatingCompanyId);
+  const canBlockSerial = permissionsReady !== false && checkPermission('stock_production_serial', 'write').allowed;
+  const serialRecordSheet = useMemo((): EntityRecordSheetConfig => ({
+    titleKey: 'name',
+    statusKey: 'state',
+    detailConfig: trackingDetailConfig(serialDetailForm(t), t),
+    auditTableName: 'stock_production_serial',
+    actions: (record, closeRecord) => {
+      const locked = unwrapEntityValue(getRowField(record, 'isLocked'));
+      const serialId = parseStrictU64(getRowField(record, 'id'));
+      if (!canBlockSerial || locked === true || serialId == null || serialId === 0n) return null;
+      return (
+        <SerialBlockRecordAction
+          key={String(serialId)}
+          serialId={String(serialId)}
+          pending={blockSerial.isPending}
+          block={blockSerial.block}
+          closeRecord={closeRecord}
+        />
+      );
+    },
+  }), [t, canBlockSerial, blockSerial.block, blockSerial.isPending]);
+  const lotRecordSheet = useMemo((): EntityRecordSheetConfig => ({
+    titleKey: 'name',
+    detailConfig: trackingDetailConfig(lotDetailForm(t), t),
+    auditTableName: 'stock_production_lot',
+  }), [t]);
+  const canReadLotTrace = permissionsReady !== false && checkPermission('serial_lot_traceability', 'read').allowed;
+  const warehouseLotRecordSheet = useMemo((): EntityRecordSheetConfig => ({
+    ...lotRecordSheet,
+    actions: canReadLotTrace ? (record, close) => {
+      const lotId = parseStrictU64(getRowField(record, 'id'));
+      if (!lotId) return null;
+      return (
+        <Button type="button" size="sm" variant="outline" onClick={() => {
+          close();
+          navigateToTab('traceability-records', { key: 'lotId', value: String(lotId) });
+        }}>
+          {t('ui.stock3d.details.openLotHistory')}
+        </Button>
+      );
+    } : undefined,
+  }), [lotRecordSheet, canReadLotTrace, navigateToTab, t]);
+
   const createTraceabilityRecord = useCreateTraceabilityRecord(
     orgId,
     operatingCompanyId,
@@ -1194,10 +1225,6 @@ function InventoryClientLoaded({
 
   // Picking wave hooks
   const createPickingWave = useCreatePickingWave(orgId, operatingCompanyId);
-  const confirmPickingWave = useConfirmPickingWave(orgId, operatingCompanyId);
-  const completePickingWave = useCompletePickingWave(orgId, operatingCompanyId);
-  const confirmStockPackage = useConfirmStockPackage(orgId, operatingCompanyId);
-  const doneStockPackage = useDoneStockPackage(orgId, operatingCompanyId);
 
   // Product category hooks
   const createProductCategory = useCreateProductCategory(
@@ -1216,53 +1243,22 @@ function InventoryClientLoaded({
   // Stock routes and rules hooks
   const createStockRoute = useCreateStockRoute(orgId, operatingCompanyId);
   const updateStockRoute = useUpdateStockRoute(orgId, operatingCompanyId);
-  const deleteStockRoute = useDeleteStockRoute(orgId, operatingCompanyId);
+
   const createStockRule = useCreateStockRule(orgId, operatingCompanyId);
   const updateStockRule = useUpdateStockRule(orgId, operatingCompanyId);
-  const deleteStockRule = useDeleteStockRule(orgId, operatingCompanyId);
 
   // Warehouse task hooks
   const createWarehouseTask = useCreateWarehouseTask(orgId, operatingCompanyId);
-  const startWarehouseTask = useStartWarehouseTask(
-    orgId,
-    selectedOperatingCompanyId,
-  );
-  const completeWarehouseTask = useCompleteWarehouseTask(
-    orgId,
-    selectedOperatingCompanyId,
-  );
-  const cancelWarehouseTask = useCancelWarehouseTask(
-    orgId,
-    selectedOperatingCompanyId,
-  );
 
-  const startQualityCheck = useStartQualityCheck(
-    orgId,
-    selectedOperatingCompanyId,
-  );
   const openQualityAlert = useOpenQualityAlert(
     orgId,
-    selectedOperatingCompanyId,
+    operatingCompanyId,
   );
   const solveQualityAlert = useSolveQualityAlert(
     orgId,
-    selectedOperatingCompanyId,
-  );
-  const createQualityAlertReason = useCreateQualityAlertReason(orgId);
-  const updateQualityAlertReason = useUpdateQualityAlertReason(orgId);
-  const deleteQualityAlertReason = useDeleteQualityAlertReason(orgId);
-  const addMemberToQualityTeam = useAddMemberToQualityTeam(orgId);
-  const removeMemberFromQualityTeam = useRemoveMemberFromQualityTeam(orgId);
-  const executeReplenishmentRule = useReplenishmentExecutionWorkflow(
-    orgId,
     operatingCompanyId,
-    workflowSurface,
   );
-  const replenishmentSchedule = useReplenishmentScheduleWorkflow(
-    orgId,
-    operatingCompanyId,
-    workflowSurface,
-  );
+
   const createStockQuant = useCreateStockQuant(orgId, {
     companyId: operatingCompanyId ?? undefined,
   });
@@ -1270,10 +1266,7 @@ function InventoryClientLoaded({
     orgId,
     operatingCompanyId,
   );
-  const updateStockProductionLot = useUpdateStockProductionLot(orgId);
-  const deleteStockProductionLot = useDeleteStockProductionLot(orgId);
-  const updateStockProductionSerial = useUpdateStockProductionSerial(orgId);
-  const deleteStockProductionSerial = useDeleteStockProductionSerial(orgId);
+
   const updateProductVariant = useUpdateProductVariant(
     orgId,
     operatingCompanyId,
@@ -1292,18 +1285,13 @@ function InventoryClientLoaded({
   const createWarehouse3dZone = useCreateWarehouse3dZone(orgId);
   const updateWarehouse3dZone = useUpdateWarehouse3dZone(orgId);
   const deleteWarehouse3dZone = useDeleteWarehouse3dZone(orgId);
-  const updateWarehouseTaskStatus = useUpdateWarehouseTaskStatus(
-    orgId,
-    selectedOperatingCompanyId,
-  );
-  const linkDeviceToQualityCheck = useLinkDeviceToQualityCheck(orgId);
+
   const createProductSupplierInfo = useCreateProductSupplierInfo(orgId);
   const updateProductSupplierInfo = useUpdateProductSupplierInfo(orgId);
   const createProductPackaging = useCreateProductPackaging(orgId);
   const updateProductPackaging = useUpdateProductPackaging(orgId);
   const restoreProductCategory = useRestoreProductCategory(orgId);
   const upsertWarehouseGeo = useUpsertWarehouseGeo(orgId);
-  const updateWhatsappQualityScore = useUpdateWhatsappQualityScore(orgId);
 
   // Field labels for the action dialogs below.
   const lbl = useMemo(
@@ -1498,12 +1486,8 @@ function InventoryClientLoaded({
 
   const moveQuantFormConfig = useMemo((): FormConfig | null => {
     if (!moveQuantRow) return null;
-    const sourceLocationId = String(moveQuantRow.locationId);
     const targetOptions = locations
-      .filter(
-        (location) =>
-          location.active !== false && String(location.id) !== sourceLocationId,
-      )
+      .filter((location) => isStockMoveDestination(location, moveQuantRow.locationId))
       .map((location) => ({
         value: String(location.id),
         label: String(location.completeName ?? location.name ?? location.id),
@@ -1546,7 +1530,7 @@ function InventoryClientLoaded({
               label: t('inventory.stockOnHand.columns.availableQuantity'),
               required: true,
               width: '1/2',
-              defaultValue: Math.min(1, Math.max(available, 0)),
+              max: available,
             },
           ],
         },
@@ -1555,16 +1539,31 @@ function InventoryClientLoaded({
   }, [moveQuantRow, locations, t]);
 
   const productsEntityConfig = useMemo((): EntityViewConfig => {
-    const base = productsTableConfig(t, {
-      formatProductDisplayName: inventoryProductPrimaryLabel,
+    const table = productsTableConfig(t, {
+      formatProductDisplayName: workspace === 'products' ? undefined : inventoryProductPrimaryLabel,
       onEmptyAction: openCreateProduct,
     });
+    const base = workspace === 'warehouse' ? table : productCatalogTable(table, referenceCategories, t);
     const view = base.view as EntityTableConfig;
     return withInlineEdits(
       {
         ...base,
         view: {
           ...view,
+          actions: workspace === 'products' && requestDiscountComparison
+            ? [...(view.actions ?? []), {
+              id: 'compare-discount-room',
+              label: t('aiChat.discountComparison.title', { defaultValue: 'Discount room' }),
+              requiresSelection: true,
+              selection: 'multiple',
+              permission: { resource: 'product', action: 'read' },
+              isApplicable: (rows) => comparisonProductIds(rows) !== null,
+              onClick: (rows) => {
+                const ids = comparisonProductIds(rows);
+                if (ids) requestDiscountComparison(ids, String(operatingCompanyId));
+              },
+            }]
+            : view.actions,
           emptyState: {
             ...view.emptyState,
             onAction: openCreateProduct,
@@ -1574,6 +1573,7 @@ function InventoryClientLoaded({
       {
         name: {
           kind: 'text',
+          canEdit: workspace === 'products' ? () => permissionsReady !== false && checkPermission('product', 'write').allowed : undefined,
           save: async (row, value) => {
             const name = requiredInlineText(
               value,
@@ -1584,6 +1584,7 @@ function InventoryClientLoaded({
         },
         standardPrice: {
           kind: 'number',
+          canEdit: workspace === 'products' ? () => permissionsReady !== false && checkPermission('product', 'write').allowed : undefined,
           save: async (row, value) => {
             const standardPrice = inlineNumberAtLeast(
               value,
@@ -1595,8 +1596,14 @@ function InventoryClientLoaded({
         },
       },
     );
-  }, [t, openCreateProduct, updateProduct]);
+  }, [t, openCreateProduct, updateProduct, workspace, referenceCategories, checkPermission,
+    permissionsReady, requestDiscountComparison, operatingCompanyId]);
 
+  const recordedCountsHref = moduleBackfillEmptyHref('warehouse', {
+    canRead: workspace === 'warehouse' && canReadBackfill,
+    status: stockQuantsRead.state.status,
+    nativeRowCount: stockQuants.length,
+  });
   const stockEntityConfig = useMemo((): EntityViewConfig => {
     const base = stockQuantsTableConfig(t, {
       onEmptyAction: openCreateStockQuant,
@@ -1609,6 +1616,11 @@ function InventoryClientLoaded({
         emptyState: {
           ...view.emptyState,
           onAction: openCreateStockQuant,
+          relatedLink: recordedCountsHref ? {
+            href: recordedCountsHref,
+            label: t('moduleRecords.browseRecordedCounts'),
+            description: t('moduleRecords.recordedCountsEmptyStockHint'),
+          } : undefined,
         },
         actions: [
           ...(view.actions ?? []),
@@ -1638,7 +1650,7 @@ function InventoryClientLoaded({
         ],
       },
     };
-  }, [t, openCreateStockQuant, stockQuants]);
+  }, [t, openCreateStockQuant, recordedCountsHref, stockQuants]);
 
   const transfersEntityConfig = useMemo((): EntityViewConfig => {
     const base = transfersTableConfig(t, { onEmptyAction: openCreateTransfer });
@@ -1647,25 +1659,96 @@ function InventoryClientLoaded({
       ...base,
       view: {
         ...view,
+        listViewKey: `list-filters:${workspace}:transfers:${organizationId}:${operatingCompanyId}`,
         emptyState: {
           ...view.emptyState,
           onAction: openCreateTransfer,
         },
       },
     };
-  }, [t, openCreateTransfer]);
+  }, [t, openCreateTransfer, workspace, organizationId, operatingCompanyId]);
+
+  // Capture a checked row only when the operator opens a shortcut. Checking
+  // another row must not discard a scenario in an existing page placement.
+  const checkedProduct = useRef<string | undefined>(undefined);
+  const checkedStock = useRef<string | undefined>(undefined);
+  const [stockFocus, setStockFocus] = useState<StockFocus>();
+  const [historyProduct, setHistoryProduct] = useState<string>();
+  const availability = useMemo(() => {
+    const canRead = (...resources: string[]) => permissionsReady === true &&
+      ['product', 'uom', ...resources].every((resource) => checkPermission(resource, 'read').allowed);
+    const allowed = canRead('stock_quant', 'stock_move', 'stock_picking', 'stock_location', 'warehouse');
+    const salesAllowed = canRead('module:sales', 'sale_order', 'sale_order_line');
+    const salesLabel = t('operationalWorkspaces.availability.salesTitle', { defaultValue: 'Sales history' });
+    const label = t('operationalWorkspaces.availability.title', { defaultValue: 'Stock availability' });
+    const scope = { organizationId: orgId, companyId: operatingCompanyId };
+    const kind = activeTab === 'products' ? 'product' : activeTab === 'stock' ? 'stock' : undefined;
+    const focus = stockFocus?.kind === kind ? stockFocus : undefined;
+    const tabs = (kind: 'product' | 'stock') => allowed ? [{
+      id: 'stock-availability',
+      label,
+      content: (record: EntityRow) => (
+        <StockAvailabilityPanel key={`${catalogScope}/${record.id}`} scope={scope} focus={{ kind, id: record.id }} />
+      ),
+    }] : [];
+    return {
+      productSelection: allowed || salesAllowed ? (value: unknown) => {
+        checkedProduct.current = (parseStrictU64(value) || undefined)?.toString();
+      } : undefined,
+      stockSelection: allowed ? (value: unknown) => {
+        checkedStock.current = (parseStrictU64(value) || undefined)?.toString();
+      } : undefined,
+      tabs,
+      sections: allowed ? [createPageContentSection({
+        id: 'stock-availability',
+        title: label,
+        shortcut: t('operationalWorkspaces.availability.checkStock', { defaultValue: 'Check stock' }),
+        onShortcut: () => {
+          const id = kind === 'product' ? checkedProduct.current : checkedStock.current;
+          setStockFocus(kind && id ? { kind, id } : undefined);
+        },
+        content: <StockAvailabilityPanel key={`${catalogScope}/${focus?.kind}/${focus?.id}`} scope={scope} focus={focus} />,
+      })] : [],
+      salesTabs: salesAllowed ? [{
+        id: 'product-sales-history',
+        label: salesLabel,
+        content: (record: EntityRow) => (
+          <ProductPerformancePanel key={`${catalogScope}/${record.id}`} scope={scope} productId={String(record.id)} />
+        ),
+      }] : [],
+      salesSections: salesAllowed ? [createPageContentSection({
+        id: 'product-sales-history',
+        title: salesLabel,
+        shortcut: salesLabel,
+        onShortcut: () => setHistoryProduct(checkedProduct.current),
+        content: <ProductPerformancePanel key={`${catalogScope}/${historyProduct}`} scope={scope} productId={historyProduct} />,
+      })] : [],
+    };
+  }, [permissionsReady, checkPermission, t, orgId, operatingCompanyId, catalogScope, activeTab, stockFocus, historyProduct]);
 
   const productRecordSheet = useMemo((): EntityRecordSheetConfig => {
     const status = productStatusBadges(t);
     return {
       titleKey: 'sheetTitle',
+      wide: true,
       statusKey: 'type',
       statusBadgeVariants: status.badgeVariants,
       statusBadgeLabels: status.badgeLabels,
-      detailConfig: productDetailConfig(t),
+      detailConfig: workspace === 'products' ? productCatalogDetail(productDetailConfig(t), t) : productDetailConfig(t),
       auditTableName: 'product',
+      actions: (record, close) => (
+        <AskAboutRecordButton
+          entityType="product"
+          recordId={record.id}
+          label={String(record.sheetTitle ?? '')}
+          activeTab="products"
+          closeRecord={close}
+        />
+      ),
       discussion: {},
       customTabs: [
+        ...availability.tabs('product'),
+        ...availability.salesTabs,
         {
           id: 'variants',
           label: t('inventory.productTabs.variants.title', { defaultValue: 'Variants' }),
@@ -1685,60 +1768,65 @@ function InventoryClientLoaded({
         },
       ],
     };
-  }, [t, orgId, vendorNameById]);
+  }, [t, orgId, vendorNameById, workspace, availability]);
 
-  const stockQuantRecordSheet = useMemo((): EntityRecordSheetConfig => {
-    const baseDetail = stockQuantDetailConfig(t);
-    const detailConfig = {
-      ...baseDetail,
-      sections: baseDetail.sections.map((section) =>
-        section.id === 'stock'
-          ? {
-              ...section,
-              fields: section.fields.map((field) => {
-                if (field.key === 'productId') {
-                  return {
-                    ...field,
-                    render: (
-                      _value: unknown,
-                      record: Record<string, unknown>,
-                    ) => {
-                      const productId = record.productId ?? record.product_id;
-                      if (productId == null) return '—';
-                      return (
-                        productLabelById.get(String(productId)) ?? '(deleted)'
-                      );
-                    },
-                  };
-                }
-                if (field.key === 'locationId') {
-                  return {
-                    ...field,
-                    render: (
-                      _value: unknown,
-                      record: Record<string, unknown>,
-                    ) => {
-                      const locationId =
-                        record.locationId ?? record.location_id;
-                      if (locationId == null) return '—';
-                      return (
-                        locationLabelById.get(String(locationId)) ?? '(deleted)'
-                      );
-                    },
-                  };
-                }
-                return field;
-              }),
-            }
-          : section,
-      ),
-    };
-    return {
-      titleKey: 'sheetTitle',
-      detailConfig,
-      auditTableName: 'stock_quant',
-    };
-  }, [t, productLabelById, locationLabelById]);
+  const floorPlanAction = useCallback((locationId: unknown, close: () => void) => {
+    if (workspace !== 'inventory' || !permissionsReady ||
+      warehousesRead.state.status !== 'ready' || locationsRead.state.status !== 'ready' ||
+      !['module:inventory', 'warehouse', 'stock_location', 'stock_quant'].every((resource) => checkPermission(resource, 'read').allowed)
+    ) return null;
+    return (
+      <FloorPlanAction
+        scope={stockScope}
+        locationId={locationId}
+        locations={locations}
+        warehouses={activeWarehouses}
+        onOpen={(target) => {
+          close();
+          setWarehouseSelection(target);
+          setActiveTab('3d-view');
+        }}
+      />
+    );
+  }, [workspace, permissionsReady, checkPermission, warehousesRead.state.status, locationsRead.state.status,
+    stockScope, locations, activeWarehouses, setActiveTab]);
+
+  const stockQuantRecordSheet = useMemo((): EntityRecordSheetConfig => ({
+    titleKey: 'sheetTitle',
+    detailConfig: warehouseStockDetail(stockQuantDetailConfig(t), t),
+    auditTableName: 'stock_quant',
+    customTabs: availability.tabs('stock'),
+    actions: (record, close) => (
+      <>
+        {floorPlanAction(getRowField(record, 'locationId'), close)}
+        <AskAboutRecordButton
+          entityType="stock_quant"
+          recordId={record.id}
+          label={String(record.sheetTitle ?? '')}
+          activeTab="stock"
+          closeRecord={close}
+        />
+      </>
+    ),
+  }), [t, availability, floorPlanAction]);
+
+  const locationRecordSheet = useMemo((): EntityRecordSheetConfig => ({
+    titleKey: 'name',
+    detailConfig: stockLocationDetailConfig(t),
+    auditTableName: 'stock_location',
+    actions: (record, close) => (
+      <>
+        {floorPlanAction(record.id, close)}
+        <AskAboutRecordButton
+          entityType="stock_location"
+          recordId={record.id}
+          label={String(record.name ?? '')}
+          activeTab="locations"
+          closeRecord={close}
+        />
+      </>
+    ),
+  }), [t, floorPlanAction]);
 
   const transferRecordSheet = useMemo((): EntityRecordSheetConfig => {
     const status = transferStatusBadges(t);
@@ -1801,8 +1889,17 @@ function InventoryClientLoaded({
       statusBadgeLabels: status.badgeLabels,
       detailConfig,
       auditTableName: 'stock_picking',
+      actions: (record, close) => (
+        <AskAboutRecordButton
+          entityType="stock_picking"
+          recordId={record.id}
+          label={String(record.sheetTitle ?? '')}
+          activeTab="transfers"
+          closeRecord={close}
+        />
+      ),
       discussion: {},
-      openHref: transferRecordHref,
+      openHref: openTransferHref,
       customTabs: [
         {
           id: 'moves',
@@ -1827,51 +1924,34 @@ function InventoryClientLoaded({
         },
       ],
     };
-  }, [t, stockMoves, locationLabelById]);
+  }, [t, stockMoves, locationLabelById, openTransferHref]);
 
   const warehouse3dZoneFormConfig = useMemo(
     () =>
       mergeSelectOptionsForFields(newWarehouse3dZoneForm(t), {
-        warehouseId: warehouses.map((w) => ({
-          value: String(w.id),
-          label: String(w.name ?? w.id),
-        })),
+        warehouseId: selectedWarehouse ? [{
+          value: String(selectedWarehouse.id),
+          label: String(selectedWarehouse.name ?? selectedWarehouse.id),
+        }] : [],
         locationId: stockOnHandLocationOptions,
       }),
-    [t, warehouses, stockOnHandLocationOptions],
+    [t, selectedWarehouse, stockOnHandLocationOptions],
   );
 
-  const currencyIdFromPricelistsOptions = useMemo(() => {
-    const seen = new Set<number>();
-    const opts: { value: string; label: string }[] = [];
-    for (const p of pricelists) {
-      const cid = p.currencyId;
-      if (cid == null) continue;
-      const n = Number(cid);
-      if (seen.has(n)) continue;
-      seen.add(n);
-      opts.push({
-        value: String(n),
-        label: `${String(p.name ?? t("inventory.inventoryClient.pricelist"))} (${n})`,
-      });
-    }
-    return opts.length > 0
-      ? opts
-      : [{ value: '', label: t('common.lookup.noPricelists'), disabled: true }];
-  }, [pricelists, t]);
+  const supplierCurrencyOptions = useMemo(() => currencyOptionsFromRows(currencyRows), [currencyRows]);
 
   const productSupplierLineFormConfig = useMemo(
     () =>
       mergeSelectOptionsForFields(newProductSupplierLineForm(t), {
         productTmplId: productTemplateSelectOptions,
         partnerId: vendorSelectOptions,
-        currencyId: currencyIdFromPricelistsOptions,
+        currencyId: supplierCurrencyOptions,
       }),
     [
       t,
       productTemplateSelectOptions,
       vendorSelectOptions,
-      currencyIdFromPricelistsOptions,
+      supplierCurrencyOptions,
     ],
   );
 
@@ -1889,408 +1969,358 @@ function InventoryClientLoaded({
   const [isMounted, setIsMounted] = useState(false);
   useEffect(() => setIsMounted(true), []);
 
+  const scopedQuants = useMemo(() => scopedStockRows(stockQuants, stockScope), [stockQuants, stockScope]);
+  const stockQueue = useMemo(
+    () => stockReorderQueue(scopedQuants, replenishmentRulesList, stockScope),
+    [scopedQuants, replenishmentRulesList, stockScope],
+  );
+  const categoryByProduct = useMemo(
+    () => stockCategoriesByProduct(products, productCategories),
+    [products, productCategories],
+  );
   const liveSections = useMemo(() => {
-    const { startMs, endMs } = timeRangeToMs(dashboardTimeRange);
-    const previousRange = previousPeriodMs(dashboardTimeRange);
-    const inCurrentRange = (row: Record<string, unknown>) =>
-      isTimestampInRange(recordTimestampMs(row), startMs, endMs);
-    const inPreviousRange = (row: Record<string, unknown>) =>
-      isTimestampInRange(
-        recordTimestampMs(row),
-        previousRange.startMs,
-        previousRange.endMs,
-      );
+    const range = timeRangeToMs(dashboardTimeRange);
+    const zeroStock = scopedQuants.filter(
+      (quant) => (inventoryQuantity(quant.availableQuantity) ?? Infinity) <= 0,
+    ).length;
+    const pendingTransfers = transfers.filter((transfer) => isReadyTransfer(transfer) || isWaitingTransfer(transfer)).length;
+    const count = (rows: readonly unknown[], status: string) => status === 'ready' ? String(rows.length) : '—';
+    const stockQueueReady = stockQuantsRead.state.status === 'ready' && replenishmentRulesListRead.state.status === 'ready';
 
-    const totalSkus = products.length;
-    const stockValue = stockQuants.reduce(
-      (s, q) => s + Number(q.value ?? 0),
-      0,
-    );
-    const zeroStock = stockQuants.filter(
-      (q) => Number(q.availableQuantity ?? 0) <= 0,
-    ).length;
-    const pendingTransfers = transfers.filter(
-      (transfer) =>
-        String(transfer.state) === 'confirmed' ||
-        String(transfer.state) === 'assigned',
-    ).length;
-    const currentTransfers = transfers.filter((transfer) =>
-      inCurrentRange(transfer as Record<string, unknown>),
-    ).length;
-    const previousTransfers = transfers.filter((transfer) =>
-      inPreviousRange(transfer as Record<string, unknown>),
-    ).length;
-    const currentAdjustments = adjustments.filter((a) =>
-      inCurrentRange(a as Record<string, unknown>),
-    ).length;
-    const previousAdjustments = adjustments.filter((a) =>
-      inPreviousRange(a as Record<string, unknown>),
-    ).length;
-
-    return mapDashboardWidgets(moduleConfig, (w) => {
-      if (w.type === 'stat-cards') {
+    return mapDashboardWidgets(moduleConfig, (widget) => {
+      if (widget.id === 'inventory-exception-queue-cards' && widget.type === 'stat-cards') {
+        const values = [
+          count(shortAtpExceptions, shortAtpExceptionsRead.state.status),
+          count(expiredLotExceptions, expiredLotExceptionsRead.state.status),
+          count(openQcExceptions, openQcExceptionsRead.state.status),
+        ];
+        return { ...widget, data: { stats: widget.data.stats.map((stat, index) => ({ ...stat, value: values[index] ?? '—' })) } };
+      }
+      if (widget.id === 'inv-stat-cards' && widget.type === 'stat-cards') {
         return {
-          ...w,
+          ...widget,
           data: {
             stats: [
               {
                 label: t('inventory.dashboard.totalSKUs'),
-                value: totalSkus.toString(),
+                value: count(products, productsRead.state.status),
                 icon: 'Package',
               },
               {
                 label: t('inventory.dashboard.stockValue'),
-                value: `$${stockValue.toLocaleString()}`,
+                value: stockQuantsRead.state.status === 'ready' && currenciesRead.state.status === 'ready'
+                  ? inventoryStockValue(scopedQuants, currencyCodeMap(currencyRows), companyCurrency, i18n.resolvedLanguage)
+                  : '—',
                 icon: 'DollarSign',
               },
               {
                 label: t('inventory.dashboard.zeroStockAlerts'),
-                value: zeroStock.toString(),
-                change: percentChange(currentAdjustments, previousAdjustments),
+                value: stockQuantsRead.state.status === 'ready'
+                  && scopedQuants.every((row) => inventoryQuantity(row.availableQuantity) != null) ? String(zeroStock) : '—',
                 icon: 'AlertTriangle',
               },
               {
                 label: t('inventory.dashboard.pendingTransfers'),
-                value: pendingTransfers.toString(),
-                change: percentChange(currentTransfers, previousTransfers),
+                value: transfersRead.state.status === 'ready' ? String(pendingTransfers) : '—',
                 icon: 'Truck',
               },
             ],
           },
         };
       }
-      if (w.type === 'quick-actions') {
+      if (widget.type === 'quick-actions') {
         const handlers: Record<string, () => void> = {
-          create_product: () =>
-            setQuickActionForm({
-              form: productFormConfig,
-              action: 'createProduct',
-            }),
-          create_transfer: () =>
-            setQuickActionForm({
-              form: transferFormConfig,
-              action: 'createStockPicking',
-            }),
-          create_adjustment: () =>
-            setQuickActionForm({
-              form: adjustmentFormConfig,
-              action: 'createInventoryAdjustment',
-            }),
+          create_product: () => setQuickActionForm({ form: productFormConfig, action: 'createProduct' }),
+          create_transfer: () => setQuickActionForm({ form: transferFormConfig, action: 'createStockPicking' }),
+          create_adjustment: () => setQuickActionForm({ form: adjustmentFormConfig, action: 'createInventoryAdjustment' }),
+          view_warehouses: () => router.push('/warehouse?tab=warehouses'),
         };
         return {
-          ...w,
+          ...widget,
+          data: { ...widget.data, actions: widget.data.actions.map((action) => ({ ...action, onClick: handlers[action.id] })) },
+        };
+      }
+      if (widget.id === 'inv-by-category' && widget.type === 'metrics') {
+        const counts = inventoryCategoryCounts(scopedQuants, categoryByProduct, t('inventory.dashboard.categoryUnavailable', { defaultValue: 'Category unavailable' }));
+        return {
+          ...widget,
+          type: 'ranked-bars' as const,
           data: {
-            ...w.data,
-            actions: w.data.actions.map((a) => ({
-              ...a,
-              onClick: handlers[a.id],
+            items: counts.slice(0, 5).map((row) => ({
+              label: row.label,
+              value: row.value,
             })),
+            maxItems: 5,
+            emptyLabel: t('inventory.dashboard.emptyCategoryPositions', {
+              defaultValue: 'No stock positions recorded yet.',
+            }),
           },
         };
       }
-      if (w.id === 'inv-by-category') {
-        // Group by costMethod as a proxy for category
-        const byType = groupBy(stockQuants, (q) =>
-          String(q.costMethod ?? 'Standard'),
-        );
-        const colors = ['#6366f1', '#8b5cf6', '#22c55e', '#f59e0b', '#ef4444'];
-        const allQty = stockQuants.reduce(
-          (s, q) => s + Number(q.availableQuantity ?? 0),
-          0,
-        );
-        const metrics = Object.entries(byType)
-          .map(([label, quants]) => ({
-            label,
-            value: Math.round(
-              quants.reduce((s, q) => s + Number(q.availableQuantity ?? 0), 0),
-            ),
-            max: Math.max(1, Math.round(allQty)),
-            color: '#6366f1',
-          }))
-          .sort((a, b) => b.value - a.value)
-          .slice(0, 5)
-          .map((m, i) => ({ ...m, color: colors[i] ?? '#6366f1' }));
-        return { ...w, data: { metrics } };
+      if (widget.id === 'inv-movements' && widget.type === 'bar-chart') {
+        return { ...widget, data: { ...widget.data, values: completedTransferCounts(transfers, range) } };
       }
-      if (w.id === 'inv-movements') {
-        const nowMs = Date.now();
-        const sevenDaysAgo = nowMs - 7 * 86400000;
-        const dayIn: Record<string, number> = {};
-        const dayOut: Record<string, number> = {};
-        const orderedDays: string[] = [];
-        for (let i = 6; i >= 0; i--) {
-          const d = new Date(nowMs - i * 86400000);
-          const label = d.toLocaleDateString(i18n.language, { weekday: "short" });
-          if (!orderedDays.includes(label)) orderedDays.push(label);
-          dayIn[label] = 0;
-          dayOut[label] = 0;
-        }
-        for (const t of transfers) {
-          const ms = Number(t.scheduledDate ?? 0) / 1000;
-          if (ms < sevenDaysAgo || ms > nowMs) continue;
-          const label = new Date(ms).toLocaleDateString(i18n.language, { weekday: "short" });
-          if (
-            String(t.pickingCode ?? '')
-              .toLowerCase()
-              .includes('in')
-          ) {
-            dayIn[label] = (dayIn[label] ?? 0) + 1;
-          } else {
-            dayOut[label] = (dayOut[label] ?? 0) + 1;
-          }
-        }
-        const values = orderedDays.map((day) => ({
-          day,
-          In: dayIn[day] ?? 0,
-          Out: dayOut[day] ?? 0,
-        }));
-        return {
-          ...w,
-          data: { ...(w.data as Record<string, unknown>), values },
-        };
-      }
-      if (w.id === 'inventory-stock-turnover') {
-        const movesByProduct = groupBy(
-          stockMoves as Record<string, unknown>[],
-          (m) => {
-            const pid = String(m.productId ?? m.product_id ?? '');
-            const product = products.find((p) => String(p.id) === pid);
-            return String(
-              product?.name ??
-                t('inventory.dashboard.productFallback', { id: pid.slice(-4) }),
-            );
-          },
-        );
+      if (widget.id === 'inventory-stock-turnover' && widget.type === 'bar-chart') {
+        const productNames = new Map(products.map((product) => [String(product.id), product.name]));
+        const completedMoves = stockMoves.filter((move) => {
+          const date = moduleHistoryTimestampMs(move.date, 'UTC', 'microseconds');
+          return normalizedTag(move.state) === 'done' && date != null && date >= range.startMs && date < range.endMs;
+        });
+        const movesByProduct = groupBy(completedMoves, (move) => String(move.productId ?? ''));
         const values = Object.entries(movesByProduct)
-          .map(([product, moves]) => ({ product, Moves: moves.length }))
-          .sort((a, b) => b.Moves - a.Moves)
-          .slice(0, 6);
+          .map(([id, moves]) => ({
+            product: productNames.get(id) ?? t('inventory.dashboard.productFallback', { id }),
+            Moves: moves.length,
+          }))
+          .sort((left, right) => right.Moves - left.Moves).slice(0, 6);
+        return { ...widget, title: t('inventory.dashboard.stockTurnover'), data: { ...widget.data, values } };
+      }
+      if (widget.id === 'inv-low-stock-table' && widget.type === 'table') {
+        const productById = new Map(products.map((product) => [String(product.id), product]));
+        const rows = stockQueueReady ? stockQueue.entries.slice(0, 5).map((entry) => {
+          const product = productById.get(entry.productId);
+          return {
+            sku: product?.defaultCode ?? '—',
+            name: product?.name ?? t('inventory.dashboard.productFallback', { id: entry.productId }),
+            location: locationLabelById.get(entry.locationId) ?? `#${entry.locationId}`,
+            qty: entry.available,
+            reorder: entry.minimum ?? '—',
+            status: entry.reason === 'zero-stock'
+              ? t('inventory.dashboard.zeroAvailable', { defaultValue: 'Zero available' })
+              : t('inventory.dashboard.belowMinimum', { defaultValue: 'Below minimum' }),
+          };
+        }) : [];
         return {
-          ...w,
-          title: t('inventory.dashboard.stockTurnover'),
-          data: { ...(w.data as Record<string, unknown>), values },
+          ...widget,
+          title: stockQueue.incomplete > 0
+            ? t('inventory.dashboard.incompleteLowStock', { defaultValue: 'Low Stock Items · incomplete data' })
+            : widget.title,
+          data: { ...widget.data, rows },
         };
       }
-      if (w.id === 'inv-low-stock-table') {
-        const lowStock = stockQuants
-          .filter((q) => Number(q.availableQuantity ?? 0) <= 0)
-          .slice(0, 5)
-          .map((q) => {
-            const product = products.find((p) => p.id === q.productId);
-            return {
-              sku: String(
-                product?.defaultCode ??
-                  t('inventory.dashboard.skuFallback', {
-                    id: String(q.productId).slice(-4),
-                  }),
-              ),
-              name: String(
-                product?.name ??
-                  t('inventory.dashboard.productFallback', {
-                    id: String(q.productId).slice(-4),
-                  }),
-              ),
-              qty: Math.round(Number(q.availableQuantity ?? 0)),
-              reorder: '—',
-              status: 'Critical',
-            };
-          });
-        return {
-          ...w,
-          data: { ...(w.data as Record<string, unknown>), rows: lowStock },
-        };
-      }
-      if (w.id === 'inventory-exception-queue-cards') {
-        return {
-          ...w,
-          data: {
-            stats: [
-              {
-                label: t("inventory.inventoryClient.shortATP"),
-                value: String(shortAtpExceptions.length),
-                icon: 'AlertTriangle',
-                testId: 'inventory-queue-short-atp',
-              },
-              {
-                label: t("inventory.inventoryClient.expiredLots"),
-                value: String(expiredLotExceptions.length),
-                icon: 'AlertCircle',
-                testId: 'inventory-queue-expired-lots',
-              },
-              {
-                label: t("inventory.inventoryClient.openQCFails"),
-                value: String(openQcExceptions.length),
-                icon: 'ShieldAlert',
-                testId: 'inventory-queue-open-qc',
-              },
-            ],
-          },
-        };
-      }
-      return w;
+      return widget;
     });
   }, [
-    products,
-    stockQuants,
-    transfers,
-    adjustments,
-    stockMoves,
-    shortAtpExceptions,
-    expiredLotExceptions,
-    openQcExceptions,
-    dashboardTimeRange,
-    t,
-    moduleConfig,
-    productFormConfig,
-    transferFormConfig,
-    adjustmentFormConfig,
+    dashboardTimeRange, moduleConfig, scopedQuants, categoryByProduct, stockQueue, products, stockMoves, transfers,
+    shortAtpExceptions, expiredLotExceptions, openQcExceptions, productFormConfig, transferFormConfig, adjustmentFormConfig,
+    stockQuantsRead.state.status, replenishmentRulesListRead.state.status, productsRead.state.status, transfersRead.state.status,
+    shortAtpExceptionsRead.state.status, expiredLotExceptionsRead.state.status, openQcExceptionsRead.state.status,
+    currenciesRead.state.status, companyCurrency, currencyRows, locationLabelById, router, t, i18n.resolvedLanguage,
   ]);
+
+  const warehouseView = useMemo(() => {
+    if (!selectedWarehouse) return undefined;
+    const productLookup = new Map(products.map((product) => [String(product.id), {
+      name: product.name,
+      sku: product.defaultCode ?? '',
+      category: categoryByProduct.get(String(product.id)),
+    }]));
+    return buildWarehouse3DView(
+      BigInt(String(selectedWarehouse.id)), warehouseZonesRead.rows, locations, scopedQuants, productLookup, stockQueue.entries,
+    );
+  }, [selectedWarehouse, warehouseZonesRead.rows, locations, scopedQuants, products, categoryByProduct, stockQueue]);
+  const zones = warehouseView?.zones ?? [];
+  const warehouseLowStockLocationIds = useMemo(
+    () => new Set(stockQueue.entries.map((entry) => entry.locationId)),
+    [stockQueue.entries],
+  );
+  const canReadWarehouseLots = permissionsReady !== false && checkPermission('stock_production_lot', 'read').allowed;
+  const warehouseLots = useMemo(
+    () => new Map(canReadWarehouseLots && lotsRead.state.status === 'ready'
+      ? scopedStockRows(lots, stockScope).map((lot) => [String(lot.id), lot] as const)
+      : []),
+    [canReadWarehouseLots, lotsRead.state.status, lots, stockScope],
+  );
+  const warehouseLot = warehouseLotId === null ? undefined : warehouseLots.get(warehouseLotId);
+  const getWarehouseLotAction = useCallback((itemId: string) => {
+    const quant = scopedQuants.find((row) => String(row.id) === itemId);
+    const lotId = quant && parseStrictU64(unwrapEntityValue(getRowField(quant, 'lotId')));
+    if (!lotId || !warehouseLots.has(String(lotId))) return undefined;
+    return () => setWarehouseLotId(String(lotId));
+  }, [scopedQuants, warehouseLots]);
+  const canMoveQuant = permissionsReady !== false && checkPermission('stock_quant', 'write').allowed;
+  const canEditWarehouseZone = permissionsReady !== false && checkPermission('warehouse', 'write').allowed;
+  const canDeleteWarehouseZone = permissionsReady !== false && checkPermission('warehouse', 'delete').allowed;
 
   const warehouse3DTab = useMemo(
     () => ({
       id: '3d-view',
       label: t('inventory.3dView'),
       type: 'custom' as const,
-      customContent: isMounted ? (
-        <div className="flex flex-col gap-2 h-[calc(100vh-12rem)]">
-          <div className="flex flex-wrap gap-2 shrink-0 items-center">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() =>
-                setQuickActionForm({
-                  form: warehouse3dZoneFormConfig,
-                  action: 'createWarehouse3dZone',
-                })
-              }
-            >
-              {t('inventory.z3dActions.addZone')}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={async () => {
-                const values = await askForm({
-                  title: t('inventory.z3dActions.editZone'),
-                  fields: [
-                    {
-                    id: 'zoneId',
-                    name: 'zoneId',
-                    label: t('inventory.byRecord.zone', { defaultValue: 'Zone' }),
-                    type: 'select',
-                    required: true,
-                    options: recordOptions(zones, (zone) => zone.name || `#${zone.id}`),
-                  },
-                    {
-                      id: 'color',
-                      name: 'color',
-                      label: t('inventory.byRecord.color', { defaultValue: 'Color (hex)' }),
-                      type: 'text',
-                      placeholder: '#3b82f6',
-                    },
-                  ],
-                });
-                if (!values) return;
-                const color = formText(values.color);
-                try {
-                  await updateWarehouse3dZone.mutateAsync({
-                    zoneId: Number(values.zoneId),
-                    params: color ? { color } : {},
-                  });
-                } catch (error) {
-                  showWorkflowToast({
-                    kind: 'error',
-                    title: t('inventory.z3dActions.editZone'),
-                    description:
-                      error instanceof Error ? error.message : undefined,
-                  });
-                }
+      customContent: !isMounted || warehouseViewerState.status === 'loading' ? <InventoryViewLoading /> : activeWarehouses.length === 0 ? (
+        <EmptyStateCard compact title={t('inventory.warehouse3d.noWarehouses', { defaultValue: 'No active warehouses in this company.' })} />
+      ) : (
+        <div className="min-w-0 space-y-(--section-gap)">
+          <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
+            <label htmlFor="warehouse-3d-selection">{t('inventory.forms.newWarehouse3dZone.fields.warehouseId')}</label>
+            <Select
+              value={selectedWarehouse ? String(selectedWarehouse.id) : ''}
+              onValueChange={(warehouseId) => {
+                setWarehouseSelection({ warehouseId });
+                setMoveQuantRow(null);
+                setQuickActionForm(null);
+                cancelForm();
               }}
             >
-              {t('inventory.z3dActions.editZone')}
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              onClick={async () => {
-                const values = await askForm({
-                  title: t('inventory.z3dActions.deleteZone'),
-                  submitLabel: t('inventory.byRecord.deactivate', { defaultValue: 'Deactivate' }),
-                  fields: [{
-                    id: 'zoneId',
-                    name: 'zoneId',
-                    label: t('inventory.byRecord.zone', { defaultValue: 'Zone' }),
-                    type: 'select',
-                    required: true,
-                    options: recordOptions(zones, (zone) => zone.name || `#${zone.id}`),
-                  }],
-                });
-                if (!values) return;
-                try {
-                  await deleteWarehouse3dZone.mutateAsync(Number(values.zoneId));
-                } catch (error) {
-                  showWorkflowToast({
-                    kind: 'error',
-                    title: t('inventory.z3dActions.deleteZone'),
-                    description:
-                      error instanceof Error ? error.message : undefined,
-                  });
-                }
-              }}
-            >
-              {t('inventory.z3dActions.deleteZone')}
-            </Button>
+              <SelectTrigger id="warehouse-3d-selection">
+                <SelectValue placeholder={t('inventory.warehouse3d.selectWarehouse', { defaultValue: 'Select a warehouse' })} />
+              </SelectTrigger>
+              <SelectContent>
+                {activeWarehouses.map((warehouse) => (
+                  <SelectItem key={String(warehouse.id)} value={String(warehouse.id)}>{warehouse.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
-          <div className="flex-1 min-h-0">
-            <WarehouseViewer
-              zones={zones}
-              slots={slots}
-              items={warehouseItems}
-              warehouseName={
-                warehouses[0]?.name ? String(warehouses[0].name) : undefined
-              }
-              onMoveItem={(itemId, targetSlotId) => {
-                void stockQuantWorkflow
-                  .move({
-                    quantId: String(itemId),
-                    targetLocationId: String(targetSlotId),
-                    quantity: 1,
+          {warehouseView && (canEditWarehouseZone || canDeleteWarehouseZone) ? (
+            <div className={workspaceStyles.actions}>
+              {canEditWarehouseZone && <Button
+                type="button"
+                size="sm"
+                onClick={() =>
+                  setQuickActionForm({
+                    form: warehouse3dZoneFormConfig,
+                    action: 'createWarehouse3dZone',
                   })
-                  .catch(() => undefined);
-              }}
-            />
-          </div>
+                }
+              >
+                {t('inventory.z3dActions.addZone')}
+              </Button>}
+              {canEditWarehouseZone && <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={zones.length === 0}
+                onClick={async () => {
+                  const values = await askForm({
+                    title: t('inventory.z3dActions.editZone'),
+                    fields: [
+                      {
+                        id: 'zoneId',
+                        name: 'zoneId',
+                        label: t('inventory.byRecord.zone', { defaultValue: 'Zone' }),
+                        type: 'select',
+                        required: true,
+                        options: recordOptions(zones, (zone) => zone.name || `#${zone.id}`),
+                      },
+                      {
+                        id: 'color',
+                        name: 'color',
+                        label: t('inventory.byRecord.color', { defaultValue: 'Color (hex)' }),
+                        type: 'text',
+                        placeholder: '#3b82f6',
+                      },
+                    ],
+                  });
+                  if (!values) return;
+                  const color = formText(values.color);
+                  try {
+                    await updateWarehouse3dZone.mutateAsync({
+                      zoneId: requiredFormId(values.zoneId),
+                      params: color ? { color } : {},
+                    });
+                  } catch (error) {
+                    showWorkflowToast({
+                      kind: 'error',
+                      title: t('inventory.z3dActions.editZone'),
+                      description:
+                        error instanceof Error ? error.message : undefined,
+                    });
+                  }
+                }}
+              >
+                {t('inventory.z3dActions.editZone')}
+              </Button>}
+              {canDeleteWarehouseZone && <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={zones.length === 0}
+                onClick={async () => {
+                  const values = await askForm({
+                    title: t('inventory.z3dActions.deleteZone'),
+                    submitLabel: t('inventory.byRecord.deactivate', { defaultValue: 'Deactivate' }),
+                    fields: [{
+                      id: 'zoneId',
+                      name: 'zoneId',
+                      label: t('inventory.byRecord.zone', { defaultValue: 'Zone' }),
+                      type: 'select',
+                      required: true,
+                      options: recordOptions(zones, (zone) => zone.name || `#${zone.id}`),
+                    }],
+                  });
+                  if (!values) return;
+                  try {
+                    await deleteWarehouse3dZone.mutateAsync(requiredFormId(values.zoneId));
+                  } catch (error) {
+                    showWorkflowToast({
+                      kind: 'error',
+                      title: t('inventory.z3dActions.deleteZone'),
+                      description:
+                        error instanceof Error ? error.message : undefined,
+                    });
+                  }
+                }}
+              >
+                {t('inventory.z3dActions.deleteZone')}
+              </Button>}
+            </div>
+          ) : null}
+          {warehouseView && stockQueue.incomplete > 0 ? (
+            <p role="status" className="text-sm text-muted-foreground">
+              {t('inventory.stockReadIncomplete', { defaultValue: 'Stock data incomplete' })}
+            </p>
+          ) : null}
+          {warehouseView && warehouseView.zones.length > 0 ? (
+            <div className="h-[60dvh] min-h-72 min-w-0">
+              <WarehouseViewer
+                key={String(selectedWarehouse?.id)}
+                initialFloorLocationId={warehouseSelection?.warehouseId === String(selectedWarehouse?.id) ? warehouseSelection.locationId : undefined}
+                zones={warehouseView.zones}
+                slots={warehouseView.slots}
+                items={warehouseView.items}
+                warehouseName={selectedWarehouse?.name}
+                lowStockLocationIds={warehouseLowStockLocationIds}
+                getLotAction={getWarehouseLotAction}
+                onMoveItem={canMoveQuant ? (itemId) => {
+                  const quant = scopedQuants.find((row) => String(row.id) === itemId);
+                  if (!quant || (inventoryQuantity(quant.availableQuantity) ?? 0) <= 0) return;
+                  setMoveQuantError(null);
+                  setMoveQuantRow(quant);
+                } : undefined}
+              />
+            </div>
+          ) : warehouseView ? <EmptyStateCard compact title={t('inventory.warehouse3d.noZones', { defaultValue: 'No 3D zones are set up for this warehouse.' })} /> : null}
         </div>
-      ) : null,
+      ),
     }),
     [
-      zones,
-      slots,
-      warehouseItems,
-      warehouses,
-      stockQuantWorkflow,
-      t,
-      isMounted,
-      warehouse3dZoneFormConfig,
-      updateWarehouse3dZone,
-      deleteWarehouse3dZone,
+      activeWarehouses, selectedWarehouse, warehouseSelection, warehouseView, warehouseViewerState.status, zones, scopedQuants, stockQueue.incomplete,
+      warehouseLowStockLocationIds, getWarehouseLotAction,
+      canMoveQuant, canEditWarehouseZone, canDeleteWarehouseZone, t, isMounted, warehouse3dZoneFormConfig, updateWarehouse3dZone, deleteWarehouse3dZone, askForm, cancelForm,
     ],
   );
 
+  const cycleCountState = mergeModuleStates([
+    locationsRead.state, cycleCountsRead.state, productsRead.state, uomsRead.state,
+  ]);
+  const cycleCountLoading = cycleCountState.status === 'loading';
   const cycleCountWizardTab = useMemo(
     () => ({
       id: 'cycle-wizard',
       label: t('inventory.cycleCountWizard.tabLabel'),
       type: 'custom' as const,
-      customContent: (
+      customContent: cycleCountLoading ? <InventoryViewLoading /> : (
         <CycleCountWizard
+          key={`${organizationId}:${operatingCompanyId ?? ''}:${currentUser?.id ?? ''}`}
           organizationId={organizationId}
-          operatingCompanyId={selectedOperatingCompanyId}
+          operatingCompanyId={operatingCompanyId}
           locations={locations}
           cycleCounts={cycleCounts}
+          categories={referenceCategories}
+          users={orgUsers}
+          teams={qualityTeams}
+          lots={lots}
           products={products}
           uoms={uoms}
           initialCycleCountId={wizardCycleCountId}
@@ -2300,53 +2330,145 @@ function InventoryClientLoaded({
     [
       t,
       organizationId,
-      selectedOperatingCompanyId,
+      operatingCompanyId,
+      currentUser?.id,
       locations,
       cycleCounts,
+      referenceCategories,
+      orgUsers,
+      qualityTeams,
+      lots,
       products,
       uoms,
       wizardCycleCountId,
+      cycleCountLoading,
     ],
   );
 
+  const locationsLoading = locationsRead.state.status === 'loading';
+  const locationQuants = stockQuantsRead.state.status === 'ready' ? stockQuants : undefined;
   const locationHierarchyTab = useMemo(
     () => ({
       id: 'location-tree',
       label: t('inventory.locationTree.tabLabel'),
       type: 'custom' as const,
-      customContent: (
+      customContent: locationsLoading ? <InventoryViewLoading /> : (
         <LocationHierarchyPanel
           locations={locations}
-          quants={stockQuants}
-          onViewQuants={(locationId) => {
-            setStockLocationFilter(locationId);
-            setActiveTab('stock');
-          }}
+          quants={locationQuants}
+          onViewQuants={(locationId) => navigateToTab('stock', {
+            key: STOCK_LOCATION_FILTER_KEY,
+            value: locationId,
+          })}
         />
       ),
     }),
-    [t, locations, stockQuants],
+    [t, locations, locationsLoading, locationQuants, navigateToTab],
   );
 
+  const qualityAlertTableConfig = useQualityAlertTableConfig({
+    organizationId,
+    operatingCompanyId,
+    selectedCompanyId: operatingCompanyId,
+    onAssignAlert: setAssignQualityAlertId,
+    onSolveAlert: setSolveQualityAlertId,
+  });
   const qualityAlertsTab = useMemo(
     () => ({
       id: 'quality-alerts',
       label: t('inventory.qualityAlerts.tabLabel'),
-      type: 'custom' as const,
-      customContent: (
-        <QualityAlertsPanel
-          organizationId={organizationId}
-          operatingCompanyId={operatingCompanyId}
-          selectedCompanyId={selectedOperatingCompanyId}
-          onAssignAlert={(id) => setAssignQualityAlertId(id)}
-          onSolveAlert={(id) => setSolveQualityAlertId(id)}
-        />
-      ),
+      type: 'entity' as const,
+      entityConfig: inventoryOperationalTable(qualityAlertTableConfig, 'quality-alerts', [], t),
     }),
-    [organizationId, operatingCompanyId, selectedOperatingCompanyId, t],
+    [t, qualityAlertTableConfig, t],
   );
 
+  const stockMoveTabActions = useStockMoveTabActions({
+    orgId,
+    operatingCompanyId,
+    askForm,
+    productSelectOptions,
+    uomFieldOptions,
+    stockOnHandLocationOptions,
+  });
+  const inventoryCountTabActions = useInventoryCountTabActions({
+    orgId,
+    operatingCompanyId,
+    askForm,
+    adjustmentFormConfig,
+    stockInventoryOptions,
+    productSelectOptions,
+    uomFieldOptions,
+    stockOnHandLocationOptions,
+    stockInventoryStateOptions,
+  });
+  const productionLotTabActions = useProductionLotTabActions({
+    orgId,
+    operatingCompanyId,
+    askForm,
+    productSelectOptions,
+    setCsvKind,
+  });
+  const productionSerialTabActions = useProductionSerialTabActions({
+    orgId,
+    operatingCompanyId,
+    askForm,
+    productSelectOptions,
+    workflowSurface,
+  });
+  const qualityCheckTabActions = useQualityCheckTabActions({
+    orgId,
+    operatingCompanyId,
+    selectedOperatingCompanyId: operatingCompanyId,
+    askForm,
+    workflowSurface,
+    products,
+    warehouses,
+    qualityTeamOptions,
+    stockOnHandLocationOptions,
+    iotDeviceOptions,
+    setActiveTab,
+    setCreateQualityAlertOpen,
+  });
+  const replenishmentTabActions = useReplenishmentTabActions({
+    orgId,
+    operatingCompanyId,
+    workflowSurface,
+    products,
+    warehouses,
+    locationParentOptions,
+    uomFieldOptions,
+  });
+  const pickingWaveTabActions = usePickingWaveTabActions({
+    orgId,
+    operatingCompanyId,
+    assignUserFieldOptions,
+  });
+  const stockPackageTabActions = useStockPackageTabActions({
+    orgId,
+    operatingCompanyId,
+  });
+  const stockRoutingTabActions = useStockRoutingTabActions({
+    orgId,
+    operatingCompanyId,
+  });
+  const barcodeTabActions = useBarcodeTabActions({
+    orgId,
+    operatingCompanyId,
+    askForm,
+    barcodeRuleOptions,
+  });
+  const warehouseTaskTabActions = useWarehouseTaskTabActions({
+    orgId,
+    selectedOperatingCompanyId: operatingCompanyId,
+    askForm,
+    warehouseTaskStatusOptions,
+  });
+
+  const canStartSavedImport = permissionsReady === true && operatingCompanyId > 0n && checkPermission('module:settings', 'read').allowed;
+  const warehouseOps = useWarehouseOperationsSections({ organizationId: orgId, companyId: operatingCompanyId, openTransferHref });
   const config = useMemo(() => {
+    const importMenu = { id: 'imports', label: t('common.importMenu') };
     const withTransferActions = (
       tab: (typeof moduleConfig.tabs)[number],
     ): (typeof moduleConfig.tabs)[number] => {
@@ -2413,29 +2535,48 @@ function InventoryClientLoaded({
             ...tab.entityConfig,
             view: {
               ...v,
+              onSingleSelectionChange: availability.productSelection,
               actions: [
+                ...(workspace === 'products' ? [{
+                  id: 'review-catalog-quality',
+                  label: t('inventory.catalogReview.title', { defaultValue: 'Review data quality' }),
+                  icon: ListChecks,
+                  permission: { resource: 'product', action: 'read' as const },
+                  onClick: openCatalogReview,
+                }] : []),
                 {
                   id: 'csv-uom-category',
+                  toolbarGroup: importMenu,
                   label: t('inventory.csvImport.toolbarUomCategories'),
                   onClick: () => setCsvKind('uomCategory'),
                 },
                 {
                   id: 'csv-uom',
+                  toolbarGroup: importMenu,
                   label: t('inventory.csvImport.toolbarUoms'),
                   onClick: () => setCsvKind('uom'),
                 },
                 {
                   id: 'csv-product-category',
+                  toolbarGroup: importMenu,
                   label: t('inventory.csvImport.toolbarProductCategories'),
                   onClick: () => setCsvKind('productCategory'),
                 },
+                ...(canStartSavedImport ? [{
+                  id: 'saved-import-products',
+                  toolbarGroup: importMenu,
+                  label: t('settings.importTask.start'),
+                  onClick: () => router.push(savedImportIntakeHref('product')),
+                }] : []),
                 {
                   id: 'csv-product',
+                  toolbarGroup: importMenu,
                   label: t('inventory.csvImport.toolbarProducts'),
                   onClick: () => setCsvKind('product'),
                 },
                 {
                   id: 'csv-product-variant',
+                  toolbarGroup: importMenu,
                   label: t('inventory.csvImport.toolbarVariants'),
                   onClick: () => setCsvKind('productVariant'),
                 },
@@ -2599,6 +2740,7 @@ function InventoryClientLoaded({
                 },
                 {
                   id: 'update-product-variant',
+                  toolbarGroup: { id: 'manage', label: t('inventory.productActions.manageMenu', { defaultValue: 'Manage catalog' }) },
                   label: t('inventory.productActions.updateVariantById'),
                   requiresSelection: false,
                   onClick: async () => {
@@ -2609,26 +2751,31 @@ function InventoryClientLoaded({
                           id: 'recordId',
                           name: 'recordId',
                           label: t('inventory.byRecord.variantId', { defaultValue: 'Variant ID' }),
-                          type: 'number',
+                          type: 'text',
                           required: true,
-                          min: 1,
                         },
                         { id: 'name', name: 'name', label: t('inventory.byRecord.name', { defaultValue: 'Name' }), type: 'text' },
+                        { id: 'defaultCode', name: 'defaultCode', label: t('inventory.forms.newProductVariant.fields.defaultCode'), type: 'text' },
                         { id: 'standardPrice', name: 'standardPrice', label: t('inventory.byRecord.standardPrice', { defaultValue: 'Standard price' }), type: 'number', min: 0, step: 0.01 },
                       ],
                     });
                     if (!values) return;
+                    const recordId = formText(values.recordId);
+                    const variantId = recordId && /^[1-9]\d*$/.test(recordId) ? catalogQualityProductId(recordId) : undefined;
+                    if (!variantId) throw new Error(t('inventory.byRecord.invalidVariantId', { defaultValue: 'Enter a valid variant ID.' }));
                     const name = formText(values.name);
+                    const defaultCode = formText(values.defaultCode);
                     const standardPrice = formNumber(values.standardPrice);
-                    if (name == null && standardPrice == null) return;
+                    if (name == null && defaultCode == null && standardPrice == null) return;
                     await updateProductVariant.mutateAsync({
-                      variantId: Number(values.recordId),
-                      params: { name, standardPrice },
+                      variantId,
+                      params: { name, defaultCode, standardPrice },
                     });
                   },
                 },
                 {
                   id: 'create-uom-category',
+                  toolbarGroup: { id: 'manage', label: t('inventory.productActions.manageMenu', { defaultValue: 'Manage catalog' }) },
                   label: t('inventory.uomActions.createCategory'),
                   requiresSelection: false,
                   onClick: async () => {
@@ -2656,6 +2803,7 @@ function InventoryClientLoaded({
                 },
                 {
                   id: 'create-uom',
+                  toolbarGroup: { id: 'manage', label: t('inventory.productActions.manageMenu', { defaultValue: 'Manage catalog' }) },
                   label: t('inventory.uomActions.createUom'),
                   requiresSelection: false,
                   onClick: async () => {
@@ -2697,7 +2845,7 @@ function InventoryClientLoaded({
                       ],
                     });
                     if (!values) return;
-                    const categoryId = formNumber(values.categoryId);
+                    const categoryId = recordIdFromForm(values.categoryId);
                     const name = formText(values.name);
                     const symbol = formText(values.symbol);
                     if (categoryId == null || name == null || symbol == null)
@@ -2717,6 +2865,7 @@ function InventoryClientLoaded({
                 },
                 {
                   id: 'create-uom-conversion',
+                  toolbarGroup: { id: 'manage', label: t('inventory.productActions.manageMenu', { defaultValue: 'Manage catalog' }) },
                   label: t('inventory.uomActions.createConversion'),
                   requiresSelection: false,
                   onClick: async () => {
@@ -2763,8 +2912,8 @@ function InventoryClientLoaded({
                     await createUomConversion.mutateAsync({
                       categoryId: categoryId as ScalarId,
                       params: {
-                        from_uom_id: Number(values.fromUomId),
-                        to_uom_id: Number(values.toUomId),
+                        from_uom_id: requiredFormId(values.fromUomId),
+                        to_uom_id: requiredFormId(values.toUomId),
                         factor,
                         product_id: null,
                         is_active: true,
@@ -2775,6 +2924,7 @@ function InventoryClientLoaded({
                 },
                 {
                   id: 'update-supplier-line',
+                  toolbarGroup: { id: 'manage', label: t('inventory.productActions.manageMenu', { defaultValue: 'Manage catalog' }) },
                   label: t('inventory.productActions.updateSupplierLineById'),
                   requiresSelection: false,
                   onClick: async () => {
@@ -2802,13 +2952,14 @@ function InventoryClientLoaded({
                     });
                     if (!values) return;
                     await updateProductSupplierInfo.mutateAsync({
-                      supplierInfoId: Number(values.recordId),
+                      supplierInfoId: requiredFormId(values.recordId),
                       params: { price: formNumber(values.price), minQty: formNumber(values.minQty) },
                     });
                   },
                 },
                 {
                   id: 'update-packaging-row',
+                  toolbarGroup: { id: 'manage', label: t('inventory.productActions.manageMenu', { defaultValue: 'Manage catalog' }) },
                   label: t('inventory.productActions.updatePackagingById'),
                   requiresSelection: false,
                   onClick: async () => {
@@ -2835,7 +2986,7 @@ function InventoryClientLoaded({
                     });
                     if (!values) return;
                     await updateProductPackaging.mutateAsync({
-                      packagingId: Number(values.recordId),
+                      packagingId: requiredFormId(values.recordId),
                       params: { name: formText(values.name) },
                     });
                   },
@@ -2944,175 +3095,7 @@ function InventoryClientLoaded({
           },
         };
       }
-      if (tab.id === 'stock-moves') {
-        return {
-          ...tab,
-          entityConfig: {
-            ...tab.entityConfig,
-            view: {
-              ...v,
-              actions: [
-                {
-                  id: 'create-stock-move',
-                  label: t('inventory.stockMoveActions.create'),
-                  icon: Plus,
-                  requiresSelection: false,
-                  onClick: async () => {
-                    const values = await askForm({
-                      title: t('inventory.stockMoveActions.create'),
-                      fields: [
-                        {
-                          id: 'productId',
-                          name: 'productId',
-                          label: lbl.product,
-                          type: 'select',
-                          required: true,
-                          options: productSelectOptions,
-                        },
-                        {
-                          id: 'productUom',
-                          name: 'productUom',
-                          label: lbl.uom,
-                          type: 'select',
-                          required: true,
-                          options: uomFieldOptions,
-                        },
-                        {
-                          id: 'locationId',
-                          name: 'locationId',
-                          label: lbl.sourceLocation,
-                          type: 'select',
-                          required: true,
-                          options: stockOnHandLocationOptions,
-                          width: '1/2',
-                        },
-                        {
-                          id: 'locationDestId',
-                          name: 'locationDestId',
-                          label: lbl.destLocation,
-                          type: 'select',
-                          required: true,
-                          options: stockOnHandLocationOptions,
-                          width: '1/2',
-                        },
-                        {
-                          id: 'quantity',
-                          name: 'quantity',
-                          label: t('inventory.stockMoveActions.quantityPrompt'),
-                          type: 'number',
-                          required: true,
-                          defaultValue: 1,
-                          min: 0,
-                          width: '1/2',
-                        },
-                        {
-                          id: 'name',
-                          name: 'name',
-                          label: t('inventory.stockMoveActions.namePrompt'),
-                          type: 'text',
-                          defaultValue: 'Manual Stock Move',
-                          width: '1/2',
-                        },
-                      ],
-                    });
-                    if (!values) return;
-                    const quantity = formNumber(values.quantity);
-                    if (quantity == null) return;
-                    await createStockMove.mutateAsync(
-                      toCreateStockMoveParams({
-                        companyId: operatingCompanyId,
-                        name: formText(values.name) ?? 'Manual Stock Move',
-                        productId: Number(values.productId),
-                        productUom: Number(values.productUom),
-                        quantity,
-                        locationId: Number(values.locationId),
-                        locationDestId: Number(values.locationDestId),
-                      }),
-                    );
-                  },
-                },
-                {
-                  id: 'confirm-move',
-                  label: t('inventory.stockMoveActions.confirm'),
-                  icon: CheckCircle,
-                  requiresSelection: true,
-                  isApplicable: (rows) =>
-                    rows.every((row) => ['draft'].includes(rowState(row, 'state'))),
-                  successMessage: t('common.actionCompleted', { action: t('inventory.stockMoveActions.confirm') }),
-                  onClick: async (rows) => {
-                    const id = rows[0]?.id as ScalarId | undefined;
-                    if (id != null) await confirmStockMove.mutateAsync(id);
-                  },
-                },
-                {
-                  id: 'assign-move',
-                  label: t('inventory.stockMoveActions.assign'),
-                  icon: UserCircle2,
-                  requiresSelection: true,
-                  isApplicable: (rows) =>
-                    rows.every((row) => ['confirmed'].includes(rowState(row, 'state'))),
-                  successMessage: t('common.actionCompleted', { action: t('inventory.stockMoveActions.assign') }),
-                  onClick: async (rows) => {
-                    const id = rows[0]?.id as ScalarId | undefined;
-                    if (id != null) await assignStockMove.mutateAsync(id);
-                  },
-                },
-                {
-                  id: 'done-move',
-                  label: t('inventory.stockMoveActions.done'),
-                  icon: CheckCircle,
-                  requiresSelection: true,
-                  isApplicable: (rows) =>
-                    rows.every((row) => ['assigned'].includes(rowState(row, 'state'))),
-                  onClick: async (rows) => {
-                    const row = rows[0] as Record<string, unknown> | undefined;
-                    const id = row?.id as ScalarId | undefined;
-                    if (id == null) return;
-                    const def = Number(
-                      row?.productUomQty ?? row?.product_uom_qty ?? 1,
-                    );
-                    const values = await askForm({
-                      title: t('inventory.stockMoveActions.done'),
-                      fields: [
-                        {
-                          id: 'quantityDone',
-                          name: 'quantityDone',
-                          label: t('inventory.stockMoveActions.quantityDonePrompt'),
-                          type: 'number',
-                          required: true,
-                          min: 0,
-                          defaultValue: Number.isFinite(def) ? def : 1,
-                        },
-                      ],
-                    });
-                    if (!values) return;
-                    const qty = formNumber(values.quantityDone);
-                    if (qty == null) return;
-                    await doneStockMove.mutateAsync({
-                      moveId: id,
-                      quantityDone: qty,
-                    });
-                  },
-                },
-                {
-                  id: 'cancel-move',
-                  label: t('inventory.stockMoveActions.cancel'),
-                  icon: XCircle,
-                  variant: 'destructive',
-                  requiresSelection: true,
-                  isApplicable: (rows) =>
-                    rows.every((row) => !['done', 'cancel', 'cancelled'].includes(rowState(row, 'state'))),
-                  successMessage: t('common.actionCompleted', { action: t('inventory.stockMoveActions.cancel') }),
-                  onClick: async (rows) => {
-                    const id = rows[0]?.id as ScalarId | undefined;
-                    if (id != null) await cancelStockMove.mutateAsync(id);
-                  },
-                },
-              ],
-            },
-          },
-        };
-      }
+      if (tab.id === 'stock-moves') return stockMoveTabActions.configureTab(tab);
       if (tab.id === 'stock') {
         return {
           ...tab,
@@ -3121,6 +3104,7 @@ function InventoryClientLoaded({
             ...tab.entityConfig,
             view: {
               ...v,
+              onSingleSelectionChange: availability.stockSelection,
               actions: [
                 // Keep the stock tab's own actions (move-stock-quant).
                 ...(v.actions ?? []),
@@ -3193,210 +3177,7 @@ function InventoryClientLoaded({
           },
         };
       }
-      if (tab.id === 'adjustments') {
-        return {
-          ...tab,
-          createForm: adjustmentFormConfig,
-          entityConfig: {
-            ...tab.entityConfig,
-            view: {
-              ...v,
-              actions: [
-                {
-                  id: 'create-stock-inventory',
-                  label: t('inventory.stockInventoryActions.create'),
-                  icon: Plus,
-                  requiresSelection: false,
-                  onClick: async () => {
-                    const values = await askForm({
-                      title: t('inventory.stockInventoryActions.create'),
-                      fields: [
-                        {
-                          id: 'name',
-                          name: 'name',
-                          label: t('inventory.stockInventoryActions.namePrompt'),
-                          type: 'text',
-                          required: true,
-                          defaultValue: 'Cycle Count',
-                        },
-                      ],
-                    });
-                    const name = formText(values?.name);
-                    if (name == null || operatingCompanyId == null) return;
-                    await createStockInventory.mutateAsync({
-                      company_id: Number(operatingCompanyId),
-                      name,
-                      location_ids: [],
-                      product_ids: [],
-                      lot_ids: [],
-                      owner_ids: [],
-                      package_ids: [],
-                      accounting_date: null,
-                      category_id: null,
-                      counted_mode: 'all',
-                      is_stock_check: true,
-                      metadata: null,
-                    });
-                  },
-                },
-                {
-                  id: 'create-stock-inventory-line',
-                  label: t('inventory.stockInventoryActions.addLine'),
-                  icon: ListChecks,
-                  requiresSelection: false,
-                  onClick: async () => {
-                    const values = await askForm({
-                      title: t('inventory.stockInventoryActions.addLine'),
-                      fields: [
-                        {
-                          id: 'inventoryId',
-                          name: 'inventoryId',
-                          label: lbl.inventory,
-                          type: 'select',
-                          required: true,
-                          options: stockInventoryOptions,
-                        },
-                        {
-                          id: 'productId',
-                          name: 'productId',
-                          label: lbl.product,
-                          type: 'select',
-                          required: true,
-                          options: productSelectOptions,
-                        },
-                        {
-                          id: 'uomId',
-                          name: 'uomId',
-                          label: lbl.uom,
-                          type: 'select',
-                          required: true,
-                          options: uomFieldOptions,
-                          width: '1/2',
-                        },
-                        {
-                          id: 'locationId',
-                          name: 'locationId',
-                          label: lbl.location,
-                          type: 'select',
-                          required: true,
-                          options: stockOnHandLocationOptions,
-                          width: '1/2',
-                        },
-                        {
-                          id: 'qty',
-                          name: 'qty',
-                          label: t('inventory.stockInventoryActions.productQtyPrompt'),
-                          type: 'number',
-                          required: true,
-                          min: 0,
-                          defaultValue: 0,
-                        },
-                      ],
-                    });
-                    if (!values) return;
-                    const inventoryId = formText(values.inventoryId);
-                    const productId = formText(values.productId);
-                    const uomId = formText(values.uomId);
-                    const locationId = formText(values.locationId);
-                    const qty = formNumber(values.qty);
-                    if (
-                      inventoryId == null ||
-                      productId == null ||
-                      uomId == null ||
-                      locationId == null ||
-                      qty == null
-                    )
-                      return;
-                    await createStockInventoryLine.mutateAsync({
-                      inventoryId,
-                      params: {
-                        product_id: Number(productId),
-                        product_variant_id: null,
-                        product_uom_id: Number(uomId),
-                        location_id: Number(locationId),
-                        location_name: null,
-                        prod_lot_id: null,
-                        package_id: null,
-                        partner_id: null,
-                        theoretical_qty: 0,
-                        product_qty: qty,
-                        inventory_location_id: null,
-                        inventory_product_id: null,
-                        inventory_prod_lot_id: null,
-                        inventory_package_id: null,
-                        inventory_partner_id: null,
-                        package_level_id: null,
-                        package_level_id_visible: false,
-                        state: 'draft',
-                        product_tracking: 'none',
-                        product_barcode: null,
-                        product_type: 'product',
-                        is_editable: true,
-                        outdated: false,
-                        inventory_location_id_name: null,
-                        inventory_product_id_name: null,
-                        theoretical_qty_text: null,
-                        product_uom_category_id: null,
-                        metadata: null,
-                      },
-                    });
-                  },
-                },
-                {
-                  id: 'set-stock-inventory-state',
-                  label: t('inventory.stockInventoryActions.setState'),
-                  icon: Pencil,
-                  requiresSelection: false,
-                  onClick: async () => {
-                    const values = await askForm({
-                      title: t('inventory.stockInventoryActions.setState'),
-                      fields: [
-                        {
-                          id: 'inventoryId',
-                          name: 'inventoryId',
-                          label: lbl.inventory,
-                          type: 'select',
-                          required: true,
-                          options: stockInventoryOptions,
-                        },
-                        {
-                          id: 'newState',
-                          name: 'newState',
-                          label: t('inventory.stockInventoryActions.statePrompt'),
-                          type: 'select',
-                          required: true,
-                          defaultValue: 'confirm',
-                          options: stockInventoryStateOptions,
-                        },
-                      ],
-                    });
-                    if (!values) return;
-                    const inventoryId = formText(values.inventoryId);
-                    const newState = formText(values.newState);
-                    if (inventoryId == null || newState == null) return;
-                    await updateStockInventoryState.mutateAsync({
-                      inventoryId,
-                      newState,
-                    });
-                  },
-                },
-                {
-                  id: 'process-adjustment',
-                  label: t('inventory.adjustmentActions.process'),
-                  requiresSelection: true,
-                  isApplicable: (rows) =>
-                    rows.every((row) => ['draft'].includes(rowState(row, 'state'))),
-                  successMessage: t('common.actionCompleted', { action: t('inventory.adjustmentActions.process') }),
-                  onClick: async (rows) => {
-                    const id = rows[0]?.id as ScalarId | undefined;
-                    if (id != null) await processAdjustment.mutateAsync(id);
-                  },
-                },
-              ],
-            },
-          },
-        };
-      }
+      if (tab.id === 'adjustments') return inventoryCountTabActions.configureTab(tab);
       if (tab.id === 'locations') {
         return {
           ...tab,
@@ -3406,8 +3187,15 @@ function InventoryClientLoaded({
             view: {
               ...v,
               actions: [
+                ...(canStartSavedImport ? [{
+                  id: 'saved-import-locations',
+                  toolbarGroup: importMenu,
+                  label: t('settings.importTask.start'),
+                  onClick: () => router.push(savedImportIntakeHref('stock_location')),
+                }] : []),
                 {
                   id: 'csv-stock-location',
+                  toolbarGroup: importMenu,
                   label: t('inventory.csvImport.toolbarLocations'),
                   onClick: () => setCsvKind('stockLocation'),
                 },
@@ -3465,294 +3253,8 @@ function InventoryClientLoaded({
           },
         };
       }
-      if (tab.id === 'lots') {
-        return {
-          ...tab,
-          entityConfig: {
-            ...tab.entityConfig,
-            view: {
-              ...v,
-              actions: [
-                {
-                  id: 'csv-lot',
-                  label: t('inventory.csvImport.toolbarLots'),
-                  onClick: () => setCsvKind('lot'),
-                },
-                {
-                  id: 'create-lot',
-                  label: t('inventory.lotActions.create'),
-                  icon: Plus,
-                  requiresSelection: false,
-                  onClick: async () => {
-                    const values = await askForm({
-                      title: t('inventory.lotActions.create'),
-                      fields: [
-                        {
-                          id: 'name',
-                          name: 'name',
-                          label: t('inventory.lotActions.namePrompt'),
-                          type: 'text',
-                          required: true,
-                        },
-                        {
-                          id: 'productId',
-                          name: 'productId',
-                          label: lbl.product,
-                          type: 'select',
-                          required: true,
-                          options: productSelectOptions,
-                        },
-                      ],
-                    });
-                    if (!values) return;
-                    const name = formText(values.name);
-                    const productId = formText(values.productId);
-                    if (
-                      name == null ||
-                      productId == null ||
-                      operatingCompanyId == null
-                    )
-                      return;
-                    await createStockProductionLot.mutateAsync({
-                      companyId: BigInt(operatingCompanyId),
-                      name,
-                      productId: BigInt(Number(productId)),
-                      productVariantId: undefined,
-                      ref: undefined,
-                      note: undefined,
-                      expirationDate: undefined,
-                      useDate: undefined,
-                      removalDate: undefined,
-                      alertDate: undefined,
-                      productQty: 0,
-                      locationId: undefined,
-                      packageId: undefined,
-                      ownerId: undefined,
-                      isScrap: false,
-                      isLocked: false,
-                      metadata: undefined,
-                    });
-                  },
-                },
-                {
-                  id: 'edit-lot-note',
-                  label: t('inventory.lotActions.editNote'),
-                  icon: Pencil,
-                  requiresSelection: true,
-                  onClick: async (rows) => {
-                    const row = rows[0] as Record<string, unknown> | undefined;
-                    const id = row?.id as ScalarId | undefined;
-                    if (id == null) return;
-                    const values = await askForm({
-                      title: t('inventory.lotActions.editNote'),
-                      fields: [
-                        {
-                          id: 'note',
-                          name: 'note',
-                          label: t('inventory.lotActions.notePrompt'),
-                          type: 'textarea',
-                          rows: 3,
-                          defaultValue: String(row?.note ?? ''),
-                        },
-                      ],
-                    });
-                    if (!values) return;
-                    await updateStockProductionLot.mutateAsync({
-                      lotId: id,
-                      params: {
-                        companyId: undefined,
-                        note: formText(values.note),
-                      },
-                    });
-                  },
-                },
-                {
-                  id: 'delete-lot',
-                  label: t('common.delete'),
-                  icon: Trash2,
-                  variant: 'destructive',
-                  requiresSelection: true,
-                  successMessage: t('common.actionCompleted', { action: t('common.delete') }),
-                  confirm: {
-                    title: t('common.delete'),
-                    description: t('inventory.lotActions.confirmDelete'),
-                    confirmLabel: t('common.confirm'),
-                    cancelLabel: t('common.cancel'),
-                  },
-                  onClick: async (rows) => {
-                    const id = rows[0]?.id as ScalarId | undefined;
-                    if (id == null) return;
-                    await deleteStockProductionLot.mutateAsync(id);
-                  },
-                },
-              ],
-            },
-          },
-        };
-      }
-      if (tab.id === 'serials') {
-        return {
-          ...tab,
-          entityConfig: {
-            ...tab.entityConfig,
-            view: {
-              ...v,
-              actions: [
-                {
-                  id: 'create-serial',
-                  label: t('inventory.serialActions.create'),
-                  icon: Plus,
-                  requiresSelection: false,
-                  onClick: async () => {
-                    const values = await askForm({
-                      title: t('inventory.serialActions.create'),
-                      fields: [
-                        {
-                          id: 'name',
-                          name: 'name',
-                          label: t('inventory.serialActions.namePrompt'),
-                          type: 'text',
-                          required: true,
-                        },
-                        {
-                          id: 'productId',
-                          name: 'productId',
-                          label: lbl.product,
-                          type: 'select',
-                          required: true,
-                          options: productSelectOptions,
-                        },
-                      ],
-                    });
-                    if (!values) return;
-                    const name = formText(values.name);
-                    const productId = formText(values.productId);
-                    if (
-                      name == null ||
-                      productId == null ||
-                      operatingCompanyId == null
-                    )
-                      return;
-                    await createStockProductionSerial.mutateAsync({
-                      companyId: BigInt(operatingCompanyId),
-                      name,
-                      productId: BigInt(Number(productId)),
-                      productVariantId: undefined,
-                      lotId: undefined,
-                      ref: undefined,
-                      note: undefined,
-                      expirationDate: undefined,
-                      useDate: undefined,
-                      removalDate: undefined,
-                      alertDate: undefined,
-                      productQty: 1,
-                      locationId: undefined,
-                      packageId: undefined,
-                      ownerId: undefined,
-                      // The serial lifecycle only recognizes "free" as the
-                      // initial state (reserve_serial/use_serial/etc. all
-                      // check for it verbatim) — "available" left every
-                      // UI-created serial permanently unreservable.
-                      state: 'free',
-                      isScrap: false,
-                      isLocked: false,
-                      warrantyExpiration: undefined,
-                      warrantyStart: undefined,
-                      lastMaintenance: undefined,
-                      nextMaintenance: undefined,
-                      maintenanceCount: 0,
-                      metadata: undefined,
-                    });
-                  },
-                },
-                {
-                  id: 'reserve-serial',
-                  label: t('inventory.productionSerials.actions.reserve'),
-                  icon: ListChecks,
-                  requiresSelection: true,
-                  isApplicable: (rows) =>
-                    rows.every((row) => ['free'].includes(rowState(row, 'state'))),
-                  onClick: async (rows) => {
-                    const id = rows[0]?.id as ScalarId | undefined;
-                    if (id != null)
-                      await reserveSerial.reserve(
-                        { serialId: String(id) },
-                        { navigateToNext: true },
-                      );
-                  },
-                },
-                {
-                  id: 'use-serial',
-                  label: t('inventory.productionSerials.actions.markInUse'),
-                  icon: CheckCircle,
-                  requiresSelection: true,
-                  isApplicable: (rows) =>
-                    rows.every((row) => ['reserved'].includes(rowState(row, 'state'))),
-                  onClick: async (rows) => {
-                    const id = rows[0]?.id as ScalarId | undefined;
-                    if (id != null)
-                      await useSerial.markInUse(
-                        { serialId: String(id) },
-                        { navigateToNext: true },
-                      );
-                  },
-                },
-                {
-                  id: 'edit-serial-note',
-                  label: t('inventory.serialActions.editNote'),
-                  icon: Pencil,
-                  requiresSelection: true,
-                  onClick: async (rows) => {
-                    const row = rows[0] as Record<string, unknown> | undefined;
-                    const id = row?.id as ScalarId | undefined;
-                    if (id == null) return;
-                    const values = await askForm({
-                      title: t('inventory.serialActions.editNote'),
-                      fields: [
-                        {
-                          id: 'note',
-                          name: 'note',
-                          label: t('inventory.serialActions.notePrompt'),
-                          type: 'textarea',
-                          rows: 3,
-                          defaultValue: String(row?.note ?? ''),
-                        },
-                      ],
-                    });
-                    if (!values) return;
-                    await updateStockProductionSerial.mutateAsync({
-                      serialId: id,
-                      params: {
-                        companyId: undefined,
-                        note: formText(values.note),
-                      },
-                    });
-                  },
-                },
-                {
-                  id: 'delete-serial',
-                  label: t('common.delete'),
-                  icon: Trash2,
-                  variant: 'destructive',
-                  requiresSelection: true,
-                  successMessage: t('common.actionCompleted', { action: t('common.delete') }),
-                  confirm: {
-                    title: t('common.delete'),
-                    description: t('inventory.serialActions.confirmDelete'),
-                    confirmLabel: t('common.confirm'),
-                    cancelLabel: t('common.cancel'),
-                  },
-                  onClick: async (rows) => {
-                    const id = rows[0]?.id as ScalarId | undefined;
-                    if (id == null) return;
-                    await deleteStockProductionSerial.mutateAsync(id);
-                  },
-                },
-              ],
-            },
-          },
-        };
-      }
+      if (tab.id === 'lots') return productionLotTabActions.configureTab(tab);
+      if (tab.id === 'serials') return productionSerialTabActions.configureTab(tab);
       if (tab.id === 'cycle-counts') {
         return {
           ...tab,
@@ -3780,544 +3282,13 @@ function InventoryClientLoaded({
         };
       }
       // Quality checks actions
-      if (tab.id === 'quality') {
-        return {
-          ...tab,
-          createAction: 'createQualityCheck',
-          createForm: mergeSelectOptionsForFields(newQualityCheckForm(t), {
-            productId: productRowsToSelectOptions(products),
-            teamId: qualityTeamOptions,
-          }),
-          entityConfig: {
-            ...tab.entityConfig,
-            view: {
-              ...v,
-              actions: [
-                {
-                  id: 'quality-alerts-tab',
-                  label: t('inventory.qualityAlerts.tabLabel'),
-                  icon: AlertTriangle,
-                  requiresSelection: false,
-                  onClick: () => setActiveTab('quality-alerts'),
-                },
-                {
-                  id: 'create-quality-alert',
-                  label: t('inventory.forms.newQualityAlert.title'),
-                  icon: Plus,
-                  requiresSelection: false,
-                  onClick: () => setCreateQualityAlertOpen(true),
-                },
-                {
-                  id: 'pass-check',
-                  label: t('inventory.qualityActions.pass'),
-                  icon: ShieldCheck,
-                  requiresSelection: true,
-                  isApplicable: (rows) =>
-                    rows.every((row) => !['completed'].includes(rowState(row, 'status'))),
-                  successMessage: t('common.actionCompleted', { action: t('inventory.qualityActions.pass') }),
-                  onClick: async (rows) => {
-                    const id = rows[0]?.id as ScalarId | undefined;
-                    if (id != null)
-                      await passQualityCheck.mutateAsync({ checkId: id });
-                  },
-                },
-                {
-                  id: 'fail-check',
-                  label: t('inventory.qualityActions.fail'),
-                  icon: AlertTriangle,
-                  variant: 'destructive',
-                  requiresSelection: true,
-                  isApplicable: (rows) =>
-                    rows.every((row) => !['completed'].includes(rowState(row, 'status'))),
-                  onClick: async (rows) => {
-                    const row = rows[0];
-                    const id = row?.id;
-                    const productId = row?.productId;
-                    const companyId = row?.companyId;
-                    const lotId = row?.lotId;
-                    if (id == null || productId == null || companyId == null)
-                      return;
-                    const quarantineWarehouse = warehouses.find(
-                      (w) => w.whQcStockLocId != null,
-                    );
-                    const configuredQuarantineLocationId =
-                      quarantineWarehouse?.whQcStockLocId;
-                    // No warehouse in this org has a configured QC location yet
-                    // (wh_qc_stock_loc_id is create-only, never set by seed data
-                    // or update_warehouse) — ask the operator which location the
-                    // failed stock quarantines to.
-                    const values = await askForm({
-                      title: t('inventory.qualityActions.fail'),
-                      submitLabel: t('inventory.qualityActions.fail'),
-                      fields: [
-                        ...(configuredQuarantineLocationId == null
-                          ? [
-                              {
-                                id: 'quarantineLocationId',
-                                name: 'quarantineLocationId',
-                                label: lbl.quarantineLocation,
-                                type: 'select' as const,
-                                required: true,
-                                options: stockOnHandLocationOptions,
-                              },
-                            ]
-                          : []),
-                        {
-                          id: 'reason',
-                          name: 'reason',
-                          label: lbl.failReason,
-                          type: 'textarea' as const,
-                          rows: 3,
-                        },
-                      ],
-                    });
-                    if (!values) return;
-                    const quarantineLocationId =
-                      configuredQuarantineLocationId ??
-                      formText(values.quarantineLocationId);
-                    if (quarantineLocationId == null) return;
-                    await failQualityCheck.fail(
-                      {
-                        checkId: String(id),
-                        productId: String(productId),
-                        lotId: lotId != null ? String(lotId) : undefined,
-                        companyId: String(companyId),
-                        quarantineLocationId: String(quarantineLocationId),
-                        qtyFailed: 1,
-                        note: formText(values.reason),
-                      },
-                      { navigateToNext: true },
-                    );
-                  },
-                },
-                {
-                  id: 'start-check',
-                  label: t('inventory.qualityActions.startCheck'),
-                  icon: ListChecks,
-                  requiresSelection: true,
-                  isApplicable: (rows) =>
-                    rows.every((row) => ['draft'].includes(rowState(row, 'status'))),
-                  successMessage: t('common.actionCompleted', { action: t('inventory.qualityActions.startCheck') }),
-                  onClick: async (rows) => {
-                    const id = rows[0]?.id as ScalarId | undefined;
-                    if (id != null) await startQualityCheck.mutateAsync(id);
-                  },
-                },
-                {
-                  id: 'link-device-check',
-                  label: t('inventory.qualityActions.linkDevice'),
-                  icon: ScanLine,
-                  requiresSelection: true,
-                  onClick: async (rows) => {
-                    const checkId = rows[0]?.id as ScalarId | undefined;
-                    if (checkId == null) return;
-                    const values = await askForm({
-                      title: t('inventory.qualityActions.linkDevice'),
-                      fields: [
-                        {
-                          id: 'deviceId',
-                          name: 'deviceId',
-                          label: lbl.device,
-                          type: 'select',
-                          required: true,
-                          options: iotDeviceOptions,
-                        },
-                      ],
-                    });
-                    const deviceId = formNumber(values?.deviceId);
-                    if (deviceId == null) return;
-                    await linkDeviceToQualityCheck.mutateAsync({
-                      deviceId,
-                      checkId,
-                    });
-                  },
-                },
-                {
-                  id: 'add-alert-reason',
-                  label: t('inventory.qualityActions.addAlertReason'),
-                  requiresSelection: false,
-                  onClick: async () => {
-                    const values = await askForm({
-                      title: t('inventory.qualityActions.addAlertReason'),
-                      fields: [
-                        {
-                          id: 'name',
-                          name: 'name',
-                          label: t('inventory.qualityActions.alertReasonNamePrompt'),
-                          type: 'text',
-                          required: true,
-                        },
-                        {
-                          id: 'description',
-                          name: 'description',
-                          label: t('inventory.qualityActions.alertReasonDescPrompt'),
-                          type: 'textarea',
-                          rows: 3,
-                        },
-                      ],
-                    });
-                    const name = formText(values?.name);
-                    if (name == null) return;
-                    await createQualityAlertReason.mutateAsync({
-                      name,
-                      description: formText(values?.description) ?? null,
-                    });
-                  },
-                },
-                {
-                  id: 'update-alert-reason',
-                  label: t('inventory.qualityActions.updateAlertReason'),
-                  requiresSelection: false,
-                  onClick: async () => {
-                    const values = await askForm({
-                      title: t('inventory.qualityActions.updateAlertReason'),
-                      fields: [
-                        {
-                          id: 'recordId',
-                          name: 'recordId',
-                          label: t('inventory.byRecord.reasonId', { defaultValue: 'Alert reason ID' }),
-                          type: 'number',
-                          required: true,
-                          min: 1,
-                        },
-                        { id: 'name', name: 'name', label: t('inventory.byRecord.name', { defaultValue: 'Name' }), type: 'text', required: true },
-                      ],
-                    });
-                    if (!values) return;
-                    await updateQualityAlertReason.mutateAsync({
-                      reasonId: Number(values.recordId),
-                      params: { name: formText(values.name) ?? null },
-                    });
-                  },
-                },
-                {
-                  id: 'delete-alert-reason',
-                  label: t('inventory.qualityActions.deleteAlertReason'),
-                  variant: 'destructive',
-                  requiresSelection: false,
-                  onClick: async () => {
-                    const values = await askForm({
-                      title: t('inventory.qualityActions.deleteAlertReason'),
-                      submitLabel: t('common.delete'),
-                      fields: [{
-                          id: 'recordId',
-                          name: 'recordId',
-                          label: t('inventory.byRecord.reasonId', { defaultValue: 'Alert reason ID' }),
-                          type: 'number',
-                          required: true,
-                          min: 1,
-                        }],
-                    });
-                    if (!values) return;
-                    await deleteQualityAlertReason.mutateAsync(Number(values.recordId));
-                  },
-                },
-                {
-                  id: 'add-team-member',
-                  label: t('inventory.qualityActions.addTeamMember'),
-                  requiresSelection: false,
-                  onClick: async () => {
-                    const values = await askForm({
-                      title: t('inventory.qualityActions.addTeamMember'),
-                      fields: [{
-                          id: 'teamId',
-                          name: 'teamId',
-                          label: t('inventory.byRecord.team', { defaultValue: 'Quality team' }),
-                          type: 'select',
-                          required: true,
-                          options: recordOptions(qualityTeams as Record<string, unknown>[], (row) => String(row.name ?? row.id)),
-                        }, {
-                          id: 'member',
-                          name: 'member',
-                          label: t('inventory.byRecord.member', { defaultValue: 'Member identity' }),
-                          type: 'text',
-                          required: true,
-                        }],
-                    });
-                    if (!values) return;
-                    await addMemberToQualityTeam.mutateAsync({
-                      teamId: Number(values.teamId),
-                      memberIdentityHex: String(values.member).trim(),
-                    });
-                  },
-                },
-                {
-                  id: 'update-quality-point',
-                  label: t('inventory.qualityActions.updatePoint'),
-                  icon: Pencil,
-                  requiresSelection: false,
-                  onClick: async () => {
-                    const values = await askForm({
-                      title: t('inventory.qualityActions.updatePoint'),
-                      fields: [
-                        {
-                          id: 'recordId',
-                          name: 'recordId',
-                          label: t('inventory.byRecord.pointId', { defaultValue: 'Quality point ID' }),
-                          type: 'number',
-                          required: true,
-                          min: 1,
-                        },
-                        { id: 'name', name: 'name', label: t('inventory.byRecord.name', { defaultValue: 'Name' }), type: 'text' },
-                        { id: 'testType', name: 'testType', label: t('inventory.byRecord.testType', { defaultValue: 'Test type' }), type: 'text' },
-                      ],
-                    });
-                    if (!values) return;
-                    const name = formText(values.name);
-                    const testType = formText(values.testType);
-                    if (name == null && testType == null) return;
-                    await updateQualityPoint.mutateAsync({
-                      pointId: Number(values.recordId),
-                      params: { name, testType },
-                    });
-                  },
-                },
-                {
-                  id: 'update-quality-team',
-                  label: t('inventory.qualityActions.updateTeam'),
-                  icon: Pencil,
-                  requiresSelection: false,
-                  onClick: async () => {
-                    const values = await askForm({
-                      title: t('inventory.qualityActions.updateTeam'),
-                      fields: [
-                        {
-                          id: 'teamId',
-                          name: 'teamId',
-                          label: t('inventory.byRecord.team', { defaultValue: 'Quality team' }),
-                          type: 'select',
-                          required: true,
-                          options: recordOptions(qualityTeams as Record<string, unknown>[], (row) => String(row.name ?? row.id)),
-                        },
-                        { id: 'name', name: 'name', label: t('inventory.byRecord.name', { defaultValue: 'Name' }), type: 'text' },
-                        { id: 'email', name: 'email', label: t('inventory.byRecord.email', { defaultValue: 'Email' }), type: 'email' },
-                      ],
-                    });
-                    if (!values) return;
-                    const name = formText(values.name);
-                    const email = formText(values.email);
-                    if (name == null && email == null) return;
-                    await updateQualityTeam.mutateAsync({
-                      teamId: Number(values.teamId),
-                      params: { name, email },
-                    });
-                  },
-                },
-                {
-                  id: 'remove-team-member',
-                  label: t('inventory.qualityActions.removeTeamMember'),
-                  variant: 'destructive',
-                  requiresSelection: false,
-                  onClick: async () => {
-                    const values = await askForm({
-                      title: t('inventory.qualityActions.removeTeamMember'),
-                      submitLabel: t('common.remove', { defaultValue: 'Remove' }),
-                      fields: [{
-                          id: 'teamId',
-                          name: 'teamId',
-                          label: t('inventory.byRecord.team', { defaultValue: 'Quality team' }),
-                          type: 'select',
-                          required: true,
-                          options: recordOptions(qualityTeams as Record<string, unknown>[], (row) => String(row.name ?? row.id)),
-                        }, {
-                          id: 'member',
-                          name: 'member',
-                          label: t('inventory.byRecord.member', { defaultValue: 'Member identity' }),
-                          type: 'text',
-                          required: true,
-                        }],
-                    });
-                    if (!values) return;
-                    await removeMemberFromQualityTeam.mutateAsync({
-                      teamId: Number(values.teamId),
-                      memberIdentityHex: String(values.member).trim(),
-                    });
-                  },
-                },
-              ],
-            },
-          },
-        };
-      }
+      if (tab.id === 'quality') return qualityCheckTabActions.configureTab(tab);
       // Replenishment rules actions
-      if (tab.id === 'replenishment') {
-        return {
-          ...tab,
-          createAction: 'createReplenishmentRule',
-          createForm: mergeSelectOptionsForFields(newReplenishmentRuleForm(t), {
-            productId: productRowsToSelectOptions(products),
-            locationId: locationParentOptions,
-            uomId: uomFieldOptions,
-            warehouseId: warehouses.map((w) => ({
-              value: String(w.id),
-              label: String(w.name ?? w.id),
-            })),
-          }),
-          entityConfig: {
-            ...tab.entityConfig,
-            view: {
-              ...v,
-              actions: [
-                {
-                  id: 'execute-replenishment-rule',
-                  label: t('inventory.replenishmentActions.executeRule'),
-                  icon: ListChecks,
-                  requiresSelection: true,
-                  confirm: {
-                    title: t('inventory.replenishmentActions.executeRule'),
-                    description: `${t('inventory.replenishmentActions.executeRule')}\n${t('inventory.replenishmentActions.executeRuleHint')}`,
-                    confirmLabel: t('common.confirm'),
-                    cancelLabel: t('common.cancel'),
-                  },
-                  onClick: async (rows) => {
-                    const id = rows[0]?.id as ScalarId | undefined;
-                    if (id == null) return;
-                    if (
-                      typeof globalThis.crypto === 'undefined' ||
-                      typeof globalThis.crypto.randomUUID !== 'function'
-                    ) {
-                      return;
-                    }
-                    await executeReplenishmentRule.execute(
-                      {
-                        ruleId: String(id),
-                        idempotencyKey: globalThis.crypto.randomUUID(),
-                      },
-                      { navigateToNext: true },
-                    );
-                  },
-                },
-                {
-                  id: 'schedule-replenishment-run',
-                  label: t('inventory.replenishmentActions.scheduleRun'),
-                  icon: Play,
-                  requiresSelection: true,
-                  isApplicable: (rows) => {
-                    if (rows.length !== 1) return false;
-                    const state = replenishmentScheduleState(rows[0] ?? {});
-                    return state.readable && state.jobId === null;
-                  },
-                  onClick: (rows) => {
-                    const id = rows[0]?.id as ScalarId | undefined;
-                    if (id != null) {
-                      void replenishmentSchedule.schedule(String(id), {
-                        navigateToNext: true,
-                      });
-                    }
-                  },
-                },
-                {
-                  id: 'cancel-replenishment-run',
-                  label: t('inventory.replenishmentActions.cancelRun'),
-                  icon: XCircle,
-                  variant: 'destructive',
-                  requiresSelection: true,
-                  isApplicable: (rows) => {
-                    if (rows.length !== 1) return false;
-                    const state = replenishmentScheduleState(rows[0] ?? {});
-                    return state.readable && state.jobId !== null;
-                  },
-                  onClick: (rows) => {
-                    const id = rows[0]?.id as ScalarId | undefined;
-                    if (id != null) {
-                      void replenishmentSchedule.cancel(String(id), {
-                        navigateToNext: true,
-                      });
-                    }
-                  },
-                },
-              ],
-            },
-          },
-        };
-      }
+      if (tab.id === 'replenishment') return replenishmentTabActions.configureTab(tab);
       // Picking waves actions
-      if (tab.id === 'picking-waves') {
-        return {
-          ...tab,
-          createAction: 'createPickingWave',
-          createForm: mergeSelectOptionsForFields(newPickingWaveForm(t), {
-            userId: assignUserFieldOptions,
-          }),
-          entityConfig: {
-            ...tab.entityConfig,
-            view: {
-              ...v,
-              actions: [
-                {
-                  id: 'confirm-wave',
-                  label: t('inventory.pickingWaveActions.confirm'),
-                  icon: CheckCircle,
-                  requiresSelection: true,
-                  isApplicable: (rows) => rows.length === 1 && canReleaseWave(rows[0]),
-                  successMessage: t('common.actionCompleted', { action: t('inventory.pickingWaveActions.confirm') }),
-                  onClick: async (rows) => {
-                    const id = rows[0]?.id as ScalarId | undefined;
-                    if (id != null) await confirmPickingWave.mutateAsync(id);
-                  },
-                },
-                {
-                  id: 'complete-wave',
-                  label: t('inventory.pickingWaveActions.complete'),
-                  icon: ListChecks,
-                  requiresSelection: true,
-                  isApplicable: (rows) =>
-                    rows.every((row) => ['in_progress'].includes(rowState(row, 'state'))),
-                  successMessage: t('common.actionCompleted', { action: t('inventory.pickingWaveActions.complete') }),
-                  onClick: async (rows) => {
-                    const id = rows[0]?.id as ScalarId | undefined;
-                    if (id != null) await completePickingWave.mutateAsync(id);
-                  },
-                },
-              ],
-            },
-          },
-        };
-      }
+      if (tab.id === 'picking-waves') return pickingWaveTabActions.configureTab(tab);
       // Stock package actions
-      if (tab.id === 'stock-packages') {
-        return {
-          ...tab,
-          entityConfig: {
-            ...tab.entityConfig,
-            view: {
-              ...v,
-              actions: [
-                {
-                  id: 'confirm-package',
-                  label: t('inventory.stockPackageActions.confirm', { defaultValue: 'Confirm package' }),
-                  icon: CheckCircle,
-                  requiresSelection: true,
-                  permission: { resource: 'stock_picking', action: 'update' },
-                  isApplicable: (rows) => rows.length === 1 && canConfirmPackage(rows[0]),
-                  successMessage: t('common.actionCompleted', {
-                    action: t('inventory.stockPackageActions.confirm', { defaultValue: 'Confirm package' }),
-                  }),
-                  onClick: async (rows) => {
-                    const id = rows[0]?.id as ScalarId | undefined;
-                    if (id != null) await confirmStockPackage.mutateAsync(id);
-                  },
-                },
-                {
-                  id: 'done-package',
-                  label: t('inventory.stockPackageActions.done', { defaultValue: 'Mark package done' }),
-                  icon: ListChecks,
-                  requiresSelection: true,
-                  permission: { resource: 'stock_picking', action: 'update' },
-                  isApplicable: (rows) => rows.length === 1 && canDonePackage(rows[0]),
-                  successMessage: t('common.actionCompleted', {
-                    action: t('inventory.stockPackageActions.done', { defaultValue: 'Mark package done' }),
-                  }),
-                  onClick: async (rows) => {
-                    const id = rows[0]?.id as ScalarId | undefined;
-                    if (id != null) await doneStockPackage.mutateAsync(id);
-                  },
-                },
-              ],
-            },
-          },
-        };
-      }
+      if (tab.id === 'stock-packages') return stockPackageTabActions.configureTab(tab);
       // Product categories actions
       if (tab.id === 'product-categories') {
         return {
@@ -4332,10 +3303,27 @@ function InventoryClientLoaded({
             view: {
               ...v,
               actions: [
+                ...(operatingCompanyId > 0n ? [{
+                  id: 'offline-category-reader',
+                  label: t('inventory.categoryActions.openSavedReader'),
+                  permission: { resource: 'product_category', action: 'read' as const },
+                  onClick: () => {
+                    const url = new URL('/offline/categories/index.html', window.location.origin);
+                    url.searchParams.set('companyId', String(operatingCompanyId));
+                    window.location.assign(url.href);
+                  },
+                }] : []),
                 {
                   id: 'csv-product-category-tab',
                   label: t('inventory.csvImport.toolbarProductCategories'),
                   onClick: () => setCsvKind('productCategory'),
+                },
+                {
+                  id: 'rename-category',
+                  label: t('inventory.categoryActions.rename'),
+                  permission: { resource: 'product_category', action: 'write' },
+                  requiresSelection: true,
+                  onClick: (rows) => { if (permissionsReady !== false && checkPermission('product_category', 'write').allowed && rows.length === 1) { renameCategoryEpoch.current++; setRenameCategoryRow({ id: rows[0]!.id as ScalarId, name: String(rows[0]!.name ?? '') }); } },
                 },
                 {
                   id: 'delete-category',
@@ -4378,7 +3366,7 @@ function InventoryClientLoaded({
                       ],
                     });
                     if (!values) return;
-                    await restoreProductCategory.mutateAsync(Number(values.categoryId));
+                    await restoreProductCategory.mutateAsync(requiredFormId(values.categoryId));
                   },
                 },
               ],
@@ -4387,310 +3375,18 @@ function InventoryClientLoaded({
         };
       }
       // Stock routes actions
-      if (tab.id === 'routes') {
-        return {
-          ...tab,
-          entityConfig: {
-            ...tab.entityConfig,
-            view: {
-              ...v,
-              actions: [
-                {
-                  id: 'delete-route',
-                  label: t('common.delete'),
-                  icon: Trash2,
-                  variant: 'destructive',
-                  requiresSelection: true,
-                  successMessage: t('common.actionCompleted', { action: t('common.delete') }),
-                  confirm: {
-                    title: t('common.delete'),
-                    description: t('inventory.routeActions.confirmDelete'),
-                    confirmLabel: t('common.confirm'),
-                    cancelLabel: t('common.cancel'),
-                  },
-                  onClick: async (rows) => {
-                    const id = rows[0]?.id as ScalarId | undefined;
-                    if (id == null) return;
-                    await deleteStockRoute.mutateAsync(id);
-                  },
-                },
-              ],
-            },
-          },
-        };
-      }
+      if (tab.id === 'routes') return stockRoutingTabActions.configureTab(tab);
       // Stock rules actions
-      if (tab.id === 'rules') {
-        return {
-          ...tab,
-          entityConfig: {
-            ...tab.entityConfig,
-            view: {
-              ...v,
-              actions: [
-                {
-                  id: 'delete-rule',
-                  label: t('common.delete'),
-                  icon: Trash2,
-                  variant: 'destructive',
-                  requiresSelection: true,
-                  successMessage: t('common.actionCompleted', { action: t('common.delete') }),
-                  confirm: {
-                    title: t('common.delete'),
-                    description: t('inventory.ruleActions.confirmDelete'),
-                    confirmLabel: t('common.confirm'),
-                    cancelLabel: t('common.cancel'),
-                  },
-                  onClick: async (rows) => {
-                    const id = rows[0]?.id as ScalarId | undefined;
-                    if (id == null) return;
-                    await deleteStockRule.mutateAsync(id);
-                  },
-                },
-              ],
-            },
-          },
-        };
-      }
+      if (tab.id === 'rules') return stockRoutingTabActions.configureTab(tab);
       // Barcode rules actions
-      if (tab.id === 'barcode-rules') {
-        return {
-          ...tab,
-          entityConfig: {
-            ...tab.entityConfig,
-            view: {
-              ...v,
-              actions: [
-                {
-                  id: 'set-whatsapp-quality-score',
-                  label: t('inventory.barcodeActions.setWhatsappQualityScore'),
-                  icon: ScanLine,
-                  requiresSelection: false,
-                  onClick: async () => {
-                    // WhatsApp accounts have no list query yet, so the account is
-                    // still identified by its id.
-                    const values = await askForm({
-                      title: t('inventory.barcodeActions.setWhatsappQualityScore'),
-                      fields: [
-                        {
-                          id: 'accountId',
-                          name: 'accountId',
-                          label: lbl.whatsappAccount,
-                          type: 'number',
-                          required: true,
-                          min: 1,
-                        },
-                        {
-                          id: 'qualityScore',
-                          name: 'qualityScore',
-                          label: lbl.qualityRating,
-                          type: 'select',
-                          required: true,
-                          defaultValue: 'UNKNOWN',
-                          options: [
-                            { value: 'GREEN', label: t("inventory.inventoryClient.gREEN") },
-                            { value: 'YELLOW', label: t("inventory.inventoryClient.yELLOW") },
-                            { value: 'RED', label: t("inventory.inventoryClient.rED") },
-                            { value: 'UNKNOWN', label: t("inventory.inventoryClient.uNKNOWN") },
-                          ],
-                        },
-                      ],
-                    });
-                    if (!values) return;
-                    const accountId = formText(values.accountId);
-                    const qualityScore = formText(values.qualityScore);
-                    if (accountId == null || qualityScore == null) return;
-                    await updateWhatsappQualityScore.mutateAsync({
-                      accountId,
-                      qualityScore,
-                    });
-                  },
-                },
-                {
-                  id: 'delete-barcode-rule',
-                  label: t('common.delete'),
-                  icon: Trash2,
-                  variant: 'destructive',
-                  requiresSelection: true,
-                  successMessage: t('common.actionCompleted', { action: t('common.delete') }),
-                  confirm: {
-                    title: t('common.delete'),
-                    description: t('inventory.barcodeActions.confirmDelete'),
-                    confirmLabel: t('common.confirm'),
-                    cancelLabel: t('common.cancel'),
-                  },
-                  onClick: async (rows) => {
-                    const id = rows[0]?.id as ScalarId | undefined;
-                    if (id == null) return;
-                    await deleteBarcodeRule.mutateAsync(id);
-                  },
-                },
-              ],
-            },
-          },
-        };
-      }
+      if (tab.id === 'barcode-rules') return barcodeTabActions.configureTab(tab);
       if (tab.id === 'traceability-records') {
         return {
           ...tab,
           createForm: traceRecordFormConfig,
         };
       }
-      if (tab.id === 'barcode-nomenclatures') {
-        return {
-          ...tab,
-          entityConfig: {
-            ...tab.entityConfig,
-            view: {
-              ...v,
-              actions: [
-                {
-                  id: 'create-barcode-nomenclature',
-                  label: t('inventory.barcodeNomenclatures.actions.create'),
-                  icon: Plus,
-                  requiresSelection: false,
-                  onClick: async () => {
-                    const values = await askForm({
-                      title: t('inventory.barcodeNomenclatures.actions.create'),
-                      fields: [
-                        {
-                          id: 'name',
-                          name: 'name',
-                          label: t('inventory.barcodeNomenclatures.actions.namePrompt'),
-                          type: 'text',
-                          required: true,
-                        },
-                      ],
-                    });
-                    const name = formText(values?.name);
-                    if (name == null) return;
-                    await createBarcodeNomenclature.mutateAsync({
-                      name,
-                      description: null,
-                      is_default: false,
-                      upc_ean_conv: 'none',
-                      is_active: true,
-                      metadata: null,
-                    });
-                  },
-                },
-                {
-                  id: 'update-barcode-nomenclature',
-                  label: t('common.edit'),
-                  icon: Pencil,
-                  requiresSelection: true,
-                  onClick: async (rows) => {
-                    const row = rows[0] as Record<string, unknown> | undefined;
-                    const nomenclatureId = row?.id as ScalarId | undefined;
-                    if (nomenclatureId == null) return;
-                    const values = await askForm({
-                      title: t('common.edit'),
-                      fields: [
-                        {
-                          id: 'name',
-                          name: 'name',
-                          label: t('inventory.barcodeNomenclatures.actions.namePrompt'),
-                          type: 'text',
-                          required: true,
-                          defaultValue: String(row?.name ?? ''),
-                        },
-                      ],
-                    });
-                    const name = formText(values?.name);
-                    if (name == null) return;
-                    await updateBarcodeNomenclature.mutateAsync({
-                      nomenclatureId,
-                      params: { name, isActive: true },
-                    });
-                  },
-                },
-                {
-                  id: 'add-rule-to-nomenclature',
-                  label: t('inventory.barcodeNomenclatures.actions.addRule'),
-                  icon: Plus,
-                  requiresSelection: true,
-                  onClick: async (rows) => {
-                    const nomenclatureId = rows[0]?.id as ScalarId | undefined;
-                    if (nomenclatureId == null) return;
-                    const values = await askForm({
-                      title: t('inventory.barcodeNomenclatures.actions.addRule'),
-                      fields: [
-                        {
-                          id: 'ruleId',
-                          name: 'ruleId',
-                          label: lbl.rule,
-                          type: 'select',
-                          required: true,
-                          options: barcodeRuleOptions,
-                        },
-                      ],
-                    });
-                    const ruleId = formText(values?.ruleId);
-                    if (ruleId == null) return;
-                    await addRuleToNomenclature.mutateAsync({
-                      nomenclatureId,
-                      ruleId,
-                    });
-                  },
-                },
-                {
-                  id: 'remove-rule-from-nomenclature',
-                  label: t('inventory.barcodeNomenclatures.actions.removeRule'),
-                  icon: Pencil,
-                  requiresSelection: true,
-                  onClick: async (rows) => {
-                    const nomenclatureId = rows[0]?.id as ScalarId | undefined;
-                    if (nomenclatureId == null) return;
-                    const values = await askForm({
-                      title: t('inventory.barcodeNomenclatures.actions.removeRule'),
-                      fields: [
-                        {
-                          id: 'ruleId',
-                          name: 'ruleId',
-                          label: lbl.rule,
-                          type: 'select',
-                          required: true,
-                          options: barcodeRuleOptions,
-                        },
-                      ],
-                    });
-                    const ruleId = formNumber(values?.ruleId);
-                    if (ruleId == null) return;
-                    await removeRuleFromNomenclature.mutateAsync({
-                      nomenclatureId,
-                      ruleId,
-                    });
-                  },
-                },
-                {
-                  id: 'delete-barcode-nomenclature',
-                  label: t('common.delete'),
-                  icon: Trash2,
-                  variant: 'destructive',
-                  requiresSelection: true,
-                  successMessage: t('common.actionCompleted', { action: t('common.delete') }),
-                  confirm: {
-                    title: t('common.delete'),
-                    description: t(
-                          'inventory.barcodeNomenclatures.actions.confirmDelete',
-                        ),
-                    confirmLabel: t('common.confirm'),
-                    cancelLabel: t('common.cancel'),
-                  },
-                  onClick: async (rows) => {
-                    const nomenclatureId = rows[0]?.id as ScalarId | undefined;
-                    if (nomenclatureId == null)
-                      return;
-                    await deleteBarcodeNomenclature.mutateAsync(
-                      nomenclatureId,
-                    );
-                  },
-                },
-              ],
-            },
-          },
-        };
-      }
+      if (tab.id === 'barcode-nomenclatures') return barcodeTabActions.configureTab(tab);
       if (tab.id === 'traceability-reports') {
         return {
           ...tab,
@@ -4722,96 +3418,31 @@ function InventoryClientLoaded({
         };
       }
       // Warehouse tasks actions
-      if (tab.id === 'warehouse-tasks') {
-        return {
-          ...tab,
-          entityConfig: {
-            ...tab.entityConfig,
-            view: {
-              ...v,
-              actions: [
-                {
-                  id: 'start-task',
-                  label: t('inventory.taskActions.start'),
-                  icon: CheckCircle,
-                  requiresSelection: true,
-                  successMessage: t('common.actionCompleted', { action: t('inventory.taskActions.start') }),
-                  onClick: async (rows) => {
-                    const id = rows[0]?.id as ScalarId | undefined;
-                    if (id != null) await startWarehouseTask.mutateAsync(id);
-                  },
-                },
-                {
-                  id: 'complete-task',
-                  label: t('inventory.taskActions.complete'),
-                  icon: ListChecks,
-                  requiresSelection: true,
-                  successMessage: t('common.actionCompleted', { action: t('inventory.taskActions.complete') }),
-                  onClick: async (rows) => {
-                    const id = rows[0]?.id as ScalarId | undefined;
-                    if (id != null)
-                      await completeWarehouseTask.mutateAsync({
-                        taskId: id,
-                        result: {},
-                      });
-                  },
-                },
-                {
-                  id: 'cancel-task',
-                  label: t('inventory.taskActions.cancel'),
-                  icon: XCircle,
-                  variant: 'destructive',
-                  requiresSelection: true,
-                  successMessage: t('common.actionCompleted', { action: t('inventory.taskActions.cancel') }),
-                  onClick: async (rows) => {
-                    const id = rows[0]?.id as ScalarId | undefined;
-                    if (id != null) await cancelWarehouseTask.mutateAsync(id);
-                  },
-                },
-                {
-                  id: 'set-task-status',
-                  label: t('inventory.taskActions.setStatus'),
-                  icon: Pencil,
-                  requiresSelection: true,
-                  onClick: async (rows) => {
-                    const id = rows[0]?.id as ScalarId | undefined;
-                    if (id == null) return;
-                    const values = await askForm({
-                      title: t('inventory.taskActions.setStatus'),
-                      fields: [
-                        {
-                          id: 'status',
-                          name: 'status',
-                          label: lbl.status,
-                          type: 'select',
-                          required: true,
-                          options: warehouseTaskStatusOptions,
-                        },
-                      ],
-                    });
-                    const newStatus = formText(values?.status);
-                    if (newStatus == null) return;
-                    await updateWarehouseTaskStatus.mutateAsync({
-                      taskId: id,
-                      newStatus,
-                    });
-                  },
-                },
-              ],
-            },
-          },
-        };
-      }
+      if (tab.id === 'warehouse-tasks') return warehouseTaskTabActions.configureTab(tab);
       return tab;
     };
 
-    return {
+    const configured: ModuleConfig = {
       ...moduleConfig,
       tabs: [
         ...withDashboardSections(moduleConfig, liveSections).tabs.map((tab) => {
+          if (tab.id === 'ops' && workspace === 'inventory') {
+            return {
+              ...tab,
+              insightSections: [...(tab.insightSections ?? []), ...availability.sections, ...warehouseOps.schedule, ...warehouseOps.stock],
+              customContent: (
+                <InventoryOpsPanel
+                  organizationId={orgId}
+                  companyId={operatingCompanyId}
+                  productNames={productLabelById}
+                />
+              ),
+            };
+          }
           if (tab.id === 'products') {
             return withTransferActions({
               ...tab,
+              insightSections: [...(tab.insightSections ?? []), ...availability.sections, ...availability.salesSections],
               entityConfig: productsEntityConfig,
               recordSheet: productRecordSheet,
             });
@@ -4819,6 +3450,7 @@ function InventoryClientLoaded({
           if (tab.id === 'transfers') {
             return withTransferActions({
               ...tab,
+              insightSections: [...(tab.insightSections ?? []), ...warehouseOps.schedule],
               entityConfig: transfersEntityConfig,
               recordSheet: transferRecordSheet,
             });
@@ -4828,14 +3460,15 @@ function InventoryClientLoaded({
           if (tab.id === 'stock') {
             return withTransferActions({
               ...tab,
+              insightSections: [...(tab.insightSections ?? []), ...availability.sections, ...warehouseOps.stock],
               entityConfig: stockEntityConfig,
               recordSheet: stockQuantRecordSheet,
             });
           }
-          if (tab.id === 'lots') return withTransferActions(tab);
-          if (tab.id === 'serials') return withTransferActions(tab);
+          if (tab.id === 'lots') return withTransferActions({ ...tab, recordSheet: lotRecordSheet });
+          if (tab.id === 'serials') return withTransferActions({ ...tab, recordSheet: serialRecordSheet });
           if (tab.id === 'adjustments') return withTransferActions(tab);
-          if (tab.id === 'locations') return withTransferActions(tab);
+          if (tab.id === 'locations') return withTransferActions({ ...tab, recordSheet: locationRecordSheet });
           if (tab.id === 'cycle-counts') return withTransferActions(tab);
           if (tab.id === 'quality') return withTransferActions(tab);
           if (tab.id === 'replenishment') return withTransferActions(tab);
@@ -4855,33 +3488,73 @@ function InventoryClientLoaded({
           if (tab.id === 'warehouse-tasks') return withTransferActions(tab);
           return tab;
         }),
+        ...(workspace === 'warehouse' && canReadBackfill ? [{
+          id: moduleBackfillTabs.warehouse,
+          label: t('moduleRecords.warehouse'),
+          type: 'custom' as const,
+          customContent: <ModuleBackfillRecords organizationId={organizationId} module="warehouse" />,
+        }] : []),
         cycleCountWizardTab,
         locationHierarchyTab,
         qualityAlertsTab,
         warehouse3DTab,
       ],
-    } as ModuleConfig;
+    };
+    if (workspace === 'products') return productCatalogWorkspace(configured, t);
+    if (workspace === 'warehouse') return withWarehouseSetup(warehouseWorkspace(configured, t, locations), warehouseCreateReady);
+    return {
+      ...configured,
+      tabs: configured.tabs.map((tab) => tab.entityConfig && INVENTORY_OPERATIONAL_LISTS.has(tab.id)
+        ? {
+            ...tab,
+            entityConfig: inventoryOperationalTable(tab.entityConfig, tab.id, referenceLocations, t),
+          }
+        : tab),
+    };
   }, [
+    workspace,
+    canReadBackfill,
+    canStartSavedImport,
+    router,
+    openCatalogReview,
+    organizationId,
+    orgId,
+    setup.status,
+    stockMoveTabActions,
+    inventoryCountTabActions,
+    productionLotTabActions,
+    productionSerialTabActions,
+    qualityCheckTabActions,
+    replenishmentTabActions,
+    pickingWaveTabActions,
+    stockPackageTabActions,
+    stockRoutingTabActions,
+    barcodeTabActions,
+    warehouseTaskTabActions,
     moduleConfig,
     liveSections,
     cycleCountWizardTab,
     locationHierarchyTab,
     qualityAlertsTab,
     warehouse3DTab,
+    lotRecordSheet,
+    serialRecordSheet,
     productFormConfig,
-    warehouseFormConfig,
+    warehouseFormConfig, warehouseCreateReady,
     transferFormConfig,
     adjustmentFormConfig,
     stockLocationFormConfig,
     productsEntityConfig,
     stockEntityConfig,
     transfersEntityConfig,
+    availability,
+    warehouseOps,
     productRecordSheet,
     stockQuantRecordSheet,
+    locationRecordSheet,
     transferRecordSheet,
     t,
     pickingWorkflow,
-    processAdjustment,
     reserveQuant,
     unreserveQuant,
     deleteStockLocation,
@@ -4894,62 +3567,21 @@ function InventoryClientLoaded({
     createUomCategory,
     createUom,
     createUomConversion,
-    createStockInventory,
-    createStockInventoryLine,
-    updateStockInventoryState,
     updateStockLocation,
-    createStockMove,
-    confirmStockMove,
-    assignStockMove,
-    doneStockMove,
-    cancelStockMove,
     // Quality management
-    passQualityCheck,
-    failQualityCheck,
-    updateQualityPoint,
     deleteQualityPoint,
-    updateQualityTeam,
     deleteQualityTeam,
     // Picking waves
-    confirmPickingWave,
-    completePickingWave,
-    confirmStockPackage,
-    doneStockPackage,
     // Product categories
+    permissionsReady,
+    checkPermission,
     deleteProductCategory,
     // Stock routes and rules
-    deleteStockRoute,
-    deleteStockRule,
     // Barcode
-    deleteBarcodeRule,
-    updateWhatsappQualityScore,
-    createBarcodeNomenclature,
-    updateBarcodeNomenclature,
-    addRuleToNomenclature,
-    deleteBarcodeNomenclature,
     // Warehouse tasks
-    startWarehouseTask,
-    completeWarehouseTask,
-    cancelWarehouseTask,
-    updateWarehouseTaskStatus,
-    executeReplenishmentRule,
-    replenishmentSchedule,
-    startQualityCheck,
     openQualityAlert,
     solveQualityAlert,
-    createQualityAlertReason,
-    updateQualityAlertReason,
-    deleteQualityAlertReason,
-    addMemberToQualityTeam,
-    removeMemberFromQualityTeam,
     updateStockQuantQuantity,
-    updateStockProductionLot,
-    createStockProductionLot,
-    deleteStockProductionLot,
-    updateStockProductionSerial,
-    createStockProductionSerial,
-    deleteStockProductionSerial,
-    linkDeviceToQualityCheck,
     upsertWarehouseGeo,
     restoreProductCategory,
     updateProductSupplierInfo,
@@ -4960,8 +3592,6 @@ function InventoryClientLoaded({
     productLabelById,
     stockQuantFormConfig,
     traceRecordFormConfig,
-    useSerial,
-    removeRuleFromNomenclature,
     runTraceabilityReport,
     askForm,
     lbl,
@@ -4980,6 +3610,7 @@ function InventoryClientLoaded({
     qualityTeamOptions,
     warehouses,
     locations,
+    referenceLocations,
     productCategories,
     pricelists,
     uomFieldOptions,
@@ -4988,63 +3619,48 @@ function InventoryClientLoaded({
     transfers,
   ]);
 
-  const filteredStockQuants = useMemo(() => {
-    if (!stockLocationFilter) return stockQuants;
-    return stockQuants.filter(
-      (q) => String(q.locationId ?? '') === stockLocationFilter,
-    );
-  }, [stockQuants, stockLocationFilter]);
+  const scopedStockQuants = useMemo(
+    () => lowStockQueue ? stockQueue.entries.flatMap((entry) => entry.rows) : stockQuants,
+    [lowStockQueue, stockQueue, stockQuants],
+  );
 
   const data = useMemo(
     () => ({
-      products: (products as Record<string, unknown>[]).map((row) => ({
+      products: (workspace === 'warehouse' ? products : productCatalogRows(products, referenceCategories, referenceUoms)).map((row) => ({
         ...row,
         sheetTitle:
           inventoryProductPrimaryLabel(row) || String(row.name ?? row.id ?? ''),
       })),
-      stock: filteredStockQuants.map((row) => {
-        const record = row as Record<string, unknown>;
-        const productId = record.productId ?? record.product_id;
-        const locationId = record.locationId ?? record.location_id;
-        const productLabel =
-          productId != null
-            ? (productLabelById.get(String(productId)) ?? '(deleted)')
-            : undefined;
-        const locationLabel =
-          locationId != null
-            ? (locationLabelById.get(String(locationId)) ?? '(deleted)')
-            : undefined;
-        return {
-          ...record,
-          sheetTitle:
-            [productLabel, locationLabel].filter(Boolean).join(' · ') ||
-            String(record.id ?? ''),
-        };
-      }) as unknown as Record<string, unknown>[],
-      transfers: (transfers as Record<string, unknown>[]).map((row) => ({
+      stock: warehouseRows(scopedStockQuants, referenceProducts, referenceLocations, referenceUoms).map((row) => ({
+        ...row,
+        sheetTitle: [row.warehouseProductName, row.warehouseLocationName].filter(Boolean).join(' · ') ||
+          String(row.id ?? ''),
+      })),
+      transfers: warehouseTransferRows(transfers, referenceLocations).map((row) => ({
         ...row,
         sheetTitle: String(row.name ?? row.origin ?? row.id ?? ''),
       })),
       warehouses: warehouses as unknown as Record<string, unknown>[],
       adjustments: adjustments as unknown as Record<string, unknown>[],
       locations: locations as unknown as Record<string, unknown>[],
-      lots: lots as unknown as Record<string, unknown>[],
-      serials: serials as unknown as Record<string, unknown>[],
-      quality: qualityChecks as unknown as Record<string, unknown>[],
-      'cycle-counts': cycleCounts as unknown as Record<string, unknown>[],
+      lots: warehouseRows(lots, referenceProducts, []),
+      serials: warehouseRows(serials, referenceProducts, referenceLocations),
+      quality: warehouseRows(qualityChecks, referenceProducts, []),
+      'quality-alerts': warehouseRows(qualityAlerts, referenceProducts, []),
+      'cycle-counts': warehouseRows(cycleCounts, [], referenceLocations),
       'picking-waves': pickingWaves as unknown as Record<string, unknown>[],
       'stock-packages': stockPackages as unknown as Record<string, unknown>[],
       'warehouse-tasks': warehouseTasks as unknown as Record<string, unknown>[],
       routes: stockRoutes as unknown as Record<string, unknown>[],
       rules: stockRules as unknown as Record<string, unknown>[],
-      'stock-moves': stockMoves as unknown as Record<string, unknown>[],
+      'stock-moves': warehouseRows(stockMoves, referenceProducts, referenceLocations, referenceUoms),
       valuations: inventoryValuations as unknown as Record<string, unknown>[],
       replenishment: replenishmentRulesList as unknown as Record<
         string,
         unknown
       >[],
       'barcode-rules': barcodeRules as unknown as Record<string, unknown>[],
-      'product-categories': productCategories as unknown as Record<
+      'product-categories': workspace === 'products' ? productCatalogCategoryRows(productCategories) : productCategories as unknown as Record<
         string,
         unknown
       >[],
@@ -5066,12 +3682,13 @@ function InventoryClientLoaded({
       >[],
     }),
     [
+      workspace,
       products,
-      productLabelById,
-      locationLabelById,
-      stockQuants,
-      filteredStockQuants,
-      stockLocationFilter,
+      scopedStockQuants,
+      referenceProducts,
+      referenceCategories,
+      referenceLocations,
+      referenceUoms,
       transfers,
       warehouses,
       adjustments,
@@ -5079,6 +3696,7 @@ function InventoryClientLoaded({
       lots,
       serials,
       qualityChecks,
+      qualityAlerts,
       cycleCounts,
       pickingWaves,
       stockPackages,
@@ -5100,21 +3718,29 @@ function InventoryClientLoaded({
   const kpiStrips = useMemo<Record<string, { tiles: KpiTileDef[]; loading?: boolean }>>(
     () => ({
       transfers: {
-        tiles: transferKpis(data.transfers, { t, now: new Date(), currencyCodeById: new Map() }),
+        tiles: transferKpis(data.transfers, { t, now: new Date(), currencyCodeById: new Map(), sourceState: transfersRead.state }),
         loading: transfersLoading,
       },
     }),
-    [data.transfers, transfersLoading, t],
+    [data.transfers, transfersLoading, transfersRead.state, t],
   );
 
-  const dataState = {
+  const sourceDataState = {
     dashboard: mergeModuleStates([
       productsRead.state, stockQuantsRead.state, transfersRead.state, adjustmentsRead.state, stockMovesRead.state,
       shortAtpExceptionsRead.state, expiredLotExceptionsRead.state, openQcExceptionsRead.state,
+      replenishmentRulesListRead.state, productCategoriesRead.state,
     ]),
-    products: productsRead.state,
+    products: workspace === 'products'
+      ? mergeModuleStates([productsRead.state, productCategoriesRead.state, uomsRead.state])
+      : productsRead.state,
     'product-categories': productCategoriesRead.state,
-    stock: stockQuantsRead.state,
+    uoms: uomsRead.state,
+    stock: lowStockQueue
+      ? stockQueue.incomplete > 0
+        ? { status: 'partial' as const, message: t('inventory.stockReadIncomplete', { defaultValue: 'Stock data incomplete' }) }
+        : mergeModuleStates([stockQuantsRead.state, replenishmentRulesListRead.state])
+      : stockQuantsRead.state,
     transfers: transfersRead.state,
     'stock-moves': stockMovesRead.state,
     warehouses: warehousesRead.state,
@@ -5136,21 +3762,24 @@ function InventoryClientLoaded({
     'adjustment-reasons': adjustmentReasonsRead.state,
     'traceability-records': serialLotTraceabilityRead.state,
     'traceability-reports': stockTraceabilityReportsRead.state,
-    'cycle-wizard': mergeModuleStates([locationsRead.state, cycleCountsRead.state, productsRead.state]),
+    'cycle-wizard': cycleCountState,
     'location-tree': locationsRead.state,
-    'quality-alerts': qualityChecksRead.state,
+    'quality-alerts': qualityAlertsRead.state,
+    '3d-view': warehouseViewerState,
   };
+  const dataState = workspace === 'warehouse' ? warehouseDataStates(sourceDataState) : sourceDataState;
   type InventoryTab = keyof typeof dataState;
   const tabUsable = (tab: string | undefined) =>
     tab == null || !(tab in dataState) || canUseModuleData(dataState[tab as InventoryTab]);
   const actionTabs: Record<string, InventoryTab> = {
     createProduct: 'products', createTransfer: 'transfers', createStockPicking: 'transfers',
     createStockLocation: 'locations', createWarehouse: 'warehouses', createQualityCheck: 'quality',
+    createAdjustment: 'adjustments', createInventoryAdjustment: 'adjustments',
     createQualityAlert: 'quality-alerts', createReplenishmentRule: 'replenishment',
     createPickingWave: 'picking-waves', createProductCategory: 'product-categories',
     createBarcodeRule: 'barcode-rules', createAdjustmentReason: 'adjustment-reasons',
     createTraceabilityRecord: 'traceability-records', createTraceabilityReport: 'traceability-reports',
-    createStockQuant: 'stock',
+    createStockQuant: 'stock', createWarehouse3dZone: '3d-view',
   };
   const csvTabs: Partial<Record<InventoryCsvImportKind, InventoryTab>> = {
     productCategory: 'product-categories', product: 'products', productVariant: 'products',
@@ -5160,12 +3789,13 @@ function InventoryClientLoaded({
   const csvSourceTab = csvKind == null ? undefined : csvTabs[csvKind];
   const csvSourceState = csvSourceTab == null ? undefined : dataState[csvSourceTab];
   const productsUsable = tabUsable('products');
+  const categoriesUsable = tabUsable('product-categories');
+  useEffect(() => { if (!categoriesUsable) setRenameCategoryRow(null); }, [categoriesUsable]);
   const warehousesUsable = tabUsable('warehouses');
   const stockUsable = tabUsable('stock');
   const transfersUsable = tabUsable('transfers');
-  const serialsUsable = tabUsable('serials');
-  const lotsUsable = tabUsable('lots');
   const qualityUsable = tabUsable('quality');
+  const qualityAlertsUsable = tabUsable('quality-alerts');
   // Prompted row commands act on the active tab's rows.
   const activeTabUsable = tabUsable(activeTab);
   useEffect(() => {
@@ -5183,20 +3813,17 @@ function InventoryClientLoaded({
       setPartialTransferPicking(null);
       setAssignPickingId(null);
     }
-    if (!serialsUsable) {
-      setSelectedSerialRow(null);
-      setBlockSerialId(null);
-    }
-    if (!lotsUsable) setSelectedLotRow(null);
-    if (!qualityUsable) {
+    if (!qualityUsable || !qualityAlertsUsable) {
       setCreateQualityAlertOpen(false);
+    }
+    if (!qualityAlertsUsable) {
       setAssignQualityAlertId(null);
       setSolveQualityAlertId(null);
     }
     if (!activeTabUsable) cancelForm();
   }, [
     quickActionUsable, productsUsable, warehousesUsable, stockUsable, transfersUsable,
-    serialsUsable, lotsUsable, qualityUsable, activeTabUsable, cancelForm,
+    qualityUsable, qualityAlertsUsable, activeTabUsable, cancelForm,
   ]);
 
   const handleFormSubmit = async (
@@ -5206,73 +3833,56 @@ function InventoryClientLoaded({
   ) => {
     if (!tabUsable(actionTabs[action])) throw new Error(t("calendar.calendarClient.requiredDataIsUnavailableRefreshAndTryAgain"));
     if (action === 'createProduct') {
-      const pricelistRaw = formData.pricelistId;
-      if (pricelistRaw === '' || pricelistRaw == null) return;
-      const pl = pricelists.find((p) => String(p.id) === String(pricelistRaw));
-      if (pl == null || pl.currencyId === undefined || pl.currencyId === null)
-        return;
-      const currencyId = Number(pl.currencyId);
-      const productParams = toCreateProductParamsFromForm(formData, currencyId);
-      if (productParams)
-        await createProduct.mutateAsync(
-          productParams as unknown as CreateProductParams,
-        );
+      const productParams = prepareProductCreate(formData, pricelists, pricelistsRead.state, t);
+      await createProduct.mutateAsync(productParams as unknown as CreateProductParams);
     } else if (action === 'createTransfer' || action === 'createStockPicking') {
       const stockPickingParams = toCreateStockPickingParamsFromForm(formData);
-      if (stockPickingParams)
-        await createStockPicking.mutateAsync(
-          stockPickingParams as unknown as CreateStockPickingParams,
-        );
+      if (!stockPickingParams) throw new Error(t('inventory.warehouseWorkspace.requiredValues', { defaultValue: 'Complete the required fields using available records. Your entries have been retained.' }));
+      await createStockPicking.mutateAsync(
+        stockPickingParams as unknown as CreateStockPickingParams,
+      );
     } else if (
       action === 'createAdjustment' ||
       action === 'createInventoryAdjustment'
     ) {
       const productRaw = formData.productId;
-      if (productRaw === '' || productRaw == null) return;
+      if (productRaw === '' || productRaw == null) throw new Error(t('inventory.warehouseWorkspace.requiredValues', { defaultValue: 'Complete the required fields using available records. Your entries have been retained.' }));
       const productRow = products.find(
         (p) => String(p.id) === String(productRaw),
       );
-      const uomFromProduct =
-        productRow?.uomId != null
-          ? Number(productRow.uomId)
-          : productRow?.uomPoId != null
-            ? Number(productRow.uomPoId)
-            : undefined;
-      if (uomFromProduct == null || Number.isNaN(uomFromProduct)) return;
+      const uomFromProduct = recordIdFromForm(productRow?.uomId ?? productRow?.uomPoId);
+      if (uomFromProduct == null) throw new Error(t('inventory.warehouseWorkspace.requiredValues', { defaultValue: 'Complete the required fields using available records. Your entries have been retained.' }));
       const adjustmentParams = toCreateInventoryAdjustmentParamsFromForm(
         formData,
         uomFromProduct,
       );
-      if (adjustmentParams)
-        await createInventoryAdjustment.mutateAsync(
-          adjustmentParams as unknown as CreateInventoryAdjustmentParams,
-        );
+      if (!adjustmentParams) throw new Error(t('inventory.warehouseWorkspace.requiredValues', { defaultValue: 'Complete the required fields using available records. Your entries have been retained.' }));
+      await createInventoryAdjustment.mutateAsync(
+        adjustmentParams as unknown as CreateInventoryAdjustmentParams,
+      );
     } else if (action === 'createStockLocation') {
       const stockLocationParams = toCreateStockLocationParamsFromForm(formData);
-      if (stockLocationParams)
-        await createStockLocation.mutateAsync(
-          stockLocationParams as unknown as CreateStockLocationParams,
-        );
+      if (!stockLocationParams) throw new Error(t('inventory.warehouseWorkspace.requiredValues', { defaultValue: 'Complete the required fields using available records. Your entries have been retained.' }));
+      await createStockLocation.mutateAsync(
+        stockLocationParams as unknown as CreateStockLocationParams,
+      );
     } else if (action === 'createWarehouse') {
-      const templateWarehouseId = formData.templateWarehouseId;
-      if (templateWarehouseId === '' || templateWarehouseId == null) return;
-      const template = warehouses.find(
-        (w) => String(w.id) === String(templateWarehouseId),
-      ) as Record<string, unknown> | undefined;
-      if (!template) return;
-      try {
-        await createWarehouse.mutateAsync(
-          buildCreateWarehouseParamsFromTemplate(template, {
-            name: String(formData.name ?? '').trim(),
-            code: String(formData.code ?? '').trim(),
-            active: formData.active == null ? true : Boolean(formData.active),
-            sequence: Number(formData.sequence ?? 0),
-            // Ensures template row lookup key is visible to static form–mutation tooling
-            templateWarehouseId: String(templateWarehouseId),
-          }) as unknown as CreateWarehouseParams,
-        );
-      } catch {
-        return;
+      const setupError = () => new Error(t('inventory.warehouseWorkspace.setupRequired'));
+      if (!warehouseCreateReady) throw setupError();
+      const values = {
+        name: String(formData.name ?? ''),
+        code: String(formData.code ?? ''),
+        active: formData.active == null ? true : Boolean(formData.active),
+        sequence: Number(formData.sequence ?? 0),
+      };
+      if (setup.status === 'first-warehouse') {
+        const location = setup.stockLocations?.find(row => String(row.id) === String(formData.lotStockId));
+        if (!location) throw setupError();
+        await createWarehouse.mutateAsync(buildFirstWarehouseParams(location.id, values) as unknown as CreateWarehouseParams);
+      } else {
+        const template = setup.templates.find(row => String(row.id) === String(formData.templateWarehouseId));
+        if (!template) throw setupError();
+        await createWarehouse.mutateAsync(buildCreateWarehouseParamsFromTemplate(template, values) as unknown as CreateWarehouseParams);
       }
     } else if (action === 'createQualityCheck') {
       const productRaw = formData.productId;
@@ -5281,13 +3891,13 @@ function InventoryClientLoaded({
       await createQualityCheck.mutateAsync({
         name: String(formData.name ?? 'Quality Check'),
         testType: String(formData.testType ?? 'measure'),
-        productId: BigInt(Number(productRaw)),
+        productId: requiredFormId(productRaw),
         productVariantId: undefined,
         pickingId: undefined,
         moveLineId: undefined,
-        controlPointId: formData.pointId ? BigInt(Number(formData.pointId)) : undefined,
-        lotId: formData.lotId ? BigInt(Number(formData.lotId)) : undefined,
-        teamId: formData.teamId ? BigInt(Number(formData.teamId)) : undefined,
+        controlPointId: optionalFormId(formData.pointId),
+        lotId: optionalFormId(formData.lotId),
+        teamId: optionalFormId(formData.teamId),
         userId: undefined,
         qtyTested: Number.isFinite(qtyTested) ? qtyTested : 0,
         toleranceMin: undefined,
@@ -5307,13 +3917,11 @@ function InventoryClientLoaded({
         '3': 'critical',
       };
       await createQualityAlert.mutateAsync({
-        teamId: Number(teamRaw),
+        teamId: requiredFormId(teamRaw),
         params: {
           title: name,
           priority: priorityByValue[priorityKey] ?? 'high',
-          productId: formData.productId
-            ? BigInt(Number(formData.productId))
-            : undefined,
+          productId: optionalFormId(formData.productId),
           productVariantId: undefined,
           lotId: undefined,
           reasonId: undefined,
@@ -5336,22 +3944,20 @@ function InventoryClientLoaded({
         uomRaw === '' ||
         uomRaw == null
       ) {
-        return;
+        throw new Error(t('inventory.warehouseWorkspace.requiredValues', { defaultValue: 'Complete the required fields using available records. Your entries have been retained.' }));
       }
       const qtyMultipleRaw = Number(formData.qtyMultiple ?? 1);
       const leadDaysRaw = Math.floor(Number(formData.leadDays ?? 0));
       await createReplenishmentRule.mutateAsync({
-        productId: Number(productRaw),
-        locationId: Number(locRaw),
-        warehouseId: formData.warehouseId
-          ? Number(formData.warehouseId)
-          : undefined,
-        uomId: Number(uomRaw),
+        productId: requiredFormId(productRaw),
+        locationId: requiredFormId(locRaw),
+        warehouseId: optionalFormId(formData.warehouseId),
+        uomId: requiredFormId(uomRaw),
         productMinQty: Number(formData.minQty ?? 0),
         productMaxQty: Number(formData.maxQty ?? 0),
         qtyMultiple: Number.isFinite(qtyMultipleRaw) ? qtyMultipleRaw : 1,
         leadDays: Number.isFinite(leadDaysRaw) ? leadDaysRaw : 0,
-        routeId: formData.routeId ? Number(formData.routeId) : undefined,
+        routeId: optionalFormId(formData.routeId),
         trigger: String(formData.trigger ?? 'auto'),
         active: formData.active == null ? true : Boolean(formData.active),
       });
@@ -5397,10 +4003,10 @@ function InventoryClientLoaded({
         );
     } else if (action === 'createStockQuant') {
       const stockQuantParams = toCreateStockQuantParamsFromForm(formData);
-      if (stockQuantParams)
-        await createStockQuant.mutateAsync(
-          stockQuantParams as unknown as CreateStockQuantParams,
-        );
+      if (!stockQuantParams) throw new Error(t('inventory.warehouseWorkspace.requiredValues', { defaultValue: 'Complete the required fields using available records. Your entries have been retained.' }));
+      await createStockQuant.mutateAsync(
+        stockQuantParams as unknown as CreateStockQuantParams,
+      );
     } else if (action === 'createWarehouse3dZone') {
       const wid = formData.warehouseId;
       const lid = formData.locationId;
@@ -5417,12 +4023,19 @@ function InventoryClientLoaded({
 
   const isFormMutationPending =
     [
+      stockMoveTabActions,
+      inventoryCountTabActions,
+      productionLotTabActions,
+      productionSerialTabActions,
+      qualityCheckTabActions,
+      replenishmentTabActions,
+      pickingWaveTabActions,
+      stockRoutingTabActions,
+      barcodeTabActions,
+      warehouseTaskTabActions,
       createProduct,
       createStockPicking,
       createInventoryAdjustment,
-      createStockInventory,
-      createStockInventoryLine,
-      updateStockInventoryState,
       createStockLocation,
       updateStockLocation,
       createWarehouse,
@@ -5432,79 +4045,41 @@ function InventoryClientLoaded({
       deleteProduct,
       createProductVariant,
       deleteStockLocation,
-      createStockMove,
-      confirmStockMove,
-      assignStockMove,
-      doneStockMove,
-      cancelStockMove,
       assignUserToPicking,
       pickingWorkflow,
-      processAdjustment,
       reserveQuant,
       unreserveQuant,
       stockQuantWorkflow,
       createQualityCheck,
-      passQualityCheck,
-      failQualityCheck,
       createQualityAlert,
       assignQualityAlert,
       cancelQualityAlert,
       createQualityPoint,
-      updateQualityPoint,
       deleteQualityPoint,
       createQualityTeam,
-      updateQualityTeam,
       deleteQualityTeam,
       createBarcodeRule,
       updateBarcodeRule,
-      deleteBarcodeRule,
       recordBarcodeScan,
-      createBarcodeNomenclature,
-      updateBarcodeNomenclature,
-      deleteBarcodeNomenclature,
-      addRuleToNomenclature,
-      removeRuleFromNomenclature,
       createAdjustmentReason,
-      useSerial,
       blockSerial,
-      createStockProductionLot,
-      createStockProductionSerial,
       createTraceabilityRecord,
       createTraceabilityReport,
       runTraceabilityReport,
       createReplenishmentRule,
       createPickingWave,
-      confirmPickingWave,
-      completePickingWave,
       createProductCategory,
       updateProductCategory,
       deleteProductCategory,
       createStockRoute,
       updateStockRoute,
-      deleteStockRoute,
       createStockRule,
       updateStockRule,
-      deleteStockRule,
       createWarehouseTask,
-      startWarehouseTask,
-      completeWarehouseTask,
-      cancelWarehouseTask,
-      startQualityCheck,
       openQualityAlert,
       solveQualityAlert,
-      createQualityAlertReason,
-      updateQualityAlertReason,
-      deleteQualityAlertReason,
-      addMemberToQualityTeam,
-      removeMemberFromQualityTeam,
-      executeReplenishmentRule,
-      replenishmentSchedule,
       createStockQuant,
       updateStockQuantQuantity,
-      updateStockProductionLot,
-      deleteStockProductionLot,
-      updateStockProductionSerial,
-      deleteStockProductionSerial,
       updateProductVariant,
       updateProductInventoryData,
       updateProductPricing,
@@ -5514,27 +4089,71 @@ function InventoryClientLoaded({
       createWarehouse3dZone,
       updateWarehouse3dZone,
       deleteWarehouse3dZone,
-      updateWarehouseTaskStatus,
-      linkDeviceToQualityCheck,
       createProductSupplierInfo,
       updateProductSupplierInfo,
       createProductPackaging,
       updateProductPackaging,
       restoreProductCategory,
       upsertWarehouseGeo,
-      updateWhatsappQualityScore,
     ].some((h) => h.isPending) ||
     Object.values(csvImports).some((h) => h.isPending);
 
   return (
     <>
       {activeTabUsable && formDialog}
-      {/* key={operatingCompanyId} forces React to remount ModuleView when the operating company
-          changes, preventing stale inventory rows from a previous company leaking into the new view. */}
+      {workspace === 'warehouse' && <WarehouseSetupNotice
+        status={setup.status}
+        canManage={permissionsReady !== false && setupAccess.warehouse}
+        canCreateLocation={permissionsReady !== false && setupAccess.location}
+        needsCustomerLocation={setup.needsCustomerLocation}
+        onLocations={permissionsReady !== false && checkPermission('stock_location', 'read').allowed ? () => setActiveTab('locations') : undefined}
+        onRetry={(('onRetry' in warehousesRead.state && warehousesRead.state.onRetry) ||
+          ('onRetry' in locationsRead.state && locationsRead.state.onRetry)) ? () => {
+          if ('onRetry' in warehousesRead.state) warehousesRead.state.onRetry?.();
+          if ('onRetry' in locationsRead.state) locationsRead.state.onRetry?.();
+        } : undefined}
+      />}
+      {workspace === 'warehouse' && (activeTab === 'stock' || activeTab === 'cycle-counts' || (activeTab === 'cycle-wizard' && searchParams.has('countOrigin')))
+        && identity && sessionOrganizationId === organizationId && operatingCompanyId > 0n && (
+        <details className="mb-3 rounded-lg border bg-background" key={`offline:${catalogScope}`}
+          data-testid="warehouse-offline-panel"
+          open={searchParams.has('reviewIntent') || searchParams.has('countOrigin') || undefined}>
+          <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
+            {t('inventory.offlineWarehouse.title')}
+          </summary>
+          <div className="px-4 pb-4">
+            <WarehouseOfflinePanel
+              actorIdentity={identity}
+              organizationId={orgId}
+              companyId={operatingCompanyId}
+              allowCapture={permissionsReady === true && !!currentUser && checkPermission('stock_picking', 'write').allowed}
+              warehouses={warehousesRead.state.status === 'ready' ? activeWarehouses : NO_REFERENCE_ROWS}
+              cycleCounts={cycleCountsRead.state.status === 'ready' ? cycleCounts : NO_REFERENCE_ROWS}
+              products={referenceProducts}
+              uoms={referenceUoms}
+              locations={referenceLocations}
+              stockQuants={stockQuantsRead.state.status === 'ready' ? scopedQuants : undefined}
+            />
+          </div>
+        </details>
+      )}
+      {lowStockQueue && (
+        <div className="mb-3 space-y-2">
+          <OwnerQueueScope queue="lowStockProducts" />
+          {stockQueue.entries.some((entry) => entry.rows.length === 0) ? (
+            <p className="text-sm text-muted-foreground">
+              {t('inventory.dashboard.rulesWithoutStock', {
+                defaultValue: '{{count}} reorder positions have no stock record. Open Replenishment to review those rules.',
+                count: stockQueue.entries.filter((entry) => entry.rows.length === 0).length,
+              })}
+            </p>
+          ) : null}
+        </div>
+      )}
+      {/* A record selection must not outlive its actor, organization, or company. */}
       <ModuleView
-        key={
-          operatingCompanyId != null ? String(operatingCompanyId) : 'no-company'
-        }
+        key={catalogScope}
+        assistantFormBlocked={showCatalogReview || quickActionForm !== null || editProductRow !== null || editWarehouseRow !== null || partialTransferPicking !== null || assignPickingId !== null || supplierLineProductId !== null || packagingProductId !== null}
         config={config}
         data={data}
         dataLoading={{
@@ -5549,87 +4168,29 @@ function InventoryClientLoaded({
         activeTab={activeTab}
         dashboardTimeRange={dashboardTimeRange}
         onDashboardTimeRangeChange={setDashboardTimeRange}
-        onActiveTabChange={(tab) => {
-          setActiveTab(tab);
-          if (tab !== 'stock') setStockLocationFilter(null);
-        }}
-        onRowClick={(tabId, row) => {
-          if (tabId === 'serials') setSelectedSerialRow(row);
-          if (tabId === 'lots') setSelectedLotRow(row);
-        }}
+        onActiveTabChange={setActiveTab}
       />
-      {stockLocationFilter ? (
-        <div className="mx-4 mb-2 flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
-          <span>
-            {t('inventory.locationTree.filteredStock', {
-              locationId: stockLocationFilter,
-            })}
-          </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setStockLocationFilter(null)}
-          >
-            {t('common.close')}
-          </Button>
-        </div>
-      ) : null}
+      {workspace === 'inventory' && activeTab === '3d-view' && warehouseLot && (
+        <EntityRecordSheet
+          open
+          onOpenChange={(open) => {
+            if (!open) setWarehouseLotId(null);
+          }}
+          config={warehouseLotRecordSheet}
+          record={warehouseLot}
+        />
+      )}
+      {showCatalogReview && (
+        <CatalogQualityReviewDialog
+          key={`catalog-review:${catalogScope}`}
+          organizationId={orgId}
+          rows={catalogReviewRows}
+          selectedIds={catalogReviewSelection?.scope === catalogScope ? catalogReviewSelection.ids : []}
+          onClose={closeCatalogReview}
+        />
+      )}
       <FormModal
-        open={selectedSerialRow !== null && serialsUsable}
-        onOpenChange={(open) => !open && setSelectedSerialRow(null)}
-        config={serialDetailModalConfig}
-        isPending={isFormMutationPending}
-        onSubmit={() => setSelectedSerialRow(null)}
-        formLeadingActions={
-          selectedSerialRow && !selectedSerialRow.isLocked ? (
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              data-testid="serial-detail-block-button"
-              onClick={() => {
-                const id = selectedSerialRow.id as ScalarId;
-                setBlockSerialId(id);
-              }}
-            >
-              {t('inventory.serialActions.block')}
-            </Button>
-          ) : null
-        }
-      />
-      <FormModal
-        open={selectedLotRow !== null && lotsUsable}
-        onOpenChange={(open) => !open && setSelectedLotRow(null)}
-        config={lotDetailModalConfig}
-        isPending={isFormMutationPending}
-        onSubmit={() => setSelectedLotRow(null)}
-      />
-      <FormModal
-        key={
-          blockSerialId != null
-            ? `block-serial-${String(blockSerialId)}`
-            : 'block-serial-closed'
-        }
-        open={blockSerialId !== null && serialsUsable}
-        onOpenChange={(open) => !open && setBlockSerialId(null)}
-        config={blockSerialForm(t)}
-        isPending={isFormMutationPending}
-        onSubmit={async (fd) => {
-          if (blockSerialId == null) return;
-          await blockSerial.block({
-            serialId: String(blockSerialId),
-            reason:
-              fd.reason != null && String(fd.reason).trim() !== ''
-                ? String(fd.reason).trim()
-                : undefined,
-          });
-          setBlockSerialId(null);
-          setSelectedSerialRow(null);
-        }}
-      />
-      <FormModal
-        open={createQualityAlertOpen && qualityUsable}
+        open={createQualityAlertOpen && qualityUsable && qualityAlertsUsable}
         onOpenChange={setCreateQualityAlertOpen}
         config={qualityAlertCreateFormConfig}
         isPending={isFormMutationPending}
@@ -5645,7 +4206,7 @@ function InventoryClientLoaded({
             ? `assign-alert-${String(assignQualityAlertId)}`
             : 'assign-alert-closed'
         }
-        open={assignQualityAlertId !== null && qualityUsable}
+        open={assignQualityAlertId !== null && qualityAlertsUsable}
         onOpenChange={(open) => !open && setAssignQualityAlertId(null)}
         config={assignQualityAlertFormConfig}
         isPending={isFormMutationPending}
@@ -5669,7 +4230,7 @@ function InventoryClientLoaded({
             ? `solve-alert-${String(solveQualityAlertId)}`
             : 'solve-alert-closed'
         }
-        open={solveQualityAlertId !== null && qualityUsable}
+        open={solveQualityAlertId !== null && qualityAlertsUsable}
         onOpenChange={(open) => !open && setSolveQualityAlertId(null)}
         config={solveQualityAlertForm(t)}
         isPending={isFormMutationPending}
@@ -5699,6 +4260,33 @@ function InventoryClientLoaded({
             );
             setQuickActionForm(null);
           }
+        }}
+      />
+      <FormModal
+        key={`rename-category-${identity}-${sessionOrganizationId}-${operatingCompanyId}-${String(renameCategoryRow?.id ?? 'closed')}`}
+        open={renameCategoryRow !== null && categoriesUsable}
+        onOpenChange={(open) => { if (!open) { renameCategoryEpoch.current++; setRenameCategoryRow(null); } }}
+        config={{
+          ...newProductCategoryForm(t),
+          id: 'rename-product-category', title: t('inventory.categoryActions.rename'),
+          description: t('inventory.categoryActions.renameDescription'),
+          sections: [{ id: 'category-name', fields: [{
+            id: 'name', name: 'name', type: 'text', required: true,
+            label: t('inventory.forms.newProductCategory.fields.name'),
+            defaultValue: String(renameCategoryRow?.name ?? ''),
+          }] }],
+        }}
+        draft={false}
+        closeOnSubmit={false}
+        showSubmitSuccessToast={false}
+        isPending={renameCategory.isPending}
+        submissionDisabled={permissionsReady === false || !checkPermission('product_category', 'write').allowed}
+        onSubmit={async (fd) => {
+          if (!renameCategoryRow || !categoriesUsable || permissionsReady === false || !checkPermission('product_category', 'write').allowed) throw new Error('Category unavailable.');
+          const epoch = renameCategoryEpoch.current;
+          await renameCategory.mutateAsync({ categoryId: renameCategoryRow.id as ScalarId,
+            previousName: String(renameCategoryRow.name ?? ''), name: String(fd.name ?? '') });
+          if (epoch === renameCategoryEpoch.current) setRenameCategoryRow(null);
         }}
       />
       <FormModal
@@ -5860,25 +4448,17 @@ function InventoryClientLoaded({
             setMoveQuantError(null);
             const quantId = moveQuantRow.id;
             const targetLocationId = formData.targetLocationId;
-            const quantity = Number(formData.quantity);
-            if (
-              quantId == null ||
-              targetLocationId == null ||
-              targetLocationId === '' ||
-              !Number.isFinite(quantity)
-            ) {
-              setMoveQuantError(t('common.validation.required'));
+            const quant = scopedQuants.find((row) => String(row.id) === String(quantId));
+            const target = locations.find((location) => String(location.id) === String(targetLocationId));
+            const command = stockQuantMoveInput(quant, target, formData.quantity);
+            if (!canMoveQuant || !command) {
+              setMoveQuantError(t('inventory.warehouse3d.invalidMove', {
+                defaultValue: 'Choose a different active internal location and enter a quantity within available stock.',
+              }));
               return;
             }
             try {
-              await stockQuantWorkflow.move(
-                {
-                  quantId: String(quantId),
-                  targetLocationId: String(targetLocationId),
-                  quantity,
-                },
-                { navigateToNext: true },
-              );
+              await stockQuantWorkflow.move(command, { navigateToNext: activeTab !== '3d-view' });
               setMoveQuantRow(null);
             } catch (error) {
               setMoveQuantError(
@@ -5975,6 +4555,12 @@ function InventoryClientLoaded({
         open={supplierLineProductId !== null && productsUsable}
         onOpenChange={(open) => !open && setSupplierLineProductId(null)}
         config={productSupplierLineFormConfig}
+        submissionDisabled={currenciesRead.state.status !== 'ready' || supplierCurrencyOptions.length === 0}
+        formLeadingActions={currenciesRead.state.status === 'loading'
+          ? <p role="status" className="text-sm text-muted-foreground">{t('inventory.currencyLoading', { defaultValue: 'Loading currencies…' })}</p>
+          : currenciesRead.state.status === 'ready' && supplierCurrencyOptions.length === 0
+            ? <p role="status" className="text-sm text-muted-foreground">{t('inventory.currencyEmpty', { defaultValue: 'No active currencies are available.' })}</p>
+            : <ModuleDataNotice state={currenciesRead.state} />}
         isPending={isFormMutationPending}
         onSubmit={async (fd) => {
           if (supplierLineProductId == null) return;
@@ -5990,14 +4576,14 @@ function InventoryClientLoaded({
           const tmplRaw = fd.productTmplId;
           const tmplOpt =
             tmplRaw !== '' && tmplRaw != null && String(tmplRaw).trim() !== ''
-              ? Number(tmplRaw)
-              : Number(supplierLineProductId);
+              ? requiredFormId(tmplRaw)
+              : requiredFormId(supplierLineProductId);
           await createProductSupplierInfo.mutateAsync({
-            partnerId: Number(partnerRaw),
+            partnerId: requiredFormId(partnerRaw),
             productTmplId: tmplOpt,
             minQty: Number(fd.minQty ?? 0),
             price: Number(fd.price ?? 0),
-            currencyId: Number(curRaw),
+            currencyId: requiredFormId(curRaw),
             delay: Math.floor(Number(fd.delay ?? 0)),
             sequence: Math.floor(Number(fd.sequence ?? 10)),
           });
@@ -6024,7 +4610,7 @@ function InventoryClientLoaded({
             params: {
               name,
               qty: Number(fd.qty ?? 1),
-              uomId: Number(uomRaw),
+              uomId: requiredFormId(uomRaw),
               barcode:
                 fd.barcode != null && String(fd.barcode).trim() !== ''
                   ? String(fd.barcode)
@@ -6058,7 +4644,7 @@ function InventoryClientLoaded({
             }
             await csvImports.importProduct.mutateAsync({
               csvData,
-              currencyId: Number(pl.currencyId),
+              currencyId: numericFormId(pl.currencyId),
             });
           }}
         />

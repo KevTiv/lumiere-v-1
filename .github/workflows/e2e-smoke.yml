@@ -53,13 +53,29 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       valid: ${{ steps.scope.outputs.valid }}
-      run_e2e: ${{ steps.scope.outputs.run_e2e }}
+      run_e2e: ${{ steps.scope.outputs.run_e2e == 'true' || steps.guides.outputs.run_guides == 'true' || steps.assistant_history.outputs.run_assistant_history == 'true' }}
+      run_guides: ${{ steps.guides.outputs.run_guides }}
+      run_assistant_history: ${{ steps.assistant_history.outputs.run_assistant_history }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - id: scope
         run: python3 scripts/ci-change-scope.py --github-output "$GITHUB_OUTPUT"
+      - id: guides
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 scripts/guide-lifecycle-scope.py --github-output "$GITHUB_OUTPUT"
+      - id: assistant_history
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 scripts/assistant-history-scope.py --github-output "$GITHUB_OUTPUT"
+      - name: Test guide lifecycle scope
+        run: python3 -m unittest discover -s scripts/tests -p 'test_guide_lifecycle_scope.py'
       - name: Test change classifier
         run: python3 -m unittest discover -s scripts/tests -p 'test_ci_change_scope.py'
       - name: Test domain aggregate certification execution
@@ -73,6 +89,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       configs: ${{ steps.balance.outputs.configs }}
+      full_partitions: ${{ steps.balance.outputs.full_partitions }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -169,6 +186,8 @@ jobs:
         run: |
           python3 scripts/ci-playwright-shards.py --matrix "$MATRIX_CONFIGS" \
             --github-output "$GITHUB_OUTPUT" --report .ci/playwright-shard-plan.json
+          full_partitions=$(jq '[.matrix[] | select(.suite == "full")] | length' .ci/playwright-shard-plan.json)
+          echo "full_partitions=$full_partitions" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: playwright-shard-plan-${{ github.run_id }}
@@ -180,7 +199,7 @@ jobs:
     name: Build exact-commit E2E artifacts
     needs: scope
     if: needs.scope.outputs.run_e2e == 'true'
-    # Playwright 1.59.1 supports Ubuntu 24.04; keep native build and browser hosts aligned.
+    # Keep Playwright browser hosts and native builds on Ubuntu 24.04.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     # Fingerprints and compilation must see the same build-time configuration.
@@ -342,6 +361,9 @@ jobs:
       - name: Fingerprint E2E API inputs
         if: steps.e2e-build-cache.outputs.cache-hit != 'true'
         id: e2e-api-inputs
+        env:
+          # Browser tests use the dev profile but do not use native debug symbols.
+          CARGO_PROFILE_DEV_DEBUG: '0'
         run: |
           set -euo pipefail
           fingerprint="$(python3 scripts/build-fingerprint.py api-ci)"
@@ -361,6 +383,8 @@ jobs:
       - name: Restore native Rust dependencies
         if: steps.e2e-build-cache.outputs.cache-hit != 'true' && steps.e2e-api-cache.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@v2
+        env:
+          CARGO_PROFILE_DEV_DEBUG: '0'
         with:
           shared-key: workspace-native-dev-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-dependency-environment.outputs.image }}
           workspaces: .
@@ -371,6 +395,7 @@ jobs:
       - name: Compile and validate E2E API binaries
         if: steps.e2e-build-cache.outputs.cache-hit != 'true' && steps.e2e-api-cache.outputs.cache-hit != 'true'
         env:
+          CARGO_PROFILE_DEV_DEBUG: '0'
           EXPECTED_API_FINGERPRINT: ${{ steps.e2e-api-inputs.outputs.fingerprint }}
         run: |
           set -euo pipefail
@@ -408,9 +433,9 @@ jobs:
             frontend/web/.next/cache/webpack
             frontend/web/.next/cache/turbopack
             frontend/web/.next/cache/swc
-          key: next-compiler-v1-${{ runner.os }}-node22-${{ hashFiles('frontend/pnpm-lock.yaml', 'frontend/web/next.config.*', 'frontend/web/tsconfig.json') }}-${{ github.sha }}
+          key: next-compiler-v1-${{ runner.os }}-node26-${{ hashFiles('frontend/pnpm-lock.yaml', 'frontend/web/next.config.*', 'frontend/web/tsconfig.json') }}-${{ github.sha }}
           restore-keys: |
-            next-compiler-v1-${{ runner.os }}-node22-${{ hashFiles('frontend/pnpm-lock.yaml', 'frontend/web/next.config.*', 'frontend/web/tsconfig.json') }}-
+            next-compiler-v1-${{ runner.os }}-node26-${{ hashFiles('frontend/pnpm-lock.yaml', 'frontend/web/next.config.*', 'frontend/web/tsconfig.json') }}-
 
       - name: Build exact-commit E2E artifacts
         if: steps.e2e-build-cache.outputs.cache-hit != 'true'
@@ -436,7 +461,7 @@ jobs:
     name: Playwright smoke (${{ matrix.config.suite }}${{ matrix.config.shard && format(' {0}', matrix.config.shard) || matrix.config.slot && format(' {0}', matrix.config.slot) || '' }})
     needs: [scope, plan, build-e2e]
     if: needs.plan.result == 'success' && needs.build-e2e.result == 'success' && needs.scope.outputs.run_e2e == 'true'
-    # Playwright 1.59.1 supports Ubuntu 24.04; keep native build and browser hosts aligned.
+    # Keep Playwright browser hosts and native builds on Ubuntu 24.04.
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     services:
@@ -501,8 +526,8 @@ jobs:
           key: ${{ steps.playwright-browsers.outputs.key }}
 
       - name: Install Playwright Chromium
-        working-directory: frontend/web
-        run: pnpm exec playwright install --with-deps chromium
+        timeout-minutes: 12
+        uses: ./.github/actions/install-playwright-chromium
 
       - name: Start the quotation PDF renderer
         env:
@@ -578,6 +603,8 @@ jobs:
           E2E_WORKERS: '1'
           E2E_PARTITION: ${{ matrix.config.shard || '1/1' }}
           E2E_BROWSER_READY: '1'
+          # This job provisions its own loopback seed and first-org personas.
+          E2E_ALPHA_FIRST_SALE_CI_FIXTURE: ${{ github.event_name == 'pull_request' && '1' || '0' }}
           PLAYWRIGHT_TIMINGS_OUTPUT: playwright-timings.json
           # One bounded certification run for the COV-06 scheduler stack; only
           # shard 1 pays for the heavyweight aggregate reducer.
@@ -647,10 +674,177 @@ jobs:
           path: .tmp/e2e/
           retention-days: 7
 
+  guide-lifecycle:
+    name: Authenticated guide lifecycle
+    needs: [scope, build-e2e]
+    if: needs.scope.outputs.run_guides == 'true' && needs.build-e2e.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: lumiere
+          POSTGRES_USER: lumiere
+          POSTGRES_PASSWORD: lumiere
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U lumiere -d lumiere"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    env:
+      STDB_HOST: http://127.0.0.1:3000
+      STDB_MODULE: lumiere-v1-local-e2e
+      LUMIERE_API_SERVER_URL: http://127.0.0.1:8082
+      PG_HOST: 127.0.0.1
+      PG_PORT: "5432"
+      PG_DATABASE: lumiere
+      PG_USER: lumiere
+      PG_PASSWORD: lumiere
+      PG_TLS_MODE: disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: ./.github/actions/setup-spacetime-cli
+        with:
+          version: ${{ env.SPACETIME_CLI_VERSION }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/prepare-contracts
+      - name: Identify Rust dependency cache environment
+        id: rust-dependency-environment
+        run: |
+          set -euo pipefail
+          : "${ImageOS:?runner image must be identified}"
+          : "${ImageVersion:?runner image version must be identified}"
+          printf 'image=%s-%s\n' "$ImageOS" "$ImageVersion" >> "$GITHUB_OUTPUT"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: workspace-native-dev-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-dependency-environment.outputs.image }}
+          workspaces: .
+          cache-workspace-crates: false
+          cache-bin: false
+          cache-on-failure: false
+      - name: Prepare pinned contracts and compile actual guide retrieval probe
+        run: |
+          make contracts-staging-from-pinned
+          cargo test --locked -p ai-gateway --bin gateway real_authority_guides_lifecycle --no-run
+      - uses: actions/download-artifact@v4
+        with:
+          name: e2e-build-${{ github.sha }}
+          path: .ci
+      - name: Install and verify exact-commit E2E artifacts
+        run: scripts/e2e-ci-artifact.sh install "$GITHUB_SHA"
+      - name: Run actual authenticated save, retrieval, revocation and restart lifecycle
+        run: |
+          node --test scripts/tests/test-guide-lifecycle.mjs
+          node scripts/run-guide-lifecycle.mjs
+      - name: Upload guide lifecycle evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guide-lifecycle-${{ github.sha }}
+          path: .tmp/guide-lifecycle/
+          if-no-files-found: warn
+          retention-days: 7
+
+  assistant-history:
+    name: Assistant long-thread acceptance
+    needs: [scope, build-e2e]
+    if: needs.scope.outputs.run_assistant_history == 'true' && needs.build-e2e.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: lumiere
+          POSTGRES_USER: lumiere
+          POSTGRES_PASSWORD: lumiere
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U lumiere -d lumiere"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+      qdrant:
+        image: qdrant/qdrant:v1.17.0
+        ports:
+          - 6334:6334
+    env:
+      STDB_HOST: http://127.0.0.1:3000
+      STDB_MODULE: lumiere-v1-local-e2e
+      LUMIERE_API_SERVER_URL: http://127.0.0.1:8082
+      LUMIERE_AI_GATEWAY_URL: http://127.0.0.1:8080
+      PLAYWRIGHT_BASE_URL: http://127.0.0.1:3100
+      PG_HOST: 127.0.0.1
+      PG_PORT: "5432"
+      PG_DATABASE: lumiere
+      PG_USER: lumiere
+      PG_PASSWORD: lumiere
+      PG_TLS_MODE: disable
+      QDRANT_URL: http://127.0.0.1:6334
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-frontend
+      - uses: ./.github/actions/setup-spacetime-cli
+        with:
+          version: ${{ env.SPACETIME_CLI_VERSION }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/prepare-contracts
+      - name: Identify Rust dependency cache environment
+        id: rust-dependency-environment
+        run: |
+          set -euo pipefail
+          : "${ImageOS:?runner image must be identified}"
+          : "${ImageVersion:?runner image version must be identified}"
+          printf 'image=%s-%s\n' "$ImageOS" "$ImageVersion" >> "$GITHUB_OUTPUT"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: workspace-native-dev-deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust-dependency-environment.outputs.image }}
+          workspaces: .
+          cache-workspace-crates: false
+          cache-bin: false
+          cache-on-failure: false
+      - name: Build Gateway and verify bounded context assembly
+        run: |
+          make contracts-staging-from-pinned
+          cargo build --locked -p ai-gateway --bin gateway
+          python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway routes::rag::conversation::tests
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+      - name: Install Playwright Chromium
+        timeout-minutes: 12
+        uses: ./.github/actions/install-playwright-chromium
+      - uses: actions/download-artifact@v4
+        with:
+          name: e2e-build-${{ github.sha }}
+          path: .ci
+      - name: Verify the exact-commit E2E artifacts
+        run: scripts/e2e-ci-artifact.sh install "$GITHUB_SHA"
+      - name: Measure the authenticated long-thread lifecycle
+        run: node scripts/run-assistant-history-load.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: assistant-history-${{ github.sha }}
+          path: |
+            .tmp/assistant-history/acceptance.json
+            frontend/web/test-results/assistant-history/**/browser-heap.json
+            frontend/web/test-results/assistant-history/**/alpha-history-surfaces.json
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7
+
   gate:
     name: E2E gate
     if: always()
-    needs: [scope, plan, build-e2e, e2e-smoke]
+    needs: [scope, plan, build-e2e, e2e-smoke, guide-lifecycle, assistant-history]
     runs-on: ubuntu-latest
     steps:
       - name: Require scope and E2E result
@@ -662,3 +856,38 @@ jobs:
             true:success:success|false:skipped:skipped) ;;
             *) exit 1 ;;
           esac
+          case "${{ needs.scope.outputs.run_guides }}:${{ needs.guide-lifecycle.result }}" in
+            true:success|false:skipped) ;;
+            *) exit 1 ;;
+          esac
+          case "${{ needs.scope.outputs.run_assistant_history }}:${{ needs.assistant-history.result }}" in
+            true:success|false:skipped) ;;
+            *) exit 1 ;;
+          esac
+
+      # Reuse the full suite's artifacts. A partial PR run cannot certify unrelated modules.
+      - uses: actions/checkout@v4
+        if: needs.e2e-smoke.result == 'success' && needs.plan.outputs.full_partitions > 0
+        with:
+          sparse-checkout: |
+            scripts
+            docs/evidence
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: needs.e2e-smoke.result == 'success' && needs.plan.outputs.full_partitions > 0
+        with:
+          pattern: playwright-timings-full-*
+          path: .ci/lifecycle-timings
+      - name: Verify operator evidence on the tested commit
+        if: needs.e2e-smoke.result == 'success' && needs.plan.outputs.full_partitions > 0
+        env:
+          FULL_PARTITIONS: ${{ needs.plan.outputs.full_partitions }}
+        run: |
+          python3 -B scripts/lifecycle_evidence.py --commit "$GITHUB_SHA" --partitions "$FULL_PARTITIONS" \
+            --reports .ci/lifecycle-timings --output lifecycle-operators.json
+      - uses: actions/upload-artifact@v4
+        if: always() && needs.plan.outputs.full_partitions > 0 && hashFiles('lifecycle-operators.json') != ''
+        with:
+          name: lifecycle-operators-${{ github.sha }}
+          path: lifecycle-operators.json
+          retention-days: 14

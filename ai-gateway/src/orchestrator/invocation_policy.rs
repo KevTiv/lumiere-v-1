@@ -2,6 +2,7 @@ use anyhow::{bail, Result};
 use async_trait::async_trait;
 use serde_json::Value;
 
+use crate::wire_decode::unsigned as numeric_scope_value;
 use crate::{
     harness::{
         audit::{DecisionOutcome, PolicyDecision, PolicyReasonCode},
@@ -311,12 +312,6 @@ fn has_scope_override(value: &Value, organization_id: u64, company_id: u64) -> b
             .any(|value| has_scope_override(value, organization_id, company_id)),
         _ => false,
     }
-}
-
-fn numeric_scope_value(value: &Value) -> Option<u64> {
-    value
-        .as_u64()
-        .or_else(|| value.as_str().and_then(|value| value.parse().ok()))
 }
 
 #[cfg(test)]

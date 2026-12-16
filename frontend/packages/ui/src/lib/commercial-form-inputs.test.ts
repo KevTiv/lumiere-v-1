@@ -9,6 +9,12 @@ void i18n.init({ lng: "en", resources: { en: { translation: {} } }, initImmediat
 const fields = (config: FormConfig) => config.sections.flatMap((section) => section.fields)
 
 describe("CRM task forms", () => {
+  it("admits configured atomic creation on every base CRM create form", () => {
+    for (const form of [newLeadForm(i18n.t), newOpportunityForm(i18n.t), newContactForm(i18n.t)]) {
+      expect(form.customFieldCreateCapability).toBe("atomic-configured-v1")
+      expect(form.customFieldCreateUnavailableMessage).toBeUndefined()
+    }
+  })
   it("starts enquiries as new and keeps contact constraints while separating optional notes", () => {
     const form = newLeadForm(i18n.t)
     expect(form.sections[0]?.fields.map((field) => field.name)).toEqual(["contactName", "partnerName", "emailFrom", "phone"])

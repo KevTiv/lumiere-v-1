@@ -17,7 +17,7 @@ const manifest = () => ({
 })
 
 function fixture() {
-  const tables = { profiles: [], policies: [], agents: [], configs: [], prices: [], budgets: [], calibration: [] }
+  const tables = { profiles: [], policies: [], agents: [], configs: [], prices: [], budgets: [], calibration: [], surfaces: [], surfaceConfigs: [] }
   const writes = []
   const client = {
     async verifyTarget(org) { assert.equal(org, 9) },
@@ -27,12 +27,12 @@ function fixture() {
     },
     async sql(sql, role) {
       if (sql.includes('FROM company ')) return [{ id: 3, organization_id: 9 }]
-      if (sql.includes('FROM ai_skill ')) return [{ id: 8, organization_id: 0, is_active: true }]
-      if (sql.includes('FROM ai_skill_release ')) return [{ id: 5, skill_version_id: 6 }]
+      if (sql.includes('FROM ai_skill ') && !sql.includes("skill_key = 'report_analysis'")) return tables.surfaces
+      if (sql.includes('FROM ai_skill ')) return [{ id: 8, skill_key: 'report_analysis', organization_id: 0, is_active: true }]
       if (sql.includes('FROM ai_model_profile ')) return tables.profiles.filter(row => sql.includes(`'${row.profile_key}'`))
       if (sql.includes('FROM ai_intelligence_policy ')) return tables.policies
       if (sql.includes('FROM ai_agent ')) return tables.agents
-      if (sql.includes('FROM ai_skill_config ')) return tables.configs
+      if (sql.includes('FROM ai_skill_config ')) return sql.includes('AND skill_id =') ? tables.configs : [...tables.configs, ...tables.surfaceConfigs]
       if (sql.includes('FROM ai_spend_price_snapshot_read ')) {
         assert.equal(role, 'spend')
         return tables.prices.filter(row => sql.includes(`'${row.model}'`))
@@ -52,6 +52,13 @@ function fixture() {
         const params = args[2]
         tables.prices.push({ ...params, version: tables.prices.length + 1 })
         if (!tables.budgets.length) tables.budgets.push({ ...params, settled_units: 77, outstanding_units: 23 })
+      } else if (name === 'provision_ai_company_defaults') {
+        assert.deepEqual(args, [9, 3, 12, 'mistral-pilot@1'])
+        assert.equal(tables.calibration.length, 1, 'bootstrap must register built-ins first')
+        assert.equal(tables.budgets.length, 1, 'share the funded agent')
+        assert.equal(tables.prices.length, 2, 'pricing must be provisioned first')
+        tables.surfaceConfigs = tables.surfaces.map(row => ({ skill_id: row.id, company_id: { some: 3 }, is_enabled: true, config_json: JSON.stringify({ defaultAgentId: 12 }) }))
+        tables.agents[0].allowed_actions = ['skill_run', 'chat', 'form_suggest', 'action_draft']
       } else if (name === 'upsert_ai_skill_config') tables.configs.splice(0, 1, { ...args[1] })
       else throw new Error(`unexpected reducer ${name}`)
     },
@@ -59,6 +66,7 @@ function fixture() {
       writes.push('bootstrap')
       assert.deepEqual(body, { orgId: 9, intelligencePolicyRef: 'mistral-pilot@1' })
       tables.calibration = [{ id: 1 }]
+      tables.surfaces = ['rag_generation', 'form_suggestion', 'action_draft_generation'].map((skill_key, index) => ({ id: 20 + index, organization_id: 9, skill_key, is_active: true }))
     },
   }
   return { tables, writes, client }
@@ -81,6 +89,8 @@ test('apply is idempotent, preserves counters and scoped settings, and verifies 
   assert.equal(first.applied, true)
   assert.equal(first.readyForKey, true)
   assert.equal(first.agentId, 12)
+  assert.equal(writes.at(-1), 'provision_ai_company_defaults')
+  assert.ok(tables.agents[0].allowed_actions.includes('chat'))
   const state = structuredClone(tables)
   writes.length = 0
   assert.equal((await provision(manifest(), client, true)).readyForKey, true)
@@ -94,14 +104,21 @@ test('apply is idempotent, preserves counters and scoped settings, and verifies 
 })
 
 test('wrong company, immutable drift, disabled skill and unregistered reader fail before writes', async () => {
-  for (const kind of ['company', 'profile', 'policy', 'disabled', 'reader', 'release', 'price', 'budget']) {
+  for (const kind of ['company', 'profile', 'policy', 'disabled', 'reader', 'catalog-disabled', 'inherited-disabled', 'price', 'budget']) {
     const { client, tables, writes } = fixture()
     if (kind === 'company') { const base = client.sql; client.sql = async (...args) => args[0].includes('FROM company ') ? [{ id: 3, organization_id: 10 }] : base(...args) }
     if (kind === 'profile') tables.profiles.push({ ...profilesFor(manifest())[0], model: 'different', is_active: true })
     if (kind === 'policy') tables.policies.push({ ...policyFor(manifest()), default_review_profile: 'unreviewed@1', is_active: true })
     if (kind === 'disabled') tables.configs.push({ company_id: [0, 3], is_enabled: false, config_json: '{}' })
+    if (kind === 'inherited-disabled') tables.configs.push({ company_id: { none: [] }, is_enabled: false, config_json: '{}' })
     if (kind === 'reader') client.verifyTarget = async () => { throw new Error('reader not registered') }
-    if (kind === 'release') { const base = client.sql; client.sql = async (...args) => args[0].includes('FROM ai_skill_release ') ? [] : base(...args) }
+    if (kind === 'catalog-disabled') {
+      const base = client.sql
+      client.sql = async (...args) => args[0].includes("skill_key = 'report_analysis'") ? [
+        { id: 8, skill_key: 'report_analysis', organization_id: 0, is_active: true },
+        { id: 10, skill_key: 'report_analysis', organization_id: 9, is_active: false },
+      ] : base(...args)
+    }
     if (kind === 'price' || kind === 'budget') {
       await provision(manifest(), client, true)
       writes.length = 0
@@ -229,7 +246,11 @@ test('provisioning payloads match the immutable released parameter contracts', a
   const { client } = fixture()
   const call = client.call
   client.call = async (name, args) => {
-    assert.deepEqual(Object.keys(args.at(-1)).sort(), fields(name), name)
+    if (name !== 'provision_ai_company_defaults') {
+      assert.deepEqual(Object.keys(args.at(-1)).sort(), fields(name), name)
+    } else {
+      assert.deepEqual(args, [9, 3, 12, 'mistral-pilot@1'])
+    }
     return call(name, args)
   }
   await provision(manifest(), client, true)
@@ -271,4 +292,191 @@ test('live SQL identity product is checked against the authenticated reader', as
     matches = false
     await assert.rejects(client.verifyTarget(9), /not registered/)
   }
+})
+
+
+test('surface setup read-back detects an unconfirmed reducer and does not retry it', async () => {
+  const { client, writes } = fixture()
+  const call = client.call
+  client.call = async (name, args) => {
+    if (name === 'provision_ai_company_defaults') { writes.push(name); return }
+    return call(name, args)
+  }
+  await assert.rejects(provision(manifest(), client, true), /read-back incomplete: surface:/)
+  assert.equal(writes.filter(name => name === 'provision_ai_company_defaults').length, 1)
+})
+
+test('surface check honors inherited disablement and custom company agent bindings', async () => {
+  const { client, tables, writes } = fixture()
+  await provision(manifest(), client, true)
+  tables.surfaceConfigs[0] = { skill_id: 20, company_id: { none: [] }, is_enabled: false, config_json: '{}' }
+  tables.surfaceConfigs[1].config_json = '{"default_agent_id":99}'
+  const before = structuredClone(tables)
+  writes.length = 0
+  assert.equal((await provision(manifest(), client)).readyForKey, true)
+  assert.deepEqual(tables, before)
+  assert.deepEqual(writes, [])
+})
+
+
+test('explicit policy-only surface override is preserved and reported for review', async () => {
+  const { client, tables, writes } = fixture()
+  await provision(manifest(), client, true)
+  tables.surfaceConfigs[0].config_json = '{"intelligencePolicyRef":"custom@2"}'
+  writes.length = 0
+  const result = await provision(manifest(), client)
+  assert.equal(result.readyForKey, false)
+  assert.ok(result.missing.includes('surface:rag_generation:explicit-override-needs-review'))
+  assert.deepEqual(result.generationSurfaces[0], { key: 'rag_generation', status: 'blocked_override' })
+  assert.deepEqual(writes, [])
+})
+
+test('metered embedding provisioning checks, applies idempotently, upgrades existing agents, and rejects rate drift', async () => {
+  const { client, tables, writes } = fixture()
+  tables.meteredPrices = []
+  const baseSql = client.sql
+  client.sql = async (sql, role) => {
+    if (sql.includes('FROM ai_metered_price_read ')) {
+      assert.equal(role, 'spend')
+      return tables.meteredPrices
+    }
+    return baseSql(sql, role)
+  }
+  const baseCall = client.call
+  client.call = async (name, args) => {
+    if (name === 'configure_ai_metered_price') {
+      writes.push(name)
+      const params = args[2]
+      tables.meteredPrices.push({
+        id: tables.meteredPrices.length + 1, organization_id: args[0], agent_id: args[1],
+        ...params, version: tables.meteredPrices.length + 1,
+      })
+      return
+    }
+    if (name === 'set_ai_agent_model') {
+      writes.push(name)
+      if (!tables.agents[0].allowed_models.includes(args[2])) tables.agents[0].allowed_models.push(args[2])
+      return
+    }
+    if (name === 'set_ai_agent_action') {
+      writes.push(name)
+      if (!tables.agents[0].allowed_actions.includes(args[2])) tables.agents[0].allowed_actions.push(args[2])
+      return
+    }
+    if (name === 'provision_ai_company_defaults') {
+      await baseCall(name, args)
+      for (const action of ['embedding_query', 'embedding_index']) {
+        if (!tables.agents[0].allowed_actions.includes(action)) tables.agents[0].allowed_actions.push(action)
+      }
+      return
+    }
+    return baseCall(name, args)
+  }
+  client.runtime = async (body, models) => {
+    assert.equal(body.agentId, 12)
+    assert.deepEqual(models, ['fixture-primary', 'fixture-review'])
+  }
+
+  const embedManifest = { ...manifest(), embeddingUnitsPer1k: 120 }
+  const dryRun = await provision(embedManifest, client)
+  assert.equal(dryRun.readyForKey, false)
+  assert.ok(dryRun.missing.includes('meter:mistral-embed:tokens'))
+  assert.deepEqual(writes, [])
+
+  const applied = await provision(embedManifest, client, true)
+  assert.equal(applied.readyForKey, true)
+  assert.ok(writes.includes('configure_ai_metered_price'))
+  assert.equal(tables.meteredPrices.length, 1)
+  assert.equal(tables.meteredPrices[0].units_per_1_k, 120)
+
+  writes.length = 0
+  const replay = await provision(embedManifest, client, true)
+  assert.equal(replay.readyForKey, true)
+  assert.ok(!writes.includes('configure_ai_metered_price'))
+  assert.equal(tables.meteredPrices.length, 1)
+
+  // Drift in existing metered price fails closed before writes.
+  tables.meteredPrices[0].units_per_1_k = 999
+  writes.length = 0
+  await assert.rejects(provision(embedManifest, client, true), /metered embedding price differs/)
+  assert.deepEqual(writes, [])
+
+  // Upgrading an existing agent missing mistral-embed model/actions and meter.
+  tables.meteredPrices = []
+  tables.agents[0].allowed_models = ['fixture-primary', 'fixture-review']
+  tables.agents[0].allowed_actions = ['skill_run', 'chat', 'form_suggest', 'action_draft']
+  const missingUpgrade = await provision(embedManifest, client)
+  assert.equal(missingUpgrade.readyForKey, false)
+  assert.ok(missingUpgrade.missing.includes('model:mistral-embed'))
+  assert.ok(missingUpgrade.missing.includes('action:embedding_query'))
+  assert.ok(missingUpgrade.missing.includes('action:embedding_index'))
+  assert.ok(missingUpgrade.missing.includes('meter:mistral-embed:tokens'))
+
+  writes.length = 0
+  const upgraded = await provision(embedManifest, client, true)
+  assert.equal(upgraded.readyForKey, true)
+  assert.ok(writes.includes('set_ai_agent_model'))
+  assert.ok(writes.includes('set_ai_agent_action'))
+  assert.ok(writes.includes('configure_ai_metered_price'))
+})
+
+test('renewalMode checks surface missing prepaid or managed rollover prerequisites and warnings', async () => {
+  const { client, tables, writes } = fixture()
+  tables.ownerConfigs = []
+  tables.prepaidAccounts = []
+  tables.managedEnrollments = []
+  const baseSql = client.sql
+  client.sql = async (sql, role) => {
+    if (sql.includes('FROM ai_owner_configuration_read ')) {
+      assert.equal(role, 'spend')
+      return tables.ownerConfigs
+    }
+    if (sql.includes('FROM ai_prepaid_account ')) return tables.prepaidAccounts
+    if (sql.includes('FROM ai_managed_enrollment ')) return tables.managedEnrollments
+    return baseSql(sql, role)
+  }
+
+  // Legacy manifest without embedding/renewalMode stays ready but emits warnings.
+  const legacy = await provision(manifest(), client, true)
+  assert.equal(legacy.readyForKey, true)
+  assert.equal(legacy.warnings.length, 2)
+
+  // Prepaid renewalMode fails check when owner configuration or prepaid account is missing.
+  writes.length = 0
+  const prepaidCheck = await provision({ ...manifest(), renewalMode: 'prepaid' }, client)
+  assert.equal(prepaidCheck.readyForKey, false)
+  assert.ok(prepaidCheck.missing.includes('renewal:owner-configuration'))
+  assert.ok(prepaidCheck.missing.includes('renewal:prepaid-account'))
+  assert.deepEqual(writes, [])
+
+  tables.ownerConfigs.push({ agent_id: 12, organization_id: 9, monthly_limit_units: 1_000_000, currency: 'USD' })
+  tables.prepaidAccounts.push({ agent_id: 12, currency: 'USD', is_enabled: true })
+  const prepaidReady = await provision({ ...manifest(), renewalMode: 'prepaid' }, client)
+  assert.equal(prepaidReady.readyForKey, true)
+
+  // Managed renewalMode checks ai_managed_enrollment.
+  const managedCheck = await provision({ ...manifest(), renewalMode: 'managed' }, client)
+  assert.equal(managedCheck.readyForKey, false)
+  assert.ok(managedCheck.missing.includes('renewal:managed-enrollment'))
+  tables.managedEnrollments.push({ agent_id: 12, is_enabled: true })
+  const managedReady = await provision({ ...manifest(), renewalMode: 'managed' }, client)
+  assert.equal(managedReady.readyForKey, true)
+})
+
+test('catalog verification checks mistral-embed when embeddingUnitsPer1k is configured', async () => {
+  const config = { ...manifest(), embeddingUnitsPer1k: 120 }
+  const baseData = [config.primary, config.review].map(profile => ({
+    id: profile.model, max_context_length: 32000,
+    capabilities: { completion_chat: true, function_calling: true },
+  }))
+  await assert.rejects(
+    verifyMistralCatalog(config, 'key', async () => Response.json({ data: baseData })),
+    /mistral-embed/,
+  )
+  assert.deepEqual(
+    await verifyMistralCatalog(config, 'key', async () => Response.json({ data: [...baseData, { id: 'mistral-embed' }] })),
+    { catalogVerified: true, billableCalls: 0 },
+  )
+  assert.throws(() => validateManifest({ ...manifest(), embeddingUnitsPer1k: 0 }), /embeddingUnitsPer1k/)
+  assert.throws(() => validateManifest({ ...manifest(), renewalMode: 'invalid' }), /renewalMode/)
 })

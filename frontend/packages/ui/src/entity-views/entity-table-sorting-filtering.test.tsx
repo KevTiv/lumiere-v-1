@@ -35,7 +35,7 @@ const baseConfig: EntityTableConfig = {
     { key: "total", label: "Total", sortable: true },
     { key: "state", label: "State" },
   ],
-  filters: [{ key: "state", label: "State", options: [{ value: "Draft", label: "Draft" }] }],
+  filters: [{ key: "state", label: "State", type: "select", options: [{ value: "Draft", label: "Draft" }] }],
 }
 
 const rows: EntityRow[] = [
@@ -59,24 +59,25 @@ const drawnIds = () =>
     .map((row) => row.getAttribute("data-testid")!.replace("entity-row-", ""))
 
 const header = (name: string) => screen.getByRole("button", { name })
+const columnHeader = (name: string) => screen.getByRole("columnheader", { name })
 
 describe("EntityTable sorting", () => {
   it("draws newest first until a column is chosen, with no column marked sorted", () => {
     renderTable()
 
     expect(drawnIds()).toEqual(["3", "2", "1"])
-    expect(header("Name").getAttribute("aria-sort")).toBe("none")
+    expect(columnHeader("Name").getAttribute("aria-sort")).toBe("none")
   })
 
   it("sorts ascending on the first click, descending on the second", () => {
     renderTable()
 
     fireEvent.click(header("Name"))
-    expect(header("Name").getAttribute("aria-sort")).toBe("ascending")
+    expect(columnHeader("Name").getAttribute("aria-sort")).toBe("ascending")
     expect(drawnIds()).toEqual(["2", "1", "3"])
 
     fireEvent.click(header("Name"))
-    expect(header("Name").getAttribute("aria-sort")).toBe("descending")
+    expect(columnHeader("Name").getAttribute("aria-sort")).toBe("descending")
     expect(drawnIds()).toEqual(["3", "1", "2"])
   })
 
@@ -96,18 +97,29 @@ describe("EntityTable sorting", () => {
     fireEvent.click(header("Name"))
     fireEvent.click(header("Total"))
 
-    expect(header("Name").getAttribute("aria-sort")).toBe("none")
-    expect(header("Total").getAttribute("aria-sort")).toBe("ascending")
+    expect(columnHeader("Name").getAttribute("aria-sort")).toBe("none")
+    expect(columnHeader("Total").getAttribute("aria-sort")).toBe("ascending")
   })
 
   it("gives columns that are not sortable no sort button", () => {
     renderTable()
 
     expect(screen.queryByRole("button", { name: "State" })).toBeNull()
+    expect(columnHeader("State").hasAttribute("aria-sort")).toBe(false)
   })
 })
 
 describe("EntityTable search and filters", () => {
+  it("only offers More on a search-only list when an action is available", () => {
+    renderTable({ columns: [{ key: "name", label: "Name" }], filters: [] })
+    expect(screen.queryByTestId("list-actions-toggle")).toBeNull()
+    fireEvent.change(screen.getByRole("textbox", { name: "Search records" }), { target: { value: "Alpha" } })
+    fireEvent.click(screen.getByTestId("list-actions-toggle"))
+    fireEvent.click(screen.getByTestId("entity-clear-filters"))
+    expect(screen.queryByTestId("list-actions-toggle")).toBeNull()
+    expect(drawnIds()).toHaveLength(3)
+  })
+
   it("searches the search keys, including one that is not a column", () => {
     renderTable()
 

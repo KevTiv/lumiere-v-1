@@ -164,3 +164,9 @@ describe("COV-11 expense-sheet exact effects", () => {
     )
   })
 })
+
+it("requires unit states for the sheet and the linked accounting move", () => {
+  const posted = { ...sheet, state: { posted: [] }, accountMoveId: 91n }
+  assert.equal(resolvePostedExpenseSheetEffect([posted], [{ ...move("91"), state: { tag: "Posted", Draft: [] } }], 7n, 8n, 41n), null)
+  assert.equal(resolveExpenseSheetStateEffect([{ ...sheet, state: { Submitted: [1] } }], 7n, 8n, 41n, "Submitted"), null)
+})

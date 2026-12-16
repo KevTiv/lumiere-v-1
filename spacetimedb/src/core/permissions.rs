@@ -6,10 +6,12 @@
 ///          FieldPermission provides column allowlists for read/write.
 ///          PolicySnapshot is a client projection rebuilt on policy mutations.
 ///          UserRoleAssignment links identities to roles within an organization.
+use crate::core::business_changes::write_business_audit;
+use lumiere_policy_core::ai_skills::{is_builtin_skill, USER_SKILL_PERMISSION_PREFIX};
 use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::users::{find_user_profile_for_organization, user_organization};
-use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
+use crate::helpers::{check_permission, AuditLogParams};
 
 // ============================================================================
 // PARAMS TYPES
@@ -864,6 +866,10 @@ fn ensure_identity_may_grant_permissions(
     actor: Identity,
     permissions: &[String],
 ) -> Result<(), String> {
+    if actor == ctx.sender() && crate::core::platform_operator::is_persistent_platform_operator(ctx)
+    {
+        return crate::helpers::check_global_operator_target(ctx, organization_id, "write");
+    }
     let profile = find_user_profile_for_organization(ctx, actor, organization_id)
         .filter(|p| p.is_active)
         .ok_or("Administrator profile is inactive")?;
@@ -1077,9 +1083,10 @@ pub fn create_role(
 
     ensure_identity_may_assign_role(ctx, organization_id, ctx.sender(), &row)?;
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_role",
         AuditLogParams {
             company_id: None,
             table_name: "role",
@@ -1101,7 +1108,7 @@ pub fn create_role(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     touch_policy_snapshots_for_role(ctx, organization_id, row.id);
 
@@ -1247,9 +1254,10 @@ pub fn update_role(
         ..role
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_role",
         AuditLogParams {
             company_id: None,
             table_name: "role",
@@ -1268,7 +1276,7 @@ pub fn update_role(
             changed_fields,
             metadata: None,
         },
-    );
+    )?;
 
     touch_policy_snapshots_for_role(ctx, organization_id, role_id);
 
@@ -1326,9 +1334,10 @@ pub fn grant_field_permission(
         created_at: ctx.timestamp,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "grant_field_permission",
         AuditLogParams {
             company_id: None,
             table_name: "field_permission",
@@ -1350,7 +1359,7 @@ pub fn grant_field_permission(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     touch_policy_snapshots_for_subject(ctx, organization_id, &params.subject);
 
@@ -1386,9 +1395,10 @@ pub fn revoke_field_permission(
 
     ctx.db.field_permission().id().delete(&permission_id);
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "revoke_field_permission",
         AuditLogParams {
             company_id: None,
             table_name: "field_permission",
@@ -1399,11 +1409,52 @@ pub fn revoke_field_permission(
             changed_fields: vec![],
             metadata: None,
         },
-    );
+    )?;
 
     touch_policy_snapshots_for_subject(ctx, organization_id, &subject);
 
     Ok(())
+}
+
+fn require_skill_access_administrator(
+    ctx: &ReducerContext,
+    organization_id: u64,
+) -> Result<(), String> {
+    let caller = ctx.sender();
+    let roles = effective_roles(ctx, organization_id, caller)?;
+    if !crate::core::access_lifecycle::member_is_admin(ctx, organization_id, caller, &roles)
+        || find_user_profile_for_organization(ctx, caller, organization_id)
+            .is_none_or(|profile| !is_interactive_member_profile(&profile))
+    {
+        return Err("Organization administrator required to manage skill access".into());
+    }
+    check_permission(ctx, organization_id, "org_permission", "create")?;
+    check_permission(ctx, organization_id, "org_permission", "delete")
+}
+
+fn is_interactive_member_profile(profile: &crate::core::users::UserProfile) -> bool {
+    profile.is_active
+        && !profile.metadata.as_deref().is_some_and(|metadata| {
+            metadata.contains(lumiere_policy_core::PERSISTENT_PLATFORM_OPERATOR_METADATA_PREFIX)
+        })
+}
+
+fn skill_access_denial_target(
+    params: &GrantOrgPermissionParams,
+) -> Result<Option<Identity>, String> {
+    let Some(skill_key) = params.resource.strip_prefix(USER_SKILL_PERMISSION_PREFIX) else {
+        return Ok(None);
+    };
+    match params.subject {
+        PermissionSubject::User(identity)
+            if is_builtin_skill(skill_key)
+                && params.action == PermissionAction::All
+                && params.effect == PermissionEffect::Deny =>
+        {
+            Ok(Some(identity))
+        }
+        _ => Err("Built-in skill access supports only per-user revocations".into()),
+    }
 }
 
 #[spacetimedb::reducer]
@@ -1417,6 +1468,39 @@ pub fn grant_permission(
 
     if params.resource.is_empty() {
         return Err("resource cannot be empty".to_string());
+    }
+
+    let skill_access_user = skill_access_denial_target(&params)?;
+    if let Some(target) = skill_access_user {
+        require_skill_access_administrator(ctx, organization_id)?;
+        let active_memberships = ctx
+            .db
+            .user_organization()
+            .user_org_by_user()
+            .filter(&target)
+            .filter(|row| row.organization_id == organization_id && row.is_active)
+            .take(2)
+            .count();
+        if active_memberships != 1
+            || find_user_profile_for_organization(ctx, target, organization_id)
+                .is_none_or(|profile| !is_interactive_member_profile(&profile))
+        {
+            return Err("Skill access target must be an active organization user".into());
+        }
+        if ctx
+            .db
+            .org_permission()
+            .perm_by_org()
+            .filter(&organization_id)
+            .any(|row| {
+                row.resource == params.resource
+                    && row.subject == params.subject
+                    && row.action == params.action
+                    && row.effect == params.effect
+            })
+        {
+            return Ok(());
+        }
     }
 
     match params.subject {
@@ -1478,23 +1562,25 @@ pub fn grant_permission(
         return Err("Cannot remove the last organization administrator".into());
     }
 
-    write_audit_log_v2(
+    let mut new_values = serde_json::json!({
+        "resource": params.resource,
+        "action": format!("{:?}", params.action),
+        "effect": format!("{:?}", params.effect),
+    });
+    if let Some(identity) = skill_access_user {
+        new_values["skill_access_user"] = identity.to_hex().to_string().into();
+    }
+    write_business_audit(
         ctx,
         organization_id,
+        "grant_permission",
         AuditLogParams {
             company_id: None,
             table_name: "org_permission",
             record_id: row.id,
             action: "CREATE",
             old_values: None,
-            new_values: Some(
-                serde_json::json!({
-                    "resource": params.resource,
-                    "action": format!("{:?}", params.action),
-                    "effect": format!("{:?}", params.effect),
-                })
-                .to_string(),
-            ),
+            new_values: Some(new_values.to_string()),
             changed_fields: vec![
                 "resource".to_string(),
                 "action".to_string(),
@@ -1502,7 +1588,7 @@ pub fn grant_permission(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     touch_policy_snapshots_for_subject(ctx, organization_id, &params.subject);
 
@@ -1529,14 +1615,19 @@ pub fn revoke_permission(
     }
 
     let subject = row.subject.clone();
-    let old_values = serde_json::json!({
+    let mut old_values = serde_json::json!({
         "resource": row.resource,
         "action": format!("{:?}", row.action),
         "effect": format!("{:?}", row.effect),
-    })
-    .to_string();
+    });
 
     ensure_delegated_admin_may_grant_permission(ctx, organization_id)?;
+    if row.resource.starts_with(USER_SKILL_PERMISSION_PREFIX) {
+        require_skill_access_administrator(ctx, organization_id)?;
+        if let PermissionSubject::User(identity) = &subject {
+            old_values["skill_access_user"] = identity.to_hex().to_string().into();
+        }
+    }
     let had_admin = organization_has_admin(ctx, organization_id);
     ctx.db.org_permission().id().delete(&permission_id);
 
@@ -1544,20 +1635,21 @@ pub fn revoke_permission(
         return Err("Cannot remove the last organization administrator".into());
     }
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "revoke_permission",
         AuditLogParams {
             company_id: None,
             table_name: "org_permission",
             record_id: permission_id,
             action: "DELETE",
-            old_values: Some(old_values),
+            old_values: Some(old_values.to_string()),
             new_values: None,
             changed_fields: vec![],
             metadata: None,
         },
-    );
+    )?;
 
     touch_policy_snapshots_for_subject(ctx, organization_id, &subject);
 
@@ -1590,9 +1682,10 @@ pub fn create_sod_conflict_rule(
         metadata: params.metadata.clone(),
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_sod_conflict_rule",
         AuditLogParams {
             company_id: None,
             table_name: "sod_conflict_rule",
@@ -1610,7 +1703,7 @@ pub fn create_sod_conflict_rule(
             changed_fields: vec!["permission_a".to_string(), "permission_b".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1685,9 +1778,10 @@ pub fn update_sod_conflict_rule(
         ..rule
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_sod_conflict_rule",
         AuditLogParams {
             company_id: None,
             table_name: "sod_conflict_rule",
@@ -1709,7 +1803,7 @@ pub fn update_sod_conflict_rule(
             changed_fields,
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1752,9 +1846,10 @@ pub fn grant_delegated_admin_scope(
         metadata: params.metadata.clone(),
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "grant_delegated_admin_scope",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "delegated_admin_scope",
@@ -1771,7 +1866,7 @@ pub fn grant_delegated_admin_scope(
             changed_fields: vec!["user_identity".to_string(), "company_id".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1814,9 +1909,10 @@ pub fn revoke_delegated_admin_scope(
             ..scope
         });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "revoke_delegated_admin_scope",
         AuditLogParams {
             company_id: Some(scope.company_id),
             table_name: "delegated_admin_scope",
@@ -1834,7 +1930,7 @@ pub fn revoke_delegated_admin_scope(
             changed_fields: vec!["is_active".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1899,9 +1995,10 @@ pub fn assign_role(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "assign_role",
         AuditLogParams {
             company_id: None,
             table_name: "user_role_assignment",
@@ -1923,7 +2020,7 @@ pub fn assign_role(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     touch_policy_snapshot_for_user(ctx, organization_id, user_identity);
 
@@ -2001,9 +2098,10 @@ pub fn revoke_role(
             ..assignment
         });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "revoke_role",
         AuditLogParams {
             company_id: None,
             table_name: "user_role_assignment",
@@ -2021,7 +2119,7 @@ pub fn revoke_role(
             changed_fields: vec!["is_active".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     touch_policy_snapshot_for_user(ctx, organization_id, user_identity);
 

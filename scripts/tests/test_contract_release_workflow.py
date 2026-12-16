@@ -46,6 +46,14 @@ class ContractReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("ref: ${{ inputs.source_ref || github.event.pull_request.head.sha || github.sha }}", shared)
         self.assertNotIn("source_ref:", release)
 
+    def test_release_checks_presentation_schemas_before_skipping_an_unchanged_ir(self):
+        release = (ROOT / ".github/workflows/release-contracts.yml").read_text()
+        decision = release.split("        id: changes\n", 1)[1].split('echo "release=false"', 1)[0]
+        self.assertIn(
+            'diff -rq "$CHECKOUT/manifests/presentation" .contracts-staging/manifests/presentation',
+            decision,
+        )
+
     def test_release_uses_prepared_staging_and_cached_candidate_checks(self):
         release = (ROOT / ".github/workflows/release-contracts.yml").read_text()
         publisher = (ROOT / "scripts/publish-contracts.sh").read_text()
@@ -65,6 +73,15 @@ class ContractReleaseWorkflowTests(unittest.TestCase):
         self.assertNotIn('sed -i "s/tag =', release)
         self.assertIn("--sort=name --mtime='UTC 1970-01-01'", packager)
         self.assertIn('sha256sum "$ARCHIVE"', packager)
+
+    def test_release_refreshes_browser_operations_after_installing_the_new_pin(self):
+        release = (ROOT / ".github/workflows/release-contracts.yml").read_text()
+        pin = release.split("      - name: Pin the release\n", 1)[1]
+        install = pin.index("pnpm --dir frontend install --frozen-lockfile")
+        regenerate = pin.index("pnpm --dir frontend contracts:generate-browser-operations")
+        self.assertLess(install, regenerate)
+        commit = release.split("      - name: Commit the pin\n", 1)[1]
+        self.assertIn("frontend/packages/stdb/src/generated/browser-operation-ids.ts", commit)
 
 
 if __name__ == "__main__":

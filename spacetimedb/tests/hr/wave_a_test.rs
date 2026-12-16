@@ -11,15 +11,14 @@ use crate::hr::employees::{
     archive_employee, create_employee, hr_employee, update_employee, CreateEmployeeParams,
     HrEmployee, UpdateEmployeeParams,
 };
+use crate::hr::integrations::{
+    apply_hr_integration_intent, create_hr_integration_intent, hr_integration_intent,
+    record_hr_integration_result, CreateHrIntegrationIntentParams, RecordHrIntegrationResultParams,
+};
 use crate::hr::leaves::{
     approve_leave, create_leave_request, create_leave_type, hr_leave, hr_leave_allocation,
     hr_leave_type, refuse_leave, submit_leave, CreateLeaveRequestParams, CreateLeaveTypeParams,
     HrLeave,
-};
-use crate::hr::integrations::{
-    apply_hr_integration_intent, create_hr_integration_intent, hr_integration_intent,
-    record_hr_integration_result, CreateHrIntegrationIntentParams,
-    RecordHrIntegrationResultParams,
 };
 use crate::hr::offboarding::{
     complete_offboarding_item, start_offboarding, ArchiveEmployeeParams,
@@ -350,9 +349,7 @@ pub fn test_company_isolation_on_leave_and_payslip(ctx: &ReducerContext) -> Resu
     Ok(())
 }
 
-pub fn test_payslip_approval_rejects_self_approval(
-    ctx: &ReducerContext,
-) -> Result<(), String> {
+pub fn test_payslip_approval_rejects_self_approval(ctx: &ReducerContext) -> Result<(), String> {
     ensure_test_superuser(ctx)?;
     let fixture = OrgFixture::seed_minimal(ctx)?;
     let employee_id = seed_employee(ctx, &fixture, "Payroll Self Approval Emp")?;
@@ -1227,4 +1224,168 @@ pub fn test_leave_approval_rejects_replay_and_self_approval(
         approve_leave(ctx, org, company, own)
     })?;
     Ok(())
+}
+
+pub fn test_approved_leave_cancellation(ctx: &ReducerContext) -> Result<(), String> {
+    use crate::core::business_changes::business_change;
+    use crate::hr::leaves::{cancel_approved_leave, reset_leave_to_draft};
+
+    let fixture = OrgFixture::seed_minimal(ctx)?;
+    let (org, company) = (fixture.organization_id, fixture.company_id);
+    let employee_id = seed_employee(ctx, &fixture, "Cancellation employee")?;
+    let kind = seed_leave_type(ctx, &fixture, "Cancellation type", 15.0)?;
+    let id = create_draft_leave(ctx, &fixture, employee_id, kind, 2.5, "original notes")?;
+    let other = create_draft_leave(ctx, &fixture, employee_id, kind, 1.0, "another request")?;
+    let cancel = |reason: &str| cancel_approved_leave(ctx, org, company, id, reason.into());
+    let reason = "Changed travel dates";
+    submit_leave(ctx, org, company, id)?;
+    submit_leave(ctx, org, company, other)?;
+    approve_leave(ctx, org, company, id)?;
+    let approved = leave_row(ctx, id)?;
+    for invalid in ["   ".to_string(), "a".repeat(501)] {
+        expect_rejected_unchanged(ctx, id, "bad reason", "reason", || cancel(&invalid))?;
+    }
+    let foreign = OrgFixture::seed_minimal(ctx)?;
+    expect_rejected_unchanged(ctx, id, "foreign scope", "not found", || {
+        cancel_approved_leave(
+            ctx,
+            foreign.organization_id,
+            foreign.company_id,
+            id,
+            reason.into(),
+        )
+    })?;
+    let employee = || {
+        ctx.db
+            .hr_employee()
+            .id()
+            .find(&employee_id)
+            .ok_or("missing employee")
+    };
+    ctx.db.hr_employee().id().update(HrEmployee {
+        user_id: Some(ctx.sender()),
+        ..employee()?
+    });
+    expect_rejected_unchanged(ctx, id, "self cancellation", "own approved", || {
+        cancel(reason)
+    })?;
+    let manager = seed_employee(ctx, &fixture, "Different reporting manager")?;
+    ctx.db.hr_employee().id().update(HrEmployee {
+        user_id: None,
+        parent_id: Some(manager),
+        ..employee()?
+    });
+    expect_rejected_unchanged(ctx, id, "wrong manager", "manager", || cancel(reason))?;
+    ctx.db.hr_employee().id().update(HrEmployee {
+        parent_id: None,
+        ..employee()?
+    });
+
+    ctx.db.hr_leave().id().update(HrLeave {
+        second_approver_id: Some(Identity::__dummy()),
+        ..leave_row(ctx, id)?
+    });
+    expect_rejected_unchanged(ctx, id, "dual approval", "additional approval", || {
+        cancel(reason)
+    })?;
+    ctx.db.hr_leave().id().update(HrLeave {
+        second_approver_id: None,
+        ..leave_row(ctx, id)?
+    });
+
+    cancel("  Changed travel dates  ")?;
+    cancel(reason)?;
+    let saved = leave_row(ctx, id)?;
+    if saved
+        != (HrLeave {
+            state: HrLeaveState::Cancelled,
+            ..approved
+        })
+    {
+        return Err("Cancellation changed the original request or approval evidence".into());
+    }
+    let allocation = ctx
+        .db
+        .hr_leave_allocation()
+        .leave_allocation_by_employee()
+        .filter(&employee_id)
+        .find(|a| a.leave_type_id == kind)
+        .ok_or("missing leave allocation")?;
+    if allocation.used_days != 1.0 {
+        return Err("Cancellation did not preserve the other reservation".into());
+    }
+    let receipts: Vec<_> = ctx
+        .db
+        .business_change()
+        .business_change_by_record()
+        .filter((&org, &"hr_leave".to_string(), &id))
+        .filter(|r| r.operation == "cancel_approved_leave")
+        .collect();
+    let [receipt] = receipts.as_slice() else {
+        return Err("Expected one cancellation receipt".into());
+    };
+    let audit = ctx
+        .db
+        .audit_log()
+        .id()
+        .find(&receipt.audit_log_id)
+        .ok_or("missing cancellation audit")?;
+    if !receipt.changes_json.contains(reason)
+        || receipt.actor_identity != ctx.sender()
+        || audit.new_values.is_some()
+        || audit.old_values.is_some()
+        || audit
+            .metadata
+            .as_deref()
+            .is_some_and(|s| s.contains(reason))
+    {
+        return Err("Cancellation reason must be captured privately".into());
+    }
+    expect_rejected_unchanged(ctx, id, "replay conflict", "different reason", || {
+        cancel("Changed reason")
+    })?;
+    expect_rejected_unchanged(ctx, id, "reset cancelled", "Cancelled", || {
+        reset_leave_to_draft(ctx, org, company, id)
+    })?;
+    expect_rejected_unchanged(ctx, id, "refuse cancelled", "Cancelled", || {
+        refuse_leave(ctx, org, company, id)
+    })?;
+    expect_rejected_unchanged(ctx, id, "resubmit cancelled", "Draft", || {
+        submit_leave(ctx, org, company, id)
+    })?;
+    expect_rejected_unchanged(ctx, id, "approve cancelled", "Cancelled", || {
+        approve_leave(ctx, org, company, id)
+    })?;
+
+    approve_leave(ctx, org, company, other)?;
+    create_payslip(
+        ctx,
+        org,
+        CreatePayslipParams {
+            company_id: Some(company),
+            employee_id,
+            struct_id: seed_payroll_structure(ctx, &fixture)?,
+            date_from: ctx.timestamp,
+            date_to: ctx.timestamp + Duration::from_secs(86400),
+            basic_wage: 5000.0,
+            contract_id: None,
+            notes: None,
+        },
+    )?;
+    confirm_payslip(
+        ctx,
+        org,
+        latest_payslip_for_employee(ctx, &fixture, employee_id)?,
+        ConfirmPayslipParams {
+            company_id: Some(company),
+            gross_wage: 5000.0,
+            net_wage: 4000.0,
+            calculation_source: "manual".into(),
+        },
+    )?;
+    expect_rejected_unchanged(ctx, other, "payroll lock", "locked payroll", || {
+        cancel_approved_leave(ctx, org, company, other, reason.into())
+    })?;
+    // An identical retry is still a no-op after payroll closes.
+    cancel(reason)
 }

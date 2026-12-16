@@ -17,10 +17,26 @@ test.describe("Phase 11 missing modules smoke", { tag: "@phase-11" }, () => {
     await expectNoAppError(page)
   })
 
-  test("forensics view loads reports tab", async ({ page }) => {
+  test("forensics switches audit sources and loads the selected activity", async ({ page }) => {
     await gotoModule(page, "/forensics")
-    await expect(page.getByRole("tab", { name: /reports/i })).toBeVisible()
-    await expect(page.getByRole("button", { name: /new report/i })).toBeVisible()
+    const view = page.getByTestId("module-view-forensics")
+    const sources = view.getByRole("navigation", { name: "Audit sources" })
+    await expect(sources.getByRole("link", { name: "Accounting" })).toHaveAttribute("aria-current", "page")
+    await expect(view.getByTestId("record-changes")).toBeVisible()
+
+    const sales = sources.getByRole("link", { name: "Sales" })
+    const [activity] = await Promise.all([
+      page.waitForResponse((response) => new URL(response.url()).pathname === "/api/history/activity/sales"),
+      sales.click(),
+    ])
+    await expect(page).toHaveURL(/\/forensics\?area=sales$/)
+    await expect(sales).toHaveAttribute("aria-current", "page")
+    expect(activity.ok()).toBe(true)
+    expect(await activity.json()).toMatchObject({
+      module: "sales",
+      companyId: new URL(activity.url()).searchParams.get("companyId"),
+    })
+    await expect(view.getByTestId("record-changes")).toBeVisible()
     await expectNoAppError(page)
   })
 

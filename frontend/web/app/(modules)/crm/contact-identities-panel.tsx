@@ -1,5 +1,6 @@
 "use client"
 
+import { contactIdentityKind, contactVerificationState, type ContactVerificationStateId } from "@lumiere/erp-shared/state-registry"
 import { useMemo, useState } from "react"
 import {
   ArchiveIcon,
@@ -12,6 +13,8 @@ import {
 } from "lucide-react"
 
 import { i18n, useTranslation } from "@lumiere/i18n"
+import { moduleCollection } from "@lumiere/ui/lib/module-data-state"
+import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import { useConfirmDialog } from "@lumiere/ui/hooks/use-confirm-dialog"
 import {
   assignContactRoleForm,
@@ -29,7 +32,7 @@ import {
   useUpdateContactIdentity,
 } from "@lumiere/query-hooks/hooks/crm"
 import { nullableBigIntU64 as asId, unwrapSome as optionValue } from "@lumiere/erp-shared/form-coercion"
-import type { ContactIdentityKind } from "@lumiere/stdb/types"
+import { contactIdentityKindLabels, contactVerificationLabels } from "@lumiere/i18n/state-labels"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -50,34 +53,6 @@ import {
 } from "@/components/ui/empty"
 
 type Row = Record<string, unknown>
-type IdentityKindName = "Primary" | "WhatsApp" | "MobileMoney"
-type VerificationStateName = "Unverified" | "Pending" | "Verified" | "Failed" | "OptedOut"
-
-const IDENTITY_KINDS: Array<{ value: IdentityKindName; label: string }> = [
-  { value: "Primary", get label() { return i18n.t("crm.forms.contactIdentity.kinds.primary") } },
-  { value: "WhatsApp", get label() { return i18n.t("crm.forms.contactIdentity.kinds.whatsApp") } },
-  { value: "MobileMoney", get label() { return i18n.t("crm.forms.contactIdentity.kinds.mobileMoney") } },
-]
-
-const VERIFICATION_STATES: Array<{ value: VerificationStateName; label: string }> = [
-  { value: "Unverified", get label() { return i18n.t("crm.forms.contactIdentity.states.unverified") } },
-  { value: "Pending", get label() { return i18n.t("crm.forms.contactIdentity.states.pending") } },
-  { value: "Verified", get label() { return i18n.t("crm.forms.contactIdentity.states.verified") } },
-  { value: "Failed", get label() { return i18n.t("crm.forms.contactIdentity.states.failed") } },
-  { value: "OptedOut", get label() { return i18n.t("crm.forms.contactIdentity.states.optedOut") } },
-]
-
-function enumName(value: unknown): string {
-  if (value != null && typeof value === "object" && "tag" in value) {
-    return String((value as { tag: unknown }).tag)
-  }
-  return String(value ?? "")
-}
-
-function enumValue<T>(tag: string): T {
-  return { tag } as T
-}
-
 function stringValue(value: unknown): string {
   return typeof value === "string" ? value.trim() : ""
 }
@@ -98,21 +73,7 @@ function rowId(row: Row): bigint | null {
   return asId(row.id)
 }
 
-function identityKind(row: Row): IdentityKindName {
-  const kind = enumName(row.kind)
-  return IDENTITY_KINDS.some((option) => option.value === kind)
-    ? (kind as IdentityKindName)
-    : "Primary"
-}
-
-function verificationState(row: Row): VerificationStateName {
-  const state = enumName(row.verificationState ?? row.verification_state)
-  return VERIFICATION_STATES.some((option) => option.value === state)
-    ? (state as VerificationStateName)
-    : "Unverified"
-}
-
-function identityStateVariant(state: VerificationStateName) {
+function identityStateVariant(state: ContactVerificationStateId | undefined) {
   if (state === "Verified") return "default" as const
   if (state === "Failed" || state === "OptedOut") return "destructive" as const
   return "secondary" as const
@@ -136,8 +97,8 @@ export function ContactIdentitiesPanel({
   const { t } = useTranslation()
   const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog()
   const organization = BigInt(organizationId)
-  const { data: identityRows = [], isLoading: identitiesLoading } = useContactPhoneIdentities(organization)
-  const { data: roleRows = [], isLoading: rolesLoading } = useContactRoleAssignments(organization)
+  const { rows: identityRows, state: identityState } = moduleCollection(useContactPhoneIdentities(organization))
+  const { rows: roleRows, state: roleState } = moduleCollection(useContactRoleAssignments(organization))
   const createIdentity = useCreateContactIdentity(organization)
   const updateIdentity = useUpdateContactIdentity(organization)
   const archiveIdentity = useArchiveContactIdentity(organization)
@@ -172,7 +133,7 @@ export function ContactIdentitiesPanel({
     () =>
       contactIdentityForm(t, {
         mode: editingIdentity ? "edit" : "create",
-        kind: editingIdentity ? identityKind(editingIdentity) : "Primary",
+        kind: editingIdentity ? contactIdentityKind.id(editingIdentity.kind) : "Primary",
         isPreferred: editingIdentity
           ? Boolean(editingIdentity.isPreferred ?? editingIdentity.is_preferred)
           : true,
@@ -185,10 +146,12 @@ export function ContactIdentitiesPanel({
     try {
       setIdentityFormError(null)
       if (identityDialog === "create") {
+        const kind = formData.kind ?? "Primary"
+        if (!contactIdentityKind.isId(kind)) throw new Error("Invalid phone identity kind")
         await createIdentity.mutateAsync({
           contactId,
           companyId: companyId && companyId > 0n ? companyId : undefined,
-          kind: enumValue<ContactIdentityKind>(stringValue(formData.kind) || "Primary"),
+          kind: { tag: kind },
           rawValue,
           isPreferred: booleanValue(formData.isPreferred),
           verificationState: undefined,
@@ -280,22 +243,27 @@ export function ContactIdentitiesPanel({
           <CardTitle>{t("crm.contactIdentitiesPanel.phoneIdentities")}</CardTitle>
           <CardDescription>{t("crm.contactIdentitiesPanel.maskedByDefaultKeepThePreferredContactMethodCurrent")}</CardDescription>
           <CardAction>
-            <Button size="sm" onClick={() => { setActionError(null); setIdentityFormError(null); setIdentityDialog("create") }}>
+            <Button size="sm" disabled={identityState.status !== "ready"} onClick={() => { setActionError(null); setIdentityFormError(null); setIdentityDialog("create") }}>
               <PlusIcon data-icon="inline-start" />
               {t("crm.forms.contactIdentity.add")}{" "}</Button>
           </CardAction>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
-          {identities.length > 0 ? identities.map((identity) => {
+          {identityState.status === "loading" ? (
+            <p role="status" className="text-sm text-muted-foreground">{t("common.loading")}</p>
+          ) : identityState.status !== "ready" ? (
+            <ModuleDataNotice state={identityState} />
+          ) : identities.length > 0 ? identities.map((identity) => {
             const id = rowId(identity)
-            const state = verificationState(identity)
+            const kind = contactIdentityKind.id(identity.kind)
+            const state = contactVerificationState.id(identity.verificationState ?? identity.verification_state)
             return (
               <div key={String(id)} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
                 <div className="flex min-w-0 flex-col gap-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium">{displayMasked(identity)}</span>
-                    <Badge variant="outline">{IDENTITY_KINDS.find((option) => option.value === identityKind(identity))?.label ?? identityKind(identity)}</Badge>
-                    <Badge variant={identityStateVariant(state)}>{VERIFICATION_STATES.find((option) => option.value === state)?.label ?? state}</Badge>
+                    <Badge variant="outline">{kind ? contactIdentityKindLabels.label(kind, t) : "—"}</Badge>
+                    <Badge variant={identityStateVariant(state)}>{state ? contactVerificationLabels.label(state, t) : "—"}</Badge>
                     {Boolean(identity.isPreferred ?? identity.is_preferred) ? <Badge variant="secondary">{t("crm.contactIdentitiesPanel.preferred")}</Badge> : null}
                   </div>
                   <span className="text-xs text-muted-foreground">{t("crm.contactIdentitiesPanel.theFullNumberIsNeverDisplayedInThisWorkspace")}</span>
@@ -317,11 +285,11 @@ export function ContactIdentitiesPanel({
             <Empty>
               <EmptyHeader>
                 <EmptyMedia variant="icon"><PhoneIcon /></EmptyMedia>
-                <EmptyTitle>{identitiesLoading ? t("crm.contactIdentitiesPanel.loadingPhoneIdentities") : t("crm.contactIdentitiesPanel.noPhoneIdentities")}</EmptyTitle>
+                <EmptyTitle>{t("crm.contactIdentitiesPanel.noPhoneIdentities")}</EmptyTitle>
                 <EmptyDescription>{t("crm.contactIdentitiesPanel.addAPrimaryNumberBeforeCreatingAReminderOrMobileMoney")}</EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
-                <Button size="sm" onClick={() => { setActionError(null); setIdentityFormError(null); setIdentityDialog("create") }}>
+                <Button size="sm" disabled={identityState.status !== "ready"} onClick={() => { setActionError(null); setIdentityFormError(null); setIdentityDialog("create") }}>
                   <PlusIcon data-icon="inline-start" />
                   {t("crm.forms.contactIdentity.add")}{" "}</Button>
               </EmptyContent>
@@ -335,13 +303,17 @@ export function ContactIdentitiesPanel({
           <CardTitle>{t("settings.users.roles")}</CardTitle>
           <CardDescription>{t("crm.contactIdentitiesPanel.commercialRolesAreScopedToTheActiveCompanyWhenOneIs")}</CardDescription>
           <CardAction>
-            <Button size="sm" variant="outline" onClick={() => { setActionError(null); setRoleFormError(null); setRoleDialogOpen(true) }}>
+            <Button size="sm" variant="outline" disabled={roleState.status !== "ready"} onClick={() => { setActionError(null); setRoleFormError(null); setRoleDialogOpen(true) }}>
               <UserRoundPlusIcon data-icon="inline-start" />
               {t("crm.forms.assignContactRole.submit")}{" "}</Button>
           </CardAction>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
-          {roles.length > 0 ? roles.map((role) => {
+          {roleState.status === "loading" ? (
+            <p role="status" className="text-sm text-muted-foreground">{t("common.loading")}</p>
+          ) : roleState.status !== "ready" ? (
+            <ModuleDataNotice state={roleState} />
+          ) : roles.length > 0 ? roles.map((role) => {
             const active = isActive(role)
             return (
               <div key={String(rowId(role))} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
@@ -360,7 +332,7 @@ export function ContactIdentitiesPanel({
             <Empty>
               <EmptyHeader>
                 <EmptyMedia variant="icon"><ShieldCheckIcon /></EmptyMedia>
-                <EmptyTitle>{rolesLoading ? t("crm.contactIdentitiesPanel.loadingRoles") : t("crm.contactIdentitiesPanel.noRolesAssigned")}</EmptyTitle>
+                <EmptyTitle>{t("crm.contactIdentitiesPanel.noRolesAssigned")}</EmptyTitle>
                 <EmptyDescription>{t("crm.contactIdentitiesPanel.assignCustomerSupplierMemberOrAnotherOperationalRole")}</EmptyDescription>
               </EmptyHeader>
             </Empty>
@@ -370,7 +342,7 @@ export function ContactIdentitiesPanel({
 
       <RuntimeFormModal
         key={editingIdentity ? `identity-${rowId(editingIdentity)}` : "identity-new"}
-        open={identityDialog != null}
+        open={identityDialog != null && identityState.status === "ready"}
         onOpenChange={(open) => !open && setIdentityDialog(null)}
         staticConfig={identityConfig}
         moduleId="crm"
@@ -382,7 +354,7 @@ export function ContactIdentitiesPanel({
         onSubmit={saveIdentity}
       />
       <RuntimeFormModal
-        open={roleDialogOpen}
+        open={roleDialogOpen && roleState.status === "ready"}
         onOpenChange={(open) => !open && setRoleDialogOpen(false)}
         staticConfig={assignContactRoleForm(t)}
         moduleId="crm"
@@ -395,7 +367,7 @@ export function ContactIdentitiesPanel({
       />
       <RuntimeFormModal
         key={endingRole ? `role-${rowId(endingRole)}` : "role-none"}
-        open={endingRole != null}
+        open={endingRole != null && roleState.status === "ready"}
         onOpenChange={(open) => !open && setEndingRole(null)}
         staticConfig={endContactRoleForm(t)}
         moduleId="crm"

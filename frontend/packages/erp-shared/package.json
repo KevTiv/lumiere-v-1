@@ -36,6 +36,7 @@
     "./manufacturing-create-params": "./src/manufacturing-create-params.ts",
     "./workflows-create-params": "./src/workflows-create-params.ts",
     "./pos-create-params": "./src/pos-create-params.ts",
+    "./pos-tenders": "./src/pos-tenders.ts",
     "./approvals-create-params": "./src/approvals-create-params.ts",
     "./settings-create-params": "./src/settings-create-params.ts",
     "./ai-create-params": "./src/ai-create-params.ts",
@@ -43,9 +44,13 @@
     "./ai-report-composer-schemas": "./src/ai-report-composer-schemas.ts",
     "./ai-low-stock-schemas": "./src/ai-low-stock-schemas.ts",
     "./ai-skill-harness-schemas": "./src/ai-skill-harness-schemas.ts",
+    "./ai-withheld-notice": "./src/ai-withheld-notice.ts",
     "./iot-create-params": "./src/iot-create-params.ts",
+    "./stock-availability": "./src/stock-availability.ts",
+    "./replenishment-stock": "./src/replenishment-stock.ts",
     "./warehouse-3d-from-api": "./src/warehouse-3d-from-api.ts",
     "./ai-ui-context": "./src/ai-ui-context.ts",
+    "./ai-chat-attachments": "./src/ai-chat-attachments.ts",
     "./ai-source-links": "./src/ai-source-links.ts",
     "./ai-entity-type-resolver": "./src/ai-entity-type-resolver.ts",
     "./action-draft-links": "./src/action-draft-links.ts",
@@ -59,13 +64,18 @@
     "./csv-import-retry": "./src/csv-import-retry.ts",
     "./u64": "./src/u64.ts",
     "./contact-matching": "./src/contact-matching.ts",
+    "./product-matching": "./src/product-matching.ts",
     "./timestamp-values": "./src/timestamp-values.ts",
+    "./calendar-timezone": "./src/calendar-timezone.ts",
     "./stb-timestamp": "./src/stb-timestamp.ts",
-    "./row-values": "./src/row-values.ts"
+    "./row-values": "./src/row-values.ts",
+    "./state-registry": "./src/state-registry.ts",
+    "./history-period": "./src/history-period.ts",
+    "./document-file-profile": "./src/document-file-profile.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test src/form-coercion.test.ts src/u64.test.ts src/accounting-create-params.test.ts src/accounting-account-classification.test.ts src/accounting-import-reconciliation.test.ts src/outstanding-document-import.test.ts src/manufacturing-create-params.test.ts src/reports-dashboard-params.test.ts src/csv-import-transform.test.ts src/csv-import-safety.test.ts src/csv-import-bundles.test.ts src/csv-import-retry.test.ts src/contact-matching.test.ts src/timestamp-values.test.ts src/row-values.test.ts src/record-links.test.ts src/invoice-personalization.test.ts src/payment-allocation-projection.test.ts src/bank-settlement-lifecycle.test.ts"
+    "test": "node --import tsx --test src/form-coercion.test.ts src/u64.test.ts src/accounting-create-params.test.ts src/accounting-account-classification.test.ts src/accounting-import-reconciliation.test.ts src/outstanding-document-import.test.ts src/manufacturing-create-params.test.ts src/reports-dashboard-params.test.ts src/csv-import-transform.test.ts src/csv-import-safety.test.ts src/csv-import-bundles.test.ts src/csv-import-retry.test.ts src/contact-matching.test.ts src/timestamp-values.test.ts src/calendar-timezone.test.ts src/row-values.test.ts src/state-registry.test.ts src/record-links.test.ts src/invoice-personalization.test.ts src/payment-allocation-projection.test.ts src/bank-settlement-lifecycle.test.ts src/history-period.test.ts src/document-file-profile.test.ts src/ai-source-links.test.ts src/stock-availability.test.ts"
   },
   "dependencies": {
     "@lumiere/api-client": "workspace:*",
@@ -75,5 +85,8 @@
     "spacetimedb": "2.8.2",
     "tsx": "^4.20.5",
     "typescript": "^5.9.0"
+  },
+  "engines": {
+    "node": "26.x"
   }
 }

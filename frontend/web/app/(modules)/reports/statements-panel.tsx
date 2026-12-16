@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { useMemo, useState } from "react"
+import { usePathname, useSearchParams } from "next/navigation"
 import { useTranslation } from "@lumiere/i18n"
 import {
   useBalanceSheetLines,
@@ -9,7 +10,9 @@ import {
   useProfitLossLines,
 } from "@lumiere/query-hooks/hooks/bff-company-rows"
 import { statementKindForReportType, type StatementKind } from "@lumiere/query-hooks/hooks/read-ui-rows"
-import { Button, downloadCsv, resolveCurrencyCode, rowsToCsv } from "@lumiere/ui"
+import { Button, ReportContextBar, downloadCsv, resolveCurrencyCode, rowsToCsv } from "@lumiere/ui"
+import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
+import { reportBasisKey, reportPeriod } from "./report-workspace-model"
 import { ChevronDown, ChevronRight, FileSpreadsheet, Printer } from "lucide-react"
 import {
   Table,
@@ -54,6 +57,8 @@ function reportIdOf(row: Record<string, unknown>): string {
 export function StatementsPanel({ organizationId, financialReports, hideSelector = false, currencyCode }: StatementsPanelProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
 
   const statementReports = useMemo(
     () =>
@@ -139,7 +144,7 @@ export function StatementsPanel({ organizationId, financialReports, hideSelector
 
   if (statementReports.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground" role="status">
+      <div className={workspaceStyles.emptyNotice} role="status">
         {t("reports.statements.noReports", {
           defaultValue:
             "No profit and loss, balance sheet or cash flow reports yet. Generate one in Financial Reports first.",
@@ -194,13 +199,34 @@ export function StatementsPanel({ organizationId, financialReports, hideSelector
       </div>
 
       {selected ? (
-        <h2 className="hidden text-lg font-semibold print:block">
-          {typeof selected.row.name === "string" && selected.row.name !== "" ? selected.row.name : `#${selected.id}`}
-        </h2>
+        <>
+          {!hideSelector && <h2 className="hidden text-lg font-semibold print:block">
+            {typeof selected.row.name === "string" && selected.row.name !== "" ? selected.row.name : `#${selected.id}`}
+          </h2>}
+          <ReportContextBar
+            className={hideSelector ? "print:hidden" : undefined}
+            period={reportPeriod(selected.row, locale) ?? t("reports.workspace.unknown")}
+            currency={currency}
+            basis={t(reportBasisKey(selected.row))}
+            basisExplanation={t("reports.statements.basisExplanation", {
+              defaultValue:
+                "Figures are aggregated from the saved statement lines for this report scope. Click any account line to inspect its underlying journal items.",
+            })}
+            readiness={
+              query.isLoading
+                ? undefined
+                : query.isError
+                  ? { tone: "blocked", label: t("reports.statements.statusError", { defaultValue: "Load failed" }) }
+                  : rows.length > 0
+                    ? { tone: "ready", label: t("reports.statements.statusReady", { count: rows.length }) }
+                    : { tone: "partial", label: t("reports.statements.statusEmpty", { defaultValue: "No lines" }) }
+            }
+          />
+        </>
       ) : null}
 
       {query.isLoading ? (
-        <div className="p-6 text-sm text-muted-foreground" role="status">
+        <div className="p-(--group-gap) text-sm text-muted-foreground" role="status">
           {t("common.loading", { defaultValue: "Loading..." })}
         </div>
       ) : query.isError ? (
@@ -211,29 +237,29 @@ export function StatementsPanel({ organizationId, financialReports, hideSelector
           <Button variant="outline" className="ml-3" onClick={() => { void query.refetch() }}>{t("common.retry")}</Button>
         </div>
       ) : rows.length === 0 ? (
-        <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground" role="status">
+        <div className={workspaceStyles.emptyNotice} role="status">
           {t("reports.statements.empty", {
             defaultValue: "This report has no saved statement lines. Check its period and accounting basis before regenerating.",
           })}
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-lg border">
-          <Table>
+        <div className="min-w-0 rounded-lg border">
+          <Table pagination={false} bounded={visibleRows.length >= 10} viewportLabel={t("reports.statements.lines", { defaultValue: "Statement lines" })}>
             <TableHeader>
               <TableRow>
-                <TableHead>{t("reports.statements.columns.line", { defaultValue: "Line" })}</TableHead>
-                <TableHead className="text-right">
+                <TableHead className="min-w-48 whitespace-normal">{t("reports.statements.columns.line", { defaultValue: "Line" })}</TableHead>
+                <TableHead className="min-w-32 whitespace-normal text-right">
                   {t("reports.statements.columns.amount", { defaultValue: "Amount" })}
                 </TableHead>
                 {showComparison ? (
                   <>
-                    <TableHead className="text-right">
+                    <TableHead className="min-w-32 whitespace-normal text-right">
                       {t("reports.statements.columns.comparison", { defaultValue: "Comparison" })}
                     </TableHead>
-                    <TableHead className="text-right">
+                    <TableHead className="min-w-32 whitespace-normal text-right">
                       {t("reports.statements.columns.variance", { defaultValue: "Variance" })}
                     </TableHead>
-                    <TableHead className="text-right">
+                    <TableHead className="min-w-32 whitespace-normal text-right">
                       {t("reports.statements.columns.variancePercent", { defaultValue: "Variance %" })}
                     </TableHead>
                   </>
@@ -242,17 +268,27 @@ export function StatementsPanel({ organizationId, financialReports, hideSelector
             </TableHeader>
             <TableBody>
               {visibleRows.map((r) => {
-                const href = journalItemsHref(r.accountId)
+                const returnParams = new URLSearchParams(searchParams?.toString() ?? "")
+                returnParams.set("tab", "reports")
+                returnParams.set("report", selected?.id ?? "")
+                const href = selected ? journalItemsHref(r.accountId, selected.row, `${pathname}?${returnParams.toString()}`) : null
                 const bold = r.kind !== "line"
                 const variance = statementVariance(r)
                 const isCollapsed = r.kind === "section" && collapsed.has(r.key)
+                const invertPolarity = /\b(expense|expenses|cost|costs|cogs|overhead|liability|liabilities|payable|tax|depreciation)\b/i.test(r.label)
+                const varianceToneClass =
+                  !variance || variance.amount === 0
+                    ? ""
+                    : (invertPolarity ? variance.amount < 0 : variance.amount > 0)
+                      ? "text-emerald-700 dark:text-emerald-400"
+                      : "text-destructive"
                 return (
                   <TableRow
                     key={r.key}
                     className={r.kind === "section" ? "bg-muted/40" : r.kind === "total" ? "border-t-2" : undefined}
                   >
                     <TableCell
-                      className={bold ? "font-semibold" : undefined}
+                      className={`min-w-48 max-w-lg whitespace-normal [overflow-wrap:anywhere] ${bold ? "font-semibold" : ""}`}
                       style={{ paddingLeft: `${0.75 + r.depth * 1.25}rem` }}
                     >
                       {r.kind === "section" ? (
@@ -274,7 +310,7 @@ export function StatementsPanel({ organizationId, financialReports, hideSelector
                           href={href}
                           className="underline-offset-2 hover:underline"
                           title={t("reports.statements.viewJournalItems", {
-                            defaultValue: "View journal items",
+                            defaultValue: "View current journal items for this report scope",
                           })}
                         >
                           {r.label}
@@ -291,10 +327,10 @@ export function StatementsPanel({ organizationId, financialReports, hideSelector
                         <TableCell className={`text-right tabular-nums ${bold ? "font-semibold" : ""}`}>
                           {r.comparisonAmount == null ? "" : formatStatementAmount(r.comparisonAmount, locale, currency)}
                         </TableCell>
-                        <TableCell className={`text-right tabular-nums ${bold ? "font-semibold" : ""} ${variance && variance.amount < 0 ? "text-destructive" : ""}`}>
+                        <TableCell className={`text-right tabular-nums ${bold ? "font-semibold" : ""} ${varianceToneClass}`}>
                           {variance ? formatStatementAmount(variance.amount, locale, currency) : ""}
                         </TableCell>
-                        <TableCell className={`text-right tabular-nums ${bold ? "font-semibold" : ""} ${variance?.percent != null && variance.percent < 0 ? "text-destructive" : ""}`}>
+                        <TableCell className={`text-right tabular-nums ${bold ? "font-semibold" : ""} ${varianceToneClass}`}>
                           {variance ? formatStatementPercent(variance.percent, locale) : ""}
                         </TableCell>
                       </>

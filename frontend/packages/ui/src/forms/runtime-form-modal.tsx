@@ -1,13 +1,12 @@
 "use client"
 
 import { i18n, useTranslation } from "@lumiere/i18n"
-
 import * as React from "react"
-import { Loader2 } from "lucide-react"
 import type { FormConfig } from "../lib/form-types"
 import { FormModal } from "./form-modal"
 import { useRuntimeFormModalConfig } from "./hooks/use-runtime-form-modal-config"
 import { metadataFromCustomFields } from "./utils/metadata-defaults"
+import { customFieldCreateReasonMessages, resolvedCustomFieldCreateIssues } from "./custom-field-create-admission"
 
 export interface RuntimeFormModalProps {
   open: boolean
@@ -65,7 +64,8 @@ export function RuntimeFormModal({
   ...rest
 }: RuntimeFormModalProps) {
   useTranslation()
-  const { config, isLoading, error, customFieldIds } = useRuntimeFormModalConfig({
+  const { t } = useTranslation()
+  const { config, isLoading, error, customFieldIds, customFieldCreateIssues = [] } = useRuntimeFormModalConfig({
     staticConfig,
     moduleId,
     formId,
@@ -79,9 +79,24 @@ export function RuntimeFormModal({
     return transformConfig ? transformConfig(config) : config
   }, [config, transformConfig])
 
+  const atomicCreate = staticConfig.customFieldCreateCapability === "atomic-configured-v1"
+  const admissionIssues = atomicCreate ? [...customFieldCreateIssues, ...resolvedCustomFieldCreateIssues(resolvedConfig)]
+    .filter((issue, index, all) => all.findIndex((other) => other.fieldId === issue.fieldId && other.reason === issue.reason) === index) : []
+  // Legacy owners still block every custom field until their canonical create
+  // operation can commit it atomically. Admitted owners block only unsupported definitions.
+  const legacyCustomFieldCreationBlocked = Boolean(staticConfig.customFieldCreateUnavailableMessage)
+    && resolvedConfig.sections.some((section) => section.fields.some((field) =>
+      field.name.startsWith("custom:") || field.id.startsWith("custom:"),
+    ))
+  const customFieldCreationBlocked = legacyCustomFieldCreationBlocked || admissionIssues.length > 0
+  const admissionError = admissionIssues.length ? t("common.customFieldCreateAdmission.blocked", {
+    defaultValue: "This form cannot create a record with these configured fields yet: {{fields}}. Ask an administrator to review them. No record has been created. Your entries are retained.",
+    fields: admissionIssues.map((issue) => `${issue.label} (${t(`common.customFieldCreateAdmission.reasons.${issue.reason}`, { defaultValue: customFieldCreateReasonMessages[issue.reason] })})`).join(", "),
+  }) : undefined
+
   const handleSubmit = React.useCallback(
     async (data: Record<string, unknown>) => {
-      if (!onSubmit) return
+      if (!onSubmit || customFieldCreationBlocked) return
       if (foldCustomFieldsIntoMetadata && customFieldIds.length > 0) {
         const metadata = metadataFromCustomFields(data, customFieldIds)
         const core = { ...data }
@@ -93,33 +108,33 @@ export function RuntimeFormModal({
       }
       await onSubmit(data)
     },
-    [onSubmit, foldCustomFieldsIntoMetadata, customFieldIds],
+    [onSubmit, foldCustomFieldsIntoMetadata, customFieldIds, customFieldCreationBlocked],
   )
 
-  if (open && isLoading) {
-    return (
-      <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-background/60 backdrop-blur-sm"
-        data-testid={`runtime-form-modal-loading-${staticConfig.id}`}
-      >
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-      </div>
-    )
-  }
-
   const runtimeConfigFailed = error != null
-  const submissionBlocked = runtimeConfigFailed && runtimeConfigFailureMode === "block"
+  const submissionBlocked = runtimeConfigFailed && (runtimeConfigFailureMode === "block" || atomicCreate)
   const runtimeConfigError = submissionBlocked
     ? i18n.t("ui.forms.runtimeFormModal.unavailable", { error })
-    : submitError
+    : customFieldCreationBlocked
+      ? [admissionError ?? staticConfig.customFieldCreateUnavailableMessage, submitError].filter(Boolean).join(" ")
+      : submitError
+  const displayConfig = runtimeConfigFailed ? staticConfig : resolvedConfig
+  const admittedConfig = atomicCreate && (submissionBlocked || customFieldCreationBlocked)
+    ? { ...displayConfig, sections: displayConfig.sections.map((section) => ({ ...section, fields: section.fields.map((field) => ({ ...field, disabled: true })) })) }
+    : displayConfig
 
   return (
     <FormModal
       open={open}
       onOpenChange={onOpenChange}
-      config={runtimeConfigFailed ? staticConfig : resolvedConfig}
-      onSubmit={submissionBlocked ? undefined : runtimeConfigFailed ? onSubmit : handleSubmit}
-      submissionDisabled={submissionBlocked || submissionDisabled}
+      config={isLoading ? staticConfig : admittedConfig}
+      initialState={isLoading ? {
+        status: "loading",
+        testId: `runtime-form-modal-loading-${staticConfig.id}`,
+        dismissible: false,
+      } : undefined}
+      onSubmit={submissionBlocked || customFieldCreationBlocked ? undefined : runtimeConfigFailed ? onSubmit : handleSubmit}
+      submissionDisabled={submissionBlocked || customFieldCreationBlocked || submissionDisabled}
       submitError={runtimeConfigError}
       {...rest}
     />

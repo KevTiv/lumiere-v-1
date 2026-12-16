@@ -1,10 +1,9 @@
 /**
  * PRO-007: proposal create → publish (submit) → approve → award → convert to sale order.
  *
- * Setup (customer partner + proposal + line item + bid decision + status walk + award
- * approval) goes through the reducer BFF directly, matching the pattern used in
- * accounting-post-reconcile.spec.ts. The UI interaction under test stays focused on
- * verifying the proposal row is visible and no app error surfaces after conversion.
+ * Setup (customer partner + proposal + line item + bid decision + award approval)
+ * goes through the reducer BFF. Submission and conversion use the proposals worklists and
+ * the resulting order must match the proposal's persisted handoff.
  */
 import { expect, test, type Page } from "@playwright/test"
 
@@ -12,6 +11,8 @@ import {
   selectModuleTab,
   callReducerBff,
   callReducerOwner,
+  clickEntityActionAndWaitForReducer,
+  chooseSelectOptionByValue,
   expectNoAppError,
   fetchContactIdByName,
   fetchCurrencyIdByCode,
@@ -23,8 +24,10 @@ import {
   fetchSessionOrganizationId,
   gotoModule,
   scalarQueryId,
+  selectEntityRowById,
   selectEntityRowByText,
   smokeName,
+  submitForm,
 } from "./helpers"
 import { actorIdentity, canonicalRow, sessionActor } from "./sod-evidence"
 
@@ -177,12 +180,20 @@ test.describe("PRO-007 proposal → publish → convert lifecycle @proposals @p0
       }, { timeout: 45_000 })
       .toMatch(/Review/i)
 
-    await callReducerBff(page, "update_proposal_status", [
-      organizationId,
-      companyId,
-      proposalId,
-      "submitted",
-    ])
+    await gotoModule(page, "/proposals", "proposals")
+    const dashboard = page.getByTestId("module-panel-proposals-dashboard")
+    await dashboard.getByTestId("quick-action-review_pending").click()
+    await expect(page).toHaveURL(/[?&]tab=proposal-review(?:&|$)/)
+    const review = page.getByTestId("module-panel-proposals-proposal-review")
+    await expect(review).toBeVisible()
+    await page.goto(`/proposals?tab=proposal-review&filter=id%3A${proposalId}`)
+    await expect(review.getByTestId(`entity-row-${proposalId}`)).toContainText(proposalTitle)
+    await page.reload({ waitUntil: "domcontentloaded" })
+    await expect(review.getByTestId(`entity-row-${proposalId}`)).toContainText(proposalTitle)
+
+    await selectEntityRowById(page, proposalId)
+    await clickEntityActionAndWaitForReducer(page, "entity-action-submit-proposal", "update_proposal_status")
+    await expect(review.getByTestId(`entity-row-${proposalId}`)).toHaveCount(0)
 
     await expect
       .poll(async () => {
@@ -219,12 +230,13 @@ test.describe("PRO-007 proposal → publish → convert lifecycle @proposals @p0
       }, { timeout: 45_000 })
       .toMatch(/Awarded/i)
 
-    await callReducerBff(page, "convert_proposal_to_sale_order", [
-      organizationId,
-      companyId,
-      proposalId,
-      { warehouse_id: warehouseId, pricelist_id: pricelistId },
-    ])
+    await gotoModule(page, "/proposals", "proposals")
+    await selectModuleTab(page, "proposals", "proposals")
+    await selectEntityRowByText(page, proposalTitle)
+    await page.getByRole("button", { name: /convert to sale order/i }).click()
+    await chooseSelectOptionByValue(page, "pricelistId", pricelistId)
+    await chooseSelectOptionByValue(page, "warehouseId", warehouseId)
+    await submitForm(page, "convert-proposal-order")
 
     let saleOrderId = 0
     await expect
@@ -253,16 +265,10 @@ test.describe("PRO-007 proposal → publish → convert lifecycle @proposals @p0
       }, { timeout: 45_000 })
       .toBe(true)
 
-    // The setup above goes through the reducer BFF directly, bypassing the
-    // UI mutation hooks that call `invalidateQueries` on success — the
-    // proposals list query (plain `useQuery`, not subscription-aware) has a
-    // 30s staleTime and won't pick up the new row without a fresh fetch.
-    // Reload so the module remounts and refetches, matching the pattern in
-    // projects-wave-lifecycle.spec.ts.
+    await page.getByRole("button", { name: "Open sales order", exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`/sales/orders/${saleOrderId}(?:[?#]|$)`))
     await page.reload()
-    await gotoModule(page, "/proposals", "proposals")
-    await selectModuleTab(page, "proposals", "proposals")
-    await selectEntityRowByText(page, proposalTitle)
+    await expect(page).toHaveURL(new RegExp(`/sales/orders/${saleOrderId}(?:[?#]|$)`))
     await expectNoAppError(page)
   })
 })

@@ -1,13 +1,20 @@
 "use client"
 import { projectMarginChartData } from "./project-margin-chart"
-import { accountMoveHref } from "@lumiere/erp-shared/record-links"
+import { useSavedImportActions } from "@/lib/use-saved-import-actions"
+import { TeamCapacityPanel } from "./team-capacity-panel"
+import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
+import { useCompanyReviewQueue } from "@/lib/use-company-review-queue"
+import { accountMoveHref, moduleTabHref, projectTimesheetsHref, workspaceQueueRoutes } from "@lumiere/erp-shared/record-links"
 import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
 import { useProductivitySections } from "@/lib/use-productivity-sections"
-import { canUseModuleData, mergeModuleStates, moduleCollection, moduleQueryState } from "@lumiere/ui/lib/module-data-state"
+import { canUseModuleData, mergeModuleStates, moduleCollection } from "@lumiere/ui/lib/module-data-state"
+import type { KpiTileDef } from "@lumiere/ui/lib/kpi-tiles"
 import { withInlineEdits } from "@lumiere/ui/lib/with-inline-edits"
 
 import { useMemo, useState, useCallback, useEffect, useRef } from "react"
 import { useErpSession } from "@lumiere/erp-session"
+import { assistantRecordQuestion } from "@lumiere/query-hooks/assistant-actions"
+import { useOpenErpAiChat } from "@/lib/erp-ai-context"
 import type { QueryResourceState } from "@lumiere/api-client"
 import { i18n, useTranslation } from "@lumiere/i18n"
 import {
@@ -23,17 +30,17 @@ import {
   newProjectRateCardForm,
   newProjectRateCardLineForm,
   newResourceAllocationForm,
-  newProjectMilestoneForm,
   projectExpenseRebillForm,
   newProjectChangeOrderForm,
   linkSubcontractorCostForm,
   newProjectIntegrationIntentForm,
+  queueProjectDeliveryForm,
   MissingOrganization,
   mergeSelectOptionsForFields,
   projectsCsvImportForm,
   ImportAssistantWizard,
 } from "@lumiere/ui"
-import type { EntityAction, EntityRow, EntityViewConfig, FormConfig, ModuleConfig, ProjectsCsvImportKind } from "@lumiere/ui"
+import type { EntityAction, EntityRow, EntityViewConfig, FormConfig, ModuleConfig, ModuleTab, ProjectsCsvImportKind } from "@lumiere/ui"
 import {
   projectsParamsToJson,
   toCreateProjectParams,
@@ -45,8 +52,13 @@ import {
 } from "@/lib/projects-create-params"
 import { projectsModuleConfig } from "@/lib/module-dashboard-configs"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { showWorkflowToast } from "@lumiere/ui/lib/workflow-toast"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
+import { projectTaskState } from "@lumiere/erp-shared/state-registry"
+import { taskStateChanges } from "@lumiere/query-hooks/hooks/task-state-command"
+import { taskStateForm } from "@lumiere/ui/lib/projects-form-configs"
+import { taskStateBadges } from "@lumiere/ui/lib/project-task-state"
 import { getProjectFieldValue, projectHref } from "./project-record"
 import { useProjectsModuleSubscription } from "@/lib/module-subscription-hooks"
 import {
@@ -94,6 +106,7 @@ import {
   useCreateProjectChangeOrder,
   useLinkSubcontractorCost,
   useCreateProjectIntegrationIntent,
+  useQueueProjectDelivery,
   useRefreshCapacityForecast,
   useRefreshProjectEarnedValue,
   type ProjectProject,
@@ -130,6 +143,7 @@ import {
   ResourceAllocationPanel,
   ResourceUtilisationPanel,
 } from "./projects-panels"
+import { allowedDeliveryTypes, deliveryProject } from "@lumiere/query-hooks/hooks/project-delivery"
 import { AdvancedPsaPanel } from "./advanced-psa-panel"
 import { TimesheetCapturePanel } from "./timesheet-capture-panel"
 import {
@@ -166,6 +180,7 @@ type LifecycleModalState =
   | { type: "taskState"; rows: Record<string, unknown>[]; form: FormConfig }
   | { type: "taskParent"; rows: Record<string, unknown>[]; form: FormConfig }
   | { type: "assignUsers"; rows: Record<string, unknown>[]; form: FormConfig }
+  | { type: "rejectTimesheets"; rows: EntityRow[]; form: FormConfig }
   | { type: "billTimesheets"; rows: Record<string, unknown>[]; form: FormConfig }
   | { type: "expenseRebill"; rows: Record<string, unknown>[]; form: FormConfig }
   | { type: "rateCardLine"; rows: Record<string, unknown>[]; form: FormConfig }
@@ -173,33 +188,16 @@ type LifecycleModalState =
   | { type: "projectMilestone"; rows: Record<string, unknown>[]; form: FormConfig }
   | { type: "changeOrder"; rows: Record<string, unknown>[]; form: FormConfig }
   | { type: "subcontractorCost"; rows: Record<string, unknown>[]; form: FormConfig }
-  | { type: "integrationIntent"; rows: Record<string, unknown>[]; form: FormConfig }
+  | { type: "integrationIntent" | "queueDelivery"; rows: EntityRow[]; form: FormConfig }
 
-const taskStateForm: FormConfig = {
-  id: "projects-update-task-state",
-  get title() { return i18n.t("projects.projectsClient.updateTaskState") },
-  get submitLabel() { return i18n.t("projects.projectsClient.updateState") },
-  sections: [
-    {
-      id: "state",
-      fields: [
-        {
-          id: "state",
-          type: "select",
-          name: "state",
-          get label() { return i18n.t("moduleInsights.state") },
-          required: true,
-          width: "full",
-          options: [
-            { value: "normal", get label() { return i18n.t("projects.tasks.priority.0") } },
-            { value: "blocked", get label() { return i18n.t("projects.forms.editTask.fields.states.blocked") } },
-            { value: "done", get label() { return i18n.t("projects.projects.filters.lastUpdateStatus.options.Done") } },
-            { value: "cancelled", get label() { return i18n.t("projects.projects.filters.lastUpdateStatus.options.Cancelled") } },
-          ],
-        },
-      ],
-    },
-  ],
+const rejectTimesheetsForm: FormConfig = {
+  id: "projects-reject-timesheets",
+  title: "Reject timesheets",
+  submitLabel: "Reject timesheets",
+  sections: [{
+    id: "decision",
+    fields: [{ id: "reason", name: "reason", type: "textarea", label: "Reason", required: true, width: "full" }],
+  }],
 }
 
 const assignUsersForm = (userOptions: Array<{ value: string; label: string; disabled?: boolean }>): FormConfig => ({
@@ -338,17 +336,22 @@ function ProjectsClientLoaded({
   useProjectsModuleSubscription()
   const { t } = useTranslation()
   const session = useErpSession()
+  const openAssistant = useOpenErpAiChat()
+  const router = useRouter()
   const { currentUser, roles, policies, permissionsReady, checkPermission } = useRBAC()
   const taskAuthorizationKey = JSON.stringify({ currentUser, roles, policies })
+  const canValidateTimesheets = permissionsReady !== false && checkPermission("project_timesheet", "validate").allowed
   const canAssignTask = permissionsReady !== false && !!currentUser && !!session.identity && session.organizationId === organizationId && session.activeCompanyReady !== false && checkPermission("project_task", "write").allowed
   const { orgId } = orgBigInts(organizationId)
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n
+  const savedImport = useSavedImportActions(organizationId, operatingCompanyId)
   const [modal, setModal] = useState<ModalState>({ type: null })
   const [lifecycleModal, setLifecycleModal] = useState<LifecycleModalState>({ type: null })
   const [lifecycleError, setLifecycleError] = useState<string | null>(null)
   const [csvKind, setCsvKind] = useState<ProjectsCsvImportKind | null>(null)
   const assignmentScopeKey = `${organizationId}:${operatingCompanyId}:${session.identity}:${taskAuthorizationKey}`
   const previousAssignmentScope = useRef(assignmentScopeKey)
+  const workspaceScopeKey = `${organizationId}:${operatingCompanyId}:${session.identity}`
   const assigningTasks = useRef(false)
   const [assignmentOnline, setAssignmentOnline] = useState(true)
   useEffect(() => {
@@ -365,13 +368,22 @@ function ProjectsClientLoaded({
     }
   }, [assignmentScopeKey])
 
+  useEffect(() => {
+    setModal({ type: null })
+    setLifecycleModal({ type: null })
+    setLifecycleError(null)
+    setCsvKind(null)
+  }, [workspaceScopeKey])
+
   const projectsRead = moduleCollection(useProjects(orgId, initialProjects))
   const projects = projectsRead.rows
   const tasksRead = moduleCollection(useTasks(orgId, initialTasks))
   const tasks = tasksRead.rows
   const timesheetsRead = moduleCollection(useTimesheets(orgId, initialTimesheets))
   const timesheets = timesheetsRead.rows
-  const timesheetsToValidateRead = moduleCollection(useTimesheetsToValidate(orgId))
+  const timesheetsToValidateRead = useCompanyReviewQueue(
+    "timesheets-to-validate", moduleCollection(useTimesheetsToValidate(orgId)), orgId, operatingCompanyId,
+  )
   const timesheetsToValidate = timesheetsToValidateRead.rows
   const timesheetsUnbilledRead = moduleCollection(useTimesheetsUnbilled(orgId))
   const timesheetsUnbilled = timesheetsUnbilledRead.rows
@@ -392,7 +404,9 @@ function ProjectsClientLoaded({
   const changeOrders = changeOrdersRead.rows
   const earnedValueRead = moduleCollection(useProjectEarnedValueByProject(orgId))
   const earnedValue = earnedValueRead.rows
-  const projectIntentsRead = moduleCollection(useProjectIntegrationIntents(orgId))
+  const projectIntentsRead = useCompanyReviewQueue(
+    "project-integration-intents", moduleCollection(useProjectIntegrationIntents(orgId)), orgId, operatingCompanyId,
+  )
   const projectIntents = projectIntentsRead.rows
   const { data: hrResources = [] } = useHrResources(orgId)
   const { data: hrSkills = [] } = useHrSkills(orgId)
@@ -419,7 +433,8 @@ function ProjectsClientLoaded({
   const taskAssignees = useTaskAssignees(orgId, operatingCompanyId, undefined, canAssignTask && lifecycleModal.type === "assignUsers", { actorIdentity: session.identity ?? "", authorizationKey: taskAuthorizationKey })
   const { data: accountJournals = [] } = useAccountJournals(orgId)
   const { data: accountAccounts = [] } = useAccountAccounts(orgId)
-  const { data: currencies = [] } = useCurrencies()
+  const currenciesQuery = useCurrencies()
+  const { data: currencies = [] } = currenciesQuery
 
   const createProject = useCreateProject(orgId, operatingCompanyId)
   const createTask = useCreateTask(orgId, operatingCompanyId)
@@ -430,7 +445,34 @@ function ProjectsClientLoaded({
   const createChangeOrder = useCreateProjectChangeOrder(orgId, operatingCompanyId)
   const linkSubcontractor = useLinkSubcontractorCost(orgId, operatingCompanyId)
   const createProjectIntent = useCreateProjectIntegrationIntent(orgId)
+  const deliveryScope = useMemo(() => ({ organizationId: orgId, companyId: operatingCompanyId }), [orgId, operatingCompanyId])
+  const deliveryProjects = useMemo(
+    () => projects.filter((row) => deliveryProject(row, deliveryScope)),
+    [projects, deliveryScope],
+  )
+  const deliveryTypes = useMemo(
+    () => permissionsReady !== false && session.activeCompanyReady !== false && session.organizationId === organizationId
+      ? allowedDeliveryTypes((resource, action) => checkPermission(resource, action).allowed)
+      : [],
+    [permissionsReady, session.activeCompanyReady, session.organizationId, organizationId, checkPermission],
+  )
+  const canQueueDelivery = deliveryTypes.length > 0 && deliveryProjects.length > 0 && projectsRead.state.status === "ready"
+  const queueDelivery = useQueueProjectDelivery(deliveryScope, deliveryProjects, deliveryTypes)
   const refreshForecast = useRefreshCapacityForecast(orgId, operatingCompanyId)
+  const canRefreshCapacity = permissionsReady !== false && operatingCompanyId > 0n &&
+    session.activeCompanyReady !== false && checkPermission("capacity_forecast_snapshot", "write").allowed
+  const refreshCapacity = useCallback(() => {
+    refreshForecast.mutate(
+      { employeeId: null, periodStart: null, periodEnd: null, metadata: null },
+      {
+        onError: (error) => showWorkflowToast({
+          kind: "error",
+          title: t("projects.projectsClient.capacityForecastRefreshFailed"),
+          description: error.message,
+        }),
+      },
+    )
+  }, [refreshForecast])
   const refreshEvm = useRefreshProjectEarnedValue(orgId, operatingCompanyId)
   const updateProject = useUpdateProject(orgId, operatingCompanyId)
   const updateTask = useUpdateTask(orgId, operatingCompanyId)
@@ -575,14 +617,6 @@ function ProjectsClientLoaded({
     [employeeFieldOptions, hrResources, projectFieldOptions, taskFieldOptions, t],
   )
 
-  const milestoneFormConfig = useMemo(
-    () =>
-      mergeSelectOptionsForFields(newProjectMilestoneForm(t), {
-        projectId: projectFieldOptions,
-      }),
-    [projectFieldOptions, t],
-  )
-
   const changeOrderFormConfig = useMemo(
     () =>
       mergeSelectOptionsForFields(newProjectChangeOrderForm(t), {
@@ -591,13 +625,17 @@ function ProjectsClientLoaded({
     [projectFieldOptions, t],
   )
 
-  const subcontractorFormConfig = useMemo(
-    () =>
-      mergeSelectOptionsForFields(linkSubcontractorCostForm(t), {
-        projectId: projectFieldOptions,
-      }),
-    [projectFieldOptions, t],
-  )
+  const subcontractorFormConfig = useMemo(() => {
+    const available = currenciesQuery.isSuccess && currencyFieldOptions.length > 0
+    const unavailable = t("projects.forms.subcontractorCost.currencyUnavailable", {
+      defaultValue: "Currencies are unavailable. Refresh currency data before linking this cost.",
+    })
+    const form = mergeSelectOptionsForFields(linkSubcontractorCostForm(t), {
+      projectId: projectFieldOptions,
+      currencyId: available ? currencyFieldOptions : [{ value: "", label: unavailable, disabled: true }],
+    })
+    return available ? form : { ...form, description: unavailable }
+  }, [projectFieldOptions, currencyFieldOptions, currenciesQuery.isSuccess, t])
 
   const integrationIntentFormConfig = useMemo(
     () =>
@@ -605,6 +643,13 @@ function ProjectsClientLoaded({
         projectId: projectFieldOptions,
       }),
     [projectFieldOptions, t],
+  )
+
+  const deliveryForm = useMemo(
+    () => mergeSelectOptionsForFields(queueProjectDeliveryForm(t, deliveryTypes), {
+      projectId: projectRowsToSelectOptions(deliveryProjects),
+    }),
+    [deliveryProjects, deliveryTypes, t],
   )
 
   const milestoneFieldOptions = useMemo(() => {
@@ -630,6 +675,8 @@ function ProjectsClientLoaded({
           capacity={capacity as Record<string, unknown>[]}
           employeeSkills={hrEmployeeSkills as Record<string, unknown>[]}
           skills={hrSkills as Record<string, unknown>[]}
+          refreshing={refreshForecast.isPending}
+          onRefreshCapacity={canRefreshCapacity ? refreshCapacity : undefined}
           onBookAllocation={() =>
             setLifecycleModal({
               type: "resourceAllocation",
@@ -647,6 +694,9 @@ function ProjectsClientLoaded({
       capacity,
       hrEmployeeSkills,
       hrSkills,
+      refreshForecast.isPending,
+      canRefreshCapacity,
+      refreshCapacity,
       allocationFormConfig,
       t,
     ],
@@ -673,7 +723,7 @@ function ProjectsClientLoaded({
       label: t("projects.projectsClient.advancedPSA"),
       type: "custom" as const,
       customContent: (
-        <div className="space-y-6">
+        <div className="space-y-(--group-gap)">
           <AdvancedPsaPanel
             forecast={capacityForecast as Record<string, unknown>[]}
             changeOrders={changeOrders as Record<string, unknown>[]}
@@ -700,22 +750,13 @@ function ProjectsClientLoaded({
                 form: integrationIntentFormConfig,
               })
             }
-            onRefreshForecast={async () => {
-              try {
-                await refreshForecast.mutateAsync({
-                  employeeId: null,
-                  periodStart: null,
-                  periodEnd: null,
-                  metadata: null,
-                })
-              } catch (error) {
-                showWorkflowToast({
-                  kind: "error",
-                  title: t("projects.projectsClient.capacityForecastRefreshFailed"),
-                  description: error instanceof Error ? error.message : String(error),
-                })
-              }
-            }}
+            deliveryScope={deliveryScope}
+            onQueueDelivery={canQueueDelivery ? () => {
+              setLifecycleError(null)
+              setLifecycleModal({ type: "queueDelivery", rows: [], form: deliveryForm })
+            } : undefined}
+            onRefreshForecast={canRefreshCapacity ? refreshCapacity : undefined}
+            refreshing={refreshForecast.isPending}
             onRefreshEvm={async () => {
               try {
                 await refreshEvm.mutateAsync({
@@ -743,7 +784,12 @@ function ProjectsClientLoaded({
       changeOrderFormConfig,
       subcontractorFormConfig,
       integrationIntentFormConfig,
-      refreshForecast,
+      canQueueDelivery,
+      deliveryForm,
+      deliveryScope,
+      refreshForecast.isPending,
+      canRefreshCapacity,
+      refreshCapacity,
       refreshEvm,
       organizationId,
     , t],
@@ -762,7 +808,18 @@ function ProjectsClientLoaded({
           searchable: true,
           searchKeys: ["decision", "reason"],
           columns: [
-            { key: "timesheetId", label: t("projects.projectsClient.timesheetID") },
+            {
+              key: "timesheetId",
+              label: t("projects.projectsClient.timesheetID"),
+              render: (value: unknown) => value == null ? "—" : (
+                <Link
+                  href={moduleTabHref("projects", "timesheets", { id: String(value) })}
+                  className="font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  {String(value)}
+                </Link>
+              ),
+            },
             {
               key: "decision",
               label: t("crm.consent.decision"),
@@ -956,7 +1013,8 @@ function ProjectsClientLoaded({
       (p) => p.active !== false && String(p.lastUpdateStatus) !== "Cancelled",
     ).length
     const totalHoursSpent = timesheets.reduce((s, ts) => s + Number(ts.unitAmount ?? 0), 0)
-    const toValidateCount = timesheetsToValidate.length
+    const toValidateCount = canValidateTimesheets && timesheetsToValidateRead.state.status === "ready"
+      ? timesheetsToValidate.length : null
     const unbilledHours = timesheetsUnbilled.reduce(
       (s, ts) => s + Number(ts.unitAmount ?? 0),
       0,
@@ -968,10 +1026,16 @@ function ProjectsClientLoaded({
             ...w,
             data: {
               stats: [
-                { label: t("projects.dashboard.activeProjects"), value: String(activeProjects), icon: "FolderKanban" },
-                { label: t("projects.projectsClient.toValidate"), value: String(toValidateCount), icon: "CheckSquare", testId: "proj-queue-to-validate" },
+                { label: t("projects.dashboard.activeProjects"), value: String(activeProjects), icon: "FolderKanban", onClick: () => router.push("/projects?tab=projects") },
+                ...(toValidateCount != null ? [{
+                  label: t("projects.timesheets.awaitingReview", { defaultValue: "To validate" }),
+                  value: String(toValidateCount),
+                  icon: "CheckSquare",
+                  testId: "proj-queue-to-validate",
+                  onClick: () => router.push(workspaceQueueRoutes.timesheetReview.href),
+                }] : []),
                 { label: t("projects.projectsClient.unbilledHours"), value: `${Math.round(unbilledHours * 10) / 10}h`, icon: "AlertCircle", testId: "proj-queue-unbilled" },
-                { label: t("projects.dashboard.hoursLogged"), value: `${Math.round(totalHoursSpent)}h`, icon: "Clock" },
+                { label: t("projects.dashboard.hoursLogged"), value: `${Math.round(totalHoursSpent)}h`, icon: "Clock", onClick: () => router.push("/projects?tab=timesheets") },
               ],
             },
           }
@@ -1010,12 +1074,13 @@ function ProjectsClientLoaded({
           return {
             ...w,
             title: t("projects.projectsClient.budgetVsActualMargin"),
-            data: projectMarginChartData(projectMargins as Record<string, unknown>[], projects, t),
+            data: projectMarginChartData(projectMargins, projects, t),
           }
         }
         if (w.id === "proj-milestones-table") {
           const nowMs = Date.now()
           const fourteenDaysMs = nowMs + 14 * 86400000
+          const { badgeLabels } = taskStateBadges(t)
           const upcomingTasks = tasks
             .filter((tk) => {
               if (tk.isClosed) return false
@@ -1028,12 +1093,13 @@ function ProjectsClientLoaded({
               const deadlineMs = Number(tk.dateDeadline ?? 0) / 1000
               const dueStr = new Date(deadlineMs).toLocaleDateString("en", { month: "short", day: "numeric" })
               const proj = projects.find((p) => p.id === tk.projectId)
+              const state = projectTaskState.id(tk.state)
               return {
                 milestone: String(tk.name ?? ""),
                 project: String(proj?.name ?? "—"),
                 owner: "—",
                 due: dueStr,
-                status: String(tk.state ?? "Open"),
+                status: state ? badgeLabels[state] : "—",
               }
             })
           return { ...w, data: { ...(w.data as Record<string, unknown>), rows: upcomingTasks } }
@@ -1044,9 +1110,12 @@ function ProjectsClientLoaded({
     projects,
     tasks,
     timesheets,
-    timesheetsToValidate,
+    timesheetsToValidate.length,
+    timesheetsToValidateRead.state.status,
     timesheetsUnbilled,
     projectMargins,
+    canValidateTimesheets,
+    router,
     t,
     moduleConfig,
     projectFormConfig,
@@ -1056,10 +1125,26 @@ function ProjectsClientLoaded({
 
   // "My work" widgets sit under the KPI tiles.
   const productivitySections = useProductivitySections({ organizationId: orgId, tasks, projects, idPrefix: "proj-work" })
+  const showCapacity = session.activeCompanyReady === true && operatingCompanyId > 0n && permissionsReady === true &&
+    checkPermission("resource_capacity_snapshot", "read").allowed && checkPermission("hr_employee", "read").allowed &&
+    employeesRead.state.status === "ready" && capacityRead.state.status === "ready"
+  const showBookings = allocationsRead.state.status === "ready" && projectsRead.state.status === "ready" &&
+    checkPermission("resource_allocation", "read").allowed && checkPermission("project_project", "read").allowed
   const dashboardSections = useMemo(() => {
     const at = liveSections.findIndex((section) => section.id === "proj-kpis") + 1
-    return [...liveSections.slice(0, at), ...productivitySections, ...liveSections.slice(at)]
-  }, [liveSections, productivitySections])
+    return [
+      ...liveSections.slice(0, at),
+      ...(showCapacity ? [createPageContentSection({
+        id: "team-capacity",
+        title: t("operationalWorkspaces.p3.capacity", { defaultValue: "Team capacity" }),
+        content: <TeamCapacityPanel key={workspaceScopeKey} scope={{ organizationId: orgId, companyId: operatingCompanyId }}
+          employees={employees} snapshots={capacity} allocations={showBookings ? allocations : undefined}
+          projects={showBookings ? projects : undefined} />,
+      })] : []),
+      ...productivitySections,
+      ...liveSections.slice(at),
+    ]
+  }, [liveSections, productivitySections, showCapacity, t, workspaceScopeKey, orgId, operatingCompanyId, employees, capacity, showBookings, allocations, projects])
 
   const csvFormConfig = useMemo(() => {
     if (!csvKind) return null
@@ -1070,8 +1155,14 @@ function ProjectsClientLoaded({
     () =>
       ({
         ...moduleConfig,
+        tabNavigation: "areas",
+        tabGroups: [
+          { label: t("projects.title", { defaultValue: "Projects" }), tabIds: ["projects", "tasks", "gantt"] },
+          { label: t("projects.timesheets.title"), tabIds: ["timesheets", "timesheet-review", "timesheet-approvals"] },
+          { label: t("projects.resources.title", { defaultValue: "Resources" }), tabIds: ["resources", "resource-allocation", "utilisation", "rate-cards", "advanced-psa"] },
+        ],
         tabs: [
-          ...withDashboardSections(moduleConfig, dashboardSections).tabs.map((tab) => {
+          ...withDashboardSections(moduleConfig, dashboardSections).tabs.flatMap((tab): ModuleTab | ModuleTab[] => {
           if (tab.id === "projects" && tab.entityConfig && tab.entityConfig.view.mode === "table") {
             // The row opens the edit form; the project's name opens its page.
             const view = tab.entityConfig.view
@@ -1090,6 +1181,7 @@ function ProjectsClientLoaded({
                       permission: { resource: CSV_IMPORT_CONTRACTS.project.resource, action: "create" },
                       onClick: () => setCsvKind("project"),
                     },
+                    ...savedImport("project_project"),
                   ],
                   columns: view.columns.map((column) =>
                     column.key === "name"
@@ -1150,6 +1242,7 @@ function ProjectsClientLoaded({
             return {
               ...tab,
               createForm: taskFormConfig,
+              createPermission: { resource: "project_task", action: "create" },
               entityConfig: addCsvToolbar(tab.entityConfig, [
                 {
                   id: "csv-task",
@@ -1157,18 +1250,22 @@ function ProjectsClientLoaded({
                   permission: { resource: "project_task", action: "create" },
                   onClick: () => setCsvKind("task"),
                 },
+                ...savedImport("project_task"),
                 {
                   id: "task-state",
+                  permission: { resource: "project_task", action: "write" },
                   label: t("projects.projectsClient.updateState"),
                   requiresSelection: true,
                   selection: "multiple",
+                  isApplicable: (rows) => rows.every((row) => projectTaskState.id(row.state) !== undefined),
                   onClick: (rows) => {
                     setLifecycleError(null)
-                    setLifecycleModal({ type: "taskState", rows, form: taskStateForm })
+                    setLifecycleModal({ type: "taskState", rows, form: taskStateForm(t) })
                   },
                 },
                 {
                   id: "task-parent",
+                  permission: { resource: "project_task", action: "write" },
                   label: t("projects.projectsClient.setParent"),
                   requiresSelection: true,
                   selection: "multiple",
@@ -1192,77 +1289,117 @@ function ProjectsClientLoaded({
             }
           }
           if (tab.id === "timesheets" && tab.entityConfig) {
-            return {
+            const question = (row?: EntityRow) => row && session.activeCompanyReady && permissionsReady
+              ? assistantRecordQuestion("projects.timesheet.open", {
+                id: row.id, companyId: row.companyId ?? row.company_id,
+              }, operatingCompanyId, (resource, action) => checkPermission(resource, action).allowed)
+              : undefined
+            const entityConfig = withTimesheetLifecycleColumns(addCsvToolbar(tab.entityConfig, [
+              {
+                id: "ask-timesheet",
+                label: t("aiChat.workspace.askAboutRecord", { defaultValue: "Ask Lumière" }),
+                permission: { resource: "project_timesheet", action: "read" },
+                requiresSelection: true,
+                selection: "single",
+                isApplicable: ([row]) => Boolean(question(row)),
+                onClick: ([row]) => {
+                  const selection = question(row)
+                  if (selection) openAssistant({ selection })
+                },
+              },
+              {
+                id: "csv-timesheet",
+                label: t("projects.toolbar.importTimesheetCsv"),
+                permission: { resource: CSV_IMPORT_CONTRACTS.timesheet.resource, action: "create" },
+                onClick: () => setCsvKind("timesheet"),
+              },
+              ...savedImport("project_timesheet"),
+              {
+                id: "stop-timer",
+                permission: { resource: "project_timesheet", action: "write" },
+                label: t("projects.projectsClient.stopTimer"),
+                requiresSelection: true,
+                selection: "multiple",
+                isApplicable: (rows) =>
+                  rows.every((row) => (row.isTimerRunning ?? row.is_timer_running) === true),
+                successMessage: t("common.actionCompleted", { action: "Stop timer" }),
+                onClick: (rows) => runForSelectedIds(rows, (id) => stopTimer.mutateAsync(id)),
+              },
+              {
+                id: "validate-timesheets",
+                permission: { resource: "project_timesheet", action: "validate" },
+                label: "Validate",
+                requiresSelection: true,
+                selection: "multiple",
+                isApplicable: (rows) => rows.every((row) => timesheetStatus(row) === "draft"),
+                successMessage: t("common.actionCompleted", { action: "Validate" }),
+                onClick: (rows) =>
+                  validateTimesheets.mutateAsync({
+                    companyId: operatingCompanyId,
+                    timesheetIds: selectedIds(rows),
+                  }),
+              },
+              {
+                id: "reject-timesheets",
+                permission: { resource: "project_timesheet", action: "validate" },
+                label: "Reject",
+                requiresSelection: true,
+                selection: "multiple",
+                isApplicable: (rows) =>
+                  rows.every((row) => {
+                    const status = timesheetStatus(row)
+                    return status === "draft" || status === "submitted"
+                  }),
+                variant: "destructive" as const,
+                onClick: (rows) => {
+                  setLifecycleError(null)
+                  setLifecycleModal({ type: "rejectTimesheets", rows, form: rejectTimesheetsForm })
+                },
+              },
+              {
+                id: "bill-timesheets",
+                permission: { resource: "account_move", action: "create" },
+                label: t("accounting.authoring.bill"),
+                requiresSelection: true,
+                selection: "multiple",
+                isApplicable: (rows) =>
+                  rows.every(
+                    (row) =>
+                      timesheetStatus(row) === "validated" &&
+                      (row.timesheetInvoiceId ?? row.timesheet_invoice_id) == null,
+                  ),
+                onClick: (rows) => {
+                  setLifecycleError(null)
+                  setLifecycleModal({ type: "billTimesheets", rows, form: billTimesheetsFormConfig })
+                },
+              },
+            ], { selectOnRowClick: true }))
+            const timesheetTab: ModuleTab = {
               ...tab,
               createForm: timesheetFormConfig,
               createAction: "logTimesheet",
-              entityConfig: withTimesheetLifecycleColumns(addCsvToolbar(tab.entityConfig, [
-                {
-                  id: "csv-timesheet",
-                  label: t("projects.toolbar.importTimesheetCsv"),
-                  permission: { resource: CSV_IMPORT_CONTRACTS.timesheet.resource, action: "create" },
-                  onClick: () => setCsvKind("timesheet"),
-                },
-                {
-                  id: "stop-timer",
-                  label: t("projects.projectsClient.stopTimer"),
-                  requiresSelection: true,
-                  selection: "multiple",
-                  isApplicable: (rows) =>
-                    rows.every((row) => (row.isTimerRunning ?? row.is_timer_running) === true),
-                  successMessage: t("common.actionCompleted", { action: "Stop timer" }),
-                  onClick: (rows) => runForSelectedIds(rows, (id) => stopTimer.mutateAsync(id)),
-                },
-                {
-                  id: "validate-timesheets",
-                  label: t("accounting.budgets.workspace.validate"),
-                  requiresSelection: true,
-                  selection: "multiple",
-                  isApplicable: (rows) => rows.every((row) => timesheetStatus(row) === "draft"),
-                  successMessage: t("common.actionCompleted", { action: "Validate" }),
-                  onClick: (rows) =>
-                    validateTimesheets.mutateAsync({
-                      companyId: operatingCompanyId,
-                      timesheetIds: selectedIds(rows),
-                    }),
-                },
-                {
-                  id: "reject-timesheets",
-                  label: t("purchasing.actions.rejectSelected"),
-                  requiresSelection: true,
-                  selection: "multiple",
-                  isApplicable: (rows) =>
-                    rows.every((row) => {
-                      const status = timesheetStatus(row)
-                      return status === "draft" || status === "submitted"
-                    }),
-                  successMessage: t("common.actionCompleted", { action: "Reject" }),
-                  variant: "destructive" as const,
-                  onClick: (rows) =>
-                    rejectTimesheets.mutateAsync({
-                      companyId: operatingCompanyId,
-                      timesheetIds: selectedIds(rows),
-                      reason: "Rejected by manager",
-                    }),
-                },
-                {
-                  id: "bill-timesheets",
-                  label: t("accounting.authoring.bill"),
-                  requiresSelection: true,
-                  selection: "multiple",
-                  isApplicable: (rows) =>
-                    rows.every(
-                      (row) =>
-                        timesheetStatus(row) === "validated" &&
-                        (row.timesheetInvoiceId ?? row.timesheet_invoice_id) == null,
-                    ),
-                  onClick: (rows) => {
-                    setLifecycleError(null)
-                    setLifecycleModal({ type: "billTimesheets", rows, form: billTimesheetsFormConfig })
-                  },
-                },
-              ], { selectOnRowClick: true })),
+              createPermission: { resource: "project_timesheet", action: "create" },
+              entityConfig,
             }
+            if (!canValidateTimesheets || entityConfig.view.mode !== "table") return timesheetTab
+
+            return [timesheetTab, {
+              id: "timesheet-review",
+              label: t("projects.timesheets.reviewTab", { defaultValue: "Review timesheets" }),
+              type: "entity",
+              description: t("projects.timesheets.reviewDescription", { defaultValue: "Draft timesheets awaiting manager validation." }),
+              entityConfig: {
+                ...entityConfig,
+                id: "timesheet-review-table",
+                view: {
+                  ...entityConfig.view,
+                  actions: entityConfig.view.actions?.filter(({ id }) =>
+                    id === "validate-timesheets" || id === "reject-timesheets" || id === "ask-timesheet"
+                  ),
+                  emptyMessage: t("projects.timesheets.reviewEmpty", { defaultValue: "No timesheets are awaiting validation." }),
+                },
+              },
+            }]
           }
           return tab
         }),
@@ -1274,6 +1411,7 @@ function ProjectsClientLoaded({
         ],
       }) as ModuleConfig,
     [
+      savedImport,
       moduleConfig,
       ganttTab,
       resourceTab,
@@ -1296,6 +1434,11 @@ function ProjectsClientLoaded({
       billTimesheetsFormConfig,
       stopTimer,
       validateTimesheets,
+      canValidateTimesheets,
+      session.activeCompanyReady,
+      permissionsReady,
+      checkPermission,
+      openAssistant,
       updateProject,
       operatingCompanyId,
     ],
@@ -1304,19 +1447,36 @@ function ProjectsClientLoaded({
   const data = useMemo(
     () => ({
       projects: projects as unknown as Record<string, unknown>[],
-      tasks: tasks as unknown as Record<string, unknown>[],
+      tasks: tasks.map((row) => ({ ...row, state: projectTaskState.id(row.state) })),
       timesheets: timesheets as unknown as Record<string, unknown>[],
       "rate-cards": rateCards as unknown as Record<string, unknown>[],
       resources: employees as unknown as Record<string, unknown>[],
       "timesheet-approvals": timesheetApprovals as unknown as EntityRow[],
+      "timesheet-review": timesheetsToValidate,
     }),
-    [projects, tasks, timesheets, rateCards, employees, timesheetApprovals],
+    [projects, tasks, timesheets, rateCards, employees, timesheetApprovals, timesheetsToValidate],
   )
+
+  const kpiStrips = useMemo(() => {
+    const statusTiles: KpiTileDef[] = [
+      { key: "draft", label: t("projects.timesheets.awaitingReview", { defaultValue: "To validate" }), value: 0, tone: "warning" },
+      { key: "validated", label: t("projects.timesheets.validated", { defaultValue: "Validated" }), value: 0, tone: "success" },
+      { key: "rejected", label: t("projects.timesheets.rejected", { defaultValue: "Rejected" }), value: 0, tone: "destructive" },
+    ]
+    return timesheetsRead.state.status === "ready" ? {
+      timesheets: {
+        tiles: statusTiles.map((tile) => {
+          const matches = (row: EntityRow) => timesheetStatus(row) === tile.key
+          return { ...tile, matches, value: data.timesheets.filter(matches).length }
+        }),
+      },
+    } : undefined
+  }, [data.timesheets, timesheetsRead.state.status, t])
 
   const dataState = {
     dashboard: mergeModuleStates([
       projectsRead.state, tasksRead.state, timesheetsRead.state,
-      timesheetsToValidateRead.state, timesheetsUnbilledRead.state, projectMarginsRead.state,
+      ...(canValidateTimesheets ? [timesheetsToValidateRead.state] : []), timesheetsUnbilledRead.state, projectMarginsRead.state,
     ]),
     projects: projectsRead.state,
     tasks: tasksRead.state,
@@ -1324,6 +1484,7 @@ function ProjectsClientLoaded({
     "rate-cards": rateCardsRead.state,
     resources: employeesRead.state,
     "timesheet-approvals": timesheetApprovalsRead.state,
+    "timesheet-review": timesheetsToValidateRead.state,
     gantt: mergeModuleStates([projectsRead.state, tasksRead.state]),
     "resource-allocation": mergeModuleStates([employeesRead.state, allocationsRead.state, capacityRead.state]),
     utilisation: mergeModuleStates([employeesRead.state, utilisationRead.state]),
@@ -1339,9 +1500,10 @@ function ProjectsClientLoaded({
   }
   const lifecycleTabs: Record<NonNullable<LifecycleModalState["type"]>, ProjectsTab> = {
     taskState: "tasks", taskParent: "tasks", assignUsers: "tasks", billTimesheets: "timesheets",
+    rejectTimesheets: "timesheets",
     expenseRebill: "projects", projectMilestone: "projects", rateCardLine: "rate-cards",
     resourceAllocation: "resource-allocation", changeOrder: "advanced-psa",
-    subcontractorCost: "advanced-psa", integrationIntent: "advanced-psa",
+    subcontractorCost: "advanced-psa", integrationIntent: "advanced-psa", queueDelivery: "advanced-psa",
   }
   const csvTabs: Record<ProjectsCsvImportKind, ProjectsTab> = { project: "projects", task: "tasks", timesheet: "timesheets" }
   const modalUsable = modal.type === null || tabUsable(actionTabs[modal.action])
@@ -1449,6 +1611,7 @@ function ProjectsClientLoaded({
     createChangeOrder.isPending ||
     linkSubcontractor.isPending ||
     createProjectIntent.isPending ||
+    queueDelivery.isPending ||
     updateProject.isPending ||
     updateTask.isPending ||
     updateTaskState.isPending ||
@@ -1474,9 +1637,12 @@ function ProjectsClientLoaded({
           {t("purchasing.purchasingClient.contactsReferenceData")}{" "}{contactsReferenceStatus}{t("projects.projectsClient.partnerSelectionRequiresCRMContactReadAccessProjectAndTimesheetWorkflows")}{" "}</p>
       )}
       <ModuleView
+        key={workspaceScopeKey}
+        quickCreate={{ companyId: operatingCompanyId }}
         config={config}
         data={data}
         dataState={dataState}
+        kpiStrips={kpiStrips}
         onFormSubmit={handleFormSubmit}
         onRowClick={handleRowClick}
         isPending={isFormMutationPending}
@@ -1511,10 +1677,14 @@ function ProjectsClientLoaded({
           }}
           // Billing references may finish after this modal opens; retain the
           // draft while resolving its options from the current query results.
-          config={lifecycleModal.type === "billTimesheets" ? billTimesheetsFormConfig : lifecycleModal.type === "assignUsers" ? assignUsersFormConfig : lifecycleModal.form}
-          draft={lifecycleModal.type !== "assignUsers"}
+          config={lifecycleModal.type === "billTimesheets" ? billTimesheetsFormConfig
+            : lifecycleModal.type === "assignUsers" ? assignUsersFormConfig
+            : lifecycleModal.type === "queueDelivery" ? deliveryForm
+            : lifecycleModal.form}
+          draft={lifecycleModal.type !== "assignUsers" && lifecycleModal.type !== "queueDelivery"}
           isPending={isFormMutationPending}
-          submissionDisabled={lifecycleModal.type === "assignUsers" && (!canAssignTask || !assignmentOnline || !taskAssignees.isSuccess || taskAssignees.isFetching || taskAssignees.isError)}
+          submissionDisabled={lifecycleModal.type === "queueDelivery" ? !canQueueDelivery || !assignmentOnline
+            : lifecycleModal.type === "assignUsers" && (!canAssignTask || !assignmentOnline || !taskAssignees.isSuccess || taskAssignees.isFetching || taskAssignees.isError)}
           closeOnSubmit={false}
           submitError={lifecycleError}
           onSubmit={async (formData) => {
@@ -1523,14 +1693,9 @@ function ProjectsClientLoaded({
             try {
               const ids = selectedIds(lifecycleModal.rows)
               if (lifecycleModal.type === "taskState") {
-                await Promise.all(
-                  ids.map((taskId) =>
-                    updateTaskState.mutateAsync({
-                      taskId,
-                      state: formData.state,
-                    }),
-                  ),
-                )
+                const changes = taskStateChanges(tasks, lifecycleModal.rows.map((row) => row.id), formData.state)
+                if (!changes) throw new Error(t("tasks.board.moveFailed"))
+                await Promise.all(changes.map((change) => updateTaskState.mutateAsync(change)))
               } else if (lifecycleModal.type === "taskParent") {
                 const parentRaw = formData.parentId
                 const parentId =
@@ -1569,6 +1734,12 @@ function ProjectsClientLoaded({
                     }),
                   ),
                 ) } finally { assigningTasks.current = false }
+              } else if (lifecycleModal.type === "rejectTimesheets") {
+                if (!canValidateTimesheets) throw new Error("Timesheet validation permission is required")
+                const reason = String(formData.reason ?? "").trim()
+                if (!reason) throw new Error("Enter a rejection reason")
+                await rejectTimesheets.mutateAsync({ companyId: operatingCompanyId, timesheetIds: ids, reason })
+                showWorkflowToast({ kind: "success", title: "Timesheets rejected" })
               } else if (lifecycleModal.type === "billTimesheets") {
                 if (ids.length === 0) throw new Error(t("projects.projectsClient.selectAtLeastOneTimesheet"))
                 if (operatingCompanyId == null) throw new Error(t("projects.projectsClient.selectAnActiveCompany"))
@@ -1720,6 +1891,12 @@ function ProjectsClientLoaded({
                   metadata: null,
                 })
               } else if (lifecycleModal.type === "subcontractorCost") {
+                const currency = currenciesQuery.isSuccess
+                  ? currencyFieldOptions.find((option) => option.value === String(formData.currencyId ?? ""))
+                  : undefined
+                if (!currency) throw new Error(t("projects.forms.subcontractorCost.currencyRequired", {
+                  defaultValue: "Choose an available currency before linking this cost. Your entries are retained.",
+                }))
                 const poRaw = formData.purchaseOrderId
                 const poLineRaw = formData.purchaseOrderLineId
                 await linkSubcontractor.mutateAsync({
@@ -1736,7 +1913,7 @@ function ProjectsClientLoaded({
                   vendorBillLineId: null,
                   partnerId: null,
                   amount: Number(formData.amount ?? 0),
-                  currencyId: BigInt(String(formData.currencyId)),
+                  currencyId: BigInt(currency.value),
                   name:
                     formData.name != null && String(formData.name).trim() !== ""
                       ? String(formData.name)
@@ -1744,6 +1921,9 @@ function ProjectsClientLoaded({
                   active: true,
                   metadata: null,
                 })
+              } else if (lifecycleModal.type === "queueDelivery") {
+                if (!canQueueDelivery || !assignmentOnline) throw new Error("Delivery is unavailable. Check your connection and permissions.")
+                await queueDelivery.mutateAsync(formData)
               } else if (lifecycleModal.type === "integrationIntent") {
                 const projRaw = formData.projectId
                 await createProjectIntent.mutateAsync({

@@ -12,8 +12,9 @@
 ///   - Real-time order processing
 ///   - Multiple payment support
 ///   - Loyalty point tracking
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
+use sha2::{Digest, Sha256};
 use spacetimedb::{reducer, table, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 /// Paid POS aggregates remain hot for thirty days before archive finalization.
@@ -21,16 +22,34 @@ use spacetimedb::{reducer, table, Identity, ReducerContext, SpacetimeType, Table
 pub(crate) const POS_ORDER_HOT_RETENTION: std::time::Duration =
     std::time::Duration::from_secs(30 * 86_400);
 
+use crate::accounting::idempotency::{
+    accounting_operation_receipt, receipt_id, record_result, replayed_result,
+};
+use crate::core::business_changes::write_business_audit;
 use crate::core::cold_tier::{
     finalize_cooling, prove_durable_row, AggregateChildRef, AggregateFinalizationPlan,
     AggregateRootRef, CoolingEligibilityFacts,
 };
 use crate::core::persistence::{record_organization_commit, OrganizationCommitInput, RowChange};
+use crate::core::reference::require_currency_by_id;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 use crate::iot::actions::{iot_action, queue_action_internal};
 use crate::iot::registry::iot_device;
-use crate::sales::pos_config::{pos_config, pos_loyalty_program, PosConfig};
-use crate::types::{CardState, PaymentStatus, PosOrderState, SessionState};
+use crate::sales::pos_config::{pos_config, pos_loyalty_program, pos_payment_method, PosConfig};
+use crate::types::{CardState, PaymentMethodType, PaymentStatus, PosOrderState, SessionState};
+use crate::workflow::authorization::require_workflow_company_access;
+
+#[path = "pos_close.rs"]
+mod pos_close;
+#[path = "pos_effects.rs"]
+mod pos_effects;
+use pos_effects::integrated_register;
+#[path = "pos_returns.rs"]
+pub(crate) mod pos_returns;
+
+#[path = "pos_tenders.rs"]
+mod pos_tenders;
+use pos_tenders::{checkout_keys, LineAmounts, RegisterMoney, Tenders};
 
 // ── Input Params ──────────────────────────────────────────────────────────────
 
@@ -338,6 +357,190 @@ pub struct PosLoyaltyCard {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+fn register_config(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    config_id: u64,
+) -> Result<PosConfig, String> {
+    let config = ctx
+        .db
+        .pos_config()
+        .id()
+        .find(&config_id)
+        .filter(|config| config.organization_id == organization_id)
+        .ok_or("POS config not found for this organization")?;
+    require_workflow_company_access(ctx, organization_id, config.company_id, ctx.sender())?;
+    Ok(config)
+}
+
+fn register_money(
+    ctx: &ReducerContext,
+    config: &PosConfig,
+    selling: bool,
+) -> Result<RegisterMoney, String> {
+    let currency = require_currency_by_id(ctx, config.currency_id)?;
+    if currency.organization_id != config.organization_id {
+        return Err("POS currency not found for this organization".into());
+    }
+    if selling && (!config.is_active || !currency.active) {
+        return Err("POS config and currency must be active".into());
+    }
+    Ok(RegisterMoney(currency.decimal_places))
+}
+
+fn cash_method(
+    ctx: &ReducerContext,
+    config: &PosConfig,
+    method_id: u64,
+    selling: bool,
+) -> Result<bool, String> {
+    let method = ctx
+        .db
+        .pos_payment_method()
+        .id()
+        .find(&method_id)
+        .filter(|method| {
+            method.organization_id == config.organization_id
+                && method.company_id == config.company_id
+        })
+        .ok_or("POS payment method not found for this company")?;
+    // A method disabled after a sale must still be counted at close.
+    if selling {
+        let allowed = if config.payment_method_ids.is_empty() {
+            method.config_ids.is_empty() || method.config_ids.contains(&config.id)
+        } else {
+            config.payment_method_ids.contains(&method_id)
+        };
+        if !allowed || !method.active {
+            return Err("Payment method is unavailable for this register".into());
+        }
+        if method
+            .use_payment_terminal
+            .as_deref()
+            .is_some_and(|s| !s.trim().is_empty())
+        {
+            return Err("Terminal payments require provider confirmation".into());
+        }
+    }
+    match method.payment_method_type {
+        PaymentMethodType::Cash => Ok(true),
+        PaymentMethodType::Card | PaymentMethodType::Bank | PaymentMethodType::DigitalWallet => {
+            Ok(false)
+        }
+        PaymentMethodType::LoyaltyPoints => Err("Unsupported POS payment method".into()),
+    }
+}
+
+/// Reconcile from the scoped, confirmed payments. Never rely on the cached
+/// drawer total at close or silently ignore missing/duplicate payment rows.
+struct DrawerTotals {
+    cash: i64,
+    by_method: BTreeMap<u64, i64>,
+}
+
+fn drawer_entries(
+    ctx: &ReducerContext,
+    session: &PosSession,
+    config: &PosConfig,
+    money: &RegisterMoney,
+) -> Result<DrawerTotals, String> {
+    let mut order_ids: BTreeSet<_> = session.order_ids.iter().copied().collect();
+    if order_ids.len() != session.order_ids.len() || order_ids.len() != session.order_count as usize
+    {
+        return Err("Invalid POS session order list".into());
+    }
+    let mut payments: BTreeMap<_, _> = ctx
+        .db
+        .pos_payment()
+        .payment_by_session()
+        .filter(session.id)
+        .map(|payment| (payment.id, payment))
+        .collect();
+    let mut entries = 0i64;
+    let mut by_method = BTreeMap::<u64, i64>::new();
+    let integrated = integrated_register(config);
+    for order in ctx.db.pos_order().pos_order_by_session().filter(session.id) {
+        if !order_ids.remove(&order.id)
+            || order.organization_id != session.organization_id
+            || order.company_id != config.company_id
+            || order.config_id != config.id
+        {
+            return Err("POS order does not belong to this register".into());
+        }
+        let cancelled = order.state == PosOrderState::Cancelled;
+        if !cancelled && (order.is_partially_paid || order.state == PosOrderState::Draft) {
+            return Err("Session contains an unsettled POS order".into());
+        }
+        let refund = order.amount_total < 0.0;
+        if integrated && !cancelled {
+            pos_effects::verify_links(ctx, config, &order, money).map_err(|reason| {
+                format!("Review POS receipt #{} before closing: {reason}", order.id)
+            })?;
+        }
+        if refund && (!integrated || cancelled || order.amount_return != 0.0) {
+            return Err("A negative POS order requires a posted refund".into());
+        }
+        let sign = if refund { -1 } else { 1 };
+        let mut tenders = Tenders::default();
+        let mut change = money.count(order.amount_return)?;
+        for payment_id in &order.statement_ids {
+            let payment = payments
+                .remove(payment_id)
+                .ok_or("Missing or repeated POS payment")?;
+            if payment.order_id != order.id
+                || payment.organization_id != session.organization_id
+                || payment.company_id != config.company_id
+                || payment.currency_id != config.currency_id
+            {
+                return Err("POS payment does not match the order scope".into());
+            }
+            if cancelled
+                && matches!(
+                    payment.payment_status,
+                    PaymentStatus::Cancelled | PaymentStatus::Reversed
+                )
+            {
+                continue;
+            }
+            if cancelled || payment.is_change || payment.payment_status != PaymentStatus::Done {
+                return Err("Session contains an unresolved POS payment".into());
+            }
+            let amount = money.units(payment.amount)?;
+            let cash = cash_method(ctx, config, payment.payment_method_id, false)?;
+            tenders.add(sign * amount, cash)?;
+            let returned = if cash && !refund {
+                change.min(amount)
+            } else {
+                0
+            };
+            change -= returned;
+            let net = by_method.entry(payment.payment_method_id).or_default();
+            *net = net
+                .checked_add(amount - returned)
+                .ok_or("POS settlement overflow")?;
+        }
+        if !cancelled {
+            let settlement = tenders.settle(sign * money.units(order.amount_total)?)?;
+            if change != 0
+                || sign * settlement.paid != money.units(order.amount_paid)?
+                || settlement.change != money.units(order.amount_return)?
+            {
+                return Err("POS payment totals do not reconcile with the order".into());
+            }
+            entries = entries
+                .checked_add(sign * settlement.drawer)
+                .ok_or("Drawer overflow")?;
+        }
+    }
+    if !order_ids.is_empty() || !payments.is_empty() {
+        return Err("Session contains missing orders or unmatched payments".into());
+    }
+    Ok(DrawerTotals {
+        cash: entries,
+        by_method,
+    })
+}
+
 fn update_loyalty_points(
     ctx: &ReducerContext,
     organization_id: u64,
@@ -385,17 +588,13 @@ pub fn open_pos_session(
     config_id: u64,
     cash_register_balance_start: f64,
 ) -> Result<(), String> {
-    let config = ctx
-        .db
-        .pos_config()
-        .id()
-        .find(&config_id)
-        .ok_or("POS config not found")?;
-    if config.organization_id != organization_id {
-        return Err("POS config does not belong to this organization".to_string());
-    }
-
     check_permission(ctx, organization_id, "pos_session", "create")?;
+    let config = register_config(ctx, organization_id, config_id)?;
+    let money = register_money(ctx, &config, true)?;
+    if integrated_register(&config) {
+        pos_close::variance_limit(ctx, &config, &money)?;
+    }
+    let cash_register_balance_start = money.amount(money.count(cash_register_balance_start)?)?;
 
     let existing_session: Vec<_> = ctx
         .db
@@ -451,21 +650,20 @@ pub fn open_pos_session(
         create_date: ctx.timestamp,
         write_uid: ctx.sender(),
         write_date: ctx.timestamp,
-        metadata: None,
+        metadata: Some(serde_json::json!({"drawerVersion": 1}).to_string()),
     });
 
     ctx.db.pos_config().id().update(PosConfig {
         sequence_number,
-        last_session_closing_cash: cash_register_balance_start,
-        last_session_closing_date: Some(ctx.timestamp),
         write_uid: ctx.sender(),
         write_date: ctx.timestamp,
         ..config
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "open_pos_session",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "pos_session",
@@ -474,6 +672,7 @@ pub fn open_pos_session(
             old_values: None,
             new_values: Some(
                 serde_json::json!({
+                    "state": "Opened",
                     "name": session.name,
                     "config_id": config_id,
                     "cash_register_balance_start": cash_register_balance_start,
@@ -486,7 +685,7 @@ pub fn open_pos_session(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -510,12 +709,19 @@ pub fn compute_pos_session_totals(
 
     check_permission(ctx, organization_id, "pos_session", "write")?;
 
-    let mut total_entry_encoding: f64 = 0.0;
-    for order_id in &session.order_ids {
-        if let Some(order) = ctx.db.pos_order().id().find(order_id) {
-            total_entry_encoding += order.amount_total;
-        }
+    if !matches!(
+        session.state,
+        SessionState::Opened | SessionState::ClosingControl
+    ) {
+        return Err("Cannot recompute the drawer for a closed session".into());
     }
+    let config = register_config(ctx, organization_id, session.config_id)?;
+    let money = register_money(ctx, &config, false)?;
+    if integrated_register(&config) && session.state == SessionState::ClosingControl {
+        return Err("Cannot change a drawer pending manager review".into());
+    }
+    let total_entry_encoding =
+        money.amount(drawer_entries(ctx, &session, &config, &money)?.cash)?;
 
     ctx.db.pos_session().id().update(PosSession {
         cash_register_total_entry_encoding: total_entry_encoding,
@@ -534,90 +740,68 @@ pub fn close_pos_session(
     session_id: u64,
     cash_register_balance_end_real: f64,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "pos_session", "close")?;
-    let session = ctx
-        .db
-        .pos_session()
-        .id()
-        .find(&session_id)
-        .ok_or("Session not found")?;
-    if session.organization_id != organization_id {
-        return Err("Session does not belong to this organization".to_string());
-    }
-
-    let config = ctx
-        .db
-        .pos_config()
-        .id()
-        .find(&session.config_id)
-        .ok_or("POS config not found")?;
-    if config.organization_id != session.organization_id
-        || config.organization_id != organization_id
-    {
-        return Err("POS session and config do not belong to this organization".to_string());
-    }
-
-    if session.user_id != ctx.sender() {
-        return Err("Only the session opener can close the session".to_string());
-    }
-
-    if session.state != SessionState::Opened && session.state != SessionState::ClosingControl {
-        return Err("Session must be in Opened or Closing Control state".to_string());
-    }
-
-    compute_pos_session_totals(ctx, organization_id, session_id)?;
-
-    let refreshed_session = ctx
-        .db
-        .pos_session()
-        .id()
-        .find(&session_id)
-        .ok_or("Session not found after totals recompute")?;
-
-    let company_id = config.company_id;
-    let old_state = format!("{:?}", refreshed_session.state);
-    ctx.db.pos_session().id().update(PosSession {
-        state: SessionState::Closed,
-        stop_at: Some(ctx.timestamp),
-        cash_register_balance_end_real,
-        write_uid: ctx.sender(),
-        write_date: ctx.timestamp,
-        ..refreshed_session
-    });
-
-    ctx.db.pos_config().id().update(PosConfig {
-        last_session_closing_cash: cash_register_balance_end_real,
-        last_session_closing_date: Some(ctx.timestamp),
-        write_uid: ctx.sender(),
-        write_date: ctx.timestamp,
-        ..config
-    });
-
-    write_audit_log_v2(
+    pos_close::submit(
         ctx,
         organization_id,
-        AuditLogParams {
-            company_id: Some(company_id),
-            table_name: "pos_session",
-            record_id: session_id,
-            action: "UPDATE",
-            old_values: Some(serde_json::json!({ "state": old_state }).to_string()),
-            new_values: Some(
-                serde_json::json!({
-                    "state": "Closed",
-                    "cash_register_balance_end_real": cash_register_balance_end_real,
-                })
-                .to_string(),
-            ),
-            changed_fields: vec![
-                "state".to_string(),
-                "cash_register_balance_end_real".to_string(),
-            ],
-            metadata: None,
-        },
-    );
+        session_id,
+        cash_register_balance_end_real,
+        None,
+    )
+}
 
-    Ok(())
+#[reducer]
+pub fn set_pos_cash_variance_limit(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    config_id: u64,
+    limit: f64,
+) -> Result<(), String> {
+    pos_close::set_limit(ctx, organization_id, company_id, config_id, limit)
+}
+
+#[reducer]
+pub fn request_pos_session_close(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    session_id: u64,
+    cash_register_balance_end_real: f64,
+    variance_reason: String,
+    request_id: String,
+) -> Result<(), String> {
+    pos_close::submit(
+        ctx,
+        organization_id,
+        session_id,
+        cash_register_balance_end_real,
+        Some(pos_close::Request {
+            company_id,
+            variance_reason,
+            request_id,
+        }),
+    )
+}
+
+#[reducer]
+pub fn review_pos_session_close(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    session_id: u64,
+    request_id: String,
+    approve: bool,
+    review_reason: String,
+) -> Result<(), String> {
+    pos_close::review(
+        ctx,
+        organization_id,
+        company_id,
+        session_id,
+        request_id,
+        approve,
+        review_reason,
+    )
 }
 
 fn pos_order_projection_changes(
@@ -649,14 +833,16 @@ fn pos_order_projection_changes(
     let mut committed_lines: Vec<_> = ctx
         .db
         .pos_order_line()
-        .iter()
-        .filter(|line| line.organization_id == organization_id && line.order_id == order_id)
+        .pos_line_by_order()
+        .filter(order_id)
+        .filter(|line| line.organization_id == organization_id)
         .collect();
     committed_lines.sort_by_key(|line| line.id);
     let mut committed_payments: Vec<_> = ctx
         .db
         .pos_payment()
-        .iter()
+        .payment_by_session()
+        .filter(session_id)
         .filter(|payment| {
             payment.organization_id == organization_id && payment.order_id == order_id
         })
@@ -704,6 +890,14 @@ fn pos_order_projection_changes(
         )?);
     }
 
+    if committed_order.account_move.is_some()
+        && pos_effects::has_effects(committed_order.metadata.as_deref())
+    {
+        changes.extend(crate::accounting::pos_posting::posting_changes(
+            ctx,
+            &committed_order,
+        )?);
+    }
     let mut sorted_iot_action_ids = queued_iot_action_ids.to_vec();
     sorted_iot_action_ids.sort_unstable();
     for action_id in sorted_iot_action_ids {
@@ -733,8 +927,9 @@ pub(crate) fn record_pos_order_projection_commit(
     order_id: u64,
     loyalty_card_id: Option<u64>,
     queued_iot_action_ids: &[u64],
+    additional_changes: Vec<RowChange>,
 ) -> Result<(), String> {
-    let changes = pos_order_projection_changes(
+    let mut changes = pos_order_projection_changes(
         ctx,
         organization_id,
         session_id,
@@ -742,6 +937,7 @@ pub(crate) fn record_pos_order_projection_commit(
         loyalty_card_id,
         queued_iot_action_ids,
     )?;
+    changes.extend(additional_changes);
     record_organization_commit(
         ctx,
         OrganizationCommitInput {
@@ -771,37 +967,96 @@ pub fn create_pos_order(
         return Err("Session does not belong to this organization".to_string());
     }
 
+    if session.user_id != ctx.sender() {
+        return Err("Only the session opener can record a sale".into());
+    }
+    let config = register_config(ctx, organization_id, session.config_id)?;
+    let refund = params
+        .lines
+        .iter()
+        .any(|line| line.refunded_orderline_id.is_some());
+    if refund {
+        check_permission(ctx, organization_id, "pos_order", "write")?;
+    }
+    let integrated = integrated_register(&config);
+    if refund && !integrated {
+        return Err("Refunds require an integrated register and a posted source sale".into());
+    }
+    let keys = checkout_keys(
+        params
+            .payments
+            .iter()
+            .map(|p| (p.payment_method_id, p.transaction_id.as_deref())),
+    )?;
+    // The existing private receipt table survives POS order cooling. Match
+    // the entire reducer payload before any new effects, even after close.
+    const ACTION: &str = "create_pos_order";
+    let payload =
+        spacetimedb_sats::bsatn::to_vec(&params).map_err(|_| "Cannot encode POS checkout")?;
+    let fingerprint = format!("{:x}", Sha256::digest(payload));
+    for key in &keys {
+        if replayed_result(
+            ctx,
+            organization_id,
+            config.company_id,
+            ACTION,
+            key,
+            &fingerprint,
+        )?
+        .is_some()
+        {
+            return Ok(());
+        }
+    }
     if session.state != SessionState::Opened {
-        return Err("Session must be open to create orders".to_string());
+        return Err("Session must be open to create orders".into());
     }
 
-    let config = ctx
-        .db
-        .pos_config()
-        .id()
-        .find(&session.config_id)
-        .ok_or("POS config not found")?;
-    if config.organization_id != organization_id
-        || config.organization_id != session.organization_id
-    {
-        return Err("POS session and config do not belong to this organization".to_string());
+    let money = register_money(ctx, &config, true)?;
+    if integrated {
+        pos_effects::require_supported_checkout(ctx, &config, &params, &keys)?;
+    } else if keys.iter().any(|key| key.starts_with("pos:post:")) {
+        return Err("This register cannot post stock or accounting entries".into());
     }
+    let (lines, settlement, original, loyalty_points) = if refund {
+        let (lines, settlement, original) =
+            pos_returns::validate_refund(ctx, &config, &params, &money)?;
+        (lines, settlement, Some(original), 0.0)
+    } else {
+        let (lines, settlement, points) = pos_effects::sale_amounts(ctx, &config, &params, &money)?;
+        (lines, settlement, None, points)
+    };
+    let mut totals = LineAmounts::default();
+    for line in &lines {
+        totals.add(line)?;
+    }
+    let amount_subtotal = money.amount(totals.subtotal)?;
+    let amount_tax = money.amount(totals.tax)?;
+    let amount_discount = money.amount(totals.discount)?;
+    let amount_total = money.amount(totals.total()?)?;
+    let amount_paid = money.amount(settlement.paid)?;
+    let amount_return = money.amount(settlement.change)?;
+    let entries = money
+        .units(session.cash_register_total_entry_encoding)?
+        .checked_add(settlement.drawer)
+        .ok_or("Drawer overflow")?;
+    let cash_register_total_entry_encoding = money.amount(entries)?;
+    let expected_drawer = money
+        .count(session.cash_register_balance_start)?
+        .checked_add(entries)
+        .ok_or("Drawer overflow")?;
+    if expected_drawer < 0 {
+        return Err("Insufficient drawer cash to record this refund".into());
+    }
+    money.amount(expected_drawer)?;
 
     let uid = format!("{}-{}-{}", config.id, session.id, session.sequence_number);
     let sequence_number = session.sequence_number + 1;
-
-    let mut amount_subtotal: f64 = 0.0;
-    let mut amount_discount: f64 = 0.0;
-    let mut amount_tax: f64 = 0.0;
-    let mut loyalty_points: f64 = 0.0;
-    let mut line_ids = Vec::new();
-
-    for (idx, line) in params.lines.iter().enumerate() {
-        let price_subtotal = line.price_unit * line.qty;
-        let discount_amount = price_subtotal * (line.discount / 100.0);
-        let final_subtotal = price_subtotal - discount_amount;
-        let price_subtotal_incl = final_subtotal + line.tax_amount;
-
+    let mut line_ids = Vec::with_capacity(lines.len());
+    for (idx, (line, amounts)) in params.lines.iter().zip(lines).enumerate() {
+        let final_subtotal = money.amount(amounts.subtotal)?;
+        let price_subtotal_incl = money.amount(amounts.total()?)?;
+        let tax_amount = money.amount(amounts.tax)?;
         let inserted_line = ctx.db.pos_order_line().insert(PosOrderLine {
             id: 0,
             organization_id,
@@ -825,8 +1080,8 @@ pub fn create_pos_order(
             price_subtotal_incl,
             discount: line.discount,
             tax_ids: line.tax_ids.clone(),
-            tax_amount: line.tax_amount,
-            tax_amount_currency: line.tax_amount,
+            tax_amount,
+            tax_amount_currency: tax_amount,
             price_extra: line.price_extra,
             full_product_name: line
                 .full_product_name
@@ -846,22 +1101,9 @@ pub fn create_pos_order(
         });
 
         line_ids.push(inserted_line.id);
-        amount_subtotal += final_subtotal;
-        amount_discount += discount_amount;
-        amount_tax += line.tax_amount;
-
-        if line.is_reward_line {
-            loyalty_points += line.loyalty_points.unwrap_or(0.0);
-        }
     }
 
-    let amount_total = amount_subtotal + amount_tax;
-
-    let mut amount_paid: f64 = 0.0;
-    let mut is_tipped = false;
-    let mut tip_amount: f64 = 0.0;
-    let mut payment_ids = Vec::new();
-
+    let mut payment_ids = Vec::with_capacity(params.payments.len());
     for payment in &params.payments {
         let inserted_payment = ctx.db.pos_payment().insert(PosPayment {
             id: 0,
@@ -871,7 +1113,7 @@ pub fn create_pos_order(
             session_id: params.session_id,
             company_id: config.company_id,
             currency_id: config.currency_id,
-            amount: payment.amount,
+            amount: money.amount(money.units(payment.amount)?)?,
             payment_status: PaymentStatus::Done,
             payment_date: ctx.timestamp,
             ticket: None,
@@ -889,19 +1131,7 @@ pub fn create_pos_order(
         });
 
         payment_ids.push(inserted_payment.id);
-        amount_paid += payment.amount;
-
-        if payment.is_tip {
-            is_tipped = true;
-            tip_amount += payment.amount;
-        }
     }
-
-    let amount_return = if amount_paid > amount_total {
-        amount_paid - amount_total
-    } else {
-        0.0
-    };
 
     let order = ctx.db.pos_order().insert(PosOrder {
         id: 0,
@@ -925,12 +1155,17 @@ pub fn create_pos_order(
         sequence_number,
         loyalty_points,
         to_invoice: params.to_invoice,
-        is_tipped,
-        tip_amount,
+        is_tipped: false,
+        tip_amount: 0.0,
         access_token: None,
         lines: line_ids.clone(),
         statement_ids: payment_ids.clone(),
-        pos_reference: Some(format!("Order {}", uid)),
+        pos_reference: Some(
+            keys.first()
+                .filter(|key| key.starts_with("pos:"))
+                .cloned()
+                .unwrap_or_else(|| format!("Order {}", uid)),
+        ),
         sale_journal: config.journal_id,
         account_move: None,
         picking_id: None,
@@ -945,7 +1180,7 @@ pub fn create_pos_order(
         procurement_group_id: None,
         margin: 0.0,
         margin_percent: 0.0,
-        is_partially_paid: amount_paid < amount_total,
+        is_partially_paid: false,
         shipping_date: None,
         last_order_preparation_change: None,
         date_order: ctx.timestamp,
@@ -976,18 +1211,27 @@ pub fn create_pos_order(
         }
     }
 
+    // A failed stock or accounting command aborts this entire reducer. Never
+    // catch a posting error and commit a paid order with one missing side.
+    let mut additional_changes = if integrated {
+        pos_effects::post(ctx, &config, &order, original.as_ref(), &money)?
+    } else {
+        Vec::new()
+    };
+
     let mut updated_order_ids = session.order_ids.clone();
     updated_order_ids.push(order.id);
     ctx.db.pos_session().id().update(PosSession {
         order_ids: updated_order_ids,
         order_count: session.order_count + 1,
+        cash_register_total_entry_encoding,
         sequence_number,
         write_uid: ctx.sender(),
         write_date: ctx.timestamp,
         ..session
     });
 
-    let updated_loyalty_card = if let Some(partner_id) = params.partner_id {
+    let updated_loyalty_card = if let Some(partner_id) = params.partner_id.filter(|_| !refund) {
         if config.module_pos_loyalty {
             update_loyalty_points(
                 ctx,
@@ -1005,12 +1249,17 @@ pub fn create_pos_order(
 
     // ── IoT hooks ─────────────────────────────────────────────────────────────
     // Push order total to any CustomerDisplay linked to this POS config
-    // Initiate payment on any PaymentTerminal linked to this POS config
+    // These are already-confirmed tenders. Never initiate a second charge.
     let mut online_devices: Vec<_> = ctx
         .db
         .iot_device()
         .iter()
-        .filter(|d| d.pos_config_id == Some(config.id) && d.status == "Online")
+        .filter(|d| {
+            d.organization_id == organization_id
+                && d.company_id == config.company_id
+                && d.pos_config_id == Some(config.id)
+                && d.status == "Online"
+        })
         .collect();
     online_devices.sort_by_key(|device| device.id);
     let mut queued_iot_action_ids = Vec::new();
@@ -1034,30 +1283,6 @@ pub fn create_pos_order(
                     "create_pos_order",
                 );
                 queued_iot_action_ids.push(action_id);
-            }
-            "PaymentTerminal" => {
-                // Only trigger payment terminal if payment method is card
-                let has_card_payment = params.payments.iter().any(|p| {
-                    p.payment_method_id > 0 // simplified: non-zero method = card
-                });
-                if has_card_payment {
-                    let payment_payload = serde_json::json!({
-                        "order_id": order.id,
-                        "amount": amount_total,
-                        "currency_id": config.currency_id,
-                    })
-                    .to_string();
-                    let action_id = queue_action_internal(
-                        ctx,
-                        organization_id,
-                        device.company_id,
-                        device.id,
-                        "InitiatePayment",
-                        &payment_payload,
-                        "create_pos_order",
-                    );
-                    queued_iot_action_ids.push(action_id);
-                }
             }
             "ReceiptPrinter" => {
                 let receipt_payload =
@@ -1092,22 +1317,38 @@ pub fn create_pos_order(
         },
     );
 
-    let changes = pos_order_projection_changes(
+    for key in keys {
+        let id = receipt_id(organization_id, config.company_id, ACTION, &key);
+        record_result(
+            ctx,
+            organization_id,
+            config.company_id,
+            ACTION,
+            key,
+            fingerprint.clone(),
+            "pos_order",
+            order.id,
+        );
+        let receipt = ctx
+            .db
+            .accounting_operation_receipt()
+            .id()
+            .find(&id)
+            .ok_or("POS receipt disappeared before commit")?;
+        additional_changes.push(RowChange::upsert_stdb_row(
+            "accounting_operation_receipt",
+            serde_json::json!({"id": id}),
+            &receipt,
+        )?);
+    }
+    record_pos_order_projection_commit(
         ctx,
         organization_id,
         params.session_id,
         order.id,
         updated_loyalty_card.as_ref().map(|card| card.id),
         &queued_iot_action_ids,
-    )?;
-    record_organization_commit(
-        ctx,
-        OrganizationCommitInput {
-            organization_id,
-            operation_id: "erp.create_pos_order".to_string(),
-            correlation_id: format!("pos-session:{}:order:{}", params.session_id, order.id),
-            changes,
-        },
+        additional_changes,
     )?;
 
     Ok(())
@@ -1303,7 +1544,14 @@ pub(crate) fn finalize_pos_order_archive_checked(
         && (row.is_partially_paid
             || row.amount_paid + 0.000_001 < row.amount_total
             || !payments_terminal);
-    let active_workflow = row.to_invoice && row.account_move.is_none();
+    // Closing a drawer needs its confirmed payments, even on a long-running shift.
+    let open_session = ctx
+        .db
+        .pos_session()
+        .id()
+        .find(&row.session_id)
+        .is_some_and(|session| session.state != SessionState::Closed);
+    let active_workflow = open_session || (row.to_invoice && row.account_move.is_none());
     let facts = CoolingEligibilityFacts {
         resource_policy_allows_cooling: true,
         cold_eligible_at_micros: actual,

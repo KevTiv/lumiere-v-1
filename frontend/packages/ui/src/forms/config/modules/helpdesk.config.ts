@@ -77,9 +77,9 @@ export const helpdeskForms: FormRegistryEntry[] = [
           get label() { return i18n.t("helpdesk.slas.columns.priority") },
           fieldType: "Select",
           options: [
-            { value: "low", get label() { return i18n.t("helpdesk.tickets.filters.priority.options.low") }, color: "gray" },
+            { value: "low", get label() { return i18n.t("forms.defaults.helpdesk.low") }, color: "gray" },
             { value: "medium", get label() { return i18n.t("forms.defaults.helpdesk.medium") }, color: "blue" },
-            { value: "high", get label() { return i18n.t("helpdesk.tickets.filters.priority.options.high") }, color: "orange" },
+            { value: "high", get label() { return i18n.t("forms.defaults.helpdesk.high") }, color: "orange" },
             { value: "urgent", get label() { return i18n.t("helpdesk.dashboard.urgent") }, color: "red" },
           ],
           validation: { required: true },

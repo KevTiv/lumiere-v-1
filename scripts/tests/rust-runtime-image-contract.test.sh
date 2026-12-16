@@ -16,6 +16,7 @@ workflow = (root / ".github/workflows/build-rust-runtime-image.yml").read_text(e
 
 expected = {
     "api-server",
+    "document-blob-migrate",
     "expense-integration-worker",
     "gateway",
     "hr-integration-worker",
@@ -24,6 +25,7 @@ expected = {
     "project-integration-worker",
     "storage-migrate",
     "workflow-worker",
+    "whatsapp-inbox-worker",
 }
 
 for binary in expected - {"gateway"}:
@@ -136,7 +138,8 @@ required_workflow_fragments = (
     "provenance: mode=max",
     "sbom: true",
     "subject-digest: ${{ steps.build.outputs.digest }}",
-    "commit image tags are immutable",
+    "Reusing immutable image",
+    "if: steps.existing.outputs.digest == ''",
     "push: ${{ github.event_name != 'pull_request' }}",
 )
 for fragment in required_workflow_fragments:

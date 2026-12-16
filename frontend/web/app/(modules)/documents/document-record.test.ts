@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { activeLegalHold, externalRefRows, rowsForDocument, signatureRequestRows, signerCount, documentRecordHref, formatFileSize, linkedRecordHref } from './document-record';
+import { activeLegalHold, documentPageRecord, externalRefRows, rowsForDocument, signatureRequestRows, signerCount, documentRecordHref, formatFileSize, linkedRecordHref } from './document-record';
+
+test('a recycle bin record stays read-only even when its deletion flag is omitted or the active list is stale', () => {
+  const active = [{ id: 8, name: 'Active' }, { id: 7, name: 'Stale' }];
+  const recycled = [{ id: '7', name: 'Recycled' }];
+  assert.deepEqual(documentPageRecord([], recycled, '7'), { ...recycled[0], isDeleted: true });
+  assert.deepEqual(documentPageRecord(active, recycled, '7'), { ...recycled[0], isDeleted: true });
+  assert.equal(documentPageRecord(active, recycled, '8'), active[0]);
+  assert.equal(documentPageRecord(active, [], '7'), active[1]);
+  assert.equal(documentPageRecord(active, recycled, '9'), undefined);
+});
 
 test('a document links to its own page by id', () => {
   assert.equal(documentRecordHref({ id: 7 }), '/documents/7');
@@ -30,10 +40,14 @@ test('file sizes read in the largest fitting unit', () => {
 
 import { legalHoldReason, moveDocumentParams } from './document-record';
 
-test('a folder move needs a chosen folder', () => {
+test('a folder move accepts an explicit root and rejects missing or invalid destinations', () => {
   assert.deepEqual(moveDocumentParams(' 4 '), { folderId: '4' });
+  assert.deepEqual(moveDocumentParams('__root__'), { folderId: null });
   assert.equal(moveDocumentParams(''), null);
   assert.equal(moveDocumentParams(undefined), null);
+  assert.equal(moveDocumentParams('0'), null);
+  assert.equal(moveDocumentParams('other'), null);
+  assert.equal(moveDocumentParams('18446744073709551616'), null);
 });
 
 test('a legal hold needs a reason', () => {
@@ -66,4 +80,18 @@ test('rows are scoped to one document, newest first, with tolerant keys', () => 
   const rows = [{ id: 1, document_id: 5 }, { id: 2, documentId: 6 }, { id: 3, documentId: 5 }];
   assert.deepEqual(rowsForDocument(rows, '5').map((r) => r.id), [3, 1]);
   assert.equal(externalRefRows([{ id: 1, external_id: 'abc' }])[0].externalId, 'abc');
+});
+
+import { documentHistoryComparison } from './document-record';
+
+test('comparison binds the historical pair to the exact visible document without rounding ids', () => {
+  const entry = { changedResource: 'documents', changedRecordId: '4' };
+  const change = { field: 'current_version_id', before: '9007199254740993', after: '9007199254740994' };
+  const versions = [change.before, change.after, '9007199254740995'].map(id => ({ id, documentId: '4' }));
+  assert.deepEqual(documentHistoryComparison('4', entry, change, versions), { beforeVersionId: change.before, afterVersionId: change.after });
+  assert.equal(documentHistoryComparison('4', entry, change, versions.slice(1)), null);
+  assert.equal(documentHistoryComparison('4', entry, change, [...versions, versions[0]!]), null);
+  assert.equal(documentHistoryComparison('4', entry, { ...change, before: null }, versions), null);
+  assert.equal(documentHistoryComparison('4', entry, { ...change, field: 'version_count' }, versions), null);
+  assert.equal(documentHistoryComparison('4', { ...entry, changedRecordId: '3' }, change, versions), null);
 });

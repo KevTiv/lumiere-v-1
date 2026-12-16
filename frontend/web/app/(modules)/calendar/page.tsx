@@ -11,7 +11,11 @@ export default async function CalendarPage() {
 
   const events = await serverFetchQueryListState(session, "calendar-events")
   if (events.status === "denied" || events.status === "unavailable") {
-    return <CalendarDataError status={events.status} message={events.message} />
+    return (
+      <main className="p-(--group-gap)" role="alert">
+        Calendar data {events.status}: {events.message}
+      </main>
+    )
   }
 
   return (

@@ -2,6 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
+import { responseErrorMessage } from "@lumiere/api-client/response-error"
 import { apiFetch, fetchQueryList, coalesceQueryInitialData, type QueryRows, rqBigIntKey } from "../../http"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 import { scalarToU64 as toScalarU64, type ScalarId } from "@lumiere/erp-shared/u64"
@@ -12,16 +13,19 @@ import {
   toCreateProductPackagingParams,
 } from "@lumiere/erp-shared/inventory-create-params"
 
+import { productCategoryUpdateParams, renameCategory } from "../product-category-rename"
+
 // ── Shared helpers ───────────────────────────────────────────────────────────
 import {
   companyScopeParams,
-  mergeReducerParams,
   CREATE_PRODUCT_DEFAULTS,
   CREATE_STOCK_QUANT_DEFAULTS,
   CREATE_STOCK_PICKING_DEFAULTS,
   CREATE_STOCK_LOCATION_DEFAULTS,
   invalidateInventoryQueries,
+  inventoryListQueryOptions,
 } from "./shared"
+import { mergeReducerParams } from "../params-merge-utils"
 
 
 import type {
@@ -116,8 +120,10 @@ import type {
 export function useProducts(
   organizationId: bigint,
   initialData?: Product[],
+  enabled = true,
 ) {
   return useQuery<Product[]>({
+    enabled,
     queryKey: ['products', rqBigIntKey(organizationId)],
     queryFn: () =>
       fetchQueryList('/api/query/products', 'Failed to fetch products'),
@@ -154,8 +160,12 @@ export function useProductAttributeLines(organizationId: bigint) {
 }
 
 /** Read-only list served by the authorized HTTP query path (`/api/query/product-supplier-infos`). */
-export function useProductSupplierInfos(organizationId: bigint) {
+export function useProductSupplierInfos(
+  organizationId: bigint,
+  enabled = true,
+) {
   return useQuery<QueryRows>({
+    enabled,
     queryKey: ['product-supplier-infos', rqBigIntKey(organizationId)],
     queryFn: () => fetchQueryList('/api/query/product-supplier-infos', 'Failed to read vendor prices'),
     staleTime: 30_000,
@@ -163,8 +173,12 @@ export function useProductSupplierInfos(organizationId: bigint) {
 }
 
 /** Read-only list served by the authorized HTTP query path (`/api/query/product-packagings`). */
-export function useProductPackagings(organizationId: bigint) {
+export function useProductPackagings(
+  organizationId: bigint,
+  enabled = true,
+) {
   return useQuery<QueryRows>({
+    enabled,
     queryKey: ['product-packagings', rqBigIntKey(organizationId)],
     queryFn: () => fetchQueryList('/api/query/product-packagings', 'Failed to read product packagings'),
     staleTime: 30_000,
@@ -174,18 +188,15 @@ export function useProductPackagings(organizationId: bigint) {
 export function useProductCategories(
   organizationId: bigint,
   initialData?: ProductCategory[],
+  enabled = true,
+  companyId?: bigint,
 ) {
+  const options = inventoryListQueryOptions('product-categories', organizationId, 'Failed to fetch product categories', companyId);
   return useQuery<ProductCategory[]>({
-    queryKey: ['product-categories', rqBigIntKey(organizationId)],
-    queryFn: async () => {
-      const rows = await fetchQueryList(
-        '/api/query/product-categories',
-        'Failed to fetch product categories',
-      );
-      return rows.filter((r) => r.deletedAt == null);
-    },
-    staleTime: 30_000,
-    initialData: initialData?.filter((r) => r.deletedAt == null),
+    enabled,
+    ...options,
+    queryFn: async () => (await options.queryFn()).filter((row) => row.deletedAt == null),
+    initialData: companyId == null ? initialData?.filter((row) => row.deletedAt == null) : undefined,
   });
 }
 
@@ -279,7 +290,7 @@ export function useCreateProductCategory(
   const qc = useQueryClient();
   return useMutation<void, Error, CreateProductCategoryParams>({
     mutationFn: async (params) => {
-      const base = companyId != null ? { companyId: Number(companyId) } : {};
+      const base = companyId != null ? { companyId } : {};
       const merged = mergeReducerParams(base, params);
       const { urlPath, init } = stdbBffCommandPost('create_product_category', {
         params: stdbParamsToJson(
@@ -310,7 +321,7 @@ export function useUpdateProductCategory(
     mutationFn: async ({ categoryId, params }) => {
       const { urlPath, init } = stdbBffCommandPost('update_product_category', {
         categoryId: toScalarU64(categoryId),
-        params: stdbParamsToJson(params as object),
+        params: productCategoryUpdateParams(params),
       });
       const r = await apiFetch(urlPath, init);
       if (!r.ok) throw new Error('Failed to update product category');
@@ -320,6 +331,28 @@ export function useUpdateProductCategory(
         queryKey: ['product-categories', rqBigIntKey(organizationId)],
       }),
   });
+}
+
+/** Rename only the display name; exact readback resolves lost replies. */
+export function useRenameProductCategory(organizationId: bigint) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (args: { categoryId: ScalarId; previousName: string; name: string }) => {
+      const id = String(toScalarU64(args.categoryId))
+      return renameCategory(id, args.previousName, args.name, async () => {
+        const rows = await fetchQueryList('/api/query/product-categories', 'Category readback unavailable')
+        return rows.filter(row => String(row.organizationId) === String(organizationId))
+          .map(row => ({ id: String(row.id), name: row.name }))
+      }, async () => {
+        const { urlPath, init } = stdbBffCommandPost('update_product_category', {
+          categoryId: toScalarU64(args.categoryId), params: productCategoryUpdateParams({ name: args.name.trim() }),
+        })
+        const response = await apiFetch(urlPath, init)
+        if (!response.ok) throw new Error('The category rename request failed. Check the saved name before retrying.')
+      })
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['product-categories', rqBigIntKey(organizationId)] }),
+  })
 }
 
 export function useDeleteProductCategory(
@@ -361,7 +394,7 @@ export function useUpdateProductVariant(
         params: stdbParamsToJson(params as object),
       });
       const r = await apiFetch(urlPath, init);
-      if (!r.ok) throw new Error('Failed to update product variant');
+      if (!r.ok) throw new Error(await responseErrorMessage(r, 'Failed to update product variant'));
     },
     onSuccess: () => invalidateInventoryQueries(qc, organizationId),
   });

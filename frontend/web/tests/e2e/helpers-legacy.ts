@@ -52,18 +52,18 @@ export async function signIn(
 export async function expectAuthenticatedShell(page: Page) {
   const mobile = await page.evaluate(() => window.matchMedia("(max-width: 767px)").matches)
   const navigationToggle = page.getByTestId("workspace-navigation-toggle")
-  let openedNavigation = false
+  let navigationWasOpen = false
   if (mobile) {
     // Mobile navigation is an unmounted drawer until opened. Prove that the
     // actual authenticated navigation is keyboard reachable before inspecting it.
     await expect(navigationToggle).toHaveCount(1, { timeout: 30_000 })
     await expect(navigationToggle).toBeVisible()
-    if ((await navigationToggle.getAttribute("aria-expanded")) !== "true") {
+    navigationWasOpen = (await navigationToggle.getAttribute("aria-expanded")) === "true"
+    if (!navigationWasOpen) {
       await navigationToggle.focus()
       await expect(navigationToggle).toBeFocused()
       await navigationToggle.press("Enter")
       await expect(navigationToggle).toHaveAttribute("aria-expanded", "true")
-      openedNavigation = true
     }
   }
   // While a streamed page is still resolving, its server-rendered shell and the
@@ -71,13 +71,34 @@ export async function expectAuthenticatedShell(page: Page) {
   // (a strict-mode violation is not retried).
   await expect(page.getByTestId("dashboard-sidebar")).toHaveCount(1, { timeout: 30_000 })
   await expect(page.getByTestId("dashboard-sidebar").first()).toBeVisible()
-  await expect(page.getByTestId("sidebar-user")).toBeVisible()
-  await expect(page.getByTestId("sidebar-sign-out")).toBeVisible()
-  if (openedNavigation) {
+  if (mobile) {
+    // Account controls live in the header, outside the modal navigation drawer.
     await page.keyboard.press("Escape")
     await expect(navigationToggle).toHaveAttribute("aria-expanded", "false")
     await expect(page.getByTestId("dashboard-sidebar")).toBeHidden()
     await expect(navigationToggle).toBeFocused()
+  }
+  const accountMenu = page.getByTestId("workspace-account-menu")
+  await expect(accountMenu).toHaveCount(1, { timeout: 30_000 })
+  await expect(accountMenu).toBeVisible()
+  const accountWasOpen = (await accountMenu.getAttribute("aria-expanded")) === "true"
+  // On a fresh sign-in the streamed trigger may be visible before hydration.
+  // Only retry opening a closed menu, and still require the account controls.
+  await expect(async () => {
+    if ((await accountMenu.getAttribute("aria-expanded")) !== "true") {
+      await accountMenu.click({ timeout: 3_000 })
+    }
+    await expect(page.getByTestId("workspace-user")).toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 20_000 })
+  await expect(page.getByTestId("workspace-sign-out")).toBeVisible()
+  if (!accountWasOpen) {
+    await page.keyboard.press("Escape")
+    await expect(page.getByTestId("workspace-user")).toBeHidden()
+    await expect(accountMenu).toBeFocused()
+  }
+  if (navigationWasOpen) {
+    await navigationToggle.click()
+    await expect(navigationToggle).toHaveAttribute("aria-expanded", "true")
   }
   await expectNoAppError(page)
 }
@@ -112,6 +133,13 @@ export async function gotoModule(page: Page, route: string, moduleId?: string) {
 export async function selectModuleTab(page: Page, moduleId: string, tabId: string) {
   const moduleView = await currentModuleView(page, moduleId)
   const tab = moduleView.getByTestId(`module-tab-${moduleId}-${tabId}`)
+  const panel = moduleView.getByTestId(`module-panel-${moduleId}-${tabId}`)
+  // A workspace with one view has no redundant local tab. An already active
+  // panel is also the right surface when it contains its own independent tabs.
+  if (await panel.isVisible()) {
+    await expectModuleTabSurface(page, moduleId, tabId)
+    return
+  }
   if (!(await tab.isVisible())) {
     const areaTrigger = moduleView.getByTestId(`module-area-${moduleId}`)
     if (await areaTrigger.count()) {
@@ -139,28 +167,42 @@ export async function selectModuleTab(page: Page, moduleId: string, tabId: strin
       await currentModuleView(page, moduleId)
     }
   }
-  await tab.click()
-  await expect(tab).toHaveAttribute("aria-selected", "true")
+  if (await tab.isVisible()) {
+    await tab.click()
+    await expect(tab).toHaveAttribute("aria-selected", "true")
+  }
   await expectModuleTabSurface(page, moduleId, tabId)
 }
 
 /** Assert the selected workspace's actual interaction surface. */
 export async function expectModuleTabSurface(page: Page, moduleId: string, tabId: string) {
   const moduleView = await currentModuleView(page, moduleId)
-  const panel = moduleView.getByTestId(`module-panel-${moduleId}-${tabId}`)
+  const panelId = `module-panel-${moduleId}-${tabId}`
+  const panel = moduleView.getByTestId(panelId)
   await expect(panel).toHaveCount(1)
-  const visiblePanels = moduleView.locator(`[data-testid^="module-panel-${moduleId}-"]:visible`)
   if (moduleId === "accounting" && tabId === "payment-operations") {
-    // The payment controller stays outside the empty module panel so switching
-    // tabs cannot discard an in-flight allocation or its uncertain result.
-    await expect(visiblePanels).toHaveCount(0)
+    // The edit launcher lives in the header. The payment controller stays
+    // outside ModuleView to retain in-flight operations when tabs change.
+    await expect(
+      moduleView.getByTestId("module-tab-accounting-payment-operations"),
+    ).toHaveAttribute("aria-selected", "true")
+    await expect(
+      moduleView.locator(`[data-testid^="module-panel-accounting-"]:not([data-testid="${panelId}"]):visible`),
+    ).toHaveCount(0)
+    await expect(
+      panel.getByTestId("module-page-composition-accounting-payment-operations"),
+    ).toHaveCount(1)
+    const header = moduleView.locator('[data-ui="page-header"]')
+    await expect(header.getByRole("button", { name: "Edit page", exact: true })).toBeVisible()
     const operations = page.getByRole("region", { name: "Payment operations", exact: true })
+    await expect(moduleView.getByRole("region", { name: "Payment operations", exact: true })).toHaveCount(0)
     await expect(operations).toHaveCount(1)
     await expect(operations).toBeVisible()
     await expect(operations.getByText("Payment accounts", { exact: true })).toBeVisible()
     await expect(operations.getByText("Transactions & reconciliation", { exact: true })).toBeVisible()
     return
   }
+  const visiblePanels = moduleView.locator(`[data-testid^="module-panel-${moduleId}-"]:visible`)
   // Nested charts and unrelated workspaces can have their own active panels.
   await expect(visiblePanels).toHaveCount(1)
   await expect(panel).toBeVisible()
@@ -174,10 +216,13 @@ export async function openEntityCreate(
   tabId: string,
   formId: string,
 ) {
-  await gotoModule(page, route, moduleId)
+  // For a module root, land on the requested tab before the task-area picker mounts.
+  // Keep explicit deep links and their existing record or company filters intact.
+  const target = route === `/${moduleId}` ? `${route}?tab=${encodeURIComponent(tabId)}` : route
+  await gotoModule(page, target, moduleId)
   await selectModuleTab(page, moduleId, tabId)
   const createBtn = (await currentModuleView(page, moduleId)).getByTestId(`module-create-${moduleId}-${tabId}`)
-  await createBtn.scrollIntoViewIfNeeded()
+  // click scrolls and retries if a streamed render replaces the button.
   await createBtn.click()
   await expect(page.getByTestId(`form-modal-${formId}`)).toBeVisible()
 }
@@ -209,9 +254,7 @@ export function activeTabEntityTable(page: Page) {
 }
 
 /**
- * Row actions only render once a row is selected. Select the first row of the
- * active table when there is one and expect the actions; with an empty table
- * expect none to be offered.
+ * Row actions only render once a row is selected. Empty tables offer none.
  */
 export async function expectRowActionsOffered(page: Page, actionIds: readonly string[]) {
   const table = activeTabEntityTable(page)
@@ -227,15 +270,9 @@ export async function expectRowActionsOffered(page: Page, actionIds: readonly st
     }
   }
   if (!hasRow) return
-  await firstRow.click()
+  await checkEntityRow(firstRow)
   for (const actionId of actionIds) {
     await expect(page.getByTestId(`entity-action-${actionId}`)).toBeVisible()
-  }
-  // A row click may also open the record sheet; close it so the page stays usable.
-  const dialog = page.getByRole("dialog")
-  if (await dialog.isVisible().catch(() => false)) {
-    await page.keyboard.press("Escape")
-    await expect(dialog).toBeHidden()
   }
 }
 
@@ -506,18 +543,24 @@ export async function chooseFirstOption(page: Page, name: string) {
 async function openSelectListbox(page: Page, trigger: Locator) {
   await revealFormSection(trigger)
   await expect(trigger).toBeVisible({ timeout: 15_000 })
-  // Radix hides background controls from the accessibility tree while open.
-  // Resolve its popup before opening so role-based trigger locators remain usable.
-  let contentId = await trigger.getAttribute("aria-controls")
-  if (await trigger.getAttribute("aria-expanded") !== "true") await trigger.click()
-  if (!contentId) {
-    await expect(trigger).toHaveAttribute("aria-controls", /.+/)
-    contentId = await trigger.getAttribute("aria-controls")
-  }
-  if (!contentId) throw new Error("select trigger has no controlled popup")
-  const content = `[id=${JSON.stringify(contentId)}]`
-  const listbox = page.locator(`${content}[role="listbox"], ${content} [role="listbox"]`)
-  await expect(listbox).toBeVisible()
+  let listbox: Locator | undefined
+  await expect(async () => {
+    // Radix hides role-based triggers from the accessibility tree while open.
+    // Read the popup ID before clicking, and reacquire it if the form remounts.
+    let contentId = await trigger.getAttribute("aria-controls", { timeout: 1_500 })
+    if (await trigger.getAttribute("aria-expanded", { timeout: 1_500 }) !== "true") {
+      await trigger.click({ timeout: 3_000 })
+    }
+    if (!contentId) {
+      contentId = await trigger.getAttribute("aria-controls", { timeout: 1_500 })
+    }
+    if (!contentId) throw new Error("select trigger has no controlled popup")
+    const content = `[id=${JSON.stringify(contentId)}]`
+    const candidate = page.locator(`${content}[role="listbox"], ${content} [role="listbox"]`)
+    await expect(candidate).toBeVisible({ timeout: 1_000 })
+    listbox = candidate
+  }).toPass({ timeout: 15_000 })
+  if (!listbox) throw new Error("select trigger has no visible listbox")
   return listbox
 }
 
@@ -712,7 +755,7 @@ export async function waitForPurchaseOrderState(
 ): Promise<void> {
   const deadline = Date.now() + 30_000
   while (Date.now() < deadline) {
-    const res = await page.request.get("/api/query/purchase-orders")
+    const res = await page.request.get("/api/query/purchase-orders", { maxRetries: 2 })
     if (res.ok()) {
       const json = (await res.json()) as { data?: Record<string, unknown>[] }
       const row = (json.data ?? []).find((r) => scalarQueryId(r.id) === orderId)
@@ -910,38 +953,43 @@ export async function installPostHogResetProbe(page: Page) {
   }
 }
 
-/** Click the entity table row whose text includes `text`. Enables selection actions. */
+function entityRowCheckbox(row: Locator) {
+  return row.getByTestId(/^entity-select-row-/)
+}
+
+async function checkEntityRow(row: Locator) {
+  // A click on a cell can disclose its text, open a link, or open the record.
+  const checkbox = entityRowCheckbox(row)
+  await expect(checkbox).toBeVisible()
+  await checkbox.setChecked(true)
+  await expect(checkbox).toBeChecked()
+}
+
+/** Select the entity table row whose text includes `text` for toolbar actions. */
 export async function selectEntityRowByText(page: Page, text: string | RegExp) {
   await dismissBlockingDialogs(page)
   const row = activeTabEntityTable(page).locator("tbody tr").filter({ hasText: text }).first()
   await expect(row).toBeVisible({ timeout: 30_000 })
-  if ((await row.getAttribute("data-state")) !== "selected") {
-    await row.click()
-  }
-  await dismissBlockingDialogs(page)
+  await checkEntityRow(row)
 }
 
-/** Click an entity table row by its `data-testid="entity-row-{id}"` key. */
+/** Select only the entity table row with the exact id for toolbar actions. */
 export async function selectEntityRowById(page: Page, id: number | string) {
   await dismissBlockingDialogs(page)
   const table = activeTabEntityTable(page)
   const row = table.getByTestId(`entity-row-${id}`)
   await expect(row).toBeVisible({ timeout: 30_000 })
 
-  // Selection toggles per row — clear other selections so single-select actions fire.
-  const otherSelected = table.locator('tbody tr[data-state="selected"]').filter({
-    hasNot: table.getByTestId(`entity-row-${id}`),
-  })
-  for (let i = 0; i < (await otherSelected.count()); i += 1) {
-    await otherSelected.first().click()
+  const selection = table.getByTestId("entity-selection-actions")
+  const soleSelection = selection.getByText("1 selected", { exact: true })
+  const clearSelection = selection.getByTestId("entity-selection-clear")
+  if (await clearSelection.isVisible() &&
+      !(await soleSelection.isVisible() && await entityRowCheckbox(row).isChecked())) {
+    // The notification stack can cover the button while a mutation settles.
+    await clearSelection.press("Enter", { timeout: 10_000 })
   }
-
-  // Entity tables default to toggle-on-click selection. Re-clicking an already-selected row
-  // deselects it — wait for STDB-driven re-renders, then only click when not selected.
-  if ((await row.getAttribute("data-state")) !== "selected") {
-    await row.click()
-  }
-  await dismissBlockingDialogs(page)
+  await checkEntityRow(row)
+  if (await selection.isVisible()) await expect(soleSelection).toBeVisible()
 }
 
 /** Wait until a selection-gated entity action is enabled (proves row context is applied). */
@@ -2253,13 +2301,16 @@ export async function isAiGatewayAvailable(page: Page): Promise<boolean> {
 export async function openErpAiChat(page: Page) {
   if (await page.evaluate(() => window.matchMedia("(max-width: 767px)").matches)) {
     const toggle = page.getByTestId("workspace-navigation-toggle")
+    await expect(toggle).toHaveCount(1, { timeout: 30_000 })
     await expect(toggle).toBeVisible()
     if ((await toggle.getAttribute("aria-expanded")) !== "true") {
       await toggle.click()
       await expect(toggle).toHaveAttribute("aria-expanded", "true")
     }
   }
-  await page.getByTestId("sidebar-open-ai-chat").click()
+  const opener = page.getByTestId("sidebar-open-ai-chat")
+  await expect(opener).toHaveCount(1, { timeout: 30_000 })
+  await opener.click()
   await expect(page.getByTestId("erp-ai-chat-panel")).toBeVisible({ timeout: 10_000 })
 }
 
@@ -2373,12 +2424,23 @@ export async function fetchAdminRoleId(page: Page): Promise<number> {
   return id
 }
 
+async function openTechnicalAdminActions(page: Page) {
+  await gotoModule(page, "/settings?section=advanced")
+  const actions = page.getByTestId("settings-admin-actions")
+  await expect(actions).toBeVisible()
+  if ((await actions.getAttribute("open")) === null) {
+    await actions.locator(":scope > summary").click()
+  }
+  await expect(actions).toHaveJSProperty("open", true)
+  return actions
+}
+
 export async function grantPermissionViaSettings(
   page: Page,
   options: { roleId: number; resource: string; action?: string },
 ) {
-  await gotoModule(page, "/settings?section=advanced")
-  await page.getByTestId("settings-admin-action-grantPermission").click()
+  const actions = await openTechnicalAdminActions(page)
+  await actions.getByTestId("settings-admin-action-grantPermission").click()
   await expect(page.getByTestId("form-modal-settings-grant-permission")).toBeVisible()
   // subjectType defaults to Role in settings form config
   await fillField(page, "subjectValue", String(options.roleId))
@@ -2457,8 +2519,8 @@ export async function waitForOrgPermissionAbsent(
 }
 
 export async function revokePermissionViaSettings(page: Page, permissionId: number) {
-  await gotoModule(page, "/settings?section=advanced")
-  await page.getByTestId("settings-admin-action-revokePermission").click()
+  const actions = await openTechnicalAdminActions(page)
+  await actions.getByTestId("settings-admin-action-revokePermission").click()
   await expect(page.getByTestId("form-modal-settings-revoke-permission")).toBeVisible()
   await fillField(page, "permissionId", String(permissionId))
   const [res] = await Promise.all([
@@ -2657,17 +2719,18 @@ export async function openRecordChatterByRowText(page: Page, text: string | RegE
   const row = activeTabEntityTable(page).locator("tbody tr").filter({ hasText: text }).first()
   await expect(row).toBeVisible({ timeout: 30_000 })
   await row.click()
-  await expect(page.getByTestId("record-chatter-dialog")).toBeVisible({ timeout: 15_000 })
-
-  // Some entity tabs also open their record sheet from the same row action.
-  // Close only that top sheet so the independently requested chatter dialog
-  // remains interactive; never force-click through its modal overlay.
+  const dialog = page.getByTestId("record-chatter-dialog")
   const sheet = page.locator('[data-slot="sheet-content"]:visible')
-  if ((await sheet.count()) > 0) {
-    await sheet.locator('[data-slot="sheet-close"]').click()
-    await expect(sheet).toBeHidden()
-    await expect(page.getByTestId("record-chatter-dialog")).toBeVisible()
+  // A row has one presentation owner. Use its discussion rather than relying
+  // on the former duplicate legacy dialog behind the configured record sheet.
+  await expect(dialog.or(sheet)).toHaveCount(1, { timeout: 15_000 })
+  await expect(dialog.or(sheet)).toBeVisible({ timeout: 15_000 })
+  if (await sheet.count() === 1) {
+    await sheet.getByTestId("entity-record-sheet-tab-discussion").click()
+    await expect(sheet.getByTestId("record-chatter-note")).toBeVisible()
+    return sheet
   }
+  return dialog
 }
 
 export async function postChatterNote(page: Page, body: string) {

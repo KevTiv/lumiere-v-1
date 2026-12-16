@@ -1,3 +1,6 @@
+import { hrContractLabels, hrLeaveLabels, hrPayslipLabels } from "@lumiere/i18n/state-labels"
+import type { HrContractStateId, HrLeaveStateId, HrPayslipStateId } from "@lumiere/erp-shared/state-registry"
+import { entityColumnLayouts } from "./entity-column-layouts"
 import type { TFunction } from "i18next"
 import type { EntityDetailConfig, EntityViewConfig } from "./entity-view-types"
 
@@ -23,16 +26,11 @@ export const leaveRequestStatusBadges = (t: TFunction) => ({
     Confirm: "outline",
     ValidatedOne: "outline",
     Validated: "default",
+    Cancelled: "secondary",
     Refused: "destructive",
   },
-  badgeLabels: {
-    Draft: t("hr.leaveRequests.states.Draft"),
-    Confirm: t("hr.leaveRequests.states.Confirm"),
-    ValidatedOne: t("hr.leaveRequests.states.ValidatedOne"),
-    Validated: t("hr.leaveRequests.states.Validated"),
-    Refused: t("hr.leaveRequests.states.Refused"),
-  },
-}) as const
+  badgeLabels: hrLeaveLabels.badges(t),
+}) as const satisfies Record<"badgeVariants" | "badgeLabels", Record<HrLeaveStateId, string>>
 
 export const contractStatusBadges = (t: TFunction) => ({
   badgeVariants: {
@@ -41,13 +39,8 @@ export const contractStatusBadges = (t: TFunction) => ({
     Expired: "outline",
     Cancelled: "destructive",
   },
-  badgeLabels: {
-    New: t("hr.contracts.states.New"),
-    Open: t("hr.contracts.states.Open"),
-    Expired: t("hr.contracts.states.Expired"),
-    Cancelled: t("hr.contracts.states.Cancelled"),
-  },
-}) as const
+  badgeLabels: hrContractLabels.badges(t),
+}) as const satisfies Record<"badgeVariants" | "badgeLabels", Record<HrContractStateId, string>>
 
 const payslipStateBadges = (t: TFunction) => ({
   badgeVariants: {
@@ -56,13 +49,8 @@ const payslipStateBadges = (t: TFunction) => ({
     Done: "default",
     Cancelled: "destructive",
   },
-  badgeLabels: {
-    Draft: t("hr.payslips.states.Draft"),
-    Verify: t("hr.payslips.states.Verify"),
-    Done: t("hr.payslips.states.Done"),
-    Cancelled: t("hr.payslips.states.Cancelled"),
-  },
-}) as const
+  badgeLabels: hrPayslipLabels.badges(t),
+}) as const satisfies Record<"badgeVariants" | "badgeLabels", Record<HrPayslipStateId, string>>
 
 const jobPositionStateBadges = (t: TFunction) => ({
   badgeVariants: {
@@ -239,13 +227,7 @@ export const leaveRequestsTableConfig = (t: TFunction): EntityViewConfig => ({
         key: "state",
         label: t("hr.leaveRequests.filters.state.label"),
         type: "select",
-        options: [
-          { value: "Draft", label: t("hr.leaveRequests.filters.state.options.Draft") },
-          { value: "Confirm", label: t("hr.leaveRequests.filters.state.options.Confirm") },
-          { value: "ValidatedOne", label: t("hr.leaveRequests.filters.state.options.ValidatedOne") },
-          { value: "Validated", label: t("hr.leaveRequests.filters.state.options.Validated") },
-          { value: "Refused", label: t("hr.leaveRequests.filters.state.options.Refused") },
-        ],
+        options: hrLeaveLabels.options(t),
       },
     ],
     columns: [
@@ -257,6 +239,7 @@ export const leaveRequestsTableConfig = (t: TFunction): EntityViewConfig => ({
         type: "status",
         sortable: true,
         ...leaveStateBadges(t),
+        searchValues: hrLeaveLabels.searchValues,
       },
       {
         key: "dateFrom",
@@ -337,12 +320,7 @@ export const contractsTableConfig = (t: TFunction): EntityViewConfig => ({
         key: "state",
         label: t("hr.contracts.filters.state.label"),
         type: "select",
-        options: [
-          { value: "New", label: t("hr.contracts.filters.state.options.New") },
-          { value: "Open", label: t("hr.contracts.filters.state.options.Open") },
-          { value: "Expired", label: t("hr.contracts.filters.state.options.Expired") },
-          { value: "Cancelled", label: t("hr.contracts.filters.state.options.Cancelled") },
-        ],
+        options: hrContractLabels.options(t),
       },
     ],
     columns: [
@@ -354,6 +332,7 @@ export const contractsTableConfig = (t: TFunction): EntityViewConfig => ({
         type: "status",
         sortable: true,
         ...contractStateBadges(t),
+        searchValues: hrContractLabels.searchValues,
       },
       {
         key: "dateStart",
@@ -470,18 +449,19 @@ export const payslipsTableConfig = (t: TFunction): EntityViewConfig => ({
         key: "state",
         label: t("hr.payslips.filters.state.label"),
         type: "select",
-        options: [
-          { value: "Draft", label: t("hr.payslips.filters.state.options.Draft") },
-          { value: "Verify", label: t("hr.payslips.filters.state.options.Verify") },
-          { value: "Done", label: t("hr.payslips.filters.state.options.Done") },
-          { value: "Cancelled", label: t("hr.payslips.filters.state.options.Cancelled") },
-        ],
+        options: hrPayslipLabels.options(t),
       },
     ],
     columns: [
       { key: "name", label: t("hr.payslips.columns.name"), width: "min-w-36" },
       { key: "employeeId", label: t("hr.payslips.columns.employeeId"), width: "min-w-36" },
-      { key: "state", label: t("hr.payslips.columns.state"), type: "badge", ...payslipStateBadges(t) },
+      {
+        key: "state",
+        label: t("hr.payslips.columns.state"),
+        type: "badge",
+        ...payslipStateBadges(t),
+        searchValues: hrPayslipLabels.searchValues,
+      },
       { key: "dateFrom", label: t("hr.payslips.columns.dateFrom"), type: "date" },
       { key: "dateTo", label: t("hr.payslips.columns.dateTo"), type: "date" },
       { key: "basicWage", sensitive: true, label: t("hr.payslips.columns.basicWage"), type: "currency", align: "right" },
@@ -682,7 +662,7 @@ export const onboardingTemplatesTableConfig = (t: TFunction): EntityViewConfig =
     searchKeys: ["name", "description"],
     columns: [
       { key: "name", label: t("hr.employees.columns.name", { defaultValue: "Name" }), width: "min-w-40", sortable: true },
-      { key: "description", type: "markdown", label: t("hr.builtIn.hrEntityConfigs.onboardingTemplatesTableConfig.description.label", { defaultValue: "Description" }), width: "min-w-48" },
+      { key: "description", type: "markdown", label: t("hr.builtIn.hrEntityConfigs.onboardingTemplatesTableConfig.description.label", { defaultValue: "Description" }), layout: entityColumnLayouts.description },
       { key: "active", label: t("common.active", { defaultValue: "Active" }), type: "boolean", width: "min-w-20" },
       { key: "companyId", label: t("common.builtIn.formConfigs.newOrderForm.customerCompany.label", { defaultValue: "Company" }), width: "min-w-24" },
     ],
@@ -755,7 +735,7 @@ export const performanceReviewsTableConfig = (t: TFunction): EntityViewConfig =>
         label: t("hr.leaveAllocations.columns.state", { defaultValue: "State" }),
         type: "select",
         options: [
-          { value: "draft", label: t("hr.leaveRequests.filters.state.options.Draft", { defaultValue: "Draft" }) },
+          { value: "draft", label: t("hr.builtIn.hrEntityConfigs.performanceReviewsTableConfig.draft.label", { defaultValue: "Draft" }) },
           { value: "submitted", label: t("hr.builtIn.hrEntityConfigs.performanceReviewsTableConfig.submitted.label", { defaultValue: "Submitted" }) },
           { value: "completed", label: t("hr.builtIn.hrEntityConfigs.performanceReviewsTableConfig.completed.label", { defaultValue: "Completed" }) },
         ],
@@ -787,7 +767,7 @@ export const benefitPlansTableConfig = (t: TFunction): EntityViewConfig => ({
     columns: [
       { key: "name", label: t("hr.employees.columns.name", { defaultValue: "Name" }), width: "min-w-40", sortable: true },
       { key: "planType", label: t("hr.employees.columns.employmentType", { defaultValue: "Type" }), width: "min-w-24" },
-      { key: "description", type: "markdown", label: t("hr.builtIn.hrEntityConfigs.onboardingTemplatesTableConfig.description.label", { defaultValue: "Description" }), width: "min-w-48" },
+      { key: "description", type: "markdown", label: t("hr.builtIn.hrEntityConfigs.onboardingTemplatesTableConfig.description.label", { defaultValue: "Description" }), layout: entityColumnLayouts.description },
       { key: "active", label: t("common.active", { defaultValue: "Active" }), type: "boolean", width: "min-w-20" },
     ],
     emptyMessage: t("hr.builtIn.hrEntityConfigs.benefitPlansTableConfig.view.emptyMessage", { defaultValue: "No benefit plans — create a plan to enroll employees." }),

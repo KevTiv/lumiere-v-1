@@ -44,7 +44,7 @@ export function KanbanColumn({
       className="flex w-[17rem] shrink-0 flex-col sm:w-72"
       data-testid={`kanban-column-${column.id}`}
     >
-      <div className="flex items-center justify-between mb-3 px-1">
+      <div className="flex items-center justify-between mb-(--item-padding) px-1">
         <div className="flex items-center gap-2 min-w-0">
           {column.colorClass ? (
             <div
@@ -54,7 +54,7 @@ export function KanbanColumn({
               )}
             />
           ) : null}
-          <h3 className="text-sm font-semibold text-foreground truncate">
+          <h3 className="text-sm font-semibold text-foreground truncate" title={column.title}>
             {column.title}
           </h3>
           <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
@@ -65,7 +65,7 @@ export function KanbanColumn({
           <Button
             variant="ghost"
             size="icon"
-            className="h-6 w-6 shrink-0"
+            className="size-7 shrink-0"
             onClick={onAddItem}
             aria-label={i18n.t("ui.kanban.kanbanColumn.addToValue", { value1: column.title })}
           >
@@ -77,7 +77,7 @@ export function KanbanColumn({
       <div
         ref={setNodeRef}
         className={cn(
-          "flex-1 space-y-2 rounded-xl border-2 border-dashed border-transparent bg-muted/40 p-2 transition-colors",
+          "flex-1 space-y-2 rounded-(--panel-radius) border-2 border-dashed border-transparent bg-muted/40 p-2 transition-colors",
           minHeight,
           isOver && !disabled && "border-primary/50 bg-primary/5",
         )}

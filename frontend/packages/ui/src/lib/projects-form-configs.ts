@@ -1,7 +1,30 @@
+import { taskStateOptions } from "./project-task-state"
 import type { TFunction } from "i18next"
 import type { FormConfig } from "./form-types"
 
 const emptySelect: Array<{ value: string; label: string; disabled?: boolean }> = []
+
+export const taskStateForm = (t: TFunction): FormConfig => ({
+  id: "projects-update-task-state",
+  title: "Update Task State",
+  submitLabel: "Update state",
+  sections: [
+    {
+      id: "state",
+      fields: [
+        {
+          id: "state",
+          type: "select",
+          name: "state",
+          label: t("projects.tasks.columns.kanbanState"),
+          required: true,
+          width: "full",
+          options: taskStateOptions(t),
+        },
+      ],
+    },
+  ],
+})
 
 export const newProjectForm = (t: TFunction): FormConfig => ({
   id: "new-project",
@@ -965,20 +988,20 @@ export const newProjectChangeOrderForm = (_t: TFunction): FormConfig => ({
 })
 
 /** Wave E — link vendor PO / bill cost to project (subcontractor). */
-export const linkSubcontractorCostForm = (_t: TFunction): FormConfig => ({
+export const linkSubcontractorCostForm = (t: TFunction): FormConfig => ({
   id: "link-subcontractor-cost",
-  title: _t("projects.builtIn.projectsFormConfigs.linkSubcontractorCostForm.linkSubcontractorCost.title", { defaultValue: "Link subcontractor cost" }),
-  description: _t("projects.builtIn.projectsFormConfigs.linkSubcontractorCostForm.linkSubcontractorCost.description", { defaultValue: "Attribute a vendor PO or bill amount to a project for margin" }),
+  title: t("projects.builtIn.projectsFormConfigs.linkSubcontractorCostForm.linkSubcontractorCost.title", { defaultValue: "Link subcontractor cost" }),
+  description: t("projects.builtIn.projectsFormConfigs.linkSubcontractorCostForm.linkSubcontractorCost.description", { defaultValue: "Attribute a vendor PO or bill amount to a project for margin" }),
   sections: [
     {
       id: "subcon",
-      title: _t("projects.builtIn.projectsFormConfigs.linkSubcontractorCostForm.subcon.title", { defaultValue: "Cost link" }),
+      title: t("projects.builtIn.projectsFormConfigs.linkSubcontractorCostForm.subcon.title", { defaultValue: "Cost link" }),
       fields: [
         {
           id: "projectId",
           name: "projectId",
           type: "select",
-          label: _t("projects.projects.columns.name", { defaultValue: "Project" }),
+          label: t("projects.projects.columns.name", { defaultValue: "Project" }),
           required: true,
           width: "full",
           options: emptySelect,
@@ -987,7 +1010,7 @@ export const linkSubcontractorCostForm = (_t: TFunction): FormConfig => ({
           id: "purchaseOrderId",
           name: "purchaseOrderId",
           type: "text",
-          label: _t("projects.builtIn.projectsFormConfigs.linkSubcontractorCostForm.purchaseOrderId.label", { defaultValue: "Purchase order ID" }),
+          label: t("projects.builtIn.projectsFormConfigs.linkSubcontractorCostForm.purchaseOrderId.label", { defaultValue: "Purchase order ID" }),
           required: false,
           width: "1/2",
         },
@@ -995,7 +1018,7 @@ export const linkSubcontractorCostForm = (_t: TFunction): FormConfig => ({
           id: "purchaseOrderLineId",
           name: "purchaseOrderLineId",
           type: "text",
-          label: _t("projects.builtIn.projectsFormConfigs.linkSubcontractorCostForm.purchaseOrderLineId.label", { defaultValue: "PO line ID" }),
+          label: t("projects.builtIn.projectsFormConfigs.linkSubcontractorCostForm.purchaseOrderLineId.label", { defaultValue: "PO line ID" }),
           required: false,
           width: "1/2",
         },
@@ -1003,23 +1026,26 @@ export const linkSubcontractorCostForm = (_t: TFunction): FormConfig => ({
           id: "amount",
           name: "amount",
           type: "money",
-          label: _t("projects.timesheets.columns.amount", { defaultValue: "Amount" }),
+          label: t("projects.timesheets.columns.amount", { defaultValue: "Amount" }),
           required: true,
           width: "1/2",
         },
         {
           id: "currencyId",
           name: "currencyId",
-          type: "text",
-          label: _t("projects.builtIn.projectsFormConfigs.linkSubcontractorCostForm.currencyId.label", { defaultValue: "Currency ID" }),
+          type: "select",
+          label: t("projects.forms.logTimesheet.fields.currencyId"),
+          placeholder: t("projects.forms.logTimesheet.fields.currencyIdPlaceholder"),
+          searchable: true,
           required: true,
           width: "1/2",
+          options: emptySelect,
         },
         {
           id: "name",
           name: "name",
           type: "text",
-          label: _t("projects.builtIn.projectsFormConfigs.linkSubcontractorCostForm.name.label", { defaultValue: "Label" }),
+          label: t("projects.builtIn.projectsFormConfigs.linkSubcontractorCostForm.name.label", { defaultValue: "Label" }),
           required: false,
           width: "full",
         },
@@ -1028,21 +1054,85 @@ export const linkSubcontractorCostForm = (_t: TFunction): FormConfig => ({
   ],
 })
 
+const integrationTypes = [
+  { value: "payroll_export", label: "Payroll export" },
+  { value: "calendar_sync", label: "Calendar sync" },
+  { value: "e_invoice", label: "E-invoice" },
+]
+
+/** A separate form prevents stored requests or browser drafts authorizing a send. */
+export function queueProjectDeliveryForm(t: TFunction, allowed: readonly string[]): FormConfig {
+  const calendar = { field: "intentType", equals: "calendar_sync" }
+  const document = { field: "intentType", oneOf: ["payroll_export", "e_invoice"] }
+  return {
+    id: "queue-project-delivery",
+    title: t("projects.delivery.action", { defaultValue: "Queue delivery" }),
+    submitLabel: t("projects.delivery.submit", { defaultValue: "Authorize and queue" }),
+    description: t("projects.delivery.description", {
+      defaultValue: "This authorizes one delivery to the configured provider. Unclaimed requests expire after 15 minutes. Keep credentials and personal information out of all fields.",
+    }),
+    sections: [{
+      id: "delivery",
+      fields: [
+        {
+          id: "projectId", name: "projectId", type: "select", required: true,
+          label: t("projects.delivery.project", { defaultValue: "Project" }),
+          options: emptySelect,
+        },
+        {
+          id: "intentType", name: "intentType", type: "select", required: true,
+          label: t("projects.delivery.type", { defaultValue: "Type" }),
+          options: integrationTypes.filter(({ value }) => allowed.includes(value)),
+        },
+        {
+          id: "idempotencyKey", name: "idempotencyKey", type: "text", required: true,
+          label: t("projects.delivery.key", { defaultValue: "Idempotency key" }),
+          description: t("projects.delivery.keyHelp", { defaultValue: "Use a new key for each delivery. Keep the same key if checking a retry." }),
+        },
+        {
+          id: "summary", name: "summary", type: "text", required: true, visibleWhen: calendar,
+          label: t("projects.delivery.summary", { defaultValue: "Calendar summary" }),
+        },
+        {
+          id: "start", name: "start", type: "text", required: true, visibleWhen: calendar,
+          label: t("projects.delivery.start", { defaultValue: "Start (UTC)" }),
+          placeholder: "2030-01-15T10:00:00Z",
+        },
+        {
+          id: "end", name: "end", type: "text", required: true, visibleWhen: calendar,
+          label: t("projects.delivery.end", { defaultValue: "End (UTC)" }),
+          placeholder: "2030-01-15T10:15:00Z",
+        },
+        {
+          id: "documentId", name: "documentId", type: "text", required: true, visibleWhen: document,
+          label: t("projects.delivery.document", { defaultValue: "Staged document ID" }),
+          description: t("projects.delivery.documentHelp", { defaultValue: "Use the ID of an immutable document already reviewed and staged at the gateway." }),
+        },
+        {
+          id: "documentSha256", name: "documentSha256", type: "text", required: true, visibleWhen: document,
+          label: t("projects.delivery.digest", { defaultValue: "Document SHA-256" }),
+          description: t("projects.delivery.digestHelp", { defaultValue: "Enter the 64 lowercase hexadecimal characters from the staged file digest." }),
+        },
+      ],
+    }],
+  }
+}
+
 /** Wave E — create project integration intent (payroll / calendar / e-invoice). */
-export const newProjectIntegrationIntentForm = (_t: TFunction): FormConfig => ({
+export const newProjectIntegrationIntentForm = (t: TFunction): FormConfig => ({
   id: "new-project-integration-intent",
-  title: _t("projects.builtIn.projectsFormConfigs.newProjectIntegrationIntentForm.newProjectIntegrationIntent.title", { defaultValue: "New project integration intent" }),
-  description: _t("projects.builtIn.projectsFormConfigs.newProjectIntegrationIntentForm.newProjectIntegrationIntent.description", { defaultValue: "Queue payroll export, calendar sync, or e-invoice for the worker" }),
+  title: t("projects.builtIn.projectsFormConfigs.newProjectIntegrationIntentForm.newProjectIntegrationIntent.title", { defaultValue: "Save an integration request" }),
+  description: t("projects.builtIn.projectsFormConfigs.newProjectIntegrationIntentForm.newProjectIntegrationIntent.description", { defaultValue: "This request will be saved without sending data. Keep credentials out of the payload." }),
   sections: [
     {
       id: "intent",
-      title: _t("projects.builtIn.projectsFormConfigs.newProjectIntegrationIntentForm.intent.title", { defaultValue: "Intent" }),
+      title: t("projects.builtIn.projectsFormConfigs.newProjectIntegrationIntentForm.intent.title", { defaultValue: "Intent" }),
       fields: [
         {
           id: "projectId",
           name: "projectId",
           type: "select",
-          label: _t("projects.builtIn.projectsFormConfigs.newProjectRateCardForm.projectId.label", { defaultValue: "Project (optional)" }),
+          label: t("projects.builtIn.projectsFormConfigs.newProjectRateCardForm.projectId.label", { defaultValue: "Project (optional)" }),
           required: false,
           width: "full",
           options: emptySelect,
@@ -1051,20 +1141,16 @@ export const newProjectIntegrationIntentForm = (_t: TFunction): FormConfig => ({
           id: "intentType",
           name: "intentType",
           type: "select",
-          label: _t("projects.builtIn.projectsFormConfigs.newProjectIntegrationIntentForm.intentType.label", { defaultValue: "Type" }),
+          label: t("projects.builtIn.projectsFormConfigs.newProjectIntegrationIntentForm.intentType.label", { defaultValue: "Type" }),
           required: true,
           width: "full",
-          options: [
-            { value: "payroll_export", label: _t("projects.builtIn.projectsFormConfigs.newProjectIntegrationIntentForm.payrollExport.label", { defaultValue: "Payroll export" }) },
-            { value: "calendar_sync", label: _t("projects.builtIn.projectsFormConfigs.newProjectIntegrationIntentForm.calendarSync.label", { defaultValue: "Calendar sync" }) },
-            { value: "e_invoice", label: _t("projects.builtIn.projectsFormConfigs.newProjectIntegrationIntentForm.eInvoice.label", { defaultValue: "E-invoice" }) },
-          ],
+          options: integrationTypes,
         },
         {
           id: "idempotencyKey",
           name: "idempotencyKey",
           type: "text",
-          label: _t("projects.builtIn.projectsFormConfigs.newProjectIntegrationIntentForm.idempotencyKey.label", { defaultValue: "Idempotency key" }),
+          label: t("projects.builtIn.projectsFormConfigs.newProjectIntegrationIntentForm.idempotencyKey.label", { defaultValue: "Idempotency key" }),
           required: true,
           width: "full",
         },
@@ -1072,7 +1158,8 @@ export const newProjectIntegrationIntentForm = (_t: TFunction): FormConfig => ({
           id: "payload",
           name: "payload",
           type: "textarea",
-          label: _t("projects.builtIn.projectsFormConfigs.newProjectIntegrationIntentForm.payload.label", { defaultValue: "Payload (JSON)" }),
+          format: "plain",
+          label: t("projects.builtIn.projectsFormConfigs.newProjectIntegrationIntentForm.payload.label", { defaultValue: "Payload (JSON)" }),
           required: true,
           width: "full",
         },

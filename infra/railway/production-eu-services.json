@@ -34,6 +34,28 @@
       },
       "optionalFeatures": [
         {
+          "name": "tenant-integrations",
+          "selectionVariable": "RAILWAY_ENABLE_INTEGRATIONS",
+          "requiredVariables": {
+            "LUMIERE_TENANT_SERVICE_IDENTITIES": {
+              "kind": "tenant-service-identities",
+              "services": ["expense_integration_worker", "hr_integration_worker", "project_integration_worker"]
+            },
+            "STDB_SERVER_TOKEN": { "kind": "secret" }
+          }
+        },
+        {
+          "name": "tenant-owner-reports",
+          "selectionVariable": "RAILWAY_ENABLE_OWNER_REPORTS",
+          "requiredVariables": {
+            "LUMIERE_TENANT_SERVICE_IDENTITIES": {
+              "kind": "tenant-service-identities",
+              "services": ["owner_report_worker"]
+            },
+            "STDB_SERVER_TOKEN": { "kind": "secret" }
+          }
+        },
+        {
           "name": "reviewed-email",
           "selectionVariable": "RAILWAY_ENABLE_REVIEWED_MAIL",
           "configuredVariables": [
@@ -98,9 +120,6 @@
             "AI_SPEND_READ_STDB_TOKEN": {
               "kind": "secret"
             },
-            "AI_CERTIFICATION_STDB_TOKEN": {
-              "kind": "secret"
-            },
             "AI_EXECUTION_ENVELOPE_KEY": {
               "kind": "secret"
             },
@@ -109,9 +128,6 @@
             },
             "MISTRAL_API_KEY": {
               "kind": "secret"
-            },
-            "AI_CERTIFICATION_RUNTIME_HASH": {
-              "kind": "non-placeholder"
             },
             "KONG_LLM_URL": {
               "kind": "empty"
@@ -124,14 +140,6 @@
             [
               "STDB_TOKEN",
               "AI_SPEND_READ_STDB_TOKEN"
-            ],
-            [
-              "STDB_TOKEN",
-              "AI_CERTIFICATION_STDB_TOKEN"
-            ],
-            [
-              "AI_SPEND_READ_STDB_TOKEN",
-              "AI_CERTIFICATION_STDB_TOKEN"
             ]
           ]
         }
@@ -139,7 +147,7 @@
     },
     { "name": "projection-worker", "role": "projection", "runtimeBinary": "projection-worker" },
     { "name": "workflow-worker", "role": "workflow", "runtimeBinary": "workflow-worker" },
-    { "name": "owner-report-worker", "role": "owner-report", "runtimeBinary": "owner-report-worker" },
+    { "name": "owner-report-worker", "role": "owner-report", "runtimeBinary": "owner-report-worker", "required": false, "featureGate": "RAILWAY_ENABLE_OWNER_REPORTS" },
     {
       "name": "expense-integration-worker",
       "required": false,
@@ -153,7 +161,7 @@
         "STDB_HOST": { "kind": "url" },
         "STDB_MODULE": { "kind": "non-placeholder" },
         "STDB_EXPENSE_WORKER_TOKEN": { "kind": "secret" },
-        "LUMIERE_EXPENSE_WORKER_ORG_IDS": { "kind": "positive-id-list" },
+        "LUMIERE_EXPENSE_WORKER_ORG_IDS": { "kind": "optional-positive-id-list" },
         "LUMIERE_EXPENSE_WORKER_PORT": { "kind": "exact", "value": "8092" },
         "LUMIERE_PLACEMENT_GENERATION": { "kind": "positive-integer" },
         "LUMIERE_CELL_ID": { "kind": "non-placeholder" },
@@ -174,7 +182,7 @@
         "STDB_HOST": { "kind": "url" },
         "STDB_MODULE": { "kind": "non-placeholder" },
         "STDB_HR_WORKER_TOKEN": { "kind": "secret" },
-        "LUMIERE_HR_WORKER_ORG_IDS": { "kind": "positive-id-list" },
+        "LUMIERE_HR_WORKER_ORG_IDS": { "kind": "optional-positive-id-list" },
         "LUMIERE_HR_WORKER_PORT": { "kind": "exact", "value": "8094" },
         "LUMIERE_PLACEMENT_GENERATION": { "kind": "positive-integer" },
         "LUMIERE_CELL_ID": { "kind": "non-placeholder" },
@@ -195,7 +203,7 @@
         "STDB_HOST": { "kind": "url" },
         "STDB_MODULE": { "kind": "non-placeholder" },
         "STDB_PROJECT_WORKER_TOKEN": { "kind": "secret" },
-        "LUMIERE_PROJECT_WORKER_ORG_IDS": { "kind": "positive-id-list" },
+        "LUMIERE_PROJECT_WORKER_ORG_IDS": { "kind": "optional-positive-id-list" },
         "LUMIERE_PROJECT_WORKER_PORT": { "kind": "exact", "value": "8093" },
         "LUMIERE_PLACEMENT_GENERATION": { "kind": "positive-integer" },
         "LUMIERE_CELL_ID": { "kind": "non-placeholder" },
@@ -215,7 +223,8 @@
         "KONG_PG_DATABASE": { "kind": "exact", "value": "lumiere_kong" },
         "KONG_PG_USER": { "kind": "exact", "value": "lumiere_kong" },
         "KONG_PG_PASSWORD": { "kind": "secret" },
-        "KONG_TRUSTED_IPS": { "kind": "non-placeholder" },
+        "LUMIERE_GATEWAY_RATE_LIMIT_SCOPE": { "kind": "exact", "value": "service" },
+        "KONG_TRUSTED_IPS": { "kind": "empty" },
         "REDIS_UPSTREAM_HOST": { "kind": "empty" },
         "REDIS_UPSTREAM_PORT": { "kind": "empty" },
         "REDIS_UPSTREAM_USERNAME": { "kind": "empty" },

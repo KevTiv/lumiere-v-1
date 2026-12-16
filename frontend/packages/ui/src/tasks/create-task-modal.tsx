@@ -2,13 +2,8 @@
 
 import { useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog"
+import { Dialog, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -139,12 +134,12 @@ export function CreateTaskModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
+      <ErpModalContent size="form">
+        <ErpModalHeader>
           <DialogTitle>{t("tasks.create.title")}</DialogTitle>
-        </DialogHeader>
+        </ErpModalHeader>
 
-        <div className="space-y-4 py-4">
+        <ErpModalBody className="@container">
           {/* Title */}
           <div className="space-y-2">
             <Label htmlFor="title">{t("tasks.fields.requiredTitle")}</Label>
@@ -169,7 +164,7 @@ export function CreateTaskModal({
           </div>
 
           {/* Type and Priority */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 @md:grid-cols-2">
             <div className="space-y-2">
               <Label>{t("tasks.fields.type")}</Label>
               <Select value={type} onValueChange={(v) => setType(v as TaskType)}>
@@ -214,7 +209,7 @@ export function CreateTaskModal({
           </div>
 
           {/* Status and Assignee */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 @md:grid-cols-2">
             <div className="space-y-2">
               <Label>{t("tasks.fields.status")}</Label>
               <Select value={status} onValueChange={(v) => setStatus(v as TaskStatus)}>
@@ -246,7 +241,7 @@ export function CreateTaskModal({
                     <SelectItem key={member.id} value={member.id}>
                       <div className="flex items-center gap-2">
                         <Avatar className="h-5 w-5">
-                          <AvatarFallback className="text-[10px]">
+                          <AvatarFallback className="text-[11px]">
                             {member.name
                               .split(" ")
                               .map((n) => n[0])
@@ -263,7 +258,7 @@ export function CreateTaskModal({
           </div>
 
           {/* Due Date and Story Points */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 @md:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="dueDate">{t("tasks.fields.dueDate")}</Label>
               <DatePicker
@@ -296,17 +291,17 @@ export function CreateTaskModal({
               onChange={(e) => setLabels(e.target.value)}
             />
           </div>
-        </div>
+        </ErpModalBody>
 
-        <DialogFooter>
+        <ErpModalFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t("common.cancel")}
           </Button>
           <Button onClick={handleSubmit} disabled={!title.trim()}>
             {t("tasks.actions.create")}
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </ErpModalFooter>
+      </ErpModalContent>
     </Dialog>
   )
 }

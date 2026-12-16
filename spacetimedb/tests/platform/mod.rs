@@ -1,7 +1,10 @@
 //! Platform module smoke tests — helpdesk, HR, manufacturing, documents, workflow, subscriptions.
 mod country_pack_test;
+mod document_folders_test;
 mod document_templates_test;
+mod knowledge_guides_test;
 mod platform_smoke;
+pub(crate) mod record_creation_test;
 mod tenant_isolation_test;
 
 use spacetimedb::ReducerContext;
@@ -17,11 +20,13 @@ pub fn run_all_platform_tests(ctx: &ReducerContext) -> Result<(), String> {
     run_documents_wave_c_tests(ctx)?;
     run_documents_wave_d_tests(ctx)?;
     run_documents_wave_e_tests(ctx)?;
+    run_knowledge_guide_tests(ctx)?;
     run_workflow_definition_test(ctx)?;
     run_subscription_plan_test(ctx)?;
     run_forms_custom_field_test(ctx)?;
     run_forms_custom_field_record_existence_test(ctx)?;
     run_forms_custom_field_invalid_model_test(ctx)?;
+    run_configured_record_creation_tests(ctx)?;
     run_tenant_isolation_tests(ctx)?;
     run_country_pack_test(ctx)?;
     log::info!("✅ run_all_platform_tests complete");
@@ -58,6 +63,8 @@ pub fn run_documents_wave_a_tests(ctx: &ReducerContext) -> Result<(), String> {
         .map_err(|e| format!("documents empty blob: {e}"))?;
     platform_smoke::test_documents_create_and_lock(ctx)
         .map_err(|e| format!("documents create/lock: {e}"))?;
+    platform_smoke::test_documents_submission_receipt_replay(ctx)
+        .map_err(|e| format!("documents submission receipt: {e}"))?;
     platform_smoke::test_documents_folder_acl_blocks_write(ctx)
         .map_err(|e| format!("documents ACL: {e}"))?;
     platform_smoke::test_documents_company_isolation(ctx)
@@ -72,7 +79,15 @@ pub fn run_documents_wave_a_tests(ctx: &ReducerContext) -> Result<(), String> {
 #[spacetimedb::reducer]
 pub fn run_documents_wave_b_tests(ctx: &ReducerContext) -> Result<(), String> {
     platform_smoke::test_documents_wave_b_restore_and_folder_ops(ctx)
-        .map_err(|e| format!("documents wave b: {e}"))
+        .map_err(|e| format!("documents wave b: {e}"))?;
+    document_folders_test::test_folder_tree_move_trash_restore(ctx)
+        .map_err(|e| format!("document folder lifecycle: {e}"))?;
+    document_folders_test::test_folder_scope_acl_and_collision(ctx)
+        .map_err(|e| format!("document folder scope: {e}"))?;
+    document_folders_test::test_historical_document_version_retry(ctx)
+        .map_err(|e| format!("document version recovery: {e}"))?;
+    document_folders_test::test_folder_trash_records_complete_evidence_outcome(ctx)
+        .map_err(|e| format!("document folder evidence outcome: {e}"))
 }
 
 #[spacetimedb::reducer]
@@ -147,4 +162,17 @@ pub fn run_country_pack_test(ctx: &ReducerContext) -> Result<(), String> {
         .map_err(|e| format!("fiscal document versions: {e}"))?;
     country_pack_test::test_fiscal_document_restore_revalidates_pack_without_writes(ctx)
         .map_err(|e| format!("fiscal document restore: {e}"))
+}
+
+#[spacetimedb::reducer]
+pub fn run_knowledge_guide_tests(ctx: &ReducerContext) -> Result<(), String> {
+    knowledge_guides_test::lifecycle(ctx)
+}
+
+#[spacetimedb::reducer]
+pub fn run_configured_record_creation_tests(ctx: &ReducerContext) -> Result<(), String> {
+    record_creation_test::selected_company_lead_lifecycle(ctx)?;
+    record_creation_test::contact_lifecycle(ctx)?;
+    record_creation_test::quotation_lifecycle(ctx)?;
+    record_creation_test::purchase_order_lifecycle(ctx)
 }

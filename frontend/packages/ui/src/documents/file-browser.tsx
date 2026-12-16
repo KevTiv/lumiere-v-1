@@ -1,34 +1,31 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState, type DragEvent } from "react"
+import { Table, TableBody } from "../components/table"
+
+import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react"
 import { useTranslation, i18n } from "@lumiere/i18n"
+import { DOCUMENT_FILE_ACCEPT } from "@lumiere/erp-shared/document-file-profile"
 import {
   ChevronRight,
-  File,
-  FileArchive,
-  FileAudio,
-  FileCode,
-  FileImage,
-  FileSpreadsheet,
-  FileText,
-  FileVideo,
   Folder,
   FolderPlus,
   LayoutGrid,
   List,
-  Loader2,
+  MoreHorizontal,
   Lock,
-  Presentation,
   Search,
   Share2,
   Star,
   Upload,
-  type LucideIcon,
 } from "lucide-react"
 import { cn } from "../lib/utils"
-import { fileKindOf, formatFileSize, type FileKind } from "../lib/file-kind"
+import { formatFileSize } from "../lib/file-kind"
+import { FileIdentity } from "../components/file-identity"
+import { FileUploadField } from "../components/file-upload-field"
+import { formatFileDate } from "../lib/file-metadata"
 import { Button } from "../components/button"
 import { Input } from "../components/input"
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "../components/dropdown-menu"
 import { EmptyStateCard } from "../components/empty-state-card"
 import { ModuleDataNotice } from "../pages/module-data-notice"
 import type { ModuleDataState } from "../lib/module-data-state"
@@ -55,6 +52,8 @@ export interface FileBrowserFile {
   folderId: string | null
   /** Epoch ms. */
   updatedAt: number | null
+  /** Original creation time, independently of a known modification time. */
+  createdAt?: number | null
   /** Display name of whoever last changed the file. */
   modifiedBy: string
   isShared?: boolean
@@ -81,25 +80,15 @@ export interface FileBrowserProps {
   /** Creates inside the open folder. Omitted hides the new-folder button. */
   onCreateFolder?: (parentId: string | null) => void
   onOpenFile?: (fileId: string) => void
+  onRenameFolder?: (folderId: string) => void
+  onMoveFolder?: (folderId: string) => void
+  onTrashFolder?: (folderId: string) => void
   /** Remembers the grid/list choice under this key. */
   storageKey?: string
   /** Optional route-owned view state, so opening a record does not lose its list. */
   state?: FileBrowserState
   onStateChange?: (state: FileBrowserState) => void
   className?: string
-}
-
-const KIND_STYLE: Record<FileKind, { icon: LucideIcon; tile: string }> = {
-  pdf: { icon: FileText, tile: "bg-destructive/10 text-destructive" },
-  image: { icon: FileImage, tile: "bg-category-3/10 text-category-3" },
-  spreadsheet: { icon: FileSpreadsheet, tile: "bg-success/10 text-success" },
-  document: { icon: FileText, tile: "bg-info/10 text-info" },
-  presentation: { icon: Presentation, tile: "bg-warning/15 text-warning" },
-  archive: { icon: FileArchive, tile: "bg-muted text-muted-foreground" },
-  video: { icon: FileVideo, tile: "bg-primary/10 text-primary" },
-  audio: { icon: FileAudio, tile: "bg-primary/10 text-primary" },
-  code: { icon: FileCode, tile: "bg-muted text-foreground" },
-  other: { icon: File, tile: "bg-muted text-muted-foreground" },
 }
 
 const FOLDER_TILES = [
@@ -110,17 +99,6 @@ const FOLDER_TILES = [
   "bg-destructive/10 text-destructive",
   "bg-primary/10 text-primary",
 ] as const
-
-export function FileTypeIcon({ mimetype, fileName, className }: { mimetype: string; fileName: string; className?: string }) {
-  useTranslation()
-  const style = KIND_STYLE[fileKindOf(mimetype, fileName)]
-  const Icon = style.icon
-  return (
-    <span className={cn("flex shrink-0 items-center justify-center rounded-lg", style.tile, className ?? "h-9 w-9")}>
-      <Icon className="h-[55%] w-[55%]" aria-hidden />
-    </span>
-  )
-}
 
 function readLayout(key: string | undefined): FileBrowserLayout | null {
   if (!key) return null
@@ -167,6 +145,9 @@ export function FileBrowser({
   onUpload,
   onCreateFolder,
   onOpenFile,
+  onRenameFolder,
+  onMoveFolder,
+  onTrashFolder,
   storageKey,
   state,
   onStateChange,
@@ -177,10 +158,11 @@ export function FileBrowser({
   const [localState, setLocalState] = useState<FileBrowserState>({ folderId: null, search: "", layout: "grid" })
   const { folderId, search, layout, selectedFileId } = state ?? localState
   const [uploading, setUploading] = useState(false)
-  const [uploadResults, setUploadResults] = useState<Array<{ name: string; status: "uploaded" | "unconfirmed"; error?: string; fileId?: string }>>([])
+  const [uploadResults, setUploadResults] = useState<Array<{ file: File; status: "uploaded" | "unconfirmed"; error?: string; fileId?: string }>>([])
   const uploadBusy = useRef(false)
   const [dragging, setDragging] = useState(false)
-  const inputRef = useRef<HTMLInputElement>(null)
+  const [dropBlocked, setDropBlocked] = useState(false)
+  const uploadHintId = useId()
 
   useEffect(() => {
     const stored = readLayout(storageKey)
@@ -237,17 +219,24 @@ export function FileBrowser({
       .filter(
         (file) => !q || file.name.toLowerCase().includes(q) || file.fileName.toLowerCase().includes(q),
       )
-      .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+      .sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0))
   }, [files, activeFolderId, search])
 
   const formatDate = (ms: number | null) =>
-    ms == null ? "—" : new Date(ms).toLocaleDateString(locale, { month: "short", day: "numeric", year: "numeric" })
-  const sizeLabel = (bytes: number | null) => bytes == null ? "—" : formatFileSize(bytes)
+    formatFileDate(ms, locale)
+  const sizeLabel = (bytes: number | null) => formatFileSize(bytes)
+  const fileDateLabel = (file: FileBrowserFile) => file.updatedAt != null
+    ? t("documents.browser.updated", { date: formatDate(file.updatedAt) })
+    : file.createdAt != null
+      ? t("documents.browser.created", { defaultValue: "Created {{date}}", date: formatDate(file.createdAt) })
+      : "—"
 
   const upload = async (picked: File[]) => {
     if (!onUpload || picked.length === 0 || uploadBusy.current) return
     uploadBusy.current = true
     setUploading(true)
+    setDragging(false)
+    setDropBlocked(false)
     setUploadResults([])
     try {
       // Dispatch each file only once. A lost response may have registered it, so an
@@ -255,26 +244,39 @@ export function FileBrowser({
       for (const file of picked) {
         try {
           const fileId = await onUpload([file], activeFolderId)
-          setUploadResults((results) => [...results, { name: file.name, status: "uploaded", fileId: fileId || undefined }])
+          setUploadResults((results) => [...results, { file, status: "uploaded", fileId: fileId || undefined }])
         } catch (error) {
           setUploadResults((results) => [...results, {
-            name: file.name, status: "unconfirmed", error: error instanceof Error ? error.message : String(error),
+            file, status: "unconfirmed", error: error instanceof Error ? error.message : String(error),
           }])
         }
       }
     } finally {
       uploadBusy.current = false
       setUploading(false)
+      setDropBlocked(false)
     }
   }
 
   const onDrop = (event: DragEvent<HTMLElement>) => {
+    if (!event.dataTransfer.files.length) return
     event.preventDefault()
     setDragging(false)
+    if (uploadBusy.current) {
+      setDropBlocked(true)
+      return
+    }
     void upload(Array.from(event.dataTransfer.files))
   }
 
-  const sectionTitle = openFolder ? openFolder.name : t("documents.browser.allFiles")
+  const openFromContainer = (file: FileBrowserFile, event: MouseEvent<HTMLElement>) => {
+    const target = event.target
+    // Filename disclosure is an independent control, including when its popup is portaled.
+    if (!(target instanceof Element) || !event.currentTarget.contains(target) || target.closest("button,a")) return
+    onOpenFile?.(file.id)
+  }
+
+  const sectionTitle = openFolder ? t("documents.browser.files") : t("documents.browser.allFiles")
 
   return (
     <div className={cn("space-y-6", className)} data-testid="file-browser">
@@ -297,45 +299,53 @@ export function FileBrowser({
             </Button>
           ) : null}
           {onUpload ? (
-            <>
-              <Button
-                size="sm"
-                className="min-h-11 flex-1 sm:min-h-8 sm:flex-none"
-                disabled={uploading}
-                onClick={() => inputRef.current?.click()}
-                data-testid="file-browser-upload"
-              >
-                {uploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
-                {uploading ? t("documents.browser.uploading") : t("documents.browser.upload")}
-              </Button>
-              <input
-                ref={inputRef}
-                type="file"
-                multiple
-                className="sr-only"
-                tabIndex={-1}
-                aria-hidden
-                data-testid="file-browser-input"
-                onChange={(event) => {
-                  const picked = Array.from(event.target.files ?? [])
-                  event.target.value = ""
-                  void upload(picked)
-                }}
-              />
-            </>
+            <FileUploadField
+              multiple
+              accept={DOCUMENT_FILE_ACCEPT}
+              disabled={uploading}
+              data-testid="file-browser-input"
+              chooseTestId="file-browser-upload"
+              chooseClassName="min-h-11 w-full sm:min-h-8"
+              className="flex-1"
+              chooseLabel={t("documents.browser.uploadFiles", { defaultValue: "Upload files" })}
+              aria-describedby={uploadHintId}
+              onSelect={(files) => void upload(files)}
+            />
           ) : null}
         </div>
       </div>
+      {onUpload ? (
+        <div className="-mt-3 space-y-1 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <p id={uploadHintId}>{t("documents.browser.uploadHint")}</p>
+            <details className="min-w-0">
+              <summary className="w-fit cursor-pointer rounded-sm underline underline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11">
+                {t("documents.browser.uploadLimitsLabel")}
+              </summary>
+              <p className="mt-1">{t("documents.browser.uploadLimits")}</p>
+            </details>
+          </div>
+          <p role="status" className="empty:hidden">{uploading ? t("documents.browser.uploading") : null}</p>
+        </div>
+      ) : null}
       {uploadResults.length > 0 ? (
         <div className="space-y-2 rounded-lg border p-3 text-sm" aria-live="polite" data-testid="file-browser-upload-results">
           <ul className="space-y-1">
             {uploadResults.map((result, index) => (
               <li key={index} className="break-words" role={result.status === "unconfirmed" ? "alert" : undefined}>
-                <span className="font-medium">{result.name}</span>{" · "}
-                {result.status === "uploaded"
-                  ? t("documents.browser.uploaded", { defaultValue: "Uploaded" })
-                  : <span className="text-destructive">{result.error}</span>}
-                {result.fileId && onOpenFile ? <Button className="ml-2" variant="link" size="sm" onClick={() => onOpenFile(result.fileId!)}>{t("documents.browser.openUploaded", { defaultValue: "Open file" })}</Button> : null}
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <FileIdentity
+                    className="flex-1"
+                    fileName={result.file.name}
+                    mimetype={result.file.type}
+                    size={result.file.size}
+                    status={result.status === "uploaded"
+                      ? t("documents.browser.uploaded", { defaultValue: "Uploaded" })
+                      : t("documents.browser.uploadUnconfirmed", { defaultValue: "Upload not confirmed" })}
+                  />
+                  {result.fileId && onOpenFile ? <Button variant="link" size="sm" onClick={() => onOpenFile(result.fileId!)}>{t("documents.browser.openUploaded", { defaultValue: "Open file" })}</Button> : null}
+                </div>
+                {result.error ? <p className="text-destructive">{result.error}</p> : null}
               </li>
             ))}
           </ul>
@@ -345,7 +355,7 @@ export function FileBrowser({
         </div>
       ) : null}
 
-      <nav aria-label={t("documents.browser.folders")}>
+      <nav className={openFolder ? undefined : "sr-only"} aria-label={t("documents.browser.folders")}>
         <ol className="flex flex-wrap items-center gap-1 text-sm">
           <li>
             {openFolder ? (
@@ -360,9 +370,9 @@ export function FileBrowser({
             <li key={folder.id} className="flex min-w-0 items-center gap-1">
               <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
               {folder.id === activeFolderId ? (
-                <span className="truncate font-medium" aria-current="page">{folder.name}</span>
+                <span className="font-medium [overflow-wrap:anywhere]" aria-current="page">{folder.name}</span>
               ) : (
-                <button type="button" className="truncate text-muted-foreground hover:text-foreground" onClick={() => changeState({ folderId: folder.id })}>
+                <button type="button" className="min-w-0 text-left text-muted-foreground [overflow-wrap:anywhere] hover:text-foreground" onClick={() => changeState({ folderId: folder.id })}>
                   {folder.name}
                 </button>
               )}
@@ -392,29 +402,44 @@ export function FileBrowser({
           <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4">
             {childFolders.map((folder, index) => {
               return (
-                <button
-                  key={folder.id}
-                  type="button"
-                  onClick={() => changeState({ folderId: folder.id })}
-                  data-testid={`file-browser-folder-${folder.id}`}
-                  className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 text-left shadow-xs transition-colors hover:border-primary/40"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className={cn("flex h-10 w-10 items-center justify-center rounded-lg", FOLDER_TILES[index % FOLDER_TILES.length])}>
-                      <Folder className="h-5 w-5" aria-hidden />
-                    </span>
-                    {folder.isFavorite ? <Star className="h-4 w-4 fill-warning text-warning" aria-label={i18n.t("documents.page.favorite")} /> : null}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{folder.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {t("documents.browser.filesLoaded", { count: folder.fileCount, defaultValue: "{{count}} loaded files" })} · {sizeLabel(folder.totalSize)}
+                <div key={folder.id} className="relative min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => changeState({ folderId: folder.id })}
+                    data-testid={`file-browser-folder-${folder.id}`}
+                    className="flex w-full flex-col gap-3 rounded-xl border border-border bg-card p-4 text-left transition-colors hover:border-primary/40"
+                  >
+                    <div className={cn("flex items-start justify-between gap-2", (onRenameFolder || onMoveFolder || onTrashFolder) && "pr-8")}>
+                      <span className={cn("flex h-10 w-10 items-center justify-center rounded-lg", FOLDER_TILES[index % FOLDER_TILES.length])}>
+                        <Folder className="h-5 w-5" aria-hidden />
+                      </span>
+                      {folder.isFavorite ? <Star className="h-4 w-4 fill-warning text-warning" aria-label={i18n.t("documents.page.favorite")} /> : null}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium [overflow-wrap:anywhere]">{folder.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {t("documents.browser.filesLoaded", { count: folder.fileCount, defaultValue: "{{count}} loaded files" })} · {sizeLabel(folder.totalSize)}
+                      </p>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      {t("documents.browser.updated", { date: formatDate(folder.updatedAt) })}
                     </p>
-                  </div>
-                  <p className="text-[11px] text-muted-foreground">
-                    {t("documents.browser.updated", { date: formatDate(folder.updatedAt) })}
-                  </p>
-                </button>
+                  </button>
+                  {onRenameFolder || onMoveFolder || onTrashFolder ? (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon" className="absolute right-2 top-2 h-8 w-8 bg-card" aria-label={t("documents.fileManagement.folderActions", { defaultValue: "Actions for {{name}}", name: folder.name })}>
+                          <MoreHorizontal className="h-4 w-4" aria-hidden />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        {onRenameFolder ? <DropdownMenuItem onSelect={() => onRenameFolder(folder.id)}>{t("documents.fileManagement.editFolder", { defaultValue: "Edit folder" })}</DropdownMenuItem> : null}
+                        {onMoveFolder ? <DropdownMenuItem onSelect={() => onMoveFolder(folder.id)}>{t("documents.fileManagement.move", { defaultValue: "Move" })}</DropdownMenuItem> : null}
+                        {onTrashFolder ? <DropdownMenuItem className="text-destructive" onSelect={() => onTrashFolder(folder.id)}>{t("documents.fileManagement.trash", { defaultValue: "Move to trash" })}</DropdownMenuItem> : null}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  ) : null}
+                </div>
               )
             })}
           </div>
@@ -422,13 +447,20 @@ export function FileBrowser({
       </section>
 
       <section
-        className={cn("space-y-3 rounded-xl transition-colors", dragging && "bg-primary/5 ring-2 ring-dashed ring-primary/40")}
+        className={cn("space-y-3 rounded-xl transition-colors", dragging && !uploading && "bg-primary/5 ring-2 ring-dashed ring-primary/40")}
         aria-labelledby="file-browser-files"
         onDragOver={
           onUpload
             ? (event) => {
+                if (!event.dataTransfer.types.includes("Files")) return
                 event.preventDefault()
-                setDragging(true)
+                if (uploadBusy.current) {
+                  event.dataTransfer.dropEffect = "none"
+                  setDropBlocked(true)
+                } else {
+                  event.dataTransfer.dropEffect = "copy"
+                  setDragging(true)
+                }
               }
             : undefined
         }
@@ -437,7 +469,7 @@ export function FileBrowser({
       >
         <div className="flex items-center gap-2">
           <h3 id="file-browser-files" className="flex min-w-0 items-center gap-1 text-sm font-semibold">
-            <span className="truncate">{sectionTitle}</span>
+            <span className="[overflow-wrap:anywhere]">{sectionTitle}</span>
             <span className="ml-1 rounded-full bg-muted px-2 py-0.5 text-xs font-normal tabular-nums text-muted-foreground">
               {visibleFiles.length}
             </span>
@@ -468,77 +500,89 @@ export function FileBrowser({
           </div>
         </div>
 
+        <div role="status" className="empty:hidden">
+          {dropBlocked ? (
+            <p className="text-sm text-muted-foreground">
+              {t("documents.browser.dropWhileUploading", {
+                defaultValue: "The current upload is still running. Drop these files again when it finishes.",
+              })}
+            </p>
+          ) : null}
+        </div>
         {visibleFiles.length === 0 ? (
           <EmptyStateCard
             icon={<Upload />}
             title={search ? t("documents.browser.noMatches") : t("documents.browser.empty")}
-            description={onUpload && !search ? t("documents.browser.dropHint") : undefined}
+            description={onUpload && !uploading && !search ? t("documents.browser.dropHint") : undefined}
           />
         ) : layout === "grid" ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" data-testid="file-browser-grid">
+          <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-3" data-testid="file-browser-grid">
             {visibleFiles.map((file) => (
-              <button
+              <li
                 key={file.id}
-                type="button"
-                onClick={onOpenFile ? () => onOpenFile(file.id) : undefined}
-                className={cn("flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-3 text-left shadow-xs transition-colors hover:border-primary/40", selectedFileId === file.id && "border-primary ring-1 ring-primary/20")}
+                className={cn("relative min-w-0 space-y-3 rounded-xl border border-border bg-card p-3 text-sm", selectedFileId === file.id && "border-primary ring-1 ring-primary/20")}
                 data-state={selectedFileId === file.id ? "selected" : undefined}
+                onClick={onOpenFile ? (event) => openFromContainer(file, event) : undefined}
                 data-testid={`file-browser-file-${file.id}`}
               >
-                <div className="flex items-start justify-between">
-                  <FileTypeIcon mimetype={file.mimetype} fileName={file.fileName} className="h-10 w-10" />
-                  <FileFlags file={file} />
-                </div>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium" title={file.name}>
-                    {file.name}
-                  </p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {sizeLabel(file.size)} · {formatDate(file.updatedAt)}
-                  </p>
-                </div>
-              </button>
+                <FileIdentity
+                  variant="card"
+                  title={file.name}
+                  fileName={file.fileName}
+                  mimetype={file.mimetype}
+                  size={file.size}
+                  onOpen={onOpenFile ? () => onOpenFile(file.id) : undefined}
+                />
+                <FileFlags file={file} className="absolute top-3 right-3" />
+                <p className="text-xs text-muted-foreground">{fileDateLabel(file)}</p>
+              </li>
             ))}
-          </div>
+          </ul>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-border bg-card" data-testid="file-browser-list">
-            <table className="w-full min-w-[36rem] text-sm">
+            <Table className="w-full min-w-[36rem] table-fixed text-sm">
+              <colgroup>
+                <col />
+                <col className="w-20" />
+                <col className="w-28" />
+                <col className="w-40" />
+              </colgroup>
               <thead className="bg-muted/25 text-left text-xs text-muted-foreground">
                 <tr>
                   <th className="px-3 py-2 font-medium">{t("documents.browser.name")}</th>
                   <th className="px-3 py-2 font-medium">{t("documents.browser.size")}</th>
                   <th className="px-3 py-2 font-medium">{t("documents.browser.modifiedBy")}</th>
-                  <th className="px-3 py-2 font-medium">{t("documents.browser.modified")}</th>
+                  <th className="px-3 py-2 font-medium">{t("documents.browser.date", { defaultValue: "Date" })}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
+              <TableBody className="divide-y divide-border">
                 {visibleFiles.map((file) => (
                   <tr
                     key={file.id}
                     className={cn(onOpenFile && "cursor-pointer hover:bg-muted/40", selectedFileId === file.id && "bg-primary/5")}
+                    onClick={onOpenFile ? (event) => openFromContainer(file, event) : undefined}
                     data-state={selectedFileId === file.id ? "selected" : undefined}
-                    onClick={onOpenFile ? () => onOpenFile(file.id) : undefined}
                     data-testid={`file-browser-row-${file.id}`}
                   >
                     <td className="px-3 py-2">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <FileTypeIcon mimetype={file.mimetype} fileName={file.fileName} className="h-8 w-8" />
-                        <div className="min-w-0">
-                          {onOpenFile ? (
-                            <button type="button" className="min-h-11 truncate text-left font-medium hover:underline sm:min-h-0" onClick={(event) => { event.stopPropagation(); onOpenFile(file.id) }}>{file.name}</button>
-                          ) : <p className="truncate font-medium">{file.name}</p>}
-                          <p className="truncate text-xs text-muted-foreground">{file.fileName}</p>
-                        </div>
+                      <div className="flex min-w-0 items-start gap-2">
+                        <FileIdentity
+                          className="flex-1"
+                          title={file.name}
+                          fileName={file.fileName}
+                          mimetype={file.mimetype}
+                          onOpen={onOpenFile ? () => onOpenFile(file.id) : undefined}
+                        />
                         <FileFlags file={file} />
                       </div>
                     </td>
                     <td className="whitespace-nowrap px-3 py-2 tabular-nums text-muted-foreground">{sizeLabel(file.size)}</td>
-                    <td className="truncate px-3 py-2 text-muted-foreground">{file.modifiedBy}</td>
-                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{formatDate(file.updatedAt)}</td>
+                    <td className="px-3 py-2 text-muted-foreground [overflow-wrap:anywhere]">{file.modifiedBy}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{fileDateLabel(file)}</td>
                   </tr>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         )}
       </section>
@@ -546,11 +590,11 @@ export function FileBrowser({
   )
 }
 
-function FileFlags({ file }: { file: FileBrowserFile }) {
+function FileFlags({ file, className }: { file: FileBrowserFile; className?: string }) {
   useTranslation()
   if (!file.isLocked && !file.isShared && !file.isFavorite) return null
   return (
-    <span className="flex shrink-0 items-center gap-1 text-muted-foreground">
+    <span className={cn("flex shrink-0 items-center gap-1 text-muted-foreground", className)}>
       {file.isFavorite ? <Star className="h-3.5 w-3.5 fill-warning text-warning" aria-label={i18n.t("documents.page.favorite")} /> : null}
       {file.isShared ? <Share2 className="h-3.5 w-3.5" aria-label={i18n.t("documents.page.shared")} /> : null}
       {file.isLocked ? <Lock className="h-3.5 w-3.5" aria-label={i18n.t("documents.page.locked")} /> : null}

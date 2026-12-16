@@ -1,12 +1,21 @@
 "use client"
+
+import { entityEnumTag, formatEntityReference } from "@lumiere/ui/lib/entity-row-values"
+import { subscriptionStateOf } from "./subscription-status"
+
+import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { Button } from "@lumiere/ui/components/button"
-import { useCurrencyFormat, useRBAC, DashboardGrid } from "@lumiere/ui"
+import { ImportMenu } from "@lumiere/ui/components/import-menu"
+import { CurrencyFormatProvider, useCurrencyFormat, useRBAC } from "@lumiere/ui"
 import { useRouter } from "next/navigation"
-import Link from "next/link"
+import { NewTabLink } from "../../../components/new-tab-link"
+import { useErpSession } from "@lumiere/erp-session"
+import { BillingCalendarPanel } from "./billing-calendar-panel"
 import { SubscriptionOverview } from "./subscription-overview"
 import { SubscriptionCreateDialog } from "./subscription-create-dialog"
-import { eligibleSubscriptionOrders, eligibleSubscriptionPlans, inSubscriptionScope, subscriptionInvoices, invoiceOutstanding, subscriptionActionPermissions } from "./subscription-workflow"
+import { inSubscriptionScope, subscriptionQueueHref, eligibleSubscriptionOrders, eligibleSubscriptionPlans, subscriptionInvoices, invoiceOutstanding, subscriptionActionPermissions } from "./subscription-workflow"
 import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
+import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
 
 import { canUseModuleData, moduleCollection, moduleQueryState, mergeModuleStates } from "@lumiere/ui/lib/module-data-state"
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -129,7 +138,9 @@ import { useContacts } from "@lumiere/query-hooks/hooks/crm"
 import { useCurrencies } from "@lumiere/query-hooks/hooks/settings"
 import { currencyCodeMap } from "@lumiere/ui/lib/kpi-tiles"
 import type { ChartValueFormat } from "@lumiere/ui/lib/chart-format"
-import { mrrAndChurnByMonth, planMix } from "./subscription-dashboard-charts"
+import { mrrAndChurnHistory, planMix } from "./subscription-dashboard-charts"
+import { useHistoryPeriod } from "@/lib/use-history-period"
+import { InvalidHistoryPeriod } from "../../../components/invalid-history-period"
 import { useAccountJournals, useAccountAccounts, useAccountMoves, useAccountMoveLines, useAccountPayments } from "@lumiere/query-hooks/hooks/accounting"
 import { subscriptionRecordLinks } from "@lumiere/query-hooks/hooks/cross-record-links"
 import { CrossRecordLinks } from "../../../components/order-handoff-links"
@@ -147,18 +158,6 @@ import {
   accountMoveLineRowsToSelectOptions,
   currencyOptionsFromRows,
 } from "@/lib/form-lookup"
-
-function subscriptionState(row: unknown): string {
-  if (!row || typeof row !== "object" || !("state" in row)) return ""
-  const value = row.state
-  if (typeof value === "string") return value.toLowerCase()
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    if ("tag" in value && typeof value.tag === "string") return value.tag.toLowerCase()
-    const keys = Object.keys(value)
-    if (keys.length === 1) return keys[0]!.toLowerCase()
-  }
-  return ""
-}
 
 interface SubscriptionsClientProps {
   initialSubscriptions?: Subscription[]
@@ -196,9 +195,12 @@ function SubscriptionsClientLoaded({
 }: SubscriptionsClientLoadedProps) {
   useSubscriptionsModuleSubscription()
   const { t } = useTranslation()
+  const { activeCompanyReady } = useErpSession()
   const router = useRouter()
+  const [historyPeriod, setHistoryPeriod, invalidHistoryPeriod] = useHistoryPeriod("all")
   const { checkPermission, permissionsReady } = useRBAC()
   const [createOpen, setCreateOpen] = useState(false)
+  const [assistantPrompt, setAssistantPrompt] = useState<string | undefined>()
   const moduleConfig = useMemo(() => subscriptionsModuleConfig(t), [t])
   const { activeTab, setActiveTab } = useModuleTab(
     moduleConfig.defaultTab ?? "dashboard",
@@ -239,11 +241,13 @@ function SubscriptionsClientLoaded({
   const bundlesQuery = useSubscriptionBundles(orgId)
   const bundles = canUseModuleData(moduleQueryState(bundlesQuery)) ? bundlesQuery.data ?? [] : []
   const bundleRows = useMemo(
-    () =>
-      (bundles as unknown as Record<string, unknown>[]).map((bundle) => {
-        const plan = (plans as unknown as Record<string, unknown>[]).find((p) => String(p.id) === String(bundle.planId))
-        return { ...bundle, planName: plan?.name ?? (bundle.planId != null ? `#${String(bundle.planId)}` : "") }
-      }),
+    () => {
+      const planLabels = labelsFromRows(plans)
+      return bundles.map((bundle) => ({
+        ...bundle,
+        planName: formatEntityReference(bundle.planId, { labels: planLabels }),
+      }))
+    },
     [bundles, plans],
   )
   const paymentIntentsQuery = useSubscriptionPaymentIntents(orgId)
@@ -267,7 +271,8 @@ function SubscriptionsClientLoaded({
   const { data: accountMoves = [], isLoading: accountMovesLoading, isError: accountMovesError, error: _accountMovesFailure, refetch: _refetchAccountMoves } = useAccountMoves(orgId)
   const { data: accountPayments = [], isLoading: accountPaymentsLoading, isError: accountPaymentsError } = useAccountPayments(orgId)
   const { data: accountMoveLines = [] } = useAccountMoveLines(orgId)
-  const { data: currencies = [] } = useCurrencies()
+  const currenciesRead = moduleCollection(useCurrencies())
+  const currencies = currenciesRead.rows
   const contactsQuery = useContacts(orgId)
 
   const createSubscription = useCreateSubscription(orgId, operatingCompanyId)
@@ -349,24 +354,19 @@ function SubscriptionsClientLoaded({
       : [{ value: "", label: t("sales.salesClient.noCurrenciesAvailable"), disabled: true }]
   }, [currencies, t])
 
+  const contacts = contactsQuery.data
   const entityLabels = useMemo(
     () => ({
       subscriptionId: labelsFromRows(subscriptions),
       planId: labelsFromRows(plans),
+      partnerId: labelsFromRows(contacts),
       currencyId: labelsFromOptions(currencyFieldOptions),
     }),
-    [subscriptions, plans, currencyFieldOptions],
+    [subscriptions, plans, contacts, currencyFieldOptions],
   )
 
   const recognizeMoveSelectOptions = useMemo(() => {
-    const posted = (accountMoves as Record<string, unknown>[]).filter((m) => {
-      const state = m.state
-      const tag =
-        state != null && typeof state === "object" && "tag" in state
-          ? String((state as { tag: string }).tag)
-          : String(state ?? "")
-      return tag === "Posted"
-    })
+    const posted = accountMoves.filter((move) => entityEnumTag(move.state) === "Posted")
     const fromApi = accountMoveRowsToSelectOptions(posted)
     if (fromApi.length > 0) return fromApi
     return [{ value: "", label: t("common.lookup.noAccounts"), disabled: true }]
@@ -431,7 +431,7 @@ function SubscriptionsClientLoaded({
     const gate = (id: SubscriptionActionId) => (rows: Record<string, unknown>[]) =>
       rows.length === 1 && rows.every((row) => inSubscriptionScope(row, { organizationId: orgId, companyId: operatingCompanyId })
         && subscriptionActionPermissions(id).every(([resource, action]) => checkPermission(resource, action).allowed)
-        && isSubscriptionActionApplicable(id, subscriptionState(row))
+        && isSubscriptionActionApplicable(id, subscriptionStateOf(row))
         && (id !== "pay-invoice" || (!billingRunsLoading && !billingRunsError && !accountMovesLoading && !accountMovesError
           && subscriptionInvoices(row, billingRuns, accountMoves, { organizationId: orgId, companyId: operatingCompanyId }).some((invoice) => (invoiceOutstanding(invoice) ?? 0) > 0))))
     const direct = (
@@ -725,12 +725,18 @@ function SubscriptionsClientLoaded({
     return { ...base, view: { ...view, actions: [...(view.actions ?? []), ...actions] } } as EntityViewConfig
   }, [t, activatePlan, deactivatePlan, updatePlan, createBundle, askForm, plans])
 
+  const companyCurrencyRows = useCompanies(Number(orgId), orgId > 0n).data ?? []
   const { locale } = useCurrencyFormat()
   const liveSections = useMemo(() => {
     const now = new Date()
     const currencyCodeById = currencyCodeMap(currencies)
-    const chartSubscriptions = subscriptions.filter((subscription) => subscription.companyId === operatingCompanyId)
+    const chartSubscriptions = subscriptions.filter((subscription) => inSubscriptionScope(subscription, { organizationId: orgId, companyId: operatingCompanyId }))
     const subscriptionCurrencies = new Set(chartSubscriptions.map((row) => currencyCodeById.get(String(row.currencyId)) ?? ""))
+    if (chartSubscriptions.length === 0) {
+      const base = companyCurrencyRows.find(company => company.id === operatingCompanyId)?.currencyId
+      const code = base == null ? undefined : currencyCodeById.get(String(base))
+      if (code) subscriptionCurrencies.add(code)
+    }
     const [onlyCurrency] = [...subscriptionCurrencies]
     const money: ChartValueFormat =
       subscriptionCurrencies.size === 1 && onlyCurrency ? { kind: "currency", currency: onlyCurrency } : { kind: "number" }
@@ -740,20 +746,50 @@ function SubscriptionsClientLoaded({
           return { ...w, type: "diagnostic", data: { code: "missing-measure", message: t("accounting.accountingClient.thisAggregateRequiresOneKnownCurrencyMixedCurrenciesNeedVerifiedConversion") } }
         }
         if (w.type === "combo-chart" && w.id === "sub-mrr-churn") {
-          return { ...w, data: { ...w.data, values: mrrAndChurnByMonth(chartSubscriptions, now, 12, locale), valueFormat: money } }
+          return {
+            ...w,
+            title: t("subscriptions.workflow.contractMrrHistory", { currency: onlyCurrency }),
+            data: { ...w.data, values: mrrAndChurnHistory(chartSubscriptions, now, historyPeriod, locale), valueFormat: money },
+          }
         }
         if (w.type === "share-bar" && w.id === "sub-plan-mix") {
-          return { ...w, data: { ...w.data, ...planMix(chartSubscriptions, plans, now), valueFormat: money } }
+          return {
+            ...w,
+            title: t("subscriptions.workflow.contractMrrByPlan", { defaultValue: "Current contract MRR by plan ({{currency}})", currency: onlyCurrency }),
+            data: { ...w.data, ...planMix(chartSubscriptions, plans, now), valueFormat: money },
+          }
         }
         return w
           })
-  }, [locale, subscriptions, plans, currencies, moduleConfig, operatingCompanyId, t])
+  }, [historyPeriod, locale, companyCurrencyRows, subscriptions, plans, currencies, moduleConfig, orgId, operatingCompanyId, t])
+
+  const reviewQueue = useMemo(() => {
+    const scope = { organizationId: orgId, companyId: operatingCompanyId }
+    const availableIds = new Set(subscriptions.filter((row) => inSubscriptionScope(row, scope)).map((row) => String(row.id)))
+    return (config: EntityViewConfig, tab: "overview" | "billing"): EntityViewConfig => {
+      if (config.view.mode !== "table") return config
+      const hrefFor = (row: Record<string, unknown>) => subscriptionQueueHref(row, scope, availableIds, tab)
+      return {
+        ...config,
+        view: {
+          ...config.view,
+          rowActions: [{
+            id: "review-subscription",
+            label: t("subscriptions.workflow.viewSubscription"),
+            permission: { resource: "subscription", action: "read" },
+            isApplicable: (row) => hrefFor(row) != null,
+            onClick: (row) => { const href = hrefFor(row); if (href) router.push(href) },
+          }],
+        },
+      }
+    }
+  }, [orgId, operatingCompanyId, router, subscriptions, t])
 
   const config = useMemo(
     () =>
       ({
         ...moduleConfig,
-        tabs: withDashboardSections(moduleConfig, liveSections).tabs.map((tab) => {
+        tabs: moduleConfig.tabs.map((tab) => {
           if (tab.id === "subscriptions")
             return {
               ...tab,
@@ -794,7 +830,7 @@ function SubscriptionsClientLoaded({
           if (tab.id === "usage-charges")
             return { ...tab, entityConfig: subscriptionUsageChargesTableConfig(t) }
           if (tab.id === "rating-backlog")
-            return { ...tab, entityConfig: subscriptionRatingBacklogTableConfig(t) }
+            return { ...tab, entityConfig: reviewQueue(subscriptionRatingBacklogTableConfig(t), "overview") }
           if (tab.id === "price-tiers")
             return {
               ...tab,
@@ -806,9 +842,9 @@ function SubscriptionsClientLoaded({
               entityConfig: subscriptionPriceTiersTableConfig(t),
             }
           if (tab.id === "past-due")
-            return { ...tab, entityConfig: subscriptionPastDueTableConfig(t) }
+            return { ...tab, entityConfig: reviewQueue(subscriptionPastDueTableConfig(t), "billing") }
           if (tab.id === "due-to-bill")
-            return { ...tab, entityConfig: subscriptionDueToBillTableConfig(t) }
+            return { ...tab, entityConfig: reviewQueue(subscriptionDueToBillTableConfig(t), "billing") }
           if (tab.id === "bundles") return { ...tab, entityConfig: subscriptionBundlesTableConfig(t) }
           if (tab.id === "entitlements")
             return { ...tab, entityConfig: subscriptionEntitlementsTableConfig(t) }
@@ -830,7 +866,6 @@ function SubscriptionsClientLoaded({
         }),
       }) as ModuleConfig,
     [
-      liveSections,
       moduleConfig,
       subscriptionFormConfig,
       planFormConfig,
@@ -838,6 +873,7 @@ function SubscriptionsClientLoaded({
       recognitionRuleFormConfig,
       t,
       subscriptionRowActions,
+      reviewQueue,
       deferredLineActions,
       recognitionRuleActions,
       planEntityConfig,
@@ -857,25 +893,34 @@ function SubscriptionsClientLoaded({
   )
 
   const data = useMemo(
-    () => ({
-      subscriptions: subscriptions as unknown as Record<string, unknown>[],
-      plans: plans as unknown as Record<string, unknown>[],
-      lines: subscriptionLines as unknown as Record<string, unknown>[],
-      amendments: subscriptionAmendments as unknown as Record<string, unknown>[],
-      "usage-events": usageEvents as unknown as Record<string, unknown>[],
-      "usage-charges": usageCharges as unknown as Record<string, unknown>[],
-      "rating-backlog": ratingBacklog as unknown as Record<string, unknown>[],
-      "price-tiers": priceTiers as unknown as Record<string, unknown>[],
-      "past-due": pastDue as unknown as Record<string, unknown>[],
-      "due-to-bill": dueToBill as unknown as Record<string, unknown>[],
-      bundles: bundleRows,
-      entitlements: entitlements as unknown as Record<string, unknown>[],
-      "payment-intents": paymentIntents as unknown as Record<string, unknown>[],
-      "deferred-schedules": deferredSchedules as unknown as Record<string, unknown>[],
-      "deferred-lines": deferredLines as unknown as Record<string, unknown>[],
-      "recognition-rules": recognitionRules as unknown as Record<string, unknown>[],
-    }),
+    () => {
+      const scope = { organizationId: orgId, companyId: operatingCompanyId }
+      const currencyById = (rows: readonly { id: bigint; currencyId: bigint }[]) =>
+        new Map(rows.map((row) => [String(row.id), row.currencyId]))
+      const subCurrencies = currencyById(subscriptions.filter((row) => inSubscriptionScope(row, scope)))
+      const planCurrencies = currencyById(plans.filter((row) => inSubscriptionScope(row, scope)))
+      return {
+        subscriptions: subscriptions as unknown as Record<string, unknown>[],
+        plans: plans as unknown as Record<string, unknown>[],
+        lines: subscriptionLines as unknown as Record<string, unknown>[],
+        amendments: subscriptionAmendments as unknown as Record<string, unknown>[],
+        "usage-events": usageEvents as unknown as Record<string, unknown>[],
+        "usage-charges": usageCharges.map((row) => ({ ...row, currencyId: inSubscriptionScope(row, scope) ? subCurrencies.get(String(row.subscriptionId)) : undefined })),
+        "rating-backlog": ratingBacklog as unknown as Record<string, unknown>[],
+        "price-tiers": priceTiers.map((row) => ({ ...row, currencyId: inSubscriptionScope(row, scope) ? planCurrencies.get(String(row.planId)) : undefined })),
+        "past-due": pastDue as unknown as Record<string, unknown>[],
+        "due-to-bill": dueToBill as unknown as Record<string, unknown>[],
+        bundles: bundleRows,
+        entitlements: entitlements as unknown as Record<string, unknown>[],
+        "payment-intents": paymentIntents as unknown as Record<string, unknown>[],
+        "deferred-schedules": deferredSchedules as unknown as Record<string, unknown>[],
+        "deferred-lines": deferredLines as unknown as Record<string, unknown>[],
+        "recognition-rules": recognitionRules as unknown as Record<string, unknown>[],
+      }
+    },
     [
+      orgId,
+      operatingCompanyId,
       subscriptions,
       plans,
       subscriptionLines,
@@ -994,22 +1039,74 @@ function SubscriptionsClientLoaded({
     [t, recognizeMoveSelectOptions, recognizeMoveLineSelectOptions],
   )
 
+  const canImportPlans = checkPermission("subscription_plan", "create").allowed
+  const canImportSubscriptions = checkPermission("subscription", "create").allowed
+  const calendarTitle = t("operationalWorkspaces.p3.calendar", { defaultValue: "Billing calendar" })
+  const billingCalendar = activeCompanyReady === true && dataState.subscriptions.status === "ready" &&
+    operatingCompanyId > 0n && permissionsReady === true && checkPermission("subscription", "read").allowed
+    ? [createPageContentSection({
+        id: "subscription-billing-calendar",
+        title: calendarTitle,
+        shortcut: calendarTitle,
+        content: <BillingCalendarPanel key={String(operatingCompanyId)} rows={subscriptions} locale={locale}
+          scope={{ organizationId: orgId, companyId: operatingCompanyId }}
+          currencies={currencyCodeMap(currenciesRead.state.status === "ready" ? currencies : [])} />,
+      })]
+    : []
+  const dashboardSections = [
+    createPageContentSection({
+      id: "subscription-overview",
+      title: t("subscriptions.workflow.needsAttention"),
+      content: <SubscriptionOverview scope={{ organizationId: orgId, companyId: operatingCompanyId }} subscriptions={{ rows: subscriptions, state: dataState.subscriptions }} dueToBill={{ rows: dueToBill, state: dataState["due-to-bill"] }} pastDue={{ rows: pastDue, state: dataState["past-due"] }} canCreate={permissionsReady !== false && checkPermission("subscription", "create").allowed && dataState.subscriptions.status === "ready"} onCreate={() => setCreateOpen(true)} />,
+    }),
+    ...billingCalendar,
+    ...(dataState.subscriptions.status === "ready" ? liveSections.filter((section) => section.id === "sub-charts") : []),
+    createPageContentSection({
+      id: "subscription-history-basis",
+      title: t("subscriptions.workflow.historyBasisTitle"),
+      content: <p className="text-sm text-muted-foreground">{t("subscriptions.workflow.historyBasis")}</p>,
+    }),
+    ...(canImportPlans || canImportSubscriptions ? [createPageContentSection({
+      id: "subscription-imports",
+      title: t("subscriptions.workflow.imports"),
+      content: (
+        <ImportMenu options={[
+          {
+            id: "plans",
+            label: t("subscriptions.dashboard.importPlanCsv"),
+            onSelect: canImportPlans ? () => setQuickActionForm({ form: importPlanCsvFormConfig, action: "importPlanCsv" }) : undefined,
+          },
+          {
+            id: "subscriptions",
+            label: t("subscriptions.dashboard.importSubscriptionCsv"),
+            onSelect: canImportSubscriptions ? () => setQuickActionForm({ form: importSubscriptionCsvFormConfig, action: "importSubscriptionCsv" }) : undefined,
+          },
+        ]} />
+      ),
+    })] : []),
+  ]
+
+  const workspace = withDashboardSections({
+    ...config,
+    tabs: config.tabs.map((tab) => tab.id === "subscriptions" ? { ...tab, insightSections: billingCalendar } : tab),
+  }, dashboardSections)
+
   return (
+    <CurrencyFormatProvider currencies={currencies} rowCurrencyKey="currencyId">
     <EntityLabelsProvider value={entityLabels}>
-      <ModuleView config={config} data={data} dataState={dataState} activeTab={activeTab} onActiveTabChange={setActiveTab} onFormSubmit={handleFormSubmit} isPending={isFormMutationPending}
-        onOpenCreateForm={(tabId) => {
+      <ModuleView config={workspace} data={data} dataState={dataState} activeTab={activeTab} onActiveTabChange={setActiveTab} onFormSubmit={handleFormSubmit} isPending={isFormMutationPending}
+        dashboardContent={invalidHistoryPeriod ? <InvalidHistoryPeriod onClear={() => setHistoryPeriod("all")} /> : undefined}
+        dashboardTimeRange={historyPeriod}
+        onDashboardTimeRangeChange={setHistoryPeriod}
+        historyTimeZone="UTC"
+        assistantFormBlocked={createOpen || quickActionForm !== null}
+        onAssistantFormScopeChange={() => { setCreateOpen(false); setQuickActionForm(null); setAssistantPrompt(undefined) }}
+        onOpenCreateForm={(tabId, assistant) => {
+          setAssistantPrompt(assistant?.prompt)
           if (tabId === "subscriptions") setCreateOpen(true)
           else { const tab = config.tabs.find((candidate) => candidate.id === tabId); if (tab?.createForm && tab.createAction) setQuickActionForm({ form: tab.createForm, action: tab.createAction }) }
-        }}
-        dashboardContent={<div className="space-y-6">
-          <SubscriptionOverview scope={{ organizationId: orgId, companyId: operatingCompanyId }} subscriptions={{ rows: subscriptions, state: dataState.subscriptions }} dueToBill={{ rows: dueToBill, state: dataState["due-to-bill"] }} pastDue={{ rows: pastDue, state: dataState["past-due"] }} canCreate={permissionsReady !== false && checkPermission("subscription", "create").allowed && dataState.subscriptions.status === "ready"} onCreate={() => setCreateOpen(true)} />
-          {dataState.subscriptions.status === "ready" && <DashboardGrid sections={liveSections.filter((section) => section.id === "sub-charts")} />}
-          <details><summary className="flex min-h-11 w-fit cursor-pointer items-center text-sm font-medium">{t("subscriptions.workflow.imports")}</summary><div className="flex flex-wrap gap-3 pt-3">
-            {checkPermission("subscription_plan", "create").allowed && <Button variant="outline" onClick={() => setQuickActionForm({ form: importPlanCsvFormConfig, action: "importPlanCsv" })}>{t("subscriptions.dashboard.importPlanCsv")}</Button>}
-            {checkPermission("subscription", "create").allowed && <Button variant="outline" onClick={() => setQuickActionForm({ form: importSubscriptionCsvFormConfig, action: "importSubscriptionCsv" })}>{t("subscriptions.dashboard.importSubscriptionCsv")}</Button>}
-          </div></details>
-        </div>} />
-      {createOpen && <SubscriptionCreateDialog key={`${orgId}:${operatingCompanyId}`} open={quickActionForm === null} onClose={() => setCreateOpen(false)} scope={{ organizationId: orgId, companyId: operatingCompanyId }} orders={saleOrders} plans={plans} currencies={currencies} customers={moduleQueryState(contactsQuery).status === "ready" ? contactsQuery.data ?? [] : []}
+        }} />
+      {createOpen && <SubscriptionCreateDialog key={`${orgId}:${operatingCompanyId}`} open={quickActionForm === null} onClose={() => { setCreateOpen(false); setAssistantPrompt(undefined) }} scope={{ organizationId: orgId, companyId: operatingCompanyId }} assistantPrompt={assistantPrompt} orders={saleOrders} plans={plans} currencies={currencies} customers={moduleQueryState(contactsQuery).status === "ready" ? contactsQuery.data ?? [] : []}
         sourceState={mergeModuleStates([dataState.subscriptions, moduleQueryState(saleOrdersQuery), dataState.plans])}
         onRetry={() => { void saleOrdersQuery.refetch(); void plansQuery.refetch(); void subscriptionsQuery.refetch() }}
         onCreatePlan={checkPermission("subscription_plan", "create").allowed ? () => setQuickActionForm({ form: planFormConfig, action: "createPlan" }) : undefined}
@@ -1027,10 +1124,10 @@ function SubscriptionsClientLoaded({
           : quickActionForm?.form ?? subscriptionFormConfig}
         isPending={isFormMutationPending}
         submissionDisabled={!quickActionUsable}
-        formLeadingActions={planSetupMissing ? <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" render={<Link href="/accounting?tab=journals" target="_blank" rel="noopener noreferrer" />} nativeButton={false}>{t("subscriptions.workflow.openAccounting")}</Button>
-          <Button type="button" variant="outline" render={<Link href="/sales?tab=pricelists" target="_blank" rel="noopener noreferrer" />} nativeButton={false}>{t("subscriptions.workflow.openCatalog")}</Button>
-          <Button type="button" variant="outline" onClick={() => { void pricelistsQuery.refetch(); void productsQuery.refetch(); void journalsQuery.refetch() }}>{t("subscriptions.workflow.refreshSetup")}</Button>
+        formLeadingActions={planSetupMissing ? <div className="flex flex-wrap items-center gap-2">
+          <NewTabLink href="/accounting?tab=account-journals">{t("subscriptions.workflow.openAccounting")}</NewTabLink>
+          <NewTabLink href="/sales?tab=pricelists">{t("subscriptions.workflow.openCatalog")}</NewTabLink>
+          <Button type="button" variant="outline" size="sm" onClick={() => { void pricelistsQuery.refetch(); void productsQuery.refetch(); void journalsQuery.refetch() }}>{t("subscriptions.workflow.refreshSetup")}</Button>
         </div> : !quickActionUsable ? <Button type="button" variant="outline" onClick={() => {
           const tab = quickActionForm ? actionTabs[quickActionForm.action] : undefined
           const state = tab ? dataState[tab] : undefined
@@ -1077,5 +1174,6 @@ function SubscriptionsClientLoaded({
         }}
       />
     </EntityLabelsProvider>
+    </CurrencyFormatProvider>
   )
 }

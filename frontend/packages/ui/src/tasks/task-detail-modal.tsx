@@ -2,12 +2,8 @@
 
 import { useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { Dialog, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody } from "@lumiere/ui/components/erp-modal"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -152,9 +148,9 @@ export function TaskDetailModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-hidden flex flex-col">
-        <DialogHeader className="shrink-0">
-          <div className="flex items-center justify-between">
+      <ErpModalContent size="record">
+        <ErpModalHeader>
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className={cn("", taskTypeConfig[currentTask.type].color.replace("bg-", "text-"))}>
                 {typeIcons[currentTask.type]}
@@ -163,7 +159,7 @@ export function TaskDetailModal({
                 {currentTask.key}
               </span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {isEditing ? (
                 <>
                   <Button size="sm" variant="ghost" onClick={handleCancel}>
@@ -194,12 +190,12 @@ export function TaskDetailModal({
               currentTask.title
             )}
           </DialogTitle>
-        </DialogHeader>
+        </ErpModalHeader>
 
-        <div className="flex-1 overflow-y-auto">
-          <div className="grid grid-cols-3 gap-6 py-4">
+        <ErpModalBody className="@container">
+          <div className="grid grid-cols-1 gap-6 py-4 @2xl:grid-cols-3">
             {/* Main Content */}
-            <div className="col-span-2 space-y-4">
+            <div className="min-w-0 space-y-4 @2xl:col-span-2">
               {/* Description */}
               <div>
                 <h4 className="text-sm font-medium mb-2">{t("tasks.fields.description")}</h4>
@@ -363,7 +359,7 @@ export function TaskDetailModal({
                         <SelectItem key={member.id} value={member.id}>
                           <div className="flex items-center gap-2">
                             <Avatar className="h-5 w-5">
-                              <AvatarFallback className="text-[10px]">
+                              <AvatarFallback className="text-[11px]">
                                 {member.name
                                   .split(" ")
                                   .map((n) => n[0])
@@ -470,8 +466,8 @@ export function TaskDetailModal({
               </div>
             </div>
           </div>
-        </div>
-      </DialogContent>
+        </ErpModalBody>
+      </ErpModalContent>
     </Dialog>
   )
 }

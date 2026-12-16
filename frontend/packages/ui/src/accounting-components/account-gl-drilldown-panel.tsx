@@ -3,13 +3,12 @@
 import { useMemo, useState } from "react"
 import {
   Dialog,
-  DialogContent,
-  DialogHeader,
+  DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
   Table,
@@ -25,6 +24,8 @@ import { useTranslation } from "@lumiere/i18n"
 import { useCurrencyFormat } from "../lib/currency-context"
 import { TablePager, usePagedRows } from "../components/table-pager"
 import { DatePicker } from "@/components/ui/date-picker"
+import { entityScalarText, formatEntityReference } from "../lib/entity-row-values"
+import { ledgerDate, accountingMoveState, accountingMoveType } from "./accounting-move-display"
 
 function lineAccountId(line: Record<string, unknown>): string {
   return String(line.accountId ?? line.account_id ?? "")
@@ -44,6 +45,7 @@ export interface AccountGlDrilldownPanelProps {
   account: AccountAccount | null
   moveLines: Record<string, unknown>[]
   moves: AccountMove[]
+  partnerLabels?: ReadonlyMap<string, string>
   open: boolean
   onOpenChange: (open: boolean) => void
   onViewMove?: (move: AccountMove) => void
@@ -53,14 +55,13 @@ export function AccountGlDrilldownPanel({
   account,
   moveLines,
   moves,
+  partnerLabels,
   open,
   onOpenChange,
   onViewMove,
 }: AccountGlDrilldownPanelProps) {
   const { t } = useTranslation()
   const currency = useCurrencyFormat()
-  const formatTimestamp = (ts?: { microsSinceUnixEpoch: bigint } | null): string =>
-    ts ? currency.date(Number(ts.microsSinceUnixEpoch) / 1000) : "—"
   /** In the document's own currency when it names one, else the company's. */
   const formatCurrency = (value: number, currencyId?: unknown): string => currency.money(value, currencyId)
   const [dateFrom, setDateFrom] = useState("")
@@ -112,112 +113,114 @@ export function AccountGlDrilldownPanel({
   }
 
   const linesPager = usePagedRows(linesWithBalance)
+  const selectedState = selectedMove ? accountingMoveState(selectedMove.state, t) : null
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-4xl max-h-[85vh] flex flex-col">
-          <DialogHeader>
-            <DialogTitle>
+        <ErpModalContent size="review">
+          <ErpModalHeader>
+            <DialogTitle className="leading-snug [overflow-wrap:anywhere]">
               {account
                 ? t("accounting.glDrilldown.title", { code: account.code, name: account.name })
                 : t("accounting.glDrilldown.titleFallback")}
             </DialogTitle>
-          </DialogHeader>
+          </ErpModalHeader>
 
-          <div className="grid gap-4 sm:grid-cols-2 py-2">
-            <div className="space-y-2">
-              <Label htmlFor="gl-drill-from">{t("accounting.glDrilldown.dateFrom")}</Label>
-              <DatePicker
-                id="gl-drill-from"
-                value={dateFrom}
-                onChange={(value) => setDateFrom(value)}
-              />
+          <ErpModalBody>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="gl-drill-from">{t("accounting.glDrilldown.dateFrom")}</Label>
+                <DatePicker
+                  id="gl-drill-from"
+                  value={dateFrom}
+                  onChange={(value) => setDateFrom(value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="gl-drill-to">{t("accounting.glDrilldown.dateTo")}</Label>
+                <DatePicker
+                  id="gl-drill-to"
+                  value={dateTo}
+                  onChange={(value) => setDateTo(value)}
+                />
+              </div>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="gl-drill-to">{t("accounting.glDrilldown.dateTo")}</Label>
-              <DatePicker
-                id="gl-drill-to"
-                value={dateTo}
-                onChange={(value) => setDateTo(value)}
-              />
-            </div>
-          </div>
 
-          <div className="flex-1 overflow-auto border rounded-lg">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("accounting.glDrilldown.columns.date")}</TableHead>
-                  <TableHead>{t("accounting.glDrilldown.columns.move")}</TableHead>
-                  <TableHead>{t("accounting.glDrilldown.columns.partner")}</TableHead>
-                  <TableHead className="text-right">{t("accounting.glDrilldown.columns.debit")}</TableHead>
-                  <TableHead className="text-right">{t("accounting.glDrilldown.columns.credit")}</TableHead>
-                  <TableHead className="text-right">{t("accounting.glDrilldown.columns.balance")}</TableHead>
-                  <TableHead className="w-12" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {linesWithBalance.length === 0 ? (
+            <div className="min-w-0 rounded-lg border">
+              <Table pagination={false}>
+                <TableHeader>
                   <TableRow>
-                    <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
-                      {t("accounting.glDrilldown.empty")}
-                    </TableCell>
+                    <TableHead>{t("accounting.glDrilldown.columns.date")}</TableHead>
+                    <TableHead>{t("accounting.glDrilldown.columns.move")}</TableHead>
+                    <TableHead>{t("accounting.glDrilldown.columns.partner")}</TableHead>
+                    <TableHead className="text-right tabular-nums">{t("accounting.glDrilldown.columns.debit")}</TableHead>
+                    <TableHead className="text-right tabular-nums">{t("accounting.glDrilldown.columns.credit")}</TableHead>
+                    <TableHead className="text-right tabular-nums">{t("accounting.glDrilldown.columns.balance")}</TableHead>
+                    <TableHead className="w-12" />
                   </TableRow>
-                ) : (
-                  linesPager.pageRows.map(({ line, runningBalance }) => {
-                    const moveId = lineMoveId(line)
-                    const move = moveById.get(moveId)
-                    const moveName = String(line.moveName ?? line.move_name ?? move?.name ?? moveId)
-                    const partnerId = line.partnerId ?? line.partner_id
-                    return (
-                      <TableRow key={String(line.id)} className="hover:bg-muted/50">
-                        <TableCell>{formatTimestamp(line.date as AccountMove["date"])}</TableCell>
-                        <TableCell className="font-mono text-sm">{moveName}</TableCell>
-                        <TableCell className="text-sm text-muted-foreground">
-                          {partnerId != null ? `#${String(partnerId)}` : "—"}
-                        </TableCell>
-                        <TableCell className="text-right">{formatCurrency(Number(line.debit ?? 0), line.companyCurrencyId)}</TableCell>
-                        <TableCell className="text-right">{formatCurrency(Number(line.credit ?? 0), line.companyCurrencyId)}</TableCell>
-                        <TableCell className="text-right font-medium">
-                          {formatCurrency(runningBalance)}
-                        </TableCell>
-                        <TableCell>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8"
-                            disabled={!move}
-                            onClick={() => handleViewMove(moveId)}
-                          >
-                            <Eye className="h-4 w-4" />
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    )
-                  })
-                )}
-              </TableBody>
-            </Table>
-            <TablePager {...linesPager} />
-          </div>
-        </DialogContent>
+                </TableHeader>
+                <TableBody>
+                  {linesWithBalance.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                        {t("accounting.glDrilldown.empty")}
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    linesPager.pageRows.map(({ line, runningBalance }) => {
+                      const moveId = lineMoveId(line)
+                      const move = moveById.get(moveId)
+                      const moveName = entityScalarText(line.moveName ?? line.move_name ?? move?.name) ?? formatEntityReference(moveId)
+                      const partnerId = line.partnerId ?? line.partner_id
+                      return (
+                        <TableRow key={String(line.id)} className="hover:bg-muted/50">
+                          <TableCell>{ledgerDate(line.date, currency.date)}</TableCell>
+                          <TableCell className="min-w-28 whitespace-normal text-sm [overflow-wrap:anywhere]">{moveName}</TableCell>
+                          <TableCell className="min-w-28 whitespace-normal text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                            {formatEntityReference(partnerId, { labels: partnerLabels })}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">{formatCurrency(Number(line.debit ?? 0), line.companyCurrencyId)}</TableCell>
+                          <TableCell className="text-right tabular-nums">{formatCurrency(Number(line.credit ?? 0), line.companyCurrencyId)}</TableCell>
+                          <TableCell className="text-right font-medium tabular-nums">
+                            {formatCurrency(runningBalance)}
+                          </TableCell>
+                          <TableCell>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              disabled={!move}
+                              aria-label={t("accounting.glDrilldown.viewMove", { defaultValue: "View {{move}}", move: moveName })}
+                              onClick={() => handleViewMove(moveId)}
+                            >
+                              <Eye className="h-4 w-4" />
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })
+                  )}
+                </TableBody>
+              </Table>
+              <TablePager {...linesPager} />
+            </div>
+          </ErpModalBody>
+        </ErpModalContent>
       </Dialog>
 
       <Dialog open={!!selectedMove} onOpenChange={() => setSelectedMove(null)}>
-        <DialogContent className="max-w-lg">
-          {selectedMove && (
+        <ErpModalContent size="record">
+          {selectedMove && selectedState && (
             <>
-              <DialogHeader>
-                <div className="flex items-center justify-between gap-2">
-                  <DialogTitle>{selectedMove.name ?? t("accounting.glDrilldown.moveDetail")}</DialogTitle>
-                  <Badge variant="secondary">{String(selectedMove.state)}</Badge>
-                </div>
-              </DialogHeader>
-              <div className="grid grid-cols-2 gap-4 py-2 text-sm">
+              <ErpModalHeader>
+                <DialogTitle className="leading-snug [overflow-wrap:anywhere]">{selectedMove.name ?? t("accounting.glDrilldown.moveDetail")}</DialogTitle>
+                <DialogDescription><Badge variant={selectedState.variant}>{selectedState.label}</Badge></DialogDescription>
+              </ErpModalHeader>
+              <ErpModalBody className="grid grid-cols-2 gap-4 text-sm">
                 <div>
                   <p className="text-muted-foreground">{t("accounting.journalEntries.date")}</p>
-                  <p className="font-medium">{formatTimestamp(selectedMove.date)}</p>
+                  <p className="font-medium">{ledgerDate(selectedMove.date, currency.date)}</p>
                 </div>
                 <div>
                   <p className="text-muted-foreground">{t("accounting.journalEntries.ref")}</p>
@@ -225,16 +228,16 @@ export function AccountGlDrilldownPanel({
                 </div>
                 <div>
                   <p className="text-muted-foreground">{t("accounting.journalEntries.type")}</p>
-                  <p className="font-medium">{String(selectedMove.moveType)}</p>
+                  <p className="font-medium">{accountingMoveType(selectedMove.moveType, t)}</p>
                 </div>
                 <div>
                   <p className="text-muted-foreground">{t("accounting.journalEntries.total")}</p>
-                  <p className="font-medium">{formatCurrency(selectedMove.amountTotal ?? 0, selectedMove.currencyId)}</p>
+                  <p className="font-medium tabular-nums">{selectedMove.amountTotal != null && Number.isFinite(selectedMove.amountTotal) ? formatCurrency(selectedMove.amountTotal, selectedMove.currencyId) : "—"}</p>
                 </div>
-              </div>
+              </ErpModalBody>
             </>
           )}
-        </DialogContent>
+        </ErpModalContent>
       </Dialog>
     </>
   )

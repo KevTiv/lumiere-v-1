@@ -2,18 +2,24 @@
 import { useTranslation } from "@lumiere/i18n"
 
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
-import { DashboardHeader, MissingOrganization, AiActionDraftCard } from "@lumiere/ui"
+import { useTranslation } from "@lumiere/i18n"
+import { DashboardHeader, MissingOrganization, AiActionDraftCard, useRBAC } from "@lumiere/ui"
+import { EmptyStateCard } from "@lumiere/ui/components/empty-state-card"
+import { Skeleton } from "@lumiere/ui/components/skeleton"
+import { HttpResponseError } from "@lumiere/api-client/response-error"
+import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import {
   aiActionDraftRowToPayload,
+  fetchAiActionDraftPayload,
   useAiActionDraftInbox,
-  useAiActionDraftNotifications,
   useApproveAiActionDraft,
   useExpireAiActionDrafts,
   useRejectAiActionDraft,
   useUpdateAiActionDraftParams,
 } from "@lumiere/query-hooks/hooks/ai-action-drafts"
+import { useErpSession } from "@lumiere/erp-session"
 import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company"
 import type { ChatActionDraftPayload } from "@lumiere/ui"
 import { phCapture } from "@/lib/posthog-browser"
@@ -30,46 +36,65 @@ export function AiActionDraftsClient({ organizationId }: { organizationId?: numb
 
 function AiActionDraftsLoaded({ organizationId }: { organizationId: number }) {
   const { t } = useTranslation()
-  const operatingCompanyId = useOperatingCompanyId(organizationId)
+  const { identity, activeCompanyReady } = useErpSession()
+  const { permissionsReady, checkPermission } = useRBAC()
+  const resolvedCompanyId = useOperatingCompanyId(organizationId)
+  const operatingCompanyId = activeCompanyReady ? resolvedCompanyId : null
+  const canRead = permissionsReady === true && checkPermission("ai_action_draft", "read").allowed
+  const canReview = canRead && checkPermission("ai_action_draft", "write").allowed
+  const canLoad = canRead && Boolean(identity) && operatingCompanyId != null
 
-  const inboxQuery = useAiActionDraftInbox(organizationId, operatingCompanyId != null)
-  const notificationsQuery = useAiActionDraftNotifications(organizationId, operatingCompanyId != null)
-  const expireDrafts = useExpireAiActionDrafts(organizationId, operatingCompanyId ?? 0)
+  const scopeKey = JSON.stringify([identity, organizationId, operatingCompanyId])
+  const inboxQuery = useAiActionDraftInbox(organizationId, canLoad, scopeKey, operatingCompanyId ?? undefined)
+  const { mutate: expireStaleDrafts, isError: expiryFailed } = useExpireAiActionDrafts(organizationId, operatingCompanyId ?? 0)
   const approveDraft = useApproveAiActionDraft(organizationId, operatingCompanyId ?? 0)
   const rejectDraft = useRejectAiActionDraft(organizationId, operatingCompanyId ?? 0)
   const updateDraft = useUpdateAiActionDraftParams(organizationId, operatingCompanyId ?? 0)
 
-  const [draftStates, setDraftStates] = useState<Record<number, ChatActionDraftPayload>>({})
+  const currentScope = useRef(scopeKey)
+  currentScope.current = scopeKey
+  const [verifiedDrafts, setVerifiedDrafts] = useState<{ scopeKey: string; rows: Record<number, ChatActionDraftPayload> }>({
+    scopeKey,
+    rows: {},
+  })
 
   useEffect(() => {
-    if (operatingCompanyId == null || operatingCompanyId <= 0) return
-    expireDrafts.mutate()
-  }, [operatingCompanyId, organizationId])
+    if (!canReview || !canLoad || !inboxQuery.isSuccess) return
+    expireStaleDrafts()
+  }, [canReview, canLoad, inboxQuery.isSuccess, scopeKey, expireStaleDrafts])
 
-  useEffect(() => {
-    const next: Record<number, ChatActionDraftPayload> = {}
-    for (const row of inboxQuery.data ?? []) {
-      const payload = aiActionDraftRowToPayload(row)
-      next[payload.draftId] = payload
+  const displayDrafts = useMemo(() => {
+    if (!canLoad || !inboxQuery.isSuccess) return []
+    const drafts = new Map<number, ChatActionDraftPayload>()
+    for (const row of inboxQuery.data) {
+      if (String(row.companyId) !== String(operatingCompanyId)) continue
+      const draft = aiActionDraftRowToPayload(row)
+      drafts.set(draft.draftId, draft)
     }
-    setDraftStates(next)
-  }, [inboxQuery.data])
-
-  const pendingDrafts = useMemo(
-    () =>
-      Object.values(draftStates).sort((a, b) => {
-        if (a.elevated !== b.elevated) return a.elevated ? -1 : 1
-        return b.draftId - a.draftId
-      }),
-    [draftStates],
-  )
-
-  const patchDraft = (draftId: number, patch: Partial<ChatActionDraftPayload>) => {
-    setDraftStates((prev) => {
-      const current = prev[draftId]
-      if (!current) return prev
-      return { ...prev, [draftId]: { ...current, ...patch } }
+    if (verifiedDrafts.scopeKey === scopeKey) {
+      for (const observed of Object.values(verifiedDrafts.rows)) {
+        drafts.set(observed.draftId, observed)
+      }
+    }
+    return [...drafts.values()].sort((a, b) => {
+      if (a.elevated !== b.elevated) return a.elevated ? -1 : 1
+      return b.draftId - a.draftId
     })
+  }, [canLoad, inboxQuery.data, inboxQuery.isSuccess, operatingCompanyId, verifiedDrafts, scopeKey])
+
+  const pendingCount = displayDrafts.filter((draft) => draft.status === "pending").length
+  const accessDenied = inboxQuery.error instanceof HttpResponseError
+    && [401, 403, 404].includes(inboxQuery.error.status)
+
+  const rememberOutcome = (observed: ChatActionDraftPayload) => {
+    if (currentScope.current !== scopeKey || observed.companyId !== operatingCompanyId) return
+    // Pending drafts keep following the live inbox. Keep confirmed terminal
+    // outcomes visible after the draft disappears from that inbox.
+    if (!observed.status || observed.status === "pending") return
+    setVerifiedDrafts((previous) => ({
+      scopeKey,
+      rows: { ...(previous.scopeKey === scopeKey ? previous.rows : {}), [observed.draftId]: observed },
+    }))
   }
 
   return (
@@ -80,56 +105,47 @@ function AiActionDraftsLoaded({ organizationId }: { organizationId: number }) {
       />
 
       <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-        <span>
-          {t("ai-action-drafts.aiActionDraftsClient.pendingDraftCount", { count: pendingDrafts.length })}
-        </span>
-        {inboxQuery.isFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-        <Link
-          href="/workflows"
-          className="inline-flex items-center gap-1 text-primary hover:underline"
-        >
-          <GitBranch className="h-3.5 w-3.5" />
-          {t("approvals.approvalsClient.workflowDefinitions")}{" "}</Link>
-        <Link href="/messages" className="text-primary hover:underline">
-          {t("ai-action-drafts.aiActionDraftsClient.messageAlertCount", { count: notificationsQuery.data?.length ?? 0 })}{" "}</Link>
+        {canLoad && inboxQuery.isSuccess ? (
+          <span>
+            {pendingCount} pending draft{pendingCount === 1 ? "" : "s"}
+          </span>
+        ) : null}
+        {canLoad && inboxQuery.isFetching ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+        {canRead && checkPermission("module:workflows", "read").allowed ? (
+          <Link
+            href="/workflows"
+            className="inline-flex items-center gap-1 text-primary hover:underline"
+          >
+            <GitBranch className="size-3.5" aria-hidden />
+            {t("approvals.approvalsClient.workflowDefinitions")}
+          </Link>
+        ) : null}
       </div>
 
-      {(notificationsQuery.data?.length ?? 0) > 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {t("ai-action-drafts.aiActionDraftsClient.inAppAndEmailNotificationsWerePostedToTheMessagesFeed")}{" "}</p>
+      {!activeCompanyReady || permissionsReady !== true || (canLoad && inboxQuery.isPending) ? (
+        <Skeleton className="h-28 w-full" aria-label="Loading approval inbox" />
+      ) : !canRead || accessDenied ? (
+        <ModuleDataNotice state={{ status: "denied", message: "You do not have access to AI action drafts." }} />
+      ) : operatingCompanyId == null ? (
+        <EmptyStateCard compact title="Choose a company to review its AI drafts" />
+      ) : inboxQuery.isError ? (
+        <ModuleDataNotice state={{ status: "error", message: "Unable to load the approval inbox.", onRetry: () => void inboxQuery.refetch() }} />
+      ) : inboxQuery.isSuccess && displayDrafts.length === 0 ? (
+        <EmptyStateCard
+          compact
+          title="No pending AI action drafts"
+          description="Propose an action in the ERP Assistant to start a review."
+        />
       ) : null}
 
-      {inboxQuery.isLoading ? (
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          {t("ai-action-drafts.aiActionDraftsClient.loadingApprovalInbox")}{" "}</div>
+      {canReview && canLoad && expiryFailed ? (
+        <p role="alert" className="text-sm text-destructive">Unable to expire stale drafts.</p>
       ) : null}
 
-      {inboxQuery.isError ? (
-        <p className="text-sm text-destructive">
-          {inboxQuery.error instanceof Error
-            ? inboxQuery.error.message
-            : t("ai-action-drafts.aiActionDraftsClient.unableToLoadApprovalInbox")}
-        </p>
-      ) : null}
-
-      {expireDrafts.isError ? (
-        <p className="text-sm text-destructive">
-          {expireDrafts.error instanceof Error
-            ? expireDrafts.error.message
-            : t("ai-action-drafts.aiActionDraftsClient.unableToExpireStaleDrafts")}
-        </p>
-      ) : null}
-
-      {!inboxQuery.isLoading && pendingDrafts.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border bg-muted/20 p-8 text-center text-sm text-muted-foreground">
-          {t("ai-action-drafts.aiActionDraftsClient.noPendingAIActionDraftsAskTheERPAssistantToPropose")}{" "}</div>
-      ) : null}
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        {pendingDrafts.map((draft) => (
+      <div className="grid min-w-0 gap-4 lg:grid-cols-2">
+        {displayDrafts.map((draft) => (
           <div key={draft.draftId} className="space-y-2">
-            {draft.workflowInstanceId ? (
+            {draft.workflowInstanceId && checkPermission("module:workflows", "read").allowed ? (
               <Link
                 href={`/workflows?tab=instances&instance=${draft.workflowInstanceId}`}
                 className="inline-flex text-xs text-primary hover:underline"
@@ -138,39 +154,49 @@ function AiActionDraftsLoaded({ organizationId }: { organizationId: number }) {
               </Link>
             ) : null}
             <AiActionDraftCard
-            draft={draft}
-            onApprove={async (nextDraft) => {
-              await approveDraft.mutateAsync({
-                draftId: nextDraft.draftId,
-                companyId: nextDraft.companyId ?? draft.companyId,
-              })
-              phCapture("ai_action_draft_approved", {
-                reducer: nextDraft.reducerName,
-                draft_id: nextDraft.draftId,
-              })
-              patchDraft(nextDraft.draftId, { status: "approved" })
-            }}
-            onReject={async (nextDraft, reason) => {
-              await rejectDraft.mutateAsync({
-                draftId: nextDraft.draftId,
-                reason,
-                companyId: nextDraft.companyId ?? draft.companyId,
-              })
-              patchDraft(nextDraft.draftId, { status: "rejected" })
-            }}
-            onUpdateDraft={async (nextDraft) => {
-              await updateDraft.mutateAsync({
-                draftId: nextDraft.draftId,
-                paramsJson: JSON.stringify(nextDraft.paramsJson),
-                summary: nextDraft.summary,
-                companyId: nextDraft.companyId ?? draft.companyId,
-              })
-              patchDraft(nextDraft.draftId, {
-                paramsJson: nextDraft.paramsJson,
-                summary: nextDraft.summary,
-              })
-            }}
-          />
+              draft={draft}
+              reviewerIdentity={identity}
+              scopeKey={identity ? scopeKey : undefined}
+              onRefresh={async (nextDraft) => {
+                if (!operatingCompanyId) throw new Error("Choose a company before checking the draft")
+                const observed = await fetchAiActionDraftPayload(organizationId, operatingCompanyId, nextDraft.draftId)
+                if (currentScope.current !== scopeKey) throw new Error("The company changed. Reopen the draft.")
+                rememberOutcome(observed)
+                return observed
+              }}
+              onApprove={canReview ? async (nextDraft) => {
+                const observed = await approveDraft.mutateAsync({
+                  draftId: nextDraft.draftId,
+                  companyId: nextDraft.companyId ?? draft.companyId,
+                })
+                if (currentScope.current !== scopeKey) return
+                if (observed.status === "approved") phCapture("ai_action_draft_approved", {
+                  reducer: nextDraft.reducerName,
+                  draft_id: nextDraft.draftId,
+                })
+                rememberOutcome(observed)
+                return observed
+              } : undefined}
+              onReject={canReview ? async (nextDraft, reason) => {
+                const observed = await rejectDraft.mutateAsync({
+                  draftId: nextDraft.draftId,
+                  reason,
+                  companyId: nextDraft.companyId ?? draft.companyId,
+                })
+                rememberOutcome(observed)
+                return observed
+              } : undefined}
+              onUpdateDraft={canReview ? async (nextDraft) => {
+                const observed = await updateDraft.mutateAsync({
+                  draftId: nextDraft.draftId,
+                  paramsJson: JSON.stringify(nextDraft.paramsJson),
+                  summary: nextDraft.summary,
+                  companyId: nextDraft.companyId ?? draft.companyId,
+                })
+                rememberOutcome(observed)
+                return observed
+              } : undefined}
+            />
           </div>
         ))}
       </div>

@@ -62,7 +62,7 @@ export function ComplianceChecklist({
           {t("proposalWorkspace.compliance.title", { defaultValue: "Compliance" })}
         </span>
         {incompleteCount > 0 && (
-          <span className="text-[10px] text-destructive font-medium">
+          <span className="text-xs text-destructive font-medium">
             {i18n.t("proposalWorkspace.complianceChecklist.openCount", { count: incompleteCount })}</span>
         )}
       </div>
@@ -88,7 +88,7 @@ export function ComplianceChecklist({
                     {rowString(row.title)}
                   </span>
                   {required && !complete && !waived && (
-                    <span className="text-[10px] text-muted-foreground">{i18n.t("proposalWorkspace.aiPanel.required")}</span>
+                    <span className="text-xs text-muted-foreground">{i18n.t("proposalWorkspace.aiPanel.required")}</span>
                   )}
                 </span>
               </button>

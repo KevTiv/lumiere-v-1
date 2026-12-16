@@ -251,6 +251,26 @@
       },
       "evidence": "spacetimedb/src/ai/runtime_reads.rs: sender-scoped read-only view for the active ai_spend_reader organization binding"
     },
+    "ai_owner_configuration_read": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "not_applicable",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/owner_configuration.rs: read-only view restricted to active ai_spend_reader organization bindings; no browser authorization or funding capability is conferred"
+    },
+    "ai_owner_configuration_receipt_read": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "not_applicable",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/owner_configuration.rs: read-only minimal immutable receipt view restricted to active ai_spend_reader organization bindings; actor authorization remains at the owning service boundary"
+    },
     "ai_provider_attempt_read": {
       "semantic_kind": "internal",
       "client_facing": false,
@@ -260,6 +280,56 @@
         "version": 1
       },
       "evidence": "spacetimedb/src/ai/spend_reads.rs: sender-scoped read-only view for the active ai_spend_reader service identity"
+    },
+    "ai_run_budget_park_read": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "not_applicable",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/run_lifecycle_reads.rs: sender-scoped metadata-only lifecycle read through the active ai_spend_reader organization binding; actor/company capability checked by gateway"
+    },
+    "ai_run_lifecycle_event_read": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "not_applicable",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/run_lifecycle_reads.rs: sender-scoped metadata-only lifecycle read through the active ai_spend_reader organization binding; actor/company capability checked by gateway"
+    },
+    "ai_run_lifecycle_state_read": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "not_applicable",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/run_lifecycle_reads.rs: sender-scoped metadata-only lifecycle read through the active ai_spend_reader organization binding; actor/company capability checked by gateway"
+    },
+    "ai_run_question_read": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "not_applicable",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/run_lifecycle_reads.rs: sender-scoped metadata-only lifecycle read through the active ai_spend_reader organization binding; actor/company capability checked by gateway"
+    },
+    "ai_run_queued_input_read": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "not_applicable",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/run_lifecycle_reads.rs: sender-scoped metadata-only lifecycle read through the active ai_spend_reader organization binding; actor/company capability checked by gateway"
     },
     "ai_spend_budget_read": {
       "semantic_kind": "internal",
@@ -571,6 +641,16 @@
       },
       "evidence": "spacetimedb/src/ai/skills.rs: body loads current state and enforces a uniqueness, revision, or lifecycle guard"
     },
+    "cancel_ai_embedding_job": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/core/queue.rs: active organization-bound AI writer, embedding-only worker, exact revision and active lease proof; delivery cancellation preserves financial holds"
+    },
     "cancel_contract": {
       "semantic_kind": "command",
       "client_facing": true,
@@ -841,6 +921,16 @@
       },
       "evidence": "spacetimedb/src/ai/decision_precedent.rs: governed-intelligence reducer validates scope/state and fails closed on conflicting replay or invalid lifecycle transition"
     },
+    "correct_withheld_ai_agent_runs": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/withheld_run_correction.rs: enrolled platform operator corrects only completed runs with a withheld summary and no lifecycle state; replay rejects already-corrected runs"
+    },
     "create_ai_action_draft": {
       "semantic_kind": "command",
       "client_facing": true,
@@ -900,6 +990,16 @@
         "version": 1
       },
       "evidence": "spacetimedb/src/ai/knowledge_entry.rs: an entry key that already exists is rejected"
+    },
+    "create_ai_prepaid_account": {
+      "semantic_kind": "operator",
+      "client_facing": false,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/prepaid.rs: trusted funding-service binding and permission required; exact pool key replay preserves the immutable account currency and creates no second account"
     },
     "create_ai_reducer_allowlist": {
       "semantic_kind": "command",
@@ -1770,6 +1870,16 @@
         "version": 1
       },
       "evidence": "spacetimedb/src/ai/run_followup_queue.rs: edit payload, expected revision and author are payload-bound and replay checked"
+    },
+    "enable_ai_prepaid_account": {
+      "semantic_kind": "operator",
+      "client_facing": false,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/prepaid.rs: trusted funding-service binding and permission required; one-way cutover replays without resetting opening usage or releasing committed holds"
     },
     "end_user_session": {
       "semantic_kind": "command",
@@ -2931,6 +3041,16 @@
       },
       "evidence": "spacetimedb/src/ai/knowledge_promotion.rs: idempotency key is bound to the exact promotion payload and conflicting replay is rejected"
     },
+    "publish_dashboard": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "non_idempotent",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "analytics/dashboards.rs: versioned publication checks expected revision and current audience before appending a revision"
+    },
     "publish_form_configuration": {
       "semantic_kind": "command",
       "client_facing": true,
@@ -3130,6 +3250,16 @@
         "version": 1
       },
       "evidence": "spacetimedb/src/ai/decision_events.rs: append-only rollback that must strictly reduce authority; replay of the same event is a no-op"
+    },
+    "record_ai_prepaid_funding": {
+      "semantic_kind": "operator",
+      "client_facing": false,
+      "idempotency": "request_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/prepaid.rs: immutable request and source keys bind account, actor, amount and original grant; exact replay returns before a second funding or reversal entry"
     },
     "record_ai_program_checkpoint": {
       "semantic_kind": "internal",
@@ -3750,6 +3880,26 @@
         "version": 1
       },
       "evidence": "spacetimedb/tests/ai/mod.rs: test reducer executes assertions; retry classification is not applicable"
+    },
+    "run_ai_owner_configuration_tests": {
+      "semantic_kind": "test",
+      "client_facing": false,
+      "idempotency": "not_applicable",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/tests/ai/mod.rs: isolated native owner configuration test runner; retry classification is not applicable"
+    },
+    "run_ai_prepaid_tests": {
+      "semantic_kind": "test",
+      "client_facing": false,
+      "idempotency": "not_applicable",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/tests/ai/mod.rs: isolated native prepaid and combined owner-limit invariant runner; retry classification is not applicable"
     },
     "run_ai_spend_recovery_tests": {
       "semantic_kind": "test",
@@ -4911,6 +5061,16 @@
       },
       "evidence": "spacetimedb/tests/workflow/mod.rs: test reducer executes assertions; retry classification is not applicable"
     },
+    "save_workflow_builder_draft": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "workflow/definitions/builder.rs: company, draft revision and last request fingerprint protect atomic graph saves"
+    },
     "save_import_mapping_template": {
       "semantic_kind": "command",
       "client_facing": true,
@@ -4960,6 +5120,36 @@
         "version": 1
       },
       "evidence": "spacetimedb/src/ai/agents.rs: body writes or refreshes deterministic state and safely repeats the same input"
+    },
+    "set_ai_agent_action": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "idempotent",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/agents.rs: updates one authorized action binding and preserves other agent configuration; exact retries return without a write"
+    },
+    "set_ai_agent_model": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "idempotent",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/agents.rs: updates one provider-compatible model binding after authorization and organization/company scope checks; exact retries return without a write"
+    },
+    "check_ai_agent_activation": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "idempotent",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/agents.rs: validates the actual native agent, skill and optional meter authority through existing authorization owners without writing application state"
     },
     "set_ai_agent_run_wait_state": {
       "semantic_kind": "internal",
@@ -5111,6 +5301,16 @@
       },
       "evidence": "spacetimedb/src/ai/model_configuration.rs: governed-intelligence reducer validates scope/state and fails closed on conflicting replay or invalid lifecycle transition"
     },
+    "set_ai_owner_limit": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "request_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/owner_configuration.rs: current human organization administrator, expected revision and exact current budget; immutable actor-bound request receipt guards cap-only replay without funding or price changes"
+    },
     "set_ai_reducer_allowlist_enabled": {
       "semantic_kind": "command",
       "client_facing": true,
@@ -5240,6 +5440,16 @@
         "version": 1
       },
       "evidence": "spacetimedb/src/ai/spend.rs: body loads current state and enforces a uniqueness, revision, or lifecycle guard"
+    },
+    "share_ai_owner_agent": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "request_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/owner_configuration.rs: current human organization administrator, expected scope and revision; immutable actor-bound request receipt guards shared-agent replay without changing existing run attribution"
     },
     "share_dashboard": {
       "semantic_kind": "command",
@@ -5432,8 +5642,8 @@
       "evidence": "spacetimedb/src/ai/agents.rs: body writes or refreshes deterministic state and safely repeats the same input"
     },
     "update_ai_chat_session_title": {
-      "semantic_kind": "internal",
-      "client_facing": false,
+      "semantic_kind": "command",
+      "client_facing": true,
       "idempotency": "idempotent",
       "codec": {
         "id": "spacetimedb-sats-json",
@@ -5900,6 +6110,236 @@
         "version": 1
       },
       "evidence": "spacetimedb/src/core/queue.rs: body writes or refreshes deterministic state and safely repeats the same input"
+    },
+    "knowledge_guide_authority_read": {
+      "client_facing": false,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/runtime_reads.rs: trusted sender-scoped current guide authority view; no public row exposure.",
+      "idempotency": "not_applicable",
+      "semantic_kind": "internal"
+    },
+    "knowledge_guide_actor_profile_read": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "not_applicable",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/runtime_reads.rs: minimal current source-actor policy profile, available only to an organization-bound trusted reader."
+    },
+    "save_ai_work_program_draft": {
+      "client_facing": false,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/work_programs.rs: personal company-scoped immutable draft save with expected revision and actor/request receipt; never execution or publication authority.",
+      "idempotency": "state_guarded",
+      "semantic_kind": "command"
+    },
+    "nominate_ai_work_program_output": {
+      "client_facing": false,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/work_programs.rs: exact server-hashed artifact nomination from the current caller completed source run; no verified evidence or storage claim.",
+      "idempotency": "state_guarded",
+      "semantic_kind": "command"
+    },
+    "register_ai_work_program_recipe": {
+      "client_facing": false,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/work_program_learning.rs: version-pinned recipe bound to canonical independently reviewed procedure knowledge and completed source decision cases.",
+      "idempotency": "state_guarded",
+      "semantic_kind": "command"
+    },
+    "revoke_ai_work_program_recipe": {
+      "client_facing": false,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/work_program_learning.rs: append-only scoped recipe revocation; grants no execution or publication authority.",
+      "idempotency": "state_guarded",
+      "semantic_kind": "command"
+    },
+    "evaluate_ai_work_program_recipe": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "not_applicable",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/work_program_learning.rs: read-only eligibility check for the current draft author, returning the reviewed knowledge version ID within the requested tenant and company scope."
+    },
+    "ai_metered_price_read": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "not_applicable",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/metered_spend.rs: private scoped token/page metering sharing canonical monthly/prepaid reservations; sender-scoped dedicated-reader views"
+    },
+    "ai_metered_usage_read": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "not_applicable",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/metered_spend.rs: private scoped token/page metering sharing canonical monthly/prepaid reservations; sender-scoped dedicated-reader views"
+    },
+    "claim_ai_metered_dispatch": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "request_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/metered_spend.rs: one invocation owns each durable provider dispatch claim"
+    },
+    "configure_ai_metered_price": {
+      "semantic_kind": "operator",
+      "client_facing": false,
+      "idempotency": "request_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/metered_spend.rs: private scoped token/page metering sharing canonical monthly/prepaid reservations; sender-scoped dedicated-reader views"
+    },
+    "reconcile_ai_metered_spend": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "request_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/metered_spend.rs: private scoped token/page metering sharing canonical monthly/prepaid reservations; sender-scoped dedicated-reader views"
+    },
+    "reserve_ai_metered_spend": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "request_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/metered_spend.rs: private scoped token/page metering sharing canonical monthly/prepaid reservations; sender-scoped dedicated-reader views"
+    },
+    "settle_ai_metered_spend": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "request_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/metered_spend.rs: private scoped token/page metering sharing canonical monthly/prepaid reservations; sender-scoped dedicated-reader views"
+    },
+    "provision_ai_company_defaults": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "idempotent",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/company_defaults.rs: fills missing bindings and actions without resetting existing tenant settings or spend"
+    },
+    "enroll_ai_company_defaults": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "idempotent",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/platform_defaults.rs: immutable template and enrollment uniqueness guards preserve settings and funding on retry"
+    },
+    "register_ai_chat_acceptance_fixture": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "idempotent",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/chat_acceptance.rs: identical replays preserve the revision and exact release records are immutable"
+    },
+    "register_ai_platform_template": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "idempotent",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/platform_defaults.rs: immutable template and enrollment uniqueness guards preserve settings and funding on retry"
+    },
+    "set_ai_platform_default": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "idempotent",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/platform_defaults.rs: immutable template and enrollment uniqueness guards preserve settings and funding on retry"
+    },
+    "publish_ai_platform_skill": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "idempotent",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/platform_defaults.rs: immutable template and enrollment uniqueness guards preserve settings and funding on retry"
+    },
+    "ensure_ai_managed_allowance": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "idempotent",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/platform_defaults.rs: immutable template and enrollment uniqueness guards preserve settings and funding on retry"
+    },
+    "enroll_persistent_platform_operator": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "idempotent",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/core/platform_operator.rs: deployment-compiled caller/scope policy, exact existing bootstrap binding, atomic audited enrollment and no regrant after revocation"
+    },
+    "cancel_approved_leave": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/hr/leaves.rs: cancellation requires an approved leave in an open payroll period and preserves the original decision."
     }
   }
 }

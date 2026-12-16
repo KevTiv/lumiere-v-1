@@ -1,5 +1,6 @@
 "use client"
 
+import { manufacturingOrderState, manufacturingWorkorderState } from "@lumiere/erp-shared/state-registry"
 import { useEffect, useMemo, useState } from "react"
 import type { TFunction } from "i18next"
 import {
@@ -39,15 +40,6 @@ function rowId(row: Record<string, unknown>): string {
   return v != null ? String(v) : ""
 }
 
-function stateStr(v: unknown): string {
-  if (v == null) return ""
-  if (typeof v === "object" && v !== null && !Array.isArray(v)) {
-    const keys = Object.keys(v as object)
-    if (keys.length === 1) return keys[0] ?? ""
-  }
-  return String(v)
-}
-
 function workcenterIdOnDevice(d: Record<string, unknown>): string {
   const w = d.workcenterId ?? d.workcenter_id
   return w != null && String(w) !== "" ? String(w) : ""
@@ -71,7 +63,8 @@ export function ManufacturingRowDialog({
   const [submitError, setSubmitError] = useState<string | null>(null)
   const entity = tabId as TabEntity | null
   const id = row ? rowId(row) : ""
-  const state = row ? stateStr(row.state) : ""
+  const state = entity === "orders" ? manufacturingOrderState.id(row?.state)
+    : entity === "workorders" ? manufacturingWorkorderState.id(row?.state) : undefined
 
   useEffect(() => {
     if (open) setSubmitError(null)
@@ -118,6 +111,7 @@ export function ManufacturingRowDialog({
   const formConfig = useMemo(() => {
     if (!row || !entity) return null
     if (entity === "orders") {
+      if (!manufacturingOrderState.isId(state)) return null
       const pq = row.productQty
       const qp = row.qtyProduced
       const defaultProduceQty =
@@ -139,6 +133,7 @@ export function ManufacturingRowDialog({
       });
     }
     if (entity === 'workorders') {
+      if (state !== "Ready" && state !== "Pending" && state !== "Progress") return null
       const workcenterId = String(row.workcenterId ?? row.workcenter_id ?? '');
       const qualityCheck = qualityChecks.find(
         (check) => String(check.workorderId ?? '') === id,
@@ -183,7 +178,7 @@ export function ManufacturingRowDialog({
   return (
     <div data-testid="manufacturing-row-dialog">
       <FormModal
-        key={`${tabId}-${id}-${open}`}
+        key={`${tabId}-${id}-${state}-${open}`}
         open={open}
         onOpenChange={onOpenChange}
         config={formConfig}

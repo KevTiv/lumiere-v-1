@@ -114,6 +114,7 @@ E2E_DOMAIN_TEST_REDUCERS := \
 	setup check check-env check-env-prod build validate-subscriptions \
 	start stop publish publish-clear test call-tests logs seed-test-user seed-first-org-personas \
 	generate-stdb-ts-sdk generate-stdb-rust-sdk schema-snapshot \
+	generate-browser-operation-ids dx-check dx-check-rust dx-check-frontend \
 	e2e-smoke e2e-smoke-setup e2e-smoke-test e2e-playwright-only \
 	e2e-wipe-local-stdb e2e-single e2e-single-test e2e-p2p e2e-mvp-golden \
 	e2e-crm-isolation e2e-dx-test e2e-web-dev e2e-single-running e2e-single-remote e2e-docker \
@@ -219,6 +220,10 @@ help:
 	$(call print-command,module-generate-rust,Regenerate Rust API-server bindings and apply keyword fixes.)
 	$(call print-command,codegen-all,Regenerate query registry and SQL metadata.)
 	$(call print-command,codegen-check,Fail when generated artifacts have drifted.)
+	$(call print-command,generate-browser-operation-ids,Refresh browser operation IDs from the installed pinned contracts.)
+	$(call print-command,dx-check,Check Rust generation and frontend contracts without a live database.)
+	$(call print-command,dx-check-rust,Test Rust codegen and SDK generation wrappers.)
+	$(call print-command,dx-check-frontend,Check browser operation IDs and run frontend transport tests.)
 	@printf "\nDocker / OrbStack\n"
 	$(call print-command,stack-init,Create .env.docker then publish local SpacetimeDB and configure tokens.)
 	$(call print-command,stack-up,Start the development stack.)
@@ -643,6 +648,24 @@ e2e-single: e2e-smoke-setup e2e-single-test
 # Focused, dependency-free validation of local DX helpers.
 e2e-dx-test:
 	bash scripts/test-e2e-dx.sh
+
+# Focused generation checks; require Rust/Python and installed frontend packages.
+# Keep the lanes sequential so the aggregate is safe on constrained machines.
+dx-check:
+	$(MAKE) dx-check-rust
+	$(MAKE) dx-check-frontend
+
+dx-check-rust:
+	cargo test --locked -p lumiere-codegen
+	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p '*sdk_generation.py'
+	bash scripts/test-generate-spacetimedb-rust-sdk.sh
+
+dx-check-frontend:
+	cd frontend && pnpm contracts:check-browser-operations
+	cd frontend && pnpm --dir packages/stdb test
+
+generate-browser-operation-ids:
+	cd frontend && pnpm contracts:generate-browser-operations
 
 # Phase 2 CRM authorization gate: ephemeral tenants, persisted rows, HTTP reads, and WS subscriptions.
 e2e-crm-isolation:
@@ -1141,6 +1164,18 @@ check-stdb-http-option-metadata:
 codegen: schema-snapshot
 	cargo run -p lumiere-codegen
 	python3 scripts/generate-stdb-http-option-metadata.py
+	python3 scripts/generate-offline-projection.py .contracts-staging/manifests/lumiere-schema-manifest.json
+
+# Offline artifacts consume the existing Rust schema manifest. Override the
+# input for fixture/local checks; production generation uses coherent staging.
+.PHONY: generate-offline-projection check-offline-projection
+OFFLINE_SCHEMA_MANIFEST ?= .contracts-staging/manifests/lumiere-schema-manifest.json
+generate-offline-projection:
+	python3 scripts/generate-offline-projection.py $(OFFLINE_SCHEMA_MANIFEST)
+
+check-offline-projection:
+	python3 scripts/generate-offline-projection.py $(OFFLINE_SCHEMA_MANIFEST) --check
+	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts/tests/test_offline_projection.py
 
 check-agent-capabilities: codegen
 	python3 scripts/verify-agent-capability-artifact.py .contracts-staging/ir/agent-capability-registry-v1.json
@@ -1207,8 +1242,11 @@ check-c2-commit-coverage:
 	python3 lumiere-codegen/tests/test_c2_commit_coverage.py
 
 check-codegen: codegen check-contract-ir check-tenant-ownership check-storage-policy check-c2-commit-coverage check-c8-contract-ratchet lint-reducer-call-literals lint-trusted-route-boundaries
+	$(MAKE) check-offline-projection
 	$(MAKE) check-stdb-http-option-metadata
 	@git add -N \
+		frontend/packages/offline/src/generated/product-category.ts \
+		api-server/src/offline/generated_category.rs \
 		frontend/packages/stdb/src/query-resource-row-type.json \
 		frontend/packages/stdb/src/query-row-map.ts \
 		frontend/packages/stdb/src/stdb-http-option-fields.json \
@@ -1219,6 +1257,8 @@ check-codegen: codegen check-contract-ir check-tenant-ownership check-storage-po
 		crates/stdb-auth/assets/query_exec_non_registry.json \
 		2>/dev/null || true
 	@git diff --exit-code -- \
+		frontend/packages/offline/src/generated/product-category.ts \
+		api-server/src/offline/generated_category.rs \
 		frontend/packages/stdb/src/query-resource-row-type.json \
 		frontend/packages/stdb/src/query-row-map.ts \
 		frontend/packages/stdb/src/stdb-http-option-fields.json \
@@ -1235,6 +1275,7 @@ check-codegen: codegen check-contract-ir check-tenant-ownership check-storage-po
 check-codegen-pinned: check-agent-capabilities-pinned check-operation-history-pinned check-release-compatibility check-tenant-ownership check-c2-commit-coverage check-c8-contract-ratchet lint-reducer-call-literals lint-trusted-route-boundaries
 	$(MAKE) check-stdb-http-option-metadata
 	python3 scripts/verify-contract-ir.py .contracts-staging/ir/lumiere-contract-ir-v2.json --require-clean
+	$(MAKE) check-offline-projection
 	python3 lumiere-codegen/tests/test_contract_ir_pin.py
 	node scripts/bootstrap-storage-policies.mjs --check
 	@git diff --exit-code -- \

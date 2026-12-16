@@ -4,7 +4,11 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::non_llm_spend::{
+    execute_metered, MeteredRecoveryRequired, MeteredResult, MeteredScope, MeteredUnit,
+};
 use anyhow::Context;
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::{
@@ -20,6 +24,13 @@ use stdb_client::StdbClient;
 
 const LEASE_TTL_MICROS: u64 = 5 * 60 * 1_000_000;
 const MAX_RETRY_JITTER_MICROS: u64 = 60 * 1_000_000;
+
+fn failure_summary(error: &anyhow::Error) -> &'static str {
+    if error.is::<crate::providers::privacy::DisclosureDenied>() {
+        return "tenant privacy policy blocks document embedding";
+    }
+    crate::non_llm_spend::classify_metered_error(error).detail
+}
 
 pub async fn run(
     config: Arc<Config>,
@@ -42,7 +53,10 @@ pub async fn run(
                 tracing::info!(count = processed, "processed embedding jobs");
             }
             Ok(_) => {}
-            Err(error) => tracing::error!(%error, "embedding worker batch failed"),
+            Err(error) => tracing::error!(
+                reason = failure_summary(&error),
+                "embedding worker batch failed"
+            ),
         }
     }
 }
@@ -59,6 +73,13 @@ async fn process_batch(
     let count = jobs.len();
     let model = config.embedding_model_name();
     let mut worker_ids = HashMap::new();
+    let spend_reader = config.ai_spend_read_stdb_token.as_ref().map(|token| {
+        StdbClient::new(
+            config.stdb_host.clone(),
+            config.stdb_module.clone(),
+            token.clone(),
+        )
+    });
 
     for job in jobs {
         let worker_id = match worker_ids.get(&job.organization_id).copied() {
@@ -69,7 +90,11 @@ async fn process_batch(
                     worker_id
                 }
                 Err(error) => {
-                    tracing::error!(job_id = job.job_id, %error, "worker registration failed");
+                    tracing::error!(
+                        job_id = job.job_id,
+                        reason = failure_summary(&error),
+                        "worker registration failed"
+                    );
                     continue;
                 }
             },
@@ -91,7 +116,11 @@ async fn process_batch(
         {
             Ok(lease) => lease,
             Err(error) => {
-                tracing::warn!(job_id = job.job_id, %error, "embedding job claim failed");
+                tracing::warn!(
+                    job_id = job.job_id,
+                    reason = failure_summary(&error),
+                    "embedding job claim failed"
+                );
                 continue;
             }
         };
@@ -103,6 +132,8 @@ async fn process_batch(
             job.organization_id,
             &model,
             &job.payload,
+            spend_reader.as_ref(),
+            config,
         )
         .await;
 
@@ -139,29 +170,53 @@ async fn process_batch(
                     // authoritative synchronization transaction failed.
                     tracing::error!(
                         job_id = job.job_id,
-                        %error,
+                        reason = failure_summary(&error),
                         "embedding job finalization failed; job was not completed"
                     );
                 }
             }
             Err(error) => {
-                tracing::error!(job_id = job.job_id, %error, "embedding job failed");
-                let error_summary = error.to_string();
+                let error_summary = failure_summary(&error);
+                tracing::error!(
+                    job_id = job.job_id,
+                    reason = error_summary,
+                    "embedding job failed"
+                );
+                if error.downcast_ref::<MeteredRecoveryRequired>().is_some() {
+                    // Terminal queue cancellation preserves the financial hold and
+                    // requires an operator to reconcile before explicitly rebuilding.
+                    let result = stdb
+                        .call_reducer(stdb_client::reducer_call!(
+                            "cancel_ai_embedding_job",
+                            serde_json::json!([
+                                job.organization_id,
+                                job.job_id,
+                                lease.worker_id,
+                                lease.claimed_revision,
+                                lease.token,
+                                "metered embedding needs explicit financial reconciliation"
+                            ])
+                        ))
+                        .await;
+                    if let Err(cancel_error) = result {
+                        tracing::error!(job_id=job.job_id, reason = failure_summary(&cancel_error.into()),
+                            "could not cancel uncertain embedding; durable dispatch guard prevents another paid call");
+                    }
+                    continue;
+                }
                 if let Err(completion_error) = stdb
                     .complete_queue_job(
                         job.organization_id,
                         job.job_id,
                         &lease,
-                        QueueCompletion::Failed {
-                            error_summary: &error_summary,
-                        },
+                        QueueCompletion::Failed { error_summary },
                         retry_jitter_micros(job.job_id),
                     )
                     .await
                 {
                     tracing::warn!(
                         job_id = job.job_id,
-                        %completion_error,
+                        reason = failure_summary(&completion_error),
                         "failed to schedule embedding job retry"
                     );
                 }
@@ -185,16 +240,98 @@ async fn process_claimed_job(
     organization_id: u64,
     embedding_model: &str,
     payload: &EmbedJobPayload,
+    spend_reader: Option<&StdbClient>,
+    config: &Config,
 ) -> anyhow::Result<ProcessedEmbedding> {
     let index_state = embedding_index_state_for_job(stdb, organization_id, payload)
         .await
         .context("failed to load embedding index state")?;
     match payload.operation.as_str() {
         "upsert" => {
-            let passage = canonical_passage_for_job(stdb, organization_id, payload)
+            let reader =
+                spend_reader.context("document indexing requires the private spend reader")?;
+            let passage = canonical_passage_for_job(reader, organization_id, payload)
                 .await
                 .context("failed to load canonical passage")?;
-            let vector = embedder.embed(&passage.text).await?;
+            if embedder.name() != "mistral" {
+                anyhow::bail!("document indexing requires the metered Mistral embedding adapter");
+            }
+            if passage.text.trim().is_empty() || passage.text.len() > 16_384 {
+                anyhow::bail!("canonical passage exceeds the Mistral embedding input bounds");
+            }
+            vector_store
+                .check_ready()
+                .await
+                .context("semantic index readiness is required before paid embedding")?;
+            let agent = crate::ai_agent::resolve_surface_agent(
+                stdb,
+                organization_id,
+                payload.company_id,
+                "document_embeddings",
+                None,
+                None,
+                config.ollama_supports_tool_calling,
+            )
+            .await?;
+            crate::ai_agent::ensure_allowed_action(&agent, "embedding_index")?;
+            if agent.provider != "mistral"
+                || !agent.allowed_models.iter().any(|m| m == embedding_model)
+            {
+                anyhow::bail!("document embedding model is not admitted by its surface agent");
+            }
+            let allowance = u32::try_from(passage.text.len())
+                .context("passage exceeds embedding allowance")?
+                .checked_add(32)
+                .context("embedding allowance overflow")?;
+            let identity = serde_json::to_vec(&(
+                organization_id,
+                payload.company_id,
+                passage.id,
+                &passage.fingerprint,
+                &payload.index_generation,
+                embedding_model,
+            ))?;
+            let digest = format!("{:x}", Sha256::digest(identity));
+            let inputs = vec![passage.text.clone()];
+            crate::providers::privacy::require_service_embedding(stdb, config, organization_id)
+                .await?;
+            let vector = execute_metered(
+                stdb,
+                reader,
+                MeteredScope {
+                    organization_id,
+                    company_id: payload.company_id,
+                    agent_id: agent.agent_id,
+                    run_id: 0,
+                    actor_identity: String::new(),
+                    request_key: format!("document:embedding:{digest}"),
+                    model: embedding_model.to_owned(),
+                    unit: MeteredUnit::Tokens,
+                    allowance,
+                },
+                || async {
+                    crate::providers::privacy::require_service_embedding(
+                        stdb,
+                        config,
+                        organization_id,
+                    )
+                    .await?;
+                    let result = embedder.embed_batch_with_usage(&inputs).await?;
+                    let units = result
+                        .input_tokens
+                        .context("Mistral embedding usage is required")?;
+                    if result.vectors.len() != 1 {
+                        anyhow::bail!("embedding response count mismatch");
+                    }
+                    let value = result
+                        .vectors
+                        .into_iter()
+                        .next()
+                        .context("missing embedding vector")?;
+                    Ok(MeteredResult { value, units })
+                },
+            )
+            .await?;
             let dimension =
                 u32::try_from(vector.len()).context("embedding vector dimension exceeds u32")?;
             vector_store
@@ -265,6 +402,17 @@ fn retry_jitter_micros(job_id: u64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn durable_embedding_errors_never_copy_the_upstream_message() {
+        let marker = "protected-embedding-worker-fixture";
+        let error = anyhow::anyhow!("upstream returned {marker}");
+        assert!(!failure_summary(&error).contains(marker));
+        assert_eq!(
+            failure_summary(&crate::providers::privacy::DisclosureDenied.into()),
+            "tenant privacy policy blocks document embedding"
+        );
+    }
 
     #[test]
     fn retry_uses_a_bounded_deterministic_jitter() {

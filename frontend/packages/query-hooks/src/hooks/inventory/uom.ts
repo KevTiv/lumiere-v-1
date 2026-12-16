@@ -14,7 +14,6 @@ import {
 // ── Shared helpers ───────────────────────────────────────────────────────────
 import {
   companyScopeParams,
-  mergeReducerParams,
   CREATE_PRODUCT_DEFAULTS,
   CREATE_STOCK_QUANT_DEFAULTS,
   CREATE_STOCK_PICKING_DEFAULTS,
@@ -112,8 +111,13 @@ import type {
   CreateStockQuantParams,
 } from '@lumiere/stdb/types';
 
-export function useUoms(organizationId: bigint, initialData?: Uom[]) {
+export function useUoms(
+  organizationId: bigint,
+  initialData?: Uom[],
+  enabled = true,
+) {
   return useQuery<Uom[]>({
+    enabled,
     queryKey: ['uoms', rqBigIntKey(organizationId)],
     queryFn: () =>
       fetchQueryList('/api/query/uoms', 'Failed to fetch units of measure'),

@@ -2,6 +2,8 @@
 import { i18n, useTranslation } from "@lumiere/i18n"
 
 
+import { Table, TableBody } from "../components/table"
+
 import { useCurrencyFormat } from "../lib/currency-context"
 import { Bar, BarChart, XAxis, YAxis } from "recharts"
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "../components/chart"
@@ -66,7 +68,7 @@ export function SegmentedShareBar({
   const multiRow = rows.length > 1
 
   return (
-    <div className={cn("w-full space-y-4", className)}>
+    <div className={cn("w-full space-y-(--section-gap)", className)}>
       <ChartContainer
         config={config}
         className="aspect-auto w-full"
@@ -121,7 +123,7 @@ export function SegmentedShareBar({
 
       {showTable ? (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <Table className="w-full text-sm">
             <thead>
               <tr className="text-xs text-muted-foreground">
                 <th className="py-1.5 text-left font-medium">{i18n.t("ui.charts.segmentedShareBar.segment")}</th>
@@ -132,7 +134,7 @@ export function SegmentedShareBar({
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <TableBody>
               {segments.map((segment, index) => (
                 <tr key={segment.key} className="border-t border-border/60">
                   <td className="py-1.5">
@@ -165,8 +167,8 @@ export function SegmentedShareBar({
                   })}
                 </tr>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       ) : (
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">

@@ -17,7 +17,7 @@ use crate::{
     state::AppState,
 };
 
-const LIFECYCLE_CAPABILITY: &str = "ai.run.lifecycle";
+pub(crate) const LIFECYCLE_CAPABILITY: &str = "ai.run.lifecycle";
 const MAX_LIFECYCLE_ROWS: u64 = 500;
 const MAX_LIFECYCLE_BYTES: u64 = 2 * 1024 * 1024;
 
@@ -144,7 +144,9 @@ pub struct LifecycleBudgetPark {
 pub struct LifecycleQuestion {
     pub id: u64,
     pub key: String,
-    pub prompt: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+    pub answered: bool,
     pub status: String,
     pub required: bool,
     pub revision: u64,
@@ -210,6 +212,13 @@ pub async fn post_run_lifecycle(
         ));
     }
     let actor = actor_context(&headers, req.company_id)?;
+    tracing::info!(
+        stage = "harness_lifecycle_requested",
+        org_id = actor.organization_id,
+        company_id = actor.company_id,
+        run_id = req.run_id,
+        read_only = matches!(&req.intent, RunLifecycleIntent::View)
+    );
     let granted = require_scoped_capability_grant(
         &state,
         &actor.identity,
@@ -224,6 +233,26 @@ pub async fn post_run_lifecycle(
         max_bytes: granted.max_bytes.min(MAX_LIFECYCLE_BYTES),
     };
 
+    // Fail before dispatch when the canonical reader is not configured.
+    // Never fall back to querying private tables with the runtime writer.
+    let reader = state
+        .spend_read_stdb
+        .as_deref()
+        .ok_or_else(|| AppError::Unavailable("lifecycle reader is not configured".into()))?;
+    // Pre-read the exact bounded result before a command. A configured token is
+    // not evidence that the deployed schema or sender binding permits readback.
+    let current = load_response(
+        reader,
+        actor.organization_id,
+        actor.company_id,
+        req.run_id,
+        None,
+        usize::try_from(bounds.max_rows).unwrap_or(usize::MAX),
+    )
+    .await?;
+    if matches!(&req.intent, RunLifecycleIntent::View) {
+        return Ok(Json(enforce_lifecycle_bounds(current, bounds)?));
+    }
     let comparison = apply_intent(state.stdb.as_ref(), &actor, req.run_id, req.intent).await?;
     let comparison = load_comparison_details(
         state.stdb.as_ref(),
@@ -233,7 +262,7 @@ pub async fn post_run_lifecycle(
     )
     .await?;
     let response = load_response(
-        state.stdb.as_ref(),
+        reader,
         actor.organization_id,
         actor.company_id,
         req.run_id,
@@ -242,6 +271,13 @@ pub async fn post_run_lifecycle(
     )
     .await?;
     let response = enforce_lifecycle_bounds(response, bounds)?;
+    tracing::info!(
+        stage = "harness_lifecycle_updated",
+        org_id = actor.organization_id,
+        company_id = actor.company_id,
+        run_id = response.run_id,
+        state = response.state.as_str()
+    );
     Ok(Json(response))
 }
 
@@ -400,6 +436,11 @@ async fn apply_intent(
     let mut arguments = scope.to_vec();
     arguments.push(params);
     let arguments = Value::Array(arguments);
+    tracing::info!(
+        stage = "harness_lifecycle_dispatch",
+        run_id,
+        operation = reducer
+    );
     if is_follow_up_reducer(reducer) {
         // The module takes the follow-up author from `ctx.sender()`, so these
         // commands are issued with the acting user's own STDB token rather than
@@ -526,7 +567,7 @@ async fn load_comparison_details(
     let right = load_run(comparison.right_run_id).await?;
     let load_tools = |run_id: u64| async move {
         stdb.query_sql(&format!(
-            "SELECT tool_name FROM ai_agent_run_step WHERE organization_id = {organization_id} AND run_id = {run_id} ORDER BY id ASC LIMIT {}",
+            "SELECT tool_name FROM ai_agent_run_step WHERE organization_id = {organization_id} AND run_id = {run_id} LIMIT {}",
             MAX_TOOLS + 1
         ))
         .await
@@ -575,6 +616,10 @@ fn enforce_lifecycle_bounds(
             "run lifecycle row grant is empty".into(),
         ));
     }
+    // SpacetimeDB SQL does not support ORDER BY. Order the bounded metadata
+    // returned by the reader before the aggregate row/byte limits are applied.
+    response.questions.sort_by_key(|question| question.id);
+    response.events.sort_by_key(|event| event.id);
     let mut remaining = usize::try_from(bounds.max_rows.saturating_sub(1)).unwrap_or(usize::MAX);
     if response.questions.len() > remaining {
         response.questions.truncate(remaining);
@@ -670,10 +715,10 @@ async fn load_response(
     comparison: Option<LifecycleComparison>,
     row_limit: usize,
 ) -> AppResult<RunLifecycleResponse> {
-    let state = stdb.query_sql(&format!("SELECT * FROM ai_run_lifecycle_state WHERE organization_id = {organization_id} AND company_id = {company_id} AND run_id = {run_id} LIMIT 1"))
+    let state = stdb.query_sql(&format!("SELECT * FROM ai_run_lifecycle_state_read WHERE organization_id = {organization_id} AND company_id = {company_id} AND run_id = {run_id} LIMIT 1"))
         .await.map_err(|error| AppError::Internal(error.to_string()))?.into_iter().next()
         .ok_or_else(|| AppError::NotFound("run lifecycle not found".into()))?;
-    let questions = stdb.query_sql(&format!("SELECT * FROM ai_run_question WHERE organization_id = {organization_id} AND company_id = {company_id} AND run_id = {run_id} ORDER BY id ASC LIMIT {row_limit}"))
+    let questions = stdb.query_sql(&format!("SELECT * FROM ai_run_question_read WHERE organization_id = {organization_id} AND company_id = {company_id} AND run_id = {run_id} LIMIT {row_limit}"))
         .await.map_err(|error| AppError::Internal(error.to_string()))?;
     let queued_inputs = stdb
         .query_sql(&queued_inputs_sql(
@@ -684,12 +729,16 @@ async fn load_response(
         ))
         .await
         .map_err(|error| AppError::Internal(error.to_string()))?;
-    let events = stdb.query_sql(&format!("SELECT * FROM ai_run_lifecycle_event WHERE organization_id = {organization_id} AND company_id = {company_id} AND run_id = {run_id} ORDER BY id ASC LIMIT {row_limit}"))
+    let events = stdb.query_sql(&format!("SELECT * FROM ai_run_lifecycle_event_read WHERE organization_id = {organization_id} AND company_id = {company_id} AND run_id = {run_id} LIMIT {row_limit}"))
         .await.map_err(|error| AppError::Internal(error.to_string()))?;
     // The park table exists only in modules that include the budget-park
     // reducers; a missing table or row simply means the run was never parked.
-    let park = stdb.query_sql(&format!("SELECT * FROM ai_run_budget_park WHERE organization_id = {organization_id} AND company_id = {company_id} AND run_id = {run_id} LIMIT 1"))
+    let park = stdb.query_sql(&format!("SELECT * FROM ai_run_budget_park_read WHERE organization_id = {organization_id} AND company_id = {company_id} AND run_id = {run_id} LIMIT 1"))
         .await.ok().and_then(|rows| rows.into_iter().next()).and_then(|row| park_from_row(&row));
+    // A full SQL page can hide more rows. Never call a bounded subset complete.
+    let truncated = questions.len() >= row_limit
+        || queued_inputs.len() >= row_limit
+        || events.len() >= row_limit;
     let checkpoint_hash = text(&state, "checkpointHash")?;
     Ok(RunLifecycleResponse {
         run_id,
@@ -716,7 +765,7 @@ async fn load_response(
             .collect::<AppResult<_>>()?,
         comparison,
         park,
-        truncated: false,
+        truncated,
     })
 }
 
@@ -744,17 +793,16 @@ fn question_from_row(row: Value) -> AppResult<LifecycleQuestion> {
     Ok(LifecycleQuestion {
         id: number(&row, "id")?,
         key: text(&row, "questionKey")?,
-        prompt: text(&row, "prompt")?,
+        // The lifecycle reader receives metadata only, not authored content.
+        prompt: None,
+        answered: text(&row, "status")? == "answered",
         status: text(&row, "status")?,
         required: row
             .get("required")
             .and_then(Value::as_bool)
             .unwrap_or(false),
         revision: number(&row, "revision")?,
-        answer: row
-            .get("answerJson")
-            .and_then(Value::as_str)
-            .and_then(|value| serde_json::from_str(value).ok()),
+        answer: None,
     })
 }
 
@@ -766,7 +814,8 @@ fn queued_inputs_sql(
     run_id: u64,
     row_limit: usize,
 ) -> String {
-    format!("SELECT queued_input_id, position, revision, status, promoted_run_id FROM ai_run_queued_input WHERE organization_id = {organization_id} AND company_id = {company_id} AND run_id = {run_id} ORDER BY queued_input_id ASC LIMIT {row_limit}")
+    // POSITION is parsed as a SQL function unless quoted as an identifier.
+    format!("SELECT queued_input_id, \"position\", revision, status, promoted_run_id FROM ai_run_queued_input_read WHERE organization_id = {organization_id} AND company_id = {company_id} AND run_id = {run_id} LIMIT {row_limit}")
 }
 
 fn queued_input_from_row(row: Value) -> AppResult<LifecycleQueuedInput> {
@@ -840,6 +889,19 @@ fn lifecycle_error(message: String) -> AppError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn question_metadata_does_not_release_authored_content() {
+        let row = json!({"id": 1, "questionKey": "q1", "status": "answered", "required": true,
+            "revision": 2, "prompt": "private prompt", "answerJson": "{\"secret\":true}"});
+        let question = question_from_row(row).expect("metadata");
+        assert!(question.answered);
+        assert!(question.prompt.is_none());
+        assert!(question.answer.is_none());
+        let encoded = serde_json::to_string(&question).expect("metadata JSON");
+        assert!(!encoded.contains("private prompt"));
+        assert!(!encoded.contains("secret"));
+    }
 
     #[test]
     fn actor_scope_rejects_body_company_mismatch() {
@@ -931,7 +993,8 @@ mod tests {
                 .map(|id| LifecycleQuestion {
                     id,
                     key: format!("q{id}"),
-                    prompt: "prompt".repeat(50),
+                    prompt: Some("prompt".repeat(50)),
+                    answered: false,
                     status: "open".into(),
                     required: true,
                     revision: 1,
@@ -971,9 +1034,90 @@ mod tests {
     }
 
     #[test]
+    fn unordered_metadata_is_sorted_before_grant_truncation() {
+        let mut response = lifecycle_response();
+        response.questions.reverse();
+        response.events.reverse();
+        let bounded = enforce_lifecycle_bounds(
+            response,
+            CapabilityGrantBounds {
+                max_rows: 6,
+                max_bytes: 1_000_000,
+            },
+        )
+        .expect("bounded metadata");
+        assert_eq!(
+            bounded
+                .questions
+                .iter()
+                .map(|row| row.id)
+                .collect::<Vec<_>>(),
+            [1, 2, 3]
+        );
+        assert_eq!(
+            bounded.events.iter().map(|row| row.id).collect::<Vec<_>>(),
+            [1, 2]
+        );
+        assert!(bounded.truncated);
+    }
+
+    #[tokio::test]
+    async fn lifecycle_reader_uses_supported_scoped_bounded_sql() {
+        use axum::{routing::post, Router};
+
+        let app = Router::new().route("/v1/database/test/sql", post(|sql: String| async move {
+            assert!(!sql.contains("ORDER BY"), "unsupported SQL: {sql}");
+            assert!(sql.contains("organization_id = 7 AND company_id = 9 AND run_id = 42"));
+            assert!(sql.ends_with("LIMIT 1") || sql.ends_with("LIMIT 10"));
+            let (names, rows) = if sql.contains("FROM ai_run_lifecycle_state_read") {
+                (vec!["run_id", "state", "checkpoint_hash", "cursor", "concurrency_version"],
+                 vec![vec![json!(42), json!("agent_settled"), json!("a".repeat(64)), json!(1), json!(2)]])
+            } else if sql.contains("FROM ai_run_queued_input_read") {
+                // Reproduce the production parser's rejection of bare POSITION.
+                if sql.contains(", position,") {
+                    return (axum::http::StatusCode::BAD_REQUEST,
+                        "sql parser error: Expected (, found: , at Line: 1, Column 33".to_owned());
+                }
+                assert!(sql.contains(", \"position\","));
+                assert!(!sql.contains("payload"));
+                assert!(!sql.contains("author"));
+                (vec!["queued_input_id", "position", "revision", "status", "promoted_run_id"],
+                 vec![vec![json!(12), json!(2), json!(3), json!("queued"), json!({"none":[]})],
+                      vec![json!(11), json!(1), json!(2), json!("queued"), json!({"some":99})]])
+            } else {
+                (vec!["id"], vec![])
+            };
+            (axum::http::StatusCode::OK, json!([{"schema":{"elements": names.into_iter().map(|name| json!({"name":{"some":name}})).collect::<Vec<_>>()}, "rows":rows}]).to_string())
+        }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("listener");
+        let client = StdbClient::new(
+            format!("http://{}", listener.local_addr().expect("address")),
+            "test".into(),
+            "test-token".into(),
+        );
+        let task =
+            tokio::spawn(async move { axum::serve(listener, app).await.expect("test server") });
+        let result = load_response(&client, 7, 9, 42, None, 10).await;
+        task.abort();
+        let response = result.expect("supported lifecycle query");
+        assert_eq!(response.run_id, 42);
+        assert_eq!(response.state, "agent_settled");
+        assert!(!response.truncated);
+        assert_eq!(response.queued_inputs.len(), 2);
+        assert_eq!(response.queued_inputs[0].id, 11);
+        assert_eq!(response.queued_inputs[0].position, 1);
+        assert_eq!(response.queued_inputs[0].revision, 2);
+        assert_eq!(response.queued_inputs[0].promoted_run_id, Some(99));
+        assert_eq!(response.queued_inputs[1].id, 12);
+        assert_eq!(response.queued_inputs[1].promoted_run_id, None);
+    }
+
+    #[test]
     fn follow_up_read_never_selects_payload_or_author() {
         let sql = queued_inputs_sql(7, 9, 42, 10);
-        assert!(sql.contains("FROM ai_run_queued_input"));
+        assert!(sql.contains("FROM ai_run_queued_input_read"));
         assert!(!sql.contains('*'));
         assert!(!sql.contains("payload"));
         assert!(!sql.contains("author"));

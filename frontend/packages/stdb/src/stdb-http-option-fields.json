@@ -352,7 +352,9 @@
     "metadata"
   ],
   "AddDocumentVersionParams": [
-    "changes_description"
+    "changes_description",
+    "restore_from_version_id",
+    "restore_base_version_id"
   ],
   "AddLandedCostLineParams": [
     "metadata"
@@ -600,12 +602,33 @@
   "AiKnowledgeVersionContent": [
     "nomination_signal"
   ],
+  "AiMeteredUsage": [
+    "dispatch_claim",
+    "actual_units",
+    "result_json"
+  ],
   "AiModelProfile": [
     "temperature",
     "top_p",
     "input_cost_per_1k_microunits",
     "output_cost_per_1k_microunits",
     "per_request_cost_ceiling_microunits"
+  ],
+  "AiOwnerConfigurationReceipt": [
+    "company_id"
+  ],
+  "AiOwnerConfigurationReceiptRead": [
+    "company_id"
+  ],
+  "AiPlatformDefault": [
+    "template_id"
+  ],
+  "AiPrepaidAccount": [
+    "enabled_by",
+    "enabled_at"
+  ],
+  "AiPrepaidFundingEntry": [
+    "original_entry_id"
   ],
   "AiProviderAttempt": [
     "failure_reason",
@@ -636,6 +659,9 @@
     "resume_requested_at",
     "resolved_at"
   ],
+  "AiRunBudgetParkRead": [
+    "resume_trigger"
+  ],
   "AiRunEffect": [
     "provider_reference",
     "detail"
@@ -657,6 +683,9 @@
     "answered_by"
   ],
   "AiRunQueuedInput": [
+    "promoted_run_id"
+  ],
+  "AiRunQueuedInputRead": [
     "promoted_run_id"
   ],
   "AiRunReview": [
@@ -3799,6 +3828,18 @@
     "parent_id",
     "metadata"
   ],
+  "KnowledgeGuide": [
+    "workflow"
+  ],
+  "KnowledgeGuideActorProfileRead": [
+    "metadata"
+  ],
+  "KnowledgeGuideRevision": [
+    "html",
+    "workflow_version",
+    "origin_message_id",
+    "origin_run_id"
+  ],
   "Lead": [
     "email",
     "phone",
@@ -4842,6 +4883,9 @@
     "snapshot_ref",
     "supersedes_version_id"
   ],
+  "RecordAiPrepaidFundingParams": [
+    "original_entry_id"
+  ],
   "RecordAiProviderAttemptResultParams": [
     "failure_reason"
   ],
@@ -5011,7 +5055,8 @@
     "metadata"
   ],
   "RenewSubscriptionParams": [
-    "notes"
+    "notes",
+    "idempotency_key"
   ],
   "ReopenTimesheetsParams": [
     "company_id",
@@ -5238,6 +5283,9 @@
     "external_reference",
     "metadata"
   ],
+  "SaveAiWorkProgramDraftParams": [
+    "expected_revision"
+  ],
   "SavedReport": [
     "column_dimension",
     "filter_json",
@@ -5323,6 +5371,9 @@
   "SetDocumentRetentionParams": [
     "classification_id",
     "retention_days"
+  ],
+  "SetExpenseAllocationsParams": [
+    "expected_snapshot"
   ],
   "SetExpenseFraudHoldParams": [
     "fraud_reason",

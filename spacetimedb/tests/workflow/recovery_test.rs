@@ -386,7 +386,6 @@ fn confirmation_recovery_checks_current_authority_and_source(
     cancel(ctx, &fixture, task.id, "confirm-cancel")?;
     let cancelled = task_by_id(ctx, task.id)?;
     let params = recovery_params(ctx, &cancelled, "confirm-recovery")?;
-    let before = workflow_counts(ctx, &fixture);
     let old_version = ctx
         .db
         .workflow_version()
@@ -399,10 +398,15 @@ fn confirmation_recovery_checks_current_authority_and_source(
         old_version.id,
         old_version.draft_revision,
     )?;
+    // Retirement and publication each commit history. Measure denials separately.
+    let after_retirement = workflow_counts(ctx, &fixture);
     expect_error(
         resubmit_workflow_human_task(ctx, fixture.organization_id, params.clone()),
         "currently published",
     )?;
+    if workflow_counts(ctx, &fixture) != after_retirement {
+        return Err("recovery without a published version changed workflow evidence".to_string());
+    }
     // Resubmission chooses current published policy; the original task remains
     // pinned to its retired version, and the fixed source command follows it.
     seed_published_gate(
@@ -412,6 +416,7 @@ fn confirmation_recovery_checks_current_authority_and_source(
         GuardedActionKey::ConfirmPurchaseOrder,
         WorkflowTaskAssignment::AnyCandidate,
     )?;
+    let after_publication = workflow_counts(ctx, &fixture);
     for missing in [
         "workflow_instance:create",
         "workflow_task:write",
@@ -488,7 +493,7 @@ fn confirmation_recovery_checks_current_authority_and_source(
             ..after_edit
         });
         expect_error(changed, "source revision changed")?;
-        if workflow_counts(ctx, &fixture) != before {
+        if workflow_counts(ctx, &fixture) != after_publication {
             return Err("denied recovery created tasks or evidence".to_string());
         }
         resubmit_workflow_human_task(ctx, fixture.organization_id, params.clone())?;
@@ -817,7 +822,7 @@ fn finance_claim_comment_invalidation_are_durable(ctx: &ReducerContext) -> Resul
     Ok(())
 }
 
-fn seed_published_gate(
+pub(super) fn seed_published_gate(
     ctx: &ReducerContext,
     fixture: &OrgFixture,
     role_id: u64,
@@ -825,10 +830,10 @@ fn seed_published_gate(
     assignment: WorkflowTaskAssignment,
 ) -> Result<(), String> {
     let workflow_key = format!("recovery-{}-{}", action.as_str(), ctx.rng().gen::<u64>());
-    let model = if action == GuardedActionKey::PostPayment {
-        "account_payment"
-    } else {
-        "purchase_order"
+    let model = match action {
+        GuardedActionKey::PostPayment => "account_payment",
+        GuardedActionKey::PostPaymentTransaction => "payment_transaction",
+        _ => "purchase_order",
     };
     create_workflow(
         ctx,
@@ -1344,7 +1349,7 @@ fn cancel(
     )
 }
 
-fn decision(
+pub(super) fn decision(
     ctx: &ReducerContext,
     task: &WorkflowHumanTask,
     key: &str,
@@ -1856,7 +1861,19 @@ fn assert_durable_recovery(
         serde_json::json!({"previous_task_id": params.task_id}),
         link,
     )?;
-    if changes.last().map(|row| row.table_name.as_str()) != Some("workflow_human_task_resubmission")
+    // Audit/history evidence follows the complete business outcome. The link
+    // must still follow every task/history parent in that business outcome.
+    if changes
+        .iter()
+        .rev()
+        .find(|row| {
+            !matches!(
+                row.table_name.as_str(),
+                "audit_log" | "business_change" | "organization_business_change"
+            )
+        })
+        .map(|row| row.table_name.as_str())
+        != Some("workflow_human_task_resubmission")
     {
         return Err("recovery link was recorded before its task/history parents".to_string());
     }

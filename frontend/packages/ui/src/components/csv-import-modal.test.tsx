@@ -22,13 +22,17 @@ vi.mock("@lumiere/i18n", async (importOriginal) => ({ ...(await importOriginal<t
 vi.mock("../import-assistant/csv-import-history", () => ({ CsvImportHistory: () => <div>Organization import history</div> }))
 vi.mock("./dialog", () => ({
   Dialog: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  DialogContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  DialogHeader: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  DialogFooter: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DialogSkeleton: () => <div role="status">Loading…</div>,
   DialogTitle: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
   DialogDescription: ({ children }: { children: React.ReactNode }) => <p>{children}</p>,
 }))
-const config = { title: "Import employees", submitLabel: "Import", fields: [] } as FormConfig
+vi.mock("./erp-modal", () => ({
+  ErpModalBody: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  ErpModalContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  ErpModalFooter: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  ErpModalHeader: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}))
+const config: FormConfig = { id: "import-employees", title: "Import employees", submitLabel: "Import", sections: [] }
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
 async function chooseFile() {

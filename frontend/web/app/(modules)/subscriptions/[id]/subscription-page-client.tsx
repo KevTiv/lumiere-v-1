@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { AskAboutRecordButton } from '../../../../components/ask-about-record-button';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ListOrdered, MoreHorizontal } from 'lucide-react';
@@ -17,6 +18,7 @@ import {
   MissingOrganization,
   RecordAuditTab,
   RecordChatter,
+  RecordNextStepCard,
   RecordPage,
   SmartButtons,
   StatusBar,
@@ -35,7 +37,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@lumiere/ui/components/dropdown-menu';
-import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { PageSkeleton } from '@lumiere/ui/components/skeleton';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import { useAccountMoves, useAccountPayments } from '@lumiere/query-hooks/hooks/accounting';
 import { subscriptionRecordLinks } from '@lumiere/query-hooks/hooks/cross-record-links';
@@ -47,6 +49,10 @@ import {
   useSubscriptions,
   type Subscription,
 } from '@lumiere/query-hooks/hooks/subscriptions';
+import { CurrencyFormatProvider } from '@lumiere/ui';
+import { entityScalarText, formatTimestampLike } from '@lumiere/ui/lib/entity-row-values';
+import { formatCurrencyAmount, resolveCurrencyCode } from '@lumiere/ui/lib/entity-row-utils';
+import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
 import { useCurrencies } from '@lumiere/query-hooks/hooks/settings';
 import { useDefaultOperatingCompanyBigInt } from '@lumiere/query-hooks/hooks/use-operating-company';
 import { useSubscriptionsModuleSubscription } from '@/lib/module-subscription-hooks';
@@ -61,6 +67,7 @@ import { useSubscriptionActions } from '../use-subscription-actions';
 import { inSubscriptionScope, subscriptionInvoices, invoiceOutstanding, nextSubscriptionAction, ADVANCED_SUBSCRIPTION_ACTIONS, subscriptionActionPermissions } from '../subscription-workflow';
 import { moduleCollection } from '@lumiere/ui/lib/module-data-state';
 import { SubscriptionSourceNotice } from '../subscription-overview';
+import { SubscriptionLifecycleSummary } from '../subscription-lifecycle-summary';
 import { PAYMENT_INTENT_TYPES, newIdempotencyKey, toPaymentIntentParams } from '../subscription-payment-intent';
 
 interface SubscriptionPageClientProps {
@@ -99,7 +106,8 @@ function SubscriptionPageLoaded({
   const isLoading = subscriptionsQuery.isLoading;
   const linesQuery = useSubscriptionLines(orgId);
   const { rows: lines, state: linesState } = moduleCollection(linesQuery);
-  const { data: amendments = [] } = useSubscriptionAmendments(orgId);
+  const amendmentsQuery = useSubscriptionAmendments(orgId);
+  const { rows: amendments, state: amendmentsState } = moduleCollection(amendmentsQuery);
   const { data: billingRuns = [], isLoading: runsLoading, isError: runsError } = useSubscriptionBillingRuns(orgId);
   const { data: accountMoves = [], isLoading: movesLoading, isError: movesError } = useAccountMoves(orgId);
   const { data: accountPayments = [], isLoading: paymentsLoading, isError: paymentsError } = useAccountPayments(orgId);
@@ -133,6 +141,18 @@ function SubscriptionPageLoaded({
     basePath: '/subscriptions',
     labelOf: (row) => String(row.code || row.id),
   });
+  const pager = useMemo(
+    () =>
+      navigation && navigation.total > 1
+        ? {
+            current: navigation.position,
+            total: navigation.total,
+            onPrev: navigation.previous ? () => router.push(navigation.previous!.href) : undefined,
+            onNext: navigation.next ? () => router.push(navigation.next!.href) : undefined,
+          }
+        : undefined,
+    [navigation, router],
+  );
 
   const requestedTab = searchParams.get('tab');
   const activeTab: TabId = (TAB_IDS as readonly string[]).includes(requestedTab ?? '')
@@ -149,16 +169,58 @@ function SubscriptionPageLoaded({
     [pathname, router, searchParams],
   );
 
+  const pendingActionRef = useRef<{ subscriptionId: string; fromState: string; action: SubscriptionActionId } | null>(null);
+  const prevStateRef = useRef<{ subscriptionId: string; state: string }>({ subscriptionId, state: '' });
+  const handoffRef = useRef<{ canGenerateInvoice: boolean; generateInvoiceLabel: string; runGenerateInvoice: () => void }>({
+    canGenerateInvoice: false,
+    generateInvoiceLabel: '',
+    runGenerateInvoice: () => undefined,
+  });
+  const currentState = subscription ? subscriptionStateOf(subscription) : '';
+
+  useEffect(() => {
+    if (prevStateRef.current.subscriptionId !== subscriptionId) {
+      pendingActionRef.current = null;
+      prevStateRef.current = { subscriptionId, state: currentState };
+      return;
+    }
+    const prevState = prevStateRef.current.state;
+    prevStateRef.current = { subscriptionId, state: currentState };
+    const pending = pendingActionRef.current;
+    if (!subscription || !pending || pending.subscriptionId !== subscriptionId || prevState !== pending.fromState || currentState === prevState) {
+      return;
+    }
+    pendingActionRef.current = null;
+    const toastLabel = entityScalarText(subscription.code) ?? `#${subscriptionId}`;
+    if (pending.action === 'activate' && currentState === 'active') {
+      const ctx = handoffRef.current;
+      showWorkflowToast({
+        kind: 'success',
+        title: t('subscriptions.page.activatedHandoffTitle', { defaultValue: 'Subscription activated' }),
+        description: toastLabel,
+        action: ctx.canGenerateInvoice
+          ? {
+              label: ctx.generateInvoiceLabel,
+              onClick: ctx.runGenerateInvoice,
+            }
+          : {
+              label: t('subscriptions.page.viewInvoices', { defaultValue: 'View invoices' }),
+              onClick: () => setActiveTab('billing'),
+            },
+      });
+    }
+  }, [subscriptionId, currentState, subscription, setActiveTab, t]);
+
   if (subscriptionsState.status === 'denied' || subscriptionsState.status === 'error') return <SubscriptionSourceNotice state={subscriptionsState} />;
 
   if (!subscription) {
     if (isLoading) {
       return (
-        <div className="space-y-4" data-testid="subscription-page-loading">
-          <Skeleton className="h-6 w-64" />
-          <Skeleton className="h-10 w-96" />
-          <Skeleton className="h-64 w-full" />
-        </div>
+        <PageSkeleton
+          kind="record"
+          aria-label={t('common.loading')}
+          data-testid="subscription-page-loading"
+        />
       );
     }
     return (
@@ -181,7 +243,7 @@ function SubscriptionPageLoaded({
   }
 
   const state = subscriptionStateOf(subscription);
-  const label = String(subscription.code || '').trim() || `#${subscriptionId}`;
+  const label = entityScalarText(subscription.code) ?? `#${subscriptionId}`;
   const status = subscriptionStatusBar(subscription, t);
   const tableConfig = subscriptionsTableConfig(t);
   const columns = tableConfig.view.mode === 'table' ? tableConfig.view.columns : [];
@@ -189,7 +251,7 @@ function SubscriptionPageLoaded({
   const stateBadge = stateColumn
     ? {
         variant: (stateColumn.badgeVariants?.[state] ?? 'secondary') as 'default' | 'secondary' | 'outline' | 'destructive',
-        label: stateColumn.badgeLabels?.[state] ?? state,
+        label: stateColumn.badgeLabels?.[state] ?? t('subscriptions.workflow.statusUnavailable', { defaultValue: 'Status unavailable' }),
       }
     : { variant: 'secondary' as const, label: state };
   const detailConfig = {
@@ -222,7 +284,10 @@ function SubscriptionPageLoaded({
     'advance-dunning': t('subscriptions.actions.advanceDunning', { defaultValue: 'Advance dunning' }),
     'refresh-flags': t('subscriptions.actions.refreshFlags', { defaultValue: 'Refresh exception flags' }),
   };
-  const runAction = (action: SubscriptionActionId) => subscriptionActions.openDialog(action, BigInt(subscriptionId));
+  const runAction = (action: SubscriptionActionId) => {
+    pendingActionRef.current = { subscriptionId, fromState: state, action };
+    subscriptionActions.openDialog(action, BigInt(subscriptionId));
+  };
   const billingReady = !runsLoading && !runsError && !movesLoading && !movesError;
   const invoices = billingReady ? subscriptionInvoices(subscription, billingRuns, accountMoves, { organizationId: orgId, companyId: operatingCompanyId }) : [];
   const unpaidInvoices = invoices.filter((invoice) => (invoiceOutstanding(invoice) ?? 0) > 0);
@@ -248,8 +313,48 @@ function SubscriptionPageLoaded({
     ] }],
   };
   const id = BigInt(subscriptionId);
+  const subCurrencyId = subscription.currencyId ?? subscription.currency_id;
+  const subCurrencyRow = (currencies as unknown as Row[]).find((row) => String(row.id) === String(subCurrencyId));
+  const subCurrencyCode = resolveCurrencyCode(subCurrencyRow?.code ?? subCurrencyId);
+  const rawMrr = subscription.recurringMonthly ?? subscription.recurring_monthly;
+  const mrrLabel =
+    rawMrr != null && rawMrr !== '' && Number.isFinite(Number(rawMrr))
+      ? formatCurrencyAmount(Number(rawMrr), subCurrencyCode)
+      : '—';
+  const formatSubDate = (value: unknown) =>
+    formatTimestampLike(value)?.toLocaleDateString(undefined, { dateStyle: 'medium' }) ?? '—';
+  const healthLabel = entityScalarText(subscription.health);
+  const subPartnerId = subscription.partnerId ?? subscription.partner_id;
+  const partnerSummary = entityScalarText(subscription.partnerName ?? subscription.partner_name)
+    ?? (subPartnerId != null ? `#${String(subPartnerId)}` : '—');
+  const pendingRenewal = subscriptionActions.hasPendingRenewal(BigInt(subscriptionId));
+  const primaryAction = primaryActions[0];
+  handoffRef.current = {
+    canGenerateInvoice: canAct('generate-invoice'),
+    generateInvoiceLabel: actionLabels['generate-invoice'],
+    runGenerateInvoice: () => runAction('generate-invoice'),
+  };
+
+  const railNextStep = pendingRenewal
+    ? {
+        title: t('subscriptions.lifecycle.checkRenewal', { defaultValue: 'Review renewal' }),
+        description: t('subscriptions.page.nextStep.renewalDesc', { defaultValue: 'A renewal attempt is pending verification for this subscription.' }),
+        actionLabel: t('subscriptions.lifecycle.checkRenewal'),
+        onAction: () => runAction('renew'),
+      }
+    : primaryAction
+      ? {
+          title: actionLabels[primaryAction.id],
+          description: t(`subscriptions.workflow.next.${primaryAction.id}`, {
+            defaultValue: 'Run the next permitted workflow step for this subscription.',
+          }),
+          actionLabel: actionLabels[primaryAction.id],
+          onAction: () => runAction(primaryAction.id),
+        }
+      : null;
 
   return (
+    <CurrencyFormatProvider currencies={currencies} rowCurrencyKey="currencyId">
     <RecordPage
       testIdPrefix="subscription"
       breadcrumbs={[
@@ -261,7 +366,7 @@ function SubscriptionPageLoaded({
       subtitle={String(subscription.description ?? '').trim() || undefined}
       badge={<Badge variant={stateBadge.variant}>{stateBadge.label}</Badge>}
       statusBar={<StatusBar steps={status.steps} current={status.current} />}
-      navigation={navigation}
+      pager={pager}
       smartButtons={
         <SmartButtons
           testIdPrefix="subscription"
@@ -297,19 +402,18 @@ function SubscriptionPageLoaded({
               const params = toPaymentIntentParams(values, requestKey);
               if (!params) throw new Error(t('subscriptions.workflow.invalidPayment'));
               await createPaymentIntent.mutateAsync({ subscriptionId: BigInt(subscriptionId), params });
-              showWorkflowToast({ kind: 'success', title: t('subscriptions.workflow.requestCreated'), description: t('subscriptions.workflow.requestExplanation') });
+              showWorkflowToast({
+                kind: 'success',
+                title: t('subscriptions.workflow.requestCreated'),
+                description: t('subscriptions.workflow.requestExplanation'),
+                action: {
+                  label: t('subscriptions.page.viewInvoices', { defaultValue: 'View invoices' }),
+                  onClick: () => setActiveTab('billing'),
+                },
+              });
             }} />
-          {primaryActions.map((action) => (
-            <Button
-              key={action.id}
-              size="sm"
-              disabled={busy}
-              data-testid={`subscription-action-${action.id}`}
-              onClick={() => runAction(action.id)}
-            >
-              {actionLabels[action.id]}
-            </Button>
-          ))}
+          <AskAboutRecordButton entityType="subscription" recordId={subscriptionId} label={label} activeTab={activeTab} />
+          {subscriptionActions.hasPendingRenewal(BigInt(subscriptionId)) && <Button variant="outline" size="sm" disabled={busy} data-testid="subscription-review-renewal" onClick={() => runAction('renew')}>{t('subscriptions.lifecycle.checkRenewal')}</Button>}
           {state === 'active' && canRequestPayment && billingReady && unpaidInvoices.length > 0 ? (
             <Button
               variant="outline"
@@ -321,6 +425,17 @@ function SubscriptionPageLoaded({
               {t('subscriptions.workflow.requestPayment')}
             </Button>
           ) : null}
+          {primaryActions.map((action) => (
+            <Button
+              key={action.id}
+              size="sm"
+              disabled={busy}
+              data-testid={`subscription-action-${action.id}`}
+              onClick={() => runAction(action.id)}
+            >
+              {actionLabels[action.id]}
+            </Button>
+          ))}
           {moreActions.length > 0 ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -347,6 +462,112 @@ function SubscriptionPageLoaded({
           ) : null}
         </>
       }
+      rail={
+        <>
+          {railNextStep ? (
+            <RecordNextStepCard
+              testId="subscription-rail-next-step"
+              title={railNextStep.title}
+              description={railNextStep.description}
+              actionLabel={railNextStep.actionLabel}
+              onAction={railNextStep.onAction}
+              disabled={busy}
+            />
+          ) : null}
+          <section
+            className={workspaceStyles.surface}
+            aria-label={t('subscriptions.page.summary', { defaultValue: 'Subscription summary' })}
+          >
+            <div className="border-b border-divider px-4 py-3">
+              <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                {t('subscriptions.page.summary', { defaultValue: 'Subscription summary' })}
+              </h2>
+            </div>
+            <dl className="divide-y divide-divider px-4 text-[13px]">
+              <div className="flex items-baseline justify-between gap-3 py-2.5">
+                <dt className="shrink-0 text-muted-foreground">{t('subscriptions.subscriptions.columns.customer', { defaultValue: 'Customer' })}</dt>
+                <dd className="min-w-0 truncate text-right font-medium text-foreground">{partnerSummary}</dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-3 py-2.5">
+                <dt className="shrink-0 text-muted-foreground">{t('subscriptions.subscriptions.columns.state')}</dt>
+                <dd className="min-w-0 truncate text-right font-medium text-foreground">{stateBadge.label}</dd>
+              </div>
+              {healthLabel ? (
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('subscriptions.subscriptions.columns.health')}</dt>
+                  <dd className="min-w-0 truncate text-right text-foreground">{healthLabel}</dd>
+                </div>
+              ) : null}
+              <div className="flex items-baseline justify-between gap-3 py-2.5">
+                <dt className="shrink-0 text-muted-foreground">{t('subscriptions.subscriptions.columns.recurringMonthly')}</dt>
+                <dd className="min-w-0 truncate text-right font-semibold tabular-nums text-foreground">{mrrLabel}</dd>
+              </div>
+              {subCurrencyCode ? (
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('common.currency', { defaultValue: 'Currency' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium tabular-nums text-foreground">{subCurrencyCode}</dd>
+                </div>
+              ) : null}
+              <div className="flex items-baseline justify-between gap-3 py-2.5">
+                <dt className="shrink-0 text-muted-foreground">{t('subscriptions.subscriptions.columns.dateStart')}</dt>
+                <dd className="min-w-0 truncate text-right tabular-nums text-foreground">
+                  {formatSubDate(subscription.dateStart ?? subscription.date_start)}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-3 py-2.5">
+                <dt className="shrink-0 text-muted-foreground">{t('subscriptions.subscriptions.columns.recurringNextDate')}</dt>
+                <dd className="min-w-0 truncate text-right tabular-nums text-foreground">
+                  {formatSubDate(subscription.recurringNextDate ?? subscription.recurring_next_date)}
+                </dd>
+              </div>
+              {billingReady ? (
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('subscriptions.page.unpaidInvoices', { defaultValue: 'Unpaid invoices' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium tabular-nums text-foreground">{unpaidInvoices.length}</dd>
+                </div>
+              ) : null}
+            </dl>
+          </section>
+          <section
+            className={workspaceStyles.surface}
+            aria-label={t('common.related', { defaultValue: 'Related' })}
+          >
+            <div className="border-b border-divider px-4 py-3">
+              <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                {t('common.related', { defaultValue: 'Related' })}
+              </h2>
+            </div>
+            <div className="divide-y divide-divider text-[13px]">
+              <button
+                type="button"
+                onClick={() => setActiveTab('lines')}
+                className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+              >
+                <span className="truncate text-muted-foreground">{t('subscriptions.lines.title', { defaultValue: 'Lines' })}</span>
+                <span className="shrink-0 font-medium tabular-nums text-foreground">{ownLines.length}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('amendments')}
+                className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+              >
+                <span className="truncate text-muted-foreground">{t('subscriptions.amendments.title', { defaultValue: 'Amendments' })}</span>
+                <span className="shrink-0 font-medium tabular-nums text-foreground">{ownAmendments.length}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('billing')}
+                className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+              >
+                <span className="truncate text-muted-foreground">{t('subscriptions.page.billing', { defaultValue: 'Invoices & payments' })}</span>
+                <span className="shrink-0 font-medium tabular-nums text-foreground">
+                  {billingReady ? invoices.length : '—'}
+                </span>
+              </button>
+            </div>
+          </section>
+        </>
+      }
       activeTab={activeTab}
       onTabChange={setActiveTab}
       tabs={[
@@ -359,6 +580,7 @@ function SubscriptionPageLoaded({
               <p className="text-sm text-muted-foreground">{t(nextAction && !canAct(nextAction) ? 'subscriptions.workflow.operatorNeeded' : nextAction ? `subscriptions.workflow.next.${nextAction}` : state === 'closed' ? 'subscriptions.workflow.next.closed' : state === 'draft' && linesState.status === 'ready' && ownLines.length === 0 ? 'subscriptions.workflow.noLines' : !billingReady || linesState.status !== 'ready' ? 'subscriptions.workflow.next.verify' : 'subscriptions.workflow.next.scheduled')}</p>
               <Button variant="outline" size="sm" onClick={() => setActiveTab('billing')}>{t('subscriptions.workflow.reviewBilling')}</Button>
             </section>
+            <SubscriptionLifecycleSummary subscription={subscription} amendments={ownAmendments} amendmentsState={amendmentsState} scope={{ organizationId: orgId, companyId: operatingCompanyId }} />
             <EntityDetail config={detailConfig} data={subscription} />
           </div>,
         },
@@ -376,7 +598,7 @@ function SubscriptionPageLoaded({
         {
           id: 'amendments',
           label: t('subscriptions.amendments.title', { defaultValue: 'Amendments' }),
-          content: (
+          content: amendmentsState.status !== 'ready' ? <SubscriptionSourceNotice state={amendmentsState} /> : (
             <EntityView
               config={{ ...subscriptionAmendmentsTableConfig(t), title: '', description: undefined }}
               data={ownAmendments}
@@ -405,7 +627,7 @@ function SubscriptionPageLoaded({
           id: 'discussion',
           label: t('subscriptions.page.discussion', { defaultValue: 'Discussion' }),
           content: (
-            <div className="grid gap-6 lg:grid-cols-2" data-testid="subscription-discussion">
+            <div className="grid gap-(--group-gap) lg:grid-cols-2" data-testid="subscription-discussion">
               <RecordChatter
                 organizationId={organizationId}
                 resModel="subscription"
@@ -423,10 +645,11 @@ function SubscriptionPageLoaded({
         },
         {
           id: 'audit',
-          label: t('common.audit', { defaultValue: 'Audit' }),
+          label: t('businessHistory.title', { defaultValue: 'History & sources' }),
           content: <RecordAuditTab tableName="subscription" recordId={subscriptionId} />,
         },
       ]}
     />
+    </CurrencyFormatProvider>
   );
 }

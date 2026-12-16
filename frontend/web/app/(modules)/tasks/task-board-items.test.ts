@@ -1,13 +1,42 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { taskAttachmentCounts, taskProgressPercent, toTaskBoardItem } from './task-board-items';
+import { taskAttachmentCounts, taskBoardItemInState, taskProgressPercent, toTaskBoardItem } from './task-board-items';
+import { matchesTaskRecord, taskRecordTarget } from './task-record-link';
+
+test('task link resolves an exact ID only within its active company', () => {
+  const link = { id: '9007199254740993', companyId: '7', view: 'edit' as const };
+  assert.equal(taskRecordTarget(link, 7n), link.id);
+  assert.equal(taskRecordTarget(link, 8n), undefined);
+  assert.equal(taskRecordTarget({ ...link, id: '8e1' }, 7n), undefined);
+});
+
+test('linked task readback verifies record identity and scope without rounding IDs', () => {
+  const row = { id: '9007199254740993', organization_id: '3', companyId: '7' };
+  assert.equal(matchesTaskRecord(row, row.id, 3n, 7n), true);
+  assert.equal(matchesTaskRecord(row, row.id, 3n, 8n), false);
+  assert.equal(matchesTaskRecord(row, row.id, 4n, 7n), false);
+  assert.equal(matchesTaskRecord({ ...row, id: 9007199254740992 }, row.id, 3n, 7n), false);
+});
 
 const lookups = {
   projectNames: new Map([['7', 'Website']]),
   identityLabels: new Map([['abc123', 'Ada Lovelace']]),
   attachmentCounts: new Map([['3', 2]]),
 };
+
+test('optimistic closure and reopening keep column and closed flag consistent', () => {
+  const open = toTaskBoardItem({ id: 1, name: 'Overdue task', state: 'InProgress', priority: '1', isClosed: false }, lookups);
+  for (const state of ['Done', 'Cancelled'] as const) {
+    const closed = taskBoardItemInState(open, state);
+    assert.equal(closed.columnId, state);
+    assert.equal(closed.isClosed, true);
+    const reopened = taskBoardItemInState(closed, 'InProgress');
+    assert.equal(reopened.columnId, 'InProgress');
+    assert.equal(reopened.isClosed, false);
+  }
+  assert.equal(open.isClosed, false);
+});
 
 test('a task row becomes a board item with names, counts and its column', () => {
   const item = toTaskBoardItem(
@@ -59,4 +88,15 @@ test('only live documents on tasks count as attachments', () => {
     { resModel: 'project_task', resId: undefined },
   ]);
   assert.deepEqual([...counts], [['3', 2]]);
+});
+
+test('only registered states count as known, including HTTP wire variants', () => {
+  const task = { id: 8, name: 'Testing', priority: '1', isClosed: false };
+  const wire = toTaskBoardItem({ ...task, state: { changesRequested: [] } }, lookups);
+  assert.equal(wire.columnId, 'ChangesRequested');
+  assert.equal(wire.summaryCompleteness.state, true);
+  for (const state of ['In progress', { Done: [1] }, { tag: 'Done', other: [] }, undefined]) {
+    const item = toTaskBoardItem({ ...task, state }, lookups);
+    assert.equal(item.summaryCompleteness.state, false);
+  }
 });

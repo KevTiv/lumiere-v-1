@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { createCsvImportRequest, csvImportInvalidatesQuery, csvImportRequestBody, csvImportRequestPath, fetchCsvImportReceipt, parseCsvImportReceipt } from "./csv-import-request"
+import { createCsvImportRequest, csvImportInvalidatesQuery, csvImportRequestBody, csvImportRequestPath, fetchCsvImportReceipt, lookupCsvImportReceipt, parseCsvImportReceipt } from "./csv-import-request"
 
 const request = createCsvImportRequest(1n, "account_move", "name\nAda\n", "moves.csv", { companyId: 9007199254740993n }, "a".repeat(32))
 const receipt = {
@@ -23,6 +23,28 @@ test("rejects receipts from another submission or entity", () => {
 })
 test("rejects numeric job IDs even if a response would otherwise look valid", () => {
   assert.throws(() => parseCsvImportReceipt({ ...receipt, jobId: 9007199254740993 }, request))
+})
+test("validates exact accounting record rows and IDs without losing precision", () => {
+  const records = [{ rowNumber: 2, recordId: "9007199254740993" }, { rowNumber: 3, recordId: "19" }]
+  const success = { ...receipt, status: "success", rowsImported: 2, errorRows: 0, errors: [], records }
+  assert.deepEqual(parseCsvImportReceipt(success, request).records, records)
+  assert.throws(() => parseCsvImportReceipt({ ...success, records: [records[0], records[0]] }, request))
+  assert.throws(() => parseCsvImportReceipt({ ...success, records: [{ rowNumber: 4, recordId: "2" }] }, request))
+})
+test("reads exact saved Sales rows from a partial import", () => {
+  const sales = { ...request, entity: "sale_order" }
+  const salesReceipt = { ...receipt, entity: sales.entity, records: [{ recordId: "9007199254740994", rowNumber: 2 }] }
+  assert.deepEqual(parseCsvImportReceipt(salesReceipt, sales).records, salesReceipt.records)
+  assert.throws(() => parseCsvImportReceipt({ ...salesReceipt, records: [] }, sales))
+  assert.throws(() => parseCsvImportReceipt({ ...salesReceipt, status: "failed" }, sales))
+})
+test("binds a durable accounting receipt lookup to the exact content hash", async () => {
+  const hash = "b".repeat(64)
+  assert.equal(await lookupCsvImportReceipt(request, async (url) => {
+    assert.equal(url, `${csvImportRequestPath(request, true)}&contentSha256=${hash}`)
+    return new Response(null, { status: 404 })
+  }, hash), null)
+  await assert.rejects(lookupCsvImportReceipt(request, async () => new Response(null, { status: 409 }), hash), /409/)
 })
 test("rejects errors from a different job and invalid counts", () => {
   assert.throws(() => parseCsvImportReceipt({ ...receipt, errors: [{ ...receipt.errors[0], jobId: "2" }] }, request))
@@ -73,8 +95,57 @@ test("invalidates company reads in frozen submission context", () => {
   assert.equal(csvImportInvalidatesQuery(["purchase-orders", "9007199254740993"], scoped), true)
   assert.equal(csvImportInvalidatesQuery(["purchase-orders", "1"], scoped), false)
 })
+
+test("refreshes Sales custom columns only in the company that received the import", () => {
+  const sales = createCsvImportRequest(1n, "sale_order", "name\nS001", "orders.csv", { companyId: 2n }, "b".repeat(32))
+  assert.equal(csvImportInvalidatesQuery(["sale-orders", "1"], sales), true)
+  assert.equal(csvImportInvalidatesQuery(["sale-order-custom-fields", 1, "2", "actor"], sales), true)
+  assert.equal(csvImportInvalidatesQuery(["sale-order-custom-fields", 1, "3", "actor"], sales), false)
+  assert.equal(csvImportInvalidatesQuery(["sale-order-custom-fields", 5, "2", "actor"], sales), false)
+})
 test("invalid scopes fail before issuing any request", () => {
   assert.throws(() => createCsvImportRequest(1n, "hr_employee", "x", "x.csv", {}, "a".repeat(32)))
   assert.throws(() => createCsvImportRequest(1n, "product", "x", "x.csv", { currencyId: 9007199254740992 }, "a".repeat(32)))
   assert.throws(() => createCsvImportRequest(1n, "product", "x", "x.csv", { companyId: 0n }, "a".repeat(32)))
+})
+
+
+test("workbook imports bind the server source admission to the exact request body", () => {
+  const id = "c".repeat(32)
+  const workbook = createCsvImportRequest(1n, "product", "name\nReviewed", "source.XLSX", { companyId: 2n, currencyId: 3n, sourceAdmissionId: id }, "b".repeat(32))
+  assert.equal(workbook.sourceAdmissionId, id)
+  assert.equal(JSON.parse(csvImportRequestBody(workbook)).sourceAdmissionId, id)
+  assert.throws(() => createCsvImportRequest(1n, "product", "name\nReviewed", "source.xlsx", { companyId: 2n, currencyId: 3n }), /inspect its original source/)
+  assert.throws(() => createCsvImportRequest(1n, "product", "name\nReviewed", "source.csv", { companyId: 2n, currencyId: 3n, sourceAdmissionId: "client-clean" }), /admission identity/)
+  assert.equal(Object.hasOwn(JSON.parse(csvImportRequestBody(request)), "sourceAdmissionId"), false)
+})
+
+test("expanded CSV imports opt into precise, company-bound submitted rows on both submit and recovery", () => {
+  for (const entity of ["mrp_production", "mrp_bom", "mrp_workcenter", "project_project", "project_task", "project_timesheet", "hr_leave", "hr_contract", "hr_payslip"]) {
+    const scoped = { ...request, entity }
+    const saved = {
+      ...receipt, entity, recordsCompanyId: request.companyId,
+      records: [{ rowNumber: 2, recordId: "9007199254740994" }],
+    }
+    assert.equal(JSON.parse(csvImportRequestBody(scoped)).includeSubmittedRows, true)
+    assert.match(csvImportRequestPath(scoped, true), /includeSubmittedRows=true/)
+    assert.deepEqual(parseCsvImportReceipt(saved, scoped).records, saved.records)
+    assert.equal(parseCsvImportReceipt({ ...receipt, entity }, scoped).records, undefined)
+    assert.throws(() => parseCsvImportReceipt({ ...saved, recordsCompanyId: "22" }, scoped))
+    assert.throws(() => parseCsvImportReceipt({ ...saved, records: [] }, scoped))
+    assert.throws(() => parseCsvImportReceipt({ ...saved, status: "rolled_back" }, scoped))
+    assert.throws(() => parseCsvImportReceipt({ ...saved, status: "success" }, scoped))
+    assert.deepEqual(parseCsvImportReceipt({ ...saved, status: "success", totalRows: 1, errorRows: 0, errors: [] }, scoped).records, saved.records)
+    assert.throws(() => parseCsvImportReceipt({ ...saved, records: [{ rowNumber: 3, recordId: "44" }] }, scoped))
+    assert.throws(() => parseCsvImportReceipt({ ...saved, errors: [] }, scoped))
+  }
+})
+
+test("project imports refresh the organization-scoped lists used by Projects", () => {
+  for (const [entity, resource] of [["project_project", "projects"], ["project_task", "tasks"]] as const) {
+    const scoped = { ...request, entity }
+    assert.equal(csvImportInvalidatesQuery([resource, "1"], scoped), true)
+    assert.equal(csvImportInvalidatesQuery([resource, "2"], scoped), false)
+    assert.equal(csvImportInvalidatesQuery(["typed-stdb", resource, "1", "company", "2"], scoped), false)
+  }
 })

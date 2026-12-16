@@ -21,6 +21,7 @@ use crate::error::ApiError;
 use crate::query_exec::{execute_authorized_resource_record, resolve_membership_company_id};
 use crate::session::{load_field_access_context, normalize_identity_hex_for_sql};
 use crate::trusted_context::TrustedOperationContext;
+use crate::wire_format::decimal_id;
 use actions::{has_sod_conflict, work_actions, ActionContext};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -73,6 +74,11 @@ const SOURCES: &[WorkSource] = &[
     WorkSource {
         model: "account_payment",
         resource: "account-payments",
+        module: "accounting",
+    },
+    WorkSource {
+        model: "payment_transaction",
+        resource: "payment-transactions",
         module: "accounting",
     },
     WorkSource {
@@ -271,16 +277,6 @@ pub(crate) struct WorkBoardPage {
     pub command_evidence: Option<Value>,
 }
 
-fn decimal_id(value: &str) -> Option<u64> {
-    if value.is_empty()
-        || !value.bytes().all(|byte| byte.is_ascii_digit())
-        || (value.len() > 1 && value.starts_with('0'))
-    {
-        return None;
-    }
-    value.parse().ok()
-}
-
 fn cell<'a>(row: &'a Value, camel: &str, snake: &str) -> Option<&'a Value> {
     row.get(camel).or_else(|| row.get(snake))
 }
@@ -354,6 +350,17 @@ fn scope_predicate(org: u64, request: &WorkBoardRequest, sources: &[WorkSource])
         "organization_id = {org} AND company_id = {} AND ({models})",
         request.company_id
     )
+}
+
+pub(super) fn payment_posting_task(row: &Value) -> bool {
+    cell(row, "subjectModel", "subject_model").and_then(Value::as_str)
+        == Some("payment_transaction")
+        && guarded_actions::guarded_action(row).is_some_and(|action| {
+            matches!(
+                action.key,
+                lumiere_contracts::bindings::GuardedActionKey::PostPaymentTransaction
+            )
+        })
 }
 
 /// Return an authorized page, preserving the canonical task/revision shape.

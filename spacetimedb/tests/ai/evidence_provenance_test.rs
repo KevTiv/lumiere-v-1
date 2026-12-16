@@ -864,6 +864,7 @@ pub fn test_recollected_source_stays_unverified(ctx: &ReducerContext) -> Result<
         write_uid: Identity::from_byte_array([7; 32]),
         write_date: ctx.timestamp,
         metadata: None,
+        last_message_micros: 0,
     });
     let mut not_owned = contribution("unverified_recollection");
     not_owned.session_ref = "not-owned-session".into();

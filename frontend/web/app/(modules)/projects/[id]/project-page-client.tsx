@@ -1,5 +1,7 @@
 'use client';
 
+import { RelatedProductionJobs } from '../../../../components/related-production-jobs';
+import { AskAboutWorkspaceRecord } from '../../../../components/ask-about-record-button';
 import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -47,7 +49,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@lumiere/ui/components/dropdown-menu';
-import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { PageSkeleton } from '@lumiere/ui/components/skeleton';
+import { formatTimestampLike, humanizeEnumValue } from '@lumiere/ui/lib/entity-row-values';
+import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
 import { useContacts } from '@lumiere/query-hooks/hooks/crm';
 import { usePricelists } from '@lumiere/query-hooks/hooks/sales';
 import {
@@ -67,8 +71,10 @@ import { hasValidOrganizationId, orgBigInts } from '@/lib/org-scoped';
 import { projectsParamsToJson, toCreateProjectParams, toUpdateProjectParams } from '@/lib/projects-create-params';
 import { archiveAction, archiveTargetActive, duplicateName } from '@/lib/record-standard-actions';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
+import { projectTaskState } from '@lumiere/erp-shared/state-registry';
+import { taskStateChanges } from '@lumiere/query-hooks/hooks/task-state-command';
+import { taskStateOptions } from '@lumiere/ui/lib/project-task-state';
 import {
-  TASK_BOARD_STATES,
   getProjectFieldValue,
   hoursLogged,
   projectStatusTag,
@@ -133,7 +139,12 @@ function ProjectPageLoaded({
     () => (projects as unknown as Row[]).find((row) => String(row.id) === projectId),
     [projects, projectId],
   );
-  const ownTasks = useMemo(() => rowsOfProject(tasks as unknown as Row[], projectId), [tasks, projectId]);
+  const ownTasks = useMemo(
+    () => rowsOfProject(tasks as unknown as Row[], projectId).map((row): Row => ({
+      ...row, state: projectTaskState.id(row.state),
+    })),
+    [tasks, projectId],
+  );
   const ownTimesheets = useMemo(() => rowsOfProject(timesheets as unknown as Row[], projectId), [timesheets, projectId]);
 
   const navigation = useRecordNavigation<Row>({
@@ -161,11 +172,11 @@ function ProjectPageLoaded({
   if (!project) {
     if (isLoading) {
       return (
-        <div className="space-y-4" data-testid="project-page-loading">
-          <Skeleton className="h-6 w-64" />
-          <Skeleton className="h-10 w-96" />
-          <Skeleton className="h-64 w-full" />
-        </div>
+        <PageSkeleton
+          kind="record"
+          aria-label={t('common.loading')}
+          data-testid="project-page-loading"
+        />
       );
     }
     return (
@@ -177,7 +188,7 @@ function ProjectPageLoaded({
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <Button variant="outline" render={<Link href={buildModuleTabHref('projects', 'projects')} />} nativeButton={false}>
+          <Button variant="outline" size="sm" render={<Link href={buildModuleTabHref('projects', 'projects')} />} nativeButton={false}>
             {t('projects.page.backToProjects', { defaultValue: 'Back to projects' })}
           </Button>
         </EmptyContent>
@@ -191,6 +202,30 @@ function ProjectPageLoaded({
   const hours = hoursLogged(ownTimesheets);
   const partnerId = project.partnerId ?? project.partner_id;
   const partner = (contacts as unknown as Row[]).find((row) => String(row.id) === String(partnerId));
+  const pricelistId = project.pricelistId ?? project.pricelist_id;
+  const pricelist = (pricelists as unknown as Row[]).find((row) => String(row.id) === String(pricelistId));
+  const pricelistLabel = pricelist ? String(pricelist.name ?? pricelistId) : undefined;
+  const allocatedRaw = project.allocatedHours ?? project.allocated_hours;
+  const allocatedHours =
+    allocatedRaw != null && allocatedRaw !== '' && Number.isFinite(Number(allocatedRaw))
+      ? Number(allocatedRaw)
+      : null;
+  const formatProjectDate = (value: unknown): string | null => {
+    if (value == null || value === '') return null;
+    if (typeof value === 'number' || typeof value === 'bigint') {
+      const numeric = Number(value);
+      if (!Number.isFinite(numeric) || numeric === 0) return null;
+      const date = numeric > 1e14 ? new Date(numeric / 1000) : formatTimestampLike(numeric);
+      return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString() : null;
+    }
+    const date = formatTimestampLike(value);
+    return date ? date.toLocaleDateString() : null;
+  };
+  const startDateLabel = formatProjectDate(project.dateStart ?? project.date_start);
+  const endDateLabel = formatProjectDate(project.dateEnd ?? project.date_end);
+  const billTypeRaw = String(project.billType ?? project.bill_type ?? '').trim();
+  const billTypeLabel = billTypeRaw ? humanizeEnumValue(billTypeRaw) : null;
+  const partnerLabel = partner ? String(partner.name ?? partner.displayName ?? '').trim() : '';
 
   const table = projectsTableConfig(t);
   const columns = table.view.mode === 'table' ? table.view.columns : [];
@@ -208,16 +243,9 @@ function ProjectPageLoaded({
     ],
   };
 
-  const stateLabels: Record<string, string> = {
-    InProgress: t('projects.tasks.states.InProgress', { defaultValue: 'In progress' }),
-    ChangesRequested: t('projects.tasks.states.ChangesRequested', { defaultValue: 'Changes requested' }),
-    Approved: t('projects.tasks.states.Approved', { defaultValue: 'Approved' }),
-    Done: t('projects.tasks.states.Done', { defaultValue: 'Done' }),
-    Cancelled: t('projects.tasks.states.Cancelled', { defaultValue: 'Cancelled' }),
-  };
-  const boardColumns = TASK_BOARD_STATES.map((state, index) => ({
-    id: state,
-    title: stateLabels[state] ?? state,
+  const boardColumns = taskStateOptions(t).map(({ value, label }, index) => ({
+    id: value,
+    title: label,
     colorClass: ['bg-info', 'bg-warning', 'bg-category-3', 'bg-success', 'bg-destructive'][index],
   }));
 
@@ -266,6 +294,7 @@ function ProjectPageLoaded({
 
   return (
     <>
+      <RelatedProductionJobs source="project" recordId={String(projectId)} companyId={operatingCompanyId} />
       <RecordPage
         testIdPrefix="project"
         breadcrumbs={[
@@ -300,6 +329,8 @@ function ProjectPageLoaded({
         }
         actions={
           <>
+            <AskAboutWorkspaceRecord actionKey="projects.project.open" recordId={projectId}
+              companyId={project.companyId ?? project.company_id} label={label} activeTab={activeTab} />
             <Button size="sm" data-testid="project-edit" onClick={() => setEditing(true)}>
               {t('projects.page.edit', { defaultValue: 'Edit' })}
             </Button>
@@ -325,6 +356,122 @@ function ProjectPageLoaded({
                 ) : null}
               </DropdownMenuContent>
             </DropdownMenu>
+          </>
+        }
+        rail={
+          <>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('common.summary', { defaultValue: 'Summary' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('common.summary', { defaultValue: 'Summary' })}
+                </h2>
+              </div>
+              <dl className="divide-y divide-divider px-4 text-[13px]">
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('common.status', { defaultValue: 'Status' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{status || '—'}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('projects.projects.columns.partner', { defaultValue: 'Customer' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{partnerLabel || '—'}</dd>
+                </div>
+                {pricelistLabel ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('projects.projects.columns.pricelist', { defaultValue: 'Pricelist' })}</dt>
+                    <dd className="min-w-0 truncate text-right text-foreground">{pricelistLabel}</dd>
+                  </div>
+                ) : null}
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('projects.page.hoursLogged', { defaultValue: 'Hours logged' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium tabular-nums text-foreground">{`${hours} h`}</dd>
+                </div>
+                {allocatedHours != null ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('projects.page.allocatedHours', { defaultValue: 'Allocated' })}</dt>
+                    <dd className="min-w-0 truncate text-right tabular-nums text-foreground">{`${allocatedHours} h`}</dd>
+                  </div>
+                ) : null}
+                {startDateLabel ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('projects.page.startDate', { defaultValue: 'Start date' })}</dt>
+                    <dd className="min-w-0 truncate text-right tabular-nums text-foreground">{startDateLabel}</dd>
+                  </div>
+                ) : null}
+                {endDateLabel ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('projects.page.endDate', { defaultValue: 'End date' })}</dt>
+                    <dd className="min-w-0 truncate text-right tabular-nums text-foreground">{endDateLabel}</dd>
+                  </div>
+                ) : null}
+                {billTypeLabel ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('projects.page.billType', { defaultValue: 'Billing' })}</dt>
+                    <dd className="min-w-0 truncate text-right text-foreground">{billTypeLabel}</dd>
+                  </div>
+                ) : null}
+                {project.active === false ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('projects.page.state', { defaultValue: 'State' })}</dt>
+                    <dd className="min-w-0 truncate text-right font-medium text-muted-foreground">
+                      {t('projects.page.archivedBadge', { defaultValue: 'Archived' })}
+                    </dd>
+                  </div>
+                ) : null}
+              </dl>
+            </section>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('common.related', { defaultValue: 'Related' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('common.related', { defaultValue: 'Related' })}
+                </h2>
+              </div>
+              <div className="divide-y divide-divider text-[13px]">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('tasks')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('projects.tasks.title', { defaultValue: 'Tasks' })}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">{ownTasks.length}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('board')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('projects.page.board', { defaultValue: 'Board' })}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">{ownTasks.length}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('timesheets')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('projects.timesheets.title', { defaultValue: 'Timesheets' })}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">{ownTimesheets.length}</span>
+                </button>
+                <Link
+                  href="/tasks"
+                  className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('projects.page.openTasksBoard', { defaultValue: 'Open tasks board' })}</span>
+                  <span className="shrink-0 font-medium text-primary">→</span>
+                </Link>
+                <Link
+                  href={buildModuleTabHref('projects', 'projects')}
+                  className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('projects.page.allProjects', { defaultValue: 'All projects' })}</span>
+                  <span className="shrink-0 font-medium text-primary">→</span>
+                </Link>
+              </div>
+            </section>
           </>
         }
         activeTab={activeTab}
@@ -366,7 +513,9 @@ function ProjectPageLoaded({
                   )}
                   onMove={async ({ itemId, toColumnId }) => {
                     try {
-                      await updateTaskState.mutateAsync({ taskId: itemId, state: toColumnId });
+                      const changes = taskStateChanges(ownTasks, [itemId], toColumnId);
+                      if (!changes) throw new Error(t('tasks.board.moveFailed'));
+                      if (changes[0]) await updateTaskState.mutateAsync(changes[0]);
                     } catch (error) {
                       showWorkflowToast({
                         kind: 'error',

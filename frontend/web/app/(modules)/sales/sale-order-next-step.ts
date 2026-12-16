@@ -5,7 +5,8 @@ export type SaleOrderNextStep = 'add-products' | 'send' | 'accept' | 'confirm' |
 /** Presentation advice only. Canonical workflow actions and reducers still decide eligibility. */
 export function saleOrderNextStep(order: RowValueMap, lines: readonly RowValueMap[], linesReady: boolean): SaleOrderNextStep {
   const state = saleOrderState(order);
-  if (state === 'Cancel' || state === 'Cancelled') return 'cancelled';
+  if (!state) return 'unavailable';
+  if (state === 'Cancelled') return 'cancelled';
   if (state === 'ToApprove') return 'approval';
   if (isSaleOrderLocked(order)) return 'locked';
   if (!linesReady) return 'unavailable';

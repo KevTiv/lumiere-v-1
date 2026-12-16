@@ -9,10 +9,11 @@
     "./module-contract": "./src/contract/module-draft.ts",
     "./preview-contract": "./src/contract/preview-contract.ts",
     "./preview-decoder": "./src/preview-decoder.ts",
-    "./saved-draft-decoder": "./src/saved-draft-decoder.ts"
+    "./saved-draft-decoder": "./src/saved-draft-decoder.ts",
+    "./personal-page-layout": "./src/personal-page-layout.ts"
   },
   "dependencies": {
-    "@lumiere/contracts": "file:../../vendor/lumiere-contracts-0.3.157.tgz",
+    "@lumiere/contracts": "file:../../vendor/lumiere-contracts-0.3.197.tgz",
     "ajv": "8.18.0"
   },
   "scripts": {
@@ -24,5 +25,8 @@
     "json-schema-to-typescript": "15.0.4",
     "tsx": "^4.20.5",
     "typescript": "^5.5.0"
+  },
+  "engines": {
+    "node": "26.x"
   }
 }

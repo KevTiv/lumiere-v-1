@@ -70,12 +70,31 @@ test.describe("COV-08 closed accounting period", { tag: ["@p0", "@cov08"] }, () 
     if (periodId == null) throw new Error("created period not found")
     await callReducerOwner("open_account_period", [organizationId, companyId, periodId])
 
-    // Operator: draft a journal entry dated inside the open period.
+    // A draft blocks period close. Close the empty period first so this test
+    // exercises the posting lock on a subsequently backdated journal entry.
+    await gotoModule(page, "/accounting?tab=account-periods", "accounting")
+    await openAccountingTab(page, "account-periods")
+    const periodRow = page.getByTestId(`entity-row-${periodId}`)
+    await expect(periodRow).toContainText(periodName)
+    await periodRow.click()
+    const editDialog = page.getByRole("dialog")
+    await expect(editDialog).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(editDialog).toBeHidden()
+    const [closed] = await Promise.all([
+      page.waitForResponse((res) => matchesOperationResponse(res, "close_account_period"), { timeout: 30_000 }),
+      page.getByTestId("entity-action-ap-close").click(),
+    ])
+    expect(closed.ok(), await closed.text()).toBe(true)
+    await expect.poll(async () => {
+      const period = (await rows(page, "account-periods")).find((row) => scalarQueryId(row.id) === periodId)
+      return tag(period?.state)
+    }).toBe("Closed")
+
     const ref = smokeName("cov08cp-entry")
     const knownMoveIds = new Set((await rows(page, "account-moves")).map((row) => scalarQueryId(row.id)))
     await gotoModule(page, "/accounting", "accounting")
     await waitForBffQueryMinRows(page, "/api/query/account-journals")
-    await page.waitForTimeout(2_000)
     await page.getByTestId("quick-action-journal_entry").click()
     await expect(page.getByTestId("form-modal-new-journal-entry")).toBeVisible()
     await fillField(page, "date", `${year}-01-15`)
@@ -117,21 +136,6 @@ test.describe("COV-08 closed accounting period", { tag: ["@p0", "@cov08"] }, () 
       ])
       expect(added.ok(), await added.text()).toBe(true)
     }
-
-    // Operator: close the period.
-    await openAccountingTab(page, "account-periods")
-    const periodRow = page.getByTestId(`entity-row-${periodId}`)
-    await expect(periodRow).toContainText(periodName)
-    await periodRow.click()
-    const editDialog = page.getByRole("dialog")
-    await expect(editDialog).toBeVisible()
-    await page.keyboard.press("Escape")
-    await expect(editDialog).toBeHidden()
-    const [closed] = await Promise.all([
-      page.waitForResponse((res) => matchesOperationResponse(res, "close_account_period"), { timeout: 30_000 }),
-      page.getByTestId("entity-action-ap-close").click(),
-    ])
-    expect(closed.ok(), await closed.text()).toBe(true)
 
     // Operator: try to post the entry. The closed period refuses it.
     await gotoModule(page, `/accounting?tab=journal-entries&filter=${encodeURIComponent(`id:${entryId}`)}`, "accounting")

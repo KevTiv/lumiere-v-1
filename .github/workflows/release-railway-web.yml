@@ -8,7 +8,7 @@ on:
         required: true
         type: string
 concurrency:
-  group: railway-web-production
+  group: railway-stack-production
   cancel-in-progress: false
 
 permissions:
@@ -25,7 +25,7 @@ jobs:
   release:
     name: Build and deploy production
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     environment:
       name: production
     env:
@@ -98,6 +98,8 @@ jobs:
           fi
 
           test -f "$runtime_root/frontend/web/server.js"
+          node frontend/web/scripts/write-release-acceptance-manifest.mjs \
+            "$runtime_root/frontend/web/release-acceptance.json" "$(git rev-parse HEAD)"
           cp .github/railway/web-standalone.Dockerfile "$dockerfile"
           cp frontend/web/scripts/doppler-entrypoint.sh "$release_root/frontend/web/doppler-entrypoint.sh"
 

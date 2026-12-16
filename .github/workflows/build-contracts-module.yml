@@ -18,6 +18,16 @@ on:
         required: false
         default: ''
         type: string
+      alpha_additional_tenant_approval:
+        description: Exact identity:source-organization-id:target-code exception; empty denies
+        required: false
+        default: ''
+        type: string
+      persistent_platform_operator:
+        description: Exact identity:organization-id:company-id:approval-reference enrollment policy; empty denies
+        required: false
+        default: ''
+        type: string
 
 env:
   CONTRACTS_MODULE_ARTIFACT: contracts-module
@@ -29,10 +39,12 @@ jobs:
     # Release and pull-request validation can start for the same branch at the
     # same time. Serialize only this build job so the first caller fills the
     # exact-source cache and the second caller restores it instead of compiling
-    # the same WASM again.
+    # the same WASM again. Keep every pending caller: the default single-slot
+    # queue can replace a waiting release when another CI request arrives.
     concurrency:
       group: contracts-module-${{ github.head_ref || github.ref_name }}
       cancel-in-progress: false
+      queue: max
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,8 +58,10 @@ jobs:
         id: alpha-policy
         env:
           ALPHA_FOUNDER_IDENTITIES: ${{ inputs.alpha_founder_identities }}
+          ALPHA_ADDITIONAL_TENANT_APPROVAL: ${{ inputs.alpha_additional_tenant_approval }}
+          PERSISTENT_PLATFORM_OPERATOR: ${{ inputs.persistent_platform_operator }}
         run: |
-          policy_hash="$(printf '%s' "$ALPHA_FOUNDER_IDENTITIES" | sha256sum | cut -d ' ' -f 1)"
+          policy_hash="$(printf '%s\0%s\0%s' "$ALPHA_FOUNDER_IDENTITIES" "$ALPHA_ADDITIONAL_TENANT_APPROVAL" "$PERSISTENT_PLATFORM_OPERATOR" | sha256sum | cut -d ' ' -f 1)"
           echo "digest=$policy_hash" >> "$GITHUB_OUTPUT"
 
       - name: Restore compiled contracts module
@@ -55,7 +69,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ci/contracts-module.wasm
-          key: contracts-module-v5-${{ inputs.production && 'production-lean' || 'development-fixtures' }}-${{ steps.alpha-policy.outputs.digest }}-${{ runner.os }}-${{ hashFiles('spacetimedb/src/**', 'spacetimedb/tests/**', 'spacetimedb/assets/**', 'spacetimedb/Cargo.toml', 'spacetimedb/Cargo.lock', 'crates/presentation-core/src/**', 'crates/presentation-core/Cargo.toml', 'crates/policy-core/src/**', 'crates/policy-core/Cargo.toml', 'lumiere-codegen/storage-policy-manifest.json', 'crates/stdb-auth/assets/resource_registry.json') }}
+          key: contracts-module-v5-${{ inputs.production && 'production-lean' || 'development-fixtures' }}-${{ steps.alpha-policy.outputs.digest }}-${{ runner.os }}-${{ hashFiles('spacetimedb/src/**', 'spacetimedb/tests/**', 'spacetimedb/assets/**', 'spacetimedb/Cargo.toml', 'spacetimedb/Cargo.lock', 'crates/presentation-core/src/**', 'crates/presentation-core/Cargo.toml', 'crates/policy-core/src/**', 'crates/policy-core/Cargo.toml', 'crates/file-inspection/src/**', 'crates/file-inspection/Cargo.toml', 'crates/report-schedule/src/**', 'crates/report-schedule/Cargo.toml', 'lumiere-codegen/storage-policy-manifest.json', 'crates/stdb-auth/assets/resource_registry.json') }}
 
       - uses: Swatinem/rust-cache@v2
         if: steps.contracts-module.outputs.cache-hit != 'true'
@@ -70,6 +84,8 @@ jobs:
         env:
           LUMIERE_ENABLE_DEV_REDUCERS: '0'
           LUMIERE_ALPHA_FOUNDER_IDENTITIES: ${{ inputs.alpha_founder_identities }}
+          LUMIERE_ALPHA_ADDITIONAL_TENANT_APPROVAL: ${{ inputs.alpha_additional_tenant_approval }}
+          LUMIERE_PERSISTENT_PLATFORM_OPERATOR: ${{ inputs.persistent_platform_operator }}
         run: |
           if [[ '${{ inputs.production }}' == 'true' ]]; then
             make contracts-module-production-ci

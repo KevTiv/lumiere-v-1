@@ -70,23 +70,24 @@ fn build_embedder(config: &Config) -> Result<Arc<dyn EmbedProvider>> {
             let key = config.mistral_api_key.as_deref().ok_or_else(|| {
                 anyhow::anyhow!("MISTRAL_API_KEY required when EMBEDDING_PROVIDER=mistral")
             })?;
-            Ok(Arc::new(MistralEmbed::new(key)))
+            Ok(Arc::new(MistralEmbed::new(key)?))
         }
         "gemini" => {
             let key = config.google_api_key.as_deref().ok_or_else(|| {
                 anyhow::anyhow!("GOOGLE_API_KEY required when EMBEDDING_PROVIDER=gemini")
             })?;
-            Ok(Arc::new(GeminiEmbed::new(key, &config.gemini_embed_model)))
+            Ok(Arc::new(GeminiEmbed::new(key, &config.gemini_embed_model)?))
         }
-        _ => Ok(Arc::new(OllamaEmbed::new(
+        "ollama" => Ok(Arc::new(OllamaEmbed::new(
             &config.ollama_url,
             &config.ollama_embed_model,
-        ))),
+        )?)),
+        _ => anyhow::bail!("unsupported embedding provider"),
     }
 }
 
 /// Build provider instances from config.
-pub fn build(config: &Config, http: reqwest::Client) -> Result<Providers> {
+pub fn build(config: &Config) -> Result<Providers> {
     let embedder = build_embedder(config)?;
 
     let vision: Arc<dyn VisionProvider> = match config.vision_provider.as_str() {
@@ -95,12 +96,13 @@ pub fn build(config: &Config, http: reqwest::Client) -> Result<Providers> {
             let key = config.mistral_api_key.as_deref().ok_or_else(|| {
                 anyhow::anyhow!("MISTRAL_API_KEY required when VISION_PROVIDER=mistral")
             })?;
-            Arc::new(MistralVision::new(key))
+            Arc::new(MistralVision::with_model(key, &config.mistral_ocr_model)?)
         }
-        _ => Arc::new(OllamaVision::new(
+        "ollama" => Arc::new(OllamaVision::new(
             &config.ollama_url,
             &config.ollama_vision_model,
         )),
+        _ => anyhow::bail!("unsupported vision provider"),
     };
 
     let parser: Arc<dyn DocumentParser> = match config.document_parser.as_str() {
@@ -113,10 +115,9 @@ pub fn build(config: &Config, http: reqwest::Client) -> Result<Providers> {
 
     let llm: Arc<dyn LlmCompletion> = Arc::new(LlmClient::from_config(config)?);
     let web_search: Arc<dyn WebSearchProvider> = Arc::from(build_web_search(
-        http.clone(),
         &config.web_search_provider,
         config.web_search_api_key.as_deref(),
-    ));
+    )?);
 
     tracing::info!(
         embed = config.embedding_provider,

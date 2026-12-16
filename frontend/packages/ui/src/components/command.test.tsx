@@ -1,6 +1,6 @@
-import { cleanup, render, screen, within } from "@testing-library/react"
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, expect, it } from "vitest"
-import { CommandDialog } from "./command"
+import { Command, CommandDialog, CommandInput } from "./command"
 
 afterEach(cleanup)
 
@@ -13,4 +13,17 @@ it("keeps the command palette name and description inside the active modal", asy
   const description = document.getElementById(descriptionId!)
   expect(dialog.contains(description)).toBe(true)
   expect(description?.textContent).toBe("Search Finance records")
+})
+
+it("focuses the search input when the command palette opens", async () => {
+  render(
+    <CommandDialog open>
+      <Command label="Search commands">
+        <CommandInput />
+      </Command>
+    </CommandDialog>,
+  )
+
+  const search = await screen.findByRole("combobox", { name: "Search commands" })
+  await waitFor(() => expect(document.activeElement).toBe(search))
 })

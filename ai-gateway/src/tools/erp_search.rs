@@ -2,9 +2,11 @@ use serde_json::{json, Value};
 
 use crate::{
     harness::{
-        fetch_authorized_live_snapshots, resolve_snapshot_candidates, HARNESS_MAX_LIVE_SNAPSHOTS,
+        fetch_authorized_live_snapshots,
+        record_lookup::{lookup_record_candidates, RecordLookup},
+        resolve_snapshot_candidates, HARNESS_MAX_LIVE_SNAPSHOTS,
     },
-    retrieval_policy::optional_retrieval,
+    retrieval_policy::{optional_retrieval, RetrievalOutcome},
     tools::types::{live_snapshot_citation, ToolContext, ToolOutput, ToolResult},
 };
 
@@ -53,6 +55,32 @@ pub async fn execute(ctx: &ToolContext, input: &Value) -> ToolResult {
         .filter(|s| !s.is_empty())
         .ok_or_else(|| anyhow::anyhow!("query is required"))?;
 
+    match lookup_record_candidates(&ctx.state, actor, ctx.org_id, ctx.company_id, query, None)
+        .await?
+    {
+        RecordLookup::NotRequested => {}
+        RecordLookup::Match(candidate) => {
+            let snapshots = fetch_authorized_live_snapshots(
+                &ctx.state,
+                actor,
+                ctx.org_id,
+                ctx.company_id,
+                &[candidate],
+            )
+            .await?;
+            return Ok(build_authorized_output(snapshots, false));
+        }
+        result @ (RecordLookup::NotFound(_) | RecordLookup::Ambiguous(_)) => {
+            let mut output = build_authorized_output(Vec::new(), false);
+            output.summary = if matches!(result, RecordLookup::Ambiguous(_)) {
+                "More than one record matches. Use the exact record reference.".into()
+            } else {
+                "No matching record was available in this company.".into()
+            };
+            return Ok(output);
+        }
+    }
+
     let limit = input
         .get("limit")
         .and_then(|v| v.as_u64())
@@ -65,12 +93,35 @@ pub async fn execute(ctx: &ToolContext, input: &Value) -> ToolResult {
         .map(|v| v as f32)
         .or(Some(0.65));
 
+    use crate::routes::context::{admitted_query_vector, DocumentSearch, QueryPurpose};
+    let query_vector = admitted_query_vector(
+        &ctx.state,
+        actor,
+        ctx.org_id,
+        ctx.company_id,
+        query,
+        QueryPurpose::Erp,
+        None,
+    )
+    .await;
+    if let Err(error) = &query_vector {
+        let diagnostic = crate::routes::context::query_embedding_diagnostic(error);
+        tracing::warn!(
+            org_id = ctx.org_id,
+            company_id = ctx.company_id,
+            stage = diagnostic.stage,
+            reason = diagnostic.reason,
+            stdb_status = diagnostic.stdb_status,
+            detail = diagnostic.detail,
+            "ERP search query embedding unavailable"
+        );
+    }
     let mut retrieval_degraded = false;
-    let company_result = match ctx.providers().embedder.embed(query).await {
-        Ok(query_vector) => {
+    let company_result = match &query_vector {
+        Ok(query) if query.documents == DocumentSearch::Ready => {
             ctx.vector_store()
                 .search(
-                    query_vector,
+                    query.vector.clone(),
                     ctx.org_id,
                     ctx.company_id,
                     None,
@@ -79,7 +130,8 @@ pub async fn execute(ctx: &ToolContext, input: &Value) -> ToolResult {
                 )
                 .await
         }
-        Err(error) => Err(error),
+        Ok(query) if query.documents == DocumentSearch::Skipped => Ok(Vec::new()),
+        _ => Err(anyhow::anyhow!("admitted evidence query unavailable")),
     };
     if let Err(error) = &company_result {
         tracing::warn!(error = %error, "ERP semantic retrieval unavailable");
@@ -88,17 +140,27 @@ pub async fn execute(ctx: &ToolContext, input: &Value) -> ToolResult {
     retrieval_degraded |= company_outcome.degraded;
     let company_hits = company_outcome.value;
 
-    let org_result = if ctx.org_id > 0 {
-        ctx.rig()
-            .search_scope(ctx.org_id, ctx.company_id, query, limit as usize)
+    let org_result = match query_vector {
+        Ok(query) if query.activity_ready => {
+            crate::routes::context::search_authorized_activity(
+                &ctx.state,
+                actor,
+                ctx.org_id,
+                ctx.company_id,
+                query,
+                limit as usize,
+            )
             .await
-    } else {
-        Ok(Vec::new())
+        }
+        _ => Err(anyhow::anyhow!("admitted activity query unavailable")),
     };
-    if let Err(error) = &org_result {
+    let org_outcome = org_result.unwrap_or_else(|error| {
         tracing::warn!(error = %error, "ERP activity retrieval unavailable");
-    }
-    let org_outcome = optional_retrieval(org_result);
+        RetrievalOutcome {
+            value: Vec::new(),
+            degraded: true,
+        }
+    });
     retrieval_degraded |= org_outcome.degraded;
     let org_hits = org_outcome.value;
 

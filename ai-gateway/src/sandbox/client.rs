@@ -1,17 +1,43 @@
 use std::time::Duration;
 
 use anyhow::{bail, ensure, Context, Result};
+use lumiere_policy_core::tenant_privacy::ProtectedOperation;
 use reqwest::{header::HeaderValue, Method, Url};
 use serde::{de::DeserializeOwned, Serialize};
 
 use crate::harness::ActorCredentials;
 
 use super::protocol::{
-    is_hash, DatasetEnvelope, DatasetHandle, DatasetIssueRequest, ExecutionEnvelope,
-    ExecutionRequest, ExecutionSnapshot, SandboxScope, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES,
+    is_hash, ArtifactEnvelope, ArtifactRecord, DatasetEnvelope, DatasetHandle, DatasetIssueRequest,
+    ExecutionEnvelope, ExecutionRequest, ExecutionSnapshot, SandboxScope, MAX_REQUEST_BYTES,
+    MAX_RESPONSE_BYTES,
 };
 
 const CONTROLLER_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Retain this identity across an uncertain dispatch. Reads and cancellation
+/// verify the original operation, program digest, input handle and profile.
+pub(crate) struct ReviewedExecution(ExecutionRequest);
+
+impl ReviewedExecution {
+    pub(crate) fn new(
+        scope: SandboxScope,
+        operation: ProtectedOperation,
+        dataset: &DatasetHandle,
+        profile_ref: String,
+    ) -> Result<Self> {
+        Ok(Self(ExecutionRequest::reviewed(
+            scope,
+            operation,
+            dataset,
+            profile_ref,
+        )?))
+    }
+
+    pub(crate) fn request_key(&self) -> &str {
+        &self.0.request_key
+    }
+}
 
 /// The trusted controller endpoint is deployment configuration. This type is
 /// never deserialized from a model request and deliberately has no Debug impl
@@ -142,6 +168,45 @@ impl SandboxControllerClient {
         self.submit(&request).await
     }
 
+    pub(crate) async fn issue_reviewed_dataset(
+        &self,
+        scope: SandboxScope,
+        operation: ProtectedOperation,
+        rows: Vec<serde_json::Value>,
+    ) -> Result<DatasetHandle> {
+        super::require_production_admission()?;
+        self.issue_dataset(&DatasetIssueRequest::reviewed(scope, operation, rows)?)
+            .await
+    }
+
+    pub(crate) async fn execute_reviewed(
+        &self,
+        execution: &ReviewedExecution,
+    ) -> Result<ExecutionSnapshot> {
+        super::require_production_admission()?;
+        self.submit(&execution.0).await
+    }
+
+    pub(crate) async fn inspect_reviewed(
+        &self,
+        execution: &ReviewedExecution,
+    ) -> Result<ExecutionSnapshot> {
+        let request = &execution.0;
+        let snapshot = self.inspect(&request.scope, &request.request_key).await?;
+        snapshot.validate_against(request)?;
+        Ok(snapshot)
+    }
+
+    pub(crate) async fn cancel_reviewed(
+        &self,
+        execution: &ReviewedExecution,
+    ) -> Result<ExecutionSnapshot> {
+        let request = &execution.0;
+        let snapshot = self.cancel(&request.scope, &request.request_key).await?;
+        snapshot.validate_against(request)?;
+        Ok(snapshot)
+    }
+
     async fn submit(&self, request: &ExecutionRequest) -> Result<ExecutionSnapshot> {
         // No retry middleware: a connection failure may occur after dispatch.
         // The durable governed capability owner must inspect this exact key
@@ -196,6 +261,62 @@ impl SandboxControllerClient {
             "sandbox inspection scope or identity mismatch"
         );
         Ok(envelope.execution)
+    }
+
+    /// Reopen one exact validated output; this never executes a program or
+    /// revives an expired dataset. Current controller authorization still applies.
+    pub(crate) async fn read_artifact(
+        &self,
+        execution: &ExecutionSnapshot,
+        artifact_hash: &str,
+    ) -> Result<ArtifactRecord> {
+        super::require_production_admission()?;
+        self.read_artifact_bound(execution, artifact_hash).await
+    }
+
+    async fn read_artifact_bound(
+        &self,
+        execution: &ExecutionSnapshot,
+        artifact_hash: &str,
+    ) -> Result<ArtifactRecord> {
+        execution.validate_metadata()?;
+        self.ensure_scope(&execution.scope)?;
+        ensure!(is_hash(artifact_hash), "sandbox artifact hash is invalid");
+        let expected = execution
+            .artifacts
+            .iter()
+            .find(|artifact| artifact.sha256 == artifact_hash)
+            .context("sandbox artifact is not part of the validated execution")?;
+        let url = self
+            .base
+            .join(&format!(
+                "v1/executions/{}/artifacts/{artifact_hash}",
+                execution.request_key
+            ))
+            .context("construct sandbox artifact URL")?;
+        let response = self
+            .http
+            .get(url)
+            .header("x-lumiere-sandbox-secret", self.secret.clone())
+            .header(
+                reqwest::header::AUTHORIZATION,
+                self.actor_authorization.clone(),
+            )
+            .header("x-stdb-identity", self.actor_identity_header.clone())
+            .query(&execution.scope)
+            .send()
+            .await
+            .map_err(|_| anyhow::anyhow!("sandbox artifact transport failed"))?;
+        let envelope: ArtifactEnvelope = decode(response).await?;
+        ensure!(
+            envelope.scope == execution.scope && envelope.request_key == execution.request_key,
+            "sandbox artifact scope or execution substitution denied"
+        );
+        ensure!(
+            envelope.artifact == *expected,
+            "sandbox artifact substitution denied"
+        );
+        Ok(envelope.artifact)
     }
 
     pub(crate) async fn cancel(
@@ -402,6 +523,97 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reviewed_transport_sends_only_selected_computation_and_checks_pinned_reply() {
+        let cases = [
+            (
+                ProtectedOperation::ProductDiscountComparisonV1,
+                r#"{"outcome":"winner","index":1}"#,
+            ),
+            (ProtectedOperation::ExpensePostingReviewV1, ""),
+        ];
+        for (operation, product_content) in cases {
+            let definition = super::super::reviewed::definition(operation).unwrap();
+            let fixture: Value = serde_json::from_str(include_str!(
+                "../../../sandbox-controller/test/fixtures/expense-posting-review-v1.json"
+            ))
+            .unwrap();
+            let rows = if operation == ProtectedOperation::ExpensePostingReviewV1 {
+                fixture["rows"].as_array().unwrap().clone()
+            } else {
+                [12, 8]
+                    .into_iter()
+                    .map(|cost| {
+                        json!({"active":true,"saleOk":true,"currencyId":"1",
+                    "uomId":"1","uomPoId":"1","listPrice":20,"standardPrice":cost})
+                    })
+                    .collect()
+            };
+            let content = if product_content.is_empty() {
+                fixture["report"].to_string()
+            } else {
+                product_content.to_owned()
+            };
+            let row_count = rows.len();
+            let app = Router::new()
+                .route("/v1/datasets", post(move |headers: HeaderMap, Json(body): Json<Value>| async move {
+                    assert_actor_headers(&headers);
+                    assert_eq!(body["disclosurePolicy"], json!(operation));
+                    assert_eq!(body["schema"], json!(definition.schema));
+                    assert_eq!(body["sourceCapabilities"], json!(definition.source_capabilities));
+                    Json(json!({"dataset":{"id":format!("ds_{}", "a".repeat(32)), "schemaRef":body["schema"]["ref"],
+                        "rowCount":row_count, "expiresAt":body["expiresAt"], "sourceCapabilities":body["sourceCapabilities"]}}))
+                }))
+                .route("/v1/executions", post(move |headers: HeaderMap, Json(body): Json<Value>| {
+                    let content = content.clone();
+                    async move {
+                        assert_actor_headers(&headers);
+                        assert_eq!(body.as_object().unwrap().len(), 5);
+                        assert_eq!(body["computationId"], json!(operation));
+                        assert!(body.get("program").is_none());
+                        let descriptor = json!({"name":definition.artifact_name,"mimeType":"application/json","content":content,
+                            "bytes":content.len(),"sha256":format!("{:x}",sha2::Sha256::digest(content.as_bytes())),"sourceDatasets":body["datasetIds"]});
+                        Json(json!({"execution":{"requestKey":body["requestKey"],"status":"completed","scope":body["scope"],"profileRef":body["profileRef"],
+                            "computationId":body["computationId"],"programHash":definition.program_hash,"datasetIds":body["datasetIds"],
+                            "createdAt":"2026-10-28T12:00:00Z","updatedAt":"2026-10-28T12:00:01Z","evidence":[],"artifacts":[descriptor]}}))
+                    }
+                }));
+            let (url, task) = server(app).await;
+            let client = SandboxControllerClient::connect(&url, &"s".repeat(32), &actor()).unwrap();
+            let issue = DatasetIssueRequest::reviewed(scope(), operation, rows).unwrap();
+            let dataset = client.issue_dataset(&issue).await.unwrap();
+            let profile = format!("sha256:{}", "a".repeat(64));
+            let request =
+                ExecutionRequest::reviewed(scope(), operation, &dataset, profile.clone()).unwrap();
+            let result = client.submit(&request).await.unwrap();
+            let mut changed = result.clone();
+            changed.program_hash = "b".repeat(64);
+            assert!(changed.validate_against(&request).is_err());
+            let mut changed = result.clone();
+            changed.computation_id = None;
+            assert!(changed.validate_against(&request).is_err());
+            let mut changed = result.clone();
+            let mut data: Value = serde_json::from_str(&changed.artifacts[0].content).unwrap();
+            data["buyingPrice"] = json!(999);
+            let extra = data.to_string();
+            changed.artifacts[0].bytes = extra.len();
+            changed.artifacts[0].sha256 = format!("{:x}", sha2::Sha256::digest(extra.as_bytes()));
+            changed.artifacts[0].content = extra;
+            assert!(changed.validate_against(&request).is_err());
+            assert!(client
+                .execute_reviewed(
+                    &ReviewedExecution::new(scope(), operation, &dataset, profile).unwrap()
+                )
+                .await
+                .is_err());
+            assert!(client
+                .issue_reviewed_dataset(scope(), operation, vec![])
+                .await
+                .is_err());
+            task.abort();
+        }
+    }
+
+    #[tokio::test]
     async fn foreign_scope_and_private_diagnostic_body_fail_closed() {
         let app = Router::new().route("/v1/executions", post(|Json(body): Json<Value>| async move {
             let mut scope = body["scope"].clone();
@@ -514,7 +726,7 @@ mod tests {
         let input = request();
         let snapshot = json!({"execution":{
             "requestKey":input.request_key,"status":"completed","scope":input.scope,"profileRef":input.profile_ref,
-            "programHash":format!("{:x}", sha2::Sha256::digest(input.program.as_bytes())),
+            "programHash":input.program_hash().unwrap(),
             "datasetIds":input.dataset_ids,"createdAt":"2026-10-28T12:00:00Z","updatedAt":"2026-10-28T12:00:01Z"
         }});
         let inspection = snapshot.clone();
@@ -553,6 +765,7 @@ mod tests {
                 }],
             },
             rows: vec![],
+            disclosure_policy: None,
             expires_at: (chrono::Utc::now() + chrono::Duration::seconds(60)).to_rfc3339(),
             source_capabilities: vec!["finance.read".into()],
             watermark: None,
@@ -568,5 +781,55 @@ mod tests {
             .await
             .unwrap();
         task.abort();
+    }
+
+    #[tokio::test]
+    async fn artifact_reopen_preserves_validated_execution_and_content_identity() {
+        let input = request();
+        let content = r#"{"kind":"aggregate","value":{"label":"total","value":60,"count":3}}"#;
+        let artifact_hash = format!("{:x}", sha2::Sha256::digest(content.as_bytes()));
+        let artifact = json!({"name":"summary.json", "mimeType":"application/json", "content":content,
+            "sourceDatasets":input.dataset_ids, "sha256":artifact_hash, "bytes":content.len()});
+        let execution: ExecutionSnapshot = serde_json::from_value(json!({
+            "requestKey":input.request_key,"status":"completed","scope":input.scope,"profileRef":input.profile_ref,
+            "programHash":input.program_hash().unwrap(),
+            "datasetIds":input.dataset_ids,"createdAt":"2026-10-28T12:00:00Z","updatedAt":"2026-10-28T12:00:01Z",
+            "artifacts":[artifact.clone()]
+        })).unwrap();
+        for field in ["valid", "scope", "requestKey", "artifact"] {
+            let mut envelope =
+                json!({"scope":input.scope,"requestKey":input.request_key,"artifact":artifact});
+            match field {
+                "scope" => envelope["scope"]["companyId"] = json!("999"),
+                "requestKey" => envelope["requestKey"] = json!("b".repeat(64)),
+                "artifact" => envelope["artifact"]["content"] = json!("PRIVATE-SUBSTITUTED-OUTPUT"),
+                _ => {}
+            }
+            let app = Router::new().route(
+                "/v1/executions/:key/artifacts/:hash",
+                get(move |headers: HeaderMap| {
+                    let envelope = envelope.clone();
+                    async move {
+                        assert_actor_headers(&headers);
+                        Json(envelope)
+                    }
+                }),
+            );
+            let (url, task) = server(app).await;
+            let client = SandboxControllerClient::connect(&url, &"s".repeat(32), &actor()).unwrap();
+            let response = client.read_artifact_bound(&execution, &artifact_hash).await;
+            if field == "valid" {
+                assert_eq!(response.unwrap(), execution.artifacts[0]);
+            } else {
+                let error = response.unwrap_err().to_string();
+                assert!(error.contains("substitution denied"));
+                assert!(!error.contains("PRIVATE-SUBSTITUTED-OUTPUT"));
+            }
+            assert!(client
+                .read_artifact_bound(&execution, &"f".repeat(64))
+                .await
+                .is_err());
+            task.abort();
+        }
     }
 }

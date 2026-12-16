@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next"
+import { moduleBackfillTabs } from "./module-backfill-navigation"
 import type { ModuleWorkspaceNav } from "@lumiere/ui/lib/module-types"
 
 export type BusinessWorkspaceModule = "sales" | "crm" | "purchasing" | "reports" | "expenses" | "documents" | "calendar" | "messages"
@@ -10,7 +11,7 @@ const definitions: Record<BusinessWorkspaceModule, { workspaces: readonly Group[
   sales: {
     workspaces: [
       ["overview", ["dashboard", "ops"]],
-      ["orders", ["orders", "order-lines", "returns", "invoices"]],
+      ["orders", ["orders", "order-lines", moduleBackfillTabs.sales, moduleBackfillTabs.shop_sales, "returns", "invoices"]],
       ["fulfillment", ["deliveries", "fulfillment"]],
       ["pricing", ["pricelists", "pricelist-items", "loyalty-programs", "loyalty-cards"]],
     ],
@@ -54,12 +55,12 @@ const definitions: Record<BusinessWorkspaceModule, { workspaces: readonly Group[
   },
   documents: {
     workspaces: [
-      ["files", ["documents"]],
+      ["files", ["documents", "my-files", "document-publications"]],
       ["knowledge", ["knowledge-base"]],
       ["templates", ["document-templates", "mail-templates"]],
     ],
     overflow: [
-      ["manage", ["document-folders", "knowledge-categories", "document-processing", "document-insights", "documents-recycle-bin"]],
+      ["manage", ["document-folders", "knowledge-categories", "document-processing", "document-insights", "documents-recycle-bin", "document-folders-trash"]],
       ["overview", ["dashboard"]],
     ],
   },

@@ -1,5 +1,6 @@
 import { matchesOperationResponse } from "./operation-response"
 import { expect, test } from "@playwright/test"
+import { expectCanonicalPickingFocus } from "./inventory-picking-fixtures"
 
 import {
   selectModuleTab,
@@ -8,6 +9,7 @@ import {
   expectFormModalVisible,
   fetchAccountSelectLabelByInternalType,
   fetchDraftCreditNoteMoveIdForReturnOrder,
+  fetchLeadIdByName,
   fetchOpportunityIdByName,
   fetchReturnOrderIdBySaleOrderId,
   fetchSaleOrderIdByOpportunityId,
@@ -18,11 +20,12 @@ import {
   gotoModule,
   openEntityCreate,
   postDraftInvoiceViaUi,
+  scalarQueryId,
   selectEntityRowById,
-  selectEntityRowByText,
   smokeName,
   submitForm,
   waitForAuditLogEntry,
+  waitForBffQueryMinRows,
   waitForEntityActionEnabled,
   waitForMovePosted,
   waitForOpportunityLineExists,
@@ -115,9 +118,11 @@ test.describe("MVP sales returns (RMA)", { tag: "@p0" }, () => {
       submitForm(page, "new-lead"),
     ])
 
-    await gotoModule(page, "/crm", "crm")
+    const leadId = await fetchLeadIdByName(page, leadName)
+    await gotoModule(page, "/crm?tab=leads", "crm")
     await selectModuleTab(page, "crm", "leads")
-    await selectEntityRowByText(page, leadName)
+    await waitForBffQueryMinRows(page, "/api/query/opportunity-stages")
+    await selectEntityRowById(page, leadId)
     await waitForEntityActionEnabled(page, "entity-action-convert-lead")
     await page.getByTestId("entity-action-convert-lead").click()
     await expectFormModalVisible(page, "convert-lead")
@@ -153,7 +158,7 @@ test.describe("MVP sales returns (RMA)", { tag: "@p0" }, () => {
 
     await gotoModule(page, "/crm", "crm")
     await selectModuleTab(page, "crm", "opportunities")
-    await selectEntityRowByText(page, opportunityName)
+    await selectEntityRowById(page, opportunityId)
     await waitForEntityActionEnabled(page, "entity-action-convert-opp-order")
     await page.getByTestId("entity-action-convert-opp-order").click()
     await chooseFirstEnabledOption(page, "pricelistId")
@@ -243,6 +248,7 @@ test.describe("MVP sales returns (RMA)", { tag: "@p0" }, () => {
 
     await gotoModule(page, "/sales", "sales")
     await selectModuleTab(page, "sales", "returns")
+    await expect(page.getByRole("button", { name: "New return", exact: true })).toHaveCount(1)
     await page.getByTestId("module-create-sales-returns").click()
     await expect(page.getByTestId("form-modal-new-return-order")).toBeVisible()
     await chooseSelectOptionByLabel(page, "partnerId", new RegExp(leadName, "i"))
@@ -272,6 +278,12 @@ test.describe("MVP sales returns (RMA)", { tag: "@p0" }, () => {
       page.getByTestId("entity-action-confirm-return").click(),
     ])
     await waitForReturnOrderState(page, returnOrderId, "confirmed")
+    const returnsResponse = await page.request.get("/api/query/return-orders")
+    expect(returnsResponse.ok()).toBe(true)
+    const returns = (await returnsResponse.json()) as { data: Record<string, unknown>[] }
+    const exactReturn = returns.data.find((row) => scalarQueryId(row.id) === returnOrderId)
+    const returnPickingId = scalarQueryId(exactReturn?.pickingId ?? exactReturn?.picking_id)
+    if (returnPickingId == null) throw new Error(`Return ${returnOrderId} has no linked picking`)
 
     await selectEntityRowById(page, returnOrderId)
     await waitForEntityActionEnabled(page, "entity-action-receive-return")
@@ -283,16 +295,20 @@ test.describe("MVP sales returns (RMA)", { tag: "@p0" }, () => {
       page.getByTestId("entity-action-receive-return").click(),
     ])
     await waitForReturnOrderState(page, returnOrderId, "received")
+    await expectCanonicalPickingFocus(page, returnPickingId)
 
+    await gotoModule(page, `/sales?tab=returns&filter=id:${returnOrderId}`, "sales")
+    await selectModuleTab(page, "sales", "returns")
     await selectEntityRowById(page, returnOrderId)
     await waitForEntityActionEnabled(page, "entity-action-create-exchange-order")
-    await Promise.all([
+    const [exchangeResponse] = await Promise.all([
       page.waitForResponse(
-        (res) => matchesOperationResponse(res, "create_exchange_order_from_return") && res.ok(),
+        (res) => matchesOperationResponse(res, "create_exchange_order_from_return"),
         { timeout: 30_000 },
       ),
       page.getByTestId("entity-action-create-exchange-order").click(),
     ])
+    expect(exchangeResponse.ok(), await exchangeResponse.text()).toBe(true)
     const exchangeOrderId = await fetchExactExchangeOrderId(page, returnOrderId)
     await expect(page).toHaveURL((url) =>
       url.pathname === "/sales" &&

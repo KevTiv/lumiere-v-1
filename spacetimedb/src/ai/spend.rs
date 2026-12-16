@@ -8,7 +8,59 @@ use spacetimedb::{reducer, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::ai::agents::{ai_agent, ai_team_member};
 use crate::ai::skills::{ai_agent_run, ai_skill_config};
+use crate::core::cold_tier_identity::cold_tier_service_identity;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
+
+const AI_SPEND_WRITER_SERVICE: &str = "ai_spend_writer";
+
+fn resolve_service_binding_match(
+    org_active: &[spacetimedb::Identity],
+    global_active: &[spacetimedb::Identity],
+    sender: spacetimedb::Identity,
+) -> bool {
+    if !org_active.is_empty() {
+        return org_active.len() == 1 && org_active[0] == sender;
+    }
+    global_active.len() == 1 && global_active[0] == sender
+}
+
+pub(super) fn is_registered_ai_spend_writer(ctx: &ReducerContext, organization_id: u64) -> bool {
+    let service = AI_SPEND_WRITER_SERVICE.to_string();
+    let org_active: Vec<_> = ctx
+        .db
+        .cold_tier_service_identity()
+        .cold_tier_service_identity_by_name()
+        .filter((organization_id, &service))
+        .filter(|binding| binding.is_active)
+        .map(|binding| binding.identity)
+        .collect();
+    if !org_active.is_empty() {
+        return resolve_service_binding_match(&org_active, &[], ctx.sender());
+    }
+    let global_active: Vec<_> = ctx
+        .db
+        .cold_tier_service_identity()
+        .cold_tier_service_identity_by_name()
+        .filter((0u64, &service))
+        .filter(|binding| binding.is_active)
+        .map(|binding| binding.identity)
+        .collect();
+    resolve_service_binding_match(&org_active, &global_active, ctx.sender())
+}
+
+/// Authorize spend reservation/settlement for either the registered `ai_spend_writer`
+/// service identity (per-org or global platform binding, with no fake org membership
+/// required) or an explicitly granted `ai_spend/<action>` organization principal.
+pub(super) fn authorize_ai_spend_writer(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    action: &str,
+) -> Result<(), String> {
+    if is_registered_ai_spend_writer(ctx, organization_id) {
+        return Ok(());
+    }
+    check_permission(ctx, organization_id, "ai_spend", action)
+}
 
 const MAX_PERIOD_LEN: usize = 7;
 const MAX_CURRENCY_LEN: usize = 3;
@@ -256,6 +308,12 @@ pub fn configure_ai_spend(
     params: ConfigureAiSpendParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "ai_agent", "write")?;
+    super::owner_configuration::require_single_pool(ctx, organization_id, agent_id)?;
+    if super::owner_configuration::managed_allowance(ctx, organization_id, agent_id)
+        .is_some_and(|(limit, currency)| limit != params.limit_units || currency != params.currency)
+    {
+        return Err("managed allowance changes require the owner limit-only command".into());
+    }
     validate_common(
         &params.billing_period,
         &params.currency,
@@ -358,7 +416,7 @@ pub fn reserve_ai_spend(
 ) -> Result<(), String> {
     // `ai_spend/reserve` is provisioned only to the trusted gateway principal;
     // ordinary run writers must not be able to mint budget reservations.
-    check_permission(ctx, organization_id, "ai_spend", "reserve")?;
+    authorize_ai_spend_writer(ctx, organization_id, "reserve")?;
     validate_common(
         &params.billing_period,
         &params.currency,
@@ -392,6 +450,7 @@ pub fn reserve_ai_spend(
         }
         return Err("request key was already used with different bindings".into());
     }
+    super::owner_configuration::require_single_pool(ctx, organization_id, params.agent_id)?;
     if params.billing_period != current_period(ctx.timestamp)? {
         return Err("billing period must be the current period".into());
     }
@@ -461,13 +520,13 @@ pub fn reserve_ai_spend(
     if latest_version != Some(snapshot.version) {
         return Err("new reservations require the latest price snapshot".into());
     }
-    let budget = ctx
-        .db
-        .ai_spend_budget()
-        .ai_spend_budget_by_agent_period()
-        .filter((&params.agent_id, &params.billing_period))
-        .find(|row| row.organization_id == organization_id && row.currency == params.currency)
-        .ok_or_else(|| "budget not configured".to_string())?;
+    let budget = super::owner_configuration::budget_for_reservation(
+        ctx,
+        organization_id,
+        params.agent_id,
+        &params.billing_period,
+        Some(&params.currency),
+    )?;
     let reserved_units = allowance_cost(
         &snapshot,
         params.input_token_allowance,
@@ -479,12 +538,14 @@ pub fn reserve_ai_spend(
         budget.outstanding_units,
         reserved_units,
     )?;
-    ctx.db.ai_spend_budget().id().update(AiSpendBudget {
-        outstanding_units,
-        write_uid: ctx.sender(),
-        write_date: ctx.timestamp,
-        ..budget
-    });
+    crate::ai::prepaid::require_prepaid_credit(
+        ctx,
+        organization_id,
+        params.agent_id,
+        &params.currency,
+        reserved_units,
+    )?;
+    super::owner_configuration::commit_reservation_budget(ctx, budget, outstanding_units);
     ctx.db.ai_spend_reservation().insert(AiSpendReservation {
         id: 0,
         organization_id,
@@ -522,7 +583,7 @@ pub fn settle_ai_spend(
 ) -> Result<(), String> {
     // Settlement is a separate trusted capability. It remains callable after
     // a terminal run so ambiguous provider outcomes can be reconciled.
-    check_permission(ctx, organization_id, "ai_spend", "settle")?;
+    authorize_ai_spend_writer(ctx, organization_id, "settle")?;
     let reservation = ctx
         .db
         .ai_spend_reservation()
@@ -531,6 +592,9 @@ pub fn settle_ai_spend(
         .ok_or_else(|| "reservation not found".to_string())?;
     if reservation.organization_id != organization_id {
         return Err("reservation is outside the tenant".into());
+    }
+    if reservation.price_snapshot_id == 0 {
+        return Err("metered spend requires typed usage settlement".into());
     }
     let run = ctx
         .db
@@ -613,9 +677,18 @@ pub fn accept_ai_provider_attempt(
     organization_id: u64,
     params: AcceptAiProviderAttemptParams,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "ai_spend", "reserve")?;
+    authorize_ai_spend_writer(ctx, organization_id, "reserve")?;
     if params.request_key.trim().is_empty() || params.request_key.len() > MAX_REQUEST_KEY_LEN {
         return Err("invalid request key".into());
+    }
+    if ctx
+        .db
+        .ai_spend_reservation()
+        .id()
+        .find(&params.reservation_id)
+        .is_some_and(|row| row.price_snapshot_id == 0 && row.reserved_by != ctx.sender())
+    {
+        return Err("metered attempt acceptance requires its original reservation writer".into());
     }
     if let Some(existing) = ctx
         .db
@@ -698,8 +771,17 @@ pub fn mark_ai_provider_attempt_dispatched(
     organization_id: u64,
     attempt_id: u64,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "ai_spend", "reserve")?;
+    authorize_ai_spend_writer(ctx, organization_id, "reserve")?;
     let attempt = load_attempt(ctx, organization_id, attempt_id)?;
+    if ctx
+        .db
+        .ai_spend_reservation()
+        .id()
+        .find(&attempt.reservation_id)
+        .is_some_and(|row| row.price_snapshot_id == 0)
+    {
+        return Err("metered dispatch requires a unique invocation claim".into());
+    }
     match attempt_transition(&attempt.status, AttemptCommand::Dispatch)? {
         AttemptTransition::Replay => Ok(()),
         AttemptTransition::Apply(next) => {
@@ -732,9 +814,21 @@ pub fn record_ai_provider_attempt_result(
     organization_id: u64,
     params: RecordAiProviderAttemptResultParams,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "ai_spend", "reserve")?;
+    authorize_ai_spend_writer(ctx, organization_id, "reserve")?;
     let attempt = load_attempt(ctx, organization_id, params.attempt_id)?;
     validate_note(params.failure_reason.as_deref())?;
+    if ctx
+        .db
+        .ai_spend_reservation()
+        .id()
+        .find(&attempt.reservation_id)
+        .is_some_and(|row| row.price_snapshot_id == 0)
+        && (params.status != ATTEMPT_OUTCOME_UNKNOWN
+            || params.input_tokens != 0
+            || params.output_tokens != 0)
+    {
+        return Err("metered results require typed usage settlement".into());
+    }
     let command = AttemptCommand::Result(params.status.trim());
     let usage = (params.input_tokens, params.output_tokens);
     let replayed = attempt.input_tokens == params.input_tokens
@@ -841,6 +935,15 @@ pub fn reconcile_ai_provider_attempt(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "ai_spend", "reconcile")?;
     let attempt = load_attempt(ctx, organization_id, params.attempt_id)?;
+    if ctx
+        .db
+        .ai_spend_reservation()
+        .id()
+        .find(&attempt.reservation_id)
+        .is_some_and(|row| row.price_snapshot_id == 0)
+    {
+        return Err("metered attempts require typed usage reconciliation".into());
+    }
     validate_recovery_attribution(
         &params.actor_identity,
         &params.approval_id,
@@ -1004,7 +1107,7 @@ fn validate_note(note: Option<&str>) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_recovery_attribution(
+pub(super) fn validate_recovery_attribution(
     actor_identity: &str,
     approval_id: &str,
     resolution: &str,
@@ -1152,15 +1255,15 @@ fn valid_period(value: &str) -> bool {
         && bytes[5..].iter().all(u8::is_ascii_digit)
         && (1..=12).contains(&value[5..].parse::<u32>().unwrap_or(0))
 }
-fn current_period(timestamp: Timestamp) -> Result<String, String> {
+pub(super) fn current_period(timestamp: Timestamp) -> Result<String, String> {
     let date = chrono::DateTime::from_timestamp_micros(timestamp.to_micros_since_unix_epoch())
         .ok_or("timestamp is outside the supported calendar")?;
     Ok(date.format("%Y-%m").to_string())
 }
-fn model_allowed(allowed: &[String], model: &str) -> bool {
+pub(super) fn model_allowed(allowed: &[String], model: &str) -> bool {
     !allowed.is_empty() && allowed.iter().any(|candidate| candidate == model)
 }
-fn provider_eq(left: &str, right: &str) -> bool {
+pub(super) fn provider_eq(left: &str, right: &str) -> bool {
     left.eq_ignore_ascii_case(right)
 }
 fn allowance_cost(snapshot: &AiPriceSnapshot, input: u32, output: u32) -> Result<u64, String> {
@@ -1202,7 +1305,12 @@ fn settlement_replay(status: &str, stored: (u32, u32), actual: (u32, u32)) -> Re
     }
 }
 
-fn reserve_units(limit: u64, settled: u64, outstanding: u64, amount: u64) -> Result<u64, String> {
+pub(super) fn reserve_units(
+    limit: u64,
+    settled: u64,
+    outstanding: u64,
+    amount: u64,
+) -> Result<u64, String> {
     let next = outstanding
         .checked_add(amount)
         .ok_or("outstanding spend overflow")?;
@@ -1212,7 +1320,7 @@ fn reserve_units(limit: u64, settled: u64, outstanding: u64, amount: u64) -> Res
     Ok(next)
 }
 
-fn settle_units(
+pub(super) fn settle_units(
     limit: u64,
     settled: u64,
     outstanding: u64,
@@ -1232,7 +1340,7 @@ fn settle_units(
     Ok((settled, remaining))
 }
 
-fn validate_run(
+pub(super) fn validate_run(
     ctx: &ReducerContext,
     organization_id: u64,
     run: &crate::ai::skills::AiAgentRun,
@@ -1501,5 +1609,30 @@ mod tests {
         assert!(validate_note(None).is_ok());
         assert!(validate_note(Some(&"x".repeat(MAX_ATTEMPT_NOTE_LEN))).is_ok());
         assert!(validate_note(Some(&"x".repeat(MAX_ATTEMPT_NOTE_LEN + 1))).is_err());
+    }
+
+    #[test]
+    fn service_binding_match_prefers_org_scope_and_falls_back_to_global() {
+        let writer = spacetimedb::Identity::from_byte_array([1u8; 32]);
+        let other = spacetimedb::Identity::from_byte_array([2u8; 32]);
+        // Global binding authorizes when no org-specific binding exists.
+        assert!(resolve_service_binding_match(&[], &[writer], writer));
+        assert!(!resolve_service_binding_match(&[], &[writer], other));
+        // Ambiguous global or org bindings fail closed.
+        assert!(!resolve_service_binding_match(
+            &[],
+            &[writer, other],
+            writer
+        ));
+        assert!(!resolve_service_binding_match(
+            &[writer, other],
+            &[writer],
+            writer
+        ));
+        // Per-org binding overrides global binding.
+        assert!(resolve_service_binding_match(&[other], &[writer], other));
+        assert!(!resolve_service_binding_match(&[other], &[writer], writer));
+        // Empty bindings fail closed.
+        assert!(!resolve_service_binding_match(&[], &[], writer));
     }
 }

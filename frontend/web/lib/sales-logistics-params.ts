@@ -9,26 +9,11 @@ import type {
   CreatePaymentMethodParams,
   CreateShippingMethodParams,
 } from '@lumiere/stdb/types'
-import type { Timestamp } from "spacetimedb"
-
-import { stbTimestampFromDate } from "@/lib/stb-timestamp"
+import { finiteNumberFromForm, optionalTimestampFromForm } from "@lumiere/erp-shared/form-coercion"
+import { recordIdFromForm } from "@lumiere/erp-shared/u64"
 import { parseU64IdList } from "@/lib/id-list"
 
 import { stdbParamsToJson } from '@/lib/stdb-params-json'
-
-function numU64(v: unknown): bigint | null {
-  if (v == null || v === '') return null
-  const n = typeof v === 'bigint' ? v : BigInt(Math.trunc(Number(v)))
-  if (n < 0n) return null
-  return n
-}
-
-function numF64(v: unknown, fallback = 0): number {
-  const n = Number(v)
-  return Number.isFinite(n) ? n : fallback
-}
-
-const parseU64List = parseU64IdList
 
 function parseStringList(raw: unknown): string[] {
   if (raw == null || raw === '') return []
@@ -36,13 +21,6 @@ function parseStringList(raw: unknown): string[] {
     .split(/[\s,]+/)
     .map((x) => x.trim())
     .filter(Boolean)
-}
-
-function optionalTimestampFromFormDate(v: unknown): Timestamp | undefined {
-  if (v == null || String(v).trim() === '') return undefined
-  const d = new Date(String(v))
-  if (Number.isNaN(d.getTime())) return undefined
-  return stbTimestampFromDate(d)
 }
 
 function paymentMethodTypeFromForm(raw: unknown): CreatePaymentMethodParams['paymentMethodType'] {
@@ -57,8 +35,8 @@ function paymentMethodTypeFromForm(raw: unknown): CreatePaymentMethodParams['pay
 export function toCreateDeliveryCarrierParams(
   formData: Record<string, unknown>,
 ): CreateDeliveryCarrierParams | null {
-  const productId = numU64(formData.productId)
-  const currencyId = numU64(formData.currencyId)
+  const productId = recordIdFromForm(formData.productId)
+  const currencyId = recordIdFromForm(formData.currencyId)
   if (productId == null || currencyId == null) return null
   const name = String(formData.name ?? '').trim()
   if (!name) return null
@@ -69,19 +47,19 @@ export function toCreateDeliveryCarrierParams(
     deliveryType: String(formData.deliveryType ?? 'fixed'),
     integrationLevel: String(formData.integrationLevel ?? 'rate'),
     invoicePolicy: String(formData.invoicePolicy ?? 'estimated'),
-    countryIds: parseU64List(formData.countryIds),
-    stateIds: parseU64List(formData.stateIds),
+    countryIds: parseU64IdList(formData.countryIds),
+    stateIds: parseU64IdList(formData.stateIds),
     zipPrefixIds: parseStringList(formData.zipPrefixIds),
-    margin: numF64(formData.margin, 0),
+    margin: finiteNumberFromForm(formData.margin, 0),
     freeOver: Boolean(formData.freeOver),
-    amount: numF64(formData.amount, 0),
+    amount: finiteNumberFromForm(formData.amount, 0),
     canGenerateReturn: Boolean(formData.canGenerateReturn),
     returnLabelOnDelivery: Boolean(formData.returnLabelOnDelivery),
     getReturnLabelFromPortal: Boolean(formData.getReturnLabelFromPortal),
-    fixedCharge: numF64(formData.fixedCharge, 0),
-    fixedWeight: numF64(formData.fixedWeight, 0),
-    priceRuleIds: parseU64List(formData.priceRuleIds),
-    shippingInsurance: numF64(formData.shippingInsurance, 0),
+    fixedCharge: finiteNumberFromForm(formData.fixedCharge, 0),
+    fixedWeight: finiteNumberFromForm(formData.fixedWeight, 0),
+    priceRuleIds: parseU64IdList(formData.priceRuleIds),
+    shippingInsurance: finiteNumberFromForm(formData.shippingInsurance, 0),
     shippingInsuranceIsPercentage: Boolean(formData.shippingInsuranceIsPercentage),
     useDetailedDeliveryDescription: Boolean(formData.useDetailedDeliveryDescription),
     currencyId,
@@ -99,10 +77,10 @@ export function toCreateDeliveryPriceRuleParams(
   return {
     variable,
     operator,
-    maxValue: numF64(formData.maxValue, 0),
-    listBasePrice: numF64(formData.listBasePrice, 0),
-    listPrice: numF64(formData.listPrice, 0),
-    standardPrice: numF64(formData.standardPrice, 0),
+    maxValue: finiteNumberFromForm(formData.maxValue, 0),
+    listBasePrice: finiteNumberFromForm(formData.listBasePrice, 0),
+    listPrice: finiteNumberFromForm(formData.listPrice, 0),
+    standardPrice: finiteNumberFromForm(formData.standardPrice, 0),
     metadata: undefined,
   }
 }
@@ -110,7 +88,7 @@ export function toCreateDeliveryPriceRuleParams(
 export function toCreateShippingMethodParams(
   formData: Record<string, unknown>,
 ): CreateShippingMethodParams | null {
-  const productId = numU64(formData.productId)
+  const productId = recordIdFromForm(formData.productId)
   if (productId == null) return null
   const name = String(formData.name ?? '').trim()
   if (!name) return null
@@ -122,10 +100,10 @@ export function toCreateShippingMethodParams(
     deliveryType: String(formData.deliveryType ?? 'fixed'),
     integrationLevel: String(formData.integrationLevel ?? 'rate'),
     invoicePolicy: String(formData.invoicePolicy ?? 'estimated'),
-    fixedPrice: numF64(formData.fixedPrice, 0),
-    margin: numF64(formData.margin, 0),
+    fixedPrice: finiteNumberFromForm(formData.fixedPrice, 0),
+    margin: finiteNumberFromForm(formData.margin, 0),
     freeOver: Boolean(formData.freeOver),
-    amount: numF64(formData.amount, 0),
+    amount: finiteNumberFromForm(formData.amount, 0),
     metadata: undefined,
   }
 }
@@ -136,6 +114,12 @@ export function toCreatePaymentMethodParams(
   const name = String(formData.name ?? '').trim()
   if (!name) return null
 
+  const receivableAccountId = recordIdFromForm(formData.receivableAccountId)
+  const outstandingAccountId = recordIdFromForm(formData.outstandingAccountId)
+  const journalId = recordIdFromForm(formData.journalId)
+  const cashJournalId = recordIdFromForm(formData.cashJournalId)
+  if (receivableAccountId === null || outstandingAccountId === null || journalId === null || cashJournalId === null) return null
+
   const seqRaw = formData.sequence
   const sequence =
     seqRaw != null && seqRaw !== '' ? Math.max(0, Math.trunc(Number(seqRaw))) : 10
@@ -145,10 +129,10 @@ export function toCreatePaymentMethodParams(
     paymentMethodType: paymentMethodTypeFromForm(formData.paymentMethodType),
     isCashCount: Boolean(formData.isCashCount),
     isCardPayment: Boolean(formData.isCardPayment),
-    receivableAccountId: numU64(formData.receivableAccountId) ?? undefined,
-    outstandingAccountId: numU64(formData.outstandingAccountId) ?? undefined,
-    journalId: numU64(formData.journalId) ?? undefined,
-    cashJournalId: numU64(formData.cashJournalId) ?? undefined,
+    receivableAccountId,
+    outstandingAccountId,
+    journalId,
+    cashJournalId,
     usePaymentTerminal:
       formData.usePaymentTerminal != null && String(formData.usePaymentTerminal).trim() !== ''
         ? String(formData.usePaymentTerminal)
@@ -164,7 +148,7 @@ export function toCreateLoyaltyProgramParams(
   formData: Record<string, unknown>,
 ): CreateLoyaltyProgramParams | null {
   const name = String(formData.name ?? '').trim()
-  const currencyId = numU64(formData.currencyId)
+  const currencyId = recordIdFromForm(formData.currencyId)
   if (!name || currencyId == null) return null
 
   const vdRaw = formData.validityDuration
@@ -184,10 +168,10 @@ export function toCreateLoyaltyProgramParams(
     currencyId,
     programType: String(formData.programType ?? 'promotion'),
     isNominative: Boolean(formData.isNominative),
-    triggerProductIds: parseU64List(formData.triggerProductIds),
+    triggerProductIds: parseU64IdList(formData.triggerProductIds),
     validityDuration: validityDuration !== undefined ? (validityDuration >>> 0) : undefined,
     validityDurationType,
-    dateTo: optionalTimestampFromFormDate(formData.dateTo),
+    dateTo: optionalTimestampFromForm(formData.dateTo),
     limitUsage,
   }
 }

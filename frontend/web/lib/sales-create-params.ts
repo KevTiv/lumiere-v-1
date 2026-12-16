@@ -14,21 +14,17 @@ import type {
   CreateSaleOrderLineParams,
   CreateSaleOrderParams,
 } from '@lumiere/stdb/types'
-import type { Timestamp } from "spacetimedb"
 
-import { nullableBigIntU64, optionalBigIntU64, optionalTrimmedString } from "@lumiere/erp-shared/form-coercion"
+import {
+  nullableBigIntU64,
+  optionalBigIntU64,
+  optionalTimestampFromForm,
+  optionalTrimmedString,
+} from "@lumiere/erp-shared/form-coercion"
 
-import { stbTimestampFromDate } from "@/lib/stb-timestamp"
 import { parseU64IdList } from "@/lib/id-list"
 
 import { stdbParamsToJson } from '@/lib/stdb-params-json'
-
-function optionalTimestampFromFormDate(v: unknown): Timestamp | undefined {
-  if (v == null || String(v).trim() === '') return undefined
-  const d = new Date(String(v))
-  if (Number.isNaN(d.getTime())) return undefined
-  return stbTimestampFromDate(d)
-}
 
 function discountPolicyFromForm(raw: unknown): CreatePricelistParams['discountPolicy'] {
   const s = String(raw ?? 'WithoutDiscount')
@@ -54,7 +50,7 @@ export function toCreateSaleOrderParams(
   if (partnerId == null || pricelistId == null || warehouseId == null) return null
 
   const pl = pricelists.find((p) => String(p.id) === String(pricelistRaw))
-  const currencyRaw = pl?.currencyId
+  const currencyRaw = pl?.currencyId ?? pl?.currency_id
   if (currencyRaw === undefined || currencyRaw === null) return null
   const currencyId = nullableBigIntU64(currencyRaw)
   if (currencyId == null) return null
@@ -64,7 +60,7 @@ export function toCreateSaleOrderParams(
       ? optionalBigIntU64(formData.paymentTermId)
       : undefined
 
-  const commitmentDate = optionalTimestampFromFormDate(formData.commitmentDate)
+  const commitmentDate = optionalTimestampFromForm(formData.commitmentDate)
   const clientOrderRef = optionalTrimmedString(formData.clientOrderRef)
   const note = optionalTrimmedString(formData.note)
   const validityRaw = formData.validityDate

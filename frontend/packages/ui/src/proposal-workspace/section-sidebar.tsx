@@ -1,5 +1,6 @@
 "use client"
 
+import { avatarColor } from "./avatar-color"
 import { useState, type ReactNode } from "react"
 import { useTranslation, i18n } from "@lumiere/i18n"
 import { Plus, FileText, ChevronDown, ChevronRight, Trash2, Upload } from "lucide-react"
@@ -19,13 +20,6 @@ const STATUS_BADGE_VARIANT: Record<SectionStatus, "secondary" | "outline" | "def
   draft: "secondary",
   complete: "default",
   reviewed: "default",
-}
-
-function avatarColor(userId: string): string {
-  let hash = 0
-  for (let i = 0; i < userId.length; i++) hash = userId.charCodeAt(i) + ((hash << 5) - hash)
-  const h = Math.abs(hash) % 360
-  return `hsl(${h}, 60%, 50%)`
 }
 
 function parseSectionStatus(raw: string): SectionStatus {
@@ -86,7 +80,7 @@ export function SectionSidebar({
     new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(val)
 
   return (
-    <aside className="flex flex-col h-full overflow-y-auto bg-muted/30">
+    <aside aria-label={t("proposalWorkspace.sectionSidebar.sections")} className="flex h-full min-h-0 min-w-0 flex-col overflow-y-auto overscroll-contain bg-muted/30">
       {/* Sections header */}
       <div className="px-3 pt-3 pb-1 flex items-center justify-between shrink-0">
         <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t("proposalWorkspace.sectionSidebar.sections")}</span>
@@ -106,7 +100,7 @@ export function SectionSidebar({
           <div className="max-h-48 overflow-y-auto">
             {libraryTemplates.length > 0 && (
               <>
-                <p className="px-3 pt-1 pb-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+                <p className="px-3 pt-1 pb-0.5 text-[11px] uppercase tracking-wide text-muted-foreground">
                   {i18n.t("proposalWorkspace.sectionSidebar.library")}</p>
                 {libraryTemplates.map((tmpl) => (
                   <button
@@ -122,7 +116,7 @@ export function SectionSidebar({
                   </button>
                 ))}
                 <div className="border-t border-border my-1" />
-                <p className="px-3 pt-1 pb-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+                <p className="px-3 pt-1 pb-0.5 text-[11px] uppercase tracking-wide text-muted-foreground">
                   {i18n.t("proposalWorkspace.sectionSidebar.quickTitles")}</p>
               </>
             )}
@@ -175,11 +169,13 @@ export function SectionSidebar({
           const isActive = activeSectionId === sectionId
 
           return (
-            <li key={String(sectionId)}>
+            <li key={String(sectionId)} className="flex items-start gap-1">
               <button
+                type="button"
+                aria-current={isActive ? "true" : undefined}
                 onClick={() => onSelectSection(sectionId)}
                 className={cn(
-                  "w-full text-left rounded-md px-2.5 py-2 text-xs transition-colors group relative",
+                  "min-w-0 flex-1 rounded-md px-2.5 py-2 text-left text-xs transition-colors",
                   isActive
                     ? "bg-primary/10 text-primary border border-primary/20"
                     : "hover:bg-muted text-foreground"
@@ -195,29 +191,33 @@ export function SectionSidebar({
                       <div
                         key={String(p.userId)}
                         title={rowString(p.userName)}
-                        className="w-4 h-4 rounded-full text-[9px] font-bold text-white flex items-center justify-center shrink-0"
+                        className="w-4 h-4 rounded-full text-[11px] font-bold text-white flex items-center justify-center shrink-0"
                         style={{ backgroundColor: avatarColor(String(p.userId)) }}
                       >
                         {String(p.userName ?? "?").slice(0, 1).toUpperCase()}
                       </div>
                     ))}
-                    <button
-                      onClick={(e) => { e.stopPropagation(); onDeleteSection(sectionId) }}
-                      className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-destructive/10 hover:text-destructive transition-all"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
+
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 mt-1">
-                  <Badge variant={badgeVariant} className="text-[10px] px-1 py-0 h-4">
+                  <Badge variant={badgeVariant} className="text-[11px] px-1 py-0 h-4">
                     {badgeLabel}
                   </Badge>
                   {rowNumber(section.wordCount) > 0 && (
-                    <span className="text-[10px] text-muted-foreground">{rowNumber(section.wordCount)}w</span>
+                    <span className="text-xs text-muted-foreground">{rowNumber(section.wordCount)}w</span>
                   )}
                 </div>
               </button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("common.delete")}
+                onClick={() => onDeleteSection(sectionId)}
+              >
+                <Trash2 aria-hidden="true" />
+              </Button>
             </li>
           )
         })}
@@ -240,7 +240,7 @@ export function SectionSidebar({
             {sourceDocs.map((doc) => (
               <div key={String(doc.id)} className="flex items-center gap-1.5 group">
                 <span className="flex-1 text-xs truncate text-muted-foreground">{rowString(doc.name)}</span>
-                <span className="text-[10px] text-muted-foreground">{rowNumber(doc.wordCount)}w</span>
+                <span className="text-xs text-muted-foreground">{rowNumber(doc.wordCount)}w</span>
                 <button
                   onClick={() => onDeleteSourceDoc(rowBigint(doc.id))}
                   className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:text-destructive transition-all"

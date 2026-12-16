@@ -12,12 +12,15 @@ import {
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { apiFetch, fetchQueryList, rqBigIntKey, type QueryRows } from "../http"
+import { dispatchNamedOperation } from "../operation-dispatch"
+import { accountMoveState, fleetInspectionOutcome } from "@lumiere/erp-shared/state-registry"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import type { FleetVehicle } from "@lumiere/stdb/types"
 import {
   AmbiguousOperationEffectError,
   executeOperationWithCanonicalReadback,
   requireResolvedOperationEffect,
+  resolveUniqueEffect,
   type CanonicalRecordRef,
   type ResolvedOperationEffectOutcome,
 } from "./operation-effect"
@@ -96,6 +99,69 @@ function optionalNumber(value?: number) {
 }
 
 // ── Mutations ────────────────────────────────────────────────────────────────
+
+interface FleetServiceTypeReadbackRow {
+  id?: unknown
+  name?: unknown
+  organizationId?: unknown
+  organization_id?: unknown
+  companyId?: unknown
+  company_id?: unknown
+  isActive?: unknown
+  is_active?: unknown
+}
+
+export function resolveFleetServiceTypeEffect(
+  rows: readonly FleetServiceTypeReadbackRow[],
+  organizationId: bigint,
+  companyId: bigint,
+  name: string,
+): CanonicalRecordRef | null {
+  const candidates = rows.flatMap((row) => {
+    const id = parseStrictU64(row.id) ?? 0n
+    return id > 0n ? [{ row, id: id.toString() }] : []
+  })
+  return resolveUniqueEffect(
+    candidates,
+    ({ row }) =>
+      parseStrictU64(row.organizationId ?? row.organization_id) === organizationId &&
+      parseStrictU64(row.companyId ?? row.company_id) === companyId &&
+      (row.isActive ?? row.is_active) === true &&
+      typeof row.name === "string" && row.name.trim() === name,
+    ({ id }) => ({ resource: "fleet-service-types", id }),
+  )
+}
+
+export function useCreateCompanyFleetServiceType(organizationId: bigint, companyId?: bigint) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (rawName: string) => {
+      const scopedCompanyId = requireCompany(companyId, "create a fleet service type")
+      const name = rawName.trim()
+      if (!name) throw new Error("A fleet service type name is required")
+      const outcome = await executeOperationWithCanonicalReadback({
+        dispatch: () => dispatchNamedOperation(
+          "create_company_fleet_service_type",
+          { companyId: scopedCompanyId, name },
+          "Failed to create fleet service type",
+        ),
+        resolveEffect: async () => {
+          const rows = await fetchQueryList(
+            fleetHistoryPath("fleet-service-types"),
+            "Failed to read fleet service types",
+          )
+          return resolveFleetServiceTypeEffect(rows, organizationId, scopedCompanyId, name)
+        },
+        readbackAttempts: 6,
+        readbackDelayMs: 150,
+      })
+      return requireResolvedOperationEffect(outcome)
+    },
+    onSuccess: () => queryClient.invalidateQueries({
+      queryKey: ["fleet-service-types", rqBigIntKey(organizationId)],
+    }),
+  })
+}
 
 export type CreateFleetVehicleInput = {
   name: string
@@ -192,6 +258,8 @@ export function useUpdateFleetVehicleDriver(organizationId: bigint, companyId?: 
 }
 
 export interface RecordFleetServiceInput {
+  /** Revalidate the mounted actor/company before each read and dispatch. */
+  assertScope?: () => void
   vehicleId: bigint
   serviceTypeId: bigint
   servicedAt?: Date
@@ -255,22 +323,6 @@ function normalizedOptionalString(value: unknown): string {
       return String((value as { some?: unknown }).some ?? "").trim()
     }
     if ("none" in value) return ""
-  }
-  return ""
-}
-
-function fleetOutcomeTag(value: unknown): string {
-  const normalize = (tag: unknown) =>
-    String(tag ?? "")
-      .toLowerCase()
-      .replace(/[^a-z0-9]/g, "")
-  if (typeof value === "string") return normalize(value)
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    if ("tag" in value) {
-      return normalize((value as { tag?: unknown }).tag)
-    }
-    const keys = Object.keys(value)
-    if (keys.length === 1) return normalize(keys[0])
   }
   return ""
 }
@@ -392,7 +444,7 @@ function resolveFleetServiceAccountingMove(
     parseStrictU64(row.companyId ?? row.company_id) !== companyId ||
     parseStrictU64(row.currencyId ?? row.currency_id) !== currencyId ||
     parseStrictU64(row.journalId ?? row.journal_id) !== journalId ||
-    fleetOutcomeTag(row.state) !== "posted"
+    accountMoveState.id(row.state) !== "Posted"
   ) {
     return false
   }
@@ -503,11 +555,9 @@ export function resolveFleetHistoryEffect(
   ) {
     return null
   }
-  if (
-    expected?.outcome != null &&
-    fleetOutcomeTag(row.outcome) !== fleetOutcomeTag(expected.outcome)
-  ) {
-    return null
+  if (expected?.outcome != null) {
+    const outcome = fleetInspectionOutcome.id(expected.outcome)
+    if (!outcome || fleetInspectionOutcome.id(row.outcome) !== outcome) return null
   }
 
   const id = parseStrictU64(row.id)
@@ -571,6 +621,7 @@ export function useRecordFleetService(organizationId: bigint, companyId?: bigint
     RecordFleetServiceInput
   >({
     mutationFn: async (input) => {
+      input.assertScope?.()
       const scopedCompanyId = requireCompany(companyId, "record fleet service")
       input = { ...input }
       const clientRequestId = requireFleetRequestId(input.clientRequestId)
@@ -588,8 +639,9 @@ export function useRecordFleetService(organizationId: bigint, companyId?: bigint
         clientRequestId: optionalText(clientRequestId),
       }
       const outcome = await executeOperationWithCanonicalReadback({
-        resolveEffect: async () =>
-          resolveFleetHistoryEffect(
+        resolveEffect: async () => {
+          input.assertScope?.()
+          return resolveFleetHistoryEffect(
             await fetchQueryList(
               "/api/query/fleet-service-records",
               "Failed to read fleet service records",
@@ -622,8 +674,10 @@ export function useRecordFleetService(organizationId: bigint, companyId?: bigint
                   }
                 : {}),
             },
-          ),
+          )
+        },
         dispatch: async () => {
+          input.assertScope?.()
           const { urlPath, init } = stdbBffCommandPost("record_fleet_service", {
             companyId: scopedCompanyId,
             params: stdbParamsToJson(params),
@@ -645,6 +699,8 @@ export function useRecordFleetService(organizationId: bigint, companyId?: bigint
 export type FleetInspectionOutcome = "passed" | "failed" | "attention_required"
 
 export interface RecordFleetInspectionInput {
+  /** Revalidate the mounted actor/company before each read and dispatch. */
+  assertScope?: () => void
   vehicleId: bigint
   inspectorId?: bigint
   inspectedAt?: Date
@@ -662,6 +718,7 @@ export function useRecordFleetInspection(organizationId: bigint, companyId?: big
     RecordFleetInspectionInput
   >({
     mutationFn: async (input) => {
+      input.assertScope?.()
       const scopedCompanyId = requireCompany(companyId, "record a fleet inspection")
       input = { ...input }
       const clientRequestId = requireFleetRequestId(input.clientRequestId)
@@ -675,8 +732,9 @@ export function useRecordFleetInspection(organizationId: bigint, companyId?: big
         clientRequestId: optionalText(clientRequestId),
       }
       const outcome = await executeOperationWithCanonicalReadback({
-        resolveEffect: async () =>
-          resolveFleetHistoryEffect(
+        resolveEffect: async () => {
+          input.assertScope?.()
+          return resolveFleetHistoryEffect(
             await fetchQueryList(
               "/api/query/fleet-inspections",
               "Failed to read fleet inspections",
@@ -687,8 +745,10 @@ export function useRecordFleetInspection(organizationId: bigint, companyId?: big
             input.vehicleId,
             clientRequestId,
             params,
-          ),
+          )
+        },
         dispatch: async () => {
+          input.assertScope?.()
           const { urlPath, init } = stdbBffCommandPost("record_fleet_inspection", {
             companyId: scopedCompanyId,
             params: stdbParamsToJson(params),

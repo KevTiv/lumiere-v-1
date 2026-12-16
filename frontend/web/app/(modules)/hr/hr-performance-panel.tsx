@@ -1,5 +1,6 @@
 "use client"
 
+import { rowNumber } from "@/lib/row-number"
 import { useMemo, useState } from "react"
 
 import { useTranslation } from "@lumiere/i18n"
@@ -19,14 +20,6 @@ import {
 
 function rowId(row: Record<string, unknown>): number {
   return Number(row.id ?? row.Id ?? 0)
-}
-
-function rowNum(row: Record<string, unknown>, ...keys: string[]): number {
-  for (const key of keys) {
-    const v = row[key]
-    if (v != null && v !== "") return Number(v)
-  }
-  return 0
 }
 
 interface HrPerformancePanelProps {
@@ -264,8 +257,8 @@ export function HrPerformancePanel({ organizationId, companyId, employees }: HrP
                   <SelectItem key={String(r.id)} value={String(r.id)}>
                     {t("hr.performance.reviews.option", {
                       defaultValue: "Employee {{employeeId}} / cycle {{cycleId}}",
-                      employeeId: rowNum(r, "employeeId", "employee_id"),
-                      cycleId: rowNum(r, "cycleId", "cycle_id"),
+                      employeeId: rowNumber(r, "employeeId", "employee_id"),
+                      cycleId: rowNumber(r, "cycleId", "cycle_id"),
                     })}
                   </SelectItem>
                 )
@@ -320,8 +313,8 @@ export function HrPerformancePanel({ organizationId, companyId, employees }: HrP
                   <SelectItem key={String(r.id)} value={String(r.id)}>
                     {t("hr.performance.reviews.option", {
                       defaultValue: "Employee {{employeeId}} / cycle {{cycleId}}",
-                      employeeId: rowNum(r, "employeeId", "employee_id"),
-                      cycleId: rowNum(r, "cycleId", "cycle_id"),
+                      employeeId: rowNumber(r, "employeeId", "employee_id"),
+                      cycleId: rowNumber(r, "cycleId", "cycle_id"),
                     })}
                   </SelectItem>
                 )

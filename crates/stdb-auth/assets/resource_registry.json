@@ -38,7 +38,9 @@
       "opening_credit",
       "currency_id",
       "user_type_id",
-      "group_id"
+      "group_id",
+      "allowed_journal_ids",
+      "is_off_balance"
     ],
     "mandatory": [
       "id",
@@ -105,7 +107,8 @@
       "company_id",
       "active",
       "type",
-      "default_account_id"
+      "default_account_id",
+      "currency_id"
     ],
     "mandatory": [
       "id",
@@ -382,6 +385,7 @@
       "ai_agent"
     ],
     "default_restricted": [
+      "company_id",
       "name",
       "model",
       "provider",
@@ -391,7 +395,9 @@
       "max_tokens",
       "monthly_spend",
       "monthly_budget",
-      "cost_per_1_k_tokens"
+      "cost_per_1_k_tokens",
+      "allowed_actions",
+      "allowed_models"
     ],
     "mandatory": [
       "id",
@@ -1096,6 +1102,7 @@
       "address_city",
       "address_zip",
       "address_country_code",
+      "metadata",
       "deleted_at"
     ],
     "mandatory": [
@@ -1498,7 +1505,8 @@
       "body",
       "status",
       "provider_message_id",
-      "metadata"
+      "metadata",
+      "operational_message_id"
     ],
     "mandatory": [
       "id",
@@ -1811,7 +1819,8 @@
   "document-folders": {
     "aliases": [
       "document-folders",
-      "doc_folder"
+      "doc_folder",
+      "document_folder"
     ],
     "default_restricted": [
       "name",
@@ -1822,6 +1831,25 @@
       "is_favorite",
       "is_hidden",
       "create_date"
+    ],
+    "mandatory": [
+      "id",
+      "organization_id"
+    ],
+    "table": "doc_folder"
+  },
+  "document-folders-deleted": {
+    "aliases": [
+      "document-folders-deleted",
+      "doc_folder",
+      "document_folder"
+    ],
+    "default_restricted": [
+      "name",
+      "parent_id",
+      "company_id",
+      "parent_path",
+      "write_date"
     ],
     "mandatory": [
       "id",
@@ -1915,6 +1943,9 @@
     ],
     "default_restricted": [
       "version_number",
+      "changes_description",
+      "created_at",
+      "created_by",
       "file_name",
       "file_size",
       "mimetype",
@@ -1937,6 +1968,7 @@
     ],
     "default_restricted": [
       "name",
+      "description",
       "company_id",
       "res_model",
       "res_id",
@@ -1957,6 +1989,8 @@
       "retention_days",
       "is_favorite",
       "is_shared",
+      "is_deleted",
+      "current_version_id",
       "version_count",
       "create_date"
     ],
@@ -1974,6 +2008,8 @@
     "default_restricted": [
       "name",
       "company_id",
+      "is_deleted",
+      "version_count",
       "deleted_at",
       "deleted_by",
       "file_name",
@@ -2019,7 +2055,9 @@
       "job_title",
       "job_id",
       "parent_id",
-      "is_active"
+      "is_active",
+      "user_id",
+      "deleted_at"
     ],
     "mandatory": [
       "id",
@@ -2047,6 +2085,27 @@
       "organization_id"
     ],
     "table": "hr_expense_advance"
+  },
+  "expense-allocations": {
+    "aliases": [
+      "expense-allocations",
+      "hr_expense_allocation"
+    ],
+    "default_restricted": [
+      "analytic_account_id",
+      "project_id",
+      "share_percent",
+      "amount",
+      "billable",
+      "metadata"
+    ],
+    "mandatory": [
+      "id",
+      "organization_id",
+      "company_id",
+      "expense_id"
+    ],
+    "table": "hr_expense_allocation"
   },
   "expense-card-statement-unmatched": {
     "aliases": [
@@ -4480,7 +4539,8 @@
     "default_restricted": [
       "name",
       "currency_id",
-      "is_active"
+      "is_active",
+      "company_id"
     ],
     "mandatory": [
       "id",
@@ -4652,11 +4712,14 @@
       "categ_id",
       "list_price",
       "public_price",
+      "standard_price",
+      "sale_ok",
       "type",
       "barcode",
       "purchase_ok",
       "tracking",
-      "can_be_expensed"
+      "can_be_expensed",
+      "metadata"
     ],
     "mandatory": [
       "id",
@@ -6321,7 +6384,8 @@
       "next_run",
       "is_active",
       "last_run",
-      "run_count"
+      "run_count",
+      "company_id"
     ],
     "mandatory": [
       "id",
@@ -6470,7 +6534,8 @@
       "usage",
       "complete_name",
       "company_id",
-      "location_id"
+      "location_id",
+      "metadata"
     ],
     "mandatory": [
       "id",
@@ -6729,7 +6794,8 @@
       "notes",
       "company_id",
       "subscription_id",
-      "metadata"
+      "metadata",
+      "created_by"
     ],
     "mandatory": [
       "id",
@@ -7092,7 +7158,9 @@
       "health",
       "invoice_count",
       "pricelist_id",
-      "created_at"
+      "created_at",
+      "close_date",
+      "close_reason_id"
     ],
     "mandatory": [
       "id",

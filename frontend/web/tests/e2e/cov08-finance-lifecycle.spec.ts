@@ -1,3 +1,4 @@
+import { reviewInvoiceAccountingChoices } from "../invoice-accounting-choices"
 import { randomUUID } from "node:crypto"
 import { expect, test, type Page, type Request } from "@playwright/test"
 
@@ -86,6 +87,7 @@ async function openCreateInvoice(page: Page, requestUuid: string, description: s
   await page.getByRole("option").first().click()
   await page.getByTestId("create-invoice-line-description").fill(description)
   await page.getByTestId("create-invoice-line-unit-price").fill("90")
+  await reviewInvoiceAccountingChoices(page)
   await expect(page.getByTestId("create-invoice-save-draft")).toBeEnabled()
 }
 
@@ -155,7 +157,9 @@ test.describe("COV-08 invoice to payment to reconciliation", { tag: ["@p0", "@co
     await gotoModule(page, "/accounting", "accounting")
     await openAccountingTab(page, "payments")
     await page.getByTestId("module-create-accounting-payments").click()
-    await expect(page.getByTestId("form-modal-new-account-payment")).toBeVisible()
+    const paymentForm = page.getByTestId("form-modal-new-account-payment")
+    await expect(paymentForm).toHaveAttribute("data-size", "form")
+    await expect(paymentForm.locator("[data-form-preview]")).toHaveCount(0)
     await chooseSelectOptionByValue(page, "partnerId", partnerId)
     await fillField(page, "amount", String(amountTotal))
     await chooseSelectOptionByValue(page, "currencyId", currencyId)

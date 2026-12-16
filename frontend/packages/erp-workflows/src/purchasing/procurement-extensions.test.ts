@@ -118,3 +118,12 @@ test("a landed cost apply is confirmed by its one committed application row", ()
   assert.deepEqual(observeLandedCostApplied("4", [{ id: 2, landedCostId: 5 }]), {})
   assert.deepEqual(observeLandedCostApplied("4", [{ id: 1, landedCostId: 4 }, { id: 3, landedCostId: 4 }]), {})
 })
+
+test("supplier and landed cost gates require known unit variants", () => {
+  assert.ok(isIntakeReviewable({ state: { on_hold: [] } }))
+  assert.ok(isLandedCostDraft({ state: { draft: {} } }))
+  for (const state of [null, "Future", { tag: "Draft", other: [] }, { Posted: [1] }]) {
+    assert.equal(isIntakeRejectable({ state }), false)
+    assert.equal(isLandedCostApplicable({ state }), false)
+  }
+})

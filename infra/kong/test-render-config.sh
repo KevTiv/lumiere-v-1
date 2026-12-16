@@ -24,12 +24,15 @@ assert_contains() {
 
 assert_contains 'url: http://web.railway.internal:3000'
 assert_contains 'url: http://web.railway.internal:3000/api/query'
+assert_contains 'url: http://web.railway.internal:3000/api/import-tasks'
 assert_contains 'url: http://web.railway.internal:3000/api/history'
 assert_contains 'url: http://web.railway.internal:3000/api/operations'
 assert_contains 'url: http://web.railway.internal:3000/api/compat/reducer'
 assert_contains 'url: http://api-server.railway.internal:8080/v1/realtime'
+assert_contains 'url: http://api-server.railway.internal:8080/health/ready'
 assert_contains '- /api/operations'
 assert_contains '- /api/history'
+assert_contains '- /api/import-tasks'
 assert_contains '- /api/compat/reducer'
 assert_contains 'policy: cluster'
 assert_contains "- /health/ready"
@@ -71,5 +74,13 @@ reject_startup 'PostgreSQL is required' KONG_DATABASE=off
 reject_startup 'verified ingress proxy CIDRs' LUMIERE_ENV=production KONG_TRUSTED_IPS=
 reject_startup 'globally trusted proxy range' LUMIERE_ENV=production KONG_TRUSTED_IPS='0.0.0.0/0'
 reject_startup 'globally trusted proxy range' LUMIERE_ENV=production KONG_TRUSTED_IPS='192.0.2.0/24, ::/0'
+reject_startup 'rate limit scope must be ip or service' LUMIERE_GATEWAY_RATE_LIMIT_SCOPE=header
+
+LUMIERE_GATEWAY_RATE_LIMIT_SCOPE=service render
+assert_contains 'limit_by: service'
+if grep -Fq 'limit_by: ip' "$tmp/kong.yml"; then
+  echo 'render-kong-config test: shared limits still depend on client IP' >&2
+  exit 1
+fi
 
 echo 'render-kong-config test: ok'

@@ -11,12 +11,13 @@ import { scalarToU64 as toScalarU64, type ScalarId } from "@lumiere/erp-shared/u
 // ── Shared helpers ───────────────────────────────────────────────────────────
 import {
   companyScopeParams,
-  mergeReducerParams,
   CREATE_PRODUCT_DEFAULTS,
   CREATE_STOCK_QUANT_DEFAULTS,
   CREATE_STOCK_PICKING_DEFAULTS,
   CREATE_STOCK_LOCATION_DEFAULTS,
   invalidateInventoryQueries,
+  inventoryInitialData,
+  inventoryListQueryOptions,
 } from "./shared"
 
 
@@ -112,40 +113,36 @@ import type {
 export function useQualityChecks(
   organizationId: bigint,
   initialData?: QualityCheck[],
+  enabled = true,
+  companyId?: bigint,
 ) {
   return useQuery<QualityCheck[]>({
-    queryKey: ['quality-checks', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList(
-        '/api/query/quality-checks',
-        'Failed to fetch quality checks',
-      ),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    enabled,
+    ...inventoryListQueryOptions('quality-checks', organizationId, 'Failed to fetch quality checks', companyId),
+    initialData: inventoryInitialData(initialData, companyId),
   });
 }
 
 export function useQualityAlerts(
   organizationId: bigint,
   initialData?: QualityAlert[],
+  enabled = true,
+  companyId?: bigint,
 ) {
   return useQuery<QualityAlert[]>({
-    queryKey: ['quality-alerts', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList(
-        '/api/query/quality-alerts',
-        'Failed to fetch quality alerts',
-      ),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    enabled,
+    ...inventoryListQueryOptions('quality-alerts', organizationId, 'Failed to fetch quality alerts', companyId),
+    initialData: inventoryInitialData(initialData, companyId),
   });
 }
 
 export function useQualityTeams(
   organizationId: bigint,
   initialData?: QueryRows,
+  enabled = true,
 ) {
   return useQuery<QueryRows>({
+    enabled,
     queryKey: ['quality-teams', rqBigIntKey(organizationId)],
     queryFn: () =>
       fetchQueryList(

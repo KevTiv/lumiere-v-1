@@ -12,6 +12,7 @@ import {
   fetchSessionOrganizationId,
   fetchWorkflowIdByKey,
   isAiGatewayAvailable,
+  openWorkflowVersionRow,
   scalarQueryId,
   smokeName,
   waitForWorkflowVersionStatus,
@@ -67,6 +68,12 @@ async function ownerSql(sql: string): Promise<Row[]> {
   )
 }
 
+async function testWorkflowDraft(page: Page, versionId: number) {
+  await openWorkflowVersionRow(page, versionId)
+  await page.getByRole("button", { name: "Test draft", exact: true }).click()
+  await expect(page.getByText("Draft test completed.")).toBeVisible({ timeout: 30_000 })
+}
+
 /** The hex identity inside a SATS `Identity` or `Option<Identity>` cell, or null. */
 function identityHex(cell: unknown): string | null {
   const match = /0x([0-9a-f]{64})/.exec(JSON.stringify(cell ?? null))
@@ -111,6 +118,7 @@ test.describe("AI human review and workflow provenance", () => {
   async function openReviewer(page: Page) {
     await page.goto("/ai-harness")
     await expect(page).not.toHaveURL(/\/sign-in(?:\?|$)/)
+    await page.getByRole("link", { name: "Runs and evidence", exact: true }).click()
     await page.getByRole("tab", { name: "Evidence reviewer" }).click()
     await expect(page.getByText("Review queue")).toBeVisible()
     await page.getByRole("button", { name: "Refresh" }).click()
@@ -348,7 +356,9 @@ test.describe("AI human review and workflow provenance", () => {
           description: none,
           trigger: { tag: "Manual" },
           schemaVersion: 1,
-          snapshotFields: [],
+          snapshotFields: [
+            { fieldKey: "amount_total", valueType: { tag: "Money" }, nullable: false },
+          ],
           metadata: none,
         },
       ])
@@ -425,6 +435,15 @@ test.describe("AI human review and workflow provenance", () => {
         revision,
         { node_key: "review", decision_ids: [decisionId], claim_ids: [claimId] },
       ])
+      await openWorkflowVersionRow(page, firstVersionId)
+      await page.getByTestId("workflow-version-publish").click()
+      await expect(page.getByTestId("workflow-row-dialog-error")).toContainText("Run Test draft")
+      await page.getByText("Draft test inputs", { exact: true }).click()
+      await page
+        .getByLabel("Sample fields (optional)")
+        .fill('{"amount_total":{"money":{"minor_units":12500,"currency":"EUR"}}}')
+      await page.getByRole("button", { name: "Test draft", exact: true }).click()
+      await expect(page.getByText("Draft test completed.")).toBeVisible({ timeout: 30_000 })
       await callReducerBff(page, "publish_workflow_version", [organizationId, firstVersionId, revision])
       await waitForWorkflowVersionStatus(page, firstVersionId, "Published")
 
@@ -529,6 +548,7 @@ test.describe("AI human review and workflow provenance", () => {
       await expect(page.getByText(`component #${secondComponentId}: confirmed.`)).toBeVisible({ timeout: 30_000 })
       expect((await rowById("ai_artifact_component", secondComponentId)).link_state).toBe("linked")
 
+      await testWorkflowDraft(page, secondVersionId)
       await callReducerBff(page, "publish_workflow_version", [organizationId, secondVersionId, revision])
       await waitForWorkflowVersionStatus(page, secondVersionId, "Published")
 

@@ -2,10 +2,13 @@
 //!
 //! Fresh task receipts and runtime cancellation are the mutation boundaries.
 //! Replays return before these hooks. Bank settlement tasks retain their existing
-//! domain collector; this module covers purchase orders and ordinary payments.
+//! domain collector; this module covers purchase orders, ordinary payments and payment transaction posting.
 
 use std::collections::BTreeSet;
 
+use crate::accounting::payment_management::payment_transaction;
+use crate::core::business_changes::{capture_business_change, BusinessChange, BusinessChangeInput};
+use serde_json::json;
 use spacetimedb::ReducerContext;
 
 use crate::core::persistence::{record_organization_commit, OrganizationCommitInput, RowChange};
@@ -18,6 +21,76 @@ use super::approvals::{
 use super::runtime::{workflow_instance, WorkflowInstance};
 
 const MAX_SNAPSHOT_ROWS: usize = 16_384;
+
+/// Retain the exact source versions selected at task creation. This private
+/// binding is never inferred from the current draft or a public audit entry.
+pub(super) fn record_payment_review(
+    ctx: &ReducerContext,
+    task: &WorkflowHumanTask,
+) -> Result<(), String> {
+    if !matches!(task.guarded_action.as_ref(), Some(action) if action.key == GuardedActionKey::PostPaymentTransaction)
+    {
+        return Ok(());
+    }
+    let transaction = ctx
+        .db
+        .payment_transaction()
+        .id()
+        .find(&task.subject_id)
+        .filter(|t| {
+            task.subject_model == "payment_transaction"
+                && t.organization_id == task.organization_id
+                && t.company_id == task.company_id
+        })
+        .ok_or("Payment review source missing")?;
+    if transaction.evidence_document_ids.is_empty() {
+        return Ok(());
+    }
+    if ctx.sender() != transaction.created_by || task.requested_by != transaction.created_by {
+        return Err("Only the author may submit payment files for review".into());
+    }
+    let pins = crate::documents::payment_evidence::pins(
+        ctx,
+        task.organization_id,
+        task.company_id,
+        transaction.created_by,
+        &transaction.evidence_document_ids,
+    )?;
+    let instance = ctx
+        .db
+        .workflow_instance()
+        .id()
+        .find(&task.workflow_instance_id)
+        .ok_or("Payment review instance missing")?;
+    require_task_scope(task, &instance)?;
+    let mut snapshot =
+        FinanceWorkflowCommitSnapshot::for_instance(ctx, &instance, &task.correlation_id)?
+            .ok_or("Payment review workflow is unsupported")?;
+    let captured = capture_business_change(
+        ctx,
+        BusinessChangeInput {
+            organization_id: task.organization_id,
+            company_id: task.company_id,
+            resource: "workflow_human_task",
+            record_id: task.id,
+            subject_resource: "workflow_human_task",
+            subject_record_id: task.id,
+            operation: "submit_payment_evidence",
+            audit_action: "CREATE",
+            before: json!({"payment_id":null, "payment_updated_at":null,"subject_revision":null,"file_versions":null}),
+            after: json!({"payment_id":transaction.id.to_string(),
+            "payment_updated_at":transaction.updated_at.to_micros_since_unix_epoch().to_string(),
+            "subject_revision":task.subject_revision_hash,
+            "file_versions":serde_json::Value::Array(pins).to_string()}),
+            summary_only_changed_fields: vec![],
+        },
+    )?
+    .and_then(|capture| capture.change)
+    .ok_or("Payment review binding missing")?;
+    // snapshot_instances already includes the corresponding public audit summary.
+    snapshot.payment_evidence = Some(captured);
+    snapshot.record(ctx, "erp.post_payment_transaction")
+}
 
 /// Called only after a new immutable task receipt has been inserted.
 pub(super) fn record_task_receipt(
@@ -78,6 +151,7 @@ struct FinanceWorkflowCommitSnapshot {
     subject_model: String,
     subject_id: u64,
     correlation_id: String,
+    payment_evidence: Option<BusinessChange>,
 }
 
 impl FinanceWorkflowCommitSnapshot {
@@ -88,7 +162,7 @@ impl FinanceWorkflowCommitSnapshot {
     ) -> Result<Option<Self>, String> {
         if !matches!(
             instance.subject_model.as_str(),
-            "purchase_order" | "account_payment"
+            "purchase_order" | "account_payment" | "payment_transaction"
         ) {
             return Ok(None);
         }
@@ -120,6 +194,7 @@ impl FinanceWorkflowCommitSnapshot {
             subject_model: instance.subject_model.clone(),
             subject_id: instance.subject_id,
             correlation_id: correlation_id.to_string(),
+            payment_evidence: None,
         }))
     }
 
@@ -140,6 +215,13 @@ impl FinanceWorkflowCommitSnapshot {
             self.company_id,
             &[self.instance_id],
         )?);
+        if let Some(evidence) = &self.payment_evidence {
+            changes.push(RowChange::upsert_stdb_row(
+                "business_change",
+                json!({"id":evidence.id}),
+                evidence,
+            )?);
+        }
         if changes.len() > MAX_SNAPSHOT_ROWS {
             return Err("finance workflow history exceeds the durable snapshot limit".to_string());
         }
@@ -164,6 +246,9 @@ fn supported_task(task: &WorkflowHumanTask) -> bool {
             GuardedActionKey::SendPurchaseOrder | GuardedActionKey::ConfirmPurchaseOrder
         ),
         ("account_payment", Some(action)) => action.key == GuardedActionKey::PostPayment,
+        ("payment_transaction", Some(action)) => {
+            action.key == GuardedActionKey::PostPaymentTransaction
+        }
         _ => false,
     }
 }

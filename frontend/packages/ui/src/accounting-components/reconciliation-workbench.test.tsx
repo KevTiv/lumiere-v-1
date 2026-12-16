@@ -4,16 +4,7 @@ import { ReconciliationWorkbench, type ReconciliationOutcome } from "./reconcili
 import type { ReconciliationRequest, ReconciliationSource } from "./reconciliation-workbench-model"
 import type { BankSettlementAttempt, BankSettlementRecoveryRequest } from "@lumiere/erp-shared/bank-settlement-lifecycle"
 
-vi.mock("@lumiere/i18n", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@lumiere/i18n")>()
-  return {
-    ...actual,
-    useTranslation: () => ({
-      t: (key: string, options?: { defaultValue?: string; [name: string]: unknown }) =>
-        options?.defaultValue ? actual.i18n.t(key, { ...options, lng: "en" }) : key,
-    }),
-  }
-})
+vi.mock("@lumiere/i18n", () => ({ useTranslation: () => ({ t: (key: string, options?: Record<string, string>) => (options?.defaultValue ?? key).replace(/\{\{(\w+)\}\}/g, (_, name: string) => options?.[name] ?? "") }) }))
 afterEach(cleanup)
 
 function fixture(): ReconciliationSource {
@@ -67,12 +58,105 @@ describe("bank matching desk", () => {
   it("searches readable document, partner, account and item labels without losing selections", () => {
     render(<ReconciliationWorkbench actorKey="synthetic-accountant" source={fixture()} canReconcile onConfirm={vi.fn()} />)
     fireEvent.click(screen.getByRole("checkbox", { name: "Select INV/001, Consulting" }))
+    const preview = screen.getByRole("region", { name: "Allocation preview" })
+    expect(preview.textContent).toContain("INV/001 · Item #40")
+    expect(within(preview).getByText("Bank amount remaining").nextElementSibling?.textContent).toMatch(/EUR\s+400\.00/)
+    expect(screen.queryByRole("region", { name: "Booked allocation" })).toBeNull()
     fireEvent.change(screen.getByRole("textbox", { name: "Search matching records" }), { target: { value: "Beta customer" } })
     expect(screen.queryByTestId("reconciliation-candidate-40")).toBeNull()
     expect(screen.getByTestId("reconciliation-candidate-41")).toBeTruthy()
     expect(screen.getByText("1 selected journal item")).toBeTruthy()
     fireEvent.change(screen.getByRole("textbox", { name: "Search matching records" }), { target: { value: "" } })
     expect((screen.getByRole("checkbox", { name: "Select INV/001, Consulting" }) as HTMLInputElement).checked).toBe(true)
+  })
+  it("shows booked amounts only after exact readback and hides them when the active line no longer matches", async () => {
+    const saved = { ...attempt("settled"), allocationApplied: true, paymentMoveId: "60" }
+    const source = lifecycleSource(saved)
+    const line = { ...source.line!, isReconciled: true, amountResidual: 0, moveIds: [40n, 41n] }
+    source.line = line
+    source.bankLines = [line]
+    source.moveLines = source.moveLines.map((item) => ({ ...item, amountResidual: 0 }))
+    const onConfirm = vi.fn()
+    const onCheckStatus = vi.fn().mockResolvedValue({ status: "lifecycle", attempt: saved })
+    const props = { actorKey: "accountant", canReconcile: true, onConfirm, onCheckStatus }
+    const { rerender } = render(<ReconciliationWorkbench {...props} source={source} />)
+
+    expect(screen.queryByRole("region", { name: "Booked allocation" })).toBeNull()
+    fireEvent.click(await screen.findByText("Check settlement status"))
+    const booked = await screen.findByRole("region", { name: "Booked allocation" })
+    expect(booked.textContent).toContain("INV/001 · Item #40")
+    expect(booked.textContent).toMatch(/EUR\s+600\.00/)
+    expect(within(booked).getByText("Bank amount remaining").nextElementSibling?.textContent).toMatch(/EUR\s+0\.00/)
+
+    rerender(<ReconciliationWorkbench {...props} source={{ ...source, bankLines: [{ ...line, amountResidual: 1000, isReconciled: false }] }} />)
+    expect(screen.queryByRole("region", { name: "Booked allocation" })).toBeNull()
+    expect(onConfirm).not.toHaveBeenCalled()
+  })
+  it("hands off a short payment to the exact document without dispatching a bank settlement", async () => {
+    const source = fixture()
+    source.bankLines = [{ ...source.line!, amount: 500 }]
+    const onConfirm = vi.fn()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    const priorClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } })
+    try {
+      render(<ReconciliationWorkbench actorKey="accountant" source={source} canReconcile={false} canApplyExistingPayment onConfirm={onConfirm} />)
+      fireEvent.click(screen.getByRole("checkbox", { name: "Select INV/001, Consulting" }))
+      const exception = screen.getByRole("region", { name: "Bank amount is below the selected balance" })
+      const handoff = within(exception).getByRole("link", { name: "Open INV/001 in a new tab" })
+      expect(handoff.getAttribute("href")).toBe("/accounting/invoices/20")
+      expect(handoff.getAttribute("target")).toBe("_blank")
+      expect(exception.textContent).toContain("Apply existing payment")
+      expect(exception.textContent).toContain("The bank line stays unmatched")
+      expect(exception.textContent).toContain("separate write-off in Payment Operations")
+      fireEvent.click(within(exception).getByRole("button", { name: "Copy review details" }))
+      await within(exception).findByText("Review details copied.")
+      const copied = writeText.mock.calls[0]![0]
+      expect(copied).toContain("January statement (#2) · Bank line #10 · Company #4")
+      expect(copied).toContain("INV/001 (#20) · Item #40")
+      expect(copied).toContain("100.00")
+      expect((screen.getByTestId("reconciliation-confirm") as HTMLButtonElement).disabled).toBe(true)
+      expect(onConfirm).not.toHaveBeenCalled()
+    } finally {
+      if (priorClipboard) Object.defineProperty(navigator, "clipboard", priorClipboard)
+      else Reflect.deleteProperty(navigator, "clipboard")
+    }
+  })
+  it("keeps write-off guidance scoped and hides the payment handoff when permission or scope changes", () => {
+    const source = fixture()
+    source.bankLines = [{ ...source.line!, amount: 500 }]
+    const props = { source, canReconcile: true, onConfirm: vi.fn() }
+    const { rerender } = render(<ReconciliationWorkbench actorKey="accountant" {...props} canApplyExistingPayment />)
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select INV/001, Consulting" }))
+    expect(screen.queryByRole("link", { name: "Open INV/001 in a new tab" })).toBeTruthy()
+    rerender(<ReconciliationWorkbench actorKey="accountant" {...props} />)
+    expect(screen.queryByRole("link", { name: "Open INV/001 in a new tab" })).toBeNull()
+    expect(screen.getByText(/ask an authorized accountant to verify and apply/)).toBeTruthy()
+    rerender(<ReconciliationWorkbench actorKey="other-accountant" {...props} canApplyExistingPayment />)
+    expect(screen.queryByRole("region", { name: "Bank amount is below the selected balance" })).toBeNull()
+    expect(screen.getByText("0 selected journal items")).toBeTruthy()
+  })
+  it("keeps FX bank lines unmatched and shows only scoped document references when items change currency", () => {
+    const source = fixture()
+    const props = { canReconcile: true, canApplyExistingPayment: true, onConfirm: vi.fn() }
+    const { rerender } = render(<ReconciliationWorkbench actorKey="accountant" source={source} {...props} />)
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select INV/001, Consulting" }))
+    rerender(<ReconciliationWorkbench actorKey="accountant" source={{ ...source, moveLines: [{ ...source.moveLines[0]!, currencyId: 8n }, source.moveLines[1]!] }} {...props} />)
+    const foreignDocument = screen.getByRole("region", { name: "FX review required" })
+    expect(foreignDocument.textContent).toContain("INV/001 (#20) · Item #40")
+    expect(within(foreignDocument).queryByRole("link")).toBeNull()
+    expect((screen.getByTestId("reconciliation-confirm") as HTMLButtonElement).disabled).toBe(true)
+    const foreignLine = { ...source, bankLines: [{ ...source.line!, foreignCurrencyId: 8n }] }
+    rerender(<ReconciliationWorkbench actorKey="accountant" source={foreignLine} {...props} />)
+    const foreignBank = screen.getByRole("region", { name: "FX review required" })
+    expect(foreignBank.textContent).toContain("January statement (#2) · Bank line #10 · Company #4")
+    expect(foreignBank.textContent).toContain("INV/001 (#20) · Item #40")
+    expect(foreignBank.textContent).toContain("This bank line stays unmatched")
+    expect(within(foreignBank).queryByRole("link")).toBeNull()
+    expect(screen.queryByTestId("reconciliation-confirm")).toBeNull()
+    rerender(<ReconciliationWorkbench actorKey="accountant" source={{ ...foreignLine, state: { status: "denied" } }} {...props} />)
+    expect(screen.queryByRole("region", { name: "FX review required" })).toBeNull()
+    expect(props.onConfirm).not.toHaveBeenCalled()
   })
   it("invalidates review on live amount changes and clears obsolete selected records explicitly", () => {
     const source = fixture()
@@ -199,7 +283,8 @@ describe("reviewed bank settlement lifecycle recovery", () => {
   it("checks a persisted closed approval before enabling explicit abandonment and fresh review", async () => {
     const saved = attempt(), source = lifecycleSource(saved)
     const onCheckStatus = vi.fn().mockResolvedValue({ status: "lifecycle", attempt: saved })
-    const onRecover = vi.fn().mockResolvedValue({ status: "lifecycle", attempt: { ...saved, status: "abandoned" } })
+    let finishRecovery!: (outcome: ReconciliationOutcome) => void
+    const onRecover = vi.fn((_request: BankSettlementRecoveryRequest) => new Promise<ReconciliationOutcome>((resolve) => { finishRecovery = resolve }))
     const onOperationLockChange = vi.fn(), onConfirm = vi.fn()
     render(<ReconciliationWorkbench actorKey="operator-1" source={source} canReconcile canRecover={() => true} onConfirm={onConfirm} onCheckStatus={onCheckStatus} onRecover={onRecover} onOperationLockChange={onOperationLockChange} createRecoveryKey={() => "abandon-1"} />)
     await screen.findByText("Check the saved settlement before continuing")
@@ -214,10 +299,17 @@ describe("reviewed bank settlement lifecycle recovery", () => {
     expect(confirm.disabled).toBe(true)
     fireEvent.click(screen.getByRole("checkbox", { name: recoveryReviewLabel }))
     fireEvent.click(confirm)
+    await screen.findByText("Confirming the reviewed settlement recovery…")
+    expect(onOperationLockChange).toHaveBeenLastCalledWith(true)
+    expect(screen.queryByText("Unposted settlement draft abandoned")).toBeNull()
+    expect(onRecover).toHaveBeenCalledOnce()
+    expect(onConfirm).not.toHaveBeenCalled()
+    finishRecovery({ status: "lifecycle", attempt: { ...saved, status: "abandoned" } })
     await screen.findByText("Unposted settlement draft abandoned")
     expect(onRecover).toHaveBeenCalledOnce()
     expect(onRecover.mock.calls[0]![0]).toMatchObject({ organizationId: "1", companyId: "4", statementId: "2", lineId: "10", paymentId: "88", action: "abandon", reason: "Supplier approval was cancelled", idempotencyKey: "abandon-1", moveLineIds: ["40", "41"] })
-    expect(onOperationLockChange).toHaveBeenLastCalledWith(false)
+    // The parent lock is notified by an effect, after the terminal DOM commits.
+    await waitFor(() => expect(onOperationLockChange).toHaveBeenLastCalledWith(false))
     fireEvent.click(screen.getByText("Review another line"))
     expect(screen.queryByText("Check the saved settlement before continuing")).toBeNull()
     expect(screen.getByTestId("reconciliation-confirm")).toBeTruthy()

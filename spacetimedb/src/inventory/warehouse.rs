@@ -5,6 +5,7 @@
 ///   - StockLocation
 ///   - StockRoute
 ///   - StockRule
+use crate::core::business_changes::{history_fields, write_business_audit};
 use spacetimedb::{reducer, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::organization::require_company_in_organization;
@@ -488,9 +489,10 @@ pub fn create_warehouse(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_warehouse",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "warehouse",
@@ -503,7 +505,7 @@ pub fn create_warehouse(
             changed_fields: vec!["name".to_string(), "code".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -524,7 +526,7 @@ pub fn update_warehouse(
         .find(&warehouse_id)
         .ok_or("Warehouse not found")?;
 
-    if warehouse.company_id != company_id {
+    if warehouse.organization_id != organization_id || warehouse.company_id != company_id {
         return Err("Warehouse does not belong to this company".to_string());
     }
 
@@ -541,7 +543,10 @@ pub fn update_warehouse(
         params.wh_qc_stock_loc_id.or(warehouse.wh_qc_stock_loc_id)
     };
 
-    ctx.db.warehouse().id().update(Warehouse {
+    let history =
+        |source: &Warehouse| history_fields!(source, name, code, active, wh_qc_stock_loc_id);
+    let history_before = history(&warehouse);
+    let saved = ctx.db.warehouse().id().update(Warehouse {
         name: params.name.unwrap_or_else(|| warehouse.name.clone()),
         code: params.code.unwrap_or_else(|| warehouse.code.clone()),
         active: params.active.unwrap_or(warehouse.active),
@@ -570,9 +575,10 @@ pub fn update_warehouse(
         ..warehouse
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_warehouse",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "warehouse",
@@ -582,8 +588,9 @@ pub fn update_warehouse(
             new_values: None,
             changed_fields: vec!["updated".to_string()],
             metadata: None,
-        },
-    );
+        }
+        .with_private_changes(history_before, history(&saved)),
+    )?;
 
     Ok(())
 }
@@ -615,9 +622,10 @@ pub fn delete_warehouse(
         ..warehouse.clone()
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "delete_warehouse",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "warehouse",
@@ -628,7 +636,7 @@ pub fn delete_warehouse(
             changed_fields: vec!["active".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -644,7 +652,8 @@ pub fn create_stock_location(
     params: CreateStockLocationParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "stock_location", "create")?;
-    insert_stock_location(ctx, organization_id, None, params)
+    let audit = insert_stock_location(ctx, organization_id, None, params)?;
+    write_business_audit(ctx, organization_id, "create_stock_location", audit)
 }
 
 /// Create a stock location owned by one company, so company-bound users (who
@@ -676,7 +685,8 @@ pub fn create_company_stock_location(
             return Err("Parent location belongs to a different company".to_string());
         }
     }
-    insert_stock_location(ctx, organization_id, Some(company_id), params)
+    let audit = insert_stock_location(ctx, organization_id, Some(company_id), params)?;
+    write_business_audit(ctx, organization_id, "create_company_stock_location", audit)
 }
 
 fn insert_stock_location(
@@ -684,7 +694,7 @@ fn insert_stock_location(
     organization_id: u64,
     company_id: Option<u64>,
     params: CreateStockLocationParams,
-) -> Result<(), String> {
+) -> Result<AuditLogParams, String> {
     if params.name.is_empty() {
         return Err("Location name cannot be empty".to_string());
     }
@@ -696,6 +706,11 @@ fn insert_stock_location(
             .id()
             .find(&pid)
             .ok_or("Parent location not found")?;
+        if parent.organization_id != organization_id
+            || (parent.company_id.is_some() && parent.company_id != company_id)
+        {
+            return Err("Parent location belongs to another organization or company".into());
+        }
         format!("{}{}/", parent.parent_path, pid)
     } else {
         params.parent_path.clone()
@@ -740,24 +755,18 @@ fn insert_stock_location(
         }
     }
 
-    write_audit_log_v2(
-        ctx,
-        organization_id,
-        AuditLogParams {
-            company_id,
-            table_name: "stock_location",
-            record_id: location.id,
-            action: "CREATE",
-            old_values: None,
-            new_values: Some(
-                serde_json::json!({ "name": location.name, "usage": location.usage }).to_string(),
-            ),
-            changed_fields: vec!["name".to_string(), "usage".to_string()],
-            metadata: None,
-        },
-    );
-
-    Ok(())
+    Ok(AuditLogParams {
+        company_id,
+        table_name: "stock_location",
+        record_id: location.id,
+        action: "CREATE",
+        old_values: None,
+        new_values: Some(
+            serde_json::json!({ "name": location.name, "usage": location.usage }).to_string(),
+        ),
+        changed_fields: vec!["name".to_string(), "usage".to_string()],
+        metadata: None,
+    })
 }
 
 #[reducer]
@@ -775,10 +784,16 @@ pub fn update_stock_location(
         .ok_or("Location not found")?;
 
     check_permission(ctx, organization_id, "stock_location", "write")?;
+    if location.organization_id != organization_id {
+        return Err("Location does not belong to this organization".into());
+    }
 
     let new_name = params.name.unwrap_or_else(|| location.name.clone());
 
-    ctx.db.stock_location().id().update(StockLocation {
+    let history =
+        |source: &StockLocation| history_fields!(source, name, usage, active, complete_name);
+    let history_before = history(&location);
+    let saved = ctx.db.stock_location().id().update(StockLocation {
         name: new_name.clone(),
         complete_name: Some(new_name),
         usage: params.usage.unwrap_or_else(|| location.usage.clone()),
@@ -801,11 +816,12 @@ pub fn update_stock_location(
         ..location
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_stock_location",
         AuditLogParams {
-            company_id: None,
+            company_id: saved.company_id,
             table_name: "stock_location",
             record_id: location_id,
             action: "UPDATE",
@@ -813,8 +829,9 @@ pub fn update_stock_location(
             new_values: None,
             changed_fields: vec!["updated".to_string()],
             metadata: None,
-        },
-    );
+        }
+        .with_private_changes(history_before, history(&saved)),
+    )?;
 
     Ok(())
 }
@@ -852,9 +869,10 @@ pub fn delete_stock_location(
         }
     }
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "delete_stock_location",
         AuditLogParams {
             company_id: None,
             table_name: "stock_location",
@@ -865,7 +883,7 @@ pub fn delete_stock_location(
             changed_fields: vec!["active".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -908,9 +926,10 @@ pub fn create_stock_route(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_stock_route",
         AuditLogParams {
             company_id: params.company_id,
             table_name: "stock_route",
@@ -921,7 +940,7 @@ pub fn create_stock_route(
             changed_fields: vec!["name".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -961,9 +980,10 @@ pub fn update_stock_route(
         ..route
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_stock_route",
         AuditLogParams {
             company_id: None,
             table_name: "stock_route",
@@ -974,7 +994,7 @@ pub fn update_stock_route(
             changed_fields: vec!["updated".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1005,9 +1025,10 @@ pub fn delete_stock_route(
         ..route.clone()
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "delete_stock_route",
         AuditLogParams {
             company_id: None,
             table_name: "stock_route",
@@ -1018,7 +1039,7 @@ pub fn delete_stock_route(
             changed_fields: vec!["active".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1075,9 +1096,10 @@ pub fn create_stock_rule(
         }
     }
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_stock_rule",
         AuditLogParams {
             company_id: params.company_id,
             table_name: "stock_rule",
@@ -1090,7 +1112,7 @@ pub fn create_stock_rule(
             changed_fields: vec!["name".to_string(), "action".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1124,9 +1146,10 @@ pub fn update_stock_rule(
         ..rule
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_stock_rule",
         AuditLogParams {
             company_id: None,
             table_name: "stock_rule",
@@ -1137,7 +1160,7 @@ pub fn update_stock_rule(
             changed_fields: vec!["updated".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1171,9 +1194,10 @@ pub fn delete_stock_rule(
         ..rule.clone()
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "delete_stock_rule",
         AuditLogParams {
             company_id: None,
             table_name: "stock_rule",
@@ -1184,7 +1208,7 @@ pub fn delete_stock_rule(
             changed_fields: vec!["active".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }

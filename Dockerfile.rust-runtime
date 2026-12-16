@@ -46,7 +46,9 @@ RUN cargo chef cook --locked --release --recipe-path recipe.json \
       --bin projection-worker \
       --bin project-integration-worker \
       --bin storage-migrate \
+      --bin document-blob-migrate \
       --bin workflow-worker \
+      --bin whatsapp-inbox-worker \
     && cargo chef cook --locked --release --recipe-path recipe.json \
       -p ai-gateway --bin gateway
 
@@ -61,6 +63,7 @@ RUN scripts/prepare-vendored-contracts-rust.sh
 COPY Cargo.toml Cargo.lock ./
 COPY api-server ./api-server
 COPY ai-gateway ./ai-gateway
+COPY sandbox-controller/programs/manifest.json ./sandbox-controller/programs/manifest.json
 COPY erp-skills ./erp-skills
 COPY iot-gateway ./iot-gateway
 COPY lumiere-codegen ./lumiere-codegen
@@ -77,7 +80,9 @@ RUN cargo build --locked --release --jobs "${CARGO_BUILD_JOBS}" \
       --bin projection-worker \
       --bin project-integration-worker \
       --bin storage-migrate \
+      --bin document-blob-migrate \
       --bin workflow-worker \
+      --bin whatsapp-inbox-worker \
     && cargo build --locked --release --jobs "${CARGO_BUILD_JOBS}" \
       -p ai-gateway --bin gateway \
     && install -d /out \
@@ -90,19 +95,25 @@ RUN cargo build --locked --release --jobs "${CARGO_BUILD_JOBS}" \
       target/release/projection-worker \
       target/release/project-integration-worker \
       target/release/storage-migrate \
+      target/release/document-blob-migrate \
       target/release/workflow-worker \
+      target/release/whatsapp-inbox-worker \
       /out/
 
 FROM debian:bookworm-slim AS runtime
 ENV RUST_LOG=info
 ENV ERP_SKILLS_DIR=/app/erp-skills
+ENV LUMIERE_IMPORT_PREPARE_SCRIPT=/app/scripts/import-task-prepare.py
+ENV LUMIERE_WORKBOOK_EXTRACT_SCRIPT=/app/scripts/workbook-extract.py
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
+    && apt-get install -y --no-install-recommends ca-certificates python3 libseccomp2 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /out/ /usr/local/bin/
 COPY --from=builder /app/erp-skills/ /app/erp-skills/
+COPY scripts/import-task-prepare.py scripts/import_preparation.py scripts/farm-history-preflight.py scripts/farm_history_source.py scripts/workbook-extract.py scripts/workbook-writeback.py /app/scripts/
+RUN /usr/bin/python3 -I -S /app/scripts/workbook-extract.py --probe
 COPY --chmod=0755 scripts/lumiere-runtime-entrypoint.sh /usr/local/bin/lumiere-runtime-entrypoint
 
 EXPOSE 8080

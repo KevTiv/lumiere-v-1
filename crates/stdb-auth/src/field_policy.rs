@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::resource_registry::registry_get;
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FieldAccessContext {
     pub organization_id: u64,
@@ -23,7 +23,7 @@ pub struct FieldAccessContext {
     pub org_permissions: Vec<ActionPermission>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ActionPermission {
     pub resource: String,
@@ -214,6 +214,172 @@ static GLOBAL_HTTP_SQL_EXCLUDED_COLUMNS: Lazy<HashSet<String>> = Lazy::new(|| {
     .collect()
 });
 
+// Operational readbacks use these additional fields only when permitted by
+// the actor's existing field selection in resolve_http_sql_columns.
+const OPERATIONAL_PROJECTIONS: &[(&str, &str, &[&str])] = &[
+    (
+        "dashboards",
+        "Dashboard",
+        &["metadata", "share_with", "share_with_groups"],
+    ),
+    (
+        "pos-configs",
+        "PosConfig",
+        &[
+            "currency_id",
+            "iface_available_categ_ids",
+            "restrict_categ",
+            "use_pricelist",
+            "payment_method_ids",
+            "update_stock_quantities",
+            "module_account",
+            "metadata",
+        ],
+    ),
+    ("projects", "ProjectProject", &["active"]),
+    (
+        "project-integration-intents",
+        "ProjectIntegrationIntent",
+        &["attempt_count", "applied_at"],
+    ),
+    (
+        "pos-payment-methods",
+        "PosPaymentMethod",
+        &["config_ids", "is_cash_count", "use_payment_terminal"],
+    ),
+    (
+        "pos-sessions",
+        "PosSession",
+        &[
+            "user_id",
+            "order_ids",
+            "cash_register_total_entry_encoding",
+            "metadata",
+        ],
+    ),
+    (
+        "products",
+        "Product",
+        &["available_in_pos", "currency_id", "taxes_id"],
+    ),
+    (
+        "warehouses",
+        "Warehouse",
+        &["lot_stock_id", "out_type_id", "resupply_wh_ids"],
+    ),
+    // Compare the entire owned BOM against current stock at the source location.
+    ("mrp-boms", "MrpBom", &["product_qty", "bom_line_ids"]),
+    ("mrp-productions", "MrpProduction", &["reservation_state"]),
+    // Source and destination planning must distinguish untracked stock from
+    // a masked variant, expired lot, consignment, or unavailable location.
+    (
+        "stock-quants",
+        "StockQuant",
+        &["is_outdated", "product_variant_id"],
+    ),
+    ("stock-locations", "StockLocation", &["scrap_location"]),
+    // The wizard matches the plan and an offline observation must carry its
+    // exact revision. An explicit field mask still disables capture.
+    (
+        "stock-cycle-counts",
+        "StockCycleCount",
+        &[
+            "updated_at",
+            "product_ids",
+            "product_category_ids",
+            "count_by",
+            "frequency",
+            "last_count_date",
+            "next_count_date",
+            "tolerance_percentage",
+            "tolerance_value",
+            "user_id",
+            "team_id",
+            "metadata",
+        ],
+    ),
+    (
+        "stock-pickings",
+        "StockPicking",
+        &[
+            "scheduled_date",
+            "date_done",
+            "user_id",
+            "origin",
+            "metadata",
+        ],
+    ),
+    (
+        "sale-orders",
+        "SaleOrder",
+        &["confirmation_date", "user_id"],
+    ),
+    ("account-moves", "AccountMove", &["invoice_user_id"]),
+    (
+        "proposals",
+        "Proposal",
+        &["deadline", "award_approved_at", "create_date"],
+    ),
+    (
+        "resource-capacity-by-employee",
+        "ResourceCapacitySnapshot",
+        &["period_start", "period_end"],
+    ),
+    (
+        "resource-allocations",
+        "ResourceAllocation",
+        &["date_from", "date_to"],
+    ),
+    (
+        "leave-requests",
+        "HrLeave",
+        &["number_of_days", "date_from", "date_to", "deleted_at"],
+    ),
+    ("activities", "Activity", &["date_done"]),
+    (
+        "purchase-order-lines",
+        "PurchaseOrderLine",
+        &["product_variant_id", "display_type"],
+    ),
+    (
+        "sale-order-lines",
+        "SaleOrderLine",
+        &[
+            "product_uom",
+            "product_variant_id",
+            "currency_id",
+            "is_downpayment",
+            "is_expense",
+            "is_service",
+            "is_delivered",
+            "state",
+        ],
+    ),
+    (
+        "stock-moves",
+        "StockMove",
+        &[
+            "date",
+            "date_expected",
+            "owner_id",
+            "product_variant_id",
+            "lot_id",
+            "is_blocked",
+        ],
+    ),
+    (
+        "stock-production-lots",
+        "StockProductionLot",
+        &[
+            "product_variant_id",
+            "owner_id",
+            "expiration_date",
+            "removal_date",
+            "is_scrap",
+        ],
+    ),
+];
+
 /// Per-resource columns allowed to survive global exclusions when selected by field policy.
 static HTTP_SQL_INCLUDED_COLUMNS: Lazy<HashMap<String, HashSet<String>>> = Lazy::new(|| {
     let mut m: HashMap<String, HashSet<String>> = HashMap::new();
@@ -261,6 +427,33 @@ static HTTP_SQL_INCLUDED_COLUMNS: Lazy<HashMap<String, HashSet<String>>> = Lazy:
         "account-moves".to_string(),
         ["metadata"].into_iter().map(String::from).collect(),
     );
+    // Setup receipts and imported reference details need their saved metadata.
+    // Field authorization selects columns before this compatibility filter.
+    for resource in ["companies", "products", "stock-locations"] {
+        m.insert(
+            resource.to_string(),
+            ["metadata"].into_iter().map(String::from).collect(),
+        );
+    }
+    m.insert(
+        "account-accounts".to_string(),
+        ["allowed_journal_ids"]
+            .into_iter()
+            .map(String::from)
+            .collect(),
+    );
+    m.insert(
+        "subscription-amendments".to_string(),
+        // Exact renewal readback needs its durable idempotency receipt after
+        // ordinary field authorization. Explicit masks still decide selection.
+        ["metadata"].into_iter().map(String::from).collect(),
+    );
+    m.insert(
+        "expense-allocations".to_string(),
+        // The exact allocation baseline includes authorized metadata. A
+        // masked field cannot be used to approve a full-row replacement.
+        ["metadata"].into_iter().map(String::from).collect(),
+    );
     m.insert(
         "account-assets".to_string(),
         ["depreciation_board_ids"]
@@ -287,12 +480,15 @@ static HTTP_SQL_INCLUDED_COLUMNS: Lazy<HashMap<String, HashSet<String>>> = Lazy:
         ["metadata"].into_iter().map(String::from).collect(),
     );
     // Generated documents retain their source snapshot on the document and
-    // its immutable initial version. These exceptions only preserve metadata
-    // selected by the normal field policy and owner/creator-scoped readers.
-    for resource in ["documents", "document-versions"] {
+    // its immutable initial version. Preserve each table's actual timestamp
+    // only when selected by the normal field policy and scoped readers.
+    for (resource, timestamp) in [
+        ("documents", "create_date"),
+        ("document-versions", "created_at"),
+    ] {
         m.insert(
             resource.to_string(),
-            ["metadata", "create_date"]
+            ["metadata", timestamp]
                 .into_iter()
                 .map(String::from)
                 .collect(),
@@ -318,7 +514,10 @@ static HTTP_SQL_INCLUDED_COLUMNS: Lazy<HashMap<String, HashSet<String>>> = Lazy:
     );
     m.insert(
         "dashboards".to_string(),
-        ["widget_ids"].into_iter().map(String::from).collect(),
+        ["widget_ids", "metadata", "share_with", "share_with_groups"]
+            .into_iter()
+            .map(String::from)
+            .collect(),
     );
     // Purchase-tax eligibility needs explicit repartition evidence, under the
     // same resource and field authorization as the other tax attributes.
@@ -435,6 +634,11 @@ static HTTP_SQL_INCLUDED_COLUMNS: Lazy<HashMap<String, HashSet<String>>> = Lazy:
         .map(String::from)
         .collect(),
     );
+    for (resource, _, columns) in OPERATIONAL_PROJECTIONS {
+        m.entry((*resource).into())
+            .or_default()
+            .extend(columns.iter().map(|column| (*column).to_owned()));
+    }
     m
 });
 
@@ -496,6 +700,11 @@ fn unique_preserve_order(cols: &[String]) -> Vec<String> {
 
 fn field_resource_matches(configured: &str, resource_key: &str) -> bool {
     if configured == "*" || configured == resource_key {
+        return true;
+    }
+    // Parent field restrictions also govern exact-expense allocations. Do not
+    // alias two different tables: aliases canonicalize policy grants too.
+    if resource_key == "expense-allocations" && field_resource_matches(configured, "expenses") {
         return true;
     }
     let configured_norm = configured.replace('-', "_");
@@ -606,6 +815,9 @@ pub fn has_resource_read_permission(
     if resource_read_denied(access, resource_key) {
         return false;
     }
+    if resource_key == "expense-allocations" {
+        return has_resource_read_permission(Some(access), "expenses");
+    }
     if permission_allowed(access, resource_key, "read") {
         return true;
     }
@@ -630,6 +842,54 @@ pub fn has_resource_read_permission(
                 alias == configured_resource
                     || alias.replace('-', "_") == configured_resource.replace('-', "_")
             })
+    })
+}
+
+/// Check a field on a dedicated detail route using the same applicable field
+/// rules as the canonical SQL projection. Default list columns are a transport
+/// projection, not an implicit denial of every omitted detail field.
+pub fn has_resource_field_read_permission(
+    field_access: Option<&FieldAccessContext>,
+    resource_key: &str,
+    field: &str,
+) -> bool {
+    if !has_resource_read_permission(field_access, resource_key) {
+        return false;
+    }
+    has_resource_field_projection_permission(field_access, resource_key, field)
+}
+
+/// Check field projection after a dedicated owner has established narrower
+/// read authority, such as an exact import receipt for an authorized ERP row.
+/// This supplies no resource or row authority by itself.
+pub fn has_resource_field_projection_permission(
+    field_access: Option<&FieldAccessContext>,
+    resource_key: &str,
+    field: &str,
+) -> bool {
+    let Some(access) = field_access else {
+        return false;
+    };
+    if access.is_superuser
+        || access
+            .role_permissions
+            .iter()
+            .any(|permission| permission == "*:*")
+    {
+        return true;
+    }
+    let has_explicit_projection = access.field_permissions.iter().any(|rule| {
+        rule.action.eq_ignore_ascii_case("read")
+            && field_permission_applies(rule, access)
+            && field_resource_matches(&rule.resource, resource_key)
+            && !rule.allowed_fields.is_empty()
+            && assert_safe_sql_identifiers(&rule.allowed_fields).is_ok()
+    });
+    if !has_explicit_projection {
+        return true;
+    }
+    resolve_read_columns(resource_key, Some(access)).is_ok_and(|columns| {
+        columns.is_none_or(|columns| columns.iter().any(|column| column == field))
     })
 }
 
@@ -862,6 +1122,36 @@ pub fn resolve_http_sql_columns(
     if resource_key == "landed-costs" && !cols.iter().any(|column| column == "state") {
         cols.push("state".to_string());
     }
+    // The first-sale workspace needs these fields to establish whether a
+    // stock destination is required and whether the company has an active one.
+    let delivery_field = match resource_key {
+        "sale-orders" => Some("is_dropship"),
+        "stock-locations" => Some("active"),
+        _ => None,
+    };
+    if let Some(field) = delivery_field {
+        if !cols.iter().any(|column| column == field)
+            && field_access.is_none_or(|access| {
+                has_resource_field_projection_permission(Some(access), resource_key, field)
+            })
+        {
+            cols.push(field.into());
+        }
+    }
+    if let Some((_, _, operational_fields)) = OPERATIONAL_PROJECTIONS
+        .iter()
+        .find(|(resource, _, _)| *resource == resource_key)
+    {
+        for &field in *operational_fields {
+            if !cols.iter().any(|column| column == field)
+                && field_access.is_none_or(|access| {
+                    has_resource_field_projection_permission(Some(access), resource_key, field)
+                })
+            {
+                cols.push(field.into());
+            }
+        }
+    }
     // `company_id` is an authorization scope column, not an optional business
     // field. Keep it in custom projections whenever the canonical default
     // projection exposes it so api-server post-filters can verify SQL scope.
@@ -1073,6 +1363,61 @@ mod tests {
     use super::*;
 
     #[test]
+    fn detail_field_access_honors_applicable_projection_without_confusing_list_defaults() {
+        let mut access = FieldAccessContext {
+            role_id: 7,
+            role_permissions: vec!["knowledge_article:read".into()],
+            ..Default::default()
+        };
+        assert!(has_resource_field_read_permission(
+            Some(&access),
+            "knowledge-articles",
+            "body"
+        ));
+        access.field_permissions.push(FieldPermissionLike {
+            id: None,
+            organization_id: None,
+            role_id: Some(7),
+            resource: "knowledge_article".into(),
+            action: "read".into(),
+            allowed_fields: vec!["name".into()],
+            subject_user_hex: None,
+            subject_role_id: None,
+        });
+        assert!(!has_resource_field_read_permission(
+            Some(&access),
+            "knowledge-articles",
+            "body"
+        ));
+        assert!(has_resource_field_read_permission(
+            Some(&access),
+            "knowledge-articles",
+            "name"
+        ));
+        access.field_permissions[0]
+            .allowed_fields
+            .push("body".into());
+        assert!(has_resource_field_read_permission(
+            Some(&access),
+            "knowledge-articles",
+            "body"
+        ));
+        access.field_permissions[0].allowed_fields = vec!["name".into()];
+        access.field_permissions[0].role_id = Some(99);
+        assert!(has_resource_field_read_permission(
+            Some(&access),
+            "knowledge-articles",
+            "body"
+        ));
+        access.role_permissions.clear();
+        assert!(!has_resource_field_read_permission(
+            Some(&access),
+            "knowledge-articles",
+            "body"
+        ));
+    }
+
+    #[test]
     fn explicit_denies_override_wildcard_reads_and_writes() {
         let mut access = field_access(&["*:*"]);
         access.org_permissions = vec![ActionPermission {
@@ -1187,6 +1532,185 @@ mod tests {
             subject_user_hex: None,
             subject_role_id: Some(access.role_id),
         });
+    }
+
+    #[test]
+    fn operational_projections_use_generated_columns_and_respect_masks() {
+        let operator = field_access(&[
+            "module:pos:read",
+            "module:hr:read",
+            "module:projects:read",
+            "module:manufacturing:read",
+            "module:inventory:read",
+            "module:purchasing:read",
+            "module:sales:read",
+            "module:accounting:read",
+            "module:proposals:read",
+            "module:reports:read",
+            "dashboard:read",
+            "activity:read",
+        ]);
+        let mut seen = std::collections::HashSet::new();
+        for &(resource, row_type, fields) in OPERATIONAL_PROJECTIONS {
+            assert!(seen.insert(resource), "duplicate projection for {resource}");
+            let columns = resolve_http_sql_columns(resource, Some(&operator)).unwrap();
+            let generated = sql_column_list_for_generated_type(row_type).unwrap();
+            let mut masked = operator.clone();
+            select_fields(&mut masked, resource, &["name"]);
+            let masked_columns = resolve_http_sql_columns(resource, Some(&masked)).unwrap();
+            for &field in fields {
+                assert!(
+                    generated.iter().any(|column| column == field),
+                    "unknown {resource}.{field}"
+                );
+                assert!(
+                    columns.iter().any(|column| column == field),
+                    "missing {resource}.{field}"
+                );
+                assert!(
+                    !masked_columns.iter().any(|column| column == field),
+                    "mask exposed {resource}.{field}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn availability_reads_include_the_dated_stock_inputs_for_an_inventory_operator() {
+        let operator = field_access(&["module:inventory:read"]);
+        for (resource, required) in [
+            ("warehouses", &["wh_qc_stock_loc_id", "resupply_wh_ids"][..]),
+            ("stock-locations", &["usage", "scrap_location", "active"]),
+            (
+                "stock-cycle-counts",
+                &[
+                    "name",
+                    "state",
+                    "location_id",
+                    "updated_at",
+                    "product_ids",
+                    "product_category_ids",
+                    "count_by",
+                    "frequency",
+                    "last_count_date",
+                    "next_count_date",
+                    "tolerance_percentage",
+                    "tolerance_value",
+                    "user_id",
+                    "team_id",
+                    "metadata",
+                ],
+            ),
+            (
+                "stock-quants",
+                &[
+                    "quantity",
+                    "reserved_quantity",
+                    "available_quantity",
+                    "product_variant_id",
+                    "owner_id",
+                    "is_outdated",
+                    "lot_id",
+                ],
+            ),
+            (
+                "stock-moves",
+                &[
+                    "product_uom",
+                    "product_uom_qty",
+                    "quantity_done",
+                    "date_expected",
+                    "product_variant_id",
+                    "owner_id",
+                    "lot_id",
+                    "is_done",
+                    "is_blocked",
+                    "purchase_line_id",
+                    "picking_id",
+                ],
+            ),
+            (
+                "stock-pickings",
+                &["state", "sale_id", "picking_code", "scheduled_date"],
+            ),
+            (
+                "stock-production-lots",
+                &[
+                    "product_variant_id",
+                    "is_locked",
+                    "owner_id",
+                    "is_scrap",
+                    "expiration_date",
+                    "removal_date",
+                ],
+            ),
+        ] {
+            let columns = resolve_http_sql_columns(resource, Some(&operator)).unwrap();
+            for field in ["id", "organization_id", "company_id"]
+                .into_iter()
+                .chain(required.iter().copied())
+            {
+                assert!(
+                    columns.iter().any(|column| column == field),
+                    "missing {resource}.{field} in {columns:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn component_preview_can_read_exact_material_and_stock_identities() {
+        let operator = field_access(&["module:manufacturing:read", "module:inventory:read"]);
+        for (resource, required) in [
+            (
+                "mrp-productions",
+                &[
+                    "product_id",
+                    "product_uom_id",
+                    "product_qty",
+                    "location_src_id",
+                    "bom_id",
+                    "move_raw_ids",
+                    "move_raw_count",
+                    "reservation_state",
+                ][..],
+            ),
+            (
+                "mrp-boms",
+                &[
+                    "product_id",
+                    "product_qty",
+                    "product_uom_id",
+                    "bom_line_ids",
+                ],
+            ),
+            (
+                "mrp-bom-lines",
+                &["bom_id", "product_id", "product_qty", "product_uom_id"],
+            ),
+            ("products", &["uom_id", "tracking", "active"]),
+            (
+                "stock-quants",
+                &[
+                    "location_id",
+                    "product_id",
+                    "lot_id",
+                    "owner_id",
+                    "package_id",
+                    "quantity",
+                    "available_quantity",
+                    "is_outdated",
+                ],
+            ),
+        ] {
+            let columns = resolve_http_sql_columns(resource, Some(&operator)).unwrap();
+            for field in required {
+                assert!(
+                    columns.iter().any(|column| column == field),
+                    "missing {resource}.{field} in {columns:?}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -1976,6 +2500,22 @@ mod tests {
     }
 
     #[test]
+    fn first_sale_delivery_fields_preserve_explicit_projections() {
+        for (resource, permission, field, visible_field) in [
+            ("sale-orders", "sale_order:read", "is_dropship", "state"),
+            ("stock-locations", "stock_location:read", "active", "usage"),
+        ] {
+            let mut access = field_access(&[permission]);
+            let cols = resolve_http_sql_columns(resource, Some(&access)).unwrap();
+            assert!(cols.iter().any(|column| column == field), "{resource}");
+
+            select_fields(&mut access, resource, &[visible_field]);
+            let cols = resolve_http_sql_columns(resource, Some(&access)).unwrap();
+            assert!(!cols.iter().any(|column| column == field), "{resource}");
+        }
+    }
+
+    #[test]
     fn finance_authoring_readback_defaults_are_schema_backed() {
         for (resource, row_type, required) in [
             (
@@ -1991,6 +2531,11 @@ mod tests {
                 ][..],
             ),
             ("products", "Product", &["can_be_expensed"][..]),
+            (
+                "scheduled-reports",
+                "ScheduledReport",
+                &["company_id", "next_run"][..],
+            ),
             (
                 "account-taxes",
                 "AccountTax",
@@ -2033,6 +2578,7 @@ mod tests {
                 ][..],
             ),
             ("products", &["can_be_expensed"][..]),
+            ("scheduled-reports", &["is_active", "next_run"][..]),
             ("account-taxes", &["active", "type_tax_use"][..]),
         ] {
             let mut access = field_access(&[&format!("{resource}:read")]);
@@ -2103,8 +2649,31 @@ mod tests {
                     "country_code",
                 ][..],
             ),
-            ("documents", "Document", &["metadata"][..]),
-            ("document-versions", "DocumentVersion", &["metadata"][..]),
+            (
+                "documents",
+                "Document",
+                &[
+                    "metadata",
+                    "description",
+                    "is_deleted",
+                    "current_version_id",
+                ][..],
+            ),
+            (
+                "documents-deleted",
+                "Document",
+                &["is_deleted", "version_count"][..],
+            ),
+            (
+                "document-versions",
+                "DocumentVersion",
+                &[
+                    "metadata",
+                    "changes_description",
+                    "created_by",
+                    "created_at",
+                ][..],
+            ),
             (
                 "document-templates",
                 "DocumentTemplate",
@@ -2158,11 +2727,27 @@ mod tests {
                 "description",
                 &["street", "street_2", "city", "zip", "country_code"][..],
             ),
-            ("documents", "metadata", &["name", "url"][..]),
+            (
+                "documents",
+                "metadata",
+                &[
+                    "name",
+                    "url",
+                    "description",
+                    "is_deleted",
+                    "current_version_id",
+                ][..],
+            ),
             (
                 "document-versions",
                 "metadata",
-                &["version_number", "url"][..],
+                &[
+                    "version_number",
+                    "url",
+                    "created_by",
+                    "created_at",
+                    "changes_description",
+                ][..],
             ),
             (
                 "document-templates",
@@ -2342,6 +2927,42 @@ mod tests {
     }
 
     #[test]
+    fn import_receipt_metadata_respects_explicit_field_selection() {
+        for (resource, permission) in [
+            ("companies", "company:read"),
+            ("products", "product:read"),
+            ("stock-locations", "stock_location:read"),
+        ] {
+            let mut access = field_access(&[permission]);
+            let columns = resolve_http_sql_columns(resource, Some(&access))
+                .expect("authorized reference columns");
+            assert!(
+                columns.iter().any(|column| column == "metadata"),
+                "{resource}"
+            );
+            if resource == "products" {
+                for field in ["standard_price", "sale_ok"] {
+                    assert!(columns.iter().any(|column| column == field), "{field}");
+                }
+            }
+
+            select_fields(&mut access, resource, &["name"]);
+            let selected = resolve_http_sql_columns(resource, Some(&access))
+                .expect("selected reference columns");
+            assert!(selected.iter().any(|column| column == "id"));
+            assert!(selected.iter().any(|column| column == "organization_id"));
+            assert!(
+                !selected.iter().any(|column| column == "metadata"),
+                "{resource}"
+            );
+            if resource == "products" {
+                assert!(!selected.iter().any(|column| column == "standard_price"));
+                assert!(!selected.iter().any(|column| column == "sale_ok"));
+            }
+        }
+    }
+
+    #[test]
     fn requisition_projection_preserves_operator_identity_and_exact_po_handoff() {
         let cols = resolve_http_sql_columns("purchase-requisitions", None).unwrap();
         for field in [
@@ -2503,6 +3124,121 @@ mod tests {
         for field in ["date", "total_amount", "currency_id"] {
             assert!(!masked.iter().any(|column| column == field));
         }
+    }
+
+    #[test]
+    fn alpha_default_and_saved_result_projections_use_schema_fields_and_respect_masks() {
+        for (resource, row_type, fields) in [
+            ("account-journals", "AccountJournal", &["currency_id"][..]),
+            (
+                "account-accounts",
+                "AccountAccount",
+                &["allowed_journal_ids", "is_off_balance"][..],
+            ),
+            ("employees", "HrEmployee", &["user_id", "deleted_at"][..]),
+            ("pricelists", "ProductPricelist", &["company_id"][..]),
+            (
+                "subscriptions",
+                "Subscription",
+                &["close_date", "close_reason_id"][..],
+            ),
+            (
+                "crm-conversation-messages",
+                "CrmConversationMessage",
+                &["operational_message_id"][..],
+            ),
+        ] {
+            let schema = sql_column_list_for_generated_type(row_type).expect("released SQL schema");
+            let projected = resolve_http_sql_columns(resource, None).expect("default projection");
+            for field in fields {
+                assert!(
+                    schema.iter().any(|column| column == field),
+                    "{row_type}.{field}"
+                );
+                assert!(
+                    projected.iter().any(|column| column == field),
+                    "{resource}.{field}"
+                );
+            }
+            let permission = format!("{resource}:read");
+            let mut access = field_access(&[&permission]);
+            select_fields(&mut access, resource, &["id"]);
+            let masked =
+                resolve_http_sql_columns(resource, Some(&access)).expect("masked projection");
+            for field in fields {
+                if *field == "company_id" {
+                    // Company provenance is a mandatory scope discriminator.
+                    assert!(masked.iter().any(|column| column == field));
+                } else {
+                    assert!(
+                        !masked.iter().any(|column| column == field),
+                        "masked {resource}.{field}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn expense_allocations_preserve_parent_scope_and_apply_expense_field_masks() {
+        let access = field_access(&["hr_expense:read"]);
+        assert!(has_resource_read_permission(
+            Some(&access),
+            "expense-allocations"
+        ));
+        let columns = resolve_http_sql_columns("expense-allocations", Some(&access)).unwrap();
+        for field in [
+            "id",
+            "organization_id",
+            "company_id",
+            "expense_id",
+            "amount",
+            "share_percent",
+            "analytic_account_id",
+            "project_id",
+            "billable",
+        ] {
+            assert!(
+                columns.iter().any(|column| column == field),
+                "allocation {field}"
+            );
+        }
+        let mut masked_access = access;
+        select_fields(&mut masked_access, "hr_expense", &["name"]);
+        let masked = resolve_http_sql_columns("expense-allocations", Some(&masked_access)).unwrap();
+        for field in [
+            "amount",
+            "share_percent",
+            "analytic_account_id",
+            "project_id",
+            "billable",
+        ] {
+            assert!(
+                !masked.iter().any(|column| column == field),
+                "masked allocation {field}"
+            );
+        }
+        for field in ["id", "organization_id", "company_id", "expense_id"] {
+            assert!(
+                masked.iter().any(|column| column == field),
+                "mandatory allocation {field}"
+            );
+        }
+        let mut denied = field_access(&["hr_expense:read"]);
+        denied.org_permissions.push(ActionPermission {
+            resource: "hr_expense".into(),
+            action: "read".into(),
+            allow: false,
+        });
+        assert!(!has_resource_read_permission(
+            Some(&denied),
+            "expense-allocations"
+        ));
+        assert_eq!(canonical_policy_resource("hr_expense"), "hr_expense");
+        assert_eq!(
+            canonical_policy_resource("hr_expense_allocation"),
+            "hr_expense_allocation"
+        );
     }
 
     #[test]
@@ -2670,6 +3406,37 @@ mod tests {
                 "manufacturing cost projection must expose {field}: {cols:?}"
             );
         }
+    }
+
+    #[test]
+    fn ai_agent_projection_keeps_company_binding_in_default_and_selective_reads() {
+        let default = resolve_http_sql_columns("ai-agents", None).expect("agent projection");
+        assert!(default.iter().any(|column| column == "company_id"));
+        for field in ["allowed_actions", "allowed_models"] {
+            assert!(default.iter().any(|column| column == field));
+        }
+        for field in ["system_prompt", "api_key_reference"] {
+            assert!(!default.iter().any(|column| column == field));
+        }
+        let mut access = field_access(&["ai-agents:read"]);
+        access.field_permissions.push(FieldPermissionLike {
+            id: Some(1),
+            organization_id: Some(7),
+            role_id: Some(9),
+            resource: "ai-agents".to_string(),
+            action: "read".to_string(),
+            allowed_fields: vec!["name".to_string()],
+            subject_user_hex: None,
+            subject_role_id: Some(9),
+        });
+        let restricted = resolve_http_sql_columns("ai-agents", Some(&access))
+            .expect("restricted agent projection");
+        for field in ["id", "organization_id", "company_id", "name"] {
+            assert!(restricted.iter().any(|column| column == field));
+        }
+        assert!(!restricted.iter().any(|column| column == "monthly_spend"));
+        assert!(!restricted.iter().any(|column| column == "allowed_actions"));
+        assert!(!restricted.iter().any(|column| column == "allowed_models"));
     }
 
     #[test]

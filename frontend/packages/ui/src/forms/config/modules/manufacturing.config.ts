@@ -178,10 +178,10 @@ export const manufacturingForms: FormRegistryEntry[] = [
           fieldType: "Select",
           options: [
             { value: "planned", get label() { return i18n.t("forms.defaults.manufacturing.planned") }, color: "gray" },
-            { value: "in-progress", get label() { return i18n.t("manufacturing.manufacturingOrders.filters.state.options.Progress") }, color: "blue" },
+            { value: "in-progress", get label() { return i18n.t("forms.defaults.manufacturing.inProgress") }, color: "blue" },
             { value: "on-hold", get label() { return i18n.t("forms.defaults.manufacturing.onHold") }, color: "yellow" },
             { value: "completed", get label() { return i18n.t("forms.defaults.manufacturing.completed") }, color: "green" },
-            { value: "cancelled", get label() { return i18n.t("manufacturing.manufacturingOrders.filters.state.options.Cancelled") }, color: "red" },
+            { value: "cancelled", get label() { return i18n.t("forms.defaults.manufacturing.cancelled") }, color: "red" },
           ],
           validation: { required: true },
           aiSuggestions: [],

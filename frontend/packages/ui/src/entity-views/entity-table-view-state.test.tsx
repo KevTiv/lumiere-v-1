@@ -24,7 +24,7 @@ const config: EntityTableConfig = {
   rowKey: "id",
   listViewKey: LIST_VIEW_KEY,
   columns: [
-    { key: "id", label: "ID" },
+    { key: "id", label: "ID", defaultHidden: true },
     { key: "reference", label: "Reference" },
     { key: "status", label: "Status" },
   ],
@@ -84,9 +84,21 @@ describe("EntityTable saved view", () => {
     )
     renderTable()
 
-    expect(await screen.findByText("Status", { selector: "th" })).toBeTruthy()
-    expect(screen.queryByText("Reference", { selector: "th" })).toBeNull()
+    expect(await screen.findByRole("columnheader", { name: "Status", exact: true })).toBeTruthy()
+    expect(screen.getByRole("columnheader", { name: "ID", exact: true })).toBeTruthy()
+    expect(screen.queryByRole("columnheader", { name: "Reference", exact: true })).toBeNull()
     expect(screen.queryByText("SO-001")).toBeNull()
+  })
+
+  it("applies the curated defaults to new lists and lets users show a secondary field", async () => {
+    renderTable()
+    expect(screen.queryByRole("columnheader", { name: "ID", exact: true })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "View settings", exact: true }))
+    fireEvent.keyDown(screen.getByTestId("entity-columns"), { key: "Enter" })
+    fireEvent.click(await screen.findByTestId("entity-column-toggle-id"))
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" })
+    expect(await screen.findByRole("columnheader", { name: "ID", exact: true })).toBeTruthy()
+    expect(JSON.parse(window.localStorage.getItem(`${LIST_VIEW_KEY}:view`) ?? "{}").hiddenColumns).toEqual([])
   })
 
   it("groups rows with a header showing each group's total", async () => {
@@ -109,6 +121,7 @@ describe("EntityTable saved view", () => {
     await screen.findByText("SO-001")
     expect(screen.queryByText("SO-003")).toBeNull()
 
+    fireEvent.click(screen.getByRole("button", { name: "View settings", exact: true }))
     fireEvent.click(screen.getByTestId("entity-saved-filters"))
     fireEvent.change(await screen.findByTestId("entity-saved-filter-name"), { target: { value: "Drafts" } })
     fireEvent.click(screen.getByTestId("entity-saved-filter-save"))

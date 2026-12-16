@@ -4,6 +4,8 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from "react"
 import { useTranslation, i18n } from "@lumiere/i18n"
 import { useAiFormSuggest } from "@lumiere/query-hooks/hooks/ai-forms"
+import { decodeAiFormSuggestions } from "@lumiere/query-hooks/hooks/ai-form-suggestions"
+import { useErpSession } from "@lumiere/erp-session"
 import { cn } from "../lib/utils"
 import { workspaceStyles } from "../lib/workspace-styles"
 import type { AiFormAssistConfig, FormConfig, FormField, FormPreviewRenderer, FormValues } from "../lib/form-types"
@@ -15,6 +17,9 @@ import { formValuesDiffer } from "./use-unsaved-changes-guard"
 import { toDraftValues, useFormDraft } from "./form-draft"
 import { Button } from "../components/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/card"
+import { ErpModalFooter } from "../components/erp-modal"
+import { modalBodyClass, modalRegionClass } from "../components/erp-modal-styles"
+import { Kbd } from "../components/kbd"
 import { Separator } from "../components/separator"
 import { Textarea } from "../components/textarea"
 import { Check, Loader2, Sparkles } from "lucide-react"
@@ -60,6 +65,7 @@ interface ModularFormProps {
   onSubmit?: (data: Record<string, unknown>) => void | Promise<void>
   /** Submission feedback stays in the same scroll area as the fields it concerns. */
   submitError?: string | null
+  onExplainError?: (message: string) => void
   onCancel?: () => void
   className?: string
   /** Renders at the start of the footer row (e.g. destructive actions beside Cancel / Submit). */
@@ -78,6 +84,8 @@ interface ModularFormProps {
   renderPreview?: FormPreviewRenderer
   /** Keep actions outside the scrolling body when embedded in a constrained dialog. */
   scrollable?: boolean
+  /** Additional context above the fields, inside their scroll area. */
+  bodyIntro?: React.ReactNode
   /**
    * Autosave unsaved values to this browser and restore them when the form
    * reopens. Set `false` for credential or otherwise sensitive forms.
@@ -91,6 +99,7 @@ export function ModularForm({
   config,
   onSubmit,
   submitError,
+  onExplainError,
   onCancel,
   className,
   leadingActions,
@@ -101,6 +110,7 @@ export function ModularForm({
   onDirtyChange,
   renderPreview,
   scrollable = false,
+  bodyIntro,
   draft = true,
   draftKey,
 }: ModularFormProps) {
@@ -108,13 +118,23 @@ export function ModularForm({
   const [submissionError, setSubmissionError] = useState<string | null>(null)
   const visibleSubmitError = submitError || submissionError
   const formBodyRef = useRef<HTMLDivElement>(null)
+  const submitErrorRef = useRef<HTMLDivElement>(null)
   const invalidFieldRef = useRef<string | null>(null)
   useEffect(() => {
-    // Scroll only the field owner; scrolling ancestors can move the dialog header and close control.
-    if (visibleSubmitError && formBodyRef.current) formBodyRef.current.scrollTop = 0
-  }, [visibleSubmitError])
+    if (!visibleSubmitError) return
+    const body = formBodyRef.current
+    if (body && body.scrollHeight > body.clientHeight) body.scrollTop = 0
+    else if (scrollable) submitErrorRef.current?.scrollIntoView?.({ block: "nearest" })
+  }, [scrollable, visibleSubmitError])
   useEffect(() => { setSubmissionError(null) }, [config.id])
   const aiSuggest = useAiFormSuggest()
+  const aiRequestInFlight = useRef(false)
+  const aiMounted = useRef(true)
+  useEffect(() => {
+    aiMounted.current = true
+    return () => { aiMounted.current = false }
+  }, [])
+  const { identity: aiIdentity, organizationId: aiOrganizationId } = useErpSession()
   // Initialize form state with default values
   const getInitialValues = useCallback(() => {
     const values: Record<string, unknown> = {}
@@ -172,11 +192,12 @@ export function ModularForm({
   }, [config])
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [aiPanelOpen, setAiPanelOpen] = useState(false)
+  const [aiPanelOpen, setAiPanelOpen] = useState(Boolean(aiAssist?.initialPrompt?.trim()))
   const [aiPrompt, setAiPrompt] = useState(aiAssist?.initialPrompt ?? "")
-  const [aiSuggestions, setAiSuggestions] = useState<Record<string, { value: unknown; confidence: number; note?: string }>>({})
+  const [storedAiSuggestions, setAiSuggestions] = useState<Record<string, { value: unknown; confidence: number; note?: string }>>({})
+  const [aiSuggestionsKey, setAiSuggestionsKey] = useState<string | null>(null)
   const [aiAppliedFields, setAiAppliedFields] = useState<Record<string, { confidence: number; note?: string }>>({})
-  const [aiValidationNotes, setAiValidationNotes] = useState<string[]>([])
+  const [storedAiValidationNotes, setAiValidationNotes] = useState<string[]>([])
   const busy = isSubmitting || !!isPending
   const dirty = formValuesDiffer(values, baselineRef.current)
   const onDirtyChangeRef = useRef(onDirtyChange)
@@ -210,6 +231,11 @@ export function ModularForm({
   })
   const aiSchema = useMemo(() => serializeAiFormSchema(config), [config])
   const aiEnabled = aiAssist?.enabled !== false && !!aiAssist?.companyId && !!aiAssist?.entityType
+  const aiRequestKey = JSON.stringify([aiIdentity, aiOrganizationId, aiAssist?.companyId, aiAssist?.entityType, config.id, aiSchema, aiPrompt])
+  const latestAiRequestKey = useRef(aiRequestKey)
+  latestAiRequestKey.current = aiRequestKey
+  const aiSuggestions = aiSuggestionsKey === aiRequestKey ? storedAiSuggestions : {}
+  const aiValidationNotes = aiSuggestionsKey === aiRequestKey ? storedAiValidationNotes : []
 
   useEffect(() => {
     if (!aiEnabled) return
@@ -250,6 +276,7 @@ export function ModularForm({
   }
 
   const handleAiSuggest = async () => {
+    if (aiRequestInFlight.current) return
     if (!aiEnabled || !aiAssist?.companyId || !aiAssist.entityType) {
       toast.warning(i18n.t("ui.forms.modularForm.aiFormFillNeedsCompanyContext"))
       return
@@ -260,6 +287,8 @@ export function ModularForm({
       return
     }
 
+    aiRequestInFlight.current = true
+    const requestKey = aiRequestKey
     try {
       const result = await aiSuggest.mutateAsync({
         companyId: aiAssist.companyId,
@@ -268,6 +297,8 @@ export function ModularForm({
         fields: aiSchema,
         rawText: aiPrompt,
       })
+      if (!aiMounted.current || latestAiRequestKey.current !== requestKey) return
+      setAiSuggestionsKey(requestKey)
       setAiSuggestions(result.suggestions)
       setAiValidationNotes(result.validation_notes.map((note) => note.message))
       const count = Object.keys(result.suggestions).length
@@ -277,12 +308,20 @@ export function ModularForm({
         toast.success(i18n.t("ui.forms.modularForm.suggestedFields", { count }))
       }
     } catch (error) {
+      if (!aiMounted.current || latestAiRequestKey.current !== requestKey) return
       const message = error instanceof Error ? error.message : i18n.t("ui.forms.modularForm.aiFormSuggestionFailed")
       toast.error(message)
-    }
+    } finally { aiRequestInFlight.current = false }
   }
 
   const handleApplyAiSuggestions = () => {
+    if (aiRequestInFlight.current) return
+    try {
+      decodeAiFormSuggestions({ suggestions: aiSuggestions, validation_notes: [], sources: [] }, aiSchema)
+    } catch {
+      toast.error("AI form suggestions could not be verified. Your entries are unchanged.")
+      return
+    }
     const entries = Object.entries(aiSuggestions)
     if (entries.length === 0) {
       toast.warning(i18n.t("ui.forms.modularForm.noAISuggestionsToApply"))
@@ -323,8 +362,8 @@ export function ModularForm({
       if (field.type === "multiselect") {
         if (!Array.isArray(value) || value.length === 0) return t("common.validation.required")
       } else if (field.type === "file") {
-        const fl = value as FileList | null | undefined
-        if (!fl || fl.length === 0) return t("common.validation.required")
+        const files = Array.isArray(value) || (typeof FileList !== "undefined" && value instanceof FileList) ? value : []
+        if (files.length === 0) return t("common.validation.required")
       } else if (value === "" || value === null || value === undefined) {
         return t("common.validation.required")
       }
@@ -391,16 +430,25 @@ export function ModularForm({
     const field = Array.from(body.querySelectorAll<HTMLElement>("[data-form-field]"))
       .find((element) => element.dataset.formField === name)
     if (!field) return
-    field.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled), input:not(:disabled), textarea:not(:disabled), button:not(:disabled)')?.focus({ preventScroll: true })
-    if (scrollable) {
-      const fieldRect = field.getBoundingClientRect()
+    const control = field.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled), input:not(:disabled), textarea:not(:disabled), button:not(:disabled)')
+    if (scrollable && body.scrollHeight > body.clientHeight) {
       const bodyRect = body.getBoundingClientRect()
-      if (fieldRect.top < bodyRect.top || fieldRect.bottom > bodyRect.bottom) {
-        body.scrollTop += fieldRect.top - bodyRect.top - 16
+      let { top, bottom } = field.getBoundingClientRect()
+      if (bottom - top > body.clientHeight && control) {
+        const controlRect = control.getBoundingClientRect()
+        const messageRect = field.querySelector('[role="alert"]')?.getBoundingClientRect()
+        // If a long label fills the scrollport, keep the focused control and its error together.
+        top = controlRect.top
+        bottom = messageRect && messageRect.bottom - top <= body.clientHeight
+          ? Math.max(controlRect.bottom, messageRect.bottom)
+          : controlRect.bottom
       }
+      if (top < bodyRect.top) body.scrollTop += top - bodyRect.top
+      else if (bottom > bodyRect.bottom) body.scrollTop += bottom - bodyRect.bottom
     } else {
       field.scrollIntoView?.({ block: "nearest" })
     }
+    control?.focus({ preventScroll: true })
   }, [errors, scrollable])
 
   const validateForm = (): boolean => {
@@ -446,7 +494,7 @@ export function ModularForm({
         toast.warning(t("common.formSubmit.noHandler"))
       }
     } catch (error) {
-      console.error("Form submission error:", error)
+      console.warn("Form submission failed:", error)
       const message =
         error instanceof Error && error.message.trim() !== ""
           ? error.message
@@ -486,33 +534,41 @@ export function ModularForm({
     <>
       {formDraft.banner}
       {aiEnabled ? (
-        <div data-form-ai-panel className={cn(workspaceStyles.surface, "space-y-3 bg-muted/30 p-4")}>
+        <div data-form-ai-panel className={cn(workspaceStyles.surface, "space-y-3 bg-muted/30 p-(--panel-padding)")}>
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className={workspaceStyles.sectionTitle}>{i18n.t("ui.forms.modularForm.fillWithAI")}</p>
+              <p className={workspaceStyles.sectionTitle}>{t("forms.aiAssist.title", { defaultValue: "Fill with AI" })}</p>
               <p className={cn(workspaceStyles.sectionDescription, "mt-0.5")}>
-                {i18n.t("ui.forms.modularForm.suggestionsOnlyUpdateThisFormAfterYouApplyThem")}</p>
+                {t("forms.aiAssist.description", { defaultValue: "Suggestions only update this form after you apply them." })}
+              </p>
             </div>
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="sm"
+              className="h-7 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
               onClick={() => setAiPanelOpen((open) => !open)}
               disabled={busy}
+              aria-expanded={aiPanelOpen}
             >
-              <Sparkles className="mr-2 h-4 w-4" />
-              {aiPanelOpen ? i18n.t("ui.forms.modularForm.hideAI") : i18n.t("ui.forms.modularForm.fillWithAI")}
+              <Sparkles className="h-3.5 w-3.5" />
+              {aiPanelOpen ? t("forms.aiAssist.hide", { defaultValue: "Hide AI" }) : t("forms.aiAssist.title", { defaultValue: "Fill with AI" })}
             </Button>
           </div>
 
           {aiPanelOpen ? (
-            <div className="space-y-3">
+            <div className="space-y-3 rounded-lg border border-divider bg-muted/25 p-3.5">
+              <p className={workspaceStyles.sectionDescription}>
+                {t("forms.aiAssist.description", { defaultValue: "Suggestions only update this form after you apply them." })}
+              </p>
               <Textarea
+                variant="plain"
+                aria-label={t("forms.aiAssist.promptLabel", { defaultValue: "Notes for form suggestions" })}
                 value={aiPrompt}
                 onChange={(event) => setAiPrompt(event.target.value)}
-                placeholder={i18n.t("ui.forms.modularForm.pasteNotesAnEmailInvoiceTextOrDescribeWhatThisFormShouldContain")}
+                placeholder={t("forms.aiAssist.placeholder", { defaultValue: "Paste notes or describe what this form should contain…" })}
                 rows={4}
-                className="bg-background"
+                className="max-h-48 min-h-24 resize-y bg-background"
               />
               {aiValidationNotes.length > 0 ? (
                 <div className="space-y-1">
@@ -532,14 +588,16 @@ export function ModularForm({
                   disabled={busy || aiSuggest.isPending}
                 >
                   {aiSuggest.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                  {i18n.t("ui.forms.modularForm.suggestValues")}</Button>
+                  {t("forms.aiAssist.suggest", { defaultValue: "Suggest values" })}
+                </Button>
                 <Button
                   type="button"
                   size="sm"
                   onClick={handleApplyAiSuggestions}
                   disabled={busy || Object.keys(aiSuggestions).length === 0}
                 >
-                  {i18n.t("ui.forms.modularForm.applySuggestions")}</Button>
+                  {t("forms.aiAssist.apply", { defaultValue: "Apply suggestions" })}
+                </Button>
               </div>
             </div>
           ) : null}
@@ -553,14 +611,29 @@ export function ModularForm({
           : undefined
 
         const fields = (
-          <div className="grid min-w-0 grid-cols-12 gap-x-4 gap-y-5 [&>div]:min-w-0">
+          <div className="@container/form-fields grid min-w-0 grid-cols-12 gap-x-(--section-gap) gap-y-(--form-row-gap) [&>div]:min-w-0">
             {visibleSectionFields(section.fields, values).map((field) => (
               <FormFieldRenderer
                 key={field.id}
                 field={field}
+                alignControl
                 values={values}
                 value={values[field.name]}
                 onChange={(value) => handleChange(field.name, value)}
+                onBlur={(event) => {
+                  const target = event.relatedTarget
+                  // Submit validates the form. Adding an error here can move Save before the click lands.
+                  if (target instanceof HTMLButtonElement && target.type === "submit"
+                    && target.form === event.currentTarget.closest("form")) return
+                  const err = validateField(field, values[field.name])
+                  setErrors((prev) => {
+                    if (err) return prev[field.name] === err ? prev : { ...prev, [field.name]: err }
+                    if (!(field.name in prev)) return prev
+                    const next = { ...prev }
+                    delete next[field.name]
+                    return next
+                  })
+                }}
                 error={errors[field.name]}
                 aiSuggestion={aiAppliedFields[field.name]}
               />
@@ -570,12 +643,12 @@ export function ModularForm({
 
         if (section.collapsible) return (
           <details key={section.id} open={section.fields.some((field) => errors[field.name]) || undefined}
-            className="rounded-lg border border-border p-4">
-            <summary className="cursor-pointer text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
+            className="rounded-(--panel-radius) border border-border p-(--panel-padding)">
+            <summary className="cursor-pointer text-sm font-medium pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">
               {section.title}
             </summary>
-            <div className="pt-4">
-              {section.description && <p className="mb-4 text-sm text-muted-foreground">{section.description}</p>}
+            <div className="pt-(--section-gap)">
+              {section.description && <p className="mb-(--section-gap) text-sm text-muted-foreground">{section.description}</p>}
               {fields}
             </div>
           </details>
@@ -583,10 +656,10 @@ export function ModularForm({
 
         return (
           <div key={section.id}>
-            {idx > 0 && <Separator className="mb-6" />}
+            {idx > 0 && <Separator className="mb-(--group-gap)" />}
             <div className={workspaceStyles.formSection}>
               {(section.title || section.description) && (
-                <div className="mb-4 flex items-start gap-3">
+                <div className="mb-(--section-gap) flex items-start gap-3">
                   {SectionIcon && (
                     <div className="mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg border border-border bg-muted/40">
                       <SectionIcon className="h-3.5 w-3.5 text-muted-foreground" />
@@ -616,23 +689,35 @@ export function ModularForm({
   )
   const preview = renderPreview?.(values)
   const hasPreview = preview != null && preview !== false
+  const FormActions = scrollable ? ErpModalFooter : "div"
+  const sectionGap = scrollable ? "gap-(--section-gap)" : "gap-(--group-gap)"
 
   const formContent = (
-    <form noValidate onSubmit={handleSubmit} onKeyDown={handleKeyDown} className={cn("flex flex-col", scrollable ? "min-h-0 flex-1 overflow-hidden" : "gap-6")}>
+    <form
+      noValidate
+      onSubmit={handleSubmit}
+      onKeyDown={handleKeyDown}
+      className={cn(
+        "@container/form-layout flex flex-col",
+        scrollable ? "min-h-0 flex-1 overflow-hidden [@media(max-height:24rem)]:overflow-visible" : sectionGap,
+      )}
+    >
       <div
         ref={formBodyRef}
         data-form-body={scrollable ? "" : undefined}
         className={cn(
-          scrollable && "min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5",
-          hasPreview && "grid items-start gap-6 lg:grid-cols-2",
+          scrollable && [modalBodyClass, modalRegionClass],
+          hasPreview && ["grid items-start @min-[58rem]/form-layout:grid-cols-2", sectionGap],
         )}
       >
-        <div className="flex min-w-0 flex-col gap-6">
+        <div className={cn("flex min-w-0 flex-col", sectionGap)}>
           {visibleSubmitError ? (
-            <p tabIndex={-1} className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive [overflow-wrap:anywhere]" role="alert">
-              {visibleSubmitError}
-            </p>
+            <div ref={submitErrorRef} tabIndex={-1} className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive [overflow-wrap:anywhere]" role="alert">
+              <p>{visibleSubmitError}</p>
+              {onExplainError ? <Button type="button" variant="ghost" size="sm" className="mt-2" onClick={() => onExplainError(visibleSubmitError)}>{t("aiChat.errorHelp.explain", { defaultValue: "Explain this error" })}</Button> : null}
+            </div>
           ) : null}
+          {bodyIntro}
           {fieldsContent}
         </div>
         {hasPreview ? (
@@ -640,7 +725,7 @@ export function ModularForm({
             data-form-preview
             data-testid={`form-preview-${config.id}`}
             aria-label={t("common.formPreview.label", { defaultValue: "Preview" })}
-            className="min-w-0 lg:sticky lg:top-0"
+            className="min-w-0 @min-[58rem]/form-layout:sticky @min-[58rem]/form-layout:top-0"
             onKeyDown={(event) => {
               // Editing a local example must not implicitly submit the record form.
               if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault()
@@ -652,12 +737,11 @@ export function ModularForm({
       </div>
 
       {config.showActions !== false ? (
-        <div
+        <FormActions
           data-form-actions
           className={cn(
-            workspaceStyles.formActions,
-            scrollable && "mt-0 shrink-0 bg-card",
-            leadingActions ? "justify-between" : "justify-end",
+            scrollable ? "ui-form-actions items-start border-divider bg-background/95 py-3 sm:items-center sm:py-(--panel-padding)" : workspaceStyles.formActions,
+            leadingActions ? "justify-between sm:justify-between" : "justify-end",
           )}
         >
           {leadingActions ? <div className={workspaceStyles.actions}>{leadingActions}</div> : null}
@@ -695,9 +779,12 @@ export function ModularForm({
                 : <Check className="mr-2 h-4 w-4" />
               }
               {config.submitLabel || t("common.submit")}
+              <Kbd aria-hidden="true" className="ml-1.5 hidden bg-primary-foreground/15 text-primary-foreground sm:inline-flex">
+                ⌘↵
+              </Kbd>
             </Button>
           </div>
-        </div>
+        </FormActions>
       ) : null}
     </form>
   )
@@ -706,7 +793,7 @@ export function ModularForm({
     return (
       <Card className={cn(workspaceStyles.surface, className)}>
         {!config.hideTitle && (config.title || config.description) ? (
-          <CardHeader className={cn(workspaceStyles.pageHeader, "md:flex-col md:items-start")}>
+          <CardHeader className={cn(workspaceStyles.formHeader, "md:flex-col md:items-start")}>
             {config.title ? <CardTitle className={workspaceStyles.pageTitle}>{config.title}</CardTitle> : null}
             {config.description ? <CardDescription className={workspaceStyles.pageDescription}>{config.description}</CardDescription> : null}
           </CardHeader>
@@ -717,9 +804,9 @@ export function ModularForm({
   }
 
   return (
-    <div className={cn(scrollable ? "flex min-h-0 flex-1 flex-col" : "space-y-6", className)}>
+    <div className={cn(scrollable ? "flex min-h-0 flex-1 flex-col" : "space-y-(--group-gap)", className)}>
       {!config.hideTitle && (config.title || config.description) ? (
-        <div className={cn(workspaceStyles.pageHeader, "md:flex-col md:items-start")}>
+        <div className={cn(workspaceStyles.formHeader, "md:flex-col md:items-start")}>
           {config.title ? (
             <h2 className={workspaceStyles.pageTitle}>{config.title}</h2>
           ) : null}

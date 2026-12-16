@@ -6,7 +6,7 @@
 ///
 /// To add a new helper: add the function here and `use crate::helpers::…`
 /// in the domain module that needs it.
-use spacetimedb::{Identity, ReducerContext, Table};
+use spacetimedb::{Identity, ReducerContext, Table, Timestamp};
 
 use crate::accounting::tax_management::account_tax;
 use crate::core::audit::{audit_log, AuditLog};
@@ -17,6 +17,31 @@ use crate::core::permissions::{
 use crate::core::reference::{document_sequence, DocumentSequence};
 use crate::core::users::find_user_profile_for_organization;
 use crate::types::TaxAmountType;
+
+/// Project and expense rates include both endpoints. Missing bounds are open.
+pub(crate) fn rate_effective_on(
+    at: Timestamp,
+    from: Option<Timestamp>,
+    to: Option<Timestamp>,
+) -> bool {
+    from.is_none_or(|start| start <= at) && to.is_none_or(|end| at <= end)
+}
+
+#[cfg(test)]
+mod rate_tests {
+    use super::*;
+    #[test]
+    fn rates_include_both_endpoints() {
+        let start = Timestamp::from_micros_since_unix_epoch(10);
+        let end = Timestamp::from_micros_since_unix_epoch(20);
+        for at in [start, end] {
+            assert!(rate_effective_on(at, Some(start), Some(end)));
+            assert!(rate_effective_on(at, None, None));
+        }
+        assert!(!rate_effective_on(start, Some(end), None));
+        assert!(!rate_effective_on(end, None, Some(start)));
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PermissionResolution {
@@ -144,6 +169,42 @@ pub fn check_permission(
     resource: &str,
     action: &str,
 ) -> Result<(), String> {
+    check_permission_with_operator(
+        ctx,
+        organization_id,
+        resource,
+        action,
+        crate::core::platform_operator::is_persistent_platform_operator(ctx),
+    )
+}
+
+/// Internal policy-injection seam for persisted tests; never a reducer argument.
+pub(crate) fn check_permission_with_operator_policy(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    resource: &str,
+    action: &str,
+    policy: &lumiere_policy_core::PersistentPlatformOperatorPolicy,
+) -> Result<(), String> {
+    check_permission_with_operator(
+        ctx,
+        organization_id,
+        resource,
+        action,
+        crate::core::platform_operator::is_persistent_operator_with_policy(ctx, policy),
+    )
+}
+
+fn check_permission_with_operator(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    resource: &str,
+    action: &str,
+    is_operator: bool,
+) -> Result<(), String> {
+    if is_operator {
+        return check_global_operator_target(ctx, organization_id, action);
+    }
     let user = find_user_profile_for_organization(ctx, ctx.sender(), organization_id)
         .ok_or("User not found")?;
 
@@ -175,6 +236,28 @@ pub fn check_permission(
             Err(format!("Permission denied: {} on {}", action, resource))
         }
     }
+}
+
+/// Global authority does not bypass target validity or reconstruction fences.
+pub(crate) fn check_global_operator_target(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    action: &str,
+) -> Result<(), String> {
+    use crate::core::organization::organization;
+    let target = ctx
+        .db
+        .organization()
+        .id()
+        .find(organization_id)
+        .ok_or("Organization not found")?;
+    if !target.is_active || target.organization_id != target.id {
+        return Err("Organization is inactive or invalid".into());
+    }
+    if action != "read" {
+        crate::core::reconstruction::require_writes_unfenced(ctx, organization_id)?;
+    }
+    Ok(())
 }
 
 /// Params for `write_audit_log_v2`. All fields are named — no positional `None` ambiguity.
