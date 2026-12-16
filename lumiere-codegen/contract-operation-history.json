@@ -702,6 +702,10 @@
       "name": "change_formality",
       "shape_fingerprint": "sha256:f3d5b819e5edcbfcaf6eb9b6a48e8bc1c54cec6eb16d7ba01a80b6b366cb756e"
     },
+    "erp.change_formality_rule": {
+      "name": "change_formality_rule",
+      "shape_fingerprint": "sha256:5e60dd265edb5964b2b337023d45603a255c48c4d038a9a65f98c00cf1ecccd9"
+    },
     "erp.check_ai_agent_activation": {
       "name": "check_ai_agent_activation",
       "shape_fingerprint": "sha256:325ae57fbf992252df2f760f124b96e8cf51fb746998b0d8b638edeed59cc8b7"
@@ -4286,6 +4290,10 @@
       "name": "run_fleet_wave_a_test",
       "shape_fingerprint": "sha256:a82760f7f78241f5e744dd1adb006efcc240db44fbe9eb1cf08987ef6aaac35a"
     },
+    "erp.run_formality_job": {
+      "name": "run_formality_job",
+      "shape_fingerprint": "sha256:f46f248e46e6fea33b279bf087a37b7cb4165fa5982ebec831cc2b2f74a65815"
+    },
     "erp.run_forms_custom_field_invalid_model_test": {
       "name": "run_forms_custom_field_invalid_model_test",
       "shape_fingerprint": "sha256:105fb6bc5290a2fc6a9c95abb09d84bac94b73c0df285a846f3bf8d2c9c16258"
@@ -6684,6 +6692,14 @@
       "current_operations_fingerprint": "sha256:e7a49ad53ef36ce60758431b051ba0eabbe6461132dc64a18b1aed530a725f9d",
       "operation_count": 1549,
       "reason": "release on top of v0.3.197: add change_formality; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.201",
+      "previous_ir_sha256": "sha256:dc46c998a0383992a2555f7c45a9d62073885bbb43c3c48bd7b983d60ff5fe96",
+      "previous_operations_fingerprint": "sha256:e7a49ad53ef36ce60758431b051ba0eabbe6461132dc64a18b1aed530a725f9d",
+      "current_operations_fingerprint": "sha256:83c3f346a07b9812edbe9e6ece717706e85ef33681d5ab29b6de1755cb736fa9",
+      "operation_count": 1551,
+      "reason": "release on top of v0.3.201: add change_formality_rule, run_formality_job; change the shape of none"
     }
   ]
 }
