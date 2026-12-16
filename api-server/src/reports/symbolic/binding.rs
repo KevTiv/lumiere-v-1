@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::reports::{
-    common::{ReportEnvelope, ReportKey},
+    common::{ReportCurrency, ReportEnvelope, ReportKey, ReportScope, SourceWatermark},
     expense_posting::{
         ExpenseEvidence, ExpensePostingReviewReportV1, ExpenseState, CAVEATS, MAX_CURRENCY_SCALE,
         MAX_EVIDENCE, MAX_MINOR_UNITS, WATERMARK,
@@ -29,20 +29,67 @@ pub(in crate::reports) enum BindError {
 
 /// The summary and the mandatory report context share the same lifetime and
 /// disclosure boundary. Deliberately neither serializable nor debug-printable.
-pub(in crate::reports) struct PrivateBinding<'a> {
+pub(crate) struct PrivateBinding<'a> {
     source: &'a ExpenseReport,
     summary: String,
 }
 
 impl PrivateBinding<'_> {
     /// Plain text for the private recipient, displayed with the report currency.
-    pub(in crate::reports) fn summary(&self) -> &str {
+    pub(crate) fn summary(&self) -> &str {
         &self.summary
     }
 
     /// Always present the original scope, coverage, caveats and evidence alongside the summary.
-    pub(in crate::reports) fn source(&self) -> &ExpenseReport {
+    pub(crate) fn source(&self) -> &ExpenseReport {
         self.source
+    }
+
+    /// Only the context displayed beside the signed-in summary. Keep row IDs,
+    /// the itemized evidence and the state ledger on the protected PDF path.
+    pub(crate) fn preview_context(&self) -> impl serde::Serialize + '_ {
+        #[derive(serde::Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Indicators {
+            hold_count: usize,
+            posted_evidence_count: usize,
+            excluded_other_currency_count: usize,
+            evidence_omitted_count: usize,
+        }
+
+        #[derive(serde::Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Context<'a> {
+            report_key: ReportKey,
+            schema_version: u16,
+            scope: &'a ReportScope,
+            generated_at: &'a str,
+            generated_by: &'a str,
+            currency: &'a ReportCurrency,
+            source_watermark: &'a SourceWatermark,
+            caveats: &'a [String],
+            watermark: &'a str,
+            report: Indicators,
+        }
+
+        let s = self.source;
+        Context {
+            report_key: s.report_key,
+            schema_version: s.schema_version,
+            scope: &s.scope,
+            generated_at: &s.generated_at,
+            generated_by: &s.generated_by,
+            currency: &s.currency,
+            source_watermark: &s.source_watermark,
+            caveats: &s.caveats,
+            watermark: &s.watermark,
+            report: Indicators {
+                hold_count: s.report.hold_count,
+                posted_evidence_count: s.report.posted_evidence_count,
+                excluded_other_currency_count: s.report.excluded_other_currency_count,
+                evidence_omitted_count: s.report.evidence_omitted_count,
+            },
+        }
     }
 }
 

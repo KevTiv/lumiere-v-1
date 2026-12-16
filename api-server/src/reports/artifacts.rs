@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use lumiere_policy_core::symbolic::RENDERER;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
@@ -25,6 +26,12 @@ pub(crate) struct RecordedOwnerReport {
     pub output_hash: String,
 }
 
+const STANDARD_RENDERER: &str = "chromium-worker-v1";
+
+mod symbolic;
+pub(crate) use symbolic::{is_symbolic_report, symbolic_rerun_request};
+use symbolic::{symbolic_scope, SymbolicSave};
+
 pub(crate) async fn record_generated_report(
     state: &AppState,
     client: &stdb_client::StdbClient,
@@ -32,6 +39,52 @@ pub(crate) async fn record_generated_report(
     preview: &ReportPreview,
     pdf: &[u8],
     correlation_suffix: Option<&str>,
+) -> Result<RecordedOwnerReport, ApiError> {
+    record_report(
+        state,
+        client,
+        organization_id,
+        preview,
+        pdf,
+        correlation_suffix,
+        None,
+    )
+    .await
+}
+
+pub(crate) async fn record_symbolic_report(
+    state: &AppState,
+    client: &stdb_client::StdbClient,
+    organization_id: u64,
+    preview: &ReportPreview,
+    pdf: &[u8],
+    correlation_suffix: &str,
+    parent_report_id: Option<u64>,
+) -> Result<RecordedOwnerReport, ApiError> {
+    record_report(
+        state,
+        client,
+        organization_id,
+        preview,
+        pdf,
+        Some(correlation_suffix),
+        Some(SymbolicSave::prepare(
+            preview,
+            organization_id,
+            parent_report_id,
+        )?),
+    )
+    .await
+}
+
+async fn record_report(
+    state: &AppState,
+    client: &stdb_client::StdbClient,
+    organization_id: u64,
+    preview: &ReportPreview,
+    pdf: &[u8],
+    correlation_suffix: Option<&str>,
+    layout: Option<SymbolicSave>,
 ) -> Result<RecordedOwnerReport, ApiError> {
     let value = serde_json::to_value(preview)
         .map_err(|error| ApiError::Internal(format!("serialize generated report: {error}")))?;
@@ -55,28 +108,59 @@ pub(crate) async fn record_generated_report(
     } else {
         None
     };
+    let mut report_parameters = json!({ "scope": value["scope"] });
+    if let Some(scenario) = value["report"].get("scenario") {
+        report_parameters["scenario"] = scenario.clone();
+    }
+    let renderer = if let Some(layout) = &layout {
+        report_parameters = layout.parameters.clone();
+        RENDERER
+    } else {
+        STANDARD_RENDERER
+    };
+    let parameters = report_parameters.to_string();
+    let protected_scope = protected_scope.map(|scope| {
+        if renderer == RENDERER {
+            symbolic_scope(&scope, &parameters)
+        } else {
+            scope
+        }
+    });
     let artifact_key = artifact_object_key(protected_scope.as_deref(), &output_hash);
-    put_artifact(&state.config.report_artifact_store, &artifact_key, pdf).await?;
+    let store = &state.config.report_artifact_store;
+    if let Some(layout) = &layout {
+        let key = format!("{artifact_key}.private.json");
+        put_artifact(store, &key, &layout.bytes).await?;
+        // Never register an unrecoverable input or accept an unrelated existing object.
+        if read_artifact(store, &key).await?.as_deref() != Some(layout.bytes.as_slice()) {
+            return Err(artifact_integrity_error());
+        }
+    }
+    let put = put_artifact(store, &artifact_key, pdf).await?;
+    if layout.is_some()
+        && put == ArtifactPut::Existing
+        && read_artifact(store, &artifact_key).await?.as_deref() != Some(pdf)
+    {
+        return Err(artifact_integrity_error());
+    }
     let suffix = correlation_suffix.unwrap_or(&output_hash[..16]);
     let correlation_id = match &protected_scope {
         Some(scope) => format!("owner-report:{report_key}:{scope}:{suffix}"),
         None => format!("owner-report:{report_key}:{suffix}"),
     };
-    let mut report_parameters = json!({ "scope": value["scope"] });
-    if let Some(scenario) = value["report"].get("scenario") {
-        report_parameters["scenario"] = scenario.clone();
-    }
     let mut watermark = value["sourceWatermark"].clone();
-    if protected {
+    if layout.is_some() {
+        watermark = json!({"sourceRows":[]});
+    } else if protected {
         watermark["sourceRows"] = json!([]);
     }
     let params = json!({
         "report_key": report_key,
         "schema_version": value["schemaVersion"].as_u64().unwrap_or(1),
-        "parameters_json": report_parameters.to_string(),
+        "parameters_json": parameters,
         "source_watermark_json": watermark.to_string(),
         "output_hash": format!("sha256:{output_hash}"),
-        "renderer_version": "chromium-worker-v1",
+        "renderer_version": renderer,
         "artifact_key": artifact_key,
         "artifact_size": pdf.len(),
         "correlation_id": correlation_id,
@@ -150,6 +234,11 @@ pub(crate) fn verify_artifact_key(
     let scope = (artifact.report_key == ReportKey::ExpensePostingReviewV1.as_str())
         .then(|| protected_artifact_scope(organization, artifact.company_id, actor))
         .transpose()?;
+    let scope = if is_symbolic_report(artifact)? {
+        scope.map(|actor_scope| symbolic_scope(&actor_scope, &artifact.parameters_json))
+    } else {
+        scope
+    };
     if artifact.artifact_key != artifact_object_key(scope.as_deref(), hash) {
         return Err(artifact_integrity_error());
     }
@@ -181,6 +270,7 @@ fn protected_expense_artifact_binds_bytes_company_tenant_and_initiating_actor() 
         company_id: 2,
         report_key: ReportKey::ExpensePostingReviewV1.to_string(),
         schema_version: 1,
+        renderer_version: STANDARD_RENDERER.into(),
         artifact_key: artifact_object_key(
             Some(&protected_artifact_scope(1, 2, &owner).unwrap()),
             &output_hash,
@@ -221,7 +311,21 @@ enum ArtifactPut {
 }
 
 pub(crate) fn artifact_path(root: &Path, artifact_key: &str) -> Result<PathBuf, ApiError> {
-    if !artifact_key.ends_with(".pdf") || artifact_key.contains('/') || artifact_key.contains('\\')
+    let sidecar = artifact_key
+        .strip_prefix("expense-review-")
+        .and_then(|key| key.strip_suffix(".pdf.private.json"))
+        .and_then(|pair| pair.split_once('-'))
+        .is_some_and(|(scope, hash)| {
+            [scope, hash].iter().all(|part| {
+                part.len() == 64
+                    && part
+                        .bytes()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            })
+        });
+    if (!artifact_key.ends_with(".pdf") && !sidecar)
+        || artifact_key.contains('/')
+        || artifact_key.contains('\\')
     {
         return Err(ApiError::Internal("invalid report artifact key".into()));
     }
@@ -284,7 +388,15 @@ async fn put_artifact(
             let object_key = s3_object_key(config, artifact_key)?;
             let bucket = s3_bucket(config)?;
             let response = bucket
-                .put_object_with_content_type(&object_key, bytes, "application/pdf")
+                .put_object_with_content_type(
+                    &object_key,
+                    bytes,
+                    if artifact_key.ends_with(".pdf") {
+                        "application/pdf"
+                    } else {
+                        "application/json"
+                    },
+                )
                 .await
                 .map_err(|error| ApiError::Internal(format!("upload report artifact: {error}")))?;
             ensure_s3_success("upload report artifact", response.status_code())?;
@@ -361,6 +473,17 @@ pub(crate) async fn artifact_exists(
 /// objects can already be referenced by another report or process.
 #[allow(dead_code)]
 pub(crate) async fn cleanup_artifact(
+    store: &ReportArtifactStoreConfig,
+    artifact_key: &str,
+) -> Result<(), ApiError> {
+    let sidecar = format!("{artifact_key}.private.json");
+    if artifact_path(Path::new(""), &sidecar).is_ok() {
+        remove_object(store, &sidecar).await?;
+    }
+    remove_object(store, artifact_key).await
+}
+
+async fn remove_object(
     store: &ReportArtifactStoreConfig,
     artifact_key: &str,
 ) -> Result<(), ApiError> {
@@ -468,6 +591,8 @@ mod tests {
         for key in [
             "report",
             "report.txt",
+            "report.pdf.private.json",
+            "expense-review-foo-bar.pdf.private.json",
             "reports/report.pdf",
             "reports\\report.pdf",
         ] {
@@ -485,6 +610,74 @@ mod tests {
             artifact_path(root, "0123456789abcdef.pdf").expect("valid artifact key"),
             root.join("0123456789abcdef.pdf")
         );
+    }
+
+    #[tokio::test]
+    async fn symbolic_context_is_private_salted_scoped_and_removed_with_the_pdf() {
+        let temp = TempArtifactDir::new();
+        let store = ReportArtifactStoreConfig::Local {
+            root: temp.path.clone(),
+        };
+        let preview =
+            ReportPreview::ExpensePostingReviewV1(crate::reports::symbolic::fixtures::missing());
+        let save = || SymbolicSave::prepare(&preview, 7, Some(u64::MAX)).unwrap();
+        let context = save();
+        assert_ne!(context.parameters, save().parameters);
+        let private: serde_json::Value = serde_json::from_slice(&context.bytes).unwrap();
+        assert_eq!(private["parentReportId"], u64::MAX.to_string());
+        assert_eq!(private["scope"]["timezone"], "Europe/Paris");
+        let params = context.parameters.to_string();
+        for secret in [
+            u64::MAX.to_string().as_str(),
+            "Europe/Paris",
+            "2026-03",
+            "generatedBy",
+            "nonce",
+            "sourceRows",
+            "missingPostingCount",
+        ] {
+            assert!(!params.contains(secret));
+        }
+        let owner = "a".repeat(64);
+        let scope = symbolic_scope(&protected_artifact_scope(7, 42, &owner).unwrap(), &params);
+        let hash = hex::encode(Sha256::digest(b"pdf"));
+        let mut row = GeneratedOwnerReportArtifactRow {
+            company_id: 42,
+            report_key: ReportKey::ExpensePostingReviewV1.to_string(),
+            schema_version: 1,
+            renderer_version: RENDERER.into(),
+            artifact_key: artifact_object_key(Some(&scope), &hash),
+            output_hash: format!("sha256:{hash}"),
+            parameters_json: params,
+        };
+        let sidecar = format!("{}.private.json", row.artifact_key);
+        put_artifact(&store, &row.artifact_key, b"pdf")
+            .await
+            .unwrap();
+        assert!(symbolic_rerun_request(&store, &row, 7, &owner)
+            .await
+            .is_err());
+        put_artifact(&store, &sidecar, &context.bytes)
+            .await
+            .unwrap();
+        let request = symbolic_rerun_request(&store, &row, 7, &owner)
+            .await
+            .unwrap();
+        assert_eq!(request.timezone, "Europe/Paris");
+        assert_eq!(request.date, "2026-03-01");
+        assert!(symbolic_rerun_request(&store, &row, 7, &"b".repeat(64))
+            .await
+            .is_err());
+        row.renderer_version = STANDARD_RENDERER.into();
+        assert!(verify_artifact_key(&row, 7, &owner).is_err());
+        row.renderer_version = RENDERER.into();
+        fs::write(temp.path.join(&sidecar), save().bytes).unwrap();
+        assert!(symbolic_rerun_request(&store, &row, 7, &owner)
+            .await
+            .is_err());
+        cleanup_artifact(&store, &row.artifact_key).await.unwrap();
+        assert!(!artifact_exists(&store, &sidecar).await.unwrap());
+        assert!(!artifact_exists(&store, &row.artifact_key).await.unwrap());
     }
 
     #[tokio::test]

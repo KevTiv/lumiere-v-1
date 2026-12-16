@@ -11,19 +11,34 @@
 //! | y3 | Count | Posted or done expenses with no linked posted entry |
 //! | y4 | Count | Standard lines flagged for missing receipts |
 //!
-//! A future intake adapter may acknowledge a durably accepted proposal using
-//! only the compiled design. It must not wait for, or inspect, a binding.
-//! The Reports owner must obtain a protected observation and recheck access
-//! before showing the summary and its full source context to the initiating
-//! actor. All clauses, errors and evidence remain private. A missing source
-//! fails binding. An empty month gets a distinct message.
-//!
-//! This module performs no I/O, model calls, persistence or business actions.
+//! Reports obtains one protected observation and rechecks access before
+//! releasing the summary and source context to the initiating actor. The
+//! authoring interface never receives the binding, errors or evidence.
+
+use super::{common::ReportEnvelope, expense_posting::ExpensePostingReviewReportV1};
+
+pub(crate) use binding::PrivateBinding;
+pub(crate) use compiler::Object;
 
 pub(super) mod binding;
 pub(super) mod compiler;
 
+pub(super) const MONTHLY_PROPOSAL: &[u8] =
+    include_bytes!("fixtures/monthly-expense-review-v1.json");
+
+pub(super) fn monthly_design() -> Result<compiler::CompiledDesign, compiler::CompileError> {
+    compiler::compile(MONTHLY_PROPOSAL)
+}
+
+/// The application owns this layout. Neither a client-supplied proposal nor
+/// an untrusted design ID can select or alter the private report.
+pub(crate) fn monthly_expense_review(
+    source: &ReportEnvelope<ExpensePostingReviewReportV1>,
+) -> Option<PrivateBinding<'_>> {
+    binding::bind(&monthly_design().ok()?, source).ok()
+}
+
 #[cfg(test)]
-mod fixtures;
+pub(super) mod fixtures;
 #[cfg(test)]
 mod tests;

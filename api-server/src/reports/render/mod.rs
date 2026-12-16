@@ -11,6 +11,7 @@ mod financial;
 mod html;
 mod inventory;
 pub use self::chromium::render_pdf;
+pub(crate) use self::chromium::render_symbolic_pdf;
 use self::commercial::render_commercial;
 use self::daily_summary::render_daily_summary;
 use self::expense_posting::render_expense_posting_review;

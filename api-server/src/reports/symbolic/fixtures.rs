@@ -16,7 +16,7 @@ const SCALE: u8 = 2;
 const AS_OF: &str = "2026-04-03T08:30:00.000Z";
 type Envelope = ReportEnvelope<ExpensePostingReviewReportV1>;
 
-fn envelope(lines: Vec<ExpenseReviewLine>, excluded: usize, scale: u8) -> Envelope {
+pub(super) fn envelope(lines: Vec<ExpenseReviewLine>, excluded: usize, scale: u8) -> Envelope {
     let window = month_window("2026-03-15".parse().unwrap(), "Europe/Paris").unwrap();
     // Fixture lines have distinct sheets and, where available, distinct journal entries.
     let source_rows = vec![
@@ -70,7 +70,7 @@ fn envelope(lines: Vec<ExpenseReviewLine>, excluded: usize, scale: u8) -> Envelo
     }
 }
 
-pub(super) fn missing() -> Envelope {
+pub(in crate::reports) fn missing() -> Envelope {
     envelope(sandbox_fixture().0, 0, SCALE)
 }
 

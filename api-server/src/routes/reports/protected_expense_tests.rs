@@ -18,12 +18,21 @@ const ACTOR: &str = "abababababababababababababababababababababababababababababa
 const OTHER_ACTOR: &str = "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd";
 const PREVIEW: &str = "/reports/expense_posting_review_v1/preview";
 const EXPORT: &str = "/reports/expense_posting_review_v1/pdf";
+const SYMBOLIC_PREVIEW: &str = "/reports/expense_posting_review_v1/symbolic/preview";
+const SYMBOLIC_EXPORT: &str = "/reports/expense_posting_review_v1/symbolic/pdf";
+const SUMMARY: &str =
+    "No posting evidence is missing. 1 expense line totals 1234. 1 line lacks a receipt.";
 
 #[derive(Default)]
 struct Fixture {
     revoked: AtomicBool,
+    revoke_on_read: AtomicBool,
+    revoke_on_render: AtomicBool,
+    revoke_on_save: AtomicBool,
+    deny_export: AtomicBool,
     reads: AtomicUsize,
     renders: AtomicUsize,
+    symbolic_renders: AtomicUsize,
     saved: Mutex<Vec<Value>>,
 }
 
@@ -69,11 +78,16 @@ async fn mock_stdb(
     } else if sql.contains(" FROM user_profile ") {
         vec![json!({"isActive":true,"isSuperuser":false})]
     } else if sql.contains(" FROM role ") {
-        vec![
-            json!({"id":1,"organizationId":42,"isActive":true,"permissions":[
-                "report:read","report:export","hr_expense:read","expense_sheet:read","account_move:read"
-            ]}),
-        ]
+        let mut permissions = vec![
+            "report:read",
+            "hr_expense:read",
+            "expense_sheet:read",
+            "account_move:read",
+        ];
+        if !fixture.deny_export.load(Ordering::SeqCst) {
+            permissions.push("report:export");
+        }
+        vec![json!({"id":1,"organizationId":42,"isActive":true,"permissions":permissions})]
     } else if sql.contains(" FROM company ") {
         vec![json!({"id":7,"organizationId":42,"name":"Fixture","currencyId":3})]
     } else if sql.contains(" FROM currency ") {
@@ -86,6 +100,9 @@ async fn mock_stdb(
         );
         assert!(sql.contains("organization_id = 42 AND company_id = 7"));
         fixture.reads.fetch_add(1, Ordering::SeqCst);
+        if fixture.revoke_on_read.swap(false, Ordering::SeqCst) {
+            fixture.revoked.store(true, Ordering::SeqCst);
+        }
         let date = DateTime::parse_from_rfc3339("2026-07-14T00:00:00Z").unwrap();
         vec![json!({
             "id":991,"organizationId":42,"companyId":7,
@@ -145,22 +162,33 @@ async fn mock_stdb(
     sql_rows(&rows, identity)
 }
 
-async fn mock_record(State(fixture): State<Arc<Fixture>>, Json(args): Json<Value>) -> StatusCode {
+async fn mock_record(
+    State(fixture): State<Arc<Fixture>>,
+    headers: HeaderMap,
+    Json(args): Json<Value>,
+) -> StatusCode {
+    assert_eq!(headers[header::AUTHORIZATION], "Bearer report-actor");
     assert_eq!(args[0], 42);
     assert_eq!(args[1], 7);
     let params = &args[2];
     let watermark: Value =
         serde_json::from_str(params["source_watermark_json"].as_str().unwrap()).unwrap();
     assert_eq!(watermark["sourceRows"], json!([]));
+    if params["renderer_version"] == "private_expense_review_v1" {
+        assert!(!watermark.to_string().contains("2026-07"));
+    }
     let mut saved = fixture.saved.lock().unwrap();
     let id = (u64::MAX - 1) + saved.len() as u64;
     saved.push(json!({
         "id": id, "companyId": 7, "reportKey": params["report_key"],
         "schemaVersion": 1, "outputHash": params["output_hash"],
-        "rendererVersion": "test", "documentId": 99,"artifactKey": params["artifact_key"],
+        "rendererVersion": params["renderer_version"], "documentId": 99,"artifactKey": params["artifact_key"],
         "parametersJson": params["parameters_json"], "correlationId": params["correlation_id"],
         "generatedAt": {"microsSinceUnixEpoch": 1_000_000}
     }));
+    if fixture.revoke_on_save.swap(false, Ordering::SeqCst) {
+        fixture.revoked.store(true, Ordering::SeqCst);
+    }
     StatusCode::NO_CONTENT
 }
 
@@ -171,6 +199,18 @@ async fn mock_pdf(State(fixture): State<Arc<Fixture>>, Json(request): Json<Value
     assert!(html.contains("Expense 991"));
     assert!(html.contains("Posted entry 933"));
     assert!(html.contains("Total: 1234"));
+    let symbolic = request["filename"] == "monthly_expense_review_v1.pdf";
+    assert_eq!(html.contains(SUMMARY), symbolic);
+    if symbolic {
+        assert!(html.contains("Source coverage"));
+        assert!(html.contains("Expenses: 1 · Expense sheets: 1 · Journal entries: 1"));
+        fixture.symbolic_renders.fetch_add(1, Ordering::SeqCst);
+    }
+    assert!(html.contains("Receipt checks apply to standard expense lines."));
+    assert!(html.contains("Currency ID: 3"));
+    if fixture.revoke_on_render.swap(false, Ordering::SeqCst) {
+        fixture.revoked.store(true, Ordering::SeqCst);
+    }
     let count = fixture.renders.fetch_add(1, Ordering::SeqCst) + 1;
     (
         [(header::CONTENT_TYPE, "application/pdf")],
@@ -195,14 +235,31 @@ async fn request_as(
     body: Option<Value>,
     actor_token: &str,
 ) -> (StatusCode, HeaderMap, String) {
+    request_with_scope(app, method, path, body, actor_token, None).await
+}
+
+async fn request_with_scope(
+    app: &Router,
+    method: Method,
+    path: &str,
+    body: Option<Value>,
+    actor_token: &str,
+    expected: Option<(&str, &str)>,
+) -> (StatusCode, HeaderMap, String) {
+    let mut request = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::AUTHORIZATION, format!("Bearer {actor_token}"))
+        .header(header::CONTENT_TYPE, "application/json");
+    if let Some((organization, actor)) = expected {
+        request = request
+            .header("x-lumiere-organization-id", organization)
+            .header("x-lumiere-expected-actor", actor);
+    }
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
-                .method(method)
-                .uri(path)
-                .header(header::AUTHORIZATION, format!("Bearer {actor_token}"))
-                .header(header::CONTENT_TYPE, "application/json")
+            request
                 .body(
                     body.map(|value| Body::from(value.to_string()))
                         .unwrap_or_default(),
@@ -220,10 +277,10 @@ async fn request_as(
     )
 }
 
-#[tokio::test]
-async fn expense_report_routes_preserve_original_bytes_and_reauthorize_reruns() {
+async fn test_app(
+    fixture: &Arc<Fixture>,
+) -> (Router, tokio::task::JoinHandle<()>, std::path::PathBuf) {
     crate::install_rustls_crypto_provider();
-    let fixture = Arc::new(Fixture::default());
     let upstream = Router::new()
         .route("/v1/database/test-module/sql", post(mock_stdb))
         .route(
@@ -238,6 +295,7 @@ async fn expense_report_routes_preserve_original_bytes_and_reauthorize_reruns() 
     let directory =
         std::env::temp_dir().join(format!("expense-report-routes-{}", rand::random::<u64>()));
     let mut config = crate::session::test_support::test_config(Some("report-authority"));
+    config.dev_mock_org_id = Some(42);
     config.stdb_host = base.clone();
     config.report_renderer_url = Some(base);
     config.report_artifact_store = crate::config::ReportArtifactStoreConfig::Local {
@@ -246,6 +304,13 @@ async fn expense_report_routes_preserve_original_bytes_and_reauthorize_reruns() 
     let app = router()
         .with_state(Arc::new(AppState::new(config)))
         .layer(CookieManagerLayer::new());
+    (app, server, directory)
+}
+
+#[tokio::test]
+async fn expense_report_routes_preserve_original_bytes_and_reauthorize_reruns() {
+    let fixture = Arc::new(Fixture::default());
+    let (app, server, directory) = test_app(&fixture).await;
     let args = || Some(json!({"companyId":7,"date":"2026-07-14","timezone":"UTC"}));
 
     let (status, _, body) = request(&app, Method::POST, PREVIEW, args()).await;
@@ -302,6 +367,222 @@ async fn expense_report_routes_preserve_original_bytes_and_reauthorize_reruns() 
     assert_eq!(fixture.reads.load(Ordering::SeqCst), 3);
     assert_eq!(fixture.renders.load(Ordering::SeqCst), 2);
 
+    server.abort();
+    tokio::fs::remove_dir_all(directory).await.unwrap();
+}
+
+fn monthly_request() -> Value {
+    json!({"companyId":7,"date":"2026-07-14","timezone":"UTC"})
+}
+
+async fn monthly(app: &Router, path: &str, body: Value) -> (StatusCode, HeaderMap, String) {
+    let response = request_with_scope(
+        app,
+        Method::POST,
+        path,
+        Some(body),
+        "report-actor",
+        Some(("42", ACTOR)),
+    )
+    .await;
+    assert!(response.1[header::CACHE_CONTROL]
+        .to_str()
+        .unwrap()
+        .contains("no-store"));
+    response
+}
+
+#[tokio::test]
+async fn symbolic_expense_preview_save_reopen_and_rerun_keep_the_private_design() {
+    let fixture = Arc::new(Fixture::default());
+    let (app, server, directory) = test_app(&fixture).await;
+    let (status, _, body) = monthly(&app, SYMBOLIC_PREVIEW, monthly_request()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let preview: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(preview["design"], "monthly_expense_review_v1");
+    assert_eq!(preview["summary"], SUMMARY);
+    let source = &preview["source"];
+    assert_eq!(source["generatedBy"], ACTOR);
+    assert_eq!(source["scope"]["organizationId"], 42);
+    assert_eq!(source["scope"]["companyId"], 7);
+    assert_eq!(source["scope"]["dateFrom"], "2026-07-01");
+    assert_eq!(source["currency"]["currencyId"], 3);
+    assert_eq!(source["caveats"].as_array().unwrap().len(), 4);
+    assert_eq!(
+        source["report"],
+        json!({"holdCount":0, "postedEvidenceCount":1, "excludedOtherCurrencyCount":0, "evidenceOmittedCount":0})
+    );
+    for private_key in ["expenseId", "sheetId", "postedMoveId", "minorUnits"] {
+        assert!(!body.contains(private_key));
+    }
+    assert_eq!(fixture.renders.load(Ordering::SeqCst), 0);
+    assert!(fixture.saved.lock().unwrap().is_empty());
+
+    let (status, headers, original) = monthly(&app, SYMBOLIC_EXPORT, monthly_request()).await;
+    assert_eq!(status, StatusCode::OK, "{original}");
+    assert_eq!(headers[header::CONTENT_TYPE], "application/pdf");
+    assert!(original.starts_with("%PDF-"));
+    let first = (u64::MAX - 1).to_string();
+    assert_eq!(headers["x-lumiere-owner-report-id"], first);
+    let reopen = format!("/reports/history/{first}/pdf");
+    let rerun = format!("/reports/history/{first}/rerun");
+    for (method, path) in [(Method::GET, &reopen), (Method::POST, &rerun)] {
+        assert_eq!(
+            request_as(&app, method, path, None, "report-other").await.0,
+            StatusCode::NOT_FOUND
+        );
+    }
+    assert_eq!(request(&app, Method::GET, &reopen, None).await.2, original);
+    assert_eq!(fixture.reads.load(Ordering::SeqCst), 2);
+    assert_eq!(fixture.renders.load(Ordering::SeqCst), 1);
+    let (status, headers, revised) = request(&app, Method::POST, &rerun, None).await;
+    assert_eq!(status, StatusCode::OK, "{revised}");
+    assert_eq!(headers["x-lumiere-owner-report-id"], u64::MAX.to_string());
+    assert_ne!(original, revised);
+    assert_eq!(request(&app, Method::GET, &reopen, None).await.2, original);
+    {
+        let mut saved = fixture.saved.lock().unwrap();
+        let parameters = |row: &Value| {
+            assert_eq!(row["rendererVersion"], "private_expense_review_v1");
+            let raw = row["parametersJson"].as_str().unwrap();
+            assert!(!raw.contains(SUMMARY));
+            assert!(!raw.contains("2026-07"));
+            assert!(!raw.contains("parentReportId"));
+            assert!(!raw.contains("scope"));
+            serde_json::from_str::<Value>(raw).unwrap()
+        };
+        let mut original = parameters(&saved[0]);
+        let revised = parameters(&saved[1]);
+        let symbolic = &original["symbolic"];
+        assert!(symbolic["design"].is_object());
+        assert!(symbolic["designDigest"].is_string());
+        assert!(symbolic["privateDigest"].is_string());
+        assert!(revised["symbolic"]["privateDigest"].is_string());
+        assert_ne!(
+            revised["symbolic"]["privateDigest"],
+            symbolic["privateDigest"]
+        );
+        assert_eq!(
+            revised["symbolic"]["designDigest"],
+            symbolic["designDigest"]
+        );
+        // A broken binding must never downgrade into a native report rerun.
+        original.as_object_mut().unwrap().remove("symbolic");
+        saved[0]["parametersJson"] = Value::String(original.to_string());
+    }
+    let (status, _, body) = request(&app, Method::POST, &rerun, None).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(!body.contains("%PDF-"));
+    assert_eq!(fixture.reads.load(Ordering::SeqCst), 3);
+    assert_eq!(fixture.renders.load(Ordering::SeqCst), 2);
+    assert_eq!(fixture.symbolic_renders.load(Ordering::SeqCst), 2);
+    server.abort();
+    tokio::fs::remove_dir_all(directory).await.unwrap();
+}
+
+#[tokio::test]
+async fn symbolic_expense_rejects_mismatched_accounts_and_untrusted_inputs_before_reading() {
+    let fixture = Arc::new(Fixture::default());
+    fixture.deny_export.store(true, Ordering::SeqCst);
+    let (app, server, _) = test_app(&fixture).await;
+    // An account hint cannot turn local dev's anonymous fallback into a session.
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri(SYMBOLIC_PREVIEW)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header("x-lumiere-organization-id", "42")
+                .header("x-lumiere-expected-actor", ACTOR)
+                .body(Body::from(monthly_request().to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    for expected in [None, Some(("43", ACTOR)), Some(("42", OTHER_ACTOR))] {
+        let (status, headers, _) = request_with_scope(
+            &app,
+            Method::POST,
+            SYMBOLIC_PREVIEW,
+            Some(monthly_request()),
+            "report-actor",
+            expected,
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+    }
+    for key in [
+        "scenario",
+        "proposal",
+        "summary",
+        "design",
+        "parentReportId",
+    ] {
+        let mut input = monthly_request();
+        input[key] = json!("private-marker");
+        let (status, _, body) = monthly(&app, SYMBOLIC_PREVIEW, input).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert!(!body.contains("private-marker"));
+    }
+    let array = json!([7, "2026-07-14", "UTC"]);
+    assert_eq!(
+        monthly(&app, SYMBOLIC_EXPORT, array).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    let mut other_company = monthly_request();
+    other_company["companyId"] = json!(8);
+    assert_eq!(
+        monthly(&app, SYMBOLIC_PREVIEW, other_company).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        monthly(&app, SYMBOLIC_EXPORT, monthly_request()).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(fixture.reads.load(Ordering::SeqCst), 0);
+    assert_eq!(fixture.renders.load(Ordering::SeqCst), 0);
+    assert!(fixture.saved.lock().unwrap().is_empty());
+    assert_eq!(
+        monthly(&app, SYMBOLIC_PREVIEW, monthly_request()).await.0,
+        StatusCode::OK
+    );
+    server.abort();
+}
+
+#[tokio::test]
+async fn symbolic_expense_rechecks_after_source_render_and_save_before_release() {
+    let fixture = Arc::new(Fixture::default());
+    let (app, server, directory) = test_app(&fixture).await;
+    for (trigger, endpoint, expected_saved) in [
+        (&fixture.revoke_on_read, SYMBOLIC_PREVIEW, 0),
+        (&fixture.revoke_on_render, SYMBOLIC_EXPORT, 0),
+        (&fixture.revoke_on_save, SYMBOLIC_EXPORT, 1),
+    ] {
+        fixture.revoked.store(false, Ordering::SeqCst);
+        trigger.store(true, Ordering::SeqCst);
+        let (status, headers, body) = monthly(&app, endpoint, monthly_request()).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        assert!(!headers.contains_key("x-lumiere-owner-report-id"));
+        assert!(!body.contains(SUMMARY));
+        assert!(!body.contains("%PDF-"));
+        assert!(!body.contains("933"));
+        assert_eq!(fixture.saved.lock().unwrap().len(), expected_saved);
+    }
+    let first = u64::MAX - 1;
+    let history = format!("/reports/history?companyId=7&preferredReportId={first}");
+    assert_eq!(request(&app, Method::GET, &history, None).await.2, "[]");
+    for (method, suffix) in [(Method::GET, "pdf"), (Method::POST, "rerun")] {
+        let path = format!("/reports/history/{first}/{suffix}");
+        assert_eq!(
+            request(&app, method, &path, None).await.0,
+            StatusCode::FORBIDDEN
+        );
+    }
+    assert_eq!(fixture.reads.load(Ordering::SeqCst), 3);
+    assert_eq!(fixture.renders.load(Ordering::SeqCst), 2);
     server.abort();
     tokio::fs::remove_dir_all(directory).await.unwrap();
 }

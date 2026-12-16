@@ -134,8 +134,8 @@ impl Default for MarginSupplyScenario {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ReportScope {
     pub organization_id: u64,
     pub company_id: u64,
@@ -231,6 +231,7 @@ pub(crate) struct GeneratedOwnerReportArtifactRow {
     pub company_id: u64,
     pub report_key: String,
     pub schema_version: u32,
+    pub renderer_version: String,
     pub artifact_key: String,
     pub output_hash: String,
     pub parameters_json: String,

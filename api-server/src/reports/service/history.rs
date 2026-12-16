@@ -15,7 +15,7 @@ pub(crate) async fn report_artifact(
 ) -> Result<GeneratedOwnerReportArtifactRow, ApiError> {
     let owner = report_owner_predicate(actor)?;
     let sql = format!(
-        "SELECT company_id, report_key, schema_version, artifact_key, output_hash, parameters_json \
+        "SELECT company_id, report_key, schema_version, renderer_version, artifact_key, output_hash, parameters_json \
          FROM generated_owner_report WHERE organization_id = {organization_id} AND id = {report_id} \
          AND ({owner}) LIMIT 1"
     );

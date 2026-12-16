@@ -24,17 +24,37 @@ impl CompiledDesign {
         "Request received. Open Reports in Lumière."
     }
 
-    pub(super) fn blocks(&self) -> &[Block] {
+    pub(super) fn blocks(&self) -> &[Block; 3] {
         &self.blocks
+    }
+
+    pub(in crate::reports) fn unbound_design(
+        &self,
+    ) -> Result<lumiere_policy_core::symbolic::DesignV1, CompileError> {
+        lumiere_policy_core::symbolic::DesignV1::new(self.blocks)
+            .map_err(|_| CompileError::InvalidBlock)
+    }
+
+    /// Recover layout only. The Reports owner must separately authorize the
+    /// source and the pinned program revision before obtaining any facts.
+    pub(super) fn restore(
+        manifest: &lumiere_policy_core::symbolic::ManifestV2,
+        expected_hash: &str,
+    ) -> Result<Self, CompileError> {
+        if manifest
+            .content_hash()
+            .map_err(|_| CompileError::InvalidProposal)?
+            != expected_hash
+        {
+            return Err(CompileError::InvalidProposal);
+        }
+        Ok(Self {
+            blocks: manifest.design.blocks,
+        })
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Block {
-    Posting,
-    CountAndTotal,
-    Receipts,
-}
+pub(super) use lumiere_policy_core::symbolic::Block;
 
 /// Never propagate the parser's diagnostics, which can contain client data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -157,7 +177,7 @@ pub(in crate::reports) fn compile(bytes: &[u8]) -> Result<CompiledDesign, Compil
 
 /// Serde also accepts positional arrays for structs. Require named keys at
 /// every object boundary while retaining the derived duplicate-field checks.
-struct Object<T>(T);
+pub(crate) struct Object<T>(pub(crate) T);
 
 impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
