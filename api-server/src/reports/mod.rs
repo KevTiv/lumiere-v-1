@@ -14,4 +14,7 @@ pub mod open_balances;
 pub mod render;
 pub mod service;
 pub mod stock_movement;
+// S1 is internal until the protected preview route is admitted.
+#[cfg_attr(not(test), allow(dead_code))]
+mod symbolic;
 pub mod timezone;

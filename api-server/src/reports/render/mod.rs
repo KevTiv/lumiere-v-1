@@ -15,7 +15,7 @@ use self::commercial::render_commercial;
 use self::daily_summary::render_daily_summary;
 use self::expense_posting::render_expense_posting_review;
 use self::financial::{render_cash_report, render_customer_balances, render_supplier_payables};
-use self::html::format_money;
+pub(super) use self::html::format_money;
 use self::inventory::{render_low_stock, render_stock_movement};
 use super::common::MarginSupplyScenarioSource;
 use super::service::ReportPreview;
