@@ -361,11 +361,13 @@ impl IntakePrincipal {
         })
     }
 
+    #[allow(dead_code)] // Intentionally unmounted until independent MCP capability review completes.
     #[must_use]
     pub(in crate::reports) fn organization_id(&self) -> u64 {
         self.organization_id
     }
 
+    #[allow(dead_code)] // Intentionally unmounted until independent MCP capability review completes.
     #[must_use]
     pub(in crate::reports) fn placement_generation(&self) -> u64 {
         self.placement_generation
@@ -416,6 +418,7 @@ pub(in crate::reports) enum TokenBindingRejection {
 /// Live native grant, endpoint registration, and membership/privacy snapshot
 /// returned by `resolve_ai_symbolic_intake_grant` and cryptographically checked
 /// against `RecipientGrant::fingerprint()`.
+#[allow(dead_code)] // Fields exposed for host inspection once MCP intake is mounted after review.
 #[derive(Clone)]
 pub(in crate::reports) struct ResolvedNativeGrant {
     pub now_unix: i64,

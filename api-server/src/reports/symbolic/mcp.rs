@@ -106,6 +106,7 @@ pub(in crate::reports) async fn handle(
 /// and retries) via `resolver`, validates token-to-grant binding, and commits
 /// unbound proposals through `intake`. Never falls back to browser cookies,
 /// WorkOS sessions, ERP tokens, or report writer credentials.
+#[allow(dead_code)] // Intentionally unmounted until independent MCP capability review completes.
 pub(in crate::reports) async fn handle_delegated(
     request: Request,
     endpoint: &Endpoint<'_>,

@@ -21,6 +21,7 @@ use super::{https_url, media_type, TokenVerifier, VerifiedToken, REQUIRED_SCOPE}
 const MAX_BEARER_BYTES: usize = 16 * 1024;
 const MAX_INTROSPECTION_RESPONSE_BYTES: usize = 64 * 1024;
 const MAX_CLAIM_LEN: usize = 512;
+#[allow(dead_code)] // Used by with_clock_skew_secs once MCP host wiring is mounted.
 const MAX_ALLOWED_CLOCK_SKEW_SECS: i64 = 30;
 const INTROSPECTION_TIMEOUT_SECS: u64 = 10;
 
@@ -33,6 +34,7 @@ pub(in crate::reports) enum OAuthRejection {
 }
 
 /// Configuration errors surfaced only at server startup / host wiring time.
+#[allow(dead_code)] // Config error variants for host wiring once MCP intake is mounted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub(in crate::reports) enum OAuthConfigError {
     #[error("invalid https url")]
@@ -360,6 +362,7 @@ impl<M: SubjectMapper> OAuthTokenVerifier<M> {
     }
 
     /// Configure a bounded clock skew tolerance (0..=30 seconds) for `iat`/`nbf`.
+    #[allow(dead_code)] // Host builder method for post-review MCP mounting.
     pub(in crate::reports) fn with_clock_skew_secs(
         mut self,
         secs: i64,
