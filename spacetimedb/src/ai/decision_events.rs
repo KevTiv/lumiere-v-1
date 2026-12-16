@@ -614,6 +614,7 @@ pub fn record_ai_program_checkpoint(
     {
         return Err("program checkpoint identity is invalid".to_string());
     }
+    super::symbolic_runs::runtime::allow_checkpoint(ctx, &run, &params, &checkpoint)?;
     let actual_hash = format!("{:x}", Sha256::digest(params.checkpoint_json.as_bytes()));
     if params.checkpoint_hash != actual_hash {
         return Err("checkpoint_hash does not match checkpoint_json".to_string());

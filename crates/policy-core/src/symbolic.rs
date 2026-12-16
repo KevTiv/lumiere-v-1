@@ -9,6 +9,10 @@ pub const SKILL: &str = "symbolic_expense_review";
 pub const OPERATION: &str = "expense_posting_review_v1";
 pub const RENDERER: &str = "private_expense_review_v1";
 pub const INPUT: &str = "symbolic_expense_input_v1";
+/// Release pins for the only admitted graph. Older drafts remain parseable
+/// even if these pins change, but cannot be implicitly upgraded on execution.
+pub const APPLICATION_CONTRACT: &str = "v0.3.197";
+pub const GRAPH_HASH: &str = "a09fa181feecc73fe3062529387a39bff42e8c575c65eaa3ce7c62719abe7153";
 const INVALID: &str = "invalid symbolic work program";
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]

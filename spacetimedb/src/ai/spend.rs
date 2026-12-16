@@ -1354,6 +1354,7 @@ pub(super) fn validate_run(
     {
         return Err("run is not active or binding does not match".into());
     }
+    super::skills::require_generic_run(ctx, run)?;
     let agent = ctx
         .db
         .ai_agent()

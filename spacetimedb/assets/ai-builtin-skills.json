@@ -512,5 +512,21 @@
         }
       ]
     }
+  },
+  {
+    "skill_key": "symbolic_expense_review",
+    "name": "Private Monthly Expense Review",
+    "description": "Run one confirmed expense layout through private Reports.",
+    "category": "reporting",
+    "prompt_template": "Run one confirmed expense layout through private Reports.",
+    "required_tools": [],
+    "optional_tools": [],
+    "default_max_steps": 1,
+    "default_max_tool_calls": 1,
+    "dataset_specs": null,
+    "allowed_action_drafts": [],
+    "metadata": {
+      "source": "gateway_builtin"
+    }
   }
 ]

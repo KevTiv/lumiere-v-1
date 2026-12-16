@@ -67,6 +67,45 @@ pub struct RecipientGrant {
     pub revoked: bool,
 }
 
+impl RecipientGrant {
+    /// Bind an unbound proposal to the precise consent under which it arrived.
+    /// Revocation and expiry must still be checked live with `authorize_proposal`.
+    pub fn fingerprint(&self) -> Result<String, &'static str> {
+        use sha2::{Digest, Sha256};
+        let s = &self.scope;
+        let bytes = serde_json::to_vec(&(
+            (
+                s.organization_id,
+                s.company_id,
+                &s.actor_identity,
+                &s.role_ids,
+            ),
+            (
+                &s.issuer,
+                &s.audience,
+                &s.subject,
+                &s.client_id,
+                &s.endpoint_id,
+            ),
+            (
+                s.placement_generation,
+                s.authorization_revision,
+                s.privacy_revision,
+                s.grant_revision,
+            ),
+            self.expires_at_unix,
+        ))
+        .map_err(|_| "invalid grant fingerprint")?;
+        Ok(format!(
+            "{:x}",
+            Sha256::new()
+                .chain_update(b"lumiere:proposal-grant:v1\0")
+                .chain_update(bytes)
+                .finalize()
+        ))
+    }
+}
+
 /// Independent deployment verification for the exact registered endpoint.
 /// A client assertion or tenant preference cannot supply this evidence.
 #[derive(Clone, Copy)]

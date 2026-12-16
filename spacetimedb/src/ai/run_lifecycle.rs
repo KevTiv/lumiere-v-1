@@ -971,7 +971,8 @@ pub(super) fn load_active_run(
         &run.status,
         organization_id,
         company_id,
-    )
+    )?;
+    super::skills::require_generic_run(ctx, &run)
 }
 
 fn validate_active_run(
@@ -1008,6 +1009,7 @@ pub(crate) fn load_run(
     if run.organization_id != organization_id || run.company_id != company_id {
         return Err("run does not belong to this organization and company".into());
     }
+    super::skills::require_generic_run(ctx, &run)?;
     Ok(run)
 }
 

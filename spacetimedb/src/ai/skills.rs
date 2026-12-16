@@ -4,6 +4,7 @@ use spacetimedb::{reducer, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::ai::action_drafts::ai_action_draft;
 use crate::ai::agents::{ai_agent, ai_team_member};
+use crate::ai::symbolic_runs::ai_symbolic_run;
 use crate::core::organization::require_company_in_organization;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 
@@ -746,6 +747,9 @@ pub fn create_ai_agent_run(
     }
 
     let skill = load_org_or_system_skill(ctx, organization_id, params.skill_id)?;
+    if skill.skill_key == lumiere_policy_core::symbolic::SKILL || symbolic_run_key(&run_key) {
+        return Err("use the private report run owner".into());
+    }
     if !skill.is_active {
         return Err("skill is not active".to_string());
     }
@@ -1199,6 +1203,24 @@ fn load_org_or_system_skill(
     Ok(skill)
 }
 
+fn symbolic_run_key(key: &str) -> bool {
+    key.strip_prefix("symbolic-").is_some_and(|suffix| {
+        suffix.len() == 64
+            && suffix
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
+}
+
+/// Keep the public trace free of generic step text, outputs, drafts and
+/// provider usage. Also fail closed if a protected trace loses its private row.
+pub(super) fn require_generic_run(ctx: &ReducerContext, run: &AiAgentRun) -> Result<(), String> {
+    if symbolic_run_key(&run.run_key) || ctx.db.ai_symbolic_run().run_id().find(run.id).is_some() {
+        return Err("use the private report run owner".into());
+    }
+    Ok(())
+}
+
 fn load_company_run(
     ctx: &ReducerContext,
     organization_id: u64,
@@ -1217,6 +1239,7 @@ fn load_company_run(
     if run.company_id != company_id {
         return Err("Run does not belong to this company".to_string());
     }
+    require_generic_run(ctx, &run)?;
     Ok(run)
 }
 
@@ -1278,6 +1301,17 @@ mod tests {
     use super::{is_run_wait_state, run_accepts_work, run_is_open};
     use super::{AiAgentRun, AiAgentRunStep, AppendAiAgentRunStepParams, CompleteAiAgentRunParams};
     use spacetimedb::Timestamp;
+
+    #[test]
+    fn only_the_protected_run_key_namespace_is_reserved() {
+        assert!(super::symbolic_run_key(&format!(
+            "symbolic-{}",
+            "1a".repeat(32)
+        )));
+        for ordinary in ["run", "symbolic-manual", "symbolic-", "meter:request"] {
+            assert!(!super::symbolic_run_key(ordinary));
+        }
+    }
 
     #[test]
     fn wait_states_are_open_but_do_not_accept_work() {

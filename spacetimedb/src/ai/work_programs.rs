@@ -141,6 +141,28 @@ pub fn save_ai_work_program_draft(
     organization_id: u64,
     params: SaveAiWorkProgramDraftParams,
 ) -> Result<(), String> {
+    let (version, changes) = save_draft_rows(ctx, organization_id, params)?;
+    if !changes.is_empty() {
+        record_organization_commit(
+            ctx,
+            OrganizationCommitInput {
+                organization_id,
+                operation_id: "erp.save_ai_work_program_draft".to_string(),
+                correlation_id: version.request_key,
+                changes,
+            },
+        )?;
+    }
+    Ok(())
+}
+
+/// Compose the exact same authoring checks, immutable version and audit rows
+/// into a proposal decision's single organization commit.
+pub(super) fn save_draft_rows(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    params: SaveAiWorkProgramDraftParams,
+) -> Result<(AiWorkProgramVersion, Vec<RowChange>), String> {
     authorize(ctx, organization_id, params.company_id)?;
     identifier("idempotency key", &params.idempotency_key, 128)?;
     let (manifest, canonical) = prepare_manifest(&params.manifest_json)?;
@@ -157,7 +179,8 @@ pub fn save_ai_work_program_draft(
         .request_key()
         .find(&request_key)
     {
-        return replay_matches(&prior.request_hash, &request_hash);
+        replay_matches(&prior.request_hash, &request_hash)?;
+        return Ok((prior, Vec::new()));
     }
     let scope_key = format!(
         "{organization_id}:{}:{}:{}",
@@ -218,7 +241,7 @@ pub fn save_ai_work_program_draft(
         .ai_work_program_version()
         .insert(AiWorkProgramVersion {
             id: 0,
-            request_key: request_key.clone(),
+            request_key,
             request_hash,
             organization_id,
             company_id: params.company_id,
@@ -251,16 +274,7 @@ pub fn save_ai_work_program_draft(
             )?,
         ],
     )?;
-    record_organization_commit(
-        ctx,
-        OrganizationCommitInput {
-            organization_id,
-            operation_id: "erp.save_ai_work_program_draft".to_string(),
-            correlation_id: request_key,
-            changes,
-        },
-    )?;
-    Ok(())
+    Ok((version, changes))
 }
 
 /// Nominate an artifact already attached to the caller's completed run. The
