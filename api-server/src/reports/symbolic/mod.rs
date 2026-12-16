@@ -46,6 +46,8 @@ pub(crate) fn monthly_expense_review(
 #[cfg(test)]
 mod expansion;
 #[cfg(test)]
+mod finance_pack;
+#[cfg(test)]
 pub(super) mod fixtures;
 #[cfg(test)]
 mod parity;
