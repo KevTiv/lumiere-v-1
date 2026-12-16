@@ -22,6 +22,10 @@ pub(crate) use compiler::Object;
 
 pub(super) mod binding;
 pub(super) mod compiler;
+#[cfg_attr(not(test), allow(dead_code))]
+pub(super) mod lifecycle;
+#[cfg_attr(not(test), allow(dead_code))]
+pub(super) mod mcp;
 
 pub(super) const MONTHLY_PROPOSAL: &[u8] =
     include_bytes!("fixtures/monthly-expense-review-v1.json");
