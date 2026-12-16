@@ -10,6 +10,10 @@ import * as uiContext from "@lumiere/erp-shared/ai-ui-context"
 import * as chatAttachments from "@lumiere/erp-shared/ai-chat-attachments"
 import * as assistantActions from "@lumiere/query-hooks/assistant-actions"
 import type { ApiSession } from "@/lib/api-session"
+import { chatReadPlan } from "../../../../lib/assistant-read-plan"
+import { plannerScope } from "../../../../lib/chat-planner-scope"
+import { sessionPermissionCheck } from "../../../../lib/session-permissions"
+import { canReadAssistantSurface } from "../../../../lib/assistant-draft-permissions"
 import * as agentSelection from "../rag/agent-selection"
 import * as guideReferences from "./guide-references"
 import * as historyReferences from "./history-references"
@@ -290,6 +294,7 @@ test("shared JSON and SSE preparation preserves scoped import selectors and auth
   }))
   const scopeChecks: number[] = []
   const packChecks: number[] = []
+  let pilot = ""
   const request = loadModule<typeof import("./rag-request")>(
     "./rag-request.ts",
     {
@@ -297,6 +302,7 @@ test("shared JSON and SSE preparation preserves scoped import selectors and auth
       zod: { z },
       "@lumiere/erp-shared/ai-ui-context": uiContext,
       "@lumiere/erp-shared/ai-chat-attachments": chatAttachments,
+      "@/lib/chat-planner-scope": { plannerScope: (org: number) => plannerScope(org, pilot) },
       "@/lib/server-assistant-packs": {
         serverAssistantPacks: async (actualSession: ApiSession, company: number) => {
           assert.equal(actualSession, session)
@@ -460,6 +466,7 @@ test("shared JSON and SSE preparation preserves scoped import selectors and auth
   assert.deepEqual(plain(prepared.payload.ui_action_offers), [])
   assert.equal(prepared.payload.ui_context, undefined)
   assert.equal(prepared.payload.import_task_refs, undefined)
+  assert.equal(prepared.payload.read_planner, undefined)
   assert.equal(requests.length, 1)
 
   for (const badBody of [
@@ -483,4 +490,61 @@ test("shared JSON and SSE preparation preserves scoped import selectors and auth
     if (invalid.ok) throw new Error("Expected an invalid spreadsheet selection")
     assert.equal(invalid.response.status, 400)
   }
+  assert.ok(request.chatLocale.safeParse("rw-x-fr").success)
+  assert.ok(request.chatLocale.safeParse("rw-x-en").success)
+  assert.ok(!request.chatLocale.safeParse("rw-x-extra").success)
+  const direct = (read_planner: boolean) => request.prepareRagPayload({
+    body: { query: "Montre la facture #42", locale: "fr", companyId: 12, read_planner },
+    session, orgId: 7,
+  })
+  const disabled = await direct(true)
+  assert.ok(disabled.ok)
+  assert.equal(disabled.payload.read_planner, undefined)
+  pilot = "7:12"
+  const enabled = await direct(false)
+  assert.ok(enabled.ok)
+  assert.equal(enabled.payload.read_planner, true)
+  const withFile = await request.prepareRagPayload({ body, session, orgId: 7 })
+  assert.ok(withFile.ok)
+  assert.equal(withFile.payload.read_planner, undefined)
+})
+
+test("cash review offers are server-owned, company scoped and filtered by the current session", async () => {
+  const calls: { path: string; headers: Record<string,string>; body: Record<string,unknown> }[] = []
+  const current = { ...session, fieldAccess: { ...session.fieldAccess!, rolePermissions: ["module:accounting:read"] } }
+  const offer = {plan:"handoff",skill:"finance_report_review",estimate:{agent_id:5,estimated_units:"17",currency:"USD",prices:["1.2","3.4"]}}
+  const api = loadModule<typeof import("../rag/plan/route")>("../rag/plan/route.ts", {
+    "next/server": { NextResponse: Response }, zod:{z},
+    "@/lib/chat-planner-scope": {plannerScope:(org: number) => plannerScope(org,"7:12")},
+    "@/lib/session-permissions": {sessionPermissionCheck},
+    "@/lib/assistant-draft-permissions": {canReadAssistantSurface},
+    "@/lib/assistant-read-plan": {chatReadPlan},
+    "@/lib/ai-gateway-server": {
+      fetchAiGateway: async (path:string, request:RequestInit) => {
+        calls.push({path, headers:request.headers as Record<string,string>, body: JSON.parse(String(request.body))})
+        return {ok:true,text:JSON.stringify(offer)}
+      },
+    },
+    "../../_lib/rag-request": {chatLocale: z.string(), parseRagRequest: async (req:Request) => ({ok:true,body:await req.json()})},
+    "../../_lib/route-helpers": {
+      requireAiRouteContext: async () => ({ok:true, context:{session:current,orgId:7}}),
+      validateCompanyScope: async (_:ApiSession,id:number) => id===13 ? new Response("",{status:403}) : null,
+    },
+  },{AbortSignal})
+  const request = (extra = {}) => api.POST(new Request("https://example.test/api/ai/rag/plan", {
+    method:"POST",body:JSON.stringify({companyId:12,query:"Review cash report",locale:"en",...extra}),
+  }) as Parameters<typeof api.POST>[0])
+  assert.equal((await request({companyId:13})).status,403)
+  assert.equal((await request({companyId:14})).status,403)
+  assert.equal((await request({ui_action_offers:["start_skill_run"]})).status,400)
+  assert.equal(calls.length,0)
+  assert.equal((await request()).status,503)
+  assert.deepEqual(calls[0]?.body.ui_action_offers,[])
+  current.fieldAccess.rolePermissions.push("ai_agent_run:write")
+  assert.deepEqual(await (await request()).json(),offer)
+  assert.deepEqual(calls[1]?.body.ui_action_offers,["start_skill_run"])
+  assert.equal(calls[1]?.path,"/v1/harness/read-plan")
+  assert.equal(calls[1]?.headers["x-lumiere-actor-token"],session.stdbToken)
+  assert.equal(calls[1]?.headers["x-lumiere-company-id"],"12")
+  assert.equal((await request({agentId:6})).status,503)
 })

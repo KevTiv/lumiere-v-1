@@ -171,6 +171,7 @@ async fn main() -> anyhow::Result<()> {
         .with(tracing_subscriber::fmt::layer())
         .init();
 
+    harness::lexicon::init().map_err(anyhow::Error::msg)?;
     let config = Config::from_env()?;
     tracing::info!("Starting Lumiere AI Gateway on port {}", config.port);
 
@@ -290,6 +291,7 @@ async fn main() -> anyhow::Result<()> {
             "/v1/alpha/analytics",
             post(routes::alpha_analytics::post_analytics),
         )
+        .route("/v1/harness/read-plan", post(routes::read_plan::post))
         .route("/v1/search", post(routes::search::post_search))
         .route("/v1/rag", post(observed_chat::post_json))
         .route("/v1/rag/stream", post(observed_chat::post_stream))

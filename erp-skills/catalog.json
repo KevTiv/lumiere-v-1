@@ -815,6 +815,11 @@
             "required": false
           },
           {
+            "name": "read_planner",
+            "rustType": "bool",
+            "required": false
+          },
+          {
             "name": "locale",
             "rustType": "Option<String>",
             "required": false

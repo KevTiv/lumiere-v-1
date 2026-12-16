@@ -21,11 +21,8 @@ pub(crate) enum RecordLookup {
     Ambiguous(RecordKind),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct RecordKind {
-    pub entity_type: &'static str,
-    pub move_kind: Option<&'static str>,
-}
+pub(crate) use super::read_plan::RecordKind;
+use super::read_plan::{Locator, PlanUi, ReadPlan};
 
 const fn kind(entity_type: &'static str) -> RecordKind {
     RecordKind {
@@ -123,20 +120,6 @@ const ALIASES: &[(&str, RecordKind)] = &[
     ("production order", kind("mrp_production")),
     ("ordre de fabrication", kind("mrp_production")),
 ];
-
-#[derive(Debug, PartialEq, Eq)]
-enum Locator {
-    Id {
-        id: u64,
-        date: Option<NaiveDate>,
-        posted: bool,
-    },
-    Label {
-        label: Option<String>,
-        date: Option<NaiveDate>,
-        posted: bool,
-    },
-}
 
 fn is_word(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
@@ -535,7 +518,43 @@ pub(crate) async fn lookup_record_candidates(
     query: &str,
     ui_module: Option<&str>,
 ) -> Result<RecordLookup> {
-    let Some((kind, locator)) = parse_lookup(query, ui_module) else {
+    lookup_for_chat(
+        state,
+        actor,
+        organization_id,
+        company_id,
+        query,
+        ui_module,
+        None,
+    )
+    .await
+}
+
+pub(crate) async fn lookup_for_chat(
+    state: &AppState,
+    actor: &ActorCredentials,
+    organization_id: u64,
+    company_id: u64,
+    query: &str,
+    ui_module: Option<&str>,
+    planner_locale: Option<&str>,
+) -> Result<RecordLookup> {
+    let parsed = if let Some(locale) = planner_locale {
+        match super::read_plan::plan(
+            query,
+            Some(locale),
+            &PlanUi {
+                module: ui_module,
+                ..Default::default()
+            },
+        ) {
+            ReadPlan::Record { kind, locator } => Some((kind, locator)),
+            _ => None,
+        }
+    } else {
+        parse_lookup(query, ui_module)
+    };
+    let Some((kind, locator)) = parsed else {
         return Ok(RecordLookup::NotRequested);
     };
     lookup_locator(state, actor, organization_id, company_id, kind, locator).await
