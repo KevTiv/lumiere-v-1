@@ -47,7 +47,7 @@ import { OwnerQueueScope } from '../../../components/owner-queue-scope';
 import { buildWarehouse3DView } from '@lumiere/erp-shared/warehouse-3d-from-api';
 import { stockReorderQueue, scopedStockRows, inventoryQuantity } from '@lumiere/erp-shared/replenishment-stock';
 import { isOwnerQueue } from '@/lib/owner-queues';
-import { useTranslation } from '@lumiere/i18n';
+import { i18n, useTranslation } from '@lumiere/i18n';
 import {
   ModuleView,
   useRBAC,
@@ -2380,7 +2380,7 @@ function InventoryClientLoaded({
       type: 'entity' as const,
       entityConfig: inventoryOperationalTable(qualityAlertTableConfig, 'quality-alerts', [], t),
     }),
-    [t, qualityAlertTableConfig],
+    [t, qualityAlertTableConfig, t],
   );
 
   const stockMoveTabActions = useStockMoveTabActions({
@@ -2641,7 +2641,7 @@ function InventoryClientLoaded({
                 },
                 {
                   id: 'ask-ai',
-                  label: 'Ask AI',
+                  label: t("documents.documentsClient.askAI"),
                   icon: Sparkles,
                   requiresSelection: true,
                   onClick: (rows) => {
@@ -3831,7 +3831,7 @@ function InventoryClientLoaded({
     action: string,
     formData: Record<string, unknown>,
   ) => {
-    if (!tabUsable(actionTabs[action])) throw new Error('Required data is unavailable. Refresh and try again.');
+    if (!tabUsable(actionTabs[action])) throw new Error(t("calendar.calendarClient.requiredDataIsUnavailableRefreshAndTryAgain"));
     if (action === 'createProduct') {
       const productParams = prepareProductCreate(formData, pricelists, pricelistsRead.state, t);
       await createProduct.mutateAsync(productParams as unknown as CreateProductParams);

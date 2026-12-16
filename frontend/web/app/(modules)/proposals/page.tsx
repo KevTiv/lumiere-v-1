@@ -1,5 +1,6 @@
 import { getStdbSession } from "@/lib/api-session"
 import { serverFetchQueryListState } from "@/lib/server-query"
+import { ProposalDataError } from "./proposal-data-error"
 import { ProposalsClient } from "./proposals-client"
 
 export default async function ProposalsPage() {

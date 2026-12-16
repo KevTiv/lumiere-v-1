@@ -1,4 +1,6 @@
 'use client';
+import { i18n } from "@lumiere/i18n"
+
 
 import { useState, useCallback, useMemo } from 'react';
 import {
@@ -48,6 +50,7 @@ export interface UsePOSReturn {
   taxTotal: number;
   total: number;
   categories: string[];
+  fallbackCategories: string[];
   terminals: PosTerminal[];
   configs: PosConfig[];
   sessions: PosSession[];
@@ -116,16 +119,32 @@ function toColor(seed: string): string {
 }
 
 
-function toPosProduct(row: Product, taxRate: number, price: number): POSProduct {
+export type PosProductRow = Partial<
+  Pick<Product, 'name' | 'defaultCode' | 'code' | 'categId' | 'qtyAvailable'>
+> & {
+  id: bigint | number | string;
+  categoryName?: string | null;
+  category?: string | null;
+};
+
+export function toPosProduct(row: PosProductRow, taxRate = 0, price = 0): POSProduct {
   const id = String(row.id);
-  const name = row.name;
+  const nameIsFallback = row.name == null;
+  const name = row.name ?? 'Product';
   const sku = row.defaultCode ?? row.code ?? '';
-  const category = String(row.categId);
+  const rawCategory =
+    row.categoryName ??
+    row.category ??
+    (row.categId != null ? String(row.categId) : undefined);
+  const categoryIsFallback = rawCategory == null;
+  const category = rawCategory == null ? 'General' : String(rawCategory);
   const stock = Number(row.qtyAvailable);
 
   return {
     id,
     name,
+    nameIsFallback,
+    categoryIsFallback,
     sku,
     price,
     taxRate,
@@ -133,6 +152,13 @@ function toPosProduct(row: Product, taxRate: number, price: number): POSProduct 
     stock: Number.isFinite(stock) ? Math.max(0, stock) : 0,
     imageColor: toColor(id || name),
   };
+}
+
+/** A tenant category with the same literal name must keep its authored label. */
+export function posFallbackCategories(products: readonly POSProduct[]): string[] {
+  return [...new Set(products.map(product => product.category))].filter(category =>
+    products.every(product => product.category !== category || product.categoryIsFallback === true),
+  );
 }
 
 export function usePOS(
@@ -273,6 +299,8 @@ export function usePOS(
     [liveProducts],
   );
 
+  const fallbackCategories = useMemo(() => posFallbackCategories(liveProducts), [liveProducts]);
+
   const addToCart = useCallback((product: POSProduct) => {
     setCart((prev) => {
       const existing = prev.find((it) => it.product.id === product.id);
@@ -339,7 +367,7 @@ export function usePOS(
   const firstTerminal = terminals[0] as Record<string, unknown> | undefined;
   const requireNumericId = useCallback((value: unknown, label: string) => {
     const trimmed = String(value ?? '').trim();
-    if (!trimmed) throw new Error(`${label} is required`);
+    if (!trimmed) throw new Error(i18n.t("purchasing.purchasingConfiguration.isRequired", { value1: label }));
     return trimmed;
   }, []);
 
@@ -374,7 +402,7 @@ export function usePOS(
             ? data.terminalId
             : firstTerminal?.id;
         if (terminalId == null)
-          throw new Error('Create or select a POS terminal first');
+          throw new Error(i18n.t("pos.usePos.createOrSelectAPOSTerminalFirst"));
         await updatePosTerminal.mutateAsync({
           terminalId: String(terminalId),
           status: String(data.status ?? 'open'),
@@ -446,7 +474,7 @@ export function usePOS(
     (data: Record<string, unknown>) =>
       runLifecycle(async () => {
         await activatePosConfig.mutateAsync(
-          requireNumericId(data.configId, 'Config ID'),
+          requireNumericId(data.configId, i18n.t("pos.usePos.configId")),
         );
       }),
     [activatePosConfig, requireNumericId, runLifecycle],
@@ -456,7 +484,7 @@ export function usePOS(
     (data: Record<string, unknown>) =>
       runLifecycle(async () => {
         await deactivatePosConfig.mutateAsync(
-          requireNumericId(data.configId, 'Config ID'),
+          requireNumericId(data.configId, i18n.t("pos.usePos.configId")),
         );
       }),
     [deactivatePosConfig, requireNumericId, runLifecycle],
@@ -466,7 +494,7 @@ export function usePOS(
     (data: Record<string, unknown>) =>
       runLifecycle(async () => {
         await openPosSession.mutateAsync({
-          configId: requireNumericId(data.configId, 'Config ID'),
+          configId: requireNumericId(data.configId, i18n.t("pos.usePos.configId")),
           openingBalance: Number(data.openingBalance) || 0,
         });
       }),
@@ -477,7 +505,7 @@ export function usePOS(
     (data: Record<string, unknown>) =>
       runLifecycle(async () => {
         await computePosSessionTotals.mutateAsync(
-          requireNumericId(data.sessionId, 'Session ID'),
+          requireNumericId(data.sessionId, i18n.t("pos.usePos.sessionId")),
         );
       }),
     [computePosSessionTotals, requireNumericId, runLifecycle],
@@ -514,6 +542,7 @@ export function usePOS(
     taxTotal,
     total,
     categories,
+    fallbackCategories,
     terminals,
     configs,
     sessions,

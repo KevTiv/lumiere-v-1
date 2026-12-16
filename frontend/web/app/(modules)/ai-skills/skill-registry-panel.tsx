@@ -1,6 +1,7 @@
 "use client"
 
 import { useMemo, useRef, useState } from "react"
+import { riskClassLabel } from "../ai-harness/enum-labels"
 import { useTranslation } from "@lumiere/i18n"
 
 import {
@@ -398,7 +399,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
                     >
                       <div>
                         <p className="font-medium">
-                          v{version.version} · {String(version.risk ?? "").toLowerCase()}
+                          {t("ai-harness.evidenceReviewQueuePanel.v")}{version.version} · {riskClassLabel(t, String(version.risk ?? "").toLowerCase())}
                         </p>
                         <p className="text-xs text-muted-foreground">
                           {workflowStatusLabel(t, status)}

@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from "react"
 import Link from "next/link"
-import { useTranslation } from "@lumiere/i18n"
+import { useTranslation, i18n } from "@lumiere/i18n"
 import { Button } from "@/components/ui/button"
 import { tenderBalance, type PosTender, type RegisterMethod } from "@lumiere/erp-shared/pos-tenders"
 import { Input } from "@/components/ui/input"
@@ -26,6 +26,7 @@ import {
   LayoutList,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { posProductName, posCategoryName } from "./pos-display-labels"
 import {
   type POSProduct,
   type POSCartItem,
@@ -159,7 +160,7 @@ function ReceiptDialog({ order, fmt, onClose }: { order: POSOrder | null; fmt: F
           {order.items.map((item) => (
             <div key={item.product.id} className="flex flex-wrap justify-between gap-2">
               <div className="min-w-0 flex-1 basis-28">
-                <p>{item.product.name}</p>
+                <p>{posProductName(item.product)}</p>
                 <p className="text-muted-foreground text-xs">{item.quantity} x {fmt(item.product.price)}</p>
               </div>
               <span className="max-w-full">{fmt(item.lineTotal)}</span>
@@ -205,6 +206,8 @@ export interface POSPageProps {
   taxTotal: number
   total: number
   categories: string[]
+  /** Canonical category buckets that contain only unnamed categories. */
+  fallbackCategories?: readonly string[]
   register: {
     sessions: readonly { id: unknown; name: string }[]
     sessionId: string
@@ -251,6 +254,7 @@ export function POSPage({
   taxTotal,
   total,
   categories,
+  fallbackCategories = [],
   register,
   setSearch,
   setCategory,
@@ -317,7 +321,7 @@ export function POSPage({
                   : "bg-background text-muted-foreground border-border hover:border-primary/40"
               )}
             >
-              {cat === "All" ? t("pos.categories.all") : cat}
+              {cat === "All" ? t("pos.categories.all") : posCategoryName(cat, fallbackCategories.includes(cat))}
             </Button>
           ))}
         </div>
@@ -345,9 +349,9 @@ export function POSPage({
                   className="group rounded-xl border bg-background p-3 text-left hover:border-primary/50 hover:shadow-md transition-all active:scale-95"
                 >
                   <div className={cn("w-full aspect-square rounded-lg mb-3 flex items-center justify-center text-white font-bold text-2xl", product.imageColor)}>
-                    {product.name.slice(0, 1)}
+                    {posProductName(product).slice(0, 1)}
                   </div>
-                  <p className="text-sm font-semibold leading-tight truncate">{product.name}</p>
+                  <p className="text-sm font-semibold leading-tight truncate">{posProductName(product)}</p>
                   <p className="text-xs text-muted-foreground mt-0.5">{product.sku}</p>
                   <div className="flex items-center justify-between mt-2">
                     <span className="text-sm font-bold text-primary">{fmt(product.price)}</span>
@@ -367,11 +371,11 @@ export function POSPage({
                   className="w-full flex items-center gap-3 p-3 rounded-lg border bg-background hover:border-primary/50 text-left transition-colors active:scale-[0.99]"
                 >
                   <div className={cn("w-10 h-10 rounded-lg flex items-center justify-center text-white font-bold shrink-0", product.imageColor)}>
-                    {product.name.slice(0, 1)}
+                    {posProductName(product).slice(0, 1)}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold truncate">{product.name}</p>
-                    <p className="text-xs text-muted-foreground">{product.sku} · {product.category}</p>
+                    <p className="text-sm font-semibold truncate">{posProductName(product)}</p>
+                    <p className="text-xs text-muted-foreground">{product.sku} · {posCategoryName(product.category, product.categoryIsFallback)}</p>
                   </div>
                   <div className="text-right shrink-0">
                     <p className="text-sm font-bold text-primary">{fmt(product.price)}</p>
@@ -472,10 +476,10 @@ export function POSPage({
               {cart.map((item) => (
                 <div key={item.product.id} className="flex gap-2 items-start p-2.5 rounded-lg bg-muted/40">
                   <div className={cn("w-8 h-8 rounded-md flex items-center justify-center text-white text-xs font-bold shrink-0", item.product.imageColor)}>
-                    {item.product.name.slice(0, 1)}
+                    {posProductName(item.product).slice(0, 1)}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-xs font-medium leading-tight truncate">{item.product.name}</p>
+                    <p className="text-xs font-medium leading-tight truncate">{posProductName(item.product)}</p>
                     <p className="text-xs text-muted-foreground">{fmt(item.product.price)} {t("pos.cart.each")}</p>
                     <div className="flex items-center gap-1.5 mt-1.5">
                       <button

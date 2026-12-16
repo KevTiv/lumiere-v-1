@@ -1,7 +1,5 @@
 "use client"
-
-import { useTranslation } from "@lumiere/i18n"
-
+import { i18n, useTranslation } from "@lumiere/i18n"
 import { useErpSession } from "@lumiere/erp-session"
 import { useOperatingCompanyBigInt } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { DashboardHeader, MissingOrganization, useRBAC } from "@lumiere/ui"

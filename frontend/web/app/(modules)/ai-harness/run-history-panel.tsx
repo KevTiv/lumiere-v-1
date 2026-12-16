@@ -1,9 +1,8 @@
 "use client"
-
+import { useTranslation } from "@lumiere/i18n"
 import type { JsonObject } from "@lumiere/api-client/json-object"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import { useTranslation } from "@lumiere/i18n"
 import { AlertCircle, ArrowRight, History } from "lucide-react"
 import { Button } from "@lumiere/ui/components/button"
 import { Alert, AlertDescription, AlertTitle } from "@lumiere/ui/components/alert"
@@ -11,8 +10,8 @@ import { Badge } from "@lumiere/ui/components/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@lumiere/ui/components/card"
 import { Skeleton } from "@lumiere/ui/components/skeleton"
 
+import { runStatusLabel, reservationStatusLabel } from "./enum-labels"
 import { mapRunHistory, runHistoryRequest, type RunHistoryView } from "./run-history"
-import { runStatusLabel } from "./enum-labels"
 
 type HistoryPageRequest = { cursor: string | null; append: boolean }
 

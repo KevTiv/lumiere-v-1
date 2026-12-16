@@ -173,7 +173,7 @@ export function CycleCountWizard({
     const id = strId(c.id);
     return (
       <SelectItem key={id} value={id}>
-        {`${id} — ${String(c.name ?? 'Count')} (${String(c.state ?? '—')})`}
+        {`${id} — ${String(c.name ?? t("inventory.cycleCountWizard.countFallback"))} (${String(c.state ?? '—')})`}
       </SelectItem>
     );
   });

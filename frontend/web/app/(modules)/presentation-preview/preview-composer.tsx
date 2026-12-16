@@ -1,7 +1,6 @@
 'use client'
-
+import { i18n, useTranslation } from "@lumiere/i18n"
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useTranslation } from '@lumiere/i18n'
 import { useErpSession } from '@lumiere/erp-session'
 import { DashboardHeader } from '@lumiere/ui/pages/dashboard-header'
 import { ComposedCollectionDetailHost } from '@lumiere/ui/composed/ComposedCollectionDetailHost'
@@ -30,7 +29,7 @@ export function PreviewComposer({ organizationId }: { organizationId: number }) 
 }
 
 class ResponseError extends Error {
-  constructor(readonly status: number, readonly body: unknown) { super('Presentation request failed') }
+  constructor(readonly status: number, readonly body: unknown) { super(i18n.t("presentation-preview.previewComposer.requestFailed")) }
 }
 
 async function readResponse(response: Response): Promise<unknown> {
@@ -111,9 +110,9 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
   const loadSavedDraft = useCallback(async (signal?: AbortSignal) => {
     const response = await fetch(`/api/presentation/drafts/${encodeURIComponent(moduleKey)}`, { signal, cache: 'no-store' })
     const saved = decodeSavedDraft(await readResponse(response))
-    if (saved.moduleKey !== moduleKey) throw new Error('Saved draft module key mismatch')
+    if (saved.moduleKey !== moduleKey) throw new Error(i18n.t("presentation-preview.previewComposer.savedDraftModuleKeyMismatch"))
     return saved
-  }, [])
+  }, [t])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -141,7 +140,7 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
         setDraft({ definition: updateNode(updateNode(initial, 'collection', defaults), 'detail', defaults), revision: null, dirty: false, conflictRevision: null })
       }
     }).catch((reason: unknown) => {
-      if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Unable to load drafts')
+      if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : t("presentation-preview.previewComposer.unableToLoadDrafts"))
     })
     return () => {
       controller.abort()
@@ -168,7 +167,7 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
       else applySavedDraft(saved)
       setError(undefined)
     } catch (reason: unknown) {
-      if (!controller.signal.aborted && scopeKeyRef.current === requestScope) setError(reason instanceof Error ? reason.message : 'Unable to reopen saved draft')
+      if (!controller.signal.aborted && scopeKeyRef.current === requestScope) setError(reason instanceof Error ? reason.message : t("presentation-preview.previewComposer.unableToReopenSavedDraft"))
     }
   }
 
@@ -196,10 +195,10 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
     const decisionIds = evidenceIds(decisionIdsInput)
     const claimIds = evidenceIds(claimIdsInput)
     if (!decisionIds || !claimIds || !/^[1-9][0-9]*$/.test(companyId)) {
-      setError('Evidence decision and claim IDs must be positive comma-separated integers.'); return
+      setError(t("presentation-preview.previewComposer.evidenceDecisionAndClaimIDsMustBePositiveCommaSeparatedIntegers")); return
     }
     if (claimIds.length > 0 && decisionIds.length === 0) {
-      setError('Evidence claims cannot be bound without at least one accepted decision.'); return
+      setError(t("presentation-preview.previewComposer.evidenceClaimsCannotBeBoundWithoutAtLeastOneAcceptedDecision")); return
     }
     return {
       ...definition,
@@ -223,7 +222,7 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
         throw new Error(t('specialistTools.previewMismatch'))
       }
       if (!controller.signal.aborted) setResult({ key, value })
-    } catch (reason: unknown) { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Unable to load preview') }
+    } catch (reason: unknown) { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : t("presentation-preview.previewComposer.unableToLoadPreview")) }
     finally { if (!controller.signal.aborted) setLoading(false) }
   }
 
@@ -239,7 +238,7 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
     try {
       const response = await fetch('/api/presentation/drafts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(saveRequest({ ...draft, definition: submittedDefinition })), signal: controller.signal })
       const saved = decodeSavedDraft(await readResponse(response))
-      if (saved.moduleKey !== moduleKey) throw new Error('Saved draft module key mismatch')
+      if (saved.moduleKey !== moduleKey) throw new Error(i18n.t("presentation-preview.previewComposer.savedDraftModuleKeyMismatch"))
       if (controller.signal.aborted || scopeKeyRef.current !== requestScope) return
       setDraft((current) => current ? stateAfterSave(current, saved, draft.definition) : current)
       setSavedSummary({ moduleKey: saved.moduleKey, title: saved.definition.title, revision: saved.revision })
@@ -249,7 +248,7 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
       if (controller.signal.aborted || scopeKeyRef.current !== requestScope) return
       if (reason instanceof ResponseError && reason.status === 409) {
         setDraft((current) => current ? stateAfterConflict(current, serverRevision(reason.body)) : current); setConflict(true)
-      } else setError(reason instanceof Error ? reason.message : 'Unable to save draft')
+      } else setError(reason instanceof Error ? reason.message : t("presentation-preview.previewComposer.unableToSaveDraft"))
     } finally {
       if (!controller.signal.aborted && scopeKeyRef.current === requestScope) setSaving(false)
     }
@@ -258,21 +257,21 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
   const collectionFields = useMemo(() => fieldsFor(draft?.definition ?? createInitialDraft(''), 'collection'), [draft])
   const detailFields = useMemo(() => fieldsFor(draft?.definition ?? createInitialDraft(''), 'detail'), [draft])
   if (!draft) return <div className="space-y-4">
-    <DashboardHeader title="Module preview" />
-    <p role={error ? 'alert' : 'status'}>{error ?? 'Loading saved drafts…'}</p>
+    <DashboardHeader title={t("presentation-preview.previewComposer.modulePreview")} />
+    <p role={error ? 'alert' : 'status'}>{error ?? t("presentation-preview.previewComposer.loadingSavedDrafts")}</p>
   </div>
 
   return <div className="mx-auto max-w-5xl space-y-6">
-    <DashboardHeader title="Module preview" description="Choose fields for accounting entries in your active company. Saved definitions are private to you in this organization." />
-    {!companyId ? <p role="status">Select an active company to preview this draft.</p> : null}
+    <DashboardHeader title={t("presentation-preview.previewComposer.modulePreview")} description="Choose fields for accounting entries in your active company. Saved definitions are private to you in this organization." />
+    {!companyId ? <p role="status">{t("presentation-preview.previewComposer.selectAnActiveCompanyToPreviewThisDraft")}</p> : null}
     {boundElsewhere ? <p role="status">Switch to the company that owns this draft’s evidence to preview or update it.</p> : null}
     {savedRevision && !draft.dirty && !evidenceDirty ? <p role="status">Draft saved.</p> : null}
-    {conflict ? <div role="alert" className="space-y-2"><p>This draft changed elsewhere. Your edits are preserved.</p><Button type="button" onClick={() => void reopen()}>Reload saved draft</Button></div> : null}
-    {pendingSaved ? <div role="alert" className="space-y-2"><p>A newer saved draft is available.</p><Button type="button" onClick={() => applySavedDraft(pendingSaved)}>Load saved draft</Button><Button type="button" variant="ghost" onClick={() => setPendingSaved(null)}>Keep editing</Button></div> : null}
+    {conflict ? <div role="alert" className="space-y-2"><p>{t("presentation-preview.previewComposer.thisDraftChangedElsewhereYourEditsArePreserved")}</p><Button type="button" onClick={() => void reopen()}>{t("presentation-preview.previewComposer.reloadSavedDraft")}</Button></div> : null}
+    {pendingSaved ? <div role="alert" className="space-y-2"><p>{t("presentation-preview.previewComposer.aNewerSavedDraftIsAvailable")}</p><Button type="button" onClick={() => applySavedDraft(pendingSaved)}>{t("presentation-preview.previewComposer.loadSavedDraft")}</Button><Button type="button" variant="ghost" onClick={() => setPendingSaved(null)}>{t("common.discardChanges.keep")}</Button></div> : null}
     <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void preview() }}>
       <fieldset className="space-y-4">
         <Field>
-          <FieldLabel htmlFor="presentation-module-title">Module title</FieldLabel>
+          <FieldLabel htmlFor="presentation-module-title">{t("presentation-preview.previewComposer.moduleTitle")}</FieldLabel>
           <Input
             ref={titleInput}
             id="presentation-module-title"
@@ -284,7 +283,7 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
         </Field>
         {options && <div className="grid gap-4 sm:grid-cols-2">
           <fieldset>
-            <legend className="font-semibold">Collection fields</legend>
+            <legend className="font-semibold">{t("presentation-preview.previewComposer.collectionFields")}</legend>
             {options.fields.map((field) => (
               <label key={field} className="block">
                 <input type="checkbox" checked={collectionFields.includes(field)} onChange={() => toggle('collection', field)} />
@@ -293,7 +292,7 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
             ))}
           </fieldset>
           <fieldset>
-            <legend className="font-semibold">Detail fields</legend>
+            <legend className="font-semibold">{t("presentation-preview.previewComposer.detailFields")}</legend>
             {options.fields.map((field) => (
               <label key={field} className="block">
                 <input type="checkbox" checked={detailFields.includes(field)} onChange={() => toggle('detail', field)} />
@@ -304,19 +303,19 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
         </div>}
         {!boundElsewhere && <FieldGroup className="grid gap-4 sm:grid-cols-2">
           <Field>
-            <FieldLabel htmlFor="presentation-decision-ids">Accepted decision IDs</FieldLabel>
+            <FieldLabel htmlFor="presentation-decision-ids">{t("presentation-preview.previewComposer.acceptedDecisionIDs")}</FieldLabel>
             <Input disabled={saving} id="presentation-decision-ids" placeholder="12, 18" value={decisionIdsInput} onChange={(event) => setDecisionIdsInput(event.target.value)} />
           </Field>
           <Field>
-            <FieldLabel htmlFor="presentation-claim-ids">Linked claim IDs (optional)</FieldLabel>
+            <FieldLabel htmlFor="presentation-claim-ids">{t("presentation-preview.previewComposer.linkedClaimIDsOptional")}</FieldLabel>
             <Input disabled={saving} id="presentation-claim-ids" placeholder="4, 7" value={claimIdsInput} onChange={(event) => setClaimIdsInput(event.target.value)} />
           </Field>
         </FieldGroup>}
       </fieldset>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={!options || !companyId || boundElsewhere || loading || saving}>Preview module</Button>
-        <Button type="button" variant="secondary" disabled={!companyId || boundElsewhere || saving || conflict || (!draft.dirty && !evidenceDirty)} onClick={() => void save()}>Save draft</Button>
-        {savedSummary ? <Button type="button" variant="ghost" disabled={saving} onClick={() => void reopen()}>Reopen saved draft</Button> : null}
+        <Button type="submit" disabled={!options || !companyId || boundElsewhere || loading || saving}>{t("presentation-preview.previewComposer.previewModule")}</Button>
+        <Button type="button" variant="secondary" disabled={!companyId || boundElsewhere || saving || conflict || (!draft.dirty && !evidenceDirty)} onClick={() => void save()}>{t("purchasing.forms.refinement.saveDraft")}</Button>
+        {savedSummary ? <Button type="button" variant="ghost" disabled={saving} onClick={() => void reopen()}>{t("presentation-preview.previewComposer.reopenSavedDraft")}</Button> : null}
       </div>
     </form>
     {currentPreview ? <div className="flex flex-wrap items-center justify-between gap-3">

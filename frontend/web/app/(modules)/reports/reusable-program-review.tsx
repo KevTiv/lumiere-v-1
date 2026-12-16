@@ -1,5 +1,6 @@
 "use client"
 
+import { useTranslation } from "@lumiere/i18n"
 import { useEffect, useId, useRef, useState } from "react"
 import { Button } from "@lumiere/ui/components/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@lumiere/ui/components/card"
@@ -35,6 +36,7 @@ export function ReusableProgramReview(props: ReusableProgramReviewProps) {
 }
 
 function ScopedProgramReview({ scope, candidate, onInspectRun }: ReusableProgramReviewProps) {
+  const { t } = useTranslation()
   const id = useId()
   const schema = parseProgramInputSchema(candidate.inputSchema)
   const [inputs, setInputs] = useState<Record<string, ProgramInputValue>>({})
@@ -119,7 +121,7 @@ function ScopedProgramReview({ scope, candidate, onInspectRun }: ReusableProgram
         <Button type="button" variant="outline" disabled={!validScope || historyStatus === "loading"} onClick={() => void loadHistory()}>Load existing runs</Button>
         {historyStatus === "loading" ? <p role="status">Loading authorized run history…</p> : null}
         {historyStatus === "error" ? <p role="alert">Run history is unavailable. No outcome has been inferred.</p> : null}
-        {historyStatus === "loaded" && history?.runs.length === 0 ? <p>No governed runs were returned.</p> : null}
+        {historyStatus === "loaded" && history?.runs.length === 0 ? <p>{t("ai-harness.runHistoryPanel.noGovernedRunsWereReturned")}</p> : null}
         {history?.runs.map((run) => <div key={run.runId} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-sm">
           <span>Run #{run.runId} · {run.status} · {run.stepCount} steps</span>
           {onInspectRun ? <Button type="button" variant="outline" onClick={() => onInspectRun(run.runId)}>View run #{run.runId}</Button> : null}

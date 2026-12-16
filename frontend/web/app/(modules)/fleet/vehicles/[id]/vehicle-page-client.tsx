@@ -226,21 +226,21 @@ function VehiclePageLoaded({
     (rows as Row[]).map((row) => ({ value: String(row.id), label: String(row.name ?? row.display_name ?? row.displayName ?? `${fallback} ${row.id}`) }));
   const thisVehicle = [{ value: vehicleId, label: fleetVehicleChoiceLabel(vehicle) }];
   const forms: Record<FormKind, FormConfig> = {
-    assign: mergeFieldDefaultValues(assignFleetDriverForm(t, thisVehicle, option(employees as unknown[], 'Employee')), {
+    assign: mergeFieldDefaultValues(assignFleetDriverForm(t, thisVehicle, option(employees as unknown[], t("fleet.vehiclePageClient.employee"))), {
       vehicle_id: vehicleId,
     }),
     service: mergeFieldDefaultValues(
       recordFleetServiceForm(
         t,
         thisVehicle,
-        option(serviceChoices.serviceType, 'Service type'),
+        option(serviceChoices.serviceType, t("fleet.vehiclePageClient.serviceType")),
         accountJournalRowsToSelectOptions(serviceChoices.journal),
         accountAccountRowsToSelectOptions(serviceChoices.expenseAccount),
         accountAccountRowsToSelectOptions(serviceChoices.offsetAccount),
       ),
       { vehicle_id: vehicleId },
     ),
-    inspection: mergeFieldDefaultValues(recordFleetInspectionForm(t, thisVehicle, option(employees as unknown[], 'Employee')), {
+    inspection: mergeFieldDefaultValues(recordFleetInspectionForm(t, thisVehicle, option(employees as unknown[], t("fleet.vehiclePageClient.employee"))), {
       vehicle_id: vehicleId,
     }),
   };

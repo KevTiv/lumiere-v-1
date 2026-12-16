@@ -98,8 +98,8 @@ function AiActionDraftsLoaded({ organizationId }: { organizationId: number }) {
   return (
     <div className="space-y-6" data-testid="module-view-ai-action-drafts">
       <DashboardHeader
-        title="AI Action Approvals"
-        description="Review pending AI-proposed ERP mutations before they execute. Elevated drafts require a different approver than the proposer."
+        title={t("ai-action-drafts.aiActionDraftsClient.aIActionApprovals")}
+        description={t("ai-action-drafts.aiActionDraftsClient.reviewPendingAIProposedERPMutationsBeforeTheyExecuteElevatedDrafts")}
       />
 
       <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
@@ -148,7 +148,7 @@ function AiActionDraftsLoaded({ organizationId }: { organizationId: number }) {
                 href={`/workflows?tab=instances&instance=${draft.workflowInstanceId}`}
                 className="inline-flex text-xs text-primary hover:underline"
               >
-                Workflow instance #{draft.workflowInstanceId}
+                {t("ai-action-drafts.aiActionDraftsClient.workflowInstance")}{draft.workflowInstanceId}
               </Link>
             ) : null}
             <AiActionDraftCard

@@ -266,29 +266,29 @@ export function WorkflowsRowDialog({
               : tabId === "instances"
                 ? `${t("workflows.rowDialog.instanceTitle")} #${id}`
                 : tabId === "operations"
-                  ? `Timer #${id}`
+                  ? t("workflows.workflowsRowDialog.timer", { value1: id })
                   : tabId === "deadLetters"
-                    ? `Outbox #${id}`
+                    ? t("workflows.workflowsRowDialog.outbox", { value1: id })
                     : tabId === "migrations"
-                      ? `Migration plan #${id}`
+                      ? t("workflows.workflowsRowDialog.migrationPlan", { value1: id })
                       : tabId === "migrationResults"
-                        ? `Migration result #${id}`
+                        ? t("workflows.workflowsRowDialog.migrationResult", { value1: id })
                         : t("workflows.rowDialog.workflowTitle", {
                             defaultValue: `Workflow #${id}`,
                           })}
           </DialogTitle>
           <DialogDescription>
             {tabId === "versions"
-              ? "Publish, clone, simulate, or retire this version."
+              ? t("workflows.workflowsRowDialog.publishCloneSimulateOrRetireThisVersion")
               : tabId === "instances"
                 ? t("workflowRun.inspect")
                 : tabId === "operations"
-                  ? "Fire or cancel a pending timer."
+                  ? t("workflows.workflowsRowDialog.fireOrCancelAPendingTimer")
                   : tabId === "deadLetters"
                     ? t("workflowRun.inspectDelivery")
                     : tabId === "migrations"
-                      ? "Activate the plan or leave it inactive."
-                      : "Workflow definition and runtime detail."}
+                      ? t("workflows.workflowsRowDialog.activateThePlanOrLeaveItInactive")
+                      : t("workflows.workflowsRowDialog.workflowDefinitionAndRuntimeDetail")}
           </DialogDescription>
         </ErpModalHeader>
 
@@ -310,9 +310,9 @@ export function WorkflowsRowDialog({
 
           {tabId === "workflows" ? (
             <dl className="grid grid-cols-2 gap-2">
-              <dt className="text-muted-foreground">Key</dt>
+              <dt className="text-muted-foreground">{t("workflows.workflows.columns.key")}</dt>
               <dd>{String(row.workflowKey ?? row.workflow_key ?? "—")}</dd>
-              <dt className="text-muted-foreground">Model</dt>
+              <dt className="text-muted-foreground">{t("workflows.workflows.columns.model")}</dt>
               <dd>{String(row.model ?? "—")}</dd>
             </dl>
           ) : null}
@@ -320,13 +320,13 @@ export function WorkflowsRowDialog({
           {tabId === "versions" ? (
             <>
               <dl className="grid grid-cols-2 gap-2">
-                <dt className="text-muted-foreground">Name</dt>
+                <dt className="text-muted-foreground">{t("workflows.workflows.columns.name")}</dt>
                 <dd>{String(row.name ?? "—")}</dd>
-                <dt className="text-muted-foreground">Status</dt>
-                <dd>{versionStatusTag(row.status) || String(row.statusTag ?? "—")}</dd>
+                <dt className="text-muted-foreground">{t("workflows.workflows.columns.state")}</dt>
+                <dd>{t(`workflows.versions.states.${versionStatusTag(row.status)}`, { defaultValue: versionStatusTag(row.status) || String(row.statusTag ?? "—") })}</dd>
                 <dt className="text-muted-foreground">Version</dt>
                 <dd>{String(row.version ?? "—")}</dd>
-                <dt className="text-muted-foreground">Draft revision</dt>
+                <dt className="text-muted-foreground">{t("workflows.workflowsRowDialog.draftRevision")}</dt>
                 <dd>{String(row.draftRevision ?? row.draft_revision ?? "—")}</dd>
               </dl>
               {typeof description === "string" && description.trim() ? (
@@ -355,10 +355,10 @@ export function WorkflowsRowDialog({
               workflowVersionId &&
               subjectModel ? (
                 <div className="space-y-3 rounded border p-3">
-                  <p className="font-medium">Start workflow</p>
+                  <p className="font-medium">{t("workflows.rowDialog.start")}</p>
                   <div className="space-y-2">
                     <Label htmlFor="workflow-version-start-subject-id">
-                      Subject id ({subjectModel})
+                      {t("workflows.workflowsRowDialog.subjectIdForModel", { model: subjectModel })}
                     </Label>
                     <Input
                       id="workflow-version-start-subject-id"
@@ -370,8 +370,7 @@ export function WorkflowsRowDialog({
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="workflow-version-start-singleton-key">
-                      Singleton trigger key (optional)
-                    </Label>
+                      {t("workflows.workflowsRowDialog.singletonTriggerKeyOptional")}{" "}</Label>
                     <Input
                       id="workflow-version-start-singleton-key"
                       value={singletonTriggerKey}
@@ -401,8 +400,7 @@ export function WorkflowsRowDialog({
                       )
                     }
                   >
-                    Start
-                  </Button>
+                    {t("accounting.amortization.form.fields.startDate")}{" "}</Button>
                 </div>
               ) : null}
               {isDraft && canReadWorkflows ? (
@@ -467,8 +465,7 @@ export function WorkflowsRowDialog({
                     }
                     disabled={mutations.publishVersion.isPending || mutations.simulateWorkflow.isPending}
                   >
-                    Publish
-                  </Button>
+                    {t("documents.documentsClient.publish")}{" "}</Button>
                 ) : null}
                 {(isPublished || isRetired) && canEditWorkflows ? <Button
                   size="sm"
@@ -486,8 +483,7 @@ export function WorkflowsRowDialog({
                   }
                   disabled={mutations.cloneVersion.isPending}
                 >
-                  Clone to draft
-                </Button> : null}
+                  {t("workflows.workflowsRowDialog.cloneToDraft")}{" "}</Button> : null}
                 {canReadWorkflows ? <Button
                   size="sm"
                   variant="outline"
@@ -495,7 +491,7 @@ export function WorkflowsRowDialog({
                   onClick={() => void simulateVersion()}
                   disabled={!subjectModel || mutations.simulateWorkflow.isPending || mutations.publishVersion.isPending}
                 >
-                  {isDraft ? "Test draft" : "Simulate"}
+                  {isDraft ? "Test draft" : t("workflows.workflowsRowDialog.simulate")}
                 </Button> : null}
                 {isPublished && canEditWorkflows ? (
                   <Button
@@ -514,8 +510,7 @@ export function WorkflowsRowDialog({
                     }
                     disabled={mutations.retireVersion.isPending}
                   >
-                    Retire
-                  </Button>
+                    {t("workflows.workflowsRowDialog.retire")}{" "}</Button>
                 ) : null}
               </div>
             </>
@@ -524,7 +519,7 @@ export function WorkflowsRowDialog({
           {tabId === "instances" ? (
             <>
               <dl className="grid grid-cols-2 gap-2">
-                <dt className="text-muted-foreground">Subject</dt>
+                <dt className="text-muted-foreground">{t("accounting.invoiceEmailReviewDialog.subject")}</dt>
                 <dd>
                   {subjectLink ? (
                     <Link href={subjectLink} className="underline underline-offset-4" onClick={recovery.onComplete}>
@@ -532,9 +527,9 @@ export function WorkflowsRowDialog({
                     </Link>
                   ) : `${subjectModel || "—"} #${String(subjectId ?? "—")}`}
                 </dd>
-                <dt className="text-muted-foreground">State</dt>
-                <dd>{instanceStateTag(row.state) || String(row.stateTag ?? "—")}</dd>
-                <dt className="text-muted-foreground">Version</dt>
+                <dt className="text-muted-foreground">{t("moduleInsights.state")}</dt>
+                <dd>{t(`workflows.instances.states.${instanceStateTag(row.state)}`, { defaultValue: instanceStateTag(row.state) || String(row.stateTag ?? "—") })}</dd>
+                <dt className="text-muted-foreground">{t("workflows.instances.columns.versionId")}</dt>
                 <dd>
                   {workflowVersionId && canReadWorkflows ? (
                     <Link
@@ -546,7 +541,7 @@ export function WorkflowsRowDialog({
                     </Link>
                   ) : String(workflowVersionId ?? "—")}
                 </dd>
-                <dt className="text-muted-foreground">Revision</dt>
+                <dt className="text-muted-foreground">{t("proposalWorkspace.sectionConflict.revision")}</dt>
                 <dd>{String(row.revision ?? "—")}</dd>
               </dl>
 
@@ -561,12 +556,12 @@ export function WorkflowsRowDialog({
 
               {target && canEditInstance && workflowVersionId && subjectId && signalKeys.length > 0 ? (
                 <div className="space-y-3 rounded border p-3">
-                  <p className="font-medium">Signal instance</p>
+                  <p className="font-medium">{t("workflows.workflowsRowDialog.signalInstance")}</p>
                   <div className="space-y-2">
-                    <Label htmlFor="workflow-instance-signal-key">Signal</Label>
+                    <Label htmlFor="workflow-instance-signal-key">{t("workflows.workflowsRowDialog.signal")}</Label>
                     <Select value={signalKey} onValueChange={setSignalKey}>
                       <SelectTrigger id="workflow-instance-signal-key" data-testid="workflow-instance-signal-key">
-                        <SelectValue placeholder="Select signal…" />
+                        <SelectValue placeholder={t("workflows.workflowsRowDialog.selectSignal")} />
                       </SelectTrigger>
                       <SelectContent>
                         {signalKeys.map((key) => (
@@ -597,24 +592,23 @@ export function WorkflowsRowDialog({
                       )
                     }
                   >
-                    Signal
-                  </Button>
+                    {t("workflows.workflowsRowDialog.signal")}{" "}</Button>
                 </div>
               ) : null}
 
               {target && canEditWorkflows && compatiblePlans.length > 0 ? (
                 <div className="space-y-3 rounded border p-3">
-                  <p className="font-medium">Migrate instance</p>
+                  <p className="font-medium">{t("workflows.workflowsRowDialog.migrateInstance")}</p>
                   <div className="space-y-2">
-                    <Label htmlFor="mig-plan">Active plan id</Label>
+                    <Label htmlFor="mig-plan">{t("workflows.workflowsRowDialog.activePlanId")}</Label>
                     <Select value={migratePlanId} onValueChange={setMigratePlanId}>
                       <SelectTrigger id="mig-plan" data-testid="workflow-instance-migrate-plan">
-                        <SelectValue placeholder="Select plan…" />
+                        <SelectValue placeholder={t("workflows.workflowsRowDialog.selectPlan")} />
                       </SelectTrigger>
                       <SelectContent>
                         {compatiblePlans.map((p) => (
                           <SelectItem key={String(p.id)} value={String(p.id)}>
-                            #{String(p.id)} · wf {String(p.workflowId ?? p.workflow_id)} ·{" "}
+                            #{String(p.id)} {" "}{t("workflows.workflowsRowDialog.wf")}{" "}{String(p.workflowId ?? p.workflow_id)} ·{" "}
                             {String(p.sourceWorkflowVersionId ?? p.source_workflow_version_id)} →{" "}
                             {String(p.targetWorkflowVersionId ?? p.target_workflow_version_id)}
                           </SelectItem>
@@ -623,7 +617,7 @@ export function WorkflowsRowDialog({
                     </Select>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="mig-reason">Reason</Label>
+                    <Label htmlFor="mig-reason">{t("accounting.forms.reverseOperationalPayment.reason")}</Label>
                     <Input
                       id="mig-reason"
                       value={migrateReason}
@@ -647,8 +641,7 @@ export function WorkflowsRowDialog({
                         )
                       }
                     >
-                      Preflight
-                    </Button>
+                      {t("workflows.workflowsRowDialog.preflight")}{" "}</Button>
                     <Button
                       size="sm"
                       data-testid="workflow-instance-migrate"
@@ -670,7 +663,7 @@ export function WorkflowsRowDialog({
                         )
                       }
                     >
-                      Migrate
+                      {t("workflows.workflowsRowDialog.migrate")}
                     </Button>
                   </div>
                 </div>
@@ -702,18 +695,18 @@ export function WorkflowsRowDialog({
                 }
                 disabled={mutations.setPlanActive.isPending}
               >
-                {row.active === true || row.active === "true" ? "Deactivate" : "Activate"}
+                {row.active === true || row.active === "true" ? t("workflows.rowDialog.toggleDeactivate") : t("workflows.rowDialog.toggleActivate")}
               </Button>
             </div>
           ) : null}
 
           {tabId === "migrationResults" ? (
             <dl className="grid grid-cols-2 gap-2">
-              <dt className="text-muted-foreground">Outcome</dt>
+              <dt className="text-muted-foreground">{t("aiHarness.evidenceReviewer.outcome")}</dt>
               <dd>{String(row.outcomeTag ?? row.outcome ?? "—")}</dd>
-              <dt className="text-muted-foreground">Reason</dt>
+              <dt className="text-muted-foreground">{t("accounting.forms.reverseOperationalPayment.reason")}</dt>
               <dd>{String(row.reason ?? "—")}</dd>
-              <dt className="text-muted-foreground">Error</dt>
+              <dt className="text-muted-foreground">{t("common.error.title")}</dt>
               <dd>{String(row.errorSummary ?? row.error_summary ?? "—")}</dd>
             </dl>
           ) : null}

@@ -1,6 +1,5 @@
 'use client';
-
-import { useTranslation } from '@lumiere/i18n';
+import { i18n, useTranslation } from "@lumiere/i18n"
 import {
   useInventoryExceptionsExpiredLots,
   useInventoryExceptionsOpenQc,
@@ -35,7 +34,7 @@ export function InventoryOpsPanel({
   companyId,
   productNames,
 }: InventoryOpsPanelProps) {
-  const { t } = useTranslation();
+  const { t } = useTranslation()
   const { checkPermission, permissionsReady } = useRBAC();
   const canRead =
     permissionsReady !== false &&

@@ -1,3 +1,4 @@
+import { MissingOrganization } from "@lumiere/ui/components/missing-organization"
 import { notFound } from "next/navigation"
 import { resolveApiServerBaseUrl } from "@/lib/api-server-forward"
 import { getBrowserStdbSession } from "@/lib/browser-session"

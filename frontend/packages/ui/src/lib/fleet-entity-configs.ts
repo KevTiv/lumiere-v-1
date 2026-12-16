@@ -18,7 +18,7 @@ export const fleetVehiclesTableConfig = (
     mode: "table",
     rowKey: "id",
     searchable: true,
-    searchPlaceholder: `${t("fleet.table.name")}, ${t("fleet.table.licensePlate")}…`,
+    searchPlaceholder: t("fleet.builtIn.fleetEntityConfigs.fleetVehiclesTableConfig.view.searchPlaceholder", { defaultValue: "{{value1}}, {{value2}}…", value1: t("fleet.table.name"), value2: t("fleet.table.licensePlate") }),
     searchKeys: [
       "name",
       "license_plate",
@@ -89,7 +89,7 @@ export const fleetVehiclesTableConfig = (
       },
       {
         key: "id",
-        label: "ID",
+        label: t("fleet.builtIn.fleetEntityConfigs.fleetVehiclesTableConfig.id.label", { defaultValue: "ID" }),
         defaultHidden: true,
         layout: layout.reference,
       },

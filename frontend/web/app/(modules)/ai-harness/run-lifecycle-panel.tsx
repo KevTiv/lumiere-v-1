@@ -275,13 +275,13 @@ function LifecycleResult({ data, companyId, loading, submit, openRun }: { data: 
             <p>{t("aiHarness.runLifecycle.comparisonSummary", { leftRunId: data.comparison.leftRunId, leftCursor: data.comparison.leftContinuation.cursor, rightRunId: data.comparison.rightRunId, rightCursor: data.comparison.rightContinuation.cursor })}</p>
             {data.comparison.details ? (
               <div className="mt-3 flex flex-col gap-2 text-muted-foreground">
-                <p>Left: {data.comparison.details.leftStatus}, {data.comparison.details.leftStepCount} steps.</p>
-                <p>Right: {data.comparison.details.rightStatus}, {data.comparison.details.rightStepCount} steps.</p>
-                {data.comparison.details.toolsOnlyLeft.length > 0 ? <p>Only left: {data.comparison.details.toolsOnlyLeft.join(", ")}.</p> : null}
-                {data.comparison.details.toolsOnlyRight.length > 0 ? <p>Only right: {data.comparison.details.toolsOnlyRight.join(", ")}.</p> : null}
-                {data.comparison.details.toolDiffTruncated ? <Badge variant="outline">Tool difference truncated</Badge> : null}
+                <p>{t("ai-harness.runLifecyclePanel.left")} {data.comparison.details.leftStatus}, {data.comparison.details.leftStepCount} steps.</p>
+                <p>{t("ai-harness.runLifecyclePanel.right")} {data.comparison.details.rightStatus}, {data.comparison.details.rightStepCount} steps.</p>
+                {data.comparison.details.toolsOnlyLeft.length > 0 ? <p>{t("ai-harness.runLifecyclePanel.onlyLeft")} {data.comparison.details.toolsOnlyLeft.join(", ")}.</p> : null}
+                {data.comparison.details.toolsOnlyRight.length > 0 ? <p>{t("ai-harness.runLifecyclePanel.onlyRight")} {data.comparison.details.toolsOnlyRight.join(", ")}.</p> : null}
+                {data.comparison.details.toolDiffTruncated ? <Badge variant="outline">{t("ai-harness.runLifecyclePanel.toolDifferenceTruncated")}</Badge> : null}
               </div>
-            ) : <p className="mt-1 text-muted-foreground">No bounded comparison details were available.</p>}
+            ) : <p className="mt-1 text-muted-foreground">{t("ai-harness.runLifecyclePanel.noBoundedComparisonDetailsWereAvailable")}</p>}
             <RecordedRunComparison companyId={companyId} left={observation} rightRunId={data.comparison.rightRunId} />
           </CardContent>
         </Card>
