@@ -26,6 +26,43 @@ pub(super) const REPORT_ANALYSIS_PROGRAM_REF: &str = "skill:report_analysis@1";
 pub(super) const RAG_GENERATION_PROGRAM_REF: &str = "skill:rag_generation@1";
 pub(super) const FORM_SUGGESTION_PROGRAM_REF: &str = "skill:form_suggestion@1";
 pub(super) const ACTION_DRAFT_GENERATION_PROGRAM_REF: &str = "skill:action_draft_generation@1";
+pub(super) const SYMBOLIC_EXPENSE_SKILL: &str = lumiere_policy_core::symbolic::SKILL;
+pub(super) const SYMBOLIC_EXPENSE_PROGRAM: &str = "skill:symbolic_expense_review@1";
+pub(super) const SYMBOLIC_EXPENSE_READ: &str = "symbolic_expense_read";
+
+/// This graph has a dedicated provider-free executor. Keep it out of the
+/// generic skill lookup, which resolves a model and serializes dependencies.
+pub(super) fn symbolic_expense_graph() -> DecisionGraph {
+    DecisionGraph {
+        entry: "pin".into(),
+        nodes: vec![
+            GraphNode {
+                id: "pin".into(),
+                depends_on: vec![],
+                next: Some("observe".into()),
+                kind: DecisionNode::Compute(ComputeNode {
+                    function_ref: "symbolic_expense_binding_v1".into(),
+                }),
+            },
+            GraphNode {
+                id: "observe".into(),
+                depends_on: vec!["pin".into()],
+                next: Some("verify".into()),
+                kind: DecisionNode::Capability(CapabilityNode {
+                    capability: SYMBOLIC_EXPENSE_READ.into(),
+                }),
+            },
+            GraphNode {
+                id: "verify".into(),
+                depends_on: vec!["observe".into()],
+                next: None,
+                kind: DecisionNode::Verify(VerifyNode {
+                    source: "observe".into(),
+                }),
+            },
+        ],
+    }
+}
 
 fn report_attention_condition(on: GateDecision) -> GateCondition {
     GateCondition::ProbabilityThresholdPolicy {

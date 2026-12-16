@@ -5,6 +5,8 @@
 //! route through the shared governed execution service, and reasoning can only
 //! return proposals that are re-admitted by the runtime.
 
+pub(super) mod symbolic;
+
 use std::collections::HashMap;
 
 use anyhow::{bail, Context, Result};
@@ -465,22 +467,7 @@ impl ProgramCheckpointStore for StdbProgramCheckpointStore<'_> {
     ) -> Result<()> {
         let mut checkpoint = checkpoint.clone();
         let previous = self.load(context, &checkpoint.graph_hash).await?;
-        checkpoint.checkpoint_sequence = previous
-            .as_ref()
-            .map_or(1, |value| value.checkpoint_sequence.saturating_add(1));
-        checkpoint.concurrency_version = checkpoint.checkpoint_sequence;
-        checkpoint.parent_checkpoint_hash = previous
-            .as_ref()
-            .and_then(|value| value.persisted_hash.clone());
-        checkpoint.continuation_manifest = continuation_manifest(
-            context,
-            checkpoint.event_step,
-            &checkpoint.values,
-            &checkpoint.evidence_overlays,
-        )?;
-        checkpoint.continuation_manifest_hash = hash_json(&checkpoint.continuation_manifest)?;
-        checkpoint.compaction_summary = compaction_summary(&checkpoint);
-        checkpoint.compaction_summary_hash = hash_json(&checkpoint.compaction_summary)?;
+        checkpoint.prepare_for_save(context, previous.as_ref())?;
         let checkpoint_json =
             serde_json::to_string(&checkpoint).context("serialize governed program checkpoint")?;
         let checkpoint_hash = format!("{:x}", Sha256::digest(checkpoint_json.as_bytes()));
@@ -506,6 +493,27 @@ impl ProgramCheckpointStore for StdbProgramCheckpointStore<'_> {
 }
 
 impl GovernedProgramCheckpoint {
+    fn prepare_for_save(
+        &mut self,
+        context: &GovernedProgramContext,
+        previous: Option<&Self>,
+    ) -> Result<()> {
+        self.checkpoint_sequence =
+            previous.map_or(1, |value| value.checkpoint_sequence.saturating_add(1));
+        self.concurrency_version = self.checkpoint_sequence;
+        self.parent_checkpoint_hash = previous.and_then(|value| value.persisted_hash.clone());
+        self.continuation_manifest = continuation_manifest(
+            context,
+            self.event_step,
+            &self.values,
+            &self.evidence_overlays,
+        )?;
+        self.continuation_manifest_hash = hash_json(&self.continuation_manifest)?;
+        self.compaction_summary = compaction_summary(self);
+        self.compaction_summary_hash = hash_json(&self.compaction_summary)?;
+        Ok(())
+    }
+
     fn validate_continuation(&self, context: &GovernedProgramContext) -> Result<()> {
         if self.checkpoint_sequence == 0
             || self.concurrency_version != self.checkpoint_sequence
@@ -1216,6 +1224,14 @@ impl GovernedProgramExecutor<'_> {
         graph: &DecisionGraph,
         context: &GovernedProgramContext,
     ) -> Result<GovernedProgramOutcome> {
+        if context.program_ref == super::governed_programs::SYMBOLIC_EXPENSE_PROGRAM
+            || graph.nodes.iter().any(|node| matches!(
+                &node.kind,
+                DecisionNode::Capability(cap) if cap.capability == super::governed_programs::SYMBOLIC_EXPENSE_READ
+            ))
+        {
+            bail!("private expense programs require the provider-free executor");
+        }
         validate_graph(graph)?;
         context.validate()?;
 
@@ -1360,7 +1376,8 @@ impl GovernedProgramExecutor<'_> {
                 .with_context(|| format!("control flow reached unknown node '{current}'"))?
                 .clone();
             ensure_dependencies(&node, &values)?;
-            self.checkpoint(
+            Self::checkpoint(
+                self.checkpoint_store,
                 context,
                 &graph_hash,
                 &current,
@@ -1620,7 +1637,8 @@ impl GovernedProgramExecutor<'_> {
                             let next_node = node.next.clone().with_context(|| {
                                 format!("pending capability node '{}' has no continuation", node.id)
                             })?;
-                            self.checkpoint(
+                            Self::checkpoint(
+                                self.checkpoint_store,
                                 context,
                                 &graph_hash,
                                 &node.id,
@@ -1740,7 +1758,8 @@ impl GovernedProgramExecutor<'_> {
                             let next_node = node.next.clone().with_context(|| {
                                 format!("pending capability node '{}' has no continuation", node.id)
                             })?;
-                            self.checkpoint(
+                            Self::checkpoint(
+                                self.checkpoint_store,
                                 context,
                                 &graph_hash,
                                 &node.id,
@@ -2085,7 +2104,8 @@ impl GovernedProgramExecutor<'_> {
                                         .with_context(|| {
                                             format!("reasoning node '{}' has no continuation after approval", node.id)
                                         })?;
-                                    self.checkpoint(
+                                    Self::checkpoint(
+                                        self.checkpoint_store,
                                         context,
                                         &graph_hash,
                                         &node.id,
@@ -2371,7 +2391,8 @@ impl GovernedProgramExecutor<'_> {
                         draft_id: request.draft_id(),
                         next_node,
                     };
-                    self.checkpoint(
+                    Self::checkpoint(
+                        self.checkpoint_store,
                         context,
                         &graph_hash,
                         &node.id,
@@ -2414,7 +2435,7 @@ impl GovernedProgramExecutor<'_> {
     }
 
     async fn checkpoint(
-        &self,
+        checkpoint_store: Option<&dyn ProgramCheckpointStore>,
         context: &GovernedProgramContext,
         graph_hash: &str,
         current_node: &str,
@@ -2429,7 +2450,7 @@ impl GovernedProgramExecutor<'_> {
         pending_approval: Option<PendingApprovalCheckpoint>,
         status: &str,
     ) -> Result<()> {
-        let Some(store) = self.checkpoint_store else {
+        let Some(store) = checkpoint_store else {
             return Ok(());
         };
         store
