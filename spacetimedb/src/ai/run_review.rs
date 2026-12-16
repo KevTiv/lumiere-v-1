@@ -19,7 +19,7 @@
 
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
-use crate::ai::skills::ai_agent_run;
+use crate::ai::run_lifecycle::load_run;
 use crate::core::organization::require_company_in_organization;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 
@@ -100,15 +100,9 @@ pub fn record_ai_run_review(
         return Err("provider and model are required".to_string());
     }
 
-    let run = ctx
-        .db
-        .ai_agent_run()
-        .id()
-        .find(&params.run_id)
-        .ok_or("Run not found")?;
-    if run.organization_id != organization_id || run.company_id != company_id {
-        return Err("Run does not belong to this organization/company".to_string());
-    }
+    // Generic reviews persist free-text rationale in a public table. A private
+    // report run must stay with its native actor-owned report authority.
+    load_run(ctx, organization_id, company_id, params.run_id)?;
 
     if let Some(existing) = ctx
         .db

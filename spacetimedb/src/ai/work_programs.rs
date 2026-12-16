@@ -4,6 +4,7 @@
 //! publication, storage or evidence authority. Runtime admission and independent
 //! certification remain separate. All rows participate in canonical commits.
 
+use lumiere_policy_core::symbolic::{ManifestV2, SKILL as SYMBOLIC_SKILL};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
@@ -134,15 +135,54 @@ pub struct NominateAiWorkProgramOutputParams {
 
 /// Save a personal, non-executable draft. An identical actor/request replay is
 /// write-free even after a newer head exists; changed input is always rejected.
+/// Reserved `symbolic-<64-hex>` proposal keys and heads linked to accepted
+/// proposals can only be written through `decide_ai_symbolic_proposal`.
 #[reducer]
 pub fn save_ai_work_program_draft(
     ctx: &ReducerContext,
     organization_id: u64,
     params: SaveAiWorkProgramDraftParams,
 ) -> Result<(), String> {
+    let (version, changes) = save_draft_rows_inner(ctx, organization_id, params, false)?;
+    if !changes.is_empty() {
+        record_organization_commit(
+            ctx,
+            OrganizationCommitInput {
+                organization_id,
+                operation_id: "erp.save_ai_work_program_draft".to_string(),
+                correlation_id: version.request_key,
+                changes,
+            },
+        )?;
+    }
+    Ok(())
+}
+
+/// Compose the exact same authoring checks, immutable version and audit rows
+/// into a proposal decision's single organization commit.
+pub(super) fn save_proposal_draft_rows(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    params: SaveAiWorkProgramDraftParams,
+) -> Result<(AiWorkProgramVersion, Vec<RowChange>), String> {
+    save_draft_rows_inner(ctx, organization_id, params, true)
+}
+
+fn save_draft_rows_inner(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    params: SaveAiWorkProgramDraftParams,
+    from_proposal: bool,
+) -> Result<(AiWorkProgramVersion, Vec<RowChange>), String> {
     authorize(ctx, organization_id, params.company_id)?;
     identifier("idempotency key", &params.idempotency_key, 128)?;
     let (manifest, canonical) = prepare_manifest(&params.manifest_json)?;
+    validate_symbolic_draft_source(
+        from_proposal,
+        &params.idempotency_key,
+        params.expected_revision,
+        &manifest,
+    )?;
     let request_key = request_key(organization_id, ctx.sender(), &params.idempotency_key);
     let request_hash = hash_json(&serde_json::json!([
         "save",
@@ -156,7 +196,8 @@ pub fn save_ai_work_program_draft(
         .request_key()
         .find(&request_key)
     {
-        return replay_matches(&prior.request_hash, &request_hash);
+        replay_matches(&prior.request_hash, &request_hash)?;
+        return Ok((prior, Vec::new()));
     }
     let scope_key = format!(
         "{organization_id}:{}:{}:{}",
@@ -166,6 +207,19 @@ pub fn save_ai_work_program_draft(
     );
     let heads = ctx.db.ai_work_program();
     let prior = heads.scope_key().find(&scope_key);
+    if !from_proposal {
+        if let Some(head) = prior.as_ref() {
+            if ctx
+                .db
+                .ai_work_program_version()
+                .ai_work_program_version_by_program()
+                .filter(&head.id)
+                .any(|v| super::symbolic_proposals::has_proposal(ctx, organization_id, v.id))
+            {
+                return Err("accepted symbolic proposal drafts are immutable".into());
+            }
+        }
+    }
     let revision = next_revision(
         prior.as_ref().map(|row| row.current_revision),
         params.expected_revision,
@@ -217,14 +271,14 @@ pub fn save_ai_work_program_draft(
         .ai_work_program_version()
         .insert(AiWorkProgramVersion {
             id: 0,
-            request_key: request_key.clone(),
+            request_key,
             request_hash,
             organization_id,
             company_id: params.company_id,
             owner_identity: ctx.sender(),
             program_id: head.id,
             revision,
-            manifest_hash: digest(canonical.as_bytes()),
+            manifest_hash: manifest.manifest_hash,
             manifest_json: canonical,
             graph_hash: manifest.graph_hash,
             application_contract: manifest.application_contract,
@@ -250,16 +304,7 @@ pub fn save_ai_work_program_draft(
             )?,
         ],
     )?;
-    record_organization_commit(
-        ctx,
-        OrganizationCommitInput {
-            organization_id,
-            operation_id: "erp.save_ai_work_program_draft".to_string(),
-            correlation_id: request_key,
-            changes,
-        },
-    )?;
-    Ok(())
+    Ok((version, changes))
 }
 
 /// Nominate an artifact already attached to the caller's completed run. The
@@ -286,6 +331,11 @@ pub fn nominate_ai_work_program_output(
         || version.owner_identity != ctx.sender()
     {
         return Err("work program version is outside the caller scope".into());
+    }
+    // A symbolic report can only be linked by its protected report owner.
+    // Generic run artifact JSON is never an admissible source for this skill.
+    if version.reviewed_skill_key == SYMBOLIC_SKILL {
+        return Err("symbolic reports require the protected report owner".into());
     }
     let run = ctx
         .db
@@ -428,9 +478,46 @@ fn audited_changes(
     Ok(changes)
 }
 
-fn prepare_manifest(raw: &str) -> Result<(DraftManifest, String), String> {
+struct PreparedDraft {
+    program_key: String,
+    version: u64,
+    graph_hash: String,
+    application_contract: String,
+    reviewed_skill_key: String,
+    manifest_hash: String,
+}
+
+fn prepare_manifest(raw: &str) -> Result<(PreparedDraft, String), String> {
     if raw.len() > MAX_MANIFEST_BYTES {
         return Err("work program manifest exceeds 64 KiB".into());
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Schema {
+        schema_version: u32,
+    }
+    let schema: Schema = serde_json::from_str(raw).map_err(|_| "invalid manifest schema")?;
+    if schema.schema_version == 2 {
+        // Decode the original bytes with the same strict codec as the gateway.
+        // Save only the unbound design through the existing revision, request,
+        // audit and organization commit transaction.
+        let v2 = ManifestV2::parse(raw.as_bytes())?;
+        let canonical = v2.canonical()?;
+        let manifest_hash = v2.content_hash()?;
+        return Ok((
+            PreparedDraft {
+                program_key: v2.program_key,
+                version: v2.version,
+                graph_hash: v2.graph_hash,
+                application_contract: v2.application_contract,
+                reviewed_skill_key: v2.reviewed_skill_key,
+                manifest_hash,
+            },
+            canonical,
+        ));
+    }
+    if schema.schema_version != 1 {
+        return Err("unsupported manifest schema".into());
     }
     let manifest: DraftManifest = serde_json::from_str(raw)
         .map_err(|error| format!("invalid work program manifest: {error}"))?;
@@ -455,6 +542,9 @@ fn prepare_manifest(raw: &str) -> Result<(DraftManifest, String), String> {
         return Err("module is outside the Alpha work program scope".into());
     }
     slug("reviewed skill key", &manifest.reviewed_skill_key)?;
+    if manifest.reviewed_skill_key == SYMBOLIC_SKILL {
+        return Err("symbolic expense review requires WorkProgram v2".into());
+    }
     validate_program_pins(&manifest.graph_hash, &manifest.application_contract)?;
     reference("input schema reference", &manifest.input_schema_ref)?;
     reference("output schema reference", &manifest.output_schema_ref)?;
@@ -476,7 +566,17 @@ fn prepare_manifest(raw: &str) -> Result<(DraftManifest, String), String> {
     if canonical.len() > MAX_MANIFEST_BYTES {
         return Err("canonical manifest exceeds 64 KiB".into());
     }
-    Ok((manifest, canonical))
+    Ok((
+        PreparedDraft {
+            program_key: manifest.program_key,
+            version: manifest.version,
+            graph_hash: manifest.graph_hash,
+            application_contract: manifest.application_contract,
+            reviewed_skill_key: manifest.reviewed_skill_key,
+            manifest_hash: digest(canonical.as_bytes()),
+        },
+        canonical,
+    ))
 }
 
 fn source_artifact(raw: Option<&str>, index: u32) -> Result<(String, u32), String> {
@@ -561,6 +661,39 @@ pub(super) fn validate_program_pins(
     require_hash(graph_hash)
 }
 
+fn is_reserved_symbolic_proposal_key(key: &str) -> bool {
+    key.strip_prefix("symbolic-").is_some_and(|suffix| {
+        suffix.len() == 64
+            && suffix
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
+}
+
+fn validate_symbolic_draft_source(
+    from_proposal: bool,
+    idempotency_key: &str,
+    expected_revision: Option<u64>,
+    manifest: &PreparedDraft,
+) -> Result<(), String> {
+    let reserved_program = is_reserved_symbolic_proposal_key(&manifest.program_key);
+    let reserved_key = is_reserved_symbolic_proposal_key(idempotency_key);
+    if from_proposal {
+        if !reserved_program
+            || !reserved_key
+            || manifest.program_key != idempotency_key
+            || manifest.version != 1
+            || expected_revision.is_some()
+            || manifest.reviewed_skill_key != SYMBOLIC_SKILL
+        {
+            return Err("invalid symbolic proposal draft binding".into());
+        }
+    } else if reserved_program || reserved_key {
+        return Err("symbolic proposal draft keys are reserved for proposal approval".into());
+    }
+    Ok(())
+}
+
 fn slug(name: &str, value: &str) -> Result<(), String> {
     identifier(name, value, 128)?;
     if value.starts_with('-')
@@ -637,6 +770,30 @@ mod tests {
     }
 
     #[test]
+    fn symbolic_versions_preserve_v1_and_bind_only_canonical_v2() {
+        let v1 = manifest().to_string();
+        let (old, canonical) = prepare_manifest(&v1).unwrap();
+        assert_eq!(old.manifest_hash, digest(canonical.as_bytes()));
+        let golden = include_str!("../../../crates/policy-core/src/symbolic/expense-v2.json");
+        let (prepared, bytes) = prepare_manifest(golden).unwrap();
+        assert_eq!(bytes, golden.trim_end());
+        assert_eq!(prepared.version, u64::MAX);
+        assert_eq!(
+            prepared.manifest_hash,
+            "1373ed95f7aa0bf766a6729b33f233f83e7b081c853f1d2f192e7266b3c5ce0e"
+        );
+        assert_ne!(prepared.manifest_hash, digest(bytes.as_bytes()));
+        assert!(prepare_manifest(
+            &golden.replace("posting\",\"count_and_total", "count_and_total\",\"posting")
+        )
+        .is_err());
+        assert!(prepare_manifest(&golden.replacen('{', r#"{"schemaVersion":1,"#, 1)).is_err());
+        assert!(
+            prepare_manifest(&golden.replace("schemaVersion\":2", "schemaVersion\":3")).is_err()
+        );
+    }
+
+    #[test]
     fn manifest_rejects_invalid_versions_modules_and_pins() {
         for (field, value) in [
             ("version", serde_json::json!(0)),
@@ -698,5 +855,56 @@ mod tests {
         assert!(source_artifact(None, 0).is_err());
         assert!(source_artifact(Some(r#"[{"url":"https://example.org"}]"#), 0).is_err());
         assert!(source_artifact(Some("[null]"), 0).is_err());
+    }
+
+    #[test]
+    fn direct_draft_saves_cannot_forge_or_advance_symbolic_proposal_namespace() {
+        let reserved = format!("symbolic-{}", "a".repeat(64));
+        assert!(is_reserved_symbolic_proposal_key(&reserved));
+        for non_reserved in [
+            "monthly-expense-review",
+            "symbolic-manual",
+            "symbolic-",
+            &format!("symbolic-{}", "A".repeat(64)),
+            &format!("symbolic-{}", "a".repeat(63)),
+        ] {
+            assert!(!is_reserved_symbolic_proposal_key(non_reserved));
+        }
+
+        let golden = include_str!("../../../crates/policy-core/src/symbolic/expense-v2.json");
+        let (personal_v2, _) = prepare_manifest(golden).expect("valid personal v2");
+        assert!(
+            validate_symbolic_draft_source(false, "personal-save-1", None, &personal_v2).is_ok()
+        );
+        assert!(validate_symbolic_draft_source(false, &reserved, None, &personal_v2).is_err());
+        assert!(
+            validate_symbolic_draft_source(true, "personal-save-1", None, &personal_v2).is_err()
+        );
+
+        let proposal_manifest = PreparedDraft {
+            program_key: reserved.clone(),
+            version: 1,
+            ..personal_v2
+        };
+        assert!(
+            validate_symbolic_draft_source(false, "direct-save", None, &proposal_manifest).is_err()
+        );
+        assert!(
+            validate_symbolic_draft_source(false, &reserved, Some(1), &proposal_manifest).is_err()
+        );
+        assert!(validate_symbolic_draft_source(true, &reserved, None, &proposal_manifest).is_ok());
+        assert!(
+            validate_symbolic_draft_source(true, &reserved, Some(1), &proposal_manifest).is_err()
+        );
+        let bumped = PreparedDraft {
+            version: 2,
+            ..proposal_manifest
+        };
+        assert!(validate_symbolic_draft_source(true, &reserved, None, &bumped).is_err());
+
+        let mut v1_symbolic = manifest();
+        v1_symbolic["module"] = serde_json::json!("reports");
+        v1_symbolic["reviewedSkillKey"] = serde_json::json!(SYMBOLIC_SKILL);
+        assert!(prepare_manifest(&v1_symbolic.to_string()).is_err());
     }
 }

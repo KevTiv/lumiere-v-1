@@ -56,14 +56,8 @@ pub(super) fn select_registered_sql(
     } else {
         extra_where_raw.to_owned()
     };
-    let mut sql = select_org_scoped_sql(resource, table, organization_id, fa, &extra_where, "")
-        .map_err(ApiError::Internal)?;
-    if resource == "calendar-events" {
-        sql = sql
-            .replace(", start,", ", \"start\",")
-            .replace(", stop,", ", \"stop\",");
-    }
-    Ok(sql)
+    select_org_scoped_sql(resource, table, organization_id, fa, &extra_where, "")
+        .map_err(ApiError::Internal)
 }
 
 fn row_u64_value(row: &serde_json::Value, camel: &str, snake: &str) -> u64 {

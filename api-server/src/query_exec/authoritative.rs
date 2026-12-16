@@ -23,12 +23,27 @@ pub(crate) enum AuthoritativeResourceScope {
 
 pub(crate) fn authoritative_resource_scope(resource: &str) -> Option<AuthoritativeResourceScope> {
     match resource {
-        "products" | "leads" | "calendar-events" => Some(AuthoritativeResourceScope::Organization),
+        "activities" | "helpdesk-tickets" | "form-config-fields" | "products" | "leads"
+        | "calendar-events" => Some(AuthoritativeResourceScope::Organization),
         "contacts" => Some(AuthoritativeResourceScope::OrganizationOptionalCompany),
         "opportunities" | "stock-locations" => {
             Some(AuthoritativeResourceScope::OrganizationAndExactOptionalCompany)
         }
         "sale-orders"
+        | "account-assets"
+        | "mrp-workorders"
+        | "quality-checks"
+        | "inventory-exceptions"
+        | "picking-batches"
+        | "financial-reports"
+        | "consignment-agreements"
+        | "warehouses"
+        | "warehouse-tasks"
+        | "iot-devices"
+        | "iot-alerts"
+        | "pos-configs"
+        | "return-orders"
+        | "bank-statements"
         | "purchase-orders"
         | "tasks"
         | "account-moves"
@@ -39,6 +54,7 @@ pub(crate) fn authoritative_resource_scope(resource: &str) -> Option<Authoritati
         | "expense-sheets"
         | "expenses"
         | "mrp-productions"
+        | "account-periods"
         | "projects"
         | "timesheets"
         | "leave-requests"
@@ -61,7 +77,12 @@ pub(crate) fn authoritative_resource_scope(resource: &str) -> Option<Authoritati
 fn soft_deletable(resource: &str) -> bool {
     matches!(
         resource,
-        "contacts" | "leads" | "opportunities" | "leave-requests"
+        "activities"
+            | "contacts"
+            | "helpdesk-tickets"
+            | "leads"
+            | "opportunities"
+            | "leave-requests"
     )
 }
 
@@ -69,22 +90,86 @@ fn authoritative_columns(
     resource: &str,
     field_access: Option<&FieldAccessContext>,
 ) -> Result<Vec<String>, ApiError> {
-    if let Some(spec) = by_resource(resource) {
-        return authoritative_workspace::columns(
+    let mut columns = if let Some(spec) = by_resource(resource) {
+        authoritative_workspace::columns(
             spec,
             field_access
                 .ok_or_else(|| ApiError::NotFound("Authoritative resource not found".into()))?,
-        );
-    }
-    let mut columns =
-        resolve_http_sql_columns(resource, field_access).map_err(ApiError::Internal)?;
+        )?
+    } else {
+        resolve_http_sql_columns(resource, field_access).map_err(ApiError::Internal)?
+    };
     // These native detail fields are absent from their default list projection.
     let detail_fields: &[&str] = match resource {
-        "sale-orders" => &["pricelist_id"],
+        "products" => &["price", "lst_price"],
+        "helpdesk-tickets" => &["team_id"],
+        "opportunities" => &["lost_reason_id"],
+        "projects" => &["allow_timesheets", "allow_timesheet_timer"],
+        "timesheets" => &["timesheet_invoice_id", "is_timer_running", "write_date"],
+        "inventory-exceptions" => &["detected_at", "resolved_at"],
+        "consignment-agreements" => &["create_date", "write_date"],
+        "expenses" => &["sheet_id"],
+        "bank-statements" => &["balance_end_real", "date_done"],
+        "picking-batches" => &["organization_id"],
+        "purchase-orders" => &["is_locked"],
+        "quality-checks" => &["tolerance_min", "tolerance_max"],
+        "financial-reports" => &["export_format"],
+        "iot-alerts" => &["company_id"],
+        "iot-devices" => &["company_id"],
+        "warehouse-tasks" => &["user_id"],
+        "warehouses" => &["lot_stock_id"],
+        "fleet-vehicles" => &["driver_id"],
+        "proposals" => &["award_approved_at", "award_approved_by"],
+        "form-config-fields" => &["organization_id", "updated_at"],
         "payment-transactions" => &["updated_at"],
-        "stock-pickings" => &["scheduled_date", "date_done"],
+        "sale-orders" => &[
+            "pricelist_id",
+            "invoice_policy",
+            "partner_invoice_id",
+            "partner_shipping_id",
+            "warehouse_id",
+            "is_locked",
+            "write_date",
+            "origin",
+            "origin_so_id",
+            "amount_paid",
+        ],
+        "sale-order-lines" => &[
+            "product_type",
+            "qty_delivered",
+            "qty_invoiced",
+            "product_variant_id",
+            "tax_id",
+        ],
+        "stock-pickings" => &[
+            "scheduled_date",
+            "date_done",
+            "updated_at",
+            "backorder_id",
+            "backorder_ids",
+        ],
+        "return-orders" => &[
+            "company_id",
+            "sale_order_id",
+            "partner_id",
+            "line_ids",
+            "picking_id",
+            "credit_move_id",
+            "return_reason",
+            "write_date",
+        ],
+        "return-order-lines" => &[
+            "company_id",
+            "product_uom",
+            "sale_order_line_id",
+            "product_id",
+            "product_uom_qty",
+            "price_unit",
+            "to_refund",
+        ],
         "stock-cycle-counts" => &["last_count_date", "next_count_date"],
-        "stock-moves" | "stock-quants" => &["product_variant_id"],
+        "stock-moves" => &["product_variant_id", "sale_line_id", "write_date"],
+        "stock-quants" => &["product_variant_id"],
         "subscription-lines" => &["currency_id"],
         _ => &[],
     };
@@ -115,7 +200,10 @@ pub(crate) fn authoritative_record_sql(
             "Authoritative resource not found".into(),
         ));
     }
-    if !has_resource_read_permission(field_access, resource) {
+    if !has_resource_read_permission(field_access, resource)
+        || (resource == "form-config-fields"
+            && !has_resource_read_permission(field_access, "form-configs"))
+    {
         return Err(ApiError::NotFound(
             "Authoritative resource not found".into(),
         ));
@@ -258,6 +346,22 @@ pub async fn execute_authorized_resource_record(
 
 const RELATION_LIMIT: usize = 20;
 const RELATION_BYTE_LIMIT: usize = 256 * 1024;
+const EXPENSE_LINE_SCAN_LIMIT: usize = 200;
+const EXPENSE_LINE_SCOPE_FIELDS: &[&str] = &[
+    "id",
+    "organization_id",
+    "company_id",
+    "employee_id",
+    "sheet_id",
+];
+const EXPENSE_LINE_FIELDS: &[&str] = &[
+    "name",
+    "date",
+    "state",
+    "total_amount",
+    "currency_id",
+    "has_receipt",
+];
 
 async fn bounded_rows(
     client: &StdbClient,
@@ -310,6 +414,16 @@ const COUNT_SHEET_FIELDS: &[&str] = &[
 
 fn related_resources(parent: &str) -> &'static [Relation] {
     match parent {
+        "return-orders" => {
+            const {
+                &[relation(
+                    "lines",
+                    "return-order-lines",
+                    "return_order_id",
+                    "returnOrderId",
+                )]
+            }
+        }
         "sale-orders" => const { &[relation("lines", "sale-order-lines", "order_id", "orderId")] },
         "purchase-orders" => {
             const {
@@ -467,6 +581,71 @@ fn verified_relation_rows(
     .then_some(rows)
 }
 
+fn expense_report_line_sql(
+    organization_id: u64,
+    company_id: u64,
+    employee_id: u64,
+    access: &FieldAccessContext,
+) -> Option<String> {
+    if employee_id == 0 || !has_resource_read_permission(Some(access), "expenses") {
+        return None;
+    }
+    let columns = EXPENSE_LINE_SCOPE_FIELDS
+        .iter()
+        .chain(EXPENSE_LINE_FIELDS)
+        .copied()
+        .filter(|field| has_resource_field_read_permission(Some(access), "expenses", field))
+        .collect::<Vec<_>>();
+    if !EXPENSE_LINE_SCOPE_FIELDS
+        .iter()
+        .all(|required| columns.contains(required))
+    {
+        return None;
+    }
+    // Pinned SQL cannot compare the optional sheet_id column with a scalar.
+    // A linked expense can only belong to the same company and employee.
+    Some(format!(
+        "SELECT {} FROM hr_expense WHERE organization_id = {organization_id} AND company_id = {company_id} AND employee_id = {employee_id} LIMIT {}",
+        columns.join(", "),
+        EXPENSE_LINE_SCAN_LIMIT + 1,
+    ))
+}
+
+fn verified_expense_report_lines(
+    rows: Vec<Value>,
+    organization_id: u64,
+    company_id: u64,
+    employee_id: u64,
+    report_id: u64,
+) -> Option<Vec<Value>> {
+    if rows.len() > EXPENSE_LINE_SCAN_LIMIT {
+        return None;
+    }
+    let mut ids = BTreeSet::new();
+    let mut lines = Vec::new();
+    for row in rows {
+        let id = row_u64(&row, "id", "id")
+            .ok()
+            .flatten()
+            .filter(|id| *id != 0)?;
+        if !ids.insert(id)
+            || row_u64(&row, "organizationId", "organization_id") != Ok(Some(organization_id))
+            || !row_company_matches(&row, company_id, false)
+            || row_u64(&row, "employeeId", "employee_id") != Ok(Some(employee_id))
+            || (row.get("sheetId").is_none() && row.get("sheet_id").is_none())
+        {
+            return None;
+        }
+        if row_u64(&row, "sheetId", "sheet_id").ok()? == Some(report_id) {
+            lines.push(row);
+            if lines.len() > RELATION_LIMIT {
+                return None;
+            }
+        }
+    }
+    Some(lines)
+}
+
 /// Load child rows for an already authorized parent. Missing grants, incomplete
 /// reads, and scope mismatches omit the relation instead of reporting it empty.
 pub(crate) async fn execute_authorized_resource_relations(
@@ -485,6 +664,32 @@ pub(crate) async fn execute_authorized_resource_relations(
             record_matches_scope(parent, organization_id, company_id, parent_id, scope)
         })
     {
+        return relations;
+    }
+    if resource == "expense-sheets" {
+        let Ok(Some(employee_id)) = row_u64(parent, "employeeId", "employee_id") else {
+            return relations;
+        };
+        let Some(sql) = expense_report_line_sql(organization_id, company_id, employee_id, access)
+        else {
+            return relations;
+        };
+        match bounded_rows(client, &sql, EXPENSE_LINE_SCAN_LIMIT + 1).await {
+            Ok(rows) => {
+                if let Some(lines) = verified_expense_report_lines(
+                    rows,
+                    organization_id,
+                    company_id,
+                    employee_id,
+                    parent_id,
+                ) {
+                    relations.insert("lines".into(), Value::Array(lines));
+                }
+            }
+            Err(error) => {
+                tracing::warn!(resource, %error, "Authoritative expense lines unavailable")
+            }
+        }
         return relations;
     }
     for relation in related_resources(resource) {
@@ -701,6 +906,21 @@ mod tests {
     #[test]
     fn alpha_authoritative_resources_enforce_exact_id_and_company_scope() {
         for resource in [
+            "return-orders",
+            "bank-statements",
+            "account-periods",
+            "account-assets",
+            "quality-checks",
+            "mrp-workorders",
+            "inventory-exceptions",
+            "picking-batches",
+            "financial-reports",
+            "consignment-agreements",
+            "iot-devices",
+            "warehouses",
+            "warehouse-tasks",
+            "iot-alerts",
+            "pos-configs",
             "stock-pickings",
             "stock-moves",
             "stock-move-lines",
@@ -799,6 +1019,78 @@ mod tests {
     }
 
     #[test]
+    fn expense_report_line_projection_is_bounded_and_obeys_child_field_grants() {
+        let report_only = access(&["expense_sheet:read"]);
+        assert!(expense_report_line_sql(42, 7, 81, &report_only).is_none());
+        let mut allowed = access(&["expense_sheet:read", "hr_expense:read"]);
+        let sql = expense_report_line_sql(42, 7, 81, &allowed).unwrap();
+        assert!(sql.contains("sheet_id"));
+        assert!(sql.ends_with("FROM hr_expense WHERE organization_id = 42 AND company_id = 7 AND employee_id = 81 LIMIT 201"));
+        assert!(!sql.contains("client_request_id"));
+        assert!(!sql.contains("attachment_ids"));
+        allowed.field_permissions.push(
+            serde_json::from_value(json!({
+                "organizationId":42,"roleId":1,"resource":"expenses","action":"read",
+                "allowedFields":["company_id","employee_id","sheet_id","name"]
+            }))
+            .unwrap(),
+        );
+        let sql = expense_report_line_sql(42, 7, 81, &allowed).unwrap();
+        assert!(!sql.contains("total_amount"));
+        allowed.field_permissions[0]
+            .allowed_fields
+            .retain(|field| field != "sheet_id");
+        assert!(expense_report_line_sql(42, 7, 81, &allowed).is_none());
+    }
+
+    #[test]
+    fn expense_report_lines_require_exact_relationship_and_complete_scan() {
+        let linked = json!({"id": 1, "organization_id": 42, "company_id": 7, "employee_id": 81, "sheet_id": {"some": [9]}});
+        let unrelated = json!({"id": 2, "organization_id": 42, "company_id": 7, "employee_id": 81, "sheet_id": 10});
+        let unlinked = json!({"id": 3, "organization_id": 42, "company_id": 7, "employee_id": 81, "sheet_id": null});
+        assert_eq!(
+            verified_expense_report_lines(
+                vec![unrelated.clone(), linked.clone(), unlinked],
+                42,
+                7,
+                81,
+                9
+            ),
+            Some(vec![linked.clone()])
+        );
+        assert_eq!(
+            verified_expense_report_lines(vec![unrelated.clone()], 42, 7, 81, 9),
+            Some(Vec::new())
+        );
+        let mut wrong = linked.clone();
+        wrong["company_id"] = json!(8);
+        assert!(verified_expense_report_lines(vec![wrong], 42, 7, 81, 9).is_none());
+        let mut masked = linked.clone();
+        masked.as_object_mut().unwrap().remove("sheet_id");
+        assert!(verified_expense_report_lines(vec![masked], 42, 7, 81, 9).is_none());
+        assert!(
+            verified_expense_report_lines(vec![linked.clone(), linked.clone()], 42, 7, 81, 9)
+                .is_none()
+        );
+        let overflow = (1..=RELATION_LIMIT + 1)
+            .map(|id| {
+                let mut row = linked.clone();
+                row["id"] = json!(id);
+                row
+            })
+            .collect();
+        assert!(verified_expense_report_lines(overflow, 42, 7, 81, 9).is_none());
+        assert!(verified_expense_report_lines(
+            vec![unrelated; EXPENSE_LINE_SCAN_LIMIT + 1],
+            42,
+            7,
+            81,
+            9
+        )
+        .is_none());
+    }
+
+    #[test]
     fn relation_sql_requires_child_grant_and_filters_by_exact_parent_and_company() {
         let journal = &related_resources("account-moves")[0];
         assert!(
@@ -859,6 +1151,152 @@ mod tests {
         let row = json!({"id": 1, "organization_id": 42, "cycle_count_id": 9});
         assert!(verified_relation_rows(vec![row.clone()], count, 42, 7, 9).is_some());
         assert!(verified_relation_rows(vec![row], count, 42, 7, 10).is_none());
+    }
+
+    #[test]
+    fn reviewed_actions_can_verify_links_without_widening_selective_grants() {
+        for (resource, required) in [
+            ("purchase-orders", &["is_locked"][..]),
+            ("products", &["price", "lst_price"]),
+            ("helpdesk-tickets", &["team_id"]),
+            ("opportunities", &["lost_reason_id"]),
+            (
+                "account-periods",
+                &["fiscal_year_id", "date_from", "date_to", "state"],
+            ),
+            ("projects", &["allow_timesheets", "allow_timesheet_timer"]),
+            (
+                "timesheets",
+                &["timesheet_invoice_id", "is_timer_running", "write_date"],
+            ),
+            ("inventory-exceptions", &["detected_at", "resolved_at"]),
+            ("consignment-agreements", &["create_date", "write_date"]),
+            ("expenses", &["sheet_id"]),
+            ("bank-statements", &["balance_end_real", "date_done"]),
+            ("warehouses", &["lot_stock_id", "active"]),
+            ("warehouse-tasks", &["state", "user_id", "picking_id"]),
+            ("iot-devices", &["status"]),
+            ("fleet-vehicles", &["driver_id"]),
+            ("financial-reports", &["export_format"]),
+            ("quality-checks", &["tolerance_min", "tolerance_max"]),
+            (
+                "stock-quants",
+                &["owner_id", "quantity", "lot_id", "package_id"],
+            ),
+            (
+                "expense-sheets",
+                &["account_move_id", "reimbursement_move_id"],
+            ),
+            (
+                "sale-orders",
+                &[
+                    "invoice_policy",
+                    "partner_invoice_id",
+                    "partner_shipping_id",
+                    "is_locked",
+                    "warehouse_id",
+                    "order_line",
+                    "picking_ids",
+                    "invoice_ids",
+                    "write_date",
+                    "origin",
+                    "origin_so_id",
+                    "amount_paid",
+                ][..],
+            ),
+            (
+                "sale-order-lines",
+                &[
+                    "qty_delivered",
+                    "qty_invoiced",
+                    "product_type",
+                    "product_uom",
+                    "qty_to_invoice",
+                    "price_unit",
+                    "discount",
+                    "tax_id",
+                    "product_variant_id",
+                ],
+            ),
+            (
+                "stock-pickings",
+                &[
+                    "sale_id",
+                    "picking_code",
+                    "is_return",
+                    "updated_at",
+                    "backorder_id",
+                    "backorder_ids",
+                ],
+            ),
+            (
+                "return-orders",
+                &[
+                    "sale_order_id",
+                    "partner_id",
+                    "picking_id",
+                    "credit_move_id",
+                    "line_ids",
+                    "write_date",
+                ],
+            ),
+            (
+                "return-order-lines",
+                &[
+                    "return_order_id",
+                    "sale_order_line_id",
+                    "product_uom_qty",
+                    "product_uom",
+                    "price_unit",
+                    "to_refund",
+                ],
+            ),
+            (
+                "stock-moves",
+                &["sale_line_id", "product_uom", "quantity_done", "write_date"],
+            ),
+            (
+                "account-moves",
+                &[
+                    "sale_order_id",
+                    "amount_total",
+                    "amount_residual",
+                    "payment_state",
+                ],
+            ),
+            (
+                "account-payments",
+                &[
+                    "ref",
+                    "partner_type",
+                    "payment_type",
+                    "reconciled_invoice_ids",
+                    "reconciled_bill_ids",
+                ],
+            ),
+        ] {
+            let grant = format!("{}:read", registry_get(resource).unwrap().table);
+            let mut reader = access(&[&grant]);
+            let columns = authoritative_columns(resource, Some(&reader)).unwrap();
+            for field in required {
+                assert!(
+                    columns.iter().any(|c| c == field),
+                    "{resource} missing {field}"
+                );
+            }
+            reader.field_permissions.push(
+                serde_json::from_value(json!({
+                    "organizationId":42, "roleId":1, "resource":resource,
+                    "action":"read", "allowedFields":["company_id"]
+                }))
+                .unwrap(),
+            );
+            let limited = authoritative_columns(resource, Some(&reader)).unwrap();
+            assert!(
+                limited.iter().all(|c| !required.contains(&c.as_str())),
+                "{resource} leaked {limited:?}"
+            );
+        }
     }
 
     #[test]

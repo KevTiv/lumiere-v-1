@@ -52,6 +52,22 @@
     }
   },
   {
+    "skill_key": "create_purchase_order_draft",
+    "name": "Purchase Order Draft",
+    "description": "Prepare a governed purchase order draft for review.",
+    "category": "purchasing",
+    "prompt_template": "Prepare a governed purchase order draft for review.",
+    "required_tools": [],
+    "optional_tools": [],
+    "default_max_steps": 1,
+    "default_max_tool_calls": 1,
+    "dataset_specs": null,
+    "allowed_action_drafts": [],
+    "metadata": {
+      "source": "gateway_builtin"
+    }
+  },
+  {
     "skill_key": "create_sale_order_draft",
     "name": "Sales Order Draft",
     "description": "Prepare a governed sales order draft for review.",
@@ -511,6 +527,22 @@
           "sha256": "sha256:7bf54ca5945e49e2a1b087c53d79edcd42f43f870ebfd1bde1ed59ecaaa45741"
         }
       ]
+    }
+  },
+  {
+    "skill_key": "symbolic_expense_review",
+    "name": "Private Monthly Expense Review",
+    "description": "Run one confirmed expense layout through private Reports.",
+    "category": "reporting",
+    "prompt_template": "Run one confirmed expense layout through private Reports.",
+    "required_tools": [],
+    "optional_tools": [],
+    "default_max_steps": 1,
+    "default_max_tool_calls": 1,
+    "dataset_specs": null,
+    "allowed_action_drafts": [],
+    "metadata": {
+      "source": "gateway_builtin"
     }
   }
 ]

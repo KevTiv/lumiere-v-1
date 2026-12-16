@@ -3,7 +3,7 @@
 use spacetimedb::{ReducerContext, Table};
 
 use crate::core::country_pack::{set_company_country_pack, SetCompanyCountryPackParams};
-use crate::core::users::{find_user_profile_for_identity, user_profile, UserProfile};
+use crate::core::users::{find_user_profile_for_organization, user_profile, UserProfile};
 use crate::crm::contacts::{create_contact, CreateContactParams};
 use crate::crm::forecast::{
     create_forecast_snapshot, crm_forecast_snapshot, CreateCrmForecastSnapshotParams,
@@ -62,8 +62,9 @@ fn base_contact_params(name: &str, company_id: u64, tax_id: Option<String>) -> C
 pub fn test_opportunity_presence_upsert_and_clear(ctx: &ReducerContext) -> Result<(), String> {
     let fixture = OrgFixture::seed_minimal(ctx)?;
     ensure_test_superuser(ctx)?;
-    let caller_profile = find_user_profile_for_identity(ctx, ctx.sender())
-        .ok_or("Harness caller profile not found")?;
+    let caller_profile =
+        find_user_profile_for_organization(ctx, ctx.sender(), fixture.organization_id)
+            .ok_or("Harness caller profile not found")?;
     ctx.db.user_profile().id().update(UserProfile {
         name: "Harness Tester".to_string(),
         updated_at: ctx.timestamp,
@@ -107,7 +108,7 @@ pub fn test_opportunity_presence_upsert_and_clear(ctx: &ReducerContext) -> Resul
             user_id: None,
             team_id: None,
             company_id: Some(company_id),
-            company_currency_id: Some(1),
+            company_currency_id: Some(fixture.currency_id),
             lost_reason_id: None,
             date_open: Some(ctx.timestamp),
             date_closed: None,
@@ -150,8 +151,9 @@ pub fn test_opportunity_presence_upsert_and_clear(ctx: &ReducerContext) -> Resul
     }
 
     // Upsert: calling again for the same user+opportunity must update in place, not duplicate.
-    let caller_profile = find_user_profile_for_identity(ctx, ctx.sender())
-        .ok_or("Harness caller profile not found before rename")?;
+    let caller_profile =
+        find_user_profile_for_organization(ctx, ctx.sender(), fixture.organization_id)
+            .ok_or("Harness caller profile not found before rename")?;
     ctx.db.user_profile().id().update(UserProfile {
         name: "Harness Viewer Renamed".to_string(),
         updated_at: ctx.timestamp,
@@ -249,7 +251,7 @@ pub fn test_forecast_snapshot_weighted_sum(ctx: &ReducerContext) -> Result<(), S
             user_id: None,
             team_id: None,
             company_id: Some(company_id),
-            company_currency_id: Some(1),
+            company_currency_id: Some(fixture.currency_id),
             lost_reason_id: None,
             date_open: Some(ctx.timestamp),
             date_closed: None,
@@ -285,7 +287,7 @@ pub fn test_forecast_snapshot_weighted_sum(ctx: &ReducerContext) -> Result<(), S
             user_id: None,
             team_id: None,
             company_id: Some(company_id),
-            company_currency_id: Some(1),
+            company_currency_id: Some(fixture.currency_id),
             lost_reason_id: None,
             date_open: Some(ctx.timestamp),
             date_closed: None,
@@ -321,7 +323,7 @@ pub fn test_forecast_snapshot_weighted_sum(ctx: &ReducerContext) -> Result<(), S
             user_id: None,
             team_id: None,
             company_id: Some(company_id),
-            company_currency_id: Some(1),
+            company_currency_id: Some(fixture.currency_id),
             lost_reason_id: None,
             date_open: Some(ctx.timestamp),
             date_closed: Some(ctx.timestamp),

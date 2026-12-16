@@ -61,6 +61,51 @@ fn test_compatible_migrate_once(ctx: &ReducerContext) -> Result<(), String> {
     )?;
     let plan = latest_plan(ctx, workflow_id)?;
 
+    // A generic migration, even with a valid plan and exact revision, must
+    // never claim authority over the internal runtime of a private duty.
+    // Mark this disposable fixture as domain-owned to isolate the guard from
+    // the rest of the formality scheduler's state.
+    let original = ctx
+        .db
+        .workflow_instance()
+        .id()
+        .find(&instance_id)
+        .ok_or("instance fixture missing")?;
+    let mut private = original.clone();
+    private.subject_model = "formal_occurrence".into();
+    ctx.db.workflow_instance().id().update(private);
+    let preflight = PreflightWorkflowMigrationParams {
+        company_id: fixture.company_id,
+        plan_id: plan.id,
+        instance_id,
+    };
+    let denied = preflight_workflow_migration(ctx, fixture.organization_id, preflight)
+        .err()
+        .ok_or("generic migration preflight exposed a private occurrence")?;
+    if denied != "workflow instance not found" {
+        return Err(format!("wrong private preflight denial: {denied}"));
+    }
+    let denied = migrate_workflow_instance(
+        ctx,
+        fixture.organization_id,
+        MigrateWorkflowInstanceParams {
+            company_id: fixture.company_id,
+            plan_id: plan.id,
+            instance_id,
+            expected_instance_revision: revision,
+            reason: "Must not bypass formality".into(),
+            idempotency_key: "private-formality-migrate".into(),
+            correlation_id: "private-formality-migrate".into(),
+            causation_id: None,
+        },
+    )
+    .err()
+    .ok_or("generic migration changed a private occurrence")?;
+    if denied != "workflow instance not found" {
+        return Err(format!("wrong private migration denial: {denied}"));
+    }
+    ctx.db.workflow_instance().id().update(original);
+
     preflight_workflow_migration(
         ctx,
         fixture.organization_id,

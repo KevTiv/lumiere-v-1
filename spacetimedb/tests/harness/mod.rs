@@ -1653,7 +1653,7 @@ fn unique_suffix(ctx: &ReducerContext) -> u64 {
         .wrapping_add(nonce)
 }
 
-fn seed_account_type(
+pub(crate) fn seed_account_type(
     ctx: &ReducerContext,
     organization_id: u64,
     company_id: u64,
@@ -1682,7 +1682,7 @@ fn seed_account_type(
         .ok_or_else(|| format!("Harness: account type {name} not found"))
 }
 
-fn find_account_id(
+pub(crate) fn find_account_id(
     ctx: &ReducerContext,
     organization_id: u64,
     company_id: u64,

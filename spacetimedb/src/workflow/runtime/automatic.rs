@@ -45,6 +45,19 @@ pub(in crate::workflow) fn validate(
     nodes: &[WorkflowNode],
     edges: &[WorkflowEdge],
 ) -> Result<(), String> {
+    let designer = crate::workflow::designer::design(version)?.is_some();
+    if enabled(version) && designer {
+        return Err("workflow cannot mix automatic and designer modes".into());
+    }
+    if !designer
+        && nodes.iter().any(|node| {
+            node.action.as_ref().is_some_and(|action| {
+                action.action_key == crate::workflow::designer::external::RECORD_REFERENCE
+            })
+        })
+    {
+        return Err("workflow.record_reference requires a certified designer graph".into());
+    }
     if !enabled(version) {
         if nodes.iter().any(is_notification) {
             return Err("workflow.notify_starter requires automatic_v1".into());

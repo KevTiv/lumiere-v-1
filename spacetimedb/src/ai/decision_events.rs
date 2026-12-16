@@ -614,6 +614,7 @@ pub fn record_ai_program_checkpoint(
     {
         return Err("program checkpoint identity is invalid".to_string());
     }
+    super::symbolic_runs::runtime::allow_checkpoint(ctx, &run, &params, &checkpoint)?;
     let actual_hash = format!("{:x}", Sha256::digest(params.checkpoint_json.as_bytes()));
     if params.checkpoint_hash != actual_hash {
         return Err("checkpoint_hash does not match checkpoint_json".to_string());
@@ -1087,6 +1088,13 @@ fn load_event(
     if event.organization_id != organization_id {
         return Err("Intelligence event does not belong to this organization".to_string());
     }
+    let run = ctx
+        .db
+        .ai_agent_run()
+        .id()
+        .find(&event.run_id)
+        .ok_or("Run not found")?;
+    super::skills::require_generic_run(ctx, &run)?;
     Ok(event)
 }
 

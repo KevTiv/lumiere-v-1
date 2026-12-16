@@ -80,7 +80,7 @@ pub(super) fn seed_project(
             description: None,
             active: true,
             sequence: 1,
-            currency_id: 1,
+            currency_id: fixture.currency_id,
             partner_id: Some(fixture.partner_id),
             partner_email: None,
             partner_phone: None,

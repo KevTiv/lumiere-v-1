@@ -251,6 +251,7 @@ pub(crate) fn require_workflow_subject_read(
         "payment_transaction" => "payment-transactions",
         "hr_expense_sheet" => "expense-sheets",
         "stock_picking" => "stock_picking",
+        "formal_occurrence" => return Err("workflow subject unavailable".into()),
         _ => return Ok(()),
     };
     require_actor_permission(ctx, organization_id, actor, resource, "read")

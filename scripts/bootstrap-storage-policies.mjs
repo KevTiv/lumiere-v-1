@@ -24,7 +24,7 @@ const schemaPath = path.join(
 const policyPath = path.join(repoRoot, "lumiere-codegen", "storage-policy-manifest.json");
 const resourceRegistryPath = path.join(repoRoot, "crates", "stdb-auth", "assets", "resource_registry.json");
 const checkOnly = process.argv.includes("--check");
-const EXPECTED_SCHEMA_TABLES = 536;
+const EXPECTED_SCHEMA_TABLES = 547;
 
 // C0 no longer permits application-level platform-global tables. Former
 // exceptions must be organization-owned in schema source before policy
@@ -55,6 +55,7 @@ const MODULE_PREFIXES = [
   ["helpdesk_", "helpdesk"],
   ["document_", "documents"],
   ["doc_", "documents"],
+  ["formal_", "formalities"],
   ["form_", "forms"],
   ["import_", "data_ops"],
   ["record_custom_", "data_ops"],
@@ -169,6 +170,8 @@ const EXPLICIT_MODULES = {
 // semantics use append-history. Receipts, snapshots, jobs, and messages stay
 // upsert-current until their domain policy is reviewed.
 const APPEND_HISTORY_TABLES = new Set([
+  "formal_receipt",
+  "formal_rule_revision",
   "ai_work_program_version",
   "ai_work_program_output_nomination",
   "ai_work_program_recipe",
@@ -189,6 +192,8 @@ const APPEND_HISTORY_TABLES = new Set([
 // parent primary-key column are present in the current schema manifest. All
 // other tables remain explicit roots until a domain-owned FK graph exists.
 const PARENT_OVERRIDES = {
+  formal_occurrence: ["formal_obligation", "obligation_id", "id"],
+  formal_receipt: ["formal_occurrence", "occurrence_id", "id"],
   ai_work_program_version: ["ai_work_program", "program_id", "id"],
   ai_work_program_output_nomination: ["ai_work_program_version", "program_version_id", "id"],
   ai_work_program_recipe: ["ai_knowledge_entry_version", "knowledge_version_id", "id"],
@@ -201,6 +206,7 @@ const PARENT_OVERRIDES = {
   account_payment_term_line: ["account_payment_term", "payment_term_id", "id"],
   amortization_line: ["amortization_schedule", "schedule_id", "id"],
   ai_action_draft_request: ["ai_agent_run", "run_id", "id"],
+  ai_draft_review_job: ["ai_action_draft", "draft_id", "id"],
   ai_agent_run_step: ["ai_agent_run", "run_id", "id"],
   ai_provider_attempt: ["ai_agent_run", "run_id", "id"],
   ai_agent_run_policy_snapshot: ["ai_agent_run", "run_id", "id"],
@@ -273,6 +279,7 @@ const PARENT_OVERRIDES = {
   workflow_decision_event: ["workflow", "workflow_id", "id"],
   workflow_human_task_candidate: ["workflow_human_task", "task_id", "id"],
   workflow_human_task_event: ["workflow_human_task", "task_id", "id"],
+  workflow_schedule_control: ["workflow_version", "workflow_version_id", "id"],
   workflow_simulation_step: ["workflow_simulation_result", "simulation_result_id", "id"],
   workflow_version: ["workflow", "workflow_id", "id"],
 };
@@ -296,6 +303,7 @@ const OPERATIONAL_STATE_TABLES = new Set([
   "organization_commit_cursor",
   "workflow_cancellation_repair_receipt",
   "workflow_human_task_resubmission",
+  "workflow_schedule_control",
 ]);
 
 const ACTIVE_ARCHIVE_POLICIES = {
@@ -392,7 +400,7 @@ function versionStrategy(table) {
 function primaryKeyStrategy(table) {
   const { column_name: column, ty } = table.primary_key;
   if (ty === "Identity") return "identity";
-  if (["organization_commit_cursor", "ai_work_program_recipe_revocation"].includes(table.sql_name)) return "natural";
+  if (["organization_commit_cursor", "ai_work_program_recipe_revocation", "workflow_schedule_control"].includes(table.sql_name)) return "natural";
   if (["mrp_production_cost", "mrp_productivity_cost", "mrp_valuation_config", "mrp_workcenter_cost_rate"].includes(table.sql_name)) return "natural";
   if (ty === "U64") return "auto_increment";
   if (column.endsWith("_key") || column === "code" || column === "token" || column === "scope_key") {

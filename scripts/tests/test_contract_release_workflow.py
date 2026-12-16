@@ -64,6 +64,24 @@ class ContractReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("cargo check --quiet --all-features", publisher)
         self.assertIn('--cache "$CONTRACTS_NPM_CACHE_DIR"', publisher)
 
+    def test_release_publication_is_manual_serialized_and_lineage_guarded(self):
+        release = (ROOT / ".github/workflows/release-contracts.yml").read_text()
+        publisher = (ROOT / "scripts/publish-contracts.sh").read_text()
+
+        self.assertIn("group: release-contracts-global", release)
+        self.assertEqual(release.count("if: github.event_name == 'workflow_dispatch'"), 2)
+        guard = release.index("name: Verify published migration lineage")
+        commit = release.index("name: Commit regenerated sources")
+        self.assertLess(guard, commit)
+        publish = release.split("name: Publish contracts release", 1)[1]
+        self.assertLess(publish.index("verify-published-migrations.py"), publish.index("git push --atomic"))
+        self.assertIn("verify-published-migrations.py", publisher)
+        self.assertNotIn("--prepare-only", release)
+        self.assertNotIn("--prepare-only", publisher)
+        self.assertIn('--candidate-tag "v$VERSION"', release)
+        self.assertIn('--candidate-tag "v$VERSION"', publisher)
+        self.assertIn("git push --quiet --atomic", publisher)
+
     def test_release_refreshes_the_vendored_rust_package_without_rewriting_cargo(self):
         release = (ROOT / ".github/workflows/release-contracts.yml").read_text()
         packager = (ROOT / "scripts/package-contracts-rust.sh").read_text()
