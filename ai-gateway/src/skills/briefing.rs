@@ -174,17 +174,65 @@ pub async fn collect_briefing_context(
         .to_string();
     let top_k = req.top_k.unwrap_or(DEFAULT_TOP_K).clamp(1, MAX_TOP_K);
 
-    let search_result = state
-        .rig
-        .search_scope(req.org_id, req.company_id, &query, top_k)
-        .await;
+    let search_result = async {
+        let query = crate::routes::context::admitted_query_vector(
+            state,
+            actor,
+            req.org_id,
+            req.company_id,
+            &query,
+            crate::routes::context::QueryPurpose::PrivateActivity,
+            None,
+        )
+        .await?;
+        state
+            .rig
+            .search_scope_with_vector(
+                req.org_id,
+                req.company_id,
+                &actor.identity_hex,
+                query.vector,
+                top_k,
+            )
+            .await
+    }
+    .await;
+    let search_result = match search_result {
+        Ok(hits) => {
+            crate::routes::context::reauthorize_activity_hits(
+                state,
+                actor,
+                req.org_id,
+                req.company_id,
+                hits,
+            )
+            .await
+        }
+        Err(error) => Err(error),
+    };
     if let Err(error) = &search_result {
-        tracing::warn!(
-            org_id = req.org_id,
-            company_id = req.company_id,
-            error = %error,
-            "Briefing activity retrieval unavailable"
-        );
+        if error
+            .downcast_ref::<crate::routes::context::QueryEmbeddingStage>()
+            .is_some()
+        {
+            let diagnostic = crate::routes::context::query_embedding_diagnostic(error);
+            tracing::warn!(
+                org_id = req.org_id,
+                company_id = req.company_id,
+                stage = diagnostic.stage,
+                reason = diagnostic.reason,
+                stdb_status = diagnostic.stdb_status,
+                detail = diagnostic.detail,
+                "Briefing activity retrieval unavailable"
+            );
+        } else {
+            tracing::warn!(
+                org_id = req.org_id,
+                company_id = req.company_id,
+                error = %error,
+                "Briefing activity retrieval unavailable"
+            );
+        }
     }
     let search_outcome = optional_retrieval(search_result);
     let mut retrieval_degraded = search_outcome.degraded;

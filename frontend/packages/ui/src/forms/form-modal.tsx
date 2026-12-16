@@ -7,6 +7,7 @@ import * as Icons from "lucide-react"
 import React from "react"
 import { toast } from "sonner"
 
+import { Button } from "../components/button"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,11 +20,11 @@ import {
 } from "../components/alert-dialog"
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
-  DialogHeader,
+  DialogSkeleton,
   DialogTitle,
 } from "../components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "../components/erp-modal"
 import type { AiFormAssistConfig, FormConfig, FormPreviewRenderer } from "../lib/form-types"
 import { showSemanticOperationOutcome } from "../lib/semantic-operation-outcome"
 import { cn } from "../lib/utils"
@@ -32,16 +33,14 @@ import { clearFormDraft, useFormDraftStorageKey } from "./form-draft"
 import { ModularForm } from "./modular-form"
 import { useUnsavedChangesGuard } from "./use-unsaved-changes-guard"
 
-const sizeClasses: Record<string, string> = {
-  md: "sm:max-w-[600px]",
-  lg: "sm:max-w-[760px]",
-  xl: "sm:max-w-[920px]",
-}
-
 export interface FormModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   config: FormConfig
+  /** State before the initial values are available. Leave unset during saves and background refreshes. */
+  initialState?:
+    | { status: "loading"; label?: string; testId?: string; dismissible?: boolean }
+    | { status: "error"; message: string; onRetry?: () => void }
   onSubmit?: (data: Record<string, unknown>) => void | Promise<void>
   className?: string
   /**
@@ -59,6 +58,8 @@ export interface FormModalProps {
   submitSuccessMessage?: string
   /** Shown above the form body (e.g. API / validation errors while the dialog stays open). */
   submitError?: string | null
+  /** Opens contextual help for the displayed error without submitting or replacing the form. */
+  onExplainError?: (message: string) => void
   /** Passed to {@link ModularForm} — e.g. a destructive action beside Cancel / Submit. */
   formLeadingActions?: React.ReactNode
   /** Forwarded to {@link ModularForm} — e.g. parent mutation `isPending`. */
@@ -83,12 +84,14 @@ export function FormModal({
   open,
   onOpenChange,
   config,
+  initialState,
   onSubmit,
   className,
   closeOnSubmit = true,
   showSubmitSuccessToast,
   submitSuccessMessage,
   submitError,
+  onExplainError,
   formLeadingActions,
   isPending,
   submissionDisabled,
@@ -101,10 +104,13 @@ export function FormModal({
 }: FormModalProps) {
   const { t } = useTranslation()
   const [dirty, setDirty] = React.useState(false)
+  const [formRevision, setFormRevision] = React.useState(0)
   const [confirmingDiscard, setConfirmingDiscard] = React.useState(false)
   const submittingRef = React.useRef(false)
   const draftStorageKey = useFormDraftStorageKey(config.id, draftKey)
   const [submitting, setSubmitting] = React.useState(false)
+  const loadingState = initialState?.status === "loading" ? initialState : undefined
+  const loadingBlocksDismissal = loadingState?.dismissible === false
 
   // Clear local dirty and discard state when the dialog closes.
   React.useEffect(() => {
@@ -123,7 +129,7 @@ export function FormModal({
   /** Ask before dismissal when edits have no durable recovery checkpoint. */
   const requestOpenChange = (next: boolean) => {
     // Closing during a save loses the form and its eventual failure feedback.
-    if (!next && (submittingRef.current || isPending)) return
+    if (!next && (loadingBlocksDismissal || submittingRef.current || isPending)) return
     if (!next && dirty && !hasDurableRecovery) {
       setConfirmingDiscard(true)
       return
@@ -178,27 +184,28 @@ export function FormModal({
     requestOpenChange(false)
   }
 
-  const size = config.size ?? "md"
-  const maxW = sizeClasses[size] ?? sizeClasses.md
+  const size = renderPreview ? "review"
+    : config.size === "lg" || config.size === "xl" ? "record"
+    : config.size === "sm" ? "confirmation"
+    : "form"
 
   // Resolve optional header icon
   const HeaderIcon = config.icon
     ? (Icons as Record<string, unknown>)[config.icon] as React.ComponentType<{ className?: string }> | undefined
     : undefined
+  const description = config.description
+    ? <DialogDescription className={workspaceStyles.sectionDescription}>{config.description}</DialogDescription>
+    : null
 
   return (
     <Dialog open={open} onOpenChange={requestOpenChange}>
-      <DialogContent
-        data-testid={`form-modal-${config.id}`}
-        className={cn(
-          maxW,
-          workspaceStyles.surface,
-          "flex max-h-[86dvh] min-h-0 flex-col gap-0 overflow-hidden p-0",
-          "sm:has-[[data-form-preview]]:max-w-[min(1200px,calc(100vw-2rem))]",
-          className
-        )}
+      <ErpModalContent
+        data-testid={loadingState?.testId ?? `form-modal-${config.id}`}
+        size={size}
+        showCloseButton={!loadingBlocksDismissal}
+        className={className}
       >
-        <DialogHeader className={cn(workspaceStyles.pageHeader, "sticky top-0 z-10 min-w-0 flex-shrink-0 bg-card/95 px-4 py-4 pr-12 backdrop-blur sm:px-6 sm:py-5 sm:pr-12")}>
+        <ErpModalHeader className="border-s-2 border-s-primary/45 bg-card/95 py-3 backdrop-blur sm:py-(--panel-padding)">
           <div className="flex items-center gap-3">
             {HeaderIcon && (
               <div className={cn(
@@ -212,21 +219,34 @@ export function FormModal({
               <DialogTitle className={cn(workspaceStyles.sectionTitle, "[overflow-wrap:anywhere]")} data-testid="form-modal-title">
                 {config.title}
               </DialogTitle>
-              {config.description && (
-                <DialogDescription className={cn(workspaceStyles.sectionDescription, "mt-1")}>
-                  {config.description}
-                </DialogDescription>
-              )}
             </div>
           </div>
-        </DialogHeader>
+        </ErpModalHeader>
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {initialState ? (
+          <>
+            <ErpModalBody>
+              {description}
+              {initialState.status === "loading"
+                ? <DialogSkeleton label={initialState.label} />
+                : <p role="alert" className="text-destructive">{initialState.message}</p>}
+            </ErpModalBody>
+            {initialState.status === "error" ? (
+              <ErpModalFooter className="border-divider bg-background/95">
+                <Button type="button" variant="outline" size="sm" onClick={handleCancel}>{t("common.close")}</Button>
+                {initialState.onRetry ? <Button type="button" variant="outline" size="sm" onClick={initialState.onRetry}>{t("common.retry")}</Button> : null}
+              </ErpModalFooter>
+            ) : null}
+          </>
+        ) : <ErpModalBody padding="none" scroll="contained">
           <ModularForm
+            key={formRevision}
             config={{ ...config, title: "", description: "", layout: "default" }}
             scrollable
+            bodyIntro={description}
             onSubmit={handleSubmit}
             submitError={submitError}
+            onExplainError={onExplainError}
             onCancel={handleCancel}
             leadingActions={formLeadingActions}
             isPending={isPending}
@@ -238,7 +258,7 @@ export function FormModal({
             draft={draft}
             draftKey={draftKey}
           />
-        </div>
+        </ErpModalBody>}
         <AlertDialog open={confirmingDiscard} onOpenChange={setConfirmingDiscard}>
           <AlertDialogContent data-testid="discard-changes-dialog">
             <AlertDialogHeader>
@@ -260,6 +280,9 @@ export function FormModal({
                   setDirty(false)
                   // An explicit discard must not come back as a restored draft.
                   if (draft !== false) clearFormDraft(draftStorageKey)
+                  // Closing animations can keep the form mounted. Drop its values
+                  // and pending draft timer before the dialog can reopen.
+                  setFormRevision((revision) => revision + 1)
                   onOpenChange(false)
                 }}
               >
@@ -269,7 +292,7 @@ export function FormModal({
           </AlertDialogContent>
         </AlertDialog>
         {navigationDialog}
-      </DialogContent>
+      </ErpModalContent>
     </Dialog>
   )
 }

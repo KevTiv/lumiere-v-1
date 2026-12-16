@@ -5,6 +5,7 @@
 //! move, its canonical balanced lines, and one exact operation receipt are
 //! committed in the same SpacetimeDB transaction.
 
+use crate::core::business_changes::write_business_audit;
 use spacetimedb::{ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::accounting::fiscal_periods::ensure_accounting_period_open_for_date;
@@ -24,7 +25,7 @@ use crate::core::organization::{company, require_company_in_organization};
 use crate::documents::invoice_profile::{
     capture_invoice_document_metadata, without_invoice_document_metadata,
 };
-use crate::helpers::{calculate_tax, check_permission, write_audit_log_v2, AuditLogParams};
+use crate::helpers::{calculate_tax, check_permission, AuditLogParams};
 use crate::inventory::product::product;
 use crate::types::{
     AccountInternalGroup, AccountMoveState, AccountTypeInternal, JournalType, MoveType,
@@ -341,40 +342,8 @@ fn prepare_lines(
 
 fn base_line(account_id: u64, name: String, sequence: u32) -> AddAccountMoveLineParams {
     AddAccountMoveLineParams {
-        account_id,
-        name,
-        debit: 0.0,
-        credit: 0.0,
         sequence,
-        quantity: 1.0,
-        price_unit: 0.0,
-        discount: 0.0,
-        tax_ids: vec![],
-        partner_id: None,
-        product_id: None,
-        product_uom_id: None,
-        product_category_id: None,
-        analytic_account_id: None,
-        analytic_tag_ids: vec![],
-        display_type: None,
-        is_downpayment: false,
-        exclude_from_invoice_tab: false,
-        blocked: false,
-        group_tax_id: None,
-        tax_line_id: None,
-        tax_group_id: None,
-        tax_repartition_line_id: None,
-        tax_audit: None,
-        reconcile_model_id: None,
-        payment_id: None,
-        statement_line_id: None,
-        matching_number: None,
-        matching_label: None,
-        expected_pay_date: None,
-        expected_pay_date_currency_id: None,
-        expected_pay_date_amount: 0.0,
-        expected_pay_date_residual: 0.0,
-        metadata: None,
+        ..crate::accounting::line_params::blank_journal_line(account_id, name)
     }
 }
 
@@ -392,6 +361,11 @@ pub fn create_manual_account_invoice(
     check_permission(ctx, organization_id, "account_move", "create")?;
     check_permission(ctx, organization_id, "account_move_line", "create")?;
     require_company_in_organization(ctx, organization_id, params.company_id)?;
+    crate::documents::knowledge_guides::require_company_membership(
+        ctx,
+        organization_id,
+        params.company_id,
+    )?;
     validate_request_token(&params.idempotency_key)?;
 
     let payload_fingerprint = format!("{params:?}");
@@ -409,6 +383,17 @@ pub fn create_manual_account_invoice(
     }
 
     let expected_journal_type = expected_journal_type(&params.move_type)?;
+    let custom_fields = crate::forms::record_creation::prepare_owned_custom_fields(
+        ctx,
+        organization_id,
+        "accounting",
+        if params.move_type == MoveType::InInvoice {
+            "new-bill"
+        } else {
+            "new-invoice"
+        },
+        params.metadata.as_deref(),
+    )?;
     let journal = require_active_journal(
         ctx,
         organization_id,
@@ -636,9 +621,10 @@ pub fn create_manual_account_invoice(
         return Err("manual account invoice did not produce balanced move lines".to_string());
     }
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_manual_account_invoice",
         AuditLogParams {
             company_id: Some(params.company_id),
             table_name: "account_move",
@@ -666,6 +652,15 @@ pub fn create_manual_account_invoice(
             ],
             metadata: None,
         },
+    )?;
+
+    crate::forms::record_creation::persist_new_record_fields(
+        ctx,
+        organization_id,
+        params.company_id,
+        "account_move",
+        move_record.id,
+        &custom_fields,
     );
 
     record_result(
@@ -673,10 +668,40 @@ pub fn create_manual_account_invoice(
         organization_id,
         params.company_id,
         ACTION_KIND,
-        params.idempotency_key,
+        params.idempotency_key.clone(),
         payload_fingerprint,
         "account_move",
         move_record.id,
     );
+    crate::forms::record_creation_persistence::record_manual_invoice_creation(
+        ctx,
+        organization_id,
+        params.company_id,
+        move_record.id,
+        &params.idempotency_key,
+    )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::base_line;
+
+    #[test]
+    fn invoice_defaults_preserve_sequence_and_single_unit_quantity() {
+        let mut debit = base_line(17, "expense".into(), 1);
+        let mut credit = base_line(18, "payable".into(), 2);
+        assert_eq!(
+            (debit.account_id, debit.sequence, debit.quantity),
+            (17, 1, 1.0)
+        );
+        assert_eq!(
+            (credit.account_id, credit.sequence, credit.quantity),
+            (18, 2, 1.0)
+        );
+        assert!(credit.tax_ids.is_empty());
+        debit.debit = 120.0;
+        credit.credit = 120.0;
+        assert_eq!(debit.debit + credit.debit, debit.credit + credit.credit);
+    }
 }

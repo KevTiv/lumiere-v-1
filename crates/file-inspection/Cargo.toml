@@ -1,0 +1,11 @@
+[package]
+name = "lumiere-file-inspection"
+version = "0.1.0"
+edition = "2021"
+description = "Bounded file-content admission shared by API, gateway and native CSV imports"
+
+[dependencies]
+encoding_rs = "0.8"
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
+thiserror = "1"

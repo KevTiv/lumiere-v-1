@@ -7,6 +7,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 mod business_history;
+mod import_reviews;
+mod knowledge_guides;
+mod record_creations;
+mod work_programs;
 
 static DATABASE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
@@ -21,6 +25,43 @@ insert into c4_next_release_probe (id, marker) values (1, 'preserved-across-roll
 const NEXT_CONTRACT_SQL: &str = r#"
 alter table c4_next_release_probe rename column marker to next_marker;
 "#;
+
+#[tokio::test]
+async fn chat_activity_upgrade_scopes_messages_and_preserves_new_writes() -> Result<()> {
+    if std::env::var("C4_TEST_PG").as_deref() != Ok("1") {
+        return Ok(());
+    }
+    let pool = admin_pool(&pg_pool::PgConfig::from_env()?)?;
+    let mut client = pool.get().await?;
+    let tx = client.transaction().await?;
+    let migration = MIGRATIONS
+        .iter()
+        .find(|migration| migration.name == "chat_session_activity")
+        .context("missing chat activity upgrade")?;
+    tx.batch_execute(
+        "CREATE TEMP TABLE ai_chat_session (
+            organization_id bigint, company_id bigint, create_uid bytea, session_key text
+         );
+         CREATE TEMP TABLE ai_chat_message (
+            organization_id bigint, company_id bigint, created_by bytea, session_key text,
+            create_date bigint
+         );
+         INSERT INTO ai_chat_session VALUES (1,1,'a','k'),(1,1,'a','empty');
+         INSERT INTO ai_chat_message VALUES
+            (1,1,'a','k',7),(1,1,'a','k',5),(1,1,'b','k',8),
+            (1,2,'a','k',9),(2,1,'a','k',10);",
+    )
+    .await?;
+    let query = "SELECT array_agg(last_message_micros ORDER BY session_key) FROM ai_chat_session";
+    tx.batch_execute(migration.sql).await?;
+    ensure!(tx.query_one(query, &[]).await?.get::<_, Vec<i64>>(0) == [0, 7]);
+    tx.batch_execute("UPDATE ai_chat_session SET last_message_micros=11 WHERE session_key='k'")
+        .await?;
+    tx.batch_execute(migration.sql).await?;
+    ensure!(tx.query_one(query, &[]).await?.get::<_, Vec<i64>>(0) == [0, 11]);
+    tx.rollback().await?;
+    Ok(())
+}
 
 #[tokio::test]
 async fn postgres_current_next_application_rollback() -> Result<()> {
@@ -171,11 +212,88 @@ async fn exercise_manufacturing_cost_projection_upgrade(pool: &Pool) -> Result<(
     let previous_history = applied_migration_history(pool).await?;
     let previous_tables = public_table_names(pool).await?;
     // Startup upgrades the frozen v13 prefix through the whole current catalog,
-    // including migration 27's history parent and all sixteen hash partitions.
+    // including history partitions, guide tables, creation receipts and the
+    // owner/prepaid tables added by migration 33, metering tables added by 36,
+    // and organization-wide private history added by 37.
     let expected_new_tables = [
+        "ai_metered_price",
+        "ai_metered_usage",
+        "ai_owner_configuration",
+        "ai_owner_configuration_receipt",
+        "ai_prepaid_account",
+        "ai_prepaid_funding_entry",
         "ai_run_budget_park",
         "ai_run_budget_resume_job",
         "ai_run_queued_input",
+        "ai_work_program",
+        "ai_work_program_output_nomination",
+        "ai_work_program_output_nomination_p00",
+        "ai_work_program_output_nomination_p01",
+        "ai_work_program_output_nomination_p02",
+        "ai_work_program_output_nomination_p03",
+        "ai_work_program_output_nomination_p04",
+        "ai_work_program_output_nomination_p05",
+        "ai_work_program_output_nomination_p06",
+        "ai_work_program_output_nomination_p07",
+        "ai_work_program_output_nomination_p08",
+        "ai_work_program_output_nomination_p09",
+        "ai_work_program_output_nomination_p10",
+        "ai_work_program_output_nomination_p11",
+        "ai_work_program_output_nomination_p12",
+        "ai_work_program_output_nomination_p13",
+        "ai_work_program_output_nomination_p14",
+        "ai_work_program_output_nomination_p15",
+        "ai_work_program_recipe",
+        "ai_work_program_recipe_p00",
+        "ai_work_program_recipe_p01",
+        "ai_work_program_recipe_p02",
+        "ai_work_program_recipe_p03",
+        "ai_work_program_recipe_p04",
+        "ai_work_program_recipe_p05",
+        "ai_work_program_recipe_p06",
+        "ai_work_program_recipe_p07",
+        "ai_work_program_recipe_p08",
+        "ai_work_program_recipe_p09",
+        "ai_work_program_recipe_p10",
+        "ai_work_program_recipe_p11",
+        "ai_work_program_recipe_p12",
+        "ai_work_program_recipe_p13",
+        "ai_work_program_recipe_p14",
+        "ai_work_program_recipe_p15",
+        "ai_work_program_recipe_revocation",
+        "ai_work_program_recipe_revocation_p00",
+        "ai_work_program_recipe_revocation_p01",
+        "ai_work_program_recipe_revocation_p02",
+        "ai_work_program_recipe_revocation_p03",
+        "ai_work_program_recipe_revocation_p04",
+        "ai_work_program_recipe_revocation_p05",
+        "ai_work_program_recipe_revocation_p06",
+        "ai_work_program_recipe_revocation_p07",
+        "ai_work_program_recipe_revocation_p08",
+        "ai_work_program_recipe_revocation_p09",
+        "ai_work_program_recipe_revocation_p10",
+        "ai_work_program_recipe_revocation_p11",
+        "ai_work_program_recipe_revocation_p12",
+        "ai_work_program_recipe_revocation_p13",
+        "ai_work_program_recipe_revocation_p14",
+        "ai_work_program_recipe_revocation_p15",
+        "ai_work_program_version",
+        "ai_work_program_version_p00",
+        "ai_work_program_version_p01",
+        "ai_work_program_version_p02",
+        "ai_work_program_version_p03",
+        "ai_work_program_version_p04",
+        "ai_work_program_version_p05",
+        "ai_work_program_version_p06",
+        "ai_work_program_version_p07",
+        "ai_work_program_version_p08",
+        "ai_work_program_version_p09",
+        "ai_work_program_version_p10",
+        "ai_work_program_version_p11",
+        "ai_work_program_version_p12",
+        "ai_work_program_version_p13",
+        "ai_work_program_version_p14",
+        "ai_work_program_version_p15",
         "bank_statement_settlement_attempt",
         "bank_statement_settlement_reversal",
         "business_change",
@@ -195,12 +313,32 @@ async fn exercise_manufacturing_cost_projection_upgrade(pool: &Pool) -> Result<(
         "business_change_p13",
         "business_change_p14",
         "business_change_p15",
+        "knowledge_guide",
+        "knowledge_guide_revision",
         "mrp_production_cost",
         "mrp_productivity_cost",
         "mrp_valuation_config",
         "mrp_workcenter_cost_rate",
+        "organization_business_change",
+        "organization_business_change_p00",
+        "organization_business_change_p01",
+        "organization_business_change_p02",
+        "organization_business_change_p03",
+        "organization_business_change_p04",
+        "organization_business_change_p05",
+        "organization_business_change_p06",
+        "organization_business_change_p07",
+        "organization_business_change_p08",
+        "organization_business_change_p09",
+        "organization_business_change_p10",
+        "organization_business_change_p11",
+        "organization_business_change_p12",
+        "organization_business_change_p13",
+        "organization_business_change_p14",
+        "organization_business_change_p15",
         "purchase_order_creation_operation",
         "purchase_receipt_operation",
+        "record_creation_receipt",
         "user_invite_acceptance",
         "workflow_cancellation_repair_receipt",
         "workflow_human_task_resubmission",
@@ -361,6 +499,7 @@ async fn exercise_financial_alpha_upgrade(pool: &Pool) -> Result<()> {
     for table in [
         "purchase_order_creation_operation",
         "purchase_receipt_operation",
+        "record_creation_receipt",
         "bank_statement_settlement_attempt",
         "bank_statement_settlement_reversal",
     ] {
@@ -471,6 +610,12 @@ async fn exercise_release_compatibility(pool: &Pool) -> Result<()> {
     ensure!(migration_count(pool).await? == MIGRATIONS.len() as i64);
 
     assert_codec_round_trip(pool).await?;
+    pool.get()
+        .await?
+        .batch_execute(include_str!(
+            "../../../tests/fixtures/sales_workbook_activity.sql"
+        ))
+        .await?;
 
     // Model the next application's additive expand migration and its history
     // record. The current application must accept that future additive prefix

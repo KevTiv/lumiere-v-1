@@ -19,14 +19,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import {
   Accordion,
   AccordionContent,
@@ -250,7 +244,7 @@ export function RoleManagement() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       {roleError && <p role="alert" className="text-sm text-destructive">{roleError}</p>}
       <div className="flex items-center justify-between">
         <div>
@@ -412,24 +406,24 @@ export function RoleManagement() {
       ) : null}
 
       <Dialog open={isDialogOpen} onOpenChange={(open) => { if (!isSaving) setIsDialogOpen(open) }}>
-        <DialogContent className="flex max-h-[86dvh] min-h-0 flex-col overflow-hidden sm:max-w-2xl" showCloseButton={!isSaving}>
-          <DialogHeader className="shrink-0">
+        <ErpModalContent size="form" showCloseButton={!isSaving}>
+          <ErpModalHeader>
             <DialogTitle>
               {editingRole ? t("settings.roles.editTitle", { name: editingRole.name }) : t("settings.roles.createTitle")}
             </DialogTitle>
             <DialogDescription>
               {t("settings.roles.createDescription")}
             </DialogDescription>
-          </DialogHeader>
+          </ErpModalHeader>
           <form
             onSubmit={(event) => {
               event.preventDefault()
               void handleSaveRole(new FormData(event.currentTarget))
             }}
-            className="flex min-h-0 flex-1 flex-col overflow-hidden"
+            className="flex min-h-0 flex-auto flex-col"
           >
-            <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
-            <fieldset disabled={isSaving} className="flex min-w-0 flex-col gap-6">
+            <ErpModalBody>
+            <fieldset disabled={isSaving} className="flex min-w-0 flex-col gap-(--group-gap)">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="name">{t("settings.roles.roleName")}</Label>
@@ -500,6 +494,13 @@ export function RoleManagement() {
                                     {resource.actions.map(action => (
                                       <Badge
                                         key={action}
+                                        render={
+                                          <button
+                                            type="button"
+                                            aria-label={`${resource.label} ${action}`}
+                                            aria-pressed={currentPerms.has(action)}
+                                          />
+                                        }
                                         variant="outline"
                                         className={`cursor-pointer transition-colors ${
                                           currentPerms.has(action)
@@ -540,28 +541,28 @@ export function RoleManagement() {
 
             {roleError && <p role="alert" className="break-words text-sm text-destructive">{roleError}</p>}
             </fieldset>
-            </div>
-            <DialogFooter className="shrink-0 pt-4">
+            </ErpModalBody>
+            <ErpModalFooter>
               <Button type="button" variant="outline" disabled={isSaving} onClick={() => setIsDialogOpen(false)}>
                 {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={isSaving || !orgReady}>
                 {editingRole ? t("settings.roles.saveChanges") : t("settings.roles.createRole")}
               </Button>
-            </DialogFooter>
+            </ErpModalFooter>
           </form>
-        </DialogContent>
+        </ErpModalContent>
       </Dialog>
 
       {sodModalOpen ? (
         <Dialog open onOpenChange={setSodModalOpen}>
-          <DialogContent>
-            <DialogHeader>
+          <ErpModalContent size="form">
+            <ErpModalHeader>
               <DialogTitle>{t("settings.roles.sod.addTitle")}</DialogTitle>
               <DialogDescription>{t("settings.roles.sod.addDescription")}</DialogDescription>
-            </DialogHeader>
+            </ErpModalHeader>
             <form
-              className="space-y-4"
+              className="flex min-h-0 flex-auto flex-col"
               onSubmit={async (event) => {
                 event.preventDefault()
                 setSodError(null)
@@ -577,46 +578,48 @@ export function RoleManagement() {
                 }
               }}
             >
-              <div className="space-y-2">
-                <Label htmlFor="sod-permission-a">{t("settings.roles.sod.permissionA")}</Label>
-                <Input
-                  id="sod-permission-a"
-                  value={sodPermissionA}
-                  onChange={(e) => setSodPermissionA(e.target.value)}
-                  placeholder="account_payment:create"
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="sod-permission-b">{t("settings.roles.sod.permissionB")}</Label>
-                <Input
-                  id="sod-permission-b"
-                  value={sodPermissionB}
-                  onChange={(e) => setSodPermissionB(e.target.value)}
-                  placeholder="account_payment:post"
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="sod-description">{t("settings.roles.sod.description")}</Label>
-                <Textarea
-                  id="sod-description"
-                  value={sodDescription}
-                  onChange={(e) => setSodDescription(e.target.value)}
-                  rows={2}
-                />
-              </div>
-              {sodError ? <p className="text-sm text-destructive">{sodError}</p> : null}
-              <DialogFooter>
+              <ErpModalBody>
+                <div className="space-y-2">
+                  <Label htmlFor="sod-permission-a">{t("settings.roles.sod.permissionA")}</Label>
+                  <Input
+                    id="sod-permission-a"
+                    value={sodPermissionA}
+                    onChange={(e) => setSodPermissionA(e.target.value)}
+                    placeholder="account_payment:create"
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="sod-permission-b">{t("settings.roles.sod.permissionB")}</Label>
+                  <Input
+                    id="sod-permission-b"
+                    value={sodPermissionB}
+                    onChange={(e) => setSodPermissionB(e.target.value)}
+                    placeholder="account_payment:post"
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="sod-description">{t("settings.roles.sod.description")}</Label>
+                  <Textarea
+                    id="sod-description"
+                    value={sodDescription}
+                    onChange={(e) => setSodDescription(e.target.value)}
+                    rows={2}
+                  />
+                </div>
+                {sodError ? <p className="text-sm text-destructive">{sodError}</p> : null}
+              </ErpModalBody>
+              <ErpModalFooter>
                 <Button type="button" variant="outline" onClick={() => setSodModalOpen(false)}>
                   {t("common.cancel")}
                 </Button>
                 <Button type="submit" disabled={createSodRule.isPending}>
                   {t("settings.roles.sod.submit")}
                 </Button>
-              </DialogFooter>
+              </ErpModalFooter>
             </form>
-          </DialogContent>
+          </ErpModalContent>
         </Dialog>
       ) : null}
       {confirmDialogNode}

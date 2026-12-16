@@ -383,14 +383,25 @@ async fn sql_fixture(
             let recorded = recorded.clone();
             let pending = pending.clone();
             async move {
-                recorded.lock().unwrap().push(sql);
-                Json(
-                    pending
-                        .lock()
-                        .unwrap()
-                        .pop_front()
-                        .expect("unexpected SQL query"),
-                )
+                recorded.lock().unwrap().push(sql.clone());
+                let internal_rows = if sql.contains(" FROM user_organization ") {
+                    Some(vec![json!({"id":1,"organization_id":7,"company_id":12,"role_id":3,"is_active":true})])
+                } else if sql.contains(" FROM user_role_assignment ") {
+                    Some(vec![])
+                } else if sql.contains(" FROM role ") {
+                    Some(vec![json!({"id":3,"name":"Document reader","permissions":["module:documents:read"],"is_active":true})])
+                } else if sql.starts_with("SELECT id, organization_id, company_id, parent_id, owner_id, is_access_restricted, metadata FROM doc_folder") {
+                    Some(vec![])
+                } else if sql.starts_with("SELECT id, organization_id, company_id, folder_id, owner_id, is_deleted FROM document") {
+                    Some(vec![json!({"id":19,"organization_id":7,"company_id":12,"folder_id":null,"owner_id":ACTOR,"is_deleted":false})])
+                } else { None };
+                Json(if let Some(rows) = internal_rows {
+                    let columns = sql.strip_prefix("SELECT ").unwrap().split_once(" FROM ").unwrap().0.split(", ").collect::<Vec<_>>();
+                    json!([{"schema":{"elements":columns.iter().map(|name|json!({"name":{"some":name}})).collect::<Vec<_>>()},
+                        "rows":rows.iter().map(|row|columns.iter().map(|column|row[column].clone()).collect::<Vec<_>>()).collect::<Vec<_>>() }])
+                } else {
+                    pending.lock().unwrap().pop_front().expect("unexpected SQL query")
+                })
             }
         }),
     );
@@ -415,6 +426,81 @@ fn parent_response(rows: Vec<Value>) -> Value {
         {"name": {"some": "owner_id"}, "algebraic_type": {"String": []}},
         {"name": {"some": "is_deleted"}, "algebraic_type": {"Bool": []}}
     ]}, "rows": rows}])
+}
+
+#[tokio::test]
+async fn exact_document_metadata_preserves_owner_tree_and_field_mask() {
+    let columns = [
+        "id",
+        "organization_id",
+        "company_id",
+        "folder_id",
+        "owner_id",
+        "is_deleted",
+        "name",
+    ];
+    let response = |company: u64, owner: &str| {
+        json!([{"schema": {"elements": columns.iter().map(|name| json!({"name": {"some": name}})).collect::<Vec<_>>()},
+            "rows": [[19, 7, company, null, owner, false, "Reconciliation checklist"]]}])
+    };
+    let (client, queries, server) = sql_fixture(vec![
+        response(12, ACTOR),
+        response(13, ACTOR),
+        response(12, OTHER),
+    ])
+    .await;
+    let mut field_access = access(&["document:read"]);
+    field_access.field_permissions.push(FieldPermissionLike {
+        id: None,
+        organization_id: Some(7),
+        role_id: Some(3),
+        resource: "documents".into(),
+        action: "read".into(),
+        allowed_fields: vec![
+            "id".into(),
+            "organization_id".into(),
+            "company_id".into(),
+            "name".into(),
+        ],
+        subject_user_hex: None,
+        subject_role_id: None,
+    });
+    let session = crate::session::ApiSession {
+        stdb_token: "fixture-token".into(),
+        identity_hex: ACTOR.into(),
+        organization_id: Some(7),
+        field_access: Some(field_access),
+    };
+    let context = crate::trusted_context::TrustedOperationContext::from_session(
+        &session,
+        client,
+        "erp.read_documents",
+    )
+    .unwrap()
+    .with_company_scope(vec![12])
+    .unwrap();
+    assert_eq!(
+        read_authoritative_document_metadata(&context, 12, 19)
+            .await
+            .unwrap(),
+        json!({"id":"19", "organizationId":"7", "companyId":12, "name":"Reconciliation checklist"})
+    );
+    for _ in 0..2 {
+        assert!(matches!(
+            read_authoritative_document_metadata(&context, 12, 19).await,
+            Err(ApiError::NotFound(_))
+        ));
+    }
+    server.abort();
+    let queries = queries.lock().unwrap();
+    let reads: Vec<_> = queries
+        .iter()
+        .filter(|sql| sql.contains(" FROM document "))
+        .collect();
+    assert_eq!(reads.len(), 3);
+    for sql in reads {
+        assert_eq!(sql, &format!("SELECT {} FROM document WHERE organization_id = 7 AND id = 19 AND is_deleted = false AND owner_id = 0x{ACTOR}", columns.join(", ")));
+    }
 }
 
 #[tokio::test]
@@ -523,9 +609,24 @@ async fn real_child_reader_returns_only_live_owned_parent_relations() {
             vec![3, 1]
         );
         let queries = queries.lock().unwrap();
-        assert_eq!(queries.len(), 2);
+        assert_eq!(
+            queries
+                .iter()
+                .filter(|query| query.contains(" FROM document WHERE "))
+                .count(),
+            2
+        );
         assert!(queries[0].contains("is_deleted = false AND owner_id ="));
-        assert!(queries[1].ends_with("WHERE organization_id = 7 AND (document_id = 19)"));
+        assert!(queries
+            .last()
+            .unwrap()
+            .ends_with("WHERE organization_id = 7 AND (document_id = 19)"));
+        assert!(queries
+            .iter()
+            .any(|query| query.contains(" FROM doc_folder WHERE ")));
+        assert!(queries
+            .iter()
+            .any(|query| query.contains(" FROM user_organization WHERE ")));
     }
 }
 
@@ -534,7 +635,7 @@ async fn no_visible_parent_means_no_child_query() {
     let (client, queries, server) =
         sql_fixture(vec![parent_response(vec![json!([19, 7, OTHER, false])])]).await;
     let fa = access(&["document:read"]);
-    let rows = read_document_child_rows(&client, RESOURCES[0], 7, ACTOR, Some(&fa))
+    let rows = read_document_child_rows(&client, RESOURCES[0], 7, ACTOR, Some(&fa), None)
         .await
         .unwrap();
     server.abort();
@@ -548,20 +649,119 @@ async fn denied_context_and_unknown_resource_issue_no_database_queries() {
     let denied = access(&["document:write"]);
     let allowed = access(&["document:read"]);
     assert!(
-        read_document_child_rows(&client, RESOURCES[0], 7, ACTOR, Some(&denied))
+        read_document_child_rows(&client, RESOURCES[0], 7, ACTOR, Some(&denied), None)
             .await
             .is_err()
     );
     assert!(
-        read_document_child_rows(&client, RESOURCES[0], 0, ACTOR, Some(&allowed))
+        read_document_child_rows(&client, RESOURCES[0], 0, ACTOR, Some(&allowed), None)
             .await
             .is_err()
     );
     assert!(
-        read_document_child_rows(&client, "documents", 7, ACTOR, Some(&allowed))
+        read_document_child_rows(&client, "documents", 7, ACTOR, Some(&allowed), None)
             .await
             .is_err()
     );
     server.abort();
     assert!(queries.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn owner_document_dispatch_keeps_empty_reads_handled_and_sql_actor_scoped() {
+    let access = access(&["module:documents:read", "document:admin"]);
+    let actor = identity_sql_literal(ACTOR).unwrap();
+    for (resource, scope) in [
+        (
+            "document-folders",
+            format!("WHERE organization_id = 7 AND (is_access_restricted = false OR owner_id = {actor})"),
+        ),
+        (
+            "document-folders-deleted",
+            format!("WHERE organization_id = 7 AND (is_access_restricted = false OR owner_id = {actor})"),
+        ),
+        (
+            "documents",
+            format!("WHERE organization_id = 7 AND is_deleted = false AND owner_id = {actor}"),
+        ),
+        (
+            "documents-deleted",
+            "WHERE organization_id = 7 AND is_deleted = true".to_owned(),
+        ),
+        (
+            "document-versions",
+            format!("WHERE organization_id = 7 AND created_by = {actor}"),
+        ),
+    ] {
+        let response = json!([{"schema": {"elements": [
+            {"name": {"some": "id"}, "algebraic_type": {"U64": []}}
+        ]}, "rows": []}]);
+        let (client, queries, server) = sql_fixture(vec![response]).await;
+        let result = super::super::execute_resource_query_for_company(
+            &client, resource, 7, ACTOR, Some(&access), None,
+        ).await;
+        server.abort();
+        assert_eq!(result.unwrap(), Vec::<Value>::new(), "{resource}");
+        let queries = queries.lock().unwrap();
+        assert_eq!(queries.len(), 1, "{resource} must not fall through after an empty owner read");
+        assert!(queries[0].ends_with(&scope), "{resource}: {}", queries[0]);
+        assert!(!queries[0].starts_with("SELECT *"));
+        if resource == "documents" {
+            let (projection, _) = queries[0].split_once(" FROM ").unwrap();
+            for field in ["is_deleted", "current_version_id"] {
+                assert!(
+                    projection
+                        .trim_start_matches("SELECT ")
+                        .split(", ")
+                        .any(|column| column == field),
+                    "{field} is required by the document viewer"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn viewer_columns_respect_an_explicit_document_field_projection() {
+    let mut access = access(&["document:read"]);
+    access.field_permissions.push(FieldPermissionLike {
+        id: None,
+        organization_id: Some(7),
+        resource: "documents".into(),
+        action: "read".into(),
+        role_id: Some(3),
+        subject_role_id: None,
+        subject_user_hex: None,
+        allowed_fields: vec!["name".into(), "is_deleted".into()],
+    });
+
+    let columns =
+        document_read_columns("documents", Some(&access), DocumentReadProjection::List).unwrap();
+    assert_eq!(
+        columns
+            .iter()
+            .filter(|field| *field == "is_deleted")
+            .count(),
+        1
+    );
+    assert!(!columns.iter().any(|field| field == "current_version_id"));
+}
+
+#[tokio::test]
+async fn discard_requires_admin_even_for_file_owners_with_delete_permission() {
+    let actor = access(&["document:read", "document:delete", "document:write"]);
+    let (client, queries, server) = sql_fixture(vec![]).await;
+    let result = read_documents(
+        &client,
+        "documents-deleted",
+        7,
+        ACTOR,
+        Some(&actor),
+        Some(12),
+        DocumentReadProjection::List,
+    )
+    .await;
+    server.abort();
+    assert!(matches!(result, Err(ApiError::Forbidden(_))));
+    assert!(queries.lock().expect("queries").is_empty());
 }

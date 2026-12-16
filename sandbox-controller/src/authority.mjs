@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { getReviewedComputation } from './reviewed-computations.mjs';
 
 const SCOPE_KEYS = ['actorIdentity', 'organizationId', 'companyId', 'runId', 'policyGeneration'];
 const OPERATIONS = new Set(['issue', 'materialize', 'export', 'revoke', 'execute', 'inspect', 'cancel']);
@@ -101,6 +102,23 @@ export function createActorAuthorizer({ apiBaseUrl, actorToken, scope, requiredC
   const boundScope = { ...scope };
   const capabilities = [...requiredCapabilities];
   endpoint.searchParams.set('companyId', boundScope.companyId);
+  const nativeEndpoint = new URL('/v1/ai/harness/privacy-policy/effective', endpoint);
+  nativeEndpoint.searchParams.set('companyId', boundScope.companyId);
+  async function fetchEnvelope(url, signal) {
+    const response = await fetchImpl(url.href, {
+      method: 'GET', redirect: 'error', signal,
+      headers: { authorization: `Bearer ${actorToken}`, 'x-stdb-identity': boundScope.actorIdentity, accept: 'application/json' },
+    });
+    if (!response.ok || response.status !== 200 || response.redirected) {
+      await response.body?.cancel().catch(() => {});
+      throw new AuthorityError();
+    }
+    return boundedJson(response, signal);
+  }
+  function matchesActor(envelope) {
+    return validRecord(envelope) && decimalId(envelope.organizationId) === boundScope.organizationId
+      && decimalId(envelope.companyId) === boundScope.companyId && envelope.actorIdentity === boundScope.actorIdentity;
+  }
   return async function authorize(request) {
     // Every failure is the same non-diagnostic denial. Upstream bodies/errors
     // may contain credentials, source data, URLs or provider internals.
@@ -108,34 +126,28 @@ export function createActorAuthorizer({ apiBaseUrl, actorToken, scope, requiredC
       if (!validRecord(request) || !validScope(request.scope)
         || SCOPE_KEYS.some((key) => request.scope[key] !== boundScope[key])
         || !OPERATIONS.has(request.operation)) return false;
-      const signal = AbortSignal.timeout(timeoutMs);
-      const response = await fetchImpl(endpoint.href, {
-        method: 'GET', redirect: 'error', signal,
-        headers: { authorization: `Bearer ${actorToken}`, 'x-stdb-identity': boundScope.actorIdentity, accept: 'application/json' },
-      });
-      if (!response.ok || response.status !== 200 || response.redirected) {
-        await response.body?.cancel().catch(() => {});
-        return false;
+      const { computationId } = request;
+      if (computationId !== undefined) {
+        const { sourceCapabilities } = getReviewedComputation(computationId);
+        if (!Array.isArray(request.sourceCapabilities) || sourceCapabilities.length !== request.sourceCapabilities.length
+          || !sourceCapabilities.every(key => request.sourceCapabilities.includes(key))) return false;
       }
-      const envelope = await boundedJson(response, signal);
+      const signal = AbortSignal.timeout(timeoutMs);
+      const envelope = await fetchEnvelope(endpoint, signal);
       const allowed = ['organizationId', 'companyId', 'actorIdentity', 'knowledgeTeamRefs',
         'placementGeneration', 'policySnapshotHash', 'capabilityGrantsHash', 'grants'];
-      if (!validRecord(envelope) || Object.keys(envelope).some((key) => !allowed.includes(key))
-        || decimalId(envelope.organizationId) !== boundScope.organizationId
-        || decimalId(envelope.companyId) !== boundScope.companyId
-        || envelope.actorIdentity !== boundScope.actorIdentity
+      if (!matchesActor(envelope) || Object.keys(envelope).some((key) => !allowed.includes(key))
         || !Number.isSafeInteger(envelope.placementGeneration) || envelope.placementGeneration <= 0
         || typeof envelope.policySnapshotHash !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(envelope.policySnapshotHash)
         || typeof envelope.capabilityGrantsHash !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(envelope.capabilityGrantsHash)
         || !Array.isArray(envelope.grants) || envelope.grants.length > MAX_GRANTS
         || (envelope.knowledgeTeamRefs !== undefined && (!Array.isArray(envelope.knowledgeTeamRefs)
           || envelope.knowledgeTeamRefs.length > 64 || envelope.knowledgeTeamRefs.some((ref) => typeof ref !== 'string' || ref.length > 160)))) return false;
-      const generation = createHash('sha256').update(JSON.stringify({
+      const generation = {
         placementGeneration: envelope.placementGeneration,
         policySnapshotHash: envelope.policySnapshotHash,
         capabilityGrantsHash: envelope.capabilityGrantsHash,
-      })).digest('hex');
-      if (generation !== boundScope.policyGeneration) return false;
+      };
       const grants = new Map();
       for (const grant of envelope.grants) {
         if (!validRecord(grant) || Object.keys(grant).length !== 3
@@ -149,7 +161,22 @@ export function createActorAuthorizer({ apiBaseUrl, actorToken, scope, requiredC
           maxRows: Math.min(previous.maxRows, grant.maxRows), maxBytes: Math.min(previous.maxBytes, grant.maxBytes),
         } : { maxRows: grant.maxRows, maxBytes: grant.maxBytes });
       }
-      return capabilities.every((key) => grants.has(key));
+      if (!capabilities.every((key) => grants.has(key))) return false;
+      if (computationId !== undefined) {
+        const url = new URL(nativeEndpoint);
+        url.searchParams.set('operation', computationId);
+        const proof = await fetchEnvelope(url, signal);
+        const operation = proof?.operation;
+        if (!matchesActor(proof) || !validRecord(operation) || operation.id !== computationId
+          || operation.allowed !== true || operation.externalRelease !== false
+          || operation.placementGeneration !== generation.placementGeneration
+          || !Number.isSafeInteger(operation.policyRevision) || operation.policyRevision < 0
+          || operation.policyRevision !== proof.privacy?.revision || !Array.isArray(proof.privacy?.allowedOperations)
+          || !proof.privacy.allowedOperations.includes(computationId)) return false;
+        generation.computationId = computationId;
+        generation.privacyRevision = operation.policyRevision;
+      }
+      return createHash('sha256').update(JSON.stringify(generation)).digest('hex') === boundScope.policyGeneration;
     } catch {
       return false;
     }

@@ -1,5 +1,6 @@
 "use client"
 
+import { accountBudgetState } from "@lumiere/erp-shared/state-registry"
 import { useMemo, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import { useCurrencyFormat } from "../lib/currency-context"
@@ -23,6 +24,7 @@ import {
 } from "@/components/ui/table"
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetHeader,
@@ -30,12 +32,6 @@ import {
 } from "@/components/ui/sheet"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { TablePager, usePagedRows } from "../components/table-pager"
-
-function rowState(row: Record<string, unknown>): string {
-  const v = row.state
-  if (v != null && typeof v === "object" && "tag" in v) return String((v as { tag: string }).tag)
-  return String(v ?? "")
-}
 
 function dateInputValue(value: unknown): string {
   if (value == null) return ""
@@ -232,7 +228,7 @@ export function BudgetsWorkspace({
     () =>
       budgets.map((b) => {
         const r = b as Record<string, unknown>
-        return { ...r, state: rowState(r) }
+        return { ...r, state: accountBudgetState.id(r.state) ?? "" }
       }),
     [budgets],
   )
@@ -305,7 +301,7 @@ export function BudgetsWorkspace({
   )
 
   const selectedId = selected?.id != null ? BigInt(String(selected.id)) : null
-  const selectedState = selected ? rowState(selected) : ""
+  const selectedState = accountBudgetState.id(selected?.state)
 
   const linesForBudget = useMemo(() => {
     if (selectedId == null) return []
@@ -495,7 +491,7 @@ export function BudgetsWorkspace({
       </Card>
 
       <Sheet open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
-        <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
+        <SheetContent size="form" layout="bounded">
           {selected && (
             <>
               <SheetHeader>
@@ -504,7 +500,7 @@ export function BudgetsWorkspace({
                   {t("accounting.budgets.workspace.detailHint")}
                 </SheetDescription>
               </SheetHeader>
-              <div className="mt-4 space-y-4">
+              <SheetBody className="space-y-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="secondary">{selectedState}</Badge>
                   <span className="text-sm text-muted-foreground">
@@ -545,7 +541,7 @@ export function BudgetsWorkspace({
                       {t("accounting.budgets.workspace.markDone")}
                     </Button>
                   )}
-                  {selectedState !== "Done" && selectedState !== "Cancel" && (
+                  {selectedState !== undefined && selectedState !== "Done" && selectedState !== "Cancel" && (
                     <Button
                       size="sm"
                       variant="destructive"
@@ -569,7 +565,7 @@ export function BudgetsWorkspace({
                     )}
                   </div>
                   <div className="rounded-md border border-border/50">
-                    <Table>
+                    <Table pagination={false}>
                       <TableHeader>
                         <TableRow>
                           <TableHead className="w-20">{t("accounting.budgetsWorkspace.iD", { defaultValue: "ID" })}</TableHead>
@@ -665,7 +661,7 @@ export function BudgetsWorkspace({
                     <TablePager {...budgetLinesPager} />
                   </div>
                 </div>
-              </div>
+              </SheetBody>
             </>
           )}
         </SheetContent>

@@ -1,8 +1,10 @@
+use crate::core::business_changes::write_business_audit;
 /// Journal Entries — AccountMove, AccountMoveLine
 ///
 /// # 7.2 Journal Entries
 ///
 /// Tables for accounting journal entries and move lines.
+use crate::core::business_changes::{capture_business_audit, merge_business_audit_changes};
 use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::accounting::budgeting::{
@@ -25,9 +27,7 @@ use crate::core::business_changes::{capture_business_change, BusinessChangeInput
 use crate::core::organization::{company, require_company_in_organization};
 use crate::core::persistence::{record_organization_commit, OrganizationCommitInput, RowChange};
 use crate::crm::contacts::contact;
-use crate::helpers::{
-    calculate_tax, check_permission, next_doc_number, write_audit_log_v2, AuditLogParams,
-};
+use crate::helpers::{calculate_tax, check_permission, next_doc_number, AuditLogParams};
 use crate::inventory::product::product;
 use crate::inventory::stock::stock_quant;
 use crate::projects::milestones::{project_milestone, ProjectMilestone};
@@ -915,9 +915,10 @@ pub fn compute_invoice_totals(
 
     compute_invoice_totals_internal(ctx, organization_id, move_id)?;
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "compute_invoice_totals",
         AuditLogParams {
             company_id: Some(move_record.company_id),
             table_name: "account_move",
@@ -932,7 +933,7 @@ pub fn compute_invoice_totals(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1317,9 +1318,10 @@ pub fn post_invoice(
         ..refreshed
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "post_invoice",
         AuditLogParams {
             company_id: Some(move_record.company_id),
             table_name: "account_move",
@@ -1330,7 +1332,7 @@ pub fn post_invoice(
             changed_fields: vec!["state".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     if move_record.move_type == MoveType::OutInvoice {
         if let Some(sale_order_id) = move_record.sale_order_id {
@@ -1456,9 +1458,10 @@ pub fn create_account_move(
         metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_account_move",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_move",
@@ -1471,7 +1474,7 @@ pub fn create_account_move(
             changed_fields: vec!["move_type".to_string(), "date".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     record_result(
         ctx,
@@ -2164,9 +2167,10 @@ pub fn create_manual_invoice(
         return Err("manual invoice persisted totals do not match derived totals".to_string());
     }
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_manual_invoice",
         AuditLogParams {
             company_id: Some(params.company_id),
             table_name: "account_move",
@@ -2186,7 +2190,7 @@ pub fn create_manual_invoice(
             changed_fields: vec!["lines".to_string(), "amount_total".to_string()],
             metadata: None,
         },
-    );
+    )?;
     record_result(
         ctx,
         organization_id,
@@ -2371,33 +2375,83 @@ pub fn add_account_move_line(
         return Err("Cannot add lines to a posted move".to_string());
     }
 
-    let line = insert_draft_account_move_line(ctx, &move_record, params.clone())?;
-
-    write_audit_log_v2(
-        ctx,
-        organization_id,
-        AuditLogParams {
-            company_id: Some(move_record.company_id),
-            table_name: "account_move_line",
-            record_id: line.id,
-            action: "CREATE",
-            old_values: None,
-            new_values: Some(
-                serde_json::json!({
-                    "name": params.name,
-                    "debit": params.debit,
-                    "credit": params.credit,
-                })
-                .to_string(),
-            ),
-            changed_fields: vec![
-                "name".to_string(),
-                "debit".to_string(),
-                "credit".to_string(),
-            ],
-            metadata: None,
-        },
+    let balance = params.debit - params.credit;
+    if [params.debit, params.credit, balance]
+        .iter()
+        .any(|value| !value.is_finite())
+    {
+        return Err("draft-line addition requires finite accounting amounts".into());
+    }
+    let line = insert_draft_account_move_line(ctx, &move_record, params)?;
+    let mut after = accounting_line_change_snapshot(&line)?;
+    let object = after
+        .as_object_mut()
+        .ok_or("invalid draft-line addition snapshot")?;
+    object.insert(
+        "account_id".into(),
+        serde_json::Value::String(line.account_id.to_string()),
     );
+    object.insert(
+        "currency_id".into(),
+        serde_json::Value::String(line.currency_id.to_string()),
+    );
+    let before = serde_json::Value::Object(
+        object
+            .keys()
+            .map(|field| (field.clone(), serde_json::Value::Null))
+            .collect(),
+    );
+    let captured = capture_business_change(
+        ctx,
+        BusinessChangeInput {
+            organization_id,
+            company_id: move_record.company_id,
+            resource: "account_move",
+            record_id: move_id,
+            subject_resource: "account_move_line",
+            subject_record_id: line.id,
+            operation: "add_account_move_line",
+            audit_action: "CREATE",
+            before,
+            after,
+            summary_only_changed_fields: vec![],
+        },
+    )?
+    .ok_or("draft-line addition did not produce evidence")?;
+    let change = captured
+        .change
+        .as_ref()
+        .ok_or("draft-line addition evidence is missing")?;
+    record_organization_commit(
+        ctx,
+        OrganizationCommitInput {
+            organization_id,
+            operation_id: "erp.add_account_move_line".into(),
+            correlation_id: format!("business-change:{}", change.id),
+            changes: vec![
+                RowChange::upsert_stdb_row(
+                    "account_move",
+                    serde_json::json!({"id": move_record.id}),
+                    &move_record,
+                )?,
+                RowChange::upsert_stdb_row(
+                    "account_move_line",
+                    serde_json::json!({"id": line.id}),
+                    &line,
+                )?,
+                RowChange::upsert_stdb_row(
+                    "audit_log",
+                    serde_json::json!({"id": captured.audit.id}),
+                    &captured.audit,
+                )?,
+                RowChange::upsert_stdb_row(
+                    "business_change",
+                    serde_json::json!({"id": change.id}),
+                    change,
+                )?,
+            ],
+        },
+    )?;
 
     Ok(())
 }
@@ -2508,9 +2562,10 @@ pub fn post_account_move_impl(
         ..move_record
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "post_account_move",
         AuditLogParams {
             company_id: Some(move_record.company_id),
             table_name: "account_move",
@@ -2521,7 +2576,7 @@ pub fn post_account_move_impl(
             changed_fields: vec!["state".to_string(), "posted_before".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     // Auto-sync budget actuals for lines that carry an analytic account
     let move_date = move_record.date;
@@ -2654,9 +2709,10 @@ pub fn cancel_account_move(
         ..move_record
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "cancel_account_move",
         AuditLogParams {
             company_id: Some(move_record.company_id),
             table_name: "account_move",
@@ -2667,7 +2723,7 @@ pub fn cancel_account_move(
             changed_fields: vec!["state".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -2729,9 +2785,10 @@ pub fn reset_account_move_to_draft(
         ..move_record
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "reset_account_move_to_draft",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_move",
@@ -2742,7 +2799,7 @@ pub fn reset_account_move_to_draft(
             changed_fields: vec!["state".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -3098,7 +3155,8 @@ fn correct_po_bill_line(
     crate::purchasing::purchase_orders::persist_line_match_state(ctx, &po, source);
     crate::purchasing::purchase_orders::refresh_po_invoice_status(ctx, organization_id, po.id)?;
     compute_invoice_totals_internal(ctx, organization_id, bill.id)?;
-    write_audit_log_v2(ctx, organization_id, AuditLogParams { company_id: Some(bill.company_id), table_name: "account_move_line", record_id: updated.id, action: "CORRECT_ECONOMICS", old_values: Some(before.to_string()), new_values: Some(serde_json::json!({"quantity": quantity, "price_unit": price, "subtotal": subtotal, "total": total}).to_string()), changed_fields: vec!["quantity".into(), "price_unit".into(), "price_subtotal".into()], metadata: Some(serde_json::json!({"currency_id": bill.currency_id, "company_currency_id": bill.company_currency_id, "fx_rate": fx, "discount": updated.discount, "tax_ids": updated.tax_ids}).to_string()) });
+    write_business_audit(ctx, organization_id,
+        "update_account_move_line", AuditLogParams { company_id: Some(bill.company_id), table_name: "account_move_line", record_id: updated.id, action: "CORRECT_ECONOMICS", old_values: Some(before.to_string()), new_values: Some(serde_json::json!({"quantity": quantity, "price_unit": price, "subtotal": subtotal, "total": total}).to_string()), changed_fields: vec!["quantity".into(), "price_unit".into(), "price_subtotal".into()], metadata: Some(serde_json::json!({"currency_id": bill.currency_id, "company_currency_id": bill.company_currency_id, "fx_rate": fx, "discount": updated.discount, "tax_ids": updated.tax_ids}).to_string()) })?;
     Ok(())
 }
 
@@ -3424,6 +3482,7 @@ pub fn update_account_move_line(
             subject_resource: "account_move_line",
             subject_record_id: line_id,
             operation: "update_account_move_line",
+            audit_action: "UPDATE",
             before,
             after,
             summary_only_changed_fields: if metadata_changed {
@@ -3552,9 +3611,10 @@ pub fn delete_account_move_line(
 
     ctx.db.account_move_line().id().delete(&line_id);
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "delete_account_move_line",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_move_line",
@@ -3572,12 +3632,52 @@ pub fn delete_account_move_line(
             changed_fields: vec!["id".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
 
 // ── Billing flow reducers ─────────────────────────────────────────────────────
+
+// A Production & Jobs retry must never invoice a later delivery on the same
+// order. Check the original invoice set in the reducer transaction, including
+// when two API calls overlap after a lost response. Other callers are unchanged.
+fn validate_job_invoice_baseline(
+    metadata: Option<&str>,
+    company: u64,
+    order: u64,
+    invoices: &[u64],
+) -> Result<(), String> {
+    let Some(value) = metadata.and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+    else {
+        return Ok(());
+    };
+    let Some(job) = value.get("productionJobInvoice") else {
+        return Ok(());
+    };
+    if job["companyId"].as_u64() != Some(company)
+        || job["orderId"].as_u64() != Some(order)
+        || job["key"].as_str().is_none_or(str::is_empty)
+        || job["invoiceIds"] != serde_json::json!(invoices)
+    {
+        return Err(
+            "Job invoicing requires the original company, order and invoice history".into(),
+        );
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn job_invoice_guard_rejects_rebilling_later_deliveries() {
+    let marker =
+        r#"{"productionJobInvoice":{"key":"once","companyId":2,"orderId":8,"invoiceIds":[1]}}"#;
+    assert!(validate_job_invoice_baseline(Some(marker), 2, 8, &[1]).is_ok());
+    assert!(validate_job_invoice_baseline(Some(marker), 2, 8, &[1, 2]).is_err());
+    assert!(validate_job_invoice_baseline(Some(marker), 3, 8, &[1]).is_err());
+    assert!(validate_job_invoice_baseline(Some(marker), 2, 9, &[1]).is_err());
+    assert!(validate_job_invoice_baseline(Some("Order note"), 2, 8, &[1, 2]).is_ok());
+}
 
 /// Create a customer invoice (OutInvoice) from a confirmed Sale Order.
 ///
@@ -3589,6 +3689,7 @@ pub fn create_invoice_from_sale_order(
     sale_order_id: u64,
     params: CreateInvoiceFromSaleOrderParams,
 ) -> Result<(), String> {
+    let mut business_audit_changes = Vec::new();
     check_permission(ctx, organization_id, "account_move", "create")?;
 
     let order = ctx
@@ -3606,6 +3707,13 @@ pub fn create_invoice_from_sale_order(
     if order.state != SaleState::Sale && order.state != SaleState::Done {
         return Err("Sale order must be confirmed before invoicing".to_string());
     }
+
+    validate_job_invoice_baseline(
+        params.metadata.as_deref(),
+        order.company_id,
+        order.id,
+        &order.invoice_ids,
+    )?;
 
     // Delivery-based policy: refresh qty_to_invoice from delivered residual before selecting lines.
     if order.invoice_policy == "delivery" {
@@ -3862,9 +3970,10 @@ pub fn create_invoice_from_sale_order(
             ..order
         });
 
-    write_audit_log_v2(
+    business_audit_changes.extend(capture_business_audit(
         ctx,
         organization_id,
+        "create_invoice_from_sale_order",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_move",
@@ -3886,7 +3995,7 @@ pub fn create_invoice_from_sale_order(
             ],
             metadata: None,
         },
-    );
+    )?);
 
     let committed_order = ctx
         .db
@@ -3946,7 +4055,7 @@ pub fn create_invoice_from_sale_order(
             organization_id,
             operation_id: "erp.create_invoice_from_sale_order".to_string(),
             correlation_id: format!("sale-order:{sale_order_id}:invoice:{}", move_record.id),
-            changes,
+            changes: merge_business_audit_changes(changes, business_audit_changes)?,
         },
     )?;
 
@@ -4533,9 +4642,10 @@ pub fn create_bill_from_purchase_order(
         purchase_order_id,
     )?;
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_bill_from_purchase_order",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_move",
@@ -4575,7 +4685,7 @@ pub fn create_bill_from_purchase_order(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!(
         "Created bill {} for purchase order {}",
@@ -4865,9 +4975,10 @@ pub fn create_credit_note_from_invoice(
         ..credit_note.clone()
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_credit_note_from_invoice",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_move",
@@ -4890,7 +5001,7 @@ pub fn create_credit_note_from_invoice(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!(
         "Created credit note {} from invoice {}",
@@ -5184,9 +5295,10 @@ pub(super) fn reconcile_payment_with_invoice_impl(
         ..payment_move
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "reconcile_payment_with_invoice",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_move",
@@ -5203,7 +5315,7 @@ pub(super) fn reconcile_payment_with_invoice_impl(
             changed_fields: vec!["payment_state".to_string(), "amount_residual".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!(
         "Reconciled payment {} against invoice {}",
@@ -5522,9 +5634,10 @@ pub fn bill_timesheets(
         });
     }
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "bill_timesheets",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_move",
@@ -5551,7 +5664,7 @@ pub fn bill_timesheets(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     refresh_project_margin_for_projects(ctx, organization_id, company_id, project_ids);
 
@@ -5798,9 +5911,10 @@ pub fn bill_project_milestone(
         ..milestone
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "bill_project_milestone",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_move",
@@ -5825,7 +5939,7 @@ pub fn bill_project_milestone(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     refresh_project_margin_for_projects(ctx, organization_id, company_id, [project_id]);
 

@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
 import { Badge } from "@/components/ui/badge"
-import { useToast } from "@/hooks/use-toast"
+import { toast } from "sonner"
 import {
   useAiAgents,
   useCreateAiAgent,
@@ -25,6 +25,7 @@ import {
   useDismissAiInsight,
   useRecordAiSpend,
   useSetAiAgentActive,
+  useSetAiAgentAction,
   useUpdateAiAgent,
 } from "@lumiere/query-hooks/hooks/ai-agents"
 import {
@@ -37,18 +38,13 @@ import {
   useAiGatewayHealth,
   useAiMemoryIngest,
   useAiMemorySearch,
+  type AiActivityReference,
 } from "@lumiere/query-hooks/hooks/ai-memory"
 import { aiAgentCreateFormConfig, aiAgentEditFormConfig } from "@/lib/ai-agent-form-configs"
 import { aiReducerAllowlistCreateFormConfig } from "@/lib/ai-reducer-allowlist-form-configs"
 import { apiFetch } from "@/lib/api-fetch"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import {
   Select,
   SelectContent,
@@ -57,6 +53,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Bot, Database, Loader2, Plus, RefreshCw, Shield, Sparkles, Trash2, Coins } from "lucide-react"
+import { hasCompleteAiAgentConfiguration } from "./ai-agent-configuration"
 
 type Row = Record<string, unknown>
 
@@ -79,15 +76,6 @@ function agentAllowedActions(row: Row): string[] {
   const raw = row.allowedActions ?? row.allowed_actions
   if (!Array.isArray(raw)) return []
   return raw.map((item) => String(item))
-}
-
-function buildAgentUpdateParams(row: Row, allowedActions: string[]): Record<string, unknown> {
-  return {
-    temperature: Number(row.temperature ?? 0.7),
-    maxTokens: num(row.maxTokens),
-    rateLimitPerMinute: num(row.rateLimitPerMinute),
-    allowedActions,
-  }
 }
 
 function numFromForm(v: unknown): number {
@@ -157,7 +145,6 @@ async function fetchQuery(resource: string): Promise<Row[]> {
 
 export function AiSettings() {
   const { t } = useTranslation()
-  const { toast } = useToast()
   const { organizationId, activeCompanyId } = useErpSession()
 
   const orgReady = organizationId != null && organizationId > 0
@@ -172,6 +159,7 @@ export function AiSettings() {
   const createAgentMutation = useCreateAiAgent(orgId)
   const updateAgentMutation = useUpdateAiAgent(orgId)
   const setActiveMutation = useSetAiAgentActive(orgId)
+  const setActionMutation = useSetAiAgentAction(orgId)
   const createTeamMemberMutation = useCreateAiTeamMember(orgId)
   const dismissInsightMutation = useDismissAiInsight(orgId)
   const createInsightMutation = useCreateAiInsight(orgId)
@@ -181,6 +169,10 @@ export function AiSettings() {
   const memorySearchMutation = useAiMemorySearch()
   const gatewayHealthMutation = useAiGatewayHealth()
   const [memoryTestQuery, setMemoryTestQuery] = useState("")
+  const [memoryResourceKind, setMemoryResourceKind] = useState<AiActivityReference["resource_kind"]>("sale_order")
+  const [memoryResourceId, setMemoryResourceId] = useState("")
+  const memoryReferenceReady = /^[1-9][0-9]{0,19}$/.test(memoryResourceId)
+    && BigInt(memoryResourceId) <= 18_446_744_073_709_551_615n
   const [memorySearchPreview, setMemorySearchPreview] = useState<string | null>(null)
 
   const agents = agentsQuery.data ?? []
@@ -249,15 +241,13 @@ export function AiSettings() {
       setMembers(m)
       setInsights(i)
     } catch (e) {
-      toast({
-        title: t("settings.ai.loadError"),
+      toast.error(t("settings.ai.loadError"), {
         description: e instanceof Error ? e.message : t("settings.ai.loadErrorDescription"),
-        variant: "destructive",
       })
     } finally {
       setLoading(false)
     }
-  }, [orgReady, t, toast])
+  }, [orgReady, t])
 
   const refreshAll = useCallback(async () => {
     if (!orgReady) return
@@ -269,15 +259,13 @@ export function AiSettings() {
       await refetchAgents()
       await allowlistQuery.refetch()
     } catch (e) {
-      toast({
-        title: t("settings.ai.loadError"),
+      toast.error(t("settings.ai.loadError"), {
         description: e instanceof Error ? e.message : t("settings.ai.loadErrorDescription"),
-        variant: "destructive",
       })
     } finally {
       setLoading(false)
     }
-  }, [orgReady, refetchAgents, t, toast])
+  }, [orgReady, refetchAgents, t])
 
   useEffect(() => {
     if (!orgReady) return
@@ -293,7 +281,7 @@ export function AiSettings() {
     if (!orgId) return
     const aid = Number.parseInt(newMember.aiAgentId, 10)
     if (!Number.isFinite(aid)) {
-      toast({ title: t("settings.ai.pickAgent"), variant: "destructive" })
+      toast.error(t("settings.ai.pickAgent"))
       return
     }
     try {
@@ -311,7 +299,7 @@ export function AiSettings() {
         companyId: null,
         params: params as unknown as Record<string, unknown>,
       })
-      toast({ title: t("settings.ai.memberCreated") })
+      toast.success(t("settings.ai.memberCreated"))
       setCreateMemberOpen(false)
       setNewMember({
         name: "",
@@ -323,10 +311,8 @@ export function AiSettings() {
       })
       await refreshAll()
     } catch (e) {
-      toast({
-        title: t("settings.ai.mutationError"),
+      toast.error(t("settings.ai.mutationError"), {
         description: e instanceof Error ? e.message : "",
-        variant: "destructive",
       })
     }
   }
@@ -335,13 +321,11 @@ export function AiSettings() {
     try {
       const cid = row.companyId != null && row.companyId !== undefined ? num(row.companyId) : null
       await dismissInsightMutation.mutateAsync({ companyId: cid, insightId: num(row.id) })
-      toast({ title: t("settings.ai.insightDismissed") })
+      toast.success(t("settings.ai.insightDismissed"))
       await refreshAll()
     } catch (e) {
-      toast({
-        title: t("settings.ai.mutationError"),
+      toast.error(t("settings.ai.mutationError"), {
         description: e instanceof Error ? e.message : "",
-        variant: "destructive",
       })
     }
   }
@@ -359,46 +343,35 @@ export function AiSettings() {
       })
       if (!params) throw new Error(t("common.paramsMapper.invalidInsight"))
       await createInsightMutation.mutateAsync({ companyId: null, params: params as unknown as Record<string, unknown> })
-      toast({ title: t("settings.ai.insightCreated") })
+      toast.success(t("settings.ai.insightCreated"))
       setSampleInsightOpen(false)
       setSampleTitle("")
       setSampleDescription("")
       await refreshAll()
     } catch (e) {
-      toast({
-        title: t("settings.ai.mutationError"),
+      toast.error(t("settings.ai.mutationError"), {
         description: e instanceof Error ? e.message : "",
-        variant: "destructive",
       })
     }
   }
 
   const handleToggleAgentAction = async (
     agent: Row,
-    action: "analytics_read" | "analytics_run" | "web_search",
+    action: "chat" | "analytics_read" | "analytics_run" | "web_search",
     enabled: boolean,
   ) => {
     if (!orgId) return
     const id = num(agent.id)
-    const next = new Set(agentAllowedActions(agent))
-    if (enabled) next.add(action)
-    else next.delete(action)
     try {
-      await updateAgentMutation.mutateAsync({
-        agentId: id,
-        params: buildAgentUpdateParams(agent, Array.from(next)),
-      })
-      toast({
-        title: enabled ? i18n.t("settings.aiSettings.text.actionEnabled") : i18n.t("settings.aiSettings.text.actionDisabled"),
+      await setActionMutation.mutateAsync({ agentId: id, action, enabled })
+      toast.success(enabled ? i18n.t("settings.aiSettings.text.actionEnabled") : i18n.t("settings.aiSettings.text.actionDisabled"), {
         description: action.replace(/_/g, " "),
       })
       await refetchAgents()
       await allowlistQuery.refetch()
     } catch (e) {
-      toast({
-        title: t("settings.ai.mutationError"),
+      toast.error(t("settings.ai.mutationError"), {
         description: e instanceof Error ? e.message : "",
-        variant: "destructive",
       })
     }
   }
@@ -408,19 +381,17 @@ export function AiSettings() {
     const raw = spendByAgent[String(agentId)] ?? "0"
     const tokens = Math.round(Number.parseFloat(raw))
     if (!Number.isFinite(tokens) || tokens <= 0) {
-      toast({ title: t("settings.ai.tokensInvalid"), variant: "destructive" })
+      toast.error(t("settings.ai.tokensInvalid"))
       return
     }
     try {
       await recordSpendMutation.mutateAsync({ agentId, tokensUsed: tokens })
-      toast({ title: t("settings.ai.spendRecorded") })
+      toast.success(t("settings.ai.spendRecorded"))
       setSpendByAgent((prev) => ({ ...prev, [String(agentId)]: "" }))
       await refreshAll()
     } catch (e) {
-      toast({
-        title: t("settings.ai.mutationError"),
+      toast.error(t("settings.ai.mutationError"), {
         description: e instanceof Error ? e.message : "",
-        variant: "destructive",
       })
     }
   }
@@ -437,7 +408,7 @@ export function AiSettings() {
 
   const listLoading = loading || agentsQuery.isLoading || allowlistQuery.isLoading
   const agentOpsPending =
-    createAgentMutation.isPending || updateAgentMutation.isPending || setActiveMutation.isPending
+    createAgentMutation.isPending || updateAgentMutation.isPending || setActiveMutation.isPending || setActionMutation.isPending
   const allowlistPending =
     createAllowlistMutation.isPending ||
     deleteAllowlistMutation.isPending ||
@@ -453,7 +424,7 @@ export function AiSettings() {
     allowlistPending
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-center gap-4">
           <div className="p-3 rounded-lg bg-primary/10">
@@ -508,7 +479,7 @@ export function AiSettings() {
           {allowlistEntries.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t("settings.ai.allowlistEmpty")}</p>
           ) : (
-            <ul className="divide-y rounded-md border">
+            <ul className="divide-y divide-divider rounded-lg border border-border">
               {allowlistEntries.map((row) => {
                 const id = num(row.id)
                 return (
@@ -534,12 +505,10 @@ export function AiSettings() {
                                   allowlistId: id,
                                   enabled: checked,
                                 })
-                                toast({ title: t("settings.ai.allowlistUpdated") })
+                                toast.success(t("settings.ai.allowlistUpdated"))
                               } catch (e) {
-                                toast({
-                                  title: t("settings.ai.mutationError"),
+                                toast.error(t("settings.ai.mutationError"), {
                                   description: e instanceof Error ? e.message : "",
-                                  variant: "destructive",
                                 })
                               }
                             })()
@@ -559,12 +528,10 @@ export function AiSettings() {
                           void (async () => {
                             try {
                               await deleteAllowlistMutation.mutateAsync(id)
-                              toast({ title: t("settings.ai.allowlistDeleted") })
+                              toast.success(t("settings.ai.allowlistDeleted"))
                             } catch (e) {
-                              toast({
-                                title: t("settings.ai.mutationError"),
+                              toast.error(t("settings.ai.mutationError"), {
                                 description: e instanceof Error ? e.message : "",
-                                variant: "destructive",
                               })
                             }
                           })()
@@ -602,20 +569,19 @@ export function AiSettings() {
                 void gatewayHealthMutation.mutate(undefined, {
                   onSuccess: (data) => {
                     const ok = data.configured === true && data.upstreamOk === true
-                    toast({
-                      title: ok ? t("settings.ai.memoryGatewayOk") : t("settings.ai.memoryGatewayDown"),
-                      description:
-                        typeof data.message === "string"
-                          ? data.message
-                          : data.detail ?? JSON.stringify(data.gateway ?? data),
-                      variant: ok ? "default" : "destructive",
-                    })
+                    const description =
+                      typeof data.message === "string"
+                        ? data.message
+                        : data.detail ?? JSON.stringify(data.gateway ?? data)
+                    if (ok) {
+                      toast.success(t("settings.ai.memoryGatewayOk"), { description })
+                    } else {
+                      toast.error(t("settings.ai.memoryGatewayDown"), { description })
+                    }
                   },
                   onError: (e) => {
-                    toast({
-                      title: t("settings.ai.memoryGatewayDown"),
+                    toast.error(t("settings.ai.memoryGatewayDown"), {
                       description: e instanceof Error ? e.message : String(e),
-                      variant: "destructive",
                     })
                   },
                 })
@@ -632,28 +598,45 @@ export function AiSettings() {
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-xs text-muted-foreground">{t("settings.ai.memoryOpsNote")}</p>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="space-y-1">
+              <Label htmlFor="memory-resource-kind">{t("settings.ai.memoryRecordTypeLabel", { defaultValue: "Record type" })}</Label>
+              <Select value={memoryResourceKind} onValueChange={(value) => setMemoryResourceKind(value as AiActivityReference["resource_kind"])}>
+                <SelectTrigger id="memory-resource-kind" className="w-48"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {([
+                    ["sale_order", "Sale order"], ["purchase_order", "Purchase order"],
+                    ["project_task", "Task"], ["account_move", "Journal entry"],
+                    ["mrp_production", "Manufacturing order"], ["product", "Product"], ["contact", "Contact"],
+                  ] as const).map(([value, label]) => <SelectItem key={value} value={value}>{t(`settings.ai.memoryRecordTypes.${value}`, { defaultValue: label })}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="memory-resource-id">{t("settings.ai.memoryRecordId", { defaultValue: "Record ID" })}</Label>
+              <Input id="memory-resource-id" className="w-48" inputMode="numeric" value={memoryResourceId} onChange={(event) => setMemoryResourceId(event.target.value)} disabled={mutating || !orgReady} />
+            </div>
             <Button
               type="button"
               variant="secondary"
               size="sm"
-              disabled={mutating || !orgReady}
+              disabled={mutating || !orgReady || !activeCompanyId || !memoryReferenceReady}
               onClick={() => {
+                if (!activeCompanyId || !memoryReferenceReady) return
                 setMemorySearchPreview(null)
-                void memoryIngestMutation.mutate(undefined, {
+                void memoryIngestMutation.mutate({ companyId: activeCompanyId, resources: [{ resource_kind: memoryResourceKind, resource_id: memoryResourceId }] }, {
                   onSuccess: (data) => {
-                    toast({
-                      title: t("settings.ai.memoryIngestDone"),
-                      description: t("settings.ai.memoryIngestCount", {
-                        count: data.ingested ?? 0,
+                    toast.success(t("settings.ai.memoryIngestDone"), {
+                      description: t("settings.ai.memoryIngestOutcome", {
+                        indexed: data.indexed,
+                        unchanged: data.unchanged,
+                        withheld: data.withheld,
                       }),
                     })
                   },
                   onError: (e) =>
-                    toast({
-                      title: t("settings.ai.mutationError"),
+                    toast.error(t("settings.ai.mutationError"), {
                       description: e instanceof Error ? e.message : "",
-                      variant: "destructive",
                     }),
                 })
               }}
@@ -704,16 +687,13 @@ export function AiSettings() {
                         .map((h) => `${h.resource_kind}:${h.resource_id}`)
                         .join(" · ")
                       setMemorySearchPreview(top || t("settings.ai.memoryNoHits"))
-                      toast({
-                        title: t("settings.ai.memorySearchDone"),
+                      toast.success(t("settings.ai.memorySearchDone"), {
                         description: `${t("settings.ai.memoryHitsLabel")}: ${String(hits.length)}`,
                       })
                     },
                     (e: unknown) =>
-                      toast({
-                        title: t("settings.ai.mutationError"),
+                      toast.error(t("settings.ai.mutationError"), {
                         description: e instanceof Error ? e.message : "",
-                        variant: "destructive",
                       }),
                   )
               }
@@ -768,7 +748,7 @@ export function AiSettings() {
                 return (
                   <li
                     key={id}
-                    className="flex flex-col gap-3 rounded-lg border p-4 md:flex-row md:items-center md:justify-between"
+                    className="flex flex-col gap-3 rounded-lg border border-border p-4 md:flex-row md:items-center md:justify-between"
                   >
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
@@ -783,6 +763,17 @@ export function AiSettings() {
                         {a.monthlyBudget != null ? ` / ${t("settings.ai.budget")} ${Number(a.monthlyBudget).toFixed(2)}` : ""}
                       </p>
                       <div className="mt-2 flex flex-wrap gap-4">
+                        <div className="flex items-center gap-2">
+                          <Switch
+                            checked={agentAllowedActions(a).includes("chat")}
+                            onCheckedChange={(checked) => {
+                              void handleToggleAgentAction(a, "chat", checked)
+                            }}
+                            disabled={mutating || agentOpsPending}
+                            aria-label="Allow this agent to answer chat"
+                          />
+                          <span className="text-xs text-muted-foreground">Chat</span>
+                        </div>
                         <div className="flex items-center gap-2">
                           <Switch
                             checked={agentAllowedActions(a).includes("analytics_read")}
@@ -823,16 +814,14 @@ export function AiSettings() {
                             void (async () => {
                               try {
                                 await setActiveMutation.mutateAsync({ agentId: id, isActive: c })
-                                toast({
-                                  title: c
+                                toast.success(
+                                  c
                                     ? t("settings.ai.agentActivated")
                                     : t("settings.ai.agentDeactivated"),
-                                })
+                                )
                               } catch (e) {
-                                toast({
-                                  title: t("settings.ai.mutationError"),
+                                toast.error(t("settings.ai.mutationError"), {
                                   description: e instanceof Error ? e.message : "",
-                                  variant: "destructive",
                                 })
                               }
                             })()
@@ -841,7 +830,13 @@ export function AiSettings() {
                         />
                         <span className="text-sm text-muted-foreground">{t("settings.ai.active")}</span>
                       </div>
-                      <Button variant="outline" size="sm" onClick={() => setEditAgent(a)}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setEditAgent(a)}
+                        disabled={mutating || agentOpsPending || !hasCompleteAiAgentConfiguration(a)}
+                        title={!hasCompleteAiAgentConfiguration(a) ? "Full agent settings are unavailable. You can still change individual action bindings." : undefined}
+                      >
                         {t("settings.ai.edit")}
                       </Button>
                       <div className="flex items-center gap-2">
@@ -896,7 +891,7 @@ export function AiSettings() {
           {members.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t("settings.ai.noMembers")}</p>
           ) : (
-            <ul className="divide-y rounded-md border">
+            <ul className="divide-y divide-divider rounded-lg border border-border">
               {members.map((m) => {
                 const mid = num(m.id)
                 const agentName = str(agents.find((x) => num(x.id) === num(m.aiAgentId))?.name) || `#${num(m.aiAgentId)}`
@@ -941,7 +936,7 @@ export function AiSettings() {
               {activeInsights.map((ins) => {
                 const iid = num(ins.id)
                 return (
-                  <li key={iid} className="rounded-lg border p-3 space-y-2">
+                  <li key={iid} className="rounded-lg border border-border p-3 space-y-2">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
@@ -986,7 +981,7 @@ export function AiSettings() {
             const params = toCreateAiAgentParams(data)
             if (!params) throw new Error(t("common.paramsMapper.invalidAgent"))
             await createAgentMutation.mutateAsync(params as unknown as Record<string, unknown>)
-            toast({ title: t("settings.ai.agentCreated") })
+            toast.success(t("settings.ai.agentCreated"))
             setCreateAgentOpen(false)
           } catch (e) {
             setCreateAgentError(e instanceof Error ? e.message : t("settings.ai.mutationError"))
@@ -1010,6 +1005,10 @@ export function AiSettings() {
           onSubmit={async (data) => {
             setEditAgentError(null)
             if (!orgId) return
+            if (!hasCompleteAiAgentConfiguration(editAgent)) {
+              setEditAgentError("Full agent settings are unavailable. Reopen settings with access to the complete configuration.")
+              return
+            }
             const aid = Number.parseInt(String(data.agentId), 10)
             if (!Number.isFinite(aid)) {
               setEditAgentError(t("settings.ai.mutationError"))
@@ -1020,7 +1019,7 @@ export function AiSettings() {
                 agentId: aid,
                 params: buildUpdateAiAgentParams(data),
               })
-              toast({ title: t("settings.ai.agentUpdated") })
+              toast.success(t("settings.ai.agentUpdated"))
               setEditAgent(null)
             } catch (e) {
               setEditAgentError(e instanceof Error ? e.message : t("settings.ai.mutationError"))
@@ -1030,12 +1029,12 @@ export function AiSettings() {
       ) : null}
 
       <Dialog open={createMemberOpen} onOpenChange={setCreateMemberOpen}>
-        <DialogContent>
-          <DialogHeader>
+        <ErpModalContent size="form">
+          <ErpModalHeader>
             <DialogTitle>{t("settings.ai.createMemberTitle")}</DialogTitle>
             <DialogDescription>{t("settings.ai.createMemberDescription")}</DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-3 py-2">
+          </ErpModalHeader>
+          <ErpModalBody spacing="compact" className="@container">
             <div className="grid gap-2">
               <Label>{t("settings.ai.agent")}</Label>
               <Select value={newMember.aiAgentId} onValueChange={(v) => setNewMember({ ...newMember, aiAgentId: v })}>
@@ -1055,7 +1054,7 @@ export function AiSettings() {
               <Label>{t("settings.ai.name")}</Label>
               <Input value={newMember.name} onChange={(e) => setNewMember({ ...newMember, name: e.target.value })} />
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 @md:grid-cols-2">
               <div className="grid gap-2">
                 <Label>{t("settings.ai.role")}</Label>
                 <Input value={newMember.role} onChange={(e) => setNewMember({ ...newMember, role: e.target.value })} />
@@ -1084,16 +1083,16 @@ export function AiSettings() {
                 onChange={(e) => setNewMember({ ...newMember, expertiseAreas: e.target.value })}
               />
             </div>
-          </div>
-          <DialogFooter>
+          </ErpModalBody>
+          <ErpModalFooter>
             <Button variant="outline" onClick={() => setCreateMemberOpen(false)}>
               {t("common.cancel")}
             </Button>
             <Button onClick={() => void handleCreateMember()} disabled={mutating}>
               {mutating ? <Loader2 className="h-4 w-4 animate-spin" /> : t("settings.ai.create")}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </ErpModalFooter>
+        </ErpModalContent>
       </Dialog>
 
       <FormModal
@@ -1111,7 +1110,7 @@ export function AiSettings() {
           if (!orgId) return
           try {
             await createAllowlistMutation.mutateAsync(data)
-            toast({ title: t("settings.ai.allowlistCreated") })
+            toast.success(t("settings.ai.allowlistCreated"))
             setAllowlistOpen(false)
             await allowlistQuery.refetch()
           } catch (e) {
@@ -1121,12 +1120,12 @@ export function AiSettings() {
       />
 
       <Dialog open={sampleInsightOpen} onOpenChange={setSampleInsightOpen}>
-        <DialogContent>
-          <DialogHeader>
+        <ErpModalContent size="form">
+          <ErpModalHeader>
             <DialogTitle>{t("settings.ai.sampleInsightTitle")}</DialogTitle>
             <DialogDescription>{t("settings.ai.sampleInsightDescription")}</DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-3 py-2">
+          </ErpModalHeader>
+          <ErpModalBody spacing="compact" className="@container">
             <div className="grid gap-2">
               <Label>{t("settings.ai.severity")}</Label>
               <Select value={sampleSeverity} onValueChange={setSampleSeverity}>
@@ -1150,16 +1149,16 @@ export function AiSettings() {
               <Label>{t("settings.ai.insightDescriptionField")}</Label>
               <Textarea rows={3} value={sampleDescription} onChange={(e) => setSampleDescription(e.target.value)} />
             </div>
-          </div>
-          <DialogFooter>
+          </ErpModalBody>
+          <ErpModalFooter>
             <Button variant="outline" onClick={() => setSampleInsightOpen(false)}>
               {t("common.cancel")}
             </Button>
             <Button onClick={() => void handleCreateSampleInsight()} disabled={mutating}>
               {mutating ? <Loader2 className="h-4 w-4 animate-spin" /> : t("settings.ai.create")}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </ErpModalFooter>
+        </ErpModalContent>
       </Dialog>
     </div>
   )

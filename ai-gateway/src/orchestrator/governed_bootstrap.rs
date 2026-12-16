@@ -13,6 +13,7 @@ use stdb_client::{ReducerCall, StdbClient};
 use super::{
     decision_type::{register_builtin_decision_types, StdbDecisionTypeRegistry},
     model_configuration::{ModelConfigurationStore, StdbModelConfigurationStore},
+    surface_provisioning::{ensure_bundled_generation_surfaces, ProvisionedSurface},
 };
 
 #[derive(Clone, Debug, Serialize)]
@@ -22,6 +23,7 @@ pub(crate) struct GovernedBootstrapResult {
     pub intelligence_policy_ref: String,
     pub calibration_profiles: Vec<String>,
     pub decision_types_registered: bool,
+    pub generation_skills: Vec<ProvisionedSurface>,
 }
 
 #[derive(Debug, Serialize)]
@@ -32,6 +34,208 @@ pub(crate) struct GovernedReadiness {
     pub agent_id: u64,
     pub intelligence_policy_ref: String,
     pub models: Vec<String>,
+}
+
+/// Typed no-cost blockers. Messages are selected by the UI, never parsed from
+/// database/provider errors. Readiness is advisory; dispatch rechecks admission.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ReportReadinessBlocker {
+    CompanyScope,
+    SkillBinding,
+    AgentUnavailable,
+    ModelPolicy,
+    Calibration,
+    DecisionType,
+    BudgetUnavailable,
+    BudgetExhausted,
+    ModelPrice,
+    ProviderUnavailable,
+    ReadinessUnavailable,
+}
+impl std::fmt::Display for ReportReadinessBlocker {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+impl std::error::Error for ReportReadinessBlocker {}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReportReadiness {
+    pub status: &'static str,
+    pub company_id: u64,
+    pub agent_id: u64,
+    pub code: Option<ReportReadinessBlocker>,
+    pub billable_calls: u32,
+}
+impl ReportReadiness {
+    pub(crate) fn blocked(company_id: u64, agent_id: u64, code: ReportReadinessBlocker) -> Self {
+        Self {
+            status: "blocked",
+            company_id,
+            agent_id,
+            code: Some(code),
+            billable_calls: 0,
+        }
+    }
+}
+
+/// Sanitized, non-PII operator diagnostic for read-only readiness blockers.
+#[must_use]
+pub(crate) fn readiness_blocker_diagnostic(
+    code: ReportReadinessBlocker,
+    error: &anyhow::Error,
+) -> crate::non_llm_spend::MeteredErrorDiagnostic {
+    use crate::non_llm_spend::{classify_metered_error, MeteredErrorDiagnostic};
+
+    let metered = classify_metered_error(error);
+    match code {
+        ReportReadinessBlocker::BudgetUnavailable => {
+            if error.chain().any(|cause| {
+                cause
+                    .to_string()
+                    .contains("current billing period spend budget has not been provisioned")
+            }) {
+                MeteredErrorDiagnostic::new(
+                    "budget_period_missing",
+                    None,
+                    "current utc month spend budget row has not been provisioned; readiness is read-only",
+                )
+            } else if metered.reason != "unknown" {
+                metered
+            } else {
+                MeteredErrorDiagnostic::new(
+                    "budget_query_failed",
+                    metered.stdb_status,
+                    "failed to query ai_spend_budget_read via spend reader",
+                )
+            }
+        }
+        ReportReadinessBlocker::BudgetExhausted => MeteredErrorDiagnostic::new(
+            "budget_exhausted",
+            None,
+            "current period ai spend budget is exhausted",
+        ),
+        ReportReadinessBlocker::ModelPrice => MeteredErrorDiagnostic::new(
+            "model_price_missing",
+            metered.stdb_status,
+            "active price snapshot is missing for resolved model and budget currency",
+        ),
+        ReportReadinessBlocker::CompanyScope => MeteredErrorDiagnostic::new(
+            "company_scope_invalid",
+            metered.stdb_status,
+            "company scope is missing or outside organization",
+        ),
+        ReportReadinessBlocker::SkillBinding => MeteredErrorDiagnostic::new(
+            "skill_binding_unavailable",
+            metered.stdb_status,
+            "report_analysis skill is missing disabled or bound to another agent or policy",
+        ),
+        ReportReadinessBlocker::AgentUnavailable => MeteredErrorDiagnostic::new(
+            "agent_unavailable",
+            metered.stdb_status,
+            "governed mistral agent is missing outside company scope or lacks skill_run action",
+        ),
+        ReportReadinessBlocker::ModelPolicy => MeteredErrorDiagnostic::new(
+            "model_policy_invalid",
+            metered.stdb_status,
+            "intelligence policy routes review independence or model limits failed validation",
+        ),
+        ReportReadinessBlocker::Calibration => MeteredErrorDiagnostic::new(
+            "calibration_profile_missing",
+            metered.stdb_status,
+            "active report-attention calibration profile is missing",
+        ),
+        ReportReadinessBlocker::DecisionType => MeteredErrorDiagnostic::new(
+            "decision_type_missing",
+            metered.stdb_status,
+            "active ReportAttentionNeed decision type definition is missing",
+        ),
+        ReportReadinessBlocker::ProviderUnavailable => MeteredErrorDiagnostic::new(
+            "provider_unconfigured",
+            None,
+            "mistral provider api key is not configured",
+        ),
+        ReportReadinessBlocker::ReadinessUnavailable => {
+            if metered.reason != "unknown" {
+                metered
+            } else {
+                MeteredErrorDiagnostic::new(
+                    "readiness_unavailable",
+                    metered.stdb_status,
+                    "readiness inspection failed due to upstream read error",
+                )
+            }
+        }
+    }
+}
+
+pub(crate) async fn inspect_report_readiness(
+    writer: &StdbClient,
+    reader: &StdbClient,
+    organization_id: u64,
+    company_id: u64,
+    agent_id: u64,
+) -> ReportReadiness {
+    let result = async {
+        let skill =
+            super::skill_loader::load_skill(writer, organization_id, company_id, "report_analysis")
+                .await
+                .context(ReportReadinessBlocker::SkillBinding)?;
+        let policy = super::skill_loader::intelligence_policy_ref(&skill.config_json)?
+            .context(ReportReadinessBlocker::SkillBinding)?;
+        inspect_governed_readiness(
+            writer,
+            reader,
+            organization_id,
+            company_id,
+            agent_id,
+            &policy,
+        )
+        .await
+    }
+    .await;
+    match result {
+        Ok(_) => ReportReadiness {
+            status: "ready",
+            company_id,
+            agent_id,
+            code: None,
+            billable_calls: 0,
+        },
+        Err(error) => {
+            let code = error
+                .downcast_ref::<ReportReadinessBlocker>()
+                .copied()
+                .unwrap_or(ReportReadinessBlocker::ReadinessUnavailable);
+            let diagnostic = readiness_blocker_diagnostic(code, &error);
+            tracing::warn!(
+                org_id = organization_id,
+                company_id,
+                agent_id,
+                blocker = ?code,
+                reason = diagnostic.reason,
+                stdb_status = diagnostic.stdb_status,
+                detail = diagnostic.detail,
+                "Governed report readiness blocked"
+            );
+            ReportReadiness::blocked(company_id, agent_id, code)
+        }
+    }
+}
+
+fn agent_company_matches(row: &serde_json::Value, company_id: u64) -> bool {
+    match row.get("companyId").or_else(|| row.get("company_id")) {
+        Some(serde_json::Value::Null) => true,
+        Some(value) => {
+            value
+                .as_u64()
+                .or_else(|| value.as_str().and_then(|v| v.parse::<u64>().ok()))
+                == Some(company_id)
+        }
+        None => false,
+    }
 }
 
 /// Non-generative, read-only resolution through the same owners used by the
@@ -45,85 +249,88 @@ pub(crate) async fn inspect_governed_readiness(
     policy_ref: &str,
 ) -> Result<GovernedReadiness> {
     use super::model_configuration::{IntelligenceRole, IntelligenceRouteResolver};
-    anyhow::ensure!(
-        organization_id > 0 && company_id > 0 && agent_id > 0,
-        "organization, company and agent must be nonzero"
-    );
+    if !(organization_id > 0 && company_id > 0 && agent_id > 0) {
+        return Err(ReportReadinessBlocker::CompanyScope.into());
+    }
     let company = writer
         .query_sql(&format!(
         "SELECT id FROM company WHERE id = {company_id} AND organization_id = {organization_id}"
     ))
         .await?;
-    anyhow::ensure!(
-        company.len() == 1,
-        "company is outside the selected organization"
-    );
-    crate::harness::release_registry::load_active_manifest(
-        writer,
-        organization_id,
-        crate::harness::governed_llm_skills::REPORT_ANALYSIS_SKILL_KEY,
-        1,
-    )
-    .await
-    .map_err(anyhow::Error::msg)?;
+    if !(company.len() == 1) {
+        return Err(ReportReadinessBlocker::CompanyScope.into());
+    }
     let skill =
         super::skill_loader::load_skill(writer, organization_id, company_id, "report_analysis")
-            .await?;
-    anyhow::ensure!(skill.enabled, "report-analysis skill is disabled");
-    anyhow::ensure!(
-        super::skill_loader::skill_agent_id(&skill.config_json, None, None)? == Some(agent_id),
-        "company skill agent binding differs"
-    );
-    anyhow::ensure!(
-        super::skill_loader::intelligence_policy_ref(&skill.config_json)?.as_deref()
-            == Some(policy_ref),
-        "company skill policy binding differs"
-    );
+            .await
+            .context(ReportReadinessBlocker::SkillBinding)?;
+    if skill.id == 0 || !skill.enabled {
+        return Err(ReportReadinessBlocker::SkillBinding.into());
+    }
+    if !(super::skill_loader::skill_agent_id(&skill.config_json, None, None)? == Some(agent_id)) {
+        return Err(ReportReadinessBlocker::SkillBinding.into());
+    }
+    if !(super::skill_loader::intelligence_policy_ref(&skill.config_json)?.as_deref()
+        == Some(policy_ref))
+    {
+        return Err(ReportReadinessBlocker::SkillBinding.into());
+    }
+    let agent_scope = writer.query_sql(&format!("SELECT id, company_id FROM ai_agent WHERE organization_id = {organization_id} AND id = {agent_id} LIMIT 2"))
+        .await.context(ReportReadinessBlocker::AgentUnavailable)?;
+    if agent_scope.len() != 1 || !agent_company_matches(&agent_scope[0], company_id) {
+        return Err(ReportReadinessBlocker::AgentUnavailable.into());
+    }
     let agent =
         crate::ai_agent::resolve_agent(writer, organization_id, Some(agent_id), None, false)
-            .await?;
-    anyhow::ensure!(
-        crate::providers::llm::normalize_provider(&agent.provider) == "mistral",
-        "pilot agent must use Mistral"
-    );
-    crate::ai_agent::ensure_allowed_action(&agent, "skill_run")?;
+            .await
+            .context(ReportReadinessBlocker::AgentUnavailable)?;
+    if !(crate::providers::llm::normalize_provider(&agent.provider) == "mistral") {
+        return Err(ReportReadinessBlocker::AgentUnavailable.into());
+    }
+    crate::ai_agent::ensure_allowed_action(&agent, "skill_run")
+        .context(ReportReadinessBlocker::AgentUnavailable)?;
     let store = StdbModelConfigurationStore { reader: writer };
     let resolver =
-        IntelligenceRouteResolver::new_governed(&store, organization_id, &agent, Some(policy_ref))?;
+        IntelligenceRouteResolver::new_governed(&store, organization_id, &agent, Some(policy_ref))
+            .context(ReportReadinessBlocker::ModelPolicy)?;
     resolver
         .validate_review_independence("ReportAttentionNeed")
-        .await?;
+        .await
+        .context(ReportReadinessBlocker::ModelPolicy)?;
     let calibration = writer
         .query_sql(&format!(
             "SELECT id FROM ai_calibration_profile WHERE organization_id = {organization_id} \
          AND profile_name = 'report-attention' AND profile_version = 1 AND is_active = true"
         ))
         .await?;
-    anyhow::ensure!(
-        calibration.len() == 1,
-        "report-attention calibration is missing or inactive"
-    );
+    if !(calibration.len() == 1) {
+        return Err(ReportReadinessBlocker::Calibration.into());
+    }
     let definitions = writer.query_sql(&format!(
         "SELECT id FROM ai_decision_type_definition WHERE organization_id = {organization_id} \
          AND decision_type_name = 'ReportAttentionNeed' AND decision_type_version = 1 AND is_active = true"
     )).await?;
-    anyhow::ensure!(
-        definitions.len() == 1,
-        "ReportAttentionNeed decision type is missing or inactive"
-    );
+    if !(definitions.len() == 1) {
+        return Err(ReportReadinessBlocker::DecisionType.into());
+    }
     let spend = crate::ai_spend::SpendReader::new(spend_reader);
     let period = crate::ai_spend::billing_period(chrono::Utc::now());
     let budget = spend
         .budget(organization_id, agent_id, &period)
-        .await?
-        .context("current-period budget is missing or invisible to the gateway spend reader")?;
-    anyhow::ensure!(
-        budget
-            .settled_units
-            .checked_add(budget.outstanding_units)
-            .is_some_and(|committed| committed < budget.limit_units),
-        "pilot budget is exhausted"
-    );
+        .await
+        .context("spend budget query failed")
+        .context(ReportReadinessBlocker::BudgetUnavailable)?
+        .ok_or_else(|| {
+            anyhow::anyhow!("current billing period spend budget has not been provisioned")
+        })
+        .context(ReportReadinessBlocker::BudgetUnavailable)?;
+    if !(budget
+        .settled_units
+        .checked_add(budget.outstanding_units)
+        .is_some_and(|committed| committed < budget.limit_units))
+    {
+        return Err(ReportReadinessBlocker::BudgetExhausted.into());
+    }
     let mut models = Vec::new();
     for role in [
         IntelligenceRole::Decision,
@@ -131,27 +338,30 @@ pub(crate) async fn inspect_governed_readiness(
         IntelligenceRole::Generation,
         IntelligenceRole::Review,
     ] {
-        let route = resolver.resolve(role, Some("ReportAttentionNeed")).await?;
+        let route = resolver
+            .resolve(role, Some("ReportAttentionNeed"))
+            .await
+            .context(ReportReadinessBlocker::ModelPolicy)?;
         let profile = route.primary;
-        anyhow::ensure!(
-            profile.provider == "mistral"
-                && profile.max_retries == 0
-                && route.fallbacks.is_empty()
-                && route.shadows.is_empty(),
-            "pilot requires direct Mistral profiles without retry, fallback or shadow"
-        );
-        anyhow::ensure!(
-            profile.max_tokens <= agent.max_tokens
-                && profile.context_window <= agent.context_window,
-            "profile exceeds the agent token/context ceiling"
-        );
-        anyhow::ensure!(
-            agent
-                .allowed_models
-                .iter()
-                .any(|model| model == &profile.model),
-            "pilot model is outside agent allowlist"
-        );
+        if !(profile.provider == "mistral"
+            && profile.max_retries == 0
+            && route.fallbacks.is_empty()
+            && route.shadows.is_empty())
+        {
+            return Err(ReportReadinessBlocker::ModelPolicy.into());
+        }
+        if !(profile.max_tokens <= agent.max_tokens
+            && profile.context_window <= agent.context_window)
+        {
+            return Err(ReportReadinessBlocker::ModelPolicy.into());
+        }
+        if !(agent
+            .allowed_models
+            .iter()
+            .any(|model| model == &profile.model))
+        {
+            return Err(ReportReadinessBlocker::ModelPolicy.into());
+        }
         spend
             .latest_price_snapshot(
                 organization_id,
@@ -161,7 +371,8 @@ pub(crate) async fn inspect_governed_readiness(
                 &budget.currency,
             )
             .await?
-            .context("pilot model price snapshot is missing or invisible")?;
+            .ok_or_else(|| anyhow::anyhow!("model price snapshot is not configured"))
+            .context(ReportReadinessBlocker::ModelPrice)?;
         if !models.contains(&profile.model) {
             models.push(profile.model);
         }
@@ -211,6 +422,10 @@ pub(crate) async fn bootstrap_governed_intelligence(
             )
         })?;
 
+    let generation_skills = ensure_bundled_generation_surfaces(writer, reader, organization_id)
+        .await
+        .context("provision bundled generation surface catalog")?;
+
     let decision_types = StdbDecisionTypeRegistry {
         writer,
         reader,
@@ -241,6 +456,7 @@ pub(crate) async fn bootstrap_governed_intelligence(
         intelligence_policy_ref: format!("{}@{}", policy.key, policy.version),
         calibration_profiles: vec!["report-attention@1".to_string()],
         decision_types_registered: true,
+        generation_skills,
     })
 }
 
@@ -280,27 +496,19 @@ mod tests {
                 } else {
                     vec![json!({"id": 3})]
                 }
-            } else if statement.contains("FROM ai_skill_release ") {
-                vec![json!({"skill_version_id": 1})]
-            } else if statement.contains("FROM ai_skill_version ") {
-                vec![
-                    json!({"version": if case == "release" {"2.0.0"} else {crate::harness::certification::REPORT_ANALYSIS_CERTIFICATION_VERSION}, "risk": "green",
-                    "max_steps": 8, "max_tool_calls": 12, "resources": ["analytics.report_analysis.v1"],
-                    "output_types": ["analytics.report_analysis.result.v1"], "source_hash": if case == "source" { format!("sha256:{}", "a".repeat(64)) } else { crate::harness::certification::report_analysis_certification_bundle_hash() }}),
-                ]
             } else if statement.contains("FROM ai_skill_config ") {
                 vec![
                     json!({"id": 1, "is_enabled": case != "disabled", "config_json": "{\"intelligencePolicyRef\":\"pilot@1\",\"defaultAgentId\":7}"}),
                 ]
             } else if statement.contains("FROM ai_skill ") {
                 vec![
-                    json!({"id": 8, "organization_id": 9, "skill_key": "report_analysis",
+                    json!({"id": 8, "organization_id": 9, "skill_key": "report_analysis", "is_active": true,
                     "name": "Report Analysis", "prompt_template": "test", "default_max_steps": 8,
                     "default_max_tool_calls": 12, "required_tools": [], "optional_tools": []}),
                 ]
             } else if statement.contains("FROM ai_agent ") {
                 vec![
-                    json!({"id": 7, "provider": "mistral", "model": "primary", "is_active": true,
+                    json!({"id": 7, "company_id": if case == "agent-company" { 99 } else { 3 }, "provider": "mistral", "model": "primary", "is_active": true,
                     "max_tokens": 2048, "context_window": 32000, "allowed_actions": ["skill_run"],
                     "allowed_models": ["primary", "review"]}),
                 ]
@@ -328,9 +536,13 @@ mod tests {
                 }
             } else if statement.contains("FROM ai_spend_budget_read ") {
                 assert_eq!(headers["authorization"], "Bearer spend-reader");
-                vec![json!({"id": 1, "organization_id": 9, "agent_id": 7,
-                    "billing_period": crate::ai_spend::billing_period(chrono::Utc::now()), "currency": "USD",
-                    "limit_units": 10000, "settled_units": if case == "budget" {10000} else {0}, "outstanding_units": 0})]
+                if case == "budget-missing" {
+                    vec![]
+                } else {
+                    vec![json!({"id": 1, "organization_id": 9, "agent_id": 7,
+                        "billing_period": crate::ai_spend::billing_period(chrono::Utc::now()), "currency": "USD",
+                        "limit_units": 10000, "settled_units": if case == "budget" {10000} else {0}, "outstanding_units": 0})]
+                }
             } else if statement.contains("FROM ai_spend_price_snapshot_read ") {
                 assert_eq!(headers["authorization"], "Bearer spend-reader");
                 if case == "price" {
@@ -350,11 +562,11 @@ mod tests {
         for case in [
             "ready",
             "company",
-            "release",
-            "source",
+            "agent-company",
             "disabled",
             "bootstrap",
             "budget",
+            "budget-missing",
             "price",
             "deadline",
             "retry",
@@ -374,6 +586,32 @@ mod tests {
             let writer = StdbClient::new(base.clone(), "fixture".into(), "gateway".into());
             let reader = StdbClient::new(base, "fixture".into(), "spend-reader".into());
             let result = inspect_governed_readiness(&writer, &reader, 9, 3, 7, "pilot@1").await;
+            let typed = inspect_report_readiness(&writer, &reader, 9, 3, 7).await;
+            assert_eq!(typed.billable_calls, 0);
+            match case {
+                "ready" => {
+                    assert_eq!(typed.status, "ready");
+                    assert_eq!(typed.code, None);
+                }
+                "disabled" => assert_eq!(typed.code, Some(ReportReadinessBlocker::SkillBinding)),
+                "company" => assert_eq!(typed.code, Some(ReportReadinessBlocker::CompanyScope)),
+                "agent-company" => {
+                    assert_eq!(typed.code, Some(ReportReadinessBlocker::AgentUnavailable))
+                }
+                "budget" => assert_eq!(typed.code, Some(ReportReadinessBlocker::BudgetExhausted)),
+                "budget-missing" => {
+                    assert_eq!(typed.code, Some(ReportReadinessBlocker::BudgetUnavailable));
+                    let err = result.as_ref().unwrap_err();
+                    let diag = readiness_blocker_diagnostic(
+                        ReportReadinessBlocker::BudgetUnavailable,
+                        err,
+                    );
+                    assert_eq!(diag.reason, "budget_period_missing");
+                    assert_eq!(err.to_string(), "BudgetUnavailable");
+                }
+                "price" => assert_eq!(typed.code, Some(ReportReadinessBlocker::ModelPrice)),
+                _ => assert_eq!(typed.status, "blocked"),
+            }
             server.abort();
             if case == "ready" {
                 let ready = result.unwrap_or_else(|error| panic!("ready fixture: {error:#}"));
@@ -382,6 +620,18 @@ mod tests {
                 assert!(result.is_err(), "unready fixture admitted: {case}");
             }
         }
+    }
+
+    #[test]
+    fn agent_scope_requires_explicit_current_company_or_orgwide_binding() {
+        assert!(agent_company_matches(&json!({"companyId": 3}), 3));
+        assert!(agent_company_matches(&json!({"companyId": null}), 3));
+        assert!(!agent_company_matches(&json!({"companyId": 4}), 3));
+        assert!(!agent_company_matches(&json!({}), 3));
+        assert!(!agent_company_matches(
+            &json!({"companyId": {"some": 3}}),
+            3
+        ));
     }
 
     #[test]

@@ -1,5 +1,9 @@
 import json
+import os
 import re
+import subprocess
+import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
@@ -8,6 +12,45 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class RailwayStackWorkflowTests(unittest.TestCase):
+    def test_project_token_access_uses_explicit_scope_without_account_linking(self):
+        workflow = (ROOT / ".github/workflows/release-railway-stack.yml").read_text()
+        access = workflow.split("- name: Verify Railway access and context", 1)[1].split("- name:", 1)[0]
+        self.assertNotIn("railway link", access)
+        self.assertNotIn("railway whoami", access)
+        self.assertIn("railway service list", access)
+        self.assertIn('--project "$RAILWAY_PROJECT_ID"', access)
+        self.assertIn('--environment "$RAILWAY_ENVIRONMENT"', access)
+        self.assertIn("set -euo pipefail", access)
+
+    def test_project_access_inventory_preserves_authorization_failures(self):
+        workflow = (ROOT / ".github/workflows/release-railway-stack.yml").read_text()
+        access = workflow.split("- name: Verify Railway access and context", 1)[1].split("- name:", 1)[0]
+        script = textwrap.dedent(access.split("run: |", 1)[1])
+        with tempfile.TemporaryDirectory() as directory:
+            railway = Path(directory) / "railway"
+            railway.write_text('''#!/usr/bin/env bash
+set -eu
+printf '%s\\n' "$*" > "$TEST_CALLS_FILE"
+[[ "$*" == 'service list --project project-test --environment production --json' ]] || exit 91
+if [[ "$TEST_ACCESS_EXIT" != 0 ]]; then exit "$TEST_ACCESS_EXIT"; fi
+printf '[{"id":"service-test","name":"api-server"}]\\n'
+''')
+            railway.chmod(0o755)
+            calls = Path(directory) / "calls"
+            env = {**os.environ, "PATH": directory + os.pathsep + os.environ["PATH"],
+                   "RAILWAY_PROJECT_ID": "project-test", "RAILWAY_ENVIRONMENT": "production",
+                   "TEST_CALLS_FILE": str(calls)}
+            for exit_code in (0, 47):
+                with self.subTest(exit_code=exit_code):
+                    result = subprocess.run(["bash", "-c", script], cwd=ROOT,
+                                            env={**env, "TEST_ACCESS_EXIT": str(exit_code)},
+                                            capture_output=True, text=True, check=False)
+                    self.assertEqual(result.returncode, exit_code, result.stderr)
+                    self.assertEqual(calls.read_text().strip(),
+                                     "service list --project project-test --environment production --json")
+                    if exit_code == 0:
+                        self.assertEqual(json.loads(result.stdout), [{"id": "service-test", "name": "api-server"}])
+
     def test_release_phases_remain_ordered(self):
         workflow = (ROOT / ".github/workflows/release-railway-stack.yml").read_text()
         phases = [
@@ -67,22 +110,24 @@ class RailwayStackWorkflowTests(unittest.TestCase):
 
     def test_downstream_services_are_not_deployed_in_the_same_phase(self):
         workflow = (ROOT / ".github/workflows/release-railway-stack.yml").read_text()
-        self.assertIn("Postgres spacetimedb", workflow)
+        self.assertIn("Postgres spacetimedb kong-postgres", workflow)
         self.assertIn("gate qdrant", workflow)
         self.assertNotIn("deploy api-server ai-gateway", workflow)
         self.assertNotIn("deploy web api-gateway", workflow)
-        self.assertIn("redeploy-source workflow-worker owner-report-worker", workflow)
+        self.assertIn("redeploy-source workflow-worker", workflow)
+        self.assertIn("redeploy-source owner-report-worker", workflow)
         commands = [
-            "publish-stdb spacetimedb-publisher",
+            "promote-publisher spacetimedb-publisher",
             "redeploy-storage storage-migrate",
-            "deploy chromium-worker",
+            'promote-image chromium-worker "$CHROMIUM_IMAGE"',
             "redeploy-source api-server",
             "redeploy-source ai-gateway",
             "redeploy-source projection-worker",
-            "redeploy-source workflow-worker owner-report-worker",
+            "redeploy-source workflow-worker",
+            "redeploy-source owner-report-worker",
             "expense-integration-worker hr-integration-worker project-integration-worker",
-            "deploy web",
-            "deploy api-gateway",
+            'promote-image web "$WEB_IMAGE"',
+            'promote-image api-gateway "$API_GATEWAY_IMAGE"',
         ]
         offsets = [workflow.index(command) for command in commands]
         self.assertEqual(offsets, sorted(offsets))
@@ -101,10 +146,11 @@ class RailwayStackWorkflowTests(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/release-railway-stack.yml").read_text()
         orchestrator = (ROOT / "scripts/railway-stack-release.sh").read_text()
 
-        self.assertIn('docker pull --quiet "$RUST_RUNTIME_IMAGE"', workflow)
-        self.assertIn('org.opencontainers.image.revision', workflow)
-        self.assertIn('"$image_revision" == "$RELEASE_SHA"', workflow)
-        self.assertIn("Gate anonymous runtime image pull", workflow)
+        resolver = (ROOT / "scripts/railway-release-images.sh").read_text()
+        self.assertIn('docker pull --quiet "$image"', resolver)
+        self.assertIn('org.opencontainers.image.revision', resolver)
+        self.assertIn('"$image_revision" == "$RELEASE_SHA"', resolver)
+        self.assertIn("bash scripts/railway-release-images.sh", workflow)
         self.assertIn("railway environment edit", orchestrator)
         self.assertIn('--project "$RAILWAY_PROJECT_ID"', orchestrator)
         self.assertIn('--environment "$RAILWAY_ENVIRONMENT"', orchestrator)
@@ -124,7 +170,7 @@ class RailwayStackWorkflowTests(unittest.TestCase):
         self.assertEqual(qdrant["featureGate"], "RAILWAY_ENABLE_AI")
         self.assertFalse(qdrant["required"])
 
-    def test_integration_activation_requires_real_tenants(self):
+    def test_integration_activation_remains_an_explicit_release_gate(self):
         workflow = (ROOT / ".github/workflows/release-railway-stack.yml").read_text()
         self.assertIn("enable_integrations:", workflow)
         self.assertIn("RAILWAY_ENABLE_INTEGRATIONS: ${{ inputs.enable_integrations }}", workflow)
@@ -148,8 +194,13 @@ class RailwayStackWorkflowTests(unittest.TestCase):
             self.assertEqual(variables[f"STDB_{domain.upper()}_WORKER_TOKEN"]["kind"], "secret")
             self.assertEqual(
                 variables[f"LUMIERE_{domain.upper()}_WORKER_ORG_IDS"]["kind"],
-                "positive-id-list",
+                "optional-positive-id-list",
             )
+        enrollment = next(feature for feature in services["api-server"]["optionalFeatures"]
+                          if feature["name"] == "tenant-integrations")
+        self.assertEqual(enrollment["selectionVariable"], "RAILWAY_ENABLE_INTEGRATIONS")
+        self.assertEqual(set(enrollment["requiredVariables"]["LUMIERE_TENANT_SERVICE_IDENTITIES"]["services"]),
+                         {"expense_integration_worker", "hr_integration_worker", "project_integration_worker"})
 
     def test_document_blobs_use_persistent_single_replica_api_storage(self):
         manifest = json.loads(

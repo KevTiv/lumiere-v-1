@@ -6,10 +6,13 @@ import { ArrowDownLeft, ArrowRight, ArrowUpRight, CalendarClock, CheckCheck, Che
 import { useTranslation } from "@lumiere/i18n"
 import { Badge } from "@lumiere/ui/components/badge"
 import { Button } from "@lumiere/ui/components/button"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
 import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { paymentMinorUnitsText } from "@lumiere/erp-shared/payment-allocation-projection"
 import { invoiceRecordHref } from "./invoice-record"
 import { AccountantInsights } from "./accountant-insights"
+import { useHistoryPeriod } from "@/lib/use-history-period"
+import { InvalidHistoryPeriod } from "../../../components/invalid-history-period"
 import {
   buildAccountantOverview, overviewDate, overviewDueDate, overviewLabel, overviewMoneyTotals,
   overviewNumber, overviewResidual, overviewTag,
@@ -31,7 +34,8 @@ export interface AccountantOverviewProps {
 export function AccountantOverview({ data, companyName, onNavigate, onCreateInvoice, onCreateBill, onCreateJournalEntry, onOpenBankLine, now }: AccountantOverviewProps) {
   const { t } = useTranslation()
   const tr = (key: string, defaultValue: string) => t(`accounting.overview.${key}`, { defaultValue })
-  const model = useMemo(() => buildAccountantOverview(data, now), [data, now])
+  const [historyPeriod, setHistoryPeriod, invalidPeriod] = useHistoryPeriod()
+  const model = useMemo(() => buildAccountantOverview(data, now, historyPeriod), [data, now, historyPeriod])
   const [selectedQueue, setSelectedQueue] = useState<OverviewQueueKey>("overdue")
   const [showAll, setShowAll] = useState(false)
   const queueDefs: Array<{ key: OverviewQueueKey; label: string; hint: string; icon: ReactNode; tab: string }> = [
@@ -51,10 +55,11 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
     : activeQueue.rows
   const activityTotal = model.activity.months.reduce((sum, month) => sum + month.invoices + month.bills, 0)
   const activityMax = Math.max(1, ...model.activity.months.flatMap((month) => [month.invoices, month.bills]))
-  const activityMonthLabel = (startMs: number, full = false) => new Intl.DateTimeFormat(undefined, {
-    month: full ? "long" : "short", ...(full ? { year: "numeric" as const } : {}), timeZone: "UTC",
-  }).format(new Date(startMs))
 
+  function selectQueue(key: OverviewQueueKey) {
+    setSelectedQueue(key)
+    setShowAll(false)
+  }
   function stateText(collection: OverviewCollection): string {
     switch (collection.state.status) {
       case "loading": return tr("loading", "Loading…")
@@ -64,9 +69,17 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
       default: return ""
     }
   }
+  function queueStatus(key: OverviewQueueKey) {
+    const queue = model.queues[key]
+    return queue.state.status === "ready"
+      ? <Badge variant={key === "overdue" && queue.rows.length ? "destructive" : "secondary"} className="tabular-nums">
+        <span className="sr-only">{t("moduleInsights.records")}: </span>{queue.rows.length}
+      </Badge>
+      : <span className="max-w-28 text-right text-xs text-muted-foreground">{stateText(queue)}</span>
+  }
   function stateNotice(collection: OverviewCollection) {
     if (collection.state.status === "ready") return null
-    return <div role={collection.state.status === "error" ? "alert" : "status"} className="space-y-3 rounded-lg border border-dashed p-5 text-sm text-muted-foreground">
+    return <div role={collection.state.status === "error" ? "alert" : "status"} className="space-y-3 rounded-lg border border-dashed p-(--panel-padding) text-sm text-muted-foreground">
       <p>{stateText(collection)}</p>
       {"onRetry" in collection.state && collection.state.onRetry && <Button variant="outline" size="sm" onClick={collection.state.onRetry}>{tr("retry", "Retry")}</Button>}
     </div>
@@ -75,7 +88,7 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
     if (collection.state.status !== "ready") return <p className="text-sm text-muted-foreground" role="status">{stateText(collection)}</p>
     const totals = overviewMoneyTotals(collection.rows, data.currencies)
     if (!totals.length) return <p className={large ? "text-xl font-medium tracking-tight" : "text-sm text-muted-foreground"}>{empty}</p>
-    return <div className="space-y-1">{totals.map((total) => <p key={total.currencyId} className={large ? `${workspaceStyles.metricValue} flex flex-wrap items-baseline gap-x-2 break-words text-xl sm:text-2xl` : "text-sm tabular-nums"}>
+    return <div className="space-y-1">{totals.map((total) => <p key={total.currencyId} className={large ? `${workspaceStyles.metricValue} flex flex-wrap items-baseline gap-x-2 break-words text-(length:--metric-size) leading-tight` : "text-sm tabular-nums"}>
       {new Intl.NumberFormat(undefined, { maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(total.amount)}
       <span className={large ? "text-xs font-normal tracking-normal text-muted-foreground" : "ml-1 text-xs text-muted-foreground"}>{currencyLabel(total)}</span>
     </p>)}</div>
@@ -113,63 +126,90 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
     : selectedQueue === "draft-invoices" ? "/accounting?tab=invoices&filter=status%3ADraft"
     : selectedQueue === "draft-bills" ? "/accounting?tab=bills&filter=status%3ADraft" : undefined
 
-  return <div className="space-y-6" data-testid="accountant-overview">
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+  return <div className="space-y-(--group-gap)" data-testid="accountant-overview">
+    <div className="flex flex-col gap-(--section-gap) sm:flex-row sm:items-center sm:justify-between">
       <div className="space-y-1">
         <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{companyName || tr("workspace", "Company workspace")}</p>
         <h2 className={`${workspaceStyles.sectionTitle} text-xl`}>{tr("deskTitle", "Your accounting desk")}</h2>
         <p className={workspaceStyles.pageDescription}>{tr("description", "Keep balances in view and the next task within reach.")}</p>
       </div>
       <div className={workspaceStyles.actions}>
-        {onCreateJournalEntry && <Button variant="ghost" onClick={onCreateJournalEntry} data-testid="quick-action-journal_entry"><FileText />{tr("newJournalEntry", "Journal entry")}</Button>}
-        {onCreateBill && <Button variant="outline" onClick={onCreateBill} data-testid="quick-action-create_bill"><ReceiptText />{tr("newBill", "New bill")}</Button>}
-        {onCreateInvoice && <Button onClick={onCreateInvoice} data-testid="quick-action-create_invoice"><FilePlus2 />{tr("newInvoice", "New invoice")}</Button>}
+        {onCreateJournalEntry && <Button size="sm" variant="ghost" onClick={onCreateJournalEntry} data-testid="quick-action-journal_entry"><FileText />{tr("newJournalEntry", "Journal entry")}</Button>}
+        {onCreateBill && <Button size="sm" variant="outline" onClick={onCreateBill} data-testid="quick-action-create_bill"><ReceiptText />{tr("newBill", "New bill")}</Button>}
+        {onCreateInvoice && <Button size="sm" variant="outline" onClick={onCreateInvoice} data-testid="quick-action-create_invoice"><FilePlus2 />{tr("newInvoice", "New invoice")}</Button>}
       </div>
     </div>
 
-    <nav aria-label={t("accounting.insights.sections")} className="flex flex-wrap gap-2 text-sm">
-      {[["financial-overview-title", t("accounting.insights.title")], ["accounting-insights-title", t("accounting.insights.insightsTitle")], ["accountant-action-queues", t("accounting.insights.queuesTitle")]].map(([target, label]) => <a key={target} href={`#${target}`} className="inline-flex min-h-11 items-center rounded-md border px-3 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">{label}</a>)}
+    <nav aria-label={t("accounting.insights.sections")} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+      {[
+        ["financial-overview-title", t("accounting.insights.title")],
+        ["accounting-insights-title", t("accounting.insights.insightsTitle")],
+        ["insight-aging", t("operationalWorkspaces.p1.agingShortcut", { defaultValue: "Aging and cash outlook" })],
+      ].map(([target, label]) => <a key={target} href={`#${target}`} className="inline-flex min-h-8 items-center rounded-sm text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11">{label}</a>)}
     </nav>
 
     <h2 id="accountant-action-queues" className="scroll-mt-24 text-lg font-semibold tracking-tight">{t("accounting.insights.queuesTitle")}</h2>
     <div className={`${workspaceStyles.surface} grid grid-cols-1 overflow-hidden min-[360px]:grid-cols-2`}>
       {summaryCards.slice(2).map((card, index) => {
-        const className = `flex min-w-0 flex-col gap-3 p-4 text-left transition-colors hover:bg-muted/40 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-ring sm:gap-4 sm:p-5 ${index > 0 ? t("accounting.accountantOverview.borderTMin360pxBorderT0") : ""} ${index > 1 ? t("accounting.accountantOverview.min360pxBorderTXlBorderT0") : ""} ${index % 2 === 1 ? t("accounting.accountantOverview.min360pxBorderL") : ""} ${index === 2 ? "xl:border-l" : ""}`
+        const className = `flex min-w-0 flex-col gap-(--item-padding) p-(--panel-padding) text-left transition-colors hover:bg-muted/40 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-ring ${index > 0 ? t("accounting.accountantOverview.borderTMin360pxBorderT0") : ""} ${index > 1 ? t("accounting.accountantOverview.min360pxBorderTXlBorderT0") : ""} ${index % 2 === 1 ? t("accounting.accountantOverview.min360pxBorderL") : ""} ${index === 2 ? "xl:border-l" : ""}`
         const content = <>
-        <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground"><span>{card.label}</span><span className="[&>svg]:size-4">{card.icon}</span></div>
+        <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground"><span>{card.label}</span><span className="[&>svg]:size-3.5">{card.icon}</span></div>
         <div className="flex-1">{card.key === "bank-lines"
-          ? <p className="text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">{card.collection.state.status === "ready" ? card.collection.rows.length : <span className="text-sm font-normal text-muted-foreground">{stateText(card.collection)}</span>}</p>
+          ? <p className="text-(length:--metric-size) font-semibold tracking-tight tabular-nums">{card.collection.state.status === "ready" ? card.collection.rows.length : <span className="text-sm font-normal text-muted-foreground">{stateText(card.collection)}</span>}</p>
           : money(card.collection, card.empty!, true)}</div>
         <p className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span>{card.hint}</span><ArrowRight className="size-3.5 shrink-0" /></p>
         </>
         return card.tab
           ? <Link key={card.key} href={`/accounting?tab=${card.tab}&filter=queue%3Aopen`} className={className}>{content}</Link>
-          : <button key={card.key} type="button" className={className} onClick={() => { setSelectedQueue(card.key); setShowAll(false) }}>{content}</button>
+          : <button key={card.key} type="button" className={className} onClick={() => selectQueue(card.key)}>{content}</button>
       })}
     </div>
 
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-      <section className="min-w-0 overflow-hidden rounded-xl border bg-card" aria-labelledby="accountant-attention-title">
-        <div className="border-b px-5 py-4"><h3 id="accountant-attention-title" className="font-semibold">{tr("attention", "Needs attention")}</h3><p className="mt-1 text-xs text-muted-foreground">{tr("attentionHint", "Choose a queue to review its records.")}</p></div>
-        <div className="divide-y">{queueDefs.map((definition) => {
-          const queue = model.queues[definition.key]
-          return <button key={definition.key} type="button" aria-pressed={selectedQueue === definition.key} data-testid={`accountant-queue-${definition.key}`}
-            onClick={() => { setSelectedQueue(definition.key); setShowAll(false) }}
+    <div className="grid gap-(--section-gap) xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+      <section className="min-w-0 overflow-hidden rounded-(--panel-radius) border bg-card" aria-labelledby="accountant-attention-title">
+        <div className="space-y-3 px-4 py-3 xl:space-y-0 xl:border-b xl:px-(--panel-padding) xl:py-(--item-padding)">
+          <div className="flex items-center justify-between gap-3">
+            <h3 id="accountant-attention-title" className="font-semibold">{tr("attention", "Needs attention")}</h3>
+            <span id="accountant-selected-queue-status" className="flex xl:hidden">{queueStatus(selectedQueue)}</span>
+          </div>
+          <div className="xl:hidden">
+            <Select value={selectedQueue} onValueChange={(value) => {
+              const definition = queueDefs.find(({ key }) => key === value)
+              if (definition) selectQueue(definition.key)
+            }}>
+              <SelectTrigger
+                aria-labelledby="accountant-attention-title"
+                aria-describedby="accountant-selected-queue-status"
+                data-testid="accountant-mobile-queue-picker"
+                className="min-h-11 font-medium"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="w-[var(--radix-select-trigger-width)] max-h-[var(--radix-select-content-available-height)]">
+                {queueDefs.map(({ key, label }) => <SelectItem key={key} value={key}>{label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <p className="hidden text-xs text-muted-foreground xl:mt-1 xl:block">{tr("attentionHint", "Choose a queue to review its records.")}</p>
+        </div>
+        <div className="hidden divide-y xl:block">{queueDefs.map((definition) => (
+          <button key={definition.key} type="button" aria-pressed={selectedQueue === definition.key} data-testid={`accountant-queue-${definition.key}`}
+            onClick={() => selectQueue(definition.key)}
             className="flex w-full items-center gap-3 px-5 py-3.5 text-left transition-colors hover:bg-muted/40 aria-pressed:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring">
             <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border bg-background text-muted-foreground [&>svg]:size-4">{definition.icon}</span>
             <span className="min-w-0 flex-1 text-sm font-medium">{definition.label}</span>
-            {queue.state.status === "ready" ? <Badge variant={definition.key === "overdue" && queue.rows.length ? "destructive" : "secondary"} className="tabular-nums">{queue.rows.length}</Badge> : <span className="max-w-28 text-right text-xs text-muted-foreground">{stateText(queue)}</span>}
+            {queueStatus(definition.key)}
             <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
           </button>
-        })}</div>
+        ))}</div>
       </section>
 
-      <section className="flex min-w-0 flex-col rounded-xl border bg-card" aria-labelledby="accountant-queue-title" aria-live="polite">
+      <section id="accountant-queue-records" className="flex min-w-0 flex-col rounded-(--panel-radius) border bg-card" aria-labelledby="accountant-queue-title" aria-live="polite">
         <div className="border-b px-5 py-4"><h3 id="accountant-queue-title" className="font-semibold">{activeDef.label}</h3><p className="mt-1 text-xs text-muted-foreground">{activeDef.hint}</p></div>
-        <div className="flex-1 p-5">
+        <div className="flex-1 p-(--panel-padding)">
           {stateNotice(activeQueue)}
           {activeQueue.state.status === "ready" && (activeRows.length === 0
-            ? <div className="flex h-full min-h-48 flex-col items-center justify-center gap-3 rounded-lg border border-dashed p-6 text-center"><CheckCheck className="size-7 text-muted-foreground" /><p className="text-sm font-medium">{tr("queueClear", "Nothing waiting in this queue")}</p><p className="max-w-xs text-xs text-muted-foreground">{tr("queueClearHint", "New items appear here as your accounting work progresses.")}</p></div>
+            ? <div className="flex h-full min-h-48 flex-col items-center justify-center gap-3 rounded-(--panel-radius) bg-muted/30 p-(--group-gap) text-center"><CheckCheck className="size-7 text-muted-foreground" /><p className="text-sm font-medium">{tr("queueClear", "Nothing waiting in this queue")}</p><p className="max-w-xs text-xs text-muted-foreground">{tr("queueClearHint", "New items appear here as your accounting work progresses.")}</p></div>
             : <div className="divide-y">{(showAll ? activeRows : activeRows.slice(0, 6)).map((row) => {
               const href = recordLink(row, selectedQueue)
               const due = overviewDueDate(row)
@@ -188,35 +228,36 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
       </section>
     </div>
 
-    <AccountantInsights key={`${data.organizationId}:${data.companyId}`} data={data} now={now} />
+    {invalidPeriod ? <InvalidHistoryPeriod onClear={() => setHistoryPeriod("all")} /> : <>
+    <AccountantInsights key={`${data.organizationId}:${data.companyId}`} data={data} now={now} historyPeriod={historyPeriod} onHistoryPeriodChange={setHistoryPeriod} />
 
     <section className={`${workspaceStyles.surface} min-w-0 overflow-hidden`} aria-labelledby="accountant-activity-title">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b px-5 py-4">
-        <div><h3 id="accountant-activity-title" className={workspaceStyles.sectionTitle}>{tr("activityTitle", "Document activity")}</h3><p className={`${workspaceStyles.sectionDescription} mt-1`}>{tr("activityHint", "Posted invoices and vendor bills over the past six months")}</p></div>
+        <div><h3 id="accountant-activity-title" className={workspaceStyles.sectionTitle}>{tr("activityTitle", "Document activity")}</h3><p className={`${workspaceStyles.sectionDescription} mt-1`}>{tr("activityHint", "Posted invoices and vendor bills in the selected analysis period")}</p></div>
         {model.activity.state.status === "ready" && <Badge variant="secondary" className="gap-2 tabular-nums">{tr("activityPosted", "Posted documents")}<span>{activityTotal}</span></Badge>}
       </div>
-      <div className="space-y-4 p-5">
+      <div className="space-y-(--section-gap) p-(--panel-padding)">
         {stateNotice({ rows: [], state: model.activity.state })}
         {model.activity.state.status === "ready" && <>
           <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground"><span className="flex items-center gap-2"><span className="size-2 rounded-sm bg-chart-1" />{tr("activityInvoices", "Customer invoices")}</span><span className="flex items-center gap-2"><span className="size-2 rounded-sm bg-chart-2" />{tr("activityBills", "Vendor bills")}</span></div>
-          {activityTotal === 0 ? <p className="flex min-h-36 items-center justify-center rounded-lg border border-dashed px-4 text-center text-sm text-muted-foreground">{tr("activityEmpty", "No posted documents in this period")}</p> : <div role="img" aria-label={tr("activityAccessible", "Monthly posted document counts. Expand monthly counts below for exact values.")}>
-            <div className="grid h-40 grid-cols-6 items-end gap-3 border-b border-dashed px-1 sm:gap-6" aria-hidden="true">
+          {activityTotal === 0 ? <p className="flex min-h-36 items-center justify-center rounded-lg border border-dashed px-4 text-center text-sm text-muted-foreground">{tr("activityEmpty", "No posted documents in this period")}</p> : <div role="img" aria-label={tr("activityAccessible", "Posted document counts by period. Expand period counts below for exact values.")}>
+            <div className="grid h-40 items-end gap-1 border-b border-dashed px-1" style={{ gridTemplateColumns: `repeat(${model.activity.months.length}, minmax(0, 1fr))` }} aria-hidden="true">
               {model.activity.months.map((month) => <div key={month.startMs} className="flex h-full items-end justify-center gap-1.5 sm:gap-3">
                 {[{ count: month.invoices, className: "bg-chart-1" }, { count: month.bills, className: "bg-chart-2" }].map((bar, index) => <div key={index} className="flex h-full w-full max-w-7 flex-col justify-end gap-1">
-                  <span className="text-center text-[10px] tabular-nums text-muted-foreground">{bar.count || ""}</span><div className={`rounded-t-sm ${bar.className}`} style={{ height: `${bar.count / activityMax * 82}%` }} />
+                  <span className="text-center text-[11px] tabular-nums text-muted-foreground">{bar.count || ""}</span><div className={`rounded-t-sm ${bar.className}`} style={{ height: `${bar.count / activityMax * 82}%` }} />
                 </div>)}
               </div>)}
             </div>
-            <div className="mt-2 grid grid-cols-6 gap-3 text-center text-[11px] text-muted-foreground sm:gap-6" aria-hidden="true">{model.activity.months.map((month) => <span key={month.startMs}>{activityMonthLabel(month.startMs)}</span>)}</div>
+            <div className="mt-2 flex flex-wrap justify-between gap-2 text-center text-[11px] text-muted-foreground" aria-hidden="true">{model.activity.months.map((month) => <span key={month.startMs}>{month.label}</span>)}</div>
           </div>}
           <div className="flex flex-wrap items-start justify-between gap-3 text-xs text-muted-foreground">
-            <p>{tr("activityPeriodHint", "Calendar months in UTC; the current month includes documents dated through today.")}</p>
+            <p>{tr("activityPeriodHint", "Adaptive reporting-calendar buckets in the selected analysis period; future postings excluded. Current queues and open balances are unaffected.")}</p>
             <details className="w-full">
-              <summary className="w-fit cursor-pointer rounded-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring">{tr("activityTable", "View monthly counts")}</summary>
+              <summary className="w-fit cursor-pointer rounded-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring">{tr("activityTable", "View period counts")}</summary>
               <table className="mt-3 w-full text-right tabular-nums">
                 <caption className="sr-only">{tr("activityTitle", "Document activity")}</caption>
-                <thead><tr className="border-b"><th scope="col" className="py-2 text-left font-medium">{tr("activityMonth", "Month")}</th><th scope="col" className="py-2 font-medium">{tr("activityInvoices", "Customer invoices")}</th><th scope="col" className="py-2 font-medium">{tr("activityBills", "Vendor bills")}</th></tr></thead>
-                <tbody>{model.activity.months.map((month) => <tr key={month.startMs} className="border-b last:border-0"><th scope="row" className="py-2 text-left font-normal">{activityMonthLabel(month.startMs, true)}</th><td className="py-2">{month.invoices}</td><td className="py-2">{month.bills}</td></tr>)}</tbody>
+                <thead><tr className="border-b"><th scope="col" className="py-2 text-left font-medium">{tr("activityMonth", "Period")}</th><th scope="col" className="py-2 font-medium">{tr("activityInvoices", "Customer invoices")}</th><th scope="col" className="py-2 font-medium">{tr("activityBills", "Vendor bills")}</th></tr></thead>
+                <tbody>{model.activity.months.map((month) => <tr key={month.startMs} className="border-b last:border-0"><th scope="row" className="py-2 text-left font-normal">{month.label}</th><td className="py-2">{month.invoices}</td><td className="py-2">{month.bills}</td></tr>)}</tbody>
               </table>
             </details>
           </div>
@@ -224,7 +265,9 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
       </div>
     </section>
 
-    <section className="min-w-0 overflow-hidden rounded-xl border bg-card" aria-labelledby="accountant-recent-title">
+    </>}
+
+    <section className="min-w-0 overflow-hidden rounded-(--panel-radius) border bg-card" aria-labelledby="accountant-recent-title">
       <div className="flex items-center justify-between gap-3 border-b px-5 py-4"><div><h3 id="accountant-recent-title" className="font-semibold">{tr("recent", "Recent invoices and bills")}</h3><p className="mt-1 text-xs text-muted-foreground">{tr("recentHint", "Open a document to review its details and next action.")}</p></div><FileText className="size-4 shrink-0 text-muted-foreground" /></div>
       <div className="px-5">{stateNotice(model.recent)}{model.recent.state.status === "ready" && (model.recent.rows.length === 0
         ? <p className="py-8 text-center text-sm text-muted-foreground">{tr("noRecent", "Your invoices and bills will appear here.")}</p>

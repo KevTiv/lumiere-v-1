@@ -1,6 +1,7 @@
 //! Private local/S3 object-store boundary for managed DMS uploads.
 //!
-//! Flow: presign → PUT bytes → complete (size + sha-256 verify) → register via reducer.
+//! Flow: reserve → stage immutable bytes → inspect + verify → register via reducer.
+//! Inspection is scoped structural admission, never proof of benign intent.
 //! Stable managed URLs keep storage credentials and object keys behind authorization.
 
 use std::path::Path;
@@ -24,6 +25,7 @@ use crate::error::ApiError;
 use crate::evidence_ingestion::{configured_network_hosts, validate_network_url};
 use crate::query_exec::{execute_resource_query_for_company, resolve_membership_company_id};
 use crate::session::ApiSession;
+use crate::spreadsheet;
 use crate::state::AppState;
 use crate::trusted_context::TrustedOperationContext;
 use crate::web_session::{require_org, resolve_session, OrgSession};
@@ -31,8 +33,8 @@ use crate::web_session::{require_org, resolve_session, OrgSession};
 #[path = "document_blob_access.rs"]
 mod generated_access;
 use generated_access::{
-    branding_blob_is_visible, document_blob_is_visible, expense_receipt_blob_is_visible,
-    DocumentBlobScope,
+    branding_blob_is_visible, document_blob_is_visible, document_version_blob_is_visible,
+    expense_receipt_blob_is_visible, DocumentBlobScope,
 };
 
 #[path = "document_blob_policy.rs"]
@@ -41,11 +43,30 @@ use upload_policy::{
     creator_matches, require_upload_permission, validate_upload_purpose, BlobPurpose,
 };
 
+#[path = "document_blob_inspection.rs"]
+mod inspection;
+pub(crate) use inspection::BlobInspectionReceipt;
+use inspection::{
+    ensure_inspected_blob, inspect_blob, maximum_profile_bytes, require_ai_eligibility,
+    validate_file_declaration,
+};
+
 #[cfg(test)]
 #[path = "document_blob_route_tests.rs"]
 mod route_tests;
 
 const MAX_UPLOAD_BYTES: u64 = 50 * 1024 * 1024; // 50 MiB pilot cap
+
+#[path = "document_archive.rs"]
+mod archive;
+
+#[path = "document_publications.rs"]
+mod publications;
+
+#[path = "document_upload_receipts.rs"]
+pub(crate) mod upload_receipts;
+pub(crate) use upload_receipts::record_indexing_receipt;
+use upload_receipts::{receipt, submission_object_id, UploadRegistration};
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -73,6 +94,12 @@ struct BlobMeta {
     completed: bool,
     actual_size: Option<u64>,
     actual_checksum: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    submission_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    registration: Option<UploadRegistration>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    inspection: Option<BlobInspectionReceipt>,
 }
 
 impl BlobMeta {
@@ -100,6 +127,8 @@ struct PresignBody {
     residency: Option<String>,
     #[serde(default)]
     purpose: BlobPurpose,
+    submission_id: Option<String>,
+    registration: Option<UploadRegistration>,
 }
 
 #[derive(Debug, Serialize)]
@@ -109,10 +138,11 @@ struct PresignResponse {
     upload_url: String,
     public_url: String,
     headers: serde_json::Map<String, serde_json::Value>,
+    completed: bool,
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct CompleteBody {
     object_key: String,
     checksum: String,
@@ -127,6 +157,7 @@ struct CompleteResponse {
     checksum: String,
     mimetype: String,
     file_name: String,
+    inspection: BlobInspectionReceipt,
 }
 
 #[derive(Debug, Deserialize)]
@@ -137,13 +168,29 @@ struct ObjectPath {
 }
 
 #[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct BlobDownloadQuery {
     sha256: Option<String>,
+    preview: Option<bool>,
+    document_id: Option<u64>,
+    version_id: Option<u64>,
+    company_id: Option<u64>,
+}
+
+#[derive(Clone, Copy)]
+enum BlobReadSelection {
+    Any,
+    Document(u64),
+    Current(u64),
+    Version { document_id: u64, version_id: u64 },
 }
 
 pub fn blob_router() -> Router<Arc<AppState>> {
     Router::new()
+        .merge(publications::router())
+        .route("/documents/archive", get(archive::download))
         .route("/documents/blobs/presign", post(presign))
+        .route("/documents/blobs/receipt", get(receipt))
         .route(
             "/documents/blobs/upload/:organization_id/:residency/:object_id",
             put(upload).layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES as usize)),
@@ -190,6 +237,12 @@ async fn import_network(
         "network ingestion company scope mismatch",
     )
     .await?;
+    let privacy = crate::routes::ai_privacy::resolve_effective(&state, &context).await?;
+    if !privacy.permits_external_web() {
+        return Err(ApiError::Forbidden(
+            "The company's privacy policy blocks network document imports. Upload the file directly.".into(),
+        ));
+    }
     let hosts = configured_network_hosts()?;
     let source_url = validate_network_url(&body.source_url, &hosts)?;
     let client = reqwest::Client::builder()
@@ -201,11 +254,11 @@ async fn import_network(
         .get(source_url.clone())
         .header(
             header::ACCEPT,
-            "application/pdf,text/plain,text/html,application/json,application/xml",
+            "application/pdf,text/plain,text/csv,text/markdown,application/json,image/png,image/jpeg,image/webp,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
         .send()
         .await
-        .map_err(ApiError::unavailable)?;
+        .map_err(|_| ApiError::Unavailable("Network document source is unavailable".into()))?;
     if response.status().is_redirection() || !response.status().is_success() {
         return Err(ApiError::UnavailableSource(anyhow::anyhow!(
             "network evidence source returned {}",
@@ -230,9 +283,31 @@ async fn import_network(
         .unwrap_or("application/octet-stream")
         .trim()
         .to_ascii_lowercase();
+    let file_name = body.file_name.unwrap_or_else(|| {
+        source_url
+            .path_segments()
+            .and_then(Iterator::last)
+            .filter(|name| !name.is_empty())
+            .unwrap_or("network-source.bin")
+            .to_owned()
+    });
+    validate_file_declaration(&file_name, &content_type)?;
+    let profile_limit = maximum_profile_bytes(&content_type);
+    if response
+        .content_length()
+        .is_some_and(|length| length > profile_limit)
+    {
+        return Err(ApiError::Unprocessable(
+            "network source exceeds its inspection profile limit".into(),
+        ));
+    }
     let mut bytes = Vec::with_capacity(response.content_length().unwrap_or(0) as usize);
-    while let Some(chunk) = response.chunk().await.map_err(ApiError::unavailable)? {
-        if bytes.len().saturating_add(chunk.len()) > MAX_UPLOAD_BYTES as usize {
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| ApiError::Unavailable("Network document source could not be read".into()))?
+    {
+        if bytes.len().saturating_add(chunk.len()) > profile_limit as usize {
             return Err(ApiError::Unprocessable(
                 "network source exceeds the blob size limit".into(),
             ));
@@ -243,14 +318,6 @@ async fn import_network(
         return Err(ApiError::Unprocessable("network source is empty".into()));
     }
 
-    let file_name = body.file_name.unwrap_or_else(|| {
-        source_url
-            .path_segments()
-            .and_then(Iterator::last)
-            .filter(|name| !name.is_empty())
-            .unwrap_or("network-source.bin")
-            .to_owned()
-    });
     let file_name = sanitize_file_name(&file_name);
     let residency = "network".to_string();
     let mut id_bytes = [0u8; 16];
@@ -259,31 +326,32 @@ async fn import_network(
     let object_key = format!("org-{organization_id}/{residency}/{object_id}");
     let store = &state.config.document_blob_store;
     let (bin_path, meta_path) = object_keys(organization_id, &object_id, &residency);
-    storage::put_immutable(store, &bin_path, &bytes, &content_type).await?;
     let checksum = hex::encode(Sha256::digest(&bytes));
-    create_meta(
-        store,
-        &meta_path,
-        &BlobMeta {
-            organization_id,
-            company_id: Some(company_id),
-            object_key: object_key.clone(),
-            file_name: file_name.clone(),
-            content_type: content_type.clone(),
-            expected_size: bytes.len() as u64,
-            expected_checksum: Some(checksum.clone()),
-            residency: Some(residency.clone()),
-            source_url: Some(source_url.to_string()),
-            created_by: Some(session.identity_hex.clone()),
-            purpose: BlobPurpose::Document,
-            generated_pdf: false,
-            generated_by: None,
-            completed: true,
-            actual_size: Some(bytes.len() as u64),
-            actual_checksum: Some(checksum.clone()),
-        },
-    )
-    .await?;
+    let mut meta = BlobMeta {
+        organization_id,
+        company_id: Some(company_id),
+        object_key: object_key.clone(),
+        file_name: file_name.clone(),
+        content_type: content_type.clone(),
+        expected_size: bytes.len() as u64,
+        expected_checksum: Some(checksum.clone()),
+        residency: Some(residency.clone()),
+        source_url: Some(source_url.to_string()),
+        created_by: Some(session.identity_hex.clone()),
+        purpose: BlobPurpose::Document,
+        generated_pdf: false,
+        generated_by: None,
+        completed: true,
+        actual_size: Some(bytes.len() as u64),
+        actual_checksum: Some(checksum.clone()),
+        submission_id: None,
+        registration: None,
+        inspection: None,
+    };
+    let inspection = inspect_blob(&meta, &bytes).await?;
+    meta.inspection = Some(inspection.clone());
+    storage::put_immutable(store, &bin_path, &bytes, &content_type).await?;
+    create_meta(store, &meta_path, &meta).await?;
     Ok(Json(CompleteResponse {
         url: format!("/api/documents/blobs/object/{organization_id}/{residency}/{object_id}"),
         object_key,
@@ -291,6 +359,7 @@ async fn import_network(
         checksum,
         mimetype: content_type.clone(),
         file_name,
+        inspection,
     }))
 }
 
@@ -401,6 +470,7 @@ pub(crate) struct CompletedBlob {
     pub checksum: String,
     pub source_url: Option<String>,
     pub bytes: Vec<u8>,
+    pub inspection: BlobInspectionReceipt,
 }
 
 /// The immutable bytes produced by a server renderer, ready for document registration.
@@ -436,9 +506,8 @@ pub(crate) async fn store_generated_pdf(
     let object_id = hex::encode(id_bytes);
     let residency = "generated";
     let (bin_path, meta_path) = object_keys(organization_id, &object_id, residency);
-    storage::put_immutable(store, &bin_path, bytes, "application/pdf").await?;
     let checksum = hex::encode(Sha256::digest(bytes));
-    let meta = BlobMeta {
+    let mut meta = BlobMeta {
         organization_id,
         company_id: Some(company_id),
         object_key: format!("org-{organization_id}/{residency}/{object_id}"),
@@ -455,7 +524,12 @@ pub(crate) async fn store_generated_pdf(
         completed: true,
         actual_size: Some(bytes.len() as u64),
         actual_checksum: Some(checksum.clone()),
+        submission_id: None,
+        registration: None,
+        inspection: None,
     };
+    meta.inspection = Some(inspect_blob(&meta, bytes).await?);
+    storage::put_immutable(store, &bin_path, bytes, "application/pdf").await?;
     create_meta(store, &meta_path, &meta).await?;
     Ok(GeneratedPdfBlob {
         url: format!("/api/documents/blobs/object/{organization_id}/{residency}/{object_id}"),
@@ -480,7 +554,7 @@ pub(crate) async fn read_authorized_review_receipt(
     }
     let store = &state.config.document_blob_store;
     let (bin_path, meta_path) = object_keys(org, &object_id, &residency);
-    let meta = read_meta(store, &meta_path).await?;
+    let mut meta = read_meta(store, &meta_path).await?;
     if !meta.completed
         || meta.organization_id != org
         || meta.company_id != Some(company_id)
@@ -491,7 +565,7 @@ pub(crate) async fn read_authorized_review_receipt(
     }
     require_blob_company(state, session, meta.company_id).await?;
     let url = managed_blob_url(org, object_key)?;
-    require_blob_read(state, session, &meta, &url, None, None).await?;
+    require_blob_read(state, session, &meta, &url, None, BlobReadSelection::Any).await?;
     let bytes = storage::read(store, &bin_path, MAX_UPLOAD_BYTES)
         .await?
         .ok_or_else(|| ApiError::NotFound("receipt bytes not found".into()))?;
@@ -500,12 +574,16 @@ pub(crate) async fn read_authorized_review_receipt(
         .as_deref()
         .ok_or_else(|| ApiError::Conflict("receipt checksum unavailable".into()))?;
     verify_pinned_download(&meta, &bytes, org, checksum)?;
+    let checksum = checksum.to_owned();
+    let inspection = ensure_inspected_blob(store, &meta_path, &mut meta, &bytes).await?;
+    require_ai_eligibility(&inspection)?;
     Ok(CompletedBlob {
         object_key: meta.object_key,
         content_type: meta.content_type,
-        checksum: checksum.to_owned(),
+        checksum,
         source_url: meta.source_url,
         bytes,
+        inspection,
     })
 }
 
@@ -524,7 +602,7 @@ pub(crate) async fn read_authorized_document_blob(
     }
     let store = &state.config.document_blob_store;
     let (bin_path, meta_path) = object_keys(organization_id, &object_id, &residency);
-    let meta = read_meta(store, &meta_path).await?;
+    let mut meta = read_meta(store, &meta_path).await?;
     if !meta.completed
         || meta.organization_id != organization_id
         || meta.company_id != Some(expected_company_id)
@@ -534,7 +612,15 @@ pub(crate) async fn read_authorized_document_blob(
         return Err(ApiError::NotFound("document blob not found".into()));
     }
     require_blob_company(state, session, meta.company_id).await?;
-    require_blob_read(state, session, &meta, object_url, None, Some(document_id)).await?;
+    require_blob_read(
+        state,
+        session,
+        &meta,
+        object_url,
+        None,
+        BlobReadSelection::Document(document_id),
+    )
+    .await?;
     let bytes = storage::read(store, &bin_path, MAX_UPLOAD_BYTES)
         .await?
         .ok_or_else(|| ApiError::NotFound("blob bytes not found".into()))?;
@@ -543,12 +629,277 @@ pub(crate) async fn read_authorized_document_blob(
         .as_deref()
         .ok_or_else(|| ApiError::NotFound("blob checksum is unavailable".into()))?;
     verify_pinned_download(&meta, &bytes, organization_id, checksum)?;
+    let checksum = checksum.to_owned();
+    let inspection = ensure_inspected_blob(store, &meta_path, &mut meta, &bytes).await?;
+    require_ai_eligibility(&inspection)?;
     Ok(CompletedBlob {
         object_key: meta.object_key,
         content_type: meta.content_type,
-        checksum: checksum.to_owned(),
+        checksum,
         source_url: meta.source_url,
         bytes,
+        inspection,
+    })
+}
+
+/// Authorize the exact parent and version on every request, including cache hits.
+pub(crate) async fn read_authorized_spreadsheet(
+    state: &AppState,
+    session: &ApiSession,
+    requested_company_id: Option<u64>,
+    document_id: u64,
+    version_id: Option<u64>,
+    pinned_checksum: Option<&str>,
+) -> Result<(spreadsheet::Source, Arc<spreadsheet::Workbook>), ApiError> {
+    let read = authorize_spreadsheet(
+        state,
+        session,
+        requested_company_id,
+        document_id,
+        version_id,
+        pinned_checksum,
+    )
+    .await?;
+    let cache_key = spreadsheet::CacheKey {
+        organization_id: read.context.organization_id(),
+        company_id: read.meta.company_id,
+        document_id,
+        version_id: read.exact_version_id,
+        object_key: read.meta.object_key.clone(),
+        checksum: read.source.checksum.clone(),
+        content_type: read.meta.content_type.clone(),
+    };
+    read.context
+        .require_current_placement(&state.organization_placements)?;
+    if let Some(workbook) = spreadsheet::cached(&cache_key) {
+        return Ok((read.source, workbook));
+    }
+
+    let mut read = read;
+    let (bytes, _) = read.load_bytes(state).await?;
+    let workbook = Arc::new(spreadsheet::Workbook::read(&read.meta.content_type, bytes).await?);
+    read.revalidate(state, requested_company_id, document_id, version_id)
+        .await?;
+    spreadsheet::cache(cache_key, Arc::clone(&workbook));
+    Ok((read.source, workbook))
+}
+
+/// Prove that the exact version and checksum can be linked for this viewer
+/// without parsing the workbook again.
+pub(crate) async fn authorized_spreadsheet_version_company(
+    state: &AppState,
+    session: &ApiSession,
+    company_id: u64,
+    document_id: u64,
+    version_id: u64,
+    checksum: &str,
+) -> Result<Option<u64>, ApiError> {
+    let read = authorize_spreadsheet(
+        state,
+        session,
+        Some(company_id),
+        document_id,
+        Some(version_id),
+        Some(checksum),
+    )
+    .await?;
+    read.context
+        .require_current_placement(&state.organization_placements)?;
+    Ok(read.meta.company_id)
+}
+
+/// Read the authorized immutable source bytes before applying a caller's
+/// narrower processing policy, such as strict values-only workbook import.
+pub(crate) async fn read_authorized_spreadsheet_source(
+    state: &AppState,
+    session: &ApiSession,
+    requested_company_id: Option<u64>,
+    document_id: u64,
+    version_id: Option<u64>,
+    pinned_checksum: Option<&str>,
+) -> Result<(spreadsheet::Source, CompletedBlob), ApiError> {
+    let mut read = authorize_spreadsheet(
+        state,
+        session,
+        requested_company_id,
+        document_id,
+        version_id,
+        pinned_checksum,
+    )
+    .await?;
+    let (bytes, inspection) = read.load_bytes(state).await?;
+    read.revalidate(state, requested_company_id, document_id, version_id)
+        .await?;
+    let blob = CompletedBlob {
+        object_key: read.meta.object_key,
+        content_type: read.meta.content_type,
+        checksum: read.source.checksum.clone(),
+        source_url: read.meta.source_url,
+        bytes,
+        inspection,
+    };
+    Ok((read.source, blob))
+}
+
+struct SpreadsheetRead {
+    context: TrustedOperationContext,
+    parent: serde_json::Value,
+    version: Option<serde_json::Value>,
+    exact_version_id: u64,
+    source: spreadsheet::Source,
+    meta: BlobMeta,
+    meta_path: String,
+    bin_path: String,
+    limit: u64,
+}
+
+impl SpreadsheetRead {
+    async fn load_bytes(
+        &mut self,
+        state: &AppState,
+    ) -> Result<(Vec<u8>, BlobInspectionReceipt), ApiError> {
+        let store = &state.config.document_blob_store;
+        let bytes = storage::read(store, &self.bin_path, self.limit)
+            .await?
+            .ok_or_else(|| ApiError::NotFound("Spreadsheet bytes not found".into()))?;
+        verify_pinned_download(
+            &self.meta,
+            &bytes,
+            self.context.organization_id(),
+            &self.source.checksum,
+        )?;
+        let inspection =
+            ensure_inspected_blob(store, &self.meta_path, &mut self.meta, &bytes).await?;
+        Ok((bytes, inspection))
+    }
+
+    async fn revalidate(
+        &self,
+        state: &AppState,
+        requested_company_id: Option<u64>,
+        document_id: u64,
+        version_id: Option<u64>,
+    ) -> Result<(), ApiError> {
+        let (parent, version) = crate::query_exec::read_spreadsheet_document_rows(
+            &self.context,
+            requested_company_id,
+            document_id,
+            version_id,
+        )
+        .await?;
+        if parent != self.parent || version != self.version {
+            return Err(ApiError::Conflict("Spreadsheet version has changed".into()));
+        }
+        self.context
+            .require_current_placement(&state.organization_placements)
+    }
+}
+
+async fn authorize_spreadsheet(
+    state: &AppState,
+    session: &ApiSession,
+    requested_company_id: Option<u64>,
+    document_id: u64,
+    version_id: Option<u64>,
+    pinned_checksum: Option<&str>,
+) -> Result<SpreadsheetRead, ApiError> {
+    let context = TrustedOperationContext::for_resource_read(state, session)?;
+    let organization_id = context.organization_id();
+    if let Some(checksum) = pinned_checksum {
+        validate_pinned_checksum(checksum)?;
+    }
+    let (parent, version) = crate::query_exec::read_spreadsheet_document_rows(
+        &context,
+        requested_company_id,
+        document_id,
+        version_id,
+    )
+    .await?;
+    let source_row = version.as_ref().unwrap_or(&parent);
+    let exact_version_id = match version_id {
+        Some(version_id) => version_id,
+        None => crate::query_exec::row_u64(&parent, "currentVersionId", "current_version_id")
+            .ok()
+            .flatten()
+            .filter(|id| *id != 0)
+            .ok_or_else(|| ApiError::NotFound("Current spreadsheet version not found".into()))?,
+    };
+    let object_url = source_row
+        .get("url")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| ApiError::Unprocessable("Spreadsheet has no managed source".into()))?;
+    let checksum = source_row
+        .get("checksum")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| ApiError::Conflict("Spreadsheet checksum is unavailable".into()))?;
+    validate_pinned_checksum(checksum)?;
+    if pinned_checksum.is_some_and(|pinned| pinned != checksum) {
+        return Err(ApiError::Conflict("Spreadsheet version has changed".into()));
+    }
+    let key = completed_blob_key(object_url)?;
+    let (key_organization_id, residency, object_id) = parse_object_key(&key)?;
+    if key_organization_id != organization_id {
+        return Err(ApiError::NotFound("Spreadsheet not found".into()));
+    }
+    let store = &state.config.document_blob_store;
+    let (bin_path, meta_path) = object_keys(organization_id, &object_id, &residency);
+    let meta = read_meta(store, &meta_path).await?;
+    let company_id = crate::query_exec::row_u64(&parent, "companyId", "company_id")
+        .map_err(ApiError::Internal)?;
+    let scope = DocumentBlobScope {
+        organization_id,
+        company_id,
+        creator_identity: meta.creator_identity(),
+        url: object_url,
+        checksum,
+    };
+    if !meta.completed
+        || meta.organization_id != organization_id
+        || meta.company_id != company_id
+        || meta.object_key != key
+        || meta.purpose != BlobPurpose::Document
+        || meta.actual_checksum.as_deref() != Some(checksum)
+        || !document_blob_is_visible(
+            &scope,
+            Some(context.field_access()),
+            std::slice::from_ref(&parent),
+            version.as_slice(),
+        )
+    {
+        return Err(ApiError::NotFound("Spreadsheet not found".into()));
+    }
+    if !matches!(
+        meta.content_type.as_str(),
+        "text/csv" | "application/csv" | spreadsheet::XLSX_CONTENT_TYPE
+    ) {
+        return Err(ApiError::UnsupportedMediaType(
+            "File is not a supported spreadsheet".into(),
+        ));
+    }
+    let limit = maximum_profile_bytes(&meta.content_type);
+    if !meta
+        .actual_size
+        .is_some_and(|size| size > 0 && size <= limit)
+    {
+        return Err(ApiError::Unprocessable(
+            "Spreadsheet exceeds its file size limit".into(),
+        ));
+    }
+    let source = spreadsheet::Source {
+        document_id: document_id.to_string(),
+        version_id: exact_version_id.to_string(),
+        checksum: checksum.to_owned(),
+    };
+    Ok(SpreadsheetRead {
+        context,
+        parent,
+        version,
+        exact_version_id,
+        source,
+        meta,
+        meta_path,
+        bin_path,
+        limit,
     })
 }
 
@@ -646,7 +997,7 @@ async fn read_completed_scoped_blob(
         return Err(ApiError::Forbidden("organization mismatch".into()));
     }
     let (bin_path, meta_path) = object_keys(organization_id, &object_id, &residency);
-    let meta = read_meta(store, &meta_path).await?;
+    let mut meta = read_meta(store, &meta_path).await?;
     let company_allowed = meta.company_id == Some(expected_company_id)
         || (allow_organization_owned && meta.company_id.is_none());
     if !meta.completed
@@ -695,12 +1046,14 @@ async fn read_completed_scoped_blob(
             "server-owned blob integrity check failed".into(),
         ));
     }
+    let inspection = ensure_inspected_blob(store, &meta_path, &mut meta, &bytes).await?;
     Ok(CompletedBlob {
         object_key: meta.object_key,
         content_type: meta.content_type,
         checksum,
         source_url: meta.source_url,
         bytes,
+        inspection,
     })
 }
 
@@ -719,6 +1072,7 @@ fn validate_branding_raster(content_type: &str, bytes: &[u8]) -> Result<(), ApiE
                 && bytes.len() >= 45
                 && bytes.ends_with(b"\0\0\0\0IEND\xaeB`\x82") =>
         {
+            inspection::validate_static_png(bytes)?;
             let width = bytes
                 .get(16..20)
                 .and_then(|value| <[u8; 4]>::try_from(value).ok())
@@ -842,12 +1196,26 @@ async fn require_blob_upload(
     {
         return Err(ApiError::NotFound("upload reservation not found".into()));
     }
-    require_upload_permission(
-        session.field_access.as_ref(),
-        organization_id,
-        &session.identity_hex,
-        meta.purpose,
-    )?;
+    if let Some(registration) = meta
+        .registration
+        .as_ref()
+        .filter(|registration| registration.version_document_id.is_some())
+    {
+        if meta.purpose != BlobPurpose::Document {
+            return Err(ApiError::Forbidden(
+                "version uploads require the document purpose".into(),
+            ));
+        }
+        upload_receipts::require_version_upload(state, session, meta.company_id, registration)
+            .await?;
+    } else {
+        require_upload_permission(
+            session.field_access.as_ref(),
+            organization_id,
+            &session.identity_hex,
+            meta.purpose,
+        )?;
+    }
     validate_upload_purpose(
         meta.purpose,
         &meta.content_type,
@@ -876,15 +1244,33 @@ async fn presign(
             "file exceeds max size of {MAX_UPLOAD_BYTES} bytes"
         )));
     }
-    if body.content_type.trim().is_empty() {
-        return Err(ApiError::Unprocessable("content_type is required".into()));
+    validate_file_declaration(&body.file_name, body.content_type.trim())?;
+    if body.content_length > maximum_profile_bytes(body.content_type.trim()) {
+        return Err(ApiError::Unprocessable(
+            "file exceeds its inspection profile limit".into(),
+        ));
     }
-    require_upload_permission(
-        session.field_access.as_ref(),
-        org_id,
-        &session.identity_hex,
-        body.purpose,
-    )?;
+    if let Some(registration) = body
+        .registration
+        .as_ref()
+        .filter(|registration| registration.version_document_id.is_some())
+    {
+        if body.purpose != BlobPurpose::Document {
+            return Err(ApiError::Forbidden(
+                "version uploads require the document purpose".into(),
+            ));
+        }
+        registration.validate()?;
+        upload_receipts::require_version_upload(&state, &session, body.company_id, registration)
+            .await?;
+    } else {
+        require_upload_permission(
+            session.field_access.as_ref(),
+            org_id,
+            &session.identity_hex,
+            body.purpose,
+        )?;
+    }
     validate_upload_purpose(
         body.purpose,
         body.content_type.trim(),
@@ -898,9 +1284,34 @@ async fn presign(
     };
 
     let residency = residency_segment(body.residency.as_deref());
-    let mut id_bytes = [0u8; 16];
-    rand::thread_rng().fill_bytes(&mut id_bytes);
-    let object_id = hex::encode(id_bytes);
+    let object_id = if let Some(submission_id) = body.submission_id.as_deref() {
+        if body.purpose != BlobPurpose::Document || expected_checksum.is_none() {
+            return Err(ApiError::Unprocessable(
+                "document submissions require a checksum".into(),
+            ));
+        }
+        body.registration
+            .as_ref()
+            .ok_or_else(|| {
+                ApiError::Unprocessable("document submission details are required".into())
+            })?
+            .validate()?;
+        submission_object_id(
+            org_id,
+            body.company_id,
+            &session.identity_hex,
+            submission_id,
+        )?
+    } else {
+        if body.registration.is_some() {
+            return Err(ApiError::Unprocessable(
+                "submissionId is required with document details".into(),
+            ));
+        }
+        let mut id_bytes = [0u8; 16];
+        rand::thread_rng().fill_bytes(&mut id_bytes);
+        hex::encode(id_bytes)
+    };
     let object_key = format!("org-{org_id}/{residency}/{object_id}");
     let file_name = sanitize_file_name(&body.file_name);
 
@@ -922,8 +1333,18 @@ async fn presign(
         completed: false,
         actual_size: None,
         actual_checksum: None,
+        submission_id: body.submission_id.clone(),
+        registration: body
+            .registration
+            .clone()
+            .map(|registration| registration.with_provenance(&session.identity_hex, &object_key))
+            .transpose()?,
+        inspection: None,
     };
-    create_meta(&state.config.document_blob_store, &meta_path, &meta).await?;
+    // A submission reserves one exact request. Retrying a lost reply must not
+    // replace completed metadata or allocate another object.
+    let meta =
+        upload_receipts::reserve(&state.config.document_blob_store, &meta_path, meta).await?;
 
     // Same-origin `/api/...` paths so Next BFF can forward cookies to api-server `/v1/...`.
     let upload_url = format!("/api/documents/blobs/upload/{org_id}/{residency}/{object_id}");
@@ -940,6 +1361,7 @@ async fn presign(
         upload_url,
         public_url,
         headers: headers_map,
+        completed: meta.completed,
     }))
 }
 
@@ -1057,6 +1479,8 @@ async fn complete(
         validate_branding_raster(&meta.content_type, &bytes)?;
     }
 
+    let inspection = inspect_blob(&meta, &bytes).await?;
+    meta.inspection = Some(inspection.clone());
     meta.completed = true;
     meta.actual_size = Some(len);
     meta.actual_checksum = Some(digest.clone());
@@ -1071,6 +1495,7 @@ async fn complete(
         checksum: digest,
         mimetype: meta.content_type,
         file_name: meta.file_name,
+        inspection,
     }))
 }
 
@@ -1098,14 +1523,52 @@ async fn download(
     ))?;
     let store = &state.config.document_blob_store;
     let (bin_path, meta_path) = object_keys(path.organization_id, &object_id, &residency);
-    let meta = read_meta(store, &meta_path).await?;
+    let mut meta = read_meta(store, &meta_path).await?;
     let object_key = format!("org-{org_id}/{residency}/{object_id}");
     if !meta.completed || meta.organization_id != org_id || meta.object_key != object_key {
         return Err(ApiError::NotFound("completed blob not found".into()));
     }
+    let preview = query.preview.unwrap_or(false);
+    let selection = if preview {
+        if query.sha256.is_none() || query.company_id == Some(0) || query.version_id == Some(0) {
+            return Err(ApiError::BadRequest(
+                "Document preview requires a pinned file version".into(),
+            ));
+        }
+        let document_id = query.document_id.filter(|id| *id > 0).ok_or_else(|| {
+            ApiError::BadRequest("Document preview requires a document ID".into())
+        })?;
+        if meta.purpose != BlobPurpose::Document
+            || meta
+                .company_id
+                .is_some_and(|company| query.company_id != Some(company))
+        {
+            return Err(ApiError::NotFound("document blob not found".into()));
+        }
+        if meta.company_id.is_none() {
+            require_blob_company(&state, &session, query.company_id).await?;
+        }
+        match query.version_id {
+            Some(version_id) => BlobReadSelection::Version {
+                document_id,
+                version_id,
+            },
+            None => BlobReadSelection::Current(document_id),
+        }
+    } else {
+        BlobReadSelection::Any
+    };
     require_blob_company(&state, &session, meta.company_id).await?;
     let url = format!("/api/documents/blobs/object/{org_id}/{residency}/{object_id}");
-    require_blob_read(&state, &session, &meta, &url, query.sha256.as_deref(), None).await?;
+    require_blob_read(
+        &state,
+        &session,
+        &meta,
+        &url,
+        query.sha256.as_deref(),
+        selection,
+    )
+    .await?;
     let max_bytes = if meta.purpose == BlobPurpose::Branding {
         2 * 1024 * 1024
     } else {
@@ -1124,33 +1587,76 @@ async fn download(
         org_id,
         query.sha256.as_deref().unwrap_or(checksum),
     )?;
+    ensure_inspected_blob(store, &meta_path, &mut meta, &bytes).await?;
     if meta.purpose == BlobPurpose::Branding {
         validate_branding_raster(&meta.content_type, &bytes)?;
     }
 
-    let mut response = bytes.into_response();
+    let mut response = if preview {
+        let extracted = if meta.content_type == "application/pdf" {
+            let text = crate::document_pdf_preview::native_text(&bytes).await;
+            Json(serde_json::json!({
+                "sourceSha256": meta.actual_checksum,
+                "sourceSize": bytes.len(),
+                "preview": {"kind":"pdf", "text": text}
+            }))
+            .into_response()
+        } else {
+            Json(crate::file_extraction::inspect_office_preview(&bytes, &meta.content_type).await?)
+                .into_response()
+        };
+        // Parsing can outlive a version change or an access revocation.
+        let refreshed = resolve_session(&state, &headers, &cookies)
+            .await?
+            .ok_or(ApiError::Unauthorized)?;
+        if require_org(&refreshed)? != org_id || refreshed.identity_hex != session.identity_hex {
+            return Err(ApiError::Forbidden("document preview scope changed".into()));
+        }
+        require_blob_company(&state, &refreshed, meta.company_id).await?;
+        if meta.company_id.is_none() {
+            require_blob_company(&state, &refreshed, query.company_id).await?;
+        }
+        require_blob_read(
+            &state,
+            &refreshed,
+            &meta,
+            &url,
+            query.sha256.as_deref(),
+            selection,
+        )
+        .await?;
+        extracted
+    } else {
+        let mut response = bytes.into_response();
+        let headers_mut = response.headers_mut();
+        headers_mut.insert(
+            header::CONTENT_TYPE,
+            header::HeaderValue::from_str(&meta.content_type)
+                .unwrap_or_else(|_| header::HeaderValue::from_static("application/octet-stream")),
+        );
+        headers_mut.insert(
+            header::CONTENT_DISPOSITION,
+            header::HeaderValue::from_str(&format!(
+                "{}; filename=\"{}\"",
+                if meta.purpose == BlobPurpose::Branding {
+                    "inline"
+                } else {
+                    "attachment"
+                },
+                meta.file_name.replace('"', "")
+            ))
+            .unwrap_or_else(|_| header::HeaderValue::from_static("attachment")),
+        );
+        response
+    };
     let headers_mut = response.headers_mut();
-    headers_mut.insert(
-        header::CONTENT_TYPE,
-        header::HeaderValue::from_str(&meta.content_type)
-            .unwrap_or_else(|_| header::HeaderValue::from_static("application/octet-stream")),
-    );
-    headers_mut.insert(
-        header::CONTENT_DISPOSITION,
-        header::HeaderValue::from_str(&format!(
-            "{}; filename=\"{}\"",
-            if meta.purpose == BlobPurpose::Branding {
-                "inline"
-            } else {
-                "attachment"
-            },
-            meta.file_name.replace('"', "")
-        ))
-        .unwrap_or_else(|_| header::HeaderValue::from_static("attachment")),
-    );
     headers_mut.insert(
         header::CACHE_CONTROL,
         header::HeaderValue::from_static("private, no-store"),
+    );
+    headers_mut.insert(
+        header::CONTENT_SECURITY_POLICY,
+        header::HeaderValue::from_static("sandbox; default-src 'none'; base-uri 'none'"),
     );
     headers_mut.insert(
         header::X_CONTENT_TYPE_OPTIONS,
@@ -1167,7 +1673,7 @@ async fn require_blob_read(
     meta: &BlobMeta,
     url: &str,
     pinned_checksum: Option<&str>,
-    document_id: Option<u64>,
+    selection: BlobReadSelection,
 ) -> Result<(), ApiError> {
     let trusted = TrustedOperationContext::for_resource_read(state, session)?;
     let access = Some(trusted.field_access());
@@ -1206,23 +1712,31 @@ async fn require_blob_read(
                 ));
             }
             let mut documents = query("documents").await?;
+            let document_id = match selection {
+                BlobReadSelection::Any => None,
+                BlobReadSelection::Document(id) | BlobReadSelection::Current(id) => Some(id),
+                BlobReadSelection::Version { document_id, .. } => Some(document_id),
+            };
             if let Some(document_id) = document_id {
-                // Ingestion is bound to its exact source record. Another owned
-                // record for the same bytes cannot authorize a different source.
                 documents.retain(|row| {
                     crate::query_exec::row_u64(row, "id", "id").ok().flatten() == Some(document_id)
                 });
             }
-            if document_blob_is_visible(&scope, access, &documents, &[]) {
-                true
+            let current = !matches!(selection, BlobReadSelection::Version { .. })
+                && document_blob_is_visible(&scope, access, &documents, &[]);
+            if current || matches!(selection, BlobReadSelection::Current(_)) {
+                current
+            } else if stdb_auth::has_resource_read_permission(access, "document-versions") {
+                let mut versions = query("document-versions").await?;
+                if let BlobReadSelection::Version { version_id, .. } = selection {
+                    versions.retain(|row| {
+                        crate::query_exec::row_u64(row, "id", "id").ok().flatten()
+                            == Some(version_id)
+                    });
+                }
+                document_version_blob_is_visible(&scope, access, &documents, &versions)
             } else {
-                let versions =
-                    if stdb_auth::has_resource_read_permission(access, "document-versions") {
-                        query("document-versions").await?
-                    } else {
-                        Vec::new()
-                    };
-                document_blob_is_visible(&scope, access, &documents, &versions)
+                false
             }
         }
         BlobPurpose::ExpenseReceipt => {
@@ -1323,7 +1837,7 @@ mod tests {
         let root =
             std::env::temp_dir().join(format!("lumiere-generated-{}", rand::random::<u64>()));
         let store = DocumentBlobStoreConfig::Local { root: root.clone() };
-        let bytes = b"%PDF-1.7\ngenerated quotation test";
+        let bytes = b"%PDF-1.7\ngenerated quotation test\n%%EOF";
         let actor = "a".repeat(64);
         let generated = store_generated_pdf(&store, 7, 3, &actor, "quotation.pdf", bytes)
             .await
@@ -1350,9 +1864,16 @@ mod tests {
                 .await
                 .is_err()
         );
-        let next = store_generated_pdf(&store, 7, 3, &actor, "quotation.pdf", b"%PDF-1.7\nchanged")
-            .await
-            .expect("new output");
+        let next = store_generated_pdf(
+            &store,
+            7,
+            3,
+            &actor,
+            "quotation.pdf",
+            b"%PDF-1.7\nchanged\n%%EOF",
+        )
+        .await
+        .expect("new output");
         assert_ne!(generated.url, next.url);
         assert_eq!(
             read_completed_blob(&store, 7, 3, &generated.url)
@@ -1401,6 +1922,9 @@ mod tests {
                 completed,
                 actual_size: Some(bytes.len() as u64),
                 actual_checksum: Some(checksum.clone()),
+                submission_id: None,
+                registration: None,
+                inspection: None,
             };
             write_fixture_meta(&meta_path, &meta).expect("fixture metadata");
             fs::write(&bin, bytes).expect("fixture PNG");

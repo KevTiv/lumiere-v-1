@@ -444,6 +444,11 @@ fn canonical_delta_statement(table: &str, statement: &str, version: u32) -> Resu
         .strip_prefix(&alter_prefix)
         .and_then(|value| value.strip_suffix(';'))
     {
+        // The migration fills existing chat rows with the legacy turn marker.
+        // The generated schema describes column shape without data defaults.
+        if table == "ai_chat_message" && definition == "\"turn_id\" TEXT NOT NULL DEFAULT ''" {
+            return Ok(Some("    \"turn_id\" TEXT NOT NULL,".into()));
+        }
         return Ok(Some(format!("    {definition},")));
     }
 
@@ -525,6 +530,10 @@ fn is_authored_column_addition(table: &str, line: &str) -> bool {
             | (
                 "company_country_pack",
                 "    \"pinned_pack_version\" TEXT NOT NULL"
+            )
+            | (
+                "ai_chat_session",
+                "    \"last_message_micros\" BIGINT NOT NULL"
             )
     )
 }
@@ -1276,6 +1285,19 @@ mod tests {
     }
 
     #[test]
+    fn chat_activity_migration_covers_only_the_non_nullable_microsecond_column() {
+        let column = "    \"last_message_micros\" BIGINT NOT NULL,";
+        assert!(is_authored_column_addition("ai_chat_session", column));
+        assert!(!is_authored_column_addition("ai_chat_message", column));
+        for other in ["BIGINT", "TEXT NOT NULL", "NUMERIC(20,0) NOT NULL"] {
+            assert!(!is_authored_column_addition(
+                "ai_chat_session",
+                &column.replace("BIGINT NOT NULL", other)
+            ));
+        }
+    }
+
+    #[test]
     fn country_pack_authored_columns_are_exactly_scoped() {
         for (table, definition) in [
             (
@@ -1416,7 +1438,7 @@ mod tests {
             &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("pg-migration-ledger"),
         )
         .unwrap();
-        assert_eq!(ledger.released.len(), 13);
+        assert_eq!(ledger.released.len(), 20);
         // The v0.3.80 migration 1 that existing databases recorded.
         assert_eq!(
             checksum(&ledger.released[0].sql),
@@ -1474,11 +1496,60 @@ mod tests {
             checksum(&ledger.released[12].sql),
             "sha256:4f75a0928ea64cf18ac4db7d86129509ec1a23ac114383dc1ea31ec93a9b9701"
         );
+        assert_eq!(ledger.released[13].version, 29);
+        assert_eq!(
+            checksum(&ledger.released[13].sql),
+            "sha256:67d31c68770fa0fa1c89be7e66b2b685e4fb036c300829ade7fcaa92517fd48a"
+        );
+        assert_eq!(ledger.released[14].version, 30);
+        assert_eq!(
+            checksum(&ledger.released[14].sql),
+            "sha256:c41a2d2cb7449cdc24f8b8162c6d6fa18c7162b1c939f9cacf4504672cb0499a"
+        );
+        assert_eq!(ledger.released[15].version, 33);
+        assert_eq!(
+            checksum(&ledger.released[15].sql),
+            "sha256:d11af0da114e9bb496cd6a29c42e80034765e4dfbcdfee760d183e9ee7ea2f2f"
+        );
+        assert_eq!(ledger.released[16].version, 35);
+        assert_eq!(
+            checksum(&ledger.released[16].sql),
+            "sha256:24a6a12283d50415869f0ee83830297a43b9264b63fe389edf4835b5f2ed4e20"
+        );
+        assert_eq!(ledger.released[17].version, 36);
+        assert_eq!(
+            checksum(&ledger.released[17].sql),
+            "sha256:eef4538410f2054d9e2597c3013de912f7a97f3aa9d47c8a3b08969e869e406f"
+        );
+        assert_eq!(ledger.released[18].version, 37);
+        assert_eq!(
+            checksum(&ledger.released[18].sql),
+            "sha256:bdc1f484e7e48ff1876e603c65c659494d4dfcbe8b186dc02d5a888a0a23ee8e"
+        );
+        assert_eq!(ledger.released[19].version, 43);
+        assert_eq!(
+            checksum(&ledger.released[19].sql),
+            "sha256:9b301671181f290f8bd58c33c8e200fc4eb74816f12e8f305ae4b1d595160f60"
+        );
         assert_eq!(
             (ledger.pending_version, ledger.pending_name.as_str()),
-            (29, "0029_durable_projection_delta")
+            (64, "0064_durable_projection_delta")
         );
     }
+    #[test]
+    fn assistant_turn_migration_covers_the_non_nullable_column_with_a_legacy_default() {
+        assert_eq!(
+            canonical_delta_statement(
+                "ai_chat_message",
+                "ALTER TABLE \"ai_chat_message\" ADD COLUMN IF NOT EXISTS \"turn_id\" TEXT NOT NULL DEFAULT '';",
+                43,
+            )
+            .unwrap()
+            .as_deref(),
+            Some("    \"turn_id\" TEXT NOT NULL,")
+        );
+    }
+
     #[test]
     fn an_authored_add_column_migration_covers_the_new_shape() {
         let original = fixture_manifest();

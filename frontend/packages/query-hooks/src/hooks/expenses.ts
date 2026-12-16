@@ -1,5 +1,6 @@
 "use client"
 
+import { accountMoveState, expenseSheetState } from "@lumiere/erp-shared/state-registry"
 
 import { decodeOperationDispatch } from "@lumiere/api-client"
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
@@ -351,18 +352,6 @@ export interface ExpenseSheetLifecycleRef extends CanonicalRecordRef {
   readonly reimbursementMoveId?: string
 }
 
-function expenseStateTag(value: unknown): string {
-  if (typeof value === "string") return value.toLowerCase()
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    if ("tag" in value) {
-      return String((value as { tag?: unknown }).tag ?? "").toLowerCase()
-    }
-    const keys = Object.keys(value)
-    if (keys.length === 1) return keys[0]!.toLowerCase()
-  }
-  return ""
-}
-
 function exactExpenseSheet(
   rows: readonly ExpenseSheetLifecycleProjection[],
   organizationId: bigint,
@@ -403,7 +392,7 @@ function exactPostedMove(
     row &&
       parseStrictU64(row.organizationId ?? row.organization_id) === organizationId &&
       parseStrictU64(row.companyId ?? row.company_id) === companyId &&
-      expenseStateTag(row.state) === "posted",
+      accountMoveState.id(row.state) === "Posted",
   )
 }
 
@@ -415,7 +404,7 @@ export function resolveExpenseSheetStateEffect(
   expectedState: "Submitted" | "Approved",
 ): ExpenseSheetLifecycleRef | null {
   const row = exactExpenseSheet(rows, organizationId, companyId, sheetId)
-  if (!row || expenseStateTag(row.state) !== expectedState.toLowerCase()) return null
+  if (!row || expenseSheetState.id(row.state) !== expectedState) return null
   return {
     resource: "expense-sheets",
     id: sheetId.toString(),
@@ -432,7 +421,7 @@ export function resolvePostedExpenseSheetEffect(
   sheetId: bigint,
 ): ExpenseSheetLifecycleRef | null {
   const row = exactExpenseSheet(sheets, organizationId, companyId, sheetId)
-  if (!row || expenseStateTag(row.state) !== "posted") return null
+  if (!row || expenseSheetState.id(row.state) !== "Posted") return null
   const moveId = parseStrictU64(row.accountMoveId ?? row.account_move_id)
   if (
     moveId == null ||
@@ -457,7 +446,7 @@ export function resolveReimbursedExpenseSheetEffect(
   sheetId: bigint,
 ): ExpenseSheetLifecycleRef | null {
   const row = exactExpenseSheet(sheets, organizationId, companyId, sheetId)
-  if (!row || expenseStateTag(row.state) !== "done") return null
+  if (!row || expenseSheetState.id(row.state) !== "Done") return null
   const accountMoveId = parseStrictU64(row.accountMoveId ?? row.account_move_id)
   const reimbursementMoveId = parseStrictU64(
     row.reimbursementMoveId ?? row.reimbursement_move_id,
@@ -811,14 +800,16 @@ export function useSetExpenseAllocations(organizationId: bigint) {
       params,
     }: {
       expenseId: string | number | bigint
-      params: SetExpenseAllocationsParams
+      params: SetExpenseAllocationsParams & { expectedSnapshot?: string }
     }) => {
-      const { urlPath, init } = stdbBffCommandPost("set_expense_allocations", { expenseId: expenseId, params: stdbParamsToJson(params) })
+      const { urlPath, init } = stdbBffCommandPost("set_expense_allocations", { expenseId: expenseId, params: stdbParamsToJson(params, "SetExpenseAllocationsParams") })
       const r = await apiFetch(urlPath, init)
       if (!r.ok) throw new Error(await parseCallErrorExpenses(r, 'Failed to set expense allocations'))
     },
-    onSuccess: () =>
-      void qc.invalidateQueries({ queryKey: ['expenses', rqBigIntKey(organizationId)] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['expenses', rqBigIntKey(organizationId)] })
+      void qc.invalidateQueries({ queryKey: ['expense-allocations', rqBigIntKey(organizationId)] })
+    },
   })
 }
 

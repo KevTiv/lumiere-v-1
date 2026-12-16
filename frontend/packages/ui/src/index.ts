@@ -2,6 +2,7 @@
 export * from "./components/missing-organization";
 export * from "./components/button";
 export * from "./components/dialog";
+export * from "./components/erp-modal";
 export * from "./components/input";
 export * from "./components/label";
 export * from "./components/theme-provider";
@@ -13,6 +14,10 @@ export { Form, FormItem, FormLabel, FormControl, FormDescription, FormMessage } 
 export * from "./components/toast";
 export * from "./components/toaster";
 export { Toaster as SonnerToaster } from "./components/sonner";
+export * from "./components/contextual-help";
+export * from "./components/workflow-progress-bar";
+export * from "./components/document-chain";
+export * from "./reports/report-context-bar";
 export * from "./hooks/use-mobile";
 export * from "./lib/utils";
 export * from "./lib/theme-colors";
@@ -123,9 +128,11 @@ export * from "./lib/iot-form-configs";
 // Dashboard pages & widgets
 export * from "./pages/dashboard-grid";
 export * from "./pages/dashboard-header";
+export * from "./components/history-period-select";
 export * from "./pages/notification-bell";
 export * from "./lib/notification-bell-model";
 export * from "./lib/dashboard-time-range";
+export * from "./lib/module-history-filter";
 export * from "./components/trend-badge";
 export * from "./components/kpi-strip";
 export * from "./lib/kpi-tiles";
@@ -215,6 +222,10 @@ export { mlSnippets, reportTemplates as notebookReportTemplates } from "./lib/no
 
 // Feature components
 export * from "./ai-chat/ai-chat-panel";
+export * from "./ai-chat/chat-history-panel";
+export * from "./ai-chat/action-skill-list";
+export * from "./ai-chat/chat-decision-card";
+export * from "./lib/chat-decision-types";
 export * from "./ai-chat/ai-action-draft-card";
 export * from "./ai-chat/ai-action-draft-diff-panel";
 export * from "./entry-table/entry-table-viewer";
@@ -337,6 +348,7 @@ export * from "./lib/module-url-filters";
 export * from "./pages/erp-command-palette";
 
 export * from "./entity-views/record-audit-tab";
+export * from "./entity-views/record-business-history";
 export * from "./entity-views/record-change-history";
 export * from "./entity-views/account-move-changes";
 export * from "./lib/audit-log-utils";
@@ -348,3 +360,8 @@ export { useUnsavedChangesGuard } from "./forms/use-unsaved-changes-guard"
 
 export { DashboardWidgetRenderer } from "./pages/dashboard-widget-renderer"
 export * from "./accounting-components/asset-depreciation-schedule";
+export * from "./lib/assistant-guide-types";
+export * from "./ai-chat/assistant-guide-viewer";
+
+export * from "./components/file-identity";
+export * from "./components/file-upload-field";

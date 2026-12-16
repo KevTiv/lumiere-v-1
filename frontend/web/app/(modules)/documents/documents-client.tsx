@@ -3,7 +3,22 @@ import { recordOptions, withLinkedPickers } from "@/lib/linked-options"
 import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useSearchParams } from "next/navigation"
+import Link from "next/link"
+import { guideLibraryHref } from "@/lib/assistant-guides"
+import { DocumentUploadReceipts } from "../../../components/document-upload-receipts"
+import { useManagedDocumentUpload } from "@/lib/use-managed-document-upload"
+import { DocumentPublicationPanel } from "../../../components/document-publication-panel"
+import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
+import { DocumentLibraryTree } from "../../../components/document-library-tree"
+import { DocumentArchiveDownload } from "../../../components/document-archive-download"
+import { DocumentViewerDialog } from "../../../components/document-viewer-dialog"
+import { documentViewerCompanyId } from "@/lib/document-viewer"
+import { useDeletedDocumentFolders, useDocumentLocationMutation } from "@lumiere/query-hooks/hooks/document-locations"
+import { documentFolderDestinations } from "./document-folder-gates"
+import { documentRegistrationFromParams } from "@/lib/document-upload-receipts"
+import { readRetentionPreview, type RetentionPreview } from "@lumiere/query-hooks/hooks/document-retention-preview"
+import { reviewRetentionPurgeScope, useRetentionPurgeAuthority } from "./retention-purge-review"
 import { useErpSession } from "@lumiere/erp-session"
 import { i18n, useTranslation } from "@lumiere/i18n"
 import {
@@ -44,14 +59,12 @@ import {
   useKnowledgeArticles,
   useKnowledgeCategories,
   useDocumentFolders,
-  useCreateDocumentWithRef,
   useUpdateDocument,
   useDeleteDocument,
   useRestoreDocument,
   useLockDocument,
   useUnlockDocument,
   useRecordDocumentView,
-  useAddDocumentVersion,
   useIngestDocumentEvidence,
   useSetDocumentRetention,
   usePurgeExpiredDocuments,
@@ -71,7 +84,6 @@ import {
   useCreateKnowledgeCategory,
   useCreateDocumentFolder,
   useUpdateDocumentFolder,
-  useDeleteDocumentFolder,
   useDocumentsCsvImportMutations,
   useAiDocumentProcessingJobs,
   useAiInsightsForOrg,
@@ -94,10 +106,7 @@ import {
   useUpdateDocumentTemplate,
   useCreateMailTemplate,
 } from "@lumiere/query-hooks/hooks/templates"
-import {
-  firstFileFromFormValue,
-  uploadDocumentBlob,
-} from "@/lib/document-blob-upload"
+import { firstFileFromFormValue } from "@/lib/document-blob-upload"
 import {
   toCreateDocumentParams,
   toCreateDocumentFolderParams,
@@ -105,23 +114,24 @@ import {
   toCreateKnowledgeArticleParams,
   toCreateKnowledgeCategoryParams,
   toCreateMailTemplateParams,
-  toAddDocumentVersionParams,
   toUpdateKnowledgeArticleParams,
   toUpdateDocumentFolderParams,
   toSetDocumentRetentionParams,
 } from "@/lib/documents-create-params"
-import { documentRecordHref, formatFileSize } from "./document-record"
+import { documentRecordHref } from "./document-record"
+import { FileIdentity } from "@lumiere/ui/components/file-identity"
+import { documentAttachmentLabel, documentFileIdentity, withDocumentsTablePresentation } from "./document-presentation"
 import { documentNameFromFile, toBrowserFiles, toBrowserFolders } from "./file-browser-rows"
 import { documentBrowserHref, documentBrowserRecordHref, documentBrowserState } from "./document-browser-navigation"
 import { FileBrowser } from "@lumiere/ui"
 import { useIdentityLabelMap } from "@lumiere/ui/hooks/use-identity-label-map"
-import { documentFolderCanBeDeleted } from "./document-folder-gates"
+import { useAuthorizedPeople } from "@/lib/use-authorized-people"
+import { articleMemberOptions, currentArticleMember } from "./article-member-options"
 import { withDefaultsFromRow } from "@/lib/prefill-form-config"
 import { DocumentTemplateDesignerDialog, customizableDocumentTemplate, type DocumentTemplateDesignSource } from "./document-template-designer-dialog"
 import {
   canDeleteKnowledgeCategory,
   canRemoveArticleMember,
-  parseMemberIdentity,
   parseRetentionDelaySeconds,
   toKnowledgeCategoryUpdateBody,
 } from "./knowledge-actions"
@@ -145,78 +155,12 @@ type DocumentRowAction =
   | { action: "uploadVersion"; row: Record<string, unknown>; form: FormConfig }
   | { action: "setRetention"; row: Record<string, unknown>; form: FormConfig }
   | { action: "updateArticle"; row: Record<string, unknown>; form: FormConfig }
-  | { action: "updateFolder"; row: Record<string, unknown>; form: FormConfig }
+  | { action: "updateFolder"; row: Record<string, unknown>; form: FormConfig; scopeKey: string }
   | { action: "addArticleMember"; row: Record<string, unknown>; form: FormConfig }
   | null
 
-function editDocumentForm(row: Record<string, unknown>): FormConfig {
-  return {
-    id: "edit-document",
-    title: i18n.t("documents.documentsClient.updateDocument"),
-    submitLabel: i18n.t("documents.documentPageClient.updateDocument"),
-    sections: [
-      {
-        id: "document",
-        fields: [
-          {
-            id: "doc-name",
-            name: "name",
-            type: "text",
-            label: i18n.t("documents.documents.columns.name"),
-            required: true,
-            defaultValue: String(row.name ?? ""),
-            width: "full",
-          },
-          {
-            id: "doc-file-name",
-            name: "fileName",
-            type: "text",
-            label: i18n.t("accounting.forms.bankStatementImport.fileName"),
-            defaultValue: String(row.fileName ?? ""),
-            width: "1/2",
-          },
-          {
-            id: "doc-mimetype",
-            name: "mimetype",
-            type: "text",
-            label: i18n.t("documents.documentsClient.mIMEType"),
-            defaultValue: String(row.mimetype ?? ""),
-            width: "1/2",
-          },
-          {
-            id: "doc-description",
-            name: "description",
-            type: "textarea",
-            label: i18n.t("documents.documents.columns.description"),
-            defaultValue: String(row.description ?? ""),
-            rows: 3,
-            width: "full",
-          },
-          {
-            id: "doc-favorite",
-            name: "isFavorite",
-            type: "checkbox",
-            label: i18n.t("documents.documents.columns.isFavorite"),
-            defaultValue: Boolean(row.isFavorite),
-            width: "1/2",
-          },
-          {
-            id: "doc-shared",
-            name: "isShared",
-            type: "checkbox",
-            label: i18n.t("documents.documents.columns.isShared"),
-            defaultValue: Boolean(row.isShared),
-            width: "1/2",
-          },
-        ],
-      },
-    ],
-  }
-}
-
 interface DocumentsClientProps {
   initialDocuments?: Document[]
-  initialDeletedDocuments?: Record<string, unknown>[]
   initialArticles?: KnowledgeArticle[]
   initialCategories?: KnowledgeArticleCategory[]
   initialFolders?: DocumentFolder[]
@@ -266,7 +210,6 @@ interface DocumentUploadFields {
 
 function DocumentsClientLoaded({
   initialDocuments,
-  initialDeletedDocuments,
   initialArticles,
   initialCategories,
   initialFolders,
@@ -295,14 +238,27 @@ function DocumentsClientLoaded({
   const [csvKind, setCsvKind] = useState<"knowledge_category" | "knowledge_article" | null>(null)
   const [processingToolbarError, setProcessingToolbarError] = useState<string | null>(null)
   const [documentToolbarError, setDocumentToolbarError] = useState<string | null>(null)
+  const [viewer, setViewer] = useState<{ scopeKey: string; documentId: string } | null>(null)
+  const [locationDialog, setLocationDialog] = useState<{
+    scopeKey: string
+    kind: "moveFolder" | "restoreFolder" | "moveDocument"
+    id: string
+    name: string
+    parentId: string | null | undefined
+  } | null>(null)
+  const [locationError, setLocationError] = useState<string | null>(null)
+  useEffect(() => { setViewer(null); setLocationDialog(null); setLocationError(null) }, [templateScopeKey])
   const [documentRowAction, setDocumentRowAction] = useState<DocumentRowAction>(null)
   const [documentRowSubmitError, setDocumentRowSubmitError] = useState<string | null>(null)
+  useEffect(() => {
+    setDocumentRowAction(null)
+    setDocumentRowSubmitError(null)
+  }, [templateScopeKey])
   const [completeModalRows, setCompleteModalRows] = useState<Record<string, unknown>[] | null>(null)
   const [completeSubmitError, setCompleteSubmitError] = useState<string | null>(null)
   const [ackModalRows, setAckModalRows] = useState<Record<string, unknown>[] | null>(null)
   const [ackSubmitError, setAckSubmitError] = useState<string | null>(null)
   const openErpAiChat = useOpenErpAiChat()
-  const router = useRouter()
   const searchParams = useSearchParams()
   const browserQuery = searchParams.toString()
   const [browserViewState, setBrowserViewState] = useState(() => documentBrowserState(searchParams))
@@ -310,13 +266,24 @@ function DocumentsClientLoaded({
     setBrowserViewState(documentBrowserState(new URLSearchParams(browserQuery)))
   }, [browserQuery])
   const identityLabels = useIdentityLabelMap(orgId)
+  const articlePeople = useAuthorizedPeople(organizationId)
 
   const documentsRead = moduleCollection(useDocuments(orgId, initialDocuments))
   const documents = documentsRead.rows
-  const deletedDocumentsRead = moduleCollection(useDeletedDocuments(orgId, initialDeletedDocuments))
+  const viewerDocument = viewer?.scopeKey === templateScopeKey
+    ? documents.find((document) => String(document.id) === viewer.documentId)
+    : undefined
+  const canReadDiscard = templateScopeReady && templatePermissionsReady === true &&
+    checkPermission("document", "read").allowed && checkPermission("document", "admin").allowed
+  const deletedDocumentsRead = moduleCollection(useDeletedDocuments(orgId, canReadDiscard, templateScopeKey))
   const deletedDocuments = deletedDocumentsRead.rows
-  const articlesRead = moduleCollection(useKnowledgeArticles(orgId, initialArticles))
+  const articlesQuery = useKnowledgeArticles(orgId, initialArticles)
+  const articlesRead = moduleCollection(articlesQuery)
   const articles = articlesRead.rows
+  const articleMemberAuthority = useRef({ scopeKey: templateScopeKey, allowed: false, mounted: true })
+  articleMemberAuthority.current = { ...articleMemberAuthority.current, scopeKey: templateScopeKey,
+    allowed: templateScopeReady && templatePermissionsReady === true && checkPermission("knowledge_article", "read").allowed && checkPermission("knowledge_article", "write").allowed }
+  useEffect(() => { articleMemberAuthority.current.mounted = true; return () => { articleMemberAuthority.current.mounted = false } }, [])
   const categoriesRead = moduleCollection(useKnowledgeCategories(orgId, initialCategories))
   const categories = categoriesRead.rows
   const foldersRead = moduleCollection(useDocumentFolders(orgId, initialFolders))
@@ -327,8 +294,40 @@ function DocumentsClientLoaded({
     foldersRead.state.status === "ready" && checkPermission("document", "create").allowed
   const canCreateDocumentFolder = browserScopeReady && foldersRead.state.status === "ready" &&
     checkPermission("document_folder", "create").allowed
+  const canReadFolderTrash = browserScopeReady && checkPermission("document_folder", "read").allowed
+  const deletedFolderCollection = moduleCollection(useDeletedDocumentFolders(orgId, operatingCompanyId, canReadFolderTrash))
+  const deletedFoldersRead: typeof deletedFolderCollection = canReadFolderTrash ? deletedFolderCollection : {
+    rows: [],
+    state: { status: browserScopeReady ? "denied" : "loading" },
+  }
+  const canWriteFolders = browserScopeReady && foldersRead.state.status === "ready" && checkPermission("document_folder", "write").allowed
+  const canTrashFolders = browserScopeReady && foldersRead.state.status === "ready" && checkPermission("document_folder", "delete").allowed
+  const canMoveFiles = browserScopeReady && documentsRead.state.status === "ready" && checkPermission("document", "write").allowed
+  const locationAuthority = useRef({ scopeKey: templateScopeKey, canWriteFolders, canTrashFolders, canMoveFiles, mounted: true, generation: 0 })
+  if (locationAuthority.current.scopeKey !== templateScopeKey || locationAuthority.current.canWriteFolders !== canWriteFolders ||
+    locationAuthority.current.canTrashFolders !== canTrashFolders || locationAuthority.current.canMoveFiles !== canMoveFiles) locationAuthority.current.generation++
+  locationAuthority.current = { ...locationAuthority.current, scopeKey: templateScopeKey, canWriteFolders, canTrashFolders, canMoveFiles }
+  useEffect(() => {
+    locationAuthority.current.mounted = true
+    return () => { locationAuthority.current.mounted = false; locationAuthority.current.generation++ }
+  }, [])
+  const locationGeneration = locationAuthority.current.generation
+  const assertLocationCurrent = (kind: "moveFolder" | "restoreFolder" | "moveDocument" | "trashFolder") => {
+    const current = locationAuthority.current
+    const allowed = kind === "moveDocument" ? current.canMoveFiles : kind === "trashFolder" ? current.canTrashFolders : current.canWriteFolders
+    if (!current.mounted || current.scopeKey !== templateScopeKey || current.generation !== locationGeneration || !allowed) {
+      throw new Error(t("documents.fileManagement.scopeChanged", { defaultValue: "Your file workspace or permissions changed. Reopen this action." }))
+    }
+  }
+  const locationMutation = useDocumentLocationMutation(orgId, operatingCompanyId, (action) => assertLocationCurrent(action.kind))
   const browserActionScope = useRef({ key: templateScopeKey, upload: false, createFolder: false })
   browserActionScope.current = { key: templateScopeKey, upload: canUploadDocument, createFolder: canCreateDocumentFolder }
+  const retentionAuthority = useRetentionPurgeAuthority(
+    templateScopeKey,
+    browserScopeReady && canReadDiscard,
+    browserScopeReady && checkPermission("document", "read").allowed && checkPermission("document", "admin").allowed,
+    t("documents.retentionPreview.scopeChanged", { defaultValue: "Your company or document permissions changed. Reopen the purge preview." }),
+  )
   const assertBrowserAction = (action: "upload" | "createFolder") => {
     const current = browserActionScope.current
     if (current.key !== templateScopeKey || !current[action]) {
@@ -360,19 +359,20 @@ function DocumentsClientLoaded({
   const mailTemplatesRead = moduleCollection(useMailTemplates(organizationId))
   const mailTemplates = mailTemplatesRead.rows
   const { data: aiAgents = [] } = useAiAgents(organizationId, organizationId > 0)
-  const createDocument = useCreateDocumentWithRef(orgId, operatingCompanyId, {
-    mayDispatch: () => browserActionScope.current.key === templateScopeKey && browserActionScope.current.upload,
-  })
+
   const updateDocument = useUpdateDocument(orgId)
   const deleteDocument = useDeleteDocument(orgId)
   const restoreDocument = useRestoreDocument(orgId)
   const lockDocument = useLockDocument(orgId)
   const unlockDocument = useUnlockDocument(orgId)
   const recordDocumentView = useRecordDocumentView(orgId)
-  const addDocumentVersion = useAddDocumentVersion(orgId)
   const ingestDocumentEvidence = useIngestDocumentEvidence(orgId)
+  const uploadReceipts = useManagedDocumentUpload(orgId, operatingCompanyId, {
+    enabled: browserScopeReady && documentsRead.state.status === "ready" && foldersRead.state.status === "ready",
+    contextKey: templateScopeKey,
+  })
   const setDocumentRetention = useSetDocumentRetention(orgId)
-  const purgeExpiredDocuments = usePurgeExpiredDocuments(orgId)
+  const purgeExpiredDocuments = usePurgeExpiredDocuments(orgId, () => retentionAuthority.mayDispatch(0))
   const applyDocumentLegalHold = useApplyDocumentLegalHold(orgId)
   const updateDocumentPresence = useUpdateDocumentPresence(orgId)
   const createKnowledgeArticle = useCreateKnowledgeArticle(orgId, operatingCompanyId)
@@ -385,13 +385,13 @@ function DocumentsClientLoaded({
   const removeArticleMember = useRemoveArticleMember(orgId)
   const updateKnowledgeCategory = useUpdateKnowledgeCategory(orgId)
   const deleteKnowledgeCategory = useDeleteKnowledgeCategory(orgId)
-  const scheduleRetentionPurge = useScheduleDocumentRetentionPurge(orgId)
+  const scheduleRetentionPurge = useScheduleDocumentRetentionPurge(orgId, () => retentionAuthority.mayDispatch(1))
   const { askForm, cancelForm, formDialog } = useFormDialog()
-  const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog()
+  const { confirm: confirmDialog, dismiss: dismissConfirm, dialog: confirmDialogNode } = useConfirmDialog()
+  useEffect(() => { dismissConfirm(); cancelForm() }, [templateScopeKey, dismissConfirm, cancelForm])
   const createKnowledgeCategory = useCreateKnowledgeCategory(orgId, operatingCompanyId)
   const createDocumentFolder = useCreateDocumentFolder(orgId)
   const updateDocumentFolder = useUpdateDocumentFolder(orgId)
-  const deleteDocumentFolder = useDeleteDocumentFolder(orgId)
   const updateDocumentTemplate = useUpdateDocumentTemplate(organizationId, templateScope)
   const createMailTemplate = useCreateMailTemplate(organizationId)
   const createProcessingJob = useCreateDocumentProcessingJob(orgId, operatingCompanyId)
@@ -399,9 +399,16 @@ function DocumentsClientLoaded({
   const approveProcessingJob = useApproveDocumentProcessingJob(orgId)
   const acknowledgeInsight = useAcknowledgeInsight(orgId)
   const csvImports = useDocumentsCsvImportMutations(orgId)
-  const versionFormConfig = useMemo(() => uploadDocumentVersionForm(t), [t])
   const mailTemplateFormConfig = useMemo(() => newMailTemplateForm(t), [t])
-  const articleMemberFormConfig = useMemo(() => addArticleMemberForm(t), [t])
+  const articleMemberFormConfig = useMemo<FormConfig>(() => {
+    const base = addArticleMemberForm(t)
+    return { ...base, description: articlePeople.status !== "ready"
+      ? t("peoplePicker.unavailable", { defaultValue: "Named active people could not be verified. Check organization people access and retry." })
+      : t("peoplePicker.hint", { defaultValue: "Choose named active members. Access and membership are checked again before saving." }),
+      sections: base.sections.map((section) => ({ ...section, fields: section.fields.map((field) => field.name === "member"
+        ? { id: field.id, name: field.name, type: "select" as const, searchable: true, required: true, width: field.width, label: t("peoplePicker.member", { defaultValue: "Organization member" }), options: articlePeople.options }
+        : field) })) }
+  }, [t, articlePeople.status, articlePeople.options])
 
   /** Run one command from a dialog; the reducer re-validates, so failures surface as an error toast. */
   const runKnowledgeCommand = async (title: string, work: () => Promise<unknown>, doneTitle?: string) => {
@@ -497,29 +504,60 @@ function DocumentsClientLoaded({
       const row = rows[0]
       if (!row) return
       const title = t("documents.knowledgeActions.removeMember", { defaultValue: "Remove member" })
+      const membership = articleMemberOptions(row, organizationId, articlePeople.status === "ready" ? articlePeople.options : [])
+      if (!articleMemberAuthority.current.allowed || membership.status !== "ready" || membership.options.length === 0) {
+        knowledgeInputError(title, t("peoplePicker.articleMembersUnavailable", { defaultValue: "This article's current member list is empty, unavailable or restricted. Refresh the article or ask an administrator before removing a member." }))
+        return
+      }
       const values = await askForm({
         title,
+        description: t("peoplePicker.articleRemovalHint", { defaultValue: "Choose an existing article member, including a person who has left the organization. Exact member identities distinguish unavailable or same-named profiles. Membership is checked again before removal." }),
         fields: [
           {
             id: "member",
             name: "member",
-            label: t("documents.knowledgeActions.memberIdentity", { defaultValue: "Member identity (hex)" }),
-            type: "text",
+            label: t("peoplePicker.articleMember", { defaultValue: "Existing article member" }),
+            type: "select",
+            searchable: true,
+            options: membership.options,
             required: true,
           },
         ],
       })
       if (values == null) return
-      const member = parseMemberIdentity(values)
-      if (member == null) {
-        knowledgeInputError(title, t("documents.knowledgeActions.memberRequired", { defaultValue: "Member identity is required." }))
-        return
-      }
-      await runKnowledgeCommand(title, () =>
-        removeArticleMember.mutateAsync({ articleId: row.id as string | number, member }),
-      )
+      await runKnowledgeCommand(title, async () => {
+        const requireAuthority = () => {
+          const current = articleMemberAuthority.current
+          if (!current.mounted || current.scopeKey !== templateScopeKey || !current.allowed) throw new Error(t("peoplePicker.articleAccessChanged", { defaultValue: "Your article access changed. Reopen the article before removing a member." }))
+        }
+        requireAuthority()
+        const refreshed = await articlesQuery.refetch()
+        requireAuthority()
+        const member = !refreshed.isError && refreshed.data ? currentArticleMember(refreshed.data, String(row.id), organizationId, values.member) : null
+        if (!member) throw new Error(t("peoplePicker.articleMemberChanged", { defaultValue: "The exact article membership could not be verified. Refresh the article and review its current members before retrying." }))
+        return removeArticleMember.mutateAsync({ articleId: row.id as string | number, member })
+      })
     },
   }
+
+  const reviewRetentionPurge = (delaySeconds: number): Promise<RetentionPreview | null> => reviewRetentionPurgeScope(retentionAuthority, delaySeconds, {
+    read: () => readRetentionPreview(orgId, delaySeconds),
+    validate: (preview) => {
+      if (!preview.canProceed) throw new Error(t("documents.retentionPreview.hidden", { defaultValue: "{{count}} affected documents cannot be reviewed with your current document access. The organization-wide purge is blocked.", count: preview.unreviewableCount }))
+      if (preview.documents.length === 0) throw new Error(t("documents.retentionPreview.empty", { defaultValue: "No reviewable documents are currently eligible for this purge. No purge was requested." }))
+    },
+    confirm: (preview) => confirmDialog({
+      title: t("documents.retentionPreview.title", { defaultValue: "Review documents before permanent purge" }),
+      confirmLabel: delaySeconds === 0 ? t("documents.retentionPreview.purge", { defaultValue: "Permanently purge" }) : t("documents.retentionPreview.schedule", { defaultValue: "Schedule purge" }),
+      description: <span className="block space-y-3">
+        <span className="block">{t("documents.retentionPreview.orgScope", { defaultValue: "This removes eligible document records across the organization. Stored files require separate verified cleanup." })}</span>
+        <span className="block">{t("documents.retentionPreview.held", { defaultValue: "{{count}} documents are excluded by active legal holds.", count: preview.heldCount })}</span>
+        {delaySeconds > 0 ? <span className="block">{t("documents.retentionPreview.delayed", { defaultValue: "Scheduled in {{seconds}} seconds. This preview includes documents whose retention expires by that time. Eligibility and legal holds are checked again when the job runs; the final set can change.", seconds: delaySeconds })}</span> : null}
+        <span role="list" className="block max-h-64 space-y-2 overflow-y-auto">{preview.documents.map((document) => <span role="listitem" key={document.id} className="block break-words rounded-md border border-divider p-2">{document.name} · #{document.id}{document.companyId ? ` · ${t("documents.retentionPreview.company", { defaultValue: "Company" })} #${document.companyId}` : ""}</span>)}</span>
+        <span className="block">{t("documents.retentionPreview.finalCheck", { defaultValue: "The scope is refreshed before requesting the purge. Purged documents cannot be restored." })}</span>
+      </span>,
+    })
+  })
 
   const retentionPurgeAction: EntityAction = {
     id: "run-retention-purge",
@@ -531,7 +569,7 @@ function DocumentsClientLoaded({
       const values = await askForm({
         title,
         description: t("documents.knowledgeActions.retentionPurgeHint", {
-          defaultValue: "Permanently deletes recycle-bin documents whose retention period has ended, after the delay.",
+          defaultValue: "After the delay, remove discarded records whose retention period has ended. Stored files require separate verified cleanup.",
         }),
         fields: [
           {
@@ -551,20 +589,10 @@ function DocumentsClientLoaded({
         knowledgeInputError(title, t("documents.knowledgeActions.delayInvalid", { defaultValue: "Enter a whole number of seconds, 1 or more." }))
         return
       }
-      if (
-        !(await confirmDialog({
-          title,
-          description: t("documents.knowledgeActions.retentionPurgeConfirm", {
-            defaultValue: "Schedule the purge to run in {{seconds}} seconds? Purged documents cannot be restored.",
-            seconds: delaySeconds,
-          }),
-        }))
-      ) {
-        return
-      }
+      if (!(await reviewRetentionPurge(delaySeconds))) return
       await runKnowledgeCommand(
         title,
-        () => scheduleRetentionPurge.mutateAsync({ delaySeconds }),
+        () => { retentionAuthority.assertCurrent(delaySeconds); return scheduleRetentionPurge.mutateAsync({ delaySeconds }) },
         t("documents.knowledgeActions.retentionPurgeScheduled", {
           defaultValue: "Retention purge scheduled in {{seconds}} seconds",
           seconds: delaySeconds,
@@ -588,6 +616,47 @@ function DocumentsClientLoaded({
     () => documentFolderRowsToSelectOptions(folders as Record<string, unknown>[]),
     [folders],
   )
+
+  const openLocationDialog = (kind: "moveFolder" | "restoreFolder" | "moveDocument", row: EntityRow) => {
+    assertLocationCurrent(kind)
+    const parent = kind === "moveDocument" ? row.folderId : row.parentId
+    setLocationError(null)
+    setLocationDialog({ scopeKey: templateScopeKey, kind, id: String(row.id), name: String(row.name ?? ""), parentId: parent == null ? parent : String(parent) })
+  }
+  const locationOptions = documentFolderDestinations(folders, locationDialog?.kind === "moveDocument" ? undefined : locationDialog?.id)
+  const locationForm: FormConfig = {
+    id: "document-location",
+    title: locationDialog?.kind === "restoreFolder"
+      ? t("documents.fileManagement.restoreFolder", { defaultValue: "Restore folder" })
+      : locationDialog?.kind === "moveDocument"
+        ? t("documents.fileManagement.moveFile", { defaultValue: "Move file" })
+        : t("documents.fileManagement.moveFolder", { defaultValue: "Move folder" }),
+    description: locationDialog?.name,
+    submitLabel: locationDialog?.kind === "restoreFolder" ? t("common.restore", { defaultValue: "Restore" }) : t("documents.fileManagement.move", { defaultValue: "Move" }),
+    sections: [{ id: "destination", fields: [{
+      id: "destination", name: "destination", type: "select", required: true,
+      label: t("documents.fileManagement.destination", { defaultValue: "Destination" }),
+      defaultValue: locationDialog?.parentId === null ? "__root__" : locationOptions.some((option) => option.value === locationDialog?.parentId) ? locationDialog?.parentId : undefined,
+      options: [{ value: "__root__", label: t("documents.fileManagement.root", { defaultValue: "Root folder" }) }, ...locationOptions],
+    }] }],
+  }
+  const openFolderEditor = (row: EntityRow) => {
+    assertLocationCurrent("moveFolder")
+    const form = editDocumentFolderForm(t, row)
+    setDocumentRowAction({ action: "updateFolder", row, scopeKey: templateScopeKey, form: { ...form, sections: form.sections.map((section) => ({ ...section, fields: section.fields.filter((field) => field.name !== "parentId") })) } })
+  }
+  const trashFolder = async (row: EntityRow) => {
+    assertLocationCurrent("trashFolder")
+    const confirmed = await confirmDialog({
+      title: t("documents.fileManagement.trashFolder", { defaultValue: "Move folder to trash?" }),
+      description: t("documents.fileManagement.trashDescription", { defaultValue: "This folder and its contents will be hidden until the folder is restored. Existing file versions are retained." }),
+      confirmLabel: t("documents.fileManagement.trash", { defaultValue: "Move to trash" }),
+      cancelLabel: t("common.cancel", { defaultValue: "Cancel" }),
+    })
+    if (!confirmed) return
+    assertLocationCurrent("trashFolder")
+    await locationMutation.mutateAsync({ kind: "trashFolder", id: String(row.id) })
+  }
 
   const categorySelectOptions = useMemo(
     () => knowledgeCategoryRowsToSelectOptions(categories as Record<string, unknown>[]),
@@ -767,7 +836,10 @@ function DocumentsClientLoaded({
   const config = useMemo(
     () => ({
       ...moduleConfig,
-      tabs: withDashboardSections(moduleConfig, liveSections).tabs.map((tab) => {
+      tabs: withDashboardSections(moduleConfig, liveSections).tabs.map((baseTab) => {
+        const tab = baseTab.entityConfig
+          ? { ...baseTab, entityConfig: withDocumentsTablePresentation(baseTab.entityConfig, t) }
+          : baseTab
         if (tab.id === "documents" && tab.entityConfig) {
           // Selection-on-click is forced explicitly: `selectionToggleOnRowClick`
           // (EntityTable) defaults to false, so a row click would otherwise
@@ -785,11 +857,11 @@ function DocumentsClientLoaded({
                   {
                     id: "document",
                     fields: [
-                      { key: "fileName", label: t("documents.documents.columns.fileName") },
-                      { key: "mimetype", label: t("documents.documents.columns.mimetype") },
-                      { key: "fileSize", label: t("documents.documents.columns.fileSize"), render: (value: unknown) => formatFileSize(value) },
-                      { key: "resName", label: t("documents.documents.columns.resName") },
-                      { key: "description", type: "markdown" as const, label: t("documents.documents.columns.description") },
+                      { key: "fileName", width: "full" as const, label: t("documents.documents.columns.fileName"),
+                        render: (_value: unknown, row: EntityRow) => <FileIdentity {...documentFileIdentity(row)} showTitle={false} /> },
+                      { key: "resName", label: t("documents.documents.columns.resName", { defaultValue: "Attached to" }),
+                        render: (_value: unknown, row: EntityRow) => documentAttachmentLabel(row, t) },
+                      { key: "description", width: "full" as const, type: "markdown" as const, label: t("documents.documents.columns.description", { defaultValue: "Description" }) },
                     ],
                   },
                 ],
@@ -799,6 +871,22 @@ function DocumentsClientLoaded({
               withTableActions(
               tab.entityConfig,
               [
+                {
+                  id: "preview-document",
+                  label: t("documents.viewer.open", { defaultValue: "Preview file" }),
+                  requiresSelection: true,
+                  selection: "single",
+                  permission: { resource: "document", action: "read" },
+                  onClick: (rows) => { if (rows[0]) setViewer({ scopeKey: templateScopeKey, documentId: String(rows[0].id) }) },
+                },
+                {
+                  id: "move-document",
+                  label: t("documents.fileManagement.move", { defaultValue: "Move" }),
+                  requiresSelection: true,
+                  selection: "single",
+                  permission: { resource: "document", action: "write" },
+                  onClick: (rows) => { if (rows[0]) openLocationDialog("moveDocument", rows[0]) },
+                },
                 {
                   id: "lock-document",
                   label: t("documents.page.lock"),
@@ -891,12 +979,13 @@ function DocumentsClientLoaded({
               detailConfig: {
                 mode: "detail" as const,
                 sections: [{ id: "article", fields: [
-                  { key: "description", type: "markdown" as const, label: t("documents.knowledgeBase.columns.content", { defaultValue: "Article" }) },
+                  { key: "description", width: "full" as const, type: "markdown" as const, label: t("documents.knowledgeBase.columns.content", { defaultValue: "Article" }) },
                   { key: "isPublished", type: "boolean" as const, label: t("documents.knowledgeBase.columns.published", { defaultValue: "Published" }) },
                 ] }],
               },
             },
             createForm: knowledgeArticleFormConfig,
+            createPermission: { resource: "knowledge_article", action: "create" as const },
             entityConfig: withTableActions(
               tab.entityConfig,
               [
@@ -1068,38 +1157,27 @@ function DocumentsClientLoaded({
               [
                 {
                   id: "edit-folder",
-                  label: t("documents.documentsClient.editFolder"),
+                  label: t("documents.fileManagement.editFolder", { defaultValue: "Edit folder" }),
                   requiresSelection: true,
-                  onClick: (rows) => {
-                    if (rows.length !== 1) return
-                    setDocumentRowAction({
-                      action: "updateFolder",
-                      row: rows[0],
-                      form: mergeSelectOptionsForFields(editDocumentFolderForm(t, rows[0]), {
-                        parentId: folderSelectOptions,
-                      }),
-                    })
-                  },
+                  selection: "single",
+                  permission: { resource: "document_folder", action: "write" },
+                  onClick: (rows) => { if (rows[0]) openFolderEditor(rows[0]) },
                 },
                 {
-                  id: "delete-folder",
-                  label: t("documents.documentsClient.deleteFolder"),
+                  id: "move-folder",
+                  label: t("documents.fileManagement.move", { defaultValue: "Move" }),
                   requiresSelection: true,
-                  selection: "multiple",
-                  isApplicable: (rows) =>
-                    rows.every((row) => documentFolderCanBeDeleted(row, folders as Record<string, unknown>[])),
-                  successMessage: t("common.actionCompleted", { action: "Delete folder" }),
-                  onClick: async (rows) => {
-                    setDocumentToolbarError(null)
-                    try {
-                      for (const row of rows) {
-                        await deleteDocumentFolder.mutateAsync(row.id as string | number)
-                      }
-                    } catch (e) {
-                      setDocumentToolbarError(e instanceof Error ? e.message : String(e))
-                      throw e
-                    }
-                  },
+                  selection: "single",
+                  permission: { resource: "document_folder", action: "write" },
+                  onClick: (rows) => { if (rows[0]) openLocationDialog("moveFolder", rows[0]) },
+                },
+                {
+                  id: "trash-folder",
+                  label: t("documents.fileManagement.trash", { defaultValue: "Move to trash" }),
+                  requiresSelection: true,
+                  selection: "single",
+                  permission: { resource: "document_folder", action: "delete" },
+                  onClick: async (rows) => { if (rows[0]) await trashFolder(rows[0]) },
                 },
               ],
               true,
@@ -1107,14 +1185,26 @@ function DocumentsClientLoaded({
           }
         }
         if (tab.id === "documents-recycle-bin" && tab.entityConfig) {
+          const view = tab.entityConfig.view
           return {
             ...tab,
+            label: t("documents.archive.discarded"),
             entityConfig: withTableActions(
-              tab.entityConfig,
+              { ...tab.entityConfig, view: view.mode === "table" ? {
+                ...view,
+                columns: [...view.columns, {
+                  key: "archive",
+                  label: t("documents.archive.label"),
+                  render: (_value: unknown, row: EntityRow) => String(row.companyId) === String(operatingCompanyId)
+                    ? <DocumentArchiveDownload documentId={String(row.id)} companyId={operatingCompanyId} kind="discard" />
+                    : null,
+                }],
+              } : view },
               [
                 {
                   id: "restore-document",
-                  label: t("documents.page.restore"),
+                  label: t("common.restore", { defaultValue: "Restore" }),
+                  permission: { resource: "document", action: "write" },
                   requiresSelection: true,
                   selection: "multiple",
                   successMessage: t("common.actionCompleted", { action: "Restore" }),
@@ -1134,11 +1224,15 @@ function DocumentsClientLoaded({
                   id: "purge-expired",
                   label: t("documents.documentsClient.purgeExpired"),
                   requiresSelection: false,
+                  permission: { resource: "document", action: "admin" },
                   successMessage: t("common.actionCompleted", { action: "Purge expired" }),
                   onClick: async () => {
                     setDocumentToolbarError(null)
                     try {
-                      await purgeExpiredDocuments.mutateAsync()
+                      const reviewed = await reviewRetentionPurge(0)
+                      if (!reviewed) return
+                      retentionAuthority.assertCurrent(0)
+                      await purgeExpiredDocuments.mutateAsync(reviewed.documents.map((document) => document.id))
                     } catch (e) {
                       setDocumentToolbarError(e instanceof Error ? e.message : String(e))
                       throw e
@@ -1301,6 +1395,12 @@ function DocumentsClientLoaded({
     }),
     [
       liveSections,
+      operatingCompanyId,
+      templateScopeKey,
+      locationGeneration,
+      canWriteFolders,
+      canTrashFolders,
+      canMoveFiles,
       moduleConfig,
       t,
       approveProcessingJob,
@@ -1326,12 +1426,32 @@ function DocumentsClientLoaded({
     ],
   )
 
+  const folderTableConfig = config.tabs.find((tab) => tab.id === "document-folders")?.entityConfig
+  const folderTrashTab = folderTableConfig ? {
+    id: "document-folders-trash",
+    label: t("documents.fileManagement.folderTrash", { defaultValue: "Folder trash" }),
+    type: "entity" as const,
+    entityConfig: withTableActions({ ...folderTableConfig,
+      id: "document-folders-trash-table",
+      title: t("documents.fileManagement.folderTrash", { defaultValue: "Folder trash" }),
+      description: t("documents.fileManagement.restoreDescription", { defaultValue: "Restore a folder to make its retained files available again. Choose its original location or another permitted destination." }),
+    }, [{
+      id: "restore-folder",
+      label: t("common.restore", { defaultValue: "Restore" }),
+      requiresSelection: true,
+      selection: "single",
+      permission: { resource: "document_folder", action: "write" },
+      onClick: (rows) => { if (rows[0]) openLocationDialog("restoreFolder", rows[0]) },
+    }], true),
+  } : null
+
   const data = useMemo(
     () => ({
       documents: documents as unknown as Record<string, unknown>[],
       "knowledge-base": articles as unknown as Record<string, unknown>[],
       "knowledge-categories": categories as unknown as Record<string, unknown>[],
       "document-folders": folders as unknown as Record<string, unknown>[],
+      "document-folders-trash": deletedFoldersRead.rows,
       "documents-recycle-bin": deletedDocuments as unknown as Record<string, unknown>[],
       "document-templates": documentTemplates as unknown as Record<string, unknown>[],
       "mail-templates": mailTemplates as unknown as Record<string, unknown>[],
@@ -1341,6 +1461,7 @@ function DocumentsClientLoaded({
     [
       documents,
       deletedDocuments,
+      deletedFoldersRead.rows,
       articles,
       categories,
       folders,
@@ -1357,6 +1478,7 @@ function DocumentsClientLoaded({
     "knowledge-base": articlesRead.state,
     "knowledge-categories": categoriesRead.state,
     "document-folders": foldersRead.state,
+    "document-folders-trash": deletedFoldersRead.state,
     "documents-recycle-bin": deletedDocumentsRead.state,
     "document-templates": templateDataState,
     "mail-templates": mailTemplatesRead.state,
@@ -1379,7 +1501,8 @@ function DocumentsClientLoaded({
     (quickActionForm.action !== "createDocumentFolder" || canCreateDocumentFolder) &&
     (!["createDocument", "uploadDocument"].includes(quickActionForm.action) || canUploadDocument))
   const csvSourceState = csvKind == null ? undefined : dataState[csvKind === "knowledge_category" ? "knowledge-categories" : "knowledge-base"]
-  const rowActionUsable = documentRowAction == null || tabUsable(rowActionTabs[documentRowAction.action])
+  const rowActionUsable = documentRowAction == null || (tabUsable(rowActionTabs[documentRowAction.action]) &&
+    (documentRowAction.action !== "updateFolder" || (documentRowAction.scopeKey === templateScopeKey && canWriteFolders)))
   const processingUsable = tabUsable("document-processing")
   const insightsUsable = tabUsable("document-insights")
   // Prompted category/article/retention dialogs read rows from these collections.
@@ -1404,31 +1527,19 @@ function DocumentsClientLoaded({
       (typeof formData.residencyRegion === "string" && formData.residencyRegion.trim()) ||
       (typeof folderResidency === "string" ? folderResidency : undefined) ||
       undefined
-    const uploaded = await uploadDocumentBlob({
-      file,
-      companyId: operatingCompanyId,
-      residency: residency ? String(residency) : undefined,
-    })
-    assertBrowserAction("upload")
+    // Validate and freeze the user's registration choices before storing bytes.
     const params = toCreateDocumentParams({
       ...formData,
-      fileName: uploaded.fileName,
-      fileSize: uploaded.fileSize,
-      mimetype: uploaded.mimetype,
-      url: uploaded.url,
-      checksum: uploaded.checksum,
+      fileName: file.name,
+      fileSize: BigInt(file.size),
+      mimetype: file.type || "application/octet-stream",
+      url: "pending-upload",
+      checksum: "pending-upload",
       residencyRegion: formData.residencyRegion ?? residency,
     })
-    if (!params) {
-      throw new Error(t("documents.documentsClient.documentRegistrationParamsIncompleteAfterUpload"))
-    }
-    const created = await createDocument.mutateAsync(params)
-    assertBrowserAction("upload")
-    await ingestDocumentEvidence.mutateAsync({
-      companyId: operatingCompanyId,
-      objectKey: uploaded.objectKey,
-    })
-    return created.id
+    if (!params) throw new Error("Enter a document name before uploading. Your entries are retained.")
+    const receipt = await uploadReceipts.submit(file, documentRegistrationFromParams(params), residency)
+    return receipt.documentId ?? undefined
   }
 
   const browserFiles = useMemo(
@@ -1475,14 +1586,13 @@ function DocumentsClientLoaded({
   }
 
   const isFormMutationPending =
-    createDocument.isPending ||
+    uploadReceipts.pending ||
     updateDocument.isPending ||
     deleteDocument.isPending ||
     restoreDocument.isPending ||
     lockDocument.isPending ||
     unlockDocument.isPending ||
     recordDocumentView.isPending ||
-    addDocumentVersion.isPending ||
     ingestDocumentEvidence.isPending ||
     setDocumentRetention.isPending ||
     purgeExpiredDocuments.isPending ||
@@ -1500,7 +1610,7 @@ function DocumentsClientLoaded({
     createKnowledgeCategory.isPending ||
     createDocumentFolder.isPending ||
     updateDocumentFolder.isPending ||
-    deleteDocumentFolder.isPending ||
+    locationMutation.isPending ||
     createMailTemplate.isPending ||
     createProcessingJob.isPending ||
     completeProcessingJob.isPending ||
@@ -1511,6 +1621,10 @@ function DocumentsClientLoaded({
 
   return (
     <>
+      {operatingCompanyId ? <div className="mb-3 flex justify-end gap-4">
+        {templatePermissionsReady && checkPermission("sale_order", "read").allowed && <Link href={`/documents/workbooks?companyId=${operatingCompanyId}`} className="text-sm text-primary underline underline-offset-4">{t("workbookActivity.title", { defaultValue: "Connected Sales workbooks" })}</Link>}
+        <Link href={guideLibraryHref(String(operatingCompanyId))} className="text-sm text-primary underline underline-offset-4">{t("aiChat.guide.savedGuides", { defaultValue: "Saved guides" })}</Link></div> : null}
+      <DocumentUploadReceipts rows={uploadReceipts.rows} error={uploadReceipts.error} onResume={uploadReceipts.resume} />
       {processingToolbarError ? (
         <p className="text-sm text-destructive mb-2" role="alert">
           {processingToolbarError}
@@ -1521,6 +1635,38 @@ function DocumentsClientLoaded({
           {documentToolbarError}
         </p>
       ) : null}
+      <FormModal
+        key={locationDialog ? `${locationDialog.scopeKey}:${locationDialog.kind}:${locationDialog.id}` : "closed-location"}
+        open={locationDialog !== null && locationDialog.scopeKey === templateScopeKey}
+        onOpenChange={(open) => { if (!open) { setLocationDialog(null); setLocationError(null) } }}
+        config={locationForm}
+        isPending={locationMutation.isPending}
+        closeOnSubmit={false}
+        submitError={locationError}
+        onSubmit={async (values) => {
+          if (!locationDialog) return
+          setLocationError(null)
+          try {
+            assertLocationCurrent(locationDialog.kind)
+            const value = values.destination
+            if (value !== "__root__" && !locationOptions.some((option) => option.value === value)) {
+              throw new Error(t("documents.fileManagement.unavailableDestination", { defaultValue: "Choose an available destination." }))
+            }
+            const destination = value === "__root__" ? null : String(value)
+            await locationMutation.mutateAsync(locationDialog.kind === "moveDocument"
+              ? { kind: "moveDocument", id: locationDialog.id, folderId: destination }
+              : { kind: locationDialog.kind, id: locationDialog.id, parentId: destination })
+            setLocationDialog(null)
+          } catch (error) { setLocationError(error instanceof Error ? error.message : String(error)) }
+        }}
+      />
+      <DocumentViewerDialog
+        organizationId={orgId}
+        documentId={viewer?.scopeKey === templateScopeKey ? viewer.documentId : null}
+        documentCompanyId={documentViewerCompanyId(viewerDocument)}
+        recordHref={viewer?.scopeKey === templateScopeKey ? documentBrowserRecordHref(viewer.documentId, browserViewState, browserQuery) : undefined}
+        onOpenChange={(open) => { if (!open) setViewer(null) }}
+      />
       {promptsUsable && formDialog}
       {confirmDialogNode}
       {templateDesigner && templateDesigner.scopeKey === templateScopeKey && templateScopeReady && session.identity && typeof session.activeCompanyId === "number" ? (
@@ -1535,9 +1681,27 @@ function DocumentsClientLoaded({
         />
       ) : null}
       <ModuleView
+        assistantFormBlocked={quickActionForm !== null || templateDesigner !== null || documentRowAction !== null || viewer !== null || locationDialog !== null || completeModalRows !== null || ackModalRows !== null}
         config={{
           ...config,
-          tabs: config.tabs.map((tab) =>
+          tabs: [
+            ...config.tabs.filter((tab) => tab.id !== "documents-recycle-bin" || canReadDiscard),
+            ...(browserScopeReady && checkPermission("document", "read").allowed ? [{
+              id: "my-files",
+              label: t("documents.library.title", { defaultValue: "My files" }),
+              type: "custom" as const,
+              customContent: documentsRead.state.status === "ready" && foldersRead.state.status === "ready"
+                ? <DocumentLibraryTree key={templateScopeKey} organizationId={orgId} companyId={operatingCompanyId}
+                    documents={data.documents} folders={data["document-folders"]} identityLabels={identityLabels} />
+                : <ModuleDataNotice state={mergeModuleStates([documentsRead.state, foldersRead.state])} />,
+            }, ...(checkPermission("document_version", "read").allowed ? [{
+              id: "document-publications",
+              label: t("documents.archive.publications"),
+              type: "custom" as const,
+              customContent: <DocumentPublicationPanel organizationId={orgId} companyId={operatingCompanyId} />,
+            }] : [])] : []),
+            ...(folderTrashTab ? [folderTrashTab] : []),
+          ].map((tab) =>
             tab.id === "documents" && tab.type === "entity"
               ? {
                   ...tab,
@@ -1558,7 +1722,10 @@ function DocumentsClientLoaded({
                           // typing in search must not wait for a server navigation.
                           window.history.replaceState(null, "", documentBrowserHref(state, browserQuery))
                         }}
-                        onOpenFile={(id) => router.push(documentBrowserRecordHref(id, browserViewState, browserQuery))}
+                        onOpenFile={(id) => setViewer({ scopeKey: templateScopeKey, documentId: id })}
+                        onRenameFolder={canWriteFolders ? (id) => { const row = folders.find((folder) => String(folder.id) === id); if (row) openFolderEditor({ ...row }) } : undefined}
+                        onMoveFolder={canWriteFolders ? (id) => { const row = folders.find((folder) => String(folder.id) === id); if (row) openLocationDialog("moveFolder", { ...row }) } : undefined}
+                        onTrashFolder={canTrashFolders ? (id) => { const row = folders.find((folder) => String(folder.id) === id); if (row) void trashFolder({ ...row }).catch((error) => setDocumentToolbarError(error instanceof Error ? error.message : String(error))) } : undefined}
                         onCreateFolder={canCreateDocumentFolder ? (parentId) => {
                           const current = browserActionScope.current
                           if (current.key !== templateScopeKey || !current.createFolder) return
@@ -1630,7 +1797,8 @@ function DocumentsClientLoaded({
               setDocumentRowSubmitError(null)
             }
           }}
-          config={documentRowAction.form}
+          config={documentRowAction.action === "addArticleMember" ? articleMemberFormConfig : documentRowAction.form}
+          submissionDisabled={documentRowAction.action === "addArticleMember" && (articlePeople.status !== "ready" || articlePeople.options.length === 0)}
           isPending={isFormMutationPending}
           closeOnSubmit={false}
           submitError={documentRowSubmitError}
@@ -1654,37 +1822,17 @@ function DocumentsClientLoaded({
                   typeof documentRowAction.row.residencyRegion === "string"
                     ? documentRowAction.row.residencyRegion
                     : undefined
-                const uploaded = await uploadDocumentBlob({
-                  file,
-                  companyId: operatingCompanyId,
-                  residency,
-                })
-                const params = toAddDocumentVersionParams({
-                  ...formData,
-                  fileName: uploaded.fileName,
-                  fileSize: uploaded.fileSize,
-                  mimetype: uploaded.mimetype,
-                  url: uploaded.url,
-                  checksum: uploaded.checksum,
-                })
-                if (!params) throw new Error(t("documents.documentPageClient.versionParamsIncompleteAfterUpload"))
-                await addDocumentVersion.mutateAsync({
-                  documentId: documentRowAction.row.id as string | number,
-                  params,
-                })
-                await ingestDocumentEvidence.mutateAsync({
-                  companyId: operatingCompanyId,
-                  documentId: documentRowAction.row.id as string | number,
-                  language:
-                    typeof formData.language === "string" ? formData.language : undefined,
-                })
-                // unlock_document rejects an already-unlocked document, so only
-                // release a lock that this check-in row actually holds.
-                if (formData.unlockAfter !== false && documentRowAction.row.isLocked === true) {
-                  await unlockDocument.mutateAsync(
-                    documentRowAction.row.id as string | number,
-                  )
-                }
+                uploadReceipts.assertCurrent("version")
+                const receipt = await uploadReceipts.submit(file, {
+                  name: file.name,
+                  tagIds: [],
+                  isFavorite: false,
+                  versionDocumentId: String(documentRowAction.row.id),
+                  changesDescription: typeof formData.changesDescription === "string" ? formData.changesDescription.trim() || undefined : undefined,
+                }, residency)
+                if (!receipt.documentId || !receipt.versionId) throw new Error("The saved version is being checked. Resume its receipt before uploading again.")
+                uploadReceipts.assertCurrent("version")
+                if (formData.unlockAfter !== false) await uploadReceipts.releaseVersionLock(receipt)
               } else if (documentRowAction.action === "setRetention") {
                 await setDocumentRetention.mutateAsync({
                   documentId: documentRowAction.row.id as string | number,
@@ -1696,13 +1844,14 @@ function DocumentsClientLoaded({
                   params: toUpdateKnowledgeArticleParams(formData, operatingCompanyId),
                 })
               } else if (documentRowAction.action === "updateFolder") {
+                assertLocationCurrent("moveFolder")
+                if (documentRowAction.scopeKey !== templateScopeKey) throw new Error(t("documents.fileManagement.scopeChanged", { defaultValue: "Your file workspace or permissions changed. Reopen this action." }))
                 await updateDocumentFolder.mutateAsync({
                   folderId: documentRowAction.row.id as string | number,
-                  params: toUpdateDocumentFolderParams(formData),
+                  params: toUpdateDocumentFolderParams({ ...formData, parentId: undefined }),
                 })
               } else if (documentRowAction.action === "addArticleMember") {
-                const member = String(formData.member ?? "").trim()
-                if (!member) throw new Error(t("documents.documentsClient.memberIdentityIsRequired"))
+                const [member] = await articlePeople.validateSelection([formData.member])
                 await addArticleMember.mutateAsync({
                   articleId: documentRowAction.row.id as string | number,
                   member,

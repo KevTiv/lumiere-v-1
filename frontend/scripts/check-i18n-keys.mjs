@@ -20,6 +20,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
+import { generateStateLabels } from "./generate-state-labels.mjs"
 import assert from "node:assert/strict"
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -244,7 +245,7 @@ function main() {
   const en = JSON.parse(raw)
   const leafSet = new Set(collectLeafKeys(en))
   /** Every static key string seen in code (valid or not). */
-  const usedStaticKeys = new Set()
+  const usedStaticKeys = generateStateLabels({ check: true })
 
   const scanRoots = [
     join(FRONTEND_ROOT, "web"),

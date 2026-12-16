@@ -4,6 +4,7 @@
 ///   - Lead
 ///   - LeadSource
 ///   - LeadLostReason
+use crate::core::business_changes::{history_fields, write_business_audit};
 use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::organization::{
@@ -14,7 +15,7 @@ use crate::crm::contacts::{contact, contact_tag, Contact};
 use crate::crm::lead_scoring::mark_lead_score_stale;
 use crate::crm::opportunities::{opp_stage, opportunity, Opportunity};
 use crate::crm::require_single_company_crm_scope;
-use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
+use crate::helpers::{check_permission, AuditLogParams};
 
 // ══════════════════════════════════════════════════════════════════════════════
 // PARAMS TYPES
@@ -459,13 +460,28 @@ pub fn create_lead(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "lead", "create")?;
 
+    let requested_company =
+        crate::forms::record_creation::requested_creation_company(params.metadata.as_deref())?;
+    require_single_company_crm_scope(ctx, organization_id, requested_company)?;
+    let operating_company_id = company_id_from_scope(ctx, organization_id, requested_company)?;
+    let (creation, replay) = crate::forms::record_creation::prepare_creation(
+        ctx,
+        organization_id,
+        operating_company_id,
+        "crm_lead",
+        params.metadata.as_deref(),
+        &params,
+    )?;
+    if replay.is_some() {
+        return Ok(());
+    }
+
     if params.name.is_empty() {
         return Err("Lead name cannot be empty".to_string());
     }
 
-    // Leads do not yet support explicit company selection (`company_id` is always
-    // unscoped below); `None` always satisfies the Phase 0 CRM containment guard.
-    require_single_company_crm_scope(ctx, organization_id, None)?;
+    // The lead row remains organization-shared. The validated envelope scopes
+    // the create receipt/EAV values; legacy no-envelope callers keep the default.
 
     if let Some(source_id) = params.source_id {
         validate_lead_source(ctx, organization_id, source_id)?;
@@ -533,9 +549,19 @@ pub fn create_lead(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    let creation_receipt = crate::forms::record_creation::finish_creation(
         ctx,
         organization_id,
+        operating_company_id,
+        "crm_lead",
+        lead.id,
+        creation,
+    )?;
+
+    write_business_audit(
+        ctx,
+        organization_id,
+        "create_lead",
         AuditLogParams {
             company_id: None,
             table_name: "lead",
@@ -548,8 +574,17 @@ pub fn create_lead(
             changed_fields: vec!["name".to_string(), "email".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
+    if let Some(receipt) = creation_receipt {
+        crate::forms::record_creation_persistence::record_lead_creation(
+            ctx,
+            organization_id,
+            operating_company_id,
+            lead.id,
+            &receipt,
+        )?;
+    }
     Ok(())
 }
 
@@ -687,7 +722,18 @@ pub fn update_lead(
         changed_fields.push("team_id".to_string());
     }
 
-    ctx.db.lead().id().update(Lead {
+    let history = |source: &Lead| {
+        history_fields!(
+            source,
+            state,
+            probability,
+            expected_revenue,
+            stage_id,
+            team_id
+        )
+    };
+    let history_before = history(&lead);
+    let saved = ctx.db.lead().id().update(Lead {
         state: params.state.unwrap_or_else(|| lead.state.clone()),
         contact_name: params
             .contact_name
@@ -715,9 +761,10 @@ pub fn update_lead(
         ..lead
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_lead",
         AuditLogParams {
             company_id: None,
             table_name: "lead",
@@ -727,8 +774,9 @@ pub fn update_lead(
             new_values: None,
             changed_fields,
             metadata: None,
-        },
-    );
+        }
+        .with_private_changes(history_before, history(&saved)),
+    )?;
 
     // CRM-RI-016: this reducer mutates fields consumed by `compute_factors`,
     // so the stored score no longer reflects the lead.
@@ -817,9 +865,10 @@ pub fn update_lead_revenue(
         ..lead
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_lead_revenue",
         AuditLogParams {
             company_id: None,
             table_name: "lead",
@@ -834,7 +883,7 @@ pub fn update_lead_revenue(
             changed_fields: vec!["expected_revenue".to_string(), "probability".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     // CRM-RI-016: expected_revenue/probability are direct scoring factors.
     mark_lead_score_stale(ctx, organization_id, lead_id);
@@ -857,9 +906,10 @@ pub fn delete_lead(ctx: &ReducerContext, organization_id: u64, lead_id: u64) -> 
         ..lead
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "delete_lead",
         AuditLogParams {
             company_id: None,
             table_name: "lead",
@@ -875,7 +925,7 @@ pub fn delete_lead(ctx: &ReducerContext, organization_id: u64, lead_id: u64) -> 
             changed_fields: vec!["deleted_at".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1026,9 +1076,10 @@ pub fn convert_lead_to_customer(
         ..lead
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "convert_lead_to_customer",
         AuditLogParams {
             company_id: None,
             table_name: "lead",
@@ -1039,7 +1090,7 @@ pub fn convert_lead_to_customer(
             changed_fields: vec!["state".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1070,9 +1121,10 @@ pub fn create_lead_source(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_lead_source",
         AuditLogParams {
             company_id: None,
             table_name: "lead_source",
@@ -1083,7 +1135,7 @@ pub fn create_lead_source(
             changed_fields: vec!["name".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1146,9 +1198,10 @@ pub fn update_lead_source(
         ..source
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_lead_source",
         AuditLogParams {
             company_id: None,
             table_name: "lead_source",
@@ -1159,7 +1212,7 @@ pub fn update_lead_source(
             changed_fields,
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1189,9 +1242,10 @@ pub fn create_lead_lost_reason(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_lead_lost_reason",
         AuditLogParams {
             company_id: None,
             table_name: "lead_lost_reason",
@@ -1202,7 +1256,7 @@ pub fn create_lead_lost_reason(
             changed_fields: vec!["name".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1260,9 +1314,10 @@ pub fn update_lead_lost_reason(
         ..reason
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_lead_lost_reason",
         AuditLogParams {
             company_id: None,
             table_name: "lead_lost_reason",
@@ -1273,7 +1328,7 @@ pub fn update_lead_lost_reason(
             changed_fields,
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }

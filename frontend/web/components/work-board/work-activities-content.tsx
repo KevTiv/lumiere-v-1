@@ -1,14 +1,18 @@
 "use client"
 
+import { WorkLoadedCount } from "./work-loaded-count"
+
 import { Fragment, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
+import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { KanbanBoard } from "@lumiere/ui/kanban/kanban-board"
 import { KanbanCardContent } from "@lumiere/ui/kanban/kanban-card"
 import { Badge } from "@lumiere/ui/components/badge"
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetHeader,
@@ -43,6 +47,9 @@ export function WorkActivitiesContent({
   onTeamChange: (team: string | null) => void
 }) {
   const { t } = useTranslation()
+  const ownership = (row: WorkActivityRow) => row.workAssignedToMe
+    ? t("workBoard.mineBadge")
+    : row.workIsAssigned ? t("workBoard.assigned", { defaultValue: "Assigned" }) : t("tasks.assignee.unassigned")
   const query = useWorkActivities(scope, online)
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
@@ -196,9 +203,7 @@ export function WorkActivitiesContent({
           </Select>
         </label>
         <div className="flex items-center gap-3">
-          <p role="status" className="text-xs text-muted-foreground">
-            {t("workBoard.loaded", { count: rows.length })}
-          </p>
+          <WorkLoadedCount count={rows.length} isError={query.isError} isPending={query.isPending} />
           <Button
             variant="outline"
             size="sm"
@@ -236,7 +241,7 @@ export function WorkActivitiesContent({
       ) : (
         <>
           {rows.length === 0 && (
-            <p className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
+            <p className={workspaceStyles.emptyNotice}>
               {query.hasNextPage
                 ? t("workBoard.moreToSearch")
                 : t("workBoard.emptyFollowUps")}
@@ -301,7 +306,7 @@ export function WorkActivitiesContent({
                     <th className="p-3">{t("workBoard.followUp")}</th>
                     <th className="p-3">{t("workBoard.scope")}</th>
                     <th className="p-3">{t("workspace.dailyWork.due", { defaultValue: "Due" })}</th>
-                    <th className="p-3">{t("workBoard.statusLabel")}</th>
+                    <th scope="col" className="p-3">{t("workBoard.statusLabel")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -314,14 +319,13 @@ export function WorkActivitiesContent({
                       <td className="p-3">
                         <button
                           type="button"
-                          className="min-h-11 text-left font-medium underline-offset-4 hover:underline"
+                          className="min-h-11 text-left font-medium underline-offset-4 hover:underline [overflow-wrap:anywhere]"
                           onClick={() => openReview(row)}
                         >
                           {title(row)}
                         </button>
-                        <p className="text-xs text-muted-foreground">
-                          {row.workSourceTitle}
-                        </p>
+                        <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{row.workSourceTitle}</p>
+                        <p className="text-xs text-muted-foreground">{ownership(row)}</p>
                       </td>
                       <td className="p-3">
                         {t(`workBoard.module.${row.workModule}`)}
@@ -357,7 +361,7 @@ export function WorkActivitiesContent({
           if (!open && !complete.isPending) setReview(null)
         }}
       >
-        <SheetContent className="overflow-y-auto sm:max-w-lg">
+        <SheetContent size="record" layout="bounded">
           <SheetHeader>
             <SheetTitle>
               {current ? title(current) : t("workBoard.followUp")}
@@ -365,7 +369,12 @@ export function WorkActivitiesContent({
             <SheetDescription>{t("workBoard.followUpReview")}</SheetDescription>
           </SheetHeader>
           {review && current && (
-            <div className="space-y-4 p-4">
+            <SheetBody className="space-y-4">
+              <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                <span>{ownership(current)}</span>
+                <span aria-hidden="true">·</span>
+                <span>{current.dateDeadline || (current.dateDeadline === undefined ? groupLabels.unavailable : groupLabels.undated)}</span>
+              </div>
               <Badge variant="secondary">
                 {current.isDone
                   ? t("workBoard.status.Completed")
@@ -407,7 +416,7 @@ export function WorkActivitiesContent({
                 </p>
               )}
               {!online && <p role="alert">{t("workBoard.offline")}</p>}
-            </div>
+            </SheetBody>
           )}
         </SheetContent>
       </Sheet>

@@ -10,8 +10,9 @@ import { buildWarehouse3DView } from "@lumiere/erp-shared/warehouse-3d-from-api"
 
 // ── Shared helpers ───────────────────────────────────────────────────────────
 import {
+  inventoryInitialData,
+  inventoryListQueryOptions,
   companyScopeParams,
-  mergeReducerParams,
   CREATE_PRODUCT_DEFAULTS,
   CREATE_STOCK_QUANT_DEFAULTS,
   CREATE_STOCK_PICKING_DEFAULTS,
@@ -112,24 +113,40 @@ import type {
 export function useWarehouses(
   organizationId: bigint,
   initialData?: Warehouse[],
+  enabled = true,
+  companyId?: bigint,
 ) {
   return useQuery<Warehouse[]>({
-    queryKey: ['warehouses', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList('/api/query/warehouses', 'Failed to fetch warehouses'),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    enabled,
+    ...inventoryListQueryOptions('warehouses', organizationId, 'Failed to fetch warehouses', companyId),
+    initialData: inventoryInitialData(initialData, companyId),
+    // Setup can complete in another tab even while this query's cache is fresh.
+    refetchOnWindowFocus: companyId == null ? undefined : 'always',
   });
 }
 
+
+export function useWarehouse3DZones(organizationId: bigint, companyId: bigint, enabled = true) {
+  return useQuery<Warehouse3DZone[]>({
+    enabled: enabled && companyId > 0n,
+    queryKey: ['warehouse-3d-zones', rqBigIntKey(organizationId), String(companyId)],
+    queryFn: () => fetchQueryList(
+      `/api/query/warehouse-3d-zones?companyId=${companyId}`,
+      'Failed to fetch warehouse 3D zones',
+    ),
+    staleTime: 30_000,
+  });
+}
 
 export function useWarehouse3D(
   organizationId: bigint,
   _companyId: bigint,
   warehouseId: bigint,
+  enabled = true,
 ) {
   const orgKey = rqBigIntKey(organizationId);
-  const { data: zones3D = [] } = useQuery<Warehouse3DZone[]>({
+  const zonesQuery = useQuery<Warehouse3DZone[]>({
+    enabled,
     queryKey: ['warehouse-3d-zones', orgKey],
     queryFn: () =>
       fetchQueryList(
@@ -138,7 +155,8 @@ export function useWarehouse3D(
       ),
     staleTime: 30_000,
   });
-  const { data: allLocations = [] } = useQuery<StockLocation[]>({
+  const locationsQuery = useQuery<StockLocation[]>({
+    enabled,
     queryKey: ['stock-locations', orgKey],
     queryFn: () =>
       fetchQueryList(
@@ -147,25 +165,31 @@ export function useWarehouse3D(
       ),
     staleTime: 30_000,
   });
-  const { data: allQuants = [] } = useQuery<StockQuant[]>({
+  const quantsQuery = useQuery<StockQuant[]>({
+    enabled,
     queryKey: ['stock-quants', orgKey],
     queryFn: () =>
       fetchQueryList('/api/query/stock-quants', 'Failed to fetch stock quants'),
     staleTime: 30_000,
   });
-  const { data: products = [] } = useQuery<Product[]>({
+  const productsQuery = useQuery<Product[]>({
+    enabled,
     queryKey: ['products', orgKey],
     queryFn: () =>
       fetchQueryList('/api/query/products', 'Failed to fetch products'),
     staleTime: 30_000,
   });
 
-  return useMemo(() => {
-    if (warehouseId === 0n) {
+  const { data: zones3D } = zonesQuery;
+  const { data: allLocations } = locationsQuery;
+  const { data: allQuants } = quantsQuery;
+  const { data: products } = productsQuery;
+  const view = useMemo(() => {
+    if (!enabled || warehouseId === 0n) {
       return { zones: [], slots: [], items: [] };
     }
     const productById = new Map<string, { name: string; sku: string }>();
-    for (const p of products) {
+    for (const p of products ?? []) {
       const id = String(p.id ?? '');
       productById.set(id, {
         name: String(p.name ?? ''),
@@ -174,12 +198,13 @@ export function useWarehouse3D(
     }
     return buildWarehouse3DView(
       warehouseId,
-      zones3D,
-      allLocations,
-      allQuants,
+      zones3D ?? [],
+      allLocations ?? [],
+      allQuants ?? [],
       productById,
     );
-  }, [warehouseId, zones3D, allLocations, allQuants, products]);
+  }, [enabled, warehouseId, zones3D, allLocations, allQuants, products]);
+  return { ...view, queries: [zonesQuery, locationsQuery, quantsQuery, productsQuery] };
 }
 
 export function useCreateWarehouse(organizationId: bigint, companyId?: bigint) {

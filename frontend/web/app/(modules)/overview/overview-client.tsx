@@ -3,48 +3,66 @@
 import { useMemo, useState, useRef, useCallback, useEffect } from "react"
 import { useWorkspaceProfile } from "@lumiere/ui/lib/workspace-profile-context"
 import { isWorkspaceSurfaceVisible } from "@lumiere/ui/lib/workspace-profile"
+import Link from "next/link"
+import { useHistoryPeriod } from "@/lib/use-history-period"
 import { useRouter } from "next/navigation"
 import { useTranslation } from "@lumiere/i18n"
+import { useErpSession } from "@lumiere/erp-session"
 import {
+  Button,
   DashboardGrid,
   DashboardHeader,
   MissingOrganization,
   exportDashboardToPng,
-  type TimeRangeValue,
   isTimestampInRange,
   percentChange,
   previousPeriodMs,
   timeRangeToMs,
 } from "@lumiere/ui"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@lumiere/ui/components/dropdown-menu"
+import { ChevronDown, FileSpreadsheet, Plus, Receipt, ShoppingCart, UserPlus } from "lucide-react"
 import { Skeleton } from "@lumiere/ui/components/skeleton"
+import { ModulePageComposition, usePageCompositionActionSlot } from "@lumiere/ui/pages/page-composition-host"
+import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
 import { toDashboardSections, overviewDashboardWebOptions } from "@lumiere/ui/lib/presentation-dashboard"
-import { overviewDashboardDefinition, type OverviewDashboardData } from "@lumiere/presentation-core"
+import { overviewDashboardDefinition, type DashboardDefinition, type OverviewDashboardData } from "@lumiere/presentation-core"
 import { useOverviewModuleSubscription } from "@/lib/module-subscription-hooks"
-import { enumTag, moveTypeTagFromRow } from "@/lib/accounting-post-draft"
+import { enumTag } from "@/lib/accounting-post-draft"
 import { hasValidOrganizationId, orgBigInts } from "@/lib/org-scoped"
 import { useSaleOrders, type SaleOrder } from "@lumiere/query-hooks/hooks/sales"
 import { useAccountMoves } from "@lumiere/query-hooks/hooks/accounting"
 import { usePaymentReconciliations, usePaymentTransactions } from "@lumiere/query-hooks/hooks/accounting"
-import { useStockQuants, useProducts } from "@lumiere/query-hooks/hooks/inventory"
+import { useStockQuants, useReplenishmentRules } from "@lumiere/query-hooks/hooks/inventory"
 import { usePurchaseOrders, type PurchaseOrder } from "@lumiere/query-hooks/hooks/purchasing"
 import { useTasks, useProjects, type ProjectTask, type ProjectProject } from "@lumiere/query-hooks/hooks/projects"
 import { useContacts, type Contact } from "@lumiere/query-hooks/hooks/crm"
 import { useAiActionDraftInboxCount } from "@lumiere/query-hooks/hooks/ai-action-drafts"
 import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company"
+import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
+import { resolveHistoryPeriod } from "@lumiere/erp-shared/history-period"
 import { useExpenseSheetsToApprove } from "@lumiere/query-hooks/hooks/expenses"
 import { useMessageBatches } from "@lumiere/query-hooks/hooks/messages"
+import { useCurrencies } from "@lumiere/query-hooks/hooks/settings"
+import { currencyCodeMap } from "@lumiere/ui/lib/kpi-tiles"
+import { stockReorderQueue } from "@lumiere/erp-shared/replenishment-stock"
+import { isDraftVendorBill, overduePostedInvoices } from "@/lib/owner-queues"
 import { OwnerControlLoop } from "./owner-control-loop"
+import { ActivationChecklistPanel } from "./activation-checklist-panel"
 import { useProductivitySections } from "@/lib/use-productivity-sections"
 import { DailyWorkWorkspace } from "../../../components/daily-work-workspace"
 import { overviewResourceStatus, resourceStatusLabel, combinedResourceStatus, type OverviewInitialStates } from "./resource-state"
-import type { StockQuant, Product } from "@lumiere/stdb/types"
+import { confirmedOrder, confirmedOrderTrend, orderDate, overviewFinancialInputsComplete, overviewMoneySummary } from "./financial-summary"
+import { overviewTaskMetrics } from "./task-metrics"
 
 interface OverviewClientProps {
   organizationId?: number
   initialResourceStates?: OverviewInitialStates
   initialOrders?: SaleOrder[]
-  initialStockQuants?: StockQuant[]
-  initialProducts?: Product[]
   initialTasks?: ProjectTask[]
   initialProjects?: ProjectProject[]
   initialPurchaseOrders?: PurchaseOrder[]
@@ -52,52 +70,17 @@ interface OverviewClientProps {
 }
 
 function matchesCompany(row: Record<string, unknown>, companyId: number | null): boolean {
-  if (companyId == null || companyId <= 0) return true
-  return Number(row.companyId ?? row.company_id ?? 0) === companyId
+  if (companyId == null || companyId <= 0) return false
+  return String(row.companyId ?? row.company_id ?? "") === String(companyId)
 }
 
 function isOpenSaleOrder(row: Record<string, unknown>): boolean {
-  const state = enumTag(row.state)
-  return state !== "Done" && state !== "Cancelled"
-}
-
-function isConfirmedSaleOrder(row: Record<string, unknown>): boolean {
-  const state = enumTag(row.state)
-  return state === "Sale" || state === "Done"
+  const state = enumTag(row.state).toLowerCase()
+  return state !== "" && !["done", "cancel", "cancelled"].includes(state)
 }
 
 function orderTimestampMs(row: Record<string, unknown>): number {
-  const raw = row.dateOrder ?? row.createDate ?? row.writeDate
-  if (raw == null) return 0
-  const n = Number(raw)
-  if (!Number.isFinite(n) || n <= 0) return 0
-  return n > 1e15 ? n / 1000 : n
-}
-
-function timestampMs(value: unknown): number | null {
-  if (value == null) return null
-  if (typeof value === "object" && "microsSinceUnixEpoch" in (value as object)) {
-    const micros = Number((value as { microsSinceUnixEpoch: unknown }).microsSinceUnixEpoch)
-    return Number.isFinite(micros) && micros !== 0 ? micros / 1_000 : null
-  }
-  const numeric = Number(value)
-  if (!Number.isFinite(numeric) || numeric === 0) return null
-  return numeric > 1e15 ? numeric / 1_000 : numeric
-}
-
-function lastSixMonthLabels(): string[] {
-  const labels: string[] = []
-  const now = new Date()
-  for (let i = 5; i >= 0; i -= 1) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
-    labels.push(d.toLocaleDateString(undefined, { month: "short" }))
-  }
-  return labels
-}
-
-function monthBucketKey(ms: number): string {
-  const d = new Date(ms)
-  return d.toLocaleDateString(undefined, { month: "short" })
+  return orderDate(row)?.getTime() ?? NaN
 }
 
 function OverviewDashboardSkeleton() {
@@ -133,22 +116,27 @@ function OverviewClientLoaded({
   organizationId,
   initialResourceStates,
   initialOrders,
-  initialStockQuants,
-  initialProducts,
   initialTasks,
   initialProjects,
   initialPurchaseOrders,
   initialContacts,
 }: OverviewClientProps & { organizationId: number }) {
   useOverviewModuleSubscription()
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const [timeRange, setTimeRange, invalidPeriod] = useHistoryPeriod()
+  const { target: compositionTarget, slot: compositionSlot } = usePageCompositionActionSlot()
+  const historyBounds = useMemo(() => invalidPeriod ? null : resolveHistoryPeriod(timeRange, { timeZone: "UTC" }), [invalidPeriod, timeRange])
   const { orgId } = orgBigInts(organizationId)
+  const { activeCompanyReady, identity } = useErpSession()
   const operatingCompanyId = useOperatingCompanyId(organizationId)
+  const companies = useCompanies(organizationId, true)
+  const companyName = companies.data?.find((company) => String(company.id) === String(operatingCompanyId))?.name
 
   const ordersQuery = useSaleOrders(orgId, initialOrders)
   const movesQuery = useAccountMoves(orgId)
-  const stockQuantsQuery = useStockQuants(orgId, initialStockQuants)
-  const productsQuery = useProducts(orgId, initialProducts)
+  const stockCompanyId = activeCompanyReady && operatingCompanyId ? BigInt(operatingCompanyId) : undefined
+  const stockQuantsQuery = useStockQuants(orgId, undefined, stockCompanyId != null, stockCompanyId)
+  const reorderRulesQuery = useReplenishmentRules(orgId, undefined, stockCompanyId != null, stockCompanyId)
   const tasksQuery = useTasks(orgId, initialTasks)
   const projectsQuery = useProjects(orgId, initialProjects)
   const purchaseOrdersQuery = usePurchaseOrders(orgId, initialPurchaseOrders)
@@ -156,16 +144,20 @@ function OverviewClientLoaded({
   const paymentTransactionsQuery = usePaymentTransactions(orgId)
   const paymentReconciliationsQuery = usePaymentReconciliations(orgId)
   const messageBatchesQuery = useMessageBatches(orgId)
+  const currenciesQuery = useCurrencies()
+  const currencyCodes = useMemo(() => currencyCodeMap(currenciesQuery.data ?? []), [currenciesQuery.data])
   const expenseApprovalsQuery = useExpenseSheetsToApprove(orgId)
   const aiDraftsQuery = useAiActionDraftInboxCount(
     organizationId,
-    operatingCompanyId != null && operatingCompanyId > 0,
+    activeCompanyReady && Boolean(identity) && operatingCompanyId != null && operatingCompanyId > 0,
+    identity ?? undefined,
+    operatingCompanyId ?? undefined,
   )
   // Arrays are calculation inputs only; canonical statuses gate every displayed value.
   const orders = ordersQuery.data ?? []
   const moves = movesQuery.data ?? []
   const stockQuants = stockQuantsQuery.data ?? []
-  const products = productsQuery.data ?? []
+  const reorderRules = reorderRulesQuery.data ?? []
   const tasks = tasksQuery.data ?? []
   const contacts = contactsQuery.data ?? []
   const paymentTransactions = paymentTransactionsQuery.data ?? []
@@ -175,8 +167,8 @@ function OverviewClientLoaded({
   const resourceStates = {
     "sale-orders": overviewResourceStatus(ordersQuery, initialResourceStates?.["sale-orders"]),
     "account-moves": overviewResourceStatus(movesQuery),
-    "stock-quants": overviewResourceStatus(stockQuantsQuery, initialResourceStates?.["stock-quants"]),
-    products: overviewResourceStatus(productsQuery, initialResourceStates?.products),
+    "stock-quants": overviewResourceStatus(stockQuantsQuery),
+    "replenishment-rules": overviewResourceStatus(reorderRulesQuery),
     tasks: overviewResourceStatus(tasksQuery, initialResourceStates?.tasks),
     projects: overviewResourceStatus(projectsQuery, initialResourceStates?.projects),
     "purchase-orders": overviewResourceStatus(purchaseOrdersQuery, initialResourceStates?.["purchase-orders"]),
@@ -185,16 +177,19 @@ function OverviewClientLoaded({
     "payment-reconciliations": overviewResourceStatus(paymentReconciliationsQuery),
     "message-batches": overviewResourceStatus(messageBatchesQuery),
     "ai-action-drafts": overviewResourceStatus(aiDraftsQuery),
+    currencies: overviewResourceStatus(currenciesQuery),
   }
-  const salesState = resourceStatusLabel(resourceStates["sale-orders"])
-  const tasksState = resourceStatusLabel(resourceStates.tasks)
-  const contactsState = resourceStatusLabel(resourceStates.contacts)
-  const movesState = resourceStatusLabel(resourceStates["account-moves"])
+  const companyState = operatingCompanyId != null && operatingCompanyId > 0 ? undefined
+    : t("overview.financial.selectCompany", { defaultValue: "Select an operating company" })
+  const salesState = invalidPeriod ? t("common.historyPeriod.invalidLink", { defaultValue: "This link has an invalid date range. Choose a valid period to inspect records." }) : companyState ?? resourceStatusLabel(resourceStates["sale-orders"])
+  const tasksState = companyState ?? resourceStatusLabel(resourceStates.tasks)
+  const contactsState = companyState ?? resourceStatusLabel(resourceStates.contacts)
+  const movesState = companyState ?? resourceStatusLabel(resourceStates["account-moves"])
+  const currencyState = resourceStatusLabel(resourceStates.currencies)
   const aiState = resourceStatusLabel(resourceStates["ai-action-drafts"])
-  const paymentsState = resourceStatusLabel(combinedResourceStatus(resourceStates["payment-transactions"], resourceStates["payment-reconciliations"]))
-  const stockState = resourceStatusLabel(combinedResourceStatus(resourceStates["stock-quants"], resourceStates.products))
-  const messagesState = resourceStatusLabel(resourceStates["message-batches"])
-  const [timeRange, setTimeRange] = useState<TimeRangeValue>("30d")
+  const paymentsState = companyState ?? resourceStatusLabel(combinedResourceStatus(resourceStates["payment-transactions"], resourceStates["payment-reconciliations"]))
+  const stockState = companyState ?? resourceStatusLabel(combinedResourceStatus(resourceStates["stock-quants"], resourceStates["replenishment-rules"]))
+  const messagesState = companyState ?? resourceStatusLabel(resourceStates["message-batches"])
   const [isHydrated, setIsHydrated] = useState(false)
 
   useEffect(() => {
@@ -209,8 +204,8 @@ function OverviewClientLoaded({
     [orders, operatingCompanyId],
   )
   const scopedMoves = useMemo(
-    () => moves.filter((row) => matchesCompany(row as Record<string, unknown>, operatingCompanyId)),
-    [moves, operatingCompanyId],
+    () => moves.filter((row) => row.organizationId === orgId && matchesCompany(row as Record<string, unknown>, operatingCompanyId)),
+    [moves, operatingCompanyId, orgId],
   )
   const scopedTasks = useMemo(
     () => tasks.filter((row) => matchesCompany(row as Record<string, unknown>, operatingCompanyId)),
@@ -220,23 +215,17 @@ function OverviewClientLoaded({
     () => contacts.filter((row) => matchesCompany(row as Record<string, unknown>, operatingCompanyId)),
     [contacts, operatingCompanyId],
   )
+  const ordersComplete = overviewFinancialInputsComplete(scopedOrders, "orders")
+  const invoicesComplete = overviewFinancialInputsComplete(scopedMoves, "invoices")
+  const incompleteFinancialData = t("overview.financial.incompleteSource", { defaultValue: "Required financial fields unavailable" })
 
   const periodMetrics = useMemo(() => {
-    const currentRevenue = scopedOrders
+    const currentOrders = scopedOrders
       .filter((order) => {
-        if (!isConfirmedSaleOrder(order as Record<string, unknown>)) return false
+        if (!confirmedOrder(order)) return false
         const ms = orderTimestampMs(order as Record<string, unknown>)
         return isTimestampInRange(ms, startMs, endMs)
       })
-      .reduce((sum, order) => sum + Number(order.amountTotal ?? 0), 0)
-
-    const previousRevenue = scopedOrders
-      .filter((order) => {
-        if (!isConfirmedSaleOrder(order as Record<string, unknown>)) return false
-        const ms = orderTimestampMs(order as Record<string, unknown>)
-        return isTimestampInRange(ms, previousRange.startMs, previousRange.endMs)
-      })
-      .reduce((sum, order) => sum + Number(order.amountTotal ?? 0), 0)
 
     const currentOpenOrders = scopedOrders.filter((order) => {
       if (!isOpenSaleOrder(order as Record<string, unknown>)) return false
@@ -247,66 +236,32 @@ function OverviewClientLoaded({
     const previousOpenOrders = scopedOrders.filter((order) => {
       if (!isOpenSaleOrder(order as Record<string, unknown>)) return false
       const ms = orderTimestampMs(order as Record<string, unknown>)
-      return isTimestampInRange(ms, previousRange.startMs, previousRange.endMs)
+      return previousRange != null && isTimestampInRange(ms, previousRange.startMs, previousRange.endMs)
     }).length
 
     return {
-      currentRevenue,
-      revenueChange: percentChange(currentRevenue, previousRevenue),
+      currentOrders,
       currentOpenOrders,
-      openOrdersChange: percentChange(currentOpenOrders, previousOpenOrders),
+      openOrdersChange: previousRange ? percentChange(currentOpenOrders, previousOpenOrders) : undefined,
     }
   }, [scopedOrders, startMs, endMs, previousRange])
 
-  const salesTrendValues = useMemo(() => {
-    const monthLabels = lastSixMonthLabels()
-    const buckets = new Map<string, number>()
-    for (const label of monthLabels) buckets.set(label, 0)
-    for (const order of scopedOrders) {
-      if (!isConfirmedSaleOrder(order as Record<string, unknown>)) continue
-      const ms = orderTimestampMs(order as Record<string, unknown>)
-      if (ms <= 0) continue
-      const key = monthBucketKey(ms)
-      if (!buckets.has(key)) continue
-      buckets.set(key, (buckets.get(key) ?? 0) + Number(order.amountTotal ?? 0))
-    }
-    return monthLabels.map((month) => ({
-      month,
-      revenue: Math.round(buckets.get(month) ?? 0),
-    }))
-  }, [scopedOrders])
+  const salesTrendValues = useMemo(() => confirmedOrderTrend(scopedOrders, new Date(), i18n.language, timeRange), [scopedOrders, i18n.language, timeRange])
 
   const liveSections = useMemo(() => {
-    const openTasks = scopedTasks.filter((task) => !task.isClosed).length
-    const { currentRevenue, revenueChange, currentOpenOrders, openOrdersChange } = periodMetrics
-
-    const invoices = scopedMoves.filter(
-      (m) => moveTypeTagFromRow(m as Record<string, unknown>) === "OutInvoice",
-    )
-    const nowMs = Date.now()
-    const overdueInvoices = invoices.filter((m) => {
-      const residual = Number(m.amountResidual ?? 0)
-      if (residual <= 0) return false
-      if (m.invoiceDateDue == null) return true
-      const dueMs = timestampMs(m.invoiceDateDue)
-      return dueMs != null && dueMs < nowMs
-    })
-    const overdueInvoiceTotal = overdueInvoices.reduce(
-      (sum, m) => sum + Number(m.amountResidual ?? 0),
-      0,
-    )
-
-    const overdueTaskCount = scopedTasks.filter((task) => {
-      if (task.isClosed) return false
-      const deadlineMs = Number(task.dateDeadline ?? 0) / 1000
-      return deadlineMs > 0 && deadlineMs < nowMs
-    }).length
+    const taskMetrics = overviewTaskMetrics(scopedTasks, resourceStates.tasks)
+    const incompleteTaskData = t("overview.financial.incompleteTasks", { defaultValue: "Required task fields unavailable" })
+    const { currentOrders, currentOpenOrders, openOrdersChange } = periodMetrics
+    const overdueInvoices = overduePostedInvoices(scopedMoves)
+    const unavailableMoney = t("overview.financial.incompleteMoney", { defaultValue: "Amount or currency unavailable" })
+    const orderTotal = overviewMoneySummary(currentOrders, currencyCodes, "amountTotal", i18n.language)
+    const overdueTotal = overviewMoneySummary(overdueInvoices, currencyCodes, "amountResidual", i18n.language)
 
     const needsAttentionRows = [
       {
         reference: `${t("overview.dashboard.overdue")} Invoices`,
-        amount: movesState ?? String(overdueInvoices.length),
-        status: movesState ?? `$${Math.round(overdueInvoiceTotal).toLocaleString()}`,
+        amount: movesState ?? (!invoicesComplete ? incompleteFinancialData : String(overdueInvoices.length)),
+        status: movesState ?? currencyState ?? (!invoicesComplete ? incompleteFinancialData : overdueTotal == null ? unavailableMoney : overdueTotal || t("overview.financial.noOverdueBalance", { defaultValue: "No known overdue balance" })),
       },
       {
         reference: t("overview.dashboard.stats.pendingAiDrafts"),
@@ -315,7 +270,7 @@ function OverviewClientLoaded({
       },
       {
         reference: t("projects.dashboard.overdueTasks"),
-        amount: tasksState ?? String(overdueTaskCount),
+        amount: tasksState ?? (taskMetrics.overdueCount == null ? incompleteTaskData : String(taskMetrics.overdueCount)),
         status: t("overview.dashboard.actions.projects"),
       },
     ]
@@ -323,24 +278,30 @@ function OverviewClientLoaded({
     const data: OverviewDashboardData = {
       metrics: {
         revenue: {
-          value: salesState ?? `$${Math.round(currentRevenue).toLocaleString()}`,
-          change: salesState ? undefined : revenueChange,
+          value: salesState ?? currencyState ?? (!ordersComplete ? incompleteFinancialData : orderTotal == null ? unavailableMoney : orderTotal || t("overview.financial.noConfirmedOrders", { defaultValue: "No confirmed orders" })),
         },
-        "open-sales-orders": { value: salesState ?? String(currentOpenOrders), change: salesState ? undefined : openOrdersChange },
-        "open-tasks": { value: tasksState ?? String(openTasks) },
+        "open-sales-orders": { value: salesState ?? (!ordersComplete ? incompleteFinancialData : String(currentOpenOrders)), change: salesState || !ordersComplete ? undefined : openOrdersChange },
+        "open-tasks": { value: tasksState ?? (taskMetrics.openCount == null ? incompleteTaskData : String(taskMetrics.openCount)) },
         contacts: { value: contactsState ?? String(scopedContacts.length) },
       },
       series: {
-        revenue: salesTrendValues.map(({ month, revenue }) => ({ label: month, value: revenue })),
+        revenue: salesTrendValues,
       },
       tables: { "needs-attention": needsAttentionRows },
     }
-    // A denied revenue read is not an empty (or zero-valued) chart.
-    const definition = salesState
-      ? { ...overviewDashboardDefinition, sections: overviewDashboardDefinition.sections.filter((section) => section.id !== "overview-revenue") }
-      : overviewDashboardDefinition
-    return toDashboardSections(definition, data, t, overviewDashboardWebOptions)
-  }, [scopedMoves, scopedTasks, scopedContacts, pendingAiDrafts, salesTrendValues, periodMetrics, salesState, tasksState, contactsState, movesState, aiState, t])
+    // The shared presentation binding is retained; visible labels describe order values/counts.
+    const definition: DashboardDefinition = { ...overviewDashboardDefinition,
+      sections: overviewDashboardDefinition.sections
+        .filter((section) => !(salesState || !ordersComplete) || section.id !== "overview-revenue")
+        .map((section) => section.id === "overview-revenue" ? { ...section, widgets: [{ ...section.widgets[0],
+          series: [{ id: t("overview.financial.orders", { defaultValue: "Confirmed orders" }), binding: "revenue" }],
+        }] } : section),
+    }
+    return toDashboardSections(definition, data, (key) => key === "sales.dashboard.widgets.revenue"
+      ? t("overview.financial.confirmedOrderValue", { defaultValue: "Confirmed order value · by currency" })
+      : key === "overview.dashboard.widgets.salesTrend"
+        ? t("overview.financial.selectedOrderTrend", { defaultValue: "Confirmed orders · selected period" }) : t(key), overviewDashboardWebOptions)
+  }, [scopedMoves, scopedTasks, resourceStates.tasks, scopedContacts, pendingAiDrafts, salesTrendValues, periodMetrics, salesState, tasksState, contactsState, movesState, aiState, currencyState, currencyCodes, i18n.language, ordersComplete, invoicesComplete, incompleteFinancialData, t])
 
   const ownerControlLoop = useMemo(() => {
     const reconciledTransactionIds = new Set(paymentReconciliations.map((row) => String((row as Record<string, unknown>).paymentTransactionId ?? "")))
@@ -348,28 +309,19 @@ function OverviewClientLoaded({
       const payment = row as Record<string, unknown>
       return matchesCompany(payment, operatingCompanyId) && enumTag(payment.status) === "Posted" && !reconciledTransactionIds.has(String(payment.id))
     }).length
-    const productByTemplate = new Map(products.map((row) => [String((row as Record<string, unknown>).productTmplId ?? (row as Record<string, unknown>).id ?? ""), row as Record<string, unknown>]))
-    const lowStockProducts = stockQuants.filter((row) => {
-      const quant = row as Record<string, unknown>
-      if (!matchesCompany(quant, operatingCompanyId)) return false
-      const product = productByTemplate.get(String(quant.productId ?? ""))
-      return Number(quant.availableQuantity ?? 0) <= Number(product?.reorderingMinQty ?? 0) || Boolean(quant.isOutdated)
-    }).length
+    const lowStock = stockReorderQueue(stockQuants, reorderRules, { organizationId: orgId, companyId: operatingCompanyId })
+    const lowStockProducts = lowStock.incomplete ? t("inventory.stockReadIncomplete", { defaultValue: "Stock data incomplete" }) : lowStock.entries.length
     const pendingMessageApprovals = messageBatches.filter((row) => matchesCompany(row as Record<string, unknown>, operatingCompanyId) && enumTag((row as Record<string, unknown>).status) === "PendingApproval").length
-    const overdueInvoices = scopedMoves.filter((row) => {
-      const move = row as Record<string, unknown>
-      const due = timestampMs(move.invoiceDateDue)
-      return enumTag(move.state) === "Posted" && moveTypeTagFromRow(move) === "OutInvoice" && Number(move.amountResidual ?? 0) > 0 && due != null && due < Date.now()
-    }).length
-    const draftBills = scopedMoves.filter((row) => enumTag(row.moveType) === "InInvoice" && enumTag(row.state) === "Draft").length
+    const overdueInvoices = invoicesComplete ? overduePostedInvoices(scopedMoves).length : incompleteFinancialData
+    const draftBills = scopedMoves.filter(isDraftVendorBill).length
     return { overdueInvoices, unreconciledPayments, lowStockProducts, pendingMessageApprovals, draftBills }
-  }, [messageBatches, operatingCompanyId, paymentReconciliations, paymentTransactions, products, scopedMoves, stockQuants])
+  }, [messageBatches, operatingCompanyId, orgId, paymentReconciliations, paymentTransactions, reorderRules, scopedMoves, stockQuants, invoicesComplete, incompleteFinancialData, t])
 
   const router = useRouter()
   const workspaceProfile = useWorkspaceProfile()
   const myWorkActions = useMemo(
     () => [
-      { id: "new-task", label: t("workspace.actions.openMyWork", { defaultValue: "Open my work" }), icon: "plus", color: "blue" as const, onClick: () => router.push("/tasks") },
+      ...(workspaceProfile !== "finance-alpha" ? [{ id: "new-task", label: t("workspace.actions.openMyWork", { defaultValue: "Open my work" }), icon: "plus", color: "blue" as const, onClick: () => router.push("/tasks") }] : []),
       { id: "upload", label: t("workspace.actions.upload"), icon: "upload", color: "green" as const, onClick: () => router.push("/documents?tab=documents") },
       ...(isWorkspaceSurfaceVisible(workspaceProfile, "projects") ? [{ id: "log-time", label: t("workspace.actions.logTime"), icon: "refresh", color: "orange" as const, onClick: () => router.push("/projects?tab=timesheets") }] : []),
       { id: "new-event", label: t("workspace.actions.newEvent"), icon: "calendar", color: "purple" as const, onClick: () => router.push("/calendar?tab=calendar&create=event") },
@@ -390,44 +342,129 @@ function OverviewClientLoaded({
     await exportDashboardToPng(dashboardGridRef.current, "overview-dashboard")
   }, [])
 
+  const keyMetrics = liveSections.filter((section) => section.id === "overview-kpis")
+  const analysisSections = liveSections.filter((section) => section.id !== "overview-kpis")
+  const workSections = myWorkSections.map((section) => section.id === "overview-work-quick-actions" ? { ...section, title: undefined } : section)
+  const ownerContent = (
+    <OwnerControlLoop
+      companyReady={operatingCompanyId != null && operatingCompanyId > 0}
+      draftBills={movesState ?? ownerControlLoop.draftBills}
+      expenseApprovals={resourceStatusLabel(overviewResourceStatus(expenseApprovalsQuery))
+        ?? ((expenseApprovalsQuery.data ?? []).some((row) => !(Number(row.companyId ?? row.company_id) > 0))
+          ? t("overview.overviewClient.scopeUnavailable")
+          : (expenseApprovalsQuery.data ?? []).filter((row) => matchesCompany(row, operatingCompanyId)).length)}
+      overdueInvoices={movesState ?? ownerControlLoop.overdueInvoices}
+      unreconciledPayments={paymentsState ?? ownerControlLoop.unreconciledPayments}
+      lowStockProducts={stockState ?? ownerControlLoop.lowStockProducts}
+      pendingMessageApprovals={messagesState ?? ownerControlLoop.pendingMessageApprovals}
+    />
+  )
+  const activationContent = <ActivationChecklistPanel organizationId={organizationId} companyId={operatingCompanyId} collapseWhenReady />
+  const dailyWorkContent = workspaceProfile === "finance-alpha" ? <DailyWorkWorkspace organizationId={organizationId} summary /> : null
+  const compositionSections = [
+    createPageContentSection({ id: "overview-owner-control-loop", title: t("financeReview.queueTitle", { defaultValue: "Finance work queue" }), content: ownerContent }),
+    ...keyMetrics,
+    ...analysisSections,
+    ...(dailyWorkContent ? [createPageContentSection({ id: "overview-daily-work", title: t("workspace.actions.openMyWork", { defaultValue: "My work" }), content: dailyWorkContent })] : []),
+    ...workSections,
+    createPageContentSection({ id: "overview-activation", title: t("activation.title", { defaultValue: "Getting started" }), content: activationContent }),
+  ]
+
+  const createMenuItems = useMemo(
+    () => [
+      ...(isWorkspaceSurfaceVisible(workspaceProfile, "purchasing")
+        ? [{ id: "purchase-order", label: t("overview.createMenu.purchaseOrder", { defaultValue: "Purchase order" }), href: "/purchasing?tab=orders", icon: ShoppingCart }]
+        : []),
+      ...(isWorkspaceSurfaceVisible(workspaceProfile, "sales")
+        ? [{ id: "sales-quotation", label: t("overview.createMenu.salesQuotation", { defaultValue: "Sales quotation" }), href: "/sales?tab=orders", icon: FileSpreadsheet }]
+        : []),
+      ...(isWorkspaceSurfaceVisible(workspaceProfile, "accounting")
+        ? [{ id: "invoice", label: t("overview.createMenu.invoice", { defaultValue: "Invoice" }), href: "/accounting?tab=invoices", icon: Receipt }]
+        : []),
+      ...(isWorkspaceSurfaceVisible(workspaceProfile, "crm")
+        ? [{ id: "lead", label: t("overview.createMenu.lead", { defaultValue: "Lead" }), href: "/crm?tab=leads", icon: UserPlus }]
+        : []),
+    ],
+    [t, workspaceProfile],
+  )
+  const createPrimaryAction = createMenuItems.length > 0 ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" size="sm" data-testid="overview-create-menu">
+          <Plus className="size-3.5" aria-hidden="true" />
+          <span>{t("common.create", { defaultValue: "Create" })}</span>
+          <ChevronDown className="size-3.5 opacity-75" aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48">
+        {createMenuItems.map((item) => {
+          const Icon = item.icon
+          return (
+            <DropdownMenuItem
+              key={item.id}
+              data-testid={`overview-create-${item.id}`}
+              onClick={() => router.push(item.href)}
+            >
+              <Icon className="size-3.5 text-muted-foreground" aria-hidden="true" />
+              <span>{item.label}</span>
+            </DropdownMenuItem>
+          )
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : undefined
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       <DashboardHeader
         title={t(overviewDashboardDefinition.titleKey)}
-        description={t(overviewDashboardDefinition.descriptionKey)}
+        description={companyName ? t("overview.financial.companyContext", { defaultValue: "Overview for {{company}}", company: companyName }) : t(overviewDashboardDefinition.descriptionKey)}
+        primaryAction={createPrimaryAction}
+        secondaryAction={compositionSlot}
+        timeZone="UTC"
         timeRange={timeRange}
         onTimeRangeChange={setTimeRange}
         onExport={() => void handleDashboardExport()}
       />
+      {invalidPeriod && <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive"><p>{salesState}</p><Button type="button" variant="outline" onClick={() => setTimeRange("all")}>{t("common.historyPeriod.clear", { defaultValue: "Clear date range" })}</Button></div>}
       {isHydrated ? (
-        <div className="flex flex-col gap-6">
+        <div ref={dashboardGridRef} data-testid="overview-dashboard" className="flex flex-col gap-(--group-gap)">
           <section aria-label={t("overview.overviewClient.dashboardResourceStatus")} data-testid="overview-resource-status" className="space-y-1 text-sm">
             {Object.entries(resourceStates).flatMap(([resource, state]) => {
               const label = resourceStatusLabel(state)
               return label ? [<p key={resource} data-resource={resource} data-state={state}>{resource}: {label}</p>] : []
             })}
           </section>
-          <OwnerControlLoop
-            companyReady={operatingCompanyId != null && operatingCompanyId > 0}
-            draftBills={movesState ?? ownerControlLoop.draftBills}
-            expenseApprovals={resourceStatusLabel(overviewResourceStatus(expenseApprovalsQuery))
-              ?? ((expenseApprovalsQuery.data ?? []).some((row) => !(Number(row.companyId ?? row.company_id) > 0))
-                ? t("overview.overviewClient.scopeUnavailable")
-                : (expenseApprovalsQuery.data ?? []).filter((row) => matchesCompany(row, operatingCompanyId)).length)}
-            overdueInvoices={movesState ?? ownerControlLoop.overdueInvoices}
-            unreconciledPayments={paymentsState ?? ownerControlLoop.unreconciledPayments}
-            lowStockProducts={stockState ?? ownerControlLoop.lowStockProducts}
-            pendingMessageApprovals={messagesState ?? ownerControlLoop.pendingMessageApprovals}
-          />
-          {workspaceProfile === "finance-alpha" && <DailyWorkWorkspace organizationId={organizationId} summary />}
-          <DashboardGrid sections={myWorkSections} testId="overview-my-work" widgetTestIdPrefix="overview-widget" />
-          {salesState ? <p data-testid="overview-sales-trend-state">{t("overview.overviewClient.salesTrend")}{" "}{salesState}</p> : null}
-          <DashboardGrid
-            ref={dashboardGridRef}
-            sections={liveSections}
-            testId="overview-dashboard"
-            widgetTestIdPrefix="overview-widget"
-          />
+          {salesState ? <p data-testid="overview-sales-trend-state">{t("overview.overviewClient.salesTrend")} {salesState}</p> : null}
+          <ModulePageComposition
+            moduleId="overview"
+            pageId="dashboard"
+            title={t(overviewDashboardDefinition.titleKey)}
+            sections={compositionSections}
+            actionTarget={compositionTarget}
+            historyBounds={historyBounds}
+            savedWidgetScopeNote={t("pageComposition.overviewScope", { defaultValue: "Saved widgets follow the operating company and selected date range. Open work and other current-state totals use the period stated on each built-in section." })}
+          >
+            <div className="flex flex-col gap-(--group-gap)">
+              <div className="grid items-start gap-4 lg:grid-cols-3">
+                <div className="min-w-0 lg:col-span-2">{ownerContent}</div>
+                <div className="min-w-0">{activationContent}</div>
+              </div>
+              <DashboardGrid sections={keyMetrics} testId="overview-key-metrics" widgetTestIdPrefix="overview-widget" />
+              <DashboardGrid sections={analysisSections} testId="overview-analysis" widgetTestIdPrefix="overview-widget" />
+              {dailyWorkContent}
+              <DashboardGrid sections={workSections} testId="overview-my-work" widgetTestIdPrefix="overview-widget" />
+            </div>
+          </ModulePageComposition>
+          <details className="border-t pt-3 text-sm">
+            <summary className="w-fit cursor-pointer rounded-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">
+              {t("overview.financial.dataNotes", { defaultValue: "How figures are calculated" })}
+            </summary>
+            <div className="mt-2 max-w-prose space-y-2">
+              <p className="text-sm text-muted-foreground"><Link className="underline underline-offset-2" href="/settings?section=imports#available-history">{t("moduleInsights.availableHistory", { defaultValue: "Available history" })}</Link> · {t("overview.financial.historyLink", { defaultValue: "Inspect imported dates and source records awaiting review." })}</p>
+              <p className="text-sm text-muted-foreground">{t("overview.financial.meaning", { defaultValue: "Confirmed order values are shown separately by transaction currency; they are not accounting revenue. Overdue invoices are posted customer invoices with an unpaid balance and a known due date before today." })}</p>
+            </div>
+          </details>
         </div>
       ) : (
         <OverviewDashboardSkeleton />

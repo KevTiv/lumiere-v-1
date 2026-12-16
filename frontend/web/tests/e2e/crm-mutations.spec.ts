@@ -2,6 +2,7 @@ import { matchesOperationResponse } from "./operation-response"
 import { expect, test } from "@playwright/test"
 
 import {
+  activeTabEntityTable,
   expectNoAppError,
   expectRecordAbsentFromQuery,
   fetchLeadIdByName,
@@ -26,13 +27,15 @@ test.describe("CRM update/delete mutations", { tag: ["@p0", "@phase-1"] }, () =>
     const followUp = `${leadName} follow-up`
     await gotoModule(page, "/crm", "crm")
     await expect(page.getByTestId("crm-my-work")).toBeVisible()
-    await page.getByTestId("crm-my-work").getByRole("button", { name: "New lead", exact: true }).click()
+    await page.getByTestId("module-create-crm-my-activities").click()
     await fillField(page, "contactName", leadName)
     await fillField(page, "emailFrom", `${leadName}@example.test`)
     await submitForm(page, "new-lead")
 
     await selectModuleTab(page, "crm", "leads")
-    await page.getByText(leadName, { exact: true }).first().click()
+    await activeTabEntityTable(page).getByRole("row").filter({
+      has: page.getByText(leadName, { exact: true }),
+    }).press("Enter")
     const leadSheet = page.getByRole("dialog", { name: leadName, exact: true })
     await expect(leadSheet.getByRole("button", { name: "Qualify lead", exact: true })).toBeEnabled()
     await Promise.all([
@@ -49,7 +52,9 @@ test.describe("CRM update/delete mutations", { tag: ["@p0", "@phase-1"] }, () =>
     await page.keyboard.press("Escape")
     await selectModuleTab(page, "crm", "opportunities")
     const opportunityName = `${leadName} - Opportunity`
-    await page.getByText(opportunityName, { exact: true }).first().click()
+    await activeTabEntityTable(page).getByRole("row").filter({
+      has: page.getByText(opportunityName, { exact: true }),
+    }).press("Enter")
     const opportunitySheet = page.getByRole("dialog", { name: opportunityName, exact: true })
     await opportunitySheet.getByRole("button", { name: "Schedule follow-up", exact: true }).click()
     await fillField(page, "summary", followUp)

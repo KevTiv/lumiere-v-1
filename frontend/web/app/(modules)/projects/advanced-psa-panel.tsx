@@ -1,16 +1,24 @@
 "use client"
 
-import { Button } from "@lumiere/ui"
+import { useTranslation } from "@lumiere/i18n"
+import type { DeliveryScope } from "@lumiere/query-hooks/hooks/project-delivery"
+import { Button } from "@lumiere/ui/components/button"
+import { Table, TableBody } from "@lumiere/ui/components/table"
+
+import { capacityPeriod } from "./capacity-view"
+import { projectIntegrationRow } from "./project-integration-intent"
 
 type Row = Record<string, unknown>
 
 function MetricTable({
   title,
+  description,
   testId,
   columns,
   rows,
 }: {
   title: string
+  description?: string
   testId: string
   columns: { key: string; label: string }[]
   rows: Row[]
@@ -18,11 +26,12 @@ function MetricTable({
   return (
     <div className="space-y-2" data-testid={testId}>
       <h3 className="text-sm font-medium">{title}</h3>
+      {description && <p className="text-sm text-muted-foreground">{description}</p>}
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">No rows yet.</p>
       ) : (
         <div className="overflow-x-auto rounded-md border">
-          <table className="w-full text-left text-sm">
+          <Table className="w-full text-left text-sm">
             <thead className="border-b bg-muted/40">
               <tr>
                 {columns.map((c) => (
@@ -32,8 +41,8 @@ function MetricTable({
                 ))}
               </tr>
             </thead>
-            <tbody>
-              {rows.slice(0, 12).map((row, i) => (
+            <TableBody>
+              {rows.map((row, i) => (
                 <tr key={i} className="border-b last:border-0">
                   {columns.map((c) => (
                     <td key={c.key} className="px-3 py-2">
@@ -42,8 +51,8 @@ function MetricTable({
                   ))}
                 </tr>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       )}
     </div>
@@ -59,7 +68,10 @@ export function AdvancedPsaPanel({
   onNewChangeOrder,
   onLinkSubcontractor,
   onNewIntent,
+  onQueueDelivery,
+  deliveryScope,
   onRefreshForecast,
+  refreshing,
   onRefreshEvm,
 }: {
   forecast: Row[]
@@ -69,9 +81,13 @@ export function AdvancedPsaPanel({
   onNewChangeOrder: () => void
   onLinkSubcontractor: () => void
   onNewIntent: () => void
-  onRefreshForecast: () => void
+  onQueueDelivery?: () => void
+  deliveryScope?: DeliveryScope
+  onRefreshForecast?: () => void
+  refreshing?: boolean
   onRefreshEvm: () => void
 }) {
+  const { t } = useTranslation()
   return (
     <div className="space-y-8 p-1" data-testid="advanced-psa-panel">
       <div className="flex flex-wrap gap-2">
@@ -82,11 +98,18 @@ export function AdvancedPsaPanel({
           Link subcontractor cost
         </Button>
         <Button type="button" size="sm" variant="outline" onClick={onNewIntent}>
-          New integration intent
+          Save integration request
         </Button>
-        <Button type="button" size="sm" variant="ghost" onClick={onRefreshForecast}>
-          Refresh forecast
-        </Button>
+        {onQueueDelivery && (
+          <Button type="button" size="sm" variant="outline" onClick={onQueueDelivery}>
+            {t("projects.delivery.action", { defaultValue: "Queue delivery" })}
+          </Button>
+        )}
+        {onRefreshForecast && (
+          <Button type="button" size="sm" variant="ghost" disabled={refreshing} onClick={onRefreshForecast}>
+            {refreshing ? "Refreshing…" : "Refresh forecast"}
+          </Button>
+        )}
         <Button type="button" size="sm" variant="ghost" onClick={onRefreshEvm}>
           Refresh EVM
         </Button>
@@ -94,15 +117,17 @@ export function AdvancedPsaPanel({
 
       <MetricTable
         title="Capacity forecast"
+        description="Available hours exclude holidays, approved leave and work already logged. Remaining hours also exclude outstanding bookings and pipeline work."
         testId="psa-forecast-table"
         columns={[
           { key: "employeeId", label: "Employee" },
+          { key: "period", label: "Dates (UTC)" },
           { key: "availableHours", label: "Available" },
-          { key: "allocatedHours", label: "Allocated" },
+          { key: "allocatedHours", label: "Still booked" },
           { key: "pipelineHours", label: "Pipeline" },
           { key: "forecastRemainingHours", label: "Remaining" },
         ]}
-        rows={forecast}
+        rows={forecast.map((row) => ({ ...row, period: capacityPeriod(row) }))}
       />
 
       <MetricTable
@@ -134,16 +159,19 @@ export function AdvancedPsaPanel({
       />
 
       <MetricTable
-        title="Integration intents"
+        title="Integration requests"
+        description={t("projects.delivery.overview", {
+          defaultValue: "Saving a request does not send data. Queue a new delivery to authorize sending. Check earlier requests with the provider before resubmitting.",
+        })}
         testId="psa-intents-table"
         columns={[
           { key: "intentType", label: "Type" },
           { key: "status", label: "Status" },
           { key: "projectId", label: "Project" },
           { key: "idempotencyKey", label: "Key" },
-          { key: "resultRef", label: "Result" },
+          { key: "result", label: "Delivery" },
         ]}
-        rows={intents}
+        rows={intents.map((row) => projectIntegrationRow(row, deliveryScope, t))}
       />
     </div>
   )

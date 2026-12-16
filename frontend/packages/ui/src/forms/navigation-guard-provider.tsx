@@ -45,19 +45,24 @@ export function NavigationGuardProvider({ children }: { children: ReactNode }) {
     afterSave.current = []
     ready.forEach((resume) => resume())
   }, [])
-  const run = useCallback((action: () => void, deferWhileSaving = false) => {
+  const run = useCallback((action: () => void, deferWhileSaving = false, onDeclined?: () => void) => {
     if (bypass.current || !hasEdits()) { action(); return }
     if (deferWhileSaving && isSaving()) {
-      afterSave.current.push(() => run(action))
+      afterSave.current.push(() => run(action, false, onDeclined))
       return
     }
     void allow().then((accepted) => {
-      if (!accepted) return
+      if (!accepted) { onDeclined?.(); return }
       bypass.current = true
       try { action() } finally { bypass.current = false }
     })
   }, [allow, hasEdits, isSaving])
+  // Consumers must not re-register editors whenever translations/router callbacks change.
+  const latestRun = useRef(run)
+  latestRun.current = run
+  const proceed = useCallback((action: () => void, onDeclined?: () => void) => latestRun.current(action, false, onDeclined), [])
   const value = useMemo(() => ({
+    proceed,
     register: (read: () => NavigationEditorState) => {
       editors.current.add(read)
       return () => {
@@ -70,7 +75,7 @@ export function NavigationGuardProvider({ children }: { children: ReactNode }) {
       if (!hasEdits()) dismiss()
       if (!isSaving()) flushAfterSave()
     },
-  }), [dismiss, hasEdits, isSaving, flushAfterSave])
+  }), [dismiss, hasEdits, isSaving, flushAfterSave, proceed])
   const guardedRouter = useMemo(() => router ? {
     ...router,
     push: (...args: Parameters<typeof router.push>) => run(() => router.push(...args), true),

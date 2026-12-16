@@ -1,8 +1,9 @@
 import { expect, test, type Page } from "@playwright/test"
 import { activeTabEntityTable, gotoModule, scalarQueryId } from "./helpers"
 
-const VISIBLE = ["overview", "tasks", "approvals", "accounting", "sales", "crm", "purchasing", "reports", "subscriptions", "expenses", "documents", "calendar", "messages", "settings"]
-const HIDDEN = ["inventory", "distributor", "pos", "manufacturing", "map", "fleet", "helpdesk", "workflows", "hr", "projects", "proposals", "forensics", "trackers", "ai-skills", "ai-action-drafts", "iot"]
+const EXPANDED = ["workflows", "manufacturing", "distributor", "farm-batches", "pos", "proposals", "projects", "hr"]
+const VISIBLE = ["overview", "tasks", "approvals", "accounting", "sales", "crm", "purchasing", "products", "warehouse", "inventory", "fleet", "reports", "subscriptions", "expenses", "documents", "calendar", "settings", "ai-harness", "ai-skills", ...EXPANDED]
+const HIDDEN = ["messages", "map", "helpdesk", "forensics", "trackers", "ai-action-drafts", "iot"]
 const sidebar = (page: Page) => page.locator('[data-testid="dashboard-sidebar"]:visible')
 
 async function expectFinanceNavigation(page: Page) {
@@ -21,6 +22,9 @@ async function expectFinanceNavigation(page: Page) {
     links.map((link) => link.getAttribute("href")?.slice(1)).sort(),
   )).toEqual([...VISIBLE].sort())
   for (const id of HIDDEN) await expect(sidebar(page).getByTestId(`sidebar-link-${id}`)).toHaveCount(0)
+  await expect(sidebar(page).getByRole("button", { name: "Open Journal", exact: true })).toHaveCount(0)
+  await expect(sidebar(page).getByRole("button", { name: "Open Notebook", exact: true })).toHaveCount(0)
+  await expect(page.getByTestId("notification-bell")).toHaveCount(0)
 }
 
 async function expectVisibleReceipt(page: Page, receiptId: number) {
@@ -58,16 +62,19 @@ test.describe("Finance Alpha discovery", { tag: ["@p0", "@finance-alpha"] }, () 
         await expect(sidebar(page)).toHaveCount(0)
         await expect(page.getByTestId("workspace-navigation-toggle")).toHaveAttribute("aria-expanded", "false")
       } else {
-        await sidebar(page).getByRole("button", { name: "Collapse navigation", exact: true }).click()
+        const toggle = page.getByTestId("workspace-navigation-toggle")
+        await expect(toggle).toHaveAttribute("aria-expanded", "true")
+        await toggle.click()
+        await expect(toggle).toHaveAttribute("aria-expanded", "false")
         await expectFinanceNavigation(page)
       }
       await page.keyboard.press("Control+k")
       const palette = page.getByRole("dialog", { name: "Command Palette", exact: true })
       await expect(palette).toBeVisible()
-      for (const name of ["Accounting", "Sales", "Purchasing", "Reports", "Expenses", "Settings"]) {
+      for (const name of ["Accounting", "Sales", "Purchasing", "Products", "Warehouse", "Inventory", "Fleet", "Reports", "Expenses", "Settings", "Workflows", "Manufacturing", "Projects", "Proposals", "AI Harness", "AI Skills"]) {
         await expect(palette.getByRole("option", { name, exact: true })).toBeVisible()
       }
-      for (const name of ["Inventory", "Manufacturing", "Projects", "Human Resources", "AI Skills", "IoT"]) {
+      for (const name of ["Messages", "Journal", "Notebook", "Helpdesk", "IoT"]) {
         await expect(palette.getByRole("option", { name, exact: true })).toHaveCount(0)
       }
       const box = await palette.boundingBox()
@@ -75,9 +82,12 @@ test.describe("Finance Alpha discovery", { tag: ["@p0", "@finance-alpha"] }, () 
       expect(box!.x).toBeGreaterThanOrEqual(0)
       expect(box!.x + box!.width).toBeLessThanOrEqual(width + 1)
       await palette.getByRole("combobox").fill("Inventory")
-      await expect(palette.getByRole("option", { name: "Inventory", exact: true })).toHaveCount(0)
-      await page.keyboard.press("Escape")
+      await palette.getByRole("option", { name: "Inventory", exact: true }).click()
       await expect(palette).toBeHidden()
+      await expect(page).toHaveURL(/\/inventory$/)
+      await expect(page.getByTestId("module-view-inventory")).toBeVisible()
+      await page.goBack()
+      await expect(page).toHaveURL(/\/reports$/)
       await expectFinanceNavigation(page)
       await sidebar(page).getByTestId("sidebar-link-accounting").click()
       await expect(page).toHaveURL(/\/accounting$/)
@@ -89,6 +99,24 @@ test.describe("Finance Alpha discovery", { tag: ["@p0", "@finance-alpha"] }, () 
     })
   }
 
+  test("finds the low-stock work queue from Reports without dispatching a business action", async ({ page }) => {
+    const writes = observeWrites(page)
+    await gotoModule(page, "/reports", "reports")
+    await page.getByTestId("workspace-search").click()
+    const palette = page.getByRole("dialog", { name: "Command Palette", exact: true })
+    const search = palette.getByRole("combobox")
+    await search.fill("low stock")
+    await expect(palette.getByRole("option", { name: "Low stock" })).toHaveAttribute("aria-selected", "true")
+    await search.press("Enter")
+    await expect(page).toHaveURL((url) => url.pathname === "/warehouse"
+      && url.searchParams.get("tab") === "stock"
+      && url.searchParams.get("ownerQueue") === "low-stock")
+    await expect(page.getByTestId("owner-queue-scope")).toContainText("Low-stock alerts")
+    await page.goBack()
+    await expect(page.getByTestId("module-view-reports")).toBeVisible()
+    expect(writes).toEqual([])
+  })
+
   test("keeps supporting Settings and limits form and import catalogs", async ({ page }) => {
     const writes = observeWrites(page)
     await gotoModule(page, "/settings")
@@ -98,20 +126,21 @@ test.describe("Finance Alpha discovery", { tag: ["@p0", "@finance-alpha"] }, () 
     await expect(page.getByRole("button", { name: /AI chat archive/ })).toHaveCount(0)
     await page.getByTestId("settings-section-imports").click()
     await page.getByTestId("guided-import-entity").click()
-    for (const name of ["Contacts", "Products", "Employees", "Departments", "Journal entries", "Expenses", "Subscriptions"]) {
+    for (const name of ["Contacts", "Products", "Employees", "Departments", "Journal entries", "Expenses", "Subscriptions", "Projects", "Timesheets", "Payslips", "Manufacturing orders"]) {
       await expect(page.getByRole("option", { name, exact: true })).toBeVisible()
     }
-    for (const name of ["Stock quantities", "Warehouses", "Projects", "Timesheets", "Payslips", "Manufacturing orders", "Tickets"]) {
+    for (const name of ["Stock quantities", "Warehouses", "Tickets"]) {
       await expect(page.getByRole("option", { name, exact: true })).toHaveCount(0)
     }
     await page.keyboard.press("Escape")
     await page.getByTestId("settings-section-form-config").click()
     const cards = page.locator('[data-testid^="form-config-module-"]:visible')
-    await expect(cards).toHaveCount(10)
-    for (const id of ["accounting", "sales", "crm", "purchasing", "reports", "subscriptions", "expenses", "documents", "calendar", "journal"]) {
+    await expect(cards).toHaveCount(14)
+    for (const id of ["accounting", "sales", "crm", "purchasing", "reports", "subscriptions", "expenses", "documents", "calendar", "inventory", "hr", "projects", "manufacturing", "proposals"]) {
       await expect(page.getByTestId(`form-config-module-${id}`)).toBeVisible()
     }
-    for (const id of ["inventory", "hr", "projects", "manufacturing", "helpdesk", "proposals", "forensic"]) {
+    await expect(page.getByTestId("form-config-module-journal")).toHaveCount(0)
+    for (const id of ["helpdesk", "forensic"]) {
       await expect(page.getByTestId(`form-config-module-${id}`)).toHaveCount(0)
     }
     await page.reload()
@@ -121,21 +150,36 @@ test.describe("Finance Alpha discovery", { tag: ["@p0", "@finance-alpha"] }, () 
     await page.screenshot({ path: test.info().outputPath("finance-support-settings.png"), fullPage: false })
   })
 
-  test("removes standalone stock and project discovery from Overview", async ({ page }) => {
+  test("keeps the Projects time-entry handoff in Overview", async ({ page }) => {
     const writes = observeWrites(page)
     await gotoModule(page, "/overview")
     const main = page.locator("main:visible")
     await expect(main.getByTestId("owner-control-loop")).toBeVisible()
-    await expect(main.locator('a[href^="/inventory"], a[href^="/projects"]')).toHaveCount(0)
-    await expect(main.getByRole("button", { name: "Log time", exact: true })).toHaveCount(0)
+    await expect(main.locator('a[href^="/inventory"]')).toHaveCount(0)
+    await expect(main.getByRole("button", { name: "Log time", exact: true })).toBeVisible()
     await expect(main.getByRole("link", { name: /Review owner reports/ })).toBeVisible()
     await page.reload()
     await expectFinanceNavigation(page)
-    await expect(main.locator('a[href^="/inventory"], a[href^="/projects"]')).toHaveCount(0)
+    await expect(main.locator('a[href^="/inventory"]')).toHaveCount(0)
     expect(writes).toEqual([])
   })
 
-  test("opens an existing purchase receipt without exposing Inventory in global navigation", async ({ page }) => {
+  test("opens each expanded workspace by direct URL after reload", async ({ page }) => {
+    const writes = observeWrites(page)
+    for (const id of EXPANDED) {
+      // Farm Batches mounts its own workspace once company access is resolved.
+      const farm = id === "farm-batches"
+      const workspace = page.getByTestId(farm ? "farm-batches-workspace" : `module-view-${id}`)
+      await gotoModule(page, `/${id}`, farm ? undefined : id)
+      await expect(workspace).toBeVisible()
+      await page.reload()
+      await expect(page).toHaveURL((url) => url.pathname === `/${id}`)
+      await expect(workspace).toBeVisible()
+    }
+    expect(writes).toEqual([])
+  })
+
+  test("opens the linked purchase receipt in the visible Inventory workspace", async ({ page }) => {
     const writes = observeWrites(page)
     // Select an existing explicit PO/receipt relation; do not infer a handoff by dates or names.
     const response = await page.request.get("/api/query/stock-pickings")
@@ -158,6 +202,47 @@ test.describe("Finance Alpha discovery", { tag: ["@p0", "@finance-alpha"] }, () 
     await expectFinanceNavigation(page)
     await page.goBack()
     await expect(page).toHaveURL((url) => url.pathname === "/purchasing" && url.searchParams.get("filter") === `id:${orderId}`)
+    expect(writes).toEqual([])
+  })
+
+  test("keeps direct transfer records and reload return links inside Warehouse", async ({ page }) => {
+    const writes = observeWrites(page)
+    const response = await page.request.get("/api/query/stock-pickings")
+    expect(response.ok()).toBe(true)
+    const payload = await response.json() as { data: Array<Record<string, unknown>> }
+    const receipt = payload.data.find((row) => scalarQueryId(row.purchaseId ?? row.purchase_id) != null
+      && String(row.pickingCode ?? row.picking_code) === "incoming")
+    expect(receipt, "Seeded fixture must contain a PO-owned incoming receipt").toBeTruthy()
+    const receiptId = scalarQueryId(receipt!.id)!
+    const recordPath = `/inventory/transfers/${receiptId}`
+    await page.goto(recordPath)
+    const record = page.getByTestId("transfer-page")
+    await expect(record).toBeVisible()
+    await page.reload()
+    await expect(record).toBeVisible()
+    await expect(record.getByRole("link", { name: "Warehouse", exact: true })).toHaveAttribute("href", "/warehouse")
+    const transfers = record.getByRole("link", { name: "Transfers", exact: true })
+    await expect(transfers).toHaveAttribute("href", "/warehouse?tab=transfers")
+    await expect(record.locator('a[href="/inventory"], a[href^="/inventory?"]')).toHaveCount(0)
+    await transfers.click()
+    await expect(page).toHaveURL((url) => url.pathname === "/warehouse" && url.searchParams.get("tab") === "transfers")
+    await expect(page.locator('[data-testid="module-view-warehouse"]:visible')).toHaveCount(1)
+    await expectFinanceNavigation(page)
+    await page.goBack()
+    await expect(page).toHaveURL((url) => url.pathname === recordPath)
+    await expect(record.getByRole("link", { name: "Transfers", exact: true })).toHaveAttribute("href", "/warehouse?tab=transfers")
+
+    // A nonnumeric ID cannot identify a native u64 record and exercises the missing-record return.
+    await page.goto("/inventory/transfers/missing-transfer")
+    const missingRecord = page.getByTestId("transfer-page-not-found")
+    await expect(missingRecord).toBeVisible()
+    // The shared Button renders this navigation anchor with button semantics.
+    const backToTransfers = missingRecord.getByRole("button", { name: "Back to transfers", exact: true })
+    await expect(backToTransfers).toHaveAttribute("href", "/warehouse?tab=transfers")
+    await backToTransfers.click()
+    await expect(page).toHaveURL((url) => url.pathname === "/warehouse" && url.searchParams.get("tab") === "transfers")
+    await expect(page.locator('[data-testid="module-view-warehouse"]:visible')).toHaveCount(1)
+    await expectFinanceNavigation(page)
     expect(writes).toEqual([])
   })
 })

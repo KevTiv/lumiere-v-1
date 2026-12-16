@@ -52,6 +52,56 @@ const edit = (value: string) =>
 const cancel = () => fireEvent.click(screen.getByRole("button", { name: /cancel/i }))
 
 describe("FormModal unsaved-changes guard", () => {
+  it("keeps one dialog through initial loading, retry and editing", async () => {
+    const onRetry = vi.fn()
+    const props = { open: true, onOpenChange: vi.fn(), config, onSubmit: vi.fn(), draft: false as const }
+    const { rerender } = render(
+      <FormModal
+        {...props}
+        initialState={{ status: "loading", label: "Loading saved note", testId: "runtime-loading-note", dismissible: false }}
+      />,
+    )
+    const dialog = screen.getByRole("dialog", { name: "New note" })
+    expect(screen.getByTestId("runtime-loading-note")).toBe(dialog)
+    expect(screen.queryByTestId("form-modal-new-note")).toBeNull()
+    expect(screen.getByRole("status").textContent).toBe("Loading saved note")
+    expect(screen.queryByTestId("form-submit-new-note")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull()
+    fireEvent.keyDown(dialog, { key: "Escape" })
+    expect(props.onOpenChange).not.toHaveBeenCalled()
+
+    rerender(<FormModal {...props} initialState={{ status: "error", message: "Could not load the note", onRetry }} />)
+    expect(screen.getByRole("dialog", { name: "New note" })).toBe(dialog)
+    expect(screen.getByRole("alert").textContent).toBe("Could not load the note")
+    fireEvent.click(screen.getByRole("button", { name: /retry/i }))
+    expect(onRetry).toHaveBeenCalledOnce()
+
+    rerender(<FormModal {...props} />)
+    expect(screen.getByRole("dialog", { name: "New note" })).toBe(dialog)
+    expect(screen.getByTestId("form-modal-new-note")).toBe(dialog)
+    expect(screen.queryByRole("status")).toBeNull()
+    edit("Keep these edits")
+    rerender(<FormModal {...props} isPending />)
+    expect((screen.getByTestId("form-field-title") as HTMLInputElement).value).toBe("Keep these edits")
+    expect(dialog.querySelector('[data-slot="dialog-skeleton"]')).toBeNull()
+  })
+
+  it("opens help for a displayed error while preserving the failed form and unsaved-change protection", async () => {
+    const onExplainError = vi.fn()
+    const onSubmit = vi.fn(async () => { throw new Error("The period is closed") })
+    const onOpenChange = vi.fn()
+    render(<FormModal open onOpenChange={onOpenChange} config={config} onSubmit={onSubmit} onExplainError={onExplainError} showSubmitSuccessToast={false} />)
+    edit("My retained invoice reference")
+    fireEvent.click(screen.getByTestId("form-submit-new-note"))
+    fireEvent.click(await screen.findByRole("button", { name: /explain/i }))
+    expect(onExplainError).toHaveBeenCalledWith("The period is closed")
+    expect(onSubmit).toHaveBeenCalledOnce()
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect((screen.getByTestId("form-field-title") as HTMLInputElement).value).toBe("My retained invoice reference")
+    cancel()
+    expect(await screen.findByTestId("discard-changes-dialog")).toBeTruthy()
+  })
+
   it("keeps edits protected when the form has no submit binding", async () => {
     const onOpenChange = vi.fn()
     render(<FormModal open onOpenChange={onOpenChange} config={config} showSubmitSuccessToast={false} />)
@@ -205,7 +255,8 @@ describe("FormModal authoring preview", () => {
     expect(alert.getAttribute("tabindex")).toBe("-1")
     expect(onOpenChange).not.toHaveBeenCalled()
     expect((screen.getByTestId("form-field-title") as HTMLInputElement).value).toBe("Expense to correct")
-    expect(fileInput.files?.[0]).toBe(receipt)
+    expect(screen.getByRole("button", { name: "Show original filename: receipt.pdf" })).toBeTruthy()
+    expect(screen.getByText("Selected for submission")).toBeTruthy()
     expect(onSubmit.mock.calls[0]?.[0].receipt).toEqual([receipt])
 
     rerender(<FormModal {...props} config={{ ...receiptConfig }} />)
@@ -343,6 +394,30 @@ describe("FormModal dependent fields", () => {
 
 
 describe("FormModal conditional file selection", () => {
+  it("removes a pending receipt, restores chooser focus, and accepts reselection", async () => {
+    const onSubmit = vi.fn()
+    const receiptConfig: FormConfig = { id: "receipt", title: "Receipt", sections: [{ id: "main", fields: [
+      { id: "receiptFile", name: "receiptFile", label: "Receipt", type: "file", accept: ".pdf", required: true },
+    ] }] }
+    render(<FormModal open onOpenChange={vi.fn()} config={receiptConfig} onSubmit={onSubmit} showSubmitSuccessToast={false} />)
+    const receipt = new File(["receipt"], "receipt.pdf", { type: "application/pdf" })
+    const input = screen.getByTestId("form-field-receiptFile")
+    expect(input.getAttribute("accept")).toBe(".pdf")
+    fireEvent.change(input, { target: { files: [receipt] } })
+    expect(onSubmit).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove receipt.pdf" }))
+    expect(screen.queryByRole("button", { name: "Show original filename: receipt.pdf" })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Choose file: Receipt" }))
+    fireEvent.click(screen.getByTestId("form-submit-receipt"))
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(input.getAttribute("aria-invalid")).toBe("true")
+
+    fireEvent.change(input, { target: { files: [receipt] } })
+    fireEvent.click(screen.getByTestId("form-submit-receipt"))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ receiptFile: [receipt] }))
+  })
+
   it("clears a file when its input is hidden and requires a new choice when shown again", async () => {
     const onSubmit = vi.fn()
     const fileConfig: FormConfig = { id: "receipt", title: "Receipt", sections: [{ id: "main", fields: [

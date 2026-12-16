@@ -1,11 +1,15 @@
 "use client"
 
-import { useMemo, useState, type ReactNode } from "react"
+import { useId, useMemo, useState, type ReactNode } from "react"
 import { useTranslation } from "@lumiere/i18n"
-import { FormModal } from "@/components/forms/form-modal"
+import { FormModal } from "../forms/form-modal"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Dialog, DialogDescription, DialogTitle } from "../components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "../components/erp-modal"
+import { Input } from "../components/input"
+import { Label } from "../components/label"
 import {
   Table,
   TableBody,
@@ -116,6 +120,7 @@ export function ConsolidationWorkspace({
   const [selectedJournal, setSelectedJournal] = useState<Record<string, unknown> | null>(null)
   const [showNewElimination, setShowNewElimination] = useState(false)
   const [cancelReason, setCancelReason] = useState("")
+  const cancelReasonId = useId()
   const [showCancelDialog, setShowCancelDialog] = useState(false)
   const [matchTargetId, setMatchTargetId] = useState("")
 
@@ -196,7 +201,7 @@ export function ConsolidationWorkspace({
   const journalsPager = usePagedRows(consolidationJournals)
   const accountsPager = usePagedRows(consolidationAccounts)
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       {/* ── Consolidation accounts ────────────────────────────────────────── */}
       <Card>
         <CardHeader className="flex flex-row items-start justify-between gap-2">
@@ -219,7 +224,7 @@ export function ConsolidationWorkspace({
             </p>
           ) : (
             <div className="overflow-x-auto rounded-md border">
-              <Table>
+              <Table pagination={false}>
                 <TableHeader>
                   <TableRow>
                     <TableHead>{t("accounting.consolidation.accounts.colCode")}</TableHead>
@@ -287,14 +292,14 @@ export function ConsolidationWorkspace({
             {t("accounting.consolidation.journals.newJournal")}
           </Button>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-(--section-gap)">
           {consolidationJournals.length === 0 ? (
             <p className="text-muted-foreground text-sm">
               {t("accounting.consolidation.journals.empty")}
             </p>
           ) : (
             <div className="overflow-x-auto rounded-md border">
-              <Table>
+              <Table pagination={false}>
                 <TableHeader>
                   <TableRow>
                     <TableHead>{t("accounting.consolidation.journals.colName")}</TableHead>
@@ -406,7 +411,7 @@ export function ConsolidationWorkspace({
                 </p>
               ) : (
                 <div className="overflow-x-auto rounded-md border">
-                  <Table>
+                  <Table pagination={false}>
                     <TableHeader>
                       <TableRow>
                         <TableHead>{t("accounting.consolidation.elimination.colName")}</TableHead>
@@ -573,53 +578,63 @@ export function ConsolidationWorkspace({
         }}
       />
 
-      {/* Cancel dialog — inline simple prompt */}
-      {showCancelDialog && selectedJournal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="w-full max-w-sm rounded-lg border bg-background p-6 shadow-lg space-y-4">
-            <h3 className="font-semibold">
-              {t("accounting.consolidation.journals.cancelTitle")}
-            </h3>
-            <p className="text-sm text-muted-foreground">
+      <Dialog
+        open={showCancelDialog && selectedJournal != null}
+        onOpenChange={(open) => {
+          if (!open && !cancelConsolidationPending) {
+            setShowCancelDialog(false)
+            setCancelReason("")
+          }
+        }}
+      >
+        <ErpModalContent size="confirmation" showCloseButton={false}>
+          <ErpModalHeader>
+            <DialogTitle>{t("accounting.consolidation.journals.cancelTitle")}</DialogTitle>
+            <DialogDescription>
               {t("accounting.consolidation.journals.cancelHint")}
-            </p>
-            <input
-              type="text"
-              className="h-9 w-full rounded-md border px-3 text-sm"
-              placeholder={t("accounting.consolidation.journals.cancelReasonPlaceholder")}
-              value={cancelReason}
-              onChange={(e) => setCancelReason(e.target.value)}
-            />
-            <div className="flex justify-end gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setShowCancelDialog(false)
-                  setCancelReason("")
-                }}
-              >
-                {t("common.back")}
-              </Button>
-              <Button
-                variant="destructive"
-                size="sm"
-                disabled={!cancelReason.trim() || cancelConsolidationPending}
-                onClick={async () => {
-                  await onCancelConsolidation(
-                    BigInt(String(selectedJournal.id)),
-                    cancelReason.trim(),
-                  )
-                  setShowCancelDialog(false)
-                  setCancelReason("")
-                }}
-              >
-                {t("accounting.consolidation.journals.confirmCancel")}
-              </Button>
+            </DialogDescription>
+          </ErpModalHeader>
+          <ErpModalBody>
+            <div>
+              <Label htmlFor={cancelReasonId} className="sr-only">{t("accounting.consolidation.journals.cancelReasonPlaceholder")}</Label>
+              <Input
+                id={cancelReasonId}
+                placeholder={t("accounting.consolidation.journals.cancelReasonPlaceholder")}
+                value={cancelReason}
+                disabled={cancelConsolidationPending}
+                onChange={(event) => setCancelReason(event.target.value)}
+              />
             </div>
-          </div>
-        </div>
-      )}
+          </ErpModalBody>
+          <ErpModalFooter>
+            <Button
+              variant="outline"
+              disabled={cancelConsolidationPending}
+              onClick={() => {
+                setShowCancelDialog(false)
+                setCancelReason("")
+              }}
+            >
+              {t("common.back")}
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={!cancelReason.trim() || cancelConsolidationPending}
+              onClick={async () => {
+                if (!selectedJournal) return
+                await onCancelConsolidation(
+                  BigInt(String(selectedJournal.id)),
+                  cancelReason.trim(),
+                )
+                setShowCancelDialog(false)
+                setCancelReason("")
+              }}
+            >
+              {t("accounting.consolidation.journals.confirmCancel")}
+            </Button>
+          </ErpModalFooter>
+        </ErpModalContent>
+      </Dialog>
     </div>
   )
 }

@@ -5,6 +5,7 @@ pub mod commercial;
 pub mod common;
 pub mod daily_business_summary;
 pub(crate) mod execution_context;
+mod expense_posting;
 pub mod financial_position;
 pub(crate) mod generation;
 pub mod low_stock;

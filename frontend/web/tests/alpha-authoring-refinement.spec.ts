@@ -1,12 +1,39 @@
+import { createHash } from "node:crypto"
+import { reviewInvoiceAccountingChoices } from "./invoice-accounting-choices"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 
 const image = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNQaPj/HwAFAgKfdqhGyQAAAABJRU5ErkJggg==", "base64")
 const apiRequests = new WeakMap<Page, string[]>()
 
+function selectedReceipt(modal: Locator, name: string) {
+  return modal.getByRole("button", { name: `Show original filename: ${name}`, exact: true })
+}
+
+async function expectExpenseSubmission(
+  page: Page,
+  receiptName: string,
+  fields: { name: string; totalAmount: string; quantity?: string },
+) {
+  const submission = page.getByTestId("authoring-refinement-expense-submission")
+  await expect.poll(async () => JSON.parse((await submission.textContent()) || "{}")).toMatchObject({
+    employeeId: "7",
+    pricelistId: "3",
+    ...fields,
+    receipt: {
+      name: receiptName,
+      type: "image/png",
+      sha256: createHash("sha256").update(image).digest("hex"),
+    },
+  })
+}
+
 async function choose(page: Page, trigger: Locator, label: string | RegExp) {
   await trigger.scrollIntoViewIfNeeded()
   await trigger.click()
+  await expect(trigger).toHaveAttribute("aria-expanded", "true")
   await page.getByRole("option", { name: label, exact: typeof label === "string" }).click()
+  await expect(trigger).toHaveAttribute("aria-expanded", "false")
+  await expect(trigger).toContainText(label)
 }
 async function expectBefore(first: Locator, second: Locator) {
   const secondId = await second.getAttribute("id")
@@ -40,7 +67,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 720 
     test.use({ viewport })
 
     for (const kind of ["invoice", "bill"] as const) {
-      test(`${kind} starts with commercial details and retains the draft after a rejected save`, async ({ page }, testInfo) => {
+      test(`${kind} starts with commercial details and retains the draft after a rejected save`, { tag: "@aside-fit" }, async ({ page }, testInfo) => {
         await page.getByRole("button", { name: `New ${kind}`, exact: true }).click()
         const modal = page.getByTestId("create-invoice-modal")
         const documentDetails = modal.getByRole("region", { name: "Document details", exact: true })
@@ -58,6 +85,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 720 
         await modal.getByRole("textbox", { name: "Reference", exact: true }).fill("Commercial reference A17")
         await modal.getByTestId("create-invoice-line-description").fill("Alpha task review service")
         await modal.getByTestId("create-invoice-line-unit-price").fill("37.50")
+        await reviewInvoiceAccountingChoices(page)
         if (kind === "invoice") {
           const content = modal.getByTestId("create-invoice-content-toggle")
           await expect(content).toHaveAttribute("aria-expanded", "false")
@@ -70,6 +98,13 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 720 
           await expect(modal.getByTestId("create-invoice-content-summary")).toContainText("Please include the commercial reference with payment.")
         }
         const workspace = modal.getByTestId("finance-review-workspace")
+        const preview = workspace.getByTestId("finance-review-document")
+        await expect(preview).toHaveCSS("position", viewport.width >= 1440 ? "sticky" : "static")
+        if (viewport.width >= 1440) {
+          await workspace.evaluate((node) => { node.style.maxWidth = "36rem" })
+          await expect(preview).toHaveCSS("position", "static")
+          await expect(modal.getByTestId("create-invoice-line-description")).toHaveValue("Alpha task review service")
+        }
         await workspace.getByRole("tab", { name: "Document preview", exact: true }).click()
         await expect(modal.getByTestId("invoice-document")).toContainText("Alpha task review service")
         await workspace.getByRole("tab", { name: "Edit document", exact: true }).click()
@@ -116,37 +151,58 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 720 
       await expect(amount).toHaveValue("19.73")
       await expect(employee).toContainText("Synthetic employee Jane Example")
       await expect(pricelist).toContainText("Travel expenses · Euro (EUR)")
-      expect(await receipt.evaluate((element) => (element as HTMLInputElement).files?.[0]?.name)).toBe("taxi-receipt.png")
+      await expect(selectedReceipt(modal, "taxi-receipt.png")).toBeVisible()
       await expectInViewport(page, save)
       await expect(page.getByTestId("authoring-refinement-attempts")).toContainText("1")
+      const fields = { name: "Taxi from customer visit", totalAmount: "19.73" }
+      await expectExpenseSubmission(page, "taxi-receipt.png", fields)
       await page.screenshot({ path: testInfo.outputPath(`expense-rejected-${viewport.width}.png`) })
+      // Submit again without picking a new file to prove the rejected form retained the bytes.
+      await save.click()
+      await expect(page.getByTestId("authoring-refinement-attempts")).toHaveText("Synthetic rejected save attempts: 2")
+      await expectExpenseSubmission(page, "taxi-receipt.png", fields)
     })
   })
 }
 
-test("expense types show relevant inputs and keep the attached receipt during type changes", async ({ page }) => {
-  await page.getByRole("button", { name: "New expense", exact: true }).click()
-  const modal = page.getByTestId("form-modal-new-expense")
-  const receipt = modal.getByTestId("form-field-receiptFile")
-  const amount = modal.getByTestId("form-field-totalAmount")
-  const quantity = modal.getByTestId("form-field-quantity")
-  const kind = modal.getByTestId("form-field-lineKind")
-  await receipt.setInputFiles({ name: "travel-receipt.png", mimeType: "image/png", buffer: image })
-  await amount.fill("25.15")
-  await quantity.fill("2")
-  await choose(page, kind, /Mileage/)
-  await expect(modal.getByTestId("form-field-mileageDistance")).toBeVisible()
-  await expect(modal.getByTestId("form-field-mileageRateId")).toBeVisible()
-  await expect(amount).toHaveCount(0)
-  await expect(modal.getByTestId("form-field-perDiemDays")).toHaveCount(0)
-  await choose(page, kind, /PerDiem|Per diem|Daily allowance/)
-  await expect(modal.getByTestId("form-field-perDiemDays")).toBeVisible()
-  await expect(modal.getByTestId("form-field-perDiemRateId")).toBeVisible()
-  await expect(modal.getByTestId("form-field-mileageDistance")).toHaveCount(0)
-  await choose(page, kind, "Purchase")
-  await expect(amount).toHaveValue("25.15")
-  await expect(quantity).toHaveValue("2")
-  expect(await receipt.evaluate((element) => (element as HTMLInputElement).files?.[0]?.name)).toBe("travel-receipt.png")
+test.describe("expense type transitions", () => {
+  // Includes fixture hydration and three select transitions on shared CI workers.
+  test.setTimeout(60_000)
+
+  test("expense types show relevant inputs and keep the attached receipt during type changes", async ({ page }) => {
+    await page.getByRole("button", { name: "New expense", exact: true }).click()
+    const modal = page.getByTestId("form-modal-new-expense")
+    const receipt = modal.getByTestId("form-field-receiptFile")
+    const amount = modal.getByTestId("form-field-totalAmount")
+    const quantity = modal.getByTestId("form-field-quantity")
+    const kind = modal.getByTestId("form-field-lineKind")
+    await receipt.setInputFiles({ name: "travel-receipt.png", mimeType: "image/png", buffer: image })
+    await amount.fill("25.15")
+    await quantity.fill("2")
+    await choose(page, kind, /Mileage/)
+    await expect(modal.getByTestId("form-field-mileageDistance")).toBeVisible()
+    await expect(modal.getByTestId("form-field-mileageRateId")).toBeVisible()
+    await expect(amount).toHaveCount(0)
+    await expect(modal.getByTestId("form-field-perDiemDays")).toHaveCount(0)
+    await choose(page, kind, /PerDiem|Per diem|Daily allowance/)
+    await expect(modal.getByTestId("form-field-perDiemDays")).toBeVisible()
+    await expect(modal.getByTestId("form-field-perDiemRateId")).toBeVisible()
+    await expect(modal.getByTestId("form-field-mileageDistance")).toHaveCount(0)
+    await choose(page, kind, "Purchase")
+    await expect(amount).toHaveValue("25.15")
+    await expect(quantity).toHaveValue("2")
+    await expect(selectedReceipt(modal, "travel-receipt.png")).toBeVisible()
+    await modal.getByTestId("form-field-name").fill("Travel expense")
+    await choose(page, modal.getByTestId("form-field-employeeId"), "Synthetic employee Jane Example")
+    await choose(page, modal.getByTestId("form-field-pricelistId"), "Travel expenses · Euro (EUR)")
+    await modal.getByTestId("form-submit-new-expense").click()
+    await expect(modal.getByRole("alert")).toContainText("Synthetic expense save rejected")
+    await expectExpenseSubmission(page, "travel-receipt.png", {
+      name: "Travel expense",
+      totalAmount: "25.15",
+      quantity: "2",
+    })
+  })
 })
 
 
@@ -158,6 +214,7 @@ test("long invoice rejection stays in the scroll body and leaves actions reachab
   await choose(page, modal.getByTestId("create-invoice-partner"), "Synthetic customer")
   await modal.getByTestId("create-invoice-line-description").fill("Retained service description")
   await modal.getByTestId("create-invoice-line-unit-price").fill("49.50")
+  await reviewInvoiceAccountingChoices(page)
   const save = modal.getByTestId("create-invoice-save-draft")
   await save.click()
   const body = modal.getByTestId("create-invoice-scroll-body")
@@ -173,3 +230,95 @@ test("long invoice rejection stays in the scroll body and leaves actions reachab
   await expectInViewport(page, modal.getByTestId("create-invoice-line-description"))
   await expectInViewport(page, save)
 })
+
+for (const viewport of [
+  { width: 320, height: 568 },
+  { width: 390, height: 844 },
+  { width: 768, height: 1024 },
+  { width: 1440, height: 900 },
+]) {
+  for (const theme of ["light", "dark"] as const) {
+    test(`responsive form usability at ${viewport.width}px in ${theme} theme`, async ({ page }, testInfo) => {
+      test.setTimeout(60_000)
+      await page.setViewportSize(viewport)
+      await page.goto("/usability-forms", { waitUntil: "domcontentloaded" })
+      await expect(page.getByTestId("usability-forms-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 30_000 })
+      await page.getByRole("button", { name: theme === "dark" ? "Dark theme" : "Light theme", exact: true }).click()
+      await expect(page.getByTestId("usability-forms-theme")).toHaveText(theme)
+      await expect(page.locator("html")).toHaveClass(new RegExp(`\\b${theme}\\b`))
+      await page.evaluate(async () => { await document.fonts.ready })
+
+      for (const form of [
+        { trigger: "New quotation", id: "new-sale-order", field: "clientOrderRef", action: "Save draft quotation" },
+        { trigger: "New product", id: "new-product", field: "name", action: "Create product" },
+        { trigger: "Add vehicle", id: "new-fleet-vehicle", field: "name", action: "Add vehicle" },
+      ]) {
+        const trigger = page.getByRole("button", { name: form.trigger, exact: true })
+        await trigger.focus()
+        await page.keyboard.press("Enter")
+        const modal = page.getByTestId(`form-modal-${form.id}`)
+        const save = modal.getByRole("button", { name: form.action, exact: true })
+        const cancel = modal.getByRole("button", { name: "Cancel", exact: true })
+        const input = modal.getByTestId(`form-field-${form.field}`)
+        await expectInViewport(page, modal)
+        await expectInViewport(page, save)
+        await expectInViewport(page, cancel)
+        await expect(input).toHaveAccessibleName(/\S/)
+        await expect.poll(() => modal.evaluate((element) => element.contains(document.activeElement))).toBe(true)
+        expect(await modal.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+
+        if (form.id === "new-sale-order") {
+          await expect(modal.getByLabel("Valid until", { exact: true })).toHaveCount(1)
+          await expect(modal.getByLabel("Promised delivery date", { exact: true })).toHaveCount(1)
+          const setup = modal.getByRole("link", { name: /Open price lists.*opens in a new tab/ })
+          await expect(setup).toHaveAttribute("target", "_blank")
+          await setup.focus()
+          await expectInViewport(page, setup)
+          await page.keyboard.press("Tab")
+          expect(await modal.evaluate((element) => element.contains(document.activeElement))).toBe(true)
+        }
+
+        await input.fill(`Retained ${form.id} entry`)
+        await modal.locator("[data-form-field]").last().scrollIntoViewIfNeeded()
+        await expectInViewport(page, save)
+        await save.focus()
+        await expect(save).toBeFocused()
+        await page.keyboard.press("Shift+Tab")
+        await expect(cancel).toBeFocused()
+        await page.keyboard.press("Tab")
+        await expect(save).toBeFocused()
+        await page.keyboard.press("Tab")
+        expect(await modal.evaluate((element) => element.contains(document.activeElement))).toBe(true)
+        await page.screenshot({ path: testInfo.outputPath(`${form.id}-${viewport.width}-${theme}.png`) })
+
+        await page.keyboard.press("Escape")
+        const discard = page.getByTestId("discard-changes-dialog")
+        await expectInViewport(page, discard)
+        await expect.poll(() => discard.evaluate((element) => element.contains(document.activeElement))).toBe(true)
+        const keep = discard.getByRole("button", { name: "Keep editing", exact: true })
+        await keep.focus()
+        await page.keyboard.press("Enter")
+        await expect(discard).toBeHidden()
+        await expect(input).toHaveValue(`Retained ${form.id} entry`)
+
+        if (form.id === "new-fleet-vehicle") {
+          await save.focus()
+          await page.keyboard.press("Enter")
+          await expect(modal.getByRole("alert")).toContainText("Synthetic save rejected")
+          await expect(input).toHaveValue(`Retained ${form.id} entry`)
+          await expectInViewport(page, save)
+        }
+        await cancel.click()
+        await expect(discard).toBeVisible()
+        await discard.getByRole("button", { name: "Discard", exact: true }).click()
+        await expect(modal).toBeHidden()
+        // This fixture mounts controlled dialogs without a DialogTrigger. Check
+        // that the page is usable again without assuming trigger-ref restoration.
+        await trigger.focus()
+        await expect(trigger).toBeFocused()
+      }
+      await expect(page.getByTestId("usability-forms-attempts")).toHaveText("1 synthetic save attempts")
+    })
+  }
+}

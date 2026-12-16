@@ -6,6 +6,7 @@
 /// | **PurchaseOrder** | Purchase orders and quotations |
 /// | **PurchaseOrderLine** | Purchase order lines with products, quantities, and pricing |
 /// | **PurchaseRequisition** | Internal purchase requests/RFQs |
+use crate::core::business_changes::{history_fields, write_business_audit};
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::accounting::payment_terms::account_payment_term;
@@ -862,7 +863,16 @@ pub(crate) fn create_purchase_order_record(
     organization_id: u64,
     params: CreatePurchaseOrderParams,
 ) -> Result<u64, String> {
-    create_purchase_order_record_impl(ctx, organization_id, params, true)
+    create_purchase_order_record_impl(ctx, organization_id, params, true, false)
+}
+
+/// Only the durable keyed owner may admit custom fields on a new purchase order.
+pub(crate) fn create_keyed_purchase_order_record(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    params: CreatePurchaseOrderParams,
+) -> Result<u64, String> {
+    create_purchase_order_record_impl(ctx, organization_id, params, true, true)
 }
 
 fn create_purchase_order_record_impl(
@@ -870,6 +880,7 @@ fn create_purchase_order_record_impl(
     organization_id: u64,
     params: CreatePurchaseOrderParams,
     enforce_user_permission: bool,
+    allow_custom_values: bool,
 ) -> Result<u64, String> {
     if enforce_user_permission {
         check_permission(ctx, organization_id, "purchase_order", "create")?;
@@ -880,6 +891,16 @@ fn create_purchase_order_record_impl(
     }
 
     let company_id = company_id_from_scope(ctx, organization_id, params.company_id)?;
+    let custom_fields = crate::forms::record_creation::prepare_owned_custom_fields(
+        ctx,
+        organization_id,
+        "purchasing",
+        "new-purchase-order",
+        params.metadata.as_deref(),
+    )?;
+    if !allow_custom_values && !custom_fields.is_empty() {
+        return Err("custom-field purchase order creation requires the durable keyed owner".into());
+    }
     require_purchase_order_header_relations(
         ctx,
         organization_id,
@@ -960,9 +981,19 @@ fn create_purchase_order_record_impl(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    crate::forms::record_creation::persist_new_record_fields(
         ctx,
         organization_id,
+        company_id,
+        "purchase_order",
+        order.id,
+        &custom_fields,
+    );
+
+    write_business_audit(
+        ctx,
+        organization_id,
+        "create_purchase_order",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "purchase_order",
@@ -973,7 +1004,7 @@ fn create_purchase_order_record_impl(
             changed_fields: vec!["id".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!("Purchase order {} created", order.id);
     Ok(order.id)
@@ -1031,9 +1062,10 @@ pub fn send_purchase_order_impl(
         ..order
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "send_purchase_order",
         AuditLogParams {
             company_id: Some(order.company_id),
             table_name: "purchase_order",
@@ -1044,7 +1076,7 @@ pub fn send_purchase_order_impl(
             changed_fields: vec!["state".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!("Purchase order {} sent to vendor", order_id);
     Ok(())
@@ -1137,9 +1169,10 @@ pub fn confirm_purchase_order_impl(
 
     create_incoming_pickings_for_confirmed_order(ctx, organization_id, order_id)?;
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "confirm_purchase_order",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "purchase_order",
@@ -1155,7 +1188,7 @@ pub fn confirm_purchase_order_impl(
             ],
             metadata: Some(serde_json::json!({ "encumbrance": amount_total }).to_string()),
         },
-    );
+    )?;
 
     log::info!("Purchase order {} confirmed", order_id);
     Ok(())
@@ -1416,16 +1449,19 @@ pub fn cancel_purchase_order(
         return Err("Cannot cancel a completed or already cancelled purchase order".to_string());
     }
 
-    ctx.db.purchase_order().id().update(PurchaseOrder {
+    let history = |source: &PurchaseOrder| history_fields!(source, state);
+    let history_before = history(&order);
+    let saved = ctx.db.purchase_order().id().update(PurchaseOrder {
         state: PoState::Cancelled,
         write_uid: ctx.sender(),
         write_date: ctx.timestamp,
         ..order
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "cancel_purchase_order",
         AuditLogParams {
             company_id: Some(order.company_id),
             table_name: "purchase_order",
@@ -1437,11 +1473,24 @@ pub fn cancel_purchase_order(
             new_values: Some("Cancelled".to_string()),
             changed_fields: vec!["state".to_string()],
             metadata: None,
-        },
-    );
+        }
+        .with_private_changes(history_before, history(&saved)),
+    )?;
 
     log::info!("Purchase order {} cancelled", order_id);
     Ok(())
+}
+
+fn order_header_history(source: &PurchaseOrder) -> String {
+    history_fields!(
+        source,
+        origin,
+        partner_ref,
+        date_planned,
+        partner_id,
+        currency_id,
+        payment_term_id
+    )
 }
 
 /// Update header fields on a draft purchase order (company-scoped).
@@ -1480,6 +1529,7 @@ pub fn update_purchase_order(
         params.incoterm_id.or(order.incoterm_id),
     )?;
 
+    let history_before = order_header_history(&order);
     let mut updated = order;
 
     if let Some(ref o) = params.origin {
@@ -1531,11 +1581,12 @@ pub fn update_purchase_order(
     updated.write_uid = ctx.sender();
     updated.write_date = ctx.timestamp;
 
-    ctx.db.purchase_order().id().update(updated);
+    let saved = ctx.db.purchase_order().id().update(updated);
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_purchase_order",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "purchase_order",
@@ -1545,8 +1596,9 @@ pub fn update_purchase_order(
             new_values: Some("updated".to_string()),
             changed_fields: vec!["write_date".to_string()],
             metadata: None,
-        },
-    );
+        }
+        .with_private_changes(history_before, order_header_history(&saved)),
+    )?;
 
     Ok(())
 }
@@ -1568,6 +1620,7 @@ pub fn clear_purchase_order_field(
     if order.is_locked || order.state != PoState::Draft {
         return Err("Only unlocked draft purchase orders can be cleared".to_string());
     }
+    let history_before = order_header_history(&order);
     match field.trim() {
         "origin" => order.origin = None,
         "partner_ref" => order.partner_ref = None,
@@ -1584,10 +1637,11 @@ pub fn clear_purchase_order_field(
     }
     order.write_uid = ctx.sender();
     order.write_date = ctx.timestamp;
-    ctx.db.purchase_order().id().update(order);
-    write_audit_log_v2(
+    let saved = ctx.db.purchase_order().id().update(order);
+    write_business_audit(
         ctx,
         organization_id,
+        "clear_purchase_order_field",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "purchase_order",
@@ -1597,8 +1651,9 @@ pub fn clear_purchase_order_field(
             new_values: Some(format!(r#"{{"cleared":"{field:?}"}}"#)),
             changed_fields: vec![format!("{field:?}")],
             metadata: None,
-        },
-    );
+        }
+        .with_private_changes(history_before, order_header_history(&saved)),
+    )?;
     Ok(())
 }
 
@@ -1624,9 +1679,10 @@ pub fn lock_purchase_order(
         ..order
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "lock_purchase_order",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "purchase_order",
@@ -1637,7 +1693,7 @@ pub fn lock_purchase_order(
             changed_fields: vec!["is_locked".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1660,9 +1716,10 @@ pub fn unlock_purchase_order(
         ..order
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "unlock_purchase_order",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "purchase_order",
@@ -1673,7 +1730,7 @@ pub fn unlock_purchase_order(
             changed_fields: vec!["is_locked".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1810,9 +1867,10 @@ fn add_purchase_order_line_impl(
     refresh_po_receipt_status(ctx, organization_id, order_id)?;
     refresh_po_invoice_status(ctx, organization_id, order_id)?;
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "add_purchase_order_line",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "purchase_order_line",
@@ -1831,7 +1889,7 @@ fn add_purchase_order_line_impl(
             changed_fields: vec!["id".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!("Line added to purchase order {}", order_id);
     Ok(line.id)
@@ -1910,6 +1968,7 @@ pub(crate) fn create_replenishment_purchase_demand(
             metadata: service_metadata.clone(),
         },
         false,
+        false,
     )?;
 
     let line_id = add_purchase_order_line_impl(
@@ -1969,9 +2028,10 @@ pub fn remove_purchase_order_line(
     update_po_receipt_status(ctx, organization_id, order_id)?;
     update_po_invoice_status(ctx, organization_id, order_id)?;
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "remove_purchase_order_line",
         AuditLogParams {
             company_id: Some(order.company_id),
             table_name: "purchase_order_line",
@@ -1984,7 +2044,7 @@ pub fn remove_purchase_order_line(
             changed_fields: vec!["id".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!("Line {} removed from purchase order {}", line_id, order.id);
     Ok(())
@@ -2075,6 +2135,21 @@ pub fn update_purchase_order_line(
     let old_qty = line.product_qty;
     let old_price = line.price_unit;
 
+    let history = |source: &PurchaseOrderLine| {
+        history_fields!(
+            source,
+            product_id,
+            product_qty,
+            product_uom,
+            price_unit,
+            date_planned,
+            price_subtotal,
+            price_tax,
+            price_total,
+            qty_to_invoice
+        )
+    };
+    let history_before = history(&line);
     ctx.db.purchase_order_line().id().update(PurchaseOrderLine {
         product_id,
         product_qty: quantity,
@@ -2102,9 +2177,16 @@ pub fn update_purchase_order_line(
     update_po_receipt_status(ctx, organization_id, order_id)?;
     update_po_invoice_status(ctx, organization_id, order_id)?;
 
-    write_audit_log_v2(
+    let saved = ctx
+        .db
+        .purchase_order_line()
+        .id()
+        .find(&line_id)
+        .ok_or("Purchase line missing after totals")?;
+    write_business_audit(
         ctx,
         organization_id,
+        "update_purchase_order_line",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "purchase_order_line",
@@ -2131,8 +2213,9 @@ pub fn update_purchase_order_line(
                 "product_id".to_string(),
             ],
             metadata: None,
-        },
-    );
+        }
+        .with_private_changes(history_before, history(&saved)),
+    )?;
 
     log::info!("Purchase order line {} updated", line_id);
     Ok(())
@@ -2173,9 +2256,10 @@ pub fn clear_purchase_order_line_field(
     line.write_uid = ctx.sender();
     line.write_date = ctx.timestamp;
     ctx.db.purchase_order_line().id().update(line);
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "clear_purchase_order_line_field",
         AuditLogParams {
             company_id: Some(order.company_id),
             table_name: "purchase_order_line",
@@ -2186,7 +2270,7 @@ pub fn clear_purchase_order_line_field(
             changed_fields: vec![format!("{field:?}")],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -2732,9 +2816,10 @@ pub fn receive_po_line(
         persist_line_match_state(ctx, &order_after, line_after);
         refresh_po_invoice_status(ctx, organization_id, order_id)?;
 
-        write_audit_log_v2(
+        write_business_audit(
             ctx,
             organization_id,
+            "receive_po_line",
             AuditLogParams {
                 company_id: Some(company_id),
                 table_name: "purchase_order_line",
@@ -2755,7 +2840,7 @@ pub fn receive_po_line(
                 changed_fields: vec!["qty_received".to_string(), "metadata".to_string()],
                 metadata: None,
             },
-        );
+        )?;
         return Ok(());
     }
 
@@ -2784,9 +2869,10 @@ pub fn receive_po_line(
     compute_purchase_order_totals(ctx, organization_id, order_id)?;
     refresh_po_invoice_status(ctx, organization_id, order_id)?;
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "receive_po_line",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "purchase_order_line",
@@ -2809,7 +2895,7 @@ pub fn receive_po_line(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -2866,9 +2952,10 @@ pub fn invoice_po_line(
     update_po_invoice_status(ctx, organization_id, order_id)?;
     compute_purchase_order_totals(ctx, organization_id, order_id)?;
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "invoice_po_line",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "purchase_order_line",
@@ -2898,7 +2985,7 @@ pub fn invoice_po_line(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -3002,9 +3089,10 @@ pub fn create_purchase_requisition(
             ..requisition
         });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_purchase_requisition",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "purchase_requisition",
@@ -3021,7 +3109,7 @@ pub fn create_purchase_requisition(
             changed_fields: vec!["id".to_string(), "line_ids".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!(
         "Purchase requisition {} created with {} lines",
@@ -3098,9 +3186,10 @@ pub fn add_purchase_requisition_line(
             ..requisition
         });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "add_purchase_requisition_line",
         AuditLogParams {
             company_id: Some(requisition.company_id),
             table_name: "purchase_requisition_line",
@@ -3122,7 +3211,7 @@ pub fn add_purchase_requisition_line(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -3156,9 +3245,10 @@ pub fn submit_purchase_requisition(
             ..requisition
         });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "submit_purchase_requisition",
         AuditLogParams {
             company_id: Some(requisition.company_id),
             table_name: "purchase_requisition",
@@ -3169,7 +3259,7 @@ pub fn submit_purchase_requisition(
             changed_fields: vec!["state".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!("Purchase requisition {} submitted", requisition_id);
     Ok(())
@@ -3206,9 +3296,10 @@ pub fn approve_purchase_requisition(
             ..requisition
         });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "approve_purchase_requisition",
         AuditLogParams {
             company_id: Some(requisition.company_id),
             table_name: "purchase_requisition",
@@ -3219,7 +3310,7 @@ pub fn approve_purchase_requisition(
             changed_fields: vec!["state".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!("Purchase requisition {} approved", requisition_id);
     Ok(())
@@ -3383,9 +3474,10 @@ pub fn convert_purchase_requisition_to_po(
             ..requisition
         });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "convert_purchase_requisition_to_po",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "purchase_requisition",
@@ -3402,7 +3494,7 @@ pub fn convert_purchase_requisition_to_po(
             changed_fields: vec!["purchase_ids".to_string(), "order_count".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!(
         "Purchase requisition {} converted to PO {}",
@@ -3440,9 +3532,10 @@ pub fn close_purchase_requisition(
             ..requisition
         });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "close_purchase_requisition",
         AuditLogParams {
             company_id: Some(requisition.company_id),
             table_name: "purchase_requisition",
@@ -3455,7 +3548,7 @@ pub fn close_purchase_requisition(
             changed_fields: vec!["state".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!("Purchase requisition {} closed", requisition_id);
     Ok(())
@@ -3489,9 +3582,10 @@ pub fn cancel_purchase_requisition(
             ..requisition
         });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "cancel_purchase_requisition",
         AuditLogParams {
             company_id: Some(requisition.company_id),
             table_name: "purchase_requisition",
@@ -3504,7 +3598,7 @@ pub fn cancel_purchase_requisition(
             changed_fields: vec!["state".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     log::info!("Purchase requisition {} cancelled", requisition_id);
     Ok(())

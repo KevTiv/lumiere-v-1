@@ -1,3 +1,4 @@
+import { splitCsvRow } from "@lumiere/erp-shared/csv-import-safety"
 import { expect, test, type Page } from "@playwright/test"
 import { readFile } from "node:fs/promises"
 import { toCreateDashboardWidgetParams } from "@lumiere/erp-shared/reports-dashboard-params"
@@ -14,6 +15,11 @@ import {
 } from "./helpers"
 
 const PERSONA_PASSWORD = process.env.E2E_FIRST_ORG_PERSONA_PASSWORD ?? "Password123$"
+
+function isSaleOrdersQuery(url: URL): boolean {
+  // Dashboard source reads include company and cursor query parameters.
+  return url.pathname === "/api/query/sale-orders"
+}
 
 async function postNamedOperation(
   page: Page,
@@ -239,8 +245,8 @@ test.describe("COV-26 Reports source quality", { tag: "@dev-fixture" }, () => {
     const csvPath = await downloadedCsv.path()
     if (!csvPath) throw new Error("CSV download path is required")
     const firstLine = (await readFile(csvPath, "utf8")).split("\r\n")[0] ?? ""
-    expect(firstLine).toMatch(/^# lumiere-provenance:/)
-    expect(JSON.parse(firstLine.replace("# lumiere-provenance:", ""))).toMatchObject({
+    expect(splitCsvRow(firstLine)[0]).toMatch(/^# lumiere-provenance:/)
+    expect(JSON.parse(splitCsvRow(firstLine)[0]!.replace("# lumiere-provenance:", ""))).toMatchObject({
       schema: "lumiere.report-export-provenance/v1",
       organizationId: String(organizationId),
       dashboardId: String(dashboardId),
@@ -309,7 +315,7 @@ test.describe("COV-26 Reports source quality", { tag: "@dev-fixture" }, () => {
     const responseGate = new Promise<void>((resolve) => {
       releaseResponse = resolve
     })
-    await page.route("**/api/query/sale-orders", async (route) => {
+    await page.route(isSaleOrdersQuery, async (route) => {
       await responseGate
       await route.fulfill({ status: 200, contentType: "application/json", body: '{"data":[]}' })
     })
@@ -337,7 +343,7 @@ test.describe("COV-26 Reports source quality", { tag: "@dev-fixture" }, () => {
     const recoveryGate = new Promise<void>((resolve) => {
       releaseRecovery = resolve
     })
-    await page.route("**/api/query/sale-orders", async (route) => {
+    await page.route(isSaleOrdersQuery, async (route) => {
       if (response === "denied") {
         await route.fulfill({
           status: 403,
@@ -369,7 +375,7 @@ test.describe("COV-26 Reports source quality", { tag: "@dev-fixture" }, () => {
   })
 
   test("renders dependency failure as an error instead of empty data", async ({ page }) => {
-    await page.route("**/api/query/sale-orders", async (route) => {
+    await page.route(isSaleOrdersQuery, async (route) => {
       await route.fulfill({
         status: 503,
         contentType: "application/json",
@@ -387,16 +393,22 @@ test.describe("COV-26 Reports source quality", { tag: "@dev-fixture" }, () => {
   test("recovers after a disconnected source read without retaining stale success", async ({
     page,
   }) => {
+    const companyId = await fetchDefaultCompanyId(page)
     let connected = false
-    await page.route("**/api/query/sale-orders", async (route) => {
+    await page.route(isSaleOrdersQuery, async (route) => {
       if (!connected) {
         await route.abort("internetdisconnected")
         return
       }
+      expect(new URL(route.request().url()).searchParams.get("companyId")).toBe(
+        String(companyId),
+      )
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ data: [{ id: 17, state: { tag: "Sale" }, amountTotal: 125 }] }),
+        body: JSON.stringify({
+          data: [{ id: 17, companyId, state: { tag: "Sale" }, amountTotal: 125 }],
+        }),
       })
     })
 
@@ -417,7 +429,7 @@ test.describe("COV-26 Reports source quality", { tag: "@dev-fixture" }, () => {
 
     const currentName = `COV-26 current company ${Date.now()}`
     const foreignName = `COV-26 foreign company ${Date.now()}`
-    await page.route("**/api/query/saved-reports", async (route) => {
+    await page.route("**/api/query/saved-reports?**", async (route) => {
       await route.fulfill({
         status: 200,
         contentType: "application/json",

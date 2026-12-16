@@ -1,10 +1,13 @@
 'use client';
 
+import { AskAboutRecordButton } from '../../../../../components/ask-about-record-button';
+
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { MoreHorizontal } from 'lucide-react';
 import { useTranslation } from '@lumiere/i18n';
+import { isCalendarRecurrenceRule } from '@lumiere/ui/lib/calendar-recurrence';
 import {
   Button,
   EntityDetail,
@@ -39,7 +42,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@lumiere/ui/components/dropdown-menu';
-import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { PageSkeleton } from '@lumiere/ui/components/skeleton';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import {
   useCalendarEvents,
@@ -50,6 +53,7 @@ import {
   useUpdateCalendarEvent,
   type CalendarEvent,
 } from '@lumiere/query-hooks/hooks/calendar';
+import { useCalendarTimezone } from "@/lib/use-calendar-timezone";
 import { toCreateCalendarEventParams } from '@/lib/calendar-create-params';
 import { duplicateName } from '@/lib/record-standard-actions';
 import { useCalendarModuleSubscription } from '@/lib/module-subscription-hooks';
@@ -59,11 +63,14 @@ import { useErpSession } from '@lumiere/erp-session';
 import { useRBAC } from '@lumiere/ui/lib/rbac-context';
 import { moduleCollection } from '@lumiere/ui/lib/module-data-state';
 import { ModuleDataNotice } from '@lumiere/ui/pages/module-data-notice';
+import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
 import { variantTag } from '@lumiere/erp-workflows';
 import {
   eventAttendees,
   calendarReturnHref,
   eventInputValue,
+  eventBoundaryLabel,
+  eventText,
   eventMicros,
   eventStateActions,
   eventStateParams,
@@ -106,6 +113,8 @@ function CalendarEventPageLoaded({
 }: CalendarEventPageClientProps & { organizationId: number; readScope: CalendarReadScope; canWrite: boolean; canDelete: boolean; canCreate: boolean }) {
   useCalendarModuleSubscription();
   const { t, i18n } = useTranslation();
+  const calendarTimezone = useCalendarTimezone();
+  const { timeZone } = calendarTimezone;
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -123,7 +132,9 @@ function CalendarEventPageLoaded({
   const createEvent = useCreateCalendarEvent(orgId);
 
   const [editing, setEditing] = useState(false);
+  const [formTimezone, setFormTimezone] = useState<string | null>(null);
   const [editingRecurrence, setEditingRecurrence] = useState(false);
+  const [recurrenceError, setRecurrenceError] = useState<string | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -167,15 +178,15 @@ function CalendarEventPageLoaded({
     [pathname, router, searchParams],
   );
 
-  if (!event) {
+  if (!event || !calendarTimezone.ready) {
     if (eventsRead.state.status !== 'loading' && eventsRead.state.status !== 'ready') return <ModuleDataNotice state={eventsRead.state} />;
-    if (eventsRead.state.status === 'loading') {
+    if (eventsRead.state.status === 'loading' || !calendarTimezone.ready) {
       return (
-        <div className="space-y-4" data-testid="calendar-event-page-loading">
-          <Skeleton className="h-6 w-64" />
-          <Skeleton className="h-10 w-96" />
-          <Skeleton className="h-64 w-full" />
-        </div>
+        <PageSkeleton
+          kind="record"
+          aria-label={t('common.loading')}
+          data-testid="calendar-event-page-loading"
+        />
       );
     }
     return (
@@ -196,8 +207,14 @@ function CalendarEventPageLoaded({
   }
 
   const id = BigInt(eventId);
-  const label = String(event.name || '').trim() || `#${eventId}`;
+  const label = eventText(event.name)?.trim() || `#${eventId}`;
   const status = eventStatusBar(event, t);
+  const statusLabel = status.terminal?.label ?? status.steps.find((step) => step.id === status.current)?.label ?? '—';
+  const privacyLabel = variantTag(event.privacy) || String(event.privacy ?? '').trim() || '—';
+  const locationLabel = eventText(event.location) || '—';
+  const recurrenceLabel = event.recurrency
+    ? (String(event.rrule ?? '').trim() || t('common.yes', { defaultValue: 'Yes' }))
+    : t('common.no', { defaultValue: 'No' });
   const stateActions = eventStateActions(event);
   const attendees = eventAttendees(event, contacts as unknown as Row[]);
   const changeState = (state: 'confirmed' | 'cancelled', title: string) =>
@@ -208,10 +225,12 @@ function CalendarEventPageLoaded({
         onError: (error) => showWorkflowToast({ kind: 'error', title, description: error.message }),
       },
     );
-  const when = (value: unknown) => new Date(eventMicros(value) / 1000).toLocaleString(i18n.language);
+  const when = (boundary: 'start' | 'stop') => eventBoundaryLabel(event, boundary, i18n.language, timeZone);
+  const startLabel = when('start');
+  const endLabel = when('stop');
   const subtitle = event.allday
-    ? `${new Date(eventMicros(event.start) / 1000).toLocaleDateString(i18n.language)} · ${t('calendar.events.columns.allday')}`
-    : `${when(event.start)} — ${when(event.stop)}`;
+    ? `${startLabel === endLabel ? startLabel : `${startLabel} – ${endLabel}`} · ${t('calendar.events.columns.allday')}`
+    : `${startLabel} – ${endLabel}`;
 
   const detailConfig = {
     mode: 'detail' as const,
@@ -219,9 +238,9 @@ function CalendarEventPageLoaded({
       {
         id: 'event',
         fields: [
-          { key: 'start', label: t('calendar.events.columns.start'), type: 'datetime' as const },
-          { key: 'stop', label: t('calendar.events.columns.stop'), type: 'datetime' as const },
-          { key: 'location', label: t('calendar.events.columns.location') },
+          { key: 'start', label: t('calendar.events.columns.start'), type: 'datetime' as const, render: () => startLabel },
+          { key: 'stop', label: t('calendar.events.columns.stop'), type: 'datetime' as const, render: () => endLabel },
+          { key: 'location', label: t('calendar.events.columns.location'), render: (value: unknown) => eventText(value) ?? '—' },
           { key: 'allday', label: t('calendar.events.columns.allday'), type: 'boolean' as const },
           { key: 'privacy', label: t('calendar.events.columns.privacy') },
           { key: 'recurrency', label: t('calendar.events.columns.recurrency'), type: 'boolean' as const },
@@ -273,6 +292,7 @@ function CalendarEventPageLoaded({
 
   return (
     <>
+      {calendarTimezone.fallbackReason && <p role="status" className="break-words text-sm text-muted-foreground">{t(`calendar.workspace.timezoneFallback.${calendarTimezone.fallbackReason}`, { defaultValue: "The account timezone is unavailable. The labelled fallback timezone is in use." })}</p>}
       <RecordPage
         testIdPrefix="calendar-event"
         breadcrumbs={[
@@ -281,7 +301,7 @@ function CalendarEventPageLoaded({
           { label },
         ]}
         title={label}
-        subtitle={subtitle}
+        subtitle={`${subtitle} · ${t(`calendar.workspace.timezoneSource.${calendarTimezone.source}`, { defaultValue: "Times shown in {{timezone}}", timezone: timeZone })}`}
         badge={
           <Badge variant={status.terminal ? 'destructive' : 'secondary'}>
             {status.terminal?.label ?? status.steps.find((step) => step.id === status.current)?.label ?? ''}
@@ -291,20 +311,8 @@ function CalendarEventPageLoaded({
         navigation={navigation}
         actions={
           <>
-            {stateActions.confirm ? (
-              <Button
-                size="sm"
-                disabled={!canWrite || updateEvent.isPending}
-                data-testid="calendar-event-confirm"
-                onClick={() => changeState('confirmed', t('calendar.eventDetail.confirm', { defaultValue: 'Confirm event' }))}
-              >
-                {t('calendar.eventDetail.confirm', { defaultValue: 'Confirm event' })}
-              </Button>
-            ) : null}
-            <Button variant={stateActions.confirm ? 'outline' : 'default'} size="sm" disabled={!canWrite} data-testid="calendar-event-edit" onClick={() => setEditing(true)}>
-              {t('calendar.eventDetail.edit')}
-            </Button>
-            <Button variant="outline" size="sm" disabled={!canWrite} data-testid="calendar-event-recurrence" onClick={() => setEditingRecurrence(true)}>
+            <AskAboutRecordButton entityType="calendar_event" recordId={eventId} label={label} activeTab={activeTab} />
+            <Button variant="outline" size="sm" disabled={!canWrite} data-testid="calendar-event-recurrence" onClick={() => { setRecurrenceError(null); setEditingRecurrence(true); }}>
               {t('calendar.eventDetail.editRecurrence', { defaultValue: 'Edit recurrence' })}
             </Button>
             {stateActions.cancel ? (
@@ -318,19 +326,6 @@ function CalendarEventPageLoaded({
                 {t('calendar.eventDetail.cancel', { defaultValue: 'Cancel event' })}
               </Button>
             ) : null}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" disabled={!canCreate} data-testid="calendar-event-more-actions">
-                  <MoreHorizontal className="mr-1 h-4 w-4" />
-                  {t('calendar.eventDetail.moreActions', { defaultValue: 'More' })}
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem disabled={!canCreate} data-testid="calendar-event-action-duplicate" onSelect={() => setDuplicating(true)}>
-                  {t('calendar.eventDetail.duplicate', { defaultValue: 'Duplicate' })}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
             <Button
               variant="outline"
               size="sm"
@@ -340,6 +335,117 @@ function CalendarEventPageLoaded({
             >
               {t('calendar.eventDetail.delete')}
             </Button>
+            <Button variant={stateActions.confirm ? 'outline' : 'default'} size="sm" disabled={!canWrite || !calendarTimezone.ready} data-testid="calendar-event-edit" onClick={() => { setFormTimezone(timeZone); setEditing(true); }}>
+              {t('calendar.eventDetail.edit')}
+            </Button>
+            {stateActions.confirm ? (
+              <Button
+                size="sm"
+                disabled={!canWrite || updateEvent.isPending}
+                data-testid="calendar-event-confirm"
+                onClick={() => changeState('confirmed', t('calendar.eventDetail.confirm', { defaultValue: 'Confirm event' }))}
+              >
+                {t('calendar.eventDetail.confirm', { defaultValue: 'Confirm event' })}
+              </Button>
+            ) : null}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" disabled={!canCreate} data-testid="calendar-event-more-actions">
+                  <MoreHorizontal className="mr-1 h-4 w-4" />
+                  {t('calendar.eventDetail.moreActions', { defaultValue: 'More' })}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem disabled={!canCreate || !calendarTimezone.ready} data-testid="calendar-event-action-duplicate" onSelect={() => { setFormTimezone(timeZone); setDuplicating(true); }}>
+                  {t('calendar.eventDetail.duplicate', { defaultValue: 'Duplicate' })}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
+        }
+        rail={
+          <>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('calendar.eventDetail.summary', { defaultValue: 'Event summary' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('calendar.eventDetail.summary', { defaultValue: 'Event summary' })}
+                </h2>
+              </div>
+              <dl className="divide-y divide-divider px-4 text-[13px]">
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('common.status', { defaultValue: 'Status' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{statusLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('calendar.events.columns.start')}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">{startLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('calendar.events.columns.stop')}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">{endLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('calendar.eventDetail.timezone', { defaultValue: 'Timezone' })}</dt>
+                  <dd className="min-w-0 truncate text-right text-foreground">{timeZone}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('calendar.events.columns.location')}</dt>
+                  <dd className="min-w-0 truncate text-right text-foreground">{locationLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('calendar.events.columns.privacy')}</dt>
+                  <dd className="min-w-0 truncate text-right capitalize text-foreground">{privacyLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('calendar.events.columns.recurrency')}</dt>
+                  <dd className="min-w-0 truncate text-right text-foreground">{recurrenceLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('calendar.eventDetail.attendees', { defaultValue: 'Attendees' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium tabular-nums text-foreground">
+                    {contactsRead.state.status === 'ready' ? attendees.length : '—'}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('common.related', { defaultValue: 'Related' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('common.related', { defaultValue: 'Related' })}
+                </h2>
+              </div>
+              <div className="divide-y divide-divider text-[13px]">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('discussion')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('calendar.page.discussion', { defaultValue: 'Discussion' })}</span>
+                  <span className="shrink-0 font-medium text-primary">{t('common.open', { defaultValue: 'Open' })}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('audit')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('businessHistory.title', { defaultValue: 'History & sources' })}</span>
+                  <span className="shrink-0 font-medium text-primary">{t('common.open', { defaultValue: 'Open' })}</span>
+                </button>
+                <Link
+                  href={returnHref}
+                  className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('calendar.events.title')}</span>
+                  <span className="shrink-0 font-medium text-primary">{t('common.viewAll', { defaultValue: 'View all' })}</span>
+                </Link>
+              </div>
+            </section>
           </>
         }
         activeTab={activeTab}
@@ -349,7 +455,7 @@ function CalendarEventPageLoaded({
             id: 'overview',
             label: t('common.overview', { defaultValue: 'Overview' }),
             content: (
-              <div className="space-y-6">
+              <div className="space-y-(--group-gap)">
                 <EntityDetail config={detailConfig} data={event} />
                 <section data-testid="calendar-event-attendees" className="space-y-2">
                   <h3 className="text-sm font-medium">{t('calendar.eventDetail.attendees', { defaultValue: 'Attendees' })}</h3>
@@ -360,7 +466,7 @@ function CalendarEventPageLoaded({
                   ) : (
                     <div className="flex flex-wrap gap-2">
                       {attendees.map((attendee) => (
-                        <Badge key={attendee.id} variant="secondary">
+                        <Badge key={attendee.id} variant="secondary" className="h-auto max-w-full whitespace-normal [overflow-wrap:anywhere]">
                           {attendee.label}
                         </Badge>
                       ))}
@@ -381,7 +487,7 @@ function CalendarEventPageLoaded({
           },
           {
             id: 'audit',
-            label: t('common.audit', { defaultValue: 'Audit' }),
+            label: t('businessHistory.title', { defaultValue: 'History & sources' }),
             content: <RecordAuditTab tableName="calendar_event" recordId={eventId} />,
           },
         ]}
@@ -398,19 +504,19 @@ function CalendarEventPageLoaded({
           }}
           config={newCalendarEventForm(t, {
             name: String(event.name ?? ''),
-            start: eventInputValue(event.start),
-            stop: eventInputValue(event.stop),
+            start: eventInputValue(event.start, formTimezone ?? timeZone),
+            stop: eventInputValue(event.stop, formTimezone ?? timeZone),
             allday: Boolean(event.allday),
             privacy: variantTag(event.privacy).toLowerCase() || 'public',
-            location: event.location ? String(event.location) : '',
-            description: event.description ? String(event.description) : '',
-          })}
-          isPending={updateEvent.isPending}
+            location: eventText(event.location) ?? '',
+            description: eventText(event.description) ?? '',
+          }, 'edit', formTimezone ?? timeZone)}
+          isPending={updateEvent.isPending || !calendarTimezone.ready}
           closeOnSubmit={false}
           submitError={editError}
           onSubmit={async (formData) => {
             setEditError(null);
-            const params = updateCalendarEventParams(formData, eventStateTag(event) || 'confirmed');
+            const params = updateCalendarEventParams(formData, eventStateTag(event) || 'confirmed', timeZone, event);
             if (!params) {
               setEditError(t('common.validation.required'));
               return;
@@ -436,19 +542,19 @@ function CalendarEventPageLoaded({
           }}
           config={newCalendarEventForm(t, {
             name: duplicateName('calendar.events', event.name),
-            start: eventInputValue(event.start),
-            stop: eventInputValue(event.stop),
+            start: eventInputValue(event.start, formTimezone ?? timeZone),
+            stop: eventInputValue(event.stop, formTimezone ?? timeZone),
             allday: Boolean(event.allday),
             privacy: variantTag(event.privacy).toLowerCase() || 'public',
-            location: event.location ? String(event.location) : '',
-            description: event.description ? String(event.description) : '',
-          })}
-          isPending={createEvent.isPending}
+            location: eventText(event.location) ?? '',
+            description: eventText(event.description) ?? '',
+          }, 'create', formTimezone ?? timeZone)}
+          isPending={createEvent.isPending || !calendarTimezone.ready}
           closeOnSubmit={false}
           submitError={duplicateError}
           onSubmit={async (formData) => {
             setDuplicateError(null);
-            const params = toCreateCalendarEventParams(formData);
+            const params = toCreateCalendarEventParams(formData, timeZone);
             if (!params) {
               setDuplicateError(t('common.validation.required'));
               return;
@@ -474,23 +580,30 @@ function CalendarEventPageLoaded({
           onOpenChange={(open) => !open && setEditingRecurrence(false)}
           config={recurrenceForm}
           isPending={updateEvent.isPending}
-          onSubmit={(formData) => {
-            updateEvent.mutate(
-              { eventId: id, params: recurrenceParams(formData) },
-              {
-                onSuccess: () =>
-                  showWorkflowToast({
-                    kind: 'success',
-                    title: t('common.actionCompleted', {
-                      action: t('calendar.eventDetail.editRecurrence', { defaultValue: 'Edit recurrence' }),
-                    }),
-                    description: label,
-                  }),
-                onError: (error) =>
-                  showWorkflowToast({ kind: 'error', title: t('common.error.title'), description: error.message }),
-              },
-            );
-            setEditingRecurrence(false);
+          submitError={recurrenceError}
+          onSubmit={async (formData) => {
+            setRecurrenceError(null);
+            const params = recurrenceParams(formData);
+            const rule = String(params.rrule ?? event.rrule ?? '');
+            if (params.recurrency && !isCalendarRecurrenceRule(rule)) {
+              setRecurrenceError(t('calendar.eventDetail.invalidRecurrence', {
+                defaultValue: 'Enter a valid daily, weekly, monthly or yearly recurrence rule.',
+              }));
+              return;
+            }
+            try {
+              await updateEvent.mutateAsync({ eventId: id, params });
+              setEditingRecurrence(false);
+              showWorkflowToast({
+                kind: 'success',
+                title: t('common.actionCompleted', {
+                  action: t('calendar.eventDetail.editRecurrence', { defaultValue: 'Edit recurrence' }),
+                }),
+                description: label,
+              });
+            } catch (error) {
+              setRecurrenceError(error instanceof Error ? error.message : String(error));
+            }
           }}
         />
       ) : null}
@@ -527,7 +640,7 @@ function CalendarEventPageLoaded({
               onClick={() => {
                 setConfirmDelete(false);
                 deleteEvent.mutate(id, {
-                  onSuccess: () => router.push(returnHref),
+                  onSuccess: () => router.push(calendarReturnHref(returnHref, true)),
                   onError: (error) =>
                     showWorkflowToast({ kind: 'error', title: t('calendar.eventDetail.delete'), description: error.message }),
                 });

@@ -32,6 +32,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import type { NotebookCell, CellOutput } from "@/lib/notebook-types"
+import { Table, TableBody } from "../components/table"
 import { CodeMirrorEditor } from "./codemirror-editor"
 
 interface NotebookCellProps {
@@ -47,6 +48,7 @@ interface NotebookCellProps {
   onAIAssist: (content: string) => void
   canMoveUp: boolean
   canMoveDown: boolean
+  executionAvailable?: boolean
 }
 
 export function NotebookCellComponent({
@@ -62,6 +64,7 @@ export function NotebookCellComponent({
   onAIAssist,
   canMoveUp,
   canMoveDown,
+  executionAvailable = false,
 }: NotebookCellProps) {
   useTranslation()
   const [isEditing, setIsEditing] = useState(false)
@@ -88,7 +91,7 @@ export function NotebookCellComponent({
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && e.shiftKey) {
+    if (e.key === "Enter" && e.shiftKey && executionAvailable) {
       e.preventDefault()
       onRun()
       setIsEditing(false)
@@ -124,10 +127,19 @@ export function NotebookCellComponent({
       case "table":
         return (
           <div className="overflow-x-auto">
-            <table className="text-xs border-collapse">
-              <tbody>
-                {(output.data as string[][])?.map((row, i) => (
-                  <tr key={i} className={i === 0 ? "font-semibold bg-muted" : ""}>
+            <Table className="text-xs border-collapse">
+              <thead>
+                {(output.data as string[][])?.slice(0, 1).map((row) => (
+                  <tr key="header">
+                    {row.map((cell, index) => (
+                      <th key={index} className="border border-border bg-muted px-2 py-1 text-left font-semibold">{cell}</th>
+                    ))}
+                  </tr>
+                ))}
+              </thead>
+              <TableBody>
+                {(output.data as string[][])?.slice(1).map((row, i) => (
+                  <tr key={i}>
                     {row.map((cell, j) => (
                       <td key={j} className="border border-border px-2 py-1">
                         {cell}
@@ -135,8 +147,8 @@ export function NotebookCellComponent({
                     ))}
                   </tr>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         )
       case "chart":
@@ -145,7 +157,7 @@ export function NotebookCellComponent({
             <div className="text-center text-muted-foreground">
               <div className="text-4xl mb-2">📊</div>
               <p className="text-xs">{i18n.t("ui.notebook.notebookCell.chartVisualization")}</p>
-              <p className="text-[10px] text-muted-foreground/60">{output.content}</p>
+              <p className="text-xs text-muted-foreground/60">{output.content}</p>
             </div>
           </div>
         )
@@ -157,24 +169,24 @@ export function NotebookCellComponent({
   return (
     <div
       className={cn(
-        "group relative border rounded-lg transition-all",
+        "group relative border rounded-lg transition-[border-color,box-shadow]",
         isSelected ? "border-primary bg-primary/5" : "border-border hover:border-muted-foreground/50"
       )}
       onClick={onSelect}
     >
       {/* Cell toolbar */}
-      <div className="flex items-center gap-1 px-2 py-1.5 border-b border-border bg-muted/30">
+      <div className="flex items-center gap-1 border-b border-divider bg-muted/30 px-2 py-1.5">
         <div className="flex items-center gap-1">
           <GripVertical className="h-3.5 w-3.5 text-muted-foreground cursor-grab" />
           <div className={cn("w-2 h-2 rounded-full", getStatusColor())} />
           {cell.executionCount !== undefined && (
-            <span className="text-[10px] text-muted-foreground font-mono">
+            <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
               [{cell.executionCount}]
             </span>
           )}
         </div>
 
-        <Badge variant="outline" className="text-[10px] h-5 px-1.5 gap-1">
+        <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[11px]">
           {cell.type === "code" ? <Code className="h-2.5 w-2.5" /> : <FileText className="h-2.5 w-2.5" />}
           {cell.type}
         </Badge>
@@ -188,8 +200,8 @@ export function NotebookCellComponent({
               size="icon"
               className="h-6 w-6"
               onClick={(e) => { e.stopPropagation(); onRun() }}
-              disabled={cell.status === "running"}
-              title={i18n.t("ui.notebook.notebookCell.runCellShiftEnter")}
+              disabled={!executionAvailable || cell.status === "running"}
+              title={executionAvailable ? i18n.t("ui.notebook.notebookCell.runCellShiftEnter") : "Code execution unavailable"}
             >
               {cell.status === "running" ? (
                 <Square className="h-3 w-3" />
@@ -283,12 +295,12 @@ export function NotebookCellComponent({
 
       {/* Output section */}
       {cell.outputs.length > 0 && showOutput && (
-        <div className="border-t border-border bg-muted/20 p-3 space-y-2">
+        <div className="space-y-2 border-t border-divider bg-muted/20 p-3">
           {cell.outputs.map((output) => (
             <div key={output.id}>
               {renderOutput(output)}
               {output.executionTime && (
-                <p className="text-[9px] text-muted-foreground mt-1">
+                <p className="mt-1 text-xs tabular-nums text-muted-foreground">
                   {i18n.t("ui.notebook.notebookCell.executionTime", { milliseconds: output.executionTime })}
                 </p>
               )}

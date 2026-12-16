@@ -1,8 +1,15 @@
 import { recordPageHref } from '@/lib/record-page-href';
+import { parseStrictU64 } from '@lumiere/erp-shared/u64';
 
 export { formatFileSize } from '@lumiere/ui/lib/file-kind';
 
 type Row = Record<string, unknown>;
+
+/** The recycle bin projection may omit isDeleted. Keep mutations blocked while the two lists refresh. */
+export function documentPageRecord(active: readonly Row[], deleted: readonly Row[], id: string): Row | undefined {
+  const recycled = deleted.find((row) => String(row.id) === id);
+  return recycled ? { ...recycled, isDeleted: true } : active.find((row) => String(row.id) === id);
+}
 
 /** Where a document's page lives. */
 export function documentRecordHref(document: Row): string | undefined {
@@ -14,10 +21,11 @@ export function linkedRecordHref(document: Row): string | undefined {
   return recordPageHref(document.resModel ?? document.res_model, document.resId ?? document.res_id);
 }
 
-/** `update_document` params for a folder move; an empty choice is refused (the backend cannot clear a folder). */
-export function moveDocumentParams(folderValue: unknown): { folderId: string } | null {
+/** `move_document` uses an explicit null destination for root; missing choices are refused. */
+export function moveDocumentParams(folderValue: unknown): { folderId: string | null } | null {
+  if (folderValue === '__root__') return { folderId: null };
   const folderId = String(folderValue ?? '').trim();
-  return folderId ? { folderId } : null;
+  return parseStrictU64(folderId) ? { folderId } : null;
 }
 
 /** Trimmed legal-hold reason, or null when blank (the reducer requires one). */
@@ -26,12 +34,10 @@ export function legalHoldReason(value: unknown): string | null {
   return reason || null;
 }
 
-/** The active legal hold of a document (newest first when data is inconsistent), or undefined. Rows are `document_legal_hold`. */
+/** The legal hold query rejects ambiguous active holds before they reach this selector. */
 export function activeLegalHold(holds: readonly Row[], documentId: unknown): Row | undefined {
   const wanted = String(documentId ?? '');
-  return holds
-    .filter((hold) => (hold.isActive ?? hold.is_active) === true && String(hold.documentId ?? hold.document_id ?? '') === wanted)
-    .sort((a, b) => Number(b.id ?? 0) - Number(a.id ?? 0))[0];
+  return holds.find((hold) => (hold.isActive ?? hold.is_active) === true && String(hold.documentId ?? hold.document_id ?? '') === wanted);
 }
 
 /** Rows (signature requests, external refs, ...) belonging to one document, newest id first. */
@@ -74,4 +80,19 @@ export function externalRefRows(rows: readonly Row[]): Row[] {
     lastDirection: row.lastDirection ?? row.last_direction,
     lastSyncAt: row.lastSyncAt ?? row.last_sync_at,
   }));
+}
+
+/** Only link a recorded pair when both exact revisions are presently visible on this file. */
+export function documentHistoryComparison(
+  documentId: string,
+  entry: { changedResource: string; changedRecordId: string },
+  change: { field: string; before: string | null; after: string | null },
+  versions: readonly Row[],
+) {
+  if (!['document', 'documents'].includes(entry.changedResource) || entry.changedRecordId !== documentId ||
+      change.field !== 'current_version_id' || !change.before || !change.after || change.before === change.after) return null;
+  const visible = (id: string) => !!parseStrictU64(id) && versions.filter((row) =>
+    String(row.documentId ?? row.document_id) === documentId && String(row.id) === id).length === 1;
+  if (!visible(change.before) || !visible(change.after)) return null;
+  return { beforeVersionId: change.before, afterVersionId: change.after };
 }

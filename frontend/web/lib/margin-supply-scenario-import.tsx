@@ -1,9 +1,9 @@
 "use client"
 
 import { i18n as rootI18n, useTranslation as useRootTranslation } from "@lumiere/i18n"
-import { useState } from "react"
+import { useId, useState } from "react"
 import { Button } from "@lumiere/ui/components/button"
-import { Input } from "@lumiere/ui/components/input"
+import { FileUploadField } from "@lumiere/ui/components/file-upload-field"
 
 import {
   MARGIN_SUPPLY_SCENARIO_CSV_HEADERS,
@@ -32,43 +32,54 @@ export function MarginSupplyScenarioImport({ onApply }: MarginSupplyScenarioImpo
   useRootTranslation()
   const [rows, setRows] = useState<ImportedMarginSupplyScenario[]>([])
   const [reviewedRows, setReviewedRows] = useState<Set<number>>(() => new Set())
+  const hintId = useId()
+  const [fileName, setFileName] = useState("")
+  const [reading, setReading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const handleFile = async (file?: File) => {
+    if (!file || reading) return
     setRows([])
     setReviewedRows(new Set())
     setError(null)
-    if (!file) return
+    setFileName(file.name)
     if (file.size > MARGIN_SUPPLY_SCENARIO_CSV_LIMITS.maxBytes) {
       setError(rootI18n.t("reports.scenarioImport.sizeLimit", { bytes: MARGIN_SUPPLY_SCENARIO_CSV_LIMITS.maxBytes.toLocaleString() }))
       return
     }
+    setReading(true)
     try {
       setRows(parseMarginSupplyScenarioCsv(await file.text(), file.name))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      setReading(false)
     }
   }
 
   return (
-    <div className="mt-6 space-y-4 border-t pt-5" data-testid="margin-supply-scenario-import">
+    <div className="mt-(--group-gap) space-y-(--section-gap) border-t pt-(--section-gap)" data-testid="margin-supply-scenario-import">
       <div>
         <p className="text-sm font-medium">{rootI18n.t("reports.ui.marginSupplyScenarioImport.controlledScenarioCSV")}</p>
-        <p className="text-sm text-muted-foreground">
+        <p id={hintId} className="text-sm text-muted-foreground">
           {rootI18n.t("reports.scenarioImport.requirements", { rows: MARGIN_SUPPLY_SCENARIO_CSV_LIMITS.maxRows, bytes: MARGIN_SUPPLY_SCENARIO_CSV_LIMITS.maxBytes.toLocaleString(), headers: MARGIN_SUPPLY_SCENARIO_CSV_HEADERS.join(", ") })}
         </p>
       </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <Input
+      <div className="flex flex-wrap items-start gap-3">
+        <FileUploadField
           className="max-w-md"
-          type="file"
           accept=".csv,text/csv,text/plain"
+          chooseLabel="Choose scenario CSV"
           aria-label={rootI18n.t("reports.ui.marginSupplyScenarioImport.marginAndSupplyScenarioCSV")}
-          onChange={(event) => void handleFile(event.target.files?.[0])}
+          aria-describedby={hintId}
+          files={fileName ? [{ id: "scenario", name: fileName }] : undefined}
+          onSelect={([file]) => void handleFile(file)}
+          disabled={reading}
+          status={reading ? "Reading scenario CSV…" : undefined}
+          error={error ?? undefined}
         />
         <Button type="button" variant="outline" size="sm" onClick={downloadTemplate}>{rootI18n.t("reports.ui.marginSupplyScenarioImport.downloadTemplate")}</Button>
       </div>
-      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
       {rows.length > 0 ? (
         <div className="space-y-3">
           <p className="text-sm font-medium">{rootI18n.t("reports.ui.marginSupplyScenarioImport.reviewEveryAssumptionBeforeFillingTheScenarioForm")}</p>
@@ -78,7 +89,7 @@ export function MarginSupplyScenarioImport({ onApply }: MarginSupplyScenarioImpo
               <div key={row.provenance.rowNumber} className="space-y-3 rounded-md border p-3">
                 <div>
                   <p className="font-medium">{row.name}</p>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                     {rootI18n.t("reports.scenarioImport.provenance", { fileName: row.provenance.fileName, date: new Date(row.provenance.importedAt).toLocaleString(), row: row.provenance.rowNumber })}
                   </p>
                 </div>

@@ -48,7 +48,7 @@ export type KnownResource =
 export type Resource = KnownResource | (string & {})
 
 // Actions that can be performed
-export type Action = "read" | "create" | "update" | "delete" | "manage" | "write" | "admin" | "approve" | "post" | "reconcile" | "reverse" | "cancel"
+export type Action = "read" | "create" | "update" | "delete" | "manage" | "write" | "admin" | "approve" | "post" | "reconcile" | "reverse" | "cancel" | "validate" | "confirm" | "close"
 
 // Effect of a policy rule
 export type Effect = "allow" | "deny"

@@ -248,6 +248,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
 
 [[package]]
+name = "encoding_rs"
+version = "0.8.35"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75030f3c4f45dafd7586dd6780965a8c7e8e285a5ecb86713e63a79c5b2766f3"
+dependencies = [
+ "cfg-if",
+]
+
+[[package]]
 name = "enum-as-inner"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -506,8 +515,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "lumiere-file-inspection"
+version = "0.1.0"
+dependencies = [
+ "encoding_rs",
+ "serde",
+ "sha2",
+ "thiserror 1.0.69",
+]
+
+[[package]]
 name = "lumiere-policy-core"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "lumiere-presentation-core"
@@ -519,6 +542,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "lumiere-report-schedule"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+]
+
+[[package]]
 name = "lumiere_v1"
 version = "0.1.0"
 dependencies = [
@@ -526,8 +557,10 @@ dependencies = [
  "chrono-tz",
  "hex",
  "log",
+ "lumiere-file-inspection",
  "lumiere-policy-core",
  "lumiere-presentation-core",
+ "lumiere-report-schedule",
  "phonenumber",
  "serde",
  "serde_json",

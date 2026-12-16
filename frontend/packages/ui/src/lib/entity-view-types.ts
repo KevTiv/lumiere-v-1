@@ -62,18 +62,36 @@ export type BadgeVariant = "default" | "secondary" | "destructive" | "outline" |
 
 // ─── Column (table view) ────────────────────────────────────────────────────
 
+/** Column allocations in rem, including cell padding. */
+export interface EntityColumnLayout {
+  min?: number
+  preferred?: number
+  max?: number
+  /** Relative share of space left after preferred widths are met. */
+  grow?: number
+  /** Numeric values limit the preview to this many lines and disclose the full text if clipped. */
+  wrap?: "nowrap" | "wrap" | 1 | 2 | 3
+}
+
 export interface EntityColumn extends EntityPermissioned {
   key: string
   label: string
+  /** Short table heading. Keep label for accessibility, settings and exports. */
+  shortLabel?: string
   type?: ColumnType
   align?: "left" | "center" | "right"
   /** Tailwind min-width class e.g. "min-w-32" */
   width?: string
+  layout?: EntityColumnLayout
+  /** Start hidden in a new view; users can enable it through the Columns menu. */
+  defaultHidden?: boolean
   sortable?: boolean
   /** Map raw value → badge variant key (semantic names resolved in the table renderer) */
   badgeVariants?: Record<string, string>
   /** Map raw value → display label for type="badge" */
   badgeLabels?: Record<string, string>
+  /** Additional exact cell values to match for a free-text query. Never changes the selected filter. */
+  searchValues?: (query: string) => readonly string[]
   /**
    * For `type: "currency"`: the row field holding the row's currency, an ISO 4217 code (e.g. "EUR")
    * or a currency id that the surrounding `CurrencyFormatProvider` can look up. Falls back to the
@@ -84,6 +102,14 @@ export interface EntityColumn extends EntityPermissioned {
   sensitive?: boolean
   /** Override rendering entirely */
   render?: (value: unknown, row: EntityRow) => ReactNode
+  /** Optional contextual explanation popover rendered next to the column header label. */
+  help?:
+    | string
+    | {
+        title?: string
+        description: string
+        formula?: string
+      }
   /** Makes the cell editable in place (double-click). The caller owns the write. */
   inlineEdit?: EntityInlineEdit
 }
@@ -109,6 +135,8 @@ export interface EntityFilter {
   label: string
   type: "select" | "text"
   options?: Array<{ value: string; label: string }>
+  /** Resolve older saved and linked values when reading this field, without rewriting the saved view. */
+  normalizeValue?: (value: string) => string
   placeholder?: string
   /**
    * Shows the options as a multi-select facet (checkboxes with row counts) instead of a single
@@ -126,6 +154,8 @@ export interface EntityAction extends EntityPermissioned {
   variant?: "default" | "outline" | "ghost" | "destructive"
   /** If true, button is disabled when no rows are selected */
   requiresSelection?: boolean
+  /** Groups routine toolbar actions in a menu, after the existing permission filter. */
+  toolbarGroup?: { id: string; label: string }
   /**
    * Presentation-only state gate: when rows are selected and this returns false the button is
    * disabled. Never a permission check — the server re-validates every command.
@@ -155,6 +185,11 @@ export interface EntityRowAction extends EntityPermissioned {
   icon?: ComponentType<{ className?: string }>
   /** Styles the item as destructive (delete, cancel). */
   destructive?: boolean
+  /**
+   * Surfaces this action as a hover/focus-revealed next-step CTA in the row's trailing action cell
+   * (always visible on coarse touch pointers). Non-destructive and applicable rows only.
+   */
+  quickAction?: boolean
   /** Presentation-only: false disables the item for this row. */
   isApplicable?: (row: EntityRow) => boolean
   confirm?: EntityActionConfirmation
@@ -177,6 +212,8 @@ export interface EntityTableConfig {
   columns: EntityColumn[]
   /** Key used for row identity (for selection) */
   rowKey?: string
+  /** Expose one checked record to page actions. Clears on hidden, multiple or unmounted selections. */
+  onSingleSelectionChange?: (key: unknown) => void
   /** When set, filter UI state is persisted in localStorage under this key. */
   listViewKey?: string
   /** Explicitly enable export for a reviewed list. Defaults to false. */
@@ -196,6 +233,11 @@ export interface EntityTableConfig {
   selectable?: boolean
   /** Per-row "⋯" menu in a trailing column. */
   rowActions?: EntityRowAction[]
+  /** Optional assistant shortcut shown below primary/secondary CTAs on first-time empty states. */
+  emptyAssistantAction?: {
+    label?: string
+    onClick: () => void
+  }
   emptyMessage?: string
   emptyState?: {
     title?: string
@@ -211,6 +253,8 @@ export interface EntityTableConfig {
     secondaryActionId?: string
     /** A short "why this matters" or "learn how" line under the CTAs. */
     learnHint?: string
+    /** A read-only destination for an alternative record collection. */
+    relatedLink?: { href: string; label: string; description: string }
     /** Shown instead of the CTA when the user may not create records. */
     readOnlyMessage?: string
   }
@@ -323,6 +367,11 @@ export interface EntityViewConfig {
   entityType?: string
   title: string
   description?: string
+  /** Optional assistant shortcut shown below primary/secondary CTAs on first-time empty states. */
+  emptyAssistantAction?: {
+    label?: string
+    onClick: () => void
+  }
   view: EntityTableConfig | EntityDetailConfig | EntityBoardConfig | EntityTableBoardViewConfig
 }
 

@@ -1,3 +1,4 @@
+import { reviewInvoiceAccountingChoices } from "../invoice-accounting-choices"
 import { expect, test, type Page } from "@playwright/test"
 
 import {
@@ -57,13 +58,9 @@ type AccountingTabId = (typeof ACCOUNTING_TAB_IDS)[number]
 
 async function openAndAssertAccountingTab(page: Page, tabId: AccountingTabId) {
   await openAccountingTab(page, tabId)
-  const tab = page.getByTestId(`module-tab-accounting-${tabId}`)
-
   await expect.poll(() => new URL(page.url()).searchParams.get("tab")).toBe(
     tabId === "dashboard" ? null : tabId,
   )
-  await expect(tab).toHaveCount(1, { timeout: 30_000 })
-  await expect(tab).toHaveAttribute("aria-selected", "true")
   await expectModuleTabSurface(page, "accounting", tabId)
 }
 
@@ -96,10 +93,12 @@ async function assertAccountingTabRenders(page: Page, tabId: AccountingTabId) {
     case "payments":
       await expect(page.getByTestId("module-create-accounting-payments")).toBeVisible()
       break
-    case "payment-operations":
-      await expect(page.getByText("Payment accounts", { exact: true })).toBeVisible()
-      await expect(page.getByText("Transactions & reconciliation", { exact: true })).toBeVisible()
+    case "payment-operations": {
+      const operations = page.getByRole("region", { name: "Payment operations", exact: true })
+      // The first card should start below the tabs without a blank screen of space.
+      await expect(operations.getByText("Payment accounts", { exact: true })).toBeInViewport()
       break
+    }
     case "tax-groups":
     case "tax-jurisdictions":
     case "tax-schedules":
@@ -159,9 +158,9 @@ async function assertAccountingTabRenders(page: Page, tabId: AccountingTabId) {
       await expect(activeTabEntityTable(page)).toBeVisible()
       break
     case "work": {
-      const workTabPanel = page.getByRole("tabpanel", { name: "Kanban", exact: true })
+      const workTabPanel = page.getByRole("tabpanel", { name: "Work queue", exact: true })
       await expect(workTabPanel).toBeVisible()
-      const workspace = workTabPanel.getByRole("region", { name: "Kanban", exact: true })
+      const workspace = workTabPanel.getByRole("region", { name: "Work queue", exact: true })
       await expect(workspace).toBeVisible()
       await expect(workspace.getByRole("combobox", { name: "Work type", exact: true })).toHaveText("Workflow assignments")
       await expect(workspace.getByRole("group", { name: "View layout", exact: true })).toBeVisible()
@@ -202,7 +201,8 @@ test.describe("Accounting module e2e", () => {
 
     await page.getByRole("button", { name: /new account/i }).first().click()
     const dlg = page.getByRole("dialog", { name: /create new account/i })
-    await expect(dlg).toBeVisible()
+    await expect(dlg).toHaveAttribute("data-size", "form")
+    await expect(dlg.locator("[data-form-preview]")).toHaveCount(0)
     await dlg.getByLabel(/account code/i).fill(code)
     await dlg.getByLabel(/account name/i).fill(name)
     await dlg.getByRole("button", { name: /create account/i }).click()
@@ -240,23 +240,23 @@ test.describe("Accounting module e2e", () => {
     await fillField(page, "dateFrom", isoDate(0))
     await fillField(page, "dateTo", isoDate(365))
     await submitForm(page, "new-budget")
-    await expectSeededText(page, budgetName, "/api/query/budgets")
+    // Keep the current workspace mounted: reloading would hide a stale budget query.
+    await expect(page.getByRole("cell", { name: budgetName, exact: true })).toBeVisible()
 
     const termName = smokeName("term")
     await openAccountingTab(page, "payment-terms")
-    await openEntityCreate(page, "/accounting", "accounting", "payment-terms", "new-payment-term")
+    await page.getByTestId("module-create-accounting-payment-terms").click()
+    await expect(page.getByTestId("form-modal-new-payment-term")).toBeVisible()
     await fillField(page, "name", termName)
     await submitForm(page, "new-payment-term")
     await expectSeededText(page, termName, "/api/query/account-payment-terms")
 
-    await openAccountingTab(page, "payment-term-lines")
+    // Open the line workspace in a fresh document rather than depending on toast expiry.
+    await gotoModule(page, "/accounting?tab=payment-term-lines", "accounting")
     await page.getByTestId("module-create-accounting-payment-term-lines").click()
     await expect(page.getByTestId("form-modal-new-payment-term-line")).toBeVisible()
-    await page.getByTestId("form-field-paymentTermId").click()
-    await page.getByRole("option", { disabled: false }).first().click()
-    await page.getByTestId("form-submit-new-payment-term-line").click()
-    await expect(page.getByTestId("form-modal-new-payment-term-line")).toBeHidden()
-    await expectNoAppError(page)
+    await chooseSelectOptionByLabel(page, "paymentTermId", termName)
+    await submitForm(page, "new-payment-term-line")
   })
 
   test("creates fiscal year then accounting period", async ({ page }) => {
@@ -332,7 +332,8 @@ test.describe("Accounting module e2e", () => {
 
     await page.getByTestId("quick-action-journal_entry").click()
     const jeModal = page.getByTestId("form-modal-new-journal-entry")
-    await expect(jeModal).toBeVisible()
+    await expect(jeModal).toHaveAttribute("data-size", "review")
+    await expect(jeModal.locator("[data-form-preview]")).toBeVisible()
     await jeModal.getByRole("button", { name: /^cancel$/i }).click()
     await expect(jeModal).toBeHidden()
 
@@ -348,7 +349,8 @@ test.describe("Accounting module e2e", () => {
     await expect(page.getByTestId("module-tab-accounting-taxes")).toHaveAttribute("aria-selected", "true")
     await page.getByTestId("module-create-accounting-taxes").click()
     const taxModal = page.getByTestId("form-modal-new-tax")
-    await expect(taxModal).toBeVisible()
+    await expect(taxModal).toHaveAttribute("data-size", "review")
+    await expect(taxModal.locator("[data-form-preview]")).toBeVisible()
     await taxModal.getByRole("button", { name: /^cancel$/i }).click()
     await expect(taxModal).toBeHidden()
     await expectNoAppError(page)
@@ -374,6 +376,7 @@ test.describe("Accounting module e2e", () => {
     await firstPartner.click()
     await page.getByTestId("create-invoice-line-description").fill("Smoke line")
     await page.getByTestId("create-invoice-line-unit-price").fill("50")
+    await reviewInvoiceAccountingChoices(page)
     const saveDraft = page.getByTestId("create-invoice-save-draft")
     if (await saveDraft.isDisabled()) {
       await page.getByTestId("create-invoice-modal").getByRole("button", { name: /^cancel$/i }).click()

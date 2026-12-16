@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { lineAmounts, orderTotals, roundMoney } from "./sale-order-line-totals"
+import { lineAmounts, lineNumber, orderTotals, roundMoney } from "./sale-order-line-totals"
 
 const line = (overrides: Record<string, unknown> = {}) => ({
   id: 1,
@@ -66,4 +66,13 @@ describe("orderTotals", () => {
   it("is zero for no lines", () => {
     expect(orderTotals([])).toEqual({ subtotal: 0, tax: 0, total: 0, estimated: false })
   })
+})
+
+it("reads refunds and malformed values consistently in the grid and totals", () => {
+  const refund = { priceSubtotal: "invalid", price_subtotal: "-10.50", priceTax: 0, price_tax: 1 }
+  expect(lineNumber(refund, "priceSubtotal", "price_subtotal")).toBe(-10.5)
+  expect(lineNumber(refund, "priceTax", "price_tax")).toBe(0)
+  expect(lineNumber({}, "priceTax")).toBe(0)
+  expect(lineNumber({ priceTax: "NaN" }, "priceTax")).toBe(0)
+  expect(orderTotals([refund])).toEqual({ subtotal: -10.5, tax: 0, total: -10.5, estimated: false })
 })

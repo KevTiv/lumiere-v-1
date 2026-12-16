@@ -6,11 +6,13 @@
 /// | **FleetVehicle** | Vehicle with GPS lat/lng, driver, status |
 /// | **PosTerminal** | POS terminal with lat/lng, status, revenue |
 /// | **WarehouseGeo** | Lat/lng enrichment for warehouse records |
+use crate::core::business_changes::{capture_business_audit, merge_business_audit_changes};
+use crate::core::business_changes::{history_fields, write_business_audit};
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::organization::require_company_in_organization;
 use crate::core::persistence::{record_organization_commit, OrganizationCommitInput, RowChange};
-use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
+use crate::helpers::{check_permission, AuditLogParams};
 use crate::hr::employees::hr_employee;
 use crate::inventory::warehouse::warehouse;
 
@@ -359,9 +361,10 @@ pub fn create_fleet_vehicle(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_fleet_vehicle",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "fleet_vehicle",
@@ -383,7 +386,7 @@ pub fn create_fleet_vehicle(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -395,6 +398,34 @@ pub fn create_fleet_vehicle_service_type(
     organization_id: u64,
     params: CreateFleetVehicleServiceTypeParams,
 ) -> Result<(), String> {
+    save_fleet_service_type(ctx, organization_id, params, false)
+}
+
+/// Create an active type for one company, reusing its exact name on a retry.
+#[reducer]
+pub fn create_company_fleet_service_type(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    name: String,
+) -> Result<(), String> {
+    save_fleet_service_type(
+        ctx,
+        organization_id,
+        CreateFleetVehicleServiceTypeParams {
+            name,
+            company_id: Some(company_id),
+        },
+        true,
+    )
+}
+
+fn save_fleet_service_type(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    params: CreateFleetVehicleServiceTypeParams,
+    reuse_active: bool,
+) -> Result<(), String> {
     check_permission(ctx, organization_id, "fleet_vehicle_service_type", "create")?;
 
     if params.name.trim().is_empty() {
@@ -402,6 +433,21 @@ pub fn create_fleet_vehicle_service_type(
     }
     if let Some(company_id) = params.company_id {
         require_company_in_organization(ctx, organization_id, company_id)?;
+    }
+
+    if reuse_active
+        && ctx
+            .db
+            .fleet_vehicle_service_type()
+            .fleet_vehicle_service_type_by_org()
+            .filter(&organization_id)
+            .any(|row| {
+                row.company_id == params.company_id
+                    && row.is_active
+                    && row.name == params.name.trim()
+            })
+    {
+        return Ok(());
     }
 
     let row = ctx
@@ -419,9 +465,10 @@ pub fn create_fleet_vehicle_service_type(
             write_date: ctx.timestamp,
         });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_fleet_vehicle_service_type",
         AuditLogParams {
             company_id: params.company_id,
             table_name: "fleet_vehicle_service_type",
@@ -432,7 +479,7 @@ pub fn create_fleet_vehicle_service_type(
             changed_fields: vec!["name".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -488,9 +535,10 @@ pub fn update_fleet_vehicle(
         ..vehicle
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_fleet_vehicle",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "fleet_vehicle",
@@ -507,7 +555,7 @@ pub fn update_fleet_vehicle(
             changed_fields: vec!["driver_id".to_string(), "service_type_id".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -583,7 +631,11 @@ pub fn update_fleet_vehicle_details(
         None => vehicle.metadata.clone(),
     };
 
-    ctx.db.fleet_vehicle().id().update(FleetVehicle {
+    let history = |source: &FleetVehicle| {
+        history_fields!(source, name, vehicle_type, odometer_km, fuel_level)
+    };
+    let history_before = history(&vehicle);
+    let saved = ctx.db.fleet_vehicle().id().update(FleetVehicle {
         name: next_name.clone(),
         vehicle_type: next_vehicle_type.clone(),
         license_plate: next_license_plate.clone(),
@@ -596,9 +648,10 @@ pub fn update_fleet_vehicle_details(
         ..vehicle
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_fleet_vehicle_details",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "fleet_vehicle",
@@ -626,8 +679,9 @@ pub fn update_fleet_vehicle_details(
                 "metadata".to_string(),
             ],
             metadata: None,
-        },
-    );
+        }
+        .with_private_changes(history_before, history(&saved)),
+    )?;
 
     Ok(())
 }
@@ -670,9 +724,10 @@ pub fn update_vehicle_position(
         ..vehicle
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_vehicle_position",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "fleet_vehicle",
@@ -694,7 +749,7 @@ pub fn update_vehicle_position(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -736,9 +791,10 @@ pub fn create_pos_terminal(
         metadata: None,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_pos_terminal",
         AuditLogParams {
             company_id,
             table_name: "pos_terminal",
@@ -751,7 +807,7 @@ pub fn create_pos_terminal(
             changed_fields: vec!["name".to_string(), "company_id".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -784,9 +840,10 @@ pub fn update_pos_terminal(
         ..terminal
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         terminal.organization_id,
+        "update_pos_terminal",
         AuditLogParams {
             company_id: terminal.company_id,
             table_name: "pos_terminal",
@@ -799,7 +856,7 @@ pub fn update_pos_terminal(
             changed_fields: vec!["status".to_string(), "daily_revenue".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -816,6 +873,7 @@ pub fn upsert_warehouse_geo(
     country_code: Option<String>,
     manager_name: Option<String>,
 ) -> Result<(), String> {
+    let mut business_audit_changes = Vec::new();
     check_permission(ctx, organization_id, "warehouse_geo", "write")?;
 
     // FLT-002: validate warehouse exists and belongs to this organization
@@ -852,9 +910,10 @@ pub fn upsert_warehouse_geo(
             write_date: ctx.timestamp,
             ..geo
         });
-        write_audit_log_v2(
+        business_audit_changes.extend(capture_business_audit(
             ctx,
             organization_id,
+            "upsert_warehouse_geo",
             AuditLogParams {
                 company_id: None,
                 table_name: "warehouse_geo",
@@ -872,7 +931,7 @@ pub fn upsert_warehouse_geo(
                 changed_fields: vec!["latitude".to_string(), "longitude".to_string()],
                 metadata: None,
             },
-        );
+        )?);
     } else {
         let row = ctx.db.warehouse_geo().insert(WarehouseGeo {
             id: 0,
@@ -889,9 +948,10 @@ pub fn upsert_warehouse_geo(
             write_uid: ctx.sender(),
             write_date: ctx.timestamp,
         });
-        write_audit_log_v2(
+        business_audit_changes.extend(capture_business_audit(
             ctx,
             organization_id,
+            "upsert_warehouse_geo",
             AuditLogParams {
                 company_id: None,
                 table_name: "warehouse_geo",
@@ -902,7 +962,7 @@ pub fn upsert_warehouse_geo(
                 changed_fields: vec!["warehouse_id".to_string()],
                 metadata: None,
             },
-        );
+        )?);
     }
 
     let committed_geo = ctx
@@ -918,11 +978,14 @@ pub fn upsert_warehouse_geo(
             organization_id,
             operation_id: "erp.upsert_warehouse_geo".to_string(),
             correlation_id: format!("warehouse-geo:{}", warehouse_id),
-            changes: vec![RowChange::upsert_stdb_row(
-                "warehouse_geo",
-                serde_json::json!({"id": committed_geo.id}),
-                &committed_geo,
-            )?],
+            changes: merge_business_audit_changes(
+                vec![RowChange::upsert_stdb_row(
+                    "warehouse_geo",
+                    serde_json::json!({"id": committed_geo.id}),
+                    &committed_geo,
+                )?],
+                business_audit_changes,
+            )?,
         },
     )?;
 

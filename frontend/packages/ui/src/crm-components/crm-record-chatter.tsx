@@ -1,5 +1,6 @@
 "use client"
 
+import { identityToHex as identityHex } from "../lib/identity-label"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import { useErpSession } from "@lumiere/erp-session"
@@ -17,13 +18,8 @@ import {
 import { finalizeCreateActivityParams } from "@lumiere/query-hooks/hooks/crm-params-merge"
 import type { CrmActivityTarget } from "@lumiere/stdb/types"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog"
+import { Dialog, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import { Textarea } from "@/components/ui/textarea"
 import { MarkdownView } from "@/components/ui/markdown-view"
 import { Input } from "@/components/ui/input"
@@ -51,16 +47,6 @@ import {
 import { DatePicker } from "@/components/ui/date-picker"
 
 const FOLLOW_SUBTYPES = ["comment", "note"] as const
-
-function identityHex(v: unknown): string {
-  if (v == null) return ""
-  if (typeof v === "string") return v.toLowerCase()
-  if (typeof v === "object" && v !== null && "toHex" in v) {
-    const th = (v as { toHex: () => { toString: () => string } }).toHex
-    if (typeof th === "function") return th.call(v).toString().toLowerCase()
-  }
-  return String(v).toLowerCase()
-}
 
 function messageTypeLabel(v: unknown): string {
   const s = String(v ?? "").toLowerCase()
@@ -608,15 +594,15 @@ function TimelineItem({
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground mb-1">
         <div className="flex items-center gap-2">
-          <Badge variant="outline" className="uppercase text-[10px]">
+          <Badge variant="outline" className="uppercase text-[11px]">
             {t(`crm.chatter.activityTypes.${entry.activityType}`) || entry.activityType}
           </Badge>
           {entry.isDone ? (
-            <Badge variant="secondary" className="text-[10px]">
+            <Badge variant="secondary" className="text-[11px]">
               {t("crm.chatter.activityDone")}
             </Badge>
           ) : (
-            <Badge variant="default" className="text-[10px]">
+            <Badge variant="default" className="text-[11px]">
               {t("crm.chatter.activityPlanned")}
             </Badge>
           )}
@@ -666,22 +652,24 @@ export function CrmRecordChatterDialog({
   const { t } = useTranslation()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto" data-testid="record-chatter-dialog">
-        <DialogHeader>
+      <ErpModalContent size="form" data-testid="record-chatter-dialog">
+        <ErpModalHeader>
           <DialogTitle>{t("crm.chatter.dialogTitle")}</DialogTitle>
-        </DialogHeader>
-        <CrmRecordChatter
-          organizationId={organizationId}
-          resModel={resModel}
-          resId={resId}
-          recordTitle={recordTitle}
-        />
-        <DialogFooter>
+        </ErpModalHeader>
+        <ErpModalBody>
+          <CrmRecordChatter
+            organizationId={organizationId}
+            resModel={resModel}
+            resId={resId}
+            recordTitle={recordTitle}
+          />
+        </ErpModalBody>
+        <ErpModalFooter>
           <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
             {t("common.close")}
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </ErpModalFooter>
+      </ErpModalContent>
     </Dialog>
   )
 }

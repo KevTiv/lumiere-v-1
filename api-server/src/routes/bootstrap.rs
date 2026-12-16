@@ -3,9 +3,9 @@
 use std::sync::Arc;
 
 use axum::{
-    extract::State,
+    extract::{Query, State},
     http::HeaderMap,
-    routing::{get, post},
+    routing::get,
     Json, Router,
 };
 use serde::{Deserialize, Serialize};
@@ -14,7 +14,9 @@ use tower_cookies::Cookies;
 
 use crate::commands::dispatch_tenant_bootstrap;
 use crate::error::ApiError;
-use crate::session::resolve_api_session;
+use crate::query_exec::plain_row_u64;
+use crate::sats::sats_option;
+use crate::session::{membership_rows_for_identity, resolve_api_session};
 use crate::state::AppState;
 use crate::trusted_context::TrustedOperationContext;
 use crate::web_session::stdb_identity_hex_hint;
@@ -111,13 +113,6 @@ struct OrganizationReducerArg {
     metadata: Value,
 }
 
-fn stdb_option<T: Serialize>(value: Option<&T>) -> Value {
-    match value {
-        Some(value) => json!({ "some": value }),
-        None => json!({ "none": [] }),
-    }
-}
-
 fn tenant_currency_sql(organization_id: u64) -> String {
     format!(
         "SELECT id, code, name, symbol, decimal_places, rounding_factor FROM currency WHERE organization_id = {organization_id} AND active = true"
@@ -133,13 +128,13 @@ impl From<&OrganizationInput> for OrganizationReducerArg {
             date_format: value.date_format.clone(),
             language: value.language.clone(),
             is_active: value.is_active,
-            description: stdb_option(value.description.as_ref()),
-            logo_url: stdb_option(value.logo_url.as_ref()),
-            website: stdb_option(value.website.as_ref()),
-            email: stdb_option(value.email.as_ref()),
-            phone: stdb_option(value.phone.as_ref()),
-            currency_id: stdb_option(value.currency_id.as_ref()),
-            metadata: stdb_option(value.metadata.as_ref()),
+            description: sats_option(value.description.as_ref()),
+            logo_url: sats_option(value.logo_url.as_ref()),
+            website: sats_option(value.website.as_ref()),
+            email: sats_option(value.email.as_ref()),
+            phone: sats_option(value.phone.as_ref()),
+            currency_id: sats_option(value.currency_id.as_ref()),
+            metadata: sats_option(value.metadata.as_ref()),
         }
     }
 }
@@ -150,15 +145,15 @@ fn reducer_arg(body: &BootstrapTenantBody) -> BootstrapReducerArg {
         default_company_name: body.default_company_name.clone(),
         default_company_code: body.default_company_code.clone(),
         default_company_currency_id: body.default_company_currency_id,
-        default_company_currency_code: stdb_option(body.default_company_currency_code.as_ref()),
+        default_company_currency_code: sats_option(body.default_company_currency_code.as_ref()),
         fiscal_year_end_month: body.fiscal_year_end_month,
         fiscal_year_end_day: body.fiscal_year_end_day,
         seed_form_configs: body.seed_form_configs,
         settings: SettingsReducerArg {
-            module_config: stdb_option(body.settings.module_config.as_ref()),
+            module_config: sats_option(body.settings.module_config.as_ref()),
             feature_flags: body.settings.feature_flags.clone(),
-            integration_keys: stdb_option(body.settings.integration_keys.as_ref()),
-            metadata: stdb_option(body.settings.metadata.as_ref()),
+            integration_keys: sats_option(body.settings.integration_keys.as_ref()),
+            metadata: sats_option(body.settings.metadata.as_ref()),
         },
     }
 }
@@ -238,7 +233,15 @@ async fn bootstrap_tenant_post(
     if session.identity_hex == "unknown" {
         return Err(ApiError::Unauthorized); // same message bucket as Next "Identity not resolved"
     }
-    if session.organization_id.is_some() {
+    let additional_approval = std::env::var("LUMIERE_ALPHA_ADDITIONAL_TENANT_APPROVAL").ok();
+    let approved_additional_tenant = additional_approval
+        .as_deref()
+        .and_then(stdb_auth::AdditionalTenantApproval::parse)
+        .zip(session.organization_id)
+        .is_some_and(|(approval, source_id)| {
+            approval.permits_request(&session.identity_hex, source_id, &body.organization.code)
+        });
+    if session.organization_id.is_some() && !approved_additional_tenant {
         return Err(ApiError::Conflict(
             "Already belongs to an organization".into(),
         ));
@@ -272,7 +275,26 @@ async fn bootstrap_currencies_get(
         return Err(ApiError::Unauthorized);
     }
 
-    if let Some(organization_id) = session.organization_id {
+    let additional_approval = std::env::var("LUMIERE_ALPHA_ADDITIONAL_TENANT_APPROVAL").ok();
+    let approval = additional_approval
+        .as_deref()
+        .and_then(stdb_auth::AdditionalTenantApproval::parse)
+        .filter(|approval| {
+            session
+                .organization_id
+                .is_some_and(|id| approval.permits_source(&session.identity_hex, id))
+        });
+    let additional_code = if let Some(approval) = approval {
+        let memberships =
+            membership_rows_for_identity(&state, &session.identity_hex, false).await?;
+        eligible_additional_code(&approval, &session.identity_hex, &memberships)
+    } else {
+        None
+    };
+    if let Some(organization_id) = session
+        .organization_id
+        .filter(|_| additional_code.is_none())
+    {
         let context = TrustedOperationContext::for_resource_read(&state, &session)?;
         let mut currencies = context
             .client()
@@ -304,18 +326,205 @@ async fn bootstrap_currencies_get(
         })
         .collect::<Vec<_>>();
 
-    Ok(Json(json!({ "data": currencies })))
+    Ok(Json(
+        json!({ "data": currencies, "additionalOrganizationCode": additional_code }),
+    ))
+}
+
+fn eligible_additional_code<'a>(
+    approval: &stdb_auth::AdditionalTenantApproval<'a>,
+    identity: &str,
+    memberships: &[Value],
+) -> Option<&'a str> {
+    // Invalid membership rows must consume the quota, not disappear from history.
+    let history = memberships.iter().map(|row| {
+        (
+            row_id(row, "organizationId", "organization_id").unwrap_or(0),
+            row.get("isActive")
+                .or_else(|| row.get("is_active"))
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        )
+    });
+    approval
+        .permits_history(identity, approval.target_code(), history)
+        .then_some(approval.target_code())
+}
+
+#[derive(Debug, Deserialize)]
+struct BootstrapLookup {
+    code: String,
+}
+
+fn lookup_code_is_valid(code: &str) -> bool {
+    (2..=32).contains(&code.len())
+        && code
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+fn row_id(row: &Value, camel: &str, snake: &str) -> Option<u64> {
+    plain_row_u64(row, camel, snake).filter(|id| *id > 0)
+}
+
+/// Bootstrap metadata discovery follows the verified identity's memberships,
+/// rather than the currently selected tenant. It exposes no ERP record data.
+fn owned_bootstrap_organization(
+    organizations: &[Value],
+    memberships: &[Value],
+    code: &str,
+) -> Result<Value, ApiError> {
+    let owned: Vec<_> = organizations
+        .iter()
+        .filter(|org| {
+            let Some(id) = row_id(org, "id", "id") else {
+                return false;
+            };
+            org.get("code").and_then(Value::as_str) == Some(code)
+                && org
+                    .get("isActive")
+                    .or_else(|| org.get("is_active"))
+                    .and_then(Value::as_bool)
+                    == Some(true)
+                && row_id(org, "organizationId", "organization_id") == Some(id)
+                && memberships.iter().any(|member| {
+                    row_id(member, "organizationId", "organization_id") == Some(id)
+                        && member
+                            .get("isActive")
+                            .or_else(|| member.get("is_active"))
+                            .and_then(Value::as_bool)
+                            == Some(true)
+                })
+        })
+        .collect();
+    match owned.as_slice() {
+        [org] => Ok(json!({"id": org["id"], "name": org["name"], "code": org["code"]})),
+        [] => Err(ApiError::NotFound("organization not found".into())),
+        _ => Err(ApiError::Conflict("organization code is ambiguous".into())),
+    }
+}
+
+async fn bootstrap_tenant_get(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    cookies: Cookies,
+    Query(lookup): Query<BootstrapLookup>,
+) -> Result<Json<Value>, ApiError> {
+    let auth = headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok());
+    let hint = stdb_identity_hex_hint(&headers, &cookies);
+    let cookie = cookies.get("stdb_token").map(|c| c.value().to_string());
+    let session = resolve_api_session(&state, auth, cookie.as_deref(), hint.as_deref())
+        .await?
+        .ok_or(ApiError::Unauthorized)?;
+    if !lookup_code_is_valid(&lookup.code) {
+        return Err(ApiError::BadRequest(
+            "choose a valid organization code".into(),
+        ));
+    }
+    let memberships = membership_rows_for_identity(&state, &session.identity_hex, true).await?;
+    // Code has a strict ASCII allowlist above; no quote or SQL syntax is accepted.
+    let organizations = state
+        .stdb
+        .query_sql(&format!(
+            "SELECT id, organization_id, name, code, is_active FROM organization WHERE code = '{}'",
+            lookup.code,
+        ))
+        .await
+        .map_err(ApiError::internal)?;
+    Ok(Json(
+        json!({"data": owned_bootstrap_organization(&organizations, &memberships, &lookup.code)?}),
+    ))
 }
 
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/bootstrap/currencies", get(bootstrap_currencies_get))
-        .route("/bootstrap/tenant", post(bootstrap_tenant_post))
+        .route(
+            "/bootstrap/tenant",
+            get(bootstrap_tenant_get).post(bootstrap_tenant_post),
+        )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn onboarding_offer_requires_exact_actor_and_all_membership_history() {
+        let actor = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+        let policy = format!("{actor}:1:FARM_ORG");
+        let approval = stdb_auth::AdditionalTenantApproval::parse(&policy).expect("valid approval");
+        let source = json!({"organization_id": 1, "is_active": true});
+        assert_eq!(
+            eligible_additional_code(&approval, actor, &[source.clone()]),
+            Some("FARM_ORG")
+        );
+        for rows in [
+            vec![],
+            vec![json!({"organization_id":1,"is_active":false})],
+            vec![
+                source.clone(),
+                json!({"organization_id":2,"is_active":false}),
+            ],
+            vec![source.clone(), json!({})],
+        ] {
+            assert_eq!(eligible_additional_code(&approval, actor, &rows), None);
+        }
+        assert_eq!(
+            eligible_additional_code(&approval, "other", &[source]),
+            None
+        );
+    }
+
+    #[test]
+    fn bootstrap_lookup_requires_active_self_owned_membership_and_minimizes_output() {
+        let org = json!({"id": "42", "organizationId": "42", "name": "Farm", "code": "FARM", "isActive": true, "email": "private@example.com"});
+        let member = json!({"organizationId": "42", "isActive": true});
+        assert_eq!(
+            owned_bootstrap_organization(&[org.clone()], &[member.clone()], "FARM")
+                .expect("owned organization"),
+            json!({"id":"42","name":"Farm","code":"FARM"})
+        );
+        assert!(owned_bootstrap_organization(&[org.clone()], &[], "FARM").is_err());
+        assert!(owned_bootstrap_organization(
+            &[org.clone()],
+            &[json!({"organizationId":42,"isActive":false})],
+            "FARM"
+        )
+        .is_err());
+        assert!(owned_bootstrap_organization(
+            &[org.clone()],
+            &[json!({"organizationId":1,"isActive":true})],
+            "FARM"
+        )
+        .is_err());
+        assert!(owned_bootstrap_organization(&[org.clone()], &[member.clone()], "OTHER").is_err());
+        let mut invalid = org.clone();
+        invalid["organizationId"] = json!(1);
+        assert!(owned_bootstrap_organization(&[invalid], &[member.clone()], "FARM").is_err());
+        let mut inactive = org.clone();
+        inactive["isActive"] = json!(false);
+        assert!(owned_bootstrap_organization(&[inactive], &[member.clone()], "FARM").is_err());
+        assert!(owned_bootstrap_organization(&[org.clone(), org], &[member], "FARM").is_err());
+    }
+
+    #[test]
+    fn bootstrap_lookup_rejects_sql_syntax_and_unbounded_codes() {
+        assert!(lookup_code_is_valid("UMUNUPFU_MUGISHA"));
+        for code in [
+            "",
+            "A",
+            "FARM' OR true",
+            "FARM;SELECT",
+            "FARM ",
+            "*",
+            &"A".repeat(33),
+        ] {
+            assert!(!lookup_code_is_valid(code));
+        }
+    }
 
     #[test]
     fn bootstrap_reducer_wire_uses_snake_case_and_stdb_options() {

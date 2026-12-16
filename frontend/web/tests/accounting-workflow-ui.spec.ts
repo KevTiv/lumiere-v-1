@@ -1,8 +1,32 @@
 import { chooseSelectOptionByTriggerValue } from "./e2e/helpers-legacy"
-import { test, expect, type Locator, type Page } from "@playwright/test"
+import { test as base, expect, type Locator, type Page } from "@playwright/test"
 
-const unexpectedRequests = new WeakMap<Page, string[]>()
 const exactInvoice = "9007199254740993"
+const test = base.extend<{ workflowReady: void }>({
+  // Compiling /workflows in Next's dev server has its own setup budget.
+  workflowReady: [
+    async ({ page }, use) => {
+      const requests: string[] = []
+      page.on("request", (request) => {
+        if (new URL(request.url()).pathname.startsWith("/api/")) requests.push(request.url())
+      })
+      try {
+        await page.goto("/workflows")
+        await expect(page.getByTestId("workflow-fixture-disclosure")).toHaveAttribute("data-hydrated", "true")
+        await expect(page.getByTestId(`entity-row-${exactInvoice}`)).toBeVisible()
+        await page.evaluate(async () => {
+          await document.fonts.ready
+        })
+        await expect(page.locator("body")).toHaveCSS("font-family", /Geist/)
+        await use()
+      } finally {
+        expect(requests, "Workflow fixtures must not call ERP APIs").toEqual([])
+      }
+    },
+    { auto: true, timeout: 90_000 },
+  ],
+})
+
 async function noOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
 }
@@ -11,7 +35,16 @@ async function touchTargets(page: Page, width: number, controls: Locator[]) {
   expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true)
   for (const control of controls) expect(await control.evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44)
 }
+async function openToolbarPanel(list: Locator, panel: "filters" | "actions") {
+  await expect(list.getByTestId("accounting-worklist-toolbar")).toBeVisible()
+  const toggle = list.getByTestId(`list-${panel}-toggle`)
+  if (await toggle.isVisible() && await toggle.getAttribute("aria-expanded") !== "true") {
+    await toggle.click()
+    await expect(toggle).toHaveAttribute("aria-expanded", "true")
+  }
+}
 async function openWorklistSettings(list: Locator) {
+  await openToolbarPanel(list, "actions")
   const disclosure = list.getByRole("button", { name: "View settings", exact: true })
   if (await disclosure.getAttribute("aria-expanded") !== "true") await disclosure.click()
 }
@@ -34,19 +67,6 @@ async function approveEmail(page: Page) {
 for (const width of [320, 390, 768, 1440]) {
   test.describe(`${width}px actual accounting workflows with synthetic boundaries`, () => {
     test.use({ viewport: { width, height: width < 768 ? 844 : 1000 }, hasTouch: width < 1024 })
-    test.beforeEach(async ({ page }) => {
-      const requests: string[] = []
-      unexpectedRequests.set(page, requests)
-      page.on("request", (request) => { if (new URL(request.url()).pathname.startsWith("/api/")) requests.push(request.url()) })
-      await page.goto("/workflows")
-      await expect(page.getByTestId("workflow-fixture-disclosure")).toHaveAttribute("data-hydrated", "true")
-      await expect(page.getByTestId(`entity-row-${exactInvoice}`)).toBeVisible()
-      await page.evaluate(async () => { await document.fonts.ready })
-      await expect(page.locator("body")).toHaveCSS("font-family", /Geist/)
-    })
-    test.afterEach(async ({ page }) => {
-      expect(unexpectedRequests.get(page), "Workflow fixtures must not call ERP APIs").toEqual([])
-    })
 
     test("saved worklists preserve exact record identity and isolate company and document-kind preferences", async ({ page }) => {
       const list = page.getByTestId("accounting-invoice-worklist")
@@ -58,6 +78,7 @@ for (const width of [320, 390, 768, 1440]) {
       await row.focus()
       await page.keyboard.press("Enter")
       await expect(page.getByTestId("workflow-fixture-state")).toContainText(`selected ${exactInvoice}`)
+      await openToolbarPanel(list, "filters")
       await touchTargets(page, width, [list.getByLabel("Search", { exact: true }), list.getByRole("combobox", { name: "Currency", exact: true }), row.getByRole("checkbox").locator("..")])
       const table = list.locator('[data-slot="table-container"]')
       if (width < 768) expect(await table.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true)
@@ -73,6 +94,7 @@ for (const width of [320, 390, 768, 1440]) {
       await list.getByLabel("View name", { exact: true }).fill("Synthetic EUR review")
       await list.getByRole("button", { name: "Save view", exact: true }).click()
       await page.reload()
+      await openToolbarPanel(list, "filters")
       await expect(list.getByRole("combobox", { name: "Currency", exact: true })).toContainText("EUR")
       await expect(list.getByRole("columnheader", { name: /Due Date/ })).toHaveCount(0)
       await openWorklistSettings(list)
@@ -81,17 +103,20 @@ for (const width of [320, 390, 768, 1440]) {
       await page.keyboard.press("Escape")
       await page.getByRole("button", { name: "Switch synthetic company", exact: true }).click()
       await expect(list.getByTestId("entity-row-999")).toBeVisible()
+      await openToolbarPanel(list, "filters")
       await expect(list.getByRole("combobox", { name: "Currency", exact: true })).toContainText("All currencies")
       await openWorklistSettings(list)
       await list.getByRole("combobox", { name: "Saved views", exact: true }).click()
       await expect(page.getByRole("option", { name: "Synthetic EUR review", exact: true })).toHaveCount(0)
       await page.keyboard.press("Escape")
       await page.getByRole("button", { name: "Switch synthetic company", exact: true }).click()
+      await openToolbarPanel(list, "filters")
       await expect(list.getByRole("combobox", { name: "Currency", exact: true })).toContainText("EUR")
       await page.getByRole("tab", { name: "Bill worklist", exact: true }).click()
       const bills = page.getByTestId("accounting-bill-worklist")
       await expect(bills.getByTestId("entity-row-201")).toBeVisible()
       await expect(bills.getByTestId("entity-row-299")).toHaveCount(0)
+      await openToolbarPanel(bills, "filters")
       await expect(bills.getByRole("combobox", { name: "Currency", exact: true })).toContainText("All currencies")
       await openWorklistSettings(bills)
       await bills.getByRole("combobox", { name: "Saved views", exact: true }).click()
@@ -121,6 +146,7 @@ for (const width of [320, 390, 768, 1440]) {
         list.getByRole("combobox", { name: "Saved views", exact: true }),
         "saved:All synthetic documents",
       )
+      await openToolbarPanel(list, "filters")
       await expect(list.getByRole("combobox", { name: "Balance queue", exact: true })).toContainText("Overdue")
       await expect(list.getByRole("combobox", { name: "Balance queue", exact: true })).toBeDisabled()
       await expect(list.getByTestId("entity-row-9007199254740992")).toHaveCount(0)
@@ -130,7 +156,7 @@ for (const width of [320, 390, 768, 1440]) {
       await noOverflow(page)
     })
 
-    test("bank matching requires exact complete records and explicit review before one scoped settlement", async ({ page }) => {
+    test("bank matching requires exact complete records and explicit review before one scoped settlement", { tag: "@aside-fit" }, async ({ page }) => {
       await page.getByRole("tab", { name: "Bank matching", exact: true }).click()
       const desk = page.getByTestId("reconciliation-workbench")
       await expect(desk.getByTestId("reconciliation-candidate-599")).toHaveCount(0)
@@ -141,13 +167,14 @@ for (const width of [320, 390, 768, 1440]) {
       await expect(desk.getByTestId("reconciliation-confirm")).toBeDisabled()
       await page.getByRole("button", { name: "Toggle synthetic action permission", exact: true }).click()
       await touchTargets(page, width, [desk.getByRole("textbox", { name: "Search matching records" }), desk.getByTestId("reconciliation-candidate-501").getByRole("checkbox").locator(".."), desk.getByTestId("reconciliation-confirm")])
-      if (width < 1024) {
-        const bank = await desk.getByRole("region", { name: "Current bank line" }).boundingBox()
-        const candidates = await desk.getByRole("region", { name: "Eligible journal items" }).boundingBox()
-        const review = await desk.getByRole("region", { name: "Review selected matches" }).boundingBox()
-        expect(candidates!.y).toBeGreaterThanOrEqual(bank!.y + bank!.height)
-        expect(review!.y).toBeGreaterThanOrEqual(candidates!.y + candidates!.height)
+      if (width >= 1024) {
+        await desk.evaluate((node) => { node.style.maxWidth = "42rem" })
       }
+      const bank = await desk.getByRole("region", { name: "Current bank line" }).boundingBox()
+      const candidates = await desk.getByRole("region", { name: "Eligible journal items" }).boundingBox()
+      const review = await desk.getByRole("region", { name: "Review selected matches" }).boundingBox()
+      expect(candidates!.y).toBeGreaterThanOrEqual(bank!.y + bank!.height)
+      expect(review!.y).toBeGreaterThanOrEqual(candidates!.y + candidates!.height)
       await selectBank(page)
       await expect(desk.getByTestId("reconciliation-confirm")).toBeEnabled()
       await desk.getByTestId("reconciliation-confirm").click()

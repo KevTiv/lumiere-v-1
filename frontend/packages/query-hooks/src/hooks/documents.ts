@@ -12,9 +12,9 @@ import { stdbBffCommandPost } from "@lumiere/stdb/commands"
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 
-import { apiFetch, fetchQueryList, type QueryRows, rqBigIntKey } from "../http"
+import { apiFetch, fetchQueryList, type QueryRow, type QueryRows, rqBigIntKey } from "../http"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
-import { scalarToU64 as toScalarU64, type ScalarId } from "@lumiere/erp-shared/u64"
+import { parseRecordId, scalarToU64 as toScalarU64, type ScalarId } from "@lumiere/erp-shared/u64"
 import type {
   AiDocumentProcessingJob,
   AiInsight,
@@ -26,13 +26,15 @@ import type {
   KnowledgeArticleCategory,
 } from "@lumiere/stdb/types"
 
-import { decodeOperationDispatch } from "@lumiere/api-client"
-import { responseErrorMessage as parseCallErrorDocuments } from "@lumiere/api-client/response-error"
+import { decodeOperationDispatch, decodeQueryListResponse } from "@lumiere/api-client"
+import { httpResponseError, responseErrorMessage as parseCallErrorDocuments } from "@lumiere/api-client/response-error"
 
 import { dispatchNamedOperation } from "../operation-dispatch"
 import { resolveDocumentVersionEffect } from "./document-version-effect"
 import { resolveDocumentCreateEffect } from "./document-create-effect"
-import { resolveDocumentLockEffect, type DocumentLockProjection } from "./document-lock-effect"
+import { documentCreateCommand, documentFolderCreateCommand, type DocumentFolderCreateInput } from "./document-create-command"
+import { resolveDocumentLockEffect } from "./document-lock-effect"
+import { documentReadRefresh } from "./document-read-refresh"
 import {
   executeOperationWithCanonicalReadback,
   requireResolvedOperationEffect,
@@ -54,6 +56,7 @@ export function useDocuments(
   return useQuery<Document[]>({
     queryKey: ['documents', rqBigIntKey(organizationId)],
     queryFn: () => fetchQueryList('/api/query/documents', 'Failed to fetch documents'),
+    ...documentReadRefresh,
     staleTime: 30_000,
     initialData,
   })
@@ -91,6 +94,7 @@ export function useDocumentFolders(
   return useQuery<DocumentFolder[]>({
     queryKey: ['document-folders', rqBigIntKey(organizationId)],
     queryFn: () => fetchQueryList('/api/query/document-folders', 'Failed to fetch document folders'),
+    ...documentReadRefresh,
     staleTime: 30_000,
     initialData,
   })
@@ -127,19 +131,54 @@ export function useDocumentVersions(organizationId: bigint, initialData?: QueryR
     queryKey: ['document-versions', rqBigIntKey(organizationId)],
     queryFn: () =>
       fetchQueryList('/api/query/document-versions', 'Failed to fetch document versions'),
+    ...documentReadRefresh,
     staleTime: 30_000,
     initialData,
   })
 }
 
-export function useDocumentLegalHolds(organizationId: bigint, initialData?: QueryRows) {
-  return useQuery<QueryRows>({
-    queryKey: ['document-legal-holds', rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList('/api/query/document-legal-holds', 'Failed to fetch document legal holds'),
+export function documentLegalHoldQueryOptions(
+  organizationId: bigint,
+  companyId: bigint | undefined,
+  actorId: string | null | undefined,
+  enabled = true,
+) {
+  return {
+    queryKey: ['document-legal-holds', rqBigIntKey(organizationId), companyId?.toString(), actorId] as const,
+    queryFn: async (): Promise<QueryRows> => {
+      if (companyId === undefined || !actorId) throw new Error("A company and signed-in user are required to check legal holds")
+      const response = await apiFetch(`/api/query/document-legal-holds?companyId=${companyId}`)
+      if (!response.ok) throw await httpResponseError(response, "Failed to fetch document legal holds")
+      const activeDocuments = new Set<bigint>()
+      const holdIds = new Set<bigint>()
+      return decodeQueryListResponse(await response.json(), (value) => {
+        if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid legal hold response")
+        const row = value as QueryRow
+        const documentId = parseRecordId(row.documentId ?? row.document_id)
+        const holdId = parseRecordId(row.id)
+        const active = row.isActive ?? row.is_active
+        // Never pick a release target by recency or let a malformed key hide an active hold.
+        if (
+          !documentId || !holdId || typeof active !== "boolean"
+          || (row.document_id !== undefined && parseRecordId(row.document_id) !== documentId)
+          || (row.is_active !== undefined && row.is_active !== active)
+          || holdIds.has(holdId) || (active && activeDocuments.has(documentId))
+        ) {
+          throw new Error("Legal hold status could not be verified")
+        }
+        holdIds.add(holdId)
+        if (active) activeDocuments.add(documentId)
+        return row
+      })
+    },
+    enabled: enabled && organizationId > 0n && companyId !== undefined && companyId > 0n && Boolean(actorId),
+    ...documentReadRefresh,
     staleTime: 30_000,
-    initialData,
-  })
+  }
+}
+
+export function useDocumentLegalHolds(...scope: Parameters<typeof documentLegalHoldQueryOptions>) {
+  return useQuery(documentLegalHoldQueryOptions(...scope))
 }
 
 export function useDocumentSignatureRequests(organizationId: bigint, initialData?: QueryRows) {
@@ -162,13 +201,15 @@ export function useDocumentExternalRefs(organizationId: bigint, initialData?: Qu
   })
 }
 
-export function useDeletedDocuments(organizationId: bigint, initialData?: QueryRows) {
+export function useDeletedDocuments(organizationId: bigint, enabled: boolean, scopeKey: string) {
   return useQuery<QueryRows>({
-    queryKey: ['documents-deleted', rqBigIntKey(organizationId)],
+    enabled,
+    queryKey: ['documents-deleted', rqBigIntKey(organizationId), enabled ? scopeKey : null],
+    gcTime: 0,
     queryFn: () =>
       fetchQueryList('/api/query/documents-deleted', 'Failed to fetch deleted documents'),
-    staleTime: 30_000,
-    initialData,
+    ...documentReadRefresh,
+    staleTime: 0,
   })
 }
 
@@ -178,7 +219,7 @@ export function useCreateDocument(organizationId: bigint, companyId: bigint) {
   const qc = useQueryClient()
   return useMutation<void, Error, CreateDocumentParams>({
     mutationFn: async (params) => {
-      const { urlPath, init } = stdbBffCommandPost("create_document", { companyId: companyId, params: stdbParamsToJson(params as object, "CreateDocumentParams") })
+      const { urlPath, init } = documentCreateCommand(companyId, params)
       const r = await apiFetch(urlPath, init)
       if (!r.ok) throw new Error('Failed to create document')
     },
@@ -196,16 +237,24 @@ export function useCreateDocumentWithRef(organizationId: bigint, companyId: bigi
     mutationFn: async (params) => {
       const before = await fetchQueryList("/api/query/documents", "Failed to read documents")
       if (options?.mayDispatch && !options.mayDispatch()) throw new Error("Document scope or permissions changed before submission")
-      const { urlPath, init } = stdbBffCommandPost("create_document", { companyId: companyId, params: stdbParamsToJson(params as object, "CreateDocumentParams") })
+      const { urlPath, init } = documentCreateCommand(companyId, params)
       const r = await apiFetch(urlPath, init)
       if (!r.ok) throw new Error(await parseCallErrorDocuments(r))
       const after = await fetchQueryList("/api/query/documents", "Failed to read documents")
       const p = params as { url?: unknown; checksum?: unknown; resModel?: unknown; resId?: unknown }
+      let submissionId: string | undefined
+      if (params.metadata) {
+        try {
+          const metadata: unknown = JSON.parse(params.metadata)
+          if (metadata !== null && typeof metadata === "object" && "uploadSubmissionId" in metadata && typeof metadata.uploadSubmissionId === "string") submissionId = metadata.uploadSubmissionId
+        } catch { /* Unstructured legacy metadata is not a replay receipt. */ }
+      }
       const effect = resolveDocumentCreateEffect(before, after, organizationId, {
         url: typeof p.url === "string" ? p.url : "",
         checksum: typeof p.checksum === "string" ? p.checksum : "",
         resModel: typeof p.resModel === "string" ? p.resModel : undefined,
         resId: p.resId == null ? undefined : toScalarU64(p.resId as ScalarId),
+        submissionId,
       })
       if (!effect) throw new Error("Document did not read back")
       return effect
@@ -312,7 +361,7 @@ export function useUnlockDocument(organizationId: bigint) {
   })
 }
 
-export function useAddDocumentVersion(organizationId: bigint) {
+export function useAddDocumentVersion(organizationId: bigint, options?: { mayDispatch?: () => boolean }) {
   const qc = useQueryClient()
   return useMutation<
     CanonicalRecordRef,
@@ -324,6 +373,7 @@ export function useAddDocumentVersion(organizationId: bigint) {
       const url = typeof params.url === "string" ? params.url : ""
       const checksum = typeof params.checksum === "string" ? params.checksum : ""
       const before = await fetchQueryList("/api/query/document-versions", "Failed to read document versions")
+      if (options?.mayDispatch && !options.mayDispatch()) throw new Error("Document scope or permissions changed before version submission")
       const { urlPath, init } = stdbBffCommandPost("add_document_version", { documentId, params: stdbParamsToJson(params as object, "AddDocumentVersionParams") })
       const r = await apiFetch(urlPath, init)
       if (!r.ok) throw new Error(await parseCallErrorDocuments(r))
@@ -408,11 +458,12 @@ export function useSetDocumentRetention(organizationId: bigint) {
   })
 }
 
-export function usePurgeExpiredDocuments(organizationId: bigint) {
+export function usePurgeExpiredDocuments(organizationId: bigint, mayDispatch?: () => boolean) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async () => {
-      const { urlPath, init } = stdbBffCommandPost("purge_expired_documents", {  })
+    mutationFn: async (documentIds: readonly string[]) => {
+      if (mayDispatch && !mayDispatch()) throw new Error("Document scope or permissions changed. Reopen the purge preview.")
+      const { urlPath, init } = stdbBffCommandPost("purge_reviewed_expired_documents", { documentIds: documentIds.map(toScalarU64) })
       const r = await apiFetch(urlPath, init)
       if (!r.ok) throw new Error(await parseCallErrorDocuments(r))
     },
@@ -425,10 +476,11 @@ export function usePurgeExpiredDocuments(organizationId: bigint) {
   })
 }
 
-export function useScheduleDocumentRetentionPurge(organizationId: bigint) {
+export function useScheduleDocumentRetentionPurge(organizationId: bigint, mayDispatch?: () => boolean) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (params?: { delaySeconds?: number }) => {
+      if (mayDispatch && !mayDispatch()) throw new Error("Document scope or permissions changed. Reopen the purge preview.")
       const k = rqBigIntKey(organizationId)
       const before = await fetchQueryList(
         "/api/query/document-retention-purge-jobs",
@@ -455,6 +507,7 @@ export function useScheduleDocumentRetentionPurge(organizationId: bigint) {
             organizationId,
           ),
         dispatch: async () => {
+          if (mayDispatch && !mayDispatch()) throw new Error("Document scope or permissions changed. Reopen the purge preview.")
           const { urlPath, init } = stdbBffCommandPost("schedule_document_retention_purge", {
             params: stdbParamsToJson(
               { delaySeconds: params?.delaySeconds ?? 60 } as object,
@@ -525,7 +578,7 @@ export function useReleaseDocumentLegalHold(organizationId: bigint) {
   })
 }
 
-export function useUpdateDocumentPresence(organizationId: bigint) {
+export function useUpdateDocumentPresence(_organizationId: bigint) {
   return useMutation({
     mutationFn: async ({
       documentId,
@@ -566,12 +619,9 @@ export function useCreateDocumentSignatureRequest(organizationId: bigint) {
 
 export function useCreateDocumentFolder(organizationId: bigint) {
   const qc = useQueryClient()
-  return useMutation<void, Error, Record<string, unknown>>({
+  return useMutation<void, Error, DocumentFolderCreateInput>({
     mutationFn: async (params) => {
-      const companyId = params.companyId != null ? String(params.companyId) : null
-      const payload = companyId === null ? params : { ...params, companyId: undefined }
-
-      const { urlPath, init } = stdbBffCommandPost("create_document_folder", { companyId: companyId, params: stdbParamsToJson(payload as object) })
+      const { urlPath, init } = documentFolderCreateCommand(params)
       const r = await apiFetch(urlPath, init)
       if (!r.ok) throw new Error('Failed to create document folder')
     },

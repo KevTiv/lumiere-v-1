@@ -7,6 +7,50 @@ workstream: moving Rust modules alone does not create smaller compilation units.
 
 ## Daily local loop
 
+Use Node 26, as selected by the root `.nvmrc` and `.node-version`. With nvm:
+
+```sh
+nvm install
+nvm use
+npm install --global pnpm@10.31.0
+```
+
+CI and all Node container stages use the same major version. The Playwright
+image keeps its browser dependencies and uses an explicit Node 26 binary.
+The UI test workers disable Node's host Web Storage so jsdom supplies browser
+storage for each test environment.
+
+For a focused generation and browser-transport check, run `make dx-check`.
+Use `make dx-check-rust` or `make dx-check-frontend` to check one lane. These
+commands require the Rust/Python toolchains, prepared vendored Rust contracts,
+and installed frontend dependencies. They do not fetch a live schema, compile
+WASM, or start the application stack. Full application typechecks and browser
+acceptance tests remain separate checks.
+Generated Turbo task logs are ignored rather than tracked, so running a
+typecheck does not leave modified log files in the checkout.
+
+Codegen preserves unchanged output files. Reducer parameter constants use
+operation names, so inserting a reducer does not rename subsequent constants.
+The Rust and TypeScript SDK wrappers generate and validate temporary snapshots
+before syncing changed files and removing stale output. Generation or validation
+failures leave the previous SDK snapshot available.
+
+The browser command transport uses a compact operation ID registry generated
+from the installed, pinned contracts package. After changing that package pin
+and installing dependencies, run:
+
+```sh
+make generate-browser-operation-ids
+make dx-check-frontend
+```
+
+CI checks the registry against the pinned canonical descriptors. Rich operation
+metadata remains available through the contracts package for tools that need it.
+`pnpm --dir frontend stdb:generate` delegates to `make generate-stdb-ts-sdk`,
+including the generator compatibility fixes, and writes to contracts staging.
+It does not overwrite the frontend's handwritten contract proxy files or change
+the application's installed contracts release.
+
 From the repository root, with frontend dependencies and the pinned contracts
 staging available:
 
@@ -77,7 +121,7 @@ previously inlined in every workflow job:
 | Action | Purpose | Replaces |
 | --- | --- | --- |
 | `setup-contracts-ssh` | Read-only SSH key + known_hosts for the private lumiere-contracts git dependency | 8 identical 11-line inline blocks across all workflows |
-| `setup-frontend` | Pinned pnpm 10.31.0 + Node 22 with lockfile-based cache | 5 identical pnpm/Node setup blocks |
+| `setup-frontend` | Pinned pnpm 10.31.0 + Node 26 from `.nvmrc`, with lockfile-based cache | 5 identical pnpm/Node setup blocks |
 | `setup-spacetime-cli` | Cache + install + PATH for the pinned SpacetimeDB CLI | 2 identical cache/install/PATH blocks (ci.yml, e2e-smoke.yml) |
 
 Each workflow passes its own `secrets.LUMIERE_CONTRACTS_DEPLOY_KEY` and

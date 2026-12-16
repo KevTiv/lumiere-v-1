@@ -21,14 +21,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import {
   Plus,
   Trash2,
@@ -230,7 +224,7 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
   }
 
   return (
-    <div className={cn("space-y-6", className)}>
+    <div className={cn("space-y-(--group-gap)", className)}>
       <Card>
         <CardHeader>
           <div className="flex items-center gap-3">
@@ -324,7 +318,7 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
                         <Badge variant="secondary" className="text-xs capitalize">
                           {field.type}
                         </Badge>
-                        <Badge variant="outline" className="text-[10px]">
+                        <Badge variant="outline" className="text-[11px]">
                           {field.fieldId}
                         </Badge>
                       </div>
@@ -355,13 +349,13 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
       </Card>
 
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
+        <ErpModalContent size="form">
+          <ErpModalHeader>
             <DialogTitle>{t("settings.customFields.addTitle")}</DialogTitle>
             <DialogDescription>{t("settings.customFields.createDescription")}</DialogDescription>
-          </DialogHeader>
+          </ErpModalHeader>
 
-          <div className="space-y-4 py-4">
+          <ErpModalBody className="@container">
             <div className="space-y-2">
               <Label htmlFor="field-label">{t("settings.customFields.fieldLabel")}</Label>
               <Input
@@ -410,7 +404,7 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
             </div>
 
             {(newField.type === "Slider" || newField.type === "Number") && (
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 @md:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="min-value">{t("settings.customFields.minValue")}</Label>
                   <Input
@@ -445,9 +439,9 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
                 </div>
               </div>
             )}
-          </div>
+          </ErpModalBody>
 
-          <DialogFooter>
+          <ErpModalFooter>
             <Button variant="outline" onClick={() => setIsDialogOpen(false)} disabled={isSaving}>
               {t("common.cancel")}
             </Button>
@@ -458,8 +452,8 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
                 t("settings.customFields.addField")
               )}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </ErpModalFooter>
+        </ErpModalContent>
       </Dialog>
     </div>
   )

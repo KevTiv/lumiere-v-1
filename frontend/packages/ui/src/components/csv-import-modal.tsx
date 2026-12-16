@@ -21,8 +21,9 @@ import type { AbandonedAccountingImportCleanupProps } from "../import-assistant/
 import type { ModuleDataState } from "../lib/module-data-state"
 import { ModuleDataNotice } from "../pages/module-data-notice"
 import { Button } from "./button"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./dialog"
-import { Input } from "./input"
+import { Dialog, DialogDescription, DialogSkeleton, DialogTitle } from "./dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "./erp-modal"
+import { FileUploadField } from "./file-upload-field"
 import { Label } from "./label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table"
 
@@ -172,19 +173,25 @@ export function CsvImportModal({
     }
   }
 
+  const fileLabel = fileReader
+    ? t("common.csvImportDialog.spreadsheetFileLabel", { defaultValue: "CSV or Excel file" })
+    : t("common.csvImportDialog.fileLabel", { defaultValue: "CSV file" })
   const busy = isPending || isSubmitting || trackedMutation.isPending || isReading
+  const initialLoading = sourceState?.status === "loading" && !fileName && !request && !submitted
 
   return (
     <Dialog open onOpenChange={(next) => !next && !busy && onClose()}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
+      <ErpModalContent size="review">
+        <ErpModalHeader>
           <DialogTitle>{config.title}</DialogTitle>
           {config.description ? <DialogDescription>{config.description}</DialogDescription> : null}
-        </DialogHeader>
+        </ErpModalHeader>
 
-        <div className="space-y-4">
+        <ErpModalBody>
           <ModuleDataNotice state={sourceState} />
-          {sourceState?.status === "loading" ? <p role="status" className="text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p> : null}
+          {initialLoading ? <DialogSkeleton /> : sourceState?.status === "loading" ? (
+            <p role="status" className="text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
+          ) : null}
           {request ? <CsvImportResult request={request} initialPending={isSubmitting} initialError={error} activeOrganizationId={organizationId} activeCompanyId={trackedImport?.companyId ?? companyId} onNewFile={() => {
             if (!sourceReadyRef.current || busy) return
             setRequest(null); setSubmitted(false); setError(null); setAnalysis(null); setCsvText(""); setFileName(""); setReviewed(false); setFileScope(null)
@@ -195,27 +202,25 @@ export function CsvImportModal({
               abandonedAccountingCleanup={abandonedAccountingCleanup}
             />
           ) : null}
-          {!submitted ? <>
+          {!submitted && !initialLoading ? <>
           {sourceScopeChanged ? <p role="alert" className="text-sm text-destructive">{t("accounting.importReview.scopeChanged", { defaultValue: "The organization, company or import target changed. Select and review the source file again before importing." })}</p> : null}
           {trackedImport && !trackSubmission ? <p className="text-sm text-muted-foreground">{t("common.csvImportDialog.manualResultNotice", { defaultValue: "This import uses manual history selection. Its results cannot yet be linked automatically to this file." })}</p> : null}
           <div className="space-y-2">
-            <Label htmlFor="csv-import-file">
-              {fileReader
-                ? t("common.csvImportDialog.spreadsheetFileLabel", {
-                    defaultValue: "CSV or Excel file",
-                  })
-                : t("common.csvImportDialog.fileLabel", { defaultValue: "CSV file" })}
-            </Label>
-            <Input
+            <Label htmlFor="csv-import-file">{fileLabel}</Label>
+            <FileUploadField
               id="csv-import-file"
-              type="file"
+              aria-label={fileLabel}
+              chooseLabel={t("common.form.file.choose", { defaultValue: "Choose file" })}
               accept={
                 fileReader
                   ? ".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
                   : ".csv,text/csv,text/plain"
               }
               disabled={busy || !sourceReady}
-              onChange={(event) => void handleFile(event.target.files?.[0])}
+              onSelect={([file]) => void handleFile(file)}
+              files={fileName && !sourceScopeChanged ? [{ id: "source", name: fileName }] : undefined}
+              status={isReading ? t("common.loading", { defaultValue: "Loading…" }) : undefined}
+              error={!analysis && sourceReady ? error ?? undefined : undefined}
             />
             {columns ? (
               <Button
@@ -260,8 +265,8 @@ export function CsvImportModal({
                 </p>
               ) : null}
               {review && !sourceScopeChanged ? <AccountingImportReview review={review} reviewed={reviewed} onReviewedChange={setReviewed} /> : null}
-              <div className="max-h-56 overflow-auto rounded-md border">
-                <Table>
+              <div className="min-w-0 rounded-md border">
+                <Table bounded viewportLabel={t("common.importAssistant.preview")}>
                   <TableHeader>
                     <TableRow>
                       {analysis.headers.map((header, index) => (
@@ -284,22 +289,22 @@ export function CsvImportModal({
           ) : null}
 
           </> : null}
-          {error && !request && sourceReady ? (
+          {error && analysis && !request && sourceReady ? (
             <p role="alert" className="text-sm text-destructive">
               {error}
             </p>
           ) : null}
-        </div>
+        </ErpModalBody>
 
-        <DialogFooter>
+        {!initialLoading ? <ErpModalFooter>
           <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
             {submitted ? t("common.close", { defaultValue: "Close" }) : config.cancelLabel ?? t("common.cancel")}
           </Button>
           {!submitted ? <Button type="button" disabled={busy || !canSubmit} onClick={() => void handleSubmit()}>
             {config.submitLabel ?? t("common.csvImportDialog.submit", { defaultValue: "Import" })}
           </Button> : null}
-        </DialogFooter>
-      </DialogContent>
+        </ErpModalFooter> : null}
+      </ErpModalContent>
     </Dialog>
   )
 }

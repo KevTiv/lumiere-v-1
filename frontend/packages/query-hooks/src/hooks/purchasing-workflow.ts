@@ -1,6 +1,12 @@
 import { useMemo } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useErpSession } from "@lumiere/erp-session"
+import {
+  purchaseOrderState,
+  purchaseRequisitionState,
+  type PurchaseOrderStateId,
+  type PurchaseRequisitionStateId,
+} from "@lumiere/erp-shared/state-registry"
 import type { CreateBillFromPurchaseOrderParams } from "@lumiere/stdb/types"
 import {
   APPLY_LANDED_COST_AFFECTS,
@@ -206,15 +212,17 @@ export function usePurchasingWorkflow(
 
     /** In-place transitions: the same record must read back in `state`. */
     const sameRecordIn =
-      (workflow: { resource: string; module: string }, rows: () => Promise<RowValueMap[]>, state: string) =>
+      (workflow: { resource: string; module: string }, rows: () => Promise<RowValueMap[]>, matches: (row: RowValueMap) => boolean) =>
       async (id: string | bigint | number) =>
-        observeSameRecord(recordRef(workflow.resource, id, workflow.module), await rows(), stateIs(state))
-    const requisitionIn = (state: string) => sameRecordIn(purchaseRequisitionWorkflow, requisitions, state)
-    const orderIn = (state: string) => sameRecordIn(purchaseOrderWorkflow, orders, state)
+        observeSameRecord(recordRef(workflow.resource, id, workflow.module), await rows(), matches)
+    const requisitionIn = (state: PurchaseRequisitionStateId) =>
+      sameRecordIn(purchaseRequisitionWorkflow, requisitions, (row) => purchaseRequisitionState.id(row.state) === state)
+    const orderIn = (state: PurchaseOrderStateId) =>
+      sameRecordIn(purchaseOrderWorkflow, orders, (row) => purchaseOrderState.id(row.state) === state)
     const intakes = () => fetchQueryList("/api/query/supplier-intakes", "Failed to read supplier intakes")
-    const intakeIn = (state: string) => sameRecordIn(supplierIntakeWorkflow, intakes, state)
+    const intakeIn = (state: string) => sameRecordIn(supplierIntakeWorkflow, intakes, stateIs(state))
     const landedCosts = () => fetchQueryList("/api/query/landed-costs", "Failed to read landed costs")
-    const landedCostIn = (state: string) => sameRecordIn(landedCostWorkflow, landedCosts, state)
+    const landedCostIn = (state: string) => sameRecordIn(landedCostWorkflow, landedCosts, stateIs(state))
 
     // Correctness reads bypass subscription/cache state; each record is also scope-checked.
     const receiptReads: ReceiptReads = {

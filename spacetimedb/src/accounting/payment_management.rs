@@ -4,7 +4,7 @@
 /// It extends but does not replace `accounting::payments::AccountPayment`, which
 /// remains the ledger authority. A posted `PaymentTransaction` links to one
 /// `AccountPayment` and its `AccountMove`.
-use std::collections::HashSet;
+use crate::core::business_changes::write_business_audit;
 
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
@@ -24,7 +24,7 @@ use crate::accounting::relations::{
 use crate::core::organization::require_company_in_organization;
 use crate::core::reference::require_currency_by_id;
 use crate::crm::contacts::contact;
-use crate::documents::documents::document;
+use crate::documents::payment_evidence;
 use crate::helpers::{check_permission, next_doc_number, write_audit_log_v2, AuditLogParams};
 use crate::types::{
     AccountInternalGroup, AccountMoveState, AccountTypeInternal, MoveType, PartnerType,
@@ -334,27 +334,7 @@ fn validate_payment_evidence_documents(
     company_id: u64,
     document_ids: &[u64],
 ) -> Result<(), String> {
-    let mut seen = HashSet::with_capacity(document_ids.len());
-    for document_id in document_ids {
-        if !seen.insert(*document_id) {
-            return Err("evidence_document_ids contains duplicates".to_string());
-        }
-        let document = ctx
-            .db
-            .document()
-            .id()
-            .find(document_id)
-            .ok_or("Payment evidence document not found")?;
-        if document.organization_id != organization_id
-            || document.company_id.is_some_and(|id| id != company_id)
-            || document.is_deleted
-        {
-            return Err(
-                "Payment evidence document is not active in this organization and company"
-                    .to_string(),
-            );
-        }
-    }
+    payment_evidence::pins(ctx, organization_id, company_id, ctx.sender(), document_ids)?;
     Ok(())
 }
 
@@ -662,9 +642,10 @@ pub fn create_payment_account(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_payment_account",
         AuditLogParams {
             company_id: Some(params.company_id),
             table_name: "payment_account",
@@ -675,7 +656,7 @@ pub fn create_payment_account(
             changed_fields: vec![],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -757,9 +738,10 @@ pub fn update_payment_account(
         ..account
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_payment_account",
         AuditLogParams {
             company_id: Some(account.company_id),
             table_name: "payment_account",
@@ -770,7 +752,7 @@ pub fn update_payment_account(
             changed_fields: vec![],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -803,9 +785,10 @@ pub fn archive_payment_account(
         ..account
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "archive_payment_account",
         AuditLogParams {
             company_id: Some(account.company_id),
             table_name: "payment_account",
@@ -816,7 +799,7 @@ pub fn archive_payment_account(
             changed_fields: vec!["active".to_string(), "archived_at".to_string()],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -942,9 +925,10 @@ pub fn create_payment_transaction(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_payment_transaction",
         AuditLogParams {
             company_id: Some(params.company_id),
             table_name: "payment_transaction",
@@ -955,7 +939,7 @@ pub fn create_payment_transaction(
             changed_fields: vec![],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -981,6 +965,11 @@ pub fn update_payment_transaction(
         return Err("Only draft transactions can be updated".to_string());
     }
     if let Some(ref document_ids) = params.evidence_document_ids {
+        if transaction.created_by != ctx.sender()
+            && (!document_ids.is_empty() || !transaction.evidence_document_ids.is_empty())
+        {
+            return Err("Only the payment author can change its supporting files".into());
+        }
         validate_payment_evidence_documents(
             ctx,
             organization_id,
@@ -1050,9 +1039,10 @@ pub fn update_payment_transaction(
             ..transaction
         });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_payment_transaction",
         AuditLogParams {
             company_id: Some(transaction.company_id),
             table_name: "payment_transaction",
@@ -1063,7 +1053,7 @@ pub fn update_payment_transaction(
             changed_fields: vec![],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -1121,6 +1111,9 @@ pub fn post_payment_transaction_impl(
     )?;
 
     if !skip_approval_check {
+        if !transaction.evidence_document_ids.is_empty() && transaction.created_by != ctx.sender() {
+            return Err("Only the payment author can submit supporting files for review".into());
+        }
         if matches!(
             request_guarded_action(
                 ctx,
@@ -1138,6 +1131,10 @@ pub fn post_payment_transaction_impl(
             GuardedActionGateOutcome::HumanTaskCreated { .. }
         ) {
             return Ok(());
+        }
+        // Never silently post a payment presented to the author as a joint review.
+        if !transaction.evidence_document_ids.is_empty() {
+            return Err("A payment with supporting files requires a published payment transaction approval workflow".into());
         }
     }
 
@@ -1160,9 +1157,10 @@ pub fn post_payment_transaction_impl(
             ..transaction
         });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "post_payment_transaction",
         AuditLogParams {
             company_id: Some(transaction.company_id),
             table_name: "payment_transaction",
@@ -1173,7 +1171,7 @@ pub fn post_payment_transaction_impl(
             changed_fields: vec!["status".to_string(), "account_payment_id".to_string()],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -1209,9 +1207,10 @@ pub fn void_payment_transaction(
             ..transaction
         });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "void_payment_transaction",
         AuditLogParams {
             company_id: Some(transaction.company_id),
             table_name: "payment_transaction",
@@ -1222,7 +1221,7 @@ pub fn void_payment_transaction(
             changed_fields: vec!["status".to_string(), "voided_at".to_string()],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -1311,9 +1310,10 @@ pub fn create_payment_fee(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_payment_fee",
         AuditLogParams {
             company_id: Some(params.company_id),
             table_name: "payment_fee",
@@ -1324,7 +1324,7 @@ pub fn create_payment_fee(
             changed_fields: vec![],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -2102,9 +2102,10 @@ pub fn allocate_payment_transaction(
     }
     ctx.db.account_payment().id().update(ledger_payment);
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "allocate_payment_transaction",
         AuditLogParams {
             company_id: Some(params.company_id),
             table_name: "payment_reconciliation",
@@ -2124,7 +2125,7 @@ pub fn allocate_payment_transaction(
             changed_fields: vec!["amount_residual".to_string(), "payment_state".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     record_result(
         ctx,
@@ -2369,9 +2370,10 @@ pub fn reverse_payment_transaction_impl(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "reverse_payment_transaction",
         AuditLogParams {
             company_id: Some(params.company_id),
             table_name: "payment_reversal",
@@ -2382,6 +2384,6 @@ pub fn reverse_payment_transaction_impl(
             changed_fields: vec![],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }

@@ -1,10 +1,10 @@
+import { reviewInvoiceAccountingChoices } from "../invoice-accounting-choices"
 import { randomUUID } from "node:crypto"
 
-import { expect, test, type Page, type Response } from "@playwright/test"
+import { expect, type Page, type Response } from "@playwright/test"
 
 import {
   chooseFirstEnabledOption,
-  chooseSelectOptionByLabel,
   chooseSelectOptionByValue,
   fetchDefaultCompanyId,
   fetchInvoiceMoveDetails,
@@ -22,7 +22,6 @@ import {
   waitForPaymentPosted,
 } from "./helpers"
 import { matchesOperationResponse } from "./operation-response"
-import { loseNextResponse } from "./pretenant-support"
 
 /** Operator-driven COV-08 steps shared by the invoice, payment and reconcile specs (no compatibility route). */
 export type Row = Record<string, unknown>
@@ -58,6 +57,7 @@ export async function createAndPostInvoice(page: Page, label: string): Promise<n
   await page.getByRole("option").first().click()
   await page.getByTestId("create-invoice-line-description").fill(smokeName(label))
   await page.getByTestId("create-invoice-line-unit-price").fill("90")
+  await reviewInvoiceAccountingChoices(page)
   await expect(page.getByTestId("create-invoice-save-draft")).toBeEnabled()
   const [dispatch] = await Promise.all([
     page.waitForResponse((r) => matchesOperationResponse(r, "create_manual_account_invoice") && r.ok(), {
@@ -79,9 +79,6 @@ export async function createAndPostInvoice(page: Page, label: string): Promise<n
 /** Operator creates and posts an exact-reference customer receipt for the invoice amount. */
 export async function createAndPostPayment(page: Page, moveId: number) {
   const { partnerId, amountTotal, currencyId } = await fetchInvoiceMoveDetails(page, moveId)
-  const partner = (await rows(page, "contacts")).find((row) => scalarQueryId(row.id) === partnerId)
-  const partnerName = String(partner?.name ?? partner?.displayName ?? partner?.display_name ?? "")
-  expect(partnerName).not.toBe("")
 
   await gotoModule(page, "/accounting", "accounting")
   await openAccountingTab(page, "payments")
@@ -89,7 +86,7 @@ export async function createAndPostPayment(page: Page, moveId: number) {
   await expect(page.getByTestId("form-modal-new-account-payment")).toBeVisible()
   await chooseSelectOptionByValue(page, "paymentType", "InBound")
   await chooseSelectOptionByValue(page, "partnerType", "Customer")
-  await chooseSelectOptionByLabel(page, "partnerId", partnerName)
+  await chooseSelectOptionByValue(page, "partnerId", partnerId)
   await fillField(page, "amount", String(amountTotal))
   await chooseSelectOptionByValue(page, "currencyId", currencyId)
   await chooseFirstEnabledOption(page, "journalId")

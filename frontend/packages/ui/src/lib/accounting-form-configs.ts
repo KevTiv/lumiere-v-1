@@ -1,3 +1,4 @@
+import { paymentDirectionLabels, paymentProviderCodeLabels } from "@lumiere/i18n/state-labels"
 import type { TFunction } from "i18next"
 import type { FormConfig, FormField } from "./form-types"
 import { ReconciliationMoveLinePicker } from "../forms/reconciliation-move-line-picker"
@@ -1832,15 +1833,6 @@ export const newAnalyticLineForm = (t: TFunction): FormConfig => ({
           width: "full",
           rows: 2,
         },
-        {
-          id: "tagIds",
-          name: "tagIds",
-          type: "text",
-          label: t("accounting.forms.analyticLine.fields.tagIds"),
-          placeholder: t("accounting.forms.analyticLine.fields.tagIdsHint"),
-          description: t("accounting.forms.analyticLine.fields.tagIdsDescription"),
-          width: "full",
-        },
       ],
     },
   ],
@@ -1928,15 +1920,6 @@ export const editAnalyticLineForm = (t: TFunction): FormConfig => ({
           type: "money",
           label: t("accounting.forms.analyticLine.fields.amount"),
           required: true,
-          width: "full",
-        },
-        {
-          id: "tagIds",
-          name: "tagIds",
-          type: "text",
-          label: t("accounting.forms.analyticLine.fields.tagIds"),
-          placeholder: t("accounting.forms.analyticLine.fields.tagIdsHint"),
-          description: t("accounting.forms.analyticLine.fields.tagIdsDescription"),
           width: "full",
         },
       ],
@@ -2376,9 +2359,7 @@ export const newOperationalPaymentAccountForm = (t: TFunction): FormConfig => ({
   sections: [{
     id: "account",
     fields: [
-      { id: "providerCode", name: "providerCode", type: "select", label: t("accounting.forms.operationalPaymentAccount.provider"), required: true, width: "1/2", defaultValue: "Mtn", options: [
-        { value: "Mtn", label: t("accounting.builtIn.accountingFormConfigs.newOperationalPaymentAccountForm.providerCode.label") }, { value: "Orange", label: t("accounting.builtIn.accountingFormConfigs.newOperationalPaymentAccountForm.providerCode.labelorangeMoney") }, { value: "Airtel", label: t("accounting.builtIn.accountingFormConfigs.newOperationalPaymentAccountForm.providerCode.labelairtelMoney") }, { value: "Mpesa", label: t("accounting.builtIn.accountingFormConfigs.newOperationalPaymentAccountForm.providerCode.labelmPesa") }, { value: "Moov", label: t("accounting.builtIn.accountingFormConfigs.newOperationalPaymentAccountForm.providerCode.labelmoovMoney") }, { value: "Wave", label: t("accounting.builtIn.accountingFormConfigs.newOperationalPaymentAccountForm.providerCode.labelwave") }, { value: "Cash", label: t("accounting.forms.operationalPaymentAccount.cash") }, { value: "Bank", label: t("accounting.forms.operationalPaymentAccount.bank") }, { value: "Other", label: t("accounting.consolidation.eliminationTypes.other") },
-      ] },
+      { id: "providerCode", name: "providerCode", type: "select", label: t("accounting.forms.operationalPaymentAccount.provider"), required: true, width: "1/2", defaultValue: "Mtn", options: paymentProviderCodeLabels.options(t) },
       { id: "providerLabel", name: "providerLabel", type: "text", label: t("accounting.builtIn.accountingFormConfigs.newOperationalPaymentAccountForm.providerLabel.label"), width: "1/2" },
       { id: "name", name: "name", type: "text", label: t("accounting.forms.operationalPaymentAccount.name"), required: true, width: "1/2" },
       { id: "referenceRaw", name: "referenceRaw", type: "text", label: t("accounting.forms.operationalPaymentAccount.reference"), width: "1/2" },
@@ -2401,7 +2382,7 @@ export const newOperationalPaymentTransactionForm = (t: TFunction): FormConfig =
     id: "transaction",
     fields: [
       { id: "paymentAccountId", name: "paymentAccountId", type: "select", label: t("accounting.forms.operationalPaymentTransaction.account"), required: true, width: "1/2", options: [] },
-      { id: "direction", name: "direction", type: "select", label: t("accounting.forms.operationalPaymentTransaction.direction"), required: true, width: "1/4", defaultValue: "Inbound", options: [{ value: "Inbound", label: t("accounting.forms.operationalPaymentTransaction.inbound") }, { value: "Outbound", label: t("accounting.forms.operationalPaymentTransaction.outbound") }] },
+      { id: "direction", name: "direction", type: "select", label: t("accounting.forms.operationalPaymentTransaction.direction"), required: true, width: "1/4", defaultValue: "Inbound", options: paymentDirectionLabels.options(t) },
       { id: "partnerType", name: "partnerType", type: "select", label: t("accounting.forms.operationalPaymentTransaction.partnerType"), required: true, width: "1/4", defaultValue: "Customer", options: [{ value: "Customer", label: t("accounting.forms.operationalPaymentTransaction.customer") }, { value: "Supplier", label: t("accounting.forms.operationalPaymentTransaction.supplier") }] },
       { id: "partnerId", name: "partnerId", type: "select", label: t("accounting.forms.operationalPaymentTransaction.partner"), required: true, width: "1/2", options: [] },
       { id: "externalReference", name: "externalReference", type: "text", label: t("accounting.forms.operationalPaymentTransaction.reference"), width: "1/2" },
@@ -2412,7 +2393,7 @@ export const newOperationalPaymentTransactionForm = (t: TFunction): FormConfig =
       { id: "currencyId", name: "currencyId", type: "select", label: t("accounting.forms.operationalPaymentTransaction.currency"), required: true, width: "1/2", options: [] },
       { id: "sourceEntity", name: "sourceEntity", type: "text", label: t("accounting.builtIn.accountingFormConfigs.newOperationalPaymentTransactionForm.sourceEntity.label"), width: "1/3" },
       { id: "sourceEntityId", name: "sourceEntityId", type: "number", label: t("accounting.builtIn.accountingFormConfigs.newOperationalPaymentTransactionForm.sourceEntityId.label"), width: "1/3", validation: { min: 1 } },
-      { id: "evidenceDocumentIds", name: "evidenceDocumentIds", type: "text", label: t("accounting.builtIn.accountingFormConfigs.newOperationalPaymentTransactionForm.evidenceDocumentIds.label"), description: t("accounting.forms.operationalPaymentTransaction.evidenceDocumentIdsHint"), width: "1/3" },
+      { id: "evidenceDocumentIds", name: "evidenceDocumentIds", type: "multiselect", options: [], label: t("accounting.forms.operationalPaymentTransaction.evidenceFiles"), description: t("accounting.forms.operationalPaymentTransaction.evidenceDocumentIdsHint"), width: "full" },
     ],
   }],
 })

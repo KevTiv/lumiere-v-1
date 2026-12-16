@@ -36,6 +36,10 @@ function isAuthenticated(request: NextRequest): boolean {
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
 
+  if (pathname === "/api/documents/workbook-remote/notifications") {
+    return NextResponse.next()
+  }
+
   if (isWorkOsEnabled()) {
     // Preserve the custom pathname marker while AuthKit strips forged internal headers,
     // verifies/refreshes the sealed browser session, and propagates its response cookies.

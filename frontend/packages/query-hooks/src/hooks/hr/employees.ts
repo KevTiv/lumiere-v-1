@@ -1,6 +1,7 @@
 "use client"
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { invalidateCapacity } from "../capacity-refresh"
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
 import { apiFetch, fetchQueryList, type QueryRows, rqBigIntKey } from "../../http"
 import type {
@@ -333,8 +334,10 @@ export function useCreateAttendancePunch(organizationId: bigint, companyId: bigi
       const r = await apiFetch(urlPath, init)
       if (!r.ok) throw new Error('Failed to record attendance punch')
     },
-    onSuccess: () =>
+    onSuccess: () => Promise.all([
       qc.invalidateQueries({ queryKey: ['hr-attendance', rqBigIntKey(organizationId)] }),
+      invalidateCapacity(qc, organizationId, "attendance"),
+    ]),
   })
 }
 
@@ -346,8 +349,10 @@ export function useCreateWorkSchedule(organizationId: bigint, companyId: bigint)
       const r = await apiFetch(urlPath, init)
       if (!r.ok) throw new Error('Failed to create work schedule')
     },
-    onSuccess: () =>
+    onSuccess: () => Promise.all([
       qc.invalidateQueries({ queryKey: ['hr-work-schedules', rqBigIntKey(organizationId)] }),
+      invalidateCapacity(qc, organizationId, "schedule"),
+    ]),
   })
 }
 

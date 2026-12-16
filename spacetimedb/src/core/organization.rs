@@ -1,8 +1,13 @@
+use crate::core::business_changes::write_business_audit;
 /// Organization & Multi-Tenancy
 ///
 /// Tables:  Organization · OrganizationSettings · Company
 /// Pattern: every table row carries `organization_id` for tenant isolation.
 ///          Companies are sub-units within an Organization.
+use crate::core::business_changes::{native_row_snapshot, write_private_business_audit};
+use lumiere_policy_core::tenant_privacy::{
+    new_organization_flags, replace_policy_flag, retain_policy_flags, POLICY_FLAG_PREFIX,
+};
 use spacetimedb::rand::Rng;
 use spacetimedb::{ReducerContext, SpacetimeType, Table, Timestamp};
 
@@ -23,7 +28,7 @@ use crate::core::users::{
 use crate::crm::activities::{activity_type, ActivityType};
 use crate::forms::migrations::run_seed_organization_form_configs;
 use crate::forms::{form_config, form_config_field, form_field_label, form_role_config};
-use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
+use crate::helpers::{check_permission, AuditLogParams};
 use crate::hr::country_pack_hr::{
     hr_country_pack_leave_default, seed_hr_country_pack_leave_catalog_for_organization,
 };
@@ -77,7 +82,7 @@ pub struct UpdateOrganizationParams {
 
 /// Params for upserting organization settings.
 /// Scope: `organization_id` is a flat reducer param.
-#[derive(SpacetimeType, Clone, Debug)]
+#[derive(Default, SpacetimeType, Clone, Debug)]
 pub struct UpsertOrganizationSettingsParams {
     pub module_config: Option<String>,
     pub feature_flags: Vec<String>,
@@ -288,10 +293,34 @@ pub struct CompanyVerticalPack {
 }
 
 // ── Reducers ─────────────────────────────────────────────────────────────────
+/// Match the compiled exception against complete, unfiltered membership history.
+fn additional_tenant_is_approved(ctx: &ReducerContext, target_code: &str) -> bool {
+    use lumiere_policy_core::additional_tenant::AdditionalTenantApproval;
+    let Some(approval) = option_env!("LUMIERE_ALPHA_ADDITIONAL_TENANT_APPROVAL")
+        .and_then(AdditionalTenantApproval::parse)
+    else {
+        return false;
+    };
+    approval.permits_history(
+        &ctx.sender().to_hex().to_string(),
+        target_code,
+        ctx.db
+            .user_organization()
+            .user_org_by_user()
+            .filter(&ctx.sender())
+            .map(|row| (row.organization_id, row.is_active)),
+    ) && !ctx
+        .db
+        .organization()
+        .iter()
+        .any(|org| org.code == target_code)
+}
+
 /// Shared insert path for `create_organization` and `bootstrap_new_tenant`.
 pub(crate) fn insert_organization_with_owner(
     ctx: &ReducerContext,
     params: CreateOrganizationParams,
+    settings: UpsertOrganizationSettingsParams,
 ) -> Result<(Organization, Role), String> {
     let has_membership_history = ctx
         .db
@@ -300,10 +329,12 @@ pub(crate) fn insert_organization_with_owner(
         .filter(&ctx.sender())
         .next()
         .is_some();
-    crate::core::alpha_admission::require_alpha_founder(
-        &ctx.sender().to_hex().to_string(),
-        has_membership_history,
-    )?;
+    if !additional_tenant_is_approved(ctx, &params.code) {
+        crate::core::alpha_admission::require_alpha_founder(
+            &ctx.sender().to_hex().to_string(),
+            has_membership_history,
+        )?;
+    }
 
     if params.name.is_empty() {
         return Err("Organization name cannot be empty".to_string());
@@ -318,6 +349,7 @@ pub(crate) fn insert_organization_with_owner(
         );
     }
 
+    let feature_flags = new_organization_flags(settings.feature_flags)?;
     let code = params.code.clone();
 
     let org = ctx.db.organization().insert(Organization {
@@ -389,6 +421,14 @@ pub(crate) fn insert_organization_with_owner(
     });
     ensure_user_profile_for_organization(ctx, ctx.sender(), org.id);
     provision_owner_ai_capability_grants(ctx, org.id, &owner_role)?;
+    ctx.db.organization_settings().insert(OrganizationSettings {
+        organization_id: org.id,
+        module_config: settings.module_config,
+        feature_flags,
+        integration_keys: settings.integration_keys,
+        updated_at: ctx.timestamp,
+        metadata: settings.metadata,
+    });
 
     Ok((org, owner_role))
 }
@@ -400,10 +440,11 @@ pub fn create_organization(
     ctx: &ReducerContext,
     params: CreateOrganizationParams,
 ) -> Result<(), String> {
-    let (org, _) = insert_organization_with_owner(ctx, params)?;
-    write_audit_log_v2(
+    let (org, _) = insert_organization_with_owner(ctx, params, Default::default())?;
+    write_business_audit(
         ctx,
         org.id,
+        "create_organization",
         AuditLogParams {
             company_id: None,
             table_name: "organization",
@@ -414,7 +455,7 @@ pub fn create_organization(
             changed_fields: vec!["name".to_string(), "code".to_string()],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -429,7 +470,7 @@ pub fn bootstrap_new_tenant(
         .user_organization()
         .iter()
         .any(|uo| uo.user_identity == ctx.sender() && uo.is_active);
-    if already_member {
+    if already_member && !additional_tenant_is_approved(ctx, &params.organization.code) {
         return Err("Already a member of an organization".to_string());
     }
 
@@ -441,8 +482,8 @@ pub fn bootstrap_new_tenant(
     if default_code.is_empty() {
         return Err("Default company code cannot be empty".to_string());
     }
-
-    let (org, owner_role) = insert_organization_with_owner(ctx, params.organization)?;
+    let (org, owner_role) =
+        insert_organization_with_owner(ctx, params.organization, params.settings)?;
 
     let company_currency = if let Some(code) = params.default_company_currency_code.as_deref() {
         // A non-zero id is accepted only as an additional integrity check; a
@@ -470,15 +511,6 @@ pub fn bootstrap_new_tenant(
         currency_id: Some(company_currency_id),
         updated_at: ctx.timestamp,
         ..org
-    });
-
-    ctx.db.organization_settings().insert(OrganizationSettings {
-        organization_id: org.id,
-        module_config: params.settings.module_config,
-        feature_flags: params.settings.feature_flags,
-        integration_keys: params.settings.integration_keys,
-        updated_at: ctx.timestamp,
-        metadata: params.settings.metadata,
     });
 
     ctx.db.activity_type().insert(ActivityType {
@@ -538,9 +570,10 @@ pub fn bootstrap_new_tenant(
         run_seed_organization_form_configs(ctx, org.id)?;
     }
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         org.id,
+        "bootstrap_new_tenant",
         AuditLogParams {
             company_id: Some(company.id),
             table_name: "organization",
@@ -555,8 +588,9 @@ pub fn bootstrap_new_tenant(
             ],
             metadata: None,
         },
-    );
+    )?;
 
+    crate::ai::platform_defaults::enroll_company_from_platform(ctx, org.id, company.id)?;
     seed_country_catalog_for_organization(ctx, org.id)?;
     record_bootstrap_organization_commit(ctx, org.id)?;
 
@@ -852,6 +886,7 @@ pub fn update_organization(
         require_active_currency_for_organization(ctx, organization_id, currency_id)?;
     }
 
+    let history_before = native_row_snapshot(&org)?;
     ctx.db.organization().id().update(Organization {
         name: params.name.unwrap_or(org.name),
         description: params.description.or(org.description),
@@ -867,6 +902,28 @@ pub fn update_organization(
         ..org
     });
 
+    let history_after = ctx
+        .db
+        .organization()
+        .id()
+        .find(&organization_id)
+        .ok_or("History source missing after update")?;
+
+    write_private_business_audit(
+        ctx,
+        organization_id,
+        "update_organization",
+        AuditLogParams {
+            company_id: None,
+            table_name: "organization",
+            record_id: organization_id,
+            action: "UPDATE",
+            old_values: Some(history_before),
+            new_values: Some(native_row_snapshot(&history_after)?),
+            changed_fields: vec![],
+            metadata: None,
+        },
+    )?;
     Ok(())
 }
 
@@ -878,19 +935,42 @@ pub fn upsert_organization_settings(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "organization", "write")?;
 
-    match ctx
+    let existing = ctx
         .db
         .organization_settings()
         .organization_id()
-        .find(&organization_id)
-    {
+        .find(&organization_id);
+    let history_before = existing.as_ref().map(native_row_snapshot).transpose()?;
+    let previous_flags = existing
+        .as_ref()
+        .map(|row| row.feature_flags.as_slice())
+        .unwrap_or_default();
+    let policy_update = params
+        .feature_flags
+        .iter()
+        .any(|flag| flag.starts_with(POLICY_FLAG_PREFIX));
+    let feature_flags = if policy_update {
+        if crate::core::permissions::caller_delegated_company_scope(ctx, organization_id).is_some()
+            || params.module_config.is_some()
+            || params.integration_keys.is_some()
+            || params.metadata.is_some()
+        {
+            return Err(
+                "Harness privacy update requires organization-wide settings authority".into(),
+            );
+        }
+        replace_policy_flag(previous_flags, &params.feature_flags)?
+    } else {
+        retain_policy_flags(previous_flags, params.feature_flags)
+    };
+    match existing {
         Some(existing) => {
             ctx.db
                 .organization_settings()
                 .organization_id()
                 .update(OrganizationSettings {
                     module_config: params.module_config.or(existing.module_config),
-                    feature_flags: params.feature_flags,
+                    feature_flags,
                     integration_keys: params.integration_keys.or(existing.integration_keys),
                     updated_at: ctx.timestamp,
                     metadata: params.metadata.or(existing.metadata),
@@ -901,7 +981,7 @@ pub fn upsert_organization_settings(
             ctx.db.organization_settings().insert(OrganizationSettings {
                 organization_id,
                 module_config: params.module_config,
-                feature_flags: params.feature_flags,
+                feature_flags,
                 integration_keys: params.integration_keys,
                 updated_at: ctx.timestamp,
                 metadata: params.metadata,
@@ -909,6 +989,32 @@ pub fn upsert_organization_settings(
         }
     }
 
+    let history_after = ctx
+        .db
+        .organization_settings()
+        .organization_id()
+        .find(&organization_id)
+        .ok_or("Organization settings missing after save")?;
+    let history_action = if history_before.is_some() {
+        "UPDATE"
+    } else {
+        "CREATE"
+    };
+    write_private_business_audit(
+        ctx,
+        organization_id,
+        "upsert_organization_settings",
+        AuditLogParams {
+            company_id: None,
+            table_name: "organization_settings",
+            record_id: organization_id,
+            action: history_action,
+            old_values: history_before,
+            new_values: Some(native_row_snapshot(&history_after)?),
+            changed_fields: vec![],
+            metadata: None,
+        },
+    )?;
     Ok(())
 }
 
@@ -953,9 +1059,12 @@ pub fn create_company(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    crate::ai::platform_defaults::enroll_company_from_platform(ctx, organization_id, company.id)?;
+
+    write_business_audit(
         ctx,
         organization_id,
+        "create_company",
         AuditLogParams {
             company_id: Some(company.id),
             table_name: "company",
@@ -973,7 +1082,7 @@ pub fn create_company(
             changed_fields: vec!["name".to_string(), "code".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -993,6 +1102,7 @@ pub fn update_company(
 
     check_permission(ctx, company.organization_id, "company", "write")?;
 
+    let history_before = native_row_snapshot(&company)?;
     ctx.db.company().id().update(Company {
         name: params.name.unwrap_or(company.name),
         tax_id: params.tax_id.or(company.tax_id),
@@ -1004,6 +1114,28 @@ pub fn update_company(
         ..company
     });
 
+    let history_after = ctx
+        .db
+        .company()
+        .id()
+        .find(&company_id)
+        .ok_or("History source missing after update")?;
+
+    write_private_business_audit(
+        ctx,
+        company.organization_id,
+        "update_company",
+        AuditLogParams {
+            company_id: Some(company_id),
+            table_name: "company",
+            record_id: company_id,
+            action: "UPDATE",
+            old_values: Some(history_before),
+            new_values: Some(native_row_snapshot(&history_after)?),
+            changed_fields: vec![],
+            metadata: None,
+        },
+    )?;
     Ok(())
 }
 
@@ -1021,7 +1153,10 @@ pub fn set_company_vertical_pack(
         .find(&company_id)
         .ok_or("Company not found")?;
     check_permission(ctx, company.organization_id, "company", "write")?;
-    if params.pack_key != "distributor_wholesaler" {
+    if !matches!(
+        params.pack_key.as_str(),
+        "distributor_wholesaler" | "farm_operations"
+    ) {
         return Err("unsupported company vertical pack".to_string());
     }
     let existing = ctx
@@ -1058,9 +1193,10 @@ pub fn set_company_vertical_pack(
             })
             .id
     };
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         company.organization_id,
+        "set_company_vertical_pack",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "company_vertical_pack",
@@ -1075,7 +1211,7 @@ pub fn set_company_vertical_pack(
             changed_fields: vec!["enabled".into(), "configuration".into()],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -1094,6 +1230,7 @@ pub fn update_company_address(
 
     check_permission(ctx, company.organization_id, "company", "write")?;
 
+    let history_before = native_row_snapshot(&company)?;
     ctx.db.company().id().update(Company {
         address_street: params.address_street,
         address_city: params.address_city,
@@ -1103,6 +1240,28 @@ pub fn update_company_address(
         ..company
     });
 
+    let history_after = ctx
+        .db
+        .company()
+        .id()
+        .find(&company_id)
+        .ok_or("History source missing after update")?;
+
+    write_private_business_audit(
+        ctx,
+        company.organization_id,
+        "update_company_address",
+        AuditLogParams {
+            company_id: Some(company_id),
+            table_name: "company",
+            record_id: company_id,
+            action: "UPDATE",
+            old_values: Some(history_before),
+            new_values: Some(native_row_snapshot(&history_after)?),
+            changed_fields: vec![],
+            metadata: None,
+        },
+    )?;
     Ok(())
 }
 
@@ -1121,6 +1280,7 @@ pub fn update_company_business(
 
     check_permission(ctx, company.organization_id, "company", "write")?;
 
+    let history_before = native_row_snapshot(&company)?;
     ctx.db.company().id().update(Company {
         tax_id: params.tax_id,
         company_registry: params.company_registry,
@@ -1128,6 +1288,28 @@ pub fn update_company_business(
         ..company
     });
 
+    let history_after = ctx
+        .db
+        .company()
+        .id()
+        .find(&company_id)
+        .ok_or("History source missing after update")?;
+
+    write_private_business_audit(
+        ctx,
+        company.organization_id,
+        "update_company_business",
+        AuditLogParams {
+            company_id: Some(company_id),
+            table_name: "company",
+            record_id: company_id,
+            action: "UPDATE",
+            old_values: Some(history_before),
+            new_values: Some(native_row_snapshot(&history_after)?),
+            changed_fields: vec![],
+            metadata: None,
+        },
+    )?;
     Ok(())
 }
 
@@ -1146,6 +1328,7 @@ pub fn update_company_hierarchy(
 
     check_permission(ctx, company.organization_id, "company", "write")?;
 
+    let history_before = native_row_snapshot(&company)?;
     ctx.db.company().id().update(Company {
         is_parent: params.is_parent,
         parent_id: params.parent_id,
@@ -1153,6 +1336,28 @@ pub fn update_company_hierarchy(
         ..company
     });
 
+    let history_after = ctx
+        .db
+        .company()
+        .id()
+        .find(&company_id)
+        .ok_or("History source missing after update")?;
+
+    write_private_business_audit(
+        ctx,
+        company.organization_id,
+        "update_company_hierarchy",
+        AuditLogParams {
+            company_id: Some(company_id),
+            table_name: "company",
+            record_id: company_id,
+            action: "UPDATE",
+            old_values: Some(history_before),
+            new_values: Some(native_row_snapshot(&history_after)?),
+            changed_fields: vec![],
+            metadata: None,
+        },
+    )?;
     Ok(())
 }
 
@@ -1168,12 +1373,35 @@ pub fn delete_company(ctx: &ReducerContext, company_id: u64) -> Result<(), Strin
 
     check_permission(ctx, company.organization_id, "company", "delete")?;
 
+    let history_before = native_row_snapshot(&company)?;
     ctx.db.company().id().update(Company {
         deleted_at: Some(ctx.timestamp),
         updated_at: ctx.timestamp,
         ..company
     });
 
+    let history_after = ctx
+        .db
+        .company()
+        .id()
+        .find(&company_id)
+        .ok_or("History source missing after update")?;
+
+    write_private_business_audit(
+        ctx,
+        company.organization_id,
+        "delete_company",
+        AuditLogParams {
+            company_id: Some(company_id),
+            table_name: "company",
+            record_id: company_id,
+            action: "DELETE",
+            old_values: Some(history_before),
+            new_values: Some(native_row_snapshot(&history_after)?),
+            changed_fields: vec![],
+            metadata: None,
+        },
+    )?;
     Ok(())
 }
 

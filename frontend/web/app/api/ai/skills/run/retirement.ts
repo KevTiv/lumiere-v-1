@@ -20,12 +20,13 @@ export const GOVERNED_SKILL_REPLACEMENTS = {
 
 export function legacyRunRetirement(skillKey: string) {
   const normalized = skillKey.trim()
-  const replacementPath =
-    GOVERNED_SKILL_REPLACEMENTS[normalized as keyof typeof GOVERNED_SKILL_REPLACEMENTS]
+  const replacementPath = Object.hasOwn(GOVERNED_SKILL_REPLACEMENTS, normalized)
+    ? GOVERNED_SKILL_REPLACEMENTS[normalized as keyof typeof GOVERNED_SKILL_REPLACEMENTS]
+    : undefined
   return {
     error: replacementPath
       ? `Skill '${normalized}' has migrated from the legacy skill runner; use ${replacementPath}.`
-      : `Skill '${normalized}' has no governed execution adapter; register and certify one before execution.`,
+      : `Skill '${normalized}' has no governed execution adapter.`,
     code: "legacy_skill_run_retired" as const,
     skillKey: normalized,
     ...(replacementPath ? { replacementPath } : {}),

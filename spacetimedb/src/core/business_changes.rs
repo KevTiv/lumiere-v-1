@@ -11,6 +11,13 @@ use spacetimedb::{Identity, ReducerContext, Table, Timestamp};
 use crate::core::audit::AuditLog;
 use crate::helpers::{write_audit_log_v2_returning, AuditLogParams};
 
+mod audit_adapter;
+pub(crate) use audit_adapter::{
+    capture_business_audit, capture_private_business_audit, history_fields,
+    merge_business_audit_changes, native_row_snapshot, select_native_field, write_business_audit,
+    write_private_business_audit,
+};
+
 pub(crate) const BUSINESS_CHANGE_SCHEMA_VERSION: u32 = 1;
 const MAX_EVIDENCE_BYTES: usize = 65_536;
 const MAX_CHANGED_FIELDS: usize = 64;
@@ -45,6 +52,34 @@ pub struct BusinessChange {
     pub audit_log_id: u64,
 }
 
+/// Explicit organization-wide evidence for shared masters and configuration.
+/// This separate relation preserves the released company-owned schema without
+/// inventing a company ID for organization-wide records.
+#[derive(Clone)]
+#[spacetimedb::table(
+    accessor = organization_business_change,
+    index(accessor = organization_business_change_by_organization, btree(columns = [organization_id])),
+    index(accessor = organization_business_change_by_record, btree(columns = [organization_id, resource, record_id]))
+)]
+pub struct OrganizationBusinessChange {
+    #[primary_key]
+    #[auto_inc]
+    pub id: u64,
+    pub organization_id: u64,
+    pub resource: String,
+    pub record_id: u64,
+    pub subject_resource: String,
+    pub subject_record_id: u64,
+    pub operation: String,
+    pub actor_identity: Identity,
+    pub occurred_at: Timestamp,
+    pub schema_version: u32,
+    pub before_fingerprint: String,
+    pub after_fingerprint: String,
+    pub changes_json: String,
+    pub audit_log_id: u64,
+}
+
 pub(crate) struct BusinessChangeInput {
     pub organization_id: u64,
     pub company_id: u64,
@@ -53,6 +88,7 @@ pub(crate) struct BusinessChangeInput {
     pub subject_resource: &'static str,
     pub subject_record_id: u64,
     pub operation: &'static str,
+    pub audit_action: &'static str,
     pub before: Value,
     pub after: Value,
     /// Fields changed by the domain owner but deliberately excluded from
@@ -78,6 +114,9 @@ pub(crate) fn capture_business_change(
     {
         return Err("business change requires positive canonical ownership".into());
     }
+    if !matches!(input.audit_action, "CREATE" | "UPDATE") {
+        return Err("business change requires an admitted audit action".into());
+    }
     let prepared = prepare_change(&input.before, &input.after)?;
     if prepared.is_none() && input.summary_only_changed_fields.is_empty() {
         return Ok(None);
@@ -98,7 +137,7 @@ pub(crate) fn capture_business_change(
             company_id: Some(input.company_id),
             table_name: input.subject_resource,
             record_id: input.subject_record_id,
-            action: "UPDATE",
+            action: input.audit_action,
             // Sensitive values live once in the private change evidence.
             old_values: None,
             new_values: None,

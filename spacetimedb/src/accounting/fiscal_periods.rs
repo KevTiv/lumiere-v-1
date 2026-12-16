@@ -3,12 +3,18 @@
 /// # 7.5 Fiscal Periods
 ///
 /// Tables for managing fiscal years and accounting periods.
+use crate::accounting::bank_reconciliation::{account_bank_statement, account_bank_statement_line};
+use crate::accounting::chart_of_accounts::account_journal;
+use crate::accounting::journal_entries::account_move;
+use crate::core::business_changes::write_business_audit;
 use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::organization::{company, organization, require_company_in_organization};
 use crate::core::users::find_user_profile_for_identity;
-use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
-use crate::types::{FiscalYearState, PeriodState};
+use crate::helpers::{check_permission, AuditLogParams};
+use crate::sales::pos_transactions::{pos_order, pos_session};
+use crate::types::{AccountMoveState, FiscalYearState, PeriodState, PosOrderState, SessionState};
+use crate::workflow::authorization::require_workflow_company_access;
 
 // ── Tables ───────────────────────────────────────────────────────────────────
 
@@ -272,9 +278,10 @@ pub fn create_fiscal_year(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_fiscal_year",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_fiscal_year",
@@ -296,7 +303,7 @@ pub fn create_fiscal_year(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -385,9 +392,10 @@ pub fn update_fiscal_year(
         ..fiscal_year
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_fiscal_year",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_fiscal_year",
@@ -398,7 +406,7 @@ pub fn update_fiscal_year(
             changed_fields,
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -431,9 +439,10 @@ pub fn delete_fiscal_year(
 
     ctx.db.account_fiscal_year().id().delete(&fiscal_year_id);
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "delete_fiscal_year",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_fiscal_year",
@@ -444,7 +453,7 @@ pub fn delete_fiscal_year(
             changed_fields: vec!["id".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -471,9 +480,10 @@ pub fn open_fiscal_year(
         ..fiscal_year
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "open_fiscal_year",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_fiscal_year",
@@ -484,7 +494,7 @@ pub fn open_fiscal_year(
             changed_fields: vec!["state".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -526,9 +536,10 @@ pub fn close_fiscal_year(
         ..fiscal_year
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "close_fiscal_year",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_fiscal_year",
@@ -539,7 +550,7 @@ pub fn close_fiscal_year(
             changed_fields: vec!["state".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -600,9 +611,10 @@ pub fn create_account_period(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "create_account_period",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_period",
@@ -624,7 +636,7 @@ pub fn create_account_period(
             ],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -701,9 +713,10 @@ pub fn update_account_period(
         ..period
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_account_period",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_period",
@@ -714,7 +727,7 @@ pub fn update_account_period(
             changed_fields,
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -736,9 +749,10 @@ pub fn delete_account_period(
 
     ctx.db.account_period().id().delete(&period_id);
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "delete_account_period",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_period",
@@ -751,7 +765,7 @@ pub fn delete_account_period(
             changed_fields: vec!["id".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -767,9 +781,15 @@ pub fn open_account_period(
 
     let period = load_period_in_scope(ctx, organization_id, company_id, period_id)?;
 
-    if period.state != PeriodState::Draft {
-        return Err("Only draft periods can be opened".to_string());
-    }
+    let (action, previous_state) = match period.state {
+        PeriodState::Draft => ("OPEN", "Draft"),
+        PeriodState::Closed => {
+            check_permission(ctx, organization_id, "account_period", "admin")?;
+            require_workflow_company_access(ctx, organization_id, company_id, ctx.sender())?;
+            ("REOPEN", "Closed")
+        }
+        PeriodState::Open => return Err("Period is already open".to_string()),
+    };
 
     let fiscal_year =
         load_fiscal_year_in_scope(ctx, organization_id, company_id, period.fiscal_year_id)?;
@@ -785,21 +805,113 @@ pub fn open_account_period(
         ..period
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "open_account_period",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_period",
             record_id: period_id,
-            action: "OPEN",
-            old_values: None,
+            action,
+            old_values: Some(serde_json::json!({ "state": previous_state }).to_string()),
             new_values: Some(serde_json::json!({ "state": "Open" }).to_string()),
             changed_fields: vec!["state".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
+    Ok(())
+}
+
+/// Read canonical rows inside the close transaction. A checklist viewed earlier
+/// cannot authorize the transition. Boundaries match the posting lock below.
+fn require_period_ready_to_close(
+    ctx: &ReducerContext,
+    period: &AccountPeriod,
+) -> Result<(), String> {
+    let dates = period.date_from..=period.date_to;
+    let org = period.organization_id;
+    let company = period.company_id;
+    if ctx
+        .db
+        .account_move()
+        .move_by_company()
+        .filter(&company)
+        .any(|entry| {
+            entry.organization_id == org
+                && entry.state == AccountMoveState::Draft
+                && dates.contains(&entry.date)
+        })
+    {
+        return Err(
+            "Cannot close period with draft journal entries. Post or cancel them first.".into(),
+        );
+    }
+
+    // Bank lines inherit their company from the statement, but their own
+    // transaction dates determine the accounting period.
+    for line in ctx
+        .db
+        .account_bank_statement_line()
+        .bank_statement_line_by_org()
+        .filter(&org)
+        .filter(|line| !line.is_reconciled && dates.contains(&line.date))
+    {
+        if let Some(statement) = ctx
+            .db
+            .account_bank_statement()
+            .id()
+            .find(&line.statement_id)
+        {
+            if statement.organization_id == org && statement.company_id == company {
+                return Err(
+                    "Cannot close period with unreconciled bank lines. Reconcile them first."
+                        .into(),
+                );
+            }
+        } else if ctx
+            .db
+            .account_journal()
+            .id()
+            .find(&line.journal_id)
+            .is_some_and(|journal| journal.organization_id == org && journal.company_id == company)
+        {
+            // Legacy statement deletion could leave a line without its parent.
+            return Err("Cannot close period with a missing bank statement. Restore the statement before reconciling its lines.".into());
+        }
+    }
+
+    // An empty register or a sale from a different period is not a blocker.
+    // Closing a session is distinct from verifying a POS journal settlement.
+    if ctx
+        .db
+        .pos_session()
+        .session_by_organization()
+        .filter(&org)
+        .any(|session| {
+            session.state != SessionState::Closed
+                && ctx
+                    .db
+                    .pos_order()
+                    .pos_order_by_session()
+                    .filter(&session.id)
+                    .any(|order| {
+                        order.organization_id == org
+                            && order.company_id == company
+                            && dates.contains(&order.date_order)
+                            && matches!(
+                                order.state,
+                                PosOrderState::Paid | PosOrderState::Done | PosOrderState::Invoiced
+                            )
+                    })
+        })
+    {
+        return Err(
+            "Cannot close period with sales in open POS sessions. Close those sessions first."
+                .into(),
+        );
+    }
     Ok(())
 }
 
@@ -811,12 +923,21 @@ pub fn close_account_period(
     period_id: u64,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "account_period", "write")?;
+    require_workflow_company_access(ctx, organization_id, company_id, ctx.sender())?;
 
     let period = load_period_in_scope(ctx, organization_id, company_id, period_id)?;
 
     if period.state != PeriodState::Open {
         return Err("Only open periods can be closed".to_string());
     }
+    require_period_ready_to_close(ctx, &period)?;
+
+    let sign_off = serde_json::json!({
+        "fiscal_year_id": period.fiscal_year_id,
+        "date_from_micros": period.date_from.to_micros_since_unix_epoch(),
+        "date_to_micros": period.date_to.to_micros_since_unix_epoch(),
+        "checks_passed": ["draft_journal_entries", "unreconciled_bank_lines", "open_pos_sessions_with_sales"],
+    });
 
     ctx.db.account_period().id().update(AccountPeriod {
         state: PeriodState::Closed,
@@ -825,20 +946,21 @@ pub fn close_account_period(
         ..period
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "close_account_period",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_period",
             record_id: period_id,
             action: "CLOSE",
-            old_values: None,
+            old_values: Some(serde_json::json!({ "state": "Open" }).to_string()),
             new_values: Some(serde_json::json!({ "state": "Closed" }).to_string()),
             changed_fields: vec!["state".to_string()],
-            metadata: None,
+            metadata: Some(sign_off.to_string()),
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1123,9 +1245,10 @@ pub fn setup_fiscal_calendar(
         }
     }
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "setup_fiscal_calendar",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_fiscal_year",
@@ -1143,7 +1266,7 @@ pub fn setup_fiscal_calendar(
             changed_fields: vec!["name".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }

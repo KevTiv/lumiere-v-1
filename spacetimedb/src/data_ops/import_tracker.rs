@@ -8,18 +8,24 @@ use std::collections::HashSet;
 use sha2::{Digest, Sha256};
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
+use crate::core::business_changes::{capture_private_business_audit, native_row_snapshot};
 use crate::core::organization::require_company_in_organization;
 use crate::core::users::user_organization;
 use crate::crm::contacts::{contact, Contact};
-use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
+use crate::helpers::{
+    check_permission, write_audit_log_v2, write_audit_log_v2_returning, AuditLogParams,
+};
 use crate::inventory::product::{product, Product};
+use crate::inventory::warehouse::stock_location;
+use crate::sales::sales_core::sale_order;
 use crate::{
     accounting::journal_entries::{account_move, account_move_line},
     types::{AccountMoveState, PaymentState},
 };
 
 pub const ACCOUNT_MOVE_BUNDLE_JOB_METADATA_KEY: &str = "account_move_bundle_rollback";
-const ABANDONED_DRAFT_CLEANUP_METADATA_KEY: &str = "abandoned_account_move_draft_cleanup";
+pub(super) const ABANDONED_DRAFT_CLEANUP_METADATA_KEY: &str =
+    "abandoned_account_move_draft_cleanup";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccountMoveBundleJobMetadata {
@@ -274,6 +280,25 @@ pub fn record_import_error(
     });
 }
 
+/// Bind a submitted CSV row to its actual insertion in this transaction.
+/// A receipt mapping alone neither grants rollback nor supplies an audit snapshot.
+pub(super) fn record_import_receipt_row(
+    ctx: &ReducerContext,
+    job: &ImportJob,
+    record_id: u64,
+    row_number: u32,
+) {
+    ctx.db.import_job_record().insert(ImportJobRecord {
+        id: 0,
+        organization_id: job.organization_id,
+        job_id: job.id,
+        table_name: job.table_name.clone(),
+        record_id,
+        row_number,
+        create_date: ctx.timestamp,
+    });
+}
+
 /// Record a successfully inserted row ID for later rollback.
 pub fn record_import_created_id(
     ctx: &ReducerContext,
@@ -281,20 +306,129 @@ pub fn record_import_created_id(
     table_name: &str,
     record_id: u64,
     row_number: u32,
-) {
-    let Some(job) = ctx.db.import_job().id().find(&job_id) else {
-        log::error!("Cannot record import row for unknown job_id={}", job_id);
-        return;
+) -> Result<(), String> {
+    let job = ctx
+        .db
+        .import_job()
+        .id()
+        .find(&job_id)
+        .ok_or("Cannot record import row for unknown job")?;
+    let (source_org, company_id, operation, table, snapshot) = match table_name {
+        "product" => {
+            let row = ctx
+                .db
+                .product()
+                .id()
+                .find(&record_id)
+                .ok_or("Imported product missing")?;
+            (
+                row.organization_id,
+                None,
+                "import_product_csv",
+                "product",
+                native_row_snapshot(&row)?,
+            )
+        }
+        "contact" => {
+            let row = ctx
+                .db
+                .contact()
+                .id()
+                .find(&record_id)
+                .ok_or("Imported contact missing")?;
+            (
+                row.organization_id,
+                row.company_id,
+                "import_contact_csv",
+                "contact",
+                native_row_snapshot(&row)?,
+            )
+        }
+        "stock_location" => {
+            let row = ctx
+                .db
+                .stock_location()
+                .id()
+                .find(&record_id)
+                .ok_or("Imported stock location missing")?;
+            (
+                row.organization_id,
+                row.company_id,
+                "import_stock_location_csv",
+                "stock_location",
+                native_row_snapshot(&row)?,
+            )
+        }
+        "sale_order" => {
+            let row = ctx
+                .db
+                .sale_order()
+                .id()
+                .find(&record_id)
+                .ok_or("Imported Sales order missing")?;
+            (
+                row.organization_id,
+                Some(row.company_id),
+                "import_sale_order_csv",
+                "sale_order",
+                native_row_snapshot(&row)?,
+            )
+        }
+        "account_move" => {
+            let row = ctx
+                .db
+                .account_move()
+                .id()
+                .find(&record_id)
+                .ok_or("Imported entry missing")?;
+            (
+                row.organization_id,
+                Some(row.company_id),
+                "import_account_move_csv",
+                "account_move",
+                native_row_snapshot(&row)?,
+            )
+        }
+        "account_move_line" => {
+            let row = ctx
+                .db
+                .account_move_line()
+                .id()
+                .find(&record_id)
+                .ok_or("Imported journal line missing")?;
+            (
+                row.organization_id,
+                Some(row.company_id),
+                "import_account_move_line_csv",
+                "account_move_line",
+                native_row_snapshot(&row)?,
+            )
+        }
+        _ => return Err("Unsupported tracked import history source".into()),
     };
-    ctx.db.import_job_record().insert(ImportJobRecord {
-        id: 0,
-        organization_id: job.organization_id,
-        job_id,
-        table_name: table_name.to_string(),
-        record_id,
-        row_number,
-        create_date: ctx.timestamp,
-    });
+    if source_org != job.organization_id || job.table_name != table_name {
+        return Err("Import history source does not match its job".into());
+    }
+    record_import_receipt_row(ctx, &job, record_id, row_number);
+    let _staged_history = capture_private_business_audit(
+        ctx,
+        job.organization_id,
+        operation,
+        AuditLogParams {
+            company_id,
+            table_name: table,
+            record_id,
+            action: "CREATE",
+            old_values: None,
+            new_values: Some(snapshot),
+            changed_fields: vec![],
+            metadata: Some(
+                serde_json::json!({"import_job_id":job_id.to_string(),"import_row":row_number})
+                    .to_string(),
+            ),
+        },
+    )?;
+    Ok(())
 }
 
 /// Update the ImportJob with final counts after processing all rows.
@@ -985,9 +1119,10 @@ fn dispatch_tracked_import(
             organization_id,
             params.csv_data,
         ),
-        "hr_contract" => crate::data_ops::hr_imports::import_hr_contract_csv(
+        "hr_contract" => crate::data_ops::hr_imports::import_hr_contract_for_company(
             ctx,
             organization_id,
+            company_id,
             params.csv_data,
         ),
         "hr_leave_type" => crate::data_ops::hr_imports::import_hr_leave_type_csv(
@@ -995,9 +1130,12 @@ fn dispatch_tracked_import(
             organization_id,
             params.csv_data,
         ),
-        "hr_leave" => {
-            crate::data_ops::hr_imports::import_hr_leave_csv(ctx, organization_id, params.csv_data)
-        }
+        "hr_leave" => crate::data_ops::hr_imports::import_hr_leave_for_company(
+            ctx,
+            organization_id,
+            company_id,
+            params.csv_data,
+        ),
         "hr_payroll_structure" => crate::data_ops::hr_imports::import_hr_payroll_structure_csv(
             ctx,
             organization_id,
@@ -1008,9 +1146,10 @@ fn dispatch_tracked_import(
             organization_id,
             params.csv_data,
         ),
-        "hr_payslip" => crate::data_ops::hr_imports::import_hr_payslip_csv(
+        "hr_payslip" => crate::data_ops::hr_imports::import_hr_payslip_for_company(
             ctx,
             organization_id,
+            company_id,
             params.csv_data,
         ),
         "product_category" => crate::data_ops::inventory_imports::import_product_category_csv(
@@ -1114,7 +1253,7 @@ fn dispatch_tracked_import(
             organization_id,
             params.csv_data,
         ),
-        "sale_order" => crate::data_ops::sales_imports::import_sale_order_csv(
+        "sale_order" => crate::data_ops::sales_imports::import_tracked_sale_order_csv(
             ctx,
             organization_id,
             company()?,
@@ -1190,6 +1329,15 @@ pub fn import_csv_tracked(
     if params.entity != "product" && currency_id.is_some() {
         return Err("currency_id is not used by this import".to_string());
     }
+    if params
+        .csv_data
+        .starts_with(super::sales_workbook::PAYLOAD_PREFIX)
+    {
+        if params.entity != "sale_order" {
+            return Err("connected workbooks require the Sales order import owner".into());
+        }
+        super::sales_workbook::require_admin(ctx, organization_id)?;
+    }
     let sha256 = import_content_sha256(&params.csv_data);
     let expected = tracked_import_metadata(&params.request_id, &sha256, company_id, currency_id);
     let mut previous = HashSet::new();
@@ -1221,12 +1369,26 @@ pub fn import_csv_tracked(
             retry = Some(job.id);
         }
     }
+    let mut revision_changes = Vec::new();
     let job_id = if let Some(job_id) = retry {
         job_id
     } else {
         let entity = params.entity.clone();
         let file_name = params.file_name.clone();
-        dispatch_tracked_import(ctx, organization_id, company_id, currency_id, params)?;
+        if let Some(payload) = params
+            .csv_data
+            .strip_prefix(super::sales_workbook::PAYLOAD_PREFIX)
+        {
+            revision_changes = super::sales_workbook::apply(
+                ctx,
+                organization_id,
+                company_id.ok_or("workbook company is required")?,
+                &params.request_id,
+                payload,
+            )?;
+        } else {
+            dispatch_tracked_import(ctx, organization_id, company_id, currency_id, params)?;
+        }
         let job_id = exact_new_import_job_id(
             &previous,
             ctx.db
@@ -1268,7 +1430,7 @@ pub fn import_csv_tracked(
         });
         job_id
     };
-    write_audit_log_v2(
+    let submission_audit = write_audit_log_v2_returning(
         ctx,
         organization_id,
         AuditLogParams {
@@ -1290,6 +1452,15 @@ pub fn import_csv_tracked(
             metadata: Some(expected.to_string()),
         },
     );
+    if retry.is_none() {
+        super::import_history::persist_tracked_import_history(
+            ctx,
+            organization_id,
+            job_id,
+            &submission_audit,
+            revision_changes,
+        )?;
+    }
     Ok(())
 }
 
@@ -1542,6 +1713,22 @@ pub fn rollback_import_job(
     );
 
     Ok(())
+}
+
+/// Legacy assistant operations return no job ID. Retain the exact submitted
+/// bytes' digest on the terminal job, including jobs where every row failed.
+pub(super) fn finish_assistant_import(
+    ctx: &ReducerContext,
+    mut job: ImportJob,
+    imported_rows: u32,
+    error_rows: u32,
+    csv_data: &str,
+) {
+    job.metadata = Some(merge_import_sha256(
+        job.metadata.as_deref(),
+        &import_content_sha256(csv_data),
+    ));
+    finish_import_job(ctx, job, imported_rows, error_rows);
 }
 
 #[cfg(test)]

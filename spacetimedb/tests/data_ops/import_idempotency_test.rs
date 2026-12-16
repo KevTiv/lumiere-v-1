@@ -3,16 +3,60 @@
 use spacetimedb::{ReducerContext, Table};
 
 use crate::crm::contacts::contact;
-use crate::data_ops::crm_imports::import_contact_csv;
+use crate::data_ops::crm_imports::{import_contact_csv, import_lead_csv, import_opportunity_csv};
 use crate::data_ops::hr_imports::import_hr_payslip_csv;
 use crate::data_ops::import_mapping_templates::{
     finalize_import_assistant_job, FinalizeImportAssistantJobParams,
 };
-use crate::data_ops::import_tracker::{
-    import_content_sha256, import_job, import_job_error,
-};
+use crate::data_ops::import_tracker::{import_content_sha256, import_job, import_job_error};
+use crate::data_ops::inventory_imports::import_product_csv;
+use crate::data_ops::project_imports::import_task_csv;
+use crate::data_ops::sales_imports::{import_sale_order_csv, import_sale_order_line_csv};
 use crate::hr::payroll::hr_payslip;
 use crate::test_harness::{ensure_test_superuser, OrgFixture};
+
+pub fn test_legacy_assistant_job_digests(ctx: &ReducerContext) -> Result<(), String> {
+    ensure_test_superuser(ctx)?;
+    let fixture = OrgFixture::seed_minimal(ctx)?;
+    let org = fixture.organization_id;
+    let company = fixture.company_id;
+    // All six owners reject this row. Even a failed retry needs its own
+    // receipt so the assistant cannot attach a previous job's metadata.
+    let csv = "name,partner_id\r\n  ,0\r\n";
+    import_lead_csv(ctx, org, csv.into())?;
+    import_opportunity_csv(ctx, org, csv.into())?;
+    import_product_csv(ctx, org, fixture.currency_id, csv.into())?;
+    import_task_csv(ctx, org, company, csv.into())?;
+    import_sale_order_csv(ctx, org, company, csv.into())?;
+    import_sale_order_line_csv(ctx, org, company, csv.into())?;
+    let expected = serde_json::json!({ "sha256": import_content_sha256(csv) }).to_string();
+    for table in [
+        "lead",
+        "opportunity",
+        "product",
+        "project_task",
+        "sale_order",
+        "sale_order_line",
+    ] {
+        let count = ctx
+            .db
+            .import_job()
+            .import_job_by_org()
+            .filter(&org)
+            .filter(|job| {
+                job.table_name == table
+                    && job.status == "failed"
+                    && job.metadata.as_deref() == Some(expected.as_str())
+            })
+            .count();
+        if count != 1 {
+            return Err(format!(
+                "expected one exact failed {table} job, got {count}"
+            ));
+        }
+    }
+    Ok(())
+}
 
 fn payslip_count(ctx: &ReducerContext, organization_id: u64) -> usize {
     ctx.db
@@ -83,13 +127,17 @@ pub fn test_contact_assistant_import_replay_is_rejected_by_file_hash(
         .id()
         .find(&jobs[0].id)
         .ok_or("finalized assistant job missing")?;
-    let finalized_metadata = serde_json::from_str::<serde_json::Value>(
-        finalized.metadata.as_deref().unwrap_or("{}"),
-    )
-    .map_err(|error| format!("finalized metadata is invalid: {error}"))?;
-    if finalized_metadata.get("sha256").and_then(|value| value.as_str())
+    let finalized_metadata =
+        serde_json::from_str::<serde_json::Value>(finalized.metadata.as_deref().unwrap_or("{}"))
+            .map_err(|error| format!("finalized metadata is invalid: {error}"))?;
+    if finalized_metadata
+        .get("sha256")
+        .and_then(|value| value.as_str())
         != Some(file_sha256.as_str())
-        || finalized_metadata.get("ai_assisted").and_then(|value| value.as_bool()) != Some(true)
+        || finalized_metadata
+            .get("ai_assisted")
+            .and_then(|value| value.as_bool())
+            != Some(true)
     {
         return Err("assistant finalization erased or forged the exact file identity".to_string());
     }
@@ -190,9 +238,7 @@ pub fn test_payslip_import_replay_is_rejected_by_file_hash(
         ("locale", "1.234,56", "without locale grouping"),
         ("non-finite", "NaN", "finite number"),
     ] {
-        let file = format!(
-            "employee_id,struct_id,name,basic_wage\n1,1,COV22 {suffix},\"{value}\""
-        );
+        let file = format!("employee_id,struct_id,name,basic_wage\n1,1,COV22 {suffix},\"{value}\"");
         let jobs_before = job_count(ctx, org);
         let slips_before = payslip_count(ctx, org);
         import_hr_payslip_csv(ctx, org, file.clone())?;
@@ -236,28 +282,18 @@ pub fn test_payslip_import_replay_is_rejected_by_file_hash(
         "employee_id,struct_id,name,basic_wage\n1,1,COV22 unquoted locale,1.234,56".to_string();
     let jobs_before = job_count(ctx, org);
     let slips_before = payslip_count(ctx, org);
-    import_hr_payslip_csv(ctx, org, unquoted_locale.clone())?;
-    if payslip_count(ctx, org) != slips_before || job_count(ctx, org) != jobs_before + 1 {
-        return Err("unquoted locale money must create one failed job and no payslip".to_string());
+    let structural_error = import_hr_payslip_csv(ctx, org, unquoted_locale)
+        .err()
+        .ok_or("unquoted locale money must reject the structurally invalid file")?;
+    if structural_error != "csv record 2 has more fields than the header" {
+        return Err(format!(
+            "unquoted locale row lost its structural rejection: {structural_error}"
+        ));
     }
-    let unquoted_hash =
-        serde_json::json!({ "sha256": import_content_sha256(&unquoted_locale) }).to_string();
-    let unquoted_job = ctx
-        .db
-        .import_job()
-        .import_job_by_org()
-        .filter(&org)
-        .find(|job| job.metadata.as_deref() == Some(unquoted_hash.as_str()))
-        .ok_or("unquoted locale attempt must retain its exact failed job hash")?;
-    let structural_error = ctx
-        .db
-        .import_job_error()
-        .import_error_by_job()
-        .filter(&unquoted_job.id)
-        .next()
-        .ok_or("unquoted locale attempt must record a structural row error")?;
-    if !structural_error.error_message.contains("column count") {
-        return Err("unquoted locale row did not report its column mismatch".to_string());
+    if payslip_count(ctx, org) != slips_before || job_count(ctx, org) != jobs_before {
+        return Err(
+            "structurally invalid money must leave payslips and import jobs unchanged".to_string(),
+        );
     }
 
     // Structural errors are rejected before creating a job, so they cannot

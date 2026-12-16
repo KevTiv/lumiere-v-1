@@ -5,6 +5,8 @@
 //! return an excerpt for a source outside that scope, or for a passage whose
 //! access was revoked or whose content was deleted.
 
+mod history_reader;
+
 pub(crate) use lumiere_auth_context::CapabilityGrantBounds;
 use lumiere_auth_context::{ActorContext as ActorCredentials, CapabilityGrantEnvelope};
 use std::time::Duration;
@@ -28,6 +30,7 @@ use crate::{
     },
     orchestrator::review_queue::{build_queue, DEFAULT_QUEUE_LIMIT},
     state::AppState,
+    wire_decode::{row_string_with_alias as row_text, row_u64},
 };
 
 const ACTOR_GRANT_TIMEOUT: Duration = Duration::from_secs(3);
@@ -49,6 +52,14 @@ pub(crate) const RAG_EVIDENCE_RETRIEVE_CAPABILITY: &str = "ai.evidence.retrieve"
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct RunInspectionRequest {
     pub run_id: u64,
+    #[serde(default)]
+    pub metadata_only: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct RunExportRequest {
+    pub run_id: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -69,6 +80,23 @@ pub struct ProviderModelSummary {
 
 #[derive(Debug, Serialize, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+pub struct MeteredUsageTotal {
+    /// Only native billing units, never provider response content.
+    pub unit: String,
+    pub allowance: Option<u64>,
+    pub actual_units: Option<u64>,
+}
+
+#[derive(Debug, Serialize, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MeteredUsageSummary {
+    pub totals: Vec<MeteredUsageTotal>,
+    pub complete: bool,
+    pub truncated: bool,
+}
+
+#[derive(Debug, Serialize, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct RunEconomicsSummary {
     pub provider_models: Vec<ProviderModelSummary>,
     pub provider_models_truncated: bool,
@@ -82,6 +110,8 @@ pub struct RunEconomicsSummary {
     pub reserved_units: Option<u64>,
     pub settled_units: Option<u64>,
     pub truncated: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub metered_usage: Option<MeteredUsageSummary>,
 }
 
 #[derive(Debug, Serialize)]
@@ -107,7 +137,7 @@ pub struct RunEvidenceInspection {
     pub status: String,
     pub answer: Option<String>,
     pub step_count: u64,
-    pub tokens_used: u64,
+    pub tokens_used: Option<u64>,
     pub error_message: Option<String>,
     pub transcript: Vec<RunTranscriptStep>,
     pub contribution_ids: Vec<u64>,
@@ -115,6 +145,22 @@ pub struct RunEvidenceInspection {
     pub claims: Vec<Inspection>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub economics: Option<RunEconomicsSummary>,
+}
+
+impl RunEvidenceInspection {
+    /// The run review only needs identifiers, bounded tool metadata and usage.
+    fn metadata(&self) -> Value {
+        json!({
+            "runId": self.run_id,
+            "status": self.status,
+            "stepCount": self.step_count,
+            "tokensUsed": self.tokens_used,
+            "transcript": self.transcript,
+            "contributionIds": self.contribution_ids,
+            "claimIds": self.claim_ids,
+            "economics": self.economics,
+        })
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -125,7 +171,7 @@ pub struct RunHistoryItem {
     pub skill_id: u64,
     pub agent_id: u64,
     pub step_count: u64,
-    pub tokens_used: u64,
+    pub tokens_used: Option<u64>,
     pub started_at: String,
     pub completed_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -142,6 +188,7 @@ pub struct RunHistoryResponse {
 #[derive(Clone, Copy)]
 enum RunResponseShape {
     Inspection,
+    Metadata,
     Export,
 }
 
@@ -151,6 +198,7 @@ fn serialized_run_size(
 ) -> AppResult<usize> {
     let encoded = match shape {
         RunResponseShape::Inspection => serde_json::to_vec(inspection),
+        RunResponseShape::Metadata => serde_json::to_vec(&inspection.metadata()),
         RunResponseShape::Export => serde_json::to_vec(&json!({
             "schemaVersion": 1,
             "kind": "lumiere_run_evidence_export",
@@ -175,7 +223,7 @@ fn enforce_run_byte_bound(
     if !fits(inspection)? {
         inspection.economics = None;
     }
-    while !inspection.claims.is_empty() && !fits(inspection)? {
+    while !inspection.claim_ids.is_empty() && !fits(inspection)? {
         inspection.claims.pop();
         inspection.claim_ids.pop();
     }
@@ -233,15 +281,21 @@ async fn require_actor_grant_bounds(
     actor: &ActorCredentials,
     capability: &str,
 ) -> AppResult<CapabilityGrantBounds> {
+    let grants = current_actor_grants(state, actor).await?;
+    grants
+        .bounds_for(actor, capability)
+        .ok_or_else(|| AppError::Forbidden("evidence access is not permitted".into()))
+}
+
+pub(super) async fn current_actor_grants(
+    state: &AppState,
+    actor: &ActorCredentials,
+) -> AppResult<CapabilityGrantEnvelope> {
     let api_server_url =
         state.config.api_server_url.as_deref().ok_or_else(|| {
             AppError::Unavailable("acting-user authorization is unavailable".into())
         })?;
-    let grants =
-        fetch_actor_grants(&state.http, api_server_url, actor, ACTOR_GRANT_TIMEOUT).await?;
-    grants
-        .bounds_for(actor, capability)
-        .ok_or_else(|| AppError::Forbidden("evidence access is not permitted".into()))
+    fetch_actor_grants(&state.http, api_server_url, actor, ACTOR_GRANT_TIMEOUT).await
 }
 
 /// Re-check a BFF-supplied acting user's exact capability before a route reads
@@ -286,7 +340,7 @@ pub async fn post_inspect(
             .ok_or_else(|| {
                 AppError::BadRequest("nodeKey is required for a workflow step".into())
             })?;
-        inspect_workflow_step(state.stdb.as_ref(), viewer, req.id, node_key).await
+        inspect_workflow_step(evidence_reader(&state)?, viewer, req.id, node_key).await
     } else {
         if req.node_key.is_some() {
             return Err(AppError::BadRequest(
@@ -299,7 +353,7 @@ pub async fn post_inspect(
                     .into(),
             )
         })?;
-        inspect(state.stdb.as_ref(), viewer, target).await
+        inspect(evidence_reader(&state)?, viewer, target).await
     };
     let inspection = inspected.map_err(|error| {
         // A record outside the caller's scope reads as absent, not forbidden.
@@ -316,17 +370,11 @@ pub async fn post_inspect(
     Ok(response)
 }
 
-fn row_u64(row: &Value, camel: &str, snake: &str) -> Option<u64> {
-    row.get(camel)
-        .or_else(|| row.get(snake))
-        .and_then(|value| value.as_u64().or_else(|| value.as_str()?.parse().ok()))
-}
-
-fn row_text(row: &Value, camel: &str, snake: &str) -> Option<String> {
-    row.get(camel)
-        .or_else(|| row.get(snake))
-        .and_then(Value::as_str)
-        .map(str::to_string)
+fn evidence_reader(state: &AppState) -> AppResult<&stdb_client::StdbClient> {
+    state
+        .spend_read_stdb
+        .as_deref()
+        .ok_or_else(|| AppError::Internal("evidence reader is not configured".into()))
 }
 
 fn bounded_row_text(row: &Value, camel: &str, snake: &str, max: usize) -> Option<String> {
@@ -380,6 +428,20 @@ fn allowed_reservation_status(value: &str) -> bool {
     matches!(value, "reserved" | "settled" | "released")
 }
 
+fn row_matches_run(row: &Value, organization_id: u64, company_id: u64, run_id: u64) -> bool {
+    row_u64(row, "organizationId", "organization_id") == Some(organization_id)
+        && row_u64(row, "companyId", "company_id") == Some(company_id)
+        && row_u64(row, "runId", "run_id") == Some(run_id)
+}
+
+fn is_native_metered_row(row: &Value) -> bool {
+    // Native non-generation reservations deliberately have no LLM price snapshot.
+    // Model recognition also covers old projections that omit that sentinel.
+    row_u64(row, "priceSnapshotId", "price_snapshot_id") == Some(0)
+        || bounded_row_text(row, "model", "model", 128)
+            .is_some_and(|model| model == "mistral-embed" || model.starts_with("mistral-ocr-"))
+}
+
 fn economics_from_rows(
     organization_id: u64,
     company_id: u64,
@@ -413,6 +475,10 @@ fn economics_from_rows(
 
     let truncated =
         attempts.len() > MAX_RUN_ECONOMICS_ROWS || reservations.len() > MAX_RUN_ECONOMICS_ROWS;
+    let metered = attempts
+        .iter()
+        .chain(reservations.iter())
+        .any(|row| is_native_metered_row(row));
     let attempts = attempts.into_iter().take(MAX_RUN_ECONOMICS_ROWS);
     let reservations = reservations
         .into_iter()
@@ -423,18 +489,29 @@ fn economics_from_rows(
     let mut input_tokens = 0_u64;
     let mut output_tokens = 0_u64;
     let mut attempt_count = 0_u64;
+    let mut usage_complete = true;
     let mut outcome_unknown = false;
     for row in attempts {
         attempt_count = attempt_count.saturating_add(1);
-        input_tokens = input_tokens
-            .saturating_add(row_u64(row, "inputTokens", "input_tokens").unwrap_or_default());
-        output_tokens = output_tokens
-            .saturating_add(row_u64(row, "outputTokens", "output_tokens").unwrap_or_default());
+        match (
+            row_u64(row, "inputTokens", "input_tokens").and_then(|n| input_tokens.checked_add(n)),
+            row_u64(row, "outputTokens", "output_tokens")
+                .and_then(|n| output_tokens.checked_add(n)),
+        ) {
+            (Some(input), Some(output)) => {
+                input_tokens = input;
+                output_tokens = output;
+            }
+            _ => usage_complete = false,
+        }
         if let Some(status) = bounded_row_text(row, "status", "status", 32)
             .filter(|status| allowed_attempt_status(status))
         {
             outcome_unknown |= status == "outcome_unknown";
+            usage_complete &= matches!(status.as_str(), "succeeded" | "failed");
             attempt_statuses.insert(status);
+        } else {
+            usage_complete = false;
         }
         if let (Some(provider), Some(model)) = (
             bounded_row_text(row, "provider", "provider", 128),
@@ -489,13 +566,98 @@ fn economics_from_rows(
         attempt_statuses: attempt_statuses.into_iter().collect(),
         reservation_statuses: reservation_statuses.into_iter().collect(),
         outcome_unknown,
-        input_tokens: (!truncated).then_some(input_tokens),
-        output_tokens: (!truncated).then_some(output_tokens),
+        input_tokens: (!metered && !truncated && usage_complete).then_some(input_tokens),
+        output_tokens: (!metered && !truncated && usage_complete).then_some(output_tokens),
         currency,
         reserved_units: (!truncated).then_some(reserved_units),
         settled_units: (!truncated).then_some(settled_units),
         truncated,
+        metered_usage: metered.then_some(MeteredUsageSummary {
+            totals: vec![],
+            complete: false,
+            truncated,
+        }),
     })
+}
+
+/// Join only exact-run native meters to canonical reservations. Unknown,
+/// outstanding, malformed or truncated usage never becomes a zero total.
+fn apply_metered_usage(
+    summary: &mut RunEconomicsSummary,
+    organization_id: u64,
+    company_id: u64,
+    run_id: u64,
+    reservation_rows: &[Value],
+    meter_rows: &[Value],
+) {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    let rows = meter_rows
+        .iter()
+        .filter(|row| row_matches_run(row, organization_id, company_id, run_id))
+        .take(MAX_RUN_ECONOMICS_ROWS + 1)
+        .collect::<Vec<_>>();
+    if rows.is_empty() {
+        return;
+    }
+    summary.input_tokens = None;
+    summary.output_tokens = None;
+    let reservations = reservation_rows
+        .iter()
+        .filter(|row| row_matches_run(row, organization_id, company_id, run_id))
+        .filter(|row| is_native_metered_row(row))
+        .filter_map(|row| row_u64(row, "id", "id").map(|id| (id, row)))
+        .collect::<BTreeMap<_, _>>();
+    let truncated = summary.truncated || rows.len() > MAX_RUN_ECONOMICS_ROWS;
+    let mut complete = !truncated;
+    let mut seen = BTreeSet::new();
+    let mut totals = BTreeMap::<String, (Option<u64>, Option<u64>)>::new();
+    for row in rows.into_iter().take(MAX_RUN_ECONOMICS_ROWS) {
+        let Some(id) = row_u64(row, "reservationId", "reservation_id") else {
+            complete = false;
+            continue;
+        };
+        let Some(reservation) = reservations.get(&id).filter(|_| seen.insert(id)) else {
+            complete = false;
+            continue;
+        };
+        let unit = row_text(row, "unit", "unit").unwrap_or_default();
+        let model = row_text(row, "model", "model");
+        if !matches!(unit.as_str(), "tokens" | "pages")
+            || model != row_text(reservation, "model", "model")
+        {
+            complete = false;
+            continue;
+        }
+        let allowance = row_u64(row, "allowance", "allowance").filter(|units| *units > 0);
+        let actual = row_u64(row, "actualUnits", "actual_units")
+            .filter(|units| allowance.is_some_and(|allowance| *units <= allowance));
+        let settled = row_text(reservation, "status", "status").as_deref() == Some("settled");
+        complete &= allowance.is_some() && actual.is_some() && settled;
+        let total = totals.entry(unit).or_insert((Some(0), Some(0)));
+        total.0 = total
+            .0
+            .zip(allowance)
+            .and_then(|(total, value)| total.checked_add(value));
+        total.1 = total
+            .1
+            .zip(actual)
+            .and_then(|(total, value)| total.checked_add(value));
+        complete &= total.0.is_some() && total.1.is_some();
+    }
+    complete &= seen.len() == reservations.len() && !reservations.is_empty();
+    summary.metered_usage = Some(MeteredUsageSummary {
+        totals: totals
+            .into_iter()
+            .map(|(unit, (allowance, actual_units))| MeteredUsageTotal {
+                unit,
+                allowance: (!truncated).then_some(allowance).flatten(),
+                actual_units: complete.then_some(actual_units).flatten(),
+            })
+            .collect(),
+        complete,
+        truncated,
+    });
 }
 
 async fn load_run_economics(
@@ -517,28 +679,55 @@ async fn load_run_economics(
         .ok()?;
     let reservations = reader
         .query_sql(&format!(
-            "SELECT id, organization_id, company_id, run_id, provider, model, currency, reserved_units, settled_units, status FROM ai_spend_reservation_read WHERE organization_id = {organization_id} AND company_id = {company_id} AND run_id = {run_id} LIMIT {row_limit}"
+            "SELECT id, organization_id, company_id, run_id, provider, model, price_snapshot_id, currency, reserved_units, settled_units, status FROM ai_spend_reservation_read WHERE organization_id = {organization_id} AND company_id = {company_id} AND run_id = {run_id} LIMIT {row_limit}"
         ))
         .await
         .map_err(|error| tracing::warn!(%error, run_id, "run reservation economics unavailable"))
         .ok()?;
-    economics_from_rows(
+    let mut summary = economics_from_rows(
         organization_id,
         company_id,
         run_id,
         &attempts,
         &reservations,
-    )
+    )?;
+    if summary.metered_usage.is_none() {
+        return Some(summary);
+    }
+    // Older deployments may not have the native meter view. Preserve their
+    // monetary and legacy LLM summaries; recognized native meters stay unknown.
+    let meter_query = format!(
+        "SELECT reservation_id, organization_id, company_id, run_id, model, unit, allowance, actual_units FROM ai_metered_usage_read WHERE organization_id = {organization_id} AND company_id = {company_id} AND run_id = {run_id} LIMIT {row_limit}"
+    );
+    if let Ok(Ok(rows)) =
+        tokio::time::timeout(Duration::from_millis(250), reader.query_sql(&meter_query)).await
+    {
+        apply_metered_usage(
+            &mut summary,
+            organization_id,
+            company_id,
+            run_id,
+            &reservations,
+            &rows,
+        );
+    }
+    Some(summary)
 }
 
-fn redacted_step(row: &Value) -> Option<RunTranscriptStep> {
+fn redacted_step(row: &Value, metadata_only: bool) -> Option<RunTranscriptStep> {
     let row_count = row_u64(row, "outputRowCount", "output_row_count");
     let error_message = row_text(row, "errorMessage", "error_message");
+    let mut input_hash = row_text(row, "inputHash", "input_hash")?;
+    if metadata_only
+        && (input_hash.len() != 64 || !input_hash.bytes().all(|b| b.is_ascii_hexdigit()))
+    {
+        input_hash.clear();
+    }
     Some(RunTranscriptStep {
         id: row_u64(row, "id", "id")?,
         step_no: row_u64(row, "stepNo", "step_no")?,
         tool_name: row_text(row, "toolName", "tool_name")?,
-        input_hash: row_text(row, "inputHash", "input_hash")?,
+        input_hash,
         result_summary: if error_message.is_some() {
             "tool failed".to_string()
         } else if let Some(count) = row_count {
@@ -562,10 +751,16 @@ async fn inspect_run(
         return Err(AppError::BadRequest("runId is required".into()));
     }
     let grant = require_actor_grant_bounds(state, actor, INSPECT_CAPABILITY).await?;
+    let metadata_only = matches!(shape, RunResponseShape::Metadata);
+    let run_columns = if metadata_only {
+        "status, skill_id, step_count, tokens_used"
+    } else {
+        "status, skill_id, step_count, tokens_used, summary, error_message"
+    };
     let runs = state
         .stdb
         .query_sql(&format!(
-            "SELECT * FROM ai_agent_run WHERE organization_id = {} AND company_id = {} AND id = {} LIMIT 1",
+            "SELECT {run_columns} FROM ai_agent_run WHERE organization_id = {} AND company_id = {} AND id = {} LIMIT 1",
             actor.organization_id, actor.company_id, run_id
         ))
         .await
@@ -578,13 +773,13 @@ async fn inspect_run(
     let mut transcript = state
         .stdb
         .query_sql(&format!(
-            "SELECT * FROM ai_agent_run_step WHERE organization_id = {} AND run_id = {}",
+            "SELECT id, step_no, tool_name, input_hash, output_row_count, duration_ms, error_message FROM ai_agent_run_step WHERE organization_id = {} AND run_id = {}",
             actor.organization_id, run_id
         ))
         .await
         .map_err(|error| AppError::Internal(error.to_string()))?
         .iter()
-        .filter_map(redacted_step)
+        .filter_map(|row| redacted_step(row, metadata_only))
         .collect::<Vec<_>>();
     transcript.sort_by_key(|step| (step.step_no, step.id));
     let mut remaining_rows =
@@ -592,13 +787,10 @@ async fn inspect_run(
     transcript.truncate(MAX_RUN_TRANSCRIPT_STEPS.min(remaining_rows));
     remaining_rows = remaining_rows.saturating_sub(transcript.len());
 
-    let reader = state
-        .spend_read_stdb
-        .as_deref()
-        .ok_or_else(|| AppError::Internal("evidence reader is not configured".into()))?;
+    let reader = evidence_reader(state)?;
     let contributions = reader
         .query_sql(&format!(
-            "SELECT * FROM ai_evidence_contribution_read WHERE organization_id = {} AND company_id = {}",
+            "SELECT id, agent_run_id FROM ai_evidence_contribution_read WHERE organization_id = {} AND company_id = {}",
             actor.organization_id, actor.company_id
         ))
         .await
@@ -624,7 +816,7 @@ async fn inspect_run(
         .collect::<std::collections::BTreeSet<_>>();
     let claim_rows = reader
         .query_sql(&format!(
-            "SELECT * FROM ai_evidence_claim_read WHERE organization_id = {} AND company_id = {}",
+            "SELECT id, contribution_id FROM ai_evidence_claim_read WHERE organization_id = {} AND company_id = {}",
             actor.organization_id, actor.company_id
         ))
         .await
@@ -646,7 +838,10 @@ async fn inspect_run(
         let inspection = inspect(reader, viewer, InspectTarget::Claim(*claim_id))
             .await
             .map_err(|error| AppError::Internal(error.to_string()))?;
-        claims.push(inspection);
+        // The metadata projection uses the same source and claim access checks.
+        if !metadata_only {
+            claims.push(inspection);
+        }
     }
 
     let mut inspection = RunEvidenceInspection {
@@ -654,7 +849,7 @@ async fn inspect_run(
         status: row_text(&run, "status", "status").unwrap_or_else(|| "unknown".into()),
         answer: row_text(&run, "summary", "summary"),
         step_count: row_u64(&run, "stepCount", "step_count").unwrap_or_default(),
-        tokens_used: row_u64(&run, "tokensUsed", "tokens_used").unwrap_or_default(),
+        tokens_used: Some(row_u64(&run, "tokensUsed", "tokens_used").unwrap_or_default()),
         error_message: row_text(&run, "errorMessage", "error_message"),
         transcript,
         contribution_ids,
@@ -662,6 +857,14 @@ async fn inspect_run(
         claims,
         economics: load_run_economics(state, actor.organization_id, actor.company_id, run_id).await,
     };
+    if row_u64(&run, "skillId", "skill_id") == Some(0)
+        || inspection
+            .economics
+            .as_ref()
+            .is_some_and(|summary| summary.metered_usage.is_some())
+    {
+        inspection.tokens_used = None;
+    }
     enforce_run_byte_bound(&mut inspection, grant.max_bytes, shape)?;
     Ok(inspection)
 }
@@ -672,8 +875,17 @@ pub async fn post_run_inspect(
     Json(req): Json<RunInspectionRequest>,
 ) -> AppResult<Response> {
     let actor = ActorCredentials::from_headers(&headers)?;
-    let inspection = inspect_run(&state, &actor, req.run_id, RunResponseShape::Inspection).await?;
-    let mut response = Json(inspection).into_response();
+    let shape = if req.metadata_only {
+        RunResponseShape::Metadata
+    } else {
+        RunResponseShape::Inspection
+    };
+    let inspection = inspect_run(&state, &actor, req.run_id, shape).await?;
+    let mut response = if req.metadata_only {
+        Json(inspection.metadata()).into_response()
+    } else {
+        Json(inspection).into_response()
+    };
     response
         .headers_mut()
         .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
@@ -696,7 +908,8 @@ fn history_item_from_row(row: &Value) -> AppResult<RunHistoryItem> {
         skill_id: required_number("skillId", "skill_id")?,
         agent_id: required_number("agentId", "agent_id")?,
         step_count: required_number("stepCount", "step_count")?,
-        tokens_used: required_number("tokensUsed", "tokens_used")?,
+        tokens_used: (required_number("skillId", "skill_id")? != 0)
+            .then_some(required_number("tokensUsed", "tokens_used")?),
         started_at: bounded_row_display(row, "startedAt", "started_at", 128)
             .filter(|value| !value.is_empty())
             .ok_or_else(|| AppError::Internal("run history row is missing startedAt".into()))?,
@@ -728,31 +941,46 @@ pub async fn post_run_history(
     if limit == 0 {
         return Err(AppError::Forbidden("run history row grant is empty".into()));
     }
-    let cursor_clause = before_run_id
-        .map(|id| format!(" AND id < {id}"))
-        .unwrap_or_default();
-    let query_limit = limit.saturating_add(1);
-    let mut rows = state
-        .stdb
-        .query_sql(&format!(
-            "SELECT id, status, skill_id, agent_id, step_count, tokens_used, started_at, completed_at FROM ai_agent_run WHERE organization_id = {} AND company_id = {}{} ORDER BY id DESC LIMIT {}",
-            actor.organization_id, actor.company_id, cursor_clause, query_limit
-        ))
-        .await
-        .map_err(|error| AppError::Internal(format!("read run history: {error}")))?;
-    let mut has_more = rows.len() > limit;
-    rows.truncate(limit);
+    let page = history_reader::read_run_history(
+        &state.stdb,
+        actor.organization_id,
+        actor.company_id,
+        before_run_id,
+        limit,
+    )
+    .await?;
+    let mut has_more = page.has_more;
+    let rows = page.rows;
     let mut runs = Vec::with_capacity(rows.len());
     for row in rows {
         runs.push(history_item_from_row(&row)?);
     }
     let organization_id = actor.organization_id;
     let company_id = actor.company_id;
+    // Economics are optional. Bound the whole enrichment phase, not each row:
+    // a slow provider ledger must not consume the API's 15s forward timeout.
+    let economics_deadline = tokio::time::Instant::now() + Duration::from_secs(2);
     let runs = stream::iter(runs.into_iter().map(|mut item| {
         let state = &state;
         async move {
-            item.economics =
-                load_run_economics(state, organization_id, company_id, item.run_id).await;
+            item.economics = if tokio::time::Instant::now() < economics_deadline {
+                tokio::time::timeout_at(
+                    economics_deadline,
+                    load_run_economics(state, organization_id, company_id, item.run_id),
+                )
+                .await
+                .ok()
+                .flatten()
+            } else {
+                None
+            };
+            if item
+                .economics
+                .as_ref()
+                .is_some_and(|summary| summary.metered_usage.is_some())
+            {
+                item.tokens_used = None;
+            }
             item
         }
     }))
@@ -798,7 +1026,7 @@ pub async fn post_run_history(
 pub async fn post_run_export(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Json(req): Json<RunInspectionRequest>,
+    Json(req): Json<RunExportRequest>,
 ) -> AppResult<Response> {
     let actor = ActorCredentials::from_headers(&headers)?;
     let inspection = inspect_run(&state, &actor, req.run_id, RunResponseShape::Export).await?;
@@ -829,7 +1057,7 @@ pub async fn post_review_queue(
         company_id: actor.company_id,
         actor_identity: ActorIdentity::parse(&actor.identity),
     };
-    let queue = build_queue(state.stdb.as_ref(), viewer, DEFAULT_QUEUE_LIMIT)
+    let queue = build_queue(evidence_reader(&state)?, viewer, DEFAULT_QUEUE_LIMIT)
         .await
         .map_err(|error| AppError::Internal(error.to_string()))?;
     let mut response = Json(queue).into_response();
@@ -887,7 +1115,7 @@ mod route_tests {
 
     #[test]
     fn run_transcript_never_exposes_raw_tool_output() {
-        let step = redacted_step(&json!({
+        let row = json!({
             "id": 1,
             "stepNo": 2,
             "toolName": "erp.search",
@@ -896,13 +1124,46 @@ mod route_tests {
             "outputRowCount": 3,
             "durationMs": 17,
             "errorMessage": null
-        }))
-        .expect("redacted step");
+        });
+        let step = redacted_step(&row, false).expect("redacted step");
         let encoded = serde_json::to_value(step).expect("serialize");
         assert_eq!(encoded["resultSummary"], "3 row(s)");
         assert_eq!(encoded["inputHash"], "abc123");
         assert!(encoded.get("outputSummary").is_none());
         assert!(!encoded.to_string().contains("customer secret"));
+        assert!(redacted_step(&row, true).unwrap().input_hash.is_empty());
+    }
+
+    #[test]
+    fn run_metadata_omits_authored_content_and_bounds_visible_claim_references() {
+        let mut inspection = RunEvidenceInspection {
+            run_id: 7,
+            status: "completed".into(),
+            step_count: 0,
+            tokens_used: Some(12),
+            answer: Some("private answer".into()),
+            error_message: Some("private error".into()),
+            transcript: vec![],
+            contribution_ids: vec![9],
+            claim_ids: vec![],
+            claims: vec![],
+            economics: None,
+        };
+        let bound = serialized_run_size(&inspection, RunResponseShape::Metadata).unwrap() as u64;
+        inspection.claim_ids = vec![1, 2, 3];
+        let metadata = inspection.metadata();
+        assert_eq!(metadata["claimIds"], json!([1, 2, 3]));
+        assert_eq!(metadata["contributionIds"], json!([9]));
+        for field in ["answer", "errorMessage", "claims"] {
+            assert!(metadata.get(field).is_none());
+        }
+        enforce_run_byte_bound(&mut inspection, bound, RunResponseShape::Metadata).unwrap();
+        assert!(inspection.claim_ids.is_empty());
+        assert_eq!(inspection.contribution_ids, vec![9]);
+        assert_eq!(
+            serialized_run_size(&inspection, RunResponseShape::Metadata).unwrap() as u64,
+            bound
+        );
     }
 
     #[test]
@@ -912,7 +1173,7 @@ mod route_tests {
             status: "completed".to_string(),
             answer: Some("sensitive answer".repeat(50)),
             step_count: 1,
-            tokens_used: 20,
+            tokens_used: Some(20),
             error_message: None,
             transcript: vec![RunTranscriptStep {
                 id: 1,
@@ -943,6 +1204,7 @@ mod route_tests {
                 reserved_units: Some(10),
                 settled_units: Some(10),
                 truncated: false,
+                metered_usage: None,
             }),
         };
         let minimal = RunEvidenceInspection {
@@ -950,7 +1212,7 @@ mod route_tests {
             status: "completed".to_string(),
             answer: None,
             step_count: 1,
-            tokens_used: 20,
+            tokens_used: Some(20),
             error_message: None,
             transcript: vec![],
             contribution_ids: vec![],
@@ -1337,8 +1599,8 @@ mod route_tests {
         ];
         let summary = economics_from_rows(7, 9, 42, &attempts, &reservations).expect("economics");
         assert_eq!(summary.attempt_count, Some(2));
-        assert_eq!(summary.input_tokens, Some(100));
-        assert_eq!(summary.output_tokens, Some(20));
+        assert_eq!(summary.input_tokens, None);
+        assert_eq!(summary.output_tokens, None);
         assert_eq!(summary.currency.as_deref(), Some("USD"));
         assert_eq!(summary.reserved_units, Some(90));
         assert_eq!(summary.settled_units, Some(30));
@@ -1354,6 +1616,163 @@ mod route_tests {
         assert!(!encoded.contains("secret"));
         assert!(!encoded.contains("private network detail"));
         assert!(!encoded.contains("foreign"));
+    }
+
+    #[test]
+    fn incomplete_provider_usage_never_becomes_zero_or_an_overflowed_total() {
+        let known = json!({"organizationId": 7, "companyId": 9, "runId": 42,
+            "status": "succeeded", "inputTokens": 6173, "outputTokens": 449});
+        let summary = economics_from_rows(7, 9, 42, &[known.clone()], &[]).expect("usage");
+        assert_eq!(summary.input_tokens, Some(6173));
+        assert_eq!(summary.output_tokens, Some(449));
+        for bad in [
+            json!({"inputTokens": null}),
+            json!({"inputTokens": -1}),
+            json!({"status": "dispatched"}),
+            json!({"status": "unrecognized"}),
+        ] {
+            let mut row = known.clone();
+            row.as_object_mut()
+                .expect("object")
+                .extend(bad.as_object().expect("patch").clone());
+            let summary = economics_from_rows(7, 9, 42, &[row], &[]).expect("usage");
+            assert_eq!(summary.input_tokens, None);
+            assert_eq!(summary.output_tokens, None);
+        }
+        let mut huge = known.clone();
+        huge["inputTokens"] = json!(u64::MAX);
+        let summary = economics_from_rows(7, 9, 42, &[known, huge], &[]).expect("usage");
+        assert_eq!(summary.input_tokens, None);
+    }
+
+    #[test]
+    fn native_metered_usage_is_exact_scoped_and_never_exports_private_output() {
+        let attempts = vec![json!({"organizationId":7,"companyId":9,"runId":42,
+            "provider":"mistral","model":"mistral-ocr-2505","status":"succeeded",
+            "inputTokens":0,"outputTokens":0})];
+        let reservations = vec![json!({"id":90,"organizationId":7,"companyId":9,"runId":42,
+            "model":"mistral-ocr-2505","priceSnapshotId":0,"status":"settled",
+            "currency":"USD","reservedUnits":50,"settledUnits":30})];
+        let meters = vec![
+            json!({"reservationId":90,"organizationId":7,"companyId":9,"runId":42,
+                "model":"mistral-ocr-2505","unit":"pages","allowance":5,"actualUnits":3,
+                "resultJson":"private document text","actorIdentity":"private identity","requestKey":"private key"}),
+            json!({"reservationId":91,"organizationId":8,"companyId":9,"runId":42,
+                "model":"foreign","unit":"pages","allowance":99,"actualUnits":99}),
+        ];
+        let mut summary = economics_from_rows(7, 9, 42, &attempts, &reservations).unwrap();
+        // Even before native metadata is available, LLM token0 is not usage.
+        assert_eq!(summary.input_tokens, None);
+        assert_eq!(summary.output_tokens, None);
+        assert!(!summary.metered_usage.as_ref().unwrap().complete);
+        apply_metered_usage(&mut summary, 7, 9, 42, &reservations, &meters);
+        let usage = summary.metered_usage.as_ref().unwrap();
+        assert!(usage.complete);
+        assert_eq!(
+            usage.totals,
+            vec![MeteredUsageTotal {
+                unit: "pages".into(),
+                allowance: Some(5),
+                actual_units: Some(3)
+            }]
+        );
+        assert_eq!(summary.settled_units, Some(30));
+        let encoded = serde_json::to_string(&summary).unwrap();
+        for forbidden in [
+            "private",
+            "resultJson",
+            "actorIdentity",
+            "requestKey",
+            "foreign",
+        ] {
+            assert!(!encoded.contains(forbidden), "{forbidden}");
+        }
+    }
+
+    #[test]
+    fn native_usage_missing_pending_or_malformed_never_claims_a_complete_total() {
+        let reservation = json!({"id":90,"organizationId":7,"companyId":9,"runId":42,
+            "model":"mistral-embed","priceSnapshotId":0,"status":"settled",
+            "currency":"USD","reservedUnits":50,"settledUnits":30});
+        let meter = json!({"reservationId":90,"organizationId":7,"companyId":9,"runId":42,
+            "model":"mistral-embed","unit":"tokens","allowance":100,"actualUnits":75});
+        let missing = economics_from_rows(7, 9, 42, &[], &[reservation.clone()]).unwrap();
+        assert!(missing.metered_usage.as_ref().unwrap().totals.is_empty());
+        assert_eq!(missing.input_tokens, None);
+        assert_eq!(missing.settled_units, Some(30));
+        for patch in [
+            json!({"actualUnits":null}),
+            json!({"actualUnits":101}),
+            json!({"reservationId":91}),
+            json!({"unit":"requests"}),
+            json!({"model":"other"}),
+            json!({"allowance":null}),
+        ] {
+            let mut row = meter.clone();
+            row.as_object_mut()
+                .unwrap()
+                .extend(patch.as_object().unwrap().clone());
+            let mut summary = missing.clone();
+            apply_metered_usage(&mut summary, 7, 9, 42, &[reservation.clone()], &[row]);
+            let usage = summary.metered_usage.unwrap();
+            assert!(!usage.complete);
+            assert!(usage
+                .totals
+                .iter()
+                .all(|total| total.actual_units.is_none()));
+        }
+        let mut pending = reservation.clone();
+        pending["status"] = json!("reserved");
+        let mut summary = missing.clone();
+        apply_metered_usage(&mut summary, 7, 9, 42, &[pending], &[meter.clone()]);
+        assert!(!summary.metered_usage.as_ref().unwrap().complete);
+        let mut complete = missing.clone();
+        apply_metered_usage(
+            &mut complete,
+            7,
+            9,
+            42,
+            &[reservation.clone()],
+            &[meter.clone()],
+        );
+        assert_eq!(
+            complete.metered_usage.unwrap().totals[0].actual_units,
+            Some(75)
+        );
+        let mut duplicate = missing.clone();
+        apply_metered_usage(
+            &mut duplicate,
+            7,
+            9,
+            42,
+            &[reservation.clone()],
+            &[meter.clone(), meter.clone()],
+        );
+        assert!(!duplicate.metered_usage.unwrap().complete);
+        let mut truncated = missing;
+        apply_metered_usage(
+            &mut truncated,
+            7,
+            9,
+            42,
+            &[reservation],
+            &vec![meter; MAX_RUN_ECONOMICS_ROWS + 1],
+        );
+        let usage = truncated.metered_usage.unwrap();
+        assert!(usage.truncated);
+        assert!(!usage.complete);
+        assert!(usage
+            .totals
+            .iter()
+            .all(|total| total.allowance.is_none() && total.actual_units.is_none()));
+    }
+
+    #[test]
+    fn native_accounting_history_never_exposes_the_run_token_placeholder() {
+        let item = history_item_from_row(&json!({"id":42,"status":"completed","skillId":0,
+            "agentId":7,"stepCount":0,"tokensUsed":0,"startedAt":"2026-11-04"}))
+        .unwrap();
+        assert_eq!(item.tokens_used, None);
     }
 
     #[test]

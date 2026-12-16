@@ -40,6 +40,22 @@ async function queryRows<T>(page: Page, path: string): Promise<T[]> {
   return result.data!
 }
 
+async function appendToParagraph(page: Page, paragraph: Locator, text: string) {
+  await paragraph.click()
+  // End stops at the visual line boundary when this paragraph wraps. Select
+  // its actual end through the browser, without changing the editor's content.
+  await paragraph.evaluate((element) => {
+    const selection = window.getSelection()
+    if (!selection) throw new Error("Browser selection is unavailable")
+    const range = document.createRange()
+    range.selectNodeContents(element)
+    range.collapse(false)
+    selection.removeAllRanges()
+    selection.addRange(range)
+  })
+  await page.keyboard.insertText(text)
+}
+
 async function templates(page: Page): Promise<DocumentTemplateRow[]> {
   return queryRows<DocumentTemplateRow>(page, "/api/query/document-templates")
 }
@@ -86,17 +102,25 @@ async function assertOrdinarySession(page: Page, identity: string, canWriteTempl
   expect(access.fieldAccess.rolePermissions.includes("document_template:write")).toBe(canWriteTemplates)
 }
 
+function templatePanel(page: Page): Locator {
+  return page.getByTestId("module-panel-documents-document-templates")
+}
+
 async function openTemplates(page: Page): Promise<Locator> {
   await gotoModule(page, "/documents?tab=document-templates", "documents")
   await selectModuleTab(page, "documents", "document-templates")
-  const panel = page.getByTestId("module-panel-documents-document-templates")
+  const panel = templatePanel(page)
   await expect(panel.getByRole("textbox", { name: "Search records", exact: true })).toBeVisible()
   return panel
 }
 
+async function searchTemplates(panel: Locator, name: string) {
+  await panel.getByRole("textbox", { name: "Search records", exact: true }).fill(name)
+}
+
 async function chooseTemplate(page: Page, row: DocumentTemplateRow): Promise<Locator> {
-  const panel = page.getByTestId("module-panel-documents-document-templates")
-  await panel.getByRole("textbox", { name: "Search records", exact: true }).fill(row.name ?? "")
+  const panel = templatePanel(page)
+  await searchTemplates(panel, row.name ?? "")
   await selectEntityRowById(page, row.id)
   return panel
 }
@@ -178,7 +202,7 @@ test.describe("Document template studio", { tag: ["@p0", "@document-templates"] 
   // Bound individual actions so a blocked control retains its locator/call log.
   test.use({ actionTimeout: 30_000, navigationTimeout: 45_000 })
 
-  test("ordinary staff author, manage and reuse formatted text in a persisted CRM modal", async ({ browser, page: owner }) => {
+  test("ordinary staff author, manage and reuse formatted text in a persisted CRM modal", { tag: "@aside-fit" }, async ({ browser, page: owner }) => {
     test.setTimeout(300_000)
     const companyId = await fetchDefaultCompanyId(owner)
     const author = await provisionActor(owner, "template-author", TEMPLATE_AUTHOR, companyId)
@@ -210,6 +234,23 @@ test.describe("Document template studio", { tag: ["@p0", "@document-templates"] 
       await editCanvasHeading(page, dialog, heading)
       await dialog.getByRole("button", { name: "Table", exact: true }).click()
       await expect(canvas.locator("table")).toHaveCount(1)
+      await canvas.locator("h2").click()
+      await page.setViewportSize({ width: 600, height: 800 })
+      const libraryToggle = dialog.getByRole("button", { name: "Toggle block library", exact: true })
+      await libraryToggle.press("Enter")
+      await expect(libraryToggle).toHaveAttribute("aria-expanded", "true")
+      await dialog.getByRole("button", { name: "Close block library", exact: true }).press("Enter")
+      await expect(libraryToggle).toBeFocused()
+
+      const propertiesToggle = dialog.getByRole("button", { name: "Toggle properties panel", exact: true })
+      await propertiesToggle.press("Enter")
+      await expect(propertiesToggle).toHaveAttribute("aria-expanded", "true")
+      await expect(dialog.getByRole("button", { name: "Edit text", exact: true })).toBeEnabled()
+      await dialog.getByRole("button", { name: "Close properties panel", exact: true }).press("Enter")
+      await expect(propertiesToggle).toBeFocused()
+      await expect(canvas.locator("h2")).toHaveText(heading)
+      await expect(canvas.locator("table")).toHaveCount(1)
+      await page.setViewportSize({ width: 1600, height: 1000 })
       await saveDesigner(page, dialog, "Save template", "create_document_template")
 
       const created = await templateNamed(page, name)
@@ -271,9 +312,7 @@ test.describe("Document template studio", { tag: ["@p0", "@document-templates"] 
       await expect(editor.locator("h2")).toHaveText(editedHeading)
       await expect(editor.locator("ul li")).toHaveCount(3)
       await expect(editor.locator("table")).toHaveCount(1)
-      await editor.locator("p").filter({ hasText: "Describe the agreed objectives" }).click()
-      await page.keyboard.press("End")
-      await page.keyboard.insertText(` ${customerNote}`)
+      await appendToParagraph(page, editor.locator("p").filter({ hasText: "Describe the agreed objectives" }), ` ${customerNote}`)
       await expect(editor).toContainText(customerNote)
       const createdContact = page.waitForResponse((response) => matchesOperationResponse(response, "create_contact"), { timeout: 30_000 })
       await submitForm(page, "new-contact")
@@ -293,9 +332,8 @@ test.describe("Document template studio", { tag: ["@p0", "@document-templates"] 
       await expect(reopened.locator("ul li")).toHaveCount(3)
       await expect(reopened.locator("table")).toHaveCount(1)
       await expect(reopened).toContainText(customerNote)
-      await reopened.locator("p").filter({ hasText: customerNote }).click()
-      await page.keyboard.press("End")
-      await page.keyboard.insertText(` ${followupNote}`)
+      await appendToParagraph(page, reopened.locator("p").filter({ hasText: customerNote }), ` ${followupNote}`)
+      await expect(reopened).toContainText(`${customerNote} ${followupNote}`)
       const updatedContact = page.waitForResponse((response) => matchesOperationResponse(response, "update_contact_details"), { timeout: 30_000 })
       await Promise.all([
         submitForm(page, "edit-contact-details"),
@@ -310,6 +348,7 @@ test.describe("Document template studio", { tag: ["@p0", "@document-templates"] 
       await expect(reopened.locator("table")).toHaveCount(1)
       await expect(reopened).toContainText(customerNote)
       await expect(reopened).toContainText(followupNote)
+      await expect(reopened).toContainText(`${customerNote} ${followupNote}`)
       // Applying and editing a template changes the business record, not the saved template.
       expect(templateBody(await templateById(page, edited.id))).toBe(templateBody(edited))
       expect((await templateById(page, edited.id)).metadata).toBe(edited.metadata)
@@ -374,7 +413,14 @@ test.describe("Document template studio", { tag: ["@p0", "@document-templates"] 
       })
       expect(deniedCreate.status, deniedCreate.error).toBe(403)
       const panel = await openTemplates(page)
-      await chooseTemplate(page, before)
+      await searchTemplates(panel, ownName)
+      const row = panel.getByTestId(`entity-row-${ownId}`)
+      await expect(row).toBeVisible()
+      await expect(row.getByRole("cell", { name: ownName, exact: true })).toBeVisible()
+      // Readers have no checkbox because they have no actions that require selection.
+      await expect(row.getByRole("checkbox", { name: "Select row" })).toHaveCount(0)
+      await row.press("Enter")
+      await expect(row).toHaveAttribute("aria-selected", "true")
       for (const action of ["design", "edit", "duplicate", "deactivate", "reactivate"]) {
         await expect(panel.getByTestId(`entity-action-${action}-document-template`)).toHaveCount(0)
       }

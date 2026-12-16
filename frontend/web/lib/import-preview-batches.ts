@@ -1,5 +1,7 @@
 import type { ImportPreviewResponse } from "@lumiere/query-hooks/hooks/ai-import-mapping"
 
+import { addProductPricePreview, gatewayPriceMapping, nativePriceChoices, productPriceColumns } from "./guided-product-mapping"
+
 export const IMPORT_PREVIEW_BATCH_SIZE = 100
 
 type PreviewBatchInput = {
@@ -24,6 +26,8 @@ export async function previewAllImportRows(
 ): Promise<ImportPreviewResponse> {
   if (input.rows.length === 0) throw new Error("The import has no data rows to preview.")
 
+  const prices = input.targetEntity === "product" ? productPriceColumns(input.headers, input.mapping) : null
+  const mapping = gatewayPriceMapping(input.targetEntity, input.mapping)
   const batches: Array<{ offset: number; rows: string[][] }> = []
   for (let offset = 0; offset < input.rows.length; offset += IMPORT_PREVIEW_BATCH_SIZE) {
     batches.push({ offset, rows: input.rows.slice(offset, offset + IMPORT_PREVIEW_BATCH_SIZE) })
@@ -42,9 +46,15 @@ export async function previewAllImportRows(
   for (const batch of batches) {
     const result = await previewBatch({
       ...input,
+      mapping,
       rows: batch.rows,
       maxRows: batch.rows.length,
     })
+    // A column decision invalidates every row, including earlier batches.
+    if (result.mapping_choices?.length) return {
+      ...result, rows: [],
+      mapping_choices: prices ? nativePriceChoices(result.mapping_choices) : result.mapping_choices,
+    }
     if (result.rows.length !== batch.rows.length) {
       throw new Error(
         `Preview covered ${batch.offset + result.rows.length} of ${input.rows.length} rows. Import was blocked so no unpreviewed rows are submitted.`,
@@ -69,6 +79,7 @@ export async function previewAllImportRows(
     for (const warning of result.warnings) warningSet.add(warning)
   }
 
+  if (prices) addProductPricePreview(merged, input.rows, prices)
   merged.warnings = [...warningSet]
   return merged
 }

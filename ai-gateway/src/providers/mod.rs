@@ -8,6 +8,7 @@ pub mod handoff;
 pub mod instance;
 pub mod llm;
 pub mod parser;
+pub(crate) mod privacy;
 pub mod vision;
 pub mod web_search;
 
@@ -54,6 +55,12 @@ pub async fn check_readiness(config: &Config, http: &reqwest::Client) -> Result<
 }
 
 fn validate_configuration(config: &Config) -> Result<()> {
+    if !["disabled", "mistral", "ollama", "gemini"].contains(&config.embedding_provider.as_str()) {
+        return Err(anyhow!("unsupported embedding provider"));
+    }
+    if !["disabled", "mistral", "ollama"].contains(&config.vision_provider.as_str()) {
+        return Err(anyhow!("unsupported vision provider"));
+    }
     match config.embedding_provider.as_str() {
         "mistral" if missing(config.mistral_api_key.as_deref()) => {
             return Err(anyhow!("embedding provider credentials are unavailable"));
@@ -207,7 +214,7 @@ pub(super) mod readiness_tests {
         check_readiness(&config, &http)
             .await
             .expect("chat-only readiness");
-        let providers = factory::build(&config, http).expect("disabled provider instances");
+        let providers = factory::build(&config).expect("disabled provider instances");
         assert!(!config.embedding_enabled());
         assert_eq!(config.embedding_model_name(), "disabled");
         assert_eq!(providers.embedder.name(), "disabled");
@@ -234,7 +241,7 @@ pub(super) mod readiness_tests {
             .is_err());
     }
 
-    pub(super) fn test_config() -> Config {
+    pub(crate) fn test_config() -> Config {
         Config {
             port: 8080,
             internal_secret: None,
@@ -272,6 +279,8 @@ pub(super) mod readiness_tests {
             kong_llm_service_token: None,
             kong_llm_readiness_url: None,
             vision_provider: "ollama".into(),
+            mistral_ocr_model: String::new(),
+            mistral_ocr_max_pages: 20,
             document_parser: "plaintext".into(),
             unstructured_url: "http://parser".into(),
             unstructured_api_key: None,

@@ -1,10 +1,16 @@
 "use client"
 
+import { paymentDirection, paymentProviderCode, paymentTransactionStatus } from "@lumiere/erp-shared/state-registry"
 import { operationalLabel } from "./operational-labels"
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { ArrowLeftRightIcon, Building2Icon, CircleDollarSignIcon, FileUpIcon, PlusIcon, ReceiptTextIcon, RotateCcwIcon, SendIcon, Trash2Icon } from "lucide-react"
 
+import { useQuery } from "@tanstack/react-query"
+import { useErpSession } from "@lumiere/erp-session"
+import { useRBAC } from "@lumiere/ui/lib/rbac-context"
+import { fetchQueryList } from "@lumiere/query-hooks/http"
+import { paymentFileChoices } from "../../../lib/payment-review"
 import { useTranslation } from "@lumiere/i18n"
 import {
   allocateOperationalPaymentForm,
@@ -15,6 +21,8 @@ import {
   stageBankStatementImportForm,
 } from "@lumiere/ui/lib/accounting-form-configs"
 import { mergeFieldDefaultValues, mergeSelectOptionsForFields } from "@lumiere/ui/lib/form-config-merge"
+import { mergeModuleStates, moduleQueryState, type ModuleDataState } from "@lumiere/ui/lib/module-data-state"
+import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import { RuntimeFormModal } from "../../../../packages/ui/src/forms/runtime-form-modal"
 import {
   useAllocatePaymentTransaction,
@@ -49,6 +57,16 @@ import { PaymentAllocationReview, StatementImportReview, type SubmittedAllocatio
 
 type Row = Record<string, unknown>
 
+const NO_ROWS: Row[] = []
+const NO_STATEMENT_IMPORTS = { imports: NO_ROWS, lines: NO_ROWS }
+
+function PaymentSourceNotice({ state }: { state: ModuleDataState }) {
+  const { t } = useTranslation()
+  return state.status === "loading"
+    ? <p role="status">{t("common.loading")}</p>
+    : <ModuleDataNotice state={mergeModuleStates([state])} />
+}
+
 function stringValue(value: unknown): string {
   return typeof value === "string" ? value.trim() : ""
 }
@@ -66,12 +84,6 @@ function idList(value: unknown): bigint[] {
     .map((part) => BigInt(part))
 }
 
-function enumName(value: unknown): string {
-  return value != null && typeof value === "object" && "tag" in value
-    ? String((value as { tag: unknown }).tag)
-    : String(value ?? "")
-}
-
 function enumValue<T>(tag: string): T {
   return { tag } as T
 }
@@ -80,7 +92,7 @@ function rowId(row: Row): bigint | null {
   return asId(row.id)
 }
 
-function statusVariant(status: string) {
+function statusVariant(status: string | undefined) {
   if (status === "Posted") return "default" as const
   if (status === "Reversed" || status === "Voided") return "destructive" as const
   return "secondary" as const
@@ -120,16 +132,29 @@ export function PaymentOperationsPanel({
   const { t } = useTranslation()
   const organization = BigInt(organizationId)
   const accountsRead = usePaymentAccounts(organization)
-  const { data: accounts = [], isLoading: accountsLoading } = accountsRead
+  const accountsState = moduleQueryState({ ...accountsRead, isLoading: accountsRead.isPending })
+  const accounts = accountsState.status === "ready" ? accountsRead.data ?? NO_ROWS : NO_ROWS
   const transactionsRead = usePaymentTransactions(organization)
-  const { data: transactions = [], isLoading: transactionsLoading } = transactionsRead
+  const transactionsState = moduleQueryState({ ...transactionsRead, isLoading: transactionsRead.isPending })
+  const transactions = transactionsState.status === "ready" ? transactionsRead.data ?? NO_ROWS : NO_ROWS
   const reconciliationsRead = usePaymentReconciliations(organization)
   const { data: reconciliations = [] } = reconciliationsRead
   const allocationBalances = usePaymentAllocationBalances(organization, companyId)
   const { data: reversals = [] } = usePaymentReversals(organization)
   const { data: fees = [] } = usePaymentFees(organization)
   const statementImportsRead = useBankStatementImports(organization, companyId)
-  const { data: statementImportWorkspace = { imports: [], lines: [] }, isLoading: statementImportsLoading } = statementImportsRead
+  // A successful response carries both the import headers and their validation lines.
+  const statementImportsState = moduleQueryState({
+    ...statementImportsRead,
+    isLoading: statementImportsRead.isPending,
+    data: statementImportsRead.data?.imports,
+  })
+  const statementImportWorkspace = statementImportsState.status === "ready"
+    ? statementImportsRead.data ?? NO_STATEMENT_IMPORTS
+    : NO_STATEMENT_IMPORTS
+  const canAddAccount = scopeAvailable && accountsState.status === "ready"
+  const canRecordPayment = canAddAccount && transactionsState.status === "ready"
+  const canStageStatement = scopeAvailable && statementImportsState.status === "ready"
   const createAccount = useCreatePaymentAccount(organization)
   const createTransaction = useCreatePaymentTransaction(organization)
   const postTransaction = usePostPaymentTransaction(organization)
@@ -161,6 +186,24 @@ export function PaymentOperationsPanel({
   const [unresolvedAllocation, setUnresolvedAllocation] = useState<PaymentAllocationAttempt | null>(null)
   const inScope = (row: Row) => asId(row.organizationId ?? row.organization_id) === organization && asId(row.companyId ?? row.company_id) === companyId
   const companyTransactions = (transactions as Row[]).filter(inScope)
+  const session = useErpSession()
+  const { currentUser, permissionsReady, checkPermission, roles, policies } = useRBAC()
+  const [submittedPayment, setSubmittedPayment] = useState<string | null>(null)
+  const allowFiles = scopeAvailable && permissionsReady && session.activeCompanyReady && !!session.identity
+    && currentUser?.id === session.identity && session.organizationId === organizationId
+    && String(session.activeCompanyId) === String(companyId) && checkPermission("document", "read").allowed
+    && checkPermission("document_version", "read").allowed
+  const files = useQuery({
+    queryKey: ["payment-files", organizationId, String(companyId), session.identity, JSON.stringify({ roles, policies })],
+    enabled: !!allowFiles && (transactionDialogOpen || companyTransactions.some((row) =>
+      paymentTransactionStatus.id(row.status) === "Draft" && Array.isArray(row.evidenceDocumentIds) && row.evidenceDocumentIds.length > 0)),
+    gcTime: 0,
+    retry: false,
+    queryFn: () => fetchQueryList(`/api/query/documents?companyId=${companyId}`, "Unable to load payment evidence"),
+  })
+  const fileOptions = useMemo(() => allowFiles && files.isSuccess && !files.isFetching
+    ? paymentFileChoices(files.data, organizationId, companyId) : [],
+  [allowFiles, files.data, files.isFetching, files.isSuccess, companyId, organizationId])
   const balancesByTransaction = new Map(allocationBalances.rows.filter((balance) => balance.transactionId).map((balance) => [balance.transactionId!, balance]))
 
   const activeAccounts = useMemo(
@@ -170,7 +213,7 @@ export function PaymentOperationsPanel({
   const accountOptions = useMemo(
     () => activeAccounts.map((account) => ({
       value: String(account.id),
-      label: `${String(account.name ?? account.id)} · ${operationalLabel(enumName(account.providerCode))}`,
+      label: `${String(account.name ?? account.id)} · ${paymentProviderCode.id(account.providerCode ?? account.provider_code) ?? "—"}`,
     })),
     [activeAccounts, t],
   )
@@ -223,10 +266,11 @@ export function PaymentOperationsPanel({
   const paymentTransactionForm = useMemo(
     () => mergeFieldDefaultValues(mergeSelectOptionsForFields(newOperationalPaymentTransactionForm(t), {
       paymentAccountId: accountOptions,
+      evidenceDocumentIds: fileOptions,
       partnerId: partnerOptions,
       currencyId: currencyOptions,
     }), { currencyId: String(defaultCurrencyId) }),
-    [accountOptions, currencyOptions, defaultCurrencyId, partnerOptions, t],
+    [accountOptions, currencyOptions, defaultCurrencyId, fileOptions, partnerOptions, t],
   )
   const allocationForm = useMemo(
     (): FormConfig => {
@@ -265,7 +309,7 @@ export function PaymentOperationsPanel({
   const saveAccount = async (data: Row) => {
     try {
       setFormError(null)
-      if (!scopeAvailable) throw new Error(t("accounting.paymentOperationsPanel.selectACompanyBeforeCreatingAPaymentAccount"))
+      if (!canAddAccount) throw new Error("Refresh payment accounts before creating an account.")
       const currencyId = asId(data.currencyId)
       const accountJournalId = asId(data.accountJournalId)
       const providerCode = stringValue(data.providerCode) || "Other"
@@ -296,7 +340,7 @@ export function PaymentOperationsPanel({
   const saveTransaction = async (data: Row) => {
     try {
       setFormError(null)
-      if (!scopeAvailable) throw new Error(t("accounting.paymentOperationsPanel.selectACompanyBeforeRecordingAPayment"))
+      if (!canRecordPayment) throw new Error("Refresh payment accounts and transactions before recording a payment.")
       const paymentAccountId = asId(data.paymentAccountId)
       const partnerId = asId(data.partnerId)
       const currencyId = asId(data.currencyId)
@@ -307,6 +351,10 @@ export function PaymentOperationsPanel({
       if (Number.isNaN(occurredAt.getTime())) throw new Error(t("accounting.paymentOperationsPanel.enterAValidProviderEventTime"))
       if ((sourceEntity !== "") !== (sourceEntityId != null)) {
         throw new Error(t("accounting.paymentOperationsPanel.sourceRecordTypeAndIDMustBeSuppliedTogether"))
+      }
+      const evidenceDocumentIds = idList(data.evidenceDocumentIds)
+      if (evidenceDocumentIds.length > 10 || evidenceDocumentIds.some((id) => !fileOptions.some((file) => file.value === String(id)))) {
+        throw new Error(t("accounting.forms.operationalPaymentTransaction.evidenceUnavailable"))
       }
       await createTransaction.mutateAsync({
         companyId,
@@ -322,7 +370,7 @@ export function PaymentOperationsPanel({
         occurredAt: stbTimestampFromDate(occurredAt),
         sourceEntity: sourceEntity || undefined,
         sourceEntityId: sourceEntityId ?? undefined,
-        evidenceDocumentIds: idList(data.evidenceDocumentIds),
+        evidenceDocumentIds,
         metadata: undefined,
       })
       setTransactionDialogOpen(false)
@@ -485,7 +533,7 @@ export function PaymentOperationsPanel({
     if (submittedStatement || statementPreparing) return
     try {
       setFormError(null)
-      if (!scopeAvailable) throw new Error(t("accounting.paymentOperationsPanel.selectACompanyBeforeImportingAStatement"))
+      if (!canStageStatement) throw new Error("Refresh bank statement imports before reviewing a statement.")
       setStatementPreparing(true)
       const values = statementValues.current
       if (!values) throw new Error(t("accounting.workflowTools.reviewFirst", { defaultValue: "Choose a CSV file and statement setup, then select Review CSV. No rows are sent to the server during this review." }))
@@ -514,7 +562,7 @@ export function PaymentOperationsPanel({
     let submitted = false
     try {
       setFormError(null)
-      if (!scopeAvailable) throw new Error(t("accounting.paymentOperationsPanel.selectTheOriginalCompanyBeforeImportingAStatement"))
+      if (!canStageStatement) throw new Error("Refresh bank statement imports before importing a statement.")
       const review = statementReview
       if (!review || !statementReviewMatches(review, data, companyId) || !statementBalanceReview(review).withinEnvelope) {
         throw new Error(t("accounting.workflowTools.reviewAgain", { defaultValue: "Review the current file and setup before staging." }))
@@ -542,7 +590,7 @@ export function PaymentOperationsPanel({
     if (importId == null) return
     try {
       setActionError(null)
-      if (!scopeAvailable) throw new Error(t("accounting.paymentOperationsPanel.selectTheOriginalCompanyBeforeApprovingTheStatementImport"))
+      if (!canStageStatement) throw new Error("Refresh bank statement imports before approving the statement import.")
       await approveStatementImport.mutateAsync(importId)
     } catch (cause) {
       setActionError(cause instanceof Error ? cause.message : t("accounting.paymentOperationsPanel.unableToApproveTheStatementImport"))
@@ -555,7 +603,9 @@ export function PaymentOperationsPanel({
     try {
       setActionError(null)
       if (!scopeAvailable) throw new Error(t("accounting.paymentOperationsPanel.selectTheOriginalCompanyBeforePostingThisPayment"))
+      setSubmittedPayment(null)
       await postTransaction.mutateAsync(transactionId)
+      setSubmittedPayment(`${organizationId}/${companyId}/${session.identity}/${transactionId}`)
     } catch (cause) {
       setActionError(cause instanceof Error ? cause.message : t("accounting.paymentOperationsPanel.unableToPostThePayment"))
     }
@@ -579,21 +629,23 @@ export function PaymentOperationsPanel({
     <div className="space-y-4">
       {actionError ? <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{actionError}</p> : null}
       {unresolvedAllocation && !allocateTransaction.isPending ? <div role="alert" className="space-y-2 rounded-md border border-amber-500/40 p-3 text-sm"><p>{t("accounting.paymentOperationsPanel.theAllocationResponseIsUnresolvedRetryTheOriginalAllocationWithThe")}</p>{!allocationScopeMatches ? <p>{t("accounting.paymentOperations.returnToAllocationCompany", { defaultValue: "Return to company #{{companyId}} to recover the original allocation.", companyId: String(unresolvedAllocation.params.companyId) })}</p> : null}<Button size="sm" variant="outline" disabled={!scopeAvailable || mutationPending || !allocationScopeMatches} onClick={() => void retryAllocation()}>{t("accounting.paymentOperationsPanel.retryOriginalAllocation")}</Button></div> : null}
+      {scopeAvailable ? <>
       <Card>
         <CardHeader>
           <div>
             <CardTitle>{t("accounting.paymentOperationsPanel.paymentAccounts")}</CardTitle>
             <CardDescription>{t("accounting.paymentOperationsPanel.cashDrawersBankAccountsAndMobileMoneyWalletsThatPostThrough")}</CardDescription>
           </div>
-          <CardAction><Button size="sm" onClick={() => { setFormError(null); setAccountDialogOpen(true) }}><PlusIcon data-icon="inline-start" />{t("accounting.paymentOperationsPanel.addAccount")}</Button></CardAction>
+          {canAddAccount ? <CardAction><Button size="sm" onClick={() => { setFormError(null); setAccountDialogOpen(true) }}><PlusIcon data-icon="inline-start" />{t("accounting.paymentOperationsPanel.addAccount")}</Button></CardAction> : null}
         </CardHeader>
         <CardContent>
-          {activeAccounts.length > 0 ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{activeAccounts.map((account) => (
+          {accountsState.status !== "ready" ? <PaymentSourceNotice state={accountsState} />
+          : activeAccounts.length > 0 ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{activeAccounts.map((account) => (
             <div key={String(account.id)} className="rounded-lg border p-3">
               <div className="flex items-center justify-between gap-2"><p className="font-medium">{String(account.name ?? account.id)}</p>{account.isPrimary ? <Badge>{t("forensics.detailModal.primary")}</Badge> : null}</div>
-              <p className="mt-1 text-sm text-muted-foreground">{operationalLabel(enumName(account.providerCode))} · {String(optionValue(account.referenceMasked) ?? t("accounting.paymentOperationsPanel.noReference"))}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{paymentProviderCode.id(account.providerCode ?? account.provider_code) ?? "—"} · {String(optionValue(account.referenceMasked) ?? t("accounting.paymentOperationsPanel.noReference"))}</p>
             </div>
-          ))}</div> : <Empty><EmptyHeader><EmptyMedia variant="icon"><Building2Icon /></EmptyMedia><EmptyTitle>{accountsLoading ? t("accounting.paymentOperationsPanel.loadingPaymentAccounts") : t("accounting.paymentOperationsPanel.noPaymentAccounts")}</EmptyTitle><EmptyDescription>{t("accounting.paymentOperationsPanel.createTheWalletCashOrBankAccountThatWillReceiveOperational")}</EmptyDescription></EmptyHeader><EmptyContent><Button size="sm" onClick={() => setAccountDialogOpen(true)}><PlusIcon data-icon="inline-start" />{t("accounting.paymentOperationsPanel.addAccount")}</Button></EmptyContent></Empty>}
+          ))}</div> : <Empty><EmptyHeader><EmptyMedia variant="icon"><Building2Icon /></EmptyMedia><EmptyTitle>{t("accounting.paymentOperationsPanel.noPaymentAccounts")}</EmptyTitle><EmptyDescription>{t("accounting.paymentOperationsPanel.createTheWalletCashOrBankAccountThatWillReceiveOperational")}</EmptyDescription></EmptyHeader>{canAddAccount ? <EmptyContent><Button size="sm" onClick={() => setAccountDialogOpen(true)}><PlusIcon data-icon="inline-start" />{t("accounting.paymentOperationsPanel.addAccount")}</Button></EmptyContent> : null}</Empty>}
         </CardContent>
       </Card>
 
@@ -603,10 +655,11 @@ export function PaymentOperationsPanel({
             <CardTitle>{t("accounting.paymentOperationsPanel.bankStatementImports")}</CardTitle>
             <CardDescription>{t("accounting.paymentOperationsPanel.stageACSVForValidationFirstApprovalCreatesBankStatementLines")}</CardDescription>
           </div>
-          <CardAction><Button size="sm" onClick={() => { setFormError(null); setStatementImportDialogOpen(true) }}><FileUpIcon data-icon="inline-start" />{t("accounting.workflowTools.importCsv", { defaultValue: "Import CSV" })}</Button></CardAction>
+          {canStageStatement ? <CardAction><Button size="sm" onClick={() => { setFormError(null); setStatementImportDialogOpen(true) }}><FileUpIcon data-icon="inline-start" />{t("accounting.workflowTools.importCsv", { defaultValue: "Import CSV" })}</Button></CardAction> : null}
         </CardHeader>
         <CardContent className="space-y-3">
-          {statementImports.length > 0 ? statementImports.map((statementImport) => {
+          {statementImportsState.status !== "ready" ? <PaymentSourceNotice state={statementImportsState} />
+          : statementImports.length > 0 ? statementImports.map((statementImport) => {
             const state = stringValue(statementImport.state).toLowerCase()
             const importLines = statementImportLines.filter((line) => String(line.importId) === String(statementImport.id))
             const failedLines = importLines.filter((line) => stringValue(optionValue(line.validationError))).length
@@ -623,56 +676,68 @@ export function PaymentOperationsPanel({
                 {canApprove ? <Button size="sm" variant="outline" disabled={mutationBusy} onClick={() => void approveImport(statementImport)}><SendIcon data-icon="inline-start" />{t("accounting.paymentOperationsPanel.approveToReconcile")}</Button> : null}
               </div>
             </div>
-          }) : <Empty><EmptyHeader><EmptyMedia variant="icon"><FileUpIcon /></EmptyMedia><EmptyTitle>{statementImportsLoading ? t("accounting.paymentOperationsPanel.loadingStatementImports") : t("accounting.paymentOperationsPanel.noStatementImports")}</EmptyTitle><EmptyDescription>{t("accounting.workflowTools.importEmpty", { defaultValue: "Upload a bank CSV to review its rows and balances before staging." })}</EmptyDescription></EmptyHeader><EmptyContent><Button size="sm" onClick={() => setStatementImportDialogOpen(true)}><FileUpIcon data-icon="inline-start" />{t("accounting.workflowTools.importCsv", { defaultValue: "Import CSV" })}</Button></EmptyContent></Empty>}
+          }) : <Empty><EmptyHeader><EmptyMedia variant="icon"><FileUpIcon /></EmptyMedia><EmptyTitle>{t("accounting.paymentOperationsPanel.noStatementImports")}</EmptyTitle><EmptyDescription>{t("accounting.workflowTools.importEmpty", { defaultValue: "Upload a bank CSV to review its rows and balances before staging." })}</EmptyDescription></EmptyHeader>{canStageStatement ? <EmptyContent><Button size="sm" onClick={() => setStatementImportDialogOpen(true)}><FileUpIcon data-icon="inline-start" />{t("accounting.workflowTools.importCsv", { defaultValue: "Import CSV" })}</Button></EmptyContent> : null}</Empty>}
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
           <div><CardTitle>{t("accounting.paymentOperationsPanel.transactionsReconciliation")}</CardTitle><CardDescription>{t("accounting.paymentOperationsPanel.recordProviderEventsPostThemToTheLedgerThenMatchThem")}</CardDescription></div>
-          <CardAction><Button size="sm" disabled={activeAccounts.length === 0} onClick={() => { setFormError(null); setTransactionDialogOpen(true) }}><PlusIcon data-icon="inline-start" />{t("accounting.forms.recordPayment.title")}</Button></CardAction>
+          <CardAction><Button size="sm" disabled={!canRecordPayment || activeAccounts.length === 0} onClick={() => { setFormError(null); setTransactionDialogOpen(true) }}><PlusIcon data-icon="inline-start" />{t("accounting.forms.recordPayment.title")}</Button></CardAction>
         </CardHeader>
         <CardContent className="space-y-3">
           {allocationBalances.state.status !== "ready" ? <div role="status" className="rounded-md border border-dashed p-3 text-sm text-muted-foreground"><p>{allocationBalances.state.status === "loading" ? t("accounting.paymentOperationsPanel.loadingPaymentAllocationBalances") : allocationBalances.state.status === "denied" ? t("accounting.paymentOperationsPanel.accessToPaymentAllocationBalancesIsRestricted") : t("accounting.paymentOperationsPanel.completePaymentAllocationBalancesAreUnavailableAllocationIsPausedUntilThe")}</p>{"onRetry" in allocationBalances.state && allocationBalances.state.onRetry ? <Button size="sm" variant="outline" className="mt-2" disabled={!scopeAvailable} onClick={allocationBalances.state.onRetry}>{t("accounting.paymentOperationsPanel.retryBalances")}</Button> : null}</div> : null}
-          {companyTransactions.length > 0 ? companyTransactions.map((transaction) => {
+          {transactionsState.status !== "ready" ? <PaymentSourceNotice state={transactionsState} />
+          : companyTransactions.length > 0 ? companyTransactions.map((transaction) => {
             const id = rowId(transaction)
-            const status = enumName(transaction.status)
+            const status = paymentTransactionStatus.id(transaction.status)
             const balance = balancesByTransaction.get(String(transaction.id))
             const transactionFees = feesByTransaction.get(String(transaction.id)) ?? []
             const account = accountById.get(String(transaction.paymentAccountId))
             const correction = stringValue(optionValue(transaction.sourceEntity)) === "reversal"
+            const evidence = transaction.evidenceDocumentIds ?? transaction.evidence_document_ids
+            const supporting = Array.isArray(evidence) && status === "Draft"
+              ? evidence.map((file) => fileOptions.find((option) => option.value === String(file))?.label) : []
+            const missingFiles = supporting.some((file) => !file)
             const canReverse = status === "Posted" && !correction && !reversedTransactionIds.has(String(transaction.id))
             return <div key={String(transaction.id)} data-testid={`payment-operation-${String(transaction.id)}`} className="rounded-lg border p-3">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <div className="flex items-center gap-2"><p className="font-medium">{String(optionValue(transaction.externalReference) ?? t("accounting.paymentOperationsPanel.payment", { value1: transaction.id }))}</p><Badge variant={statusVariant(status)}>{operationalLabel(status) || t("accounting.journalEntries.states.draft")}</Badge></div>
-                  <p className="mt-1 text-sm text-muted-foreground">{String(account?.name ?? t("accounting.forms.operationalPaymentTransaction.account"))} · {operationalLabel(enumName(transaction.direction))} · {balance ? paymentMinorUnitsText(balance.amountMinor, balance.decimalPlaces) : String(transaction.settlementAmount ?? t("subscriptions.workflow.unavailableAmount"))}</p>
-                  <p className="mt-1 select-all font-mono text-xs text-muted-foreground" data-testid={`payment-transaction-id-${String(transaction.id)}`}>{t("accounting.paymentOperationsPanel.internalTransactionID")}{" "}{String(transaction.id)}</p>
-                  {stringValue(optionValue(transaction.sourceEntity)) === HISTORICAL_ACCOUNTING_IMPORT_SOURCE ? <p className="mt-1 select-all font-mono text-xs text-muted-foreground">{t("accounting.paymentOperationsPanel.migrationBatchReference")}{" "}{String(optionValue(transaction.sourceEntityId) ?? t("accounting.paymentOperationsPanel.missing"))}</p> : null}
-                  {balance ? <p className="mt-1 text-xs text-muted-foreground" data-testid={`payment-allocation-balance-${String(transaction.id)}`}>{t("accounting.paymentOperationsPanel.allocationSummary", { allocated: paymentMinorUnitsText(balance.allocatedMinor, balance.decimalPlaces), remaining: paymentMinorUnitsText(balance.remainingMinor, balance.decimalPlaces), currency: currencyOptions.find((currency) => currency.value === balance.currencyId)?.label ?? t("accounting.paymentOperationsPanel.currency", { value1: balance.currencyId }) })}</p> : null}
-                  {transactionFees.length > 0 ? <p className="mt-1 text-xs text-muted-foreground">{t("accounting.paymentOperationsPanel.feeCount", { count: transactionFees.length })} · {transactionFees.reduce((sum, fee) => sum + numberValue(fee.amount) + numberValue(fee.taxAmount), 0).toLocaleString()}</p> : null}
+                  <div className="flex items-center gap-2"><p className="font-medium">{String(optionValue(transaction.externalReference) ?? t("accounting.paymentOperationsPanel.payment", { value1: transaction.id }))}</p><Badge variant={statusVariant(status)}>{status ?? "—"}</Badge></div>
+                  <p className="mt-1 text-sm text-muted-foreground">{String(account?.name ?? t("accounting.forms.operationalPaymentTransaction.account"))} · {paymentDirection.id(transaction.direction) ?? "—"} · {balance ? paymentMinorUnitsText(balance.amountMinor, balance.decimalPlaces) : String(transaction.settlementAmount ?? t("subscriptions.workflow.unavailableAmount"))}</p>
+                  <p className="mt-1 select-all font-mono text-xs text-muted-foreground" data-testid={`payment-transaction-id-${String(transaction.id)}`}>{t("accounting.paymentOperationsPanel.internalTransactionID")} {String(transaction.id)}</p>
+                  {stringValue(optionValue(transaction.sourceEntity)) === HISTORICAL_ACCOUNTING_IMPORT_SOURCE ? <p className="mt-1 select-all font-mono text-xs text-muted-foreground">{t("accounting.paymentOperationsPanel.migrationBatchReference")} {String(optionValue(transaction.sourceEntityId) ?? t("accounting.paymentOperationsPanel.missing"))}</p> : null}
+                  {balance ? <p className="mt-1 text-xs text-muted-foreground" data-testid={`payment-allocation-balance-${String(transaction.id)}`}>{paymentMinorUnitsText(balance.allocatedMinor, balance.decimalPlaces)} allocated · {paymentMinorUnitsText(balance.remainingMinor, balance.decimalPlaces)} remaining · {currencyOptions.find((currency) => currency.value === balance.currencyId)?.label ?? t("accounting.paymentOperationsPanel.currency", { value1: balance.currencyId })}</p> : null}
+                  {supporting.length > 0 && <p className="mt-1 break-words text-sm text-muted-foreground">
+                    {missingFiles ? t("accounting.forms.operationalPaymentTransaction.evidenceUnavailable")
+                      : t("accounting.forms.operationalPaymentTransaction.share", { files: supporting.join(", ") })}
+                  </p>}
+                  {supporting.length > 0 && submittedPayment === `${organizationId}/${companyId}/${session.identity}/${id}` &&
+                    <p role="status" className="mt-1 text-sm">{t("accounting.forms.operationalPaymentTransaction.requested")}</p>}
+                  {transactionFees.length > 0 ? <p className="mt-1 text-xs text-muted-foreground">{transactionFees.length} fee{transactionFees.length === 1 ? "" : "s"} · {transactionFees.reduce((sum, fee) => sum + numberValue(fee.amount) + numberValue(fee.taxAmount), 0).toLocaleString()}</p> : null}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {status === "Draft" ? <><Button size="sm" variant="outline" disabled={mutationBusy} onClick={() => { setFormError(null); setFeeTransaction(transaction) }}><ReceiptTextIcon data-icon="inline-start" />{t("accounting.forms.operationalPaymentFee.submit")}</Button><Button size="sm" variant="outline" disabled={mutationBusy || id == null} onClick={() => void post(transaction)}><SendIcon data-icon="inline-start" />{t("accounting.journalEntries.postEntry")}</Button><Button size="sm" variant="outline" disabled={mutationBusy || id == null} onClick={() => setVoidingTransaction(transaction)}><Trash2Icon data-icon="inline-start" />{t("accounting.paymentOperationsPanel.void")}</Button></> : null}
+                  {status === "Draft" ? <><Button size="sm" variant="outline" disabled={mutationBusy} onClick={() => { setFormError(null); setFeeTransaction(transaction) }}><ReceiptTextIcon data-icon="inline-start" />{t("accounting.forms.operationalPaymentFee.submit")}</Button><Button size="sm" variant="outline" disabled={mutationBusy || id == null || missingFiles} onClick={() => void post(transaction)}><SendIcon data-icon="inline-start" />{supporting.length > 0 ? t("accounting.forms.operationalPaymentTransaction.send") : t("accounting.journalEntries.postEntry")}</Button><Button size="sm" variant="outline" disabled={mutationBusy || id == null} onClick={() => setVoidingTransaction(transaction)}><Trash2Icon data-icon="inline-start" />{t("accounting.paymentOperationsPanel.void")}</Button></> : null}
                   {status === "Posted" && !correction ? <Button size="sm" variant="outline" disabled={mutationBusy || unresolvedAllocation != null || allocationBalances.state.status !== "ready" || !balance || balance.remainingMinor <= 0n} onClick={() => openAllocation(transaction)}><ArrowLeftRightIcon data-icon="inline-start" />{t("accounting.paymentOperationsPanel.allocate")}</Button> : null}
                   {canReverse ? <Button size="sm" variant="outline" disabled={mutationBusy || unresolvedAllocation != null} onClick={() => { setFormError(null); setReversingTransaction(transaction) }}><RotateCcwIcon data-icon="inline-start" />{t("accounting.paymentOperationsPanel.reverse")}</Button> : null}
                 </div>
               </div>
             </div>
-          }) : <Empty><EmptyHeader><EmptyMedia variant="icon"><CircleDollarSignIcon /></EmptyMedia><EmptyTitle>{transactionsLoading ? t("accounting.paymentOperationsPanel.loadingTransactions") : t("accounting.paymentOperationsPanel.noPaymentTransactions")}</EmptyTitle><EmptyDescription>{t("accounting.paymentOperationsPanel.recordAProviderEventPostItAndAllocateItToAn")}</EmptyDescription></EmptyHeader></Empty>}
+          }) : <Empty><EmptyHeader><EmptyMedia variant="icon"><CircleDollarSignIcon /></EmptyMedia><EmptyTitle>{t("accounting.paymentOperationsPanel.noPaymentTransactions")}</EmptyTitle><EmptyDescription>{t("accounting.paymentOperationsPanel.recordAProviderEventPostItAndAllocateItToAn")}</EmptyDescription></EmptyHeader></Empty>}
         </CardContent>
       </Card>
+      </> : <p role="status" className="text-sm text-muted-foreground">Select a company to view payment operations.</p>}
 
-      <RuntimeFormModal open={accountDialogOpen} onOpenChange={(open) => !open && setAccountDialogOpen(false)} staticConfig={paymentAccountForm} moduleId="accounting" organizationId={organizationId} isPending={createAccount.isPending} closeOnSubmit={false} showSubmitSuccessToast submitError={formError} onSubmit={saveAccount} />
-      <RuntimeFormModal open={transactionDialogOpen} onOpenChange={(open) => !open && setTransactionDialogOpen(false)} staticConfig={paymentTransactionForm} moduleId="accounting" organizationId={organizationId} isPending={createTransaction.isPending} closeOnSubmit={false} showSubmitSuccessToast submitError={formError} onSubmit={saveTransaction} />
+      <RuntimeFormModal open={accountDialogOpen} onOpenChange={(open) => !open && setAccountDialogOpen(false)} staticConfig={paymentAccountForm} moduleId="accounting" organizationId={organizationId} isPending={createAccount.isPending} submissionDisabled={!canAddAccount} closeOnSubmit={false} showSubmitSuccessToast submitError={formError} onSubmit={saveAccount} />
+      <RuntimeFormModal open={transactionDialogOpen} onOpenChange={(open) => !open && setTransactionDialogOpen(false)} staticConfig={paymentTransactionForm} moduleId="accounting" organizationId={organizationId} isPending={createTransaction.isPending} submissionDisabled={!canRecordPayment} closeOnSubmit={false} showSubmitSuccessToast submitError={formError} onSubmit={saveTransaction} />
       <RuntimeFormModal
         open={statementImportDialogOpen} onOpenChange={closeStatementImport} staticConfig={statementImportForm}
         moduleId="accounting" organizationId={organizationId} closeOnSubmit={false} submitError={formError}
         isPending={stageStatementImport.isPending || statementPreparing}
-        submissionDisabled={!scopeAvailable || !statementReview || !statementBalanceReview(statementReview).withinEnvelope || submittedStatement != null}
+        submissionDisabled={!canStageStatement || !statementReview || !statementBalanceReview(statementReview).withinEnvelope || submittedStatement != null}
         transformConfig={(config) => ({ ...config, sections: config.sections.map((section) => ({ ...section, fields: section.fields.map((field) => ({ ...field, disabled: field.disabled || submittedStatement != null || statementPreparing })) })) })}
         onValuesChange={(values) => { statementValues.current = values; if (!submittedStatement) setStatementReview(null) }}
-        formLeadingActions={<Button type="button" variant="outline" disabled={stageStatementImport.isPending || statementPreparing || submittedStatement != null} onClick={() => void reviewStatementImport()}>{t("accounting.workflowTools.reviewCsv", { defaultValue: "Review CSV" })}</Button>}
+        formLeadingActions={<Button type="button" variant="outline" disabled={!canStageStatement || stageStatementImport.isPending || statementPreparing || submittedStatement != null} onClick={() => void reviewStatementImport()}>{t("accounting.workflowTools.reviewCsv", { defaultValue: "Review CSV" })}</Button>}
         renderPreview={(values) => <StatementImportReview review={submittedStatement ?? (statementReview && statementReviewMatches(statementReview, values, companyId) ? statementReview : null)} submitted={submittedStatement != null} result={statementResult} requestState={statementRequestState}
           onCheck={() => { void statementImportsRead.refetch() }} checking={statementImportsRead.isFetching}
           journalLabel={journalOptions.find((option) => option.value === String((submittedStatement ?? statementReview)?.journalId))?.label ?? "—"}

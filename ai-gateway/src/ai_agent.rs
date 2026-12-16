@@ -4,7 +4,11 @@ use anyhow::{Context, Result};
 use serde_json::Value;
 use stdb_client::StdbClient;
 
-use crate::{error::AppError, providers::llm::normalize_provider, rate_limit::AgentRateLimiter};
+use crate::{
+    error::{AppError, DefaultAgentNotProvisioned, SurfaceSkillNotProvisioned},
+    providers::llm::normalize_provider,
+    rate_limit::AgentRateLimiter,
+};
 
 const BASE_ERP_RULES: &str = "You are an intelligent ERP assistant for Lumiere. Answer using only the provided context. Be concise and factual. If the context is insufficient, say so. Never invent data or claim to have performed mutations.";
 
@@ -62,6 +66,97 @@ pub async fn resolve_agent(
     validate_provider(&config.provider)?;
     config.ollama_supports_tool_calling = ollama_supports_tool_calling;
     Ok(config)
+}
+
+/// Resolve a surface's own company skill binding before the organization default.
+/// One skill's agent binding never grants authority to a different surface.
+pub async fn resolve_surface_agent(
+    stdb: &StdbClient,
+    org_id: u64,
+    company_id: u64,
+    skill_key: &str,
+    requested_agent_id: Option<u64>,
+    team_member_id: Option<u64>,
+    ollama_supports_tool_calling: bool,
+) -> Result<ResolvedAgentConfig> {
+    use crate::orchestrator::skill_loader::{load_skill, skill_agent_id};
+
+    if org_id == 0 || company_id == 0 {
+        anyhow::bail!("AI surface requires organization and company scope");
+    }
+    let skill = load_skill(stdb, org_id, company_id, skill_key).await?;
+    if skill.id == 0 {
+        return Err(SurfaceSkillNotProvisioned {
+            skill_key: skill_key.to_string(),
+        }
+        .into());
+    }
+    if !skill.enabled {
+        anyhow::bail!("AI surface is disabled for this company");
+    }
+    let agent_id = skill_agent_id(&skill.config_json, requested_agent_id, team_member_id)?;
+    // Resolve a default inside the requested company before loading its configuration.
+    // Explicit skill, request and persona bindings never fall back to another agent.
+    let agent_id = if agent_id.is_none() && team_member_id.is_none() {
+        Some(fetch_company_default_agent_id(stdb, org_id, company_id).await?)
+    } else {
+        agent_id
+    };
+    let agent = resolve_agent(
+        stdb,
+        org_id,
+        agent_id,
+        team_member_id,
+        ollama_supports_tool_calling,
+    )
+    .await?;
+    let scope_rows = stdb
+        .query_sql(&format!(
+            "SELECT id, company_id FROM ai_agent WHERE organization_id = {org_id} AND id = {} LIMIT 2",
+            agent.agent_id
+        ))
+        .await
+        .context("read AI agent company binding")?;
+    if scope_rows.len() != 1 || !agent_company_matches(&scope_rows[0], company_id) {
+        anyhow::bail!("AI agent is unavailable for this company");
+    }
+    Ok(agent)
+}
+
+pub async fn resolve_chat_agent(
+    stdb: &StdbClient,
+    org_id: u64,
+    company_id: u64,
+    requested_agent_id: Option<u64>,
+    team_member_id: Option<u64>,
+    ollama_supports_tool_calling: bool,
+) -> Result<ResolvedAgentConfig> {
+    let agent = resolve_surface_agent(
+        stdb,
+        org_id,
+        company_id,
+        "rag_generation",
+        requested_agent_id,
+        team_member_id,
+        ollama_supports_tool_calling,
+    )
+    .await?;
+    ensure_allowed_action(&agent, "chat")?;
+    ensure_model_allowed(&agent)?;
+    Ok(agent)
+}
+
+fn agent_company_matches(row: &Value, company_id: u64) -> bool {
+    match row.get("companyId").or_else(|| row.get("company_id")) {
+        Some(Value::Null) => true,
+        Some(value) => {
+            value
+                .as_u64()
+                .or_else(|| value.as_str().and_then(|id| id.parse::<u64>().ok()))
+                == Some(company_id)
+        }
+        None => false,
+    }
 }
 
 pub fn agent_allows_live_read(agent: &ResolvedAgentConfig) -> bool {
@@ -235,10 +330,48 @@ async fn fetch_default_agent(stdb: &StdbClient, org_id: u64) -> Result<AgentRow>
         "SELECT * FROM ai_agent WHERE organization_id = {org_id} AND is_default = true AND is_active = true LIMIT 1"
     );
     let rows = stdb.query_sql(&sql).await?;
-    let row = rows
-        .first()
-        .context("No default AI agent configured for this organization")?;
+    let row = rows.first().ok_or(DefaultAgentNotProvisioned)?;
     parse_agent_row(row)
+}
+
+/// Company defaults take precedence over organization-wide defaults. Ambiguous
+/// configurations fail closed instead of depending on database iteration order.
+async fn fetch_company_default_agent_id(
+    stdb: &StdbClient,
+    org_id: u64,
+    company_id: u64,
+) -> Result<u64> {
+    let rows = stdb.query_sql(&format!(
+        "SELECT id, company_id FROM ai_agent WHERE organization_id = {org_id} AND is_default = true AND is_active = true"
+    )).await?;
+    select_company_default_agent_id(&rows, company_id)
+}
+
+fn select_company_default_agent_id(rows: &[Value], company_id: u64) -> Result<u64> {
+    let eligible: Vec<_> = rows
+        .iter()
+        .filter(|row| agent_company_matches(row, company_id))
+        .collect();
+    let company_defaults: Vec<_> = eligible
+        .iter()
+        .copied()
+        .filter(|row| {
+            !matches!(
+                row.get("companyId").or_else(|| row.get("company_id")),
+                Some(Value::Null)
+            )
+        })
+        .collect();
+    let candidates = if company_defaults.is_empty() {
+        &eligible
+    } else {
+        &company_defaults
+    };
+    match candidates.as_slice() {
+        [] => Err(DefaultAgentNotProvisioned.into()),
+        [row] => row_u64(row, "id", "id").context("default agent id"),
+        _ => anyhow::bail!("Multiple default AI agents are configured for this scope"),
+    }
 }
 
 async fn fetch_team_member(
@@ -397,6 +530,151 @@ fn string_vec_field(row: &Value, camel: &str, snake: Option<&str>) -> Vec<String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn chat_resolves_its_company_binding_and_preserves_explicit_intent() {
+        use axum::{extract::State, routing::post, Json, Router};
+        use serde_json::json;
+
+        fn sats(rows: Vec<Value>) -> Value {
+            let names: Vec<String> = rows
+                .first()
+                .and_then(Value::as_object)
+                .map(|row| row.keys().cloned().collect())
+                .unwrap_or_default();
+            json!([{
+                "schema": { "elements": names.iter().map(|name| json!({"name": {"some": name}})).collect::<Vec<_>>() },
+                "rows": rows.iter().map(|row| names.iter().map(|name| row[name].clone()).collect::<Vec<_>>()).collect::<Vec<_>>()
+            }])
+        }
+
+        async fn sql(State(case): State<&'static str>, statement: String) -> Json<Value> {
+            assert!(
+                statement.starts_with("SELECT "),
+                "agent resolution is read-only"
+            );
+            assert!(
+                !statement.contains("is_default"),
+                "company binding must win"
+            );
+            let rows = if statement.contains("FROM ai_skill_config ") {
+                vec![json!({
+                    "id": 7, "company_id": 3, "is_enabled": case != "disabled",
+                    "config_json": "{\"defaultAgentId\":42}"
+                })]
+            } else if statement.contains("FROM ai_skill ") {
+                assert!(statement.contains("skill_key = 'rag_generation'"));
+                if case == "unprovisioned" {
+                    vec![]
+                } else {
+                    vec![json!({
+                        "id": 8, "skill_key": "rag_generation", "organization_id": 1, "is_active": true
+                    })]
+                }
+            } else if statement.contains("FROM ai_team_member ") {
+                vec![json!({ "id": 9, "ai_agent_id": 55 })]
+            } else if statement.contains("FROM ai_agent ") {
+                let expected_id = match case {
+                    "explicit" | "persona" => 55,
+                    _ => 42,
+                };
+                assert!(statement.contains(&format!("id = {expected_id}")));
+                vec![json!({
+                    "id": expected_id, "company_id": if case == "wrong-company" { 4 } else { 3 },
+                    "is_active": true, "provider": "mistral", "model": "mistral-small-2603",
+                    "allowed_actions": ["chat"], "allowed_models": ["mistral-small-2603"]
+                })]
+            } else {
+                panic!("unexpected agent query: {statement}");
+            };
+            Json(sats(rows))
+        }
+
+        for case in [
+            "bound",
+            "explicit",
+            "persona",
+            "wrong-company",
+            "disabled",
+            "unprovisioned",
+        ] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let base = format!("http://{}", listener.local_addr().unwrap());
+            let server = tokio::spawn(async move {
+                axum::serve(
+                    listener,
+                    Router::new()
+                        .route("/v1/database/fixture/sql", post(sql))
+                        .with_state(case),
+                )
+                .await
+                .unwrap();
+            });
+            let stdb = StdbClient::new(base, "fixture".into(), "gateway".into());
+            let result = resolve_chat_agent(
+                &stdb,
+                1,
+                3,
+                (case == "explicit").then_some(55),
+                (case == "persona").then_some(9),
+                false,
+            )
+            .await;
+            if case == "unprovisioned" {
+                let error = result.unwrap_err();
+                let setup = error.downcast_ref::<SurfaceSkillNotProvisioned>().unwrap();
+                assert_eq!(setup.skill_key, "rag_generation");
+            } else if matches!(case, "wrong-company" | "disabled") {
+                assert!(result.is_err(), "{case}");
+            } else {
+                assert_eq!(
+                    result.unwrap().agent_id,
+                    if case == "bound" { 42 } else { 55 }
+                );
+            }
+            server.abort();
+        }
+    }
+
+    #[test]
+    fn chat_agent_company_binding_is_explicit_and_fail_closed() {
+        use serde_json::json;
+        assert!(agent_company_matches(&json!({ "companyId": null }), 7));
+        assert!(agent_company_matches(&json!({ "company_id": 7 }), 7));
+        assert!(agent_company_matches(&json!({ "companyId": "7" }), 7));
+        for row in [
+            json!({}),
+            json!({ "companyId": 8 }),
+            json!({ "companyId": { "some": [7] } }),
+            json!({ "companyId": "invalid" }),
+        ] {
+            assert!(!agent_company_matches(&row, 7));
+        }
+    }
+
+    #[test]
+    fn defaults_respect_company_scope_and_reject_ambiguity() {
+        use serde_json::json;
+        let shared = json!({"id": 1, "company_id": null});
+        let local = json!({"id": 2, "company_id": 7});
+        let other = json!({"id": 3, "company_id": 8});
+        assert_eq!(
+            select_company_default_agent_id(&[shared.clone(), local.clone(), other.clone()], 7)
+                .unwrap(),
+            2
+        );
+        assert_eq!(
+            select_company_default_agent_id(&[shared.clone(), other.clone()], 7).unwrap(),
+            1
+        );
+        assert!(
+            select_company_default_agent_id(&[other, json!({"id": 4})], 7)
+                .unwrap_err()
+                .is::<DefaultAgentNotProvisioned>()
+        );
+        assert!(select_company_default_agent_id(&[local.clone(), local], 7).is_err());
+        assert!(select_company_default_agent_id(&[shared.clone(), shared], 7).is_err());
+    }
 
     fn sample_agent(
         monthly_budget: Option<f64>,

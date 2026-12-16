@@ -1,5 +1,6 @@
 "use client"
 
+import { commaSeparatedList as csvList } from "@lumiere/erp-shared/form-coercion"
 import { i18n as rootI18n, useTranslation as useRootTranslation } from "@lumiere/i18n"
 import { i18n as uiI18n } from "@lumiere/i18n"
 import { useWorkOsAuthMode } from "@/lib/auth-mode-context"
@@ -8,11 +9,9 @@ import { useMemo, useState } from "react"
 import { useConfirmDialog } from "@lumiere/ui/hooks/use-confirm-dialog"
 import { useTranslation, i18n } from "@lumiere/i18n"
 import { useWorkspaceProfile } from "@lumiere/ui/lib/workspace-profile-context"
-import { isWorkspaceSurfaceVisible } from "@lumiere/ui/lib/workspace-profile"
-import { Plug, Upload, Wrench } from "lucide-react"
+import { Building2, Plug, Wrench } from "lucide-react"
 import { DashboardHeader, FormModal, MissingOrganization, SettingsModule, type FormConfig, type SettingsExtraSection } from "@lumiere/ui"
 import {
-  toCreateCompanyParams,
   toCreateWhatsAppBusinessAccountParams,
 } from "@lumiere/erp-shared/settings-create-params"
 import {
@@ -40,13 +39,13 @@ import {
   useUpdateUserEmail,
   useUpdateWhatsappCredentials,
 } from "@lumiere/query-hooks/hooks/auth"
-import { GuidedImportWizard } from "@/lib/guided-import-wizard"
+import { useVocabularySections } from "../../../lib/product-vocabulary-panel"
+import { dataImportSection } from "./data-import-section"
+import { CompanySetupWorkspace } from "@/lib/company-setup-workspace"
 import { useSettingsModuleSubscription } from "@/lib/module-subscription-hooks"
 import { hasValidOrganizationId, orgBigInts } from "@/lib/org-scoped"
-import { currencyOptionsFromRows } from "@/lib/form-lookup"
 import { recordOptions, withLinkedPickers } from "@/lib/linked-options"
-import { useCompanies, useCreateCompany } from "@lumiere/query-hooks/hooks/organization-company"
-import { useCurrencies } from "@lumiere/query-hooks/hooks/settings"
+import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { uploadDocumentBlob } from "@/lib/document-blob-upload"
 
 async function uploadInvoiceLogo(file: File, companyId: string | null): Promise<string> {
@@ -482,13 +481,6 @@ function optionalText(value: unknown): string | null {
   return raw ? raw : null
 }
 
-function csvList(value: unknown): string[] {
-  return String(value ?? "")
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean)
-}
-
 function optionalTimestamp(value: unknown): { microsSinceUnixEpoch: bigint } | null {
   const raw = String(value ?? "").trim()
   if (!raw) return null
@@ -507,11 +499,14 @@ export function SettingsClient({
   financeSetup?: boolean
 }) {
   const { t } = useTranslation()
+  const vocabularySections = useVocabularySections(organizationId)
   if (!hasValidOrganizationId(organizationId)) return <MissingOrganization />
+  const dataSections = [dataImportSection(organizationId), ...vocabularySections]
   if (firstOrgProfile && financeSetup) {
     return (
       <FinanceAlphaSetup
         organizationId={organizationId}
+        dataSections={dataSections}
         title={t("settings.page.title")}
         description={t("settings.page.description")}
       />
@@ -519,95 +514,43 @@ export function SettingsClient({
   }
   if (firstOrgProfile) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-(--group-gap)">
         <DashboardHeader title={t("settings.page.title")} description={t("settings.page.description")} />
-        <SettingsModule firstOrgProfile />
+        <SettingsModule firstOrgProfile extraSections={dataSections} />
       </div>
     )
   }
-  return <SettingsLoaded organizationId={organizationId} title={t("settings.page.title")} description={t("settings.page.description")} />
+  return <SettingsLoaded dataSections={dataSections} organizationId={organizationId} title={t("settings.page.title")} description={t("settings.page.description")} />
 }
 
 function FinanceAlphaSetup({
   organizationId,
+  dataSections,
   title,
   description,
 }: {
   organizationId: number
+  dataSections: SettingsExtraSection[]
   title: string
   description: string
 }) {
-  const { i18n: setupI18n } = useRootTranslation()
-  const [formOpen, setFormOpen] = useState(true)
-  const [submitError, setSubmitError] = useState<string | null>(null)
-  const { data: currencyRows = [] } = useCurrencies()
-  const companiesQuery = useCompanies(organizationId, true)
-  const createCompany = useCreateCompany(organizationId)
-  const form = useMemo(
-    () =>
-      withLinkedPickers(settingsActionForms.createCompany, {
-        currencyId: currencyOptionsFromRows(currencyRows),
-      }),
-    [currencyRows, setupI18n.language],
-  )
-
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       <DashboardHeader title={title} description={description} />
-      <section className="rounded-xl border border-border bg-card p-5">
-        <h2 className="text-base font-semibold">{rootI18n.t("settings.ui.settingsClient.completeFinanceSetup")}</h2>
-        <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
-          {rootI18n.t("settings.ui.settingsClient.createAnOperatingCompanyAndChooseItsBase")}</p>
-        <button
-          type="button"
-          className="mt-4 inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
-          onClick={() => setFormOpen(true)}
-        >
-          {rootI18n.t("settings.ui.settingsClient.createOperatingCompany")}</button>
-      </section>
-      <SettingsModule firstOrgProfile />
-      <FormModal
-        open={formOpen}
-        onOpenChange={setFormOpen}
-        config={form}
-        isPending={createCompany.isPending}
-        closeOnSubmit={false}
-        submitError={submitError}
-        onSubmit={async (formData) => {
-          setSubmitError(null)
-          try {
-            const currentCompanies = await companiesQuery.refetch()
-            const existingIds = new Set(
-              (currentCompanies.data ?? []).map((company) => String(company.id)),
-            )
-            const params = toCreateCompanyParams(formData)
-            if (!params) throw new Error(i18n.t("common.paramsMapper.invalidCompany"))
-            await createCompany.mutateAsync(params)
-            const refreshed = await companiesQuery.refetch()
-            const createdCompany = refreshed.data?.find(
-              (company) => !existingIds.has(String(company.id)),
-            )
-            const createdCompanyId = Number(createdCompany?.id)
-            window.location.assign(
-              Number.isSafeInteger(createdCompanyId) && createdCompanyId > 0
-                ? `/accounting?companyId=${createdCompanyId}`
-                : "/accounting",
-            )
-          } catch (error) {
-            setSubmitError(error instanceof Error ? error.message : String(error))
-          }
-        }}
-      />
+      <CompanySetupWorkspace organizationId={organizationId} />
+      <SettingsModule firstOrgProfile extraSections={dataSections} />
     </div>
   )
 }
 
 function SettingsLoaded({
   organizationId,
+  dataSections,
   title,
   description,
 }: {
   organizationId: number
+  dataSections: SettingsExtraSection[]
   title: string
   description: string
 }) {
@@ -842,30 +785,30 @@ function SettingsLoaded({
   }
 
   const actions: Array<{ id: SettingsAction; title: string; description: string }> = [
-    { id: "createAuditRule", get title() { return uiI18n.t("settings.builtIn.settingsClient.actions.createAuditRule.title") }, get description() { return uiI18n.t("settings.builtIn.settingsClient.actions.createAuditRule.description") } },
-    { id: "updateAuditRule", get title() { return uiI18n.t("settings.builtIn.settingsClient.actions.updateAuditRule.title") }, get description() { return uiI18n.t("settings.builtIn.settingsClient.actions.updateAuditRule.description") } },
-    { id: "endSession", get title() { return uiI18n.t("settings.builtIn.settingsClient.actions.endSession.title") }, get description() { return uiI18n.t("settings.builtIn.settingsClient.actions.endSession.description") } },
-    { id: "updateEmail", get title() { return uiI18n.t("settings.builtIn.settingsClient.actions.updateEmail.title") }, get description() { return uiI18n.t("settings.builtIn.settingsClient.actions.updateEmail.description") } },
-    { id: "recordPrivacyConsent", get title() { return uiI18n.t("settings.builtIn.settingsClient.actions.recordPrivacyConsent.title") }, get description() { return uiI18n.t("settings.builtIn.settingsClient.actions.recordPrivacyConsent.description") } },
-    { id: "googleDriveCredentials", title: "Google Drive", get description() { return uiI18n.t("settings.builtIn.settingsClient.actions.googleDriveCredentials.description") } },
-    { id: "whatsappCredentials", get title() { return uiI18n.t("settings.builtIn.settingsClient.actions.whatsappCredentials.title") }, get description() { return uiI18n.t("settings.builtIn.settingsClient.actions.whatsappCredentials.description") } },
-    { id: "createGoogleDriveConnection", get title() { return uiI18n.t("settings.builtIn.settingsClient.actions.createGoogleDriveConnection.title") }, get description() { return uiI18n.t("settings.builtIn.settingsClient.actions.createGoogleDriveConnection.description") } },
-    { id: "updateGoogleDriveConnection", get title() { return uiI18n.t("settings.builtIn.settingsClient.actions.updateGoogleDriveConnection.title") }, get description() { return uiI18n.t("settings.builtIn.settingsClient.actions.updateGoogleDriveConnection.description") } },
-    { id: "deleteIntegration", get title() { return uiI18n.t("settings.builtIn.settingsClient.actions.deleteIntegration.title") }, get description() { return uiI18n.t("settings.builtIn.settingsClient.actions.deleteIntegration.description") } },
-    { id: "createWhatsappBusinessAccount", get title() { return uiI18n.t("settings.builtIn.settingsClient.actions.createWhatsappBusinessAccount.title") }, get description() { return uiI18n.t("settings.builtIn.settingsClient.actions.createWhatsappBusinessAccount.description") } },
-    { id: "updateWhatsappBusinessAccount", get title() { return uiI18n.t("settings.builtIn.settingsClient.actions.updateWhatsappBusinessAccount.title") }, get description() { return uiI18n.t("settings.builtIn.settingsClient.actions.updateWhatsappBusinessAccount.description") } },
-    { id: "deleteWhatsappBusinessAccount", get title() { return uiI18n.t("settings.builtIn.settingsClient.actions.deleteWhatsappBusinessAccount.title") }, get description() { return uiI18n.t("settings.builtIn.settingsClient.actions.deleteWhatsappBusinessAccount.description") } },
-    { id: "setWhatsappPrimaryAccount", get title() { return uiI18n.t("settings.builtIn.settingsClient.actions.setWhatsappPrimaryAccount.title") }, get description() { return uiI18n.t("settings.builtIn.settingsClient.actions.setWhatsappPrimaryAccount.description") } },
-    { id: "grantPermission", get title() { return uiI18n.t("settings.builtIn.settingsClient.actions.grantPermission.title") }, get description() { return uiI18n.t("settings.builtIn.settingsClient.actions.grantPermission.description") } },
-    { id: "revokePermission", get title() { return uiI18n.t("settings.builtIn.settingsClient.actions.revokePermission.title") }, get description() { return uiI18n.t("settings.builtIn.settingsClient.actions.revokePermission.description") } },
-    { id: "archiveAiChatSession", get title() { return uiI18n.t("settings.builtIn.settingsClient.actions.archiveAiChatSession.title") }, get description() { return uiI18n.t("settings.builtIn.settingsClient.actions.archiveAiChatSession.description") } },
-    { id: "updateOrgMemberRole", get title() { return uiI18n.t("settings.builtIn.settingsClient.actions.updateOrgMemberRole.title") }, get description() { return uiI18n.t("settings.builtIn.settingsClient.actions.updateOrgMemberRole.description") } },
-    { id: "createUserInviteDirect", get title() { return uiI18n.t("settings.builtIn.settingsClient.actions.createUserInviteDirect.title") }, get description() { return uiI18n.t("settings.builtIn.settingsClient.actions.createUserInviteDirect.description") } },
-    { id: "createUserSession", get title() { return uiI18n.t("settings.adminOps.sessions.createSubmit") }, get description() { return uiI18n.t("settings.builtIn.settingsClient.actions.createUserSession.description") } },
-    { id: "logAuditEvent", get title() { return uiI18n.t("settings.builtIn.settingsClient.actions.logAuditEvent.title") }, get description() { return uiI18n.t("settings.builtIn.settingsClient.actions.logAuditEvent.description") } },
+    { id: "createAuditRule", title: t("settings.builtIn.settingsClient.actions.createAuditRule.title"), description: t("settings.builtIn.settingsClient.actions.createAuditRule.description") },
+    { id: "updateAuditRule", title: t("settings.builtIn.settingsClient.actions.updateAuditRule.title"), description: t("settings.builtIn.settingsClient.actions.updateAuditRule.description") },
+    { id: "endSession", title: t("settings.builtIn.settingsClient.actions.endSession.title"), description: t("settings.builtIn.settingsClient.actions.endSession.description") },
+    { id: "updateEmail", title: t("settings.builtIn.settingsClient.actions.updateEmail.title"), description: t("settings.builtIn.settingsClient.actions.updateEmail.description") },
+    { id: "recordPrivacyConsent", title: t("settings.builtIn.settingsClient.actions.recordPrivacyConsent.title"), description: t("settings.builtIn.settingsClient.actions.recordPrivacyConsent.description") },
+    { id: "googleDriveCredentials", title: "Google Drive", description: t("settings.builtIn.settingsClient.actions.googleDriveCredentials.description") },
+    { id: "whatsappCredentials", title: t("settings.builtIn.settingsClient.actions.whatsappCredentials.title"), description: t("settings.builtIn.settingsClient.actions.whatsappCredentials.description") },
+    { id: "createGoogleDriveConnection", title: t("settings.builtIn.settingsClient.actions.createGoogleDriveConnection.title"), description: t("settings.builtIn.settingsClient.actions.createGoogleDriveConnection.description") },
+    { id: "updateGoogleDriveConnection", title: t("settings.builtIn.settingsClient.actions.updateGoogleDriveConnection.title"), description: t("settings.builtIn.settingsClient.actions.updateGoogleDriveConnection.description") },
+    { id: "deleteIntegration", title: t("settings.builtIn.settingsClient.actions.deleteIntegration.title"), description: t("settings.builtIn.settingsClient.actions.deleteIntegration.description") },
+    { id: "createWhatsappBusinessAccount", title: t("settings.builtIn.settingsClient.actions.createWhatsappBusinessAccount.title"), description: t("settings.builtIn.settingsClient.actions.createWhatsappBusinessAccount.description") },
+    { id: "updateWhatsappBusinessAccount", title: t("settings.builtIn.settingsClient.actions.updateWhatsappBusinessAccount.title"), description: t("settings.builtIn.settingsClient.actions.updateWhatsappBusinessAccount.description") },
+    { id: "deleteWhatsappBusinessAccount", title: t("settings.builtIn.settingsClient.actions.deleteWhatsappBusinessAccount.title"), description: t("settings.builtIn.settingsClient.actions.deleteWhatsappBusinessAccount.description") },
+    { id: "setWhatsappPrimaryAccount", title: t("settings.builtIn.settingsClient.actions.setWhatsappPrimaryAccount.title"), description: t("settings.builtIn.settingsClient.actions.setWhatsappPrimaryAccount.description") },
+    { id: "grantPermission", title: t("settings.builtIn.settingsClient.actions.grantPermission.title"), description: t("settings.builtIn.settingsClient.actions.grantPermission.description") },
+    { id: "revokePermission", title: t("settings.builtIn.settingsClient.actions.revokePermission.title"), description: t("settings.builtIn.settingsClient.actions.revokePermission.description") },
+    { id: "archiveAiChatSession", title: t("settings.builtIn.settingsClient.actions.archiveAiChatSession.title"), description: t("settings.builtIn.settingsClient.actions.archiveAiChatSession.description") },
+    { id: "updateOrgMemberRole", title: t("settings.builtIn.settingsClient.actions.updateOrgMemberRole.title"), description: t("settings.builtIn.settingsClient.actions.updateOrgMemberRole.description") },
+    { id: "createUserInviteDirect", title: "Create an invite record", description: "For superusers. Requires an existing token hash and an expiry date." },
+    { id: "createUserSession", title: "Create a session record", description: "Record a session token and its expiry for administration or testing." },
+    { id: "logAuditEvent", title: t("settings.builtIn.settingsClient.actions.logAuditEvent.title"), description: t("settings.builtIn.settingsClient.actions.logAuditEvent.description") },
   ]
 
-  const visibleActions = actions.filter((action) => action.id !== "archiveAiChatSession" || isWorkspaceSurfaceVisible(workspaceProfile, "ai-skills"))
+  const visibleActions = actions.filter((action) => action.id !== "archiveAiChatSession" || workspaceProfile === "full")
   const integrationActions = visibleActions.filter((action) =>
     INTEGRATION_SETTINGS_ACTIONS.includes(action.id),
   )
@@ -885,7 +828,7 @@ function SettingsLoaded({
         <button
           key={action.id}
           type="button"
-          className="rounded-lg border border-border bg-background p-3 text-left shadow-xs transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
+          className="rounded-lg border border-border bg-background p-3 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
           data-testid={testIdPrefix ? `${testIdPrefix}${action.id}` : undefined}
           onClick={() => openAction(action.id)}
         >
@@ -898,17 +841,14 @@ function SettingsLoaded({
 
   const extraSections: SettingsExtraSection[] = [
     {
-      id: "imports",
-      groupId: "data",
-      get title() { return uiI18n.t("settings.builtIn.settingsClient.extraSections.imports.title") },
-      get description() { return uiI18n.t("settings.builtIn.settingsClient.extraSections.imports.description") },
-      icon: Upload,
-      content: (
-        <section className="rounded-xl border border-border bg-card p-4">
-          <GuidedImportWizard organizationId={organizationId} />
-        </section>
-      ),
+      id: "finance-setup",
+      groupId: "organization",
+      title: "Company setup",
+      description: "Review country, currency, units, VAT and historical-data choices together.",
+      icon: Building2,
+      content: <CompanySetupWorkspace organizationId={organizationId} />,
     },
+    ...dataSections,
     {
       id: "integrations",
       groupId: "data",
@@ -916,9 +856,10 @@ function SettingsLoaded({
       get description() { return uiI18n.t("settings.builtIn.settingsClient.extraSections.integrations.description") },
       icon: Plug,
       content: (
-        <section className="space-y-3 rounded-xl border border-border bg-card p-4">
+        <section className="space-y-3 rounded-(--panel-radius) border border-border bg-card p-(--panel-padding)">
           <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
-            {rootI18n.t("settings.ui.settingsClient.oAuthFlowsAndWebhooksAreRecordedViaThese")}</p>
+            These administration forms use existing account IDs and credential references. Have them ready before configuring a connection.
+          </p>
           {actionCards(integrationActions)}
         </section>
       ),
@@ -926,19 +867,32 @@ function SettingsLoaded({
     {
       id: "advanced",
       groupId: "platform",
-      get title() { return uiI18n.t("settings.builtIn.settingsClient.extraSections.advanced.title") },
-      get description() { return uiI18n.t("settings.builtIn.settingsClient.extraSections.advanced.description") },
+      title: "Technical administration",
+      description: "Developer & superuser controls for raw sessions, permissions, and audit records.",
       icon: Wrench,
       content: (
-        <section className="rounded-xl border border-dashed border-border bg-card p-4">
-          {actionCards(adminActions, "settings-admin-action-")}
+        <section className="space-y-3 rounded-(--panel-radius) border border-dashed border-border bg-card p-(--panel-padding)">
+          <div className="space-y-1">
+            <p className="text-sm font-medium text-foreground">Developer &amp; superuser controls</p>
+            <p className="max-w-2xl text-xs leading-5 text-muted-foreground">
+              These direct administrative operations modify low-level records and require existing internal IDs. Routine workspace setup is handled in Company setup and Organization settings.
+            </p>
+          </div>
+          <details data-testid="settings-admin-actions" className="group rounded-lg border border-divider bg-muted/20 p-3">
+            <summary className="cursor-pointer select-none text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+              Show direct administration actions ({adminActions.length})
+            </summary>
+            <div className="mt-3">
+              {actionCards(adminActions, "settings-admin-action-")}
+            </div>
+          </details>
         </section>
       ),
     },
   ]
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       <DashboardHeader title={title} description={description} />
       {successMessage ? (
         <div role="status" className="rounded-lg border border-success/25 bg-success/10 px-3 py-2 text-sm text-success">

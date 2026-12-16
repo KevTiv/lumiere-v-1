@@ -1,16 +1,14 @@
 "use client"
 import { i18n, useTranslation } from "@lumiere/i18n"
-
-
-import { useMemo, useState } from "react"
+import { Fragment, useMemo, useState } from "react"
 import { cn } from "../lib/utils"
 import type { EntityColumn, EntityPivotConfig, EntityTableConfig } from "../lib/entity-view-types"
-import { buildPivot, pivotToCsvTable, type PivotCell } from "../lib/entity-pivot"
+import { buildPivot, pivotGroupValue, pivotToCsvTable, type PivotCell } from "../lib/entity-pivot"
 import { formatEntityFieldValue, resolveCurrencyCode } from "../lib/entity-row-utils"
 import { downloadCsv, rowsToCsv } from "../lib/export-csv"
 import { Button } from "../components/button"
 import { humanizeEnumValue } from "../lib/entity-row-values"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/table"
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "../components/table"
 import {
   Select,
   SelectContent,
@@ -47,6 +45,7 @@ export function EntityPivotView({
 }: EntityPivotViewProps) {
   useTranslation()
   const { labels } = pivot
+  const { t } = useTranslation()
   const [groupKey, setGroupKey] = useState(pivot.groupKeys[0] ?? "")
   const [columnKey, setColumnKey] = useState(initialColumnKey ?? "")
 
@@ -59,9 +58,28 @@ export function EntityPivotView({
   const fieldLabel = (key: string) =>
     table.filters?.find((filter) => filter.key === key)?.label ?? columnByKey.get(key)?.label ?? key
 
-  const measures = pivot.measureKeys
-    .map((key) => columnByKey.get(key))
-    .filter((column): column is EntityColumn => Boolean(column))
+  const { measures, currencyCodes, omittedAmounts } = useMemo(() => {
+    const measures: EntityColumn[] = []
+    const currencyCodes = new Map<string, string>()
+    let omittedAmounts = false
+    for (const key of pivot.measureKeys) {
+      const column = columnByKey.get(key)
+      if (!column) continue
+      if (column.type === "currency") {
+        const currencyKey = column.currencyKey ?? pivot.currencyKey
+        const code = currencyKey && rows.length
+          ? resolveCurrencyCode(pivotGroupValue(rows[0]!, currencyKey))
+          : undefined
+        if (!code || !currencyKey || rows.some((row) => resolveCurrencyCode(pivotGroupValue(row, currencyKey)) !== code)) {
+          omittedAmounts = true
+          continue
+        }
+        currencyCodes.set(key, code)
+      }
+      measures.push(column)
+    }
+    return { measures, currencyCodes, omittedAmounts }
+  }, [columnByKey, pivot.currencyKey, pivot.measureKeys, rows])
   const measureKeys = measures.map((column) => column.key)
 
   const labelFor = (key: string, value: string) => {
@@ -95,47 +113,43 @@ export function EntityPivotView({
     [rows, groupKey, effectiveColumnKey, measureKeys.join("|"), currencyKey, table],
   )
 
-  // Totals add amounts as they are: they are shown in the rows' currency only when there is a
-  // single one and it is an ISO code; otherwise (mixed, none, numeric ids) the default applies.
-  const currencyCode =
-    result.currencies.length === 1 ? resolveCurrencyCode(result.currencies[0]) : undefined
   const money = (value: number, column: EntityColumn) =>
-    formatEntityFieldValue(value, column.type ?? "number", undefined, undefined, currencyCode)
+    formatEntityFieldValue(value, column.type ?? "number", undefined, undefined, currencyCodes.get(column.key))
 
   const exportCsv = () => {
     const { headers, rows: csvRows } = pivotToCsvTable(result, {
       rowLabel: fieldLabel(groupKey),
       count: labels.count,
       total: labels.total,
-      measures: measures.map((column) => column.label),
+      measures: measures.map((column) => {
+        const code = currencyCodes.get(column.key)
+        return code ? `${column.label} (${code})` : column.label
+      }),
     })
     downloadCsv(`pivot-${groupKey}`, rowsToCsv(headers, csvRows))
   }
 
-  const cellContent = (cell: PivotCell | undefined) =>
-    cell
-      ? [
-          <TableCell key="count" className="text-right tabular-nums">{cell.count}</TableCell>,
-          ...measures.map((column, index) => (
-            <TableCell key={column.key} className="text-right tabular-nums">
-              {money(cell.sums[index] ?? 0, column)}
-            </TableCell>
-          )),
-        ]
-      : [
-          <TableCell key="count" className="text-right text-muted-foreground">—</TableCell>,
-          ...measures.map((column) => (
-            <TableCell key={column.key} className="text-right text-muted-foreground">—</TableCell>
-          )),
-        ]
+  const cellContent = (cell: PivotCell | undefined, group?: string) => {
+    const style = cell ? "text-right tabular-nums" : "text-right text-muted-foreground"
+    return (
+      <Fragment key={group}>
+        <TableCell className={style}>{cell?.count ?? "—"}</TableCell>
+        {measures.map((column, index) => (
+          <TableCell key={column.key} className={style}>
+            {cell ? money(cell.sums[index] ?? 0, column) : "—"}
+          </TableCell>
+        ))}
+      </Fragment>
+    )
+  }
 
   const headSpan = 1 + measures.length
   const firstMeasure = measures[0]
   const maxBar = Math.max(0, ...result.rows.map((row) => row.total.sums[0] ?? 0))
 
   return (
-    <div className={cn("@container/entity-pivot min-w-0 space-y-4", className)} data-testid="entity-pivot">
-      <div className="flex flex-wrap items-center gap-3 text-sm">
+    <div className={cn("@container/entity-pivot min-w-0 space-y-(--section-gap)", className)} data-testid="entity-pivot">
+      <div className="flex flex-wrap items-center gap-(--control-gap) text-sm">
         <label className="flex max-w-full flex-wrap items-center gap-2">
           <span className="text-muted-foreground">{labels.groupBy}</span>
           <Select value={groupKey} onValueChange={setGroupKey}>
@@ -185,9 +199,17 @@ export function EntityPivotView({
         </Button>
       </div>
 
-      {result.mixedCurrencies ? (
+      {rows.length > 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {t("common.entityView.pivotScope", { recordCount: rows.length, defaultValue: "Summary of {{recordCount}} available records. List view filters and pagination do not carry over." })}
+        </p>
+      ) : null}
+
+      {omittedAmounts && rows.length > 0 ? (
         <p className="text-sm text-warning" role="note" data-testid="entity-pivot-currency-note">
-          {labels.mixedCurrencies(result.currencies)}
+          {result.mixedCurrencies
+            ? labels.mixedCurrencies(result.currencies)
+            : t("common.entityView.pivotUnknownCurrency", { defaultValue: "Amounts are omitted from the summary and CSV because a single currency could not be verified for every record." })}
         </p>
       ) : null}
 
@@ -219,16 +241,18 @@ export function EntityPivotView({
               {result.rows.map((row) => (
                 <TableRow key={row.value} data-testid={`entity-pivot-row-${row.value}`}>
                   <TableCell className="font-medium">{row.label}</TableCell>
-                  {result.columns.flatMap((column) => cellContent(row.cells[column.value]))}
+                  {result.columns.map((column) => cellContent(row.cells[column.value], column.value))}
                   {cellContent(row.total)}
                 </TableRow>
               ))}
+            </TableBody>
+            <TableFooter>
               <TableRow className="font-semibold" data-testid="entity-pivot-total">
                 <TableCell>{labels.total}</TableCell>
-                {result.columns.flatMap((column) => cellContent(result.columnTotals[column.value]))}
+                {result.columns.map((column) => cellContent(result.columnTotals[column.value], column.value))}
                 {cellContent(result.total)}
               </TableRow>
-            </TableBody>
+            </TableFooter>
           </Table>
 
           {firstMeasure ? (

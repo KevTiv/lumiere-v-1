@@ -9,7 +9,7 @@ use stdb_client::StdbClient;
 use crate::{
     harness::entity_registry::{
         content_type_to_entity, entity_type_allowed, format_snapshot_label, lookup_entity_spec,
-        EntitySnapshotSpec, RelationSnapshotSpec, ScopeKind,
+        lookup_indexable_spec, EntitySnapshotSpec, RelationSnapshotSpec, ScopeKind,
     },
     qdrant_client::SearchResult,
     rig_agent::ContextHit,
@@ -67,7 +67,7 @@ pub struct EntityRef {
     pub priority: f32,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct RelationSnapshot {
     pub relation_key: String,
     pub rows: Vec<Value>,
@@ -99,6 +99,20 @@ pub fn resolve_snapshot_candidates(
     org_hits: &[ContextHit],
     max: usize,
 ) -> Vec<EntityRef> {
+    resolve_snapshot_candidates_with_anchors(ui_context, &[], company_hits, org_hits, max)
+}
+
+/// Candidate order: explicit UI record, then follow-up anchors (the previous
+/// answer's records, in their own order), then ANN hits by score. Anchors are
+/// hints only: callers must still read each through
+/// `fetch_authorized_live_snapshots`, which drops what the actor cannot see.
+pub fn resolve_snapshot_candidates_with_anchors(
+    ui_context: Option<&SnapshotUiContext>,
+    anchors: &[EntityRef],
+    company_hits: &[SearchResult],
+    org_hits: &[ContextHit],
+    max: usize,
+) -> Vec<EntityRef> {
     let mut candidates: Vec<EntityRef> = Vec::new();
 
     if let Some(ctx) = ui_context {
@@ -118,9 +132,20 @@ pub fn resolve_snapshot_candidates(
         }
     }
 
+    // Pinned ahead of every ANN hit regardless of score; only hits are sorted.
+    for anchor in anchors {
+        if lookup_entity_spec(&anchor.entity_type).is_some() {
+            candidates.push(EntityRef {
+                priority: anchor.priority.min(1.0),
+                ..anchor.clone()
+            });
+        }
+    }
+    let pinned = candidates.len();
+
     for hit in org_hits {
         let entity_type = &hit.record.semantic.resource_kind;
-        if lookup_entity_spec(entity_type).is_none() {
+        if lookup_indexable_spec(entity_type).is_none() {
             continue;
         }
         let Some(id) = hit
@@ -160,7 +185,7 @@ pub fn resolve_snapshot_candidates(
         });
     }
 
-    candidates.sort_by(|a, b| {
+    candidates[pinned..].sort_by(|a, b| {
         b.priority
             .partial_cmp(&a.priority)
             .unwrap_or(std::cmp::Ordering::Equal)
@@ -188,6 +213,39 @@ pub async fn fetch_authorized_live_snapshots(
     company_id: u64,
     candidates: &[EntityRef],
 ) -> Result<Vec<LiveSnapshot>> {
+    fetch_authoritative_snapshots(state, actor, org_id, company_id, candidates, false).await
+}
+
+pub(crate) async fn fetch_authorized_contact_notes(
+    state: &AppState,
+    actor: &ActorCredentials,
+    org_id: u64,
+    company_id: u64,
+    contact: &EntityRef,
+) -> Result<Vec<LiveSnapshot>> {
+    anyhow::ensure!(
+        contact.entity_type == "contact",
+        "contact notes require a contact"
+    );
+    fetch_authoritative_snapshots(
+        state,
+        actor,
+        org_id,
+        company_id,
+        std::slice::from_ref(contact),
+        true,
+    )
+    .await
+}
+
+async fn fetch_authoritative_snapshots(
+    state: &AppState,
+    actor: &ActorCredentials,
+    org_id: u64,
+    company_id: u64,
+    candidates: &[EntityRef],
+    contact_notes_only: bool,
+) -> Result<Vec<LiveSnapshot>> {
     if candidates.is_empty() {
         return Ok(Vec::new());
     }
@@ -213,23 +271,26 @@ pub async fn fetch_authorized_live_snapshots(
             "{api_base}/v1/authoritative/{}/{}",
             spec.api_resource, candidate.entity_id
         );
-        let response = state
+        let request = state
             .http
             .get(url)
             .bearer_auth(actor.stdb_token.trim())
             .header("x-stdb-identity", actor.identity_hex.trim())
-            .query(&[("companyId", company_id)])
-            .send()
-            .await
-            .map_err(|error| {
-                tracing::warn!(
-                    entity_type = spec.entity_type,
-                    entity_id = candidate.entity_id,
-                    error = %error,
-                    "Authoritative resolver request failed"
-                );
-                resolver_unavailable_error()
-            })?;
+            .query(&[("companyId", company_id)]);
+        let request = if spec.relations.is_empty() && spec.derived_prompt_fields.is_empty() {
+            request
+        } else {
+            request.query(&[("includeRelations", true)])
+        };
+        let response = request.send().await.map_err(|error| {
+            tracing::warn!(
+                entity_type = spec.entity_type,
+                entity_id = candidate.entity_id,
+                error = %error,
+                "Authoritative resolver request failed"
+            );
+            resolver_unavailable_error()
+        })?;
 
         if resolver_status_hides_candidate(response.status()) {
             continue;
@@ -284,14 +345,115 @@ pub async fn fetch_authorized_live_snapshots(
             entity_id: candidate.entity_id,
             label: format_snapshot_label(spec.label_template, candidate.entity_id),
             snapshot_at: snapshot_at.clone(),
-            row: filter_prompt_fields(row, spec.prompt_fields),
-            // Relation policies are resource-specific; omit them until each relation
-            // has an actor-authorized resolver contract.
-            relations: Vec::new(),
+            row: if contact_notes_only {
+                filter_prompt_fields(row, &["description"])
+            } else {
+                filter_prompt_fields(
+                    row,
+                    spec.prompt_fields.iter().chain(spec.derived_prompt_fields),
+                )
+            },
+            relations: project_authorized_relations(
+                spec,
+                envelope.get("relations"),
+                org_id,
+                company_id,
+                candidate.entity_id,
+            )?,
         });
     }
 
     Ok(snapshots)
+}
+
+fn project_authorized_relations(
+    spec: &EntitySnapshotSpec,
+    relations: Option<&Value>,
+    org_id: u64,
+    company_id: u64,
+    parent_id: u64,
+) -> Result<Vec<RelationSnapshot>> {
+    let Some(relations) = relations else {
+        return Ok(Vec::new());
+    };
+    let relations = relations
+        .as_object()
+        .ok_or_else(resolver_unavailable_error)?;
+    let mut snapshots = Vec::new();
+    for relation in spec.relations {
+        let Some(rows) = relations.get(relation.relation_key) else {
+            continue;
+        };
+        let rows = rows.as_array().ok_or_else(resolver_unavailable_error)?;
+        if rows.len() > relation.limit {
+            return Err(resolver_unavailable_error());
+        }
+        let mut projected = Vec::with_capacity(rows.len());
+        for row in rows {
+            let field_id = |field: &str| {
+                let camel = snake_to_camel(field);
+                json_u64(row.get(field).or_else(|| row.get(&camel)))
+            };
+            let Some(id) = field_id("id").filter(|id| *id > 0) else {
+                return Err(resolver_unavailable_error());
+            };
+            if !row.is_object()
+                || field_id(relation.foreign_key) != Some(parent_id)
+                || relation
+                    .org_column
+                    .is_some_and(|field| field_id(field) != Some(org_id))
+                || !row_matches_relation_scope(relation, row, org_id, company_id)
+            {
+                return Err(resolver_unavailable_error());
+            }
+            let fields = relation
+                .prompt_fields
+                .iter()
+                .chain(relation.derived_prompt_fields);
+            projected.push((id, filter_prompt_fields(row, fields)));
+        }
+        projected.sort_unstable_by_key(|(id, _)| *id);
+        if projected.windows(2).any(|pair| pair[0].0 == pair[1].0) {
+            return Err(resolver_unavailable_error());
+        }
+        snapshots.push(RelationSnapshot {
+            relation_key: relation.relation_key.to_string(),
+            rows: projected.into_iter().map(|(_, row)| row).collect(),
+        });
+    }
+    Ok(snapshots)
+}
+
+/// Confirm the actor still has the same authoritative evidence immediately before release.
+pub async fn recheck_live_snapshots(
+    state: &AppState,
+    actor: &ActorCredentials,
+    org_id: u64,
+    company_id: u64,
+    snapshots: &[LiveSnapshot],
+) -> bool {
+    if snapshots.is_empty() {
+        return true;
+    }
+    let candidates: Vec<_> = snapshots
+        .iter()
+        .map(|snapshot| EntityRef {
+            entity_type: snapshot.entity_type.clone(),
+            entity_id: snapshot.entity_id,
+            priority: 1.0,
+        })
+        .collect();
+    fetch_authorized_live_snapshots(state, actor, org_id, company_id, &candidates)
+        .await
+        .is_ok_and(|current| {
+            current.len() == snapshots.len()
+                && current.iter().zip(snapshots).all(|(fresh, original)| {
+                    fresh.entity_type == original.entity_type
+                        && fresh.entity_id == original.entity_id
+                        && fresh.row == original.row
+                        && fresh.relations == original.relations
+                })
+        })
 }
 
 pub async fn fetch_live_snapshots(
@@ -304,7 +466,7 @@ pub async fn fetch_live_snapshots(
     let mut out = Vec::new();
 
     for candidate in candidates {
-        let Some(spec) = lookup_entity_spec(&candidate.entity_type) else {
+        let Some(spec) = lookup_indexable_spec(&candidate.entity_type) else {
             continue;
         };
         match fetch_one_snapshot(
@@ -468,8 +630,8 @@ fn row_matches_relation_scope(
             let col = relation.company_column.unwrap_or("company_id");
             let camel = snake_to_camel(col);
             match row.get(col).or_else(|| row.get(&camel)) {
-                None | Some(Value::Null) => true,
-                Some(value) => json_u64(Some(value)).is_none_or(|cid| cid == company_id),
+                None => true,
+                Some(value) => is_null_option(value) || json_u64(Some(value)) == Some(company_id),
             }
         }
     }
@@ -531,14 +693,17 @@ fn row_matches_scope(spec: &EntitySnapshotSpec, row: &Value, org_id: u64, compan
             let col = spec.company_column.unwrap_or("company_id");
             let camel = snake_to_camel(col);
             match row.get(col).or_else(|| row.get(&camel)) {
-                None | Some(Value::Null) => true,
-                Some(value) => json_u64(Some(value)).is_none_or(|cid| cid == company_id),
+                // Missing company data is not proof of an organization-wide workflow.
+                value if spec.entity_type == "workflow_version" => value
+                    .is_some_and(|cell| cell.is_null() || json_u64(Some(cell)) == Some(company_id)),
+                None => true,
+                Some(value) => is_null_option(value) || json_u64(Some(value)) == Some(company_id),
             }
         }
     }
 }
 
-fn filter_prompt_fields(row: &Value, fields: &[&str]) -> Value {
+fn filter_prompt_fields<'a>(row: &Value, fields: impl IntoIterator<Item = &'a &'a str>) -> Value {
     let Some(obj) = row.as_object() else {
         return row.clone();
     };
@@ -577,18 +742,28 @@ pub fn format_live_context_block(snapshots: &[LiveSnapshot]) -> String {
         .join("\n\n")
 }
 
-fn json_u64(value: Option<&Value>) -> Option<u64> {
+fn is_null_option(value: &Value) -> bool {
+    value.is_null()
+        || value.as_object().is_some_and(|object| {
+            object.len() == 1
+                && object
+                    .get("none")
+                    .is_some_and(|tag| tag.is_null() || tag.as_array().is_some_and(Vec::is_empty))
+        })
+}
+
+pub(crate) fn json_u64(value: Option<&Value>) -> Option<u64> {
     let value = value?;
-    if let Some(n) = value.as_u64() {
-        return Some(n);
-    }
-    if let Some(n) = value.as_i64() {
-        return (n >= 0).then_some(n as u64);
-    }
-    if let Some(s) = value.as_str() {
-        return s.parse().ok();
-    }
-    None
+    let value = match value
+        .as_object()
+        .filter(|object| object.len() == 1)
+        .and_then(|object| object.get("some"))
+    {
+        Some(Value::Array(values)) if values.len() == 1 => &values[0],
+        Some(value) => value,
+        None => value,
+    };
+    crate::wire_decode::unsigned(value)
 }
 
 use crate::wire_decode::snake_to_camel;
@@ -627,6 +802,36 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn authoritative_relations_keep_only_scoped_allowlisted_facts() {
+        let spec = lookup_entity_spec("account_move").unwrap();
+        let envelope = json!({"lines": [
+            {"id": 8, "organizationId": 42, "companyId": 7, "moveId": 9, "debit": 0, "accountName": "Clearing", "secret": "ignored"},
+            {"id": 5, "organization_id": 42, "company_id": 7, "move_id": 9, "debit": 600, "account_name": "Electricity"},
+        ], "unknown": [{"secret": "ignored"}]});
+        let relations = project_authorized_relations(spec, Some(&envelope), 42, 7, 9).unwrap();
+        assert_eq!(relations.len(), 1);
+        assert_eq!(relations[0].rows[0]["accountName"], "Electricity");
+        assert_eq!(relations[0].rows[1]["accountName"], "Clearing");
+        assert!(relations[0].rows[1].get("secret").is_none());
+    }
+
+    #[test]
+    fn authoritative_relations_reject_wrong_parent_or_scope_and_decode_optional_keys() {
+        let spec = lookup_entity_spec("stock_picking").unwrap();
+        let mut envelope = json!({"moves": [{"id": 1, "organization_id": 42,
+            "company_id": {"some": 7}, "picking_id": {"some": [9]}}]});
+        assert!(project_authorized_relations(spec, Some(&envelope), 42, 7, 9).is_ok());
+        for (org, company, parent) in [(43, 7, 9), (42, 8, 9), (42, 7, 10)] {
+            assert!(
+                project_authorized_relations(spec, Some(&envelope), org, company, parent).is_err()
+            );
+        }
+        envelope["moves"][0]["company_id"] = json!({"some": [7, 8]});
+        assert!(project_authorized_relations(spec, Some(&envelope), 42, 7, 9).is_err());
+    }
 
     #[test]
     fn unauthorized_resolver_statuses_hide_candidates() {
@@ -669,6 +874,7 @@ mod tests {
                     tags: vec!["activity".into()],
                 },
                 activity_timestamp: 1,
+                actor_identity: "test-actor".into(),
             },
         }
     }
@@ -693,6 +899,221 @@ mod tests {
         let refs = resolve_snapshot_candidates(Some(&ui), &[], &org, 3);
         assert_eq!(refs[0].entity_type, "sale_order");
         assert_eq!(refs[0].entity_id, 42);
+    }
+
+    #[test]
+    fn new_live_records_must_come_from_explicit_context_or_an_anchor() {
+        let hit = context_hit("hr_leave", "9", 0.99);
+        let company_hit = SearchResult {
+            score: 0.99,
+            record: context_hit("proposal", "8", 0.99).record.semantic,
+        };
+        assert!(resolve_snapshot_candidates(None, &[company_hit], &[hit], 3).is_empty());
+        let ui = SnapshotUiContext {
+            entity_type: Some("hr_leave".into()),
+            entity_id: Some("9".into()),
+            ..Default::default()
+        };
+        let refs = resolve_snapshot_candidates(Some(&ui), &[], &[], 3);
+        assert_eq!(refs.len(), 1);
+        assert_eq!(refs[0].entity_type, "hr_leave");
+        assert_eq!(refs[0].entity_id, 9);
+    }
+
+    #[test]
+    fn anchors_rank_after_the_ui_record_and_before_ann_hits() {
+        let ui = SnapshotUiContext {
+            entity_type: Some("sale_order".into()),
+            entity_id: Some("42".into()),
+            ..Default::default()
+        };
+        let anchors = vec![
+            EntityRef {
+                entity_type: "account_move".into(),
+                entity_id: 123,
+                priority: 0.99,
+            },
+            EntityRef {
+                entity_type: "contact".into(),
+                entity_id: 9,
+                priority: 0.98,
+            },
+            EntityRef {
+                entity_type: "not_a_table".into(),
+                entity_id: 1,
+                priority: 0.97,
+            },
+        ];
+        // An ANN hit scoring above every anchor must still rank after them.
+        let org = vec![
+            context_hit("product", "7", 0.999),
+            context_hit("contact", "9", 0.9),
+        ];
+        let refs = resolve_snapshot_candidates_with_anchors(Some(&ui), &anchors, &[], &org, 8);
+        let order = refs
+            .iter()
+            .map(|r| (r.entity_type.as_str(), r.entity_id))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            order,
+            vec![
+                ("sale_order", 42),
+                ("account_move", 123),
+                ("contact", 9),
+                ("product", 7)
+            ]
+        );
+        // Without anchors the legacy resolver is unchanged.
+        let plain = resolve_snapshot_candidates(Some(&ui), &[], &org, 8);
+        assert_eq!(plain[1].entity_id, 7);
+    }
+
+    #[test]
+    fn workspace_reads_require_scope_and_project_only_safe_fields() {
+        for record in lumiere_policy_core::assistant_records::LIVE_RECORDS {
+            let spec = lookup_entity_spec(record.entity).unwrap();
+            let mut row = serde_json::json!({
+                "id": 8, "organizationId": 7, "companyId": 9,
+                "description": "private", "employeeId": 20, "snapshotFields": ["hidden"],
+                "cashRegisterBalanceStart": 1000, "employeeCost": "500"
+            });
+            assert!(row_matches_scope(spec, &row, 7, 9));
+            assert!(!row_matches_scope(spec, &row, 7, 10));
+            assert!(!row_matches_scope(spec, &row, 8, 9));
+            assert_eq!(
+                filter_prompt_fields(&row, spec.prompt_fields),
+                serde_json::json!({
+                    "id": 8, "organizationId": 7, "companyId": 9
+                })
+            );
+            row["companyId"] = Value::Null;
+            assert_eq!(row_matches_scope(spec, &row, 7, 9), record.shared_company);
+            row.as_object_mut().unwrap().remove("companyId");
+            assert!(!row_matches_scope(spec, &row, 7, 9));
+        }
+    }
+
+    #[tokio::test]
+    async fn named_project_is_resolved_as_the_actor_and_rechecked_before_release() {
+        use crate::harness::record_lookup::{lookup_record_candidates, RecordLookup};
+        use axum::{
+            extract::Query,
+            http::{HeaderMap, StatusCode},
+            routing::get,
+            Json, Router,
+        };
+        use serde_json::json;
+        use std::{
+            collections::HashMap,
+            sync::{
+                atomic::{AtomicBool, Ordering},
+                Arc,
+            },
+        };
+
+        fn verify(headers: &HeaderMap, query: &HashMap<String, String>) {
+            assert_eq!(headers["authorization"], "Bearer token");
+            assert_eq!(headers["x-stdb-identity"], "abc123");
+            assert_eq!(query["companyId"], "9");
+        }
+        let revoked = Arc::new(AtomicBool::new(false));
+        let deny = revoked.clone();
+        let router = Router::new()
+            .route("/v1/authoritative-search/projects", get(
+                |headers: HeaderMap, Query(query): Query<HashMap<String, String>>| async move {
+                    verify(&headers, &query);
+                    Json(match query["label"].as_str() {
+                        "Kigali" => json!({"status":"match", "id":9007199254740993_u64}),
+                        "Duplicates" => json!({"status":"ambiguous"}),
+                        _ => json!({"status":"empty"}),
+                    })
+                }))
+            .route("/v1/authoritative/projects/9007199254740993", get(
+                move |headers: HeaderMap, Query(query): Query<HashMap<String, String>>| async move {
+                    verify(&headers, &query);
+                    if deny.load(Ordering::SeqCst) {
+                        return Err(StatusCode::FORBIDDEN);
+                    }
+                    Ok(Json(json!({"data":{
+                        "id":"9007199254740993","organizationId":7,"companyId":9,
+                        "name":"Kigali","description":"private"
+                    }})))
+                }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, router).await;
+        });
+        let mut config = crate::routes::harness_descriptor::test_support::config();
+        config.api_server_url = Some(format!("http://{address}"));
+        let state = crate::routes::harness_descriptor::test_support::state(config).await;
+        let actor = ActorCredentials::new("token", "abc123").unwrap();
+        let lookup =
+            |query| lookup_record_candidates(&state, &actor, 7, 9, query, Some("projects"));
+        assert!(matches!(
+            lookup("Show project named Duplicates").await.unwrap(),
+            RecordLookup::Ambiguous(_)
+        ));
+        assert!(matches!(
+            lookup("Show project named Absent").await.unwrap(),
+            RecordLookup::NotFound(_)
+        ));
+        let RecordLookup::Match(candidate) = lookup("Open project named Kigali").await.unwrap()
+        else {
+            panic!("expected a unique project");
+        };
+        let verified = fetch_authorized_live_snapshots(&state, &actor, 7, 9, &[candidate])
+            .await
+            .unwrap();
+        assert_eq!(verified.len(), 1);
+        assert_eq!(verified[0].entity_id, 9007199254740993);
+        assert_eq!(verified[0].row["name"], "Kigali");
+        assert!(verified[0].row.get("description").is_none());
+        assert!(recheck_live_snapshots(&state, &actor, 7, 9, &verified).await);
+        revoked.store(true, Ordering::SeqCst);
+        assert!(!recheck_live_snapshots(&state, &actor, 7, 9, &verified).await);
+    }
+
+    #[tokio::test]
+    async fn revoked_anchor_is_silently_dropped_by_the_authorized_read() {
+        use axum::{extract::Path, http::StatusCode, routing::get, Json, Router};
+        let router = Router::new().route(
+            "/v1/authoritative/sale-orders/:id",
+            get(|Path(id): Path<u64>| async move {
+                if id == 6 {
+                    return Err(StatusCode::FORBIDDEN);
+                }
+                Ok(Json(serde_json::json!({"data": {
+                    "id": id, "organization_id": 7, "company_id": 9, "state": "paid"
+                }})))
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, router).await;
+        });
+        let mut config = crate::routes::harness_descriptor::test_support::config();
+        config.api_server_url = Some(format!("http://{address}"));
+        let state = crate::routes::harness_descriptor::test_support::state(config).await;
+        let actor = ActorCredentials::new("token", "abc123").unwrap();
+        let anchors = vec![
+            EntityRef {
+                entity_type: "sale_order".into(),
+                entity_id: 6,
+                priority: 0.99,
+            },
+            EntityRef {
+                entity_type: "sale_order".into(),
+                entity_id: 5,
+                priority: 0.98,
+            },
+        ];
+        let snapshots = fetch_authorized_live_snapshots(&state, &actor, 7, 9, &anchors)
+            .await
+            .expect("a revoked anchor is not an error");
+        assert_eq!(snapshots.len(), 1);
+        assert_eq!(snapshots[0].entity_id, 5);
     }
 
     #[test]

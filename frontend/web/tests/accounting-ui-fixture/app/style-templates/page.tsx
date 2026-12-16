@@ -1,6 +1,8 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { useSearchParams } from "next/navigation"
+import { SettingsModule } from "../../../../../packages/ui/src/settings/settings-module"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { I18nProvider } from "@lumiere/i18n"
 import { ErpSessionProvider } from "@lumiere/erp-session"
@@ -52,6 +54,7 @@ const preview: PreviewResponse = {
 }
 
 function Templates() {
+  const settingsLayout = useSearchParams().get("layout") === "settings"
   const [hydrated, setHydrated] = useState(false)
   const [saved, setSaved] = useState(false)
   const [tab, setTab] = useState("records")
@@ -65,10 +68,22 @@ function Templates() {
         entityConfig: { id: "synthetic-suppliers", title: "Supplier register", view: { mode: "table", rowKey: "id", searchable: true, searchKeys: ["reference", "name"], columns: [
           { key: "reference", label: "Reference" }, { key: "name", label: "Organisation" }, { key: "state", label: "Review state", type: "badge" },
         ] } } },
-      { id: "form", label: "Static form", type: "custom", customContent: <ModularForm config={{ ...form, id: "template-inline", layout: "card" }} onSubmit={() => setSaved(true)} /> },
+      { id: "form", label: "Static form", type: "custom", customContent: <ModularForm config={{ ...form, id: "template-inline", layout: "card" }} renderPreview={(values) => <output>{String(values.reference ?? "")}</output>} onSubmit={() => setSaved(true)} /> },
     ],
   }
-  return <DashboardWorkspace sidebar={<DashboardSidebar userProfile={{ name: "Synthetic Designer" }} />} onOpenSearch={() => {}}>
+  if (settingsLayout) return <DashboardWorkspace sidebar={<DashboardSidebar />} onOpenSearch={() => {}}>
+    <div className="space-y-5">
+      <DashboardHeader title="Settings" />
+      <SettingsModule firstOrgProfile extraSections={Array.from({ length: 24 }, (_, index) => ({
+        id: `synthetic-settings-${index + 1}`,
+        groupId: "data",
+        title: `Settings example ${index + 1}`,
+        description: "Synthetic settings layout",
+        content: <div className="h-[200vh]" />,
+      }))} />
+    </div>
+  </DashboardWorkspace>
+  return <DashboardWorkspace userProfile={{ name: "Synthetic Designer" }} sidebar={<DashboardSidebar />} onOpenSearch={() => {}}>
     <p className="mb-4 text-xs text-muted-foreground" data-testid="style-fixture-disclosure" data-hydrated={hydrated}>Synthetic UI fixture — no backend operations</p>
     <div className="mb-5 flex flex-wrap gap-2" aria-label="Synthetic appearance controls">
       <Button variant="outline" aria-pressed={theme === "light"} onClick={() => setTheme("light")}>Light theme</Button>

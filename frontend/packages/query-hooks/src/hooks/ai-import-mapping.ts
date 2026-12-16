@@ -1,5 +1,6 @@
 "use client"
 
+import type { ImportMappingChoice } from "@lumiere/erp-shared/csv-import-transform"
 import { useMutation } from "@tanstack/react-query"
 
 import { apiFetch } from "../http"
@@ -56,6 +57,7 @@ export type ImportAnalyzeResponse = {
   structure: ImportCsvStructure
   safety: ImportCsvSafetyReport
   warnings: string[]
+  mapping_choices?: ImportMappingChoice[]
   bundle?: ImportBundleHint | null
 }
 
@@ -64,6 +66,7 @@ export type ImportPreviewError = {
   field: string
   message: string
   severity: string
+  requires_correction?: boolean
 }
 
 export type ImportPreviewResponse = {
@@ -72,6 +75,7 @@ export type ImportPreviewResponse = {
   validation_errors: ImportPreviewError[]
   safety: ImportCsvSafetyReport
   warnings: string[]
+  mapping_choices?: ImportMappingChoice[]
 }
 
 async function parseAiImportError(r: Response): Promise<string> {

@@ -296,6 +296,296 @@ pub const MIGRATIONS: &[Migration] = &[
             "../../../lumiere-codegen/pg-migration-ledger/0028_durable_projection_delta.sql"
         ),
     },
+    Migration {
+        version: 29,
+        name: "knowledge_guide_revisions",
+        change_set: 18,
+        phase: MigrationPhase::Expand,
+        sql: include_str!(
+            "../../../lumiere-codegen/pg-migration-ledger/0029_durable_projection_delta.sql"
+        ),
+    },
+    Migration {
+        version: 30,
+        name: "source_import_review_drafts",
+        change_set: 19,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_review_expand.sql"),
+    },
+    Migration {
+        version: 31,
+        name: "record_creation_receipts",
+        change_set: 20,
+        phase: MigrationPhase::Expand,
+        // Generated durable SQL and application migration versions have
+        // separate identities. Preserve the already deployed import-review
+        // migration 30 and the immutable contracts 0.3.159 SQL artifact.
+        sql: include_str!(
+            "../../../lumiere-codegen/pg-migration-ledger/0030_durable_projection_delta.sql"
+        ),
+    },
+    Migration {
+        version: 32,
+        name: "source_import_field_decisions",
+        change_set: 21,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_review_fields_expand.sql"),
+    },
+    Migration {
+        version: 33,
+        name: "owner_ai_prepaid_funding",
+        change_set: 22,
+        phase: MigrationPhase::Expand,
+        sql: include_str!(
+            "../../../lumiere-codegen/pg-migration-ledger/0033_durable_projection_delta.sql"
+        ),
+    },
+    Migration {
+        version: 34,
+        name: "chat_import_tasks",
+        change_set: 23,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_tasks_expand.sql"),
+    },
+    Migration {
+        version: 35,
+        name: "alpha_reusable_work",
+        change_set: 24,
+        phase: MigrationPhase::Expand,
+        sql: include_str!(
+            "../../../lumiere-codegen/pg-migration-ledger/0035_durable_projection_delta.sql"
+        ),
+    },
+    Migration {
+        version: 36,
+        name: "alpha_mistral_metered_spend",
+        change_set: 25,
+        phase: MigrationPhase::Expand,
+        sql: include_str!(
+            "../../../lumiere-codegen/pg-migration-ledger/0036_durable_projection_delta.sql"
+        ),
+    },
+    Migration {
+        version: 37,
+        name: "alpha_organization_business_history",
+        change_set: 26,
+        phase: MigrationPhase::Expand,
+        sql: include_str!(
+            "../../../lumiere-codegen/pg-migration-ledger/0037_durable_projection_delta.sql"
+        ),
+    },
+    Migration {
+        version: 38,
+        name: "unified_import_workflow",
+        change_set: 27,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_workflow_expand.sql"),
+    },
+    Migration {
+        version: 39,
+        name: "reusable_import_recipes",
+        change_set: 28,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_recipes_expand.sql"),
+    },
+    Migration {
+        version: 40,
+        name: "saved_task_native_import_requests",
+        change_set: 29,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_native_requests_expand.sql"),
+    },
+    Migration {
+        version: 41,
+        name: "assistant_chat_decisions",
+        change_set: 30,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("assistant_chat_decisions_expand.sql"),
+    },
+    Migration {
+        version: 42,
+        name: "assistant_chat_context",
+        change_set: 31,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("ai_chat_context_expand.sql"),
+    },
+    Migration {
+        version: 43,
+        name: "assistant_chat_turn_identity",
+        change_set: 32,
+        phase: MigrationPhase::Expand,
+        sql: include_str!(
+            "../../../lumiere-codegen/pg-migration-ledger/0043_durable_projection_delta.sql"
+        ),
+    },
+    Migration {
+        version: 44,
+        name: "assistant_widget_receipts",
+        change_set: 33,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("assistant_widget_receipts_expand.sql"),
+    },
+    Migration {
+        version: 45,
+        name: "module_backfill_records",
+        change_set: 34,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("module_backfill_expand.sql"),
+    },
+    Migration {
+        version: 46,
+        name: "farm_batches",
+        change_set: 35,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("farm_batches_expand.sql"),
+    },
+    Migration {
+        version: 47,
+        name: "farm_native_links",
+        change_set: 36,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("farm_native_links_expand.sql"),
+    },
+    Migration {
+        version: 48,
+        name: "farm_import_events",
+        change_set: 37,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("farm_import_events_expand.sql"),
+    },
+    Migration {
+        version: 49,
+        name: "import_task_inspection",
+        change_set: 38,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_task_inspection_expand.sql"),
+    },
+    Migration {
+        version: 50,
+        name: "module_backfill_matches",
+        change_set: 39,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("module_backfill_matches_expand.sql"),
+    },
+    Migration {
+        version: 51,
+        name: "module_backfill_provenance",
+        change_set: 40,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("module_backfill_provenance_expand.sql"),
+    },
+    Migration {
+        version: 52,
+        name: "ai_index_job",
+        change_set: 41,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("ai_index_job_expand.sql"),
+    },
+    Migration {
+        version: 53,
+        name: "import_task_handoff",
+        change_set: 42,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_task_handoff_expand.sql"),
+    },
+    Migration {
+        version: 54,
+        name: "import_workflow_actors",
+        change_set: 43,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_workflow_actors_expand.sql"),
+    },
+    Migration {
+        version: 55,
+        name: "import_durable_runs",
+        change_set: 44,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_durable_runs_expand.sql"),
+    },
+    Migration {
+        version: 56,
+        name: "import_review_checkpoint",
+        change_set: 45,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_review_checkpoint_expand.sql"),
+    },
+    Migration {
+        version: 57,
+        name: "record_source_links",
+        change_set: 46,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("record_source_links_expand.sql"),
+    },
+    Migration {
+        version: 58,
+        name: "import_assessment",
+        change_set: 47,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_assessment_expand.sql"),
+    },
+    Migration {
+        version: 59,
+        name: "sales_workbooks",
+        change_set: 48,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("sales_workbooks_expand.sql"),
+    },
+    Migration {
+        version: 60,
+        name: "sales_workbook_automation",
+        change_set: 49,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("sales_workbook_automation_expand.sql"),
+    },
+    Migration {
+        version: 61,
+        name: "import_native_destinations",
+        change_set: 50,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_native_destinations_expand.sql"),
+    },
+    Migration {
+        version: 62,
+        name: "import_product_vocabulary",
+        change_set: 51,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_product_vocabulary_expand.sql"),
+    },
+    Migration {
+        version: 63,
+        name: "chat_session_activity",
+        change_set: 52,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("chat_session_activity_expand.sql"),
+    },
+    Migration {
+        version: 64,
+        name: "batch_workflows",
+        change_set: 53,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("batch_workflows_expand.sql"),
+    },
+    Migration {
+        version: 65,
+        name: "job_automation",
+        change_set: 54,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("job_automation_expand.sql"),
+    },
+    Migration {
+        version: 66,
+        name: "document_publications",
+        change_set: 55,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("document_publications_expand.sql"),
+    },
+    Migration {
+        version: 67,
+        name: "document_reviewers",
+        change_set: 56,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("document_reviewers_expand.sql"),
+    },
 ];
 
 /// SQL used to bootstrap the migration history itself.
@@ -1339,6 +1629,120 @@ mod tests {
     }
 
     #[test]
+    fn receipt_expand_preserves_deployed_import_review_catalog() {
+        assert_eq!(
+            migration_catalog_checksum(&MIGRATIONS[..30]),
+            "sha256:fc641a339afc1d796936fad7d2c692d279ac6bbf245f1b7512e6beb07ad2d130"
+        );
+        let receipt = MIGRATIONS[30];
+        assert_eq!(receipt.version, 31);
+        assert_eq!(receipt.name, "record_creation_receipts");
+        assert_eq!(receipt.change_set, 20);
+        assert_eq!(receipt.phase, MigrationPhase::Expand);
+        assert_eq!(
+            migration_checksum(receipt.sql),
+            "sha256:c41a2d2cb7449cdc24f8b8162c6d6fa18c7162b1c939f9cacf4504672cb0499a"
+        );
+    }
+
+    #[test]
+    fn chat_import_tasks_preserve_released_owner_funding_catalog() {
+        assert_eq!(
+            migration_catalog_checksum(&MIGRATIONS[..33]),
+            "sha256:488b5e004dadaf81a5891c5e9c408053855ba884be62dd59bda2c1d62682b843"
+        );
+        let task_migration = MIGRATIONS[33];
+        assert_eq!(task_migration.version, 34);
+        assert_eq!(task_migration.name, "chat_import_tasks");
+        assert_eq!(task_migration.change_set, 23);
+        assert_eq!(task_migration.phase, MigrationPhase::Expand);
+        assert_eq!(task_migration.sql, include_str!("import_tasks_expand.sql"));
+    }
+
+    #[test]
+    fn reusable_work_expand_preserves_released_chat_import_catalog() {
+        assert_eq!(
+            migration_catalog_checksum(&MIGRATIONS[..34]),
+            "sha256:7a056996c109c8453172d0f6d81bfe57eeb608a29569f013e71de3f57ccd1200"
+        );
+        let migration = MIGRATIONS[34];
+        assert_eq!(migration.version, 35);
+        assert_eq!(migration.name, "alpha_reusable_work");
+        assert_eq!(migration.change_set, 24);
+        assert_eq!(migration.phase, MigrationPhase::Expand);
+        assert_eq!(
+            migration_checksum(migration.sql),
+            "sha256:24a6a12283d50415869f0ee83830297a43b9264b63fe389edf4835b5f2ed4e20"
+        );
+        for table in [
+            "ai_work_program",
+            "ai_work_program_version",
+            "ai_work_program_output_nomination",
+            "ai_work_program_recipe",
+            "ai_work_program_recipe_revocation",
+        ] {
+            assert!(migration
+                .sql
+                .contains(&format!("CREATE TABLE IF NOT EXISTS \"{table}\"")));
+        }
+        assert!(!migration.sql.to_ascii_lowercase().contains("drop table"));
+    }
+
+    #[test]
+    fn metered_spend_expand_preserves_released_reusable_work_catalog() {
+        assert_eq!(
+            migration_catalog_checksum(&MIGRATIONS[..35]),
+            "sha256:4667c1999cf9d1098aee11d7eafc258941b8e2552458a04ec1e807fc0dcffabc"
+        );
+        let migration = MIGRATIONS[35];
+        assert_eq!(migration.version, 36);
+        assert_eq!(migration.name, "alpha_mistral_metered_spend");
+        assert_eq!(migration.change_set, 25);
+        assert_eq!(migration.phase, MigrationPhase::Expand);
+        assert_eq!(
+            migration_checksum(migration.sql),
+            "sha256:eef4538410f2054d9e2597c3013de912f7a97f3aa9d47c8a3b08969e869e406f"
+        );
+        for table in ["ai_metered_price", "ai_metered_usage"] {
+            assert!(migration
+                .sql
+                .contains(&format!("CREATE TABLE IF NOT EXISTS \"{table}\"")));
+        }
+        assert_eq!(
+            migration.sql.matches("CREATE TABLE IF NOT EXISTS").count(),
+            2
+        );
+        let lower_sql = migration.sql.to_ascii_lowercase();
+        assert!(!lower_sql.contains("alter table"));
+        assert!(!lower_sql.contains("drop table"));
+        let applied_prefix: Vec<_> = MIGRATIONS[..35]
+            .iter()
+            .map(|migration| applied(*migration, migration_checksum(migration.sql)))
+            .collect();
+        assert_eq!(
+            first_pending_migration(&applied_prefix, MIGRATIONS).expect("released prefix is valid"),
+            35
+        );
+    }
+
+    #[test]
+    fn owner_prepaid_expand_preserves_deployed_catalog() {
+        assert_eq!(
+            migration_catalog_checksum(&MIGRATIONS[..32]),
+            "sha256:806eab58bc10fc980c8f31997a73fadfdf5683d65131fe293126f0e381dfdb4d"
+        );
+        let migration = MIGRATIONS[32];
+        assert_eq!(migration.version, 33);
+        assert_eq!(migration.name, "owner_ai_prepaid_funding");
+        assert_eq!(migration.change_set, 22);
+        assert_eq!(migration.phase, MigrationPhase::Expand);
+        assert_eq!(
+            migration_checksum(migration.sql),
+            "sha256:d11af0da114e9bb496cd6a29c42e80034765e4dfbcdfee760d183e9ee7ea2f2f"
+        );
+    }
+
+    #[test]
     fn postgres_identifier_matches_server_truncation() {
         assert_eq!(postgres_identifier("short_index"), "short_index");
         assert_eq!(
@@ -1461,6 +1865,27 @@ mod tests {
             .unwrap_err()
             .to_string()
             .contains("phases are out of order"));
+    }
+
+    #[test]
+    fn organization_history_expand_preserves_released_metering_catalog() {
+        assert_eq!(
+            migration_catalog_checksum(&MIGRATIONS[..36]),
+            "sha256:b6cbf01ce1c022cf428f646e9b472258e9bedc8e291dd5391fa856d1a7406427"
+        );
+        let migration = MIGRATIONS[36];
+        assert_eq!(migration.version, 37);
+        assert_eq!(migration.name, "alpha_organization_business_history");
+        assert_eq!(migration.change_set, 26);
+        assert_eq!(migration.phase, MigrationPhase::Expand);
+        assert_eq!(
+            migration_checksum(migration.sql),
+            "sha256:bdc1f484e7e48ff1876e603c65c659494d4dfcbe8b186dc02d5a888a0a23ee8e"
+        );
+        assert!(migration
+            .sql
+            .contains("PRIMARY KEY (\"organization_id\", \"id\")"));
+        assert!(!migration.sql.contains("\"company_id\""));
     }
 
     #[test]

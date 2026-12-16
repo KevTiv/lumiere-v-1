@@ -6,13 +6,14 @@
 //! The receipt is inserted in the same reducer transaction as the domain write,
 //! so a failed adapter cannot consume an idempotency key.
 
+use super::encoding::exact_scaled_integer;
 use sha2::{Digest, Sha256};
 use spacetimedb::{ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::accounting::journal_entries::{account_move, account_move_line, post_account_move_impl};
 use crate::accounting::payment_management::{
-    payment_transaction, post_payment_transaction_impl, reverse_payment_transaction_impl,
-    ReversePaymentTransactionParams,
+    payment_account, payment_fee, payment_transaction, post_payment_transaction_impl,
+    reverse_payment_transaction_impl, ReversePaymentTransactionParams,
 };
 use crate::accounting::payments::{account_payment, post_payment_impl};
 use crate::ai::action_drafts::{ai_action_draft, approve_ai_action_draft_core};
@@ -452,7 +453,13 @@ fn material_snapshot(
         | (
             GuardedActionKey::ReversePaymentTransaction,
             GuardedActionInput::ReversePaymentTransaction { transaction_id },
-        ) => payment_transaction_snapshot(ctx, organization_id, company_id, *transaction_id),
+        ) => payment_transaction_snapshot(
+            ctx,
+            organization_id,
+            company_id,
+            *transaction_id,
+            action == &GuardedActionKey::PostPaymentTransaction,
+        ),
         _ => Err("guarded action input does not match its registered action".to_string()),
     }
 }
@@ -1058,6 +1065,7 @@ fn payment_transaction_snapshot(
     organization_id: u64,
     company_id: u64,
     transaction_id: u64,
+    posting: bool,
 ) -> Result<MaterialSnapshot, String> {
     let transaction = ctx
         .db
@@ -1072,7 +1080,7 @@ fn payment_transaction_snapshot(
         organization_id,
         company_id,
     )?;
-    let fields = vec![
+    let mut fields = vec![
         field("id", transaction.id),
         field("organization_id", transaction.organization_id),
         field("company_id", transaction.company_id),
@@ -1088,6 +1096,77 @@ fn payment_transaction_snapshot(
             option_u64(transaction.account_payment_id),
         ),
     ];
+    // A reversal must remain possible if a receipt is later discarded. Only
+    // posting binds the current files and the account that supplies the journal.
+    // Keep existing payment-only tasks compatible with their original fingerprint.
+    if posting && !transaction.evidence_document_ids.is_empty() {
+        let account = ctx
+            .db
+            .payment_account()
+            .id()
+            .find(&transaction.payment_account_id)
+            .ok_or("Payment account not found")?;
+        require_scope(
+            "Payment account",
+            account.organization_id,
+            account.company_id,
+            organization_id,
+            company_id,
+        )?;
+        fields.extend([
+            field(
+                "payment_updated_at",
+                transaction.updated_at.to_micros_since_unix_epoch(),
+            ),
+            field("journal_id", account.account_journal_id),
+            field("account_active", account.active),
+            field("account_currency", account.currency_id),
+            field("partner_id", transaction.partner_id),
+            debug_field("partner_type", &transaction.partner_type),
+            debug_field("external_reference", &transaction.external_reference),
+            field(
+                "occurred_at",
+                transaction.occurred_at.to_micros_since_unix_epoch(),
+            ),
+            debug_field("source_entity", &transaction.source_entity),
+            field("source_entity_id", option_u64(transaction.source_entity_id)),
+        ]);
+        let mut fees: Vec<_> = ctx
+            .db
+            .payment_fee()
+            .payment_fee_by_transaction()
+            .filter(&transaction.id)
+            .collect();
+        fees.sort_by_key(|fee| fee.id);
+        for fee in fees {
+            require_scope(
+                "Payment fee",
+                fee.organization_id,
+                fee.company_id,
+                organization_id,
+                company_id,
+            )?;
+            fields.extend([
+                field("fee.id", fee.id),
+                debug_field("fee.bearer", &fee.bearer),
+                float_field("fee.amount", fee.amount),
+                float_field("fee.tax", fee.tax_amount),
+                field("fee.currency", fee.currency_id),
+                field("fee.account", option_u64(fee.fee_account_id)),
+                field("fee.tax_account", option_u64(fee.tax_account_id)),
+                debug_field("fee.provider_reference", &fee.provider_reference),
+            ]);
+        }
+        for pin in crate::documents::payment_evidence::pins(
+            ctx,
+            organization_id,
+            company_id,
+            transaction.created_by,
+            &transaction.evidence_document_ids,
+        )? {
+            fields.push(field("supporting_file", pin));
+        }
+    }
     let amount = money_value(ctx, transaction.net_account_amount, transaction.currency_id)?;
     Ok(material(
         GuardedActionSubjectKind::PaymentTransaction,
@@ -1481,25 +1560,6 @@ fn fixed_decimal(value: f64, scale: u32) -> Result<FixedPointDecimal, String> {
         coefficient: exact_scaled_integer(value, scale, "guarded action percentage")?,
         scale,
     })
-}
-
-fn exact_scaled_integer(value: f64, scale: u32, label: &str) -> Result<i64, String> {
-    if !value.is_finite() {
-        return Err(format!("{label} must be finite"));
-    }
-    let multiplier = 10_u64
-        .checked_pow(scale)
-        .ok_or_else(|| format!("{label} scale is outside fixed-point range"))?;
-    let scaled = value * multiplier as f64;
-    if scaled < i64::MIN as f64 || scaled > i64::MAX as f64 {
-        return Err(format!("{label} is outside fixed-point range"));
-    }
-    let rounded = scaled.round();
-    let tolerance = f64::EPSILON * scaled.abs().max(1.0) * 4.0;
-    if (scaled - rounded).abs() > tolerance {
-        return Err(format!("{label} is not exact at scale {scale}"));
-    }
-    Ok(rounded as i64)
 }
 
 #[cfg(test)]

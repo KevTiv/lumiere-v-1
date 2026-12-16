@@ -837,6 +837,7 @@ export const salesModuleConfig = (t: TFunction): ModuleConfig => ({
       createForm: newPricelistForm(t),
       createLabel: t("sales.forms.newPricelist.title"),
       createAction: "createPricelist",
+      createPermission: { resource: "pricelist", action: "create" },
     },
     {
       id: "pricelist-items",
@@ -1152,20 +1153,21 @@ export const inventoryDashboard: DashboardConfig = {
         {
           id: "inv-by-category",
           type: "metrics",
-          title: "Stock by Category",
+          title: "Stock Positions by Category",
           width: "1/2",
           data: { metrics: [] },
         },
         {
           id: "inv-movements",
           type: "bar-chart",
-          title: "Stock Movements (Last 7 Days)",
+          title: "Completed Transfers by Direction",
           width: "1/2",
           data: {
-            categoryKey: "day",
+            categoryKey: "period",
             series: [
               { name: "In", color: "#22c55e" },
               { name: "Out", color: "#ef4444" },
+              { name: "Internal", color: "#6366f1" },
             ],
             stacked: false,
             values: [],
@@ -1197,7 +1199,8 @@ export const inventoryDashboard: DashboardConfig = {
             columns: [
               { key: "sku", label: "SKU" },
               { key: "name", label: "Product" },
-              { key: "qty", label: "Qty On Hand", align: "right" },
+              { key: "location", label: "Location" },
+              { key: "qty", label: "Available Quantity", align: "right" },
               { key: "reorder", label: "Reorder Point", align: "right" },
               { key: "status", label: "Status" },
             ],
@@ -1250,13 +1253,73 @@ export const inventoryModuleConfig = (t: TFunction): ModuleConfig => ({
   title: "Inventory",
   description: "Stock levels, movements, valuations, and reorder alerts",
   defaultTab: "dashboard",
-  tabGroups: [
-    { label: t("modules.tabGroups.stock", { defaultValue: "Stock" }), tabIds: ["products", "product-categories", "stock", "valuations", "lots", "serials"] },
-    { label: t("modules.tabGroups.movements", { defaultValue: "Movements" }), tabIds: ["transfers", "stock-moves", "adjustments", "picking-waves", "stock-packages", "warehouse-tasks", "replenishment"] },
-    { label: t("modules.tabGroups.warehouse", { defaultValue: "Warehouse" }), tabIds: ["warehouses", "locations", "location-tree", "3d-view", "routes", "rules"] },
-    { label: t("modules.tabGroups.quality", { defaultValue: "Quality" }), tabIds: ["quality", "quality-alerts", "cycle-counts", "cycle-wizard", "traceability-records", "traceability-reports"] },
-    { label: t("modules.tabGroups.setup", { defaultValue: "Setup" }), tabIds: ["barcode-rules", "barcode-nomenclatures", "adjustment-reasons"] },
-  ],
+  workspaceNav: {
+    label: t("modules.workspaces.label"),
+    overflowLabel: t("modules.workspaces.more"),
+    workspaces: [
+      {
+        id: "overview",
+        label: t("modules.workspaces.overview"),
+        tabIds: ["dashboard", "ops"],
+      },
+      {
+        id: "stock",
+        label: t("modules.tabGroups.stock"),
+        tabIds: [
+          "stock",
+          "lots",
+          "serials",
+          "valuations",
+          "products",
+          "product-categories",
+        ],
+      },
+      {
+        id: "movements",
+        label: t("modules.tabGroups.movements"),
+        tabIds: [
+          "transfers",
+          "stock-moves",
+          "adjustments",
+          "picking-waves",
+          "stock-packages",
+          "warehouse-tasks",
+          "replenishment",
+        ],
+      },
+    ],
+    overflow: [
+      {
+        id: "quality",
+        label: t("modules.tabGroups.quality"),
+        tabIds: [
+          "quality",
+          "quality-alerts",
+          "cycle-counts",
+          "cycle-wizard",
+          "traceability-records",
+          "traceability-reports",
+        ],
+      },
+      {
+        id: "warehouse",
+        label: t("modules.tabGroups.warehouse"),
+        tabIds: [
+          "warehouses",
+          "locations",
+          "location-tree",
+          "3d-view",
+          "routes",
+          "rules",
+        ],
+      },
+      {
+        id: "setup",
+        label: t("modules.tabGroups.setup"),
+        tabIds: ["barcode-rules", "barcode-nomenclatures", "adjustment-reasons"],
+      },
+    ],
+  },
   tabs: [
     {
       id: "dashboard",
@@ -2418,7 +2481,7 @@ export const documentsModuleConfig = (t: TFunction): ModuleConfig => ({
       type: "entity",
       entityConfig: documentsTableConfig(t),
       createForm: newDocumentForm(t),
-      createLabel: t("documents.forms.newDocument.title"),
+      createLabel: t("documents.browser.upload"),
       createAction: "uploadDocument",
     },
     {
@@ -3432,7 +3495,7 @@ export const proposalsModuleConfig = (t: TFunction): ModuleConfig => ({
                 actions: [
                   { id: "new_proposal", label: "New Proposal", icon: "plus", color: "blue" },
                   { id: "use_template", label: "Use Template", icon: "file", color: "green" },
-                  { id: "review_pending", label: "Review Pending", icon: "eye", color: "purple" },
+                  { id: "review_pending", label: t("workspace.queues.proposalReview"), icon: "eye", color: "purple" },
                 ],
               },
             },
@@ -3469,6 +3532,12 @@ export const proposalsModuleConfig = (t: TFunction): ModuleConfig => ({
       createForm: newProposalForm(t),
       createLabel: "New Proposal",
       createAction: "createProposal",
+    },
+    {
+      id: "proposal-review",
+      label: t("workspace.queues.proposalReview"),
+      type: "entity",
+      description: t("proposals.review.description"),
     },
     {
       id: "templates",
@@ -3508,7 +3577,8 @@ export interface FleetModuleOptions {
   employees?: FleetFormOption[]
   serviceTypes?: FleetFormOption[]
   journals?: FleetFormOption[]
-  accounts?: FleetFormOption[]
+  expenseAccounts?: FleetFormOption[]
+  offsetAccounts?: FleetFormOption[]
 }
 
 export const fleetModuleConfig = (
@@ -3518,7 +3588,8 @@ export const fleetModuleConfig = (
     employees = [],
     serviceTypes = [],
     journals = [],
-    accounts = [],
+    expenseAccounts = [],
+    offsetAccounts = [],
   }: FleetModuleOptions = {},
 ): ModuleConfig => ({
   id: "fleet",
@@ -3554,7 +3625,8 @@ export const fleetModuleConfig = (
         vehicles,
         serviceTypes,
         journals,
-        accounts,
+        expenseAccounts,
+        offsetAccounts,
       ),
       createLabel: t("fleet.lifecycle.service.action"),
       createAction: "recordFleetService",

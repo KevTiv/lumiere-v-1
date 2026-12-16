@@ -21,6 +21,7 @@ use super::{
         PolicyExecutionRequest,
     },
 };
+use crate::wire_decode::{row_f64, row_string, row_u64, row_value};
 
 pub const CREDIT_HOLD_SKILL_KEY: &str = "credit_hold_summary";
 pub const DELIVERY_RUN_SKILL_KEY: &str = "delivery_run_summary";
@@ -352,7 +353,7 @@ async fn fetch_credit_hold_output(
         let Some(partner_id) = row_u64(&row, "partnerId", "partner_id") else {
             continue;
         };
-        let amount = row_f64(&row, "amount_residual").unwrap_or(0.0);
+        let amount = row_f64(&row, "amountResidual").unwrap_or(0.0);
         if amount < input.minimum_outstanding {
             continue;
         }
@@ -360,12 +361,8 @@ async fn fetch_credit_hold_output(
             organization_id,
             company_id,
             partner_id,
-            customer_name: row_string(
-                &row,
-                "invoicePartnerDisplayName",
-                "invoice_partner_display_name",
-            )
-            .unwrap_or_else(|| format!("Customer #{partner_id}")),
+            customer_name: row_string(&row, "invoicePartnerDisplayName")
+                .unwrap_or_else(|| format!("Customer #{partner_id}")),
             outstanding_amount: 0.0,
             open_invoice_count: 0,
         });
@@ -410,15 +407,11 @@ async fn fetch_delivery_run_output(
                 organization_id,
                 company_id,
                 picking_id,
-                name: row_string(&row, "name", "name")
-                    .unwrap_or_else(|| format!("Picking #{picking_id}")),
-                state: row_string(&row, "state", "state").unwrap_or_default(),
+                name: row_string(&row, "name").unwrap_or_else(|| format!("Picking #{picking_id}")),
+                state: row_string(&row, "state").unwrap_or_default(),
                 sale_order_id: row_u64(&row, "saleId", "sale_id"),
                 partner_id: row_u64(&row, "partnerId", "partner_id"),
-                scheduled_at: row
-                    .get("scheduledDate")
-                    .or_else(|| row.get("scheduled_date"))
-                    .map(Value::to_string),
+                scheduled_at: row_value(&row, "scheduledDate").map(Value::to_string),
             })
         })
         .collect::<Vec<_>>();
@@ -482,19 +475,6 @@ fn read_limits() -> ExecutionLimits {
         max_steps: 1,
         max_tool_calls: 1,
     }
-}
-
-use crate::wire_decode::{row_u64, snake_to_camel};
-fn row_f64(row: &Value, field: &str) -> Option<f64> {
-    row.get(&snake_to_camel(field))
-        .or_else(|| row.get(field))
-        .and_then(|value| value.as_f64().or_else(|| value.as_str()?.parse().ok()))
-}
-fn row_string(row: &Value, camel: &str, snake: &str) -> Option<String> {
-    row.get(camel)
-        .or_else(|| row.get(snake))
-        .and_then(Value::as_str)
-        .map(str::to_string)
 }
 
 #[cfg(test)]

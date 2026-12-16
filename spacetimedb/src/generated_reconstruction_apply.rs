@@ -57,480 +57,495 @@ pub(crate) fn generated_restore_order(table: &str) -> Option<u32> {
         "ai_insight" => Some(44),
         "ai_intelligence_policy" => Some(45),
         "ai_knowledge_entry" => Some(46),
-        "ai_model_profile" => Some(47),
-        "ai_price_snapshot" => Some(48),
-        "ai_reducer_allowlist" => Some(49),
-        "ai_skill" => Some(50),
-        "ai_skill_certification_environment" => Some(51),
-        "ai_skill_certification_evidence" => Some(52),
-        "ai_skill_certification_request" => Some(53),
-        "ai_skill_certification_runtime_profile" => Some(54),
-        "ai_skill_config" => Some(55),
-        "ai_skill_fixture" => Some(56),
-        "ai_skill_test_run" => Some(57),
-        "ai_spend_budget" => Some(58),
-        "ai_team_member" => Some(59),
-        "ai_team_member_skill" => Some(60),
-        "ai_workflow_generation" => Some(61),
-        "ai_workflow_node_provenance" => Some(62),
-        "amortization_schedule" => Some(63),
-        "analytics_metric" => Some(64),
-        "assignment_rule" => Some(65),
-        "audit_log" => Some(66),
-        "audit_rule" => Some(67),
-        "bank_match_candidate" => Some(68),
-        "bank_statement_import" => Some(69),
-        "barcode_nomenclature" => Some(70),
-        "barcode_rule" => Some(71),
-        "barcode_scan" => Some(72),
-        "billing_account" => Some(73),
-        "bom_explosion_result" => Some(74),
-        "budget_post" => Some(75),
-        "business_change" => Some(76),
-        "calendar_event" => Some(77),
-        "capacity_forecast_snapshot" => Some(78),
-        "cartonization_result" => Some(79),
-        "commodity_price_index" => Some(80),
-        "company" => Some(81),
-        "company_country_pack" => Some(82),
-        "company_vertical_pack" => Some(83),
-        "consignment_agreement" => Some(84),
-        "consolidation_account" => Some(85),
-        "consolidation_company_rate" => Some(86),
-        "consolidation_elimination_entry" => Some(87),
-        "consolidation_journal" => Some(88),
-        "contact" => Some(89),
-        "contact_category" => Some(90),
-        "contact_communication_preference" => Some(91),
-        "contact_duplicate_candidate" => Some(92),
-        "contact_identity_verification_authority" => Some(93),
-        "contact_identity_verification_proof" => Some(94),
-        "contact_phone_identity" => Some(95),
-        "contact_relationship" => Some(96),
-        "contact_relationship_insight" => Some(97),
-        "contact_segment" => Some(98),
-        "contact_tag" => Some(99),
-        "country" => Some(100),
-        "country_pack_definition" => Some(101),
-        "country_pack_tax_rule" => Some(102),
-        "crm_conversation" => Some(103),
-        "crm_forecast_snapshot" => Some(104),
-        "crm_provider_event_receipt" => Some(105),
-        "crm_provider_principal" => Some(106),
-        "crm_team" => Some(107),
-        "crossovered_budget" => Some(108),
-        "crossovered_budget_lines" => Some(109),
-        "currency" => Some(110),
-        "currency_rate" => Some(111),
-        "dashboard" => Some(112),
-        "dashboard_widget" => Some(113),
-        "data_classification" => Some(114),
-        "data_classification_rule" => Some(115),
-        "deferred_revenue_schedule" => Some(116),
-        "delegated_admin_scope" => Some(117),
-        "delivery_carrier" => Some(118),
-        "doc_folder" => Some(119),
-        "document" => Some(120),
-        "document_external_ref" => Some(121),
-        "document_legal_hold" => Some(122),
-        "document_presence" => Some(123),
-        "document_retention_purge_job" => Some(124),
-        "document_sequence" => Some(125),
-        "document_signature_request" => Some(126),
-        "document_template" => Some(127),
-        "expense_card_statement_line" => Some(128),
-        "expense_integration_intent" => Some(129),
-        "expense_sheet" => Some(130),
-        "field_permission" => Some(131),
-        "financial_report" => Some(132),
-        "fleet_vehicle" => Some(133),
-        "fleet_vehicle_service_type" => Some(134),
-        "form_config" => Some(135),
-        "fx_revaluation_run" => Some(136),
-        "generated_owner_report" => Some(137),
-        "google_drive_connection" => Some(138),
-        "guarded_action_receipt" => Some(139),
-        "helpdesk_sla" => Some(140),
-        "helpdesk_sla_check_job" => Some(141),
-        "helpdesk_stage" => Some(142),
-        "helpdesk_team" => Some(143),
-        "helpdesk_ticket" => Some(144),
-        "hr_applicant" => Some(145),
-        "hr_attendance" => Some(146),
-        "hr_benefit_enrollment" => Some(147),
-        "hr_benefit_plan" => Some(148),
-        "hr_capacity_forecast" => Some(149),
-        "hr_compensation_event" => Some(150),
-        "hr_contract" => Some(151),
-        "hr_country_pack_leave_default" => Some(152),
-        "hr_department" => Some(153),
-        "hr_employee" => Some(154),
-        "hr_employee_document" => Some(155),
-        "hr_employee_skill" => Some(156),
-        "hr_expense" => Some(157),
-        "hr_expense_advance" => Some(158),
-        "hr_expense_mileage_rate" => Some(159),
-        "hr_expense_per_diem_rate" => Some(160),
-        "hr_expense_policy" => Some(161),
-        "hr_expense_receipt" => Some(162),
-        "hr_global_assignment" => Some(163),
-        "hr_integration_intent" => Some(164),
-        "hr_job_position" => Some(165),
-        "hr_labor_cost_snapshot" => Some(166),
-        "hr_leave" => Some(167),
-        "hr_leave_type" => Some(168),
-        "hr_offboarding_checklist" => Some(169),
-        "hr_onboarding_progress" => Some(170),
-        "hr_onboarding_template" => Some(171),
-        "hr_payroll_export_intent" => Some(172),
-        "hr_payroll_structure" => Some(173),
-        "hr_payslip" => Some(174),
-        "hr_performance_cycle" => Some(175),
-        "hr_performance_goal" => Some(176),
-        "hr_performance_review" => Some(177),
-        "hr_pii_access_log" => Some(178),
-        "hr_resource" => Some(179),
-        "hr_salary_rule" => Some(180),
-        "hr_shift_opt_job" => Some(181),
-        "hr_skill" => Some(182),
-        "hr_statutory_id" => Some(183),
-        "hr_work_schedule" => Some(184),
-        "import_job" => Some(185),
-        "import_mapping_template" => Some(186),
-        "intercompany_rule" => Some(187),
-        "intercompany_transaction" => Some(188),
-        "inventory_adjustment" => Some(189),
-        "inventory_audit_run" => Some(190),
-        "inventory_audit_violation" => Some(191),
-        "inventory_close" => Some(192),
-        "inventory_close_line" => Some(193),
-        "inventory_exception" => Some(194),
-        "inventory_integration_intent" => Some(195),
-        "inventory_valuation" => Some(196),
-        "iot_action" => Some(197),
-        "iot_alert" => Some(198),
-        "iot_device" => Some(199),
-        "iot_hub" => Some(200),
-        "iot_pairing_token" => Some(201),
-        "iot_telemetry" => Some(202),
-        "iot_threshold" => Some(203),
-        "kb_category" => Some(204),
-        "knowledge_article" => Some(205),
-        "knowledge_article_presence" => Some(206),
-        "lead" => Some(207),
-        "lead_lost_reason" => Some(208),
-        "lead_score" => Some(209),
-        "lead_score_factor" => Some(210),
-        "lead_source" => Some(211),
-        "mail_follower" => Some(212),
-        "mail_message" => Some(213),
-        "mail_template" => Some(214),
-        "message_batch" => Some(215),
-        "message_template" => Some(216),
-        "mrp_bom" => Some(217),
-        "mrp_loss_category" => Some(218),
-        "mrp_production" => Some(219),
-        "mrp_routing_workcenter" => Some(220),
-        "mrp_workcenter" => Some(221),
-        "mrp_workcenter_productivity" => Some(222),
-        "mrp_workorder" => Some(223),
-        "operational_message" => Some(224),
-        "opp_stage" => Some(225),
-        "opportunity" => Some(226),
-        "opportunity_presence" => Some(227),
-        "org_permission" => Some(228),
-        "org_schema_migration" => Some(229),
-        "organization" => Some(230),
-        "organization_commit" => Some(231),
-        "organization_commit_cursor" => Some(232),
-        "organization_row_change" => Some(233),
-        "organization_settings" => Some(234),
-        "packaging_material" => Some(235),
-        "partner_credit_control" => Some(236),
-        "password_reset_token" => Some(237),
-        "payment_account" => Some(238),
-        "payment_fee" => Some(239),
-        "payment_reconciliation" => Some(240),
-        "payment_reversal" => Some(241),
-        "payment_transaction" => Some(242),
-        "picking_wave" => Some(243),
-        "pos_config" => Some(244),
-        "pos_loyalty_card" => Some(245),
-        "pos_loyalty_program" => Some(246),
-        "pos_order" => Some(247),
-        "pos_payment_method" => Some(248),
-        "pos_session" => Some(249),
-        "pos_terminal" => Some(250),
-        "presentation_module" => Some(251),
-        "privacy_consent" => Some(252),
-        "product" => Some(253),
-        "product_attribute" => Some(254),
-        "product_attribute_value" => Some(255),
-        "product_category" => Some(256),
-        "product_packaging" => Some(257),
-        "product_pricelist" => Some(258),
-        "product_supplier_info" => Some(259),
-        "product_variant" => Some(260),
-        "profit_loss_line" => Some(261),
-        "project_baseline" => Some(262),
-        "project_change_order" => Some(263),
-        "project_earned_value_snapshot" => Some(264),
-        "project_integration_intent" => Some(265),
-        "project_milestone" => Some(266),
-        "project_project" => Some(267),
-        "project_rate_card" => Some(268),
-        "project_revenue_schedule" => Some(269),
-        "project_subcontractor_cost" => Some(270),
-        "project_task" => Some(271),
-        "project_task_stage" => Some(272),
-        "project_timesheet" => Some(273),
-        "project_timesheet_approval" => Some(274),
-        "proposal" => Some(275),
-        "proposal_analysis" => Some(276),
-        "proposal_bid_decision" => Some(277),
-        "proposal_clarification" => Some(278),
-        "proposal_clause" => Some(279),
-        "proposal_comment" => Some(280),
-        "proposal_compliance_requirement" => Some(281),
-        "proposal_integration_intent" => Some(282),
-        "proposal_presence" => Some(283),
-        "proposal_procurement_score" => Some(284),
-        "proposal_source_doc" => Some(285),
-        "proposal_template" => Some(286),
-        "public_holiday" => Some(287),
-        "purchase_approval_delegate" => Some(288),
-        "purchase_blanket_order" => Some(289),
-        "purchase_contract" => Some(290),
-        "purchase_order" => Some(291),
-        "purchase_order_creation_operation" => Some(292),
-        "purchase_receipt_operation" => Some(293),
-        "purchase_requisition" => Some(294),
-        "purchase_return" => Some(295),
-        "purchase_rfq" => Some(296),
-        "purchasing_integration_intent" => Some(297),
-        "quality_alert" => Some(298),
-        "quality_alert_reason" => Some(299),
-        "quality_check" => Some(300),
-        "quality_point" => Some(301),
-        "quality_team" => Some(302),
-        "queue_attempt" => Some(303),
-        "queue_effect_receipt" => Some(304),
-        "queue_job" => Some(305),
-        "queue_worker" => Some(306),
-        "record_custom_field_value" => Some(307),
-        "replenishment_rule" => Some(308),
-        "replenishment_run_job" => Some(309),
-        "report_template" => Some(310),
-        "res_partner_bank" => Some(311),
-        "resource_allocation" => Some(312),
-        "resource_capacity_snapshot" => Some(313),
-        "resource_utilisation_snapshot" => Some(314),
-        "return_order" => Some(315),
-        "revenue_recognition_rule" => Some(316),
-        "role" => Some(317),
-        "sale_commission" => Some(318),
-        "sale_commission_plan" => Some(319),
-        "sale_contract" => Some(320),
-        "sale_cpq_constraint" => Some(321),
-        "sale_order" => Some(322),
-        "sale_promotion" => Some(323),
-        "sales_integration_intent" => Some(324),
-        "sales_sla_escalation_job" => Some(325),
-        "saved_report" => Some(326),
-        "scheduled_report" => Some(327),
-        "scheduled_report_run" => Some(328),
-        "schema_migration" => Some(329),
-        "search_embedding" => Some(330),
-        "serial_lot_traceability" => Some(331),
-        "shipping_method" => Some(332),
-        "sod_conflict_rule" => Some(333),
-        "stock_count_sheet" => Some(334),
-        "stock_cycle_count" => Some(335),
-        "stock_inventory" => Some(336),
-        "stock_landed_cost" => Some(337),
-        "stock_landed_cost_lines" => Some(338),
-        "stock_location" => Some(339),
-        "stock_move" => Some(340),
-        "stock_package" => Some(341),
-        "stock_picking_batch" => Some(342),
-        "stock_production_lot" => Some(343),
-        "stock_production_serial" => Some(344),
-        "stock_quant" => Some(345),
-        "stock_reorder_group" => Some(346),
-        "stock_route" => Some(347),
-        "stock_rule" => Some(348),
-        "stock_traceability_report" => Some(349),
-        "subscription" => Some(350),
-        "subscription_amendment" => Some(351),
-        "subscription_billing_run" => Some(352),
-        "subscription_bundle" => Some(353),
-        "subscription_collection" => Some(354),
-        "subscription_commitment" => Some(355),
-        "subscription_entitlement" => Some(356),
-        "subscription_payment_intent" => Some(357),
-        "subscription_plan" => Some(358),
-        "subscription_price_index" => Some(359),
-        "subscription_price_tier" => Some(360),
-        "subscription_tax_settle_intent" => Some(361),
-        "subscription_usage_charge" => Some(362),
-        "supplier_intake_request" => Some(363),
-        "tax_deadline" => Some(364),
-        "tax_deadline_status_job" => Some(365),
-        "tax_jurisdiction" => Some(366),
-        "tax_schedule" => Some(367),
-        "trial_balance" => Some(368),
-        "uom" => Some(369),
-        "uom_cat" => Some(370),
-        "uom_conversion" => Some(371),
-        "user_credential" => Some(372),
-        "user_custom_field" => Some(373),
-        "user_invite" => Some(374),
-        "user_invite_acceptance" => Some(375),
-        "user_organization" => Some(376),
-        "user_profile" => Some(377),
-        "user_role_assignment" => Some(378),
-        "user_session" => Some(379),
-        "utm_campaign" => Some(380),
-        "utm_medium" => Some(381),
-        "utm_source" => Some(382),
-        "vendor_risk_flag" => Some(383),
-        "vendor_scorecard" => Some(384),
-        "warehouse" => Some(385),
-        "warehouse_3_d_zone" => Some(386),
-        "warehouse_geo" => Some(387),
-        "warehouse_sync_intent" => Some(388),
-        "warehouse_task" => Some(389),
-        "whatsapp_business_account" => Some(390),
-        "workflow" => Some(391),
-        "workflow_calendar" => Some(392),
-        "workflow_cancellation_repair_receipt" => Some(393),
-        "workflow_candidate_group_member" => Some(394),
-        "workflow_command_receipt" => Some(395),
-        "workflow_delegation" => Some(396),
-        "workflow_delivery_attempt" => Some(397),
-        "workflow_delivery_receipt" => Some(398),
-        "workflow_edge" => Some(399),
-        "workflow_fork" => Some(400),
-        "workflow_human_task" => Some(401),
-        "workflow_human_task_receipt" => Some(402),
-        "workflow_human_task_resubmission" => Some(403),
-        "workflow_instance" => Some(404),
-        "workflow_join_arrival" => Some(405),
-        "workflow_migration_instance_result" => Some(406),
-        "workflow_migration_plan" => Some(407),
-        "workflow_migration_preflight" => Some(408),
-        "workflow_node" => Some(409),
-        "workflow_outbox" => Some(410),
-        "workflow_simulation_result" => Some(411),
-        "workflow_timer" => Some(412),
-        "workflow_token" => Some(413),
-        "working_calendar" => Some(414),
-        "account_asset_depreciation_line" => Some(415),
-        "account_bank_statement_line" => Some(416),
-        "account_move_line" => Some(417),
-        "account_payment_term_line" => Some(418),
-        "account_period" => Some(419),
-        "ai_action_draft_request" => Some(420),
-        "ai_agent_run_policy_snapshot" => Some(421),
-        "ai_agent_run_step" => Some(422),
-        "ai_capability_execution" => Some(423),
-        "ai_decision_case" => Some(424),
-        "ai_evidence_source_version" => Some(425),
-        "ai_intelligence_event" => Some(426),
-        "ai_knowledge_entry_version" => Some(427),
-        "ai_provider_attempt" => Some(428),
-        "ai_run_budget_park" => Some(429),
-        "ai_run_budget_resume_job" => Some(430),
-        "ai_run_effect" => Some(431),
-        "ai_run_lifecycle_event" => Some(432),
-        "ai_run_lifecycle_state" => Some(433),
-        "ai_run_question" => Some(434),
-        "ai_run_queued_input" => Some(435),
-        "ai_run_review" => Some(436),
-        "ai_skill_release" => Some(437),
-        "ai_skill_version" => Some(438),
-        "ai_spend_reservation" => Some(439),
-        "amortization_line" => Some(440),
-        "balance_sheet_line" => Some(441),
-        "bank_statement_import_line" => Some(442),
-        "cash_flow_line" => Some(443),
-        "contact_category_assignment" => Some(444),
-        "contact_role_assignment" => Some(445),
-        "contact_segment_rule" => Some(446),
-        "contact_tag_assignment" => Some(447),
-        "crm_conversation_message" => Some(448),
-        "deferred_revenue_line" => Some(449),
-        "delivery_price_rule" => Some(450),
-        "document_version" => Some(451),
-        "fleet_inspection" => Some(452),
-        "fleet_service_record" => Some(453),
-        "form_config_field" => Some(454),
-        "form_role_config" => Some(455),
-        "helpdesk_team_member" => Some(456),
-        "helpdesk_ticket_related_record" => Some(457),
-        "hr_expense_advance_application" => Some(458),
-        "hr_expense_allocation" => Some(459),
-        "hr_expense_policy_exception" => Some(460),
-        "hr_leave_allocation" => Some(461),
-        "hr_onboarding_template_item" => Some(462),
-        "import_job_error" => Some(463),
-        "import_job_record" => Some(464),
-        "mrp_bom_byproduct" => Some(465),
-        "mrp_bom_line" => Some(466),
-        "mrp_production_cost" => Some(467),
-        "mrp_productivity_cost" => Some(468),
-        "mrp_valuation_config" => Some(469),
-        "mrp_workcenter_cost_rate" => Some(470),
-        "opportunity_line" => Some(471),
-        "pos_order_line" => Some(472),
-        "pos_payment" => Some(473),
-        "presentation_module_version" => Some(474),
-        "product_attribute_line" => Some(475),
-        "product_pricelist_item" => Some(476),
-        "project_rate_card_line" => Some(477),
-        "project_revenue_line" => Some(478),
-        "proposal_line_item" => Some(479),
-        "proposal_section" => Some(480),
-        "proposal_version" => Some(481),
-        "purchase_blanket_order_line" => Some(482),
-        "purchase_blanket_release" => Some(483),
-        "purchase_order_line" => Some(484),
-        "purchase_requisition_line" => Some(485),
-        "purchase_return_line" => Some(486),
-        "purchase_rfq_bid" => Some(487),
-        "purchase_rfq_line" => Some(488),
-        "return_order_creation" => Some(489),
-        "return_order_line" => Some(490),
-        "sale_commission_plan_split" => Some(491),
-        "sale_order_line" => Some(492),
-        "sale_order_option" => Some(493),
-        "segment_member" => Some(494),
-        "stock_inventory_line" => Some(495),
-        "stock_landed_cost_allocation" => Some(496),
-        "stock_landed_cost_application" => Some(497),
-        "stock_move_line" => Some(498),
-        "stock_picking" => Some(499),
-        "subscription_bundle_item" => Some(500),
-        "subscription_line" => Some(501),
-        "subscription_usage_event" => Some(502),
-        "tax_deadline_reminder" => Some(503),
-        "workflow_calendar_version" => Some(504),
-        "workflow_decision_event" => Some(505),
-        "workflow_human_task_candidate" => Some(506),
-        "workflow_human_task_event" => Some(507),
-        "workflow_simulation_step" => Some(508),
-        "workflow_version" => Some(509),
-        "ai_knowledge_review" => Some(510),
-        "ai_knowledge_skill_promotion" => Some(511),
-        "bank_statement_settlement_attempt" => Some(512),
-        "form_field_label" => Some(513),
-        "workflow_calendar_exception" => Some(514),
-        "bank_statement_settlement_reversal" => Some(515),
+        "ai_metered_price" => Some(47),
+        "ai_model_profile" => Some(48),
+        "ai_price_snapshot" => Some(49),
+        "ai_reducer_allowlist" => Some(50),
+        "ai_skill" => Some(51),
+        "ai_skill_certification_environment" => Some(52),
+        "ai_skill_certification_evidence" => Some(53),
+        "ai_skill_certification_request" => Some(54),
+        "ai_skill_certification_runtime_profile" => Some(55),
+        "ai_skill_config" => Some(56),
+        "ai_skill_fixture" => Some(57),
+        "ai_skill_test_run" => Some(58),
+        "ai_spend_budget" => Some(59),
+        "ai_team_member" => Some(60),
+        "ai_team_member_skill" => Some(61),
+        "ai_work_program" => Some(62),
+        "ai_workflow_generation" => Some(63),
+        "ai_workflow_node_provenance" => Some(64),
+        "amortization_schedule" => Some(65),
+        "analytics_metric" => Some(66),
+        "assignment_rule" => Some(67),
+        "audit_log" => Some(68),
+        "audit_rule" => Some(69),
+        "bank_match_candidate" => Some(70),
+        "bank_statement_import" => Some(71),
+        "barcode_nomenclature" => Some(72),
+        "barcode_rule" => Some(73),
+        "barcode_scan" => Some(74),
+        "billing_account" => Some(75),
+        "bom_explosion_result" => Some(76),
+        "budget_post" => Some(77),
+        "business_change" => Some(78),
+        "calendar_event" => Some(79),
+        "capacity_forecast_snapshot" => Some(80),
+        "cartonization_result" => Some(81),
+        "commodity_price_index" => Some(82),
+        "company" => Some(83),
+        "company_country_pack" => Some(84),
+        "company_vertical_pack" => Some(85),
+        "consignment_agreement" => Some(86),
+        "consolidation_account" => Some(87),
+        "consolidation_company_rate" => Some(88),
+        "consolidation_elimination_entry" => Some(89),
+        "consolidation_journal" => Some(90),
+        "contact" => Some(91),
+        "contact_category" => Some(92),
+        "contact_communication_preference" => Some(93),
+        "contact_duplicate_candidate" => Some(94),
+        "contact_identity_verification_authority" => Some(95),
+        "contact_identity_verification_proof" => Some(96),
+        "contact_phone_identity" => Some(97),
+        "contact_relationship" => Some(98),
+        "contact_relationship_insight" => Some(99),
+        "contact_segment" => Some(100),
+        "contact_tag" => Some(101),
+        "country" => Some(102),
+        "country_pack_definition" => Some(103),
+        "country_pack_tax_rule" => Some(104),
+        "crm_conversation" => Some(105),
+        "crm_forecast_snapshot" => Some(106),
+        "crm_provider_event_receipt" => Some(107),
+        "crm_provider_principal" => Some(108),
+        "crm_team" => Some(109),
+        "crossovered_budget" => Some(110),
+        "crossovered_budget_lines" => Some(111),
+        "currency" => Some(112),
+        "currency_rate" => Some(113),
+        "dashboard" => Some(114),
+        "dashboard_widget" => Some(115),
+        "data_classification" => Some(116),
+        "data_classification_rule" => Some(117),
+        "deferred_revenue_schedule" => Some(118),
+        "delegated_admin_scope" => Some(119),
+        "delivery_carrier" => Some(120),
+        "doc_folder" => Some(121),
+        "document" => Some(122),
+        "document_external_ref" => Some(123),
+        "document_legal_hold" => Some(124),
+        "document_presence" => Some(125),
+        "document_retention_purge_job" => Some(126),
+        "document_sequence" => Some(127),
+        "document_signature_request" => Some(128),
+        "document_template" => Some(129),
+        "expense_card_statement_line" => Some(130),
+        "expense_integration_intent" => Some(131),
+        "expense_sheet" => Some(132),
+        "field_permission" => Some(133),
+        "financial_report" => Some(134),
+        "fleet_vehicle" => Some(135),
+        "fleet_vehicle_service_type" => Some(136),
+        "form_config" => Some(137),
+        "fx_revaluation_run" => Some(138),
+        "generated_owner_report" => Some(139),
+        "google_drive_connection" => Some(140),
+        "guarded_action_receipt" => Some(141),
+        "helpdesk_sla" => Some(142),
+        "helpdesk_sla_check_job" => Some(143),
+        "helpdesk_stage" => Some(144),
+        "helpdesk_team" => Some(145),
+        "helpdesk_ticket" => Some(146),
+        "hr_applicant" => Some(147),
+        "hr_attendance" => Some(148),
+        "hr_benefit_enrollment" => Some(149),
+        "hr_benefit_plan" => Some(150),
+        "hr_capacity_forecast" => Some(151),
+        "hr_compensation_event" => Some(152),
+        "hr_contract" => Some(153),
+        "hr_country_pack_leave_default" => Some(154),
+        "hr_department" => Some(155),
+        "hr_employee" => Some(156),
+        "hr_employee_document" => Some(157),
+        "hr_employee_skill" => Some(158),
+        "hr_expense" => Some(159),
+        "hr_expense_advance" => Some(160),
+        "hr_expense_mileage_rate" => Some(161),
+        "hr_expense_per_diem_rate" => Some(162),
+        "hr_expense_policy" => Some(163),
+        "hr_expense_receipt" => Some(164),
+        "hr_global_assignment" => Some(165),
+        "hr_integration_intent" => Some(166),
+        "hr_job_position" => Some(167),
+        "hr_labor_cost_snapshot" => Some(168),
+        "hr_leave" => Some(169),
+        "hr_leave_type" => Some(170),
+        "hr_offboarding_checklist" => Some(171),
+        "hr_onboarding_progress" => Some(172),
+        "hr_onboarding_template" => Some(173),
+        "hr_payroll_export_intent" => Some(174),
+        "hr_payroll_structure" => Some(175),
+        "hr_payslip" => Some(176),
+        "hr_performance_cycle" => Some(177),
+        "hr_performance_goal" => Some(178),
+        "hr_performance_review" => Some(179),
+        "hr_pii_access_log" => Some(180),
+        "hr_resource" => Some(181),
+        "hr_salary_rule" => Some(182),
+        "hr_shift_opt_job" => Some(183),
+        "hr_skill" => Some(184),
+        "hr_statutory_id" => Some(185),
+        "hr_work_schedule" => Some(186),
+        "import_job" => Some(187),
+        "import_mapping_template" => Some(188),
+        "intercompany_rule" => Some(189),
+        "intercompany_transaction" => Some(190),
+        "inventory_adjustment" => Some(191),
+        "inventory_audit_run" => Some(192),
+        "inventory_audit_violation" => Some(193),
+        "inventory_close" => Some(194),
+        "inventory_close_line" => Some(195),
+        "inventory_exception" => Some(196),
+        "inventory_integration_intent" => Some(197),
+        "inventory_valuation" => Some(198),
+        "iot_action" => Some(199),
+        "iot_alert" => Some(200),
+        "iot_device" => Some(201),
+        "iot_hub" => Some(202),
+        "iot_pairing_token" => Some(203),
+        "iot_telemetry" => Some(204),
+        "iot_threshold" => Some(205),
+        "kb_category" => Some(206),
+        "knowledge_article" => Some(207),
+        "knowledge_article_presence" => Some(208),
+        "knowledge_guide" => Some(209),
+        "knowledge_guide_revision" => Some(210),
+        "lead" => Some(211),
+        "lead_lost_reason" => Some(212),
+        "lead_score" => Some(213),
+        "lead_score_factor" => Some(214),
+        "lead_source" => Some(215),
+        "mail_follower" => Some(216),
+        "mail_message" => Some(217),
+        "mail_template" => Some(218),
+        "message_batch" => Some(219),
+        "message_template" => Some(220),
+        "mrp_bom" => Some(221),
+        "mrp_loss_category" => Some(222),
+        "mrp_production" => Some(223),
+        "mrp_routing_workcenter" => Some(224),
+        "mrp_workcenter" => Some(225),
+        "mrp_workcenter_productivity" => Some(226),
+        "mrp_workorder" => Some(227),
+        "operational_message" => Some(228),
+        "opp_stage" => Some(229),
+        "opportunity" => Some(230),
+        "opportunity_presence" => Some(231),
+        "org_permission" => Some(232),
+        "org_schema_migration" => Some(233),
+        "organization" => Some(234),
+        "organization_business_change" => Some(235),
+        "organization_commit" => Some(236),
+        "organization_commit_cursor" => Some(237),
+        "organization_row_change" => Some(238),
+        "organization_settings" => Some(239),
+        "packaging_material" => Some(240),
+        "partner_credit_control" => Some(241),
+        "password_reset_token" => Some(242),
+        "payment_account" => Some(243),
+        "payment_fee" => Some(244),
+        "payment_reconciliation" => Some(245),
+        "payment_reversal" => Some(246),
+        "payment_transaction" => Some(247),
+        "picking_wave" => Some(248),
+        "pos_config" => Some(249),
+        "pos_loyalty_card" => Some(250),
+        "pos_loyalty_program" => Some(251),
+        "pos_order" => Some(252),
+        "pos_payment_method" => Some(253),
+        "pos_session" => Some(254),
+        "pos_terminal" => Some(255),
+        "presentation_module" => Some(256),
+        "privacy_consent" => Some(257),
+        "product" => Some(258),
+        "product_attribute" => Some(259),
+        "product_attribute_value" => Some(260),
+        "product_category" => Some(261),
+        "product_packaging" => Some(262),
+        "product_pricelist" => Some(263),
+        "product_supplier_info" => Some(264),
+        "product_variant" => Some(265),
+        "profit_loss_line" => Some(266),
+        "project_baseline" => Some(267),
+        "project_change_order" => Some(268),
+        "project_earned_value_snapshot" => Some(269),
+        "project_integration_intent" => Some(270),
+        "project_milestone" => Some(271),
+        "project_project" => Some(272),
+        "project_rate_card" => Some(273),
+        "project_revenue_schedule" => Some(274),
+        "project_subcontractor_cost" => Some(275),
+        "project_task" => Some(276),
+        "project_task_stage" => Some(277),
+        "project_timesheet" => Some(278),
+        "project_timesheet_approval" => Some(279),
+        "proposal" => Some(280),
+        "proposal_analysis" => Some(281),
+        "proposal_bid_decision" => Some(282),
+        "proposal_clarification" => Some(283),
+        "proposal_clause" => Some(284),
+        "proposal_comment" => Some(285),
+        "proposal_compliance_requirement" => Some(286),
+        "proposal_integration_intent" => Some(287),
+        "proposal_presence" => Some(288),
+        "proposal_procurement_score" => Some(289),
+        "proposal_source_doc" => Some(290),
+        "proposal_template" => Some(291),
+        "public_holiday" => Some(292),
+        "purchase_approval_delegate" => Some(293),
+        "purchase_blanket_order" => Some(294),
+        "purchase_contract" => Some(295),
+        "purchase_order" => Some(296),
+        "purchase_order_creation_operation" => Some(297),
+        "purchase_receipt_operation" => Some(298),
+        "purchase_requisition" => Some(299),
+        "purchase_return" => Some(300),
+        "purchase_rfq" => Some(301),
+        "purchasing_integration_intent" => Some(302),
+        "quality_alert" => Some(303),
+        "quality_alert_reason" => Some(304),
+        "quality_check" => Some(305),
+        "quality_point" => Some(306),
+        "quality_team" => Some(307),
+        "queue_attempt" => Some(308),
+        "queue_effect_receipt" => Some(309),
+        "queue_job" => Some(310),
+        "queue_worker" => Some(311),
+        "record_creation_receipt" => Some(312),
+        "record_custom_field_value" => Some(313),
+        "replenishment_rule" => Some(314),
+        "replenishment_run_job" => Some(315),
+        "report_template" => Some(316),
+        "res_partner_bank" => Some(317),
+        "resource_allocation" => Some(318),
+        "resource_capacity_snapshot" => Some(319),
+        "resource_utilisation_snapshot" => Some(320),
+        "return_order" => Some(321),
+        "revenue_recognition_rule" => Some(322),
+        "role" => Some(323),
+        "sale_commission" => Some(324),
+        "sale_commission_plan" => Some(325),
+        "sale_contract" => Some(326),
+        "sale_cpq_constraint" => Some(327),
+        "sale_order" => Some(328),
+        "sale_promotion" => Some(329),
+        "sales_integration_intent" => Some(330),
+        "sales_sla_escalation_job" => Some(331),
+        "saved_report" => Some(332),
+        "scheduled_report" => Some(333),
+        "scheduled_report_run" => Some(334),
+        "schema_migration" => Some(335),
+        "search_embedding" => Some(336),
+        "serial_lot_traceability" => Some(337),
+        "shipping_method" => Some(338),
+        "sod_conflict_rule" => Some(339),
+        "stock_count_sheet" => Some(340),
+        "stock_cycle_count" => Some(341),
+        "stock_inventory" => Some(342),
+        "stock_landed_cost" => Some(343),
+        "stock_landed_cost_lines" => Some(344),
+        "stock_location" => Some(345),
+        "stock_move" => Some(346),
+        "stock_package" => Some(347),
+        "stock_picking_batch" => Some(348),
+        "stock_production_lot" => Some(349),
+        "stock_production_serial" => Some(350),
+        "stock_quant" => Some(351),
+        "stock_reorder_group" => Some(352),
+        "stock_route" => Some(353),
+        "stock_rule" => Some(354),
+        "stock_traceability_report" => Some(355),
+        "subscription" => Some(356),
+        "subscription_amendment" => Some(357),
+        "subscription_billing_run" => Some(358),
+        "subscription_bundle" => Some(359),
+        "subscription_collection" => Some(360),
+        "subscription_commitment" => Some(361),
+        "subscription_entitlement" => Some(362),
+        "subscription_payment_intent" => Some(363),
+        "subscription_plan" => Some(364),
+        "subscription_price_index" => Some(365),
+        "subscription_price_tier" => Some(366),
+        "subscription_tax_settle_intent" => Some(367),
+        "subscription_usage_charge" => Some(368),
+        "supplier_intake_request" => Some(369),
+        "tax_deadline" => Some(370),
+        "tax_deadline_status_job" => Some(371),
+        "tax_jurisdiction" => Some(372),
+        "tax_schedule" => Some(373),
+        "trial_balance" => Some(374),
+        "uom" => Some(375),
+        "uom_cat" => Some(376),
+        "uom_conversion" => Some(377),
+        "user_credential" => Some(378),
+        "user_custom_field" => Some(379),
+        "user_invite" => Some(380),
+        "user_invite_acceptance" => Some(381),
+        "user_organization" => Some(382),
+        "user_profile" => Some(383),
+        "user_role_assignment" => Some(384),
+        "user_session" => Some(385),
+        "utm_campaign" => Some(386),
+        "utm_medium" => Some(387),
+        "utm_source" => Some(388),
+        "vendor_risk_flag" => Some(389),
+        "vendor_scorecard" => Some(390),
+        "warehouse" => Some(391),
+        "warehouse_3_d_zone" => Some(392),
+        "warehouse_geo" => Some(393),
+        "warehouse_sync_intent" => Some(394),
+        "warehouse_task" => Some(395),
+        "whatsapp_business_account" => Some(396),
+        "workflow" => Some(397),
+        "workflow_calendar" => Some(398),
+        "workflow_cancellation_repair_receipt" => Some(399),
+        "workflow_candidate_group_member" => Some(400),
+        "workflow_command_receipt" => Some(401),
+        "workflow_delegation" => Some(402),
+        "workflow_delivery_attempt" => Some(403),
+        "workflow_delivery_receipt" => Some(404),
+        "workflow_edge" => Some(405),
+        "workflow_fork" => Some(406),
+        "workflow_human_task" => Some(407),
+        "workflow_human_task_receipt" => Some(408),
+        "workflow_human_task_resubmission" => Some(409),
+        "workflow_instance" => Some(410),
+        "workflow_join_arrival" => Some(411),
+        "workflow_migration_instance_result" => Some(412),
+        "workflow_migration_plan" => Some(413),
+        "workflow_migration_preflight" => Some(414),
+        "workflow_node" => Some(415),
+        "workflow_outbox" => Some(416),
+        "workflow_simulation_result" => Some(417),
+        "workflow_timer" => Some(418),
+        "workflow_token" => Some(419),
+        "working_calendar" => Some(420),
+        "account_asset_depreciation_line" => Some(421),
+        "account_bank_statement_line" => Some(422),
+        "account_move_line" => Some(423),
+        "account_payment_term_line" => Some(424),
+        "account_period" => Some(425),
+        "ai_action_draft_request" => Some(426),
+        "ai_agent_run_policy_snapshot" => Some(427),
+        "ai_agent_run_step" => Some(428),
+        "ai_capability_execution" => Some(429),
+        "ai_decision_case" => Some(430),
+        "ai_evidence_source_version" => Some(431),
+        "ai_intelligence_event" => Some(432),
+        "ai_knowledge_entry_version" => Some(433),
+        "ai_owner_configuration" => Some(434),
+        "ai_prepaid_account" => Some(435),
+        "ai_provider_attempt" => Some(436),
+        "ai_run_budget_park" => Some(437),
+        "ai_run_budget_resume_job" => Some(438),
+        "ai_run_effect" => Some(439),
+        "ai_run_lifecycle_event" => Some(440),
+        "ai_run_lifecycle_state" => Some(441),
+        "ai_run_question" => Some(442),
+        "ai_run_queued_input" => Some(443),
+        "ai_run_review" => Some(444),
+        "ai_skill_release" => Some(445),
+        "ai_skill_version" => Some(446),
+        "ai_spend_reservation" => Some(447),
+        "ai_work_program_version" => Some(448),
+        "amortization_line" => Some(449),
+        "balance_sheet_line" => Some(450),
+        "bank_statement_import_line" => Some(451),
+        "cash_flow_line" => Some(452),
+        "contact_category_assignment" => Some(453),
+        "contact_role_assignment" => Some(454),
+        "contact_segment_rule" => Some(455),
+        "contact_tag_assignment" => Some(456),
+        "crm_conversation_message" => Some(457),
+        "deferred_revenue_line" => Some(458),
+        "delivery_price_rule" => Some(459),
+        "document_version" => Some(460),
+        "fleet_inspection" => Some(461),
+        "fleet_service_record" => Some(462),
+        "form_config_field" => Some(463),
+        "form_role_config" => Some(464),
+        "helpdesk_team_member" => Some(465),
+        "helpdesk_ticket_related_record" => Some(466),
+        "hr_expense_advance_application" => Some(467),
+        "hr_expense_allocation" => Some(468),
+        "hr_expense_policy_exception" => Some(469),
+        "hr_leave_allocation" => Some(470),
+        "hr_onboarding_template_item" => Some(471),
+        "import_job_error" => Some(472),
+        "import_job_record" => Some(473),
+        "mrp_bom_byproduct" => Some(474),
+        "mrp_bom_line" => Some(475),
+        "mrp_production_cost" => Some(476),
+        "mrp_productivity_cost" => Some(477),
+        "mrp_valuation_config" => Some(478),
+        "mrp_workcenter_cost_rate" => Some(479),
+        "opportunity_line" => Some(480),
+        "pos_order_line" => Some(481),
+        "pos_payment" => Some(482),
+        "presentation_module_version" => Some(483),
+        "product_attribute_line" => Some(484),
+        "product_pricelist_item" => Some(485),
+        "project_rate_card_line" => Some(486),
+        "project_revenue_line" => Some(487),
+        "proposal_line_item" => Some(488),
+        "proposal_section" => Some(489),
+        "proposal_version" => Some(490),
+        "purchase_blanket_order_line" => Some(491),
+        "purchase_blanket_release" => Some(492),
+        "purchase_order_line" => Some(493),
+        "purchase_requisition_line" => Some(494),
+        "purchase_return_line" => Some(495),
+        "purchase_rfq_bid" => Some(496),
+        "purchase_rfq_line" => Some(497),
+        "return_order_creation" => Some(498),
+        "return_order_line" => Some(499),
+        "sale_commission_plan_split" => Some(500),
+        "sale_order_line" => Some(501),
+        "sale_order_option" => Some(502),
+        "segment_member" => Some(503),
+        "stock_inventory_line" => Some(504),
+        "stock_landed_cost_allocation" => Some(505),
+        "stock_landed_cost_application" => Some(506),
+        "stock_move_line" => Some(507),
+        "stock_picking" => Some(508),
+        "subscription_bundle_item" => Some(509),
+        "subscription_line" => Some(510),
+        "subscription_usage_event" => Some(511),
+        "tax_deadline_reminder" => Some(512),
+        "workflow_calendar_version" => Some(513),
+        "workflow_decision_event" => Some(514),
+        "workflow_human_task_candidate" => Some(515),
+        "workflow_human_task_event" => Some(516),
+        "workflow_simulation_step" => Some(517),
+        "workflow_version" => Some(518),
+        "ai_knowledge_review" => Some(519),
+        "ai_knowledge_skill_promotion" => Some(520),
+        "ai_metered_usage" => Some(521),
+        "ai_owner_configuration_receipt" => Some(522),
+        "ai_prepaid_funding_entry" => Some(523),
+        "ai_work_program_output_nomination" => Some(524),
+        "ai_work_program_recipe" => Some(525),
+        "bank_statement_settlement_attempt" => Some(526),
+        "form_field_label" => Some(527),
+        "workflow_calendar_exception" => Some(528),
+        "ai_work_program_recipe_revocation" => Some(529),
+        "bank_statement_settlement_reversal" => Some(530),
         _ => None,
     }
 }
 
-pub(crate) const GENERATED_FINAL_RESTORE_ORDER: u32 = 515;
+pub(crate) const GENERATED_FINAL_RESTORE_ORDER: u32 = 530;
 
 pub(crate) fn apply_generated_reconstruction_row(
     ctx: &ReducerContext,
@@ -2637,6 +2652,52 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
+        "ai_metered_price" => {
+            use crate::ai::metered_spend::{ai_metered_price as _, AiMeteredPrice};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiMeteredPrice>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for ai_metered_price: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.ai_metered_price();
+            if let Some(existing) = rows.id().find(&row.id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing ai_metered_price row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming ai_metered_price row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                let desired_id = row.id;
+                loop {
+                    let spacetimedb_sats::serde::SerdeWrapper(candidate) =
+                        serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiMeteredPrice>>(row_json)
+                            .map_err(|error| format!("invalid canonical row JSON for ai_metered_price: {error}"))?;
+                    let inserted = rows.insert(AiMeteredPrice {
+                        id: 0,
+                        ..candidate
+                    });
+                    if inserted.id == desired_id {
+                        break Ok(GeneratedApplyOutcome::Inserted);
+                    }
+                    let generated_id = inserted.id;
+                    rows.id().delete(&generated_id);
+                    if generated_id > desired_id {
+                        break Err(format!(
+                            "reconstruction sequence for ai_metered_price advanced past restored primary key {desired_id}"
+                        ));
+                    }
+                }
+            }
+        },
         "ai_model_profile" => {
             use crate::ai::model_configuration::{ai_model_profile as _, AiModelProfile};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
@@ -3276,6 +3337,52 @@ pub(crate) fn apply_generated_reconstruction_row(
                     if generated_id > desired_id {
                         break Err(format!(
                             "reconstruction sequence for ai_team_member_skill advanced past restored primary key {desired_id}"
+                        ));
+                    }
+                }
+            }
+        },
+        "ai_work_program" => {
+            use crate::ai::work_programs::{ai_work_program as _, AiWorkProgram};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiWorkProgram>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for ai_work_program: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.ai_work_program();
+            if let Some(existing) = rows.id().find(&row.id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing ai_work_program row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming ai_work_program row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                let desired_id = row.id;
+                loop {
+                    let spacetimedb_sats::serde::SerdeWrapper(candidate) =
+                        serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiWorkProgram>>(row_json)
+                            .map_err(|error| format!("invalid canonical row JSON for ai_work_program: {error}"))?;
+                    let inserted = rows.insert(AiWorkProgram {
+                        id: 0,
+                        ..candidate
+                    });
+                    if inserted.id == desired_id {
+                        break Ok(GeneratedApplyOutcome::Inserted);
+                    }
+                    let generated_id = inserted.id;
+                    rows.id().delete(&generated_id);
+                    if generated_id > desired_id {
+                        break Err(format!(
+                            "reconstruction sequence for ai_work_program advanced past restored primary key {desired_id}"
                         ));
                     }
                 }
@@ -9925,6 +10032,98 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
+        "knowledge_guide" => {
+            use crate::documents::knowledge_guides::{knowledge_guide as _, KnowledgeGuide};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<KnowledgeGuide>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for knowledge_guide: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.knowledge_guide();
+            if let Some(existing) = rows.id().find(&row.id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing knowledge_guide row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming knowledge_guide row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                let desired_id = row.id;
+                loop {
+                    let spacetimedb_sats::serde::SerdeWrapper(candidate) =
+                        serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<KnowledgeGuide>>(row_json)
+                            .map_err(|error| format!("invalid canonical row JSON for knowledge_guide: {error}"))?;
+                    let inserted = rows.insert(KnowledgeGuide {
+                        id: 0,
+                        ..candidate
+                    });
+                    if inserted.id == desired_id {
+                        break Ok(GeneratedApplyOutcome::Inserted);
+                    }
+                    let generated_id = inserted.id;
+                    rows.id().delete(&generated_id);
+                    if generated_id > desired_id {
+                        break Err(format!(
+                            "reconstruction sequence for knowledge_guide advanced past restored primary key {desired_id}"
+                        ));
+                    }
+                }
+            }
+        },
+        "knowledge_guide_revision" => {
+            use crate::documents::knowledge_guides::{knowledge_guide_revision as _, KnowledgeGuideRevision};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<KnowledgeGuideRevision>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for knowledge_guide_revision: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.knowledge_guide_revision();
+            if let Some(existing) = rows.id().find(&row.id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing knowledge_guide_revision row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming knowledge_guide_revision row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                let desired_id = row.id;
+                loop {
+                    let spacetimedb_sats::serde::SerdeWrapper(candidate) =
+                        serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<KnowledgeGuideRevision>>(row_json)
+                            .map_err(|error| format!("invalid canonical row JSON for knowledge_guide_revision: {error}"))?;
+                    let inserted = rows.insert(KnowledgeGuideRevision {
+                        id: 0,
+                        ..candidate
+                    });
+                    if inserted.id == desired_id {
+                        break Ok(GeneratedApplyOutcome::Inserted);
+                    }
+                    let generated_id = inserted.id;
+                    rows.id().delete(&generated_id);
+                    if generated_id > desired_id {
+                        break Err(format!(
+                            "reconstruction sequence for knowledge_guide_revision advanced past restored primary key {desired_id}"
+                        ));
+                    }
+                }
+            }
+        },
         "lead" => {
             use crate::crm::leads::{lead as _, Lead};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
@@ -11024,6 +11223,52 @@ pub(crate) fn apply_generated_reconstruction_row(
                     if generated_id > desired_id {
                         break Err(format!(
                             "reconstruction sequence for organization advanced past restored primary key {desired_id}"
+                        ));
+                    }
+                }
+            }
+        },
+        "organization_business_change" => {
+            use crate::core::business_changes::{organization_business_change as _, OrganizationBusinessChange};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<OrganizationBusinessChange>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for organization_business_change: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.organization_business_change();
+            if let Some(existing) = rows.id().find(&row.id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing organization_business_change row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming organization_business_change row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                let desired_id = row.id;
+                loop {
+                    let spacetimedb_sats::serde::SerdeWrapper(candidate) =
+                        serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<OrganizationBusinessChange>>(row_json)
+                            .map_err(|error| format!("invalid canonical row JSON for organization_business_change: {error}"))?;
+                    let inserted = rows.insert(OrganizationBusinessChange {
+                        id: 0,
+                        ..candidate
+                    });
+                    if inserted.id == desired_id {
+                        break Ok(GeneratedApplyOutcome::Inserted);
+                    }
+                    let generated_id = inserted.id;
+                    rows.id().delete(&generated_id);
+                    if generated_id > desired_id {
+                        break Err(format!(
+                            "reconstruction sequence for organization_business_change advanced past restored primary key {desired_id}"
                         ));
                     }
                 }
@@ -14415,6 +14660,34 @@ pub(crate) fn apply_generated_reconstruction_row(
                         ));
                     }
                 }
+            }
+        },
+        "record_creation_receipt" => {
+            use crate::forms::record_creation::{record_creation_receipt as _, RecordCreationReceipt};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<RecordCreationReceipt>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for record_creation_receipt: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.record_creation_receipt();
+            if let Some(existing) = rows.id().find(&row.id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing record_creation_receipt row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming record_creation_receipt row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                rows.insert(row);
+                Ok(GeneratedApplyOutcome::Inserted)
             }
         },
         "record_custom_field_value" => {
@@ -19893,6 +20166,80 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
+        "ai_owner_configuration" => {
+            use crate::ai::owner_configuration::{ai_owner_configuration as _, AiOwnerConfiguration};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiOwnerConfiguration>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for ai_owner_configuration: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.ai_owner_configuration();
+            if let Some(existing) = rows.agent_id().find(&row.agent_id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing ai_owner_configuration row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming ai_owner_configuration row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                rows.insert(row);
+                Ok(GeneratedApplyOutcome::Inserted)
+            }
+        },
+        "ai_prepaid_account" => {
+            use crate::ai::prepaid::{ai_prepaid_account as _, AiPrepaidAccount};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiPrepaidAccount>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for ai_prepaid_account: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.ai_prepaid_account();
+            if let Some(existing) = rows.id().find(&row.id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing ai_prepaid_account row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming ai_prepaid_account row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                let desired_id = row.id;
+                loop {
+                    let spacetimedb_sats::serde::SerdeWrapper(candidate) =
+                        serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiPrepaidAccount>>(row_json)
+                            .map_err(|error| format!("invalid canonical row JSON for ai_prepaid_account: {error}"))?;
+                    let inserted = rows.insert(AiPrepaidAccount {
+                        id: 0,
+                        ..candidate
+                    });
+                    if inserted.id == desired_id {
+                        break Ok(GeneratedApplyOutcome::Inserted);
+                    }
+                    let generated_id = inserted.id;
+                    rows.id().delete(&generated_id);
+                    if generated_id > desired_id {
+                        break Err(format!(
+                            "reconstruction sequence for ai_prepaid_account advanced past restored primary key {desired_id}"
+                        ));
+                    }
+                }
+            }
+        },
         "ai_provider_attempt" => {
             use crate::ai::spend::{ai_provider_attempt as _, AiProviderAttempt};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
@@ -20404,6 +20751,52 @@ pub(crate) fn apply_generated_reconstruction_row(
                     if generated_id > desired_id {
                         break Err(format!(
                             "reconstruction sequence for ai_spend_reservation advanced past restored primary key {desired_id}"
+                        ));
+                    }
+                }
+            }
+        },
+        "ai_work_program_version" => {
+            use crate::ai::work_programs::{ai_work_program_version as _, AiWorkProgramVersion};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiWorkProgramVersion>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for ai_work_program_version: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.ai_work_program_version();
+            if let Some(existing) = rows.id().find(&row.id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing ai_work_program_version row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming ai_work_program_version row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                let desired_id = row.id;
+                loop {
+                    let spacetimedb_sats::serde::SerdeWrapper(candidate) =
+                        serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiWorkProgramVersion>>(row_json)
+                            .map_err(|error| format!("invalid canonical row JSON for ai_work_program_version: {error}"))?;
+                    let inserted = rows.insert(AiWorkProgramVersion {
+                        id: 0,
+                        ..candidate
+                    });
+                    if inserted.id == desired_id {
+                        break Ok(GeneratedApplyOutcome::Inserted);
+                    }
+                    let generated_id = inserted.id;
+                    rows.id().delete(&generated_id);
+                    if generated_id > desired_id {
+                        break Err(format!(
+                            "reconstruction sequence for ai_work_program_version advanced past restored primary key {desired_id}"
                         ));
                     }
                 }
@@ -23631,6 +24024,218 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
+        "ai_metered_usage" => {
+            use crate::ai::metered_spend::{ai_metered_usage as _, AiMeteredUsage};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiMeteredUsage>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for ai_metered_usage: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.ai_metered_usage();
+            if let Some(existing) = rows.reservation_id().find(&row.reservation_id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing ai_metered_usage row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming ai_metered_usage row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                rows.insert(row);
+                Ok(GeneratedApplyOutcome::Inserted)
+            }
+        },
+        "ai_owner_configuration_receipt" => {
+            use crate::ai::owner_configuration::{ai_owner_configuration_receipt as _, AiOwnerConfigurationReceipt};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiOwnerConfigurationReceipt>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for ai_owner_configuration_receipt: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.ai_owner_configuration_receipt();
+            if let Some(existing) = rows.id().find(&row.id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing ai_owner_configuration_receipt row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming ai_owner_configuration_receipt row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                let desired_id = row.id;
+                loop {
+                    let spacetimedb_sats::serde::SerdeWrapper(candidate) =
+                        serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiOwnerConfigurationReceipt>>(row_json)
+                            .map_err(|error| format!("invalid canonical row JSON for ai_owner_configuration_receipt: {error}"))?;
+                    let inserted = rows.insert(AiOwnerConfigurationReceipt {
+                        id: 0,
+                        ..candidate
+                    });
+                    if inserted.id == desired_id {
+                        break Ok(GeneratedApplyOutcome::Inserted);
+                    }
+                    let generated_id = inserted.id;
+                    rows.id().delete(&generated_id);
+                    if generated_id > desired_id {
+                        break Err(format!(
+                            "reconstruction sequence for ai_owner_configuration_receipt advanced past restored primary key {desired_id}"
+                        ));
+                    }
+                }
+            }
+        },
+        "ai_prepaid_funding_entry" => {
+            use crate::ai::prepaid::{ai_prepaid_funding_entry as _, AiPrepaidFundingEntry};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiPrepaidFundingEntry>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for ai_prepaid_funding_entry: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.ai_prepaid_funding_entry();
+            if let Some(existing) = rows.id().find(&row.id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing ai_prepaid_funding_entry row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming ai_prepaid_funding_entry row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                let desired_id = row.id;
+                loop {
+                    let spacetimedb_sats::serde::SerdeWrapper(candidate) =
+                        serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiPrepaidFundingEntry>>(row_json)
+                            .map_err(|error| format!("invalid canonical row JSON for ai_prepaid_funding_entry: {error}"))?;
+                    let inserted = rows.insert(AiPrepaidFundingEntry {
+                        id: 0,
+                        ..candidate
+                    });
+                    if inserted.id == desired_id {
+                        break Ok(GeneratedApplyOutcome::Inserted);
+                    }
+                    let generated_id = inserted.id;
+                    rows.id().delete(&generated_id);
+                    if generated_id > desired_id {
+                        break Err(format!(
+                            "reconstruction sequence for ai_prepaid_funding_entry advanced past restored primary key {desired_id}"
+                        ));
+                    }
+                }
+            }
+        },
+        "ai_work_program_output_nomination" => {
+            use crate::ai::work_programs::{ai_work_program_output_nomination as _, AiWorkProgramOutputNomination};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiWorkProgramOutputNomination>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for ai_work_program_output_nomination: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.ai_work_program_output_nomination();
+            if let Some(existing) = rows.id().find(&row.id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing ai_work_program_output_nomination row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming ai_work_program_output_nomination row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                let desired_id = row.id;
+                loop {
+                    let spacetimedb_sats::serde::SerdeWrapper(candidate) =
+                        serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiWorkProgramOutputNomination>>(row_json)
+                            .map_err(|error| format!("invalid canonical row JSON for ai_work_program_output_nomination: {error}"))?;
+                    let inserted = rows.insert(AiWorkProgramOutputNomination {
+                        id: 0,
+                        ..candidate
+                    });
+                    if inserted.id == desired_id {
+                        break Ok(GeneratedApplyOutcome::Inserted);
+                    }
+                    let generated_id = inserted.id;
+                    rows.id().delete(&generated_id);
+                    if generated_id > desired_id {
+                        break Err(format!(
+                            "reconstruction sequence for ai_work_program_output_nomination advanced past restored primary key {desired_id}"
+                        ));
+                    }
+                }
+            }
+        },
+        "ai_work_program_recipe" => {
+            use crate::ai::work_program_learning::{ai_work_program_recipe as _, AiWorkProgramRecipe};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiWorkProgramRecipe>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for ai_work_program_recipe: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.ai_work_program_recipe();
+            if let Some(existing) = rows.id().find(&row.id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing ai_work_program_recipe row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming ai_work_program_recipe row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                let desired_id = row.id;
+                loop {
+                    let spacetimedb_sats::serde::SerdeWrapper(candidate) =
+                        serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiWorkProgramRecipe>>(row_json)
+                            .map_err(|error| format!("invalid canonical row JSON for ai_work_program_recipe: {error}"))?;
+                    let inserted = rows.insert(AiWorkProgramRecipe {
+                        id: 0,
+                        ..candidate
+                    });
+                    if inserted.id == desired_id {
+                        break Ok(GeneratedApplyOutcome::Inserted);
+                    }
+                    let generated_id = inserted.id;
+                    rows.id().delete(&generated_id);
+                    if generated_id > desired_id {
+                        break Err(format!(
+                            "reconstruction sequence for ai_work_program_recipe advanced past restored primary key {desired_id}"
+                        ));
+                    }
+                }
+            }
+        },
         "bank_statement_settlement_attempt" => {
             use crate::accounting::bank_settlement_lifecycle::{bank_statement_settlement_attempt as _, BankStatementSettlementAttempt};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
@@ -23767,6 +24372,34 @@ pub(crate) fn apply_generated_reconstruction_row(
                         ));
                     }
                 }
+            }
+        },
+        "ai_work_program_recipe_revocation" => {
+            use crate::ai::work_program_learning::{ai_work_program_recipe_revocation as _, AiWorkProgramRecipeRevocation};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiWorkProgramRecipeRevocation>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for ai_work_program_recipe_revocation: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.ai_work_program_recipe_revocation();
+            if let Some(existing) = rows.recipe_id().find(&row.recipe_id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing ai_work_program_recipe_revocation row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming ai_work_program_recipe_revocation row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                rows.insert(row);
+                Ok(GeneratedApplyOutcome::Inserted)
             }
         },
         "bank_statement_settlement_reversal" => {

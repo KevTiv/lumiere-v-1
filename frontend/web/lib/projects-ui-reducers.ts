@@ -3,6 +3,8 @@ export const PROJECTS_UI_REDUCERS = [
   "assign_task_users",
   "bill_timesheets",
   "create_project",
+  "create_project_integration_intent",
+  "queue_project_delivery",
   "create_task",
   "import_project_csv",
   "import_task_csv",

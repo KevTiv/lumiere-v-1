@@ -26,6 +26,7 @@
 //! ```
 
 use std::collections::HashMap;
+mod personal_pages;
 mod presentation;
 
 /// Persisted presentation draft revision and tenant-isolation acceptance gate.
@@ -33,7 +34,7 @@ mod presentation;
 pub fn run_presentation_draft_tests(ctx: &spacetimedb::ReducerContext) -> Result<(), String> {
     // Every scenario runs and all failures are reported together; any failure
     // still fails (and rolls back) the whole reducer.
-    let scenarios: [(&str, fn(&spacetimedb::ReducerContext) -> Result<(), String>); 5] = [
+    let scenarios: [(&str, fn(&spacetimedb::ReducerContext) -> Result<(), String>); 10] = [
         (
             "revision_round_trip",
             presentation::test_presentation_module_revision_round_trip,
@@ -53,6 +54,26 @@ pub fn run_presentation_draft_tests(ctx: &spacetimedb::ReducerContext) -> Result
         (
             "rejects_inactive_cross_org_actor",
             presentation::test_presentation_module_rejects_inactive_cross_org_actor,
+        ),
+        (
+            "personal_page_revision_replay_and_reset",
+            personal_pages::test_personal_page_revision_replay_and_reset,
+        ),
+        (
+            "personal_page_saved_widget_scope",
+            personal_pages::test_personal_page_saved_widget_scope,
+        ),
+        (
+            "personal_page_current_read_permissions",
+            personal_pages::test_personal_page_current_read_permissions,
+        ),
+        (
+            "personal_page_owner_and_namespace_isolation",
+            personal_pages::test_personal_page_owner_and_namespace_isolation,
+        ),
+        (
+            "personal_page_company_policy_matches_api",
+            personal_pages::test_personal_page_company_policy_matches_api,
         ),
     ];
     let failures: Vec<String> = scenarios
@@ -191,6 +212,7 @@ impl OrgFixture {
                 currency_id: None,
                 metadata: Some(r#"{"harness":"minimal"}"#.to_string()),
             },
+            Default::default(),
         )?;
         let organization_id = org.id;
         // Organization creation establishes the caller's membership and
@@ -1193,10 +1215,6 @@ fn seed_purchasing_integrity_scope(
     // company unless the org has opted in via the crm_multi_company flag.
     // Enable that flag here so the vendor contact can be company-scoped
     // for cross-company boundary assertions without hitting the guard.
-    //
-    // Note: seed_minimal uses insert_organization_with_owner which does NOT
-    // create an OrganizationSettings row (only bootstrap_new_tenant does),
-    // so we must handle both the insert and update paths.
     match ctx
         .db
         .organization_settings()

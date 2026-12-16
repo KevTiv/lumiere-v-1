@@ -4,8 +4,9 @@ use spacetimedb::{ReducerContext, Table};
 
 use crate::fleet::fleet::{
     create_fleet_vehicle, create_fleet_vehicle_service_type, fleet_vehicle,
-    fleet_vehicle_service_type, update_fleet_vehicle, update_fleet_vehicle_details, CreateFleetVehicleParams,
-    CreateFleetVehicleServiceTypeParams, UpdateFleetVehicleDetailsParams, UpdateFleetVehicleParams,
+    fleet_vehicle_service_type, update_fleet_vehicle, update_fleet_vehicle_details,
+    CreateFleetVehicleParams, CreateFleetVehicleServiceTypeParams, UpdateFleetVehicleDetailsParams,
+    UpdateFleetVehicleParams,
 };
 use crate::hr::employees::{create_employee, hr_employee, CreateEmployeeParams};
 use crate::test_harness::OrgFixture;
@@ -196,6 +197,44 @@ pub fn test_service_type_id_relations(ctx: &ReducerContext) -> Result<(), String
     let local = OrgFixture::seed_minimal(ctx)?;
     let foreign = OrgFixture::seed_minimal(ctx)?;
 
+    for name in [
+        "  Fleet scheduled maintenance  ",
+        "Fleet scheduled maintenance",
+    ] {
+        crate::fleet::create_company_fleet_service_type(
+            ctx,
+            local.organization_id,
+            local.company_id,
+            name.into(),
+        )?;
+    }
+    let saved = ctx
+        .db
+        .fleet_vehicle_service_type()
+        .iter()
+        .filter(|row| {
+            row.organization_id == local.organization_id
+                && row.company_id == Some(local.company_id)
+                && row.is_active
+                && row.name == "Fleet scheduled maintenance"
+        })
+        .count();
+    if saved != 1 {
+        return Err(format!(
+            "retry must resolve to one saved company service type, got {saved}"
+        ));
+    }
+    if crate::fleet::create_company_fleet_service_type(
+        ctx,
+        local.organization_id,
+        foreign.company_id,
+        "Invalid company".into(),
+    )
+    .is_ok()
+    {
+        return Err("cross-organization service type creation succeeded".into());
+    }
+
     create_fleet_vehicle_service_type(
         ctx,
         local.organization_id,
@@ -358,7 +397,7 @@ pub fn test_update_fleet_vehicle_details(ctx: &ReducerContext) -> Result<(), Str
             license_plate: Some(Some("PLATE-1".to_string())),
             driver_name: None,
             odometer_km: Some(Some(1234.5)),
-            fuel_level: None,
+            fuel_level: Some(Some(0.75)),
             metadata: None,
         },
     )?;
@@ -371,6 +410,7 @@ pub fn test_update_fleet_vehicle_details(ctx: &ReducerContext) -> Result<(), Str
     if updated.name != "FLT-DETAILS Renamed"
         || updated.license_plate.as_deref() != Some("PLATE-1")
         || updated.odometer_km != Some(1234.5)
+        || updated.fuel_level != Some(0.75)
         || updated.vehicle_type != "van"
     {
         return Err("details update did not persist/preserve expected fields".to_string());
@@ -397,7 +437,10 @@ pub fn test_update_fleet_vehicle_details(ctx: &ReducerContext) -> Result<(), Str
         .id()
         .find(&vehicle_id)
         .ok_or("vehicle missing after clear")?;
-    if cleared.license_plate.is_some() || cleared.odometer_km != Some(1234.5) {
+    if cleared.license_plate.is_some()
+        || cleared.odometer_km != Some(1234.5)
+        || cleared.fuel_level != Some(0.75)
+    {
         return Err("Some(None) did not clear license_plate only".to_string());
     }
 
@@ -471,6 +514,15 @@ pub fn test_update_fleet_vehicle_details(ctx: &ReducerContext) -> Result<(), Str
     .is_ok()
     {
         return Err("details update accepted a cross-organization caller".to_string());
+    }
+    let preserved = ctx
+        .db
+        .fleet_vehicle()
+        .id()
+        .find(&vehicle_id)
+        .ok_or("vehicle missing after rejected updates")?;
+    if preserved.fuel_level != Some(0.75) || preserved.name != cleared.name {
+        return Err("rejected details changed the vehicle's fuel or name".to_string());
     }
     Ok(())
 }

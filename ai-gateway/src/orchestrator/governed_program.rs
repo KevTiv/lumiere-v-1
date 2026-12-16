@@ -58,7 +58,9 @@ mod evidence_reretrieval_budget_tests {
 }
 
 use super::{
-    answer_gate::collect_json_figures,
+    answer_gate::{
+        answer_reason_is_repairable, answer_reason_needs_retrieval, collect_json_figures,
+    },
     decision_graph::{
         validate_graph, DecisionGraph, DecisionNode, GateCondition, GraphNode, StopReason,
     },
@@ -826,7 +828,7 @@ impl IntelligenceEventRecorder for StdbIntelligenceEventRecorder<'_> {
                         "decision_type_version": request.decision_type.version,
                         "request_hash": request_hash,
                         "request_json": serde_json::to_string(request)?,
-                        "outcome_kind": decision_kind_label(response.kind),
+                        "outcome_kind": response.kind.wire_label(),
                         "output_json": serde_json::to_string(response)?,
                         "confidence": confidence,
                         "provider": response.provider.clone(),
@@ -1134,27 +1136,6 @@ struct DecisionExecution {
     review_reason: Option<String>,
 }
 
-fn answer_reason_needs_retrieval(reason: &str) -> bool {
-    let reason = reason.to_ascii_lowercase();
-    ["evidence", "citation", "source", "support", "ground"]
-        .iter()
-        .any(|needle| reason.contains(needle))
-}
-
-fn answer_reason_is_repairable(reason: &str) -> bool {
-    let reason = reason.to_ascii_lowercase();
-    ![
-        "forbidden",
-        "denied",
-        "revoked",
-        "withdrawn",
-        "out of scope",
-        "unauthorized",
-    ]
-    .iter()
-    .any(|needle| reason.contains(needle))
-}
-
 fn recovery_evidence_node(graph: &DecisionGraph, target: &str) -> Option<String> {
     graph.nodes.iter().find_map(|node| match &node.kind {
         DecisionNode::AcquireEvidence(acquire)
@@ -1210,7 +1191,7 @@ fn poll_backoff_ms(attempt: u32) -> u64 {
         .min(POLL_MAX_BACKOFF_MS)
 }
 
-fn graph_hash(graph: &DecisionGraph) -> String {
+pub(super) fn graph_hash(graph: &DecisionGraph) -> String {
     let mut canonical = graph
         .nodes
         .iter()
@@ -1854,6 +1835,12 @@ impl GovernedProgramExecutor<'_> {
                             format: generate.format.clone(),
                             response_format: if report_evidence_node(context).is_some() {
                                 super::intelligence::GenerationResponseFormat::FinalDraft
+                            } else if super::governed_programs::governed_program_for_skill(
+                                "rag_generation",
+                            )
+                            .is_some_and(|entry| entry.program_ref == context.program_ref)
+                            {
+                                super::intelligence::GenerationResponseFormat::RagAnswer
                             } else {
                                 super::intelligence::GenerationResponseFormat::Text
                             },
@@ -3086,7 +3073,7 @@ mod generated_capability_detection_tests {
 
     #[test]
     fn a_built_in_tool_name_does_not_request_generated_capabilities() {
-        // report_analysis_graph()'s real "analytics_summary" node — a
+        // The catalog's real "analytics_summary" node — a
         // ToolRegistry built-in, not a catalog entry.
         let graph = graph_with(GraphNode {
             id: "analytics".to_string(),
@@ -3129,117 +3116,6 @@ mod generated_capability_detection_tests {
             }),
         });
         assert!(graph_requests_generated_capabilities(&graph).unwrap());
-    }
-}
-
-pub(super) fn report_analysis_graph() -> DecisionGraph {
-    use super::decision_graph::{
-        CapabilityNode, ComputeNode, GateBranch, GateNode, GenerateNode, ProbabilityDecisionNode,
-        ReasonNode, VerifyNode,
-    };
-    use super::intelligence::{
-        DecisionTypeRef, PROPOSAL_KIND_CLARIFICATION, PROPOSAL_KIND_FINAL_DRAFT,
-    };
-
-    DecisionGraph {
-        entry: "input".to_string(),
-        nodes: vec![
-            GraphNode {
-                id: "input".to_string(),
-                depends_on: Vec::new(),
-                next: Some("analytics".to_string()),
-                kind: DecisionNode::Compute(ComputeNode {
-                    function_ref: "program_input".to_string(),
-                }),
-            },
-            GraphNode {
-                id: "analytics".to_string(),
-                depends_on: vec!["input".to_string()],
-                next: Some("verify_analytics".to_string()),
-                kind: DecisionNode::Capability(CapabilityNode {
-                    capability: "analytics_summary".to_string(),
-                }),
-            },
-            GraphNode {
-                id: "verify_analytics".to_string(),
-                depends_on: vec!["analytics".to_string()],
-                next: Some("attention".to_string()),
-                kind: DecisionNode::Verify(VerifyNode {
-                    source: "analytics".to_string(),
-                }),
-            },
-            GraphNode {
-                id: "attention".to_string(),
-                depends_on: vec!["analytics".to_string()],
-                next: Some("route".to_string()),
-                kind: DecisionNode::Probability(ProbabilityDecisionNode {
-                    decision_type: DecisionTypeRef {
-                        name: "ReportAttentionNeed".to_string(),
-                        version: 1,
-                    },
-                    question: "How likely is it that this analytics summary contains a material pattern that deserves focused human follow-up?".to_string(),
-                }),
-            },
-            GraphNode {
-                id: "route".to_string(),
-                depends_on: vec!["attention".to_string()],
-                next: None,
-                kind: DecisionNode::Gate(GateNode {
-                    source: "attention".to_string(),
-                    branches: vec![
-                        GateBranch {
-                            condition: GateCondition::ProbabilityAtLeast(0.65),
-                            target: "generate_attention".to_string(),
-                        },
-                        GateBranch {
-                            condition: GateCondition::ProbabilityBelow(0.35),
-                            target: "generate_standard".to_string(),
-                        },
-                        GateBranch {
-                            condition: GateCondition::Default,
-                            target: "reason_ambiguous".to_string(),
-                        },
-                    ],
-                }),
-            },
-            GraphNode {
-                id: "reason_ambiguous".to_string(),
-                depends_on: vec!["analytics".to_string(), "attention".to_string()],
-                next: None,
-                kind: DecisionNode::Reason(ReasonNode {
-                    allowed_proposal_kinds: vec![
-                        PROPOSAL_KIND_FINAL_DRAFT.to_string(),
-                        PROPOSAL_KIND_CLARIFICATION.to_string(),
-                    ],
-                    max_iterations: 1,
-                    loop_back_to: None,
-                }),
-            },
-            GraphNode {
-                id: "generate_attention".to_string(),
-                depends_on: vec!["analytics".to_string(), "attention".to_string()],
-                next: None,
-                kind: DecisionNode::Generate(GenerateNode {
-                    format: "concise report highlighting material patterns and follow-up items".to_string(),
-                }),
-            },
-            GraphNode {
-                id: "generate_standard".to_string(),
-                depends_on: vec!["analytics".to_string(), "attention".to_string()],
-                next: None,
-                kind: DecisionNode::Generate(GenerateNode {
-                    format: "concise analytical summary".to_string(),
-                }),
-            },
-        ],
-    }
-}
-
-fn decision_kind_label(kind: DecisionKind) -> &'static str {
-    match kind {
-        DecisionKind::Choice => "choice",
-        DecisionKind::Score => "score",
-        DecisionKind::Probability => "probability",
     }
 }
 

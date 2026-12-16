@@ -30,7 +30,7 @@ import {
 import { Badge } from "@lumiere/ui/components/badge"
 import { Alert, AlertDescription, AlertTitle } from "@lumiere/ui/components/alert"
 import { Separator } from "@lumiere/ui/components/separator"
-import { Skeleton } from "@lumiere/ui/components/skeleton"
+import { HarnessPanelSkeleton } from "./harness-panel-skeleton"
 import {
   AlertCircle,
   Building2,
@@ -40,11 +40,12 @@ import {
 } from "lucide-react"
 
 import { useAiLowStockScan } from "@lumiere/query-hooks/hooks/ai-low-stock"
-import type { DecisionOutcome } from "@lumiere/erp-shared/ai-policy-schemas"
+import { decisionBadgeVariant } from "./harness-values"
 import type { LowStockScanResult } from "@lumiere/erp-shared/ai-low-stock-schemas"
 import { companyRowsToSelectOptions } from "@/lib/form-lookup"
 
 import { HarnessAuditTrailCard } from "./harness-audit-trail-card"
+import { HarnessInspector } from "./harness-inspector"
 import { policyOutcomeLabel, riskClassLabel } from "./enum-labels"
 import { TablePager, usePagedRows } from "@lumiere/ui/components/table-pager"
 
@@ -52,19 +53,6 @@ interface LowStockPanelProps {
   organizationId: bigint
   companies: Record<string, unknown>[]
   defaultCompanyId?: number
-}
-
-function decisionBadgeVariant(outcome: DecisionOutcome): "default" | "secondary" | "destructive" {
-  switch (outcome) {
-    case "allow":
-      return "default"
-    case "draft_only":
-      return "secondary"
-    case "deny":
-      return "destructive"
-    default:
-      return "secondary"
-  }
 }
 
 export function LowStockPanel({
@@ -98,18 +86,16 @@ export function LowStockPanel({
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-(--group-gap)">
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
           <h2 className="text-xl font-semibold tracking-tight">
             {t("aiHarness.lowStock.title")}
           </h2>
-          <Badge variant="default">
-            {t("aiHarness.lowStock.greenSkillBadge")}
-          </Badge>
+
         </div>
         <p className="text-sm text-muted-foreground">
-          {t("aiHarness.lowStock.description")}
+          {t("aiHarness.ux.lowStock.description", { defaultValue: "Find products whose stock is below your chosen threshold, then review which ones need attention." })}
         </p>
       </div>
 
@@ -123,15 +109,15 @@ export function LowStockPanel({
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <FieldGroup className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <FieldGroup className="grid grid-cols-1 gap-(--section-gap) sm:grid-cols-2">
             <Field>
-              <FieldLabel>{t("aiHarness.lowStock.companyLabel")}</FieldLabel>
+              <FieldLabel htmlFor="low-stock-company">{t("aiHarness.lowStock.companyLabel")}</FieldLabel>
               <Select
                 value={selectedCompanyId}
                 onValueChange={setSelectedCompanyId}
                 disabled={companyOptions.length === 0}
               >
-                <SelectTrigger>
+                <SelectTrigger id="low-stock-company">
                   <Building2 data-icon="inline-start" />
                   <SelectValue
                     placeholder={t("aiHarness.lowStock.companyPlaceholder")}
@@ -148,12 +134,13 @@ export function LowStockPanel({
             </Field>
 
             <Field>
-              <FieldLabel>{t("aiHarness.lowStock.thresholdLabel")}</FieldLabel>
+              <FieldLabel htmlFor="low-stock-threshold">{t("aiHarness.lowStock.thresholdLabel")}</FieldLabel>
               <InputGroup>
                 <InputGroupAddon align="inline-start">
                   <PackageSearch />
                 </InputGroupAddon>
                 <InputGroupInput
+                  id="low-stock-threshold"
                   type="number"
                   min={0}
                   step={1}
@@ -176,7 +163,7 @@ export function LowStockPanel({
         </CardContent>
       </Card>
 
-      {scan.isPending && <LowStockPanelSkeleton />}
+      {scan.isPending && <HarnessPanelSkeleton />}
 
       {scan.error && !scan.isPending && (
         <Alert variant="destructive">
@@ -203,7 +190,7 @@ function LowStockResultView({ result }: { result: LowStockScanResult }) {
   const itemsPager = usePagedRows(result.items)
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-(--section-gap)">
       <Card>
         <CardHeader>
           <div className="flex items-center gap-2">
@@ -213,20 +200,17 @@ function LowStockResultView({ result }: { result: LowStockScanResult }) {
             </CardTitle>
           </div>
         </CardHeader>
-        <CardContent className="flex flex-col gap-4">
+        <CardContent className="flex flex-col gap-(--section-gap)">
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant={decisionBadgeVariant(decision.outcome)}>
               {policyOutcomeLabel(t, decision.outcome)}
             </Badge>
-            {decision.risk && (
-              <Badge variant="outline">{riskClassLabel(t, decision.risk)}</Badge>
-            )}
+
           </div>
           {decision.reasons.length > 0 && (
             <ul className="flex list-disc flex-col gap-1 pl-4 text-sm text-muted-foreground">
               {decision.reasons.map((reason) => (
                 <li key={reason.code}>
-                  <span className="font-medium">[{reason.code}]</span>{" "}
                   {reason.message}
                 </li>
               ))}
@@ -289,17 +273,14 @@ function LowStockResultView({ result }: { result: LowStockScanResult }) {
         </>
       )}
 
+      <p className="text-sm leading-6 text-muted-foreground">{decision.outcome === "allow" ? t("aiHarness.ux.lowStock.nextStep", { defaultValue: "Review the quantities and reorder levels before deciding what to replenish. This scan does not create a purchase order or change stock." }) : t("aiHarness.ux.blockedNextStep", { defaultValue: "Review the explanation above before trying again. No result should be treated as approved while this check is blocked." })}</p>
+      <HarnessInspector title={t("aiHarness.inspector.policy", { defaultValue: "Technical inspector: policy details" })}>
+        <p className="text-sm">{t("aiHarness.lowStock.description")}</p>
+        <Badge variant="outline">{t("aiHarness.lowStock.greenSkillBadge")}</Badge>
+        {decision.risk ? <Badge variant="outline">{riskClassLabel(t, decision.risk)}</Badge> : null}
+        {decision.reasons.map((reason) => <p key={reason.code} className="text-sm"><code>{reason.code}</code>{" "}{reason.message}</p>)}
+      </HarnessInspector>
       <HarnessAuditTrailCard audit={result.audit} />
-    </div>
-  )
-}
-
-function LowStockPanelSkeleton() {
-  return (
-    <div className="flex flex-col gap-4">
-      <Skeleton className="h-8 w-64" />
-      <Skeleton className="h-24 w-full" />
-      <Skeleton className="h-48 w-full" />
     </div>
   )
 }

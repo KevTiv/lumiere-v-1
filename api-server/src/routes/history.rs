@@ -1,6 +1,6 @@
 //! Source-authorized reads of private, reducer-captured business change evidence.
 //!
-//! The initial contract covers Accounting draft line edits only. It deliberately
+//! The contract covers explicit Accounting draft line additions and ordinary edits. It deliberately
 //! does not read caller-authored audit rows or imply complete historical coverage.
 
 use std::collections::{HashMap, HashSet};
@@ -30,8 +30,13 @@ use crate::session::{load_field_access_context, parse_stdb_identity_hex};
 use crate::state::AppState;
 use crate::trusted_context::TrustedOperationContext;
 use crate::web_session::OrgSession;
+use crate::wire_format::decimal_id;
 use crate::workflow_reads::bounded_windows::{BoundedIdReader, ID_WINDOW};
 
+mod general;
+mod source_links;
+mod sources;
+pub(super) use sources::verified_import_destination;
 #[cfg(test)]
 mod tests;
 
@@ -39,6 +44,8 @@ const MAX_PAGE_SIZE: u32 = 50;
 const MAX_WINDOWS: usize = 4;
 const MAX_EVIDENCE_BYTES: usize = 65_536;
 const OPERATION: &str = "update_account_move_line";
+const ADD_OPERATION: &str = "add_account_move_line";
+const OPERATIONS: [&str; 2] = [OPERATION, ADD_OPERATION];
 const COLUMNS: &str = "id, organization_id, company_id, resource, record_id, subject_resource, subject_record_id, operation, actor_identity, occurred_at, schema_version, changes_json";
 const VISIBLE_FIELDS: &[&str] = &[
     "name",
@@ -52,6 +59,8 @@ const VISIBLE_FIELDS: &[&str] = &[
     "credit_currency",
     "partner_id",
     "analytic_account_id",
+    "account_id",
+    "currency_id",
 ];
 
 #[derive(Debug, Deserialize)]
@@ -60,10 +69,20 @@ struct HistoryQuery {
     company_id: u64,
     cursor: Option<String>,
     limit: Option<u32>,
+    event_id: Option<String>,
 }
 
 impl HistoryQuery {
     fn validate(&self, record_id: u64) -> Result<usize, ApiError> {
+        if self.event_id.is_some() {
+            return Err(ApiError::BadRequest(
+                "eventId is only supported for module activity".into(),
+            ));
+        }
+        self.validate_page(record_id)
+    }
+
+    fn validate_page(&self, record_id: u64) -> Result<usize, ApiError> {
         let limit = self.limit.unwrap_or(MAX_PAGE_SIZE);
         if self.company_id == 0 || record_id == 0 || !(1..=MAX_PAGE_SIZE).contains(&limit) {
             return Err(ApiError::BadRequest(
@@ -115,7 +134,7 @@ struct HistoryPage {
 #[derive(Debug, Serialize)]
 struct HistoryCoverage {
     status: &'static str,
-    operations: [&'static str; 1],
+    operations: [&'static str; 2],
     message: &'static str,
 }
 
@@ -145,16 +164,6 @@ fn required_nullable_string<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<String>, D::Error> {
     Option::<String>::deserialize(deserializer)
-}
-
-fn decimal_id(value: &str) -> Option<u64> {
-    if value.is_empty()
-        || !value.bytes().all(|byte| byte.is_ascii_digit())
-        || (value.len() > 1 && value.starts_with('0'))
-    {
-        return None;
-    }
-    value.parse().ok()
 }
 
 fn cell<'a>(row: &'a Value, snake: &str, camel: &str) -> Option<&'a Value> {
@@ -211,6 +220,9 @@ fn project_entry(
     record: u64,
     allowed_fields: &HashSet<String>,
 ) -> Result<Option<HistoryEntry>, ApiError> {
+    let operation = cell(row, "operation", "operation")
+        .and_then(Value::as_str)
+        .ok_or_else(malformed_evidence)?;
     if number(row, "organization_id", "organizationId") != Some(org)
         || number(row, "company_id", "companyId") != Some(company)
         || number(row, "record_id", "recordId") != Some(record)
@@ -218,7 +230,7 @@ fn project_entry(
         || cell(row, "resource", "resource").and_then(Value::as_str) != Some("account_move")
         || cell(row, "subject_resource", "subjectResource").and_then(Value::as_str)
             != Some("account_move_line")
-        || cell(row, "operation", "operation").and_then(Value::as_str) != Some(OPERATION)
+        || !OPERATIONS.contains(&operation)
     {
         return Err(malformed_evidence());
     }
@@ -241,6 +253,7 @@ fn project_entry(
     for change in &changes {
         if !seen.insert(&change.field)
             || change.before == change.after
+            || (operation == ADD_OPERATION && change.before.is_some())
             || (!VISIBLE_FIELDS.contains(&change.field.as_str()) && change.field != "metadata")
         {
             return Err(malformed_evidence());
@@ -258,7 +271,7 @@ fn project_entry(
         .ok_or_else(malformed_evidence)?;
     Ok(Some(HistoryEntry {
         id: id.to_string(),
-        operation: OPERATION.into(),
+        operation: operation.into(),
         actor_identity: actor,
         occurred_at: occurred_at(
             cell(row, "occurred_at", "occurredAt").ok_or_else(malformed_evidence)?,
@@ -349,7 +362,11 @@ async fn read_account_move_history(
     )
     .await?;
 
-    let predicate = format!("organization_id = {org} AND company_id = {company} AND resource = 'account_move' AND record_id = {record}");
+    // The shared journal also captures invoice creation and other lifecycle
+    // operations. This legacy view admits only explicit draft-line changes.
+    // Apply the same selector to both ID probes and page windows so unrelated
+    // evidence cannot poison validation or consume the pagination budget.
+    let predicate = format!("organization_id = {org} AND company_id = {company} AND resource = 'account_move' AND record_id = {record} AND subject_resource = 'account_move_line' AND (operation = '{OPERATION}' OR operation = '{ADD_OPERATION}')");
     let reader = BoundedIdReader::new(owner, "business_change", &predicate);
     let mut data = Vec::new();
     let mut probes = 0;
@@ -438,8 +455,8 @@ async fn read_account_move_history(
     Ok(HistoryPage {
         schema_version: 1, record_id: record.to_string(), company_id: company.to_string(), data: visible, next_cursor,
         coverage: HistoryCoverage {
-            status: "partial", operations: [OPERATION],
-            message: "Only captured ordinary, non-purchase-order draft journal-line edits are included. Quantity/price bill corrections, metadata, deleted-line history and earlier or other operations are not included.",
+            status: "partial", operations: OPERATIONS,
+            message: "Only captured explicit draft journal-line additions and ordinary non-purchase-order draft-line edits are included. Automatically generated lines, quantity/price bill corrections, metadata, deleted-line history, and earlier or other operations are not included.",
         },
     })
 }
@@ -462,6 +479,16 @@ async fn account_move_history_get(
 pub(super) fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/history/account-moves/:id", get(account_move_history_get))
+        .route("/history/records/:resource/:id", get(general::record_get))
+        .route("/history/activity/:module", get(general::activity_get))
+        .route(
+            "/history/records/:resource/:id/sources",
+            get(sources::record_sources_get),
+        )
+        .route(
+            "/history/records/:resource/:id/source-links",
+            get(source_links::list).post(source_links::attach),
+        )
         .route_layer(middleware::from_fn(no_store))
 }
 

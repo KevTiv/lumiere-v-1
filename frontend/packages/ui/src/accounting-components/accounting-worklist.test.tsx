@@ -1,3 +1,4 @@
+import { ThemeProvider } from "../components/theme-provider"
 import { chooseSelectValue } from "../components/select-test-utils"
 import {
   cleanup,
@@ -92,15 +93,16 @@ describe("scoped accounting worklists", () => {
     await screen.findByTestId("entity-row-60")
     fireEvent.change(screen.getByRole("textbox", { name: "Search" }), { target: { value: "Return" } })
     fireEvent.click(within(screen.getByRole("table")).getByRole("button", { name: "accounting.invoices.title" }))
-    fireEvent.click(screen.getByRole("button", { name: "Next", exact: true }))
+    fireEvent.click(screen.getByRole("button", { name: "Next" }))
     const link = within(screen.getByTestId("entity-row-26")).getByRole("link")
     link.addEventListener("click", (event) => event.preventDefault())
     screen.getByTestId("return-scroll").scrollTop = 240
     screen.getByRole("table").parentElement!.scrollLeft = 120
+    screen.getByRole("table").parentElement!.scrollTop = 80
     fireEvent.click(link)
     const key = accountingWorklistKey(scope, "invoice")!
     expect(readRecordListReturnContext("/accounting/invoices", { key, recordId: "26" })).toMatchObject({
-      page: 2, rowId: "26", sorting: [{ id: "name", desc: false }], scrollTop: 240, scrollLeft: 120,
+      page: 2, rowId: "26", sorting: [{ id: "name", desc: false }], scrollTop: 240, scrollLeft: 120, tableScrollTop: 80,
     })
     first.unmount()
 
@@ -109,6 +111,7 @@ describe("scoped accounting worklists", () => {
     await waitFor(() => expect(document.activeElement).toBe(within(restored).getByRole("link")))
     expect(screen.getByTestId("return-scroll").scrollTop).toBe(240)
     expect(screen.getByRole("table").parentElement!.scrollLeft).toBe(120)
+    expect(screen.getByRole("table").parentElement!.scrollTop).toBe(80)
     expect(screen.getByRole("textbox", { name: "Search" }).getAttribute("value")).toBe("Return")
     expect(readRecordListReturnContext("/accounting/invoices", { key })).toBeUndefined()
     expect(readRecordListContext("/accounting/invoices")?.slice(0, 3)).toEqual(["1", "2", "3"])
@@ -132,7 +135,7 @@ describe("scoped accounting worklists", () => {
     expect(screen.getByRole("combobox", { name: "Balance queue" })).toBeTruthy()
     expect(screen.queryByRole("textbox", { name: "View name" })).toBeNull()
     expect(screen.queryByRole("combobox", { name: "Saved views" })).toBeNull()
-    expect(screen.queryByTestId("table-density")).toBeNull()
+    expect(screen.queryByRole("group", { name: "Table density" })).toBeNull()
     const disclosure = screen.getByRole("button", { name: "View settings" })
     expect(disclosure.getAttribute("aria-expanded")).toBe("false")
     fireEvent.click(disclosure)
@@ -158,6 +161,47 @@ describe("scoped accounting worklists", () => {
       table.compareDocumentPosition(totals) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
   })
+
+  it.each(["invoices", "bills"] as const)(
+    "restores inherited density without changing %s filters or export selection",
+    async (kind) => {
+      const storageKey = `accounting-${kind}-list:density`
+      window.localStorage.setItem("lumiere-density", "compact")
+      window.localStorage.setItem(storageKey, "comfortable")
+      const props = { worklistScope: scope, currencyOptions: currencies }
+      render(
+        <ThemeProvider defaultTheme="light">
+          {kind === "invoices" ? (
+            <InvoiceListView invoices={rows} {...props} />
+          ) : (
+            <BillsListView bills={rows} {...props} />
+          )}
+        </ThemeProvider>
+      )
+      const list = screen.getByTestId("finance-money-list")
+      await screen.findByTestId("entity-row-9007199254740992")
+      expect(list.dataset.density).toBe("comfortable")
+      const search = screen.getByRole("textbox", { name: "Search" })
+      fireEvent.change(search, { target: { value: "Acme" } })
+      const checkbox = screen.getByRole<HTMLInputElement>("checkbox", { name: "Select INV-old" })
+      fireEvent.click(checkbox)
+      fireEvent.click(screen.getByRole("button", { name: "View settings" }))
+      fireEvent.click(screen.getByRole("button", { name: "Use workspace" }))
+      expect(list.dataset.density).toBe("compact")
+      expect(window.localStorage.getItem(storageKey)).toBeNull()
+      expect(window.localStorage.getItem("lumiere-density")).toBe("compact")
+      expect(search.getAttribute("value")).toBe("Acme")
+      expect(checkbox.checked).toBe(true)
+      expect(screen.getByRole("button", { name: "Export selected" })).toBeTruthy()
+      fireEvent.click(screen.getByRole("button", { name: "Clear selection (1)" }))
+      expect(checkbox.checked).toBe(false)
+      expect(screen.queryByRole("button", { name: "Export selected" })).toBeNull()
+      expect(screen.getByRole("button", { name: "Export CSV" })).toBeTruthy()
+      fireEvent.click(screen.getByRole("button", { name: "Clear filters" }))
+      expect(search.getAttribute("value")).toBe("")
+      expect(screen.getAllByTestId(/^entity-row-/)).toHaveLength(2)
+    }
+  )
 
   it("filters through shared status and currency options and clears them without changing scope", async () => {
     render(

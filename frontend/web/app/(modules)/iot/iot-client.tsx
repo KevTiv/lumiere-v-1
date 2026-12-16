@@ -181,6 +181,9 @@ const failActionForm: FormConfig = {
   ],
 };
 
+const severities = ['Info', 'Warning', 'Critical'] as const;
+const severityOptions = severities.map((label) => ({ value: label.toLowerCase(), label }));
+
 const createAlertForm: FormConfig = {
   id: 'iot-create-alert',
   title: 'Create IoT Alert',
@@ -199,7 +202,8 @@ const createAlertForm: FormConfig = {
         },
         {
           id: 'severity',
-          type: 'text',
+          type: 'select',
+          options: severityOptions,
           name: 'severity',
           label: 'Severity',
           defaultValue: 'warning',
@@ -237,7 +241,8 @@ const setThresholdForm: FormConfig = {
         },
         {
           id: 'severity',
-          type: 'text',
+          type: 'select',
+          options: severityOptions,
           name: 'severity',
           label: 'Severity',
           defaultValue: 'warning',
@@ -415,9 +420,7 @@ function IotClientLoaded({
       .filter((o) => o.value !== '0');
   }, [locations]);
 
-  const deviceIdStr = deviceRow
-    ? String(numField(deviceRow, 'id', 'Id') || '')
-    : '';
+  const deviceIdStr = str(deviceRow?.id ?? deviceRow?.Id);
 
   const deviceRowFormConfig = useMemo((): FormConfig | null => {
     if (!deviceIdStr) return null;
@@ -599,6 +602,16 @@ function IotClientLoaded({
           if (tab.id === 'iot-actions' && tab.entityConfig) {
             return {
               ...tab,
+              primaryAction:
+                actionsRead.state.status === 'ready' ? (
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-full border border-divider bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground"
+                    title={t('iot.liveQueueHint', { defaultValue: 'Live IoT action queue.' })}
+                  >
+                    <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                    {t('common.live', { defaultValue: 'Live' })}
+                  </span>
+                ) : undefined,
               entityConfig: withTableToolbar(tab.entityConfig, [
                 {
                   id: 'mark-sent',
@@ -705,6 +718,16 @@ function IotClientLoaded({
           if (tab.id === 'iot-alerts' && tab.entityConfig) {
             return {
               ...tab,
+              primaryAction:
+                alertsRead.state.status === 'ready' ? (
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-full border border-divider bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground"
+                    title={t('iot.liveAlertsHint', { defaultValue: 'Live IoT alert feed.' })}
+                  >
+                    <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                    {t('common.live', { defaultValue: 'Live' })}
+                  </span>
+                ) : undefined,
               entityConfig: withTableToolbar(tab.entityConfig, [
                 {
                   id: 'resolve-alert',
@@ -732,6 +755,21 @@ function IotClientLoaded({
               ]),
             };
           }
+          if (tab.id === 'iot-telemetry') {
+            return {
+              ...tab,
+              primaryAction:
+                telemetryRead.state.status === 'ready' ? (
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-full border border-divider bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground"
+                    title={t('iot.liveTelemetryHint', { defaultValue: 'Live IoT telemetry stream.' })}
+                  >
+                    <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                    {t('common.live', { defaultValue: 'Live' })}
+                  </span>
+                ) : undefined,
+            };
+          }
           return tab;
         },
       ),
@@ -740,6 +778,9 @@ function IotClientLoaded({
       moduleConfigBase,
       liveSections,
       t,
+      actionsRead.state.status,
+      alertsRead.state.status,
+      telemetryRead.state.status,
       hubHeartbeat,
       deleteHub,
       markSent,
@@ -826,7 +867,10 @@ function IotClientLoaded({
   const handleDeviceRowSubmit = async (formData: Record<string, unknown>) => {
     if (!devicesUsable) throw new Error('Required data is unavailable. Refresh and try again.');
     setRowSubmitError(null);
-    const deviceId = Number(formData.device_id);
+    if (!deviceRow || !deviceIdStr || String(formData.device_id) !== deviceIdStr) {
+      throw new Error(t('iot.forms.errors.unknownOperation'));
+    }
+    const deviceId = deviceIdStr;
     const op = String(formData.operation ?? '');
     if (op === 'link_location') {
       const lid = String(formData.location_id ?? '').trim();
@@ -844,9 +888,15 @@ function IotClientLoaded({
         deviceId,
         status: String(formData.status ?? 'Online'),
       });
+    } else if (op === 'set_threshold') {
+      setDeviceRow(null);
+      setIotModalError(null);
+      setIotModal({ type: 'setThreshold', form: setThresholdForm, rows: [deviceRow] });
+      return;
     } else if (op === 'record_telemetry') {
-      const v = Number(formData.telemetry_value);
-      if (!Number.isFinite(v))
+      const reading = String(formData.telemetry_value ?? '').trim();
+      const v = Number(reading);
+      if (!reading || !Number.isFinite(v))
         throw new Error(t('iot.forms.errors.invalidTelemetryValue'));
       await recordTelemetry.mutateAsync({
         deviceId,
@@ -855,7 +905,7 @@ function IotClientLoaded({
           value: v,
           raw_value: null,
           unit: String(formData.unit ?? ''),
-          quality: 'good',
+          quality: String(formData.quality ?? 'good'),
         },
       });
     } else if (op === 'test') {
@@ -876,6 +926,11 @@ function IotClientLoaded({
     if (!iotModalUsable) throw new Error('Required data is unavailable. Refresh and try again.');
     setIotModalError(null);
     try {
+      const readSeverity = () => {
+        const severity = severities.find((level) => level.toLowerCase() === formData.severity);
+        if (!severity) throw new Error(t('iot.forms.errors.invalidSeverity'));
+        return severity;
+      };
       const ids = selectedIds(iotModal.rows);
       if (ids.length === 0) throw new Error('Select at least one row');
       if (iotModal.type === 'createAction') {
@@ -906,29 +961,31 @@ function IotClientLoaded({
             createAlert.mutateAsync({
               deviceId,
               alert_type: String(formData.alert_type ?? ''),
-              severity: String(formData.severity ?? 'warning'),
+              severity: readSeverity(),
               message: String(formData.message ?? ''),
             }),
           ),
         );
         setBanner({ kind: 'ok', text: 'IoT alert created' });
       } else if (iotModal.type === 'setThreshold') {
-        const minRaw = formData.min_value;
-        const maxRaw = formData.max_value;
+        const min = String(formData.min_value ?? '').trim();
+        const max = String(formData.max_value ?? '').trim();
+        if (
+          (!min && !max) ||
+          !Number.isFinite(Number(min)) ||
+          !Number.isFinite(Number(max)) ||
+          (min && max && Number(min) > Number(max))
+        ) {
+          throw new Error(t('iot.forms.errors.invalidLimits'));
+        }
         await Promise.all(
           ids.map((deviceId) =>
             setThreshold.mutateAsync({
               deviceId,
               sensor_type: String(formData.sensor_type ?? ''),
-              min_value:
-                minRaw != null && String(minRaw).trim() !== ''
-                  ? Number(minRaw)
-                  : null,
-              max_value:
-                maxRaw != null && String(maxRaw).trim() !== ''
-                  ? Number(maxRaw)
-                  : null,
-              severity: String(formData.severity ?? 'warning'),
+              min_value: min ? Number(min) : null,
+              max_value: max ? Number(max) : null,
+              severity: readSeverity(),
             }),
           ),
         );
@@ -976,17 +1033,21 @@ function IotClientLoaded({
     <>
       {banner && (
         <div
+          role={banner.kind === 'err' ? 'alert' : 'status'}
           className={
             banner.kind === 'err'
-              ? 'mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800'
-              : 'mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800'
+              ? 'mb-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive'
+              : 'mb-4 rounded-lg border border-success/30 bg-success/10 px-3.5 py-2.5 text-sm text-success'
           }
         >
           {banner.text}
         </div>
       )}
       {toolbarError ? (
-        <p className="text-sm text-destructive mb-2" role="alert">
+        <p
+          className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
+          role="alert"
+        >
           {toolbarError}
         </p>
       ) : null}

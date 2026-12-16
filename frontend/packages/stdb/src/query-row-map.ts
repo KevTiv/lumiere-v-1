@@ -118,6 +118,7 @@ import type {
   HrEmployeeSkill,
   HrExpense,
   HrExpenseAdvance,
+  HrExpenseAllocation,
   HrExpenseMileageRate,
   HrExpensePerDiemRate,
   HrExpensePolicyException,
@@ -442,6 +443,7 @@ export interface QueryRowMap {
   "direct-reports": HrEmployee
   "document-external-refs": DocumentExternalRef
   "document-folders": DocumentFolder
+  "document-folders-deleted": DocumentFolder
   "document-legal-holds": DocumentLegalHold
   "document-retention-purge-jobs": DocumentRetentionPurgeJob
   "document-signature-requests": DocumentSignatureRequest
@@ -452,6 +454,7 @@ export interface QueryRowMap {
   "employee-documents": HrEmployeeDocument
   "employees": HrEmployee
   "expense-advances": HrExpenseAdvance
+  "expense-allocations": HrExpenseAllocation
   "expense-card-statement-unmatched": ExpenseCardStatementLine
   "expense-mileage-rates": HrExpenseMileageRate
   "expense-per-diem-rates": HrExpensePerDiemRate

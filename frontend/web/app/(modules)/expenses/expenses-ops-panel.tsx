@@ -23,6 +23,8 @@ import {
 import { optionalBigIntU64 } from "@lumiere/erp-shared/form-coercion"
 import { stbTimestampFromDate } from "@/lib/stb-timestamp"
 import { ExpenseRecordPicker } from "./expense-record-picker"
+import { ExpenseTextField } from "./expense-text-field"
+import { FieldGroup } from "@lumiere/ui/components/field"
 import { cardMatchCandidates, companyWorkflowRows, workflowOptions } from "./expense-workflow-model"
 import { moduleCollection, moduleQueryState } from "@lumiere/ui/lib/module-data-state"
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
@@ -112,16 +114,24 @@ export function ExpensesOpsPanel({ organizationId, section = "cards" }: { organi
 
   return (
     <div
-      className="rounded-lg border p-4 space-y-3 mb-4"
+      className="mb-4 space-y-4 rounded-lg border border-border bg-card p-4 text-card-foreground"
       data-testid="expenses-ops-panel"
     >
-      <div>
-        <h2 className="text-sm font-medium">{t(section === "cards" ? "expenses.workflowUi.reconciliation" : "expenses.ops.ratesTitle")}</h2>
-        <p className="text-xs text-muted-foreground">{t(section === "cards" ? "expenses.workflowUi.reconciliationHint" : "expenses.ops.ratesDescription")}</p>
+      <div className="space-y-0.5">
+        <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
+          {t(section === "cards" ? "expenses.workflowUi.reconciliation" : "expenses.ops.ratesTitle")}
+        </h2>
+        <p className="text-xs text-muted-foreground">
+          {t(section === "cards" ? "expenses.workflowUi.reconciliationHint" : "expenses.ops.ratesDescription")}
+        </p>
       </div>
 
       {status ? (
-        <p className="text-sm text-muted-foreground" role="status" data-testid="expenses-ops-status">
+        <p
+          className="rounded-md border border-divider bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
+          role="status"
+          data-testid="expenses-ops-status"
+        >
           {status}
         </p>
       ) : null}
@@ -131,36 +141,37 @@ export function ExpensesOpsPanel({ organizationId, section = "cards" }: { organi
         options={currencyOptions} disabled={busy || currencyState.status !== "ready"} testId="expenses-ops-currency" />
       {section === "cards" && <>
       <ModuleDataNotice state={expensesRead.state} /><ModuleDataNotice state={cardsRead.state} />
-      <div className="grid gap-2 sm:grid-cols-2" data-testid="expenses-ops-card-match">
-        <input
-          className="rounded-md border bg-background px-2 py-1.5 text-sm"
-          placeholder={t("expenses.ops.externalRef")}
+      <FieldGroup className="grid items-start gap-4 sm:grid-cols-2" data-testid="expenses-ops-card-match">
+        <ExpenseTextField
+          label={t("expenses.ops.externalRef")}
           value={externalRef}
           onChange={(e) => setExternalRef(e.target.value)}
           data-testid="expenses-ops-external-ref"
         />
-        <input
-          className="rounded-md border bg-background px-2 py-1.5 text-sm"
-          placeholder={t("expenses.ops.merchantKey")}
+        <ExpenseTextField
+          label={t("expenses.ops.merchantKey")}
           value={merchantKey}
           onChange={(e) => setMerchantKey(e.target.value)}
         />
-        <input
-          className="rounded-md border bg-background px-2 py-1.5 text-sm"
-          placeholder={t("expenses.ops.amount")}
+        <ExpenseTextField
+          label={t("expenses.ops.amount")}
+          inputMode="decimal"
+          className="tabular-nums"
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
           data-testid="expenses-ops-amount"
         />
-        <input
-          className="rounded-md border bg-background px-2 py-1.5 text-sm"
-          placeholder={t("expenses.ops.fxFee")}
+        <ExpenseTextField
+          label={t("expenses.ops.fxFee")}
+          inputMode="decimal"
+          className="tabular-nums"
           value={fxFee}
           onChange={(e) => setFxFee(e.target.value)}
         />
         <Button
           type="button"
           size="sm"
+          className="w-fit max-w-full sm:col-span-2"
           disabled={busy || currencyState.status !== "ready" || !externalRef.trim() || !amount || !currencyOptions.some(option => option.value === currencyId)}
           data-testid="expenses-ops-create-statement"
           onClick={() =>
@@ -185,6 +196,7 @@ export function ExpensesOpsPanel({ organizationId, section = "cards" }: { organi
         <Button
           type="button"
           size="sm"
+          className="w-fit max-w-full sm:col-span-2"
           variant="outline"
           disabled={busy || !matchReady || !statementOptions.some(option => option.value === statementLineId) || !expenseOptions.some(option => option.value === expenseId)}
           data-testid="expenses-ops-match"
@@ -200,20 +212,40 @@ export function ExpensesOpsPanel({ organizationId, section = "cards" }: { organi
           {t("expenses.ops.match")}
         </Button>
 
-      </div>
+      </FieldGroup>
 
-      <details className="rounded-md border p-3 space-y-2">
-        <summary>{t("expenses.workflowUi.unmatchTitle")}</summary>
-        <p className="text-sm text-muted-foreground">{t("expenses.workflowUi.unmatchHint")}</p>
-        <label htmlFor="expense-unmatch-statement">{t("expenses.ops.statementLineId")}</label>
-        <input id="expense-unmatch-statement" className="rounded-md border p-2" value={unmatchStatementId} onChange={event => setUnmatchStatementId(event.target.value)} />
-        <Button variant="outline" disabled={busy || !optionalBigIntU64(unmatchStatementId)} data-testid="expenses-ops-unmatch"
-          onClick={() => { void run(async () => { await unmatchStmt.mutateAsync({ statementLineId: unmatchStatementId }) }, t("expenses.ops.unmatched")) }}>{t("expenses.ops.unmatch")}</Button>
+      <details className="space-y-3 rounded-md border border-divider p-3">
+        <summary className="cursor-pointer text-sm font-medium text-foreground">
+          {t("expenses.workflowUi.unmatchTitle")}
+        </summary>
+        <p className="text-xs text-muted-foreground">{t("expenses.workflowUi.unmatchHint")}</p>
+        <ExpenseTextField
+          id="expense-unmatch-statement"
+          label={t("expenses.ops.statementLineId")}
+          inputMode="numeric"
+          className="tabular-nums"
+          value={unmatchStatementId}
+          onChange={event => setUnmatchStatementId(event.target.value)}
+        />
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={busy || !optionalBigIntU64(unmatchStatementId)}
+          data-testid="expenses-ops-unmatch"
+          onClick={() => {
+            void run(async () => {
+              await unmatchStmt.mutateAsync({ statementLineId: unmatchStatementId })
+            }, t("expenses.ops.unmatched"))
+          }}
+        >
+          {t("expenses.ops.unmatch")}
+        </Button>
       </details>
       </>}
-      {section === "rates" && <div className="space-y-2 border-t pt-3" data-testid="expenses-ops-rates">
-        <div>
-          <h3 className="text-sm font-medium">{t("expenses.ops.ratesTitle")}</h3>
+      {section === "rates" && <div className="space-y-3 border-t border-divider pt-3" data-testid="expenses-ops-rates">
+        <div className="space-y-0.5">
+          <h3 className="text-sm font-semibold tracking-[-0.01em] text-foreground">{t("expenses.ops.ratesTitle")}</h3>
           <p className="text-xs text-muted-foreground">{t("expenses.ops.ratesDescription")}</p>
         </div>
         <div className="flex flex-wrap gap-2">

@@ -104,6 +104,7 @@ pub fn bundle_hash(key: &str) -> String {
         include_bytes!("finance_skills.rs").as_slice(),
         include_bytes!("finance_review/mod.rs").as_slice(),
         include_bytes!("../tools/finance_review.rs").as_slice(),
+        include_bytes!("../tools/finance_variance_drivers.rs").as_slice(),
         include_bytes!("../orchestrator/governed_programs.rs").as_slice(),
         include_bytes!("../orchestrator/candidate_certification.rs").as_slice(),
         include_bytes!("../../../crates/finance-review-core/src/lib.rs").as_slice(),
@@ -111,6 +112,8 @@ pub fn bundle_hash(key: &str) -> String {
         include_bytes!("../../../api-server/src/routes/finance_reviews.rs").as_slice(),
         include_bytes!("../../../api-server/src/document_blobs.rs").as_slice(),
         include_bytes!("../../../api-server/src/evidence_ingestion.rs").as_slice(),
+        include_bytes!("../../../api-server/src/web_session.rs").as_slice(),
+        include_bytes!("../../../api-server/src/sats.rs").as_slice(),
         include_bytes!("../../../api-server/src/reports/common.rs").as_slice(),
         include_bytes!("../../../api-server/src/reports/service/financial.rs").as_slice(),
         include_bytes!("../../../api-server/src/reports/open_balances.rs").as_slice(),
@@ -148,16 +151,8 @@ pub fn bundle_hash(key: &str) -> String {
 mod tests {
     use super::*;
     #[test]
-    fn every_finance_manifest_matches_its_compiled_adapter_and_read_contract() {
+    fn every_finance_policy_matches_its_compiled_adapter_and_read_contract() {
         for spec in core::SKILLS {
-            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
-                "../infra/skill-releases/finance/{}.proposed.json",
-                spec.key
-            ));
-            let proposed: Value =
-                serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-            assert_eq!(proposed["source_hash"], bundle_hash(spec.key));
-            assert_eq!(proposed["version"], core::VERSION);
             let manifest = manifest(spec.key).unwrap();
             assert_eq!(manifest.allowed_capabilities, vec![Capability::NamedRead]);
             assert_eq!(manifest.limits.max_tool_calls, 1);

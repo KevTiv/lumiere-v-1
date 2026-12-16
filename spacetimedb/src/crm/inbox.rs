@@ -6,6 +6,7 @@
 ///
 /// Stores inbox state and message intents. Delivery is performed by API
 /// workers / WhatsApp Business adapters (never HTTP inside reducers).
+use crate::core::business_changes::write_business_audit;
 use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::operational_messaging::{operational_message, OperationalMessage};
@@ -13,11 +14,14 @@ use crate::core::reconstruction::require_writes_unfenced;
 use crate::core::users::{find_user_profile_for_organization, user_organization};
 use crate::crm::contact_identities::contact_phone_identity;
 use crate::crm::contacts::{contact, Contact};
-use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
+use crate::helpers::{check_permission, AuditLogParams};
 use crate::integrations::whatsapp_business::{whatsapp_business_account, WhatsAppBusinessAccount};
 use crate::types::{
     ContactIdentityKind, ContactVerificationState, MessageChannel, OperationalMessageStatus,
 };
+
+#[path = "inbox_dispatch.rs"]
+mod dispatch;
 
 const MAX_BODY_LEN: usize = 4000;
 
@@ -562,9 +566,10 @@ pub fn register_crm_provider_principal(
             retired_at: None,
         });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "register_crm_provider_principal",
         AuditLogParams {
             company_id: None,
             table_name: "crm_provider_principal",
@@ -581,7 +586,7 @@ pub fn register_crm_provider_principal(
             changed_fields: vec!["executor_identity".to_string(), "is_active".to_string()],
             metadata: None,
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -592,7 +597,8 @@ pub fn receive_crm_provider_message(
     params: ReceiveCrmProviderMessageParams,
 ) -> Result<(), String> {
     require_writes_unfenced(ctx, organization_id)?;
-    require_provider_principal(ctx, organization_id, params.provider_account_id, "messages")?;
+    let account =
+        require_provider_principal(ctx, organization_id, params.provider_account_id, "messages")?;
     validate_provider_identifier("provider event id", &params.provider_event_id)?;
     validate_provider_identifier("provider message id", &params.provider_message_id)?;
     validate_provider_identifier("external thread id", &params.external_thread_id)?;
@@ -615,6 +621,12 @@ pub fn receive_crm_provider_message(
     }
 
     let contact = load_active_contact(ctx, organization_id, params.contact_id)?;
+    if account
+        .company_id
+        .is_some_and(|id| contact.company_id != Some(id))
+    {
+        return Err("provider account and contact company differ".into());
+    }
     validate_phone_identity(
         ctx,
         organization_id,
@@ -659,7 +671,9 @@ pub fn receive_crm_provider_message(
             .filter(|conversation| {
                 conversation.organization_id == organization_id
                     && conversation.channel == MessageChannel::WhatsApp
-                    && conversation.provider_account_id.is_none()
+                    && conversation
+                        .provider_account_id
+                        .is_none_or(|id| id == params.provider_account_id)
                     && conversation.phone_identity_id == Some(params.phone_identity_id)
                     && conversation.status == "open"
                     && conversation.external_thread_id.is_none()
@@ -749,9 +763,10 @@ pub fn receive_crm_provider_message(
             received_at: ctx.timestamp,
             received_by: ctx.sender(),
         });
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "receive_crm_provider_message",
         AuditLogParams {
             company_id: contact.company_id,
             table_name: "crm_conversation_message",
@@ -766,7 +781,7 @@ pub fn receive_crm_provider_message(
             ],
             metadata: Some(r#"{"authority":"provider_principal"}"#.to_string()),
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -799,7 +814,7 @@ pub fn record_crm_provider_delivery(
     params: RecordCrmProviderDeliveryParams,
 ) -> Result<(), String> {
     require_writes_unfenced(ctx, organization_id)?;
-    require_provider_principal(
+    let account = require_provider_principal(
         ctx,
         organization_id,
         params.provider_account_id,
@@ -844,6 +859,9 @@ pub fn record_crm_provider_delivery(
     }
     if conversation.channel != MessageChannel::WhatsApp
         || conversation.provider_account_id != Some(params.provider_account_id)
+        || account
+            .company_id
+            .is_some_and(|id| id != conversation.company_id)
     {
         return Err("conversation does not belong to this whatsapp provider account".to_string());
     }
@@ -872,8 +890,8 @@ pub fn record_crm_provider_delivery(
             "conversation message is not an outbound message for this conversation".to_string(),
         );
     }
-    let stale_sent = params.status == "sent"
-        && matches!(message.status.as_str(), "delivered" | "failed");
+    let stale_sent =
+        params.status == "sent" && matches!(message.status.as_str(), "delivered" | "failed");
     let transition_allowed = match params.status.as_str() {
         "sent" => message.status == "queued" || message.status == "sent",
         "delivered" => {
@@ -979,9 +997,10 @@ pub fn record_crm_provider_delivery(
             ..operational
         });
     record_provider_delivery_receipt(ctx, organization_id, conversation.id, &params);
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "record_crm_provider_delivery",
         AuditLogParams {
             company_id: contact.company_id,
             table_name: "crm_conversation_message",
@@ -996,7 +1015,7 @@ pub fn record_crm_provider_delivery(
             ],
             metadata: Some(r#"{"authority":"provider_principal"}"#.to_string()),
         },
-    );
+    )?;
     Ok(())
 }
 
@@ -1046,9 +1065,10 @@ pub fn open_crm_conversation(
                 && c.assigned_user_id == params.assigned_user_id
         })
     {
-        write_audit_log_v2(
+        write_business_audit(
             ctx,
             organization_id,
+            "open_crm_conversation",
             AuditLogParams {
                 company_id: None,
                 table_name: "crm_conversation",
@@ -1062,7 +1082,7 @@ pub fn open_crm_conversation(
                 changed_fields: vec![],
                 metadata: Some(r#"{"note":"open_reused_existing"}"#.to_string()),
             },
-        );
+        )?;
         return Ok(());
     }
 
@@ -1088,9 +1108,10 @@ pub fn open_crm_conversation(
         metadata: params.metadata,
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "open_crm_conversation",
         AuditLogParams {
             company_id: None,
             table_name: "crm_conversation",
@@ -1108,7 +1129,7 @@ pub fn open_crm_conversation(
             changed_fields: vec!["contact_id".to_string(), "channel".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1121,6 +1142,7 @@ pub fn append_crm_conversation_message(
     params: AppendCrmConversationMessageParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "operational_message", "write")?;
+    require_writes_unfenced(ctx, organization_id)?;
     if params.body.is_empty() {
         return Err("message body cannot be empty".to_string());
     }
@@ -1152,6 +1174,40 @@ pub fn append_crm_conversation_message(
         identity_id,
     )?;
     validate_user_message_intent(ctx, &params, &conversation, &contact_row)?;
+    // The marker is a deduplication key only. It never authenticates an
+    // assignment or enables sending. Keep ordinary CRM messages independent.
+    let reminder = params.status == "queued"
+        && conversation.channel == MessageChannel::WhatsApp
+        && params
+            .metadata
+            .as_deref()
+            .is_some_and(|key| key.starts_with("lumiere:staff-review:v1:"));
+    if reminder {
+        if let Some(previous) = ctx
+            .db
+            .crm_conversation_message()
+            .crm_conversation_message_by_conversation()
+            .filter(&conversation_id)
+            .find(|row| {
+                row.organization_id == organization_id
+                    && row.company_id == conversation.company_id
+                    && row.created_by == ctx.sender()
+                    && row.metadata == params.metadata
+                    && row.direction == "outbound"
+                    && row.status != "draft"
+            })
+        {
+            if previous.body != params.body || previous.operational_message_id.is_none() {
+                return Err("review reminder does not match the original queue entry".into());
+            }
+            return Ok(());
+        }
+    }
+    let (conversation, operational_message_id) =
+        dispatch::prepare(ctx, conversation, &params.body, &params.status)?;
+    if reminder && operational_message_id.is_none() {
+        return Err("a connected sender is required to queue a review reminder".into());
+    }
 
     let message = ctx
         .db
@@ -1165,7 +1221,7 @@ pub fn append_crm_conversation_message(
             body: params.body.clone(),
             status: params.status.clone(),
             provider_message_id: params.provider_message_id,
-            operational_message_id: params.operational_message_id,
+            operational_message_id,
             created_at: ctx.timestamp,
             created_by: ctx.sender(),
             metadata: params.metadata,
@@ -1178,9 +1234,10 @@ pub fn append_crm_conversation_message(
         ..conversation
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "append_crm_conversation_message",
         AuditLogParams {
             company_id: None,
             table_name: "crm_conversation_message",
@@ -1198,7 +1255,7 @@ pub fn append_crm_conversation_message(
             changed_fields: vec!["body".to_string(), "direction".to_string()],
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
@@ -1270,9 +1327,10 @@ pub fn update_crm_conversation(
         ..conversation
     });
 
-    write_audit_log_v2(
+    write_business_audit(
         ctx,
         organization_id,
+        "update_crm_conversation",
         AuditLogParams {
             company_id: None,
             table_name: "crm_conversation",
@@ -1283,7 +1341,7 @@ pub fn update_crm_conversation(
             changed_fields,
             metadata: None,
         },
-    );
+    )?;
 
     Ok(())
 }
