@@ -183,7 +183,7 @@ def run(port, wasm, api_test, scheduling=False):
         def draft(rev):
             edit(rev, {"draft": {"configuration": json.dumps(config), "bindings": json.dumps(local),
                                  "reviewer": identity(reviewer)}})
-            row, = sql(f"SELECT proposal_hash, proposal_json FROM formal_rule_revision WHERE revision = {rev+1}")
+            row, = sql(f"SELECT proposal_hash, proposal_json FROM formal_rule_revision WHERE pack = 'returns' AND revision = {rev+1}")
             return {"hash": row[0]}, json.loads(row[1])["plans"][0]
 
         blocked, plan = draft(0)
@@ -204,6 +204,21 @@ def run(port, wasm, api_test, scheduling=False):
         assert len(plan["dates"]) == 3
         assert not sql("SELECT * FROM formal_occurrence WHERE revision = 1")
         print("Approved only the exact edited proposal", flush=True)
+
+        # Importing the same rule into another pack cannot transfer
+        # approvals or replace an existing schedule.
+        imported = {**config, "grants": ["admin"], "approvals": ["prior"], "bindings": {}}
+        call("change_formality_rule", org, company, "competing", 0, "competing-draft",
+             json.dumps({"draft": {"configuration": json.dumps(imported),
+                                   "bindings": json.dumps(local), "reviewer": identity(reviewer)}}))
+        (other_hash, raw), = sql("SELECT proposal_hash, proposal_json FROM formal_rule_revision WHERE pack = 'competing'")
+        other_proposal = json.loads(raw)
+        assert not {"grants", "approvals", "bindings"}.intersection(other_proposal["pack"])
+        assert "Rule belongs to another active pack" in other_proposal["plans"][0]["blockers"]
+        call("change_formality_rule", org, company, "competing", 1, "competing-approval",
+             json.dumps({"approve": {"hash": other_hash}}), actor=reviewer, denied="Conflict")
+        for table in ["formal_rule_revision", "formal_job"]:
+            sql(f"SELECT * FROM {table}", other, "private")
 
         def jobs(kind):
             return sql("SELECT id, revision FROM formal_job WHERE status = 'Pending' AND kind = '" + kind + "'")
