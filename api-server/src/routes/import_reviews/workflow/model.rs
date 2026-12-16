@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 
 use super::super::{
     history_period::{calendar_date, DatePrecision},
-    model::{decimal, ReviewItem},
+    model::{decimal, valid_request_id, ReviewItem},
 };
 use crate::error::ApiError;
 
@@ -57,7 +57,7 @@ pub(super) struct PrepareBody {
 impl PrepareBody {
     pub fn validate(&self) -> Result<(), ApiError> {
         if self.company_id == 0
-            || !request_key(&self.request_key)
+            || !valid_request_id(&self.request_key)
             || self.rows.is_empty()
             || self.rows.len() > MAX_ROWS
         {
@@ -170,6 +170,13 @@ pub(super) struct Entry {
     pub source_file: String,
     pub source_row: u32,
     pub source_sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_sheet: Option<String>,
+    // Some earlier managed ranges kept a worksheet name without marking the
+    // workbook as multi-sheet. Keep its existing claim and check the qualified
+    // claim when reviewing a new proposal from that range.
+    #[serde(skip)]
+    pub unqualified_source_sheet: Option<String>,
     pub reference: String,
     pub date: String,
     pub description: String,
@@ -403,6 +410,20 @@ fn build_entry(
             "This source was excluded and will not create ERP records.",
         ));
     }
+    let source = &row.source.source;
+    let (source_sheet, unqualified_source_sheet) = if source.multi_worksheet {
+        let sheet = source
+            .sheet
+            .as_ref()
+            .filter(|name| !name.trim().is_empty() && !name.chars().any(char::is_control))
+            .ok_or((
+                "worksheet_scope_missing",
+                "The source worksheet is missing. Inspect the original workbook again.",
+            ))?;
+        (Some(sheet.clone()), None)
+    } else {
+        (None, source.sheet.clone())
+    };
     if !matches!(row.target.as_str(), "source_observation" | "hr_expense")
         || confirmed_value(row, "observation_kind") != Some("expense")
     {
@@ -473,9 +494,11 @@ fn build_entry(
         item_id: row.id.to_string(),
         batch_id: row.batch.to_string(),
         source_revision: row.revision,
-        source_file: row.source.source.file.clone(),
-        source_row: row.source.source.row,
-        source_sha256: row.source.source.sha256.clone(),
+        source_file: source.file.clone(),
+        source_row: source.row,
+        source_sha256: source.sha256.clone(),
+        source_sheet,
+        unqualified_source_sheet,
         reference: String::new(),
         date,
         description,
@@ -534,7 +557,36 @@ fn business_identity(
 }
 
 pub(super) fn claim_key(entry: &Entry) -> String {
+    entry.source_sheet.as_deref().map_or_else(
+        || unqualified_claim_key(entry),
+        |sheet| worksheet_claim_key(entry, sheet),
+    )
+}
+
+pub(super) fn compatible_claim_key(entry: &Entry) -> Option<String> {
+    if entry.source_sheet.is_some() {
+        // An older range selection could have claimed this row without its
+        // worksheet. Treat a bare claim as a hold until the source is traced.
+        return Some(unqualified_claim_key(entry));
+    }
+    entry
+        .unqualified_source_sheet
+        .as_deref()
+        .map(|sheet| worksheet_claim_key(entry, sheet))
+}
+
+fn unqualified_claim_key(entry: &Entry) -> String {
     hash(format!("{KIND}\0{}\0{}", entry.source_sha256, entry.source_row).as_bytes())
+}
+
+fn worksheet_claim_key(entry: &Entry, sheet: &str) -> String {
+    hash(
+        format!(
+            "{KIND}\0{}\0{}\0{sheet}",
+            entry.source_sha256, entry.source_row
+        )
+        .as_bytes(),
+    )
 }
 
 pub(super) fn native_amount_matches(expected: &str, actual: Option<f64>) -> bool {
@@ -570,13 +622,6 @@ pub(super) fn positive_id(value: &str) -> Result<u64, ApiError> {
         .ok()
         .filter(|value| *value > 0)
         .ok_or_else(|| ApiError::BadRequest("ID is outside the supported range".into()))
-}
-
-pub(super) fn request_key(value: &str) -> bool {
-    value.len() == 32
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 pub(super) fn hash(bytes: &[u8]) -> String {

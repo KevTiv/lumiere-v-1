@@ -1,14 +1,13 @@
 import { expect, request as playwrightRequest, test, type Browser, type Page, type Response } from "@playwright/test"
 
-import { toCreateCompanyParams } from "@lumiere/erp-shared/settings-create-params"
-import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
-
 import { bootstrapFixtureAccountSession } from "./fixture-account"
 import { postGeneratedOperationOk } from "./generated-operation"
 import {
   fetchSessionOrganizationId,
   fetchDefaultCompanyId,
+  fillField,
   gotoModule,
+  openSettingsSection,
   scalarQueryId,
   signIn,
   smokeName,
@@ -69,89 +68,73 @@ async function toggleRoleInSettings(page: Page, roleId: number, reducer: string,
   return accepted
 }
 
-/**
- * Setup through the authenticated generated operation (session-scoped, contract-validated).
- * The Settings → Roles → Create Role form cannot be used: it posts `create_role` without the
- * CreateRoleParams type name, so optional fields reach the module un-encoded and the call
- * fails with HTTP 500 ("invalid type: string ... metadata"). Granting is still driven in the UI.
- */
-async function createRoleViaOperation(page: Page, name: string, permission: string): Promise<number> {
-  await postGeneratedOperationOk(page, "create_role", {
-    params: stdbParamsToJson(
-      {
-        name,
-        description: null,
-        parentId: null,
-        permissions: [permission],
-        isActive: true,
-        metadata: null,
-      },
-      "CreateRoleParams",
-    ),
-  })
+async function createDashboardRole(page: Page, name: string, dashboard: "Settings" | "Tasks"): Promise<number> {
+  await openSettingsSection(page, "roles")
+  await page.getByRole("button", { name: "Create Role", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.locator('input[name="name"]').fill(name)
+  await dialog.getByRole("button", { name: "Dashboards", exact: true }).click()
+  const permission = dialog.getByRole("button", { name: `${dashboard} read`, exact: true })
+  await permission.click()
+  await expect(permission).toHaveAttribute("aria-pressed", "true")
+  const [response] = await Promise.all([
+    page.waitForResponse((reply) => matchesOperationResponse(reply, "erp.create_role")),
+    dialog.locator('button[type="submit"]').click(),
+  ])
+  expect(response.ok(), await response.text()).toBe(true)
+  await expect(dialog).toBeHidden()
   const created = (await rows(page, "/api/query/roles")).filter((row) => row.name === name)
   expect(created).toHaveLength(1)
-  const roleId = scalarQueryId(created[0]?.id)
+  expect(created[0].permissions).toContain(`dashboard:${dashboard.toLowerCase()}:read`)
+  const roleId = scalarQueryId(created[0].id)
   if (roleId == null) throw new Error("created role has no id")
   return roleId
 }
 
-/**
- * Setup through the generated operations. The Settings forms for these two steps are not usable
- * here: Add existing user (role ID) posts the identity as a bare "0x…" string and fails with
- * HTTP 500 (the module expects an identity object), and the Settings → Organization → Create
- * company button sends no request in this build. Grant, switch, revoke and recovery are UI-driven.
- */
 async function createBranchCompany(page: Page, name: string): Promise<number> {
-  const defaultCompanyId = await fetchDefaultCompanyId(page)
-  const parent = (await rows(page, "/api/query/companies")).find(
-    (row) => scalarQueryId(row.id) === defaultCompanyId,
-  )
-  const currencyId = scalarQueryId(parent?.currencyId ?? parent?.currency_id)
-  if (currencyId == null) throw new Error("default company has no currency")
-  const params = toCreateCompanyParams(
-    {
-      name,
-      code: name.slice(-12),
-      parentId: String(defaultCompanyId),
-      currencyId: BigInt(currencyId),
-      fiscalYearEndMonth: 12,
-      fiscalYearEndDay: 31,
-      isParent: false,
-    },
-    { currencyId: BigInt(currencyId) },
-  )
-  if (!params) throw new Error("company params rejected")
-  await postGeneratedOperationOk(page, "create_company", {
-    params: stdbParamsToJson(params as object, "CreateCompanyParams"),
-  })
-  await expect
-    .poll(async () => (await rows(page, "/api/query/companies")).filter((row) => row.name === name).length, {
-      timeout: 30_000,
-    })
-    .toBe(1)
-  const id = scalarQueryId((await rows(page, "/api/query/companies")).find((row) => row.name === name)?.id)
+  await openSettingsSection(page, "organization")
+  const submit = page.getByTestId("form-submit-settings-company-create")
+  const form = page.locator("form").filter({ has: submit })
+  const scope = form.getByTestId("form-field-companyId")
+  await expect(scope).toHaveValue(/^[1-9]\d*$/)
+  const parentId = Number(await scope.inputValue())
+  const code = name.replace(/[^a-z0-9]/gi, "").slice(-10).toUpperCase()
+  await fillField(form, "name", name)
+  await fillField(form, "code", code)
+  const [response] = await Promise.all([
+    page.waitForResponse((reply) => matchesOperationResponse(reply, "erp.create_company")),
+    submit.click(),
+  ])
+  expect(response.ok(), await response.text()).toBe(true)
+  const branches = async () => (await rows(page, "/api/query/companies")).filter((row) => row.name === name)
+  await expect.poll(async () => (await branches()).length, { timeout: 30_000 }).toBe(1)
+  const [branch] = await branches()
+  expect(branch.code).toBe(code)
+  expect(scalarQueryId(branch.parentId ?? branch.parent_id)).toBe(parentId)
+  const id = scalarQueryId(branch.id)
   if (id == null) throw new Error("created company has no id")
   return id
 }
 
-async function addMemberViaOperation(page: Page, identityHex: string, roleName: string) {
-  await postGeneratedOperationOk(page, "add_org_member", {
-    userIdentity: { __identity__: `0x${identityHex}` } as never,
-    params: stdbParamsToJson(
-      {
-        roleName,
-        companyId: BigInt(await fetchDefaultCompanyId(page)),
-        jobTitle: null,
-        departmentId: null,
-        employeeId: null,
-        isActive: true,
-        isDefault: true,
-        metadata: null,
-      },
-      "AddOrgMemberParams",
-    ),
+async function addMemberInSettings(page: Page, identityHex: string, roleId: number) {
+  const companyId = await fetchDefaultCompanyId(page)
+  await openSettingsSection(page, "users")
+  await page.getByRole("button", { name: "Add existing user (role ID)", exact: true }).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByLabel("User identity (hex)").fill(identityHex)
+  await chooseSelectOptionByTriggerValue(page, dialog.getByRole("combobox", { name: "Roles" }), roleId)
+  await dialog.getByLabel("Company ID (optional)", { exact: true }).fill(String(companyId))
+  await dialog.getByRole("switch", { name: "Default organization", exact: true }).check()
+  const [response] = await Promise.all([
+    page.waitForResponse((reply) => matchesOperationResponse(reply, "erp.add_user_to_organization")),
+    dialog.getByRole("button", { name: "Add member", exact: true }).click(),
+  ])
+  expect(response.ok(), await response.text()).toBe(true)
+  expect(response.request().postDataJSON()).toMatchObject({
+    userIdentity: { __identity__: `0x${identityHex}` },
+    params: { role_id: roleId, company_id: { some: companyId }, is_default: true, metadata: { none: [] } },
   })
+  await expect(dialog).toBeHidden()
 }
 
 async function activeCompanyId(page: Page) {
@@ -171,7 +154,7 @@ async function runGrantSwitchRevokeRecover(
   const organizationId = await fetchSessionOrganizationId(page)
   // Setup: a role granting a capability the persona does not hold.
   const roleName = smokeName("cov23-life-role")
-  const roleId = await createRoleViaOperation(page, roleName, "dashboard:settings:read")
+  const roleId = await createDashboardRole(page, roleName, "Settings")
 
   // The persona signs in ONCE and keeps this session for the whole lifecycle.
   const personaContext = await browser.newContext({ storageState: { cookies: [], origins: [] } })
@@ -338,13 +321,13 @@ test.describe("COV-23 operator lifecycle", { tag: ["@p0", "@cov23"] }, () => {
       }).toPass({ timeout: 60_000 })
       await expect(owner.getByTestId("settings-section-users")).toBeVisible({ timeout: 30_000 })
 
-      // A base role is seeded; the owner then admits the second account by generated operation (the Settings add-member form fails, see helper).
-      const baseRole = smokeName("c23-base")
-      await createRoleViaOperation(owner, baseRole, "dashboard:tasks:read")
-      await addMemberViaOperation(owner, identities[memberEmail], baseRole)
+      // The owner creates a restricted role and admits the second account through Settings.
+      const baseRoleId = await createDashboardRole(owner, smokeName("c23-base"), "Tasks")
+      await addMemberInSettings(owner, identities[memberEmail], baseRoleId)
 
       // 2-5. Grant, company switch, revoke and recovery in the freshly bootstrapped organization.
       await runGrantSwitchRevokeRecover(browser, owner, memberEmail, password, async (member) => {
+        expect(await fetchSessionOrganizationId(member)).toBe(organizationId)
         // The member's own profile update projects their email into the new organization's
         // profile row, which is what the Settings Users list searches.
         const projected = await member.request.patch("/api/auth/profile", {

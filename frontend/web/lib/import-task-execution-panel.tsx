@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useErpSession } from "@lumiere/erp-session"
 import { accountMoveBatchHref } from "@lumiere/erp-shared/record-links"
 import { useTranslation } from "@lumiere/i18n"
@@ -10,6 +10,7 @@ import { useAccountJournals } from "@lumiere/query-hooks/hooks/accounting/journa
 import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { useCurrencies } from "@lumiere/query-hooks/hooks/settings"
 import { sourceReviewHistoryHref } from "@lumiere/query-hooks/hooks/source-review-navigation"
+import { ReviewedImportRecords } from "@lumiere/ui/ai-chat/import-task-status-card"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -21,6 +22,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { apiFetch } from "./api-fetch"
+import { companySetupFromQuery, newCompanySetupDraft } from "./company-setup-model"
 import {
   ImportChoice as Choice,
   ImportTextField as TextField,
@@ -28,17 +30,23 @@ import {
 import { operatingCompanyCurrencyCode } from "./operating-company-currency"
 import type { ReviewDetail } from "./import-review-model"
 import {
+  enqueueJournalProposal,
+  readNativeReceiptPage,
   transitionImportProposal,
   type DistinctExpenseDecision,
   type ImportCapability,
   type ImportNativeResult,
   type ImportProposal,
   type ImportWorkflow,
+  type WorkflowScope,
 } from "./import-workflow"
 import { ModuleBackfillAction } from "./module-backfill-action"
+import { moduleBackfillHref } from "./module-backfill-navigation"
 import { useImportProposalAttempt } from "./use-import-proposal-attempt"
 import { importTaskHref } from "./import-task-navigation"
+import { NativeImportReceiptRows } from "./native-import-receipt-rows"
 import { importWorkflowKey, useImportWorkflow } from "./use-import-workflow"
+import { savedImportRunsKey } from "./use-saved-import-runs"
 
 interface Props {
   organizationId: number
@@ -115,6 +123,7 @@ function ExecutionPanel({
   const journals = journalsQuery.isError ? [] : (journalsQuery.data ?? [])
   const companies = companiesQuery.isError ? [] : (companiesQuery.data ?? [])
   const company = companies.find((row) => String(row.id) === String(companyId))
+  const companySetup = company && newCompanySetupDraft(taskId, companySetupFromQuery(company))
   const currencyId =
     company?.currencyId == null ? "" : String(company.currencyId)
   const currencyCode = currenciesQuery.isError
@@ -138,9 +147,19 @@ function ExecutionPanel({
   )
   const [actionError, setActionError] = useState<string | null>(null)
   const proposals = workflow.isError ? [] : (workflow.data?.proposals ?? [])
-  const nativeResults = workflow.isError
-    ? []
-    : (workflow.data?.nativeResults ?? [])
+  const nativeResultsNext = workflow.data?.nativeResultsNext
+  const olderReceipts = useInfiniteQuery({
+    queryKey: [...queryKey, "native-receipts", nativeResultsNext],
+    initialPageParam: nativeResultsNext ?? "",
+    queryFn: ({ pageParam }) => readNativeReceiptPage(apiFetch, scope, pageParam),
+    getNextPageParam: (page) => page.next ?? undefined,
+    enabled: false,
+    retry: false,
+  })
+  const nativeResults = workflow.isError ? [] : Array.from(new Map(
+    [...(workflow.data?.nativeResults ?? []), ...(olderReceipts.data?.pages.flatMap((page) => page.results) ?? [])]
+      .map((result) => [result.requestId, result]),
+  ).values())
   // A blocked attempt may have released its rows after verified cleanup.
   // Preparation rechecks unresolved earlier effects on the server.
   const consumedIds = new Set(
@@ -150,10 +169,11 @@ function ExecutionPanel({
       )
       .flatMap((proposal) => proposal.entries.map((entry) => entry.itemId)),
   )
+  const reviewedModuleRows = new Set(review.data?.reviewOperations?.flatMap((operation) => operation.itemIds))
   const availableRows = review.isError
     ? []
     : (review.data?.items ?? []).filter(
-        (row) => row.state !== "excluded" && !consumedIds.has(row.id),
+        (row) => row.state !== "excluded" && !consumedIds.has(row.id) && !reviewedModuleRows.has(row.id),
       )
   const chosenRows = selectedRows
     ? availableRows.filter((row) => selectedRows.has(row.id))
@@ -187,7 +207,8 @@ function ExecutionPanel({
         capability.readiness === "native_preview" &&
         capability.targetEntities.includes(review.data.targetEntity),
     )
-  const expenseSource = review.data?.targetEntity === "source_observation"
+  const expenseSource = review.data?.targetEntity === "source_observation" &&
+    (availableRows.length > 0 || reviewedModuleRows.size === 0)
   const canPrepare =
     !!expenseSource &&
     !review.isError &&
@@ -240,18 +261,35 @@ function ExecutionPanel({
     scope,
     onAccepted: accept,
   })
+  const refreshExecution = () => {
+    void queryClient.invalidateQueries({
+      queryKey: savedImportRunsKey({ identity: actor, organizationId, companyId }, taskId),
+    })
+    void workflow.refetch()
+  }
   const transition = useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       proposal: current,
       action,
     }: {
       proposal: ImportProposal
       action: "approve" | "execute" | "verify"
-    }) => transitionImportProposal(apiFetch, scope, current, action),
-    onSuccess: accept,
-    onError: (error: Error) => {
+    }) => action === "execute"
+      ? enqueueJournalProposal(apiFetch, scope, current)
+      : transitionImportProposal(apiFetch, scope, current, action),
+    onSuccess: (result) => {
+      if (!("adapter" in result)) {
+        accept(result)
+        return
+      }
+      setActionError(null)
+      refreshExecution()
+      onChanged?.()
+    },
+    onError: (error: Error, { action }) => {
       setActionError(error.message)
-      void workflow.refetch()
+      if (action === "execute") refreshExecution()
+      else void workflow.refetch()
     },
   })
   const busy = preparation.busy || transition.isPending
@@ -293,14 +331,43 @@ function ExecutionPanel({
             void preparation.check()
             void workflow.refetch()
             if (reviewId) void review.refetch()
+            if (view === "preview") {
+              void companiesQuery.refetch()
+              void currenciesQuery.refetch()
+            }
           }}
         >
           {t("settings.importWorkflow.reload")}
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">
-        {t("settings.importWorkflow.explanation")}
+        {t("settings.importWorkflow.operationExplanation", {
+          defaultValue: "Review the exact source rows and proposed ERP changes before saving. Check the saved records under Results.",
+        })}
       </p>
+      {view === "preview" && (
+        <section className="space-y-2 rounded-md border p-3 text-sm" aria-label={t("settings.importWorkflow.companySetup", { defaultValue: "Company setup for this import" })}>
+          <h4 className="font-medium">{t("settings.importWorkflow.companySetup", { defaultValue: "Company setup for this import" })}</h4>
+          {companySetup ? (
+            <>
+              <p>{companySetup.name} · {companySetup.countryCode || t("settings.importWorkflow.countryUnspecified", { defaultValue: "Country unspecified" })} · {currencyCode || t("settings.importWorkflow.currencyUnknown", { defaultValue: "Base currency unavailable" })}</p>
+              <p className="text-muted-foreground">
+                {companySetup.historicalMode === "opening-balances"
+                  ? t("settings.importWorkflow.historicalModeOpenings", { defaultValue: "Saved historical-data choice: opening balances at cutover." })
+                  : companySetup.historicalMode === "full-history"
+                    ? t("settings.importWorkflow.historicalModeFull", { defaultValue: "Saved historical-data choice: detailed history." })
+                    : t("settings.importWorkflow.historicalModeUnknown", { defaultValue: "No saved historical-data choice. Check the source dates and cutover before preparing opening balances or posting." })}
+              </p>
+              <p className="text-muted-foreground">{t("settings.importWorkflow.sourceOptionsStillRequired", { defaultValue: "Confirm date formats, units and currency from the source before saving. A historical export can contain a different currency than the company base currency." })}</p>
+            </>
+          ) : (
+            <p role="status" className="text-muted-foreground">{companiesQuery.isPending ? t("common.loading") : t("settings.importWorkflow.companySetupUnavailable", { defaultValue: "Company settings could not be read. Check the selected company and refresh." })}</p>
+          )}
+          <a className="inline-block text-primary underline underline-offset-4" href="/settings?section=finance-setup" target="_blank" rel="noreferrer">
+            {t("settings.importWorkflow.openCompanySetup", { defaultValue: "Open company setup in a new tab" })}
+          </a>
+        </section>
+      )}
       {workflow.isLoading && <p role="status">{t("common.loading")}</p>}
       {(workflow.error || actionError || preparation.error) && (
         <div
@@ -357,7 +424,7 @@ function ExecutionPanel({
           {!reviewId && <p>{t("settings.importWorkflow.chooseSource")}</p>}
           {review.error && <p role="alert">{review.error.message}</p>}
           {review.data && !review.isError && (
-            <ModuleBackfillAction detail={review.data} organizationId={organizationId}
+            <ModuleBackfillAction detail={review.data} taskId={taskId} organizationId={organizationId}
               companyId={companyId} actor={actor} disabled={busy || preparationLocked} />
           )}
           {nativeHandoff && (
@@ -376,9 +443,12 @@ function ExecutionPanel({
               )}
             </div>
           )}
-          {review.data && !expenseSource && !nativeHandoff && (
-            <p>{t("settings.importWorkflow.unsupportedSource")}</p>
-          )}
+          {review.data &&
+            !expenseSource &&
+            !nativeHandoff &&
+            !review.data.reviewOperations?.length && (
+              <p>{t("settings.importWorkflow.unsupportedSource")}</p>
+            )}
           {expenseSource && (
             <fieldset
               disabled={busy || preparationLocked}
@@ -642,11 +712,28 @@ function ExecutionPanel({
       )}
       {view === "results" && workflow.data?.backfilledRecords?.map(({ module, count }) => (
         <p key={module}>
-          <a className="underline underline-offset-4" href={module === "sales" ? "/sales#backfilled-records" : "/warehouse#backfilled-records"}>
-            {count} {module === "sales" ? "verified customer sales" : "verified inventory counts"}
+          <a className="underline underline-offset-4" href={moduleBackfillHref(module, { id: taskId, companyId })}>
+            {count} {{
+              sales: "verified customer sales",
+              shop_sales: "verified shop sales",
+              warehouse: "verified inventory counts",
+            }[module]}
           </a>
         </p>
       ))}
+      {view === "results" && !!workflow.data?.reviewedRecords?.counts.verified && (
+        <ReviewedImportRecords reviewed={workflow.data.reviewedRecords} companyId={companyId} />
+      )}
+      {view === "results" && workflow.data?.farmResults?.map(({ batchId, count }) => (
+        <p key={batchId}>
+          <a className="underline underline-offset-4" href={`/farm-batches/${batchId}?view=history`}>
+            {count} verified farm records
+          </a>
+        </p>
+      ))}
+      {view === "results" && workflow.data?.farmResultsMore ? (
+        <a className="underline underline-offset-4" href="/farm-batches">View more flocks in Production &amp; Jobs</a>
+      ) : null}
       {view === "results" && nativeResults.length > 0 && (
         <section
           className="space-y-3"
@@ -660,10 +747,7 @@ function ExecutionPanel({
             })}
           </h4>
           <p className="text-sm text-muted-foreground">
-            {t("settings.importWorkflow.nativeReceiptBoundary", {
-              defaultValue:
-                "These are saved import job receipts. Open a job to inspect row errors and its current status. These receipts do not provide the Accounting adapter’s full ERP readback.",
-            })}
+            {t("settings.importWorkflow.nativeReceiptBoundary")}
           </p>
           {nativeResults.map((result) => (
             <NativeResult
@@ -674,11 +758,19 @@ function ExecutionPanel({
                   item.readiness === "native_preview" &&
                   item.targetEntities.includes(result.entity),
               )}
-              companyId={companyId}
-              taskId={taskId}
+              scope={scope}
+              actor={actor}
             />
           ))}
-          {workflow.data?.nativeResultsMore && (
+          {nativeResultsNext && (olderReceipts.data == null || olderReceipts.hasNextPage) && (
+            <div className="space-y-2">
+              {olderReceipts.isError && <p role="alert" className="text-destructive">{t("settings.importWorkflow.receiptHistoryUnavailable")}</p>}
+              <Button type="button" variant="outline" disabled={olderReceipts.isFetching} onClick={() => void olderReceipts.fetchNextPage()}>
+                {olderReceipts.isFetching ? t("common.loading") : t("settings.importWorkflow.receiptHistoryMore")}
+              </Button>
+            </div>
+          )}
+          {!nativeResultsNext && workflow.data?.nativeResultsMore && (
             <div className="space-y-2 text-sm">
               <p>
                 {t("settings.importWorkflow.nativeResultsLimit", {
@@ -720,14 +812,15 @@ function ExecutionPanel({
 function NativeResult({
   result,
   capability,
-  companyId,
-  taskId,
+  scope,
+  actor,
 }: {
   result: ImportNativeResult
   capability?: ImportCapability
-  companyId: number
-  taskId: string
+  scope: WorkflowScope
+  actor: string
 }) {
+  const { companyId, taskId } = scope
   const { t } = useTranslation()
   const receipt = result.receipt
   return (
@@ -785,6 +878,7 @@ function NativeResult({
           })}
         </p>
       )}
+      {receipt && <NativeImportReceiptRows actor={actor} scope={scope} result={result} />}
       <p className="text-xs text-muted-foreground">
         {t("settings.importWorkflow.nativeSourceCount", {
           defaultValue:
@@ -1134,7 +1228,7 @@ function ProposalDetails({
                       revision: entry.sourceRevision,
                     })}
                   >
-                    {entry.sourceFile}:{entry.sourceRow}
+                    {[entry.sourceFile, entry.sourceSheet, entry.sourceRow].filter(Boolean).join(" · ")}
                   </a>
                   <p>{entry.description}</p>
                 </TableCell>

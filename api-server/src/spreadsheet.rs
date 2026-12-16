@@ -488,6 +488,10 @@ pub(crate) struct Search<'a> {
 }
 
 impl Sheet {
+    pub(crate) fn row_count(&self) -> usize {
+        self.metadata.row_count
+    }
+
     pub(crate) fn range<'a>(&'a self, source: &'a Source, requested: Rectangle) -> Range<'a> {
         let rectangle = Rectangle {
             row_count: requested

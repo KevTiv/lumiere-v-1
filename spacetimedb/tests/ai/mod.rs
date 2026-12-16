@@ -1,7 +1,9 @@
 //! AI domain test suite — invoke via `run_all_ai_tests` reducer.
 pub mod adversarial_drafts_test;
 pub mod capability_grants_test;
+pub mod chat_acceptance_test;
 pub mod company_defaults_test;
+mod count_receipt_test;
 pub mod decision_events_test;
 pub mod embedding_isolation_test;
 pub mod evidence_provenance_test;
@@ -18,8 +20,10 @@ use spacetimedb::ReducerContext;
 
 #[spacetimedb::reducer]
 pub fn run_ai_owner_configuration_tests(ctx: &ReducerContext) -> Result<(), String> {
+    chat_acceptance_test::test_fixture_versions_and_company_scope(ctx)?;
     owner_configuration_test::test_agent_action_preserves_configuration(ctx)?;
     platform_defaults_test::test_platform_defaults(ctx)?;
+    platform_defaults_test::test_legacy_sponsored_pool_rollover(ctx)?;
     company_defaults_test::test_company_defaults(ctx)?;
     owner_configuration_test::test_owner_configuration(ctx)?;
     owner_configuration_test::test_legacy_missing_period_and_recovery(ctx)
@@ -224,11 +228,13 @@ pub fn run_all_ai_tests(ctx: &ReducerContext) -> Result<(), String> {
     run_ai_spend_recovery_tests(ctx)?;
     run_ai_prepaid_tests(ctx)?;
     platform_defaults_test::test_platform_defaults(ctx)?;
+    platform_defaults_test::test_legacy_sponsored_pool_rollover(ctx)?;
     company_defaults_test::test_company_defaults(ctx)?;
     owner_configuration_test::test_owner_configuration(ctx)?;
     owner_configuration_test::test_legacy_missing_period_and_recovery(ctx)?;
     run_ai_evidence_provenance_tests(ctx)?;
     run_workflow_provenance_tests(ctx)?;
+    count_receipt_test::test_count_receipt(ctx)?;
     adversarial_drafts_test::test_correlated_draft_replay(ctx)?;
     adversarial_drafts_test::test_payment_bound_draft_rejects_stale_source(ctx)?;
     adversarial_drafts_test::test_payment_reversal_draft_is_bound_and_idempotent(ctx)?;
@@ -245,5 +251,6 @@ pub fn run_ai_prepaid_tests(ctx: &ReducerContext) -> Result<(), String> {
     prepaid_test::test_funding_identity_and_reversal_bounds(ctx)?;
     prepaid_test::test_old_month_holds_and_release(ctx)?;
     prepaid_test::test_prepaid_owner_limit_does_not_mint_credit(ctx)?;
+    prepaid_test::test_prepaid_month_rollover_renewal(ctx)?;
     Ok(())
 }

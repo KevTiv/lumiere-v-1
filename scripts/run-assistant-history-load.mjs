@@ -375,6 +375,8 @@ async function snapshot(label) {
     services[name] = { currentBytes: Number(current), peakBytes: Number(peak), oomKills: counters.oom_kill }
   }
   snapshots.push({ label, services })
+  const { currentBytes, peakBytes } = services.stdb
+  console.log(`[stdb] ${label}: current=${currentBytes} peak=${peakBytes} limit=${memoryLimits.stdb} bytes`)
 }
 
 async function measureOverload(env, actor, companyId, sessionKey) {
@@ -456,10 +458,19 @@ async function main() {
     assert.equal(occupied, false, `Fixture listener already in use: ${base}`)
   }
   await configureMemoryGroups(env)
-  await start("stdb", "spacetime", ["start", "--listen-addr", "127.0.0.1:3000"], env)
+  // Match the production procedure pool and reserve headroom for compiling
+  // the module. The standalone page pool defaults to 8 GiB on a 1.5 GiB job.
+  const dataDir = join(logs, `stdb-${process.pid}`)
+  await mkdir(dataDir, { mode: 0o700 })
+  await writeFile(join(dataDir, "config.toml"), "[wasm]\nprocedure-instance-pool-size = 1\n")
+  await start("stdb", "spacetime", [
+    "start", "--listen-addr", "127.0.0.1:3000", "--non-interactive",
+    "--data-dir", dataDir, "--page_pool_max_size", String(128 * MiB),
+  ], { ...env, RAYON_NUM_THREADS: "1" })
   await ready(stdb, "/v1/identity", "POST")
   await command("node", ["scripts/e2e-local-stdb-token.mjs", "--login-only"], env)
   await command("spacetime", ["publish", moduleName, "--bin-path", "spacetimedb/target/wasm32-unknown-unknown/release/lumiere_v1.wasm", "--server", "local", "--no-config", "-y"], env)
+  await snapshot("published")
   env.STDB_SERVER_TOKEN = await command("node", ["scripts/e2e-local-stdb-token.mjs"], env, { capture: true })
   assert.ok(env.STDB_SERVER_TOKEN, "Fixture needs its own STDB owner credential")
   env.STDB_TOKEN = env.STDB_SERVER_TOKEN
@@ -469,6 +480,7 @@ async function main() {
   await command("node", ["frontend/web/scripts/seed-test-user.mjs", "--all-personas"], env)
   await startWeb(env)
 
+  await snapshot("seeded")
   const admin = await login("test@email.com", password)
   const reader = await login("fixture.reader@example.test", password)
   assert.notEqual(admin.token, env.STDB_SERVER_TOKEN)
@@ -498,7 +510,8 @@ async function main() {
 
   const first = (await getContext(env, admin, companyId, sessionKey)).value
   assert.equal(first.sessionKey, sessionKey)
-  assert.equal(first.schemaVersion, 1)
+  assert.equal(first.schemaVersion, 2, "The chat context endpoint must return the anchor-capable envelope")
+  assert.deepEqual(first.anchorRefs, [], "A transcript without live sources cannot supply follow-up anchors")
   assert.ok(first.revision > 0, "A long thread must publish a checkpoint")
   assert.ok(JSON.stringify(first.summary).includes("SKU-ALPHA-2026"), "The original objective must enter the checkpoint")
   assert.ok(first.summary.questions.some(({ text }) => text === question), "The original question must survive compaction")
@@ -560,6 +573,7 @@ async function main() {
   assert.equal(fresh.revision, 0)
   assert.deepEqual(fresh.recentTurns, [])
   assert.deepEqual(fresh.historyRefs, [])
+  assert.deepEqual(fresh.anchorRefs, [], "A fresh thread must not inherit follow-up anchors")
   assert.deepEqual(fresh.summary, { objective: null, questions: [], highlights: [] })
   const warehouseTransfer = await seedWarehouseOutcome(admin, companyId, `${sessionKey}-warehouse`)
   await seedAssistantAction(admin, companyId, `${sessionKey}-chart`, {
@@ -581,6 +595,11 @@ try {
 } catch (error) {
   report.failure = String(error?.message ?? error)
   console.error(report.failure)
+  const apiLog = await readFile(join(logs, "api.log"), "utf8").catch(() => "")
+  const providerErrors = apiLog.split("\n")
+    .filter((line) => line.includes("business history provider read failed"))
+    .slice(-5)
+  for (const line of providerErrors) console.error(line)
   process.exitCode = 1
 } finally {
   if (groups.size) {

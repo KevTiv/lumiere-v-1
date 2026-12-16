@@ -17,9 +17,8 @@ use crate::core::operational_messaging::{
     create_message_batch, create_message_template, message_batch, message_template,
     operational_message, record_message_copied, review_message_batch,
     set_contact_communication_preference, update_message_template,
-    CreateInvoiceReminderBatchParams, CreateMessageBatchParams,
-    CreateMessageTemplateParams, MessageBatch, OperationalMessage, ReviewMessageBatchParams,
-    UpdateMessageTemplateParams,
+    CreateInvoiceReminderBatchParams, CreateMessageBatchParams, CreateMessageTemplateParams,
+    MessageBatch, OperationalMessage, ReviewMessageBatchParams, UpdateMessageTemplateParams,
 };
 use crate::crm::contact_identities::{
     archive_contact_identity, contact_phone_identity, create_contact_identity,
@@ -30,9 +29,9 @@ use crate::crm::duplicate::{merge_contacts, MergeContactsParams};
 use crate::crm::inbox::{
     append_crm_conversation_message, crm_conversation, crm_conversation_message,
     crm_provider_event_receipt, crm_provider_principal, open_crm_conversation,
-    receive_crm_provider_message, record_crm_provider_delivery,
-    AppendCrmConversationMessageParams, CrmProviderPrincipal, OpenCrmConversationParams,
-    ReceiveCrmProviderMessageParams, RecordCrmProviderDeliveryParams,
+    receive_crm_provider_message, record_crm_provider_delivery, AppendCrmConversationMessageParams,
+    CrmProviderPrincipal, OpenCrmConversationParams, ReceiveCrmProviderMessageParams,
+    RecordCrmProviderDeliveryParams,
 };
 use crate::integrations::whatsapp_business::{
     whatsapp_business_account, VerificationLevel, VerificationStatus, WhatsAppBusinessAccount,
@@ -45,19 +44,34 @@ use crate::types::{
 
 pub const CASES: &[CertCase] = &[
     ("COMM-01", comm_01_event_id_reuse_fails_closed),
-    ("COMM-02", comm_02_duplicate_delivered_callback_single_effect),
+    (
+        "COMM-02",
+        comm_02_duplicate_delivered_callback_single_effect,
+    ),
     ("COMM-03", comm_03_provider_message_id_ownership_is_unique),
     ("COMM-04", comm_04_out_of_order_callbacks_never_regress),
     ("COMM-05", comm_05_stale_callback_is_absorbed),
     ("COMM-06", comm_06_consent_revalidated_at_approval),
-    ("COMM-07", comm_07_recipient_identity_revalidated_at_approval),
-    ("COMM-08", comm_08_rendered_content_immutable_after_template_edit),
+    (
+        "COMM-07",
+        comm_07_recipient_identity_revalidated_at_approval,
+    ),
+    (
+        "COMM-08",
+        comm_08_rendered_content_immutable_after_template_edit,
+    ),
     ("COMM-09", comm_09_contact_batch_approves_rendered_content),
     ("COMM-10", comm_10_merge_keeps_one_traceable_timeline),
     ("COMM-11", comm_11_creator_cannot_approve_own_batch),
-    ("COMM-12", comm_12_batch_and_consent_mutations_are_org_scoped),
+    (
+        "COMM-12",
+        comm_12_batch_and_consent_mutations_are_org_scoped,
+    ),
     ("COMM-13", comm_13_batch_recipients_are_org_scoped),
-    ("COMM-14", comm_14_recipient_number_change_invalidates_approval),
+    (
+        "COMM-14",
+        comm_14_recipient_number_change_invalidates_approval,
+    ),
 ];
 
 pub fn run_communications_certification(ctx: &ReducerContext) -> Result<(), String> {
@@ -315,7 +329,10 @@ pub(super) struct ProviderScenario {
     pub(super) tag: &'static str,
 }
 
-pub(super) fn provider_scenario(ctx: &ReducerContext, tag: &'static str) -> Result<ProviderScenario, String> {
+pub(super) fn provider_scenario(
+    ctx: &ReducerContext,
+    tag: &'static str,
+) -> Result<ProviderScenario, String> {
     ensure_test_superuser(ctx)?;
     let fixture = OrgFixture::seed_minimal(ctx)?;
     let org = fixture.organization_id;
@@ -427,7 +444,11 @@ pub(super) fn provider_scenario(ctx: &ReducerContext, tag: &'static str) -> Resu
 }
 
 /// Queue one outbound conversation message plus its operational intent.
-pub(super) fn outbound(ctx: &ReducerContext, s: &ProviderScenario, label: &str) -> Result<(u64, u64), String> {
+pub(super) fn outbound(
+    ctx: &ReducerContext,
+    s: &ProviderScenario,
+    label: &str,
+) -> Result<(u64, u64), String> {
     let body = format!("{} outbound {label}", s.tag);
     append_crm_conversation_message(
         ctx,
@@ -442,40 +463,42 @@ pub(super) fn outbound(ctx: &ReducerContext, s: &ProviderScenario, label: &str) 
             metadata: None,
         },
     )?;
-    let message_id = ctx
+    // The configured sender binds the intent in the same reducer as the CRM
+    // message. Creating a second intent here would bypass the queue under test.
+    let message = ctx
         .db
         .crm_conversation_message()
         .crm_conversation_message_by_conversation()
         .filter(&s.conversation_id)
         .filter(|m| m.direction == "outbound" && m.body == body)
-        .map(|m| m.id)
-        .max()
+        .max_by_key(|m| m.id)
         .ok_or("outbound message missing")?;
-    let operational = ctx.db.operational_message().insert(OperationalMessage {
-        id: 0,
-        organization_id: s.org,
-        company_id: Some(s.company),
-        message_batch_id: 0,
-        template_id: 0,
-        contact_id: s.contact_id,
-        phone_identity_id: s.identity_id,
-        channel: MessageChannel::WhatsApp,
-        status: OperationalMessageStatus::Queued,
-        subject_model: "contact".to_string(),
-        subject_id: s.contact_id,
-        rendered_subject: None,
-        rendered_body: body,
-        variable_hash: "pretenant".to_string(),
-        copied_at: None,
-        queued_at: Some(ctx.timestamp),
-        sent_at: None,
-        failed_at: None,
-        failure_reason: None,
-        created_at: ctx.timestamp,
-        created_by: ctx.sender(),
-        metadata: Some(r#"{"test":"pretenant"}"#.to_string()),
-    });
-    Ok((message_id, operational.id))
+    let operational_id = message
+        .operational_message_id
+        .ok_or("queued provider message missing its operational intent")?;
+    let operational = ctx
+        .db
+        .operational_message()
+        .id()
+        .find(&operational_id)
+        .ok_or("queued operational intent missing")?;
+    if message.organization_id != s.org
+        || message.company_id != s.company
+        || message.status != "queued"
+        || message.provider_message_id.is_some()
+        || operational.organization_id != s.org
+        || operational.company_id != Some(s.company)
+        || operational.contact_id != s.contact_id
+        || operational.phone_identity_id != s.identity_id
+        || operational.channel != MessageChannel::WhatsApp
+        || operational.subject_model != "crm_conversation"
+        || operational.subject_id != s.conversation_id
+        || operational.rendered_body != body
+        || operational.status != OperationalMessageStatus::Queued
+    {
+        return Err("queued provider message and operational intent disagree".to_string());
+    }
+    Ok((message.id, operational_id))
 }
 
 pub(super) fn deliver(
@@ -503,7 +526,10 @@ pub(super) fn deliver(
     )
 }
 
-pub(super) fn state(ctx: &ReducerContext, (message_id, operational_id): (u64, u64)) -> Result<(String, OperationalMessageStatus), String> {
+pub(super) fn state(
+    ctx: &ReducerContext,
+    (message_id, operational_id): (u64, u64),
+) -> Result<(String, OperationalMessageStatus), String> {
     let message = ctx
         .db
         .crm_conversation_message()
@@ -557,9 +583,22 @@ fn comm_01_event_id_reuse_fails_closed(ctx: &ReducerContext) -> Result<(), Strin
     if receipts(ctx, &s, inbound_event) != 1 {
         return Err("event id reuse changed the receipt ledger".to_string());
     }
-    require_state(ctx, ids, "queued", OperationalMessageStatus::Queued, "after kind conflict")?;
+    require_state(
+        ctx,
+        ids,
+        "queued",
+        OperationalMessageStatus::Queued,
+        "after kind conflict",
+    )?;
 
-    deliver(ctx, &s, ids, "comm01-delivered", "comm01-wamid-out", "delivered")?;
+    deliver(
+        ctx,
+        &s,
+        ids,
+        "comm01-delivered",
+        "comm01-wamid-out",
+        "delivered",
+    )?;
     let conflicting = record_crm_provider_delivery(
         ctx,
         s.org,
@@ -581,7 +620,13 @@ fn comm_01_event_id_reuse_fails_closed(ctx: &ReducerContext) -> Result<(), Strin
     if receipts(ctx, &s, "comm01-delivered") != 1 {
         return Err("conflicting replay changed the receipt ledger".to_string());
     }
-    require_state(ctx, ids, "delivered", OperationalMessageStatus::Delivered, "after conflicting replay")
+    require_state(
+        ctx,
+        ids,
+        "delivered",
+        OperationalMessageStatus::Delivered,
+        "after conflicting replay",
+    )
 }
 
 /// A second `delivered` callback with a new event id records its receipt but creates
@@ -602,18 +647,28 @@ fn comm_02_duplicate_delivered_callback_single_effect(ctx: &ReducerContext) -> R
         .filter(&s.conversation_id)
         .count();
     if timeline != 2 {
-        return Err(format!("duplicate callbacks changed timeline size to {timeline}"));
+        return Err(format!(
+            "duplicate callbacks changed timeline size to {timeline}"
+        ));
     }
     let operational_rows = ctx
         .db
         .operational_message()
         .operational_message_by_subject()
-        .filter((&s.org, &"contact".to_string(), &s.contact_id))
+        .filter((&s.org, &"crm_conversation".to_string(), &s.conversation_id))
         .count();
     if operational_rows != 1 {
-        return Err(format!("duplicate callbacks produced {operational_rows} intents"));
+        return Err(format!(
+            "duplicate callbacks produced {operational_rows} intents"
+        ));
     }
-    require_state(ctx, ids, "delivered", OperationalMessageStatus::Delivered, "after duplicates")
+    require_state(
+        ctx,
+        ids,
+        "delivered",
+        OperationalMessageStatus::Delivered,
+        "after duplicates",
+    )
 }
 
 /// A provider message id belongs to exactly one conversation message.
@@ -621,14 +676,67 @@ fn comm_03_provider_message_id_ownership_is_unique(ctx: &ReducerContext) -> Resu
     let s = setup("provider scenario", provider_scenario(ctx, "comm03"))?;
     let first = setup("outbound a", outbound(ctx, &s, "a"))?;
     let second = setup("outbound b", outbound(ctx, &s, "b"))?;
-    deliver(ctx, &s, first, "comm03-first", "comm03-shared-wamid", "sent")?;
-    if deliver(ctx, &s, second, "comm03-second", "comm03-shared-wamid", "sent").is_ok() {
+    // Same company, recipient, conversation and state. Only the exact intent
+    // binding can distinguish these two messages before any provider ID exists.
+    let crossed = deliver(
+        ctx,
+        &s,
+        (first.0, second.1),
+        "comm03-crossed",
+        "comm03-shared-wamid",
+        "sent",
+    );
+    if crossed.is_ok() || receipts(ctx, &s, "comm03-crossed") != 0 {
+        return Err("crossed operational linkage was accepted or recorded".to_string());
+    }
+    for ids in [first, second] {
+        require_state(
+            ctx,
+            ids,
+            "queued",
+            OperationalMessageStatus::Queued,
+            "crossed linkage",
+        )?;
+        let message = ctx
+            .db
+            .crm_conversation_message()
+            .id()
+            .find(&ids.0)
+            .ok_or("queued conversation message missing")?;
+        if message.operational_message_id != Some(ids.1) || message.provider_message_id.is_some() {
+            return Err("rejected callback changed a message binding".to_string());
+        }
+    }
+    deliver(
+        ctx,
+        &s,
+        first,
+        "comm03-first",
+        "comm03-shared-wamid",
+        "sent",
+    )?;
+    if deliver(
+        ctx,
+        &s,
+        second,
+        "comm03-second",
+        "comm03-shared-wamid",
+        "sent",
+    )
+    .is_ok()
+    {
         return Err("provider message id was linked to a second outbound message".to_string());
     }
     if receipts(ctx, &s, "comm03-second") != 0 {
         return Err("rejected ownership conflict persisted a receipt".to_string());
     }
-    require_state(ctx, second, "queued", OperationalMessageStatus::Queued, "second message")?;
+    require_state(
+        ctx,
+        second,
+        "queued",
+        OperationalMessageStatus::Queued,
+        "second message",
+    )?;
     let inbound_collision = receive_crm_provider_message(
         ctx,
         s.org,
@@ -655,25 +763,112 @@ fn comm_04_out_of_order_callbacks_never_regress(ctx: &ReducerContext) -> Result<
     let s = setup("provider scenario", provider_scenario(ctx, "comm04"))?;
 
     let delivered_first = setup("outbound a", outbound(ctx, &s, "a"))?;
-    deliver(ctx, &s, delivered_first, "comm04-a-delivered", "comm04-wamid-a", "delivered")?;
-    let _ = deliver(ctx, &s, delivered_first, "comm04-a-sent", "comm04-wamid-a", "sent");
-    let _ = deliver(ctx, &s, delivered_first, "comm04-a-failed", "comm04-wamid-a", "failed");
-    require_state(ctx, delivered_first, "delivered", OperationalMessageStatus::Delivered, "sent/failed after delivered")?;
+    deliver(
+        ctx,
+        &s,
+        delivered_first,
+        "comm04-a-delivered",
+        "comm04-wamid-a",
+        "delivered",
+    )?;
+    let _ = deliver(
+        ctx,
+        &s,
+        delivered_first,
+        "comm04-a-sent",
+        "comm04-wamid-a",
+        "sent",
+    );
+    let _ = deliver(
+        ctx,
+        &s,
+        delivered_first,
+        "comm04-a-failed",
+        "comm04-wamid-a",
+        "failed",
+    );
+    require_state(
+        ctx,
+        delivered_first,
+        "delivered",
+        OperationalMessageStatus::Delivered,
+        "sent/failed after delivered",
+    )?;
 
     let failed_first = setup("outbound b", outbound(ctx, &s, "b"))?;
-    deliver(ctx, &s, failed_first, "comm04-b-failed", "comm04-wamid-b", "failed")?;
-    let _ = deliver(ctx, &s, failed_first, "comm04-b-delivered", "comm04-wamid-b", "delivered");
-    let _ = deliver(ctx, &s, failed_first, "comm04-b-sent", "comm04-wamid-b", "sent");
-    require_state(ctx, failed_first, "failed", OperationalMessageStatus::Failed, "delivered/sent after failed")?;
+    deliver(
+        ctx,
+        &s,
+        failed_first,
+        "comm04-b-failed",
+        "comm04-wamid-b",
+        "failed",
+    )?;
+    let _ = deliver(
+        ctx,
+        &s,
+        failed_first,
+        "comm04-b-delivered",
+        "comm04-wamid-b",
+        "delivered",
+    );
+    let _ = deliver(
+        ctx,
+        &s,
+        failed_first,
+        "comm04-b-sent",
+        "comm04-wamid-b",
+        "sent",
+    );
+    require_state(
+        ctx,
+        failed_first,
+        "failed",
+        OperationalMessageStatus::Failed,
+        "delivered/sent after failed",
+    )?;
 
     let duplicate_sent = setup("outbound c", outbound(ctx, &s, "c"))?;
-    deliver(ctx, &s, duplicate_sent, "comm04-c-sent-1", "comm04-wamid-c", "sent")?;
-    deliver(ctx, &s, duplicate_sent, "comm04-c-sent-2", "comm04-wamid-c", "sent")?;
-    require_state(ctx, duplicate_sent, "sent", OperationalMessageStatus::Sent, "duplicate sent")?;
+    deliver(
+        ctx,
+        &s,
+        duplicate_sent,
+        "comm04-c-sent-1",
+        "comm04-wamid-c",
+        "sent",
+    )?;
+    deliver(
+        ctx,
+        &s,
+        duplicate_sent,
+        "comm04-c-sent-2",
+        "comm04-wamid-c",
+        "sent",
+    )?;
+    require_state(
+        ctx,
+        duplicate_sent,
+        "sent",
+        OperationalMessageStatus::Sent,
+        "duplicate sent",
+    )?;
 
     let skipped_sent = setup("outbound d", outbound(ctx, &s, "d"))?;
-    deliver(ctx, &s, skipped_sent, "comm04-d-delivered", "comm04-wamid-d", "delivered")?;
-    require_state(ctx, skipped_sent, "delivered", OperationalMessageStatus::Delivered, "delivered before sent")?;
+    deliver(
+        ctx,
+        &s,
+        skipped_sent,
+        "comm04-d-delivered",
+        "comm04-wamid-d",
+        "delivered",
+    )?;
+    require_state(
+        ctx,
+        skipped_sent,
+        "delivered",
+        OperationalMessageStatus::Delivered,
+        "delivered before sent",
+    )?;
     let sent_at = ctx
         .db
         .operational_message()
@@ -693,14 +888,27 @@ fn comm_05_stale_callback_is_absorbed(ctx: &ReducerContext) -> Result<(), String
     let ids = setup("outbound", outbound(ctx, &s, "a"))?;
     setup(
         "delivered callback",
-        deliver(ctx, &s, ids, "comm05-delivered", "comm05-wamid", "delivered"),
+        deliver(
+            ctx,
+            &s,
+            ids,
+            "comm05-delivered",
+            "comm05-wamid",
+            "delivered",
+        ),
     )?;
     deliver(ctx, &s, ids, "comm05-stale-sent", "comm05-wamid", "sent")
         .map_err(|error| format!("stale sent callback was rejected: {error}"))?;
     if receipts(ctx, &s, "comm05-stale-sent") != 1 {
         return Err("absorbed stale callback did not record its receipt".to_string());
     }
-    require_state(ctx, ids, "delivered", OperationalMessageStatus::Delivered, "after stale callback")
+    require_state(
+        ctx,
+        ids,
+        "delivered",
+        OperationalMessageStatus::Delivered,
+        "after stale callback",
+    )
 }
 
 struct BatchScenario {
@@ -735,7 +943,10 @@ fn batch_scenario(ctx: &ReducerContext, tag: &str, phone: &str) -> Result<BatchS
 /// Preview authorization is not a lease: opting out after preview must remove the
 /// recipient (or block approval) at the approval/dispatch boundary.
 fn comm_06_consent_revalidated_at_approval(ctx: &ReducerContext) -> Result<(), String> {
-    let s = setup("batch scenario", batch_scenario(ctx, "comm06", "+12025550161"))?;
+    let s = setup(
+        "batch scenario",
+        batch_scenario(ctx, "comm06", "+12025550161"),
+    )?;
     setup(
         "opt out",
         set_contact_communication_preference(
@@ -754,7 +965,9 @@ fn comm_06_consent_revalidated_at_approval(ctx: &ReducerContext) -> Result<(), S
         .iter()
         .any(|m| m.contact_id == s.contact_id && is_active_intent(&m.status));
     if approved && still_targeted {
-        return Err("approved batch still targets a contact who opted out after preview".to_string());
+        return Err(
+            "approved batch still targets a contact who opted out after preview".to_string(),
+        );
     }
     Ok(())
 }
@@ -762,8 +975,14 @@ fn comm_06_consent_revalidated_at_approval(ctx: &ReducerContext) -> Result<(), S
 /// Policy: the recipient identity is an immutable snapshot. If it is archived or replaced
 /// before approval, approval fails closed and a new batch (re-resolution) must be approved.
 fn comm_07_recipient_identity_revalidated_at_approval(ctx: &ReducerContext) -> Result<(), String> {
-    let s = setup("batch scenario", batch_scenario(ctx, "comm07", "+12025550171"))?;
-    setup("archive phone A", archive_contact_identity(ctx, s.org, s.identity_id))?;
+    let s = setup(
+        "batch scenario",
+        batch_scenario(ctx, "comm07", "+12025550171"),
+    )?;
+    setup(
+        "archive phone A",
+        archive_contact_identity(ctx, s.org, s.identity_id),
+    )?;
     setup(
         "add phone B",
         add_primary_phone(ctx, s.org, s.contact_id, "+12025550172"),
@@ -781,7 +1000,9 @@ fn comm_07_recipient_identity_revalidated_at_approval(ctx: &ReducerContext) -> R
 }
 
 /// Editing a template never changes already rendered (previewed/approved) messages.
-fn comm_08_rendered_content_immutable_after_template_edit(ctx: &ReducerContext) -> Result<(), String> {
+fn comm_08_rendered_content_immutable_after_template_edit(
+    ctx: &ReducerContext,
+) -> Result<(), String> {
     ensure_test_superuser(ctx)?;
     let fixture = setup("fixture", OrgFixture::seed_minimal(ctx))?;
     let org = fixture.organization_id;
@@ -823,7 +1044,15 @@ fn comm_08_rendered_content_immutable_after_template_edit(ctx: &ReducerContext) 
     }
     let snapshot = |rows: Vec<OperationalMessage>| {
         rows.into_iter()
-            .map(|m| (m.id, m.template_id, m.rendered_subject, m.rendered_body, m.variable_hash))
+            .map(|m| {
+                (
+                    m.id,
+                    m.template_id,
+                    m.rendered_subject,
+                    m.rendered_body,
+                    m.variable_hash,
+                )
+            })
             .collect::<Vec<_>>()
     };
     let before = snapshot(children(ctx, reminder.id));
@@ -860,7 +1089,10 @@ fn comm_08_rendered_content_immutable_after_template_edit(ctx: &ReducerContext) 
 
 /// Approval must bind to concrete rendered content, not to a mutable template reference.
 fn comm_09_contact_batch_approves_rendered_content(ctx: &ReducerContext) -> Result<(), String> {
-    let s = setup("batch scenario", batch_scenario(ctx, "comm09", "+12025550191"))?;
+    let s = setup(
+        "batch scenario",
+        batch_scenario(ctx, "comm09", "+12025550191"),
+    )?;
     let before = children(ctx, s.batch_id);
     if before.iter().any(|m| m.rendered_body.trim().is_empty()) {
         return Err("contact batch has no rendered content to approve".to_string());
@@ -954,14 +1186,18 @@ fn comm_10_merge_keeps_one_traceable_timeline(ctx: &ReducerContext) -> Result<()
         provider_message_id: format!("{id}-wamid"),
         body: format!("{id} body"),
     };
-    if receive_crm_provider_message(ctx, s.org, event("comm10-stale-source", s.contact_id)).is_ok() {
-        return Err("provider event addressed to the merged source contact was accepted".to_string());
+    if receive_crm_provider_message(ctx, s.org, event("comm10-stale-source", s.contact_id)).is_ok()
+    {
+        return Err(
+            "provider event addressed to the merged source contact was accepted".to_string(),
+        );
     }
     if receipts(ctx, &s, "comm10-stale-source") != 0 {
         return Err("rejected stale-contact event persisted a receipt".to_string());
     }
-    receive_crm_provider_message(ctx, s.org, event("comm10-after-merge", target))
-        .map_err(|error| format!("event for merge target on existing thread was rejected: {error}"))?;
+    receive_crm_provider_message(ctx, s.org, event("comm10-after-merge", target)).map_err(
+        |error| format!("event for merge target on existing thread was rejected: {error}"),
+    )?;
     let threads: Vec<_> = ctx
         .db
         .crm_conversation()
@@ -983,7 +1219,9 @@ fn comm_10_merge_keeps_one_traceable_timeline(ctx: &ReducerContext) -> Result<()
         .filter(|m| m.direction == "inbound")
         .count();
     if inbound != 2 {
-        return Err(format!("expected 2 inbound messages on merged timeline, got {inbound}"));
+        return Err(format!(
+            "expected 2 inbound messages on merged timeline, got {inbound}"
+        ));
     }
     let receipt_conversation = ctx
         .db
@@ -1001,7 +1239,10 @@ fn comm_10_merge_keeps_one_traceable_timeline(ctx: &ReducerContext) -> Result<()
 /// Two-person rule for bulk outbound communication. The positive approver path and
 /// approval retry are proven with two sessions in Playwright (COMM-11-E2E).
 fn comm_11_creator_cannot_approve_own_batch(ctx: &ReducerContext) -> Result<(), String> {
-    let s = setup("batch scenario", batch_scenario(ctx, "comm11", "+12025550111"))?;
+    let s = setup(
+        "batch scenario",
+        batch_scenario(ctx, "comm11", "+12025550111"),
+    )?;
     if approve(ctx, s.org, s.batch_id).is_ok() {
         return Err("batch creator approved their own batch".to_string());
     }
@@ -1012,7 +1253,10 @@ fn comm_11_creator_cannot_approve_own_batch(ctx: &ReducerContext) -> Result<(), 
 }
 
 fn comm_12_batch_and_consent_mutations_are_org_scoped(ctx: &ReducerContext) -> Result<(), String> {
-    let s = setup("batch scenario", batch_scenario(ctx, "comm12", "+12025550121"))?;
+    let s = setup(
+        "batch scenario",
+        batch_scenario(ctx, "comm12", "+12025550121"),
+    )?;
     let foreign = setup("foreign fixture", OrgFixture::seed_minimal(ctx))?;
     let foreign_org = foreign.organization_id;
     if approve(ctx, foreign_org, s.batch_id).is_ok() {
@@ -1052,10 +1296,16 @@ fn comm_12_batch_and_consent_mutations_are_org_scoped(ctx: &ReducerContext) -> R
 /// A batch or message in organization B must never target organization A's contacts or
 /// phone identities.
 fn comm_13_batch_recipients_are_org_scoped(ctx: &ReducerContext) -> Result<(), String> {
-    let s = setup("batch scenario", batch_scenario(ctx, "comm13", "+12025550131"))?;
+    let s = setup(
+        "batch scenario",
+        batch_scenario(ctx, "comm13", "+12025550131"),
+    )?;
     let foreign = setup("foreign fixture", OrgFixture::seed_minimal(ctx))?;
     let foreign_org = foreign.organization_id;
-    let template_id = setup("foreign template", seed_template(ctx, foreign_org, "comm13-foreign"))?;
+    let template_id = setup(
+        "foreign template",
+        seed_template(ctx, foreign_org, "comm13-foreign"),
+    )?;
     let result = create_message_batch(
         ctx,
         foreign_org,
@@ -1098,7 +1348,9 @@ fn comm_13_batch_recipients_are_org_scoped(ctx: &ReducerContext) -> Result<(), S
 
 /// The recipient snapshot is by identity id; changing the number under that id must not
 /// silently redirect a previewed message.
-fn comm_14_recipient_number_change_invalidates_approval(ctx: &ReducerContext) -> Result<(), String> {
+fn comm_14_recipient_number_change_invalidates_approval(
+    ctx: &ReducerContext,
+) -> Result<(), String> {
     let previewed = "+12025550141";
     let s = setup("batch scenario", batch_scenario(ctx, "comm14", previewed))?;
     let change = update_contact_identity(

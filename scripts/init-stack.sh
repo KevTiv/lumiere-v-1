@@ -141,6 +141,7 @@ hr_worker_token="$(mint_worker_token)"
 project_worker_token="$(mint_worker_token)"
 iot_gateway_token="$(mint_worker_token)"
 ai_spend_reader_token="$(mint_worker_token)"
+ai_spend_writer_token="$(mint_worker_token)"
 worker_tokens=(
   "$worker_token"
   "$owner_report_worker_token"
@@ -150,6 +151,7 @@ worker_tokens=(
   "$project_worker_token"
   "$iot_gateway_token"
   "$ai_spend_reader_token"
+  "$ai_spend_writer_token"
 )
 for worker_candidate in "${worker_tokens[@]}"; do
   if [[ -z "$worker_candidate" || "$worker_candidate" == "$token" ]]; then
@@ -172,7 +174,7 @@ sed \
   -e "s|^STDB_PROJECT_WORKER_TOKEN=.*|STDB_PROJECT_WORKER_TOKEN=$project_worker_token|" \
   -e "s|^STDB_IOT_GATEWAY_TOKEN=.*|STDB_IOT_GATEWAY_TOKEN=$iot_gateway_token|" \
   -e "s|^AI_SPEND_READ_STDB_TOKEN=.*|AI_SPEND_READ_STDB_TOKEN=$ai_spend_reader_token|" \
-  -e "s|^STDB_TOKEN=.*|STDB_TOKEN=$token|" \
+  -e "s|^STDB_TOKEN=.*|STDB_TOKEN=$ai_spend_writer_token|" \
   "$env_file" >"$temp_file"
 chmod 600 "$temp_file"
 mv "$temp_file" "$env_file"

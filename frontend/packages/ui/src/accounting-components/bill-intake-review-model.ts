@@ -1,3 +1,4 @@
+import { accountMoveState } from "@lumiere/erp-shared/state-registry"
 import type { AccountMove } from "../lib/accounting-types"
 import { stbEnumTag } from "../lib/accounting-move-utils"
 import { kpiDate } from "../lib/kpi-tiles"
@@ -39,9 +40,9 @@ export function billIntakeReview(args: {
     ids.add(id)
     const type = stbEnumTag(bill.moveType).replaceAll("_", "").toLowerCase()
     if (!["ininvoice", "inrefund"].includes(type)) continue
-    const state = stbEnumTag(bill.state).toLowerCase()
-    if (!["draft", "posted", "cancelled", "cancel"].includes(state)) return unavailable
-    if (state === "draft") draftBills.push(bill)
+    const state = accountMoveState.decode(bill.state)
+    if (state.kind === "unknown") return unavailable
+    if (state.id === "Draft") draftBills.push(bill)
   }
   const linesByMove = new Map<string, BillIntakeLine[]>()
   const lineIds = new Set<string>()

@@ -55,7 +55,9 @@ import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import { unwrapEntityValue } from "@lumiere/ui/lib/entity-row-values"
 import { isoToDate, microsToDate, stdbTimestampToDate } from "@lumiere/erp-shared/timestamp-values"
 import { Ban, CheckCheck, CircleCheck, ExternalLink, Pencil, Plus, RotateCcw, Users } from "lucide-react"
-import { projectStatusTag, TASK_BOARD_STATES, taskBoardState, type TaskBoardState } from "../projects/project-record"
+import { projectTaskState, type ProjectTaskStateId } from "@lumiere/erp-shared/state-registry"
+import { taskStateChanges } from "@lumiere/query-hooks/hooks/task-state-command"
+import { TASK_BOARD_STATES } from "@lumiere/ui/lib/project-task-state"
 import { taskAttachmentCounts, taskBoardItemInState, toTaskBoardItem } from "./task-board-items"
 import { TaskAssigneesDialog } from "./task-assignees-dialog"
 import { matchesTaskRecord, taskRecordTarget, type TaskRecordLink } from "./task-record-link"
@@ -153,7 +155,7 @@ function TasksClientLoaded({
   const linkedTask = canReadLinkedTask && linkedTaskQuery.isSuccess
     ? linkedTaskQuery.data
     : null
-  const linkedTaskStatus = linkedTask ? projectStatusTag(linkedTask.state) : undefined
+  const linkedTaskStatus = projectTaskState.id(linkedTask?.state)
   const canEditLinkedTask = Boolean(linkedTask) && checkPermission("project_task", "write").allowed
   const tasksRead = moduleCollection(useTasks(orgId, initialTasks, { enabled: !taskLink }))
   const tasks = tasksRead.rows
@@ -221,21 +223,24 @@ function TasksClientLoaded({
   )
 
   // A dropped card stays in its new column until the live rows agree or the move fails.
-  const [pendingMoves, setPendingMoves] = useState<ReadonlyMap<string, TaskBoardState>>(new Map())
+  const [pendingMoves, setPendingMoves] = useState<ReadonlyMap<string, ProjectTaskStateId>>(new Map())
 
   const boardItems = useMemo(
     () =>
       tasks.map((task) => {
         const item = toTaskBoardItem(task, { projectNames, identityLabels, attachmentCounts })
         const pending = pendingMoves.get(item.id)
-        return pending ? taskBoardItemInState(item, pending) : item
+        return pending && item.summaryCompleteness.state ? taskBoardItemInState(item, pending) : item
       }),
     [tasks, projectNames, identityLabels, attachmentCounts, pendingMoves],
   )
 
   useEffect(() => {
     if (pendingMoves.size === 0) return
-    const settled = tasks.filter((task) => pendingMoves.get(String(task.id)) === taskBoardState(task))
+    const settled = tasks.filter((task) => {
+      const expected = pendingMoves.get(String(task.id))
+      return expected !== undefined && expected === projectTaskState.id(task.state)
+    })
     if (settled.length === 0) return
     setPendingMoves((prev) => {
       const next = new Map(prev)
@@ -256,8 +261,9 @@ function TasksClientLoaded({
 
   const handleMoveTask = async (taskId: string, toColumnId: string) => {
     if (!canAssign) return
-    const state = TASK_BOARD_STATES.find((candidate) => candidate === toColumnId)
-    if (!state) return
+    const change = taskStateChanges(tasks, [taskId], toColumnId)?.[0]
+    if (!change) return
+    const { state } = change
     setPendingMoves((prev) => new Map(prev).set(taskId, state))
     try {
       await updateTaskState.mutateAsync({ taskId, state })
@@ -290,8 +296,11 @@ function TasksClientLoaded({
   const tableConfig = useMemo((): EntityViewConfig => {
     const base = tasksTableConfig(t)
     if (base.view.mode !== "table") return base
-    const moveTo = (state: TaskBoardState) => (row: EntityRow) => handleMoveTask(String(row.id), state)
-    const notIn = (state: TaskBoardState) => (row: EntityRow) => canAssign && taskBoardState(row) !== state
+    const moveTo = (state: ProjectTaskStateId) => (row: EntityRow) => handleMoveTask(String(row.id), state)
+    const notIn = (state: ProjectTaskStateId) => (row: EntityRow) => {
+      const current = projectTaskState.id(row.state)
+      return canAssign && current !== undefined && current !== state
+    }
     return {
       ...base,
       title: "",
@@ -438,7 +447,9 @@ function TasksClientLoaded({
                   <EntityView
                     config={tableConfig}
                     useCard={false}
-                    data={tasks.filter((task) => visibleIds.has(String(task.id)))}
+                    data={tasks.filter((task) => visibleIds.has(String(task.id))).map((task) => ({
+                      ...task, state: projectTaskState.id(task.state),
+                    }))}
                     onRowClick={canAssign ? (row) => openEditTask(String(row.id)) : undefined}
                   />
                 )}

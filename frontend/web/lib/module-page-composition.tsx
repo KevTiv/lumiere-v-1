@@ -25,7 +25,7 @@ import {
   isPersonalPageModule,
   type PersonalPageLayoutResponse,
 } from "@lumiere/presentation-core/personal-page-layout";
-import { parseStrictU64 } from "@lumiere/erp-shared/u64";
+import { dashboardRecordIdInCompany } from "./dashboard-record-scope";
 import {
   parseHistoryPeriod,
   resolveHistoryPeriod,
@@ -33,6 +33,8 @@ import {
 import { useSearchParams } from "next/navigation";
 import { useTranslation } from "@lumiere/i18n";
 import { toast } from "sonner";
+import { moduleQueryState, type ModuleDataState } from "@lumiere/ui/lib/module-data-state";
+import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice";
 import { useRBAC } from "@lumiere/ui/lib/rbac-context";
 import { Button } from "@lumiere/ui/components/button";
 import {
@@ -66,7 +68,10 @@ import {
   queryBuilderDraftFromWidget,
   type QueryBuilderDraft,
 } from "@/app/(modules)/reports/query-builder-definition";
+import { useShopSalesFilters } from "../hooks/use-shop-sales-filters";
+import { useDashboardDrill } from "../hooks/use-dashboard-drill";
 import { useStoredDashboardDataSources } from "@/hooks/use-stored-dashboard-data-sources";
+import { usesSalesCustomDimension } from "./sale-order-custom-fields";
 import { assistantHistoryScope } from "./assistant-history";
 import {
   assistantWidgetReceiptQueryKey,
@@ -268,31 +273,10 @@ function scopedWidgetRows<Row extends WidgetScopeRow>(
   rows: Row[],
   scope: ModulePageScope,
 ): Row[] {
-  return rows.filter((row) => {
-    const organization = parseStrictU64(
-      row.organizationId ?? row.organization_id,
-    );
-    const id = parseStrictU64(row.id);
-    const hasCompany = Object.hasOwn(row, "companyId");
-    const rawCompany = hasCompany ? row.companyId : row.company_id;
-    const conflictingCompany =
-      hasCompany &&
-      Object.hasOwn(row, "company_id") &&
-      (rawCompany === null || row.company_id === null
-        ? rawCompany !== row.company_id
-        : parseStrictU64(rawCompany) !== parseStrictU64(row.company_id));
-    return (
-      id != null &&
-      id > 0n &&
-      String(row.id) === id.toString() &&
-      organization?.toString() === scope.organizationId &&
-      !conflictingCompany &&
-      (hasCompany || Object.hasOwn(row, "company_id")) &&
-      (rawCompany === null ||
-        parseStrictU64(rawCompany)?.toString() === scope.companyId) &&
-      (row.isActive ?? row.is_active) === true
-    );
-  });
+  return rows.filter((row) =>
+    dashboardRecordIdInCompany(row, scope) !== null &&
+    (row.isActive ?? row.is_active) === true
+  );
 }
 
 type WidgetEditor = {
@@ -361,6 +345,10 @@ function ScopedModulePageHost({
     staleTime: 30_000,
     retry: false,
   });
+  const savedCatalogState: ModuleDataState = canReadWidgets
+    ? moduleQueryState(widgetsQuery)
+    : { status: "denied" };
+  const canEditSavedWidgets = canCreateWidgets && savedCatalogState.status === "ready";
   const [draft, setDraft] = useState<PageCompositionValue>(null);
   const [editor, setEditor] = useState<WidgetEditor | null>(null);
   const editorRef = useRef<WidgetEditor | null>(null);
@@ -376,8 +364,8 @@ function ScopedModulePageHost({
   );
   const savedRows = useMemo(
     () =>
-      !canReadWidgets || widgetsQuery.error ? [] : (widgetsQuery.data ?? []),
-    [canReadWidgets, widgetsQuery.data, widgetsQuery.error],
+      savedCatalogState.status === "ready" ? (widgetsQuery.data ?? []) : [],
+    [savedCatalogState.status, widgetsQuery.data],
   );
   const savedById = useMemo(
     () => new Map(savedRows.map((row) => [String(row.id), row])),
@@ -404,13 +392,14 @@ function ScopedModulePageHost({
     ],
     [displayedSavedIds, savedById],
   );
-  const { dataSources, sourceStates } = useStoredDashboardDataSources(
+  const { dataSources, sourceStates, customDimensions, canReadShopSales } = useStoredDashboardDataSources(
     BigInt(scope.organizationId),
     models,
     {
       companyId: scope.companyId,
       identity: scope.identity,
       enabled: canReadWidgets && !layout.error,
+      includeSaleOrderCustomFields: displayedSavedIds.some((id) => usesSalesCustomDimension(savedById.get(id))),
     },
   );
   const searchParams = useSearchParams();
@@ -434,6 +423,8 @@ function ScopedModulePageHost({
       return null;
     }
   }, [historyBounds, rawPeriod, periodTimeZone]);
+  const shopSales = useShopSalesFilters(`${scopeKey}:${moduleId}:${pageId}`, dataSources, sourceStates, canReadShopSales && !!bounds);
+  const drill = useDashboardDrill(scope.identity, scope.organizationId, scope.companyId);
   const resolution = useMemo(
     () =>
       resolveStoredDashboard(
@@ -441,12 +432,16 @@ function ScopedModulePageHost({
         displayedSavedIds.map(BigInt),
         dataSources,
         {
+          ...drill,
+          shopSalesFilters: shopSales.filters,
+          timeZone: periodTimeZone,
           sourceStates,
+          customDimensions,
           startMs: bounds?.startMs ?? undefined,
           endMs: bounds?.endMs ?? undefined,
         },
       ),
-    [savedRows, displayedSavedIds, dataSources, sourceStates, bounds],
+    [savedRows, displayedSavedIds, dataSources, sourceStates, customDimensions, bounds, drill, periodTimeZone, shopSales.filters],
   );
   const renderedById = useMemo(
     () => new Map(resolution.widgets.map((widget) => [widget.id, widget])),
@@ -560,7 +555,7 @@ function ScopedModulePageHost({
   }, [canCreateWidgets]);
   const openEditor = (initialDraft?: QueryBuilderDraft) =>
     new Promise<PageWidgetCatalogItem | null>((resolve) => {
-      if (!canCreateWidgets || !isCurrent(scopeKey) || editorRef.current) {
+      if (!canEditSavedWidgets || !isCurrent(scopeKey) || editorRef.current) {
         resolve(null);
         return;
       }
@@ -725,10 +720,15 @@ function ScopedModulePageHost({
             </Button>
           </div>
         )}
+        {!layout.error && displayedSavedIds.length > 0 && savedCatalogState.status === "error" && (
+          <ModuleDataNotice state={savedCatalogState} />
+        )}
+        {shopSales.controls}
         <PageComposition
           value={layout.error ? null : (layout.data?.layout?.widgets ?? null)}
           defaultValue={defaultValue}
           catalog={catalog}
+          savedCatalogState={savedCatalogState}
           revision={layout.data?.revision ?? null}
           canEdit={permitted && !layout.error && layout.isSuccess}
           isLoading={isLoading || layout.isPending}
@@ -737,9 +737,9 @@ function ScopedModulePageHost({
           focusSavedWidgetId={savedWidgetFocus}
           focusSavedPlacementId={savedPlacementFocus}
           onAssistantWidgetPlaced={markAssistantWidget}
-          onCreateWidget={canCreateWidgets ? () => openEditor() : undefined}
+          onCreateWidget={canEditSavedWidgets ? () => openEditor() : undefined}
           onConfigureWidget={
-            canCreateWidgets
+            canEditSavedWidgets
               ? (placement: PageWidgetPlacement) => {
                   const row = savedById.get(placement.widgetId);
                   const initial = row ? queryBuilderDraftFromWidget(row) : null;
@@ -792,6 +792,8 @@ function ScopedModulePageHost({
                   dashboards={[]}
                   initialDraft={editor.initialDraft}
                   pageTitle={title}
+                  historyBounds={bounds}
+                  timeZone={periodTimeZone}
                   status={editorStatus}
                   onStatusChange={setEditorStatus}
                   onCreated={onCreated}

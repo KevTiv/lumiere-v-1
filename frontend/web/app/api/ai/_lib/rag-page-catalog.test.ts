@@ -7,6 +7,7 @@ import { z } from "zod"
 
 import type { QueryResourceState } from "@lumiere/api-client"
 import * as uiContext from "@lumiere/erp-shared/ai-ui-context"
+import * as chatAttachments from "@lumiere/erp-shared/ai-chat-attachments"
 import * as assistantActions from "@lumiere/query-hooks/assistant-actions"
 import type { ApiSession } from "@/lib/api-session"
 import * as agentSelection from "../rag/agent-selection"
@@ -16,7 +17,11 @@ import * as importTaskReferences from "./import-task-references"
 import { positiveInteger } from "./positive-integer"
 import * as uiActions from "./rag-ui-actions"
 
-function loadModule<T>(file: string, dependencies: Record<string, unknown>): T {
+function loadModule<T>(
+  file: string,
+  dependencies: Record<string, unknown>,
+  globals: Record<string, unknown> = {},
+): T {
   const compiled = ts.transpileModule(
     readFileSync(new URL(file, import.meta.url), "utf8"),
     {
@@ -28,6 +33,7 @@ function loadModule<T>(file: string, dependencies: Record<string, unknown>): T {
   ).outputText
   const module = { exports: {} as T }
   runInNewContext(compiled, {
+    ...globals,
     module,
     exports: module.exports,
     TextEncoder,
@@ -69,6 +75,28 @@ const baseRow = {
   name: "Orders by status",
 }
 const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
+
+test("company add-ons require delegated access without a pack lookup", async () => {
+  const permissions = new Set<string>()
+  const { serverAssistantPacks } = loadModule<typeof import("@/lib/server-assistant-packs")>(
+    "../../../../lib/server-assistant-packs.ts",
+    {
+      "server-only": {},
+      "@/lib/session-permissions": {
+        sessionAllowsPermission: (_session: ApiSession, resource: string, action: string) =>
+          permissions.has(`${resource}:${action}`),
+      },
+    },
+  )
+  const packs = () => plain(serverAssistantPacks(session, 12))
+  permissions.add("module:inventory:read")
+  assert.deepEqual(packs(), { farmOperations: false, distributor: false })
+  permissions.add("sale_order:read")
+  assert.deepEqual(packs(), { farmOperations: false, distributor: true })
+  permissions.add("farm_batch:read")
+  assert.deepEqual(packs(), { farmOperations: true, distributor: true })
+  assert.deepEqual(plain(serverAssistantPacks(session, 0)), { farmOperations: false, distributor: false })
+})
 
 function catalogHarness(read: () => Promise<QueryResourceState<unknown>>) {
   const requests: Array<{ session: ApiSession; resource: string }> = []
@@ -261,12 +289,21 @@ test("shared JSON and SSE preparation preserves scoped import selectors and auth
     rows: [baseRow],
   }))
   const scopeChecks: number[] = []
+  const packChecks: number[] = []
   const request = loadModule<typeof import("./rag-request")>(
     "./rag-request.ts",
     {
       "next/server": { NextResponse: Response },
       zod: { z },
       "@lumiere/erp-shared/ai-ui-context": uiContext,
+      "@lumiere/erp-shared/ai-chat-attachments": chatAttachments,
+      "@/lib/server-assistant-packs": {
+        serverAssistantPacks: async (actualSession: ApiSession, company: number) => {
+          assert.equal(actualSession, session)
+          packChecks.push(company)
+          return { farmOperations: false, distributor: false }
+        },
+      },
       "./route-helpers": {
         positiveInteger,
         boundedInteger: () => 20,
@@ -291,6 +328,7 @@ test("shared JSON and SSE preparation preserves scoped import selectors and auth
   )
   const body = {
     query: "Show sales trends and add a chart",
+    attachments: [{ name: "notes.txt", text: "User-supplied observations", org_id: 999 }],
     company_id: 12,
     org_id: 99,
     import_task_refs: [
@@ -331,6 +369,13 @@ test("shared JSON and SSE preparation preserves scoped import selectors and auth
   if (!result.ok) throw new Error("Expected a prepared RAG request")
   assert.equal(result.payload.org_id, 7)
   assert.equal(result.payload.company_id, 12)
+  assert.deepEqual(plain(result.payload.attachments), [{ name: "notes.txt", text: "User-supplied observations" }])
+  for (const attachments of [null, {}, [{ name: "a.pdf", text: "text" }], [{ name: "a.txt", text: "é".repeat(2049) }], Array(4).fill({ name: "a.txt", text: "text" })]) {
+    const invalid = await request.prepareRagPayload({ body: { ...body, attachments }, session, orgId: 7 })
+    assert.equal(invalid.ok, false)
+    if (invalid.ok) throw new Error("Expected attachment validation failure")
+    assert.equal(invalid.response.status, 400)
+  }
   assert.equal(result.payload.chat_session_key, "active-thread")
   assert.deepEqual(plain(result.payload.history_refs), [historyReference])
   assert.deepEqual(plain(result.payload.import_task_refs), [
@@ -369,6 +414,7 @@ test("shared JSON and SSE preparation preserves scoped import selectors and auth
   if (rejected.ok) throw new Error("Expected company authorization to fail")
   assert.equal(rejected.response.status, 403)
   assert.deepEqual(scopeChecks, [12, 13])
+  assert.deepEqual(packChecks, [12])
   assert.equal(requests.length, 1)
 
   const oversized = await request.prepareRagPayload({
@@ -397,6 +443,7 @@ test("shared JSON and SSE preparation preserves scoped import selectors and auth
   }
   const spreadsheetBody = {
     ...body,
+    attachments: undefined,
     query: "Check the selected spreadsheet cells for issues.",
     spreadsheet_selection: spreadsheetSelection,
   }
@@ -416,6 +463,7 @@ test("shared JSON and SSE preparation preserves scoped import selectors and auth
   assert.equal(requests.length, 1)
 
   for (const badBody of [
+    { ...spreadsheetBody, attachments: body.attachments },
     { ...spreadsheetBody, query: "Create a product." },
     {
       ...spreadsheetBody,

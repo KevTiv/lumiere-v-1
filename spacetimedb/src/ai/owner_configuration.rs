@@ -125,6 +125,15 @@ pub fn share_ai_owner_agent(
 }
 
 /// Limit-only edit: modifies the exact existing current UTC period, never prices.
+fn is_platform_bootstrap_limit_init(
+    expected_revision: u64,
+    expected_limit_units: u64,
+    limit_units: u64,
+    has_existing_config: bool,
+) -> bool {
+    expected_revision == 0 && expected_limit_units == limit_units && !has_existing_config
+}
+
 #[reducer]
 pub fn set_ai_owner_limit(
     ctx: &ReducerContext,
@@ -132,7 +141,32 @@ pub fn set_ai_owner_limit(
     agent_id: u64,
     params: SetAiOwnerLimitParams,
 ) -> Result<(), String> {
-    authorize(ctx, organization_id)?;
+    let has_existing_config = ctx
+        .db
+        .ai_owner_configuration()
+        .agent_id()
+        .find(agent_id)
+        .is_some();
+    let is_platform_init = is_platform_bootstrap_limit_init(
+        params.expected_revision,
+        params.expected_limit_units,
+        params.limit_units,
+        has_existing_config,
+    );
+    let is_platform_replay = params.expected_revision == 0
+        && params.expected_limit_units == params.limit_units
+        && ctx
+            .db
+            .ai_owner_configuration_receipt()
+            .ai_owner_configuration_receipt_by_key()
+            .filter((&organization_id, &params.request_key))
+            .next()
+            .is_some();
+    if !((is_platform_init || is_platform_replay)
+        && super::metered_spend::require_platform_superuser(ctx).is_ok())
+    {
+        authorize(ctx, organization_id)?;
+    }
     validate_request(&params.request_key, &params.reason)?;
     let hash = request_hash(
         ctx,
@@ -304,14 +338,75 @@ pub(crate) fn managed_allowance(
         .map(|c| (c.monthly_limit_units, c.currency))
 }
 
+/// Validate whether a missing current-period budget may be renewed by funded
+/// prepaid admission. An owner-selected monthly cap alone is never sponsored
+/// funding authority.
+fn validate_prepaid_renewal_policy<'a>(
+    prepaid_enabled: bool,
+    policy: Option<(u64, &'a str)>,
+    expected_currency: Option<&str>,
+) -> Result<Option<(u64, &'a str)>, String> {
+    if !prepaid_enabled {
+        return Ok(None);
+    }
+    let Some((limit_units, currency)) = policy else {
+        return Ok(None);
+    };
+    if limit_units == 0 {
+        return Err("managed monthly allowance must be positive".into());
+    }
+    if expected_currency.is_some_and(|expected| expected != currency) {
+        return Err("current period budget differs from managed allowance".into());
+    }
+    Ok(Some((limit_units, currency)))
+}
+
+/// Prepare a pending current-period budget for funded first-use prepaid renewal.
+/// Returned with `id == 0` so `commit_reservation_budget` persists it only after
+/// `require_prepaid_credit` admits the exact reservation amount.
+fn prepaid_renewal_budget(
+    ctx: &ReducerContext,
+    org: u64,
+    agent: u64,
+    period: &str,
+    expected_currency: Option<&str>,
+    policy: Option<(u64, String)>,
+) -> Result<Option<AiSpendBudget>, String> {
+    let prepaid = super::prepaid::prepaid_enabled(ctx, org, agent);
+    let policy_ref = policy.as_ref().map(|(limit, code)| (*limit, code.as_str()));
+    let Some((limit_units, currency)) =
+        validate_prepaid_renewal_policy(prepaid, policy_ref, expected_currency)?
+    else {
+        return Ok(None);
+    };
+    // Require positive available prepaid credit before opening a new period;
+    // callers still enforce `require_prepaid_credit` for the exact reservation
+    // amount before persisting the budget row.
+    super::prepaid::require_prepaid_credit(ctx, org, agent, currency, 1)?;
+    Ok(Some(AiSpendBudget {
+        id: 0,
+        organization_id: org,
+        agent_id: agent,
+        billing_period: period.to_string(),
+        currency: currency.to_string(),
+        limit_units,
+        settled_units: 0,
+        outstanding_units: 0,
+        write_uid: ctx.sender(),
+        write_date: ctx.timestamp,
+    }))
+}
+
 /// Read the exact current period without treating an owner cap as funding.
-/// Prepaid-enabled renewal must be integrated with atomic funding admission.
+/// For active, funded prepaid pools with a recurring owner cap, returns a
+/// pending budget (`id == 0`) that `commit_reservation_budget` persists
+/// atomically once the exact reservation amount passes prepaid admission.
 pub(crate) fn budget_for_reservation(
     ctx: &ReducerContext,
     org: u64,
     agent: u64,
     period: &str,
-    currency: &str,
+    expected_currency: Option<&str>,
 ) -> Result<AiSpendBudget, String> {
     if current_period(ctx.timestamp)? != period {
         return Err("reservation period is not current UTC month".into());
@@ -327,7 +422,7 @@ pub(crate) fn budget_for_reservation(
     let policy = managed_allowance(ctx, org, agent);
     match rows.as_slice() {
         [budget] => {
-            if budget.currency != currency
+            if expected_currency.is_some_and(|currency| budget.currency != currency)
                 || policy.is_some_and(|(limit, code)| {
                     limit != budget.limit_units || code != budget.currency
                 })
@@ -337,9 +432,69 @@ pub(crate) fn budget_for_reservation(
             Ok(budget.clone())
         }
         // An owner-selected monthly cap is not sponsored funding authority.
-        // Funded first-use renewal belongs to the prepaid reservation transaction.
-        [] => Err("current period allowance has not been provisioned".into()),
+        // Funded first-use renewal is admitted only for active prepaid pools
+        // with positive available credit, and persisted only on reservation commit.
+        [] => {
+            if let Some(budget) =
+                prepaid_renewal_budget(ctx, org, agent, period, expected_currency, policy)?
+            {
+                Ok(budget)
+            } else {
+                Err("current period allowance has not been provisioned".into())
+            }
+        }
         _ => Err("current period budget identity is not unique".into()),
+    }
+}
+
+/// Persist the updated `outstanding_units` for a reservation. When `budget.id == 0`,
+/// atomically materializes the renewed prepaid period budget with an audit entry.
+pub(crate) fn commit_reservation_budget(
+    ctx: &ReducerContext,
+    budget: AiSpendBudget,
+    outstanding_units: u64,
+) {
+    if budget.id == 0 {
+        let org = budget.organization_id;
+        let agent = budget.agent_id;
+        let billing_period = budget.billing_period.clone();
+        let currency = budget.currency.clone();
+        let limit_units = budget.limit_units;
+        let inserted = ctx.db.ai_spend_budget().insert(AiSpendBudget {
+            outstanding_units,
+            write_uid: ctx.sender(),
+            write_date: ctx.timestamp,
+            ..budget
+        });
+        write_audit_log_v2(
+            ctx,
+            org,
+            AuditLogParams {
+                company_id: None,
+                table_name: "ai_spend_budget",
+                record_id: inserted.id,
+                action: "CREATE",
+                old_values: None,
+                new_values: Some(
+                    serde_json::json!({
+                        "agent_id": agent,
+                        "billing_period": billing_period,
+                        "currency": currency,
+                        "limit_units": limit_units,
+                    })
+                    .to_string(),
+                ),
+                changed_fields: vec!["prepaid_period_renewal".into()],
+                metadata: None,
+            },
+        );
+    } else {
+        ctx.db.ai_spend_budget().id().update(AiSpendBudget {
+            outstanding_units,
+            write_uid: ctx.sender(),
+            write_date: ctx.timestamp,
+            ..budget
+        });
     }
 }
 
@@ -639,5 +794,48 @@ mod tests {
         assert!(validate_request("owner-limit:one", "Owner approved").is_ok());
         assert!(validate_request("../bad", "Reason").is_err());
         assert!(validate_request("good", " ").is_err());
+    }
+
+    #[test]
+    fn prepaid_renewal_requires_active_prepaid_and_matching_owner_policy() {
+        // Non-prepaid tenants never renew from an owner cap alone.
+        assert_eq!(
+            validate_prepaid_renewal_policy(false, Some((5_000, "USD")), Some("USD")),
+            Ok(None)
+        );
+        // Prepaid without a recurring owner configuration does not invent a cap.
+        assert_eq!(
+            validate_prepaid_renewal_policy(true, None, Some("USD")),
+            Ok(None)
+        );
+        // Valid prepaid + owner policy renews with the configured cap and currency.
+        assert_eq!(
+            validate_prepaid_renewal_policy(true, Some((5_000, "USD")), Some("USD")),
+            Ok(Some((5_000, "USD")))
+        );
+        assert_eq!(
+            validate_prepaid_renewal_policy(true, Some((5_000, "USD")), None),
+            Ok(Some((5_000, "USD")))
+        );
+        // Zero limit or currency mismatch fails closed.
+        assert!(validate_prepaid_renewal_policy(true, Some((0, "USD")), Some("USD")).is_err());
+        assert!(validate_prepaid_renewal_policy(true, Some((5_000, "USD")), Some("EUR")).is_err());
+    }
+
+    #[test]
+    fn platform_bootstrap_limit_init_preserves_existing_cap_and_requires_missing_config() {
+        assert!(is_platform_bootstrap_limit_init(
+            0, 5_000_000, 5_000_000, false
+        ));
+        // Any cap change, non-zero revision, or existing config requires normal owner auth.
+        assert!(!is_platform_bootstrap_limit_init(
+            0, 5_000_000, 6_000_000, false
+        ));
+        assert!(!is_platform_bootstrap_limit_init(
+            1, 5_000_000, 5_000_000, false
+        ));
+        assert!(!is_platform_bootstrap_limit_init(
+            0, 5_000_000, 5_000_000, true
+        ));
     }
 }

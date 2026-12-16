@@ -27,6 +27,7 @@ use crate::config::Config;
 pub enum ProviderDriver {
     Mistral,
     Gemini,
+    #[serde(rename = "openai")]
     OpenAi,
     OpenAiCompatible,
     Ollama,

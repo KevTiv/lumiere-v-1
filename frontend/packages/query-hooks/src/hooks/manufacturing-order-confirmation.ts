@@ -1,5 +1,6 @@
 "use client"
 
+import { manufacturingOrderState } from "@lumiere/erp-shared/state-registry"
 import { decodeOperationDispatch } from "@lumiere/api-client"
 import { parseStrictU64, scalarToU64, type ScalarId } from "@lumiere/erp-shared/u64"
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
@@ -32,15 +33,6 @@ export interface ManufacturingOrderEffectRef extends CanonicalRecordRef {
   readonly bomId?: string
 }
 
-function stateTag(value: unknown): string {
-  if (value == null) return ""
-  if (typeof value === "string") return value.toLowerCase()
-  if (typeof value === "object" && !Array.isArray(value) && "tag" in value) {
-    return String((value as { tag?: unknown }).tag ?? "").toLowerCase()
-  }
-  return String(value).toLowerCase()
-}
-
 function requiredRowId(row: ManufacturingOrderEffectProjection): bigint {
   const id = parseStrictU64(row.id)
   if (id == null || id === 0n) {
@@ -60,14 +52,15 @@ export function resolveManufacturingOrderState(
   companyId: bigint,
   expectedState: string,
 ): ManufacturingOrderEffectRef | null {
-  const expected = expectedState.toLowerCase()
+  const expected = manufacturingOrderState.id(expectedState)
+  if (expected === undefined) return null
 
   return resolveUniqueEffect(
     rows,
     (row) =>
       parseStrictU64(row.id) === manufacturingOrderId &&
       parseStrictU64(row.companyId ?? row.company_id) === companyId &&
-      stateTag(row.state) === expected,
+      manufacturingOrderState.id(row.state) === expected,
     (row) => {
       const id = requiredRowId(row)
       const bomId = parseStrictU64(row.bomId ?? row.bom_id)

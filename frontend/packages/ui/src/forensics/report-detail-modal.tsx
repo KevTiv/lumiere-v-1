@@ -5,7 +5,8 @@ import { useTranslation } from "@lumiere/i18n"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { ContextTabsList as TabsList, ContextTabsTrigger as TabsTrigger } from "../components/context-tabs"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -109,9 +110,9 @@ export function ReportDetailModal({ report, open, onClose, onUpdateStatus }: Rep
 
   return (
     <Dialog open={open} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent size="record" layout="bounded" className="gap-0 p-0">
+      <ErpModalContent size="record">
         {/* Header */}
-        <DialogHeader className="border-b border-border p-4 sm:px-6">
+        <ErpModalHeader>
           <div className="flex items-start justify-between gap-4">
             <div className="flex-1 min-w-0">
               <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -154,11 +155,11 @@ export function ReportDetailModal({ report, open, onClose, onUpdateStatus }: Rep
               </Button>
             </div>
           </div>
-        </DialogHeader>
+        </ErpModalHeader>
 
-        <DialogBody className="@container">
-          <p className="px-4 pt-4 text-sm text-muted-foreground sm:px-6">{report.summary}</p>
-          <div className="grid grid-cols-1 gap-4 p-4 @xs:grid-cols-2 @2xl:grid-cols-4 sm:px-6">
+        <ErpModalBody className="@container">
+          <p className="text-sm text-muted-foreground">{report.summary}</p>
+          <div className="grid grid-cols-1 gap-4 @xs:grid-cols-2 @2xl:grid-cols-4">
             <div className="flex items-center gap-2">
               <Calendar className="h-4 w-4 text-muted-foreground" />
               <div>
@@ -189,7 +190,7 @@ export function ReportDetailModal({ report, open, onClose, onUpdateStatus }: Rep
             </div>
           </div>
           <Tabs value={activeTab} onValueChange={setActiveTab}>
-            <div className="px-4 sm:px-6">
+            <div>
               <TabsList scrollable>
                 <TabsTrigger value="overview">
                   {t("forensics.detailModal.tabOverview")}
@@ -209,7 +210,7 @@ export function ReportDetailModal({ report, open, onClose, onUpdateStatus }: Rep
               </TabsList>
             </div>
 
-            <div className="p-4 sm:p-6">
+            <div className="pt-4">
               {/* Overview Tab */}
               <TabsContent value="overview" className="mt-0 space-y-6">
                 <div>
@@ -523,10 +524,10 @@ export function ReportDetailModal({ report, open, onClose, onUpdateStatus }: Rep
               </TabsContent>
             </div>
           </Tabs>
-        </DialogBody>
+        </ErpModalBody>
 
         {/* Footer */}
-        <DialogFooter className="mx-0 mb-0 items-start sm:items-center sm:justify-between">
+        <ErpModalFooter className="items-start sm:items-center sm:justify-between">
           <div className="min-w-0 text-xs text-muted-foreground">
             {t("forensics.detailModal.lastUpdated", { date: formatDate(report.updatedAt) })}
           </div>
@@ -548,8 +549,8 @@ export function ReportDetailModal({ report, open, onClose, onUpdateStatus }: Rep
               {t("forensics.detailModal.close")}
             </Button>
           </div>
-        </DialogFooter>
-      </DialogContent>
+        </ErpModalFooter>
+      </ErpModalContent>
     </Dialog>
   )
 }

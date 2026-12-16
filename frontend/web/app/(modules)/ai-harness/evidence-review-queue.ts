@@ -1,3 +1,4 @@
+import { record } from "./harness-values"
 import type { JsonObject } from '@lumiere/api-client/json-object'
 
 /** The reviewer's queue as the screen may trust it: bounded, and blind to anything the server redacted. */
@@ -69,12 +70,6 @@ export interface ReviewQueueView {
 const MAX_ITEMS = 50
 const HEX_IDENTITY = /^[0-9a-f]{64}$/
 const CONTENT_HASH = /^[0-9a-f]{64}$/
-
-function record(value: unknown): JsonObject | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? value as JsonObject
-    : null
-}
 
 function text(value: unknown, maxLength = 512): string {
   return typeof value === 'string' ? value.slice(0, maxLength) : ''

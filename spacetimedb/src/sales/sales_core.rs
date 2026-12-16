@@ -10,7 +10,7 @@
 ///   - Automatic total calculations
 ///   - Integration with inventory for stock availability
 ///   - Audit logging for all mutations
-use crate::core::business_changes::write_business_audit;
+use crate::core::business_changes::{history_fields, write_business_audit};
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::accounting::fx_metadata::merge_exchange_rate_metadata;
@@ -1568,7 +1568,9 @@ pub fn cancel_sale_order(
         });
     }
 
-    ctx.db.sale_order().id().update(SaleOrder {
+    let history = |source: &SaleOrder| history_fields!(source, state);
+    let history_before = history(&order);
+    let saved = ctx.db.sale_order().id().update(SaleOrder {
         state: SaleState::Cancelled,
         write_uid: ctx.sender(),
         write_date: ctx.timestamp,
@@ -1591,7 +1593,8 @@ pub fn cancel_sale_order(
             ),
             changed_fields: vec!["state".to_string()],
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&saved)),
     )?;
 
     Ok(())
@@ -1867,6 +1870,23 @@ pub fn update_sale_order(
     })
     .to_string();
 
+    let history = |source: &SaleOrder| {
+        history_fields!(
+            source,
+            client_order_ref,
+            pricelist_id,
+            warehouse_id,
+            is_dropship,
+            currency_id,
+            commitment_date,
+            expected_date,
+            validity_date,
+            partner_invoice_id,
+            partner_shipping_id,
+            carrier_id
+        )
+    };
+    let history_before = history(&order);
     ctx.db.sale_order().id().update(SaleOrder {
         client_order_ref,
         note,
@@ -1922,7 +1942,8 @@ pub fn update_sale_order(
             ),
             changed_fields,
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&updated)),
     )?;
 
     Ok(())
@@ -2192,7 +2213,21 @@ pub fn update_sale_order_line(
     let metadata = params.metadata.clone().or_else(|| line.metadata.clone());
     let order_id = line.order_id;
 
-    ctx.db.sale_order_line().id().update(SaleOrderLine {
+    let history = |source: &SaleOrderLine| {
+        history_fields!(
+            source,
+            product_id,
+            product_uom_qty,
+            price_unit,
+            discount,
+            price_subtotal,
+            qty_to_invoice,
+            sequence,
+            display_type
+        )
+    };
+    let history_before = history(&line);
+    let saved = ctx.db.sale_order_line().id().update(SaleOrderLine {
         product_id,
         product_uom_qty: quantity,
         product_uom: uom_id,
@@ -2248,7 +2283,8 @@ pub fn update_sale_order_line(
                 "discount".to_string(),
             ],
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&saved)),
     )?;
 
     Ok(())

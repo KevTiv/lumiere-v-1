@@ -10,6 +10,48 @@ import {
 } from "./import-preparation"
 
 export const preparationFieldLabels = {
+  capacity: "Capacity",
+  code: "Code",
+  time_efficiency: "Time efficiency",
+  oee_target: "OEE target",
+  product_id: "Product ID",
+  product_qty: "Product quantity",
+  product_uom_id: "Unit ID",
+  location_src_id: "Source location ID",
+  location_dest_id: "Destination location ID",
+  picking_type_id: "Operation type ID",
+  warehouse_id: "Warehouse ID",
+  date_planned_start: "Planned start",
+  date_planned_finished: "Planned finish",
+  origin: "Origin",
+  bom_id: "Bill of materials ID",
+  date_deadline: "Deadline",
+  currency_id: "Currency ID",
+  partner_id: "Contact ID",
+  date_start: "Start date",
+  date_end: "End date",
+  project_id: "Project ID",
+  parent_id: "Parent task ID",
+  stage_id: "Stage ID",
+  planned_hours: "Planned hours",
+  employee_id: "Employee ID",
+  unit_amount: "Hours worked",
+  task_id: "Task ID",
+  validation_status: "Validation status",
+  wage: "Wage",
+  department_id: "Department ID",
+  job_id: "Job position ID",
+  leave_type_id: "Leave type ID",
+  date_from: "From",
+  date_to: "To",
+  number_of_days: "Number of days",
+  state: "Status",
+  struct_id: "Salary structure ID",
+  basic_wage: "Base pay",
+  gross_wage: "Gross pay",
+  net_wage: "Net pay",
+  number: "Payslip number",
+  contract_id: "Contract ID",
   name: "Name",
   description: "Description",
   internal_reference: "Product reference",
@@ -70,6 +112,15 @@ export const preparationFieldLabels = {
   debit: "Debit amount",
   credit: "Credit amount",
   product_label: "Product label",
+  shop: "Shop",
+  sale_date: "Sale date",
+  sold_quantity: "Sold quantity",
+  sale_unit_price: "Historical unit price",
+  sale_amount: "Recorded sale amount",
+  currency_code: "Sale currency",
+  source_unit: "Reported quantity unit",
+  sale_line_reference: "External sale line reference",
+  sale_line_issuer: "Sale line reference issuer",
   category: "Expense or source category",
   counterparty: "Customer, vendor or other party",
   document_reference: "Document reference",
@@ -80,6 +131,23 @@ export const preparationFieldLabels = {
   reported_destination: "Reported payment destination",
   business_interpretation: "Business meaning",
   observation_kind: "Historical fact type",
+  flock_reference: "Flock reference",
+  event_reference: "Event reference",
+  event_kind: "Event type",
+  species: "Species",
+  location: "Farm or house",
+  count: "Headcount",
+  sample_count: "Birds weighed",
+  total_weight_kg: "Total sample weight (kg)",
+  feed_product: "Feed product",
+  quantity_kg: "Feed consumed (kg)",
+  live_weight_kg: "Live input weight (kg)",
+  sellable_weight_kg: "Sellable weight (kg)",
+  from_exclusive: "Feed coverage start date (exclusive)",
+  journal_line_id: "Posted journal line ID",
+  cost_kind: "Cost source type",
+  expense_report_id: "Expense report ID",
+  allocation_basis: "Cost allocation basis",
 } as const
 
 export type PreparationField = keyof typeof preparationFieldLabels
@@ -89,6 +157,105 @@ export const preparationTargetFields: Record<
   ImportPreparationSection["targetEntity"],
   readonly PreparationField[]
 > = {
+  mrp_workcenter: [
+    "name",
+    "capacity",
+    "code",
+    "time_efficiency",
+    "oee_target",
+    "active",
+  ],
+  mrp_bom: [
+    "type_",
+    "product_id",
+    "product_qty",
+    "product_uom_id",
+    "warehouse_id",
+    "location_src_id",
+    "location_dest_id",
+    "picking_type_id",
+  ],
+  mrp_production: [
+    "product_id",
+    "product_qty",
+    "product_uom_id",
+    "warehouse_id",
+    "location_src_id",
+    "location_dest_id",
+    "picking_type_id",
+    "date_planned_start",
+    "date_planned_finished",
+    "origin",
+    "bom_id",
+    "date_deadline",
+  ],
+  project_project: [
+    "name",
+    "currency_id",
+    "description",
+    "partner_id",
+    "date_start",
+    "date_end",
+  ],
+  project_task: [
+    "name",
+    "project_id",
+    "description",
+    "parent_id",
+    "stage_id",
+    "planned_hours",
+    "date_start",
+    "date_deadline",
+  ],
+  project_timesheet: [
+    "project_id",
+    "employee_id",
+    "date",
+    "unit_amount",
+    "currency_id",
+    "task_id",
+    "name",
+    "validation_status",
+  ],
+  hr_contract: [
+    "company_id",
+    "state",
+    "name",
+    "employee_id",
+    "date_start",
+    "wage",
+    "currency_id",
+    "department_id",
+    "job_id",
+    "date_end",
+    "notes",
+  ],
+  hr_leave: [
+    "company_id",
+    "employee_id",
+    "leave_type_id",
+    "date_from",
+    "date_to",
+    "number_of_days",
+    "name",
+    "notes",
+    "state",
+  ],
+  hr_payslip: [
+    "company_id",
+    "employee_id",
+    "struct_id",
+    "date_from",
+    "date_to",
+    "basic_wage",
+    "gross_wage",
+    "net_wage",
+    "name",
+    "number",
+    "contract_id",
+    "notes",
+    "state",
+  ],
   product: [
     "name",
     "internal_reference",
@@ -146,6 +313,26 @@ export const preparationTargetFields: Record<
     "active",
     "is_scrap",
   ],
+  farm_event: [
+    "flock_reference",
+    "event_reference",
+    "event_kind",
+    "business_date",
+    "species",
+    "location",
+    "count",
+    "sample_count",
+    "total_weight_kg",
+    "feed_product",
+    "quantity_kg",
+    "live_weight_kg",
+    "sellable_weight_kg",
+    "from_exclusive",
+    "journal_line_id",
+    "cost_kind",
+    "expense_report_id",
+    "allocation_basis",
+  ],
   source_observation: [
     "date",
     "business_date",
@@ -156,6 +343,17 @@ export const preparationTargetFields: Record<
     "description",
     "name",
     "product_label",
+    "internal_reference",
+    "barcode",
+    "shop",
+    "sale_date",
+    "sold_quantity",
+    "sale_unit_price",
+    "sale_amount",
+    "currency_code",
+    "source_unit",
+    "sale_line_reference",
+    "sale_line_issuer",
     "category",
     "counterparty",
     "document_reference",
@@ -252,11 +450,22 @@ export function prunePreparationSection(
 export function savedPreparationRules(
   task: ChatImportTask,
 ): Record<string, ImportPreparationRules> {
-  return Object.fromEntries(
+  const rules: Record<string, ImportPreparationRules> = Object.fromEntries(
     (task.preparation?.files ?? []).map(
       ({ fileName, sourceSha256: _digest, ...options }) => [fileName, options],
     ),
   )
+  if (task.initialMode !== "assess_import") return rules
+  for (const { fileName } of task.files) {
+    if (rules[fileName]?.worksheetNames) continue
+    const worksheetNames = task.coverage?.files.flatMap((entry) =>
+      entry.fileName === fileName && entry.availableWorksheets && entry.worksheet !== null
+        ? [entry.worksheet]
+        : [],
+    )
+    if (worksheetNames?.length) rules[fileName] = { ...rules[fileName], worksheetNames }
+  }
+  return rules
 }
 
 function hasRules(options: ImportPreparationRules): boolean {
@@ -316,21 +525,35 @@ export function canSavePreparationRecipe(task: ChatImportTask): boolean {
     !!task.coverage?.complete &&
     !!task.preparation?.files.length &&
     task.preparation.files.every((file) => {
-      const coverage = task.coverage?.files.find(
-        (source) =>
-          source.fileName === file.fileName &&
-          source.sourceSha256 === file.sourceSha256,
-      )
+      const entries =
+        task.coverage?.files.filter(
+          (source) =>
+            source.fileName === file.fileName &&
+            source.sourceSha256 === file.sourceSha256 &&
+            source.status === "prepared",
+        ) ?? []
+      const coverage = entries[0]
+      const layout = file.worksheetNames
+        ? coverage?.workbookLayoutSha256
+        : coverage?.layoutSha256
       return (
-        coverage?.status === "prepared" &&
-        !!coverage.layoutSha256 &&
-        coverage.sections.some((section) => !!section.headerSha256) &&
+        !!layout &&
+        entries.length === (file.worksheetNames?.length ?? 1) &&
+        entries.every(
+          (entry) =>
+            (!file.worksheetNames ||
+              (entry.worksheet != null &&
+                file.worksheetNames.includes(entry.worksheet) &&
+                entry.workbookLayoutSha256 === layout)) &&
+            entry.sections.some((section) => !!section.headerSha256),
+        ) &&
         !!(
           file.delimiter ||
           file.decimalSeparator ||
           file.groupingSeparator ||
           file.dateOrder ||
-          file.sections?.length
+          file.sections?.length ||
+          file.worksheetNames?.length
         )
       )
     })
@@ -368,7 +591,12 @@ export function recipeMatchesPreparation(
       })
     return (
       identity(slot.options) ===
-      identity({ ...rules, expectedLayoutSha256: coverage!.layoutSha256! })
+      identity({
+        ...rules,
+        expectedLayoutSha256: (file.worksheetNames
+          ? coverage!.workbookLayoutSha256
+          : coverage!.layoutSha256)!,
+      })
     )
   })
 }

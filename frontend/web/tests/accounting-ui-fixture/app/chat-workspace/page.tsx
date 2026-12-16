@@ -43,6 +43,7 @@ function Workspace() {
   const historyEntries = threads.filter(entry => entry.archived === archived &&
     (!module || entry.moduleLabel === module) &&
     entry.title.toLowerCase().includes(search.toLowerCase()))
+  const newChat = () => { setThread(crypto.randomUUID()); setHistoryOpen(false) }
   const openAssistant = () => { setDocked(true); setTool("assistant") }
   const dockRequest = tool === "assistant" ? docked ? tool : null : notebookDocked ? tool : null
   return <DashboardWorkspace dockRequest={dockRequest} onOpenSearch={() => undefined}
@@ -60,6 +61,7 @@ function Workspace() {
       }}
       history={{
         open: historyOpen,
+        onNewChat: newChat,
         onToggle: () => setHistoryOpen(value => !value),
         title: selected?.title,
         archived: selected?.archived,
@@ -77,7 +79,7 @@ function Workspace() {
           modules={historyModules}
           onModuleChange={setModule}
           onSelect={entry => { setThread(entry.key); setHistoryOpen(false) }}
-          onNewChat={() => { setThread("new"); setHistoryOpen(false) }}
+          onNewChat={newChat}
           onBack={() => setHistoryOpen(false)}
         />,
       }}
@@ -87,7 +89,15 @@ function Workspace() {
       config={{ title: "Lumière Assistant", guideLibraryHref: "/documents/knowledge", welcomeMessage: "Explore your business, prepare a draft, or turn an insight into a report.", skills: [
         { id: "reconcile", label: "Reconcile accounts", description: "Compare bank activity with ledger entries.", icon: "check-square", keywords: ["bank", "match"], prompt: "Review reconciliation differences and prepare suggestions for review." },
       ] }}
-      onSendMessage={async (text) => ({ content: "Review the customer, invoice date, and line items before posting.\n\nThe invoice stays a draft until you confirm the action." + (text.includes("overflow") ? "\n\n" + "long-record-reference-".repeat(45) : "") })}
+      enableChatAttachments
+      onSendMessage={async (text, _turnId, files, retryOfTurnId) => {
+        if (text === "What is outstanding on invoice INV/2026/104?") {
+          return retryOfTurnId && files?.[0]?.name === "invoice.csv"
+            ? { content: "Outstanding balance: EUR 123.45" }
+            : { content: "Select an invoice or attach a source.", contextRecovery: "record_unavailable" }
+        }
+        return { content: "Review the customer, invoice date, and line items before posting.\n\nThe invoice stays a draft until you confirm the action." + (text.includes("overflow") ? "\n\n" + "long-record-reference-".repeat(45) : "") }
+      }}
     />
       <NotebookPanel open={tool === "notebook"} workspaceHost={container} docked={placement === "notebook"}
         onClose={() => setTool(null)} onDockToggle={canDock("notebook") ? () => setNotebookDocked(value => !value) : undefined} />

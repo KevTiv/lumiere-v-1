@@ -37,8 +37,8 @@ export function CrmDuplicateContacts({ organizationId, companyId, contacts }: Pr
   const mergeContacts = useMergeContacts(orgId, { companyId })
 
   const pairs = useMemo(
-    () => detectContactDuplicatePairs(contacts, companyId),
-    [contacts, companyId],
+    () => detectContactDuplicatePairs(contacts, { companyId, organizationId: orgId }),
+    [contacts, companyId, orgId],
   )
 
   const [mergePair, setMergePair] = useState<ContactDuplicatePair | null>(null)

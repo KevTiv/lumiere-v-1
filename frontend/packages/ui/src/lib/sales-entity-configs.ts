@@ -1,9 +1,11 @@
 import { entityColumnLayouts } from "./entity-column-layouts"
+import { saleOrderState, type SaleOrderStateId } from "@lumiere/erp-shared/state-registry"
+import { saleOrderLabels } from "@lumiere/i18n/state-labels"
 import type { TFunction } from "i18next"
 import { withReadOnlyStateBoard } from "./entity-state-board"
 import Link from "next/link"
 import { createElement } from "react"
-import type { EntityDetailConfig, EntityViewConfig, EntityTableConfig } from "./entity-view-types"
+import type { BadgeVariant, EntityDetailConfig, EntityViewConfig, EntityTableConfig } from "./entity-view-types"
 import { transfersTableConfig } from "./inventory-entity-configs"
 
 /** Legacy create-form names mapped to this list's canonical read projection. */
@@ -25,16 +27,9 @@ const saleStateBadges = (t: TFunction) => ({
     ToApprove: "outline",
     Sale: "default",
     Done: "default",
-    Cancel: "destructive",
-  },
-  badgeLabels: {
-    Draft: t("sales.salesOrders.states.Draft"),
-    Sent: t("sales.salesOrders.states.Sent"),
-    ToApprove: t("sales.salesOrders.states.ToApprove"),
-    Sale: t("sales.salesOrders.states.Sale"),
-    Done: t("sales.salesOrders.states.Done"),
-    Cancel: t("sales.salesOrders.states.Cancel"),
-  },
+    Cancelled: "destructive",
+  } satisfies Record<SaleOrderStateId, BadgeVariant>,
+  badgeLabels: saleOrderLabels.badges(t),
 }) as const
 
 const invoiceStatusBadges = (t: TFunction) => ({
@@ -53,10 +48,13 @@ const cashSummaryBadges = (
   group: "delivery" | "invoice" | "payment",
   variants: Record<string, "default" | "secondary" | "outline" | "destructive">,
 ) => ({
-  badgeVariants: variants,
-  badgeLabels: Object.fromEntries(
-    Object.keys(variants).map((value) => [value, t(`sales.salesOrders.cashSummary.${group}.${value}`)]),
-  ),
+  badgeVariants: { ...variants, unavailable: "outline" as const },
+  badgeLabels: {
+    ...Object.fromEntries(
+      Object.keys(variants).map((value) => [value, t(`sales.salesOrders.cashSummary.${group}.${value}`)]),
+    ),
+    unavailable: t("sales.workspace.amountUnavailable", { defaultValue: "Unavailable" }),
+  },
 })
 
 const deliverySummaryBadges = (t: TFunction) =>
@@ -206,14 +204,11 @@ export const saleOrdersTableConfig = (
           key: "state",
           label: t("sales.salesOrders.filters.state.label"),
           type: "select",
-          options: [
-            { value: "Draft", label: t("sales.salesOrders.filters.state.options.Draft") },
-            { value: "Sent", label: t("sales.salesOrders.filters.state.options.Sent") },
-            { value: "ToApprove", label: t("sales.salesOrders.filters.state.options.ToApprove") },
-            { value: "Sale", label: t("sales.salesOrders.filters.state.options.Sale") },
-            { value: "Done", label: t("sales.salesOrders.filters.state.options.Done") },
-            { value: "Cancel", label: t("sales.salesOrders.filters.state.options.Cancel") },
-          ],
+          options: saleOrderLabels.options(t),
+          normalizeValue: (value) => {
+            const state = saleOrderState.decode(value)
+            return state.kind === "known" ? state.id : value
+          },
         },
       ],
       columns: [
@@ -235,6 +230,7 @@ export const saleOrdersTableConfig = (
           label: t("sales.salesOrders.columns.state"),
           type: "status",
           sortable: true,
+          searchValues: saleOrderLabels.searchValues,
           ...saleStateBadges(t),
         },
         {
@@ -690,11 +686,12 @@ export const saleOrdersWithBoard = (
   config: EntityViewConfig,
   /** Same display name the table's reference column shows. */
   formatSaleOrderDisplayName?: (row: Record<string, unknown>) => string,
+  customGroupKeys: readonly string[] = [],
 ): EntityViewConfig =>
   withReadOnlyStateBoard(t, config, {
     groupKey: "state",
     pivot: {
-      groupKeys: ["state", "invoiceSummary", "deliverySummary", "paymentSummary"],
+      groupKeys: ["state", "invoiceSummary", "deliverySummary", "paymentSummary", ...customGroupKeys],
       measureKeys: ["amountTotal", "amountResidual"],
       currencyKey: "currencyId",
     },

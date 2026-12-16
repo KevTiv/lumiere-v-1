@@ -38,9 +38,10 @@ pub(crate) async fn read_ai_action_drafts(
 pub(crate) async fn read_ai_agent_runs(
     client: &StdbClient,
     organization_id: u64,
+    company_id: u64,
 ) -> Result<Vec<Value>, ApiError> {
     let sql = format!(
-                "SELECT id, organization_id, company_id, skill_id, run_key, status, summary, step_count, error_message, started_at, completed_at, create_date, write_date FROM ai_agent_run WHERE organization_id = {organization_id}"
+                "SELECT id, organization_id, company_id, skill_id, run_key, status, summary, step_count, error_message, started_at, completed_at, create_date, write_date FROM ai_agent_run WHERE organization_id = {organization_id} AND company_id = {company_id}"
             );
     let mut rows = client.query_sql(&sql).await.map_err(ApiError::internal)?;
     sort_rows_by_id_desc(&mut rows);
@@ -113,21 +114,6 @@ pub(crate) async fn read_ai_skill_test_runs(
     let sql = format!(
                 "SELECT id, organization_id, company_id, skill_id, skill_version_id, fixture_id, certification_request_id, runtime_profile_id, certification_environment_id, status, output_fingerprint, source_hash, manifest_hash, fixture_hash, runtime_hash, environment_hash, policy_snapshot_hash, execution_evidence_hash, executor_run_id, failure_kind, failure_reason, executed_at, metadata FROM ai_skill_certification_evidence WHERE organization_id = {organization_id}"
             );
-    let mut rows = client.query_sql(&sql).await.map_err(ApiError::internal)?;
-    sort_rows_by_id_desc(&mut rows);
-    return Ok(rows);
-}
-
-pub(super) async fn read_ai_action_drafts_inbox(
-    client: &StdbClient,
-    organization_id: u64,
-) -> Result<Vec<Value>, ApiError> {
-    // `ai_action_draft` has `organization_id`; `company_id IN (...)` is redundant and
-    // SpacetimeDB SQL does not support `IN` clauses. Scope by org only.
-    // HTTP SQL does not support server-side ordering on this table — sort in Rust.
-    let sql = format!(
-        "SELECT id, organization_id, company_id, status, reducer_name, params_json, summary, confidence, elevated, warnings_json, source_query, ui_context_json, proposed_by, reviewed_by, reviewed_at, reject_reason, executed_at, execution_error, execution_record_id, expires_at, create_date, write_date, metadata FROM ai_action_draft WHERE organization_id = {organization_id} AND status = 'pending'"
-    );
     let mut rows = client.query_sql(&sql).await.map_err(ApiError::internal)?;
     sort_rows_by_id_desc(&mut rows);
     return Ok(rows);

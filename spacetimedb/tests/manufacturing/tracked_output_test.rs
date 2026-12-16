@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use spacetimedb::{ReducerContext, Table};
 
+use crate::core::reference::{uom, UOM};
 use crate::inventory::product::{product, Product};
 use crate::inventory::stock::{stock_move, stock_quant, StockQuant};
 use crate::inventory::tracking::{
@@ -20,10 +21,12 @@ use crate::manufacturing::bill_of_materials::{
     CreateBomByproductParams, CreateBomParams, MrpBomByproduct,
 };
 use crate::manufacturing::manufacturing_orders::{
-    confirm_manufacturing_order, consume_mo_materials, create_manufacturing_order,
-    finish_manufacturing_order_with_tracking, mrp_production, produce_manufacturing_order,
-    scrap_manufacturing_material, scrap_tracked_manufacturing_output, start_manufacturing_order,
+    cancel_manufacturing_order, check_mo_availability, confirm_manufacturing_order,
+    consume_mo_materials, create_manufacturing_order, finish_manufacturing_order_with_tracking,
+    mrp_production, produce_manufacturing_order, scrap_manufacturing_material,
+    scrap_tracked_manufacturing_output, start_manufacturing_order, update_manufacturing_order,
     CreateMrpProductionParams, FinishManufacturingTrackingParams, ManufacturingByproductTracking,
+    UpdateManufacturingOrderParams,
 };
 use crate::test_harness::{ensure_test_superuser, OrgFixture};
 use crate::types::BomType;
@@ -377,6 +380,7 @@ pub fn run_manufacturing_tracked_output_test(ctx: &ReducerContext) -> Result<(),
     {
         return Err("serial scrap replay changed effects".to_string());
     }
+    test_farm_actual_lot_consumption(ctx)?;
     test_material_wastage(ctx)?;
     test_serial_primary_lot_byproduct(ctx)?;
     Ok(())
@@ -908,5 +912,226 @@ fn test_material_wastage(ctx: &ReducerContext) -> Result<(), String> {
     {
         return Err("material scrap after consumption was accepted".to_string());
     }
+    Ok(())
+}
+
+fn test_farm_actual_lot_consumption(ctx: &ReducerContext) -> Result<(), String> {
+    let fixture = OrgFixture::seed_minimal(ctx)?;
+    let primary = ctx
+        .db
+        .product()
+        .id()
+        .find(&fixture.product_id)
+        .ok_or("farm output product fixture missing")?;
+    let count_unit = ctx
+        .db
+        .uom()
+        .id()
+        .find(&primary.uom_id)
+        .ok_or("farm count unit fixture missing")?;
+    let count_unit = ctx.db.uom().id().update(UOM {
+        symbol: "ea".into(),
+        is_reference_unit: true,
+        ..count_unit
+    });
+    let count_unit_id = count_unit.id;
+    let kg = ctx.db.uom().insert(UOM {
+        id: 0,
+        name: "Kilogram".into(),
+        symbol: "kg".into(),
+        is_reference_unit: true,
+        ..count_unit
+    });
+    let primary = ctx.db.product().id().update(Product {
+        uom_id: kg.id,
+        tracking: "lot".to_string(),
+        ..primary
+    });
+    let primary_id = primary.id;
+    let live = ctx.db.product().insert(Product {
+        id: 0,
+        name: "Live flock fixture".into(),
+        uom_id: count_unit_id,
+        tracking: "lot".into(),
+        ..primary
+    });
+    let live_lot = create_lot(ctx, &fixture, live.id, "Live flock lot")?;
+    let another_lot = create_lot(ctx, &fixture, live.id, "Separate flock lot")?;
+    let output_lot = create_lot(ctx, &fixture, primary_id, "Processed flock lot")?;
+    let base = ctx
+        .db
+        .stock_quant()
+        .quant_by_product()
+        .filter(&primary_id)
+        .find(|row| row.company_id == fixture.company_id && row.location_id == fixture.location_id)
+        .ok_or("farm source quant fixture missing")?;
+    let source = ctx.db.stock_quant().insert(StockQuant {
+        id: 0,
+        product_id: live.id,
+        lot_id: Some(live_lot),
+        quantity: 100.0,
+        available_quantity: 100.0,
+        reserved_quantity: 0.0,
+        inventory_quantity: 100.0,
+        value: 100.0 * base.cost,
+        ..base.clone()
+    });
+    let untouched = ctx.db.stock_quant().insert(StockQuant {
+        id: 0,
+        lot_id: Some(another_lot),
+        ..source.clone()
+    });
+    let bom = create_test_bom(
+        ctx,
+        &fixture,
+        primary_id,
+        vec![BomLineInput {
+            product_id: live.id,
+            product_qty: 1.0,
+            product_uom_id: live.uom_id,
+            sequence: 1,
+            manual_consumption: false,
+            attachments_count: 0,
+            operation_id: None,
+            child_bom_id: None,
+            bom_product_template_attribute_value_ids: Vec::new(),
+            possible_bom_product_template_attribute_value_ids: Vec::new(),
+            metadata: None,
+        }],
+    )?;
+    // Before the farm-specific order, a normal order should use the first
+    // expiring lot. Expiry after reservation cannot silently reroute consumption.
+    let org = fixture.organization_id;
+    let company = fixture.company_id;
+    let plain = create_test_mo(ctx, &fixture, bom, "RESERVE-EARLIEST-LOT")?;
+    let expiring = ctx
+        .db
+        .stock_production_lot()
+        .id()
+        .find(&another_lot)
+        .ok_or("expiring component lot missing")?;
+    let expiring = ctx
+        .db
+        .stock_production_lot()
+        .id()
+        .update(StockProductionLot {
+            expiration_date: Some(ctx.timestamp + Duration::from_secs(3600)),
+            ..expiring
+        });
+    let reserved = |id| {
+        ctx.db
+            .stock_quant()
+            .id()
+            .find(&id)
+            .map(|quant| quant.reserved_quantity)
+    };
+    confirm_manufacturing_order(ctx, org, company, plain)?;
+    check_mo_availability(ctx, org, company, plain)?;
+    if reserved(untouched.id) != Some(1.0) || reserved(source.id) != Some(0.0) {
+        return Err("material reservation ignored the earliest eligible expiry".into());
+    }
+    ctx.db
+        .stock_production_lot()
+        .id()
+        .update(StockProductionLot {
+            expiration_date: Some(ctx.timestamp),
+            ..expiring
+        });
+    start_manufacturing_order(ctx, org, company, plain)?;
+    if consume_mo_materials(ctx, org, company, plain).is_ok() || reserved(untouched.id) != Some(1.0)
+    {
+        return Err("expiry allowed material substitution or lost the original reservation".into());
+    }
+    cancel_manufacturing_order(ctx, org, company, plain)?;
+    if reserved(untouched.id) != Some(0.0) {
+        return Err("cancellation failed to release the expired component lot".into());
+    }
+
+    let mo = create_test_mo(ctx, &fixture, bom, "FARM-ACTUAL-LOT")?;
+    update_manufacturing_order(ctx, fixture.organization_id, fixture.company_id, mo, UpdateManufacturingOrderParams {
+        product_qty: Some(120.0), date_planned_start: None, date_planned_finished: None, date_deadline: None, origin: None,
+        metadata: Some(Some(serde_json::json!({"farm_processing_v1": {
+            "liveLotId": live_lot.to_string(), "outputLotId": output_lot.to_string(), "farmEventId":"13", "headcount": 80,
+        }}).to_string())),
+    })?;
+    confirm_manufacturing_order(ctx, fixture.organization_id, fixture.company_id, mo)?;
+    start_manufacturing_order(ctx, fixture.organization_id, fixture.company_id, mo)?;
+    produce_manufacturing_order(ctx, fixture.organization_id, fixture.company_id, mo, 120.0)?;
+    let tracking = FinishManufacturingTrackingParams {
+        lot_id: Some(output_lot),
+        serial_id: None,
+        byproducts: vec![],
+    };
+    reject_close_without_effect(
+        ctx,
+        &fixture,
+        mo,
+        FinishManufacturingTrackingParams {
+            lot_id: Some(another_lot),
+            ..tracking.clone()
+        },
+        0,
+    )?;
+    let quantity = |id| {
+        ctx.db
+            .stock_quant()
+            .id()
+            .find(&id)
+            .map(|quant| quant.quantity)
+    };
+    if quantity(source.id) != Some(100.0) {
+        return Err("unapproved farm output changed live stock".into());
+    }
+    check_mo_availability(ctx, fixture.organization_id, fixture.company_id, mo)?;
+    if reserved(source.id) != Some(80.0) || reserved(untouched.id) != Some(0.0) {
+        return Err("farm reservation must use exact lot and headcount".into());
+    }
+    finish_manufacturing_order_with_tracking(
+        ctx,
+        fixture.organization_id,
+        fixture.company_id,
+        mo,
+        tracking.clone(),
+    )?;
+    let order = ctx
+        .db
+        .mrp_production()
+        .id()
+        .find(&mo)
+        .ok_or("farm processing order missing")?;
+    let [input_move] = order.move_raw_ids.as_slice() else {
+        return Err("farm processing did not own one live move".into());
+    };
+    let [output_move] = order.move_finished_ids.as_slice() else {
+        return Err("farm processing did not own one output move".into());
+    };
+    let input = ctx
+        .db
+        .stock_move()
+        .id()
+        .find(input_move)
+        .ok_or("farm live move missing")?;
+    let output = ctx
+        .db
+        .stock_move()
+        .id()
+        .find(output_move)
+        .ok_or("farm processed move missing")?;
+    if order.reservation_state != "consumed"
+        || reserved(source.id) != Some(0.0)
+        || !input.is_done
+        || input.lot_id != Some(live_lot)
+        || input.quantity_done != 80.0
+        || !output.is_done
+        || output.lot_id != Some(output_lot)
+        || output.quantity_done != 120.0
+        || quantity(source.id) != Some(20.0)
+        || quantity(untouched.id) != Some(100.0)
+    {
+        return Err(
+            "farm processing did not conserve the exact live lot and measured output".into(),
+        );
+    }
+    reject_close_without_effect(ctx, &fixture, mo, tracking, 2)?;
     Ok(())
 }

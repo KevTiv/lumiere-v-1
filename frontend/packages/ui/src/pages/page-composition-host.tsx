@@ -37,7 +37,7 @@ export const PageCompositionActionTargetProvider =
 
 export function usePageCompositionActionSlot() {
   const [target, setTarget] = useState<HTMLDivElement | null>(null);
-  return { target, slot: <div ref={setTarget} className="contents" /> };
+  return { target, slot: <div ref={setTarget} className="contents" data-ui="page-composition-action-slot" /> };
 }
 
 const PageCompositionHostContext =

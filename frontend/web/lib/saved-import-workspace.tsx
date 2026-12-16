@@ -1,9 +1,16 @@
 "use client"
 
+import { supportsSavedNativeImport } from "@lumiere/query-hooks/hooks/csv-import-request"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useTranslation } from "@lumiere/i18n"
+import { Badge } from "@lumiere/ui/components/badge"
+import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
+import { useImportReviewCheckpoint } from "./use-import-review-checkpoint"
+import { heldShopSalesRunId, savedImportGoal, savedImportOperatorState, savedImportQueueLabel } from "./saved-import-operator"
+import { useSavedImportRuns } from "./use-saved-import-runs"
 import { ChatDecisionCard } from "@lumiere/ui"
+import { importTaskNextView } from "@lumiere/ui/ai-chat/import-task-status-card"
 import { FileIdentity } from "@lumiere/ui/components/file-identity"
 import { Button } from "@lumiere/ui/components/button"
 import {
@@ -27,6 +34,8 @@ import { importWorkflowKey, useImportWorkflow } from "./use-import-workflow"
 import {
   importTaskHref,
   isImportTaskView,
+  pendingImportReviewId,
+  pendingImportReviews,
   type ImportTaskView,
 } from "./import-task-navigation"
 import {
@@ -34,15 +43,25 @@ import {
   type SavedImportScope,
 } from "./use-saved-import-task"
 import type { ReviewedImportSource } from "./import-review-model"
-import type { ChatImportTask } from "./chat-import-task"
+import {
+  canPrepareInspectedImport,
+  chatImportReceiptKey,
+  type ChatImportTask,
+} from "./chat-import-task"
 import { DocumentViewerDialog } from "../components/document-viewer-dialog"
+import { ImportTaskHandoff } from "./import-task-handoff"
 import { ImportPreparationPanel } from "./import-preparation-panel"
+import type { ImportPreparationSection } from "./import-preparation"
+import { SavedImportTrace } from "./saved-import-trace"
 
 export function SavedImportWorkspace({
   scope,
   taskId,
   view,
   initialReviewId,
+  reviewFilter,
+  resumeAtNextStep = false,
+  preparationTarget,
   inspectionOnly = false,
   onNavigate,
   onBack,
@@ -53,8 +72,11 @@ export function SavedImportWorkspace({
   taskId: string
   view: ImportTaskView
   initialReviewId?: string
+  reviewFilter?: "needs_review"
+  resumeAtNextStep?: boolean
+  preparationTarget?: ImportPreparationSection["targetEntity"]
   inspectionOnly?: boolean
-  onNavigate: (view: ImportTaskView, reviewId?: string) => void
+  onNavigate: (view: ImportTaskView, reviewId?: string, reviewFilter?: "needs_review") => void
   onBack: () => void
   onTaskChange: (task: ChatImportTask) => void
   onTaskFocus?: (task: ChatImportTask) => void
@@ -63,17 +85,40 @@ export function SavedImportWorkspace({
   const queryClient = useQueryClient()
   const saved = useSavedImportTask(scope, taskId)
   const task = saved.task
+  const companies = useCompanies(scope.organizationId, !!task)
+  const company = companies.isSuccess ? companies.data.find(row => String(row.id) === String(scope.companyId))?.name : undefined
+  const runs = useSavedImportRuns(scope, taskId, task?.status === "needs_review")
+  const runProgress = runs.isSuccess ? runs.data ?? undefined : undefined
+  const runStamp = runProgress?.runs.map(run => `${run.id}:${run.status}`).join(",")
+  const previousRunStamp = useRef<string | undefined>(undefined)
   const workflowScope = {
     organizationId: scope.organizationId,
     companyId: scope.companyId,
     taskId,
   }
-  const workflow = useImportWorkflow(scope.identity, workflowScope, !!task)
+  const canReview = task?.handoff?.canReview ?? true
+  const workflow = useImportWorkflow(scope.identity, workflowScope, !!task && canReview)
   const workflowData = workflow.isError ? undefined : workflow.data
+  const checkpoint = useImportReviewCheckpoint(scope, taskId, !!task && canReview)
+  const checkpointReview = checkpoint.isSuccess && checkpoint.data.status === "saved"
+    ? checkpoint.data.checkpoint?.reviewId : undefined
+  const [autoResumeReview, setAutoResumeReview] = useState<string | undefined>(undefined)
+  useEffect(() => {
+    if (!runStamp || previousRunStamp.current === runStamp) return
+    const previous = previousRunStamp.current
+    previousRunStamp.current = runStamp
+    if (previous && runProgress?.runs.some(run => !["queued", "running"].includes(run.status))) {
+      void queryClient.invalidateQueries({
+        queryKey: importWorkflowKey(scope.identity, { organizationId: scope.organizationId, companyId: scope.companyId, taskId }),
+      })
+    }
+  }, [queryClient, runProgress, runStamp, scope.identity, scope.organizationId, scope.companyId, taskId])
   useEffect(() => {
     if (task) onTaskFocus?.(task)
   }, [task, onTaskFocus])
   const [reviewId, setReviewId] = useState(initialReviewId)
+  const [heldRunId, setHeldRunId] = useState<string>()
+  useEffect(() => setReviewId(initialReviewId), [initialReviewId])
   const [executionView, setExecutionView] = useState<"preview" | "results">(
     view === "results" ? "results" : "preview",
   )
@@ -86,6 +131,7 @@ export function SavedImportWorkspace({
     (file) => file.managedSelection,
   )
   const managedSelection = managedSource?.managedSelection
+  const managedDocument = task?.managedDocument ?? managedSelection
   const [continuationBlock, setContinuationBlock] =
     useState<GuidedImportContinuationBlock>(null)
   const lastContinuationBlock = useRef<GuidedImportContinuationBlock>(null)
@@ -114,15 +160,19 @@ export function SavedImportWorkspace({
   )
   const wizard = useRef<GuidedImportWizardHandle>(null)
   const heading = useRef<HTMLHeadingElement>(null)
+  const handoffPanel = useRef<HTMLDivElement>(null)
   const reviews = task?.reviews
+  const pendingReviews = pendingImportReviews(reviews)
   const allowedReviewIds = useMemo(
     () => reviews?.map((review) => review.id) ?? [],
     [reviews],
   )
-  const selectedReviewId =
-    reviewId && allowedReviewIds.includes(reviewId)
-      ? reviewId
-      : allowedReviewIds[0]
+  const eligibleCheckpointReview = checkpointReview && allowedReviewIds.includes(checkpointReview) ? checkpointReview : undefined
+  const selectedReviewId = reviewId && allowedReviewIds.includes(reviewId)
+    ? reviewId
+    : ((!initialReviewId && view !== "preview" ? eligibleCheckpointReview : undefined) ??
+      (view === "preview" ? reviews?.find(review => review.confirmed > 0)?.id : pendingImportReviewId(reviews)) ??
+      allowedReviewIds[0])
   const counts = useMemo(
     () =>
       (reviews ?? []).reduce(
@@ -136,10 +186,54 @@ export function SavedImportWorkspace({
       ),
     [reviews],
   )
-  const allowImport =
-    !inspectionOnly &&
+  const preparationApproved =
     task?.decision.status === "approved" &&
     task.decision.selectedOptionId === "prepare_import"
+  const allowImport = !inspectionOnly && canReview && preparationApproved
+  const nextView = importTaskNextView({
+    preparationStatus:
+      inspectionOnly && task?.status === "needs_review"
+        ? "inspection_ready"
+        : (task?.status ?? "saved"),
+    sourceRows: {
+      total: counts.total,
+      ready: counts.confirmed,
+      held: counts.pending,
+      excluded: counts.excluded,
+    },
+    hasPreparedProposal: !!workflowData?.proposals.some(
+      (proposal) => proposal.status === "prepared",
+    ),
+    hasResults: !!(
+      workflowData?.proposals.some(
+        (proposal) => proposal.approvedAt !== null,
+      ) ||
+      workflowData?.nativeResults.length ||
+      workflowData?.backfilledRecords?.some((result) => result.count > 0) ||
+      workflowData?.farmResults?.some((result) => result.count > 0)
+    ),
+  })
+  const nextDecisionReviewId = (!initialReviewId ? eligibleCheckpointReview : undefined) ??
+    pendingImportReviewId(reviews) ?? selectedReviewId
+  const nextReviewId = nextView === "preview"
+    ? reviews?.find(item => item.confirmed > 0)?.id ?? selectedReviewId : nextDecisionReviewId
+  const resumeView = !initialReviewId && eligibleCheckpointReview ? "decisions"
+    : runProgress?.runs.length ? "results" : nextView
+  const resumeReviewId = resumeView === "decisions" ? nextDecisionReviewId : nextReviewId
+  useEffect(() => {
+    if (!resumeAtNextStep || !task || saved.busy || !canReview ||
+        (!initialReviewId && checkpoint.isPending) || workflow.isPending || workflow.isFetching ||
+        (task.status === "needs_review" && runs.isPending)) return
+    if (!allowImport && (resumeView === "preview" || resumeView === "results")) return
+    if (resumeView === "decisions" && !initialReviewId && resumeReviewId === eligibleCheckpointReview) {
+      setAutoResumeReview(eligibleCheckpointReview)
+    }
+    onNavigate(resumeView, resumeReviewId)
+  }, [
+    resumeAtNextStep, task, saved.busy, initialReviewId, checkpoint.isPending,
+    eligibleCheckpointReview, workflow.isPending, workflow.isFetching, runs.isPending,
+    allowImport, canReview, resumeView, resumeReviewId, onNavigate,
+  ])
   useEffect(() => {
     if (view === "preview" || view === "results") setExecutionView(view)
   }, [view])
@@ -148,19 +242,30 @@ export function SavedImportWorkspace({
     nextView: ImportTaskView,
     nextReviewId = selectedReviewId,
     focus = false,
+    filter?: "needs_review",
   ) => {
     if (nextView === "preview" || nextView === "results")
       setExecutionView(nextView)
+    if (nextView !== "trace") setHeldRunId(undefined)
     if (nextReviewId) setReviewId(nextReviewId)
-    onNavigate(nextView, nextReviewId)
+    onNavigate(nextView, nextReviewId, filter)
     if (focus) heading.current?.focus()
   }
   const continueImport = async (source: ReviewedImportSource) => {
     if (!allowImport) return
-    if (await wizard.current?.continueFromReview(source)) {
+    const trackedTask = supportsSavedNativeImport(source.targetEntity)
+      ? taskId
+      : undefined
+    if (await wizard.current?.continueFromReview(source, trackedTask)) {
       setNativePreview(true)
       navigate("preview", selectedReviewId, true)
     }
+  }
+  const refreshTask = () => {
+    void saved.reload()
+    void queryClient.invalidateQueries({
+      queryKey: chatImportReceiptKey(scope, taskId),
+    })
   }
 
   if (!task)
@@ -195,39 +300,55 @@ export function SavedImportWorkspace({
       </section>
     )
 
-  const hasSavedExecution = !!(
-    workflowData?.proposals.some((proposal) => proposal.approvedAt !== null) ||
-    workflowData?.nativeResults.length
-  )
-  const nextView: ImportTaskView =
-    task.status === "awaiting_decision" || !reviews?.length
-      ? "sources"
-      : counts.pending > 0 || !allowImport
-        ? "decisions"
-        : hasSavedExecution
-          ? "results"
-          : "preview"
-  const nextLabel =
-    nextView === "sources"
-      ? t("settings.importTask.nextSources", {
-          defaultValue: "Review files and choose an action",
-        })
-      : nextView === "decisions"
-        ? t("settings.importTask.nextDecisions", {
-            defaultValue: "Review source decisions",
-          })
-        : nextView === "results"
-          ? t("settings.importTask.nextResults", {
-              defaultValue: "Continue to ERP results",
-            })
-          : t("settings.importTask.nextPreview", {
-              defaultValue: "Review ERP options",
-            })
+  const canPrepare =
+    !inspectionOnly && !saved.pointer && canPrepareInspectedImport(task)
+  const { action, queue } = savedImportOperatorState({
+    task, progress: runProgress, workflow: workflowData, pendingAnswer: !!saved.pointer,
+    runCheckFailed: runs.isError, canPrepare, nextView,
+  })
+  const primaryLabel = {
+    check: t("settings.importOperator.checkResult"),
+    handoff: t("settings.importOperator.openHandoff"),
+    prepare: t("aiChat.import.approvePreparation"),
+    resume: preparationApproved ? t("aiChat.import.resume") : t("aiChat.import.resumeInspection"),
+    sources: t("settings.importTask.nextSources"),
+    decisions: t("settings.importTask.nextDecisions"),
+    preview: t("settings.importTask.nextPreview"),
+    results: t("settings.importOperator.openResults"),
+    trace: t("settings.importTrace.title"),
+  }[action]
+  const canTrace = allowImport && task.reviews.length > 0
+  const heldRun = canTrace && view !== "trace" ? heldShopSalesRunId(runProgress) : undefined
+  const canOpenStage = canReview && ((action !== "preview" && action !== "results") || allowImport)
+  const showPrimary = action === "check" || action === "handoff" ||
+    (canOpenStage && (action === "prepare" || action === "resume" || action !== view))
+  const checkSavedResult = () => {
+    refreshTask()
+    if (canReview) void workflow.refetch()
+    if (task.status === "needs_review") void runs.refetch()
+  }
+  const runPrimaryAction = () => {
+    switch (action) {
+      case "check": checkSavedResult(); break
+      case "handoff": handoffPanel.current?.focus(); break
+      case "prepare":
+        void saved.answer({
+          requestId: task.decision.id, expectedRevision: task.decision.revision, optionId: "prepare_import",
+        }).catch(() => undefined)
+        break
+      case "resume": void saved.resume().catch(() => undefined); break
+      default:
+        if (action === "decisions" && !initialReviewId && eligibleCheckpointReview) setAutoResumeReview(eligibleCheckpointReview)
+        navigate(action, action === "decisions" ? nextDecisionReviewId : nextReviewId, true)
+    }
+  }
+  const verifiedRows = runProgress?.coverage.verifiedRowCount ?? 0
+  const latestRun = runProgress?.runs[0]
 
   return (
     <section
       id="import-task"
-      className="min-w-0 space-y-4"
+      className="min-w-0 space-y-(--section-gap)"
       aria-busy={saved.busy}
       data-testid="saved-import-workspace"
     >
@@ -236,15 +357,22 @@ export function SavedImportWorkspace({
           <h2
             ref={heading}
             tabIndex={-1}
-            className="text-lg font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="break-words text-lg font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            {t("settings.importTask.title", { defaultValue: "Saved import" })}
+            {savedImportGoal(t, task, workflowData)}
           </h2>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+            {task.status === "needs_review" && runs.isPending
+              ? <span className="text-muted-foreground">{t("settings.importOperator.checkingResult")}</span>
+              : <Badge variant="outline" data-import-queue={queue}>{savedImportQueueLabel(t, queue)}</Badge>}
+            <span>{company || t("settings.importOperator.company", { id: scope.companyId })}</span>
+          </div>
           <p className="text-sm text-muted-foreground">
             {t("settings.importTask.originalFiles", {
               defaultValue: "{{count}} original files",
               count: task.files.length,
             })}
+            {managedDocument && <> · {t("settings.importOperator.sourceVersion", { id: managedDocument.versionId })}</>}
           </p>
           <a
             className="text-sm underline underline-offset-4"
@@ -271,33 +399,61 @@ export function SavedImportWorkspace({
               defaultValue: "Back to saved imports",
             })}
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={saved.busy}
-            onClick={() => {
-              void saved.reload()
-              void workflow.refetch()
-            }}
-          >
+          {action !== "check" && <Button type="button" variant="outline" disabled={saved.busy} onClick={checkSavedResult}>
             {t("common.refresh", { defaultValue: "Refresh" })}
-          </Button>
-          <Button
+          </Button>}
+          {heldRun && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={saved.busy}
+              data-testid="saved-import-trace-held"
+              onClick={() => {
+                setHeldRunId(heldRun)
+                navigate("trace")
+              }}
+            >
+              {t("settings.importTrace.traceHeld")}
+            </Button>
+          )}
+          {showPrimary && <Button
             type="button"
-            disabled={saved.busy}
-            onClick={() => navigate(nextView, selectedReviewId, true)}
+            disabled={saved.busy || (action === "check" && (workflow.isFetching || runs.isFetching))}
+            onClick={runPrimaryAction}
+            data-testid="saved-import-primary-action"
           >
-            {nextLabel}
-          </Button>
+            {primaryLabel}
+          </Button>}
         </div>
       </header>
-      <ImportTaskProgress
+      {task.handoff && (
+        <div ref={handoffPanel} tabIndex={-1} className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <ImportTaskHandoff
+            key={`${scope.identity}:${scope.companyId}:${taskId}:${task.handoff.revision}`}
+            scope={scope}
+            taskId={taskId}
+            handoff={task.handoff}
+            disabled={saved.busy}
+            onChange={() => void saved.reload()}
+          />
+        </div>
+      )}
+      {verifiedRows > 0 && <p className="text-sm" role="status">{t("settings.importOperator.verifiedSourceRows", { rows: verifiedRows })}</p>}
+      {latestRun && (latestRun.failedRows > 0 || latestRun.heldRows > 0) && (
+        <p className="text-sm text-muted-foreground" role="status">{t("settings.importOperator.latestRunExceptions", { failed: latestRun.failedRows, held: latestRun.heldRows })}</p>
+      )}
+      {queue === "running" && <p className="text-sm text-muted-foreground" role="status">{t("settings.importOperator.serverRunning")}</p>}
+      {runs.isError && <p className="text-sm text-muted-foreground" role="status">{t("settings.importOperator.runUnavailable")}</p>}
+      {queue === "needs-me" && runProgress?.runs.some(run => ["partial", "failed", "blocked"].includes(run.status)) && (
+        <p className="text-sm text-muted-foreground" role="status">{t("settings.importOperator.runNeedsAttention")}</p>
+      )}
+      {canReview && <ImportTaskProgress
         files={task.files.length}
         rows={counts}
         workflow={workflowData}
         resultsAvailable={allowImport}
         onNavigate={(next) => navigate(next, selectedReviewId, true)}
-      />
+      />}
       {saved.busy ? (
         <p role="status" className="text-sm">
           {t("settings.importTask.checking", {
@@ -307,7 +463,7 @@ export function SavedImportWorkspace({
       ) : null}
       <Tabs
         value={
-          !allowImport && (view === "preview" || view === "results")
+          !canReview || (!allowImport && (view === "preview" || view === "results")) || (view === "trace" && !canTrace)
             ? "sources"
             : view
         }
@@ -324,7 +480,7 @@ export function SavedImportWorkspace({
           <TabsTrigger value="sources">
             {t("settings.importTask.sources", { defaultValue: "Sources" })}
           </TabsTrigger>
-          <TabsTrigger value="decisions">
+          <TabsTrigger value="decisions" disabled={!canReview}>
             {t("settings.importTask.decisions", { defaultValue: "Decisions" })}
           </TabsTrigger>
           <TabsTrigger value="preview" disabled={!allowImport}>
@@ -333,50 +489,56 @@ export function SavedImportWorkspace({
           <TabsTrigger value="results" disabled={!allowImport}>
             {t("settings.importTask.results", { defaultValue: "ERP results" })}
           </TabsTrigger>
+          {canTrace && <TabsTrigger value="trace">{t("settings.importTrace.title")}</TabsTrigger>}
         </TabsList>
-        <TabsContent value="sources" keepMounted className="space-y-4">
-          <ImportDestinationSupport
+        <TabsContent value="sources" keepMounted className="space-y-(--section-gap)">
+          {canReview && <ImportDestinationSupport
             capabilities={workflowData?.capabilities}
             failed={workflow.isError}
             onRetry={() => void workflow.refetch()}
-          />
-          {managedSelection && (
+          />}
+          {managedDocument && (
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <p>
-                {t("documents.viewer.savedSelection", {
-                  defaultValue:
-                    "Selected source · {{sheet}} · R{{firstRow}}C{{firstColumn}}:R{{lastRow}}C{{lastColumn}}",
-                  sheet: managedSelection.sheetName,
-                  firstRow: managedSelection.firstRow,
-                  lastRow: managedSelection.lastRow,
-                  firstColumn: managedSelection.firstColumn,
-                  lastColumn: managedSelection.lastColumn,
-                })}
+                {managedSelection
+                  ? t("documents.viewer.savedSelection", {
+                      defaultValue:
+                        "Selected source · {{sheet}} · R{{firstRow}}C{{firstColumn}}:R{{lastRow}}C{{lastColumn}}",
+                      sheet: managedSelection.sheetName,
+                      firstRow: managedSelection.firstRow,
+                      lastRow: managedSelection.lastRow,
+                      firstColumn: managedSelection.firstColumn,
+                      lastColumn: managedSelection.lastColumn,
+                    })
+                  : t("documents.viewer.savedDocumentVersion", {
+                      defaultValue: "Source saved from Documents",
+                    })}
               </p>
-              <Button
+              {(task.handoff?.canManage ?? true) && <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() =>
                   setSourcePreview({
-                    documentId: managedSelection.documentId,
-                    versionId: managedSelection.versionId,
+                    documentId: managedDocument.documentId,
+                    versionId: managedDocument.versionId,
                   })
                 }
               >
                 {t("documents.viewer.openSourceVersion", {
                   defaultValue: "Open source version",
                 })}
-              </Button>
+              </Button>}
             </div>
           )}
           {sourcePreview &&
-            managedSelection?.documentId === sourcePreview.documentId &&
-            managedSelection.versionId === sourcePreview.versionId && (
+            managedDocument?.documentId === sourcePreview.documentId &&
+            managedDocument.versionId === sourcePreview.versionId && (
               <DocumentViewerDialog
                 organizationId={BigInt(scope.organizationId)}
                 documentId={sourcePreview.documentId}
                 versionId={sourcePreview.versionId}
+                recordHref={`/documents/${sourcePreview.documentId}?tab=versions`}
                 onOpenChange={(open) => {
                   if (!open) setSourcePreview(null)
                 }}
@@ -519,7 +681,11 @@ export function SavedImportWorkspace({
             />
           ) : (
             <p className="text-sm text-muted-foreground">
-              {allowImport
+              {task.initialMode === "assess_import"
+                ? (task.status === "saved" && task.backgroundPreparation
+                  ? t("aiChat.import.assessmentPending", { defaultValue: "Files saved · preparing assessment" })
+                  : t("aiChat.import.assessmentReview", { defaultValue: "Review the proposed records before confirming an import." }))
+                : preparationApproved
                 ? t("aiChat.import.preparationApproved", {
                     defaultValue:
                       "You approved import preparation. Creating business records still requires a separate review and confirmation.",
@@ -529,6 +695,18 @@ export function SavedImportWorkspace({
                       "You approved inspection only. No business-record import was authorized.",
                   })}
             </p>
+          )}
+          {task.handoff && task.decisionHistory.some((answer) => answer.actor) && (
+            <details className="text-sm">
+              <summary className="cursor-pointer">{t("settings.importHandoff.decisionActors")}</summary>
+              <ul className="mt-2 space-y-1">
+                {task.decisionHistory.filter((answer) => answer.actor).map((answer) => (
+                  <li key={answer.decisionId} className="break-all">
+                    {t("settings.importHandoff.decisionActor", { revision: answer.revision, actor: answer.actor })}
+                  </li>
+                ))}
+              </ul>
+            </details>
           )}
           {task.decisionHistory.some(
             (answer) => answer.optionId === "other",
@@ -545,27 +723,10 @@ export function SavedImportWorkspace({
               {task.decision.otherText}
             </p>
           ) : null}
-          {task.status === "saved" ? (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={saved.busy}
-              onClick={() => {
-                void saved.resume().catch(() => undefined)
-              }}
-            >
-              {allowImport
-                ? t("aiChat.import.resume", {
-                    defaultValue: "Resume preparation",
-                  })
-                : t("aiChat.import.resumeInspection", {
-                    defaultValue: "Resume inspection",
-                  })}
-            </Button>
-          ) : null}
-          {allowImport && !managedSelection ? (
+          {allowImport && !managedSelection && task.handoff?.canManage !== false ? (
             <ImportPreparationPanel
               task={task}
+              defaultDestination={preparationTarget}
               organizationId={scope.organizationId}
               companyId={scope.companyId}
               onPrepared={onTaskChange}
@@ -573,12 +734,20 @@ export function SavedImportWorkspace({
           ) : null}
         </TabsContent>
         <TabsContent value="decisions" keepMounted>
-          {selectedReviewId ? (
+          {canReview && selectedReviewId ? (
             <ImportReviewWorkspace
+              key={`${selectedReviewId}:${reviewFilter ?? ""}`}
               organizationId={scope.organizationId}
               selectedId={selectedReviewId}
               allowedReviewIds={allowedReviewIds}
-              historySource={task ? { taskId: task.requestId, sessionKey: task.conversationKey } : undefined}
+              nativeClaimedItemIds={runProgress?.coverage.nativeClaimedItemIds}
+              historySource={
+                task
+                  ? { taskId: task.requestId, sessionKey: task.conversationKey }
+                  : undefined
+              }
+              resumeCheckpoint={reviewFilter == null && selectedReviewId === eligibleCheckpointReview &&
+                (!initialReviewId || autoResumeReview === selectedReviewId)}
               allowUpload={false}
               syncUrl={false}
               allowImport={allowImport}
@@ -587,6 +756,7 @@ export function SavedImportWorkspace({
                 void continueImport(source)
               }}
               onSelectedIdChange={(id) => {
+                setAutoResumeReview(undefined)
                 setReviewId(id)
                 onNavigate("decisions", id)
               }}
@@ -594,7 +764,7 @@ export function SavedImportWorkspace({
                 void queryClient.invalidateQueries({
                   queryKey: ["import-workflow-source"],
                 })
-                void saved.reload()
+                refreshTask()
               }}
             />
           ) : (
@@ -606,9 +776,64 @@ export function SavedImportWorkspace({
             </p>
           )}
         </TabsContent>
-        <TabsContent value={executionView} keepMounted className="space-y-4">
+        {canTrace && view === "trace" && (
+          <TabsContent value="trace">
+            <SavedImportTrace
+              initialHeldRunId={heldRunId}
+              scope={scope}
+              task={task}
+              progress={runProgress}
+              onOpenSources={() => navigate("sources", selectedReviewId, true)}
+              onOpenReview={(id, filter) => navigate("decisions", id, true, filter)}
+              onOpenResults={() => navigate("results", selectedReviewId, true)}
+            />
+          </TabsContent>
+        )}
+        <TabsContent value={executionView} keepMounted className="space-y-(--section-gap)">
           {allowImport ? (
             <>
+              {executionView === "preview" && reviews && reviews.length > 1 ? (
+                <label className="grid max-w-lg gap-1 text-sm">
+                  {t("settings.importTask.previewReviewGroup", {
+                    defaultValue: "Source group to preview",
+                  })}
+                  <select
+                    className="rounded-md border bg-background px-2 py-2"
+                    value={selectedReviewId}
+                    onChange={(event) =>
+                      navigate("preview", event.currentTarget.value)
+                    }
+                  >
+                    {reviews.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {t("settings.importTask.previewReviewOption", {
+                          defaultValue:
+                            "{{title}} · {{confirmed}} confirmed · {{pending}} need review",
+                          title: item.title,
+                          confirmed: item.confirmed,
+                          pending: item.pending,
+                        })}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              {executionView === "results" && pendingReviews.length > 0 && (
+                <section className="space-y-2 rounded-md border p-3" aria-label={t("settings.importWorkflow.pendingSourceTitle")}>
+                  <h3 className="font-medium">{t("settings.importWorkflow.pendingSourceTitle")}</h3>
+                  <ul className="space-y-1">
+                    {pendingReviews.map(review => (
+                      <li key={review.id}>
+                        <Button type="button" variant="link" className="h-auto min-h-(--control-height) whitespace-normal px-0 text-left" onClick={() =>
+                          navigate("decisions", review.id, true, "needs_review")
+                        }>
+                          {t("settings.importWorkflow.openPendingSource", { title: review.title, rows: review.pending })}
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
               <ImportTaskExecutionPanel
                 organizationId={scope.organizationId}
                 companyId={scope.companyId}
@@ -619,9 +844,7 @@ export function SavedImportWorkspace({
                   if (allowedReviewIds.includes(id))
                     navigate("decisions", id, true)
                 }}
-                onChanged={() => {
-                  void saved.reload()
-                }}
+                onChanged={refreshTask}
               />
               <div
                 hidden={!nativePreview && continuationBlock !== "unresolved"}

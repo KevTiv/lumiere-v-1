@@ -82,8 +82,14 @@ export async function expectAuthenticatedShell(page: Page) {
   await expect(accountMenu).toHaveCount(1, { timeout: 30_000 })
   await expect(accountMenu).toBeVisible()
   const accountWasOpen = (await accountMenu.getAttribute("aria-expanded")) === "true"
-  if (!accountWasOpen) await accountMenu.click()
-  await expect(page.getByTestId("workspace-user")).toBeVisible()
+  // On a fresh sign-in the streamed trigger may be visible before hydration.
+  // Only retry opening a closed menu, and still require the account controls.
+  await expect(async () => {
+    if ((await accountMenu.getAttribute("aria-expanded")) !== "true") {
+      await accountMenu.click({ timeout: 3_000 })
+    }
+    await expect(page.getByTestId("workspace-user")).toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 20_000 })
   await expect(page.getByTestId("workspace-sign-out")).toBeVisible()
   if (!accountWasOpen) {
     await page.keyboard.press("Escape")
@@ -210,7 +216,10 @@ export async function openEntityCreate(
   tabId: string,
   formId: string,
 ) {
-  await gotoModule(page, route, moduleId)
+  // For a module root, land on the requested tab before the task-area picker mounts.
+  // Keep explicit deep links and their existing record or company filters intact.
+  const target = route === `/${moduleId}` ? `${route}?tab=${encodeURIComponent(tabId)}` : route
+  await gotoModule(page, target, moduleId)
   await selectModuleTab(page, moduleId, tabId)
   const createBtn = (await currentModuleView(page, moduleId)).getByTestId(`module-create-${moduleId}-${tabId}`)
   // click scrolls and retries if a streamed render replaces the button.
@@ -534,18 +543,24 @@ export async function chooseFirstOption(page: Page, name: string) {
 async function openSelectListbox(page: Page, trigger: Locator) {
   await revealFormSection(trigger)
   await expect(trigger).toBeVisible({ timeout: 15_000 })
-  // Radix hides background controls from the accessibility tree while open.
-  // Resolve its popup before opening so role-based trigger locators remain usable.
-  let contentId = await trigger.getAttribute("aria-controls")
-  if (await trigger.getAttribute("aria-expanded") !== "true") await trigger.click()
-  if (!contentId) {
-    await expect(trigger).toHaveAttribute("aria-controls", /.+/)
-    contentId = await trigger.getAttribute("aria-controls")
-  }
-  if (!contentId) throw new Error("select trigger has no controlled popup")
-  const content = `[id=${JSON.stringify(contentId)}]`
-  const listbox = page.locator(`${content}[role="listbox"], ${content} [role="listbox"]`)
-  await expect(listbox).toBeVisible()
+  let listbox: Locator | undefined
+  await expect(async () => {
+    // Radix hides role-based triggers from the accessibility tree while open.
+    // Read the popup ID before clicking, and reacquire it if the form remounts.
+    let contentId = await trigger.getAttribute("aria-controls", { timeout: 1_500 })
+    if (await trigger.getAttribute("aria-expanded", { timeout: 1_500 }) !== "true") {
+      await trigger.click({ timeout: 3_000 })
+    }
+    if (!contentId) {
+      contentId = await trigger.getAttribute("aria-controls", { timeout: 1_500 })
+    }
+    if (!contentId) throw new Error("select trigger has no controlled popup")
+    const content = `[id=${JSON.stringify(contentId)}]`
+    const candidate = page.locator(`${content}[role="listbox"], ${content} [role="listbox"]`)
+    await expect(candidate).toBeVisible({ timeout: 1_000 })
+    listbox = candidate
+  }).toPass({ timeout: 15_000 })
+  if (!listbox) throw new Error("select trigger has no visible listbox")
   return listbox
 }
 
@@ -740,7 +755,7 @@ export async function waitForPurchaseOrderState(
 ): Promise<void> {
   const deadline = Date.now() + 30_000
   while (Date.now() < deadline) {
-    const res = await page.request.get("/api/query/purchase-orders")
+    const res = await page.request.get("/api/query/purchase-orders", { maxRetries: 2 })
     if (res.ok()) {
       const json = (await res.json()) as { data?: Record<string, unknown>[] }
       const row = (json.data ?? []).find((r) => scalarQueryId(r.id) === orderId)
@@ -2409,12 +2424,23 @@ export async function fetchAdminRoleId(page: Page): Promise<number> {
   return id
 }
 
+async function openTechnicalAdminActions(page: Page) {
+  await gotoModule(page, "/settings?section=advanced")
+  const actions = page.getByTestId("settings-admin-actions")
+  await expect(actions).toBeVisible()
+  if ((await actions.getAttribute("open")) === null) {
+    await actions.locator(":scope > summary").click()
+  }
+  await expect(actions).toHaveJSProperty("open", true)
+  return actions
+}
+
 export async function grantPermissionViaSettings(
   page: Page,
   options: { roleId: number; resource: string; action?: string },
 ) {
-  await gotoModule(page, "/settings?section=advanced")
-  await page.getByTestId("settings-admin-action-grantPermission").click()
+  const actions = await openTechnicalAdminActions(page)
+  await actions.getByTestId("settings-admin-action-grantPermission").click()
   await expect(page.getByTestId("form-modal-settings-grant-permission")).toBeVisible()
   // subjectType defaults to Role in settings form config
   await fillField(page, "subjectValue", String(options.roleId))
@@ -2493,8 +2519,8 @@ export async function waitForOrgPermissionAbsent(
 }
 
 export async function revokePermissionViaSettings(page: Page, permissionId: number) {
-  await gotoModule(page, "/settings?section=advanced")
-  await page.getByTestId("settings-admin-action-revokePermission").click()
+  const actions = await openTechnicalAdminActions(page)
+  await actions.getByTestId("settings-admin-action-revokePermission").click()
   await expect(page.getByTestId("form-modal-settings-revoke-permission")).toBeVisible()
   await fillField(page, "permissionId", String(permissionId))
   const [res] = await Promise.all([

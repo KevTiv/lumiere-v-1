@@ -23,6 +23,7 @@ import {
   useSavedImportTaskList,
 } from "./saved-import-task-picker"
 import { SavedImportTaskIntake } from "./saved-import-task-intake"
+import { readSavedImportGoal } from "./saved-import-intake-navigation"
 import {
   readImportTaskLocation,
   withImportTaskLocation,
@@ -31,16 +32,19 @@ import {
 } from "./import-task-navigation"
 import type { SavedImportScope } from "./use-saved-import-task"
 import type { ChatImportTask } from "./chat-import-task"
+import type { ImportPreparationSection } from "./import-preparation"
 
 export type DataImportWorkspaceProps = {
   organizationId: number
   initialReviewId?: string
   taskId?: string
   initialView?: ImportTaskView
+  resumeAtNextStep?: boolean
   inspectionOnly?: boolean
   syncUrl?: boolean
   sourceHistory?: ReactNode
   urlSearch?: string
+  preparationTarget?: ImportPreparationSection["targetEntity"]
   onTaskFocus?: (task: ChatImportTask) => void
 }
 
@@ -88,10 +92,12 @@ function ScopedWorkspace({
   initialReviewId,
   taskId,
   initialView,
+  resumeAtNextStep = false,
   inspectionOnly,
   syncUrl = true,
   sourceHistory,
   urlSearch,
+  preparationTarget,
   onTaskFocus,
 }: DataImportWorkspaceProps & { identity: string; companyId: number }) {
   const { t } = useTranslation()
@@ -99,6 +105,8 @@ function ScopedWorkspace({
     () => ({ identity, organizationId, companyId }),
     [identity, organizationId, companyId],
   )
+  const [resumeSavedTask, setResumeSavedTask] = useState(resumeAtNextStep)
+  const [intakeGoal, setIntakeGoal] = useState(() => syncUrl && !taskId ? readSavedImportGoal(urlSearch ?? "") : undefined)
   const [location, setLocation] = useState<ImportTaskLocation | null>(() => {
     if (taskId)
       return {
@@ -113,25 +121,25 @@ function ScopedWorkspace({
   })
   useEffect(() => {
     if (!syncUrl || taskId) return
-    if (urlSearch !== undefined) {
-      setLocation(readImportTaskLocation(urlSearch, companyId))
-      return
+    const restore = () => {
+      const search = urlSearch ?? window.location.search
+      setLocation(readImportTaskLocation(search, companyId))
+      setIntakeGoal(readSavedImportGoal(search))
     }
-    const restore = () =>
-      setLocation(readImportTaskLocation(window.location.search, companyId))
     restore()
+    if (urlSearch !== undefined) return
     window.addEventListener("popstate", restore)
     return () => window.removeEventListener("popstate", restore)
   }, [companyId, taskId, syncUrl, urlSearch])
   const navigate = useCallback(
-    (next: ImportTaskLocation) => {
+    (next: ImportTaskLocation, clearIntakeGoal = false) => {
       setLocation(next)
-      if (syncUrl)
-        window.history.replaceState(
-          window.history.state,
-          "",
-          withImportTaskLocation(new URL(window.location.href), next),
-        )
+      if (clearIntakeGoal) setIntakeGoal(undefined)
+      if (syncUrl) {
+        const url = withImportTaskLocation(new URL(window.location.href), next)
+        if (clearIntakeGoal) url.searchParams.delete("importGoal")
+        window.history.replaceState(window.history.state, "", url)
+      }
     },
     [syncUrl],
   )
@@ -140,7 +148,7 @@ function ScopedWorkspace({
     <div
       id="available-history"
       tabIndex={-1}
-      className="scroll-mt-6 border-t pt-6"
+      className="scroll-mt-6 border-t pt-(--group-gap)"
     >
       {sourceHistory}
     </div>
@@ -148,7 +156,7 @@ function ScopedWorkspace({
   const historyLink = history ? (
     <a
       href="#available-history"
-      className="inline-flex min-h-9 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+      className="inline-flex min-h-(--control-height) items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
     >
       {t("settings.importTask.reviewHistory", {
         defaultValue: "Review source history",
@@ -158,20 +166,24 @@ function ScopedWorkspace({
 
   if (location)
     return (
-      <div className="min-w-0 space-y-6">
+      <div className="min-w-0 space-y-(--group-gap)">
         {historyLink}
         <SavedImportWorkspace
           key={location.taskId}
           scope={scope}
+          preparationTarget={preparationTarget ?? intakeGoal}
           taskId={location.taskId}
           view={location.view}
+          resumeAtNextStep={resumeSavedTask}
           initialReviewId={location.reviewId}
+          reviewFilter={location.reviewFilter}
           inspectionOnly={
             location.taskId === taskId ? inspectionOnly : undefined
           }
-          onNavigate={(view, reviewId) =>
-            navigate({ ...location, view, reviewId })
-          }
+          onNavigate={(view, reviewId, reviewFilter) => {
+            setResumeSavedTask(false)
+            navigate({ ...location, view, reviewId, reviewFilter })
+          }}
           onTaskChange={(task) => {
             if (task.companyId !== String(companyId)) return
             navigate({ taskId: task.requestId, companyId, view: "sources" })
@@ -190,6 +202,7 @@ function ScopedWorkspace({
                 "sourceReviewCompany",
                 "sourceReviewItem",
                 "sourceReviewRevision",
+                "sourceReviewFilter",
               ])
                 url.searchParams.delete(name)
               if (url.hash === "#import-task") url.hash = ""
@@ -202,7 +215,7 @@ function ScopedWorkspace({
     )
 
   return (
-    <div className="min-w-0 space-y-6">
+    <div className="min-w-0 space-y-(--group-gap)">
       {history ? (
         <nav
           className="flex flex-wrap gap-x-5 gap-y-1 border-b pb-2"
@@ -212,7 +225,7 @@ function ScopedWorkspace({
         >
           <a
             href="#start-import"
-            className="inline-flex min-h-9 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+            className="inline-flex min-h-(--control-height) items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
           >
             {t("settings.importTask.startShortcut", {
               defaultValue: "Start import",
@@ -220,7 +233,7 @@ function ScopedWorkspace({
           </a>
           <a
             href="#continue-import"
-            className="inline-flex min-h-9 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+            className="inline-flex min-h-(--control-height) items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
           >
             {t("settings.importTask.continueShortcut", {
               defaultValue: "Continue saved import",
@@ -229,7 +242,7 @@ function ScopedWorkspace({
           {historyLink}
           <a
             href="#guided-import"
-            className="inline-flex min-h-9 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+            className="inline-flex min-h-(--control-height) items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
           >
             {t("settings.importTask.guidedShortcut", {
               defaultValue: "Guided import and review",
@@ -240,25 +253,35 @@ function ScopedWorkspace({
       {!initialReviewId || taskId ? (
         <SavedImportEntries
           scope={scope}
-          onSelect={(id) =>
+          onSaved={(id) => {
+            setResumeSavedTask(false)
             navigate({ taskId: id, companyId, view: "sources" })
-          }
+          }}
+          onSelect={(id) => {
+            setResumeSavedTask(true)
+            navigate({ taskId: id, companyId, view: "sources" }, true)
+          }}
         />
       ) : null}
       {history}
-      <LegacyWorkspace
-        organizationId={organizationId}
-        initialReviewId={initialReviewId}
-      />
+      {preparationTarget ? null : (
+        <LegacyWorkspace
+          organizationId={organizationId}
+          initialReviewId={initialReviewId}
+          workbookSearch={syncUrl ? urlSearch : undefined}
+        />
+      )}
     </div>
   )
 }
 
 function SavedImportEntries({
   scope,
+  onSaved,
   onSelect,
 }: {
   scope: SavedImportScope
+  onSaved: (id: string) => void
   onSelect: (id: string) => void
 }) {
   const query = useSavedImportTaskList(scope)
@@ -268,7 +291,7 @@ function SavedImportEntries({
     <>
       <SavedImportTaskIntake
         scope={scope}
-        onSaved={onSelect}
+        onSaved={onSaved}
         available={canUseIntake}
       />
       <SavedImportTaskPicker query={query} onSelect={onSelect} />
@@ -279,23 +302,34 @@ function SavedImportEntries({
 function LegacyWorkspace({
   organizationId,
   initialReviewId,
+  workbookSearch,
 }: {
   organizationId: number
   initialReviewId?: string
+  workbookSearch?: string
 }) {
   const wizard = useRef<GuidedImportWizardHandle>(null)
   const [continuationBlock, setContinuationBlock] =
     useState<GuidedImportContinuationBlock>(null)
   const [reviewId, setReviewId] = useState<string | undefined>(initialReviewId)
+  const search = new URLSearchParams(workbookSearch)
+  const requestedWorkbook = search.get("workbookId")
+  const initialWorkbookId = requestedWorkbook && /^[a-f0-9]{32}$/.test(requestedWorkbook) ? requestedWorkbook : undefined
+  const requestedProposal = search.get("proposalId")
+  const initialWorkbookProposalId = requestedProposal && /^[a-f0-9]{32}$/.test(requestedProposal) ? requestedProposal : undefined
   return (
     <div
       id="guided-import"
       tabIndex={-1}
-      className="flex min-w-0 scroll-mt-6 flex-col gap-8"
+      className="flex min-w-0 scroll-mt-6 flex-col gap-(--group-gap)"
     >
       <GuidedImportWizard
+        key={initialWorkbookId}
         ref={wizard}
         organizationId={organizationId}
+        connectedWorkbooks
+        initialWorkbookId={initialWorkbookId}
+        initialWorkbookProposalId={initialWorkbookProposalId}
         onReviewSaved={setReviewId}
         onContinuationBlockChange={setContinuationBlock}
       />

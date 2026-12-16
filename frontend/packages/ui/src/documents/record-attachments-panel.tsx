@@ -21,6 +21,7 @@ export type RecordAttachmentRow = {
   fileSize?: unknown
   file_size?: unknown
   url?: string | null
+  versionsHref?: string
   resModel?: string | null
   res_model?: string | null
   resId?: string | number | bigint | null
@@ -108,8 +109,9 @@ export function RecordAttachmentsPanel({
       ) : (
         <ul className="divide-y divide-border text-sm">
           {linked.map((document) => (
-            <li key={String(document.id)} className="min-w-0 py-2">
+            <li key={String(document.id)} className="flex min-w-0 flex-wrap items-center gap-2 py-2">
               <FileIdentity
+                className="flex-1 basis-44"
                 title={document.name}
                 fileName={document.fileName || document.file_name}
                 mimetype={document.mimetype}
@@ -120,6 +122,18 @@ export function RecordAttachmentsPanel({
                 linkTarget="_blank"
                 linkRel="noreferrer"
               />
+              {document.versionsHref && (
+                <a
+                  href={document.versionsHref}
+                  className="inline-flex min-h-8 items-center rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11"
+                  aria-label={t("documents.attachments.versions", {
+                    defaultValue: "Versions of {{name}}",
+                    name: document.name || document.fileName || document.file_name || String(document.id),
+                  })}
+                >
+                  {t("documents.page.versions", { defaultValue: "Versions" })}
+                </a>
+              )}
             </li>
           ))}
         </ul>

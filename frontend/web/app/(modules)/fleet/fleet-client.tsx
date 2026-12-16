@@ -1,22 +1,27 @@
 "use client";
 
 import { useMemo } from "react";
+import { Sparkles } from "lucide-react";
 import { useErpSession } from "@lumiere/erp-session";
-import { useSearchParams } from "next/navigation";
 import { useTranslation } from "@lumiere/i18n";
+import { buildEntitySelection } from "@lumiere/query-hooks/ai-ui-context";
 import {
   ModuleView,
+  useRBAC,
   fleetVehiclesTableConfig,
   MissingOrganization,
   type EntityRow,
   type ModuleConfig,
 } from "@lumiere/ui";
-import { useRBAC } from "@lumiere/ui/lib/rbac-context";
+import { createPageContentSection } from "@lumiere/ui/lib/page-composition";
+import { vehicleStatusLabels } from "@lumiere/ui/lib/fleet-state";
+import { FleetReadinessPanel } from "./fleet-readiness-panel";
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice";
 import { mergeModuleStates } from "@lumiere/ui/lib/module-data-state";
 import { fleetModuleConfig } from "@/lib/module-dashboard-configs";
 import { useFleetModuleSubscription } from "@/lib/module-subscription-hooks";
 import { hasValidOrganizationId } from "@/lib/org-scoped";
+import { useOpenErpAiChat } from "@/lib/erp-ai-context";
 import {
   accountAccountRowsToSelectOptions,
   accountJournalRowsToSelectOptions,
@@ -27,6 +32,7 @@ import { fleetVehicleRecordHref } from "./fleet-record";
 import { useFleetActions } from "./fleet-actions";
 import { useFleetWorkspace } from "./use-fleet-workspace";
 import { FleetRecoveryNotice } from "./fleet-recovery-notice";
+import { canRecordFleetServiceWith } from "./fleet-service-setup";
 import { FleetServiceSetupNotice } from "./fleet-service-setup-notice";
 
 interface FleetClientProps {
@@ -39,10 +45,12 @@ function FleetClientLoaded({
   organizationId,
 }: FleetClientProps & { organizationId: number }) {
   const { t } = useTranslation();
-  const { checkPermission, permissionsReady } = useRBAC();
-  const searchParams = useSearchParams();
+  const openErpAiChat = useOpenErpAiChat();
   useFleetModuleSubscription();
   const workspace = useFleetWorkspace(organizationId, initialVehicles);
+  const { permissionsReady, checkPermission } = useRBAC();
+  const canReadHistory = permissionsReady === true && ["fleet_vehicle", "fleet_service_record", "fleet_inspection"]
+    .every((resource) => checkPermission(resource, "read").allowed);
   const fleetActions = useFleetActions(
     workspace.orgId,
     workspace.company,
@@ -51,14 +59,8 @@ function FleetClientLoaded({
   const {
     vehicles,
     employeeChoices: employees,
-    activeServiceTypes,
-    journals,
-    accounts,
+    serviceChoices,
   } = workspace;
-  const serviceTab = searchParams.get("tab") === "fleet-service-records";
-  const canWrite =
-    permissionsReady !== false &&
-    checkPermission("fleet_vehicle", "write").allowed;
   const options = (rows: EntityRow[]) =>
     rows.map((row) => ({
       value: String(row.id),
@@ -71,23 +73,59 @@ function FleetClientLoaded({
     const base = fleetModuleConfig(t, {
       vehicles: vehicles.map((row) => ({ value: String(row.id), label: fleetVehicleChoiceLabel(row) })),
       employees: options(employees),
-      serviceTypes: options(activeServiceTypes),
-      journals: accountJournalRowsToSelectOptions(journals),
-      accounts: accountAccountRowsToSelectOptions(accounts),
+      serviceTypes: options(serviceChoices.serviceType),
+      journals: accountJournalRowsToSelectOptions(serviceChoices.journal),
+      expenseAccounts: accountAccountRowsToSelectOptions(serviceChoices.expenseAccount),
+      offsetAccounts: accountAccountRowsToSelectOptions(serviceChoices.offsetAccount),
     });
     return {
       ...base,
       tabs: base.tabs.map((tab) => {
+        const historyEntity =
+          tab.id === "fleet-service-records" ? "fleet_service_record" :
+          tab.id === "fleet-inspections" ? "fleet_inspection" : undefined;
+        const entityConfig = tab.entityConfig;
+        if (historyEntity && entityConfig?.view.mode === "table") {
+          tab = {
+            ...tab,
+            entityConfig: {
+              ...entityConfig,
+              view: {
+                ...entityConfig.view,
+                rowActions: [
+                  ...entityConfig.view.rowActions ?? [],
+                  {
+                    id: "ask-about-record",
+                    label: t("aiChat.workspace.askAboutRecord", { defaultValue: "Ask Lumière" }),
+                    icon: Sparkles,
+                    onClick: (row) => openErpAiChat({
+                      selection: buildEntitySelection({ activeTab: tab.id, entityType: historyEntity, row }),
+                    }),
+                  },
+                ],
+              },
+            },
+          };
+        }
         const formReady =
           tab.id === "fleet-vehicles"
             ? workspace.states.vehicles.status === "ready"
             : tab.id === "fleet-driver-assignment"
               ? workspace.assignmentReady
               : tab.id === "fleet-service-records"
-                ? workspace.serviceReady
+                ? workspace.serviceFormReady
                 : workspace.inspectionReady;
         return {
           ...tab,
+          insightSections: canReadHistory && tab.id === "fleet-vehicles" ? [
+            ...(tab.insightSections ?? []),
+            createPageContentSection({
+              id: "fleet-readiness",
+              shortcut: t("operationalWorkspaces.p2.fleet.review", { defaultValue: "Review inspections" }),
+              title: t("operationalWorkspaces.p2.fleet.title", { defaultValue: "Inspections and service costs" }),
+              content: <FleetReadinessPanel workspace={workspace} />,
+            }),
+          ] : tab.insightSections,
           createPermission: {
             resource: "fleet_vehicle",
             action:
@@ -128,7 +166,7 @@ function FleetClientLoaded({
                             key: "driver_name",
                             label: t("fleet.table.driverName"),
                           },
-                          { key: "status", label: t("fleet.table.status"), type: "badge" as const },
+                          { key: "status", label: t("fleet.table.status"), type: "badge" as const, badgeLabels: vehicleStatusLabels(t) },
                           {
                             key: "odometer_km",
                             label: t("fleet.table.odometer"),
@@ -148,14 +186,10 @@ function FleetClientLoaded({
     t,
     vehicles,
     employees,
-    activeServiceTypes,
-    journals,
-    accounts,
-    workspace.states.vehicles.status,
-    workspace.assignmentReady,
-    workspace.serviceReady,
-    workspace.inspectionReady,
-    workspace.scopeState.status,
+    serviceChoices,
+    workspace,
+    canReadHistory,
+    openErpAiChat,
   ]);
 
   if (workspace.scopeState.status !== "ready")
@@ -171,9 +205,6 @@ function FleetClientLoaded({
         key={`${organizationId}:${workspace.company}`}
         actions={fleetActions}
       />
-      {serviceTab && canWrite ? (
-        <FleetServiceSetupNotice workspace={workspace} />
-      ) : null}
       <ModuleView
         key={`${organizationId}:${workspace.company}`}
         config={config}
@@ -195,8 +226,14 @@ function FleetClientLoaded({
             workspace.states.vehicles,
           ]),
         }}
+        renderCreatePreview={(tabId) => tabId === "fleet-service-records" && workspace.needsServiceSetup
+          ? <FleetServiceSetupNotice workspace={workspace} />
+          : null}
         isPending={fleetActions.isPending}
         onFormSubmit={async (_tabId, action, formData) => {
+          if (action === "recordFleetService" && (!workspace.serviceLookupsReady || !canRecordFleetServiceWith(serviceChoices, formData))) {
+            throw new Error(t("fleet.workspace.recovery.choicesChanged"));
+          }
           await fleetActions.submit(action, formData);
         }}
       />

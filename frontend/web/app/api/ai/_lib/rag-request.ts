@@ -5,7 +5,9 @@ import { type NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
 
 import { sanitizeRagUiContext } from "@lumiere/erp-shared/ai-ui-context"
+import { parseChatAttachments, type AiChatAttachment } from "@lumiere/erp-shared/ai-chat-attachments"
 import type { ApiSession } from "@/lib/api-session"
+import { serverAssistantPacks } from "@/lib/server-assistant-packs"
 
 import type { JsonObject } from "./route-helpers"
 import {
@@ -36,6 +38,8 @@ export const MAX_INCLUDE_TYPES = 8
 const MAX_RAG_REQUEST_BYTES = 32 * 1024
 const MAX_RAG_QUERY_BYTES = 8 * 1024
 const chatSessionKey = z.string().regex(/^[A-Za-z0-9_-]{1,150}$/).optional()
+/** BCP-47-shaped UI language tag (e.g. en, fr, rw, sw, pt-BR). Metadata only. */
+const requestLocale = z.string().regex(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/).max(35).optional()
 
 export async function parseRagRequest(request: NextRequest): Promise<
   | { ok: true; body: JsonObject }
@@ -136,8 +140,12 @@ export interface RagPayload extends RagAgentSelection {
   ui_context?: unknown
   guide_refs?: RagGuideReference[]
   import_task_refs?: RagImportTaskReference[]
+  attachments?: AiChatAttachment[]
   chat_session_key?: string
+  locale?: string
   history_refs?: AssistantHistoryReference[]
+  /** Narrowing only: skip the previous answer's records for this question. */
+  clear_anchors?: true
   spreadsheet_selection?: z.infer<typeof spreadsheetSelection>
   ui_action_offers: RagUiActionOffer[]
 }
@@ -177,10 +185,13 @@ export async function prepareRagPayload(params: {
   const companyId = positiveInteger(body.companyId ?? body.company_id)
   let guideRefs: RagGuideReference[] | undefined
   let importTaskRefs: RagImportTaskReference[] | undefined
+  let attachments: AiChatAttachment[]
   let historyRefs: AssistantHistoryReference[] | undefined
   let sessionKey: string | undefined
+  let locale: string | undefined
   let agentSelection: RagAgentSelection
   try {
+    attachments = parseChatAttachments(body.attachments)
     guideRefs = parseRagGuideReferences(body.guide_refs)
     importTaskRefs = parseRagImportTaskReferences(
       body.import_task_refs,
@@ -189,6 +200,8 @@ export async function prepareRagPayload(params: {
     agentSelection = parseRagAgentSelection(body)
     historyRefs = parseHistoryReferences(body.history_refs)
     sessionKey = chatSessionKey.parse(body.chat_session_key)
+    // A malformed locale is dropped rather than failing the turn.
+    locale = requestLocale.safeParse(body.locale).data
   } catch (error) {
     return {
       ok: false,
@@ -208,6 +221,7 @@ export async function prepareRagPayload(params: {
   if (body.spreadsheet_selection !== undefined) {
     const selection = spreadsheetSelection.safeParse(body.spreadsheet_selection)
     if (
+      attachments.length > 0 ||
       !selection.success || sessionKey !== undefined || historyRefs !== undefined ||
       ![
         "Explain the selected spreadsheet cells.",
@@ -241,12 +255,10 @@ export async function prepareRagPayload(params: {
   const limit = boundedInteger(body.limit, 20, 1, 40)
   const include_types = sanitizeIncludeTypes(body.include_types)
   const ui_context = sanitizeRagUiContext(body.ui_context)
-  const page = await serverRagPageCatalog({
-    session,
-    orgId,
-    companyId,
-    uiContext: ui_context,
-  })
+  const [page, packs] = await Promise.all([
+    serverRagPageCatalog({ session, orgId, companyId, uiContext: ui_context }),
+    serverAssistantPacks(session, companyId),
+  ])
 
   const payload: RagPayload = {
     ...agentSelection,
@@ -256,14 +268,17 @@ export async function prepareRagPayload(params: {
     limit,
     stdb_token: session.stdbToken,
     identity_hex: session.identityHex,
-    ui_action_offers: serverRagUiActionOffers(session, page),
+    ui_action_offers: serverRagUiActionOffers(session, page, packs.farmOperations, packs.distributor),
   }
   if (include_types?.length) payload.include_types = include_types
   if (ui_context) payload.ui_context = ui_context
   if (guideRefs) payload.guide_refs = guideRefs
   if (importTaskRefs) payload.import_task_refs = importTaskRefs
+  if (attachments.length) payload.attachments = attachments
   if (sessionKey) payload.chat_session_key = sessionKey
+  if (locale) payload.locale = locale
   if (historyRefs) payload.history_refs = historyRefs
+  if (sessionKey && body.clear_anchors === true) payload.clear_anchors = true
 
   return { ok: true, payload }
 }

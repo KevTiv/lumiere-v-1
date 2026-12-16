@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test"
+import { createHash } from "node:crypto"
+import { readFile } from "node:fs/promises"
 import { parseCsvText } from "@lumiere/erp-shared/csv-import-safety"
-import { mockCsvInspection, SOURCE_ADMISSION_ID } from "./import-inspection-fixture"
+import { mockCsvInspection, mockProductVocabulary, SOURCE_ADMISSION_ID } from "./import-inspection-fixture"
 import type {
   ReviewDetail,
   ReviewHistory,
@@ -129,15 +131,19 @@ async function mockReview(
   options: {
     stale?: boolean
     loseBulkReply?: boolean
+    loseRowReply?: boolean
     targetEntity?: string
     incompleteBulkReceipt?: boolean
+    reviewOperations?: ReviewDetail["reviewOperations"]
   } = {},
 ) {
   const items = new Map(initial.map((item) => [item.id, item]))
   const history: ReviewHistory[] = []
   const requests: string[] = []
+  const rowRequests: string[] = []
   const receipts = new Map<string, string>()
   let writes = 0
+  let lostRowReceipt: string | undefined
   let bulkReplies = 0
   let productReferencesDenied = false
   let readGate: Promise<void> | undefined
@@ -149,6 +155,7 @@ async function mockReview(
     sourceFile: "farm-review.json",
     items: [...items.values()],
     history: history.slice().reverse().slice(0, 100),
+    reviewOperations: options.reviewOperations,
   })
   const apply = (decision: ReviewDecision) => {
     const before = items.get(decision.itemId)!
@@ -256,15 +263,26 @@ async function mockReview(
         },
       })
     if (route.request().method() === "PATCH") {
+      const raw = route.request().postData()!
+      rowRequests.push(raw)
       const body = route.request().postDataJSON() as ReviewDecision
       const decision = { ...body, itemId: path.split("/").at(-1)! }
+      if (raw === lostRowReceipt)
+        return route.fulfill({
+          json: { item: items.get(decision.itemId), replayed: true },
+        })
       const issue = problem(decision)
       if (issue)
         return route.fulfill({
           status: issue.startsWith("This item") ? 409 : 400,
           json: { error: issue },
         })
-      return route.fulfill({ json: { item: apply(decision), replayed: false } })
+      const item = apply(decision)
+      if (options.loseRowReply && !lostRowReceipt) {
+        lostRowReceipt = raw
+        return route.abort("failed")
+      }
+      return route.fulfill({ json: { item, replayed: false } })
     }
     if (path.endsWith("/decisions")) {
       const raw = route.request().postData()!
@@ -323,6 +341,7 @@ async function mockReview(
     items,
     history,
     requests,
+    rowRequests,
     writes: () => writes,
     denyProductReferences: () => { productReferencesDenied = true },
     holdReadsUntilDenied: () => {
@@ -345,6 +364,112 @@ function editor(page: Page) {
     exact: true,
   })
 }
+
+test("unresolved issue navigation shows the exact source and proposed values", async ({
+  page,
+}) => {
+  const missing = source("11")
+  missing.source.fields = missing.source.fields.filter(
+    ({ key }) => key === "quantity",
+  )
+  missing.source.label = "Unknown quantity"
+  const proposed = source("12")
+  proposed.source.fields = proposed.source.fields.filter(
+    ({ key }) => key === "unit_price",
+  )
+  proposed.source.label = "Proposed unit price"
+  proposed.source.source.sheet = "Shop Sales"
+  const server = await mockReview(page, [missing, proposed])
+
+  await page.goto("/import-review")
+  await page
+    .getByRole("button", { name: "Review next unresolved issue", exact: true })
+    .click()
+  await expect(page.getByText("Unknown quantity", { exact: true })).toBeVisible()
+  await expect(page.getByText("Proposed unit price", { exact: true })).toHaveCount(
+    0,
+  )
+  await page
+    .getByRole("button", { name: "Next unresolved issue", exact: true })
+    .click()
+  await page.getByText("Source examples · 1 to review", { exact: true }).click()
+  await expect(
+    page.getByText("Original 600 · proposed 4800", { exact: true }),
+  ).toBeVisible()
+  await expect(
+    page.getByText(/historic-shop\.csv · Shop Sales/).first(),
+  ).toBeVisible()
+  expect(server.writes()).toBe(0)
+})
+
+test("the review renders and dispatches server-registered operations", async ({
+  page,
+}) => {
+  const selected = source("11")
+  const unregistered = source("12")
+  const excluded: ReviewRow = { ...source("13"), state: "excluded" }
+  await mockReview(page, [selected, unregistered, excluded], {
+    targetEntity: "source_observation",
+    reviewOperations: [
+      {
+        key: "fleet_odometer",
+        version: 1,
+        label: "Odometer readings",
+        destination: "/fleet?tab=odometer",
+        reviewedRecord: {
+          dispatch: "fleet_odometer",
+          inputs: [],
+          previewFields: [{ key: "mileage", label: "Mileage" }],
+        },
+        itemIds: [selected.id, excluded.id],
+      },
+    ],
+  })
+  const requests: unknown[] = []
+  const digest = "c".repeat(64)
+  await page.route("**/api/import-reviews/1/module-backfill", (route) => {
+    const request = route.request().postDataJSON()
+    requests.push(request)
+    const result = request.preview
+      ? {
+          itemId: selected.id,
+          status: "ready",
+          digest,
+          periodStart: "2024-06-03",
+          periodEnd: "2024-06-03",
+          facts: { mileage: "1258.00" },
+        }
+      : { itemId: selected.id, status: "saved", recordId: "55" }
+    return route.fulfill({ json: { results: [result] } })
+  })
+  await page.goto("/import-review")
+  await expect(
+    page.getByRole("link", { name: "Open odometer readings" }),
+  ).toHaveAttribute("href", "/fleet?tab=odometer")
+  await expect(
+    page.getByRole("button", { name: "Match customers" }),
+  ).toHaveCount(0)
+  await page.getByRole("button", { name: "Preview odometer readings" }).click()
+  await expect(page.getByText("Mileage 1258.00", { exact: false })).toBeVisible()
+  await page.getByRole("button", { name: /Save and verify 1 record/ }).click()
+  await expect(
+    page.getByText("1 saved · 0 matched existing records", { exact: false }),
+  ).toBeVisible()
+  expect(requests).toEqual([
+    {
+      companyId: 9001,
+      module: "fleet_odometer",
+      preview: true,
+      rows: [{ itemId: "11", revision: 1 }],
+    },
+    {
+      companyId: 9001,
+      module: "fleet_odometer",
+      preview: false,
+      rows: [{ itemId: "11", revision: 1, expectedDigest: digest }],
+    },
+  ])
+})
 
 test("review progress distinguishes confirmed source evidence from importable records", async ({
   page,
@@ -415,6 +540,8 @@ test("continuing a review checks the exact confirmed revisions before opening im
 test("confirming a proposed price preserves unknown weight, original unit and cost after refresh", async ({
   page,
 }, testInfo) => {
+  // mockReview intercepts requests, so the refresh loads the uncached fixture a second time.
+  test.setTimeout(90_000)
   const next = source("12")
   next.source.label = "Next unresolved product"
   const server = await mockReview(page, [source(), next])
@@ -426,13 +553,18 @@ test("confirming a proposed price preserves unknown weight, original unit and co
     .getByRole("button", { name: "Review and correct", exact: true })
     .click()
   const panel = editor(page)
-  await expect(
-    panel
-      .getByRole("row")
-      .filter({ hasText: "Recorded quantity / proposed weight *" })
-      .getByRole("cell")
-      .nth(1),
-  ).toHaveText("8")
+  const quantity = panel.getByRole("group", {
+    name: "Recorded quantity / proposed weight *",
+    exact: true,
+  })
+  await expect(quantity.getByTestId("review-original-value")).toHaveText("8")
+  await expect(panel.getByRole("heading")).toBeFocused()
+  await expect(firstRow).toBeVisible()
+  const [queueBox, editorBox] = await Promise.all([
+    firstRow.boundingBox(),
+    panel.boundingBox(),
+  ])
+  expect(queueBox!.x + queueBox!.width).toBeLessThan(editorBox!.x)
   await panel
     .getByRole("combobox", { name: "Unit for corrected prices", exact: true })
     .click()
@@ -466,8 +598,13 @@ test("confirming a proposed price preserves unknown weight, original unit and co
     name: "Review Next unresolved product",
     exact: true,
   })
-  await expect(nextEditor).toBeVisible()
+  await expect(nextEditor.getByRole("heading")).toBeFocused()
   await nextEditor.getByRole("button", { name: "Cancel", exact: true }).click()
+  await expect(
+    page
+      .getByRole("row", { name: /Next unresolved product/ })
+      .getByRole("button", { name: "Review and correct", exact: true }),
+  ).toBeFocused()
   await page.reload()
   await firstRow
     .getByRole("button", { name: "Review and correct", exact: true })
@@ -570,6 +707,62 @@ test("complete-row confirmation requires explicit values and named product refer
   await expect(page.getByTestId("reviewed-csv")).toContainText("1,4800,4800")
   await expect(page.getByTestId("reviewed-csv")).toContainText("source_file")
   expect(server.items.get("11")?.source.fields[0].sourceValue).toBe("8")
+})
+
+test("narrow correction keeps evidence and actions in view and advances onto the next queue page", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 740 })
+  const rows = Array.from({ length: 51 }, (_, index) => {
+    const row = source(String(index + 1))
+    row.source.label = `Product ${index + 1}`
+    return row
+  })
+  rows[49]!.source.fields[0]!.sourceColumn = 4
+  const server = await mockReview(page, rows, { loseRowReply: true })
+  await page.goto("/import-review")
+  const correct = (name: string) =>
+    page
+      .getByRole("row")
+      .filter({ has: page.getByRole("cell", { name, exact: true }) })
+      .getByRole("button", { name: "Review and correct", exact: true })
+  await correct("Product 50").click()
+
+  const panel = page.getByRole("region", { name: "Review Product 50" })
+  await expect(panel.getByRole("heading")).toBeFocused()
+  await expect(page.getByRole("table")).toBeHidden()
+  await expect(page.getByText("This row’s decision history", { exact: true })).toBeVisible()
+  const quantity = panel.getByRole("group", {
+    name: "Recorded quantity / proposed weight *",
+    exact: true,
+  })
+  const original = quantity.getByTestId("review-original-value")
+  const proposed = quantity.getByRole("textbox")
+  await expect(original).toHaveText("8")
+  await expect(quantity.getByText("Source column 4")).toBeVisible()
+  const [originalBox, proposedBox] = await Promise.all([
+    original.boundingBox(),
+    proposed.boundingBox(),
+  ])
+  expect(originalBox!.y + originalBox!.height).toBeLessThan(proposedBox!.y)
+  await expect(panel.getByRole("button", { name: "Save and next item" })).toBeInViewport()
+  await proposed.fill("1")
+  await expect(panel.getByRole("button", { name: "Next item", exact: true })).toBeDisabled()
+  await panel.getByRole("button", { name: "Save and next item" }).click()
+  const retry = panel.getByRole("button", { name: "Retry same review submission" })
+  await expect(retry).toBeInViewport()
+  await expect(proposed).toBeDisabled()
+  await retry.click()
+
+  const next = page.getByRole("region", { name: "Review Product 51" })
+  await expect(next.getByRole("heading")).toBeFocused()
+  await expect(next.getByLabel("Recorded quantity / proposed weight", { exact: true })).toHaveValue("")
+  await next.getByRole("button", { name: "Cancel", exact: true }).click()
+  await expect(correct("Product 51")).toBeFocused()
+  expect(server.items.get("50")?.values.quantity).toBe("1")
+  expect(server.rowRequests).toHaveLength(2)
+  expect(server.rowRequests[0]).toBe(server.rowRequests[1])
+  expect(server.writes()).toBe(1)
 })
 
 test("stale inline saves retain entered values and never report success", async ({
@@ -969,8 +1162,9 @@ test("changing company discards the confirmation preview before any save", async
 
 async function importHandoffFixture(
   page: Page,
-  options: { deferAnalysis?: boolean } = {},
+  options: { deferAnalysis?: boolean; startOnly?: boolean } = {},
 ) {
+  await mockProductVocabulary(page)
   await mockCsvInspection(page, "draft-products.csv", "name,price,cost\nDraft product,12.50,8.25")
   const item: ReviewRow = {
     ...source(),
@@ -999,6 +1193,12 @@ async function importHandoffFixture(
     targetEntity: string
     headers: string[]
     csvText: string
+  }> = []
+  const previews: Array<{
+    targetEntity: string
+    headers: string[]
+    rows: string[][]
+    mapping: Record<string, string>
   }> = []
   const imports: Array<{
     requestId: string
@@ -1105,12 +1305,8 @@ async function importHandoffFixture(
     })
   })
   await page.route("**/api/ai/import/preview", (route) => {
-    const body = route.request().postDataJSON() as {
-      targetEntity: string
-      headers: string[]
-      rows: string[][]
-      mapping: Record<string, string>
-    }
+    const body = route.request().postDataJSON() as (typeof previews)[number]
+    previews.push(body)
     return route.fulfill({
       json: {
         target_entity: body.targetEntity,
@@ -1148,43 +1344,175 @@ async function importHandoffFixture(
   await page
     .getByRole("button", { name: "Open import handoff fixture" })
     .click()
-  await page
-    .getByRole("button", {
-      name: "Confirmed source (0 to review)",
-      exact: true,
-    })
-    .click()
   const continuation = page.getByRole("button", {
     name: "Continue import (1 confirmed)",
     exact: true,
   })
-  await expect(continuation).toBeEnabled()
   const wizard = page.getByTestId("guided-import-wizard")
-  await wizard.getByTestId("guided-import-entity").click()
-  await page.getByRole("option", { name: "Products", exact: true }).click()
-  const file = wizard.getByTestId("guided-import-file")
-  await file.setInputFiles({
-    name: "draft-products.csv",
-    mimeType: "text/csv",
-    buffer: Buffer.from("name,price,cost\nDraft product,12.50,8.25"),
-  })
   const sourceName = (name: string) =>
     wizard.getByTestId("guided-import-source-summary").getByRole("button", {
       name: `Show original filename: ${name}`,
       exact: true,
     })
-  await expect(sourceName("draft-products.csv")).toBeVisible()
+  if (!options.startOnly) {
+    await page.getByRole("button", { name: "Confirmed source (0 to review)", exact: true }).click()
+    await expect(continuation).toBeEnabled()
+    await wizard.getByTestId("guided-import-entity").click()
+    await page.getByRole("option", { name: "Products", exact: true }).click()
+    await wizard.getByTestId("guided-import-file").setInputFiles({
+      name: "draft-products.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from("name,price,cost\nDraft product,12.50,8.25"),
+    })
+    await expect(sourceName("draft-products.csv")).toBeVisible()
+  }
   return {
     wizard,
     sourceName,
     continuation,
     analyses,
+    previews,
     imports,
     lookups,
     releaseAnalysis,
     releaseImport,
   }
 }
+
+test("guided Sale order import previews a published custom column and submits it with the original admission", async ({
+  page,
+}) => {
+  const { wizard } = await importHandoffFixture(page)
+  const name = "sales-register.csv"
+  const csv = "name,partner_id,Route to market,Original comment\nApril order,42,Wholesale,Original-only detail"
+  await mockCsvInspection(page, name, csv)
+  await page.route("**/api/sales/order-custom-fields", (route) =>
+    route.fulfill({
+      json: {
+        fields: [{ key: "custom:sales_channel", label: "Sales channel", type: "Text", options: [], showInList: false }],
+        values: [],
+      },
+    }),
+  )
+  await page.route("**/api/import/sale_order", (route) =>
+    route.fulfill({
+      status: 202,
+      json: {
+        ok: true,
+        entity: "sale_order",
+        requestId: route.request().postDataJSON().requestId,
+        jobId: "123",
+        status: "pending",
+        totalRows: 1,
+        rowsImported: 0,
+        errorRows: 0,
+        errors: [],
+        errorsRedacted: false,
+      },
+    }),
+  )
+  await wizard.getByTestId("guided-import-entity").click()
+  await page.getByRole("option", { name: "Sale orders", exact: true }).click()
+  await wizard.getByTestId("guided-import-file").setInputFiles({
+    name,
+    mimeType: "text/csv",
+    buffer: Buffer.from(csv),
+  })
+  await wizard.getByRole("button", { name: "Analyze with AI", exact: true }).click()
+
+  const mapping = wizard.getByTestId("guided-import-mapping")
+  await mapping.getByRole("combobox", { name: "Route to market", exact: true }).click()
+  await page.getByRole("option", { name: /Sales channel.*custom:sales_channel/ }).click()
+  await mapping.getByRole("combobox", { name: "Original comment", exact: true }).click()
+  await page.getByRole("option", { name: "Keep with source", exact: true }).click()
+
+  const previewRequest = page.waitForRequest(
+    (request) => new URL(request.url()).pathname === "/api/ai/import/preview",
+  )
+  await wizard.getByRole("button", { name: "Preview import", exact: true }).click()
+  const preview = (await previewRequest).postDataJSON()
+  expect(preview.mapping).not.toHaveProperty("Route to market")
+  expect(preview.headers).not.toContain("Route to market")
+  await expect(wizard.getByTestId("guided-import-custom-fields-preview")).toContainText("Wholesale")
+
+  const submission = page.waitForRequest(
+    (request) => new URL(request.url()).pathname === "/api/import/sale_order" && request.method() === "POST",
+  )
+  await wizard.getByRole("button", { name: "Import", exact: true }).click()
+  const body = (await submission).postDataJSON()
+  expect(body).toMatchObject({ fileName: name, sourceAdmissionId: SOURCE_ADMISSION_ID })
+  const derivative = parseCsvText(body.csvData)
+  expect(derivative.headers).not.toContain("Original comment")
+  expect(derivative.rows[0]?.[derivative.headers.indexOf("custom:sales_channel")]).toBe("Wholesale")
+  await expect(wizard.getByRole("button", { name: "Check import result", exact: true })).toBeVisible()
+})
+
+test("connected Sales review retains an opaque proposal and retries the same revision after reload", async ({ page }) => {
+  const { wizard } = await importHandoffFixture(page, { startOnly: true })
+  const fileName = "sales-workbook.csv"
+  const csv = "name,partner_id,client_order_ref\nApril order,42,001"
+  const workbookId = "b".repeat(32)
+  const proposalId = "c".repeat(32)
+  const sourceSha256 = createHash("sha256").update(csv).digest("hex")
+  const proposal = { workbookId, proposalId, expectedRevision: 0, fileName, sourceSha256,
+    rowKeyColumn: "client_order_ref", rows: [{ rowKey: "001", sourceRow: 2, state: "new" }] }
+  const apply: unknown[] = []
+  await mockCsvInspection(page, fileName, csv)
+  await page.route("**/api/import/sale-order-workbooks**", async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (url.pathname.endsWith("/preview")) {
+      expect(request.postDataJSON()).toEqual({
+        companyId: 9001, sourceAdmissionId: SOURCE_ADMISSION_ID, fileName,
+        rowKeyColumn: "client_order_ref", name: fileName, expectedRevision: 0,
+        mapping: { name: "name", partner_id: "partner_id", client_order_ref: "client_order_ref" },
+      })
+      return route.fulfill({ json: proposal })
+    }
+    if (url.pathname.endsWith(`/proposals/${proposalId}`)) {
+      expect(url.searchParams.get("companyId")).toBe("9001")
+      return route.fulfill({ json: proposal })
+    }
+    if (url.pathname.endsWith(`/${workbookId}/apply`)) {
+      apply.push(request.postDataJSON())
+      if (apply.length === 1) return route.abort("connectionreset")
+      return route.fulfill({ json: { workbookId, revision: 1, sourceSha256, fileName,
+        rows: [{ rowKey: "001", orderId: "43", sourceRow: 2, status: "created" }] } })
+    }
+    return route.fulfill({ json: { workbooks: [] } })
+  })
+  await wizard.getByTestId("guided-import-entity").click()
+  await page.getByRole("option", { name: "Sale orders", exact: true }).click()
+  await wizard.getByRole("combobox", { name: "Workbook connection" }).selectOption("new")
+  await wizard.getByTestId("guided-import-file").setInputFiles({ name: fileName, mimeType: "text/csv", buffer: Buffer.from(csv) })
+  await wizard.getByRole("combobox", { name: "Stable row key" }).selectOption("client_order_ref")
+  await wizard.getByRole("button", { name: "Analyze with AI", exact: true }).click()
+  await wizard.getByRole("button", { name: "Compare workbook revision", exact: true }).click()
+  const review = wizard.getByTestId("guided-workbook-preview")
+  await expect(review).toContainText("001")
+  const submit = review.getByRole("button", { name: "Apply workbook revision" })
+  await expect(submit).toBeDisabled()
+  await review.getByRole("checkbox").check()
+  await submit.click()
+  await expect.poll(() => apply.length).toBe(1)
+  const retained = await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((key) => key.endsWith(":workbook-proposal"))
+    return key ? JSON.parse(localStorage.getItem(key)!) : null
+  })
+  expect(retained).toEqual({ workbookId, proposalId })
+
+  await page.reload()
+  await page.getByRole("button", { name: "Open import handoff fixture" }).click()
+  await expect(review).toContainText("001")
+  await expect(submit).toBeDisabled()
+  await review.getByRole("checkbox").check()
+  await submit.click()
+  await expect(wizard.getByText("Workbook revision 1 saved.", { exact: false })).toBeVisible()
+  expect(apply).toEqual([
+    { companyId: 9001, proposalId },
+    { companyId: 9001, proposalId },
+  ])
+})
 
 test("review handoff keeps the selected file and edited mapping on cancel, and replaces only a confirmed idle draft", async ({
   page,
@@ -1212,19 +1540,31 @@ test("review handoff keeps the selected file and edited mapping on cancel, and r
     await expect(confirmation).toBeHidden()
     await expect(sourceName("draft-products.csv")).toBeVisible()
     await expect(price).toContainText("metadata")
-    const previewRequest = page.waitForRequest(
-      (request) => new URL(request.url()).pathname === "/api/ai/import/preview",
-    )
-    await wizard
-      .getByRole("button", { name: "Preview import", exact: true })
-      .click()
-    expect((await previewRequest).postDataJSON()).toMatchObject({
-      headers: ["name", "price", "cost"],
-      rows: [["Draft product", "12.50", "8.25"]],
-      mapping: { price: "metadata" },
+    const previewButton = wizard.getByRole("button", {
+      name: "Preview import",
+      exact: true,
     })
+    await previewButton.click()
+    await expect(
+      wizard.getByText("Map one distinct source column each to sale_price and cost_price."),
+    ).toBeVisible()
+    expect(fixture.previews).toHaveLength(0)
+
+    await price.click()
+    await page.getByRole("option", { name: "sale_price", exact: true }).click()
+    await previewButton.click()
     const preview = wizard.getByTestId("guided-import-preview")
     await expect(preview).toBeVisible()
+    expect(fixture.previews).toMatchObject([
+      {
+        targetEntity: "product",
+        headers: ["name", "price", "cost"],
+        rows: [["Draft product", "12.50", "8.25"]],
+        mapping: { name: "name", price: "list_price", cost: "__skip__" },
+      },
+    ])
+    await expect(preview.getByText("12.50", { exact: true })).toBeVisible()
+    await expect(preview.getByText("8.25", { exact: true })).toBeVisible()
     expect(fixture.analyses).toHaveLength(1)
     expect(fixture.imports).toEqual([])
 
@@ -1332,4 +1672,288 @@ test("review handoff cannot replace a busy or unknown import and explicit recove
     fixture.releaseImport()
     await page.unrouteAll({ behavior: "wait" })
   }
+})
+
+test("a saved issue reopens on another device without replaying a decision", async ({ context, page }) => {
+  let saved: Record<string, unknown> | null = null
+  let item = source()
+  let checkpointWrites = 0
+  const setup = async (target: Page) => {
+    await mockReview(target, [item])
+    await target.route("**/api/import-tasks/" + "e".repeat(32) + "/review-checkpoint**", async route => {
+      if (route.request().method() === "PUT") {
+        const { companyId, expectedRevision, ...position } = route.request().postDataJSON()
+        expect(companyId).toBe(9001)
+        expect(expectedRevision).toBe(0)
+        expect(position).toMatchObject({ reviewId: "1", itemId: "11", itemRevision: 1 })
+        saved = { ...position, revision: 1 }
+        checkpointWrites += 1
+      }
+      await route.fulfill({ json: {
+        organizationId: "8001", companyId: "9001", taskId: "e".repeat(32), checkpoint: saved,
+        status: !saved ? "empty" : saved.itemRevision === item.revision ? "saved" : "stale",
+      } })
+    })
+    await target.goto("/import-review")
+    await target.getByRole("button", { name: "Open review checkpoint fixture" }).click()
+  }
+  await setup(page)
+  await page.getByRole("button", { name: "Review and correct", exact: true }).click()
+  await page.getByRole("button", { name: "Save my place" }).click()
+  await expect(page.getByText("Review position saved.")).toBeVisible()
+
+  const recipient = await context.newPage()
+  await setup(recipient)
+  await recipient.getByRole("button", { name: "Change review actor" }).click()
+  await recipient.getByRole("button", { name: "Resume saved issue" }).click()
+  await expect(recipient.locator('[data-state="selected"]').filter({ hasText: "Synthetic sausage" })).toBeVisible()
+  expect(checkpointWrites).toBe(1)
+
+  item = { ...item, revision: 2 }
+  const stale = await context.newPage()
+  await setup(stale)
+  await expect(stale.getByText("The saved issue has changed.", { exact: false })).toBeVisible()
+  await expect(stale.getByRole("button", { name: "Resume saved issue" })).toHaveCount(0)
+  expect(checkpointWrites).toBe(1)
+})
+
+test("guided Sale order workbook lets users choose a sheet and confirm its saved formula results", async ({ page }) => {
+  const { wizard } = await importHandoffFixture(page)
+  const file = await readFile("../../api-server/tests/fixtures/sales-formula-sheets.xlsx")
+  const sourceSha256 = createHash("sha256").update(file).digest("hex")
+  const digest = "f".repeat(64)
+  const confirmations: string[] = []
+  await page.route("**/api/import/inspect-file?*workbookReview=sale_order*", (route) => {
+    const query = new URL(route.request().url()).searchParams
+    expect(route.request().postDataBuffer()).toEqual(file)
+    const base = { sourceSha256, companyId: "9001", format: "xlsx", policyVersion: "sales-workbook-cached-v1" }
+    if (!query.has("worksheetIndex"))
+      return route.fulfill({ json: { ...base, worksheetNames: ["Summary", "Orders"] } })
+    expect(query.get("worksheetIndex")).toBe("1")
+    const confirmed = query.get("reviewedWorkbookSha256")
+    if (confirmed) confirmations.push(confirmed)
+    return route.fulfill({ json: {
+      ...base, sheetName: "Orders", worksheetIndex: 1, workbookReviewSha256: digest,
+      workbookReview: { containsVba: false, formulas: [{ cell: "B8", formula: "40+1", savedValue: "42" }] },
+      csvText: '"name","partner_id"\n"April order","42"\n', headers: ["name", "partner_id"], rows: [["April order", "42"]],
+      ...(confirmed === digest ? { sourceAdmissionId: SOURCE_ADMISSION_ID } : {}),
+    } })
+  })
+  await wizard.getByTestId("guided-import-entity").click()
+  await page.getByRole("option", { name: "Sale orders", exact: true }).click()
+  await wizard.getByTestId("guided-import-file").setInputFiles({
+    name: "orders.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: file,
+  })
+  await wizard.getByRole("combobox", { name: "Choose a worksheet from orders.xlsx" }).selectOption("1")
+  const evidence = wizard.getByTestId("sales-workbook-formula-review")
+  const formula = evidence.getByRole("row", { name: /B8/ })
+  await expect(formula).toContainText("=40+1")
+  await expect(formula).toContainText("42")
+  await expect(wizard.getByRole("button", { name: "Analyze with AI", exact: true })).toHaveCount(0)
+  await evidence.getByRole("button", { name: "Use these saved values" }).click()
+  await expect(wizard.getByTestId("guided-import-source-summary")).toContainText("Orders")
+  await expect(wizard.getByRole("button", { name: "Analyze with AI", exact: true })).toBeEnabled()
+  expect(confirmations).toEqual([digest])
+})
+
+test("connected Sales workbook requires confirmation before publishing to Drive", async ({ page }) => {
+  const { wizard } = await importHandoffFixture(page, { startOnly: true })
+  const workbookId = "a".repeat(32)
+  const digest = "c".repeat(64)
+  const workbook = {
+    id: workbookId, name: "Sales source", rowKeyColumn: "Ref", revision: 1,
+    mapping: { Customer: "partner_id" }, fileName: "Orders.xlsx", sourceSha256: digest,
+    sheetName: "Orders", rows: [{ rowKey: "S1", orderId: "23", status: "updated", sourceRow: 2 }],
+  }
+  await page.route("**/api/import/sale-order-workbooks**", route => route.fulfill({ json: { workbooks: [workbook] } }))
+  const file = await readFile("../../api-server/tests/fixtures/sales-formula-sheets.xlsx")
+  const pulledDigest = createHash("sha256").update(file).digest("hex")
+  await page.route("**/api/import/inspect-file?*workbookReview=sale_order*", route => {
+    expect(route.request().postDataBuffer()).toEqual(file)
+    return route.fulfill({ json: { sourceSha256: pulledDigest, companyId: "9001", format: "xlsx",
+      policyVersion: "sales-workbook-cached-v1", worksheetNames: ["Summary", "Orders"] } })
+  })
+  let previews = 0
+  let publications = 0
+  await page.route(`**/api/documents/workbook-remote/${workbookId}/*`, async route => {
+    const request = route.request()
+    const url = new URL(request.url())
+    expect(url.searchParams.get("companyId")).toBe("9001")
+    switch (url.pathname.split("/").at(-1)) {
+      case "status": return route.fulfill({ json: { documentId: null } })
+      case "bind":
+        expect(request.postDataJSON()).toEqual({ documentId: "201" })
+        return route.fulfill({ json: { documentId: "201" } })
+      case "pull": return route.fulfill({ json: { name: "Orders.xlsx", sha256: pulledDigest, contentBase64: file.toString("base64") } })
+      case "preview":
+        expect(request.postDataJSON()).toEqual({ field: "importStatus", valueHeader: "Import result" })
+        previews++
+        return route.fulfill({ json: { reviewId: `review-${previews}`, outputSha256: digest,
+          changes: [{ key: "S1", coordinate: "C2", previous: "created", value: "updated" }] } })
+      case "publish":
+        expect(request.postDataJSON()).toEqual({ reviewId: `review-${previews}`, expectedOutputSha256: digest })
+        publications++
+        if (publications === 1) return route.fulfill({ status: 409, json: { error: "The Drive workbook changed." } })
+        return route.fulfill({ json: { publishedSha256: digest, replayed: false } })
+      default: return route.fulfill({ status: 404, json: { error: "unexpected test route" } })
+    }
+  })
+  await wizard.getByTestId("guided-import-entity").click()
+  await page.getByRole("option", { name: "Sale orders", exact: true }).click()
+  await wizard.getByRole("combobox", { name: "Workbook connection" }).selectOption(workbookId)
+  const panel = wizard.getByRole("group", { name: "Original Google Drive workbook" })
+  await panel.getByLabel("Linked document ID").fill("201")
+  await panel.getByRole("button", { name: "Connect original" }).click()
+  await panel.getByRole("combobox", { name: "Write to original" }).click()
+  await page.getByRole("option", { name: "Import result", exact: true }).click()
+  await panel.getByLabel("Workbook column").fill("Import result")
+  const preview = panel.getByRole("button", { name: "Preview changes" })
+  const publish = panel.getByRole("button", { name: "Confirm write to original file" })
+  await preview.click()
+  await expect(panel.getByRole("row", { name: "C2 S1 created updated" })).toBeVisible()
+  expect(publications).toBe(0)
+  await publish.click()
+  await expect(panel.getByText("The Drive workbook changed.", { exact: true })).toBeVisible()
+  await expect(publish).toHaveCount(0)
+  await preview.click()
+  await publish.click()
+  await expect(panel.getByText("Reviewed changes saved to the original Drive workbook.", { exact: true })).toBeVisible()
+  expect(publications).toBe(2)
+  await panel.getByRole("button", { name: "Pull latest for review" }).click()
+  await expect(wizard.getByRole("combobox", { name: "Choose a worksheet from Orders.xlsx" })).toBeVisible()
+  expect(publications).toBe(2)
+})
+
+test("connected Sales review opens an earlier original from the Documents library", async ({ page }) => {
+  const workbookId = "c".repeat(32)
+  const checksum = "e".repeat(64)
+  const scope = { companyId: "9001", organizationId: "8001", hasMore: false }
+  await page.route("**/api/sales-workbook-directory?**", route => {
+    const params = new URL(route.request().url()).searchParams
+    expect(params.get("companyId")).toBe("9001")
+    return route.fulfill({ json: { ...scope, workbooks: [{ id: workbookId, name: "Branch sales", revision: 2 }] } })
+  })
+  await page.route("**/api/sales-workbook-directory/*/versions?**", route => route.fulfill({ json: {
+    ...scope, workbookId, versions: [
+      { revision: 2, jobId: "18", sha256: "d".repeat(64), fileName: "June.xlsx" },
+      { revision: 1, jobId: "17", sha256: checksum, fileName: "May.xlsx" },
+    ],
+  } }))
+  await page.goto("/import-review")
+  await page.getByRole("button", { name: "Open workbook library fixture" }).click()
+  await expect(page.getByRole("link", { name: "Branch sales" })).toHaveAttribute("href", new RegExp(workbookId))
+  await page.getByRole("button", { name: "Version history (2)" }).click()
+  await expect(page.getByRole("link", { name: "May.xlsx" })).toHaveAttribute("href",
+    `/api/import/sale-order-workbooks/${workbookId}/source?companyId=9001&revision=1&sha256=${checksum}`)
+  await expect(page.getByRole("link", { name: "June.xlsx" })).toBeVisible()
+})
+
+test("linked workbook automation hands a prepared revision to its reviewer and requires the saved-value acknowledgment", async ({ page }) => {
+  const { wizard } = await importHandoffFixture(page, { startOnly: true })
+  const workbookId = "e".repeat(32), proposalId = "b".repeat(32), sourceSha256 = "d".repeat(64), evidence = "c".repeat(64)
+  const workbook = { id: workbookId, name: "Sales Ledger", revision: 1, rowKeyColumn: "Ref",
+    sourceSha256: "f".repeat(64), mapping: { Customer: "partner_id" }, sheetName: "Orders", rows: [] }
+  const proposal = { workbookId, proposalId, expectedRevision: 1, fileName: "Sales.xlsx", sourceSha256, sheetName: "Orders",
+    workbookReviewSha256: evidence, workbookReview: { containsVba: false, formulas: [{ cell: "C2", formula: "2+3", savedValue: "5" }] },
+    rows: [{ state: "changed", rowKey: "S1", sourceRow: 2, orderId: "9",
+      changes: [{ field: "custom:quantity", before: "3", after: "5", erp: "3" }] }] }
+  let applies = 0, grant = false
+  await page.route("**/api/ai/workbooks/prepare", route => {
+    expect(route.request().postDataJSON()).toEqual({ companyId: 9001, workbookId })
+    return route.fulfill({ json: { status: "unchanged", workbookId, expectedRevision: 1, sourceSha256: workbook.sourceSha256 } })
+  })
+  await page.route("**/api/import/sale-order-workbooks**", route => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith("/apply")) {
+      expect(route.request().postDataJSON()).toEqual({ companyId: 9001, proposalId, reviewedWorkbookSha256: evidence })
+      applies++
+      return route.fulfill({ json: { workbookId, revision: 2, sourceSha256, rows: [] } })
+    }
+    expect(url.searchParams.get("companyId")).toBe("9001")
+    if (url.pathname.endsWith(`/proposals/${proposalId}`)) return route.fulfill({ json: proposal })
+    return route.fulfill({ json: { workbooks: [workbook] } })
+  })
+  await page.route(`**/api/documents/workbook-remote/${workbookId}/*`, route => {
+    const action = new URL(route.request().url()).pathname.split("/").at(-1)
+    if (action === "status") return route.fulfill({ json: { documentId: "201" } })
+    if (action === "watch-status") return route.fulfill({ json: { available: false, state: "off", expiresAt: null, lastChangeAt: null } })
+    expect(new URL(route.request().url()).searchParams.get("companyId")).toBe("9001")
+    if (action === "automation-enable" || action === "automation-disable") {
+      expect(route.request().method()).toBe("POST")
+      grant = action === "automation-enable"
+    } else {
+      expect(action).toBe("automation-status")
+      expect(route.request().method()).toBe("GET")
+    }
+    return route.fulfill({ json: { enabled: grant, lastCheckedAt: null, nextCheckAt: null, proposalId: grant ? proposalId : null,
+      lastOutcome: grant ? "prepared" : null } })
+  })
+  await wizard.getByTestId("guided-import-entity").click()
+  await page.getByRole("option", { name: "Sale orders", exact: true }).click()
+  await wizard.getByRole("combobox", { name: "Workbook connection" }).selectOption(workbookId)
+  const panel = wizard.getByRole("region", { name: "Automatic review preparation" })
+  await panel.getByRole("button", { name: "Prepare a review now" }).click()
+  await expect(panel.getByText("The original matches the approved revision.")).toBeVisible()
+  expect(grant).toBe(false)
+  await panel.getByRole("button", { name: "Enable automatic reviews" }).click()
+  const link = panel.getByRole("link", { name: "Review proposed changes" })
+  const expected = `/settings?section=imports&workbookId=${workbookId}&companyId=9001&proposalId=${proposalId}#guided-import`
+  await expect(link).toHaveAttribute("href", expected)
+  await panel.getByRole("button", { name: "Turn off automatic reviews" }).click()
+  await expect(link).toHaveCount(0)
+  expect(grant).toBe(false)
+  expect(applies).toBe(0)
+
+  const localDraftKey = `lumiere.import-recovery.v1:${"ab".repeat(32)}:8001:9001:workbook-proposal`
+  const localDraft = JSON.stringify({ workbookId: "2".repeat(32), proposalId: "3".repeat(32) })
+  await page.evaluate(([key, draft]) => localStorage.setItem(key!, draft!), [localDraftKey, localDraft])
+  await page.goto(expected.replace("/settings?", "/import-review?"))
+  await page.getByRole("button", { name: "Open import handoff fixture" }).click()
+  const review = wizard.getByTestId("guided-workbook-preview")
+  const submit = review.getByRole("button", { name: "Apply workbook revision" })
+  await expect(review.getByRole("row", { name: "C2 =2+3 5" })).toBeVisible()
+  await review.locator("summary").filter({ hasText: "Field changes" }).click()
+  await expect(review.getByText("custom:quantity")).toBeVisible()
+  await review.getByRole("checkbox").last().check()
+  await expect(submit).toBeDisabled()
+  await review.getByLabel("I reviewed the selected worksheet and its saved values.").check()
+  await submit.click()
+  await expect(wizard.getByText("Workbook revision 2 saved.", { exact: false })).toBeVisible()
+  expect(applies).toBe(1)
+  expect(await page.evaluate(key => localStorage.getItem(key), localDraftKey)).toBe(localDraft)
+})
+
+test("workbook conflicts stay reachable beyond page four and reopen without consent", async ({ page }) => {
+  const { wizard } = await importHandoffFixture(page, { startOnly: true })
+  const workbookId = "e".repeat(32), proposalId = "b".repeat(32), sourceSha256 = "d".repeat(64)
+  const workbook = { id: workbookId, name: "Sales Ledger", revision: 1, rowKeyColumn: "Ref",
+    sourceSha256: "f".repeat(64), mapping: { Customer: "partner_id" }, sheetName: "Orders", rows: [] }
+  const rows = Array.from({ length: 500 }, (_, i) => ({
+    rowKey: `S-${i + 1}`, sourceRow: i + 1, orderId: String(i + 1),
+    state: i === 400 || i === 496 ? "conflict" : "changed",
+    changes: [{ field: "quantity", before: "12", erp: "15", after: "16" }],
+  }))
+  const proposal = { workbookId, proposalId, expectedRevision: 1, sourceSha256, rows }
+  await page.route("**/api/import/sale-order-workbooks**", route => {
+    const url = new URL(route.request().url())
+    expect(route.request().method()).toBe("GET")
+    return route.fulfill({ json: url.pathname.endsWith(`/proposals/${proposalId}`) ? proposal : { workbooks: [workbook] } })
+  })
+  await page.goto(`/import-review?section=imports&workbookId=${workbookId}&companyId=9001&proposalId=${proposalId}#guided-import`)
+  const open = page.getByRole("button", { name: "Open import handoff fixture" })
+  await open.click()
+  const review = wizard.getByTestId("guided-workbook-preview")
+  const selected = review.locator('tr[aria-current="true"]')
+  await expect(selected).toContainText("S-401")
+  await expect(selected.getByText("Last approved")).toBeVisible()
+  await expect(selected.getByText("Sales now")).toBeVisible()
+  await expect(selected.getByText("Worksheet")).toBeVisible()
+  await review.getByRole("button", { name: "Next conflict" }).click()
+  await expect(selected.getByRole("link")).toHaveAttribute("href", "/sales/orders/497")
+  await page.reload()
+  await open.click()
+  await expect(selected).toContainText("S-497")
+  await review.getByRole("button", { name: /All rows/ }).click()
+  await expect(review.locator("tbody tr")).toHaveCount(100)
+  await expect(review.getByRole("button", { name: "Apply workbook revision" })).toBeDisabled()
 })

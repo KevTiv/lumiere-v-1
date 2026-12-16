@@ -1,11 +1,14 @@
 use serde_json::{json, Value};
 use tokio_postgres::{Row, Transaction};
 
-use super::super::StorageScope;
+use super::super::{
+    model::{json_digest, valid_request_id},
+    StorageScope,
+};
 use super::model::*;
 use crate::error::ApiError;
 
-const COLUMNS: &str = "id,request_key,revision,proposal_sha256,definition_json,state,execution_json,verification_json,last_error,created_at::text,approved_at::text";
+const COLUMNS: &str = "id,request_key,revision,proposal_sha256,definition_json,state,execution_json,verification_json,last_error,created_at::text,approved_at::text,prepared_by,approved_by,dispatched_by";
 
 pub(super) struct SavedProposal {
     pub id: i64,
@@ -19,6 +22,9 @@ pub(super) struct SavedProposal {
     pub last_error: Option<String>,
     pub created_at: String,
     pub approved_at: Option<String>,
+    pub prepared_by: Option<String>,
+    pub approved_by: Option<String>,
+    pub dispatched_by: Option<String>,
 }
 
 impl SavedProposal {
@@ -41,12 +47,16 @@ impl SavedProposal {
             last_error: row.get("last_error"),
             created_at: row.get("created_at"),
             approved_at: row.get("approved_at"),
+            prepared_by: row.get("prepared_by"),
+            approved_by: row.get("approved_by"),
+            dispatched_by: row.get("dispatched_by"),
         })
     }
 
     pub fn view(&self) -> Value {
         json!({"id":self.id.to_string(),"requestKey":self.request_key,"revision":self.revision,"digest":self.digest,
             "kind":self.definition.kind,"status":self.state,"createdAt":self.created_at,"approvedAt":self.approved_at,
+            "preparedBy":self.prepared_by,"approvedBy":self.approved_by,"dispatchedBy":self.dispatched_by,
             "summary":self.definition.summary,"sources":self.definition.sources,"entries":self.definition.entries,
             "issues":self.definition.issues,"configuration":self.definition.configuration,"execution":self.execution,
             "result":self.result,"lastError":self.last_error})
@@ -71,7 +81,7 @@ pub(super) async fn require_task(
     task: &str,
     preparing: bool,
 ) -> Result<(), ApiError> {
-    if !request_key(task) {
+    if !valid_request_id(task) {
         return Err(ApiError::BadRequest("invalid import task identity".into()));
     }
     let row = tx.query_opt("SELECT state,approved_mode FROM lumiere_platform.import_task WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric AND actor_identity=$3 AND request_id=$4", &[&scope.organization.to_string(), &scope.company.to_string(), &scope.actor, &task]).await.map_err(ApiError::internal)?
@@ -148,7 +158,7 @@ pub(super) async fn read_request(
     task: &str,
     request: &str,
 ) -> Result<SavedProposal, ApiError> {
-    if !request_key(request) {
+    if !valid_request_id(request) {
         return Err(ApiError::BadRequest(
             "invalid proposal request identity".into(),
         ));
@@ -174,7 +184,7 @@ pub(super) async fn reviews(
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let rows = tx.query("SELECT item.id,item.batch_id,item.revision,item.state,item.source_json,item.proposed_json,item.confirmed_fields,batch.target_entity FROM lumiere_platform.import_review_item item JOIN lumiere_platform.import_review_batch batch ON batch.organization_id=item.organization_id AND batch.company_id=item.company_id AND batch.id=item.batch_id JOIN lumiere_platform.import_task_review link ON link.organization_id=batch.organization_id AND link.company_id=batch.company_id AND link.batch_id=batch.id WHERE item.organization_id=$1::text::numeric AND item.company_id=$2::text::numeric AND link.actor_identity=$3 AND link.request_id=$4 AND item.id=ANY($5::bigint[]) ORDER BY item.id FOR SHARE OF item", &[&scope.organization.to_string(), &scope.company.to_string(), &scope.actor, &task, &ids]).await.map_err(ApiError::internal)?;
+    let rows = tx.query("SELECT item.id,item.batch_id,item.revision,item.state,item.source_json,item.proposed_json,item.confirmed_fields,batch.target_entity FROM lumiere_platform.import_review_item item JOIN lumiere_platform.import_review_batch batch ON batch.organization_id=item.organization_id AND batch.company_id=item.company_id AND batch.id=item.batch_id JOIN lumiere_platform.import_task_review link ON link.organization_id=batch.organization_id AND link.company_id=batch.company_id AND link.batch_id=batch.id WHERE item.organization_id=$1::text::numeric AND item.company_id=$2::text::numeric AND link.actor_identity=$3 AND link.request_id=$4 AND NOT link.from_inspection AND item.id=ANY($5::bigint[]) ORDER BY item.id FOR SHARE OF item", &[&scope.organization.to_string(), &scope.company.to_string(), &scope.actor, &task, &ids]).await.map_err(ApiError::internal)?;
     if rows.len() != selected.len() {
         return Err(ApiError::Conflict(
             "selected source rows do not belong to this saved import task".into(),
@@ -218,7 +228,9 @@ pub(super) async fn insert(
     definition: &Definition,
 ) -> Result<SavedProposal, ApiError> {
     let definition_json = serde_json::to_value(definition).map_err(ApiError::internal)?;
-    let digest = hash(&serde_json::to_vec(&json!({"organizationId":scope.organization.to_string(),"companyId":scope.company.to_string(),"actor":scope.actor,"task":task,"definition":definition_json})).map_err(ApiError::internal)?);
+    let digest = json_digest(
+        &json!({"organizationId":scope.organization.to_string(),"companyId":scope.company.to_string(),"actor":scope.actor,"task":task,"definition":definition_json}),
+    )?;
     let state = if definition.entries.is_empty() {
         "blocked"
     } else {
@@ -377,6 +389,36 @@ pub(super) async fn save_progress(
         .transpose()
         .map_err(ApiError::internal)?;
     tx.execute("UPDATE lumiere_platform.import_workflow_proposal SET state=$2,execution_json=$3,verification_json=$4,last_error=$5,verified_at=CASE WHEN $4::jsonb IS NULL THEN NULL ELSE now() END WHERE id=$1", &[&proposal.id, &proposal.state, &execution, &result, &proposal.last_error]).await.map_err(ApiError::internal)?;
+    Ok(())
+}
+
+pub(super) async fn bind_executor(
+    tx: &Transaction<'_>,
+    scope: StorageScope<'_>,
+    task: &str,
+    id: i64,
+    action: &ActionBody,
+    actor: &str,
+) -> Result<(), ApiError> {
+    super::super::tasks::handoff::lock_grant(tx, scope, actor, task).await?;
+    let proposal = load(tx, scope, task, id).await?;
+    proposal.require_approval(action, scope.company)?;
+    if proposal.approved_at.is_none() {
+        return Err(ApiError::Conflict(
+            "approve this exact proposal before executing it".into(),
+        ));
+    }
+    // An older deployment could have dispatched through the immutable creator
+    // without saving a PostgreSQL receipt. Keep that actor for legacy approvals.
+    let actor = if proposal.approved_by.is_some() {
+        actor
+    } else {
+        scope.actor
+    };
+    tx.execute(
+        "UPDATE lumiere_platform.import_workflow_proposal SET dispatched_by=$2 WHERE id=$1 AND dispatched_by IS NULL",
+        &[&id,&actor],
+    ).await.map_err(ApiError::internal)?;
     Ok(())
 }
 

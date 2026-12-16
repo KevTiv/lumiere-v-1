@@ -33,6 +33,7 @@ fn create_test_organization(ctx: &ReducerContext, code: &str, name: &str) -> Res
             currency_id: None,
             metadata: None,
         },
+        Default::default(),
     )?;
     Ok(org.id)
 }

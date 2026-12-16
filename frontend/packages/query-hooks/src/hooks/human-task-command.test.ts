@@ -223,3 +223,22 @@ test("resubmission is proved only by the matching cancelled event and distinct l
   assert.equal(result.kind, "converged")
   assert.equal(dispatches, 1)
 })
+
+test("decisions and assignments use their own wire vocabulary", async () => {
+  for (const tag of ["Approve", "Reject", "Complete"] as const) {
+    const expected = await humanTaskDecisionExpectation(scope, { ...input, decision: { tag } })
+    assert.equal(expected.decision, tag.toLowerCase())
+    const page = evidencePage(expected)
+    const row = page.data[0]!
+    const withAssignment = (assignment: unknown) => ({ ...page, data: [{ ...row, assignment }] })
+    assert.deepEqual(
+      resolveHumanTaskCommandEffect(withAssignment({ all_candidates: [] }), scope, expected),
+      tag === "Reject" ? null : expectedRef,
+    )
+    for (const assignment of ["Approved", { tag: "AllCandidates", value: 1 }, { AllCandidates: [1] }]) {
+      assert.equal(resolveHumanTaskCommandEffect(withAssignment(assignment), scope, expected), null)
+    }
+  }
+  const malformed = { tag: "Approve" as const, metadata: true }
+  await assert.rejects(humanTaskDecisionExpectation(scope, { ...input, decision: malformed }), /Invalid workflow decision/)
+})

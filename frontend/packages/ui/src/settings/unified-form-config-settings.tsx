@@ -41,15 +41,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -173,7 +166,7 @@ export function UnifiedFormConfigSettings({ className }: UnifiedFormConfigSettin
   // ── Module Selection View ───────────────────────────────────────────────────
   if (!selectedModule) {
     return (
-      <div className={cn("space-y-6", className)}>
+      <div className={cn("space-y-(--group-gap)", className)}>
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-lg font-semibold">{t("settings.formConfig.title")}</h3>
@@ -196,7 +189,7 @@ export function UnifiedFormConfigSettings({ className }: UnifiedFormConfigSettin
             return (
               <Card
                 key={module.id}
-                className="cursor-pointer transition-all hover:border-primary/50"
+                className="cursor-pointer transition-[border-color,opacity] hover:border-primary/50"
                 data-testid={`form-config-module-${module.id}`}
                 onClick={() => handleModuleSelect(module.id)}
               >
@@ -231,7 +224,7 @@ export function UnifiedFormConfigSettings({ className }: UnifiedFormConfigSettin
     const module = modules.find((m: FormModuleMetadata) => m.id === selectedModule)
 
     return (
-      <div className={cn("space-y-6", className)}>
+      <div className={cn("space-y-(--group-gap)", className)}>
         <div className="flex items-center gap-4">
           <Button variant="ghost" onClick={handleBackToModules} className={cn("gap-2", isViewingSettings ? "hidden" : "")}>
             <ChevronRight className="h-4 w-4 rotate-180" />
@@ -251,7 +244,7 @@ export function UnifiedFormConfigSettings({ className }: UnifiedFormConfigSettin
             return (
               <Card
                 key={form.formId}
-                className="cursor-pointer transition-all hover:border-primary/50"
+                className="cursor-pointer transition-[border-color,opacity] hover:border-primary/50"
                 data-testid={`form-config-form-${form.formId}`}
                 onClick={() => { handleFormSelect(form); setIsViewingSettings(true) }}
               >
@@ -529,7 +522,7 @@ function FormConfigurationDetail({ className, formEntry, onBack }: FormConfigura
   const fields = mergedConfig?.fields ?? []
 
   return (
-    <div className={cn("space-y-6", className)}>
+    <div className={cn("space-y-(--group-gap)", className)}>
       <div className="flex items-center gap-4">
         <Button variant="ghost" onClick={onBack} className="gap-2">
           <ChevronRight className="h-4 w-4 rotate-180" />
@@ -726,12 +719,12 @@ function FormConfigurationDetail({ className, formEntry, onBack }: FormConfigura
       </Tabs>
 
       <Dialog open={isFieldDialogOpen} onOpenChange={setIsFieldDialogOpen}>
-        <DialogContent size="form" layout="bounded">
-          <DialogHeader>
+        <ErpModalContent size="form">
+          <ErpModalHeader>
             <DialogTitle>{t("settings.formConfig.fieldDialog.title")}</DialogTitle>
             <DialogDescription>{t("settings.formConfig.fieldDialog.descriptionCustom")}</DialogDescription>
-          </DialogHeader>
-          <DialogBody className="@container space-y-4 py-4">
+          </ErpModalHeader>
+          <ErpModalBody className="@container">
             <div className="grid grid-cols-1 gap-4 @md:grid-cols-2">
               <div className="space-y-2">
                 <Label>{t("settings.formConfig.fieldDialog.fieldKey")}</Label>
@@ -772,16 +765,16 @@ function FormConfigurationDetail({ className, formEntry, onBack }: FormConfigura
                 <Label htmlFor="required">{t("settings.formConfig.fieldDialog.required")}</Label>
               </div>
             </div>
-          </DialogBody>
-          <DialogFooter>
+          </ErpModalBody>
+          <ErpModalFooter>
             <Button variant="outline" onClick={() => setIsFieldDialogOpen(false)} type="button">
               {t("common.cancel")}
             </Button>
             <Button onClick={() => void handleAddCustomField()} disabled={isSaving} type="button" data-testid="form-config-save-field">
               {t("settings.formConfig.fieldDialog.saveField")}
             </Button>
-          </DialogFooter>
-        </DialogContent>
+          </ErpModalFooter>
+        </ErpModalContent>
       </Dialog>
     </div>
   )
@@ -851,7 +844,7 @@ function FieldConfigCard({
   }
 
   return (
-    <Card className={cn("transition-all", !field.isEnabled && "opacity-50")} data-testid={`form-config-field-row-${field.fieldId}`}>
+    <Card className={cn("transition-[border-color,opacity]", !field.isEnabled && "opacity-50")} data-testid={`form-config-field-row-${field.fieldId}`}>
       <CardContent className="p-4">
         <div className="flex items-start gap-3">
           <div className="mt-1 cursor-move">

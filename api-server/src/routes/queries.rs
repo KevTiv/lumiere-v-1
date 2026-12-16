@@ -2,10 +2,11 @@
 
 use crate::error::ApiError;
 use crate::query_exec::{
-    execute_authorized_resource_record, execute_resource_query_for_company, resolve_crm_company_id,
-    resolve_sales_company_id,
+    enrich_authoritative_currency, execute_authorized_resource_record,
+    execute_authorized_resource_relations, execute_resource_query_for_company,
+    resolve_crm_company_id, resolve_sales_company_id,
 };
-use crate::session::resolve_api_session;
+use crate::session::{load_field_access_context, parse_stdb_identity_hex, resolve_api_session};
 use crate::state::AppState;
 use crate::trusted_context::{TrustedOperationContext, RESOURCE_QUERY_OPERATION_ID};
 use crate::web_session::stdb_identity_hex_hint;
@@ -17,12 +18,15 @@ use axum::{
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::Arc;
-use stdb_auth::{has_resource_read_permission, registry_get};
+use stdb_auth::{has_resource_read_permission, registry_get, FieldAccessContext};
 
 pub(crate) mod action_drafts;
 mod activity_work;
+mod authoritative_search;
+pub(crate) use authoritative_search::get_authoritative_search;
 mod chat_history;
 mod expense_allocations;
+mod import_jobs;
 #[cfg(test)]
 mod read_reauthorization_test;
 mod record_creations;
@@ -37,6 +41,8 @@ pub(crate) struct OrgQuery {
     company_id: Option<u64>,
     #[serde(rename = "expenseId")]
     expense_id: Option<u64>,
+    #[serde(rename = "jobId")]
+    import_job_id: Option<u64>,
     #[serde(alias = "before")]
     cursor: Option<String>,
     #[serde(rename = "sessionKey")]
@@ -49,6 +55,10 @@ pub(crate) struct OrgQuery {
     chat_archived: Option<bool>,
     #[serde(rename = "module")]
     chat_module: Option<String>,
+    #[serde(rename = "chatSort")]
+    chat_sort: Option<stdb_client::ChatSessionOrder>,
+    #[serde(rename = "pinnedKeys")]
+    chat_pins: Option<String>,
     #[serde(rename = "operationKey", alias = "operation_key")]
     operation_key: Option<String>,
     limit: Option<u32>,
@@ -70,12 +80,25 @@ pub(crate) struct OrgQuery {
     input_hash: Option<String>,
     #[serde(rename = "actingFor")]
     acting_for: Option<String>,
+    #[serde(rename = "workflowVersionId")]
+    workflow_version_id: Option<u64>,
+    #[serde(rename = "draftRevision")]
+    workflow_draft_revision: Option<u64>,
 }
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct AuthoritativeQuery {
     #[serde(rename = "companyId", alias = "company_id")]
     company_id: u64,
+    #[serde(default, rename = "includeRelations")]
+    include_relations: bool,
+    #[serde(rename = "documentEvidenceVersion")]
+    document_evidence_version: Option<String>,
+}
+
+fn authoritative_owner_read(resource: &str) -> bool {
+    crate::query_exec::crm_resource(resource)
+        || resource == lumiere_policy_core::assistant_records::WORKFLOW_VERSION.resource
 }
 
 fn owner_read_permission_resource(resource: &str) -> Option<&str> {
@@ -116,14 +139,17 @@ fn owner_read_module(resource: &str) -> Option<&'static str> {
     }
 }
 
-fn require_owner_read_permission(
+pub(super) fn require_owner_read_permission(
     resource: &str,
     context: &TrustedOperationContext,
 ) -> Result<(), ApiError> {
+    require_owner_read_access(resource, context.field_access())
+}
+
+fn require_owner_read_access(resource: &str, access: &FieldAccessContext) -> Result<(), ApiError> {
     let Some(permission_resource) = owner_read_permission_resource(resource) else {
         return Ok(());
     };
-    let access = context.field_access();
     let module_permission = owner_read_module(resource).is_some_and(|module| {
         let read = format!("module:{module}:read");
         let wildcard = format!("module:{module}:*");
@@ -139,6 +165,37 @@ fn require_owner_read_permission(
             "Read permission denied for resource '{resource}'"
         )))
     }
+}
+
+fn require_workflow_detail_access(
+    access: &FieldAccessContext,
+    draft: bool,
+) -> Result<(), ApiError> {
+    let resources = if draft {
+        crate::workflow_reads::DRAFT_RESOURCES
+    } else {
+        &[("workflow-versions", "")][..]
+    };
+    for &(resource, fields) in resources {
+        if stdb_auth::resource_read_denied(access, resource)
+            || fields
+                .split(", ")
+                .filter(|field| !field.is_empty())
+                .any(|field| {
+                    !stdb_auth::has_resource_field_projection_permission(
+                        Some(access),
+                        resource,
+                        field,
+                    )
+                })
+        {
+            return Err(ApiError::Forbidden(format!(
+                "Read permission denied for resource '{resource}'"
+            )));
+        }
+        require_owner_read_access(resource, access)?;
+    }
+    Ok(())
 }
 
 pub(crate) async fn get_query(
@@ -177,6 +234,29 @@ pub(crate) async fn get_query(
         let page = chat_history::read(&state.stdb, &context, &resource, &q).await?;
         context.require_current_placement(&state.organization_placements)?;
         return Ok(Json(page));
+    }
+
+    if resource == "ai-action-drafts-inbox" {
+        let mut data = action_drafts::read_inbox(&state.stdb, &context, q.company_id).await?;
+        context.require_current_placement(&state.organization_placements)?;
+        if let Some(limit) = q.limit {
+            data.truncate(limit as usize);
+        }
+        return Ok(Json(json!({ "data": data })));
+    }
+
+    if let Some(result) = import_jobs::read(
+        &context,
+        &resource,
+        q.company_id,
+        q.import_job_id,
+        q.cursor.as_deref(),
+        q.limit,
+    )
+    .await?
+    {
+        context.require_current_placement(&state.organization_placements)?;
+        return Ok(Json(result));
     }
 
     let task_readback = crate::workflow_reads::WorkTaskReadbackRequest::parse(
@@ -248,6 +328,50 @@ pub(crate) async fn get_query(
             expense_allocations::read(&state.stdb, &context, q.company_id, q.expense_id).await?;
         context.require_current_placement(&state.organization_placements)?;
         return Ok(Json(response));
+    }
+
+    if matches!(
+        resource.as_str(),
+        "workflow-simulation-trace" | "workflow-draft-detail"
+    ) {
+        let draft = resource == "workflow-draft-detail";
+        require_workflow_detail_access(context.field_access(), draft)?;
+        let readback = if draft {
+            crate::workflow_reads::read_workflow_draft(
+                &state.stdb,
+                &context,
+                q.company_id,
+                q.workflow_version_id,
+                q.workflow_draft_revision,
+            )
+            .await?
+        } else {
+            crate::workflow_reads::read_workflow_simulation_trace(
+                &state.stdb,
+                &context,
+                q.workflow_version_id,
+                q.workflow_draft_revision,
+                q.operation_key.as_deref(),
+            )
+            .await?
+        };
+        let actor =
+            parse_stdb_identity_hex(context.actor_identity()).ok_or(ApiError::Unauthorized)?;
+        let fresh = load_field_access_context(&state.stdb, &actor, org_id)
+            .await
+            .map_err(ApiError::Internal)?
+            .ok_or(ApiError::Unauthorized)?;
+        require_workflow_detail_access(&fresh, draft)?;
+        if let Some(company) = readback.company_id {
+            let companies =
+                crate::workflow_reads::allowed_company_ids(&state.stdb, org_id, Some(&fresh))
+                    .await?;
+            if !companies.contains(&company) {
+                return Err(ApiError::NotFound("Workflow revision not found".into()));
+            }
+        }
+        context.require_current_placement(&state.organization_placements)?;
+        return Ok(Json(readback.response));
     }
 
     if let Some(data) = record_creations::read_record_creation(
@@ -423,7 +547,7 @@ pub(crate) async fn get_authoritative_resource(
         return Ok(Json(json!({ "data": row })));
     }
 
-    let owner_read = crate::query_exec::crm_resource(&resource);
+    let owner_read = authoritative_owner_read(&resource);
     if owner_read {
         require_owner_read_permission(&resource, &context)?;
     }
@@ -438,14 +562,33 @@ pub(crate) async fn get_authoritative_resource(
     )
     .await?;
 
-    let client = if crate::query_exec::crm_resource(&resource) {
+    let client = if owner_read {
         state.stdb.clone()
     } else {
         context.client().clone()
     };
     let scoped_context = context.with_company_scope(vec![company_id])?;
     scoped_context.require_company_scope(&[company_id])?;
-    let row = execute_authorized_resource_record(
+    if resource == "documents" {
+        let row = crate::query_exec::read_authoritative_document_metadata(
+            &scoped_context,
+            company_id,
+            record_id,
+        )
+        .await?;
+        if let Some(version) = query.document_evidence_version.as_deref() {
+            crate::evidence_ingestion::require_current_evidence_version(
+                &scoped_context,
+                company_id,
+                record_id,
+                version,
+            )
+            .await?;
+        }
+        scoped_context.require_current_placement(&state.organization_placements)?;
+        return Ok(Json(json!({ "data": row })));
+    }
+    let mut row = execute_authorized_resource_record(
         &client,
         &resource,
         organization_id,
@@ -456,12 +599,57 @@ pub(crate) async fn get_authoritative_resource(
     .await?
     .ok_or_else(|| ApiError::NotFound("Authoritative resource not found".into()))?;
 
+    if query.include_relations {
+        let mut relations = execute_authorized_resource_relations(
+            &client,
+            &resource,
+            organization_id,
+            company_id,
+            record_id,
+            &row,
+            scoped_context.field_access(),
+        )
+        .await;
+        if matches!(resource.as_str(), "account-moves" | "account-payments") {
+            enrich_authoritative_currency(
+                &client,
+                organization_id,
+                &mut row,
+                &mut relations,
+                scoped_context.field_access(),
+            )
+            .await;
+        }
+        scoped_context.require_current_placement(&state.organization_placements)?;
+        return Ok(Json(json!({ "data": row, "relations": relations })));
+    }
+    scoped_context.require_current_placement(&state.organization_placements)?;
     Ok(Json(json!({ "data": row })))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{owner_read_module, owner_read_permission_resource};
+    use super::{authoritative_owner_read, owner_read_module, owner_read_permission_resource};
+
+    #[test]
+    fn only_workflow_versions_add_private_authoritative_reads() {
+        assert!(authoritative_owner_read("workflow-versions"));
+        assert_eq!(
+            owner_read_permission_resource("workflow-versions"),
+            Some("workflow-versions")
+        );
+        for key in [
+            "workflow-nodes",
+            "workflow-instances",
+            "projects",
+            "timesheets",
+            "leave-requests",
+            "pos-sessions",
+            "proposals",
+        ] {
+            assert!(!authoritative_owner_read(key), "{key}");
+        }
+    }
 
     #[test]
     fn owner_reads_use_the_resource_permission() {

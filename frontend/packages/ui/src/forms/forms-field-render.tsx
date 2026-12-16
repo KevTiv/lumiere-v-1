@@ -1,5 +1,6 @@
 "use client"
 
+import type { FocusEvent } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import { cn } from "../lib/utils"
 import type { FormField, FormValues } from "../lib/form-types"
@@ -11,6 +12,7 @@ import { NumericInput } from "../components/numeric-input"
 import { Checkbox } from "../components/checkbox"
 import { Switch } from "../components/switch"
 import { Label } from "../components/label"
+import { ExplainPopover } from "../components/contextual-help"
 import {
   Select,
   SelectContent,
@@ -52,7 +54,9 @@ interface FormFieldRendererProps {
   values?: FormValues
   value: unknown
   onChange: (value: unknown) => void
+  onBlur?: (event: FocusEvent<HTMLDivElement>) => void
   error?: string
+  alignControl?: boolean
   aiSuggestion?: {
     confidence: number
     note?: string
@@ -64,7 +68,9 @@ export function FormFieldRenderer({
   values,
   value,
   onChange,
+  onBlur,
   error,
+  alignControl,
   aiSuggestion,
 }: FormFieldRendererProps) {
   const { t } = useTranslation()
@@ -267,7 +273,7 @@ export function FormFieldRenderer({
 
       case "switch":
         return (
-          <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-card px-3 py-2.5 shadow-xs">
+          <div className="flex items-center justify-between gap-(--section-gap) rounded-(--control-radius) border border-border bg-card px-3 py-2.5 shadow-xs">
             <div className="min-w-0">
               {field.label && (
                 <Label
@@ -314,7 +320,7 @@ export function FormFieldRenderer({
                   disabled={field.disabled || option.disabled}
                   onClick={() => onChange(option.value)}
                   className={cn(
-                    "rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors duration-150 pointer-coarse:min-h-11",
+                    "min-h-(--control-height) rounded-(--control-radius) border px-3 py-(--control-padding-y) text-sm font-medium transition-colors duration-150 pointer-coarse:min-h-11",
                     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20",
                     selected
                       ? "border-primary bg-primary text-primary-foreground"
@@ -434,57 +440,88 @@ export function FormFieldRenderer({
   // Checkbox and switch handle their own labels
   const showLabel = field.type !== "checkbox" && field.type !== "switch"
 
+  const helpConfig =
+    typeof field.help === "string"
+      ? { title: field.label || field.name, description: field.help }
+      : field.help
+        ? { title: field.help.title || field.label || field.name, ...field.help }
+        : null
+
   return (
     <div
       data-form-field={field.name}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          onBlur?.(event)
+        }
+      }}
       className={cn(
         fieldWidthClasses[width] ?? "col-span-12",
-        "space-y-1.5 rounded-md",
+        "rounded-md",
+        alignControl ? "row-span-2 grid grid-rows-subgrid gap-y-1.5" : "space-y-1.5",
         aiSuggestion && "border border-info/30 bg-info/5 p-2",
         field.className,
       )}
     >
       {showLabel && field.label && (
-        <Label
-          htmlFor={field.id}
-          className="text-sm font-medium text-foreground"
-        >
-          {field.label}
-          {field.required && <span className="ml-1 text-muted-foreground" aria-label="required">*</span>}
-        </Label>
-      )}
-      {renderField()}
-      {field.description && field.type !== "switch" && (
-        <p id={descriptionId} className="text-xs leading-5 text-muted-foreground">{field.description}</p>
-      )}
-      {field.recoveryHelp && (
-        <div id={recoveryId} className="space-y-1 text-xs leading-5 text-muted-foreground">
-          <p>{field.recoveryHelp.message}</p>
-          {field.recoveryHelp.action && (
-            <a
-              href={field.recoveryHelp.action.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-block font-medium text-primary underline underline-offset-4"
-            >
-              {field.recoveryHelp.action.label}{" "}
-              <span>({t("common.form.setupOpensNewTab", { defaultValue: "opens in a new tab" })})</span>
-            </a>
-          )}
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Label
+            htmlFor={field.id}
+            className="min-w-0 text-sm font-medium text-foreground [overflow-wrap:anywhere]"
+          >
+            {field.label}
+            {field.required && <span className="ml-1 text-muted-foreground" aria-label="required">*</span>}
+          </Label>
+          {helpConfig ? (
+            <ExplainPopover
+              title={helpConfig.title}
+              description={helpConfig.description}
+              formula={helpConfig.formula}
+              learnMoreHref={helpConfig.learnMoreHref}
+              learnMoreLabel={helpConfig.learnMoreLabel}
+            />
+          ) : null}
         </div>
       )}
-      {error && (
-        <p id={errorId} className="flex items-center gap-1 text-xs leading-5 text-destructive" role="alert">
-          <span className="inline-block h-1 w-1 flex-shrink-0 rounded-full bg-destructive" />
-          {error}
-        </p>
-      )}
-      {aiSuggestion ? (
-        <p className="text-xs leading-5 text-info">
-          AI suggestion applied ({Math.round(aiSuggestion.confidence * 100)}% confidence)
-          {aiSuggestion.note ? `: ${aiSuggestion.note}` : ""}
-        </p>
-      ) : null}
+      <div className={cn("min-w-0 space-y-1.5", alignControl && "row-start-2")}>
+        {renderField()}
+        {field.description && field.type !== "switch" && (
+          <p id={descriptionId} className="text-xs leading-5 text-muted-foreground">{field.description}</p>
+        )}
+        {field.recoveryHelp && (
+          <div id={recoveryId} className="space-y-1 text-xs leading-5 text-muted-foreground">
+            <p>{field.recoveryHelp.message}</p>
+            {field.recoveryHelp.retry && (
+              <button type="button" onClick={field.recoveryHelp.retry.onRetry} className="inline-block font-medium text-primary underline underline-offset-4 pointer-coarse:py-3">
+                {field.recoveryHelp.retry.label}
+              </button>
+            )}
+            {field.recoveryHelp.action && (
+              <a
+                href={field.recoveryHelp.action.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-block font-medium text-primary underline underline-offset-4 pointer-coarse:py-3"
+              >
+                {field.recoveryHelp.action.label}{" "}
+                <span>({t("common.form.setupOpensNewTab", { defaultValue: "opens in a new tab" })})</span>
+              </a>
+            )}
+          </div>
+        )}
+        {error && (
+          <p id={errorId} className="flex items-center gap-1 text-xs leading-5 text-destructive" role="alert">
+            <span className="inline-block h-1 w-1 flex-shrink-0 rounded-full bg-destructive" />
+            {error}
+          </p>
+        )}
+        {aiSuggestion ? (
+          <p className="text-xs leading-5 text-info">
+            AI suggestion applied ({Math.round(aiSuggestion.confidence * 100)}% confidence)
+            {aiSuggestion.note ? `: ${aiSuggestion.note}` : ""}
+          </p>
+        ) : null}
+      </div>
     </div>
   )
 }

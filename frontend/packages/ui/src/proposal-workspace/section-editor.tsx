@@ -277,10 +277,10 @@ export function SectionEditor({
                       <span className="truncate font-medium">{product.name}</span>
                       <div className="flex items-center gap-1.5 shrink-0">
                         {product.type_ || product.type ? (
-                          <span className="text-[10px] text-muted-foreground">{product.type_ ?? product.type}</span>
+                          <span className="text-xs text-muted-foreground">{product.type_ ?? product.type}</span>
                         ) : null}
                         {(product.listPrice ?? product.list_price) !== undefined && (
-                          <span className="text-[10px] font-mono text-foreground">
+                          <span className="text-xs font-mono text-foreground">
                             ${Number(product.listPrice ?? product.list_price).toFixed(2)}
                           </span>
                         )}
@@ -294,7 +294,7 @@ export function SectionEditor({
               <button
                 type="button"
                 onClick={() => setMention(null)}
-                className="text-[10px] text-muted-foreground hover:text-foreground"
+                className="text-xs text-muted-foreground hover:text-foreground"
               >
                 {t("proposalWorkspace.sectionEditor.dismissEsc")}
               </button>
@@ -305,7 +305,7 @@ export function SectionEditor({
 
       {/* Saving indicator */}
       {isSaving && (
-        <p className="text-[10px] text-muted-foreground mb-2">{t("proposalWorkspace.sectionEditor.saving")}</p>
+        <p className="text-xs text-muted-foreground mb-2">{t("proposalWorkspace.sectionEditor.saving")}</p>
       )}
 
       {/* Product line items */}

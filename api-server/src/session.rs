@@ -5,7 +5,10 @@ pub mod workos;
 
 use serde_json::Value;
 
+use crate::auth_password::decrypt_token;
+use crate::cold_tier::pg_pool;
 use crate::error::ApiError;
+use crate::platform_control;
 use crate::state::AppState;
 use stdb_auth::{
     select_field_permissions_for_org_sql, select_roles_active_sql,
@@ -170,12 +173,6 @@ pub async fn load_field_access_context(
         return Ok(None);
     };
 
-    let role_name = role
-        .get("name")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
-
     let sql_fields =
         select_field_permissions_for_org_sql(organization_id).map_err(|e| e.to_string())?;
     let field_rows = client
@@ -183,78 +180,118 @@ pub async fn load_field_access_context(
         .await
         .map_err(|e| e.to_string())?;
 
-    let mut field_permissions = Vec::new();
-    for row in field_rows {
-        if let Some(rule) = parse_field_permission_row(&row, identity_hex) {
-            field_permissions.push(rule);
-        }
-    }
-
     let identity = stdb_auth::identity_sql_literal(identity_hex).map_err(|e| e.to_string())?;
     let assignments = client.query_sql(&format!(
         "SELECT role_id, expires_at FROM user_role_assignment WHERE organization_id = {organization_id} AND user_identity = {identity} AND is_active = true"
     )).await.map_err(|e| e.to_string())?;
-    let (additional_role_ids, _) = supplemental_role_authority(
-        &roles,
-        &assignments,
-        organization_id,
-        chrono::Utc::now().timestamp_micros(),
-    );
-    let mut role_ids = vec![role_id];
-    role_ids.extend(additional_role_ids);
-    role_ids.sort_unstable();
-    role_ids.dedup();
-    let mut role_permissions: Vec<String> = roles
-        .iter()
-        .filter(|r| json_u64(r.get("id")).is_some_and(|id| role_ids.contains(&id)))
-        .flat_map(|r| {
-            r.get("permissions")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-        })
-        .filter_map(|p| p.as_str().map(str::to_owned))
-        .collect();
-    role_permissions.sort();
-    role_permissions.dedup();
     let rows = client
         .query_sql(&format!(
             "SELECT * FROM org_permission WHERE organization_id = {organization_id}"
         ))
         .await
         .map_err(|e| e.to_string())?;
-    let org_permissions = rows
-        .iter()
-        .filter(|r| subject_applies(r, &role_ids, identity_hex))
-        .map(|r| stdb_auth::ActionPermission {
-            resource: r
-                .get("resource")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .into(),
-            action: enum_label(r.get("action")).to_lowercase(),
-            allow: enum_label(r.get("effect")).eq_ignore_ascii_case("allow"),
-        })
-        .collect();
+    Ok(Some(
+        AuthorityRows {
+            organization_id,
+            roles: &roles,
+            fields: &field_rows,
+            permissions: &rows,
+        }
+        .access_for(identity_hex, is_superuser, role_id, role, &assignments),
+    ))
+}
 
-    Ok(Some(FieldAccessContext {
-        organization_id,
-        role_id,
-        role_name,
-        is_superuser,
-        role_permissions,
-        identity_hex: identity_hex.to_string(),
-        field_permissions,
-        role_ids,
-        org_permissions,
-    }))
+/// Materialize the canonical field and action policy from trusted, scoped
+/// authority rows. A directory can reuse the same policy for multiple members
+/// without issuing separate permission queries for every person.
+pub(crate) struct AuthorityRows<'a> {
+    pub(crate) organization_id: u64,
+    pub(crate) roles: &'a [Value],
+    pub(crate) fields: &'a [Value],
+    pub(crate) permissions: &'a [Value],
+}
+
+impl AuthorityRows<'_> {
+    pub(crate) fn access_for(
+        &self,
+        identity_hex: &str,
+        is_superuser: bool,
+        role_id: u64,
+        role: &Value,
+        assignments: &[Value],
+    ) -> FieldAccessContext {
+        let organization_id = self.organization_id;
+        let roles = self.roles;
+        let role_name = role
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+
+        let mut field_permissions = Vec::new();
+        for row in self.fields {
+            if let Some(rule) = parse_field_permission_row(row, identity_hex) {
+                field_permissions.push(rule);
+            }
+        }
+
+        let (additional_role_ids, _) = supplemental_role_authority(
+            roles,
+            assignments,
+            organization_id,
+            chrono::Utc::now().timestamp_micros(),
+        );
+        let mut role_ids = vec![role_id];
+        role_ids.extend(additional_role_ids);
+        role_ids.sort_unstable();
+        role_ids.dedup();
+        let mut role_permissions: Vec<String> = roles
+            .iter()
+            .filter(|r| json_u64(r.get("id")).is_some_and(|id| role_ids.contains(&id)))
+            .flat_map(|r| {
+                r.get("permissions")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+            })
+            .filter_map(|p| p.as_str().map(str::to_owned))
+            .collect();
+        role_permissions.sort();
+        role_permissions.dedup();
+        let org_permissions = self
+            .permissions
+            .iter()
+            .filter(|r| subject_applies(r, &role_ids, identity_hex))
+            .map(|r| stdb_auth::ActionPermission {
+                resource: r
+                    .get("resource")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .into(),
+                action: enum_label(r.get("action")).to_lowercase(),
+                allow: enum_label(r.get("effect")).eq_ignore_ascii_case("allow"),
+            })
+            .collect();
+
+        FieldAccessContext {
+            organization_id,
+            role_id,
+            role_name,
+            is_superuser,
+            role_permissions,
+            identity_hex: identity_hex.to_string(),
+            field_permissions,
+            role_ids,
+            org_permissions,
+        }
+    }
 }
 
 fn json_u64(value: Option<&Value>) -> Option<u64> {
     value?.as_u64().or_else(|| value?.as_str()?.parse().ok())
 }
 
-fn timestamp_micros(value: &Value) -> Option<i64> {
+pub(crate) fn timestamp_micros(value: &Value) -> Option<i64> {
     value
         .as_i64()
         .or_else(|| value.as_str()?.parse().ok())
@@ -440,6 +477,59 @@ pub struct ApiSession {
     pub identity_hex: String,
     pub organization_id: Option<u64>,
     pub field_access: Option<FieldAccessContext>,
+}
+
+/// Reload the current canonical principal under the original approval. Jobs
+/// never retain browser credentials or execute under server authority.
+pub(crate) async fn load_stored_session(
+    state: &AppState,
+    actor: &str,
+    organization: u64,
+    platform_user: &str,
+) -> Result<ApiSession, ApiError> {
+    let pool = pg_pool::required_pool().map_err(ApiError::unavailable)?;
+    let credential = platform_control::find_user_credential_by_stdb_identity(pool, actor)
+        .await
+        .map_err(ApiError::internal)?
+        .ok_or(ApiError::Unauthorized)?;
+    if credential.get::<_, String>("platform_user_id") != platform_user {
+        return Err(ApiError::Unauthorized);
+    }
+    let key = state
+        .config
+        .stdb_credential_encryption_key
+        .as_ref()
+        .ok_or_else(|| ApiError::Unavailable("durable principal credentials unavailable".into()))?;
+    let token = decrypt_token(key, &credential.get::<_, String>("stdb_token_enc"))?;
+    if token.is_empty()
+        || state.config.stdb_server_token.as_deref() == Some(token.as_str())
+        || state.config.stdb_finalization_token.as_deref() == Some(token.as_str())
+    {
+        return Err(ApiError::Unauthorized);
+    }
+    let actual = state
+        .client_with_token(&token)
+        .authenticated_identity()
+        .await
+        .map_err(|_| {
+            ApiError::Unavailable("could not verify the saved operator credential".into())
+        })?;
+    if parse_stdb_identity_hex(&actual).as_deref() != Some(actor) {
+        return Err(ApiError::Unauthorized);
+    }
+    let access = load_field_access_context(&state.stdb, actor, organization)
+        .await
+        .map_err(ApiError::Internal)?
+        .ok_or(ApiError::Unauthorized)?;
+    if access.organization_id != organization || access.identity_hex != actor {
+        return Err(ApiError::Unauthorized);
+    }
+    Ok(ApiSession {
+        stdb_token: token,
+        identity_hex: actor.to_owned(),
+        organization_id: Some(organization),
+        field_access: Some(access),
+    })
 }
 
 async fn require_interactive_native_principal(

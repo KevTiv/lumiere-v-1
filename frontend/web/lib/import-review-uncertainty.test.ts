@@ -201,7 +201,7 @@ test("undo restores the preceding persisted snapshot as a new decision, rejectin
     itemId: "1",
     revision: 4,
     values: item.values,
-    state: "needs_review",
+    state: item.state,
     reason: "Price verified",
     actor: "actor",
     createdAt: "now",
@@ -216,6 +216,10 @@ test("undo restores the preceding persisted snapshot as a new decision, rejectin
   assert.equal(item.values.unit_price, "4800")
   assert.throws(
     () => undoReviewDecision({ ...item, revision: 5 }, entry),
+    /Reload/,
+  )
+  assert.throws(
+    () => undoReviewDecision(item, { ...entry, previousConfirmedFields: null }),
     /Reload/,
   )
 })
@@ -401,6 +405,39 @@ test("a complete-row preview checks quantity times price exactly without roundin
   })
   assert.equal(preview.decisions.length, 1)
   assert.equal(preview.decisions[0].values.amount, "0.020000")
+  assert.match(preview.skipped[0].reason, /multiplied by unit price/)
+})
+
+test("shop sales isolate an inconsistent sale while retaining other valid rows", () => {
+  const sales = ["40.00", "40.01"].map((amount, index) => {
+    const item = breast(index)
+    item.values = {
+      sold_quantity: "2.5",
+      sale_unit_price: "16.00",
+      sale_amount: amount,
+    }
+    item.source.fields = Object.entries(item.values).map(
+      ([key, sourceValue]) => ({
+        key,
+        label: key,
+        kind: "decimal",
+        sourceValue,
+        required: true,
+      }),
+    )
+    return item
+  })
+  const preview = buildBulkConfirmationPreview({
+    items: sales,
+    selectedIds: new Set(sales.map(({ id }) => id)),
+    mode: "complete_rows",
+    reason: "Original report values checked.",
+  })
+  assert.deepEqual(
+    preview.decisions.map(({ itemId }) => itemId),
+    [sales[0].id],
+  )
+  assert.equal(preview.skipped[0].item.id, sales[1].id)
   assert.match(preview.skipped[0].reason, /multiplied by unit price/)
 })
 

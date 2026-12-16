@@ -69,30 +69,13 @@ async function defaultCompanyId(page: Page): Promise<number> {
 }
 
 test.describe("Distributor / wholesaler pack", { tag: ["@phase-5", "@dev-fixture"] }, () => {
-  test("P5-DIST-01 enables the company workspace and exposes its deterministic low-stock alert", async ({
+  test("P5-DIST-01 opens without pack setup and exposes its deterministic low-stock alert", async ({
     page,
   }) => {
     test.setTimeout(120_000)
 
     const companyId = await defaultCompanyId(page)
     await ensureLaptopIsLowStock(page, companyId)
-    await callReducerBff(page, "set_company_vertical_pack", [companyId, {
-      pack_key: "distributor_wholesaler",
-      enabled: true,
-      configuration: { none: [] },
-    }])
-
-    await expect.poll(async () => {
-      const response = await page.request.get(`/api/vertical-packs/${companyId}`)
-      if (!response.ok()) return false
-      const body = (await response.json()) as {
-        data?: Array<{ packKey?: string; enabled?: boolean }>
-      }
-      return body.data?.some(
-        (pack) => pack.packKey === "distributor_wholesaler" && pack.enabled,
-      ) ?? false
-    }).toBe(true)
-
     const date = new Date().toISOString().slice(0, 10)
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
     const reportResponse = await page.request.post("/api/reports/low_stock_v1/preview", {
@@ -110,8 +93,6 @@ test.describe("Distributor / wholesaler pack", { tag: ["@phase-5", "@dev-fixture
     )
 
     await gotoModule(page, "/distributor")
-    await expect(page.getByText("Distributor workspace", { exact: true })).toBeVisible()
-    await expect(page.getByText("Enabled", { exact: true })).toBeVisible()
     await expect(page.getByText("Open sales orders", { exact: true })).toBeVisible()
     await expect(page.getByText("Low-stock alerts", { exact: true })).toBeVisible()
     await expectNoAppError(page)

@@ -1,12 +1,14 @@
+import { SAVED_NATIVE_ENTITIES } from "@lumiere/query-hooks/hooks/csv-import-request"
 import { z } from "zod"
 import type {
   ChatImportPostingStatus,
   ChatImportTaskStatus,
 } from "@lumiere/ui/lib/import-task-status"
 import type { ChatMessageSourceRef } from "@lumiere/ui/lib/ai-chat-types"
-import { importTaskStatusIsCurrent } from "@lumiere/ui/lib/import-task-status"
-import { parseChatImportTask, type ChatImportScope } from "./chat-import-task"
-import { readImportWorkflow, type WorkflowFetch } from "./import-workflow"
+import { importTaskHasResults, importTaskNextView, importTaskStatusIsCurrent } from "@lumiere/ui/lib/import-task-status"
+import { parseSavedImportTask, type ChatImportScope, type ChatImportTask } from "./chat-import-task"
+import { importTaskHref, pendingImportReviewId } from "./import-task-navigation"
+import { importAmountUnits, readImportWorkflow, reviewedRecordsSchema, type WorkflowFetch } from "./import-workflow"
 
 const id = z.string().regex(/^[1-9]\d{0,19}$/)
 const count = z.number().int().min(0).max(1_000_000_000)
@@ -16,7 +18,7 @@ const taskIdSchema = z.string().regex(/^[a-f0-9]{32}$/)
 const nativeResultSchema = z
   .object({
     requestId: z.string().regex(/^[a-f0-9]{32}$/),
-    entity: z.enum(["product", "contact", "stock_location"]),
+    entity: z.enum(SAVED_NATIVE_ENTITIES),
     state: z.enum(["awaiting_receipt", "receipt_available"]),
     verification: z.literal("native_receipt_only"),
     receipt: z
@@ -49,10 +51,6 @@ const nativeResultSchema = z
       })
     }
   })
-function amountUnits(value: string): bigint {
-  const [whole, fraction = ""] = value.split(".")
-  return BigInt(whole!) * 1_000_000n + BigInt(fraction.padEnd(6, "0"))
-}
 const statusSchema = z
   .object({
     taskId: taskIdSchema,
@@ -119,6 +117,7 @@ const statusSchema = z
       .max(10),
     nativeResults: z.array(nativeResultSchema).max(20).default([]),
     nativeResultsMore: z.boolean().default(false),
+    reviewedRecords: reviewedRecordsSchema.optional(),
   })
   .superRefine((status, ctx) => {
     const issue = () =>
@@ -147,7 +146,7 @@ const statusSchema = z
         result &&
         (result.recordCount !== proposal.expectedRecords ||
           result.lineCount !== result.recordCount * 2 ||
-          amountUnits(result.totalDebit) !== amountUnits(result.totalCredit) ||
+          importAmountUnits(result.totalDebit) !== importAmountUnits(result.totalCredit) ||
           (result.records &&
             (result.records.length !== result.recordCount ||
               new Set(result.records.map((record) => record.id)).size !==
@@ -196,13 +195,41 @@ export function parseStoredImportTaskIds(
 /** Reopen a saved reference through the actor-scoped task and workflow reads. */
 export async function readChatImportTaskStatus(
   fetcher: WorkflowFetch,
-  scope: ChatImportScope,
+  scope: Pick<ChatImportScope, "companyId" | "organizationId">,
   taskId: string,
   signal?: AbortSignal,
 ): Promise<ChatImportTaskStatus> {
+  const read: WorkflowFetch = (url, options) => fetcher(url, { ...options, signal })
+  const task = await readScopedImportTask(read, scope, taskId)
+  return readImportTaskProjection(read, scope, task)
+}
+
+/** Reopen an authorized task at its outstanding review, or at its native next view. */
+export async function readChatImportTaskReviewHref(
+  fetcher: WorkflowFetch,
+  scope: Pick<ChatImportScope, "companyId" | "organizationId">,
+  taskId: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  const read: WorkflowFetch = (url, options) => fetcher(url, { ...options, signal })
+  const task = await readScopedImportTask(read, scope, taskId)
+  const reviewId = pendingImportReviewId(task.reviews)
+  if (reviewId) return importTaskHref({ companyId: scope.companyId, taskId, view: "decisions", reviewId })
+  const status = await readImportTaskProjection(read, scope, task)
+  const view = importTaskNextView({
+    ...status,
+    hasPreparedProposal: status.proposals.some((proposal) => proposal.status === "prepared"),
+    hasResults: importTaskHasResults(status),
+  })
+  return importTaskHref({ companyId: scope.companyId, taskId, view })
+}
+
+async function readScopedImportTask(
+  read: WorkflowFetch,
+  scope: Pick<ChatImportScope, "companyId" | "organizationId">,
+  taskId: string,
+) {
   taskIdSchema.parse(taskId)
-  const read: WorkflowFetch = (url, options) =>
-    fetcher(url, { ...options, signal })
   const response = await read(
     `/api/import-tasks/${taskId}?companyId=${scope.companyId}`,
     { cache: "no-store" },
@@ -212,7 +239,15 @@ export async function readChatImportTaskStatus(
   if (body?.organizationId !== String(scope.organizationId)) {
     throw new Error("Saved import organization changed")
   }
-  const task = parseChatImportTask(body, scope, taskId)
+  return parseSavedImportTask(body, scope.companyId, taskId)
+}
+
+async function readImportTaskProjection(
+  read: WorkflowFetch,
+  scope: Pick<ChatImportScope, "companyId" | "organizationId">,
+  task: ChatImportTask,
+): Promise<ChatImportTaskStatus> {
+  const taskId = task.requestId
   const workflow = await readImportWorkflow(read, { ...scope, taskId })
   const sourceRows = task.reviews.reduce(
     (sum, review) => ({
@@ -248,6 +283,7 @@ export async function readChatImportTaskStatus(
     })),
     nativeResults: workflow.nativeResults,
     nativeResultsMore: workflow.nativeResultsMore,
+    reviewedRecords: workflow.reviewedRecords,
   })
 }
 

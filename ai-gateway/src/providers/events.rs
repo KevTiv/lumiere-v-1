@@ -87,7 +87,7 @@ mod tests {
     #[tokio::test]
     async fn orchestration_consumes_identical_events_for_any_provider() {
         let mut seen = Vec::new();
-        for provider in ["mistral", "gemini", "ollama", "openai_compatible"] {
+        for provider in ["mistral", "gemini", "ollama", "openai", "openai_compatible"] {
             let response = Fake(provider)
                 .complete(LlmRequest {
                     provider: provider.into(),

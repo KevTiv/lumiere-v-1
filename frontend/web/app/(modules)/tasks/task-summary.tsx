@@ -4,7 +4,7 @@ import { useTranslation } from "@lumiere/i18n"
 import type { ModuleDataState } from "@lumiere/ui/lib/module-data-state"
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import { Skeleton } from "@lumiere/ui/components/skeleton"
-import { TASK_BOARD_STATES } from "../projects/project-record"
+import { projectTaskState } from "@lumiere/erp-shared/state-registry"
 import type { TaskSummaryCompleteness } from "./task-board-items"
 
 interface SummaryTask {
@@ -17,7 +17,7 @@ interface SummaryTask {
 /** Loaded task counts before board filters; unavailable sources never assert zero. */
 export function TaskSummary({ items, state, nowMs = Date.now() }: { items: readonly SummaryTask[]; state: ModuleDataState; nowMs?: number }) {
   const { t } = useTranslation()
-  const statesKnown = items.every((item) => item.summaryCompleteness?.state ?? (TASK_BOARD_STATES as readonly string[]).includes(item.columnId))
+  const statesKnown = items.every((item) => item.summaryCompleteness?.state ?? projectTaskState.isId(item.columnId))
   const overdueKnown = items.every((item) => {
     const closureKnown = item.summaryCompleteness?.closure ?? typeof item.isClosed === "boolean"
     const deadlineKnown = item.summaryCompleteness?.deadline ?? (item.dueAt === null || typeof item.dueAt === "number" && Number.isFinite(item.dueAt))

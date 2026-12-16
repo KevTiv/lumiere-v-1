@@ -1,3 +1,4 @@
+import { landedCostState, supplierIntakeState } from "@lumiere/erp-shared/state-registry"
 /**
  * Procurement lifecycles around the core P2P path: supplier intake (onboarding), landed costs,
  * purchase returns and blanket-order releases.
@@ -9,7 +10,7 @@
 import { firstNonNullKey, type RowValueMap } from "@lumiere/erp-shared/row-values"
 import { recordAction, type ExecuteAction, type WorkflowAction } from "../core/action"
 import { recordRef } from "../core/record-ref"
-import { rowId, variantTag } from "../core/row"
+import { rowId } from "../core/row"
 import type { ObservedTransition } from "../core/transition"
 import { defineWorkflow } from "../core/workflow"
 import { invoiceWorkflow } from "../accounting/invoice-to-payment"
@@ -57,16 +58,24 @@ export const RELEASE_BLANKET_AFFECTS = [
   "purchase-blanket-releases",
 ] as const
 
-const stateOf = (row: RowValueMap) => variantTag(firstNonNullKey(row, "state"))
-const isOneOf = (row: RowValueMap, ...states: string[]) => states.includes(stateOf(row))
 const hasValue = (row: RowValueMap, ...keys: string[]) => firstNonNullKey(row, ...keys) != null
 
 // ── Supplier intake: Draft/Submitted → UnderReview → Approved | Rejected | OnHold ──
 
-export const isIntakeReviewable = (row: RowValueMap) => isOneOf(row, "Submitted", "OnHold")
-export const isIntakeApprovable = (row: RowValueMap) => isOneOf(row, "Submitted", "UnderReview")
+export function isIntakeReviewable(row: RowValueMap): boolean {
+  const state = supplierIntakeState.id(row.state)
+  return state === "Submitted" || state === "OnHold"
+}
+export function isIntakeApprovable(row: RowValueMap): boolean {
+  const state = supplierIntakeState.id(row.state)
+  return state === "Submitted" || state === "UnderReview"
+}
 export const isIntakeHoldable = isIntakeApprovable
-export const isIntakeRejectable = (row: RowValueMap) => !isOneOf(row, "Approved", "Rejected", "Onboarded")
+export function isIntakeOpen(row: RowValueMap): boolean {
+  const state = supplierIntakeState.id(row.state)
+  return state === "Draft" || state === "Submitted" || state === "UnderReview" || state === "OnHold"
+}
+export const isIntakeRejectable = isIntakeOpen
 
 export interface ReviewSupplierIntakeInput {
   intakeId: string
@@ -85,7 +94,7 @@ export function observeApprovedSupplierIntake(
   intakes: readonly RowValueMap[],
 ): ObservedTransition {
   const intake = intakes.find((row) => rowId(row) === input.intakeId)
-  if (!intake || !isOneOf(intake, "Approved") ||
+  if (!intake || supplierIntakeState.id(intake.state) !== "Approved" ||
     String(firstNonNullKey(intake, "partnerId", "partner_id") ?? "") !== input.partnerId) return {}
   return { outcome: "applied" }
 }
@@ -149,8 +158,8 @@ export const rejectSupplierIntakeAction = (o: ReasonOptions) =>
 
 // ── Landed cost: Draft → Posted (applied to stock), Cancelled ──
 
-export const isLandedCostDraft = (row: RowValueMap) => isOneOf(row, "Draft")
-export const isLandedCostApplicable = (row: RowValueMap) => isOneOf(row, "Posted")
+export const isLandedCostDraft = (row: RowValueMap) => landedCostState.id(row.state) === "Draft"
+export const isLandedCostApplicable = (row: RowValueMap) => landedCostState.id(row.state) === "Posted"
 
 /**
  * `apply_landed_costs` commits one `stock_landed_cost_application` row per landed cost (unique by

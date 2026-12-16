@@ -1051,10 +1051,30 @@ pub fn test_legacy_missing_period_and_recovery(ctx: &ReducerContext) -> Result<(
             ..held.clone()
         });
     accepted.billing_period = old_period.into();
+    // An owner cap exceeding the approved sponsored ceiling must never mint
+    // a new sponsored monthly allowance on month rollover.
+    let original_policy = ctx
+        .db
+        .ai_owner_configuration()
+        .agent_id()
+        .find(agent)
+        .ok_or("policy missing")?;
+    ctx.db
+        .ai_owner_configuration()
+        .agent_id()
+        .update(AiOwnerConfiguration {
+            monthly_limit_units: original_policy.sponsored_ceiling_units + 1,
+            ..original_policy.clone()
+        });
     let mut fresh = accepted.clone();
     fresh.billing_period = period.clone();
     fresh.request_key.push_str("-current");
-    if reserve_ai_spend(ctx, scope.organization_id, fresh.clone()).is_ok()
+    let over_ceiling = reserve_ai_spend(ctx, scope.organization_id, fresh.clone());
+    ctx.db
+        .ai_owner_configuration()
+        .agent_id()
+        .update(original_policy.clone());
+    if over_ceiling.is_ok()
         || ctx
             .db
             .ai_spend_budget()
@@ -1063,15 +1083,26 @@ pub fn test_legacy_missing_period_and_recovery(ctx: &ReducerContext) -> Result<(
             .next()
             .is_some()
     {
-        return Err("owner cap minted a new sponsored monthly allowance".into());
+        return Err("unapproved owner cap minted a new sponsored monthly allowance".into());
+    }
+    // Within the approved sponsored ceiling, a prior sponsored pool rolls over
+    // at the owner's lowered monthly cap without touching prior-period counters.
+    reserve_ai_spend(ctx, scope.organization_id, fresh.clone())?;
+    let rolled = ctx
+        .db
+        .ai_spend_budget()
+        .ai_spend_budget_by_agent_period()
+        .filter((&agent, &period))
+        .next()
+        .ok_or("sponsored rollover did not create current period budget")?;
+    if rolled.limit_units != 5_000_000
+        || rolled.currency != "USD"
+        || rolled.settled_units != 0
+        || rolled.outstanding_units != 300
+    {
+        return Err("sponsored rollover used wrong cap or counters".into());
     }
     // Mutable pool selection must not hide an accepted exact reservation.
-    let original_policy = ctx
-        .db
-        .ai_owner_configuration()
-        .agent_id()
-        .find(agent)
-        .ok_or("policy missing")?;
     let other_run = super::decision_events_test::seed_run(
         ctx,
         scope.organization_id,
@@ -1092,8 +1123,10 @@ pub fn test_legacy_missing_period_and_recovery(ctx: &ReducerContext) -> Result<(
             agent_id: other_agent,
             ..original_policy.clone()
         });
+    let mut after_switch = fresh.clone();
+    after_switch.request_key.push_str("-after-switch");
     let recovered = reserve_ai_spend(ctx, scope.organization_id, accepted.clone());
-    let rejected = reserve_ai_spend(ctx, scope.organization_id, fresh.clone());
+    let rejected = reserve_ai_spend(ctx, scope.organization_id, after_switch);
     ctx.db
         .ai_owner_configuration()
         .agent_id()

@@ -35,7 +35,7 @@ export function normalizeLanguage(value?: string | null): SupportedLanguage {
 }
 
 /** Swahili always falls back to English; Kinyarwanda follows the account's loanword choice. */
-export function fallbackLanguages(code?: string): string[] {
+export function fallbackLanguages(code?: string): SupportedLanguage[] {
   return languagePreference(code).language === "rw" && languagePreference(code).loanwords === "fr"
     ? ["rw", "fr", "en"]
     : ["en"]

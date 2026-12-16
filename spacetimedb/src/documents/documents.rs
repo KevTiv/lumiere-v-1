@@ -1,4 +1,3 @@
-use crate::core::business_changes::write_business_audit;
 /// Document Management Module — Files, versions, and folder hierarchy
 ///
 /// # Tables
@@ -7,7 +6,10 @@ use crate::core::business_changes::write_business_audit;
 /// | **DocumentFolder** | Folder hierarchy for organizing documents |
 /// | **Document** | File documents with metadata and access control |
 /// | **DocumentVersion** | Version history for documents |
-use crate::core::business_changes::{capture_business_audit, merge_business_audit_changes};
+use crate::core::business_changes::{
+    capture_business_audit, capture_private_business_audit, merge_business_audit_changes,
+};
+use crate::core::business_changes::{write_business_audit, write_private_business_audit};
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use super::folder_hierarchy::{
@@ -264,6 +266,10 @@ pub struct AddDocumentVersionParams {
     /// SHA-256 hex of the object bytes (required with non-empty url).
     pub checksum: String,
     pub changes_description: Option<String>,
+    /// Original immutable version when restoring a file. Requires a reviewed base.
+    pub restore_from_version_id: Option<u64>,
+    /// Current version observed at confirmation, checked transactionally on restore.
+    pub restore_base_version_id: Option<u64>,
 }
 
 /// Params for updating document metadata.
@@ -300,6 +306,39 @@ pub struct UpdateDocumentFolderParams {
 // ============================================================================
 // HELPERS
 // ============================================================================
+
+// Save identifiers as numbers in the trusted snapshot. The audit adapter
+// emits decimal strings before these IDs ever reach a JavaScript client.
+// URLs, checksums and bytes stay behind their dedicated version reader.
+fn file_revision_evidence(doc: &Document) -> String {
+    serde_json::json!({
+        "version_count": doc.version_count,
+        "current_version_id": doc.current_version_id,
+        "file_name": doc.file_name,
+        "file_size": doc.file_size,
+        "mimetype": doc.mimetype,
+    })
+    .to_string()
+}
+
+// Keep private evidence narrow even for an otherwise unrestricted reader.
+// A metadata-only edit remains a summary, never a diff of the arbitrary JSON.
+fn edit_evidence(doc: &Document, fields: &[&str]) -> Option<String> {
+    let mut values = serde_json::Map::new();
+    for &field in fields {
+        let value = match field {
+            "name" => serde_json::json!(doc.name),
+            "description" => serde_json::json!(doc.description),
+            "folder_id" => serde_json::json!(doc.folder_id),
+            "is_favorite" => serde_json::json!(doc.is_favorite),
+            "res_model" => serde_json::json!(doc.res_model),
+            "res_id" => serde_json::json!(doc.res_id),
+            _ => continue,
+        };
+        values.insert(field.to_owned(), value);
+    }
+    (!values.is_empty()).then(|| serde_json::Value::Object(values).to_string())
+}
 
 /// DOC-008: mirrors `api-server/src/document_blobs.rs`'s `MAX_UPLOAD_BYTES` —
 /// the HTTP blob-upload endpoint already enforces this before storage, but
@@ -771,50 +810,33 @@ pub fn create_document(
     });
 
     let doc_id = doc.id;
-    let doc_name = doc.name.clone();
-
-    // Back-link version to document
     ctx.db.document().id().update(Document {
         current_version_id: Some(version.id),
         ..doc
     });
-
     adjust_folder_document_count(ctx, folder_id, 1);
 
-    write_business_audit(
-        ctx,
-        organization_id,
-        "create_document",
-        AuditLogParams {
-            company_id,
-            table_name: "document",
-            record_id: doc_id,
-            action: "CREATE",
-            old_values: None,
-            new_values: Some(format!("{{\"name\":\"{}\"}}", doc_name)),
-            changed_fields: vec!["uploaded".to_string()],
-            metadata: None,
-        },
-    )?;
-
-    if let Some(company_id) = company_id {
-        if let Some(receipt_id) = crate::forms::record_creation::finish_creation(
+    // Every upload has one complete outcome. A submission receipt, when
+    // present, belongs to that same outcome as the initial file and history.
+    let receipt_id = if let Some(company_id) = company_id {
+        crate::forms::record_creation::finish_creation(
             ctx,
             organization_id,
             company_id,
             "document",
             doc_id,
             creation_intent,
-        )? {
-            crate::forms::record_creation_persistence::record_document_creation(
-                ctx,
-                organization_id,
-                company_id,
-                doc_id,
-                &receipt_id,
-            )?;
-        }
-    }
+        )?
+    } else {
+        None
+    };
+    crate::forms::record_creation_persistence::record_document_creation(
+        ctx,
+        organization_id,
+        company_id,
+        doc_id,
+        receipt_id.as_deref(),
+    )?;
 
     log::info!("Document created: id={}", doc_id);
     Ok(())
@@ -876,6 +898,8 @@ pub fn add_document_version(
     let company_id = doc.company_id;
     let current_version_id = doc.current_version_id;
     let checksum = params.checksum.trim().to_lowercase();
+    let restore_metadata =
+        super::version_recovery::validated_metadata(ctx, &doc, &params, &checksum)?;
 
     // A lost response can be retried after somebody saves a newer version. The
     // immutable object reference, actor and complete payload identify the original
@@ -893,6 +917,7 @@ pub fn add_document_version(
                 && version.file_size == params.file_size
                 && version.mimetype == params.mimetype
                 && version.changes_description == params.changes_description
+                && version.metadata == restore_metadata
             {
                 return Ok(());
             }
@@ -901,6 +926,14 @@ pub fn add_document_version(
                     .to_string(),
             );
         }
+    }
+
+    // Replays above return their original outcome even after a later check-in.
+    // A *new* restore must compare and advance the reviewed base atomically.
+    if restore_metadata.is_some() && current_version_id != params.restore_base_version_id {
+        return Err(
+            "The current version changed. Review the latest version before restoring.".into(),
+        );
     }
 
     let new_version_number = old_version_count
@@ -922,7 +955,7 @@ pub fn add_document_version(
         created_by: ctx.sender(),
         created_at: ctx.timestamp,
         is_current: true,
-        metadata: None,
+        metadata: restore_metadata,
     });
 
     // Mark old current version as not current
@@ -935,6 +968,7 @@ pub fn add_document_version(
         }
     }
 
+    let old_values = file_revision_evidence(&doc);
     ctx.db.document().id().update(Document {
         version_count: new_version_number,
         current_version_id: Some(version.id),
@@ -948,7 +982,13 @@ pub fn add_document_version(
         ..doc
     });
 
-    business_audit_changes.extend(capture_business_audit(
+    let committed_document = ctx
+        .db
+        .document()
+        .id()
+        .find(&document_id)
+        .ok_or("Document disappeared before commit recording")?;
+    business_audit_changes.extend(capture_private_business_audit(
         ctx,
         organization_id,
         "add_document_version",
@@ -957,19 +997,12 @@ pub fn add_document_version(
             table_name: "document",
             record_id: document_id,
             action: "UPDATE",
-            old_values: Some(format!("{{\"version_count\":{}}}", old_version_count)),
-            new_values: Some(format!("{{\"version_count\":{}}}", new_version_number)),
-            changed_fields: vec!["new_version".to_string()],
+            old_values: Some(old_values),
+            new_values: Some(file_revision_evidence(&committed_document)),
+            changed_fields: vec!["current_version_id".into(), "version_count".into()],
             metadata: None,
         },
     )?);
-
-    let committed_document = ctx
-        .db
-        .document()
-        .id()
-        .find(&document_id)
-        .ok_or("Document disappeared before commit recording")?;
     let mut committed_versions = Vec::new();
     if let Some(old_version_id) = current_version_id {
         if let Some(old_version) = ctx.db.document_version().id().find(&old_version_id) {
@@ -1080,7 +1113,7 @@ pub fn lock_document(
             action: "UPDATE",
             old_values: Some("{\"is_locked\":false}".to_string()),
             new_values: Some("{\"is_locked\":true}".to_string()),
-            changed_fields: vec!["locked".to_string()],
+            changed_fields: vec!["is_locked".into()],
             metadata: None,
         },
     )?;
@@ -1152,7 +1185,7 @@ pub fn unlock_document(
             action: "UPDATE",
             old_values: Some("{\"is_locked\":true}".to_string()),
             new_values: Some("{\"is_locked\":false}".to_string()),
-            changed_fields: vec!["unlocked".to_string()],
+            changed_fields: vec!["is_locked".into()],
             metadata: None,
         },
     )?;
@@ -1208,7 +1241,6 @@ pub fn delete_document(
         return Err("Cannot delete a locked document".to_string());
     }
 
-    let doc_name = doc.name.clone();
     let company_id = doc.company_id;
     let folder_id = doc.folder_id;
 
@@ -1252,9 +1284,9 @@ pub fn delete_document(
             table_name: "document",
             record_id: document_id,
             action: "DELETE",
-            old_values: Some(format!("{{\"name\":\"{}\"}}", doc_name)),
-            new_values: None,
-            changed_fields: vec!["soft_deleted".to_string()],
+            old_values: Some(r#"{"is_deleted":false}"#.into()),
+            new_values: Some(r#"{"is_deleted":true}"#.into()),
+            changed_fields: vec!["is_deleted".into()],
             metadata: None,
         },
     )?;
@@ -1270,6 +1302,7 @@ pub fn restore_document(
     organization_id: u64,
     document_id: u64,
 ) -> Result<(), String> {
+    check_permission(ctx, organization_id, "document", "admin")?;
     check_permission(ctx, organization_id, "document", "write")?;
 
     let doc = ctx
@@ -1327,7 +1360,7 @@ pub fn restore_document(
             action: "UPDATE",
             old_values: Some("{\"is_deleted\":true}".to_string()),
             new_values: Some("{\"is_deleted\":false}".to_string()),
-            changed_fields: vec!["restored".to_string()],
+            changed_fields: vec!["is_deleted".into()],
             metadata: None,
         },
     )?;
@@ -1461,9 +1494,14 @@ pub fn update_document(
         adjust_folder_document_count(ctx, new_doc.folder_id, 1);
     }
 
+    if changed_fields.is_empty() {
+        return Ok(());
+    }
+    let old_values = edit_evidence(&doc, &changed_fields);
+    let new_values = edit_evidence(&new_doc, &changed_fields);
     ctx.db.document().id().update(new_doc);
 
-    write_business_audit(
+    write_private_business_audit(
         ctx,
         organization_id,
         "update_document",
@@ -1472,8 +1510,8 @@ pub fn update_document(
             table_name: "document",
             record_id: document_id,
             action: "UPDATE",
-            old_values: None,
-            new_values: None,
+            old_values,
+            new_values,
             changed_fields: changed_fields.into_iter().map(|s| s.to_string()).collect(),
             metadata: None,
         },

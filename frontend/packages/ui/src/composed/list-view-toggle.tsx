@@ -16,17 +16,29 @@ export function ListViewToggle<T extends string>({ value, onChange, options, lab
   options: readonly ListViewOption<T>[]
   label: string
 }) {
-  return <div role="group" aria-label={label} className="flex w-fit min-w-0 max-w-full flex-wrap items-center gap-1 rounded-lg border border-border bg-muted/30 p-1">
-    {options.map(({ value: choice, label: choiceLabel, icon: Icon }) => <Button
-      key={choice}
-      variant={value === choice ? "secondary" : "ghost"}
-      size="sm"
-      className="h-auto min-h-11 min-w-0 gap-1.5 whitespace-normal px-3 text-left aria-pressed:shadow-sm"
-      onClick={() => onChange(choice)}
-      aria-pressed={value === choice}
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="inline-flex h-8 w-fit min-w-0 max-w-full items-center gap-0.5 rounded-md bg-muted p-0.5"
     >
-      <Icon className="h-4 w-4 shrink-0" />
-      <span className="min-w-0 [overflow-wrap:anywhere]">{choiceLabel}</span>
-    </Button>)}
-  </div>
+      {options.map(({ value: choice, label: choiceLabel, icon: Icon }) => (
+        <Button
+          key={choice}
+          variant="ghost"
+          size="sm"
+          className={
+            value === choice
+              ? "h-7 pointer-coarse:min-h-11 gap-1.5 rounded-sm bg-card px-2.5 text-[13px] font-medium text-foreground shadow-xs ring-1 ring-border hover:bg-card"
+              : "h-7 pointer-coarse:min-h-11 gap-1.5 rounded-sm px-2.5 text-[13px] font-medium text-muted-foreground hover:bg-transparent hover:text-foreground"
+          }
+          onClick={() => onChange(choice)}
+          aria-pressed={value === choice}
+        >
+          <Icon className="size-3.5 shrink-0" />
+          <span className="whitespace-nowrap">{choiceLabel}</span>
+        </Button>
+      ))}
+    </div>
+  )
 }

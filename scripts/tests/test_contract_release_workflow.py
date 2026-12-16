@@ -46,6 +46,14 @@ class ContractReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("ref: ${{ inputs.source_ref || github.event.pull_request.head.sha || github.sha }}", shared)
         self.assertNotIn("source_ref:", release)
 
+    def test_release_checks_presentation_schemas_before_skipping_an_unchanged_ir(self):
+        release = (ROOT / ".github/workflows/release-contracts.yml").read_text()
+        decision = release.split("        id: changes\n", 1)[1].split('echo "release=false"', 1)[0]
+        self.assertIn(
+            'diff -rq "$CHECKOUT/manifests/presentation" .contracts-staging/manifests/presentation',
+            decision,
+        )
+
     def test_release_uses_prepared_staging_and_cached_candidate_checks(self):
         release = (ROOT / ".github/workflows/release-contracts.yml").read_text()
         publisher = (ROOT / "scripts/publish-contracts.sh").read_text()
@@ -55,6 +63,20 @@ class ContractReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("target/contracts-release/npm-cache", release)
         self.assertIn("cargo check --quiet --all-features", publisher)
         self.assertIn('--cache "$CONTRACTS_NPM_CACHE_DIR"', publisher)
+
+    def test_release_publication_is_manual_serialized_and_lineage_guarded(self):
+        release = (ROOT / ".github/workflows/release-contracts.yml").read_text()
+        publisher = (ROOT / "scripts/publish-contracts.sh").read_text()
+
+        self.assertIn("group: release-contracts-global", release)
+        self.assertEqual(release.count("if: github.event_name == 'workflow_dispatch'"), 2)
+        guard = release.index("name: Verify published migration lineage")
+        commit = release.index("name: Commit regenerated sources")
+        self.assertLess(guard, commit)
+        publish = release.split("name: Publish contracts release", 1)[1]
+        self.assertLess(publish.index("verify-published-migrations.py"), publish.index("git push --atomic"))
+        self.assertIn("verify-published-migrations.py", publisher)
+        self.assertIn("git push --quiet --atomic", publisher)
 
     def test_release_refreshes_the_vendored_rust_package_without_rewriting_cargo(self):
         release = (ROOT / ".github/workflows/release-contracts.yml").read_text()

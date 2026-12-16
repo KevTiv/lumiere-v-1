@@ -36,6 +36,8 @@ export type AiRagSource = {
   instruction_trust?: "untrusted"
   entity_type?: string
   entity_id?: string
+  /** Set by the gateway for records read through the previous answer. */
+  from_anchor?: boolean
   source_kind?: string
   source_key?: string
   source_version?: string
@@ -97,7 +99,10 @@ export interface AiRelatedGuide extends AiGuideReference {
   productVersion?: string
 }
 
+export type AiChatSessionOrder = "recent" | "module" | "title" | "created"
+
 export type AiChatSessionRow = {
+  lastMessageMicros?: number | string
   id: number | string
   organizationId?: number
   organization_id?: number
@@ -219,24 +224,38 @@ export type AiActivityIngestResult = {
   automatic_backfill: false
 }
 
+type AiCatalogIngestRequest = { companyId: number; catalog: { before?: string; preview?: string } }
+type AiCatalogIngestResult = AiActivityIngestResult & {
+  catalog: { ready: number; preview: string | null; next_before: string | null }
+}
+
+async function indexSearchRecords<T>(args: AiCatalogIngestRequest | { companyId: number; resources: AiActivityReference[] }): Promise<T> {
+  const r = await apiFetch("/api/ai/context/ingest", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(args),
+  })
+  if (!r.ok) throw new Error(await parseAiError(r))
+  return (await r.json()) as T
+}
+
 /** Index only explicitly selected records in the active company and current actor scope. */
 export function useAiMemoryIngest() {
   return useMutation({
-    mutationFn: async (args: { companyId: number; resources: AiActivityReference[] }) => {
-      const r = await apiFetch("/api/ai/context/ingest", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ companyId: args.companyId, resources: args.resources }),
-      })
-      if (!r.ok) throw new Error(await parseAiError(r))
-      return (await r.json()) as AiActivityIngestResult
-    },
+    mutationFn: (args: { companyId: number; resources: AiActivityReference[] }) =>
+      indexSearchRecords<AiActivityIngestResult>(args),
+  })
+}
+
+export function useAiCatalogIngest() {
+  return useMutation({
+    mutationFn: (args: AiCatalogIngestRequest) => indexSearchRecords<AiCatalogIngestResult>(args),
   })
 }
 
 export function useAiChatSessions(
   scope: AiChatReadScope,
-  filters: { archived: boolean; module?: string; search?: string },
+  filters: { archived: boolean; module?: string; search?: string; chatSort?: AiChatSessionOrder; pinnedKeys?: string },
   enabled: boolean,
 ) {
   return useInfiniteQuery({
@@ -246,7 +265,8 @@ export function useAiChatSessions(
     ),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
-    maxPages: MAX_CHAT_PAGES,
+    // Keep the first session page reachable after loading 90+ titles. Transcript
+    // payloads still use the bounded message window below.
     gcTime: 0,
     enabled: enabled && canReadChat(scope),
     staleTime: 15_000,
@@ -438,9 +458,13 @@ export function useAiMemoryRag() {
       ui_context?: AiUiContext
       guide_refs?: AiGuideReference[]
       chat_session_key?: string
+      /** BCP-47 UI language; recorded with the run, never used for authority. */
+      locale?: string
       history_refs?: AiChatHistoryReference[]
+      clear_anchors?: boolean
       signal?: AbortSignal
       import_task_refs?: AiImportTaskReference[]
+      attachments?: import("@lumiere/erp-shared/ai-chat-attachments").AiChatAttachment[]
       spreadsheet_selection?: AiSpreadsheetSelectionReference
     }) => {
       const r = await apiFetch("/api/ai/rag", {
@@ -456,8 +480,11 @@ export function useAiMemoryRag() {
           ...(args.ui_context ? { ui_context: args.ui_context } : {}),
           ...(args.guide_refs?.length ? { guide_refs: args.guide_refs } : {}),
           ...(args.chat_session_key ? { chat_session_key: args.chat_session_key } : {}),
+          ...(args.locale ? { locale: args.locale } : {}),
           ...(args.history_refs?.length ? { history_refs: args.history_refs } : {}),
+          ...(args.clear_anchors ? { clear_anchors: true } : {}),
           ...(args.import_task_refs?.length ? { import_task_refs: args.import_task_refs } : {}),
+          ...(args.attachments?.length ? { attachments: args.attachments } : {}),
           ...(args.spreadsheet_selection ? { spreadsheet_selection: args.spreadsheet_selection } : {}),
         }),
       })

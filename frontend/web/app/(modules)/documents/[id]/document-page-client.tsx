@@ -50,9 +50,10 @@ import {
 import { moduleQueryState } from '@lumiere/ui/lib/module-data-state';
 import { ModuleDataNotice } from '@lumiere/ui/pages/module-data-notice';
 import { formatTimestampLike } from '@lumiere/ui/lib/entity-row-values';
+import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
 import { Textarea } from '@lumiere/ui/components/textarea';
 import { useConfirmDialog } from '@lumiere/ui/hooks/use-confirm-dialog';
-import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { PageSkeleton, Skeleton } from '@lumiere/ui/components/skeleton';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import { optionalBigIntU64 } from '@lumiere/erp-shared/form-coercion';
 import {
@@ -67,6 +68,7 @@ import {
   useDocumentFolders,
   useDocumentVersions,
   useDocuments,
+  useIngestDocumentEvidence,
   useLockDocument,
   useRestoreDocument,
   useSetDocumentRetention,
@@ -78,13 +80,25 @@ import { useDocumentLocationMutation } from '@lumiere/query-hooks/hooks/document
 import { firstFileFromFormValue } from '@/lib/document-blob-upload';
 import { useManagedDocumentUpload } from '@/lib/use-managed-document-upload';
 import { DocumentUploadReceipts } from '../../../../components/document-upload-receipts';
+import { DocumentPublicationPanel } from '../../../../components/document-publication-panel';
+import { DocumentVersionComparison } from '../../../../components/document-version-comparison';
+import { DocumentVersionRestore } from '../../../../components/document-version-restore';
+import { DocumentArchiveDownload } from '../../../../components/document-archive-download';
+import { documentHistoryComparison } from '../document-record';
 import { DocumentViewerDialog } from '../../../../components/document-viewer-dialog';
+import { Dialog, DialogTitle } from '@lumiere/ui/components/dialog';
+import { ErpModalBody, ErpModalContent, ErpModalHeader } from '@lumiere/ui/components/erp-modal';
+import { DataImportWorkspace } from '@/lib/data-import-workspace';
+import { DocumentImportButton } from '../../../../components/document-import-button';
+import { documentImportSource } from '@/lib/document-import-source';
+import { documentViewerCompanyId } from '@/lib/document-viewer';
 import { toSetDocumentRetentionParams } from '@/lib/documents-create-params';
 import { useDocumentsModuleSubscription } from '@/lib/module-subscription-hooks';
 import { hasValidOrganizationId, orgBigInts } from '@/lib/org-scoped';
 import { documentFolderRowsToSelectOptions } from '@/lib/form-lookup';
 import {
   activeLegalHold,
+  documentPageRecord,
   externalRefRows,
   legalHoldReason,
   linkedRecordHref,
@@ -99,7 +113,6 @@ import { documentBrowserReturnHref } from '../document-browser-navigation';
 interface DocumentPageClientProps {
   documentId: string;
   initialDocuments?: unknown[];
-  initialDeleted?: unknown[];
   initialVersions?: unknown[];
   organizationId?: number;
 }
@@ -223,7 +236,6 @@ function requestSignatureForm(t: ReturnType<typeof useTranslation>['t']): FormCo
 function DocumentPageLoaded({
   documentId,
   initialDocuments,
-  initialDeleted,
   initialVersions,
   organizationId,
 }: DocumentPageClientProps & { organizationId: number }) {
@@ -238,13 +250,16 @@ function DocumentPageLoaded({
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n;
 
   const documentsQuery = useDocuments(orgId, initialDocuments as never);
-  const deletedQuery = useDeletedDocuments(orgId, initialDeleted as never);
+  const { checkPermission, permissionsReady, currentUser, isAdmin } = useRBAC();
+  const canReadDiscard = permissionsReady === true && session.activeCompanyReady === true &&
+    session.organizationId === organizationId && Boolean(session.identity) && currentUser?.id === session.identity &&
+    checkPermission('document', 'admin').allowed && checkPermission('document', 'read').allowed;
+  const deletedQuery = useDeletedDocuments(orgId, canReadDiscard, JSON.stringify([session.identity, session.activeCompanyId]));
   const { data: documents = [], isLoading } = documentsQuery;
-  const { data: deleted = [] } = deletedQuery;
+  const deleted = canReadDiscard && deletedQuery.isSuccess ? deletedQuery.data : [];
   const { data: folders = [] } = useDocumentFolders(orgId);
   const versionsQuery = useDocumentVersions(orgId, initialVersions as never);
   const { data: versions = [] } = versionsQuery;
-  const holdsQuery = useDocumentLegalHolds(orgId);
   const signaturesQuery = useDocumentSignatureRequests(orgId);
   const externalRefsQuery = useDocumentExternalRefs(orgId);
 
@@ -257,20 +272,20 @@ function DocumentPageLoaded({
   const applyLegalHold = useApplyDocumentLegalHold(orgId);
   const releaseLegalHold = useReleaseDocumentLegalHold(orgId);
   const createSignatureRequest = useCreateDocumentSignatureRequest(orgId);
-  const { checkPermission, permissionsReady, currentUser } = useRBAC();
+
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const releaseNoteRef = useRef<HTMLTextAreaElement | null>(null);
 
   const [formAction, setFormAction] = useState<FormAction | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const importScopeKey = `${session.identity}:${organizationId}:${operatingCompanyId}:${documentId}`;
+  const [documentImport, setDocumentImport] = useState<{ scope: string; taskId: string } | null>(null);
+  const [comparison, setComparison] = useState<{ beforeVersionId?: string; afterVersionId?: string } | null>(null);
   const [preview, setPreview] = useState<{ versionId?: string } | null>(null);
 
   const document = useMemo(
-    () =>
-      ([...(documents as unknown as Row[]), ...(deleted as unknown as Row[])]).find(
-        (row) => String(row.id) === documentId,
-      ),
+    () => documentPageRecord(documents as unknown as Row[], deleted as unknown as Row[], documentId),
     [documents, deleted, documentId],
   );
   const documentVersions = useMemo(
@@ -282,6 +297,7 @@ function DocumentPageLoaded({
   );
 
   const uploads = useManagedDocumentUpload(orgId, operatingCompanyId, { enabled: Boolean(document) && document?.isDeleted !== true, contextKey: documentId });
+  const indexDocument = useIngestDocumentEvidence(orgId);
   const versionReceipts = uploads.rows.filter(({ receipt, pointer }) => (receipt?.registration ?? pointer.target)?.versionDocumentId === documentId);
   const moveDocument = useDocumentLocationMutation(orgId, operatingCompanyId, (action) => {
     uploads.assertCurrent('version');
@@ -295,12 +311,21 @@ function DocumentPageLoaded({
     setFormAction(null);
     setFormError(null);
     setPreview(null);
+    setComparison(null);
   }, [orgId, operatingCompanyId, documentId, session.identity, uploads.canVersion]);
 
-  const activeHold = useMemo(
-    () => activeLegalHold((holdsQuery.data ?? []) as unknown as Row[], documentId),
-    [holdsQuery.data, documentId],
-  );
+  const holdCompanyId = documentViewerCompanyId(document) ?? (operatingCompanyId > 0n ? operatingCompanyId : undefined);
+  const holdsQuery = useDocumentLegalHolds(orgId, holdCompanyId, session.identity, Boolean(document && document.isDeleted !== true));
+  const holdState = moduleQueryState(holdsQuery);
+  const holdVerified = holdState.status === 'ready' && holdsQuery.isSuccess;
+  const activeHold = holdVerified ? activeLegalHold(holdsQuery.data ?? [], documentId) : undefined;
+  const holdActionReady = holdVerified && !holdsQuery.isFetching && !applyLegalHold.isPending && !releaseLegalHold.isPending;
+  const canManageHold = permissionsReady === true && checkPermission('document', 'admin').allowed;
+  const releasableHold = holdActionReady && canManageHold && activeHold
+    ? `${orgId}:${session.identity}:${holdCompanyId}:${documentId}:${String(activeHold.id)}`
+    : null;
+  const currentReleasableHold = useRef(releasableHold);
+  currentReleasableHold.current = releasableHold;
   const signatures = useMemo(
     () => signatureRequestRows(rowsForDocument((signaturesQuery.data ?? []) as unknown as Row[], documentId)),
     [signaturesQuery.data, documentId],
@@ -338,16 +363,16 @@ function DocumentPageLoaded({
   }, []);
 
   if (!document) {
-    if (isLoading || deletedQuery.isLoading) {
+    if (isLoading || (canReadDiscard && deletedQuery.isLoading)) {
       return (
-        <div className="space-y-4" data-testid="document-page-loading">
-          <Skeleton className="h-6 w-64" />
-          <Skeleton className="h-10 w-96 max-w-full" />
-          <Skeleton className="h-64 w-full" />
-        </div>
+        <PageSkeleton
+          kind="record"
+          aria-label={t('common.loading')}
+          data-testid="document-page-loading"
+        />
       );
     }
-    if (documentsQuery.isError || deletedQuery.isError) {
+    if (documentsQuery.isError || (canReadDiscard && deletedQuery.isError)) {
       return <ModuleDataNotice state={moduleQueryState(documentsQuery.isError ? documentsQuery : deletedQuery)} />;
     }
     return (
@@ -369,8 +394,48 @@ function DocumentPageLoaded({
 
   const id = BigInt(documentId);
   const isDeleted = document.isDeleted === true;
+  const sameCompany = operatingCompanyId > 0n && String(document.companyId) === String(operatingCompanyId);
+  const canCompare = !isDeleted && !versionsQuery.isError && documentVersions.length > 1 &&
+    checkPermission('document_version', 'read').allowed;
   const isLocked = document.isLocked === true;
   const url = typeof document.url === 'string' && document.url ? document.url : undefined;
+  const importScope = !isDeleted && !documentsQuery.isError && permissionsReady &&
+    session.organizationId === organizationId && session.activeCompanyReady &&
+    operatingCompanyId > 0n && session.activeCompanyId === Number(operatingCompanyId) &&
+    Boolean(session.identity) && currentUser?.id === session.identity &&
+    checkPermission('document', 'read').allowed &&
+    (isAdmin() || checkPermission('document_version', 'read').allowed)
+      ? { organizationId: orgId, companyId: operatingCompanyId }
+      : null;
+  const importButton = (version?: Row) => {
+    if (!importScope) return null;
+    const source = documentImportSource(
+      importScope,
+      documentId,
+      document,
+      version ? { id: String(version.id), row: version } : undefined,
+    );
+    return source ? (
+      <DocumentImportButton
+        key={`${session.identity}:${orgId}:${operatingCompanyId}:${documentId}:${source.versionId}:${source.checksum}`}
+        companyId={Number(operatingCompanyId)}
+        source={source}
+        onOpenTask={isAdmin() ? undefined : (taskId) => setDocumentImport({ scope: importScopeKey, taskId })}
+      />
+    ) : null;
+  };
+  const canRetryIndexing = uploads.canVersion
+    && documentViewerCompanyId(document) === operatingCompanyId
+    && url?.startsWith('/api/documents/blobs/object/');
+  const retryIndexingLabel = t('documents.receipts.retryIndexing', { defaultValue: 'Retry indexing' });
+  const retryIndexing = () => run(retryIndexingLabel, async () => {
+    uploads.assertCurrent('version');
+    await indexDocument.mutateAsync({ companyId: operatingCompanyId, documentId: id });
+    showWorkflowToast({
+      kind: 'success',
+      title: t('documents.receipts.indexQueued', { defaultValue: 'AI indexing pending · queued' }),
+    });
+  });
   const file = documentFileIdentity(document);
   const label = file.title || file.fileName || `#${documentId}`;
   const linkedHref = linkedRecordHref(document);
@@ -402,9 +467,21 @@ function DocumentPageLoaded({
   const isHeld = Boolean(activeHold);
   const holdReason = activeHold && typeof activeHold.reason === 'string' ? activeHold.reason : undefined;
   const holdDate = activeHold?.heldAt ?? activeHold?.held_at;
+  const createdDateLabel =
+    formatTimestampLike(document.createDate ?? document.create_date)?.toLocaleDateString(undefined, { dateStyle: 'medium' }) ?? '—';
+  const fileSizeBytes = Number(file.size);
+  const fileSizeLabel =
+    file.size != null && file.size !== '' && Number.isFinite(fileSizeBytes) && fileSizeBytes >= 0
+      ? fileSizeBytes >= 1024 * 1024
+        ? `${(fileSizeBytes / (1024 * 1024)).toFixed(1)} MB`
+        : fileSizeBytes >= 1024
+          ? `${(fileSizeBytes / 1024).toFixed(1)} KB`
+          : `${fileSizeBytes} B`
+      : '—';
+  const retentionDays = document.retentionDays ?? document.retention_days;
 
   const releaseHold = async () => {
-    if (!activeHold) return;
+    if (!activeHold || !releasableHold) return;
     const ok = await confirm({
       title: t('documents.page.releaseHoldTitle', { defaultValue: 'Release legal hold?' }),
       description: (
@@ -428,6 +505,9 @@ function DocumentPageLoaded({
     const note = releaseNoteRef.current?.value.trim();
     if (!ok) return;
     await run('Release legal hold', async () => {
+      if (currentReleasableHold.current !== releasableHold) {
+        throw new Error(t('documents.page.holdStatusChanged', { defaultValue: 'Legal hold status changed or is unavailable. Check the current status and try again.' }));
+      }
       await releaseLegalHold.mutateAsync({ holdId: activeHold.id as bigint | number | string, metadata: note || undefined });
       showWorkflowToast({ kind: 'success', title: 'Legal hold released', description: label });
     });
@@ -479,6 +559,9 @@ function DocumentPageLoaded({
         if (params.folderId !== null && !folders.some((folder) => String(folder.id) === params.folderId)) throw new Error('Select an available folder');
         await moveDocument.mutateAsync({ kind: 'moveDocument', id, folderId: params.folderId });
       } else if (formAction === 'legalHold') {
+        if (!holdActionReady || !canManageHold || activeHold) {
+          throw new Error(t('documents.page.holdStatusChanged', { defaultValue: 'Legal hold status changed or is unavailable. Check the current status and try again.' }));
+        }
         const reason = legalHoldReason(formData.reason);
         if (!reason) throw new Error('A reason is required');
         await applyLegalHold.mutateAsync({ documentId: id, reason });
@@ -517,7 +600,23 @@ function DocumentPageLoaded({
   return (
     <>
       <DocumentUploadReceipts rows={versionReceipts} error={uploads.error} onResume={uploads.resume} />
-      <DocumentViewerDialog organizationId={orgId} documentId={preview ? documentId : null} versionId={preview?.versionId} onOpenChange={(open) => { if (!open) setPreview(null); }} />
+      {documentImport?.scope === importScopeKey && importScope ? (
+        <Dialog open onOpenChange={(open) => { if (!open) setDocumentImport(null); }}>
+          <ErpModalContent size="record">
+            <ErpModalHeader>
+              <DialogTitle>{t('documents.page.openImport')}</DialogTitle>
+            </ErpModalHeader>
+            <ErpModalBody>
+              <DataImportWorkspace organizationId={organizationId} taskId={documentImport.taskId} syncUrl={false} />
+            </ErpModalBody>
+          </ErpModalContent>
+        </Dialog>
+      ) : null}
+      <DocumentViewerDialog organizationId={orgId} documentId={preview ? documentId : null} documentCompanyId={documentViewerCompanyId(document)} versionId={preview?.versionId} onOpenChange={(open) => { if (!open) setPreview(null); }} />
+      {canCompare && comparison && (
+        <DocumentVersionComparison documentCompanyId={documentViewerCompanyId(document)} organizationId={orgId} documentId={documentId}
+          {...comparison} onOpenChange={(open) => { if (!open) setComparison(null); }} />
+      )}
       <RecordPage
         testIdPrefix="document"
         breadcrumbs={[
@@ -576,6 +675,28 @@ function DocumentPageLoaded({
               && checkPermission('document', 'read').allowed ? (
                 <AskAboutRecordButton entityType="document" recordId={documentId} label={label} activeTab={activeTab} />
               ) : null}
+            {importButton()}
+            {isDeleted ? (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy || !canReadDiscard || !checkPermission('document', 'write').allowed}
+                data-testid="document-action-restore"
+                onClick={() => void run('Restore', () => restoreDocument.mutateAsync(id))}
+              >
+                {t('documents.page.restore', { defaultValue: 'Restore' })}
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!uploads.canVersion || uploads.pending}
+                data-testid="document-action-upload-version"
+                onClick={() => setFormAction('uploadVersion')}
+              >
+                {t('documents.page.uploadVersion', { defaultValue: 'Upload version' })}
+              </Button>
+            )}
             {url ? (
               <Button
                 size="sm"
@@ -586,84 +707,172 @@ function DocumentPageLoaded({
                 {t('documents.viewer.open', { defaultValue: 'Preview file' })}
               </Button>
             ) : null}
-            {isDeleted ? (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                data-testid="document-action-restore"
-                onClick={() => void run('Restore', () => restoreDocument.mutateAsync(id))}
-              >
-                {t('documents.page.restore', { defaultValue: 'Restore' })}
-              </Button>
-            ) : (
-              <>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={!uploads.canVersion || uploads.pending}
-                  data-testid="document-action-upload-version"
-                  onClick={() => setFormAction('uploadVersion')}
-                >
-                  {t('documents.page.uploadVersion', { defaultValue: 'Upload version' })}
-                </Button>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="sm">
-                      <MoreHorizontal className="size-4" aria-hidden />
-                      {t('documents.page.manage', { defaultValue: 'Manage' })}
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="max-w-[calc(100vw-2rem)]">
-                    <DropdownMenuItem data-testid="document-action-edit" onSelect={() => setFormAction('edit')}>
-                      {t('documents.page.edit', { defaultValue: 'Edit details' })}
+            {!isDeleted ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm">
+                    <MoreHorizontal className="size-4" aria-hidden />
+                    {t('documents.page.manage', { defaultValue: 'Manage' })}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="max-w-[calc(100vw-2rem)]">
+                  <DropdownMenuItem data-testid="document-action-edit" onSelect={() => setFormAction('edit')}>
+                    {t('documents.page.edit', { defaultValue: 'Edit details' })}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem data-testid="document-action-move" onSelect={() => setFormAction('move')}>
+                    {t('documents.page.move', { defaultValue: 'Move to folder' })}
+                  </DropdownMenuItem>
+                  {canRetryIndexing ? (
+                    <DropdownMenuItem disabled={indexDocument.isPending} onSelect={() => void retryIndexing()}>
+                      {retryIndexingLabel}
                     </DropdownMenuItem>
-                    <DropdownMenuItem data-testid="document-action-move" onSelect={() => setFormAction('move')}>
-                      {t('documents.page.move', { defaultValue: 'Move to folder' })}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      disabled={busy}
-                      data-testid={isLocked ? 'document-action-unlock' : 'document-action-lock'}
-                      onSelect={() => void run(isLocked ? 'Unlock' : 'Lock', () =>
-                        isLocked ? unlockDocument.mutateAsync(id) : lockDocument.mutateAsync(id),
-                      )}
-                    >
-                      {isLocked ? t('documents.page.unlock', { defaultValue: 'Unlock' }) : t('documents.page.lock', { defaultValue: 'Lock' })}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem data-testid="document-action-retention" onSelect={() => setFormAction('setRetention')}>
-                      {t('documents.page.setRetention', { defaultValue: 'Set retention' })}
-                    </DropdownMenuItem>
-                    {isHeld ? (
+                  ) : null}
+                  <DropdownMenuItem
+                    disabled={busy}
+                    data-testid={isLocked ? 'document-action-unlock' : 'document-action-lock'}
+                    onSelect={() => void run(isLocked ? 'Unlock' : 'Lock', () =>
+                      isLocked ? unlockDocument.mutateAsync(id) : lockDocument.mutateAsync(id),
+                    )}
+                  >
+                    {isLocked ? t('documents.page.unlock', { defaultValue: 'Unlock' }) : t('documents.page.lock', { defaultValue: 'Lock' })}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem data-testid="document-action-retention" onSelect={() => setFormAction('setRetention')}>
+                    {t('documents.page.setRetention', { defaultValue: 'Set retention' })}
+                  </DropdownMenuItem>
+                  {canManageHold && holdVerified ? (
+                    isHeld ? (
                       <DropdownMenuItem
-                        disabled={releaseLegalHold.isPending}
+                        disabled={!holdActionReady}
                         data-testid="document-action-release-hold"
                         onSelect={() => void releaseHold()}
                       >
                         {t('documents.page.releaseHold', { defaultValue: 'Release hold' })}
                       </DropdownMenuItem>
                     ) : (
-                      <DropdownMenuItem data-testid="document-action-legal-hold" onSelect={() => setFormAction('legalHold')}>
+                      <DropdownMenuItem
+                        disabled={!holdActionReady}
+                        data-testid="document-action-legal-hold"
+                        onSelect={() => setFormAction('legalHold')}
+                      >
                         {t('documents.page.legalHold', { defaultValue: 'Legal hold' })}
                       </DropdownMenuItem>
-                    )}
-                    {canRequestSignature(document) && checkPermission('document', 'write').allowed ? (
-                      <DropdownMenuItem data-testid="document-action-request-signature" onSelect={() => setFormAction('requestSignature')}>
-                        {t('documents.page.requestSignature', { defaultValue: 'Request signature' })}
-                      </DropdownMenuItem>
-                    ) : null}
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      className="text-destructive"
-                      disabled={busy || isHeld}
-                      data-testid="document-action-delete"
-                      onSelect={() => setConfirmDelete(true)}
-                    >
-                      {t('documents.page.deleteAction', { defaultValue: 'Move to recycle bin' })}
+                    )
+                  ) : null}
+                  {canRequestSignature(document) && checkPermission('document', 'write').allowed ? (
+                    <DropdownMenuItem data-testid="document-action-request-signature" onSelect={() => setFormAction('requestSignature')}>
+                      {t('documents.page.requestSignature', { defaultValue: 'Request signature' })}
                     </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </>
-            )}
+                  ) : null}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    className="text-destructive"
+                    disabled={busy || !holdActionReady || isHeld}
+                    data-testid="document-action-delete"
+                    onSelect={() => setConfirmDelete(true)}
+                  >
+                    {t('documents.page.deleteAction', { defaultValue: 'Move to recycle bin' })}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
+          </>
+        }
+        rail={
+          <>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('documents.page.summary', { defaultValue: 'File details' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('documents.page.summary', { defaultValue: 'File details' })}
+                </h2>
+              </div>
+              <dl className="divide-y divide-divider px-4 text-[13px]">
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('documents.page.folder', { defaultValue: 'Folder' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{locationLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('documents.documents.columns.resName', { defaultValue: 'Attached to' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">
+                    {linkedHref ? (
+                      <Link className="text-primary underline-offset-4 hover:underline" href={linkedHref}>
+                        {relatedLabel}
+                      </Link>
+                    ) : (
+                      relatedLabel
+                    )}
+                  </dd>
+                </div>
+                {file.mimetype ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('documents.fileIdentity.type', { defaultValue: 'File type' })}</dt>
+                    <dd className="min-w-0 truncate text-right text-foreground">{file.mimetype}</dd>
+                  </div>
+                ) : null}
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('documents.page.size', { defaultValue: 'Size' })}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">{fileSizeLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('documents.documents.columns.createDate')}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">{createdDateLabel}</dd>
+                </div>
+                {retentionDays != null && retentionDays !== '' ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('documents.documents.columns.retentionDays')}</dt>
+                    <dd className="min-w-0 truncate text-right tabular-nums text-foreground">{String(retentionDays)} d</dd>
+                  </div>
+                ) : null}
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('documents.page.legalHoldBadge', { defaultValue: 'Legal hold' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">
+                    {isHeld
+                      ? t('documents.page.legalHoldActive', { defaultValue: 'Active' })
+                      : holdVerified
+                        ? t('common.none', { defaultValue: 'None' })
+                        : '—'}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('common.related', { defaultValue: 'Related' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('common.related', { defaultValue: 'Related' })}
+                </h2>
+              </div>
+              <div className="divide-y divide-divider text-[13px]">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('versions')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('documents.page.versions', { defaultValue: 'Versions' })}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">{documentVersions.length}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('signatures')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('documents.page.signatures', { defaultValue: 'Signatures' })}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">{signatures.length}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('externalRefs')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('documents.page.externalRefs', { defaultValue: 'External references' })}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">{externalRefs.length}</span>
+                </button>
+              </div>
+            </section>
           </>
         }
         activeTab={activeTab}
@@ -674,6 +883,18 @@ function DocumentPageLoaded({
             label: t('common.overview', { defaultValue: 'Overview' }),
             content: (
               <div className="space-y-4">
+                {!isDeleted && !holdVerified ? (
+                  <div data-testid="document-legal-hold-status" className="text-sm">
+                    {holdState.status === 'loading' || holdState.status === 'ready' ? (
+                      <p role="status">{t('documents.page.loadingHold', { defaultValue: 'Checking legal hold status…' })}</p>
+                    ) : (
+                      <ModuleDataNotice state={{
+                        ...holdState,
+                        message: t('documents.page.holdUnavailable', { defaultValue: 'Legal hold status is unavailable.' }),
+                      }} />
+                    )}
+                  </div>
+                ) : null}
                 {isHeld ? (
                   <div className="rounded-md border p-3 text-sm" data-testid="document-legal-hold-row">
                     <p className="font-medium">{t('documents.page.legalHoldActive', { defaultValue: 'Legal hold' })}</p>
@@ -684,6 +905,9 @@ function DocumentPageLoaded({
                     <p className="mt-2 text-muted-foreground">{t('documents.page.heldHint', { defaultValue: 'Release the legal hold before moving this file to the recycle bin.' })}</p>
                   </div>
                 ) : null}
+                {!isDeleted && sameCompany && (
+                  <DocumentPublicationPanel key={`${documentId}:${String(document?.currentVersionId ?? document?.current_version_id)}`} organizationId={orgId} companyId={operatingCompanyId} documentId={documentId} />
+                )}
                 <EntityDetail config={detailConfig} data={document} />
               </div>
             ),
@@ -696,6 +920,15 @@ function DocumentPageLoaded({
               : versionsQuery.isError
                 ? <ModuleDataNotice state={moduleQueryState(versionsQuery)} />
                 : (
+              <div className="space-y-3">
+              {canCompare && (
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" onClick={() => setComparison({})} data-testid="document-compare-versions">
+                    {t('documents.page.compare', { defaultValue: 'Compare versions' })}
+                  </Button>
+                  {sameCompany && <DocumentArchiveDownload documentId={documentId} companyId={operatingCompanyId} kind="archive" />}
+                </div>
+              )}
               <EntityView
                 config={{
                   id: 'document-versions-table',
@@ -715,7 +948,24 @@ function DocumentPageLoaded({
                         />
                       ) },
                       { key: 'changesDescription', label: t('documents.page.versionChanges', { defaultValue: 'Changes' }), layout: { min: 12, preferred: 18, grow: 1, wrap: 3 } },
-                      { key: 'createdAt', label: 'Created', type: 'date' },
+                      { key: 'createdAt', label: t('documents.page.created', { defaultValue: 'Created' }), type: 'datetime' },
+                      { key: 'actions', label: t('common.actions', { defaultValue: 'Actions' }), render: (_value: unknown, row: Row) => (
+                        row.isCurrent === false && !isDeleted ? (
+                          <div className="flex flex-wrap gap-2">
+                            {canCompare && <Button variant="outline" size="sm" onClick={() => setComparison({ beforeVersionId: String(row.id) })}>
+                              {t('documents.page.compareCurrent', { defaultValue: 'Compare with current' })}
+                            </Button>}
+                            {sameCompany && uploads.canVersion && (
+                              <DocumentVersionRestore organizationId={orgId} companyId={operatingCompanyId} documentId={documentId} versionId={String(row.id)} uploads={uploads} />
+                            )}
+                          </div>
+                        ) : null
+                      ) },
+                      ...(importScope && checkPermission('document_version', 'read').allowed ? [{
+                        key: 'id',
+                        label: t('documents.page.importColumn', { defaultValue: 'Import' }),
+                        render: (_value: unknown, row: Row) => importButton(row),
+                      }] : []),
                     ],
                     emptyMessage: t('documents.page.noVersions', { defaultValue: 'No versions yet' }),
                   },
@@ -723,6 +973,7 @@ function DocumentPageLoaded({
                 data={documentVersions}
                 useCard={false}
               />
+              </div>
             ),
           },
           {
@@ -777,7 +1028,15 @@ function DocumentPageLoaded({
           {
             id: 'audit',
             label: t('businessHistory.title', { defaultValue: 'History & sources' }),
-            content: <RecordAuditTab tableName="document" recordId={documentId} />,
+            content: <RecordAuditTab tableName="document" recordId={documentId}
+              renderChangeAction={(entry, change) => {
+                const pair = canCompare && documentHistoryComparison(documentId, entry, change, documentVersions);
+                return pair ? (
+                  <Button className="mt-2" size="sm" variant="outline" onClick={() => setComparison(pair)}>
+                    {t('documents.page.compare', { defaultValue: 'Compare versions' })}
+                  </Button>
+                ) : null;
+              }} />,
           },
         ]}
       />
@@ -807,13 +1066,15 @@ function DocumentPageLoaded({
           <AlertDialogHeader>
             <AlertDialogTitle>{t('documents.page.deleteTitle', { defaultValue: 'Move to recycle bin?' })}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t('documents.page.deleteHint', { defaultValue: 'You can restore it from the recycle bin.' })}
+              {t('documents.page.deleteHint', { defaultValue: 'A document administrator can restore it from Discarded.' })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('erpWorkflow.confirm.dismiss')}</AlertDialogCancel>
             <AlertDialogAction
+              disabled={!holdActionReady || isHeld}
               onClick={() => {
+                if (!holdActionReady || isHeld) return;
                 setConfirmDelete(false);
                 void run('Delete', () => deleteDocument.mutateAsync(id));
               }}

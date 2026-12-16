@@ -5580,6 +5580,36 @@
         "version": 1
       },
       "evidence": "accounting/tax_management.rs: reducer checks current state or duplicate before transition"
+    },
+    "set_pos_cash_variance_limit": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/sales/pos_transactions.rs: manager sets the integrated drawer limit with no active sessions."
+    },
+    "request_pos_session_close": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "request_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/sales/pos_transactions.rs: a unique close request locks the verified drawer count for independent review."
+    },
+    "review_pos_session_close": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "request_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/sales/pos_transactions.rs: a different manager resolves the current close request after rechecking the drawer."
     }
   }
 }

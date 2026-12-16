@@ -5,9 +5,12 @@ import { subscriptionStateOf } from "./subscription-status"
 
 import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { Button } from "@lumiere/ui/components/button"
+import { ImportMenu } from "@lumiere/ui/components/import-menu"
 import { CurrencyFormatProvider, useCurrencyFormat, useRBAC } from "@lumiere/ui"
 import { useRouter } from "next/navigation"
-import Link from "next/link"
+import { NewTabLink } from "../../../components/new-tab-link"
+import { useErpSession } from "@lumiere/erp-session"
+import { BillingCalendarPanel } from "./billing-calendar-panel"
 import { SubscriptionOverview } from "./subscription-overview"
 import { SubscriptionCreateDialog } from "./subscription-create-dialog"
 import { inSubscriptionScope, subscriptionQueueHref, eligibleSubscriptionOrders, eligibleSubscriptionPlans, subscriptionInvoices, invoiceOutstanding, subscriptionActionPermissions } from "./subscription-workflow"
@@ -135,7 +138,9 @@ import { useContacts } from "@lumiere/query-hooks/hooks/crm"
 import { useCurrencies } from "@lumiere/query-hooks/hooks/settings"
 import { currencyCodeMap } from "@lumiere/ui/lib/kpi-tiles"
 import type { ChartValueFormat } from "@lumiere/ui/lib/chart-format"
-import { mrrAndChurnByMonth, planMix } from "./subscription-dashboard-charts"
+import { mrrAndChurnHistory, planMix } from "./subscription-dashboard-charts"
+import { useHistoryPeriod } from "@/lib/use-history-period"
+import { InvalidHistoryPeriod } from "../../../components/invalid-history-period"
 import { useAccountJournals, useAccountAccounts, useAccountMoves, useAccountMoveLines, useAccountPayments } from "@lumiere/query-hooks/hooks/accounting"
 import { subscriptionRecordLinks } from "@lumiere/query-hooks/hooks/cross-record-links"
 import { CrossRecordLinks } from "../../../components/order-handoff-links"
@@ -190,7 +195,9 @@ function SubscriptionsClientLoaded({
 }: SubscriptionsClientLoadedProps) {
   useSubscriptionsModuleSubscription()
   const { t } = useTranslation()
+  const { activeCompanyReady } = useErpSession()
   const router = useRouter()
+  const [historyPeriod, setHistoryPeriod, invalidHistoryPeriod] = useHistoryPeriod("all")
   const { checkPermission, permissionsReady } = useRBAC()
   const [createOpen, setCreateOpen] = useState(false)
   const [assistantPrompt, setAssistantPrompt] = useState<string | undefined>()
@@ -264,7 +271,8 @@ function SubscriptionsClientLoaded({
   const { data: accountMoves = [], isLoading: accountMovesLoading, isError: accountMovesError, error: _accountMovesFailure, refetch: _refetchAccountMoves } = useAccountMoves(orgId)
   const { data: accountPayments = [], isLoading: accountPaymentsLoading, isError: accountPaymentsError } = useAccountPayments(orgId)
   const { data: accountMoveLines = [] } = useAccountMoveLines(orgId)
-  const { data: currencies = [] } = useCurrencies()
+  const currenciesRead = moduleCollection(useCurrencies())
+  const currencies = currenciesRead.rows
   const contactsQuery = useContacts(orgId)
 
   const createSubscription = useCreateSubscription(orgId, operatingCompanyId)
@@ -740,8 +748,8 @@ function SubscriptionsClientLoaded({
         if (w.type === "combo-chart" && w.id === "sub-mrr-churn") {
           return {
             ...w,
-            title: t("subscriptions.workflow.contractMrrHistory", { defaultValue: "Estimated MRR and churn · last 12 months ({{currency}})", currency: onlyCurrency }),
-            data: { ...w.data, values: mrrAndChurnByMonth(chartSubscriptions, now, 12, locale), valueFormat: money },
+            title: t("subscriptions.workflow.contractMrrHistory", { currency: onlyCurrency }),
+            data: { ...w.data, values: mrrAndChurnHistory(chartSubscriptions, now, historyPeriod, locale), valueFormat: money },
           }
         }
         if (w.type === "share-bar" && w.id === "sub-plan-mix") {
@@ -753,7 +761,7 @@ function SubscriptionsClientLoaded({
         }
         return w
           })
-  }, [locale, companyCurrencyRows, subscriptions, plans, currencies, moduleConfig, orgId, operatingCompanyId, t])
+  }, [historyPeriod, locale, companyCurrencyRows, subscriptions, plans, currencies, moduleConfig, orgId, operatingCompanyId, t])
 
   const reviewQueue = useMemo(() => {
     const scope = { organizationId: orgId, companyId: operatingCompanyId }
@@ -1031,27 +1039,66 @@ function SubscriptionsClientLoaded({
     [t, recognizeMoveSelectOptions, recognizeMoveLineSelectOptions],
   )
 
+  const canImportPlans = checkPermission("subscription_plan", "create").allowed
+  const canImportSubscriptions = checkPermission("subscription", "create").allowed
+  const calendarTitle = t("operationalWorkspaces.p3.calendar", { defaultValue: "Billing calendar" })
+  const billingCalendar = activeCompanyReady === true && dataState.subscriptions.status === "ready" &&
+    operatingCompanyId > 0n && permissionsReady === true && checkPermission("subscription", "read").allowed
+    ? [createPageContentSection({
+        id: "subscription-billing-calendar",
+        title: calendarTitle,
+        shortcut: calendarTitle,
+        content: <BillingCalendarPanel key={String(operatingCompanyId)} rows={subscriptions} locale={locale}
+          scope={{ organizationId: orgId, companyId: operatingCompanyId }}
+          currencies={currencyCodeMap(currenciesRead.state.status === "ready" ? currencies : [])} />,
+      })]
+    : []
   const dashboardSections = [
     createPageContentSection({
       id: "subscription-overview",
       title: t("subscriptions.workflow.needsAttention"),
       content: <SubscriptionOverview scope={{ organizationId: orgId, companyId: operatingCompanyId }} subscriptions={{ rows: subscriptions, state: dataState.subscriptions }} dueToBill={{ rows: dueToBill, state: dataState["due-to-bill"] }} pastDue={{ rows: pastDue, state: dataState["past-due"] }} canCreate={permissionsReady !== false && checkPermission("subscription", "create").allowed && dataState.subscriptions.status === "ready"} onCreate={() => setCreateOpen(true)} />,
     }),
+    ...billingCalendar,
     ...(dataState.subscriptions.status === "ready" ? liveSections.filter((section) => section.id === "sub-charts") : []),
     createPageContentSection({
+      id: "subscription-history-basis",
+      title: t("subscriptions.workflow.historyBasisTitle"),
+      content: <p className="text-sm text-muted-foreground">{t("subscriptions.workflow.historyBasis")}</p>,
+    }),
+    ...(canImportPlans || canImportSubscriptions ? [createPageContentSection({
       id: "subscription-imports",
       title: t("subscriptions.workflow.imports"),
-      content: <details><summary className="flex min-h-11 w-fit cursor-pointer items-center text-sm font-medium">{t("subscriptions.workflow.imports")}</summary><div className="flex flex-wrap gap-3 pt-3">
-        {checkPermission("subscription_plan", "create").allowed && <Button variant="outline" onClick={() => setQuickActionForm({ form: importPlanCsvFormConfig, action: "importPlanCsv" })}>{t("subscriptions.dashboard.importPlanCsv")}</Button>}
-        {checkPermission("subscription", "create").allowed && <Button variant="outline" onClick={() => setQuickActionForm({ form: importSubscriptionCsvFormConfig, action: "importSubscriptionCsv" })}>{t("subscriptions.dashboard.importSubscriptionCsv")}</Button>}
-      </div></details>,
-    }),
+      content: (
+        <ImportMenu options={[
+          {
+            id: "plans",
+            label: t("subscriptions.dashboard.importPlanCsv"),
+            onSelect: canImportPlans ? () => setQuickActionForm({ form: importPlanCsvFormConfig, action: "importPlanCsv" }) : undefined,
+          },
+          {
+            id: "subscriptions",
+            label: t("subscriptions.dashboard.importSubscriptionCsv"),
+            onSelect: canImportSubscriptions ? () => setQuickActionForm({ form: importSubscriptionCsvFormConfig, action: "importSubscriptionCsv" }) : undefined,
+          },
+        ]} />
+      ),
+    })] : []),
   ]
+
+  const workspace = withDashboardSections({
+    ...config,
+    tabs: config.tabs.map((tab) => tab.id === "subscriptions" ? { ...tab, insightSections: billingCalendar } : tab),
+  }, dashboardSections)
 
   return (
     <CurrencyFormatProvider currencies={currencies} rowCurrencyKey="currencyId">
     <EntityLabelsProvider value={entityLabels}>
-      <ModuleView config={withDashboardSections(config, dashboardSections)} data={data} dataState={dataState} activeTab={activeTab} onActiveTabChange={setActiveTab} onFormSubmit={handleFormSubmit} isPending={isFormMutationPending}
+      <ModuleView config={workspace} data={data} dataState={dataState} activeTab={activeTab} onActiveTabChange={setActiveTab} onFormSubmit={handleFormSubmit} isPending={isFormMutationPending}
+        dashboardContent={invalidHistoryPeriod ? <InvalidHistoryPeriod onClear={() => setHistoryPeriod("all")} /> : undefined}
+        dashboardTimeRange={historyPeriod}
+        onDashboardTimeRangeChange={setHistoryPeriod}
+        historyTimeZone="UTC"
         assistantFormBlocked={createOpen || quickActionForm !== null}
         onAssistantFormScopeChange={() => { setCreateOpen(false); setQuickActionForm(null); setAssistantPrompt(undefined) }}
         onOpenCreateForm={(tabId, assistant) => {
@@ -1077,10 +1124,10 @@ function SubscriptionsClientLoaded({
           : quickActionForm?.form ?? subscriptionFormConfig}
         isPending={isFormMutationPending}
         submissionDisabled={!quickActionUsable}
-        formLeadingActions={planSetupMissing ? <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" render={<Link href="/accounting?tab=journals" target="_blank" rel="noopener noreferrer" />} nativeButton={false}>{t("subscriptions.workflow.openAccounting")}</Button>
-          <Button type="button" variant="outline" render={<Link href="/sales?tab=pricelists" target="_blank" rel="noopener noreferrer" />} nativeButton={false}>{t("subscriptions.workflow.openCatalog")}</Button>
-          <Button type="button" variant="outline" onClick={() => { void pricelistsQuery.refetch(); void productsQuery.refetch(); void journalsQuery.refetch() }}>{t("subscriptions.workflow.refreshSetup")}</Button>
+        formLeadingActions={planSetupMissing ? <div className="flex flex-wrap items-center gap-2">
+          <NewTabLink href="/accounting?tab=account-journals">{t("subscriptions.workflow.openAccounting")}</NewTabLink>
+          <NewTabLink href="/sales?tab=pricelists">{t("subscriptions.workflow.openCatalog")}</NewTabLink>
+          <Button type="button" variant="outline" size="sm" onClick={() => { void pricelistsQuery.refetch(); void productsQuery.refetch(); void journalsQuery.refetch() }}>{t("subscriptions.workflow.refreshSetup")}</Button>
         </div> : !quickActionUsable ? <Button type="button" variant="outline" onClick={() => {
           const tab = quickActionForm ? actionTabs[quickActionForm.action] : undefined
           const state = tab ? dataState[tab] : undefined

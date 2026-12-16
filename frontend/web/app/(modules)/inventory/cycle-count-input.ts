@@ -36,6 +36,7 @@ export function prepareCycleCountLine(
     uomId: unknown;
     stockUomId: unknown;
     quantity: unknown;
+    lotId?: unknown;
   },
   message: string,
 ) {
@@ -46,7 +47,7 @@ export function prepareCycleCountLine(
     params: {
       productId: cycleCountId(input.productId, message),
       locationId: cycleCountId(input.locationId, message),
-      lotId: undefined,
+      lotId: input.lotId == null ? undefined : cycleCountId(input.lotId, message),
       qtyCounted: cycleCountQuantity(input.quantity, message),
       uomId,
       notes: undefined,
@@ -66,10 +67,16 @@ export function assertCycleCountScope(
   current: CycleCountScope & { mounted: boolean; allowed: boolean },
   message: string,
 ): void {
-  if (!current.mounted || !current.allowed || !current.actorId ||
-    !current.companyId || current.companyId === "0" ||
+  if (
+    !current.mounted ||
+    !current.allowed ||
+    !current.actorId ||
+    !current.companyId ||
+    current.companyId === "0" ||
     expected.organizationId !== current.organizationId ||
-    expected.companyId !== current.companyId || expected.actorId !== current.actorId) {
+    expected.companyId !== current.companyId ||
+    expected.actorId !== current.actorId
+  ) {
     throw new Error(message);
   }
 }

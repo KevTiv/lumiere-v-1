@@ -55,7 +55,7 @@ async fn exercise(pool: &deadpool_postgres::Pool) -> Result<()> {
         actor: "actor-one",
     };
     let dataset: Dataset = serde_json::from_value(
-        json!({"format":"lumiere-import-review/v1","title":"Historic source","targetEntity":"source_observation","sourceFile":"shop.csv","items":[{"key":"row-8","label":"Sausage","source":{"file":"shop.csv","row":8,"sha256":"a".repeat(64)},"issue":"Weight is uncertain","fields":[{"key":"quantity","label":"Actual weight","kind":"decimal","sourceValue":"8","required":true},{"key":"unit_price","label":"Price per kg","kind":"decimal","sourceValue":"600","required":true},{"key":"amount","label":"Total","kind":"decimal","sourceValue":"4800","required":true}],"proposed":{"quantity":null,"unit_price":"4800","amount":"4800"}}]}),
+        json!({"format":"lumiere-import-review/v1","title":"Historic source","targetEntity":"source_observation","sourceFile":"shop.xlsx","items":[{"key":"row-8","label":"Sausage","source":{"file":"shop.xlsx","sheet":"Shop","row":8,"sha256":"a".repeat(64)},"issue":"Weight is uncertain","fields":[{"key":"quantity","label":"Actual weight","kind":"decimal","sourceValue":"8","required":true},{"key":"unit_price","label":"Price per kg","kind":"decimal","sourceValue":"600","required":true},{"key":"amount","label":"Total","kind":"decimal","sourceValue":"4800","required":true}],"proposed":{"quantity":null,"unit_price":"4800","amount":"4800"}}]}),
     )?;
     let created = create_draft(pool, scoped, &dataset).await?.0;
     let replay = create_draft(pool, scoped, &dataset).await?.0;
@@ -222,5 +222,148 @@ async fn exercise(pool: &deadpool_postgres::Pool) -> Result<()> {
     ensure!(entry["previousValues"]["quantity"].is_null());
     ensure!(entry["previousConfirmedFields"] == json!(["unit_price"]));
     ensure!(entry["previousState"] == "needs_review");
+
+    let client = pool.get().await?;
+    let initial = client
+        .query_one(
+            &format!("{HISTORY_SELECT} WHERE decision.item_id=$1 AND decision.revision=2"),
+            &[&id],
+        )
+        .await?;
+    let initial = history_json(&initial);
+    ensure!(initial["previousValues"] == serde_json::to_value(&dataset.items[0].proposed)?);
+    ensure!(initial["previousConfirmedFields"] == json!([]));
+    ensure!(initial["previousState"] == "needs_review");
+
+    client
+        .execute(
+            "DELETE FROM lumiere_platform.import_review_decision WHERE item_id=$1 AND revision=4",
+            &[&id],
+        )
+        .await?;
+    let gap = client
+        .query_one(
+            &format!("{HISTORY_SELECT} WHERE decision.item_id=$1 AND decision.revision=5"),
+            &[&id],
+        )
+        .await?;
+    let gap = history_json(&gap);
+    ensure!(gap["previousValues"].is_null());
+    ensure!(gap["previousConfirmedFields"].is_null());
+    ensure!(gap["previousState"].is_null());
+
+    drop(client);
+    verify_replayed_backfill_receipt(pool, scoped, dataset, batch, id).await?;
+    module_backfill::exercise_shop_sales_volume(pool).await?;
+    Ok(())
+}
+
+async fn verify_replayed_backfill_receipt(
+    pool: &deadpool_postgres::Pool,
+    scoped: StorageScope<'_>,
+    mut dataset: Dataset,
+    original_batch: i64,
+    original_item: i64,
+) -> Result<()> {
+    // A changed review document can still reference the exact same original row.
+    dataset.title.push_str(" replay");
+    let replay = create_draft(pool, scoped, &dataset).await?.0;
+    let replay_batch: i64 = replay["id"].as_str().unwrap().parse()?;
+    let mut client = pool.get().await?;
+    client
+        .batch_execute(include_str!("../../cold_tier/import_tasks_expand.sql"))
+        .await?;
+    client
+        .batch_execute(include_str!("../../cold_tier/module_backfill_expand.sql"))
+        .await?;
+    client
+        .batch_execute(include_str!(
+            "../../cold_tier/module_backfill_matches_expand.sql"
+        ))
+        .await?;
+    let tx = client.transaction().await?;
+    let replay_item: i64 = tx
+        .query_one(
+            "SELECT id FROM lumiere_platform.import_review_item WHERE batch_id=$1",
+            &[&replay_batch],
+        )
+        .await?
+        .get(0);
+    let record_id: i64 = tx
+        .query_one(
+            r#"INSERT INTO lumiere_platform.module_backfill_record
+             (organization_id, company_id, module, batch_id, item_id, source_revision,
+              source_sha256, source_row, source_file, period_start, period_end, facts, created_by)
+             VALUES (8001, 9001, 'sales', $1, $2, 2, repeat('a',64), 8, 'shop.xlsx',
+                     '2022-06-13', '2022-06-13', '{"kind":"sales"}', 'actor-one')
+             RETURNING id"#,
+            &[&original_batch, &original_item],
+        )
+        .await?
+        .get(0);
+    tx.batch_execute(include_str!(
+        "../../cold_tier/module_backfill_provenance_expand.sql"
+    ))
+    .await?;
+    let legacy_sheet: String = tx
+        .query_one(
+            "SELECT source_worksheet FROM lumiere_platform.module_backfill_record WHERE id=$1",
+            &[&record_id],
+        )
+        .await?
+        .get(0);
+    ensure!(legacy_sheet == "Shop");
+    let task = "b".repeat(32);
+    tx.execute(
+        "INSERT INTO lumiere_platform.import_task
+         (organization_id, company_id, actor_identity, request_id, conversation_key, request_sha256, decision_request)
+         VALUES (8001, 9001, 'actor-one', $1, 'other-chat', repeat('c',64), '{}')",
+        &[&task],
+    )
+    .await?;
+    for batch in [original_batch, replay_batch] {
+        tx.execute(
+            "INSERT INTO lumiere_platform.import_task_review VALUES (8001, 9001, 'actor-one', $1, $2)",
+            &[&task, &batch],
+        )
+        .await?;
+    }
+    tx.execute(
+        "INSERT INTO lumiere_platform.module_backfill_review_match
+         (organization_id, company_id, batch_id, item_id, source_revision, record_id)
+         VALUES (8001, 9001, $1, $2, 1, $3), (8001, 9001, $1, $2, 2, $3)",
+        &[&replay_batch, &replay_item, &record_id],
+    )
+    .await?;
+    let results = module_backfill::task_results(&tx, scoped, &task).await?;
+    ensure!(results == vec![json!({"module":"sales","count":1})]);
+    let other_actor = StorageScope {
+        actor: "actor-two",
+        ..scoped
+    };
+    ensure!(module_backfill::task_results(&tx, other_actor, &task)
+        .await?
+        .is_empty());
+    let workflow = module_backfill::workflow_results(&tx, scoped, &task).await?;
+    ensure!(workflow["counts"] == json!({"verified":1,"alreadyPresent":0}));
+    ensure!(workflow["records"][0]["id"] == record_id.to_string());
+    ensure!(
+        module_backfill::workflow_results(&tx, other_actor, &task).await?["records"] == json!([])
+    );
+    module_backfill::exercise_persistence(&tx, original_batch, original_item).await?;
+    ensure!(
+        module_backfill::workflow_results(&tx, scoped, &task).await?["salesTotals"]
+            == json!([{"currency":"RWF","amount":"4000","count":2}])
+    );
+    tx.execute(
+        "DELETE FROM lumiere_platform.import_task_review WHERE batch_id = $1",
+        &[&original_batch],
+    )
+    .await?;
+    ensure!(module_backfill::task_results(&tx, scoped, &task).await? == results);
+    ensure!(
+        module_backfill::workflow_results(&tx, scoped, &task).await?["counts"]
+            == json!({"verified":1,"alreadyPresent":1})
+    );
     Ok(())
 }

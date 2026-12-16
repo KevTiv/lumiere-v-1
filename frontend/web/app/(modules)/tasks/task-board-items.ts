@@ -1,7 +1,7 @@
 import type { TaskBoardItem } from '@lumiere/ui';
 import { identityToHex, resolveIdentityLabel } from '@lumiere/ui/lib/identity-label';
 import { formatTimestampLike } from '@lumiere/ui/lib/entity-row-values';
-import { projectStatusTag, TASK_BOARD_STATES, taskBoardState, type TaskBoardState } from '../projects/project-record';
+import { projectTaskState, type ProjectTaskStateId } from '@lumiere/erp-shared/state-registry';
 
 /** The task fields the board reads; generated `ProjectTask` rows satisfy it. */
 export interface TaskBoardSourceRow {
@@ -53,10 +53,11 @@ export function toTaskBoardItem(row: TaskBoardSourceRow, lookups: TaskBoardLooku
   const id = String(row.id);
   const projectId = row.projectId == null ? undefined : String(row.projectId);
   const deadline = formatTimestampLike(row.dateDeadline);
+  const state = projectTaskState.id(row.state);
   return {
     id,
     title: row.name || `#${id}`,
-    columnId: taskBoardState({ state: row.state }),
+    columnId: state ?? 'InProgress',
     projectId,
     projectName: projectId ? lookups.projectNames.get(projectId) : undefined,
     priority: String(row.priority ?? '0'),
@@ -67,7 +68,7 @@ export function toTaskBoardItem(row: TaskBoardSourceRow, lookups: TaskBoardLooku
     dueAt: deadline?.getTime() ?? null,
     isClosed: row.isClosed === true,
     summaryCompleteness: {
-      state: (TASK_BOARD_STATES as readonly string[]).includes(projectStatusTag(row.state)),
+      state: state !== undefined,
       closure: typeof row.isClosed === 'boolean',
       deadline: row.dateDeadline === null || deadline != null,
     },
@@ -78,7 +79,7 @@ export function toTaskBoardItem(row: TaskBoardSourceRow, lookups: TaskBoardLooku
 }
 
 /** An optimistic move must update lifecycle flags alongside its visible column. */
-export function taskBoardItemInState(item: TaskBoardProjection, state: TaskBoardState): TaskBoardProjection {
+export function taskBoardItemInState(item: TaskBoardProjection, state: ProjectTaskStateId): TaskBoardProjection {
   return {
     ...item,
     columnId: state,

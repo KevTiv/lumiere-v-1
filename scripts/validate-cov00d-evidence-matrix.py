@@ -4,10 +4,14 @@
 from __future__ import annotations
 
 import json
-import re
+import argparse
 import sys
 from pathlib import Path
 from typing import Any
+
+from lifecycle_evidence import (
+    DIMENSIONS, EXPECTED_IDS, OPERATOR_ROLE, catalog_exposure, principal_specs, recorded,
+)
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -17,7 +21,6 @@ SURFACE_CATALOG = (
     REPO_ROOT / "frontend" / "packages" / "ui" / "src" / "lib" / "product-surface-catalog.ts"
 )
 
-EXPECTED_IDS = {f"COV-{index:02d}" for index in range(3, 25)}
 EXPECTED_SURFACES = {
     "COV-03": ["crm"],
     "COV-04": ["sales"],
@@ -42,7 +45,6 @@ EXPECTED_SURFACES = {
     "COV-23": ["settings"],
     "COV-24": ["distributor"],
 }
-DIMENSIONS = {"D", "A", "O", "E"}
 VALID_EVIDENCE_STATUSES = {"proven", "partial", "absent", "not-applicable"}
 VALID_FLOORS = {"U0", "U1", "U2", "U3", "U4", "U5"}
 VALID_ADMISSIONS = {"enabled", "admin-only", "hidden", "review"}
@@ -53,27 +55,6 @@ def fail_non_empty(entry: dict[str, Any], field: str, failures: list[str]) -> No
     value = entry.get(field)
     if value is None or value == "" or value == []:
         failures.append(f"{entry.get('id', '<entry>')}: missing {field}")
-
-
-def catalog_exposure(surface_id: str, catalog: str) -> str | None:
-    # alphaFinanceSurface(...) is the catalog helper that sets firstOrgExposure
-    # to "enabled"; it is the only exposure it can produce.
-    if re.search(rf"alphaFinanceSurface\(\s*\"{re.escape(surface_id)}\"\s*,", catalog):
-        return "enabled"
-    pending = re.search(rf"pendingU5\(\s*\"{re.escape(surface_id)}\"\s*,", catalog)
-    if pending:
-        return "review"
-
-    alpha = re.search(rf"alphaFinanceSurface\(\s*\"{re.escape(surface_id)}\"\s*,", catalog)
-    if alpha:
-        return "enabled"
-
-    explicit = re.search(
-        rf"\{{\s*id:\s*\"{re.escape(surface_id)}\"[\s\S]*?"
-        r"firstOrgExposure:\s*\"(?P<exposure>enabled|admin-only|hidden|review)\"[\s\S]*?\n\s*\},",
-        catalog,
-    )
-    return explicit.group("exposure") if explicit else None
 
 
 def evidence_paths(dimension: dict[str, Any]) -> list[str]:
@@ -147,7 +128,7 @@ def validate_matrix(matrix: dict[str, Any], failures: list[str]) -> None:
                 )
 
         dimensions = row.get("dimensions")
-        if not isinstance(dimensions, dict) or set(dimensions) != DIMENSIONS:
+        if not isinstance(dimensions, dict) or set(dimensions) != set(DIMENSIONS):
             failures.append(f"{row_id}: dimensions must be exactly D/A/O/E")
             continue
 
@@ -177,7 +158,9 @@ def validate_matrix(matrix: dict[str, Any], failures: list[str]) -> None:
                 path_value = item.get("path")
                 claim = item.get("claim")
                 role = item.get("role")
-                if not isinstance(path_value, str) or not (REPO_ROOT / path_value).is_file():
+                if (not isinstance(path_value, str)
+                        or not (REPO_ROOT / path_value).resolve().is_relative_to(REPO_ROOT)
+                        or not (REPO_ROOT / path_value).is_file()):
                     failures.append(f"{row_id}/{key}: missing evidence file {path_value!r}")
                 if not isinstance(claim, str) or not claim.strip():
                     failures.append(f"{row_id}/{key}: evidence claim is required")
@@ -196,10 +179,10 @@ def validate_matrix(matrix: dict[str, Any], failures: list[str]) -> None:
             principal = [
                 item
                 for item in o_dimension.get("evidence", [])
-                if item.get("role") == "principal-operator-transition"
+                if isinstance(item, dict) and item.get("role") == OPERATOR_ROLE
             ]
-            if not principal:
-                failures.append(f"{row_id}: proven O requires principal operator evidence")
+            if not principal or len(principal_specs(row)) != len(principal):
+                failures.append(f"{row_id}: proven O requires distinct principal browser specs under frontend/web/tests/e2e")
             for item in principal:
                 if item.get("path") in operator_bypass:
                     failures.append(
@@ -224,6 +207,10 @@ def validate_matrix(matrix: dict[str, Any], failures: list[str]) -> None:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--require-complete", action="store_true",
+                        help="Require all four recorded dimensions for every owner")
+    args = parser.parse_args()
     failures: list[str] = []
     try:
         matrix = json.loads(MATRIX_PATH.read_text())
@@ -238,6 +225,10 @@ def main() -> int:
         failures.append("matrix status must be acceptance-candidate")
 
     validate_matrix(matrix, failures)
+    if args.require_complete and not failures:
+        for row in matrix["rows"]:
+            if not recorded(row):
+                failures.append(f"{row['id']}: incomplete lifecycle evidence")
 
     if failures:
         print("COV-00D evidence ratchet failed:", file=sys.stderr)
@@ -255,7 +246,7 @@ def main() -> int:
     }
     print(
         "COV-00D lifecycle evidence: "
-        f"{len(rows)} owners, D={counts['D']}, A={counts['A']}, "
+        f"{sum(map(recorded, rows))}/{len(rows)} recorded, D={counts['D']}, A={counts['A']}, "
         f"O={counts['O']}, E={counts['E']}"
     )
     return 0

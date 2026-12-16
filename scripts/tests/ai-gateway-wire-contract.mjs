@@ -46,6 +46,9 @@ registerHooks({
     if (stubs.has(specifier)) {
       return { url: 'data:text/javascript,' + encodeURIComponent(stubs.get(specifier)), shortCircuit: true }
     }
+    if (specifier === '@lumiere/stdb/field-permission') {
+      return nextResolve(new URL('../packages/stdb/src/field-permission.ts', root).href, context)
+    }
     if (specifier === '@lumiere/erp-shared/u64') {
       return nextResolve(new URL('../packages/erp-shared/src/u64.ts', root).href, context)
     }
@@ -65,8 +68,7 @@ process.env.LUMIERE_AI_GATEWAY_INTERNAL_SECRET = 'test-gateway-secret'
 if (process.argv[2] === 'bindings') {
   const payload = {
     bindings: JSON.parse(readFileSync(0, 'utf8')),
-    runtimeHash: null,
-    certificationConfigured: false,
+    managedBy: 'application',
   }
   let requests = 0
   globalThis.fetch = async (url, init) => {

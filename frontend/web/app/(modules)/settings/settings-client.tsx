@@ -1,12 +1,12 @@
 "use client"
 
+import { commaSeparatedList as csvList } from "@lumiere/erp-shared/form-coercion"
 import { useWorkOsAuthMode } from "@/lib/auth-mode-context"
 
 import { useMemo, useState } from "react"
 import { useConfirmDialog } from "@lumiere/ui/hooks/use-confirm-dialog"
 import { useTranslation, i18n } from "@lumiere/i18n"
 import { useWorkspaceProfile } from "@lumiere/ui/lib/workspace-profile-context"
-import { isWorkspaceSurfaceVisible } from "@lumiere/ui/lib/workspace-profile"
 import { Building2, Plug, Wrench } from "lucide-react"
 import { DashboardHeader, FormModal, MissingOrganization, SettingsModule, type FormConfig, type SettingsExtraSection } from "@lumiere/ui"
 import {
@@ -37,6 +37,7 @@ import {
   useUpdateUserEmail,
   useUpdateWhatsappCredentials,
 } from "@lumiere/query-hooks/hooks/auth"
+import { useVocabularySections } from "../../../lib/product-vocabulary-panel"
 import { dataImportSection } from "./data-import-section"
 import { CompanySetupWorkspace } from "@/lib/company-setup-workspace"
 import { useSettingsModuleSubscription } from "@/lib/module-subscription-hooks"
@@ -478,13 +479,6 @@ function optionalText(value: unknown): string | null {
   return raw ? raw : null
 }
 
-function csvList(value: unknown): string[] {
-  return String(value ?? "")
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean)
-}
-
 function optionalTimestamp(value: unknown): { microsSinceUnixEpoch: bigint } | null {
   const raw = String(value ?? "").trim()
   if (!raw) return null
@@ -503,11 +497,14 @@ export function SettingsClient({
   financeSetup?: boolean
 }) {
   const { t } = useTranslation()
+  const vocabularySections = useVocabularySections(organizationId)
   if (!hasValidOrganizationId(organizationId)) return <MissingOrganization />
+  const dataSections = [dataImportSection(organizationId), ...vocabularySections]
   if (firstOrgProfile && financeSetup) {
     return (
       <FinanceAlphaSetup
         organizationId={organizationId}
+        dataSections={dataSections}
         title={t("settings.page.title")}
         description={t("settings.page.description")}
       />
@@ -515,39 +512,43 @@ export function SettingsClient({
   }
   if (firstOrgProfile) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-(--group-gap)">
         <DashboardHeader title={t("settings.page.title")} description={t("settings.page.description")} />
-        <SettingsModule firstOrgProfile extraSections={[dataImportSection(organizationId)]} />
+        <SettingsModule firstOrgProfile extraSections={dataSections} />
       </div>
     )
   }
-  return <SettingsLoaded organizationId={organizationId} title={t("settings.page.title")} description={t("settings.page.description")} />
+  return <SettingsLoaded dataSections={dataSections} organizationId={organizationId} title={t("settings.page.title")} description={t("settings.page.description")} />
 }
 
 function FinanceAlphaSetup({
   organizationId,
+  dataSections,
   title,
   description,
 }: {
   organizationId: number
+  dataSections: SettingsExtraSection[]
   title: string
   description: string
 }) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       <DashboardHeader title={title} description={description} />
       <CompanySetupWorkspace organizationId={organizationId} />
-      <SettingsModule firstOrgProfile extraSections={[dataImportSection(organizationId)]} />
+      <SettingsModule firstOrgProfile extraSections={dataSections} />
     </div>
   )
 }
 
 function SettingsLoaded({
   organizationId,
+  dataSections,
   title,
   description,
 }: {
   organizationId: number
+  dataSections: SettingsExtraSection[]
   title: string
   description: string
 }) {
@@ -804,7 +805,7 @@ function SettingsLoaded({
     { id: "logAuditEvent", title: "Log audit event", description: "Insert a manual audit log entry." },
   ]
 
-  const visibleActions = actions.filter((action) => action.id !== "archiveAiChatSession" || isWorkspaceSurfaceVisible(workspaceProfile, "ai-skills"))
+  const visibleActions = actions.filter((action) => action.id !== "archiveAiChatSession" || workspaceProfile === "full")
   const integrationActions = visibleActions.filter((action) =>
     INTEGRATION_SETTINGS_ACTIONS.includes(action.id),
   )
@@ -824,7 +825,7 @@ function SettingsLoaded({
         <button
           key={action.id}
           type="button"
-          className="rounded-lg border border-border bg-background p-3 text-left shadow-xs transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
+          className="rounded-lg border border-border bg-background p-3 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
           data-testid={testIdPrefix ? `${testIdPrefix}${action.id}` : undefined}
           onClick={() => openAction(action.id)}
         >
@@ -844,7 +845,7 @@ function SettingsLoaded({
       icon: Building2,
       content: <CompanySetupWorkspace organizationId={organizationId} />,
     },
-    dataImportSection(organizationId),
+    ...dataSections,
     {
       id: "integrations",
       groupId: "data",
@@ -853,7 +854,7 @@ function SettingsLoaded({
         "Google Drive & WhatsApp Business: connect credentials, manage sync health, verification state, and primary WhatsApp accounts.",
       icon: Plug,
       content: (
-        <section className="space-y-3 rounded-xl border border-border bg-card p-4">
+        <section className="space-y-3 rounded-(--panel-radius) border border-border bg-card p-(--panel-padding)">
           <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
             These administration forms use existing account IDs and credential references. Have them ready before configuring a connection.
           </p>
@@ -865,18 +866,31 @@ function SettingsLoaded({
       id: "advanced",
       groupId: "platform",
       title: "Technical administration",
-      description: "Maintain access, sessions and audit records. Some tasks require existing record IDs.",
+      description: "Developer & superuser controls for raw sessions, permissions, and audit records.",
       icon: Wrench,
       content: (
-        <section className="rounded-xl border border-dashed border-border bg-card p-4">
-          {actionCards(adminActions, "settings-admin-action-")}
+        <section className="space-y-3 rounded-(--panel-radius) border border-dashed border-border bg-card p-(--panel-padding)">
+          <div className="space-y-1">
+            <p className="text-sm font-medium text-foreground">Developer &amp; superuser controls</p>
+            <p className="max-w-2xl text-xs leading-5 text-muted-foreground">
+              These direct administrative operations modify low-level records and require existing internal IDs. Routine workspace setup is handled in Company setup and Organization settings.
+            </p>
+          </div>
+          <details data-testid="settings-admin-actions" className="group rounded-lg border border-divider bg-muted/20 p-3">
+            <summary className="cursor-pointer select-none text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+              Show direct administration actions ({adminActions.length})
+            </summary>
+            <div className="mt-3">
+              {actionCards(adminActions, "settings-admin-action-")}
+            </div>
+          </details>
         </section>
       ),
     },
   ]
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       <DashboardHeader title={title} description={description} />
       {successMessage ? (
         <div role="status" className="rounded-lg border border-success/25 bg-success/10 px-3 py-2 text-sm text-success">

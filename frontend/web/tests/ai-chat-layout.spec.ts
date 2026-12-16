@@ -1,18 +1,54 @@
 import { expect, test } from "@playwright/test"
 
-for (const width of [390, 1440]) {
-  test(`finds archived conversations and preserves drafts at ${width}px`, async ({ page }) => {
+test("context recovery attaches a source and retries the original question without replacing the draft", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 })
+  await page.goto("/chat-workspace")
+  await page.getByRole("button", { name: "Ask Lumière", exact: true }).last().click()
+  const panel = page.getByTestId("erp-ai-chat-panel")
+  const input = panel.getByTestId("erp-ai-chat-input")
+  await input.fill("What is outstanding on invoice INV/2026/104?")
+  await panel.getByRole("button", { name: "Send message" }).click()
+  await panel.getByRole("button", { name: "Attach source" }).click()
+  await input.fill("Keep this separate draft")
+  await panel.getByTestId("erp-ai-chat-context-file-input").setInputFiles({
+    name: "invoice.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("reference,outstanding,currency\nINV/2026/104,123.45,EUR\n"),
+  })
+  await panel.getByRole("button", { name: "Retry with attached source" }).click()
+  await expect(panel.getByText("Outstanding balance: EUR 123.45")).toBeVisible()
+  await expect(input).toHaveValue("Keep this separate draft")
+})
+
+
+for (const { width, docked } of [{ width: 390, docked: false }, { width: 1440, docked: false }, { width: 1280, docked: true }]) {
+  test(`finds archived conversations and preserves drafts at ${width}px (${docked ? "docked" : "expanded"})`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await page.goto("/chat-workspace")
     await page.getByRole("button", { name: "Ask Lumière", exact: true }).last().click()
     const panel = page.getByTestId("erp-ai-chat-panel")
-    if (width >= 1024) await panel.getByRole("button", { name: "Open full workspace" }).click()
+    if (width >= 1024 && !docked) await panel.getByRole("button", { name: "Open full workspace" }).click()
+    await expect(panel).toHaveAttribute("data-mode", docked ? "side" : "full")
     const input = panel.getByTestId("erp-ai-chat-input")
     const history = panel.getByRole("button", { name: "History", exact: true })
+    const contextToggle = panel.getByRole("button", { name: "Workspace context", exact: true })
+    if (width >= 1024 && !docked) {
+      await contextToggle.click()
+      await expect(contextToggle).toHaveAttribute("aria-expanded", "false")
+    }
     await input.fill("Review the catalog mapping")
     await history.click()
     const search = panel.getByRole("searchbox", { name: "Search conversations" })
     await expect(search).toBeFocused()
+    await expect(contextToggle).toHaveCount(1)
+    await contextToggle.focus()
+    await page.keyboard.press("Enter")
+    const context = page.getByRole("dialog", { name: "Workspace context", exact: true })
+    await expect(context.getByText("Accounting", { exact: true })).toBeInViewport()
+    await page.keyboard.press("Escape")
+    await expect(context).toBeHidden()
+    await expect(contextToggle).toBeFocused()
+    await expect(history).toHaveAttribute("aria-expanded", "true")
     await search.fill("no such conversation")
     await expect(panel.getByText("No matching conversations.")).toBeVisible()
     await search.fill("")
@@ -35,7 +71,8 @@ for (const width of [390, 1440]) {
 }
 
 // Geometry and interactions use the real shell and panel; replies are simulated.
-for (const width of [320, 390, 768, 1024, 1440]) {
+for (const width of [320, 390, 768, 1024, 1040, 1440]) {
+  const fitsDock = width >= 1040
   test(`keeps ERP and chat usable at ${width}px`, { tag: "@aside-fit" }, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await page.goto("/chat-workspace")
@@ -46,34 +83,54 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     const input = page.getByTestId("erp-ai-chat-input")
     await expect(input).toBeFocused()
     const bounds = (await panel.boundingBox())!
-    await expect(panel).toHaveAttribute("data-mode", width >= 1024 ? "side" : "full")
-    expect(bounds.y).toBe(width >= 1024 ? 13 : 0)
-    expect(bounds.height).toBe(width >= 1024 ? 874 : 900)
+    await expect(panel).toHaveAttribute("data-mode", fitsDock ? "side" : "full")
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(width)
-    if (width >= 1024) {
+    if (fitsDock) {
       await expect(page.getByTestId("sidebar-open-ai-chat")).toHaveAttribute("aria-pressed", "true")
+      const dock = page.getByTestId("workspace-tool-host")
+      const dockBounds = (await dock.boundingBox())!
+      const canvas = (await page.locator('[data-slot="sidebar-inset"]').boundingBox())!
+      expect(dockBounds.y).toBe(canvas.y)
+      expect(dockBounds.height).toBe(canvas.height)
+      expect(dockBounds.x - canvas.x - canvas.width).toBeCloseTo(12, 0)
+      const dockContent = await dock.evaluate((element) => ({
+        top: element.clientTop,
+        height: element.clientHeight,
+      }))
+      expect(bounds.y).toBe(dockBounds.y + dockContent.top)
+      expect(bounds.height).toBe(dockContent.height)
       const erp = (await page.getByTestId("workspace-content").boundingBox())!
       expect(erp.x + erp.width).toBeLessThanOrEqual(bounds.x)
       await reference.fill("Edited alongside chat")
     } else {
       expect(bounds.x).toBe(0)
+      expect(bounds.y).toBe(0)
       expect(bounds.width).toBe(width)
+      expect(bounds.height).toBe(900)
     }
     await input.fill("Keep this question")
-    await panel.getByRole("button", { name: "Workspace context" }).click()
-    const context = page.getByRole("dialog", { name: "Workspace context" })
-    await expect(context.getByText("Accounting", { exact: true })).toBeVisible()
-    await page.keyboard.press("Escape")
-    await expect(context).toBeHidden()
+    const contextToggle = panel.getByRole("button", { name: "Workspace context" })
+    if (width === 1024) {
+      const context = panel.getByRole("complementary", { name: "Workspace context" })
+      await expect(context.getByText("Accounting", { exact: true })).toBeVisible()
+      await contextToggle.click()
+      await expect(context).toBeHidden()
+    } else {
+      await contextToggle.click()
+      const context = page.getByRole("dialog", { name: "Workspace context" })
+      await expect(context.getByText("Accounting", { exact: true })).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(context).toBeHidden()
+    }
     await expect(input).toHaveValue("Keep this question")
     await expect(panel.getByRole("group", { name: "ERP quick actions" })).toBeHidden()
-    await expect(panel.locator("header")).toHaveCSS("border-bottom-width", width >= 1024 ? "0px" : "1px")
+    await expect(panel.locator("header")).toHaveCSS("border-bottom-width", fitsDock ? "0px" : "1px")
     await panel.getByRole("button", { name: "Skills", exact: true }).click()
     await panel.getByRole("button", { name: "Create a draft", exact: true }).click()
     await expect(input).toHaveValue("Keep this question")
     await expect(panel.getByRole("button", { name: "Create a draft", exact: true })).toHaveAttribute("aria-pressed", "true")
     await expect(panel.getByTestId("erp-ai-chat-message-user")).toHaveCount(0)
-    if (width >= 1024) {
+    if (fitsDock) {
       await panel.getByRole("button", { name: "Open full workspace" }).click()
       await expect(panel).toHaveAttribute("data-mode", "full")
       await expect(input).toHaveValue(/^Keep this question/)
@@ -92,7 +149,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     expect(Math.abs(answer.x - composer.x)).toBeLessThanOrEqual(1)
     expect(Math.abs(answer.width - composer.width)).toBeLessThanOrEqual(1)
     await panel.getByRole("button", { name: "Close", exact: true }).click()
-    await expect(reference).toHaveValue(width >= 1024 ? "Edited alongside chat" : "Unsent invoice reference")
+    await expect(reference).toHaveValue(fitsDock ? "Edited alongside chat" : "Unsent invoice reference")
   })
 }
 
@@ -143,6 +200,37 @@ test("keeps a notebook draft while one tool at a time uses the dock", { tag: "@a
   await expect(notebook.getByRole("button", { name: "Rename notebook" })).toHaveText("Operations handover")
 })
 
+test("selects skills from the plus menu and restores chips only in their original conversation", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/chat-workspace")
+  await page.getByRole("button", { name: "Ask Lumière", exact: true }).last().click()
+  const panel = page.getByTestId("erp-ai-chat-panel")
+  const input = panel.getByTestId("erp-ai-chat-input")
+  await input.fill("April invoices")
+  await panel.getByRole("button", { name: "Add to message" }).click()
+  await page.getByRole("menuitem", { name: "Skills" }).click()
+  const search = panel.getByRole("searchbox", { name: "Find a skill" })
+  await expect(search).toBeFocused()
+  await search.fill("bank")
+  await search.press("Enter")
+  await panel.getByRole("button", { name: "Close skills" }).click()
+  const chip = panel.getByRole("button", { name: "Remove Reconcile accounts" })
+  await expect(chip).toBeInViewport()
+  await expect(input).toHaveValue("April invoices")
+  await expect(panel.getByTestId("erp-ai-chat-message-user")).toHaveCount(0)
+  const history = panel.getByRole("button", { name: "History", exact: true })
+  await history.click()
+  await panel.getByRole("button", { name: "New chat", exact: true }).click()
+  await expect(chip).toHaveCount(0)
+  await history.click()
+  await panel.getByRole("button", { name: "Products catalog import" }).click()
+  await expect(chip).toBeVisible()
+  await expect(input).toHaveValue("April invoices")
+  await panel.getByTestId("erp-ai-chat-send").click()
+  await expect(chip).toHaveCount(0)
+  await expect(panel.getByTestId("erp-ai-chat-message-user")).toContainText("Review reconciliation differences")
+})
+
 for (const width of [390, 1440]) {
   test(`scrolls skills into view and keeps multiple selections at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
@@ -188,5 +276,126 @@ for (const width of [390, 1440]) {
     await expect(list.getByRole("button", { name: "Reconcile accounts", exact: true })).toBeFocused()
     expect(await list.evaluate(element => element.scrollTop > 0)).toBe(true)
     expect(await panel.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+  })
+}
+
+test("docked assistant keeps the sidebar preference and one workspace gutter", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/chat-workspace")
+  const toggle = page.getByTestId("workspace-navigation-toggle")
+  await expect(toggle).toHaveAttribute("aria-expanded", "true")
+  await page.getByRole("button", { name: "Ask Lumière", exact: true }).last().click()
+  const panel = page.getByTestId("erp-ai-chat-panel")
+  const dock = page.getByTestId("workspace-tool-host")
+  const main = page.getByRole("main")
+  await expect(toggle).toBeDisabled()
+  await expect(toggle).toHaveAttribute("aria-expanded", "false")
+  await expect(page.getByTestId("sidebar-resize-handle")).toHaveCount(0)
+  await expect.poll(async () => {
+    const [mainBox, dockBox] = await Promise.all([main.boundingBox(), dock.boundingBox()])
+    return mainBox && dockBox ? dockBox.x - mainBox.x - mainBox.width : null
+  }).toBe(12)
+  await panel.getByRole("button", { name: "Close", exact: true }).click()
+  await expect(toggle).toBeEnabled()
+  await expect(toggle).toHaveAttribute("aria-expanded", "true")
+
+  await toggle.click()
+  await page.getByRole("button", { name: "Ask Lumière", exact: true }).last().click()
+  await panel.getByRole("button", { name: "Close", exact: true }).click()
+  await expect(toggle).toHaveAttribute("aria-expanded", "false")
+  expect((await page.context().cookies()).find(({ name }) => name === "sidebar_state")?.value).toBe("false")
+})
+
+for (const width of [1024, 1440]) {
+  test(`Notebook fits the workspace at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto("/chat-workspace")
+    const toggle = page.getByTestId("workspace-navigation-toggle")
+    await expect(toggle).toHaveAttribute("aria-expanded", "true")
+    await page.getByRole("button", { name: "Open notebook", exact: true }).click()
+    const notebook = page.getByTestId("notebook-panel")
+    const main = page.getByRole("main")
+    const host = page.getByTestId("workspace-tool-host")
+    if (width === 1440) {
+      await expect(toggle).toHaveAttribute("aria-expanded", "false")
+      await expect(host).toHaveCSS("border-radius", "16px")
+      await expect.poll(async () => {
+        const [mainBox, dockBox] = await Promise.all([main.boundingBox(), host.boundingBox()])
+        return mainBox && dockBox
+          ? { gutter: dockBox.x - mainBox.x - mainBox.width, top: dockBox.y, height: dockBox.height }
+          : null
+      }).toEqual({ gutter: 12, top: 12, height: 876 })
+    } else {
+      const modal = page.getByRole("dialog", { name: "Notebook" })
+      await expect(modal).toBeVisible()
+      expect(await modal.boundingBox()).toEqual({ x: 0, y: 0, width, height: 900 })
+    }
+    await notebook.getByRole("button", { name: "Close", exact: true }).click()
+    await expect(toggle).toHaveAttribute("aria-expanded", "true")
+  })
+}
+
+test("resizes and remembers the assistant without losing either draft", { tag: "@aside-fit" }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/chat-workspace")
+  const invoice = page.getByRole("textbox", { name: "Invoice reference" })
+  const opener = page.getByRole("button", { name: "Ask Lumière", exact: true }).last()
+  await invoice.fill("Invoice draft")
+  await opener.click()
+  const input = page.getByTestId("erp-ai-chat-input")
+  await input.fill("Unsent question")
+  const grip = page.getByRole("separator", { name: "Resize assistant" })
+  const dock = page.getByTestId("workspace-tool-host")
+  await expect(dock).toHaveCSS("width", "360px")
+  await grip.press("ArrowLeft")
+  await expect(dock).toHaveCSS("width", "376px")
+  await grip.press("Shift+ArrowRight")
+  await expect(dock).toHaveCSS("width", "360px")
+  await grip.hover()
+  await page.mouse.down()
+  await page.mouse.move(450, 450, { steps: 4 })
+  await page.mouse.up()
+  await expect(dock).toHaveCSS("width", "720px")
+  await expect(grip).toHaveAttribute("aria-valuenow", "720")
+  await page.setViewportSize({ width: 1040, height: 900 })
+  await expect(grip).toHaveAttribute("aria-valuemax", "364")
+  await expect(dock).toHaveCSS("width", "364px")
+  await page.setViewportSize({ width: 768, height: 900 })
+  await expect(grip).toHaveCount(0)
+  await expect(page.getByTestId("erp-ai-chat-panel")).toHaveAttribute("data-mode", "full")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(dock).toHaveCSS("width", "720px")
+  await expect(input).toHaveValue("Unsent question")
+  await expect(invoice).toHaveValue("Invoice draft")
+  await page.reload()
+  await opener.click()
+  await expect(dock).toHaveCSS("width", "720px")
+  await grip.dblclick()
+  await expect(dock).toHaveCSS("width", "360px")
+  await grip.press("End")
+  await expect(dock).toHaveCSS("width", "720px")
+  await grip.press("Home")
+  await expect(dock).toHaveCSS("width", "360px")
+})
+
+for (const width of [320, 1280]) {
+  test(`starts a chat from the header and restores the previous draft at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto("/chat-workspace")
+    await page.getByRole("button", { name: "Ask Lumière", exact: true }).last().click()
+    const panel = page.getByTestId("erp-ai-chat-panel")
+    const input = panel.getByTestId("erp-ai-chat-input")
+    const start = panel.locator("header").getByRole("button", { name: "New chat" })
+    await input.fill("Catalog question")
+    await expect(start).toBeInViewport()
+    await start.click()
+    await expect(input).toBeFocused()
+    await expect(input).toHaveValue("")
+    await input.fill("Unrelated question")
+    await start.click()
+    await expect(input).toHaveValue("")
+    await panel.getByRole("button", { name: "History", exact: true }).click()
+    await panel.getByRole("button", { name: "Products catalog import" }).click()
+    await expect(input).toHaveValue("Catalog question")
   })
 }

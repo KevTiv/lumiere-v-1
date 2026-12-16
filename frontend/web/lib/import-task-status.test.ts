@@ -4,6 +4,7 @@ import {
   parseImportTaskStatuses,
   parseStoredImportTaskIds,
   readChatImportPostingStatus,
+  readChatImportTaskReviewHref,
   readChatImportTaskStatus,
   scopedImportTaskStatuses,
 } from "./import-task-status"
@@ -246,14 +247,39 @@ test("a saved import selector reopens 11 journal drafts without the model or any
     `/api/import-tasks/${taskId}?companyId=3`,
     `/api/import-tasks/${taskId}/workflow?companyId=3`,
   ])
-  await assert.rejects(
-    readChatImportTaskStatus(
-      fetcher,
-      { ...conversation, conversationKey: "another" },
+  const laterConversation = { ...conversation, conversationKey: "another" }
+  const reopened = await readChatImportTaskStatus(fetcher, laterConversation, taskId)
+  assert.deepEqual(reopened.proposals, restored.proposals)
+  const resultLink = new URL(
+    await readChatImportTaskReviewHref(fetcher, conversation, taskId),
+    "https://lumiere.test",
+  )
+  assert.equal(resultLink.searchParams.get("importView"), "results")
+  const pendingReview = {
+    id: "72",
+    title: "Pending source review",
+    targetEntity: "source_observation",
+    total: 1,
+    pending: 1,
+    confirmed: 0,
+    excluded: 0,
+  }
+  const pendingLink = new URL(
+    await readChatImportTaskReviewHref(
+      async (url) => {
+        assert.equal(url, `/api/import-tasks/${taskId}?companyId=3`)
+        return Response.json({ ...task, reviews: [...task.reviews, pendingReview] })
+      },
+      conversation,
       taskId,
     ),
-    /conversation/,
+    "https://lumiere.test",
   )
+  assert.equal(pendingLink.pathname, "/settings")
+  assert.equal(pendingLink.searchParams.get("importCompany"), "3")
+  assert.equal(pendingLink.searchParams.get("importTask"), taskId)
+  assert.equal(pendingLink.searchParams.get("importView"), "decisions")
+  assert.equal(pendingLink.searchParams.get("sourceReview"), "72")
   await assert.rejects(
     readChatImportTaskStatus(
       fetcher,
@@ -296,6 +322,20 @@ test("a saved import selector reopens 11 journal drafts without the model or any
     ),
     /does not match/,
   )
+})
+
+test("reviewed Sales totals count existing matches once and preserve decimals", () => {
+  const reviewedRecords = {
+    counts: { verified: 1, alreadyPresent: 1 },
+    records: [{ id: "9007199254740994", module: "shop_sales", periodStart: "2024-04-09" }],
+    salesTotals: [{ currency: "RWF", amount: "71406345.45", count: 1 }],
+    more: false,
+  }
+  assert.deepEqual(parseImportTaskStatuses([{ ...status, reviewedRecords }])?.[0]?.reviewedRecords, reviewedRecords)
+  assert.throws(() => parseImportTaskStatuses([{ ...status, reviewedRecords: {
+    ...reviewedRecords,
+    salesTotals: [...reviewedRecords.salesTotals, ...reviewedRecords.salesTotals],
+  } }]), /reviewed import record summary/)
 })
 
 test("deterministic task cards keep source decisions distinct from verified drafts", () => {

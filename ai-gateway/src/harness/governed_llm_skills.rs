@@ -13,7 +13,7 @@ use super::{
     audit_logger::HarnessAuditTrail,
     data_scope_resolver::NamedResourceContract,
     manifest::{
-        Capability, ExecutionLimits, PrivacyPolicy, ReviewMetadata, ReviewStatus, RiskClass,
+        legacy_review_metadata, Capability, ExecutionLimits, PrivacyPolicy, RiskClass,
         SkillManifest, SkillVersionRef,
     },
     named_read_run::{execute_named_read, NamedReadRunArgs, NAMED_READ_TOOL},
@@ -69,14 +69,6 @@ pub struct GovernedLlmSkillResult {
 struct SkillEndpoints {
     resource: &'static str,
     output_type: &'static str,
-}
-
-fn reviewed() -> ReviewMetadata {
-    ReviewMetadata {
-        status: ReviewStatus::Promoted,
-        reviewed_by: "legacy-migration".to_string(),
-        reviewed_at: "2026-07-23T00:00:00Z".to_string(),
-    }
 }
 
 fn endpoints(skill_key: &str) -> Result<SkillEndpoints, String> {
@@ -135,7 +127,7 @@ fn green_manifest(skill_key: &str, resource: &str, output_type: &str) -> SkillMa
 
     SkillManifest {
         skill: SkillVersionRef::new(skill_key, LLM_BUNDLED_SKILL_VERSION),
-        review: reviewed(),
+        review: legacy_review_metadata(),
         risk: RiskClass::Green,
         named_resources: vec![resource.to_string()],
         allowed_tools,
@@ -153,7 +145,7 @@ fn green_manifest(skill_key: &str, resource: &str, output_type: &str) -> SkillMa
 fn resource_contract(name: &str, output_type: &str) -> NamedResourceContract {
     NamedResourceContract {
         name: name.to_string(),
-        review: reviewed(),
+        review: legacy_review_metadata(),
         output_type: output_type.to_string(),
         rows_field: "artifacts".to_string(),
         validate_input: validate_llm_input,

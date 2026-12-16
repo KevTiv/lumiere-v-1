@@ -32,3 +32,10 @@ test('current quantities and PO tolerance override stale metadata labels', () =>
 test('snake-case fields and numeric strings retain the same exact recovery', () => {
   assert.equal(purchaseMatchRecovery({ order_id: '7', state: 'Confirmed', product_qty: '10', qty_received: '5', qty_invoiced: '8' }, order).receiptQty, 3);
 });
+
+test('receipt recovery needs an unambiguous purchase and line state', () => {
+  const purchase = { ...order, state: { purchase: [] } };
+  assert.equal(purchaseMatchRecovery({ ...line, state: { confirmed: [] } }, purchase).receiptQty, 3);
+  assert.equal(purchaseMatchRecovery({ ...line, state: { tag: 'Draft', Done: [] } }, purchase).receiptQty, null);
+  assert.equal(purchaseMatchRecovery(line, { ...order, state: { Purchase: [1] } }).receiptQty, null);
+});
