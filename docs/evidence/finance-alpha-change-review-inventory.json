@@ -38,7 +38,7 @@
     },
     {
       "path": "docs/evidence/cov-00a-operation-census.json",
-      "sha256": "bcb0eed47c79ac225d78e322f2ae1dbffa5a9af4c6cc6f93efa74ae30aa2c4f0"
+      "sha256": "b91c3bdd2e1f6d25a579cff7b8fa10ac7fca0cad3b1a334eced246d19d74165f"
     },
     {
       "path": "lumiere-codegen/operation-contracts/finance-commercial.json",
