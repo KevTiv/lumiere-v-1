@@ -6,6 +6,7 @@
 ///   - PackagingMaterial
 ///   - CartonizationResult
 use crate::core::business_changes::write_business_audit;
+use serde::Deserialize;
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::organization::{require_company_in_organization, CompanyScopeParams};
@@ -17,6 +18,7 @@ use crate::inventory::stock::{
     assign_stock_picking, confirm_stock_picking, require_picking_in_company, stock_move,
     stock_picking, StockMove,
 };
+use crate::workflow::authorization::require_workflow_company_access;
 use serde_json;
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -624,6 +626,59 @@ pub fn complete_picking_wave(
     Ok(())
 }
 
+/// The inventory tab sends a scalar status. Reviewed commands carry the
+/// snapshot as well, so assignment or transfer changes between the last
+/// read and this transaction cannot silently retarget a confirmation.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WarehouseTaskReview {
+    organization_id: String,
+    company_id: String,
+    task_id: String,
+    actor: String,
+    expected_state: String,
+    // Both fields are mandatory. Only an explicit null means shared/unlinked.
+    #[serde(deserialize_with = "Option::deserialize")]
+    expected_user_id: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    expected_picking_id: Option<String>,
+    status: String,
+}
+
+fn warehouse_transition(
+    task: &WarehouseTask,
+    actor: Identity,
+    input: String,
+) -> Result<String, String> {
+    if task.user_id.is_some_and(|assigned| assigned != actor) {
+        return Err("Warehouse task is assigned to another operator".into());
+    }
+    let status = if let Some(json) = input.strip_prefix("reviewed-v1:") {
+        let review: WarehouseTaskReview =
+            serde_json::from_str(json).map_err(|_| "Invalid warehouse task review")?;
+        if review.organization_id != task.organization_id.to_string()
+            || review.company_id != task.company_id.to_string()
+            || review.task_id != task.id.to_string()
+            || review.actor != actor.to_hex().to_string()
+            || review.expected_state != task.state
+            || review.expected_user_id != task.user_id.map(|id| id.to_hex().to_string())
+            || review.expected_picking_id != task.picking_id.map(|id| id.to_string())
+        {
+            return Err("Warehouse task changed. Review it again.".into());
+        }
+        review.status
+    } else {
+        input
+    };
+    // Transitions are one-way. Replays cannot reclaim work or rewrite dates.
+    match (task.state.as_str(), status.as_str()) {
+        ("pending", "in_progress" | "cancelled") | ("in_progress", "done" | "cancelled") => {
+            Ok(status)
+        }
+        _ => Err("Invalid warehouse task transition".into()),
+    }
+}
+
 #[reducer]
 pub fn update_warehouse_task_status(
     ctx: &ReducerContext,
@@ -633,26 +688,22 @@ pub fn update_warehouse_task_status(
     new_status: String,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "warehouse_task", "update")?;
+    let actor = ctx.sender();
+    require_workflow_company_access(ctx, organization_id, company_id, actor)?;
 
     let task = ctx
         .db
         .warehouse_task()
         .id()
         .find(&task_id)
+        .filter(|task| task.organization_id == organization_id && task.company_id == company_id)
         .ok_or("Task not found")?;
 
-    if task.company_id != company_id {
-        return Err("Task does not belong to this company".to_string());
+    let new_status = warehouse_transition(&task, actor, new_status)?;
+    if let Some(picking_id) = task.picking_id {
+        require_picking_in_company(ctx, organization_id, company_id, picking_id)?;
     }
-
-    let allowed = ["pending", "in_progress", "done", "cancelled"];
-    if !allowed.contains(&new_status.as_str()) {
-        return Err(format!(
-            "Invalid task status '{}'; expected one of {:?}",
-            new_status, allowed
-        ));
-    }
-
+    let old_user = task.user_id.map(|id| id.to_hex().to_string());
     let old_status = task.state.clone();
     let date_started = if new_status == "in_progress" {
         task.date_started.or(Some(ctx.timestamp))
@@ -667,6 +718,7 @@ pub fn update_warehouse_task_status(
 
     ctx.db.warehouse_task().id().update(WarehouseTask {
         state: new_status.clone(),
+        user_id: Some(actor),
         date_started,
         date_finished,
         ..task
@@ -681,9 +733,18 @@ pub fn update_warehouse_task_status(
             table_name: "warehouse_task",
             record_id: task_id,
             action: "UPDATE",
-            old_values: Some(serde_json::json!({ "state": old_status }).to_string()),
-            new_values: Some(serde_json::json!({ "state": new_status }).to_string()),
-            changed_fields: vec!["state".to_string()],
+            old_values: Some(
+                serde_json::json!({ "state": old_status, "user_id": old_user }).to_string(),
+            ),
+            new_values: Some(
+                serde_json::json!({ "state": new_status, "user_id": actor.to_hex().to_string() })
+                    .to_string(),
+            ),
+            changed_fields: if old_user.is_none() {
+                vec!["state".to_string(), "user_id".to_string()]
+            } else {
+                vec!["state".to_string()]
+            },
             metadata: None,
         },
     )?;

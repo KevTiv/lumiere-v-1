@@ -11,7 +11,7 @@ import {
   type AssistantCapability,
 } from "@lumiere/query-hooks/assistant-actions"
 import type { ChatNativeActionOutcome } from "@lumiere/ui/lib/ai-chat-types"
-import type { RBACContext } from "@lumiere/ui/lib/rbac-types"
+import type { Allows } from "./assistant-permissions"
 import type { useAssistantNativeForms } from "@lumiere/ui/components/assistant-native-form-provider"
 import type { NavigationEditorContext } from "@lumiere/ui/forms/navigation-guard-context"
 import type { ContextType } from "react"
@@ -34,10 +34,8 @@ export type DispatchPresentationDestination = (
   options?: { signal?: AbortSignal },
 ) => Promise<PresentationOutcome>
 
-type PresentationContext = Pick<
-  RBACContext,
-  "checkPermission" | "permissionsReady"
-> & {
+type PresentationContext = {
+  allows: Allows
   actionScope: AssistantActionScope | null
   scopeKey: string | null
   allowedModules: readonly string[]
@@ -73,18 +71,10 @@ export const PRESENTATION_DESTINATION_CAPABILITIES = {
   open_import_review: "settings.imports.navigate",
 } as const
 
-function hasPermission(
-  context: PresentationContext,
-  capability: AssistantCapability,
-): boolean {
-  return Boolean(
-    context.permissionsReady &&
-    canPresentAssistantCapability(
-      capability,
-      (resource, action) => context.checkPermission(resource, action).allowed,
-      context.distributorEnabled,
-    ),
-  )
+function canPresent(context: PresentationContext, capability: AssistantCapability, page = false) {
+  return Boolean(context.actionScope && context.scopeKey &&
+    (page || context.allowedModules.includes(capability.module)) &&
+    canPresentAssistantCapability(capability, context.allows, context.distributorEnabled))
 }
 
 export function canDisplayAssistantAction(
@@ -97,9 +87,7 @@ export function canDisplayAssistantAction(
     context.actionScope &&
     sameAssistantScope(action.scope, context.actionScope) &&
     capability &&
-    (isAssistantPageAction(action) ||
-      context.allowedModules.includes(capability.module)) &&
-    hasPermission(context, capability),
+    canPresent(context, capability, isAssistantPageAction(action)),
   )
 }
 
@@ -110,13 +98,7 @@ export function canPresentDestination(
   const capability = getAssistantCapability(
     PRESENTATION_DESTINATION_CAPABILITIES[destination],
   )
-  return Boolean(
-    context.actionScope &&
-    context.scopeKey &&
-    capability &&
-    context.allowedModules.includes(capability.module) &&
-    hasPermission(context, capability),
-  )
+  return Boolean(capability && canPresent(context, capability))
 }
 
 function present<T, Outcome extends ChatNativeActionOutcome>(
@@ -170,7 +152,7 @@ export function dispatchAssistantPresentation(
     if (!options.isCurrent() || !action || !capability || !current.scopeKey) {
       return { outcome: "scope_changed" }
     }
-    if (!hasPermission(current, capability)) return { outcome: "denied" }
+    if (!canDisplayAssistantAction(current, action)) return { outcome: "denied" }
     return { value: { action, capability, scopeKey: current.scopeKey } }
   }
   const initial = validate()

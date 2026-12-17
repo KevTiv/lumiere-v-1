@@ -124,7 +124,9 @@ it("only reads the vocabulary for authorized product previews", async () => {
   rerender()
   expect(result.current.vocabularyLoading).toBe(false)
   expect(result.current.pending).toBe(1)
+  catalog.refetch.mockResolvedValueOnce({ isSuccess: true, data: catalog.data })
   expect(await result.current.revalidate()).toBe(true)
+  expect(catalog.refetch).toHaveBeenCalledOnce()
   access.admin = true
   mount(null)
   mount({ ...preview, target_entity: "contact" }, wizardEntityByKey("contact")!)
@@ -197,10 +199,23 @@ it("distinguishes an unavailable or mismatched dictionary from an empty one", as
   })
   await waitFor(() => expect(result.current.vocabularyUnavailable).toBe(false))
   expect(result.current.rows).toEqual([])
+  catalog.refetch.mockResolvedValueOnce({ isSuccess: true, data: catalog.data })
   await act(async () => {
     expect(await result.current.revalidate()).toBe(true)
   })
-  expect(catalog.refetch).not.toHaveBeenCalled()
+  expect(catalog.refetch).toHaveBeenCalledOnce()
+})
+
+it("blocks a product that gained a match after an empty preview without vocabulary access", async () => {
+  catalog.data = []
+  const { result, rerender } = mount()
+  expect(result.current.rows).toEqual([])
+  catalog.data = [{ id: 21n, name: "Poulet", organizationId: 7n }]
+  catalog.refetch.mockResolvedValueOnce({ isSuccess: true, data: catalog.data })
+  expect(await result.current.revalidate()).toBe(false)
+  rerender()
+  expect(result.current.pending).toBe(1)
+  expect(apiFetch).not.toHaveBeenCalled()
 })
 
 it("clears the previous company, identity and permission evidence before another render", async () => {

@@ -2502,6 +2502,10 @@
       "name": "execute_retention_purge",
       "shape_fingerprint": "sha256:87d00c6a55f052ee12f454b7d20acae811fca56466f25e9cab628cbf80ce0ac4"
     },
+    "erp.execute_reviewed_sale_step": {
+      "name": "execute_reviewed_sale_step",
+      "shape_fingerprint": "sha256:50f0073a527029177b25ad3724c933d14228c8c4c10bd823d038dda9c7180026"
+    },
     "erp.expire_ai_action_drafts": {
       "name": "expire_ai_action_drafts",
       "shape_fingerprint": "sha256:5b967e80be70ed7da264c41e30445e724a86daea4dcb546821969ff49a3c9296"
@@ -2589,6 +2593,10 @@
     "erp.finish_workorder": {
       "name": "finish_workorder",
       "shape_fingerprint": "sha256:18f7642243d30cdffbefdd49a4cd8d0a942003c320c20eb53c6a5941e8853005"
+    },
+    "erp.fire_ai_draft_review": {
+      "name": "fire_ai_draft_review",
+      "shape_fingerprint": "sha256:84f305dde1a02de2031d1cf703600deb2374c7f44fbc2e122b58de10a1197005"
     },
     "erp.fire_ai_run_budget_resume": {
       "name": "fire_ai_run_budget_resume",
@@ -6692,6 +6700,14 @@
       "current_operations_fingerprint": "sha256:2f6d80a48ce32935758c6e29d4db2546b2513da408bf580e82515026c76fb4dc",
       "operation_count": 1551,
       "reason": "release on top of v0.3.197: add control_workflow_schedule, run_workflow_schedule, save_workflow_design; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.200",
+      "previous_ir_sha256": "sha256:6f44e1990d96d3b4fe87699969d943d3fd5b3adae4c95cf6a171d94dddde11c1",
+      "previous_operations_fingerprint": "sha256:2f6d80a48ce32935758c6e29d4db2546b2513da408bf580e82515026c76fb4dc",
+      "current_operations_fingerprint": "sha256:e1099b8cbd4eeac9167063e9575bfadda5d9383d4df5ce86507ea30c5f4b8132",
+      "operation_count": 1553,
+      "reason": "PR #588: add execute_reviewed_sale_step and fire_ai_draft_review with approved v0.3.200->v0.3.203 migration 0069 recovery"
     }
   ]
 }

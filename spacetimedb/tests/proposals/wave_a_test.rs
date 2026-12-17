@@ -18,7 +18,7 @@ fn create_draft(ctx: &ReducerContext, fixture: &OrgFixture, title: &str) -> Resu
         CreateProposalParams {
             title: title.to_string(),
             client_name: "Acme".to_string(),
-            currency_id: 1,
+            currency_id: fixture.currency_id,
             value: 10_000.0,
             deadline: None,
             description: None,
@@ -47,7 +47,7 @@ fn seed_sibling_company(ctx: &ReducerContext, fixture: &OrgFixture) -> Result<u6
         CreateCompanyParams {
             name: "Proposals Iso Company B".to_string(),
             code: format!("PB-{}", fixture.company_id),
-            currency_id: 1,
+            currency_id: fixture.currency_id,
             fiscal_year_end_month: 12,
             fiscal_year_end_day: 31,
             is_parent: false,
@@ -82,7 +82,7 @@ pub fn test_create_requires_company_scope(ctx: &ReducerContext) -> Result<(), St
         CreateProposalParams {
             title: "Cross Org".to_string(),
             client_name: "X".to_string(),
-            currency_id: 1,
+            currency_id: fixture.currency_id,
             value: 1.0,
             deadline: None,
             description: None,
@@ -100,7 +100,7 @@ pub fn test_create_requires_company_scope(ctx: &ReducerContext) -> Result<(), St
 
     let id = create_draft(ctx, &fixture, "Scoped Proposal")?;
     let row = ctx.db.proposal().id().find(&id).ok_or("proposal missing")?;
-    if row.company_id != fixture.company_id || row.currency_id != 1 {
+    if row.company_id != fixture.company_id || row.currency_id != fixture.currency_id {
         return Err("company_id/currency_id not stored".to_string());
     }
     Ok(())

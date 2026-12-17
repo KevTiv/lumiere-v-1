@@ -118,6 +118,8 @@ export async function coordinateAssistantTurn<A, D>(args: {
       if (error instanceof HttpResponseError) {
         if (error.code === "ai_external_disclosure_denied" && error.status === 403) {
           retryMessage = "Your organization's privacy policy blocks this request. Use a private action for your selected records."
+        } else if (error.code === "ai_turn_conflict" && error.status === 409) {
+          retryMessage = "The saved request differs from this one. Check the original proposal before starting a new request."
         } else if (error.code === "ai_chat_input_too_large") {
           retryMessage = "Shorten your message before sending. You can attach a file separately."
         } else if (error.status === 429) {

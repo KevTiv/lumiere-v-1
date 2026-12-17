@@ -704,6 +704,8 @@ pub fn test_exchange_order_from_return(ctx: &ReducerContext) -> Result<(), Strin
 
     confirm_return_order(ctx, org_id, company_id, rma_id)?;
     create_exchange_order_from_return(ctx, org_id, company_id, rma_id)?;
+    // An ordinary native return still supports multiple explicit exchanges.
+    create_exchange_order_from_return(ctx, org_id, company_id, rma_id)?;
 
     let exchange = ctx
         .db

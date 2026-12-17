@@ -1,5 +1,6 @@
 // AI Chat Panel Types - Similar to v0/Zed IDE ACP
 
+import type { AiActionDraftPayload } from "@lumiere/query-hooks/hooks/ai-action-drafts"
 import type { AssistantAction } from "@lumiere/query-hooks/assistant-actions"
 import type { GuideReference, OpenGuideRequest } from "./assistant-guide-types"
 import type { ChatOutputRequest } from "./chat-outputs"
@@ -96,6 +97,8 @@ export interface ChatActionDraftPayload {
   executedAt?: string | null
   sourceQuery?: string | null
   companyId?: number
+  reviewLocked?: boolean
+  salesReview?: AiActionDraftPayload["salesReview"]
   workflowInstanceId?: number | string
 }
 
@@ -149,6 +152,8 @@ export interface AIChatConfig {
   enableFileUpload?: boolean
   /** Stable actor/organization/company identity for unresolved action recovery. */
   actionDraftScopeKey?: string
+  /** Re-evaluate visible cards when workspace access changes, including restored messages. */
+  canDisplayAction?: (action: ChatAction) => boolean
   onApproveActionDraft?: (draft: ChatActionDraftPayload) => Promise<ChatActionDraftPayload | void>
   onRejectActionDraft?: (draft: ChatActionDraftPayload, reason?: string) => Promise<ChatActionDraftPayload | void>
   onUpdateActionDraft?: (draft: ChatActionDraftPayload) => Promise<ChatActionDraftPayload | void>
@@ -156,6 +161,7 @@ export interface AIChatConfig {
     action: AssistantAction,
     messageId: string,
   ) => ChatNativeActionOutcome | void | Promise<ChatNativeActionOutcome | void>
+  renderSalesContinuation?: (draft: ChatActionDraftPayload) => React.ReactNode
   onRefreshActionDraft?: (draft: ChatActionDraftPayload) => Promise<ChatActionDraftPayload>
   /** User asserts they're relying on a cited passage as evidence (AIH-13/14). */
   onCiteSource?: (args: { messageId: string; source: ChatMessageSourceRef }) => Promise<void>

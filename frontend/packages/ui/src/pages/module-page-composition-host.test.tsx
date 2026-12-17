@@ -27,6 +27,7 @@ import type {
 } from "@lumiere/presentation-core/personal-page-layout";
 
 const fixture = vi.hoisted(() => ({
+  actor: "actor-a",
   company: 1,
   push: vi.fn(),
   denied: new Set<string>(),
@@ -59,6 +60,7 @@ vi.mock("@lumiere/query-hooks/http", () => ({
 }));
 vi.mock("@lumiere/ui/lib/rbac-context", () => ({
   useRBAC: () => ({
+    currentUser: { id: fixture.actor, status: "active" },
     permissionsReady: true,
     checkPermission: (resource: string, action: string) => ({
       allowed:
@@ -286,6 +288,7 @@ async function ready() {
 }
 
 beforeEach(() => {
+  fixture.actor = "actor-a";
   fixture.company = 1;
   fixture.denied.clear();
   fixture.rows = [
@@ -684,6 +687,22 @@ describe("module page production host", () => {
     click("Done");
     await ready();
     expect(writes.at(-1)?.body.expectedRevision).toBe("9");
+  });
+
+  it("withholds the editor and its saved data while the role belongs to another actor", async () => {
+    fixture.actor = "actor-b";
+    const app = mount();
+    expect(screen.getByText("Native sales content")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Edit page" })).toBeNull();
+    expect(fixture.fetchQueryList).not.toHaveBeenCalled();
+    expect(fixture.apiFetch).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fixture.actor = "actor-a";
+      app.rerender(<App client={app.client} />);
+    });
+    await ready();
+    expect(writes).toHaveLength(0);
   });
 
   it("discards another company's unsaved view and hides editing after module permission is removed", async () => {

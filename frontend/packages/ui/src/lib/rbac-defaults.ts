@@ -26,6 +26,8 @@ const KNOWN_ACTIONS = new Set<Action>([
   "write",
   "admin",
   "approve",
+  "reject",
+  "complete",
   "post",
   "reconcile",
   "reverse",
@@ -287,6 +289,25 @@ export function buildRbacUserFromServer(
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   }
+}
+
+/** Shared by browser RBAC and server presentation preflights. Denials win,
+ * then the most specific match. Preserve declaration order for equal rules. */
+export function matchingPermissionRule<T extends Pick<PolicyRule, "resource" | "action" | "effect">>(
+  rules: readonly T[], resource: Resource, action: Action,
+): T | undefined {
+  let best: T | undefined
+  let bestScore = -1
+  for (const rule of rules) {
+    if (!resourcesMatch(rule.resource, resource) || !actionsMatch(rule.action, action)) continue
+    const score = (rule.effect === "deny" ? 4 : 0) +
+      Number(rule.resource !== "*") + Number(rule.action !== "*")
+    if (score > bestScore) {
+      best = rule
+      bestScore = score
+    }
+  }
+  return best
 }
 
 /** Whether a stored rule action satisfies a requested UI action. */

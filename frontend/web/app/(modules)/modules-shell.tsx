@@ -2,7 +2,8 @@
 
 import { WorkspaceProfileProvider, useWorkspaceProfile } from "@lumiere/ui/lib/workspace-profile-context"
 import { isWorkspaceSurfaceVisible } from "@lumiere/ui/lib/workspace-profile"
-import { getProductSurface, isFirstOrgNavigationAdmitted, isFirstOrgRouteAdmitted } from "@lumiere/ui/lib/product-surface-catalog"
+import { assistantAccess, canAccessDraft } from "@/lib/assistant-permissions"
+import { useAssistantDraftActions } from "@/lib/use-assistant-draft-actions"
 import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import dynamic from "next/dynamic"
@@ -47,7 +48,7 @@ import {
 } from "@lumiere/query-hooks/ai-ui-context"
 import {
   chatActionsToMetadata,
-  looksLikeActionDraftRequest,
+  requestedOrderReducer,
   parseStoredChatActions,
   parseStoredChatRunId,
   persistedDraftsToChatActions,
@@ -64,10 +65,7 @@ import {
   useAiActionDraft,
 } from "@lumiere/query-hooks/hooks/ai-harness"
 import {
-  useApproveAiActionDraft,
   usePersistGatewayActionDrafts,
-  useRejectAiActionDraft,
-  useUpdateAiActionDraftParams,
   fetchAiActionDraftPayload,
 } from "@lumiere/query-hooks/hooks/ai-action-drafts"
 import { useApprovalInboxCount } from "@lumiere/query-hooks/hooks/approvals"
@@ -79,10 +77,14 @@ import { chatAgentOptions } from "@/lib/chat-agent-options"
 import { ErpAiRouteContextProvider, ErpAiChatControllerProvider, useErpAiRouteContext, useErpAiErrorQuestion, useAssistantDiscountComparison } from "@/lib/erp-ai-context"
 import { AssistantDiscountComparison } from "../../components/assistant-discount-comparison"
 import { isAssistantErrorQuestion } from "@/lib/assistant-error-help"
-import { AI_WORKSPACE_SCOPES, aiWorkspaceScopesForProfile, assistantThreadTopic, resolveAiWorkspaceScope } from "@/lib/ai-workspace-scope"
+import { AI_WORKSPACE_SCOPES, assistantThreadTopic, resolveAiWorkspaceScope } from "@/lib/ai-workspace-scope"
 import { useFarmOperationsEnabled } from "@/lib/use-farm-operations-enabled"
 import { parseFarmComparisonRequest, readAssistantFarmMetrics } from "@/lib/assistant-farm-metrics"
+import { reviewedActionsFor } from "../../lib/reviewed-module-actions"
+import { reviewIntent, type ReviewRequest } from "../../lib/reviewed-action-intent"
+import ReviewedModuleStep from "./reviewed-module-step"
 import { AssistantWorkbookPicker } from "./documents/workbooks/assistant-workbook-picker"
+import { orderTurn } from "@/lib/order-turn"
 import { prepareAssistantWorkbook, requestedWorkbookReview } from "@/lib/assistant-workbook-review"
 import { parseAssistantDomainRead, readAssistantDomainRead } from "@/lib/assistant-domain-reads"
 import { scanLowStock } from "@lumiere/query-hooks/hooks/ai-low-stock"
@@ -92,7 +94,7 @@ import { useErpAiSelectionReporter } from "@lumiere/query-hooks/erp-ai-selection
 import { performSignOut } from "@/lib/auth-sign-out"
 import { revokeOfflineReaders } from "@/lib/offline-lifecycle"
 import {
-  assistantAnswer, assistantHistoryResult, assistantOutputWithheld, assistantRagPath, assistantSetupFailure, coordinateAssistantTurn,
+  turnFailure, assistantAnswer, assistantHistoryResult, assistantOutputWithheld, assistantRagPath, assistantSetupFailure, coordinateAssistantTurn,
   parseStoredAssistantRecovery, parseStoredContextRecovery, readAssistantReply, withAssistantRecoveryMetadata, type AssistantTurnFailure,
 } from "@/lib/assistant-turn"
 import { i18n } from "@lumiere/i18n"
@@ -204,6 +206,8 @@ function storedRunnerReceipt(key: string) {
   catch { return undefined }
 }
 
+const SalesContinuation = dynamic(() => import("./sales-continuation"), { ssr: false })
+
 function readStoredTurnId(raw?: string | null): string | undefined {
   if (!raw) return undefined
   try {
@@ -252,12 +256,7 @@ function ErpAiChatPanel({
   const { request: discountComparison, clear: clearDiscountComparison } = useAssistantDiscountComparison()
   const router = useRouter()
   const workspaceProfile = useWorkspaceProfile()
-  const { checkPermission, permissionsReady, isAdmin } = useRBAC()
-  const skillSetupCapability = getProductSurface("ai-skills").requiredCapability
-  const canOpenSkillSetup = permissionsReady === true
-    && (!firstOrgProfile || isFirstOrgRouteAdmitted("ai-skills", isAdmin()))
-    && skillSetupCapability !== null
-    && checkPermission(skillSetupCapability, "read").allowed
+  const rbac = useRBAC()
   const navigationGuard = useContext(NavigationEditorContext)
   const nativeForms = useAssistantNativeForms()
   const pageComposition = useModulePageComposition()
@@ -356,25 +355,14 @@ function ErpAiChatPanel({
   revealWorkspace.current = onRevealWorkspace
   const activeScope = useRef<string | null>(null)
   activeScope.current = actorHistoryScope
-  const organizationAdmin = isAdmin()
-  const contextOptions = useMemo(() => aiWorkspaceScopesForProfile(
-    workspaceProfile,
-    farmOperationsEnabled,
-    (moduleId) => {
-      if (!permissionsReady || (firstOrgProfile && !isFirstOrgNavigationAdmitted(moduleId, organizationAdmin))) return false
-      const resource = getProductSurface(moduleId).requiredCapability
-      return resource !== null && checkPermission(resource, "read").allowed
-    },
-  ), [workspaceProfile, farmOperationsEnabled, firstOrgProfile, organizationAdmin, permissionsReady, checkPermission])
-  const allowedActionModules = useMemo(() => contextOptions
-    .filter(option => option.group === "Modules")
-    .map(option => option.value.slice("module:".length)), [contextOptions])
+  const access = useMemo(() => assistantAccess(rbac, actionScope, {
+    workspaceProfile, farmOperationsEnabled, firstOrgProfile,
+  }), [rbac, actionScope, workspaceProfile, farmOperationsEnabled, firstOrgProfile])
+  const { contextOptions, allowedModules: allowedActionModules, canOpenSkillSetup } = access
+  const reviewedActions = useMemo(() => reviewedActionsFor(access), [access])
   const [proposal, setProposal] = useState<{ scope: string; text: string } | null>(null)
-  const canPropose = Boolean(actionScope && props.open && !history.archived && !history.unavailable)
-    && permissionsReady === true && allowedActionModules.includes("workflows")
+  const canPropose = access.canPrepareWorkflow && props.open && !history.archived && !history.unavailable
     && !(module === "workflows" && activeTab === "builder")
-    && checkPermission("workflow", "read").allowed && checkPermission("workflow", "create").allowed
-    && checkPermission("workflow", "write").allowed
   const canProposeRef = useRef(canPropose)
   canProposeRef.current = canPropose
   const prepareWorkflow = (text: string) => setProposal({ scope: historyScope, text })
@@ -388,12 +376,9 @@ function ErpAiChatPanel({
     if (navigationGuard) navigationGuard.proceed(open, () => undefined)
     else open()
   }
-  const distributorEnabled = Boolean(actionScope) && allowedActionModules.includes("distributor")
-    && checkPermission("sale_order", "read").allowed
   const actionContext = useMemo(() => ({
-    actionScope, scopeKey: actorHistoryScope, checkPermission, permissionsReady,
-    allowedModules: allowedActionModules, distributorEnabled,
-  }), [actionScope, actorHistoryScope, checkPermission, permissionsReady, allowedActionModules, distributorEnabled])
+    ...access, actionScope, scopeKey: actorHistoryScope, reviewedActions,
+  }), [access, actionScope, actorHistoryScope, reviewedActions])
   const currentActionContext = useRef({ ...actionContext, pageComposition })
   currentActionContext.current = { ...actionContext, pageComposition }
   const activeScopeOption = contextOptions.some(option => option.value === selectedScope) ? selectedScope : "current"
@@ -403,9 +388,7 @@ function ErpAiChatPanel({
   )
 
   const persistActionDrafts = usePersistGatewayActionDrafts(orgId, operatingCompanyId ?? 0)
-  const approveActionDraft = useApproveAiActionDraft(orgId, operatingCompanyId ?? 0)
-  const rejectActionDraft = useRejectAiActionDraft(orgId, operatingCompanyId ?? 0)
-  const updateActionDraft = useUpdateAiActionDraftParams(orgId, operatingCompanyId ?? 0)
+  const draftActions = useAssistantDraftActions(orgId, operatingCompanyId, actorHistoryScope, access.drafts)
   const createSession = useCreateAiChatSession(orgId, operatingCompanyId)
   const appendMessage = useAppendAiChatMessage(orgId, operatingCompanyId)
   const citeSource = useRecordEvidenceContribution(orgId)
@@ -588,27 +571,59 @@ function ErpAiChatPanel({
   )
 
   const resolveActionDrafts = useCallback(
-    async (userText: string, uiContext: unknown): Promise<ChatAction[]> => {
-      if (!orgReady || operatingCompanyId == null || operatingCompanyId <= 0) return []
-      if (!looksLikeActionDraftRequest(userText)) return []
-
+    async (userText: string, reducer: string, turnId: string, recoverOnly: boolean) => {
+      if (!orgReady || !operatingCompanyId) throw new Error("Choose a company before requesting a draft.")
       const draftScope = currentHistoryScope.current
-      const draftResponse = await actionDraft.mutateAsync({
+      const checkAccess = () => {
+        const current = currentActionContext.current
+        if (!actorHistoryScope || current.scopeKey !== actorHistoryScope || currentHistoryScope.current !== draftScope ||
+            !current.canRequestOrder(reducer, recoverOnly))
+          throw new Error("Order draft access is unavailable. Check your company and permissions.")
+      }
+      checkAccess()
+      const receipt = await orderTurn(JSON.stringify([actorHistoryScope, orgId, operatingCompanyId, reducer]),
+        userText, turnId, recoverOnly, window.sessionStorage)
+      checkAccess()
+      const response = await actionDraft.mutateAsync({
         companyId: operatingCompanyId,
         query: userText,
-        uiContext: uiContext as Parameters<typeof actionDraft.mutateAsync>[0]["uiContext"],
+        turnId: receipt.id,
+        recoverOnly,
+        allowedReducers: [reducer],
+        ...(requestedAgentId ? { agentId: requestedAgentId } : {}),
+      }).catch(error => {
+        if (!receipt.pending && !recoverOnly && ["failed", "denied"].includes(turnFailure(error))) receipt.finish()
+        throw error
       })
-      if (currentHistoryScope.current !== draftScope) return []
-      const gatewayDrafts = draftResponse.drafts ?? []
-      if (gatewayDrafts.length === 0) return []
+      checkAccess()
+      if (response.recoveredDraftId) {
+        const draft = await fetchAiActionDraftPayload(orgId, operatingCompanyId, response.recoveredDraftId)
+        checkAccess()
+        if (!draft.elevated || draft.reducerName !== reducer || draft.sourceQuery !== userText) {
+          throw new Error("The recovered proposal does not match the requested order.")
+        }
+        receipt.finish()
+        return {
+          actions: [{ type: "draft", id: `draft-${draft.draftId}`, label: draft.summary, draft }] as ChatAction[],
+          runId: response.runId,
+        }
+      }
+      if (recoverOnly || response.drafts.length !== 1 || response.drafts.some(draft => !draft.elevated || draft.reducerName !== reducer)) {
+        throw new Error("The returned proposal does not match the requested order.")
+      }
       const persisted = await persistActionDrafts.mutateAsync({
-        drafts: gatewayDrafts,
+        drafts: response.drafts,
         sourceQuery: userText,
-        uiContextJson: JSON.stringify(uiContext ?? null),
+        uiContextJson: null,
       })
-      return persistedDraftsToChatActions(persisted, operatingCompanyId) as ChatAction[]
+      receipt.finish()
+      checkAccess()
+      return {
+        actions: persistedDraftsToChatActions(persisted, operatingCompanyId) as ChatAction[],
+        runId: response.runId,
+      }
     },
-    [actionDraft, operatingCompanyId, orgReady, persistActionDrafts],
+    [actionDraft, actorHistoryScope, operatingCompanyId, orgId, orgReady, persistActionDrafts, requestedAgentId],
   )
 
   const chatConfig = useMemo(
@@ -616,44 +631,22 @@ function ErpAiChatPanel({
       ...props.config,
       enableFileUpload: true,
       actionDraftScopeKey: actorHistoryScope ?? undefined,
+      canDisplayAction: (action: ChatAction) => action.type === "draft"
+        ? Boolean(action.draft && canAccessDraft(access.drafts, operatingCompanyId, action.draft, "read"))
+        : canDisplayAssistantAction(actionContext, action.nativeAction),
+      renderSalesContinuation: (draft: { draftId: number; companyId?: number }) =>
+        access.canContinueSales && actorHistoryScope && draft.companyId === operatingCompanyId && operatingCompanyId
+          ? <SalesContinuation key={`${actorHistoryScope}:${draft.draftId}:${access.authorizationKey}`} permitted={access.allows} organizationId={orgId} companyId={operatingCompanyId} draftId={draft.draftId} />
+          : null,
       guideLibraryHref: operatingCompanyId ? guideLibraryHref(String(operatingCompanyId), module ?? undefined) : undefined,
       onOpenGuide: (request: OpenGuideRequest) => {
         if (actorHistoryScope) setOpenGuide({ scope: historyScope, request })
       },
       onClearFollowUpAnchors: () => { clearFollowUpAnchors.current = sessionKey ?? null },
-      onApproveActionDraft: async (draft: { draftId: number; companyId?: number }) => {
-        return approveActionDraft.mutateAsync({
-          draftId: draft.draftId,
-          companyId: draft.companyId,
-        })
-      },
-      onRejectActionDraft: async (
-        draft: { draftId: number; companyId?: number },
-        reason?: string,
-      ) => {
-        return rejectActionDraft.mutateAsync({
-          draftId: draft.draftId,
-          reason,
-          companyId: draft.companyId,
-        })
-      },
-      onUpdateActionDraft: async (draft: {
-        draftId: number
-        paramsJson: Record<string, unknown>
-        summary: string
-        companyId?: number
-      }) => {
-        return updateActionDraft.mutateAsync({
-          draftId: draft.draftId,
-          paramsJson: JSON.stringify(draft.paramsJson),
-          summary: draft.summary,
-          companyId: draft.companyId,
-        })
-      },
-      onRefreshActionDraft: async (draft: { draftId: number; companyId?: number }) => {
-        if (!operatingCompanyId || (draft.companyId != null && draft.companyId !== operatingCompanyId)) throw new Error("Draft scope changed")
-        return fetchAiActionDraftPayload(orgId, operatingCompanyId, draft.draftId)
-      },
+      onApproveActionDraft: draftActions.onApprove,
+      onRejectActionDraft: draftActions.onReject,
+      onUpdateActionDraft: draftActions.onUpdateDraft,
+      onRefreshActionDraft: draftActions.onRefresh,
       onNativeAction: (proposed: AssistantAction, messageId: string): Promise<ChatNativeActionOutcome> =>
         dispatchAssistantPresentation(proposed, {
           current: () => currentActionContext.current,
@@ -688,15 +681,15 @@ function ErpAiChatPanel({
       },
     }),
     [
-      approveActionDraft,
+      access,
+      actionContext,
+      draftActions,
       actorHistoryScope,
       historyScope,
       citeSource,
       operatingCompanyId,
       props.config,
-      rejectActionDraft,
       sessionKey,
-      updateActionDraft,
       module,
       orgId,
       nativeForms,
@@ -705,7 +698,8 @@ function ErpAiChatPanel({
     ],
   )
 
-  const lowStockUnavailable = !identity || !allowedActionModules.includes("inventory")
+  const [reviewRequest, setReviewRequest] = useState<{ scope: string; request: ReviewRequest }>()
+  const lowStockUnavailable = !access.canScanStock
     ? i18n.t("aiChat.deck.stockAccess")
     : selectedAgent.startsWith("local:") || historyRefs?.length || importTasks.focusedTask || workspaceScope.selection
       ? i18n.t("aiChat.deck.stockContext")
@@ -745,7 +739,11 @@ function ErpAiChatPanel({
         throw new Error(i18n.t("aiChat.history.inputTooLarge", { defaultValue: "Shorten your message before sending. You can attach a file separately." }))
       }
       const actorRequest = currentActorHistory.current
-      const isCurrent = () => !signal.aborted && currentActorHistory.current === actorRequest
+      const isCurrent = () => !signal.aborted && currentActorHistory.current === actorRequest &&
+        currentActionContext.current.authorizationKey === access.authorizationKey
+      const requireAccess = (allowed: boolean) => {
+        if (!isCurrent() || !allowed) throw new Error("You do not have access to this request in the current workspace.")
+      }
       const selectedReferences = questionGuide ? undefined : historyRefs
       const turnMeta = { turnId, actorRequest, historyRefs: selectedReferences, retryOfTurnId, outputRequest }
       const saveReply = (args: Omit<Parameters<typeof persistExchange>[0], keyof typeof turnMeta>) => {
@@ -762,6 +760,7 @@ function ErpAiChatPanel({
         await ensureSession(userText)
         if (!isCurrent()) return { content: "", sources: [] as ChatMessageSourceRef[], attachmentsConsumed: false }
         setProgress("answering", true)
+        requireAccess(access.canScanStock)
         const scan = await scanLowStock({ companyId: operatingCompanyId, threshold: input.inputs.threshold }, signal)
           .catch(error => {
             if (signal.aborted) return null
@@ -773,6 +772,19 @@ function ErpAiChatPanel({
         return reply
       }
       const localProviderSelected = selectedAgent.startsWith("local:")
+      if (!localProviderSelected && !selectedRunner && !restoredRunner && !retryOfTurnId &&
+          !files.length && !questionGuide && !guideRefs?.length && !outputRequest && !selectedReferences?.length &&
+          !workspaceScope.selection && !scopedSelectionDraft && !importTasks.focusedTask) {
+        const intent = reviewIntent(userText, currentActionContext.current.reviewedActions)
+        if (intent) {
+          const active = () => isCurrent() && currentHistoryScope.current === historyScope
+          await ensureSession(userText)
+          if (!active()) return { content: "", sources: [] as ChatMessageSourceRef[] }
+          await saveReply({ userText, assistantText: intent.content, sources: [], uiContext: null })
+          if (active() && intent.request) setReviewRequest({ scope: historyScope, request: intent.request })
+          return { content: intent.content, sources: [] as ChatMessageSourceRef[] }
+        }
+      }
       if (retryOfTurnId && localProviderSelected) {
         throw new Error(i18n.t("aiChat.recovery.managedAgent", { defaultValue: "Choose a managed assistant to retry this question." }))
       }
@@ -908,6 +920,7 @@ function ErpAiChatPanel({
         ? parseAssistantSupportRecord(userText)
         : undefined
       if (supportRecord && identity) {
+        requireAccess(access.canReadRecord(supportRecord.kind))
         const result = await readAssistantSupportRecord(supportRecord, {
           organizationId: orgId, companyId: operatingCompanyId, actorIdentity: identity,
           locale: i18n.resolvedLanguage ?? "en", signal,
@@ -918,6 +931,7 @@ function ErpAiChatPanel({
       }
       const workbookReview = useDirectReads && identity ? requestedWorkbookReview(userText) : undefined
       if (workbookReview) {
+        requireAccess(access.canUseWorkbook)
         const result = await prepareAssistantWorkbook(workbookReview, { organizationId: orgId, companyId: operatingCompanyId }, signal)
         if (!isCurrent()) return { content: "", sources: [] as ChatMessageSourceRef[] }
         await saveReply({ userText, assistantText: result.content, sources: result.sources, uiContext })
@@ -927,6 +941,7 @@ function ErpAiChatPanel({
         ? parseAssistantDomainRead(userText, { farmEnabled: farmOperationsEnabled })
         : undefined
       if (domainRead) {
+        requireAccess(access.canReadDomain(domainRead))
         const result = await readAssistantDomainRead(domainRead, {
           organizationId: orgId, companyId: operatingCompanyId, locale: i18n.resolvedLanguage ?? "en", signal,
         })
@@ -939,6 +954,7 @@ function ErpAiChatPanel({
         : undefined
       if (farmComparison && farmOperationsEnabled) {
         const locale = i18n.resolvedLanguage ?? "en"
+        requireAccess(access.canReadFarm)
         const [firstId, secondId] = farmComparison
         const first = await readAssistantFarmMetrics(firstId, operatingCompanyId, locale, signal)
         const second = first && isCurrent()
@@ -951,7 +967,11 @@ function ErpAiChatPanel({
         await saveReply({ userText, assistantText: content, sources: [], uiContext })
         return { content, sources: [] as ChatMessageSourceRef[] }
       }
-      let presentationResolution = !retryOfTurnId && useDirectReads && !isAssistantErrorQuestion(userText) && actionScope
+      // Explicit order commands have one writer and one run. Attachments and
+      // retries must never dispatch a new proposal.
+      const orderReducer = useDirectReads && !isAssistantErrorQuestion(userText)
+        ? requestedOrderReducer(userText) : undefined
+      let presentationResolution = !orderReducer && !retryOfTurnId && useDirectReads && !isAssistantErrorQuestion(userText) && actionScope
         ? resolveAssistantActionRequest(userText, {
           scope: actionScope,
           module: workspaceScope.usesCurrentPage ? module : workspaceScope.pathname.split("/")[1],
@@ -980,17 +1000,16 @@ function ErpAiChatPanel({
         await saveReply({ userText, assistantText: presentation.content, sources: presentation.sources, uiContext, actions: presentation.actions })
         return presentation
       }
-      // File contents are answer context, not a source for the separate draft writer.
-      const prepareDrafts = !retryOfTurnId && useDirectReads && !isAssistantErrorQuestion(userText) && looksLikeActionDraftRequest(userText)
-      let answerFinished = false
+      let draftRunId: number | undefined
       const turn = await coordinateAssistantTurn({
         isCurrent,
         answer: async () => {
+          if (orderReducer) return undefined
           try {
             if (selectedAgent !== "default" && requestedAgentId == null) {
               throw new Error("The selected AI agent is no longer available. Choose another agent.")
             }
-            setProgress("answering", Boolean(onDelta) && !prepareDrafts)
+            setProgress("answering", Boolean(onDelta))
             if (!onDelta) return assistantAnswer(await rag.mutateAsync({
               query: generationQuery, companyId: operatingCompanyId,
               ...continuity,
@@ -1022,16 +1041,20 @@ function ErpAiChatPanel({
               if (isCurrent()) onDelta(delta)
             })
           } finally {
-            answerFinished = true
-            if (!prepareDrafts) setProgress(undefined)
+            setProgress(undefined)
           }
         },
-        drafts: prepareDrafts ? async () => {
+        drafts: orderReducer ? async () => {
           setProgress("preparing_draft")
           try {
-            return await resolveActionDrafts(userText, uiContext)
+            if (selectedAgent !== "default" && requestedAgentId == null) {
+              throw new Error("The selected AI agent is no longer available. Choose another agent.")
+            }
+            const result = await resolveActionDrafts(userText, orderReducer, retryOfTurnId ?? turnId, Boolean(retryOfTurnId))
+            draftRunId = result.runId
+            return result.actions
           } finally {
-            if (!answerFinished) setProgress("answering")
+            setProgress(undefined)
           }
         } : undefined,
       })
@@ -1053,27 +1076,32 @@ function ErpAiChatPanel({
       if (turn.answer.kind !== "ready" && !turn.answer.setup && turn.drafts.kind === "not_requested") {
         throw new Error(failureText("answer", turn.answer))
       }
-      const parts = [turn.answer.kind === "ready" ? turn.answer.value.answer : failureText("answer", turn.answer)]
+      const parts = turn.answer.kind === "ready" ? (out ? [out.answer] : []) : [failureText("answer", turn.answer)]
       const answerRecovery = turn.answer.kind !== "ready" ? turn.answer.setup : undefined
       const draftRecovery = turn.drafts.kind !== "ready" && turn.drafts.kind !== "not_requested" ? turn.drafts.setup : undefined
       if (turn.drafts.kind === "ready") {
         parts.push(draftActions.length ? i18n.t("aiChat.turn.reviewDrafts") : i18n.t("aiChat.turn.noDraft"))
       } else if (turn.drafts.kind !== "not_requested" && (!draftRecovery || draftRecovery.code !== answerRecovery?.code)) {
-        parts.push(failureText("draft", turn.drafts))
+        parts.push(orderReducer === "create_sale_order" && turn.drafts.kind === "failed" && !turn.drafts.retryMessage
+          ? i18n.t("aiChat.turn.salesOrderFields", {
+              defaultValue: "Use a customer ID or a unique name in double quotes. Include pricelist, currency and warehouse IDs. For each line, use “Add 2 of product ID 47 in sales unit ID 6” with your own values. Sales determines prices and taxes.",
+            })
+          : failureText("draft", turn.drafts))
       }
       const recoveryPath = answerRecovery?.recoveryPath ?? draftRecovery?.recoveryPath
       const content = parts.join("\n\n")
+      const runId = draftRunId ?? out?.run_id
       await saveReply({
         userText, attachmentNames, assistantText: content, sources, uiContext, guides, importTaskIds,
         earlierContextUnavailable: out?.earlierContextUnavailable,
         durationMs: Math.round(performance.now() - started), model: out?.model ?? null,
-        actions: actions.length ? actions : undefined, runId: out?.run_id, recoveryPath,
+        actions: actions.length ? actions : undefined, runId, recoveryPath,
         verification: out?.verification, contextRecovery: out?.contextRecovery,
       })
       if (out && selectedReferences?.length && isCurrent()) clearReferences(sessionKey)
-      return { content, outputRequest, outputUnavailable: !out || assistantOutputWithheld(out.verification), attachmentsConsumed: turn.answer.kind === "ready" && !out?.contextRecovery, runId: out?.run_id, sources, guides, recoveryPath, contextRecovery: out?.contextRecovery, importTaskIds, importTasks: taskStatuses, actions: actions.length ? actions : undefined, earlierContextUnavailable: out?.earlierContextUnavailable }
+      return { content, outputRequest, outputUnavailable: !orderReducer && (!out || assistantOutputWithheld(out.verification)), attachmentsConsumed: turn.answer.kind === "ready" && !out?.contextRecovery, runId, sources, guides, recoveryPath, contextRecovery: out?.contextRecovery, importTaskIds, importTasks: taskStatuses, actions: actions.length ? actions : undefined, earlierContextUnavailable: out?.earlierContextUnavailable }
     },
-    [lowStockUnavailable, orgId, orgReady, identity, operatingCompanyId, selectedAgent, requestedAgentId, companiesQuery.isLoading, sessionKey, actorHistoryScope, history.archived, availableHistory, historyRefs, clearReferences, ensureSession, buildRequestContext, rag, resolveActionDrafts, persistExchange, actionScope, workspaceScope, module, allowedActionModules, pageComposition?.page, importTasks.focusedTask, scopedSelectionDraft, farmOperationsEnabled, runnerDiscovery?.enabled, selectedRunner, runnerReceiptKey, historyScope],
+    [access, lowStockUnavailable, orgId, orgReady, identity, operatingCompanyId, selectedAgent, requestedAgentId, companiesQuery.isLoading, sessionKey, actorHistoryScope, history.archived, availableHistory, historyRefs, clearReferences, ensureSession, buildRequestContext, rag, resolveActionDrafts, persistExchange, actionScope, workspaceScope, module, allowedActionModules, pageComposition?.page, importTasks.focusedTask, scopedSelectionDraft, farmOperationsEnabled, runnerDiscovery?.enabled, selectedRunner, runnerReceiptKey, historyScope],
   )
   const sendTurn = useCallback(async (text: string | ChatSkillTurn, onDelta?: (delta: string) => void, turnId?: string, guideRefs?: GuideReference[], guide?: GuideDraft, hasUnsavedGuideEdits = false, files: readonly File[] = [], restoredRunner?: RunnerReceipt, retryOfTurnId?: string, outputRequest?: ChatOutputRequest) => {
     if (inFlight.current.has(historyScope) || inFlight.current.size >= 2) {
@@ -1294,8 +1322,13 @@ function ErpAiChatPanel({
             /workflow
           </Button>
         ) : null}
-        {props.open && actionScope && organizationAdmin && permissionsReady && identity && operatingCompanyId &&
-          allowedActionModules.includes("sales") && !selectedRunner && !history.archived ? (
+        {props.open && actionScope && reviewedActions.length > 0 && identity && operatingCompanyId && !selectedRunner &&
+          !history.archived && !history.unavailable && <ReviewedModuleStep
+            key={`${historyScope}:${access.authorizationKey}`} actorIdentity={identity} organizationId={orgId} companyId={operatingCompanyId}
+            conversationKey={sessionKey} actions={reviewedActions} authorizationKey={access.authorizationKey}
+            request={reviewRequest?.scope === historyScope ? reviewRequest.request : undefined}
+            onRequestHandled={() => setReviewRequest(undefined)} />}
+        {props.open && actionScope && access.canUseWorkbook && identity && operatingCompanyId && !selectedRunner && !history.archived ? (
           <AssistantWorkbookPicker
             key={historyScope}
             context={{ identity, organizationId: orgId, companyId: operatingCompanyId }}
@@ -1397,7 +1430,7 @@ function ErpAiChatPanel({
       importFileNames={importTasks.fileNames}
       importFocusedFileNames={importTasks.focusedFileNames}
       onClearImportFocus={importTasks.clearFocus}
-      showWorkbench={!firstOrgProfile && permissionsReady && checkPermission("dashboard:analytics", "read").allowed}
+      showWorkbench={access.canUseWorkbench}
       importTaskContent={<>
         {orgReady && identity && operatingCompanyId ? (
           <ChatAlphaAnalytics key={JSON.stringify([identity, orgId, operatingCompanyId, sessionKey])}

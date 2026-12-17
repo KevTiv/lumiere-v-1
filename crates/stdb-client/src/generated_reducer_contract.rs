@@ -2833,6 +2833,12 @@ const PARAMS_EXECUTE_REPLENISHMENT_RULE: &[ReducerParam] = &[
 const PARAMS_EXECUTE_RETENTION_PURGE: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
 ];
+const PARAMS_EXECUTE_REVIEWED_SALE_STEP: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "sale_order_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "request_json", kind: ScalarKind::String, ref_target: None },
+];
 const PARAMS_EXPIRE_AI_ACTION_DRAFTS: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
@@ -2956,6 +2962,9 @@ const PARAMS_FINISH_WORKORDER: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "workorder_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+];
+const PARAMS_FIRE_AI_DRAFT_REVIEW: &[ReducerParam] = &[
+    ReducerParam { name: "job", kind: ScalarKind::Composite, ref_target: Some("AiDraftReviewJob") },
 ];
 const PARAMS_FIRE_AI_RUN_BUDGET_RESUME: &[ReducerParam] = &[
     ReducerParam { name: "job", kind: ScalarKind::Composite, ref_target: Some("AiRunBudgetResumeJob") },
@@ -7405,6 +7414,7 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "execute_directed_putaway", contract_operation_id: "erp.execute_directed_putaway", params: PARAMS_EXECUTE_DIRECTED_PUTAWAY, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "execute_replenishment_rule", contract_operation_id: "erp.execute_replenishment_rule", params: PARAMS_EXECUTE_REPLENISHMENT_RULE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "execute_retention_purge", contract_operation_id: "erp.execute_retention_purge", params: PARAMS_EXECUTE_RETENTION_PURGE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
+    ReducerContract { name: "execute_reviewed_sale_step", contract_operation_id: "erp.execute_reviewed_sale_step", params: PARAMS_EXECUTE_REVIEWED_SALE_STEP, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "expire_ai_action_drafts", contract_operation_id: "erp.expire_ai_action_drafts", params: PARAMS_EXPIRE_AI_ACTION_DRAFTS, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "expire_contract", contract_operation_id: "erp.expire_contract", params: PARAMS_EXPIRE_CONTRACT, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "explode_bom", contract_operation_id: "erp.explode_bom", params: PARAMS_EXPLODE_BOM, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
@@ -7427,6 +7437,7 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "finish_manufacturing_order", contract_operation_id: "erp.finish_manufacturing_order", params: PARAMS_FINISH_MANUFACTURING_ORDER, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "finish_manufacturing_order_with_tracking", contract_operation_id: "erp.finish_manufacturing_order_with_tracking", params: PARAMS_FINISH_MANUFACTURING_ORDER_WITH_TRACKING, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "finish_workorder", contract_operation_id: "erp.finish_workorder", params: PARAMS_FINISH_WORKORDER, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
+    ReducerContract { name: "fire_ai_draft_review", contract_operation_id: "erp.fire_ai_draft_review", params: PARAMS_FIRE_AI_DRAFT_REVIEW, lifecycle: "none", exposure: Exposure::Denied, organization_position: None, company_position: None, unscoped_reason: None },
     ReducerContract { name: "fire_ai_run_budget_resume", contract_operation_id: "erp.fire_ai_run_budget_resume", params: PARAMS_FIRE_AI_RUN_BUDGET_RESUME, lifecycle: "none", exposure: Exposure::Denied, organization_position: None, company_position: None, unscoped_reason: None },
     ReducerContract { name: "fire_workflow_timer", contract_operation_id: "erp.fire_workflow_timer", params: PARAMS_FIRE_WORKFLOW_TIMER, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "fork_ai_run_checked", contract_operation_id: "erp.fork_ai_run_checked", params: PARAMS_FORK_AI_RUN_CHECKED, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
@@ -8944,6 +8955,7 @@ pub mod reducer_names {
     pub const EXECUTE_DIRECTED_PUTAWAY: ReducerName = ReducerName::new("execute_directed_putaway");
     pub const EXECUTE_REPLENISHMENT_RULE: ReducerName = ReducerName::new("execute_replenishment_rule");
     pub const EXECUTE_RETENTION_PURGE: ReducerName = ReducerName::new("execute_retention_purge");
+    pub const EXECUTE_REVIEWED_SALE_STEP: ReducerName = ReducerName::new("execute_reviewed_sale_step");
     pub const EXPIRE_AI_ACTION_DRAFTS: ReducerName = ReducerName::new("expire_ai_action_drafts");
     pub const EXPIRE_CONTRACT: ReducerName = ReducerName::new("expire_contract");
     pub const EXPLODE_BOM: ReducerName = ReducerName::new("explode_bom");
@@ -8966,6 +8978,7 @@ pub mod reducer_names {
     pub const FINISH_MANUFACTURING_ORDER: ReducerName = ReducerName::new("finish_manufacturing_order");
     pub const FINISH_MANUFACTURING_ORDER_WITH_TRACKING: ReducerName = ReducerName::new("finish_manufacturing_order_with_tracking");
     pub const FINISH_WORKORDER: ReducerName = ReducerName::new("finish_workorder");
+    pub const FIRE_AI_DRAFT_REVIEW: ReducerName = ReducerName::new("fire_ai_draft_review");
     pub const FIRE_AI_RUN_BUDGET_RESUME: ReducerName = ReducerName::new("fire_ai_run_budget_resume");
     pub const FIRE_WORKFLOW_TIMER: ReducerName = ReducerName::new("fire_workflow_timer");
     pub const FORK_AI_RUN_CHECKED: ReducerName = ReducerName::new("fork_ai_run_checked");
@@ -10468,6 +10481,7 @@ macro_rules! reducer_call {
     ("execute_directed_putaway", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::EXECUTE_DIRECTED_PUTAWAY, $args) };
     ("execute_replenishment_rule", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::EXECUTE_REPLENISHMENT_RULE, $args) };
     ("execute_retention_purge", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::EXECUTE_RETENTION_PURGE, $args) };
+    ("execute_reviewed_sale_step", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::EXECUTE_REVIEWED_SALE_STEP, $args) };
     ("expire_ai_action_drafts", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::EXPIRE_AI_ACTION_DRAFTS, $args) };
     ("expire_contract", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::EXPIRE_CONTRACT, $args) };
     ("explode_bom", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::EXPLODE_BOM, $args) };
@@ -10490,6 +10504,7 @@ macro_rules! reducer_call {
     ("finish_manufacturing_order", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::FINISH_MANUFACTURING_ORDER, $args) };
     ("finish_manufacturing_order_with_tracking", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::FINISH_MANUFACTURING_ORDER_WITH_TRACKING, $args) };
     ("finish_workorder", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::FINISH_WORKORDER, $args) };
+    ("fire_ai_draft_review", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::FIRE_AI_DRAFT_REVIEW, $args) };
     ("fire_ai_run_budget_resume", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::FIRE_AI_RUN_BUDGET_RESUME, $args) };
     ("fire_workflow_timer", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::FIRE_WORKFLOW_TIMER, $args) };
     ("fork_ai_run_checked", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::FORK_AI_RUN_CHECKED, $args) };

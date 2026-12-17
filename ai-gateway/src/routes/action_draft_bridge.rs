@@ -12,7 +12,9 @@ use crate::{
         audit::{hash_serializable, hash_value, DecisionOutcome, PolicyDecision},
         data_scope_resolver::ResourceRegistry,
         policy_engine::{PolicyControlledRequest, PolicyEngine},
-        red_action_drafts::CREATE_SALE_ORDER_DRAFT_SKILL_KEY,
+        red_action_drafts::{
+            CREATE_PURCHASE_ORDER_DRAFT_SKILL_KEY, CREATE_SALE_ORDER_DRAFT_SKILL_KEY,
+        },
         release_registry::load_builtin_execution_manifest,
         skill_registry::SkillRegistry,
     },
@@ -48,12 +50,26 @@ pub async fn post_bridge(
         return Err(AppError::BadRequest("stdb_token is required".into()));
     }
 
-    let controlled_request: PolicyControlledRequest = serde_json::from_value(serde_json::json!({
-        "execution": req.execution,
-        "candidate_output": req.candidate_output.unwrap_or(Value::Null),
-    }))
-    .map_err(|e| AppError::BadRequest(format!("invalid policy request: {e}")))?;
+    let mut controlled_request: PolicyControlledRequest =
+        serde_json::from_value(serde_json::json!({
+            "execution": req.execution,
+            "candidate_output": req.candidate_output.unwrap_or(Value::Null),
+        }))
+        .map_err(|e| AppError::BadRequest(format!("invalid policy request: {e}")))?;
 
+    // Hash the same scoped input the action builder will persist.
+    let company = controlled_request.execution.company_id;
+    if let Some(input) = controlled_request.execution.input.as_object_mut() {
+        if input
+            .get("company_id")
+            .is_some_and(|id| id.as_u64() != Some(company))
+        {
+            return Err(AppError::BadRequest(
+                "order belongs to another company".into(),
+            ));
+        }
+        input.insert("company_id".into(), Value::from(company));
+    }
     let controlled_request_hash = hash_serializable(&controlled_request);
     let organization_id = controlled_request.execution.organization_id;
     let company_id = controlled_request.execution.company_id;
@@ -75,11 +91,15 @@ pub async fn post_bridge(
         "skill_key": skill_key,
         "skill_version": skill_version,
         "controlled_request_hash": controlled_request_hash,
+        "approval_workflow": "draft_review_v1",
     }))
     .map_err(|error| AppError::BadRequest(format!("invalid run inputs: {error}")))?;
 
     // Other built-in skills also check the effective tenant and company binding.
-    let registry = if skill_key == CREATE_SALE_ORDER_DRAFT_SKILL_KEY {
+    let registry = if matches!(
+        skill_key.as_str(),
+        CREATE_SALE_ORDER_DRAFT_SKILL_KEY | CREATE_PURCHASE_ORDER_DRAFT_SKILL_KEY
+    ) {
         SkillRegistry::built_in()
     } else {
         let manifest = load_builtin_execution_manifest(
@@ -99,6 +119,18 @@ pub async fn post_bridge(
 
     let draft_id = if decision.decision.outcome == DecisionOutcome::DraftOnly {
         if let Some(proposal) = &decision.action_draft {
+            let input: Value = serde_json::from_str(&proposal.params_json)
+                .map_err(|e| AppError::BadRequest(e.to_string()))?;
+            if let Err(message) = crate::harness::red_action_drafts::validate_order_fields(
+                &proposal.reducer_name,
+                &input,
+            ) {
+                return Ok(Json(GatewayActionDraftBridgeResponse {
+                    decision: decision.decision,
+                    draft_id: None,
+                    error: Some(message),
+                }));
+            }
             if skill_key != "action_draft_generation" {
                 skill_access.require("action_draft_generation").await?;
             }
@@ -146,24 +178,8 @@ pub async fn post_bridge(
             )
             .await
             {
-                Ok(id) => {
-                    complete_run(
-                        run_writer,
-                        organization_id,
-                        company_id,
-                        run.run_id,
-                        "completed",
-                        Some("created governed red-action draft".to_string()),
-                        None,
-                        None,
-                        1,
-                        0,
-                        None,
-                    )
-                    .await
-                    .map_err(|error| AppError::Internal(error.to_string()))?;
-                    Some(id)
-                }
+                // The module parks this run atomically with the request link.
+                Ok(id) => Some(id),
                 Err(message) => {
                     let _ = complete_run(
                         run_writer,
@@ -219,6 +235,38 @@ fn bridge_run_key(
     ))
 }
 
+/// The policy engine owns the decision and the canonical input. Never trust a
+/// model-supplied risk classification, approver, or correction plan.
+pub(super) fn order_governance(
+    policy: &PolicyDecision,
+    reducer: &str,
+    input: &Value,
+) -> Result<Value, String> {
+    let correction = match (policy.skill.skill_key.as_str(), reducer) {
+        (CREATE_SALE_ORDER_DRAFT_SKILL_KEY, "create_sale_order") => {
+            "Use the standard sales-order cancellation workflow before fulfillment."
+        }
+        (CREATE_PURCHASE_ORDER_DRAFT_SKILL_KEY, "create_purchase_order") => {
+            "Cancel the draft purchase order through Purchasing before confirmation or receipt."
+        }
+        _ => return Err("unreviewed order draft binding".into()),
+    };
+    if policy.outcome != DecisionOutcome::DraftOnly || policy.hashes.input_hash != hash_value(input)
+    {
+        return Err("the reviewed input does not match the proposed order".into());
+    }
+    Ok(serde_json::json!({
+        "risk": "red",
+        "skill_key": policy.skill.skill_key,
+        "skill_version": policy.skill.version,
+        "policy_decision_hash": policy.hashes.request_hash,
+        "source_snapshot_hash": policy.hashes.input_hash,
+        "diff_hash": hash_value(input),
+        "required_approver_permission": "ai_action_draft:write",
+        "correction_plan": correction,
+    }))
+}
+
 async fn persist_draft(
     writer: &stdb_client::StdbClient,
     reader: &stdb_client::StdbClient,
@@ -229,19 +277,13 @@ async fn persist_draft(
     proposal: &crate::harness::audit::ActionDraftProposal,
     policy: &PolicyDecision,
 ) -> Result<u64, String> {
-    let governance_metadata = serde_json::json!({
-        "approval_channel": "harness_action_draft_bridge",
-        "run_id": run_id,
-        "identity_hex": identity_hex,
-        "risk": "red",
-        "skill_key": policy.skill.skill_key,
-        "skill_version": policy.skill.version,
-        "policy_decision_hash": policy.hashes.request_hash,
-        "source_snapshot_hash": policy.hashes.input_hash,
-        "diff_hash": hash_value(&serde_json::from_str::<Value>(&proposal.params_json).unwrap_or(Value::Null)),
-        "required_approver_permission": "ai_action_draft:write",
-        "correction_plan": "Use the standard sales-order cancellation workflow before fulfillment; the original action remains auditable.",
-    });
+    let input = serde_json::from_str(&proposal.params_json)
+        .map_err(|e| format!("invalid draft parameters: {e}"))?;
+    let mut governance_metadata = order_governance(policy, &proposal.reducer_name, &input)?;
+    governance_metadata["approval_channel"] = Value::from("harness_action_draft_bridge");
+    governance_metadata["run_id"] = Value::from(run_id);
+    governance_metadata["identity_hex"] = Value::from(identity_hex);
+    governance_metadata["review_batch_size"] = Value::from(1);
     let params = serde_json::json!({
         "reducer_name": proposal.reducer_name,
         "params_json": proposal.params_json,

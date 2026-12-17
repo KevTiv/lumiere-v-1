@@ -616,6 +616,9 @@ jobs:
       - name: Unit tests (assistant guide references and persistence helpers)
         run: pnpm --dir web test:assistant-guides
 
+      - name: Reviewed ERP execution and Sales settlement tests
+        run: pnpm --dir web test:reviewed-execution
+
       - name: Unit tests (accounting and cross-module overview models)
         run: |
           pnpm --dir web test:accounting-ui:models

@@ -24,7 +24,7 @@ const schemaPath = path.join(
 const policyPath = path.join(repoRoot, "lumiere-codegen", "storage-policy-manifest.json");
 const resourceRegistryPath = path.join(repoRoot, "crates", "stdb-auth", "assets", "resource_registry.json");
 const checkOnly = process.argv.includes("--check");
-const EXPECTED_SCHEMA_TABLES = 537;
+const EXPECTED_SCHEMA_TABLES = 538;
 
 // C0 no longer permits application-level platform-global tables. Former
 // exceptions must be organization-owned in schema source before policy
@@ -201,6 +201,7 @@ const PARENT_OVERRIDES = {
   account_payment_term_line: ["account_payment_term", "payment_term_id", "id"],
   amortization_line: ["amortization_schedule", "schedule_id", "id"],
   ai_action_draft_request: ["ai_agent_run", "run_id", "id"],
+  ai_draft_review_job: ["ai_action_draft", "draft_id", "id"],
   ai_agent_run_step: ["ai_agent_run", "run_id", "id"],
   ai_provider_attempt: ["ai_agent_run", "run_id", "id"],
   ai_agent_run_policy_snapshot: ["ai_agent_run", "run_id", "id"],

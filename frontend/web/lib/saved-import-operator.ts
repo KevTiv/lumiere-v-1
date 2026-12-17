@@ -70,6 +70,11 @@ export function savedImportOperatorState({
   if ((task.status === "saved" && task.backgroundPreparation)
     || runs.some(run => run.status === "queued" || run.status === "running")) return { queue: "running", action: "check" }
   if (pendingAnswer) return { queue: "needs-me", action: "check" }
+  // Durable run coverage records the original import. A later rollback takes
+  // precedence over that historical success when showing the current result.
+  if (workflow?.nativeResults.some(result => result.entity === "product" && result.receipt?.status === "rolled_back")) {
+    return { queue: "needs-me", action: "results" }
+  }
   if (!pending && progress?.coverage.complete) return { queue: "done", action: "results" }
   if (task.handoff?.recipient && !task.handoff.canReview) return { queue: "with-reviewer", action: "handoff" }
   const unresolved = runCheckFailed || runs.some(run => ["partial", "failed", "blocked"].includes(run.status)) ||

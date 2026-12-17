@@ -3725,6 +3725,10 @@ pub fn create_invoice_from_sale_order(
         return Err("Sale order must be confirmed before invoicing".to_string());
     }
 
+    let billing = super::sales_receipts::Billing::check(ctx, &order, &params)?;
+    if matches!(billing, super::sales_receipts::Billing::Replay) {
+        return Ok(());
+    }
     validate_job_invoice_baseline(
         params.metadata.as_deref(),
         order.company_id,
@@ -3760,7 +3764,7 @@ pub fn create_invoice_from_sale_order(
         .sale_order_line()
         .order_line_by_order()
         .filter(&sale_order_id)
-        .filter(|l| l.qty_to_invoice > 0.0 && l.display_type.is_none())
+        .filter(|l| billing.quantity(l.id, l.qty_to_invoice) > 0.0 && l.display_type.is_none())
         .collect();
 
     if invoiceable_lines.is_empty() {
@@ -3843,7 +3847,11 @@ pub fn create_invoice_from_sale_order(
             order.company_id,
             &MoveType::OutInvoice,
             Some(order.partner_invoice_id),
-            params.metadata.as_deref().or(order.note.as_deref()),
+            if matches!(billing, super::sales_receipts::Billing::Native) {
+                params.metadata.as_deref().or(order.note.as_deref())
+            } else {
+                order.note.as_deref()
+            },
         )?,
     });
 
@@ -3852,7 +3860,7 @@ pub fn create_invoice_from_sale_order(
     let invoice_line_count = invoiceable_lines.len();
 
     for (seq, line) in invoiceable_lines.into_iter().enumerate() {
-        let qty = line.qty_to_invoice;
+        let qty = billing.quantity(line.id, line.qty_to_invoice);
         let subtotal = qty * line.price_unit * (1.0 - line.discount / 100.0);
         let tax_amount = calculate_tax(ctx, &line.tax_id, subtotal);
         let tax_ids = line.tax_id.clone();
@@ -3893,8 +3901,12 @@ pub fn create_invoice_from_sale_order(
             .id()
             .update(crate::sales::sales_core::SaleOrderLine {
                 qty_invoiced: qty_invoiced_prev + qty,
-                qty_to_invoice: 0.0,
-                invoice_status: LineInvoiceStatus::Invoiced,
+                qty_to_invoice: line.qty_to_invoice - qty,
+                invoice_status: if qty < line.qty_to_invoice {
+                    LineInvoiceStatus::ToInvoice
+                } else {
+                    LineInvoiceStatus::Invoiced
+                },
                 write_uid: ctx.sender(),
                 write_date: ctx.timestamp,
                 ..line
@@ -3986,6 +3998,8 @@ pub fn create_invoice_from_sale_order(
             write_date: ctx.timestamp,
             ..order
         });
+
+    billing.save(ctx, organization_id, company_id, move_record.id);
 
     business_audit_changes.extend(capture_business_audit(
         ctx,
@@ -5056,13 +5070,23 @@ pub fn reconcile_payment_with_invoice(
             payment.move_id == Some(payment_move_id) || payment.move_id == Some(invoice_move_id)
         })
     {
+        if super::reviewed_sales::is_bound(ctx, &payment) {
+            return Err("Allocate the receipt through its Sales order".into());
+        }
         crate::accounting::bank_reconciliation::require_payment_not_bank_linked(
             ctx,
             organization_id,
             payment.id,
         )?;
     }
-    reconcile_payment_with_invoice_impl(ctx, organization_id, payment_move_id, invoice_move_id)
+    reconcile_payment_with_invoice_impl(
+        ctx,
+        organization_id,
+        payment_move_id,
+        invoice_move_id,
+        None,
+        None,
+    )
 }
 
 /// A bank-owned payment can only be the payment side of its authorized settlement.
@@ -5080,6 +5104,9 @@ pub(super) fn require_invoice_not_bank_payment(
         .filter(&organization_id)
         .filter(|payment| payment.move_id == Some(invoice_move_id))
     {
+        if super::reviewed_sales::is_bound(ctx, &payment) {
+            return Err("Allocate the receipt through its Sales order".into());
+        }
         crate::accounting::bank_reconciliation::require_payment_not_bank_linked(
             ctx,
             organization_id,
@@ -5094,6 +5121,8 @@ pub(super) fn reconcile_payment_with_invoice_impl(
     organization_id: u64,
     payment_move_id: u64,
     invoice_move_id: u64,
+    allocation_minor: Option<i64>,
+    registered_payment: Option<&super::payments::AccountPayment>,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "account_move", "write")?;
     require_invoice_not_bank_payment(ctx, organization_id, invoice_move_id)?;
@@ -5189,13 +5218,30 @@ pub(super) fn reconcile_payment_with_invoice_impl(
         return Err("Payment is already fully applied".to_string());
     }
 
-    let mut remaining_payment = payment_amount;
+    // A reviewed order may receive less than the first open invoice even
+    // when the payment has enough money to clear it. Reserve the rest for
+    // the other orders on the same payment.
+    let budget = allocation_minor.unwrap_or(payment_amount);
+    if allocation_minor.is_some()
+        && (budget <= 0
+            || budget > payment_amount
+            || budget > invoice_amount
+            || minor(invoice_move.amount_residual)? != invoice_amount)
+    {
+        return Err("Reviewed allocation no longer matches journal balances".into());
+    }
+    let mut remaining_payment = budget;
+    let mut shares = super::payment_shares::Effect::default();
 
     for line in &invoice_lines {
         if remaining_payment == 0 {
             break;
         }
         let apply = remaining_payment.min(minor(line.amount_residual)?);
+        if apply == 0 {
+            continue;
+        }
+        shares.invoice(line, apply, currency.decimal_places)?;
         let new_residual = (minor(line.amount_residual)? - apply) as f64 / scale;
         remaining_payment -= apply;
 
@@ -5219,11 +5265,15 @@ pub(super) fn reconcile_payment_with_invoice_impl(
 
     // A3: reduce payment residual by amount applied to this invoice only — never zero
     // the full payment when registering against the first of several invoices.
-    let applied_to_invoices = payment_amount - remaining_payment;
+    let applied_to_invoices = budget - remaining_payment;
     let mut remaining_apply_on_payment = applied_to_invoices;
     for line in &payment_lines {
         let current = minor(line.amount_residual)?;
         let apply = remaining_apply_on_payment.min(current);
+        if apply == 0 {
+            continue;
+        }
+        shares.clearing(line, apply, currency.decimal_places)?;
         let new_residual = (current - apply) as f64 / scale;
         remaining_apply_on_payment = remaining_apply_on_payment - apply;
         let signed_residual = if line.amount_residual < 0.0 {
@@ -5242,6 +5292,16 @@ pub(super) fn reconcile_payment_with_invoice_impl(
         });
     }
 
+    if let Some(payment) = registered_payment {
+        super::payment_shares::record(
+            ctx,
+            &invoice_move,
+            payment,
+            currency.decimal_places,
+            Some(shares),
+        )?;
+    }
+
     // Recompute from normalized line values at the currency's precision.
     let current_invoice_lines: Vec<_> = ctx
         .db
@@ -5258,16 +5318,20 @@ pub(super) fn reconcile_payment_with_invoice_impl(
         PaymentState::Partial
     };
 
-    // Update SO amount_paid / amount_residual if this invoice links to a SO
-    if let Some(so_id) = invoice_move.sale_order_id {
+    // A refund clears the credit note, never a second receipt on the sale.
+    if let Some(so_id) = invoice_move
+        .sale_order_id
+        .filter(|_| invoice_move.move_type == MoveType::OutInvoice)
+    {
         if let Some(so) = ctx.db.sale_order().id().find(&so_id) {
-            let applied = (payment_amount - remaining_payment) as f64 / scale;
             ctx.db
                 .sale_order()
                 .id()
                 .update(crate::sales::sales_core::SaleOrder {
-                    amount_paid: so.amount_paid + applied,
-                    amount_residual: (so.amount_residual - applied).max(0.0),
+                    amount_paid: (minor(so.amount_paid)? + applied_to_invoices) as f64 / scale,
+                    amount_residual: (minor(so.amount_residual)? - applied_to_invoices).max(0)
+                        as f64
+                        / scale,
                     write_uid: ctx.sender(),
                     write_date: ctx.timestamp,
                     ..so
@@ -5326,6 +5390,7 @@ pub(super) fn reconcile_payment_with_invoice_impl(
                 serde_json::json!({
                     "payment_move_id": payment_move_id,
                     "matching_number": matching_number,
+                    "applied_amount_minor": applied_to_invoices,
                 })
                 .to_string(),
             ),

@@ -16,12 +16,14 @@ import {
 
 export type { AiUiContext } from "../ai-ui-context"
 
-import { httpResponseError, responseErrorMessage as parseAiError } from "@lumiere/api-client/response-error"
+import { HttpResponseError, httpResponseError, responseErrorMessage as parseAiError } from "@lumiere/api-client/response-error"
 
 export function useAiActionDraft() {
   return useMutation({
     mutationFn: async (args: {
       companyId: number
+      turnId: string
+      recoverOnly?: boolean
       query: string
       uiContext?: AiUiContext
       allowedReducers?: string[]
@@ -35,6 +37,8 @@ export function useAiActionDraft() {
         body: JSON.stringify({
           companyId: args.companyId,
           query: args.query,
+          turn_id: args.turnId,
+          recover_only: args.recoverOnly === true,
           ...(args.uiContext ? { ui_context: args.uiContext } : {}),
           ...(args.allowedReducers?.length ? { allowed_reducers: args.allowedReducers } : {}),
           ...(args.allowedEntityTypes?.length
@@ -45,9 +49,12 @@ export function useAiActionDraft() {
         }),
       })
       if (!r.ok) throw await httpResponseError(r)
-      const wire = (await r.json()) as { drafts?: GatewayActionDraftWireDto[] }
+      const wire = (await r.json()) as { drafts?: GatewayActionDraftWireDto[]; run_id?: unknown; recovered_draft_id?: unknown }
       return normalizeGatewayActionDraftResponse(wire)
     },
+    // A transport retry keeps the original turn UUID even when the response
+    // was lost after the approval request committed.
+    retry: (count, error) => count < 1 && (!(error instanceof HttpResponseError) || error.status >= 500 || error.status === 408),
   })
 }
 
@@ -93,7 +100,9 @@ export function useAiActionDraftBridge() {
         }),
       })
       if (!r.ok) throw new Error(await parseAiError(r))
-      return (await r.json()) as AiActionDraftBridgeResponse
+      const result = (await r.json()) as AiActionDraftBridgeResponse
+      if (result.error || result.draftId == null) throw new Error(result.error ?? "No approval draft was created.")
+      return result
     },
   })
 }

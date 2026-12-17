@@ -13,6 +13,7 @@ use crate::accounting::journal_entries::{
     is_receivable_or_payable_line_type, reconcile_payment_with_invoice_impl,
     require_invoice_not_bank_payment, AccountMove, AccountMoveLine, AddAccountMoveLineParams,
 };
+use crate::accounting::money::pilot_money_minor_units;
 use crate::accounting::relations::{
     require_active_account, require_active_currency_id, require_active_journal,
     require_contact_in_scope,
@@ -277,13 +278,21 @@ pub(crate) fn insert_balanced_payment_lines_and_post(
                     &payment_type,
                 )
             });
+    let refund_account = super::reviewed_sales::refund_account(ctx, payment)?;
     let (clearing_account_id, clearing_label) = resolve_payment_clearing_account(
         ctx,
         payment.organization_id,
         payment.company_id,
-        payment_type.clone(),
-        preferred_clearing,
+        if refund_account.is_some() {
+            PaymentType::InBound
+        } else {
+            payment_type.clone()
+        },
+        refund_account.or(preferred_clearing),
     )?;
+    if refund_account.is_some_and(|id| id != clearing_account_id) {
+        return Err("Refund receivable account changed".into());
+    }
 
     let (bank_debit, bank_credit, clear_debit, clear_credit) = match payment_type {
         PaymentType::InBound => (amount, 0.0, 0.0, amount),
@@ -455,6 +464,21 @@ pub fn create_payment(
     organization_id: u64,
     params: CreatePaymentParams,
 ) -> Result<(), String> {
+    if params.idempotency_key.starts_with("reviewed-sales-order:")
+        || params
+            .idempotency_key
+            .starts_with("reviewed-refund-sales-order:")
+    {
+        return Err("Use the reviewed Sales receipt operation".into());
+    }
+    create_order_payment(ctx, organization_id, params)
+}
+
+pub(super) fn create_order_payment(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    params: CreatePaymentParams,
+) -> Result<(), String> {
     check_permission(ctx, organization_id, "payment", "create")?;
     require_company_in_organization(ctx, organization_id, params.company_id)?;
     let payload_fingerprint = format!("{params:?}");
@@ -473,6 +497,7 @@ pub fn create_payment(
     if params.amount <= 0.0 {
         return Err("Payment amount must be positive".to_string());
     }
+    let sales_target = super::sales_receipts::PaymentTarget::check(ctx, organization_id, &params)?;
     let date = params
         .date
         .ok_or_else(|| "payment date is required".to_string())?;
@@ -551,6 +576,9 @@ pub fn create_payment(
             metadata: None,
         },
     )?;
+    if let Some(target) = sales_target {
+        target.save(ctx, organization_id, params.company_id, payment.id);
+    }
     record_result(
         ctx,
         organization_id,
@@ -595,6 +623,7 @@ pub fn post_payment_impl(
         return Err("Payment is not in draft state".to_string());
     }
     require_company_in_organization(ctx, organization_id, payment.company_id)?;
+    let _ = super::sales_receipts::check_payment_target(ctx, &payment, None)?;
     require_active_journal(
         ctx,
         organization_id,
@@ -919,9 +948,22 @@ fn unwind_payment_allocations(
 
     ensure_accounting_period_open_for_date(ctx, payment.company_id, ctx.timestamp)?;
 
-    // Validate the complete effect set before the first mutation. The current
-    // matching model stores one owner on each line, so an allocation can only
-    // be unwound when every changed invoice line is still owned by this payment.
+    // Check both sides of every application before the first mutation.
+    // Legacy lines without receipts must still prove sole ownership.
+    let mut clearing = super::payment_shares::Clearing::default();
+    let decimals = require_active_currency_id(ctx, payment.currency_id, "payment")?.decimal_places;
+    let scale = 10_f64.powi(i32::from(decimals));
+    let minor = |value: f64| pilot_money_minor_units(value.abs(), decimals);
+    let sum_applied = |total: i64, line: &AccountMoveLine| -> Result<i64, String> {
+        let applied = minor(line.balance)? - minor(line.amount_residual)?;
+        if applied < 0 {
+            return Err("Invalid reconciliation residual".into());
+        }
+        total
+            .checked_add(applied)
+            .ok_or("Allocation amount overflow".into())
+    };
+    let mut invoice_total = 0_i64;
     let mut plans = Vec::with_capacity(invoice_ids.len());
     for invoice_id in &invoice_ids {
         let invoice = ctx
@@ -957,6 +999,13 @@ fn unwind_payment_allocations(
                 "Reconciled invoice/bill {invoice_id} has no receivable/payable lines"
             ));
         }
+        if let Some(plan) = clearing.plan(ctx, payment, &invoice, &lines, decimals)? {
+            invoice_total = invoice_total
+                .checked_add(plan.applied)
+                .ok_or("Allocation amount overflow")?;
+            plans.push((invoice, plan, matching_number));
+            continue;
+        }
         if lines.iter().any(|line| {
             line.matching_number
                 .as_deref()
@@ -966,22 +1015,43 @@ fn unwind_payment_allocations(
                 "Reconciled invoice/bill {invoice_id} has allocations owned by another payment"
             ));
         }
-        let applied: f64 = lines
+        let applied = lines
             .iter()
             .filter(|line| line.matching_number.as_deref() == Some(matching_number.as_str()))
-            .map(|line| (line.balance.abs() - line.amount_residual.abs()).max(0.0))
-            .sum();
-        if applied <= 0.01 {
+            .try_fold(0_i64, sum_applied)?;
+        if applied == 0 {
             return Err(format!(
                 "Reconciled invoice/bill {invoice_id} has no effect owned by this payment"
             ));
         }
-        plans.push((invoice, lines, matching_number, applied));
+        invoice_total = invoice_total
+            .checked_add(applied)
+            .ok_or("Allocation amount overflow")?;
+        let lines = lines
+            .into_iter()
+            .filter(|line| line.matching_number.as_deref() == Some(matching_number.as_str()))
+            .map(|line| AccountMoveLine {
+                amount_residual: line.balance,
+                amount_residual_currency: line.balance,
+                matching_number: None,
+                is_matching: false,
+                ..line
+            })
+            .collect();
+        plans.push((
+            invoice,
+            super::payment_shares::Restoration {
+                lines,
+                applied,
+                tracked: false,
+            },
+            matching_number,
+        ));
     }
 
     let accepted_matching_numbers: Vec<_> = plans
         .iter()
-        .map(|(_, _, matching_number, _)| matching_number.as_str())
+        .map(|(_, _, matching_number)| matching_number.as_str())
         .collect();
     let payment_lines: Vec<_> = ctx
         .db
@@ -999,24 +1069,30 @@ fn unwind_payment_allocations(
     {
         return Err("Payment clearing lines do not match its recorded allocations".to_string());
     }
+    // The latest matching number can hide an earlier partial payment on
+    // the same line. Restoring its whole balance would undo both receipts.
+    if invoice_total != payment_lines.iter().try_fold(0_i64, sum_applied)? {
+        return Err("Reconciled invoices have allocations owned by another payment".into());
+    }
 
-    for (invoice, lines, matching_number, applied) in plans {
-        for line in lines
-            .iter()
-            .filter(|line| line.matching_number.as_deref() == Some(matching_number.as_str()))
-        {
+    clearing.verify(&payment_lines, decimals)?;
+    for (invoice, plan, matching_number) in plans {
+        if plan.tracked {
+            super::payment_shares::record(ctx, &invoice, payment, decimals, None)?;
+        }
+        for line in plan.lines {
             ctx.db.account_move_line().id().update(AccountMoveLine {
-                amount_residual: line.balance,
-                amount_residual_currency: line.balance,
-                matching_number: None,
-                matching_label: None,
-                is_matching: false,
+                matching_label: if line.matching_number.is_some() {
+                    line.matching_label
+                } else {
+                    None
+                },
                 write_uid: Some(ctx.sender()),
                 write_date: Some(ctx.timestamp),
-                ..line.clone()
+                ..line
             });
         }
-        let restored_residual: f64 = ctx
+        let restored_minor = ctx
             .db
             .account_move_line()
             .move_line_by_move()
@@ -1024,14 +1100,21 @@ fn unwind_payment_allocations(
             .filter(|line| {
                 is_receivable_or_payable_line_type(line.account_internal_type.as_deref())
             })
-            .map(|line| line.amount_residual.abs())
-            .sum();
-        let restored_state = if restored_residual + 0.01 >= invoice.amount_total.abs() {
+            .try_fold(0_i64, |total, line| {
+                total
+                    .checked_add(minor(line.amount_residual)?)
+                    .ok_or_else(|| "Allocation amount overflow".to_string())
+            })?;
+        let restored_residual = restored_minor as f64 / scale;
+        let restored_state = if restored_minor == minor(invoice.amount_total)? {
             PaymentState::NotPaid
         } else {
             PaymentState::Partial
         };
-        if let Some(sale_order_id) = invoice.sale_order_id {
+        if let Some(sale_order_id) = invoice
+            .sale_order_id
+            .filter(|_| invoice.move_type == MoveType::OutInvoice)
+        {
             if let Some(order) = ctx.db.sale_order().id().find(&sale_order_id) {
                 if order.organization_id != payment.organization_id
                     || order.company_id != payment.company_id
@@ -1039,8 +1122,11 @@ fn unwind_payment_allocations(
                     return Err("Invoice sale order does not match payment scope".to_string());
                 }
                 ctx.db.sale_order().id().update(SaleOrder {
-                    amount_paid: (order.amount_paid - applied).max(0.0),
-                    amount_residual: (order.amount_residual + applied).min(order.amount_total),
+                    amount_paid: (minor(order.amount_paid)? - plan.applied).max(0) as f64 / scale,
+                    amount_residual: (minor(order.amount_residual)? + plan.applied)
+                        .min(minor(order.amount_total)?)
+                        as f64
+                        / scale,
                     write_uid: ctx.sender(),
                     write_date: ctx.timestamp,
                     ..order
@@ -1051,7 +1137,7 @@ fn unwind_payment_allocations(
             amount_residual: restored_residual,
             amount_residual_signed: restored_residual,
             payment_state: restored_state,
-            invoice_has_outstanding: restored_residual > 0.01,
+            invoice_has_outstanding: restored_minor > 0,
             write_uid: Some(ctx.sender()),
             write_date: Some(ctx.timestamp),
             ..invoice
@@ -1072,7 +1158,7 @@ fn unwind_payment_allocations(
                     .to_string(),
                 ),
                 new_values: Some(
-                    serde_json::json!({ "amount_residual": restored_residual }).to_string(),
+                    serde_json::json!({ "amount_residual": restored_residual, "released_minor": plan.applied }).to_string(),
                 ),
                 changed_fields: vec!["payment_state".to_string(), "amount_residual".to_string()],
                 metadata: None,
@@ -1146,8 +1232,8 @@ fn unwind_payment_allocations(
 }
 
 /// Explicitly unwind every invoice/bill allocation owned by a posted payment.
-/// The reducer is all-or-nothing and refuses lines subsequently matched by a
-/// different payment rather than overwriting another allocation.
+/// Restore only this payment's recorded shares. Reject the entire reversal if
+/// an invoice line has changed outside the recorded allocations.
 #[reducer]
 pub fn unregister_payment_allocations(
     ctx: &ReducerContext,
@@ -1261,7 +1347,7 @@ pub fn register_payment_on_invoice(
         organization_id,
         payment_id,
     )?;
-    register_payment_on_invoice_impl(ctx, organization_id, payment_id, invoice_ids, is_bill)
+    register_payment_on_invoice_impl(ctx, organization_id, payment_id, invoice_ids, is_bill, true)
 }
 
 /// Only the bank workflow can allocate its posted payment, after rechecking the
@@ -1280,7 +1366,14 @@ pub(super) fn register_bank_settlement_on_invoices(
         &invoice_ids,
         is_bill,
     )?;
-    register_payment_on_invoice_impl(ctx, organization_id, payment_id, invoice_ids, is_bill)
+    register_payment_on_invoice_impl(
+        ctx,
+        organization_id,
+        payment_id,
+        invoice_ids,
+        is_bill,
+        false,
+    )
 }
 
 fn register_payment_on_invoice_impl(
@@ -1289,6 +1382,7 @@ fn register_payment_on_invoice_impl(
     payment_id: u64,
     invoice_ids: Vec<u64>,
     is_bill: bool,
+    ordinary_payment: bool,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "payment", "reconcile")?;
     let payment = ctx
@@ -1304,6 +1398,8 @@ fn register_payment_on_invoice_impl(
         return Err("Only posted payments can be reconciled".to_string());
     }
 
+    let plan =
+        super::sales_receipts::check_payment_target(ctx, &payment, Some((&invoice_ids, is_bill)))?;
     let payment_move_id = payment
         .move_id
         .ok_or("Posted payment is missing linked journal move")?;
@@ -1349,12 +1445,19 @@ fn register_payment_on_invoice_impl(
     ctx.db.account_payment().id().update(AccountPayment {
         reconciled_invoice_ids: reconciled_invoice_ids.clone(),
         reconciled_bill_ids: reconciled_bill_ids.clone(),
-        ..payment
+        ..payment.clone()
     });
 
     // Settle residual in the same txn — register without reconcile left AR open.
-    for inv_id in &invoice_ids {
-        reconcile_payment_with_invoice_impl(ctx, organization_id, payment_move_id, *inv_id)?;
+    for (index, inv_id) in invoice_ids.iter().enumerate() {
+        reconcile_payment_with_invoice_impl(
+            ctx,
+            organization_id,
+            payment_move_id,
+            *inv_id,
+            plan.as_ref().map(|amounts| amounts[index]),
+            ordinary_payment.then_some(&payment),
+        )?;
     }
 
     write_business_audit(

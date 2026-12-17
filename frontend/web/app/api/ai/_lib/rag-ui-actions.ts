@@ -13,7 +13,7 @@ import {
 } from "@lumiere/query-hooks/assistant-actions"
 import { isWorkspaceSurfaceVisible } from "@lumiere/ui/lib/workspace-profile"
 import {
-  sessionAllowsPermission,
+  sessionPermissionCheck,
   type SessionPermissionAuthority,
 } from "../../../../lib/session-permissions"
 
@@ -48,6 +48,7 @@ export function serverRagUiActionOffers(
   farmOperationsEnabled = false,
   distributorEnabled = false,
 ): RagUiActionOffer[] {
+  const allows = sessionPermissionCheck(authority)
   const eligible = ALPHA_ASSISTANT_CAPABILITIES.filter((capability) => {
     if (
       !isAssistantModelActionRelevant(capability, page?.moduleId) ||
@@ -55,14 +56,9 @@ export function serverRagUiActionOffers(
       !isWorkspaceSurfaceVisible("finance-alpha", capability.module)
     )
       return false
-    return canPresentAssistantCapability(
-      capability,
-      (resource, action) =>
-        sessionAllowsPermission(authority, resource, action),
-      distributorEnabled,
-    )
+    return canPresentAssistantCapability(capability, allows, distributorEnabled)
   })
-  const pageOffers = currentPageOffers(authority, page)
+  const pageOffers = currentPageOffers(allows, page)
   const budget = MAX_RAG_UI_ACTION_OFFERS - pageOffers.length
   if (eligible.length > budget)
     eligible.sort((a, b) => offerPriority(a, page) - offerPriority(b, page))
@@ -78,7 +74,7 @@ export function serverRagUiActionOffers(
 }
 
 function currentPageOffers(
-  authority: SessionPermissionAuthority,
+  allows: ReturnType<typeof sessionPermissionCheck>,
   page?: AssistantPageCatalog,
 ): RagUiActionOffer[] {
   if (!page || !isAssistantPageModule(page.moduleId)) return []
@@ -102,11 +98,7 @@ function currentPageOffers(
   for (const capability of ASSISTANT_PAGE_CAPABILITIES) {
     if (
       capability.module !== page.moduleId ||
-      !sessionAllowsPermission(
-        authority,
-        capability.permission.resource,
-        "read",
-      )
+      !canPresentAssistantCapability(capability, allows)
     )
       continue
     pageOffers.push({

@@ -20,7 +20,7 @@ fn create_draft(ctx: &ReducerContext, fixture: &OrgFixture, title: &str) -> Resu
         CreateProposalParams {
             title: title.to_string(),
             client_name: "Acme".to_string(),
-            currency_id: 1,
+            currency_id: fixture.currency_id,
             value: 10_000.0,
             deadline: None,
             description: None,

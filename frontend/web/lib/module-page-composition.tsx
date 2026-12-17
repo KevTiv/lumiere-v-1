@@ -17,7 +17,6 @@ import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-
 import { stdbQueryKey } from "@lumiere/query-hooks/hooks/stdb";
 import { fetchQueryList } from "@lumiere/query-hooks/http";
 import {
-  getAssistantCapability,
   parseAssistantActionId,
   type AssistantPageCatalog,
 } from "@lumiere/query-hooks/assistant-actions";
@@ -35,6 +34,7 @@ import { useTranslation } from "@lumiere/i18n";
 import { toast } from "sonner";
 import { moduleQueryState, type ModuleDataState } from "@lumiere/ui/lib/module-data-state";
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice";
+import { assistantAllows, assistantPagePermissions } from "./assistant-permissions";
 import { useRBAC } from "@lumiere/ui/lib/rbac-context";
 import { Button } from "@lumiere/ui/components/button";
 import {
@@ -305,18 +305,10 @@ function ScopedModulePageHost({
   environment: CompositionEnvironment;
 }) {
   const { t } = useTranslation();
-  const { checkPermission, permissionsReady } = useRBAC();
-  const capability = getAssistantCapability(`${moduleId}.page.edit`);
-  const permitted =
-    permissionsReady !== false &&
-    Boolean(
-      capability &&
-      checkPermission(capability.permission.resource, "read").allowed,
-    );
-  const canReadWidgets =
-    permitted && checkPermission("dashboard_widget", "read").allowed;
-  const canCreateWidgets =
-    canReadWidgets && checkPermission("dashboard_widget", "create").allowed;
+  const { permitted, canReadWidgets, canCreateWidgets } = assistantPagePermissions(
+    assistantAllows(useRBAC(), scope.identity),
+    moduleId,
+  );
   const queryClient = useQueryClient();
   const queryKey = modulePageQueryKey(scope);
   const layout = useQuery({

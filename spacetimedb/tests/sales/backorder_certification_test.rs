@@ -7,14 +7,16 @@ use spacetimedb::{ReducerContext, Table};
 
 use crate::core::organization::{company, CompanyScopeParams};
 use crate::inventory::product::product;
-use crate::inventory::warehouse::stock_location;
 use crate::inventory::stock::{
     assign_stock_picking, cancel_stock_picking, confirm_stock_picking, done_stock_move,
     increase_quant_at_location, stock_move, stock_picking, stock_quant, validate_stock_picking,
     validate_stock_picking_backorder, DoneStockMoveParams, StockQuant,
 };
+use crate::inventory::warehouse::stock_location;
 use crate::sales::pricelists::{create_pricelist, product_pricelist, CreatePricelistParams};
-use crate::sales::sales_core::{confirm_sales_order, create_sale_order, sale_order, sale_order_line};
+use crate::sales::sales_core::{
+    confirm_sales_order, create_sale_order, sale_order, sale_order_line,
+};
 use crate::test_harness::{ensure_test_superuser, OrgFixture};
 use crate::types::{DiscountPolicy, SaleState};
 
@@ -115,7 +117,11 @@ pub(super) fn confirmed_order_with_policy(
 }
 
 /// The original (non-backorder, non-return) delivery picking of an order.
-pub(super) fn first_delivery(ctx: &ReducerContext, org_id: u64, order_id: u64) -> Result<u64, String> {
+pub(super) fn first_delivery(
+    ctx: &ReducerContext,
+    org_id: u64,
+    order_id: u64,
+) -> Result<u64, String> {
     ctx.db
         .stock_picking()
         .iter()
@@ -129,7 +135,11 @@ pub(super) fn first_delivery(ctx: &ReducerContext, org_id: u64, order_id: u64) -
         .ok_or_else(|| "Delivery picking not found".to_string())
 }
 
-pub(super) fn backorder_of(ctx: &ReducerContext, org_id: u64, picking_id: u64) -> Result<u64, String> {
+pub(super) fn backorder_of(
+    ctx: &ReducerContext,
+    org_id: u64,
+    picking_id: u64,
+) -> Result<u64, String> {
     let mut found: Vec<u64> = ctx
         .db
         .stock_picking()
@@ -220,14 +230,20 @@ pub(super) fn delivered(ctx: &ReducerContext, order_id: u64) -> f64 {
 }
 
 /// Simulate stock disappearing between a preview and a commit (damage, a competing pick, a count).
-pub(super) fn set_on_hand(ctx: &ReducerContext, fixture: &OrgFixture, qty: f64) -> Result<(), String> {
+pub(super) fn set_on_hand(
+    ctx: &ReducerContext,
+    fixture: &OrgFixture,
+    qty: f64,
+) -> Result<(), String> {
     let quant = ctx
         .db
         .stock_quant()
         .quant_by_product()
         .filter(&fixture.product_id)
         .find(|q| {
-            q.organization_id == fixture.organization_id && q.company_id == fixture.company_id
+            q.organization_id == fixture.organization_id
+                && q.company_id == fixture.company_id
+                && q.location_id == fixture.location_id
         })
         .ok_or("Stock quant not found")?;
     let available_quantity = (qty - quant.reserved_quantity).max(0.0);
@@ -393,7 +409,9 @@ pub fn test_partial_stock_ships_available_and_keeps_remainder(
 /// the picking afterwards: an inner call that returns an error does not roll back inside a test
 /// reducer (the platform rolls back the failed reducer in production), so only the refusal itself
 /// is checked here.
-pub fn test_full_validation_with_stock_short_is_rejected(ctx: &ReducerContext) -> Result<(), String> {
+pub fn test_full_validation_with_stock_short_is_rejected(
+    ctx: &ReducerContext,
+) -> Result<(), String> {
     ensure_test_superuser(ctx)?;
     let fixture = OrgFixture::seed_minimal(ctx)?;
     let org_id = fixture.organization_id;
