@@ -1560,8 +1560,6 @@ mod tests {
             spend_read_stdb: None,
             http: Arc::new(http),
             activity_watermarks: Default::default(),
-            download_jobs: Default::default(),
-            kaggle_search_cache: Default::default(),
             agent_rate_limiter: Arc::new(AgentRateLimiter::new()),
         };
         let alice = ActorCredentials::new("fixture-a", "reader-a").unwrap();

@@ -13751,7 +13751,6 @@
       "queuedOffline": "Queued locally — flush when online (idempotent client_request_id).",
       "queuedSynced": "Captured and synced.",
       "receiptStub": "Register receipt evidence on capture",
-      "receiptNote": "Receipt note / OCR stub",
       "receiptNotePlaceholder": "Optional note stored on the expense line",
       "retry": "Retry",
       "discard": "Discard",

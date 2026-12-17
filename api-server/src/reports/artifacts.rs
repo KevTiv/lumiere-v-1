@@ -355,41 +355,6 @@ pub(crate) async fn artifact_exists(
     }
 }
 
-/// Delete an artifact only from an explicit retention/repair workflow.
-///
-/// Generation failures intentionally do not call this function: hash-named
-/// objects can already be referenced by another report or process.
-#[allow(dead_code)]
-pub(crate) async fn cleanup_artifact(
-    store: &ReportArtifactStoreConfig,
-    artifact_key: &str,
-) -> Result<(), ApiError> {
-    match store {
-        ReportArtifactStoreConfig::Disabled => Err(disabled_store_error()),
-        ReportArtifactStoreConfig::Local { root } => {
-            let path = artifact_path(root, artifact_key)?;
-            match tokio::fs::remove_file(path).await {
-                Ok(()) => Ok(()),
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-                Err(error) => Err(ApiError::Internal(format!(
-                    "delete report artifact: {error}"
-                ))),
-            }
-        }
-        ReportArtifactStoreConfig::S3(config) => {
-            let object_key = s3_object_key(config, artifact_key)?;
-            let response = s3_bucket(config)?
-                .delete_object(&object_key)
-                .await
-                .map_err(|error| ApiError::Internal(format!("delete report artifact: {error}")))?;
-            match response.status_code() {
-                200 | 204 | 404 => Ok(()),
-                status => Err(s3_status_error("delete report artifact", status)),
-            }
-        }
-    }
-}
-
 fn s3_bucket(config: &ReportArtifactS3Config) -> Result<Box<s3::Bucket>, ApiError> {
     let credentials = s3::creds::Credentials::new(
         Some(&config.access_key_id),
@@ -548,31 +513,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn cleanup_is_idempotent_for_explicit_retention_workflows() {
-        let temp = TempArtifactDir::new();
-        let store = ReportArtifactStoreConfig::Local {
-            root: temp.path.clone(),
-        };
-        put_artifact(&store, "report.pdf", b"PDF")
-            .await
-            .expect("artifact write");
-        cleanup_artifact(&store, "report.pdf")
-            .await
-            .expect("artifact cleanup");
-        cleanup_artifact(&store, "report.pdf")
-            .await
-            .expect("repeat artifact cleanup");
-        assert!(!artifact_exists(&store, "report.pdf")
-            .await
-            .expect("artifact existence check"));
-    }
-
-    #[tokio::test]
     async fn disabled_store_fails_closed() {
         let store = ReportArtifactStoreConfig::Disabled;
         assert!(put_artifact(&store, "report.pdf", b"PDF").await.is_err());
         assert!(read_artifact(&store, "report.pdf").await.is_err());
         assert!(artifact_exists(&store, "report.pdf").await.is_err());
-        assert!(cleanup_artifact(&store, "report.pdf").await.is_err());
     }
 }

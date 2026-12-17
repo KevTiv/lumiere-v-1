@@ -24,7 +24,6 @@ const GATEWAY_PREFIXES = [
   '/api/auth/forgot-password',
   '/api/auth/profile',
   '/api/auth/reset-password',
-  '/api/crm/',
   '/api/sales/',
   '/api/accounting/',
   '/api/inventory/',

@@ -4,7 +4,6 @@ mod config;
 mod context_worker;
 mod error;
 mod harness;
-mod kaggle;
 mod non_llm_spend;
 mod observed_chat;
 mod orchestrator;
@@ -242,8 +241,6 @@ async fn main() -> anyhow::Result<()> {
         spend_read_stdb,
         rig: rig.clone(),
         http: Arc::new(http),
-        download_jobs: Arc::new(DashMap::new()),
-        kaggle_search_cache: Arc::new(DashMap::new()),
         activity_watermarks: Arc::new(DashMap::new()),
         agent_rate_limiter: Arc::new(crate::rate_limit::AgentRateLimiter::new()),
     };
@@ -352,9 +349,6 @@ async fn main() -> anyhow::Result<()> {
             "/v1/internal/documents/evidence-readback",
             post(routes::document_evidence::post_readback),
         )
-        .route("/v1/kaggle/search", post(routes::kaggle::post_search))
-        .route("/v1/kaggle/download", post(routes::kaggle::post_download))
-        .route("/v1/kaggle/status/:job_id", get(routes::kaggle::get_status))
         .route("/v1/policy/evaluate", post(routes::policy::post_evaluate))
         .route(
             "/v1/skills/report/compose",

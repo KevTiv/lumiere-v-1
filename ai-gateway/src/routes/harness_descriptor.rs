@@ -419,10 +419,6 @@ pub(crate) mod test_support {
             ai_certification_timeout_secs: 30,
             worker_poll_secs: 10,
             worker_batch_size: 20,
-            kaggle_username: None,
-            kaggle_api_key: None,
-            dataset_cache_dir: "/tmp".into(),
-            kaggle_cache_ttl_secs: 60,
             embedding_provider: "disabled".into(),
             ollama_url: "http://ollama.internal.example:11434".into(),
             ollama_embed_model: "embed-model".into(),
@@ -484,8 +480,6 @@ pub(crate) mod test_support {
             spend_read_stdb: None,
             http: Arc::new(http),
             activity_watermarks: Arc::new(dashmap::DashMap::new()),
-            download_jobs: Arc::new(dashmap::DashMap::new()),
-            kaggle_search_cache: Arc::new(dashmap::DashMap::new()),
             agent_rate_limiter: Arc::new(AgentRateLimiter::new()),
         }
     }

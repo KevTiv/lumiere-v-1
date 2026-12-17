@@ -11,11 +11,9 @@ pub(crate) mod ai_privacy;
 mod ai_skill_user_access;
 mod assistant_chat_references;
 pub(crate) mod auth;
-mod billing;
 mod bootstrap;
 mod chat_context;
 mod country_packs;
-mod crm;
 mod documents;
 pub(crate) use documents::workbook_remote::automation::start_worker as start_workbook_automation;
 mod evidence_inspection;
@@ -76,7 +74,6 @@ pub fn domain_router() -> Router<Arc<AppState>> {
         .merge(farm_batches::router())
         .merge(auth::router())
         .merge(session::router())
-        .merge(crm::router())
         .merge(sales::router())
         .merge(accounting::router())
         .merge(history::router())
@@ -93,7 +90,6 @@ pub fn domain_router() -> Router<Arc<AppState>> {
         .merge(import_inspection::router())
         .merge(spreadsheet_writeback::router())
         .merge(import_reviews::router())
-        .merge(billing::router())
         .merge(admin::router())
         .merge(proposals::router())
         .merge(presentation::router())

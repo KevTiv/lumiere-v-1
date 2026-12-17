@@ -1,5 +1,5 @@
 /**
- * GET/PATCH /api/ai/skills/config — read or update tenant skill configuration.
+ * PATCH /api/ai/skills/config — update tenant skill configuration.
  */
 import { type NextRequest, NextResponse } from 'next/server'
 
@@ -67,11 +67,4 @@ export async function PATCH(request: NextRequest) {
     const detail = e instanceof Error ? e.message : String(e)
     return NextResponse.json({ error: 'Failed to update skill config', detail }, { status: 502 })
   }
-}
-
-export async function GET() {
-  return NextResponse.json(
-    { error: 'Use SpacetimeDB subscriptions for ai_skill_config in Phase A' },
-    { status: 501 },
-  )
 }
