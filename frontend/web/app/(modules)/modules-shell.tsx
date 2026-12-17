@@ -86,6 +86,10 @@ import ReviewedModuleStep from "./reviewed-module-step"
 import { AssistantWorkbookPicker } from "./documents/workbooks/assistant-workbook-picker"
 import { orderTurn } from "@/lib/order-turn"
 import { prepareAssistantWorkbook, requestedWorkbookReview } from "@/lib/assistant-workbook-review"
+import { useAiFinanceReview } from "@lumiere/query-hooks/hooks/ai-skills"
+import { directRead } from "@/lib/assistant-read-plan"
+import type { PlannerScope } from "@/lib/chat-planner-scope"
+import { AssistantCashReview, confirmCashReview, planChatRead, type CashConfirmation, type PendingReview } from "./assistant-cash-review"
 import { parseAssistantDomainRead, readAssistantDomainRead } from "@/lib/assistant-domain-reads"
 import { scanLowStock } from "@lumiere/query-hooks/hooks/ai-low-stock"
 import { lowStockReply } from "@/lib/assistant-low-stock"
@@ -232,6 +236,7 @@ function withStoredTurnMetadata(turnId: string, earlierContextUnavailable: boole
 const WorkflowProposalReview = dynamic(() => import("./workflows/workflow-proposal-review"), { ssr: false })
 
 function ErpAiChatPanel({
+  planner,
   firstOrgProfile,
   farmOperationsEnabled,
   onRevealWorkspace,
@@ -240,6 +245,7 @@ function ErpAiChatPanel({
   registerSelectionImport,
   ...props
 }: Omit<ComponentProps<typeof AIChatPanel>, "onSendMessage" | "context"> & {
+  planner?: PlannerScope
   firstOrgProfile: boolean
   farmOperationsEnabled: boolean
   onRevealWorkspace: () => void
@@ -397,6 +403,17 @@ function ErpAiChatPanel({
   useEffect(() => registerSelectionImport(importTasks.onImportFiles), [importTasks.onImportFiles, registerSelectionImport])
   const [sourcePreview, setSourcePreview] = useState<{ scope: string; documentId: string; versionId: string } | null>(null)
   const scopedSelectionDraft = selectionDraft?.scope === actorHistoryScope ? selectionDraft : null
+  const plannerEnabled = planner?.organizationId === orgId && !!operatingCompanyId && planner.companyIds.includes(operatingCompanyId)
+  const reviewScope = JSON.stringify([historyScope, access.authorizationKey, selectedAgent])
+  const mayReview = plannerEnabled && allowedActionModules.includes("accounting") && access.allows("ai_agent_run", "write") &&
+    !selectedRunner && !historyRefs?.length && !workspaceScope.selection && !importTasks.focusedTask &&
+    !history.archived && availableHistory && props.open && (selectedAgent === "default" || !!requestedAgentId)
+  const activeReviewScope = useRef<string | null>(null)
+  activeReviewScope.current = mayReview ? reviewScope : null
+  const [pendingReview, setPendingReview] = useState<PendingReview | null>(null)
+  useEffect(() => { setPendingReview(null) }, [reviewScope, mayReview])
+  const { mutateAsync: reviewCash } = useAiFinanceReview("finance_report_review")
+
   const importCompany = companiesQuery.data?.find(company => String(company.id) === String(operatingCompanyId))
   const composerRequest = errorQuestion ?? scopedSelectionDraft
   const pendingComposerRequest = composerRequest && sessionKey && !appliedComposerRequests.current.ids.has(composerRequest.id)
@@ -707,7 +724,7 @@ function ErpAiChatPanel({
 
   const runTurn = useCallback(
     async (
-      input: string | ChatSkillTurn,
+      input: string | ChatSkillTurn | CashConfirmation,
       signal: AbortSignal,
       setProgress: (progress: TurnProgress, canStop?: boolean) => void,
       onDelta?: (delta: string) => void,
@@ -751,6 +768,19 @@ function ErpAiChatPanel({
         return persistExchange({ ...turnMeta, ...args })
       }
       const started = performance.now()
+      setPendingReview(null)
+      if (typeof input !== "string" && "review" in input) {
+        const { review } = input
+        if (review !== pendingReview || review.scope !== reviewScope || !mayReview) {
+          throw new Error("Request a new review in this conversation.")
+        }
+        setProgress("answering")
+        const { content, runId } = await confirmCashReview(input, signal,
+          () => isCurrent() && activeReviewScope.current === review.scope, reviewCash)
+        if (!isCurrent()) return { content: "", sources: [] as ChatMessageSourceRef[] }
+        await saveReply({ userText, assistantText: content, sources: [], uiContext: null, runId })
+        return { content, sources: [], runId }
+      }
       if (typeof input !== "string") {
         if (lowStockUnavailable || !identity || outputRequest || files.length || questionGuide || restoredRunner || retryOfTurnId
           || input.skillKey !== "low_stock" || input.version !== 1
@@ -916,8 +946,28 @@ function ErpAiChatPanel({
         await saveReply({ userText, assistantText: content, sources: [], uiContext, contextRecovery })
         return { content, sources: [], contextRecovery }
       }
+      let planned: ReturnType<typeof directRead> | undefined
+      if (plannerEnabled && useDirectReads && identity && !retryOfTurnId && !guideRefs?.length && !focusedImport &&
+          !workspaceScope.selection && !scopedSelectionDraft && !uiContext?.explicit_record &&
+          (selectedAgent === "default" || requestedAgentId) && !/^\s*[/@]/.test(userText) &&
+          new TextEncoder().encode(userText).length <= 512) {
+        const request = { companyId: operatingCompanyId, query: userText, locale: continuity.locale,
+          module: module ?? undefined, agentId: requestedAgentId }
+        const plan = await planChatRead(request, signal)
+        if (!isCurrent() || currentHistoryScope.current !== historyScope) return { content: "", sources: [] as ChatMessageSourceRef[] }
+        if (plan.plan === "unavailable" || plan.plan === "handoff") {
+          const offer = plan.plan === "handoff" && activeReviewScope.current === reviewScope ? plan : null
+          const content = offer
+            ? "This report covers cash and mobile-money balances on one date. Check the date and estimate below. No review has started."
+            : "A cash review is unavailable for this account or company. No review has started."
+          await saveReply({ userText, assistantText: content, sources: [], uiContext })
+          if (offer && isCurrent() && activeReviewScope.current === reviewScope) setPendingReview({ scope: reviewScope, input: request, offer })
+          return { content, sources: [] }
+        }
+        planned = directRead(plan)
+      }
       const supportRecord = useDirectReads && identity
-        ? parseAssistantSupportRecord(userText)
+        ? planned?.support ?? parseAssistantSupportRecord(userText)
         : undefined
       if (supportRecord && identity) {
         requireAccess(access.canReadRecord(supportRecord.kind))
@@ -938,7 +988,7 @@ function ErpAiChatPanel({
         return result
       }
       const domainRead = useDirectReads
-        ? parseAssistantDomainRead(userText, { farmEnabled: farmOperationsEnabled })
+        ? planned?.domain ?? parseAssistantDomainRead(userText, { farmEnabled: farmOperationsEnabled })
         : undefined
       if (domainRead) {
         requireAccess(access.canReadDomain(domainRead))
@@ -1101,9 +1151,9 @@ function ErpAiChatPanel({
       if (out && selectedReferences?.length && isCurrent()) clearReferences(sessionKey)
       return { content, outputRequest, outputUnavailable: !orderReducer && (!out || assistantOutputWithheld(out.verification)), attachmentsConsumed: turn.answer.kind === "ready" && !out?.contextRecovery, runId, sources, guides, recoveryPath, contextRecovery: out?.contextRecovery, importTaskIds, importTasks: taskStatuses, actions: actions.length ? actions : undefined, earlierContextUnavailable: out?.earlierContextUnavailable }
     },
-    [access, lowStockUnavailable, orgId, orgReady, identity, operatingCompanyId, selectedAgent, requestedAgentId, companiesQuery.isLoading, sessionKey, actorHistoryScope, history.archived, availableHistory, historyRefs, clearReferences, ensureSession, buildRequestContext, rag, resolveActionDrafts, persistExchange, actionScope, workspaceScope, module, allowedActionModules, pageComposition?.page, importTasks.focusedTask, scopedSelectionDraft, farmOperationsEnabled, runnerDiscovery?.enabled, selectedRunner, runnerReceiptKey, historyScope],
+    [plannerEnabled, pendingReview, reviewScope, mayReview, reviewCash, access, lowStockUnavailable, orgId, orgReady, identity, operatingCompanyId, selectedAgent, requestedAgentId, companiesQuery.isLoading, sessionKey, actorHistoryScope, history.archived, availableHistory, historyRefs, clearReferences, ensureSession, buildRequestContext, rag, resolveActionDrafts, persistExchange, actionScope, workspaceScope, module, allowedActionModules, pageComposition?.page, importTasks.focusedTask, scopedSelectionDraft, farmOperationsEnabled, runnerDiscovery?.enabled, selectedRunner, runnerReceiptKey, historyScope],
   )
-  const sendTurn = useCallback(async (text: string | ChatSkillTurn, onDelta?: (delta: string) => void, turnId?: string, guideRefs?: GuideReference[], guide?: GuideDraft, hasUnsavedGuideEdits = false, files: readonly File[] = [], restoredRunner?: RunnerReceipt, retryOfTurnId?: string, outputRequest?: ChatOutputRequest) => {
+  const sendTurn = useCallback(async (text: string | ChatSkillTurn | CashConfirmation, onDelta?: (delta: string) => void, turnId?: string, guideRefs?: GuideReference[], guide?: GuideDraft, hasUnsavedGuideEdits = false, files: readonly File[] = [], restoredRunner?: RunnerReceipt, retryOfTurnId?: string, outputRequest?: ChatOutputRequest) => {
     if (inFlight.current.has(historyScope) || inFlight.current.size >= 2) {
       throw new Error(i18n.t("aiChat.history.waitForReply", { defaultValue: "Wait for an Assistant response to finish before sending another message." }))
     }
@@ -1314,6 +1364,13 @@ function ErpAiChatPanel({
       renderCitation={renderCitation}
       composerContext={<>
         {composerContext}
+        {mayReview && pendingReview?.scope === reviewScope && !pendingTurn &&
+          <AssistantCashReview review={pendingReview} onCancel={() => setPendingReview(null)}
+            onConfirm={confirmation => {
+              void sendTurn(confirmation, undefined, crypto.randomUUID()).catch(() => {
+                // In-flight turn errors are shown in the same conversation projection.
+              })
+            }} />}
         {canPropose && proposal?.scope === historyScope ? (
           <WorkflowProposalReview key={JSON.stringify([historyScope, proposal.text])}
             text={proposal.text} onReview={reviewWorkflow} onCancel={() => setProposal(null)} />
@@ -1469,9 +1526,11 @@ function HeaderNotificationBell({ organizationId }: { organizationId: number }) 
 
 function ModulesContent({
   children,
+  planner,
   firstOrgProfile,
 }: {
   children: ReactNode
+  planner?: PlannerScope
   firstOrgProfile: boolean
 }) {
   const [workspaceTool, setWorkspaceTool] = useState<"assistant" | "notebook" | null>(null)
@@ -1593,6 +1652,7 @@ function ModulesContent({
         overlays={({ container, docked, canDock }) => (
           <>
             <ErpAiChatPanel
+              planner={planner}
               firstOrgProfile={firstOrgProfile}
               farmOperationsEnabled={farmOperationsEnabled}
               selectionDraft={selectionDraft}
@@ -1654,9 +1714,11 @@ function ModulesContent({
 
 export default function ModulesShell({
   children,
+  planner,
   firstOrgProfile = false,
 }: {
   children: ReactNode
+  planner?: PlannerScope
   firstOrgProfile?: boolean
 }) {
   return (
@@ -1667,7 +1729,7 @@ export default function ModulesShell({
           <ChatterUploaderProvider value={useWebChatterUploader}>
             <EntityCurrencyBoundary>
               <ModulePageCompositionProvider>
-              <ModulesContent firstOrgProfile={firstOrgProfile}>{children}</ModulesContent>
+              <ModulesContent planner={planner} firstOrgProfile={firstOrgProfile}>{children}</ModulesContent>
               </ModulePageCompositionProvider>
             </EntityCurrencyBoundary>
           </ChatterUploaderProvider>

@@ -7,6 +7,7 @@ import {
   isFirstTestOrganization,
   sessionIsOrganizationAdmin,
 } from '@/lib/first-org-exposure'
+import { plannerScope } from '@/lib/chat-planner-scope'
 import ModulesShell from './modules-shell'
 
 function normalizeCallbackPath(value: string | null) {
@@ -48,5 +49,5 @@ export default async function ModulesLayout({
     }
   }
 
-  return <ModulesShell firstOrgProfile={firstOrgProfile}>{children}</ModulesShell>
+  return <ModulesShell planner={plannerScope(session.organizationId)} firstOrgProfile={firstOrgProfile}>{children}</ModulesShell>
 }

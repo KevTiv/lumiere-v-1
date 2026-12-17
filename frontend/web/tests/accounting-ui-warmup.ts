@@ -4,7 +4,7 @@ import { request, type FullConfig } from "@playwright/test"
 export default async function warmAccountingUiRoutes(config: FullConfig) {
   const context = await request.newContext({ baseURL: config.projects[0]?.use.baseURL })
   const routes = process.env.ACCOUNTING_UI_WARMUP_ROUTES?.split(",") ??
-    ["/guided-workflows", "/", "/style-templates", "/personalization", "/workflows", "/workflow-builder", "/insights", "/module-insights", "/navigation", "/authoring-refinement", "/usability-forms", "/harness-inspector", "/list-toolbar", "/operations"]
+    ["/guided-workflows", "/", "/style-templates", "/personalization", "/workflows", "/workflow-builder", "/insights", "/module-insights", "/navigation", "/authoring-refinement", "/usability-forms", "/harness-inspector", "/chat-cash-review", "/list-toolbar", "/operations"]
   try {
     for (const route of routes) {
       const response = await context.get(route, {

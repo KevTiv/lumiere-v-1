@@ -22,7 +22,7 @@ use crate::{
         fetch_authorized_live_snapshots, filter_entity_refs_by_allowed_types,
         follow_up_reference::{anchors_apply, asks_to_open_anchor, NamedRecord},
         format_live_context_block,
-        record_lookup::{lookup_record_candidates, recovery_record_kind, RecordKind, RecordLookup},
+        record_lookup::{lookup_for_chat, recovery_record_kind, RecordKind, RecordLookup},
         resolve_snapshot_candidates, resolve_snapshot_candidates_with_anchors,
         snapshot::{fetch_authorized_contact_notes, recheck_live_snapshots},
         ActorCredentials, EntityRef, LiveSnapshot, SnapshotUiContext, RAG_MAX_LIVE_SNAPSHOTS,
@@ -142,8 +142,10 @@ pub struct RagRequest {
     #[serde(default)]
     attachments: Vec<ChatAttachment>,
     pub chat_session_key: Option<String>,
-    /// UI language tag, recorded with the run for outcome counts only. It
-    /// never selects evidence, a model or any authority.
+    /// Set only by the BFF for opted-in companies. The locale affects parsing,
+    /// never the scope, model, credentials or authorization for the lookup.
+    #[serde(default)]
+    pub read_planner: bool,
     #[serde(default)]
     pub locale: Option<String>,
     #[serde(default)]
@@ -1248,7 +1250,7 @@ pub async fn post_rag(
         .is_some_and(|ctx| ctx.explicit_record == Some(true));
     let asks_for_contact_notes = record_reply::asks_for_contact_notes(&req.query, explicit_record);
     if !has_other_selected_evidence && agent_allows_live_read(&agent) {
-        let lookup = lookup_record_candidates(
+        let lookup = lookup_for_chat(
             &state,
             &actor,
             org_id,
@@ -1257,13 +1259,20 @@ pub async fn post_rag(
             req.ui_context
                 .as_ref()
                 .and_then(|ctx| ctx.module.as_deref()),
+            req.read_planner
+                .then_some(req.locale.as_deref().unwrap_or("en")),
         )
         .await
         .map_err(|_| AppError::RetrievalUnavailable)?;
         let recovery = match lookup {
             RecordLookup::NotRequested => {
-                let use_explicit =
-                    explicit_record && record_reply::is_single_record_question(&req.query);
+                let use_explicit = explicit_record
+                    && record_reply::is_single_record_question(&req.query)
+                    && (!req.read_planner
+                        || !crate::harness::lexicon::Folded::new(&req.query).has_any(
+                            &crate::harness::lexicon::for_locale(req.locale.as_deref())
+                                .single_record_exclusions,
+                        ));
                 if asks_for_contact_notes || use_explicit {
                     exact_candidate = filter_entity_refs_by_allowed_types(
                         resolve_snapshot_candidates(snapshot_ui.as_ref(), &[], &[], 1),

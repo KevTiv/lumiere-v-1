@@ -6,6 +6,7 @@ import { z } from "zod"
 
 import { sanitizeRagUiContext } from "@lumiere/erp-shared/ai-ui-context"
 import { parseChatAttachments, type AiChatAttachment } from "@lumiere/erp-shared/ai-chat-attachments"
+import { plannerScope } from "@/lib/chat-planner-scope"
 import type { ApiSession } from "@/lib/api-session"
 import { serverAssistantPacks } from "@/lib/server-assistant-packs"
 
@@ -38,8 +39,9 @@ export const MAX_INCLUDE_TYPES = 8
 const MAX_RAG_REQUEST_BYTES = 32 * 1024
 const MAX_RAG_QUERY_BYTES = 8 * 1024
 const chatSessionKey = z.string().regex(/^[A-Za-z0-9_-]{1,150}$/).optional()
-/** BCP-47-shaped UI language tag (e.g. en, fr, rw, sw, pt-BR). Metadata only. */
-const requestLocale = z.string().regex(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/).max(35).optional()
+/** Include the account's Kinyarwanda loanword preferences (rw-x-en and rw-x-fr). */
+export const chatLocale = z.string().regex(/^(?:rw-x-(?:en|fr)|[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,2})$/i).max(35)
+const requestLocale = chatLocale.optional()
 
 export async function parseRagRequest(request: NextRequest): Promise<
   | { ok: true; body: JsonObject }
@@ -143,6 +145,7 @@ export interface RagPayload extends RagAgentSelection {
   attachments?: AiChatAttachment[]
   chat_session_key?: string
   locale?: string
+  read_planner?: true
   history_refs?: AssistantHistoryReference[]
   /** Narrowing only: skip the previous answer's records for this question. */
   clear_anchors?: true
@@ -277,6 +280,8 @@ export async function prepareRagPayload(params: {
   if (attachments.length) payload.attachments = attachments
   if (sessionKey) payload.chat_session_key = sessionKey
   if (locale) payload.locale = locale
+  if (!attachments.length && !guideRefs?.length && !importTaskRefs?.length && !historyRefs?.length &&
+    plannerScope(orgId).companyIds.includes(companyId)) payload.read_planner = true
   if (historyRefs) payload.history_refs = historyRefs
   if (sessionKey && body.clear_anchors === true) payload.clear_anchors = true
 
