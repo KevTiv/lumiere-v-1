@@ -33,9 +33,9 @@ same generated SQL body as that 41 but different artifact header/checksum.
 
 Stable release is held pending review. Branch pushes must not allocate another
 contract release. The release guard compares the immutable generated history
-across tags starting at v0.3.197 and validates the SQL checksums; it will
-reject the known historic divergence even if a candidate looks internally
-consistent. Do not bypass it by choosing whichever pin is newest.
+across tags starting at v0.3.197 and validates the SQL checksums; publication requires the exact reviewed
+incident disposition described below. Do not bypass it by choosing whichever
+pin is newest.
 
 A proposed application-main-lineage recovery must preserve its 67 published
 and applied entries and the earliest published generated migration 68
@@ -49,5 +49,24 @@ persisted checksums or names, or modify or re-tag the old SQL artifacts.
 
 Until all relevant supported environment histories and an authoritative
 forward lineage are reviewed and the complete generated and populated-database
-validation passes, do not advance the baseline in the release guard or publish
-a replacement stable contract version.
+validation passes, do not authorize a replacement stable contract version.
+
+### Exact incident disposition (approved 2026-12-17)
+
+[`lineage-disposition.json`](lineage-disposition.json) pins every incident tag's
+commit, manifest blob and ordered migration fingerprint. Following PR #587
+landing `v0.3.200` on `main`, the repository owner approved keeping `v0.3.200`
+through migration 68 (`workflow_schedule_control`) as the canonical prefix and
+reusing version 69 directly for PR #588's `ai_draft_review_job` projection in
+`v0.3.203` (since `api-server`'s migration catalog requires strictly contiguous
+versions and the alternate `v0.3.198`, `v0.3.201` and `v0.3.202` forks were not
+applied to production or the retired legacy alpha environment). Remaining branch
+schemas (formalities and symbolic expense tables) will be emitted sequentially
+above version 69.
+
+The guard verifies every incident tag (`v0.3.197`–`v0.3.202`) and SQL byte,
+verifies that `v0.3.203` matches the exact approved `successor_history_sha256`
+and `successor_schema_hash`, and enforces strictly append-only future releases
+from `v0.3.203` onward. This does not change application database acceptance: a
+database containing an alternate applied migration remains rejected and requires
+separately reviewed recovery.

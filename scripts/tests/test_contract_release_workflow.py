@@ -76,6 +76,10 @@ class ContractReleaseWorkflowTests(unittest.TestCase):
         publish = release.split("name: Publish contracts release", 1)[1]
         self.assertLess(publish.index("verify-published-migrations.py"), publish.index("git push --atomic"))
         self.assertIn("verify-published-migrations.py", publisher)
+        self.assertNotIn("--prepare-only", release)
+        self.assertNotIn("--prepare-only", publisher)
+        self.assertIn('--candidate-tag "v$VERSION"', release)
+        self.assertIn('--candidate-tag "v$VERSION"', publisher)
         self.assertIn("git push --quiet --atomic", publisher)
 
     def test_release_refreshes_the_vendored_rust_package_without_rewriting_cargo(self):
