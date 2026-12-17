@@ -2,8 +2,8 @@
   "schema_version": 1,
   "summary": {
     "total_operations": 1553,
-    "client_facing_operations": 978,
-    "non_client_operations": 575,
+    "client_facing_operations": 980,
+    "non_client_operations": 573,
     "unowned_client_facing": 0,
     "review_required": 0,
     "reconciled_reducer_rows": 1289,
@@ -34,9 +34,9 @@
       "INTERNAL": 143
     },
     "by_disposition": {
-      "future-disabled": 72,
+      "future-disabled": 74,
       "horizontal": 163,
-      "internal-support": 580,
+      "internal-support": 578,
       "primary-workflow": 738
     }
   },
@@ -13868,14 +13868,14 @@
     {
       "operation": "run_owner_report_schedule",
       "contract_file": "people-platform.json",
-      "semantic_kind": "operator",
-      "client_facing": false,
+      "semantic_kind": "command",
+      "client_facing": true,
       "owner": "COV-20",
-      "disposition": "internal-support",
+      "disposition": "future-disabled",
       "coverage_status": "backend-only",
       "reducer": "run_owner_report_schedule",
       "source": "analytics/reports.rs",
-      "basis": "canonical source domain analytics; contract client_facing=false"
+      "basis": "canonical source domain analytics; no detected UI caller (backend-only)"
     },
     {
       "operation": "run_pos_order_finalize_test",
@@ -17408,14 +17408,14 @@
     {
       "operation": "update_owner_report_schedule",
       "contract_file": "people-platform.json",
-      "semantic_kind": "internal",
-      "client_facing": false,
+      "semantic_kind": "command",
+      "client_facing": true,
       "owner": "COV-20",
-      "disposition": "internal-support",
+      "disposition": "future-disabled",
       "coverage_status": "backend-only",
       "reducer": "update_owner_report_schedule",
       "source": "analytics/reports.rs",
-      "basis": "canonical source domain analytics; contract client_facing=false"
+      "basis": "canonical source domain analytics; no detected UI caller (backend-only)"
     },
     {
       "operation": "update_partner_bank",

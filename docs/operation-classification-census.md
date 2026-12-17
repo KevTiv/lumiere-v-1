@@ -9,8 +9,8 @@ This artifact classifies operation ownership and current disposition only. It do
 | Dimension | Count |
 | --- | ---: |
 | Total contract operations | 1553 |
-| Client-facing operations | 978 |
-| Non-client operations | 575 |
+| Client-facing operations | 980 |
+| Non-client operations | 573 |
 | Unowned client-facing operations | 0 |
 | Review-required rows | 0 |
 | Reconciled Rust reducer rows | 1289 |
@@ -20,9 +20,9 @@ This artifact classifies operation ownership and current disposition only. It do
 
 | Disposition | Count |
 | --- | ---: |
-| `future-disabled` | 72 |
+| `future-disabled` | 74 |
 | `horizontal` | 163 |
-| `internal-support` | 580 |
+| `internal-support` | 578 |
 | `primary-workflow` | 738 |
 
 ### Owners
@@ -1217,7 +1217,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `run_manufacturing_workorder_execution_exact_effect_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `contract evidence` |
 | `run_manufacturing_workorder_quality_gate_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `contract evidence` |
 | `run_manufacturing_workorder_workcenter_integrity_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `contract evidence` |
-| `run_owner_report_schedule` | no | `COV-20` | `internal-support` | `backend-only` | `analytics/reports.rs` |
+| `run_owner_report_schedule` | yes | `COV-20` | `future-disabled` | `backend-only` | `analytics/reports.rs` |
 | `run_pos_order_finalize_test` | no | `COV-04` | `internal-support` | `contract-only` | `sales/mod.rs` |
 | `run_presentation_draft_tests` | no | `INTERNAL` | `internal-support` | `contract-only` | `harness/mod.rs` |
 | `run_projects_wave_a_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `contract evidence` |
@@ -1512,7 +1512,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `update_org_member_details` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/users.rs` |
 | `update_org_member_role` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/users.rs` |
 | `update_organization` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/organization.rs` |
-| `update_owner_report_schedule` | no | `COV-20` | `internal-support` | `backend-only` | `analytics/reports.rs` |
+| `update_owner_report_schedule` | yes | `COV-20` | `future-disabled` | `backend-only` | `analytics/reports.rs` |
 | `update_partner_bank` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/vendor_management.rs` |
 | `update_payment_account` | yes | `COV-08` | `future-disabled` | `command-only` | `accounting/payment_management.rs` |
 | `update_payment_term` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/payment_terms.rs` |

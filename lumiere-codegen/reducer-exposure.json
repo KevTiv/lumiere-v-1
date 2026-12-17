@@ -5328,6 +5328,16 @@
       "name": "set_cycle_count_rotation_paused",
       "exposure": "session",
       "reason": "spacetimedb/src/inventory/cycle_count/rotation.rs: the authorized count planner sets explicit pause state on a single company-scoped batch"
+    },
+    {
+      "name": "run_owner_report_schedule",
+      "exposure": "session",
+      "reason": "spacetimedb/src/analytics/reports.rs: dispatched by authenticated owner_schedule_run_now route; enforces scheduled_report write permission and organization ownership"
+    },
+    {
+      "name": "update_owner_report_schedule",
+      "exposure": "session",
+      "reason": "spacetimedb/src/analytics/reports.rs: dispatched by authenticated owner_schedule_update route; enforces scheduled_report write permission and organization ownership"
     }
   ]
 }
