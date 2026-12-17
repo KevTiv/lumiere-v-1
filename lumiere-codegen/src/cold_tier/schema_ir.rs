@@ -110,9 +110,9 @@ impl LumiereSchemaManifest {
 
     /// Enforce the C0 organization-ownership invariant for every manifest relation.
     pub fn validate_tenant_ownership(&self) -> Result<()> {
-        if self.tables.len() != 537 {
+        if self.tables.len() != 538 {
             bail!(
-                "C0 requires 537 organization-owned relations (532 application + 5 protocol), found {}",
+                "C0 requires 538 organization-owned relations (533 application + 5 protocol), found {}",
                 self.tables.len()
             );
         }
@@ -322,10 +322,10 @@ mod tests {
     }
 
     #[test]
-    fn c0_validation_requires_537_direct_relations() {
+    fn c0_validation_requires_538_direct_relations() {
         let complete = LumiereSchemaManifest {
             version: 1,
-            tables: vec![table("orders", Some((GeneratedType::U64, false)), true); 537],
+            tables: vec![table("orders", Some((GeneratedType::U64, false)), true); 538],
             enum_types: vec![],
         };
         complete.validate_tenant_ownership().unwrap();
