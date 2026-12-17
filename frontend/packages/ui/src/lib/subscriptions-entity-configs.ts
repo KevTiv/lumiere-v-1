@@ -353,7 +353,7 @@ export const subscriptionUsageChargesTableConfig = (t: TFunction): EntityViewCon
       subscriptionReference(t),
       { key: "quantity", label: "Qty", type: "number", align: "right" },
       recordCurrencyColumn("amount", "Amount"),
-      { key: "tierBand", label: "Tier band", width: "min-w-32" },
+      { key: "tierBand", label: t("subscriptions.builtIn.subscriptionsEntityConfigs.subscriptionUsageChargesTableConfig.tierBand.label"), width: "min-w-32" },
       { key: "status", label: "Status", type: "badge" },
     ],
     emptyMessage: t("subscriptions.usageCharges.emptyMessage", {
@@ -400,8 +400,8 @@ export const subscriptionPriceTiersTableConfig = (t: TFunction): EntityViewConfi
     columns: [
       { key: "planId", label: t("subscriptions.bundles.columns.plan", { defaultValue: "Plan" }), layout: layout.identity },
       { key: "sequence", label: "Seq", type: "number", align: "right" },
-      { key: "minQty", label: "Min", type: "number", align: "right" },
-      { key: "maxQty", label: "Max", type: "number", align: "right" },
+      { key: "minQty", label: t("subscriptions.builtIn.subscriptionsEntityConfigs.subscriptionPriceTiersTableConfig.minQty.label"), type: "number", align: "right" },
+      { key: "maxQty", label: t("subscriptions.builtIn.subscriptionsEntityConfigs.subscriptionPriceTiersTableConfig.maxQty.label"), type: "number", align: "right" },
       recordCurrencyColumn("unitPrice", "Unit price"),
       { key: "active", label: "Active", type: "boolean" },
     ],
@@ -424,9 +424,9 @@ export const subscriptionPastDueTableConfig = (t: TFunction): EntityViewConfig =
     searchKeys: ["subscriptionId", "stage"],
     columns: [
       subscriptionReference(t),
-      { key: "stage", label: "Stage", type: "badge" },
-      { key: "failedPaymentCount", label: "Failures", type: "number", align: "right" },
-      { key: "pastDueDays", label: "Past-due days", type: "number", align: "right" },
+      { key: "stage", label: t("subscriptions.builtIn.subscriptionsEntityConfigs.subscriptionPastDueTableConfig.stage.label"), type: "badge" },
+      { key: "failedPaymentCount", label: t("subscriptions.builtIn.subscriptionsEntityConfigs.subscriptionPastDueTableConfig.failedPaymentCount.label"), type: "number", align: "right" },
+      { key: "pastDueDays", label: t("subscriptions.builtIn.subscriptionsEntityConfigs.subscriptionPastDueTableConfig.pastDueDays.label"), type: "number", align: "right" },
       { key: "pastDue", label: "Past due", type: "boolean" },
     ],
     emptyMessage: t("subscriptions.pastDue.emptyMessage", {
@@ -448,8 +448,8 @@ export const subscriptionDueToBillTableConfig = (t: TFunction): EntityViewConfig
     searchKeys: ["subscriptionId"],
     columns: [
       subscriptionReference(t),
-      { key: "stage", label: "Stage", type: "badge" },
-      { key: "dueToBill", label: "Due", type: "boolean" },
+      { key: "stage", label: t("subscriptions.builtIn.subscriptionsEntityConfigs.subscriptionDueToBillTableConfig.stage.label"), type: "badge" },
+      { key: "dueToBill", label: t("subscriptions.builtIn.subscriptionsEntityConfigs.subscriptionDueToBillTableConfig.dueToBill.label"), type: "boolean" },
     ],
     emptyMessage: t("subscriptions.dueToBill.emptyMessage", {
       defaultValue: "Nothing due to bill.",
@@ -471,7 +471,7 @@ export const subscriptionEntitlementsTableConfig = (t: TFunction): EntityViewCon
     columns: [
       subscriptionReference(t),
       { key: "partnerId", label: t("subscriptions.subscriptions.columns.customer", { defaultValue: "Customer" }), layout: layout.identity },
-      { key: "featureCode", label: "Feature", width: "min-w-32" },
+      { key: "featureCode", label: t("subscriptions.builtIn.subscriptionsEntityConfigs.subscriptionEntitlementsTableConfig.featureCode.label"), width: "min-w-32" },
       { key: "status", label: "Status", type: "badge" },
     ],
     emptyMessage: t("subscriptions.entitlements.emptyMessage", {
@@ -516,10 +516,10 @@ export const subscriptionPaymentIntentsTableConfig = (t: TFunction): EntityViewC
     searchKeys: ["intentType", "status"],
     columns: [
       subscriptionReference(t),
-      { key: "intentType", label: "Rail", type: "badge" },
+      { key: "intentType", label: t("subscriptions.builtIn.subscriptionsEntityConfigs.subscriptionPaymentIntentsTableConfig.intentType.label"), type: "badge" },
       recordCurrencyColumn("amount", "Amount"),
       { key: "status", label: "Status", type: "badge" },
-      { key: "fallbackDraftInvoice", label: "Draft fallback", type: "boolean" },
+      { key: "fallbackDraftInvoice", label: t("subscriptions.builtIn.subscriptionsEntityConfigs.subscriptionPaymentIntentsTableConfig.fallbackDraftInvoice.label"), type: "boolean" },
     ],
     emptyMessage: t("subscriptions.paymentIntents.emptyMessage", {
       defaultValue: "No payment intents yet.",

@@ -1,5 +1,7 @@
 "use client"
 
+import { operationalLabel } from "../accounting/operational-labels"
+
 import { accountMoveState, accountMoveType, messageBatchChannel, messageBatchStatus, operationalMessageStatus } from "@lumiere/erp-shared/state-registry"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { CheckIcon, FileTextIcon, MessageSquareMoreIcon, PlusIcon, ScrollTextIcon, XIcon } from "lucide-react"
@@ -148,8 +150,8 @@ export function MessageBatchesPanel({ organizationId, companyId, contacts, invoi
   const contactOptions = useMemo(() => contacts.map((contact) => ({
     value: String(contact.id),
     label: String(contact.displayName ?? contact.display_name ?? contact.name ?? contact.id),
-    description: String(contact.mobile ?? contact.phone ?? "No primary phone shown"),
-  })), [contacts])
+    description: String(contact.mobile ?? contact.phone ?? t("messages.messageBatchesPanel.noPrimaryPhoneShown")),
+  })), [contacts, t])
   const invoiceOptions = useMemo(() => invoices
     .filter((invoice) => {
       const type = accountMoveType.id(invoice.moveType ?? invoice.move_type)
@@ -161,8 +163,8 @@ export function MessageBatchesPanel({ organizationId, companyId, contacts, invoi
     .map((invoice) => ({
       value: String(invoice.id),
       label: String(invoice.name ?? invoice.id),
-      description: `${String(invoice.invoicePartnerDisplayName ?? invoice.invoice_partner_display_name ?? "Customer")} · ${Number(invoice.amountResidual ?? invoice.amount_residual ?? 0).toLocaleString()} due`,
-    })), [companyId, invoices])
+      description: t("messages.messageBatchesPanel.invoiceAmountDue", { customer: String(invoice.invoicePartnerDisplayName ?? invoice.invoice_partner_display_name ?? t("accounting.forms.operationalPaymentTransaction.customer")), amount: Number(invoice.amountResidual ?? invoice.amount_residual ?? 0).toLocaleString() }),
+    })), [companyId, invoices, t])
   const batchForm = useMemo(() => withSelectionPicker(mergeSelectOptionsForFields(newMessageBatchForm(t), { templateId: templateOptions }), "candidateContactIds", contactOptions), [contactOptions, t, templateOptions])
   const invoiceForm = useMemo(() => withSelectionPicker(mergeSelectOptionsForFields(newInvoiceReminderBatchForm(t), { templateId: templateOptions }), "invoiceIds", invoiceOptions), [invoiceOptions, t, templateOptions])
   const templateForm = useMemo(() => newMessageTemplateForm(t), [t])
@@ -172,11 +174,11 @@ export function MessageBatchesPanel({ organizationId, companyId, contacts, invoi
       setError(null)
       if (companyId <= 0n || templatesState.status !== "ready") throw new Error(t("messages.batchReview.sourceRequired", { defaultValue: "Choose a company and restore the required records before continuing. Your entries are retained." }))
       const channels = selectedChannels(data)
-      if (channels.length === 0) throw new Error("Choose at least one allowed channel")
+      if (channels.length === 0) throw new Error(t("messages.messageBatchesPanel.chooseAtLeastOneAllowedChannel"))
       const key = stringValue(data.key)
       const name = stringValue(data.name)
       const bodyTemplate = stringValue(data.bodyTemplate)
-      if (!key || !name || !bodyTemplate) throw new Error("Enter a template key, name, and message body")
+      if (!key || !name || !bodyTemplate) throw new Error(t("messages.messageBatchesPanel.enterATemplateKeyNameAndMessageBody"))
       const params: CreateMessageTemplateParams = {
         companyId: companyId > 0n ? companyId : undefined,
         key,
@@ -192,7 +194,7 @@ export function MessageBatchesPanel({ organizationId, companyId, contacts, invoi
       await createTemplate.mutateAsync(params)
       if (activeScope.current === scope) setTemplateDialogOpen(false)
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "Unable to create message template"
+      const message = cause instanceof Error ? cause.message : t("messages.messageBatchesPanel.unableToCreateMessageTemplate")
       if (activeScope.current === scope) setError(message)
       throw cause
     }
@@ -204,13 +206,13 @@ export function MessageBatchesPanel({ organizationId, companyId, contacts, invoi
       if (companyId <= 0n || templatesState.status !== "ready" || batchesState.status !== "ready") throw new Error(t("messages.batchReview.sourceRequired", { defaultValue: "Choose a company and restore the required records before continuing. Your entries are retained." }))
       const templateId = asId(data.templateId)
       const candidateContactIds = ids(data.candidateContactIds)
-      if (templateId == null || candidateContactIds.length === 0) throw new Error("Choose a template and at least one recipient")
+      if (templateId == null || candidateContactIds.length === 0) throw new Error(t("messages.messageBatchesPanel.chooseATemplateAndAtLeastOneRecipient"))
       if (!templateOptions.some((option) => option.value === String(templateId)) || candidateContactIds.some((id) => !contactOptions.some((option) => option.value === String(id)))) throw new Error(t("messages.batchReview.selectionChanged", { defaultValue: "A selected record is no longer available. Review the current choices before saving." }))
       const params: CreateMessageBatchParams = { companyId: companyId > 0n ? companyId : undefined, templateId, channel: enumValue<MessageChannel>(String(data.channel || "WhatsApp")), subjectModel: stringValue(data.subjectModel) || "account.move", subjectQuery: undefined, candidateContactIds, metadata: undefined }
       await createBatch.mutateAsync(params)
       if (activeScope.current === scope) setBatchDialogOpen(false)
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "Unable to create message batch"
+      const message = cause instanceof Error ? cause.message : t("messages.messageBatchesPanel.unableToCreateMessageBatch")
       if (activeScope.current === scope) setError(message)
       throw cause
     }
@@ -222,14 +224,14 @@ export function MessageBatchesPanel({ organizationId, companyId, contacts, invoi
       if (templatesState.status !== "ready" || batchesState.status !== "ready") throw new Error(t("messages.batchReview.sourceRequired", { defaultValue: "Choose a company and restore the required records before continuing. Your entries are retained." }))
       const templateId = asId(data.templateId)
       const invoiceIds = ids(data.invoiceIds)
-      if (companyId <= 0n) throw new Error("Choose an active company before creating invoice reminders")
-      if (templateId == null || invoiceIds.length === 0) throw new Error("Choose a template and at least one outstanding invoice")
+      if (companyId <= 0n) throw new Error(t("messages.messageBatchesPanel.chooseAnActiveCompanyBeforeCreatingInvoiceReminders"))
+      if (templateId == null || invoiceIds.length === 0) throw new Error(t("messages.messageBatchesPanel.chooseATemplateAndAtLeastOneOutstandingInvoice"))
       if (!templateOptions.some((option) => option.value === String(templateId)) || invoiceIds.some((id) => !invoiceOptions.some((option) => option.value === String(id)))) throw new Error(t("messages.batchReview.selectionChanged", { defaultValue: "A selected record is no longer available. Review the current choices before saving." }))
       const params: CreateInvoiceReminderBatchParams = { companyId, templateId, channel: enumValue<MessageChannel>(String(data.channel || "WhatsApp")), invoiceIds, metadata: undefined }
       await createInvoiceReminder.mutateAsync(params)
       if (activeScope.current === scope) setInvoiceDialogOpen(false)
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "Unable to create invoice reminder batch"
+      const message = cause instanceof Error ? cause.message : t("messages.messageBatchesPanel.unableToCreateInvoiceReminderBatch")
       if (activeScope.current === scope) setError(message)
       throw cause
     }
@@ -301,7 +303,7 @@ export function MessageBatchesPanel({ organizationId, companyId, contacts, invoi
       await reviewBatch.mutateAsync({ batchId, params: { approved, reason: approved ? undefined : reason } })
       if (activeScope.current === scope) setReviewTarget(null)
     } catch (cause) {
-      if (activeScope.current === scope) setError(cause instanceof Error ? cause.message : "Unable to review message batch")
+      if (activeScope.current === scope) setError(cause instanceof Error ? cause.message : t("messages.messageBatchesPanel.unableToReviewMessageBatch"))
       throw cause
     }
   }
@@ -311,13 +313,13 @@ export function MessageBatchesPanel({ organizationId, companyId, contacts, invoi
   return <Card>
     <CardHeader>
       <div>
-        <CardTitle>Invoice reminders & message batches</CardTitle>
+        <CardTitle>{t("messages.messageBatchesPanel.invoiceRemindersMessageBatches")}</CardTitle>
         <CardDescription>Create approved copy, choose recipients or outstanding invoices, then review the saved recipient content. Approval does not confirm sending or delivery.</CardDescription>
       </div>
       <CardAction><div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" disabled={!createReady || mutationBusy} onClick={() => { setError(null); setTemplateDialogOpen(true) }}><ScrollTextIcon data-icon="inline-start" />New template</Button>
-        <Button size="sm" variant="outline" disabled={!createReady || mutationBusy || templateOptions.length === 0 || invoiceOptions.length === 0} onClick={() => { setError(null); setInvoiceDialogOpen(true) }}><FileTextIcon data-icon="inline-start" />Invoice reminders</Button>
-        <Button size="sm" disabled={!createReady || mutationBusy || templateOptions.length === 0 || contactOptions.length === 0} onClick={() => { setError(null); setBatchDialogOpen(true) }}><PlusIcon data-icon="inline-start" />New batch</Button>
+        <Button size="sm" variant="outline" disabled={!createReady || mutationBusy} onClick={() => { setError(null); setTemplateDialogOpen(true) }}><ScrollTextIcon data-icon="inline-start" />{t("documents.designer.createAction")}</Button>
+        <Button size="sm" variant="outline" disabled={!createReady || mutationBusy || templateOptions.length === 0 || invoiceOptions.length === 0} onClick={() => { setError(null); setInvoiceDialogOpen(true) }}><FileTextIcon data-icon="inline-start" />{t("messages.messageBatchesPanel.invoiceReminders")}</Button>
+        <Button size="sm" disabled={!createReady || mutationBusy || templateOptions.length === 0 || contactOptions.length === 0} onClick={() => { setError(null); setBatchDialogOpen(true) }}><PlusIcon data-icon="inline-start" />{t("sales.forms.newPickingBatch.createButton")}</Button>
       </div></CardAction>
     </CardHeader>
     <CardContent className="flex flex-col gap-3">
@@ -334,17 +336,17 @@ export function MessageBatchesPanel({ organizationId, companyId, contacts, invoi
         return <div key={String(batch.id)} className="space-y-3 rounded-lg border p-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className="flex items-center gap-2"><p className="font-medium">{isInvoiceReminder ? "Invoice reminder batch" : String(batch.subjectModel ?? batch.subject_model ?? "Message batch")}</p><Badge variant={awaitingReview ? "secondary" : status === "Approved" ? "default" : "outline"}>{status ?? "—"}</Badge></div>
-              <p className="mt-1 text-sm text-muted-foreground">{messageBatchChannel.id(batch.channel) ?? "—"} · {String(batch.recipientCount ?? batch.recipient_count ?? "—")} recipients · {String(batch.excludedCount ?? batch.excluded_count ?? "—")} excluded</p>
+              <div className="flex items-center gap-2"><p className="font-medium">{isInvoiceReminder ? t("messages.messageBatchesPanel.invoiceReminderBatch") : String(batch.subjectModel ?? batch.subject_model ?? t("messages.messageBatchesPanel.messageBatch"))}</p><Badge variant={awaitingReview ? "secondary" : status === "Approved" ? "default" : "outline"}>{status ?? "—"}</Badge></div>
+              <p className="mt-1 text-sm text-muted-foreground">{messageBatchChannel.id(batch.channel) ?? "—"} · {String(batch.recipientCount ?? batch.recipient_count ?? "—")} {t("messages.messageBatchesPanel.recipients")} {String(batch.excludedCount ?? batch.excluded_count ?? "—")} {t("messages.messageBatchesPanel.excluded")}</p>
             </div>
             {awaitingReview ? <div className="flex gap-2">
-              <Button size="sm" variant="outline" disabled={mutationBusy} onClick={() => { setError(null); setReviewTarget({ id: String(batch.id), approved: false }) }}><XIcon data-icon="inline-start" />Reject</Button>
+              <Button size="sm" variant="outline" disabled={mutationBusy} onClick={() => { setError(null); setReviewTarget({ id: String(batch.id), approved: false }) }}><XIcon data-icon="inline-start" />{t("purchasing.actions.rejectSelected")}</Button>
               <Button size="sm" disabled={mutationBusy} onClick={() => { setError(null); setReviewTarget({ id: String(batch.id), approved: true }) }}><CheckIcon data-icon="inline-start" />Review & approve</Button>
             </div> : null}
           </div>
           <details><summary className="cursor-pointer py-2 text-sm font-medium">{t("messages.batchReview.showEvidence", { defaultValue: "Review saved recipients and content" })}</summary><div className="pt-3">{renderEvidence(batch)}</div></details>
         </div>
-      }) : <Empty><EmptyHeader><EmptyMedia variant="icon"><MessageSquareMoreIcon /></EmptyMedia><EmptyTitle>No message batches</EmptyTitle><EmptyDescription>Create an approved template, then build an invoice-reminder or contact-message batch.</EmptyDescription></EmptyHeader><EmptyContent><Button size="sm" disabled={!createReady || mutationBusy} onClick={() => setTemplateDialogOpen(true)}><ScrollTextIcon data-icon="inline-start" />New template</Button></EmptyContent></Empty> : null}
+      }) : <Empty><EmptyHeader><EmptyMedia variant="icon"><MessageSquareMoreIcon /></EmptyMedia><EmptyTitle>{t("messages.messageBatchesPanel.noMessageBatches")}</EmptyTitle><EmptyDescription>{t("messages.messageBatchesPanel.createAnApprovedTemplateThenBuildAnInvoiceReminderOrContact")}</EmptyDescription></EmptyHeader><EmptyContent><Button size="sm" disabled={!createReady || mutationBusy} onClick={() => setTemplateDialogOpen(true)}><ScrollTextIcon data-icon="inline-start" />{t("documents.designer.createAction")}</Button></EmptyContent></Empty> : null}
     </CardContent>
     <RuntimeFormModal open={templateDialogOpen} onOpenChange={(next) => !next && !createTemplate.isPending && setTemplateDialogOpen(false)} staticConfig={templateForm} moduleId="messages" organizationId={organizationId} isPending={createTemplate.isPending} submissionDisabled={!createReady} closeOnSubmit={false} showSubmitSuccessToast submitError={error} onSubmit={saveTemplate} />
     <RuntimeFormModal open={invoiceDialogOpen} onOpenChange={(next) => !next && !createInvoiceReminder.isPending && setInvoiceDialogOpen(false)} staticConfig={invoiceForm} moduleId="messages" organizationId={organizationId} isPending={createInvoiceReminder.isPending} submissionDisabled={!createReady} closeOnSubmit={false} showSubmitSuccessToast submitError={error} onSubmit={saveInvoiceReminder} />

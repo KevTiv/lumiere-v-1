@@ -568,7 +568,7 @@ export function SalesOpsPanel({
                   >
                     <span className="min-w-0 truncate tabular-nums">
                       {isCommissionRow
-                        ? `#${id} · SO ${soId} · ${String(row.amount ?? '')}`
+                        ? t("sales.salesOpsPanel.sO", { value1: id, value2: soId, value3: String(row.amount ?? '') })
                         : isAccrueQueue
                           ? `${String(row.reference ?? row.name ?? id)} · ${rate}%`
                           : String(
@@ -894,14 +894,14 @@ export function SalesOpsPanel({
                       selectedOrderId,
                   )}
                 </span>{' '}
-                · {orderStateLabel(selectedOrder)} · total{' '}
+                · {orderStateLabel(selectedOrder)} {" "}{t("sales.salesOpsPanel.total")}{' '}
                 {String(
                   selectedOrder.amountTotal ?? selectedOrder.amount_total ?? '',
                 )}
               </p>
               {poIds.length > 0 && (
                 <p className="text-xs text-muted-foreground">
-                  Dropship POs: <span className="tabular-nums">{poIds.join(', ')}</span>
+                  {t("sales.salesOpsPanel.dropshipPOs")}{" "}<span className="tabular-nums">{poIds.join(', ')}</span>
                 </p>
               )}
               <div className="divide-y divide-divider border-t border-divider">
@@ -952,10 +952,9 @@ export function SalesOpsPanel({
         data-testid="sales-ops-promise-atp"
       >
         <div>
-          <h3 className="text-sm font-medium text-foreground">Delivery promise dates</h3>
+          <h3 className="text-sm font-medium text-foreground">{t("sales.salesOpsPanel.deliveryPromiseDates")}</h3>
           <p className="text-xs text-muted-foreground">
-            Refresh promised dates using warehouse availability and lead times.
-          </p>
+            {t("sales.salesOpsPanel.refreshPromisedDatesUsingWarehouseAvailabilityAndLeadTimes")}{" "}</p>
         </div>
         <Button
           size="sm"
@@ -964,12 +963,12 @@ export function SalesOpsPanel({
           data-testid="sales-ops-refresh-promise"
           onClick={async () => {
             const values = await askForm({
-              title: 'Refresh promise dates',
+              title: t("sales.salesOpsPanel.refreshPromiseDates"),
               fields: [
                 {
                   id: 'orderId',
                   name: 'orderId',
-                  label: 'Sale order',
+                  label: t("sales.forms.addSaleOrderLine.sections.order"),
                   type: 'select',
                   required: true,
                   searchable: true,
@@ -990,7 +989,7 @@ export function SalesOpsPanel({
             }
           }}
         >
-          {refreshPromise.isPending ? 'Refreshing…' : 'Refresh promise dates'}
+          {refreshPromise.isPending ? t("sales.salesOpsPanel.refreshing") : t("sales.salesOpsPanel.refreshPromiseDates")}
         </Button>
       </div>
 

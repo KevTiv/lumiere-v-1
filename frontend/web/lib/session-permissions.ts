@@ -3,7 +3,7 @@ import {
   actionsMatch,
   parsePermissionString,
   resourcesMatch,
-} from "@lumiere/ui/lib/rbac-defaults"
+} from "@lumiere/ui/lib/rbac-match"
 import type { Action, Resource } from "@lumiere/ui/lib/rbac-types"
 
 export interface SessionPermissionAuthority {

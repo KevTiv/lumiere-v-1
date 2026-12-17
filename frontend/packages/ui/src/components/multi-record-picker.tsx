@@ -1,4 +1,6 @@
 "use client"
+import { i18n, useTranslation } from "@lumiere/i18n"
+
 
 import { useRef, useState, type KeyboardEvent } from "react"
 import { Check, ChevronsUpDown, X } from "lucide-react"
@@ -54,7 +56,7 @@ export function MultiRecordPicker({
   options,
   placeholder = "Select...",
   searchPlaceholder = "Search...",
-  emptyText = "No matches",
+  emptyText = i18n.t("ui.components.multiRecordPicker.noMatches"),
   loadingText,
   errorText,
   removeLabel = (label) => `Remove ${label}`,
@@ -66,6 +68,7 @@ export function MultiRecordPicker({
   "data-testid": testId,
   "aria-describedby": describedBy,
 }: MultiRecordPickerProps) {
+  useTranslation()
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState("")
   const triggerRef = useRef<HTMLButtonElement>(null)

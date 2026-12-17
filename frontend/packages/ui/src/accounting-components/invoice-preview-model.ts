@@ -1,3 +1,4 @@
+import { i18n } from "@lumiere/i18n"
 import { moveTypeIsInvoiceOrRefund, microsSinceEpochToDate, stbEnumTag } from "../lib/accounting-move-utils"
 import { formatEntityReference } from "../lib/entity-row-values"
 import type { AccountMove } from "../lib/accounting-types"
@@ -21,7 +22,7 @@ export function invoicePreviewModelFromMove(
     kind: moveType === "InInvoice" || moveType === "InRefund" ? "bill" : "invoice",
     number: move.name || undefined,
     statusLabel: options.statusLabel,
-    partnerName: formatEntityReference(move.partnerId, { label: move.invoicePartnerDisplayName, formatId: (id) => `Partner #${id}`, missing: "" }) || undefined,
+    partnerName: formatEntityReference(move.partnerId, { label: move.invoicePartnerDisplayName, formatId: (id) => i18n.t("accounting.generalLedgerView.partnerValue", { defaultValue: "Partner #{{value1}}", value1: id }), missing: "" }) || undefined,
     invoiceDate: dayInput(move.invoiceDate ?? move.date),
     dueDate: dayInput(move.invoiceDateDue),
     reference: move.ref ?? undefined,

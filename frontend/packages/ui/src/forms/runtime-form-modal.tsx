@@ -1,11 +1,11 @@
 "use client"
 
+import { i18n, useTranslation } from "@lumiere/i18n"
 import * as React from "react"
 import type { FormConfig } from "../lib/form-types"
 import { FormModal } from "./form-modal"
 import { useRuntimeFormModalConfig } from "./hooks/use-runtime-form-modal-config"
 import { metadataFromCustomFields } from "./utils/metadata-defaults"
-import { useTranslation } from "@lumiere/i18n"
 import { customFieldCreateReasonMessages, resolvedCustomFieldCreateIssues } from "./custom-field-create-admission"
 
 export interface RuntimeFormModalProps {
@@ -63,6 +63,7 @@ export function RuntimeFormModal({
   submissionDisabled = false,
   ...rest
 }: RuntimeFormModalProps) {
+  useTranslation()
   const { t } = useTranslation()
   const { config, isLoading, error, customFieldIds, customFieldCreateIssues = [] } = useRuntimeFormModalConfig({
     staticConfig,
@@ -113,7 +114,7 @@ export function RuntimeFormModal({
   const runtimeConfigFailed = error != null
   const submissionBlocked = runtimeConfigFailed && (runtimeConfigFailureMode === "block" || atomicCreate)
   const runtimeConfigError = submissionBlocked
-    ? `Runtime form configuration is unavailable. Submission is disabled. ${error}`
+    ? i18n.t("ui.forms.runtimeFormModal.unavailable", { error })
     : customFieldCreationBlocked
       ? [admissionError ?? staticConfig.customFieldCreateUnavailableMessage, submitError].filter(Boolean).join(" ")
       : submitError

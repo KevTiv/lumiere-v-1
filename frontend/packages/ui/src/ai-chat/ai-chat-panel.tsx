@@ -60,7 +60,7 @@ import type { ChatImportTaskStatus } from "../lib/import-task-status"
 import { safeGuideHref } from "../lib/assistant-guide-types"
 import type { GuideReference, OpenGuideRequest } from "../lib/assistant-guide-types"
 import { aiChatCategoryPillClass } from "@/lib/theme-colors"
-import { useTranslation } from "@lumiere/i18n"
+import { useTranslation, i18n } from "@lumiere/i18n"
 import { followUpAnchorLabels } from "../lib/follow-up-anchors"
 import { chatImportInstructionMode, validateChatImportFiles, type ChatImportInitialMode } from "../lib/chat-import-files"
 import { assistantStarterIds, assistantStarters } from "./assistant-starters"
@@ -1261,11 +1261,10 @@ function AIChatConversation({
               history?.loading || history?.error || readOnly ? null : <div className={cn("flex flex-col justify-center", docked ? "py-8" : "min-h-[48vh] py-12")}>
                 <div className="mb-3 flex items-center gap-2 text-xs font-medium text-muted-foreground">
                   <span className="inline-block size-1.5 rounded-full bg-primary" aria-hidden="true" />
-                  {context?.activeView ?? "Your organization"}
+                  {context?.activeView ?? i18n.t("ui.aiAssistant.aiChatPanel.yourOrganization")}
                 </div>
                 <h3 className={docked ? "text-base font-semibold leading-6 tracking-tight text-foreground" : workspaceStyles.pageTitle}>
-                  What would you like to work on?
-                </h3>
+                  {i18n.t("ui.aiAssistant.aiChatPanel.whatWouldYouLikeToWorkOn")}</h3>
                 <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">
                   {config?.welcomeMessage || t("aiChat.emptyState.welcome")}
                 </p>
@@ -1438,7 +1437,7 @@ function AIChatConversation({
                               const isLive = src.kind === "live" || src.trust === "authoritative"
                               const isWeb = src.kind === "web"
                               const badgeLabel = isWeb
-                                ? "Web"
+                                ? t("aiChat.sourceWeb")
                                 : isLive
                                   ? t("aiChat.sourceLive")
                                   : src.kind === "activity"
@@ -1569,7 +1568,7 @@ function AIChatConversation({
                             onClick={() => void handleCopy(message.content, message.id)}
                             className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring transition-colors pointer-coarse:size-11"
                             aria-label="Copy answer"
-                            title="Copy answer"
+                            title={i18n.t("ui.aiAssistant.aiChatPanel.copyAnswer")}
                           >
                             {copiedId === message.id ? (
                               <Check className="h-3 w-3 text-success" />
@@ -1584,16 +1583,14 @@ function AIChatConversation({
                             onClick={() => handleUseAnswerInForm(message.content)}
                             className="inline-flex min-h-8 items-center rounded-md px-1 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring transition-colors pointer-coarse:min-h-11"
                           >
-                            Use in form
-                          </button>
+                            {i18n.t("ui.aiAssistant.aiChatPanel.useInForm")}</button>
                         )}
                         {message.role === "assistant" && message.metadata?.runId != null ? (
                           <a
                             href={`/ai-harness?runId=${message.metadata.runId}${message.metadata.companyId ? `&companyId=${message.metadata.companyId}` : ""}`}
                             className="inline-flex min-h-8 items-center text-xs text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11"
                           >
-                            Inspect run
-                          </a>
+                            {i18n.t("ui.aiAssistant.aiChatPanel.inspectRun")}</a>
                         ) : null}
                         {renderMessageActions?.(message)}
                         {message.metadata?.tokens != null ? (
@@ -1803,7 +1800,7 @@ function AIChatConversation({
               onKeyDown={handleKeyDown}
               placeholder={config?.placeholder || t("aiChat.placeholder")}
               rows={2}
-              aria-label="Message Lumière assistant"
+              aria-label={i18n.t("ui.aiAssistant.aiChatPanel.messageLumiReAssistant")}
               className="block field-sizing-content min-h-[50px] max-h-[180px] w-full resize-none rounded-none border-0 bg-transparent px-2 pt-2 text-sm leading-6 text-foreground shadow-none pointer-coarse:text-base placeholder:text-muted-foreground focus:outline-none focus-visible:ring-0 dark:bg-transparent"
             />
             <div className="flex min-h-10 items-center justify-between gap-2 ps-2">
@@ -1843,7 +1840,7 @@ function AIChatConversation({
                   onClick={() => void handleSend()}
                   disabled={(!input.trim() && selectedSkills.length === 0) || pending || blocked || history?.loading || slash !== null}
                   className="size-9 shrink-0 rounded-(--panel-radius) pointer-coarse:size-11"
-                  aria-label="Send message"
+                  aria-label={i18n.t("ui.aiAssistant.aiChatPanel.sendMessage")}
                 >
                   {pending ? <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" /> : <Send className="size-4" aria-hidden="true" />}
                 </Button>

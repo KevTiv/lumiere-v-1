@@ -353,7 +353,7 @@ function CalendarClientLoaded({ initialEvents, organizationId }: CalendarClientL
     action: string,
     formData: Record<string, unknown>,
   ) => {
-    if (!actionUsable(action)) throw new Error("Required data is unavailable. Refresh and try again.")
+    if (!actionUsable(action)) throw new Error(t("calendar.calendarClient.requiredDataIsUnavailableRefreshAndTryAgain"))
     if (action === "createActivity") {
       const p = toCreateActivityParams(formData)
       if (!p) throw new Error(t("calendar.errors.activityIncomplete", { defaultValue: "Complete the activity details before saving. Your entries are retained." }))

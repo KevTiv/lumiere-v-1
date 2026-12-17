@@ -1,7 +1,6 @@
 "use client"
-
+import { i18n, useTranslation } from "@lumiere/i18n"
 import { useId, useMemo, useState } from "react"
-import { useTranslation } from "@lumiere/i18n"
 import { FileUploadField } from "../components/file-upload-field"
 import { FileIdentity } from "../components/file-identity"
 import { documentRelatedRecordLabel } from "../lib/file-metadata"
@@ -65,9 +64,9 @@ export function RecordAttachmentsPanel({
   documents,
   onUpload,
   onOpen,
-  title = "Attachments",
-  emptyLabel = "No attachments yet",
-  uploadLabel = "Upload",
+  title = i18n.t("documents.attachments.title"),
+  emptyLabel = i18n.t("documents.attachments.empty"),
+  uploadLabel = i18n.t("documents.browser.upload"),
   disabled,
   dataState,
 }: RecordAttachmentsPanelProps) {
@@ -141,17 +140,17 @@ export function RecordAttachmentsPanel({
 
       <div className="grid gap-2 @lg/attachments:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @lg/attachments:items-start">
         <div className="min-w-0 space-y-1">
-          <Label htmlFor={`${inputId}-name`}>Name</Label>
+          <Label htmlFor={`${inputId}-name`}>{i18n.t("settings.ai.name")}</Label>
           <Input
             id={`${inputId}-name`}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Attachment name"
+            placeholder={i18n.t("ui.documents.recordAttachmentsPanel.attachmentName")}
             disabled={disabled || pending}
           />
         </div>
         <div className="min-w-0 space-y-1">
-          <Label htmlFor={`${inputId}-file`}>File</Label>
+          <Label htmlFor={`${inputId}-file`}>{i18n.t("documents.forms.newDocument.fields.file")}</Label>
           <FileUploadField
             id={`${inputId}-file`}
             accept={DOCUMENT_FILE_ACCEPT}
@@ -184,7 +183,7 @@ export function RecordAttachmentsPanel({
             }
           }}
         >
-          {pending ? "Uploading…" : uploadLabel}
+          {pending ? i18n.t("documents.browser.uploading") : uploadLabel}
         </Button>
       </div>
       {error ? (

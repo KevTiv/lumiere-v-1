@@ -1,3 +1,4 @@
+import { i18n } from "@lumiere/i18n"
 import { sha256Hex } from "./document-blob-upload"
 import type { ExpenseCaptureOutboxItem, ExpenseCaptureReceipt } from "./expense-capture-outbox"
 
@@ -41,7 +42,7 @@ type ReceiptOwner = Parameters<typeof receiptStorageKey>[1]
 
 export async function storeExpenseReceipt(organizationId: string, item: ReceiptOwner, file: File): Promise<string> {
   const key = receiptStorageKey(organizationId, item)
-  if (!item.receipt || !captureFileMatches(file, item.receipt)) throw new Error("Select the original receipt file with the same name, size, type, and modification time")
+  if (!item.receipt || !captureFileMatches(file, item.receipt)) throw new Error(i18n.t("expenses.useGenericExpenseCreate.selectTheOriginalReceiptFileWithTheSameNameSizeType"))
   const fingerprint = await sha256Hex(file)
   if (item.receipt.fingerprint && item.receipt.fingerprint !== fingerprint) {
     throw new Error("The selected file does not match the original receipt")

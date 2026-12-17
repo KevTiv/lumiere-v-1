@@ -1,4 +1,6 @@
 "use client"
+import { i18n, useTranslation } from "@lumiere/i18n"
+
 
 import type { ReactNode } from "react"
 import { Fragment, createContext, useContext } from "react"
@@ -97,6 +99,7 @@ export function DashboardHeader({
   historyCoverage,
   historyCoverageDates,
 }: DashboardHeaderProps) {
+  useTranslation()
   const trailing = useContext(HeaderTrailingContext)
   const hasPrimaryAction = primaryAction != null && primaryAction !== false
   const resolvedActions = (actions ?? []).map((action) => ({

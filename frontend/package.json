@@ -10,7 +10,7 @@
     "contracts:check-dashboard-scope": "node ../scripts/generate-dashboard-source-scope.mjs --check",
     "states:generate": "node scripts/generate-state-registry.mjs && node scripts/generate-state-labels.mjs",
     "states:check": "node scripts/check-state-usage.mjs && node --test scripts/generate-state-registry.test.mjs scripts/check-state-usage.test.mjs && pnpm --filter @lumiere/erp-shared exec node --import tsx --test ../i18n/tests/state-labels.test.ts",
-    "i18n:check": "pnpm states:check && node scripts/check-json-duplicate-keys.mjs && node scripts/check-i18n-keys.mjs && node scripts/check-i18n-locales.mjs && node scripts/build-kinyarwanda-loanwords.mjs --check",
+    "i18n:check": "pnpm states:check && node scripts/check-json-duplicate-keys.mjs && node scripts/check-i18n-keys.mjs --self-test && node scripts/check-i18n-keys.mjs && node scripts/check-i18n-locales.mjs && node scripts/build-kinyarwanda-loanwords.mjs --check",
     "i18n:loanwords": "node scripts/build-kinyarwanda-loanwords.mjs",
     "i18n:coverage": "node scripts/check-i18n-locales.mjs",
     "i18n:check-json": "node scripts/check-json-duplicate-keys.mjs",
@@ -29,7 +29,8 @@
     "mobile": "pnpm --filter mobile start",
     "stdb:generate": "make -C .. generate-stdb-ts-sdk",
     "build": "turbo run build",
-    "typecheck": "turbo run typecheck"
+    "typecheck": "turbo run typecheck",
+    "i18n:audit-ui": "node scripts/audit-ui-text.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

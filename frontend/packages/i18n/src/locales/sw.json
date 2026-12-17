@@ -670,7 +670,21 @@
     "search": "Tafuta moduli na rekodi",
     "nextRecord": "Rekodi inayofuata",
     "previousRecord": "Rekodi iliyotangulia",
-    "recordPager": "Kurasa za rekodi"
+    "recordPager": "Kurasa za rekodi",
+    "ui": {
+      "page": {
+        "firstOrganization": "Shirika la kwanza",
+        "surfaceNotAdmittedYet": "Sehemu hii bado haijaruhusiwa",
+        "thisWorkspaceRemainsHiddenUntilItsRequiredProduct": "Eneo hili la kazi litabaki limefichwa hadi ushahidi unaohitajika wa bidhaa ukubaliwe. Kulificha hakuondoi uwezo huu kwenye orodha ya kazi za kuunganisha mfumo.",
+        "returnToFinance": "Rudi kwenye Fedha",
+        "lumiereWorkspace": "Eneo la kazi la Lumière",
+        "workspaceNotYetAvailable": "Eneo hili la kazi bado halipatikani",
+        "workspaceNotEnabled": "Eneo hili bado halijawezeshwa kwa shirika lako. Unaweza kurudi kwenye maeneo yako ya kazi ya fedha yaliyo hai ili kuendelea kufanya kazi."
+      },
+      "providers": {
+        "authorizationStateIsUnavailableReloadToTryAgain": "Hali ya ruhusa haipatikani. Pakia ukurasa upya ili ujaribu tena."
+      }
+    }
   },
   "recordGraph": {
     "view": "Mwonekano wa mchoro",
@@ -1234,7 +1248,89 @@
     "summary": "Muhtasari",
     "viewAll": "Tazama zote",
     "moreActions": "Vitendo zaidi",
-    "reference": "Rejeleo"
+    "reference": "Rejeleo",
+    "builtIn": {
+      "navigationCatalog": {
+        "groups": {
+          "aISkills": {
+            "label": "Ujuzi wa AI"
+          },
+          "approvals": {
+            "label": "Maidhinisho"
+          },
+          "aIApprovals": {
+            "label": "Maidhinisho ya AI"
+          }
+        }
+      },
+      "storedDashboardResolver": {
+        "applyDomain": {
+          "thisWidgetHasAnInvalidPersistedFilter": {
+            "message": "Ufafanuzi wa kichujio kilichohifadhiwa cha wijeti hii si sahihi."
+          }
+        },
+        "parseBinding": {
+          "thisWidgetHasAnInvalidTimeOr": {
+            "message": "Uunganishaji wa muda au kipimo wa wijeti hii si sahihi."
+          }
+        },
+        "parseSortOrder": {
+          "theWidgetSortOrderMustBeA": {
+            "message": "Mpangilio wa upangaji wa wijeti lazima uwe mfuatano wa JSON."
+          },
+          "theWidgetSortOrderMustContainOne": {
+            "message": "Mpangilio wa upangaji wa wijeti lazima uwe na sehemu moja."
+          },
+          "theWidgetSortDirectionMustBeAsc": {
+            "message": "Mwelekeo wa upangaji wa wijeti lazima uwe asc au desc."
+          },
+          "theWidgetSortOrderIsNotValid": {
+            "message": "Mpangilio wa upangaji wa wijeti si JSON sahihi."
+          }
+        },
+        "applyTimeRange": {
+          "thisWidgetDoesNotDeclareATime": {
+            "message": "Wijeti hii haijabainisha sehemu ya muda kwa kipindi kilichochaguliwa."
+          }
+        },
+        "applyMeasureCompleteness": {
+          "thisWidgetDoesNotDeclareTheMeasure": {
+            "message": "Wijeti hii haijabainisha kipimo kinachotumiwa katika ujumlishaji wake."
+          }
+        },
+        "resolveStoredDashboard": {
+          "theWidgetHasNoDataSource": {
+            "message": "Wijeti haina chanzo cha data."
+          },
+          "aChartWidgetRequiresAGroupByField": {
+            "message": "Wijeti ya chati inahitaji sehemu ya kupanga data katika vikundi."
+          }
+        }
+      },
+      "runtimeFormConfig": {
+        "mergeRuntimeFormConfig": {
+          "runtimeExtraFields": {
+            "title": "Sehemu za ziada"
+          }
+        }
+      }
+    },
+    "ui": {
+      "orderHandoffLinks": {
+        "noLinkedRecordsYet": "Bado hakuna rekodi zilizounganishwa",
+        "paymentRelationIsUnavailable": "Uhusiano wa malipo haupatikani",
+        "paymentRelationFailedItsIdentityCheck": "Uhusiano wa malipo haukufaulu ukaguzi wa utambulisho"
+      }
+    },
+    "recordLinks": {
+      "noDeliveriesOrInvoices": "Bado hakuna uwasilishaji au ankara",
+      "recordNumber": "{{label}} #{{id}}",
+      "openBalance": " · kiasi kilichobaki {{amount}}",
+      "returnNumber": "Marejesho #{{id}}",
+      "paymentNumber": "Malipo #{{id}}",
+      "delivery": "Uwasilishaji",
+      "invoice": "Ankara"
+    }
   },
   "navigation": {
     "overview": "Muhtasari",
@@ -1285,7 +1381,9 @@
       "current": "Inatumika",
       "selectCompany": "Chagua kampuni",
       "singleCompany": "Kampuni",
-      "loading": "Inapakia kampuni…"
+      "loading": "Inapakia kampuni…",
+      "unnamedCompany": "Kampuni #{{id}}",
+      "company": "Kampuni"
     },
     "groups": {
       "analytics": "Uchanganuzi",

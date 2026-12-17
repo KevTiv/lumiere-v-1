@@ -1,5 +1,6 @@
 "use client"
 
+import { i18n as rootI18n, useTranslation as useRootTranslation } from "@lumiere/i18n"
 import Link from "next/link"
 
 import { accountMoveHref, accountPaymentHref, returnOrderHref, saleOrderHref, stockPickingHref } from "@lumiere/erp-shared/record-links"
@@ -9,8 +10,9 @@ import type { CrossRecordLinks as Result } from "@lumiere/query-hooks/hooks/cros
 export { saleOrderHref as orderHref, stockPickingHref as pickingHref, accountMoveHref as invoiceHref }
 /** Read-only cross-record navigation shares the handoff presentation owner. */
 export function CrossRecordLinks({
-  result, testIdPrefix, emptyLabel = "No linked records yet",
+  result, testIdPrefix, emptyLabel = rootI18n.t("common.ui.orderHandoffLinks.noLinkedRecordsYet"),
 }: { result: Result; testIdPrefix: string; emptyLabel?: string }) {
+  useRootTranslation()
   if (result.status !== "ready") {
     return <p role="alert" className="text-xs text-destructive" data-testid={`${testIdPrefix}-${result.status}`}>{result.reason}</p>
   }
@@ -59,8 +61,8 @@ function handoffToneDot(state?: string): string {
  * each surface's links addressable (`{prefix}-picking-{id}`, `{prefix}-invoice-{id}`).
  */
 export function OrderHandoffLinks({
-  handoffs, testIdPrefix, emptyLabel = "No deliveries or invoices yet",
-  pickingLabel = "Delivery", invoiceLabel = "Invoice",
+  handoffs, testIdPrefix, emptyLabel,
+  pickingLabel, invoiceLabel,
 }: {
   handoffs: OrderHandoffs
   testIdPrefix: string
@@ -68,8 +70,9 @@ export function OrderHandoffLinks({
   pickingLabel?: string
   invoiceLabel?: string
 }) {
+  useRootTranslation()
   if (handoffs.pickings.length === 0 && handoffs.invoices.length === 0 && (handoffs.returns?.length ?? 0) === 0 && (handoffs.payments?.length ?? 0) === 0) {
-    return <span className="text-xs text-muted-foreground" data-testid={`${testIdPrefix}-none`}>{emptyLabel}</span>
+    return <span className="text-xs text-muted-foreground" data-testid={`${testIdPrefix}-none`}>{emptyLabel ?? rootI18n.t("common.recordLinks.noDeliveriesOrInvoices")}</span>
   }
   const pillClass =
     "inline-flex items-center gap-1.5 rounded-md border border-border/70 bg-background px-2.5 py-1 text-xs shadow-2xs transition-colors hover:border-border hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
@@ -79,7 +82,7 @@ export function OrderHandoffLinks({
         <li key={`p${picking.id}`}>
           <Link className={pillClass} href={stockPickingHref(picking.id)} data-testid={`${testIdPrefix}-picking-${picking.id}`}>
             <span className={`size-1.5 shrink-0 rounded-full ${handoffToneDot(picking.state)}`} aria-hidden="true" />
-            <span className="font-mono font-medium text-foreground">{picking.name || `${pickingLabel} #${picking.id}`}</span>
+            <span className="font-mono font-medium text-foreground">{picking.name || rootI18n.t("common.recordLinks.recordNumber", { label: pickingLabel ?? rootI18n.t("common.recordLinks.delivery"), id: picking.id })}</span>
             <span className="text-muted-foreground">{picking.state}</span>
           </Link>
         </li>
@@ -88,9 +91,9 @@ export function OrderHandoffLinks({
         <li key={`i${invoice.id}`}>
           <Link className={pillClass} href={accountMoveHref(invoice.id)} data-testid={`${testIdPrefix}-invoice-${invoice.id}`}>
             <span className={`size-1.5 shrink-0 rounded-full ${handoffToneDot(invoice.state)}`} aria-hidden="true" />
-            <span className="font-mono font-medium text-foreground">{invoice.name || `${invoiceLabel} #${invoice.id}`}</span>
+            <span className="font-mono font-medium text-foreground">{invoice.name || rootI18n.t("common.recordLinks.recordNumber", { label: invoiceLabel ?? rootI18n.t("common.recordLinks.invoice"), id: invoice.id })}</span>
             <span className="tabular-nums text-muted-foreground">
-              {invoice.state}{invoice.residual != null && invoice.residual > 0 ? ` · open ${invoice.residual.toFixed(2)}` : ""}
+              {invoice.state}{invoice.residual != null && invoice.residual > 0 ? rootI18n.t("common.recordLinks.openBalance", { amount: invoice.residual.toFixed(2) }) : ""}
             </span>
           </Link>
         </li>
@@ -99,7 +102,7 @@ export function OrderHandoffLinks({
         <li key={`r${returned.id}`}>
           <Link className={pillClass} href={returnOrderHref(returned.id)} data-testid={`${testIdPrefix}-return-${returned.id}`}>
             <span className={`size-1.5 shrink-0 rounded-full ${handoffToneDot(returned.state)}`} aria-hidden="true" />
-            <span className="font-mono font-medium text-foreground">{returned.name || `Return #${returned.id}`}</span>
+            <span className="font-mono font-medium text-foreground">{returned.name || rootI18n.t("common.recordLinks.returnNumber", { id: returned.id })}</span>
             <span className="text-muted-foreground">{returned.state}</span>
           </Link>
         </li>
@@ -108,7 +111,7 @@ export function OrderHandoffLinks({
         <li key={`pay${payment.id}`}>
           <Link className={pillClass} href={accountPaymentHref(payment.id)} data-testid={`${testIdPrefix}-payment-${payment.id}`}>
             <span className={`size-1.5 shrink-0 rounded-full ${handoffToneDot(payment.state)}`} aria-hidden="true" />
-            <span className="font-mono font-medium text-foreground">{payment.name || `Payment #${payment.id}`}</span>
+            <span className="font-mono font-medium text-foreground">{payment.name || rootI18n.t("common.recordLinks.paymentNumber", { id: payment.id })}</span>
             <span className="text-muted-foreground">{payment.state}</span>
           </Link>
         </li>
@@ -116,8 +119,8 @@ export function OrderHandoffLinks({
       {handoffs.paymentNotice ? (
         <li role="alert" data-testid={`${testIdPrefix}-payment-${handoffs.paymentNotice}`} className="text-xs text-amber-700 dark:text-amber-300">
           {handoffs.paymentNotice === "relation_unavailable"
-            ? "Payment relation is unavailable"
-            : "Payment relation failed its identity check"}
+            ? rootI18n.t("common.ui.orderHandoffLinks.paymentRelationIsUnavailable")
+            : rootI18n.t("common.ui.orderHandoffLinks.paymentRelationFailedItsIdentityCheck")}
         </li>
       ) : null}
     </ul>

@@ -2,6 +2,7 @@
 
 import { useMemo } from "react"
 import { useTranslation } from "@lumiere/i18n"
+import type { TFunction } from "i18next"
 import { useErpSession } from "@lumiere/erp-session"
 import { hasValidOrganizationId } from "@/lib/org-scoped"
 import type { AuditLog } from "@lumiere/stdb/types"
@@ -34,28 +35,29 @@ function actionPillClass(action: string): string {
   )
 }
 
-function formatRelativeTime(iso: string): string {
+function formatRelativeTime(iso: string, t: TFunction): string {
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return iso
   const diffMs = Date.now() - date.getTime()
   const diffSec = Math.floor(diffMs / 1000)
-  if (diffSec < 60) return "just now"
+  if (diffSec < 60) return t("ui.entityViews.recordAuditTab.justNow")
   const diffMin = Math.floor(diffSec / 60)
-  if (diffMin < 60) return `${diffMin}m ago`
+  if (diffMin < 60) return t("ui.entityViews.recordAuditTab.minutesAgo", { count: diffMin })
   const diffHr = Math.floor(diffMin / 60)
-  if (diffHr < 24) return `${diffHr}h ago`
+  if (diffHr < 24) return t("ui.entityViews.recordAuditTab.hoursAgo", { count: diffHr })
   const diffDay = Math.floor(diffHr / 24)
-  if (diffDay < 30) return `${diffDay}d ago`
+  if (diffDay < 30) return t("ui.entityViews.recordAuditTab.daysAgo", { count: diffDay })
   return date.toLocaleDateString()
 }
 
 function actorDisplayLabel(
   raw: unknown,
   labelMap: ReadonlyMap<string, string>,
+  t: TFunction,
 ): string {
-  if (raw == null) return "System"
+  if (raw == null) return t("ui.entityViews.recordAuditTab.system")
   const label = resolveIdentityLabel(raw, labelMap)
-  return label === "—" ? "System" : label
+  return label === "—" ? t("ui.entityViews.recordAuditTab.system") : label
 }
 
 /** Project only the canonical audit fields consumed here, retaining legacy wire aliases. */
@@ -101,16 +103,16 @@ export function LegacyRecordAuditTab({ tableName, recordId, className }: RecordA
           action,
           details,
           iso,
-          actorLabel: actorDisplayLabel(actor, identityLabelMap),
+          actorLabel: actorDisplayLabel(actor, identityLabelMap, t),
         }
       })
       .sort((a, b) => new Date(b.iso).getTime() - new Date(a.iso).getTime())
-  }, [auditQuery.data, recordIdStr, tableNorm, identityLabelMap])
+  }, [auditQuery.data, recordIdStr, tableNorm, identityLabelMap, t])
 
   if (!orgReady) {
     return (
       <p className="text-sm text-muted-foreground">
-        Sign in to view audit history.
+        {t("ui.entityViews.recordAuditTab.signInToViewAuditHistory")}
       </p>
     )
   }
@@ -153,20 +155,20 @@ export function LegacyRecordAuditTab({ tableName, recordId, className }: RecordA
               variant="outline"
               className={cn("text-xs font-medium", actionPillClass(entry.action))}
             >
-              {entry.action || "EVENT"}
+              {entry.action || t("ui.entityViews.recordAuditTab.event")}
             </Badge>
             <time
               className="text-xs text-muted-foreground tabular-nums"
               dateTime={entry.iso}
               title={new Date(entry.iso).toLocaleString()}
             >
-              {formatRelativeTime(entry.iso)}
+              {formatRelativeTime(entry.iso, t)}
             </time>
           </div>
           {entry.details ? (
             <p className="text-sm text-foreground">{entry.details}</p>
           ) : null}
-          <p className="text-xs text-muted-foreground">by {entry.actorLabel}</p>
+          <p className="text-xs text-muted-foreground">{t("ui.entityViews.recordAuditTab.by")} {entry.actorLabel}</p>
         </li>
       ))}
     </ul>

@@ -3,7 +3,7 @@
 import { Table, TableBody } from "../components/table"
 
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react"
-import { useTranslation } from "@lumiere/i18n"
+import { useTranslation, i18n } from "@lumiere/i18n"
 import { DOCUMENT_FILE_ACCEPT } from "@lumiere/erp-shared/document-file-profile"
 import {
   ChevronRight,
@@ -413,7 +413,7 @@ export function FileBrowser({
                       <span className={cn("flex h-10 w-10 items-center justify-center rounded-lg", FOLDER_TILES[index % FOLDER_TILES.length])}>
                         <Folder className="h-5 w-5" aria-hidden />
                       </span>
-                      {folder.isFavorite ? <Star className="h-4 w-4 fill-warning text-warning" aria-label="Favorite" /> : null}
+                      {folder.isFavorite ? <Star className="h-4 w-4 fill-warning text-warning" aria-label={i18n.t("documents.page.favorite")} /> : null}
                     </div>
                     <div className="min-w-0">
                       <p className="text-sm font-medium [overflow-wrap:anywhere]">{folder.name}</p>
@@ -591,12 +591,13 @@ export function FileBrowser({
 }
 
 function FileFlags({ file, className }: { file: FileBrowserFile; className?: string }) {
+  useTranslation()
   if (!file.isLocked && !file.isShared && !file.isFavorite) return null
   return (
     <span className={cn("flex shrink-0 items-center gap-1 text-muted-foreground", className)}>
-      {file.isFavorite ? <Star className="h-3.5 w-3.5 fill-warning text-warning" aria-label="Favorite" /> : null}
-      {file.isShared ? <Share2 className="h-3.5 w-3.5" aria-label="Shared" /> : null}
-      {file.isLocked ? <Lock className="h-3.5 w-3.5" aria-label="Locked" /> : null}
+      {file.isFavorite ? <Star className="h-3.5 w-3.5 fill-warning text-warning" aria-label={i18n.t("documents.page.favorite")} /> : null}
+      {file.isShared ? <Share2 className="h-3.5 w-3.5" aria-label={i18n.t("documents.page.shared")} /> : null}
+      {file.isLocked ? <Lock className="h-3.5 w-3.5" aria-label={i18n.t("documents.page.locked")} /> : null}
     </span>
   )
 }

@@ -1,4 +1,6 @@
 "use client"
+import { i18n, useTranslation } from "@lumiere/i18n"
+
 
 import { Check } from "lucide-react"
 
@@ -32,11 +34,12 @@ export interface StatusBarProps {
  * one is highlighted, and the rest are muted. Preserves all data-testid & data-state contracts.
  */
 export function StatusBar({ steps, current, terminal, className }: StatusBarProps) {
+  useTranslation()
   const currentIndex = terminal ? -1 : steps.findIndex((step) => step.id === current)
 
   return (
     <ol
-      aria-label="Status"
+      aria-label={i18n.t("settings.import.status")}
       data-testid="status-bar"
       className={cn(
         "inline-flex max-w-full flex-wrap items-center gap-1 text-xs [overflow-wrap:anywhere]",

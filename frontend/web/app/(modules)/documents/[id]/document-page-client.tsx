@@ -7,7 +7,7 @@ import { useErpSession } from '@lumiere/erp-session';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Eye, Layers, MoreHorizontal, PenLine } from 'lucide-react';
-import { useTranslation } from '@lumiere/i18n';
+import { i18n, useTranslation } from '@lumiere/i18n';
 import {
   Button,
   EntityDetail,
@@ -133,15 +133,15 @@ export function DocumentPageClient(props: DocumentPageClientProps) {
 function editDocumentForm(row: Row): FormConfig {
   return {
     id: 'edit-document',
-    title: 'Update document',
-    submitLabel: 'Update document',
+    title: i18n.t("documents.documentPageClient.updateDocument"),
+    submitLabel: i18n.t("documents.documentPageClient.updateDocument"),
     sections: [
       {
         id: 'document',
         fields: [
-          { id: 'doc-name', name: 'name', type: 'text', label: 'Name', required: true, defaultValue: String(row.name ?? ''), width: 'full' },
-          { id: 'doc-description', name: 'description', type: 'textarea', label: 'Description', defaultValue: String(row.description ?? ''), rows: 3, width: 'full' },
-          { id: 'doc-favorite', name: 'isFavorite', type: 'checkbox', label: 'Favorite', defaultValue: Boolean(row.isFavorite), width: '1/2' },
+          { id: 'doc-name', name: 'name', type: 'text', label: i18n.t("documents.documents.columns.name"), required: true, defaultValue: String(row.name ?? ''), width: 'full' },
+          { id: 'doc-description', name: 'description', type: 'textarea', label: i18n.t("documents.documents.columns.description"), defaultValue: String(row.description ?? ''), rows: 3, width: 'full' },
+          { id: 'doc-favorite', name: 'isFavorite', type: 'checkbox', label: i18n.t("documents.documents.columns.isFavorite"), defaultValue: Boolean(row.isFavorite), width: '1/2' },
         ],
       },
     ],
@@ -151,8 +151,8 @@ function editDocumentForm(row: Row): FormConfig {
 function moveDocumentForm(row: Row, folders: Array<{ value: string; label: string }>, rootLabel: string): FormConfig {
   return {
     id: 'move-document',
-    title: 'Move to folder',
-    submitLabel: 'Move',
+    title: i18n.t("documents.page.move"),
+    submitLabel: i18n.t("ui.stock3d.details.move"),
     sections: [
       {
         id: 'move',
@@ -161,7 +161,7 @@ function moveDocumentForm(row: Row, folders: Array<{ value: string; label: strin
             id: 'doc-folder',
             name: 'folderId',
             type: 'select',
-            label: 'Folder',
+            label: i18n.t("documents.forms.newDocument.fields.folderId"),
             required: true,
             defaultValue: row.folderId == null ? '__root__' : String(row.folderId),
             options: [{ value: '__root__', label: rootLabel }, ...folders],
@@ -176,12 +176,12 @@ function moveDocumentForm(row: Row, folders: Array<{ value: string; label: strin
 function legalHoldForm(): FormConfig {
   return {
     id: 'document-legal-hold',
-    title: 'Apply legal hold',
-    submitLabel: 'Apply hold',
+    title: i18n.t("documents.documentPageClient.applyLegalHold"),
+    submitLabel: i18n.t("documents.documentPageClient.applyHold"),
     sections: [
       {
         id: 'hold',
-        fields: [{ id: 'hold-reason', name: 'reason', type: 'textarea', label: 'Reason', required: true, rows: 3, width: 'full' }],
+        fields: [{ id: 'hold-reason', name: 'reason', type: 'textarea', label: i18n.t("documents.page.holdReason"), required: true, rows: 3, width: 'full' }],
       },
     ],
   };
@@ -204,7 +204,7 @@ function requestSignatureForm(t: ReturnType<typeof useTranslation>['t']): FormCo
             name: 'provider',
             type: 'text',
             label: t('documents.page.signatureProvider', { defaultValue: 'Provider' }),
-            placeholder: 'DocuSign',
+            placeholder: i18n.t("documents.documentPageClient.docuSign"),
             required: true,
             width: '1/2',
           },
@@ -509,7 +509,7 @@ function DocumentPageLoaded({
         throw new Error(t('documents.page.holdStatusChanged', { defaultValue: 'Legal hold status changed or is unavailable. Check the current status and try again.' }));
       }
       await releaseLegalHold.mutateAsync({ holdId: activeHold.id as bigint | number | string, metadata: note || undefined });
-      showWorkflowToast({ kind: 'success', title: 'Legal hold released', description: label });
+      showWorkflowToast({ kind: 'success', title: t("documents.documentPageClient.legalHoldReleased"), description: label });
     });
   };
 
@@ -543,7 +543,7 @@ function DocumentPageLoaded({
         });
       } else if (formAction === 'uploadVersion') {
         const file = firstFileFromFormValue(formData.file);
-        if (!file) throw new Error('Select a file to upload');
+        if (!file) throw new Error(t("documents.documentPageClient.selectAFileToUpload"));
         const residency = typeof document.residencyRegion === 'string' ? document.residencyRegion : undefined;
         uploads.assertCurrent("version");
         const receipt = await uploads.submit(file, {
@@ -555,7 +555,7 @@ function DocumentPageLoaded({
         await setRetention.mutateAsync({ documentId: id, params: toSetDocumentRetentionParams(formData) });
       } else if (formAction === 'move') {
         const params = moveDocumentParams(formData.folderId);
-        if (!params) throw new Error('Select a folder');
+        if (!params) throw new Error(t("documents.documentPageClient.selectAFolder"));
         if (params.folderId !== null && !folders.some((folder) => String(folder.id) === params.folderId)) throw new Error('Select an available folder');
         await moveDocument.mutateAsync({ kind: 'moveDocument', id, folderId: params.folderId });
       } else if (formAction === 'legalHold') {
@@ -563,9 +563,9 @@ function DocumentPageLoaded({
           throw new Error(t('documents.page.holdStatusChanged', { defaultValue: 'Legal hold status changed or is unavailable. Check the current status and try again.' }));
         }
         const reason = legalHoldReason(formData.reason);
-        if (!reason) throw new Error('A reason is required');
+        if (!reason) throw new Error(t("documents.documentPageClient.aReasonIsRequired"));
         await applyLegalHold.mutateAsync({ documentId: id, reason });
-        showWorkflowToast({ kind: 'success', title: 'Legal hold', description: label });
+        showWorkflowToast({ kind: 'success', title: t("documents.page.legalHold"), description: label });
       } else if (formAction === 'requestSignature') {
         const result = toSignatureRequestParams(formData);
         if (!result.ok) {
@@ -730,7 +730,7 @@ function DocumentPageLoaded({
                   <DropdownMenuItem
                     disabled={busy}
                     data-testid={isLocked ? 'document-action-unlock' : 'document-action-lock'}
-                    onSelect={() => void run(isLocked ? 'Unlock' : 'Lock', () =>
+                    onSelect={() => void run(isLocked ? t("documents.page.unlock") : t("documents.page.lock"), () =>
                       isLocked ? unlockDocument.mutateAsync(id) : lockDocument.mutateAsync(id),
                     )}
                   >

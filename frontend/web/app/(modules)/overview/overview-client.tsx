@@ -351,7 +351,7 @@ function OverviewClientLoaded({
       draftBills={movesState ?? ownerControlLoop.draftBills}
       expenseApprovals={resourceStatusLabel(overviewResourceStatus(expenseApprovalsQuery))
         ?? ((expenseApprovalsQuery.data ?? []).some((row) => !(Number(row.companyId ?? row.company_id) > 0))
-          ? "Scope unavailable"
+          ? t("overview.overviewClient.scopeUnavailable")
           : (expenseApprovalsQuery.data ?? []).filter((row) => matchesCompany(row, operatingCompanyId)).length)}
       overdueInvoices={movesState ?? ownerControlLoop.overdueInvoices}
       unreconciledPayments={paymentsState ?? ownerControlLoop.unreconciledPayments}
@@ -429,13 +429,13 @@ function OverviewClientLoaded({
       {invalidPeriod && <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive"><p>{salesState}</p><Button type="button" variant="outline" onClick={() => setTimeRange("all")}>{t("common.historyPeriod.clear", { defaultValue: "Clear date range" })}</Button></div>}
       {isHydrated ? (
         <div ref={dashboardGridRef} data-testid="overview-dashboard" className="flex flex-col gap-(--group-gap)">
-          <section aria-label="Dashboard resource status" data-testid="overview-resource-status" className="space-y-1 text-sm">
+          <section aria-label={t("overview.overviewClient.dashboardResourceStatus")} data-testid="overview-resource-status" className="space-y-1 text-sm">
             {Object.entries(resourceStates).flatMap(([resource, state]) => {
               const label = resourceStatusLabel(state)
               return label ? [<p key={resource} data-resource={resource} data-state={state}>{resource}: {label}</p>] : []
             })}
           </section>
-          {salesState ? <p data-testid="overview-sales-trend-state">Sales trend: {salesState}</p> : null}
+          {salesState ? <p data-testid="overview-sales-trend-state">{t("overview.overviewClient.salesTrend")} {salesState}</p> : null}
           <ModulePageComposition
             moduleId="overview"
             pageId="dashboard"

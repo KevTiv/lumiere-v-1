@@ -237,7 +237,7 @@ export function PurchasingOpsSod({
                     }}
                   >
                     <span className="min-w-0 truncate text-foreground">
-                      {String(row.name ?? `PO-${id}`)}
+                      {String(row.name ?? t("purchasing.purchasingOpsSod.pO", { value1: id }))}
                     </span>
                     <span className="shrink-0 tabular-nums text-muted-foreground">
                       {Number(

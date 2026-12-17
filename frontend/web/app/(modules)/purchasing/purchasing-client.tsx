@@ -22,7 +22,7 @@ import { useModuleTab } from "@/hooks/use-module-tab"
 import { useSearchParams } from "next/navigation"
 import { listRouteFromQuery, recordHrefWithListRoute } from "@/lib/record-list-route"
 import { moduleTabHref } from "@lumiere/erp-shared/record-links"
-import { useTranslation } from "@lumiere/i18n"
+import { i18n, useTranslation } from "@lumiere/i18n"
 import { toast } from "sonner"
 import { useErpSession } from "@lumiere/erp-session"
 import { useAuthorizedPeople } from "@/lib/use-authorized-people"
@@ -254,7 +254,7 @@ function draftLandedCostRowsToSelectOptions(
     .filter(isLandedCostDraft)
     .map((row) => ({
       value: String(row.id),
-      label: String(row.description ?? `Landed cost ${row.id}`),
+      label: String(row.description ?? i18n.t("purchasing.purchasingClient.landedCost", { value1: row.id })),
     }))
 }
 
@@ -476,10 +476,10 @@ function PurchasingClientLoaded({
   const contactsReferenceStatus = contactsQuery.status === "success"
     ? undefined
     : initialContactsState?.status === "denied"
-      ? "Access denied"
+      ? t("aiHarness.reviewQueue.accessDenied")
       : contactsQuery.status === "error" || initialContactsState?.status === "unavailable"
-        ? "Unavailable"
-        : "Loading"
+        ? t("purchasing.purchasingClient.unavailable")
+        : t("purchasing.purchasingClient.loading")
   const pricelistsRead = moduleCollection(usePricelists(orgId, initialPricelists))
   const pricelists = pricelistsRead.rows
   const productsRead = moduleCollection(useProducts(orgId, initialProducts))
@@ -769,9 +769,9 @@ function PurchasingClientLoaded({
           required: true,
           defaultValue: "medium",
           options: [
-            { value: "low", label: "Low" },
-            { value: "medium", label: "Medium" },
-            { value: "high", label: "High" },
+            { value: "low", label: t("purchasing.configuration.risk.low") },
+            { value: "medium", label: t("purchasing.configuration.risk.medium") },
+            { value: "high", label: t("purchasing.configuration.risk.high") },
           ],
         },
       ],
@@ -940,7 +940,7 @@ function PurchasingClientLoaded({
 
   const vendorFieldOptions = useMemo(() => {
     if (contactsReferenceStatus) {
-      return [{ value: "", label: `Contacts: ${contactsReferenceStatus}`, disabled: true }]
+      return [{ value: "", label: t("purchasing.purchasingClient.contactsStatus", { status: contactsReferenceStatus }), disabled: true }]
     }
     const fromApi = contactRowsToVendorSelectOptions(allContacts)
     if (fromApi.length > 0) return fromApi
@@ -1104,7 +1104,7 @@ function PurchasingClientLoaded({
             organizationId={orgId}
             resModel="purchase_order"
             resId={BigInt(String(record.id))}
-            title="Attachments"
+            title={t("purchasing.order.attachments")}
           />
         ),
       },
@@ -1241,7 +1241,7 @@ function PurchasingClientLoaded({
       rfqBids: submittedBids.map((row) => ({
         value: String(row.id ?? ""),
         rfqId: String(row.rfqId ?? row.rfq_id ?? ""),
-        label: `Bid ${String(row.id ?? "")} · Vendor ${String(row.partnerId ?? row.partner_id ?? "")} · ${String(row.priceUnit ?? row.price_unit ?? "")}`,
+        label: t("purchasing.purchasingClient.bidVendorPrice", { bid: String(row.id ?? ""), vendor: String(row.partnerId ?? row.partner_id ?? ""), price: String(row.priceUnit ?? row.price_unit ?? "") }),
       })),
       vendors: vendorFieldOptions.filter((option) => option.value !== ""),
       products: productFieldOptions.filter((option) => option.value !== ""),
@@ -1270,6 +1270,7 @@ function PurchasingClientLoaded({
       purchaseJournalFieldOptions,
       expenseAccountFieldOptions,
       payableAccountFieldOptions,
+      t,
     ])
 
   const entityLabels = useMemo(
@@ -2529,7 +2530,7 @@ function PurchasingClientLoaded({
           ...order,
           state: purchaseOrderState.id(order.state) ?? "",
           invoiceStatus: purchaseInvoiceStatus.id(order.invoiceStatus ?? order.invoice_status) ?? "",
-          fulfillmentLabel: dropship ? "Dropship" : "Standard",
+          fulfillmentLabel: dropship ? t("purchasing.purchasingClient.dropship") : t("purchasing.purchasingClient.standard"),
           dropshipSaleOrderRef: saleOrderId,
           originDisplay:
             dropship && saleOrderId
@@ -2537,7 +2538,7 @@ function PurchasingClientLoaded({
               : String(order.origin ?? ""),
         }
       }),
-    [orders],
+    [orders, t],
   )
 
   const data = useMemo(
@@ -2628,7 +2629,7 @@ function PurchasingClientLoaded({
     formData: Record<string, unknown>,
   ) => {
     const invalidInput = () => new Error(t("purchasing.forms.refinement.invalidInput", { defaultValue: "Check the required choices and entered values. Your entries have been retained." }))
-    if (!tabUsable(actionTabs[action])) throw new Error("Required data is unavailable. Refresh and try again.")
+    if (!tabUsable(actionTabs[action])) throw new Error(t("calendar.calendarClient.requiredDataIsUnavailableRefreshAndTryAgain"))
     if (action === "updatePurchaseOrder") {
       const args = toUpdatePurchaseOrderHeaderArgs(formData)
       if (args == null) throw invalidInput()
@@ -2908,8 +2909,7 @@ function PurchasingClientLoaded({
           role="status"
           className="mb-3 rounded-lg border border-border bg-card px-4 py-2.5 text-sm text-muted-foreground"
         >
-          Contacts reference data: {contactsReferenceStatus}. Supplier selection requires CRM contact read access; existing purchasing records remain available.
-        </p>
+          {t("purchasing.purchasingClient.contactsReferenceData")}{" "}{contactsReferenceStatus}{t("purchasing.purchasingClient.supplierSelectionRequiresCRMContactReadAccessExistingPurchasingRecordsRemain")}{" "}</p>
       )}
       <ModuleWorkView
         organizationId={organizationId}
@@ -2946,7 +2946,7 @@ function PurchasingClientLoaded({
           const action = purchasingWorkflow.supplierIntakeActions.find(
             (candidate) => candidate.id === "purchasing.supplier-intake.approve",
           )
-          if (!action) throw new Error("Supplier approval is unavailable")
+          if (!action) throw new Error(t("purchasing.purchasingClient.supplierApprovalIsUnavailable"))
           await action.execute(input)
         }}
         onCreateRfq={(params) => createPurchaseRfq.mutateAsync(params)}
@@ -3011,7 +3011,7 @@ function PurchasingClientLoaded({
               organizationId={orgId}
               resModel={chatterTarget.resModel}
               resId={chatterTarget.resId}
-              title={`Attachments — ${chatterTarget.recordTitle ?? chatterTarget.resModel}`}
+              title={t("purchasing.purchasingClient.attachments", { value1: chatterTarget.recordTitle ?? chatterTarget.resModel })}
             />
           </div>
         </>

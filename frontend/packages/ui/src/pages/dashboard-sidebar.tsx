@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { useRBAC } from "@/lib/rbac-context"
-import { useTranslation } from "@lumiere/i18n"
+import { useTranslation, i18n } from "@lumiere/i18n"
 import { CompanySwitcher } from "../settings/company-switcher"
 import {
   ChevronDown,
@@ -229,8 +229,8 @@ function DashboardSidebarContent({
           <button
             type="button"
             onClick={() => runQuickAction(onOpenJournal)}
-            title="Open Journal"
-            aria-label="Open Journal"
+            title={i18n.t("ui.pages.dashboardSidebar.openJournal")}
+            aria-label={i18n.t("ui.pages.dashboardSidebar.openJournal")}
             className={cn(itemLayout, itemInteraction, inactiveItem)}
           >
             <BookMarked className="h-4 w-4 shrink-0" />
@@ -244,8 +244,8 @@ function DashboardSidebarContent({
           <button
             type="button"
             onClick={() => runQuickAction(onOpenNotebook)}
-            title="Open Notebook"
-            aria-label="Open Notebook"
+            title={i18n.t("ui.pages.dashboardSidebar.openNotebook")}
+            aria-label={i18n.t("ui.pages.dashboardSidebar.openNotebook")}
             className={cn(itemLayout, itemInteraction, inactiveItem)}
           >
             <BookOpen className="h-4 w-4 shrink-0" />
@@ -259,8 +259,8 @@ function DashboardSidebarContent({
           <button
             type="button"
             onClick={() => runQuickAction(onOpenAIChat)}
-            title="Open AI Assistant"
-            aria-label="Open AI Assistant"
+            title={i18n.t("ui.pages.dashboardSidebar.openAIAssistant")}
+            aria-label={i18n.t("ui.pages.dashboardSidebar.openAIAssistant")}
             aria-pressed={aiChatOpen}
             data-testid="sidebar-open-ai-chat"
             className={cn(itemLayout, itemInteraction, aiChatOpen ? activeItem : inactiveItem)}

@@ -1,5 +1,5 @@
 "use client"
-
+import { i18n, useTranslation } from "@lumiere/i18n"
 import Link from "next/link"
 import { cn } from "../lib/utils"
 import { ExternalLink } from "lucide-react"
@@ -16,7 +16,6 @@ import {
 import { Tabs, TabsContent } from "../components/tabs"
 import { ContextTabsList, ContextTabsTrigger } from "../components/context-tabs"
 import { useErpSession } from "@lumiere/erp-session"
-import { useTranslation } from "@lumiere/i18n"
 import { RecordChatter } from "../crm-components/crm-record-chatter"
 import { EntityDetail } from "./entity-detail"
 import { RecordAuditTab } from "./record-audit-tab"
@@ -95,15 +94,14 @@ export function EntityRecordSheet({
                       data-testid="entity-record-sheet-open"
                     >
                       <ExternalLink className="size-4" />
-                      Open
-                    </Button>
+                      {i18n.t("ui.entityViews.entityRecordSheet.open")}</Button>
                   )}
                 </div>
               )}
 
               <Tabs defaultValue="overview" className="flex min-w-0 flex-col gap-(--section-gap)">
-                <ContextTabsList aria-label="Record views">
-                  <ContextTabsTrigger value="overview">Overview</ContextTabsTrigger>
+                <ContextTabsList aria-label={i18n.t("ui.entityViews.entityRecordSheet.recordViews")}>
+                  <ContextTabsTrigger value="overview">{i18n.t("common.overview")}</ContextTabsTrigger>
                   {config.customTabs?.map((tab) => (
                     <ContextTabsTrigger
                       key={tab.id}
@@ -116,8 +114,7 @@ export function EntityRecordSheet({
                   ))}
                   {showDiscussion && (
                     <ContextTabsTrigger value="discussion" data-testid="entity-record-sheet-tab-discussion">
-                      Discussion
-                    </ContextTabsTrigger>
+                      {i18n.t("ui.entityViews.entityRecordSheet.discussion")}</ContextTabsTrigger>
                   )}
                   <ContextTabsTrigger value="audit">{t("businessHistory.title")}</ContextTabsTrigger>
                 </ContextTabsList>

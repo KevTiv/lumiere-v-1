@@ -1,7 +1,6 @@
 "use client"
-
+import { i18n, useTranslation } from "@lumiere/i18n"
 import { Fragment, useMemo, useState } from "react"
-import { useTranslation } from "@lumiere/i18n"
 import { cn } from "../lib/utils"
 import type { EntityColumn, EntityPivotConfig, EntityTableConfig } from "../lib/entity-view-types"
 import { buildPivot, pivotGroupValue, pivotToCsvTable, type PivotCell } from "../lib/entity-pivot"
@@ -44,6 +43,7 @@ export function EntityPivotView({
   onColumnKeyChange,
   className,
 }: EntityPivotViewProps) {
+  useTranslation()
   const { labels } = pivot
   const { t } = useTranslation()
   const [groupKey, setGroupKey] = useState(pivot.groupKeys[0] ?? "")
@@ -195,7 +195,7 @@ export function EntityPivotView({
           disabled={result.rows.length === 0}
           data-testid="entity-pivot-export"
         >
-          {labels.exportCsv ?? "Export CSV"}
+          {labels.exportCsv ?? i18n.t("common.entityView.pivotExportCsv")}
         </Button>
       </div>
 

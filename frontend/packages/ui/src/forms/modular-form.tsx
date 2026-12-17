@@ -2,7 +2,7 @@
 
 
 import React, { useState, useCallback, useEffect, useMemo, useRef } from "react"
-import { useTranslation } from "@lumiere/i18n"
+import { useTranslation, i18n } from "@lumiere/i18n"
 import { useAiFormSuggest } from "@lumiere/query-hooks/hooks/ai-forms"
 import { decodeAiFormSuggestions } from "@lumiere/query-hooks/hooks/ai-form-suggestions"
 import { useErpSession } from "@lumiere/erp-session"
@@ -278,12 +278,12 @@ export function ModularForm({
   const handleAiSuggest = async () => {
     if (aiRequestInFlight.current) return
     if (!aiEnabled || !aiAssist?.companyId || !aiAssist.entityType) {
-      toast.warning("AI form fill needs company context")
+      toast.warning(i18n.t("ui.forms.modularForm.aiFormFillNeedsCompanyContext"))
       return
     }
 
     if (!aiPrompt.trim()) {
-      toast.warning("Add text for AI to use")
+      toast.warning(i18n.t("ui.forms.modularForm.addTextForAIToUse"))
       return
     }
 
@@ -303,13 +303,13 @@ export function ModularForm({
       setAiValidationNotes(result.validation_notes.map((note) => note.message))
       const count = Object.keys(result.suggestions).length
       if (count === 0) {
-        toast.info("AI did not find matching fields")
+        toast.info(i18n.t("ui.forms.modularForm.aiDidNotFindMatchingFields"))
       } else {
-        toast.success(`AI suggested ${count} field${count === 1 ? "" : "s"}`)
+        toast.success(i18n.t("ui.forms.modularForm.suggestedFields", { count }))
       }
     } catch (error) {
       if (!aiMounted.current || latestAiRequestKey.current !== requestKey) return
-      const message = error instanceof Error ? error.message : "AI form suggestion failed"
+      const message = error instanceof Error ? error.message : i18n.t("ui.forms.modularForm.aiFormSuggestionFailed")
       toast.error(message)
     } finally { aiRequestInFlight.current = false }
   }
@@ -324,7 +324,7 @@ export function ModularForm({
     }
     const entries = Object.entries(aiSuggestions)
     if (entries.length === 0) {
-      toast.warning("No AI suggestions to apply")
+      toast.warning(i18n.t("ui.forms.modularForm.noAISuggestionsToApply"))
       return
     }
 
@@ -350,7 +350,7 @@ export function ModularForm({
       }
       return next
     })
-    toast.success("AI suggestions applied for review")
+    toast.success(i18n.t("ui.forms.modularForm.aiSuggestionsAppliedForReview"))
   }
 
   const validateField = (field: FormField, value: unknown): string | null => {

@@ -1,8 +1,7 @@
 "use client"
-
+import { i18n, useTranslation } from "@lumiere/i18n"
 import { useEffect, useId, useRef, useState } from "react"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
-import { useTranslation } from "@lumiere/i18n"
 import { useErpSession } from "@lumiere/erp-session"
 import {
   AiActionDraftOutcomeUnknown,
@@ -397,10 +396,10 @@ export function AiActionDraftCard({
         typeof parsed !== "object" ||
         Array.isArray(parsed)
       ) {
-        throw new Error("Parameters must be a JSON object")
+        throw new Error(i18n.t("ui.aiChat.aiActionDraftCard.parametersMustBeAJSONObject"))
       }
     } catch (err) {
-      setEditError(err instanceof Error ? err.message : "Invalid JSON")
+      setEditError(err instanceof Error ? err.message : i18n.t("ui.aiChat.aiActionDraftCard.invalidJSON"))
       return
     }
 
@@ -555,7 +554,7 @@ export function AiActionDraftCard({
         <div className="space-y-2">
           {draft.expiresAt && (draft.status ?? "pending") === "pending" ? (
             <p className="text-xs text-muted-foreground">
-              Expires {new Date(draft.expiresAt).toLocaleString()}
+              {i18n.t("ui.aiAssistant.aiActionDraftCard.expires")}{" "}{new Date(draft.expiresAt).toLocaleString()}
             </p>
           ) : null}
 
@@ -579,8 +578,7 @@ export function AiActionDraftCard({
                     className="mt-0.5"
                   />
                   <span>
-                    I have reviewed the parameters and approve this elevated
-                    action.
+                    {i18n.t("ui.aiAssistant.aiActionDraftCard.iHaveReviewedTheParametersAndApproveThisElevatedAction")}
                   </span>
                 </label>
               ) : null}
@@ -642,7 +640,7 @@ export function AiActionDraftCard({
             aria-controls={parametersId}
             className="flex min-h-9 flex-1 items-center justify-between rounded-sm text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <span>Parameters</span>
+            <span>{i18n.t("ui.aiAssistant.aiActionDraftCard.parameters")}</span>
             {expanded ? (
               <ChevronUp className="h-3 w-3" />
             ) : (
@@ -664,7 +662,7 @@ export function AiActionDraftCard({
               }}
             >
               <Pencil className="h-3 w-3" />
-              {editing ? "Cancel edit" : "Edit"}
+              {editing ? i18n.t("ui.aiAssistant.aiActionDraftCard.cancelEdit") : i18n.t("common.edit")}
             </Button>
           ) : null}
         </div>
@@ -695,7 +693,7 @@ export function AiActionDraftCard({
                   {busy === "save" ? (
                     <Loader2 className="h-3 w-3 animate-spin" />
                   ) : (
-                    "Save parameters"
+                    i18n.t("ui.aiAssistant.aiActionDraftCard.saveParameters")
                   )}
                 </Button>
               </div>

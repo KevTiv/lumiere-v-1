@@ -1,5 +1,6 @@
 import { getStdbSession } from "@/lib/api-session"
 import { serverFetchQueryListState } from "@/lib/server-query"
+import { CalendarDataError } from "./calendar-data-error"
 import { CalendarClient } from "./calendar-client"
 
 export default async function CalendarPage() {

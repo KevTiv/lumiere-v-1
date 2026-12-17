@@ -1,4 +1,6 @@
 "use client"
+import { i18n, useTranslation } from "@lumiere/i18n"
+
 
 import { useState, type MouseEvent } from "react"
 import { Check, ChevronDown, Settings2 } from "lucide-react"
@@ -23,6 +25,7 @@ interface WorkspaceNavProps {
 }
 
 export function WorkspaceNav({ moduleId, tabs, config, activeTab, onTabChange, hrefForTab }: WorkspaceNavProps) {
+  useTranslation()
   const [overflowOpen, setOverflowOpen] = useState(false)
   const { workspaces, overflow } = resolveWorkspaceNavigation(tabs, config)
   const activeWorkspace = workspaces.find((group) => group.tabs.some((tab) => tab.id === activeTab))
@@ -39,7 +42,7 @@ export function WorkspaceNav({ moduleId, tabs, config, activeTab, onTabChange, h
 
   return (
     <div className="min-w-0 space-y-(--control-gap)" data-testid={`module-tabs-${moduleId}`}>
-      <nav aria-label={config.label ?? "Workspaces"} className={workspaceStyles.workspaceNav} data-ui="workspace-nav">
+      <nav aria-label={config.label ?? i18n.t("ui.pages.workspaceNav.workspaces")} className={workspaceStyles.workspaceNav} data-ui="workspace-nav">
         {workspaces.map((workspace) => (
           <a
             key={workspace.id}
@@ -70,7 +73,7 @@ export function WorkspaceNav({ moduleId, tabs, config, activeTab, onTabChange, h
               >
                 <Settings2 className="size-3.5" aria-hidden />
                 <span className="whitespace-nowrap">
-                  {config.overflowLabel ?? "Advanced / Configuration"}
+                  {config.overflowLabel ?? i18n.t("ui.pages.workspaceNav.advancedConfiguration")}
                   {activeOverflow && selectedTab ? <span className="ml-1.5 font-semibold"><span aria-hidden="true" className="mr-1 text-muted-foreground">/</span>{selectedTab.label}</span> : null}
                 </span>
                 <ChevronDown className="size-3.5" aria-hidden />
@@ -107,7 +110,7 @@ export function WorkspaceNav({ moduleId, tabs, config, activeTab, onTabChange, h
       </nav>
       {localTabs.length > 1 && (
         <ContextTabsList
-          aria-label={`${activeWorkspace?.label ?? activeOverflow?.label ?? "Workspace"} views`}
+          aria-label={i18n.t("ui.pages.workspaceNav.valueViews", { value1: activeWorkspace?.label ?? activeOverflow?.label ?? i18n.t("ui.pages.workspaceNav.workspace") })}
           className="border-b-0 pt-1"
         >
           {localTabs.map((tab) => (

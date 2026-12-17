@@ -317,7 +317,7 @@ export function GeneralLedgerView({
                   type="button"
                   variant="secondary"
                   size="sm"
-                  aria-label={`Clear filter ${key}`}
+                  aria-label={t("accounting.generalLedgerView.clearFilterValue", { defaultValue: "Clear filter {{key}}", key: key })}
                   data-testid={`entity-active-filter-${key}`}
                   onClick={() => clearUrlFilter(key)}
                 >
@@ -456,7 +456,7 @@ export function GeneralLedgerView({
                   {selectedMove.name || `#${selectedMove.id}`}
                 </DialogTitle>
                 <DialogDescription className="flex flex-wrap items-center gap-2">
-                  <span>{selected.type}</span>
+                  <span>{t("accounting.generalLedgerView.copy.entryValue", { defaultValue: "{{name}}", name: selected.type })}</span>
                   <Badge variant={selected.state.variant}>
                     {selected.state.label}
                   </Badge>

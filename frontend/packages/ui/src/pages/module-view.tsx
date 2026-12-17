@@ -16,7 +16,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "../components/tabs"
 import { Button } from "../components/button"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "../components/select"
 import { Label } from "../components/label"
-import { useTranslation } from "@lumiere/i18n"
+import { useTranslation, i18n } from "@lumiere/i18n"
 import { LayoutGrid, Plus, Table as TableIcon } from "lucide-react"
 import { useClearModuleUrlFilter, useModuleUrlFilters } from "../lib/module-url-filters"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
@@ -557,7 +557,7 @@ export function ModuleView({
         primaryAction={showHeaderCreate ? (
           <Button size="sm" onClick={() => openCreateForm(activeTab)} data-testid={`module-create-${config.id}-${activeTab}`}>
             <Plus className="h-4 w-4" />
-            {activeTabConfig.createLabel ?? "New"}
+            {activeTabConfig.createLabel ?? t("ui.pages.moduleView.new")}
           </Button>
         ) : activeTabUsable ? activeTabConfig?.primaryAction : undefined}
         secondaryAction={<>
@@ -807,7 +807,7 @@ export function ModuleView({
                             ? {
                                 ...tab.entityConfig,
                                 view: withTabCreateCta(tab.entityConfig.view, {
-                                  label: tab.createLabel ?? "New",
+                                  label: tab.createLabel ?? t("ui.pages.moduleView.new"),
                                   onClick: () => openCreateForm(tab.id),
                                   // Not gated until permissions load, so the empty state never flashes read-only.
                                   permission: createGate(tab.createPermission) === "loading" ? undefined : tab.createPermission,

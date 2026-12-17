@@ -1,6 +1,8 @@
 "use client"
 
 import { messageBatchStatus, operationalMessageChannel, operationalMessageStatus, paymentDirection, paymentTransactionStatus } from "@lumiere/erp-shared/state-registry"
+import { operationalLabel } from "../accounting/operational-labels"
+import { useTranslation } from "@lumiere/i18n"
 import { useMemo } from "react"
 import { ArrowLeftRightIcon, CircleDollarSignIcon, MessageSquareMoreIcon } from "lucide-react"
 
@@ -10,7 +12,6 @@ import {
   usePaymentTransactions,
 } from "@lumiere/query-hooks/hooks/accounting"
 import { useMessageBatches, useOperationalMessages } from "@lumiere/query-hooks/hooks/messages"
-import { useTranslation } from "@lumiere/i18n"
 import { useCurrencyFormat, type CurrencyFormat } from "@lumiere/ui/lib/currency-context"
 import { mergeModuleStates, moduleCollection } from "@lumiere/ui/lib/module-data-state"
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"

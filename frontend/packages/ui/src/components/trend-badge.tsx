@@ -1,3 +1,5 @@
+"use client"
+import { i18n, useTranslation } from "@lumiere/i18n"
 import { TrendingDown, TrendingUp } from "lucide-react"
 
 interface TrendBadgeProps {
@@ -7,7 +9,7 @@ interface TrendBadgeProps {
   invertChange?: boolean
 }
 
-export function TrendBadge({ change, label = "vs prior period", invertChange = false }: TrendBadgeProps) {
+export function TrendBadge({ change, label = i18n.t("ui.components.trendBadge.vsPriorPeriod"), invertChange = false }: TrendBadgeProps) {
   if (change === undefined) return null
 
   const isPositive = change > 0

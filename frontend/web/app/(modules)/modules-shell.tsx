@@ -1,5 +1,6 @@
 "use client"
 
+import { i18n, useTranslation } from "@lumiere/i18n"
 import { WorkspaceProfileProvider, useWorkspaceProfile } from "@lumiere/ui/lib/workspace-profile-context"
 import { isWorkspaceSurfaceVisible } from "@lumiere/ui/lib/workspace-profile"
 import { getProductSurface, isFirstOrgNavigationAdmitted, isFirstOrgRouteAdmitted } from "@lumiere/ui/lib/product-surface-catalog"
@@ -95,7 +96,6 @@ import {
   assistantAnswer, assistantHistoryResult, assistantOutputWithheld, assistantRagPath, assistantSetupFailure, coordinateAssistantTurn,
   parseStoredAssistantRecovery, parseStoredContextRecovery, readAssistantReply, withAssistantRecoveryMetadata, type AssistantTurnFailure,
 } from "@/lib/assistant-turn"
-import { i18n } from "@lumiere/i18n"
 import { discoverRunners, followRunnerTurn, startRunnerTurn } from "@/lib/local-runner-client"
 import { localRunnerOptions, LocalRunnerControls, type RunnerView } from "@/lib/local-runner-controls"
 import { initialRunnerActivity, readRunnerReceipt, type RunnerReceipt } from "@/lib/local-runner-state"
@@ -674,7 +674,7 @@ function ErpAiChatPanel({
       },
       onCiteSource: async ({ messageId, source }: { messageId: string; source: ChatMessageSourceRef }) => {
         if (!sessionKey || operatingCompanyId == null || operatingCompanyId <= 0 || source.passage_id == null) {
-          throw new Error("Chat session or passage reference is not ready")
+          throw new Error(i18n.t("aiChat.shell.sourceNotReady"))
         }
         await citeSource.mutateAsync({
           companyId: operatingCompanyId,
@@ -1441,6 +1441,7 @@ function ModulesContent({
   children: ReactNode
   firstOrgProfile: boolean
 }) {
+  useTranslation()
   const [workspaceTool, setWorkspaceTool] = useState<"assistant" | "notebook" | null>(null)
   const [isAIChatDocked, setIsAIChatDocked] = useState(true)
   const [isNotebookDocked, setIsNotebookDocked] = useState(true)
@@ -1576,8 +1577,8 @@ function ModulesContent({
               }}
               config={{
                 title: "Lumière Assistant",
-                welcomeMessage: "Explore your business, prepare a draft, or turn an insight into a report.",
-                placeholder: "Ask about your work or describe what you need...",
+                welcomeMessage: i18n.t("aiChat.shell.welcomeMessage"),
+                placeholder: i18n.t("aiChat.shell.placeholder"),
               }}
             />
 

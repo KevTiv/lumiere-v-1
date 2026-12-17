@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useCallback, useRef, useEffect } from "react"
-import { useTranslation } from "@lumiere/i18n"
+import { useTranslation, i18n } from "@lumiere/i18n"
 import { useErpSession } from "@lumiere/erp-session"
 import { browserWorkScope, readBrowserNotebooks, saveBrowserNotebook, deleteBrowserNotebook, importBrowserNotebook } from "./browser-notebooks"
 import { cn } from "@/lib/utils"
@@ -74,7 +74,7 @@ const createCell = (type: "code" | "markdown"): NotebookCell => ({
 })
 
 function newNotebook(): Notebook {
-  return { id: generateId(), title: "Untitled Notebook", cells: [createCell("markdown"), createCell("code")],
+  return { id: generateId(), title: i18n.t("ui.notebook.notebookPanel.untitledNotebook"), cells: [createCell("markdown"), createCell("code")],
     metadata: { category: "analysis" }, createdAt: new Date(), updatedAt: new Date() }
 }
 
@@ -322,13 +322,13 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
           <Button variant="ghost" size="icon-sm" disabled onClick={runAllCells} title="Code execution unavailable" aria-label="Code execution unavailable">
             <Play className="h-3.5 w-3.5" />
           </Button>
-          <Button variant="ghost" size="icon-sm" onClick={clearAllOutputs} title="Clear Outputs">
+          <Button variant="ghost" size="icon-sm" onClick={clearAllOutputs} title={i18n.t("ui.notebook.notebookPanel.clearOutputs")}>
             <RotateCcw className="h-3.5 w-3.5" />
           </Button>
           <Button variant="ghost" size="icon-sm" onClick={handleSave} disabled={!scope || !storageReady} title={t("ui.notebook.save", { defaultValue: "Save notebook in this browser" })} aria-label={t("ui.notebook.save", { defaultValue: "Save notebook in this browser" })}>
             <Save className="h-3.5 w-3.5" />
           </Button>
-          <Button variant="ghost" size="icon-sm" onClick={handleExport} title="Export notebook" aria-label="Export notebook">
+          <Button variant="ghost" size="icon-sm" onClick={handleExport} title={t("ui.notebook.exportNotebook", { defaultValue: "Export notebook" })} aria-label={t("ui.notebook.exportNotebook", { defaultValue: "Export notebook" })}>
             <Download className="h-3.5 w-3.5" />
           </Button>
           <div className="mx-1 h-4 w-px bg-divider" />
@@ -369,8 +369,7 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
         >
           <Plus className="h-3 w-3" />
           <Code className="h-3 w-3" />
-          Code
-        </Button>
+          {i18n.t("ui.notebook.notebookPanel.code")}</Button>
         <Button
           variant="outline"
           size="sm"
@@ -379,8 +378,7 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
         >
           <Plus className="h-3 w-3" />
           <FileText className="h-3 w-3" />
-          Markdown
-        </Button>
+          {i18n.t("ui.notebook.notebookPanel.markdown")}</Button>
 
         <div className="mx-1 h-4 w-px bg-divider" />
 
@@ -388,8 +386,7 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" className="gap-1.5 text-xs">
               <Layers className="h-3 w-3" />
-              Templates
-            </Button>
+              {i18n.t("ui.notebook.notebookPanel.templates")}</Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-56">
             {reportTemplates.map((template) => (
@@ -408,19 +405,18 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" className="gap-1.5 text-xs">
               <Terminal className="h-3 w-3" />
-              Snippets
-            </Button>
+              {i18n.t("ui.notebook.notebookPanel.snippets")}</Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-48">
-            <DropdownMenuItem onClick={() => insertSnippet("imports")}>Import Libraries</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => insertSnippet("loadData")}>Load Data</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => insertSnippet("basicStats")}>Basic Statistics</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => insertSnippet("imports")}>{i18n.t("ui.notebook.notebookPanel.importLibraries")}</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => insertSnippet("loadData")}>{i18n.t("ui.notebook.notebookPanel.loadData")}</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => insertSnippet("basicStats")}>{i18n.t("ui.notebook.notebookPanel.basicStatistics")}</DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => insertSnippet("linearRegression")}>Linear Regression</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => insertSnippet("forecast")}>Forecasting</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => insertSnippet("linearRegression")}>{i18n.t("ui.notebook.notebookPanel.linearRegression")}</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => insertSnippet("forecast")}>{i18n.t("ui.notebook.notebookPanel.forecasting")}</DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => insertSnippet("visualization")}>Visualization</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => insertSnippet("reportSummary")}>Report Summary</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => insertSnippet("visualization")}>{i18n.t("ui.notebook.notebookPanel.visualization")}</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => insertSnippet("reportSummary")}>{i18n.t("ui.notebook.notebookPanel.reportSummary")}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
 
@@ -440,7 +436,7 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
             variant={activeTab === "notebook" ? "secondary" : "ghost"}
             size="icon-sm"
             onClick={() => setActiveTab("notebook")}
-            title="Notebook"
+            title={i18n.t("nav.notebook")}
           >
             <BookOpen className="h-4 w-4" />
           </Button>
@@ -448,7 +444,7 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
             variant={activeTab === "files" ? "secondary" : "ghost"}
             size="icon-sm"
             onClick={() => setActiveTab("files")}
-            title="Files"
+            title={i18n.t("ui.notebook.notebookPanel.files")}
           >
             <FolderOpen className="h-4 w-4" />
           </Button>
@@ -456,7 +452,7 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
             variant={activeTab === "variables" ? "secondary" : "ghost"}
             size="icon-sm"
             onClick={() => setActiveTab("variables")}
-            title="Variables"
+            title={i18n.t("ui.notebook.notebookPanel.variables")}
           >
             <Settings className="h-4 w-4" />
           </Button>
@@ -496,8 +492,7 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
                   >
                     <Plus className="h-3 w-3" />
                     <Code className="h-3 w-3" />
-                    Code
-                  </Button>
+                    {i18n.t("ui.notebook.notebookPanel.code")}</Button>
                   <Button
                     variant="outline"
                     size="sm"
@@ -506,8 +501,7 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
                   >
                     <Plus className="h-3 w-3" />
                     <FileText className="h-3 w-3" />
-                    Markdown
-                  </Button>
+                    {i18n.t("ui.notebook.notebookPanel.markdown")}</Button>
                 </div>
               </div>
             </ScrollArea>
@@ -543,7 +537,7 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
             <div className={cn("w-1.5 h-1.5 rounded-full", kernel.status === "idle" ? "bg-success" : "bg-info")} />
             {t("ui.notebook.editorMode", { defaultValue: "Local notebook editor" })}
           </span>
-          <span>{notebook.cells.length} cells</span>
+          <span>{i18n.t("ui.notebook.notebookPanel.cellCount", { count: notebook.cells.length })}</span>
         </div>
         <div className="flex items-center gap-3">
           <span role="status" data-testid="notebook-save-status" className="flex items-center gap-1">

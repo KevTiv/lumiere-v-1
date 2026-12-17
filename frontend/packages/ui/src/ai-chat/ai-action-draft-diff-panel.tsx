@@ -1,8 +1,7 @@
 "use client"
-
+import { i18n, useTranslation } from "@lumiere/i18n"
 import { useMemo, useState } from "react"
 import { toSnakeCase } from "@lumiere/erp-shared/row-values"
-import { useTranslation } from "@lumiere/i18n"
 import { cn } from "@/lib/utils"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ChevronDown, ChevronUp } from "lucide-react"
@@ -15,35 +14,35 @@ import {
 
 const draftFields = {
   create_task: {
-    name: "Task name",
+    get name() { return i18n.t("ui.aiAssistant.aiActionDraftDiffPanel.taskName") },
     description: "Description",
-    project_id: "Project",
-    stage_id: "Stage",
-    priority: "Priority",
-    state: "State",
-    partner_id: "Partner",
-    planned_hours: "Planned hours",
-    date_deadline: "Deadline",
+    get project_id() { return i18n.t("ui.aiAssistant.aiActionDraftDiffPanel.project") },
+    get stage_id() { return i18n.t("ui.aiAssistant.aiActionDraftDiffPanel.stage") },
+    get priority() { return i18n.t("ui.aiAssistant.aiActionDraftDiffPanel.priority") },
+    get state() { return i18n.t("ui.aiAssistant.aiActionDraftDiffPanel.state") },
+    get partner_id() { return i18n.t("ui.aiAssistant.aiActionDraftDiffPanel.partner") },
+    get planned_hours() { return i18n.t("ui.aiAssistant.aiActionDraftDiffPanel.plannedHours") },
+    get date_deadline() { return i18n.t("ui.aiAssistant.aiActionDraftDiffPanel.deadline") },
   },
   create_sale_order: {
-    partner_id: "Customer (partner)",
-    partner_invoice_id: "Invoice address",
-    partner_shipping_id: "Shipping address",
-    pricelist_id: "Pricelist",
-    currency_id: "Currency",
-    warehouse_id: "Warehouse",
-    origin: "Origin",
-    client_order_ref: "Customer reference",
-    note: "Note",
-    order_lines: "Order lines",
+    get partner_id() { return i18n.t("ui.aiAssistant.aiActionDraftDiffPanel.customerPartner") },
+    get partner_invoice_id() { return i18n.t("ui.aiAssistant.aiActionDraftDiffPanel.invoiceAddress") },
+    get partner_shipping_id() { return i18n.t("ui.aiAssistant.aiActionDraftDiffPanel.shippingAddress") },
+    get pricelist_id() { return i18n.t("ui.aiAssistant.aiActionDraftDiffPanel.pricelist") },
+    get currency_id() { return i18n.t("ui.aiAssistant.aiActionDraftDiffPanel.currency") },
+    get warehouse_id() { return i18n.t("ui.aiAssistant.aiActionDraftDiffPanel.warehouse") },
+    get origin() { return i18n.t("ui.aiAssistant.aiActionDraftDiffPanel.origin") },
+    get client_order_ref() { return i18n.t("ui.aiAssistant.aiActionDraftDiffPanel.customerReference") },
+    get note() { return i18n.t("ui.aiAssistant.aiActionDraftDiffPanel.note") },
+    get order_lines() { return i18n.t("ui.aiChat.aiActionDraftDiffPanel.orderLines") },
   },
   create_purchase_order: {
-    partner_id: "Vendor (partner)",
-    currency_id: "Currency",
-    origin: "Origin",
-    partner_ref: "Vendor reference",
+    get partner_id() { return i18n.t("ui.aiAssistant.aiActionDraftDiffPanel.vendorPartner") },
+    get currency_id() { return i18n.t("ui.aiAssistant.aiActionDraftDiffPanel.currency") },
+    get origin() { return i18n.t("ui.aiAssistant.aiActionDraftDiffPanel.origin") },
+    get partner_ref() { return i18n.t("ui.aiAssistant.aiActionDraftDiffPanel.vendorReference") },
     notes: "Notes",
-    order_lines: "Order lines",
+    get order_lines() { return i18n.t("ui.aiChat.aiActionDraftDiffPanel.orderLines") },
   },
   reverse_payment_transaction: {
     transaction_id: "Payment transaction",
@@ -110,7 +109,7 @@ export function AiActionDraftDiffPanel({
   const [showRawJson, setShowRawJson] = useState(false)
   const fields = useMemo(
     () => buildDraftDiffFields(draft.reducerName, draft.paramsJson),
-    [draft.reducerName, draft.paramsJson],
+    [draft.reducerName, draft.paramsJson, i18n.resolvedLanguage],
   )
   const rawJson = JSON.stringify(draft.paramsJson, null, 2)
   const isPending = (draft.status ?? "pending") === "pending"
@@ -165,7 +164,7 @@ export function AiActionDraftDiffPanel({
             onClick={() => setShowRawJson((value) => !value)}
             className="flex w-full items-center justify-between text-xs text-muted-foreground hover:text-foreground"
           >
-            <span>Raw JSON</span>
+            <span>{i18n.t("ui.aiAssistant.aiActionDraftDiffPanel.rawJSON")}</span>
             {showRawJson ? (
               <ChevronUp className="h-3 w-3" />
             ) : (

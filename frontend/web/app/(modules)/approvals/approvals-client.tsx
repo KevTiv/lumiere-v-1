@@ -268,7 +268,7 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
               className={workspaceStyles.emptyNotice}
               data-testid="approvals-inbox-no-company"
             >
-              Select an operating company to load your authorized task inbox.
+              {t("approvals.approvalsClient.selectAnOperatingCompanyToLoadYourAuthorizedTaskInbox")}
             </div>
           ) : read.isError && (!exactRequested || exactScopeReady) ? (
             <div role="alert" className="flex flex-col gap-(--section-gap) rounded-(--panel-radius) border bg-card p-(--group-gap) text-sm" data-testid="approvals-inbox-error">
@@ -341,7 +341,7 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                           {isAiDraft ? (
                             <span className="inline-flex items-center gap-1 rounded-sm border border-border px-2 py-0.5 text-xs font-normal">
                               <Sparkles className="h-3 w-3" />
-                              AI draft
+                              {t("approvals.review.kinds.aiDraft")}
                             </span>
                           ) : null}
                         </h2>
@@ -478,13 +478,13 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                         }}
                         disabled={busy}
                       >
-                        Comment
+                        {t("messages.messages.filters.messageType.options.comment")}
                       </Button>
                     </div>
 
                     {needsActorSelection ? (
                       <p className="text-xs text-muted-foreground" role="status">
-                        Select a currently eligible principal before claiming or deciding this task.
+                        {t("approvals.approvalsClient.selectACurrentlyEligiblePrincipalBeforeClaimingOrDecidingThisTask")}
                       </p>
                     ) : null}
 
@@ -504,7 +504,7 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                           data-testid={`approval-comment-confirm-${taskId}`}
                           onClick={() => void runAction(() => handleComment(row))}
                         >
-                          Save comment
+                          {t("approvals.approvalsClient.saveComment")}
                         </Button>
                       </div>
                     ) : null}
@@ -527,7 +527,7 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                           data-testid={`approval-reject-confirm-${taskId}`}
                           onClick={() => void runAction(() => handleReject(row))}
                         >
-                          Confirm rejection
+                          {t("approvals.approvalsClient.confirmRejection")}
                         </Button>
                       </div>
                     ) : null}

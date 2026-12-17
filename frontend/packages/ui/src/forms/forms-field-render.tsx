@@ -1,7 +1,7 @@
 "use client"
 
 import type { FocusEvent } from "react"
-import { useTranslation } from "@lumiere/i18n"
+import { useTranslation, i18n } from "@lumiere/i18n"
 import { cn } from "../lib/utils"
 import type { FormField, FormValues } from "../lib/form-types"
 import { fieldWidthClasses, isPlainTextareaField } from "../lib/form-types"
@@ -211,7 +211,7 @@ export function FormFieldRenderer({
               aria-invalid={!!error}
               aria-describedby={describedBy}
             >
-              <SelectValue placeholder={field.placeholder || "Select..."} />
+              <SelectValue placeholder={field.placeholder || i18n.t("ui.forms.formsFieldRender.select")} />
             </SelectTrigger>
             <SelectContent>
               {field.options.map((option, idx) => (
@@ -470,7 +470,7 @@ export function FormFieldRenderer({
             className="min-w-0 text-sm font-medium text-foreground [overflow-wrap:anywhere]"
           >
             {field.label}
-            {field.required && <span className="ml-1 text-muted-foreground" aria-label="required">*</span>}
+            {field.required && <span className="ml-1 text-muted-foreground" aria-label={i18n.t("ui.forms.formsFieldRender.required")}>*</span>}
           </Label>
           {helpConfig ? (
             <ExplainPopover

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
+import { useTranslation } from "@lumiere/i18n"
 import { DashboardHeader, MissingOrganization, AiActionDraftCard, useRBAC } from "@lumiere/ui"
 import { EmptyStateCard } from "@lumiere/ui/components/empty-state-card"
 import { Skeleton } from "@lumiere/ui/components/skeleton"
@@ -32,6 +33,7 @@ export function AiActionDraftsClient({ organizationId }: { organizationId?: numb
 }
 
 function AiActionDraftsLoaded({ organizationId }: { organizationId: number }) {
+  const { t } = useTranslation()
   const { identity, activeCompanyReady } = useErpSession()
   const { permissionsReady, checkPermission } = useRBAC()
   const resolvedCompanyId = useOperatingCompanyId(organizationId)
@@ -113,7 +115,7 @@ function AiActionDraftsLoaded({ organizationId }: { organizationId: number }) {
             className="inline-flex items-center gap-1 text-primary hover:underline"
           >
             <GitBranch className="size-3.5" aria-hidden />
-            Workflow definitions
+            {t("approvals.approvalsClient.workflowDefinitions")}
           </Link>
         ) : null}
       </div>

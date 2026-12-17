@@ -1,4 +1,6 @@
 "use client"
+import { i18n, useTranslation } from "@lumiere/i18n"
+
 
 import * as React from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
@@ -6,7 +8,6 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { cn } from "@lumiere/ui/lib/utils"
 import { Button } from "@lumiere/ui/components/button"
 import { XIcon } from "lucide-react"
-import { useTranslation } from "@lumiere/i18n"
 import { Skeleton } from "./skeleton"
 import { constrainOverlayStyle, mergeOverlayClassName, overlayWidths, type OverlaySize } from "./overlay-sizes"
 
@@ -46,7 +47,7 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
-  closeLabel = "Close",
+  closeLabel = i18n.t("common.close"),
   closeButtonProps,
   size,
   layout,
@@ -63,6 +64,7 @@ function DialogContent({
   layout?: "bounded"
   viewport?: "fullscreen" | "fullscreen-on-mobile"
 }) {
+  useTranslation()
   const popupRef = React.useRef<HTMLDivElement>(null)
   const setPopupRef = React.useCallback((popup: HTMLDivElement | null) => {
     popupRef.current = popup
@@ -202,13 +204,14 @@ function DialogSkeleton({ label, variant = "form", className }: {
 function DialogFooter({
   className,
   showCloseButton = false,
-  closeLabel = "Close",
+  closeLabel = i18n.t("common.close"),
   children,
   ...props
 }: React.ComponentProps<"div"> & {
   showCloseButton?: boolean
   closeLabel?: string
 }) {
+  useTranslation()
   return (
     <div
       data-slot="dialog-footer"

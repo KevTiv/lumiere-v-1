@@ -22,7 +22,8 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => search.params,
 }))
 
-vi.mock("@lumiere/i18n", () => ({
+vi.mock("@lumiere/i18n", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@lumiere/i18n")>(),
   useTranslation: () => ({
     t: (key: string, options?: { defaultValue?: string; id?: string }) =>
       options?.defaultValue?.replace("{{id}}", options.id ?? "") ?? key,

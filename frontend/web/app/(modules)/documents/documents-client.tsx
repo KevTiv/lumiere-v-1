@@ -20,7 +20,7 @@ import { documentRegistrationFromParams } from "@/lib/document-upload-receipts"
 import { readRetentionPreview, type RetentionPreview } from "@lumiere/query-hooks/hooks/document-retention-preview"
 import { reviewRetentionPurgeScope, useRetentionPurgeAuthority } from "./retention-purge-review"
 import { useErpSession } from "@lumiere/erp-session"
-import { useTranslation } from "@lumiere/i18n"
+import { i18n, useTranslation } from "@lumiere/i18n"
 import {
   ModuleView,
   FormModal,
@@ -331,7 +331,7 @@ function DocumentsClientLoaded({
   const assertBrowserAction = (action: "upload" | "createFolder") => {
     const current = browserActionScope.current
     if (current.key !== templateScopeKey || !current[action]) {
-      throw new Error("Your company or document permissions changed. Try again in the current workspace.")
+      throw new Error(t("documents.documentsClient.yourCompanyOrDocumentPermissionsChangedTryAgainInTheCurrent"))
     }
   }
   const processingJobsRead = moduleCollection(useAiDocumentProcessingJobs(orgId, initialProcessingJobs))
@@ -728,10 +728,10 @@ function DocumentsClientLoaded({
             ...w,
             data: {
               stats: [
-                { label: "Total Documents", value: String(documents.length), icon: "FileText" },
-                { label: "Shared", value: String(shared), icon: "Share2" },
-                { label: "Favorites", value: String(favorites), icon: "Star" },
-                { label: "Published Articles", value: String(published), icon: "BookOpen" },
+                { label: t("documents.builtIn.moduleDashboardConfigs.documentsModuleConfig.docsStatCards.label"), value: String(documents.length), icon: "FileText" },
+                { label: t("documents.documents.columns.isShared"), value: String(shared), icon: "Share2" },
+                { label: t("documents.builtIn.moduleDashboardConfigs.documentsModuleConfig.docsStatCards.labelfavorites"), value: String(favorites), icon: "Star" },
+                { label: t("documents.documentsClient.publishedArticles"), value: String(published), icon: "BookOpen" },
               ],
             },
           }
@@ -889,7 +889,7 @@ function DocumentsClientLoaded({
                 },
                 {
                   id: "lock-document",
-                  label: "Lock",
+                  label: t("documents.page.lock"),
                   requiresSelection: true,
                   selection: "multiple",
                   isApplicable: (rows) => rows.every((row) => !(row.isLocked === true)),
@@ -908,7 +908,7 @@ function DocumentsClientLoaded({
                 },
                 {
                   id: "unlock-document",
-                  label: "Unlock",
+                  label: t("documents.page.unlock"),
                   requiresSelection: true,
                   selection: "multiple",
                   isApplicable: (rows) => rows.every((row) => row.isLocked === true),
@@ -927,7 +927,7 @@ function DocumentsClientLoaded({
                 },
                 {
                   id: "upload-document-version",
-                  label: "Upload version",
+                  label: t("documents.page.uploadVersion"),
                   requiresSelection: true,
                   onClick: (rows) => {
                     if (rows.length !== 1) return
@@ -940,7 +940,7 @@ function DocumentsClientLoaded({
                 },
                 {
                   id: "set-document-retention",
-                  label: "Set retention",
+                  label: t("documents.forms.setRetention.title"),
                   requiresSelection: true,
                   onClick: (rows) => {
                     if (rows.length !== 1) return
@@ -960,7 +960,7 @@ function DocumentsClientLoaded({
                   canEdit: (row) => !truthyRowBool(row.isDeleted) && !truthyRowBool(row.isLocked),
                   save: async (row, value) => {
                     const name = String(value)
-                    if (!name) throw new Error("A document needs a name")
+                    if (!name) throw new Error(t("documents.documentsClient.aDocumentNeedsAName"))
                     await updateDocument.mutateAsync({
                       documentId: row.id as string | number,
                       params: { name },
@@ -1001,7 +1001,7 @@ function DocumentsClientLoaded({
                 },
                 {
                   id: "edit-article",
-                  label: "Edit",
+                  label: t("common.edit"),
                   requiresSelection: true,
                   onClick: (rows) => {
                     if (rows.length !== 1) return
@@ -1014,7 +1014,7 @@ function DocumentsClientLoaded({
                 },
                 {
                   id: "publish-article",
-                  label: "Publish",
+                  label: t("documents.documentsClient.publish"),
                   requiresSelection: true,
                   selection: "multiple",
                   successMessage: t("common.actionCompleted", { action: "Publish" }),
@@ -1035,7 +1035,7 @@ function DocumentsClientLoaded({
                 },
                 {
                   id: "unpublish-article",
-                  label: "Unpublish",
+                  label: t("documents.documentsClient.unpublish"),
                   requiresSelection: true,
                   selection: "multiple",
                   successMessage: t("common.actionCompleted", { action: "Unpublish" }),
@@ -1056,7 +1056,7 @@ function DocumentsClientLoaded({
                 },
                 {
                   id: "lock-article",
-                  label: "Lock",
+                  label: t("documents.page.lock"),
                   requiresSelection: true,
                   selection: "multiple",
                   isApplicable: (rows) => rows.every((row) => !(row.isLocked === true)),
@@ -1075,7 +1075,7 @@ function DocumentsClientLoaded({
                 },
                 {
                   id: "unlock-article",
-                  label: "Unlock",
+                  label: t("documents.page.unlock"),
                   requiresSelection: true,
                   selection: "multiple",
                   successMessage: t("common.actionCompleted", { action: "Unlock" }),
@@ -1093,7 +1093,7 @@ function DocumentsClientLoaded({
                 },
                 {
                   id: "add-article-member",
-                  label: "Add member",
+                  label: t("documents.builtIn.documentsFormConfigs.addArticleMemberForm.addArticleMember.submitLabel"),
                   requiresSelection: true,
                   onClick: (rows) => {
                     if (rows.length !== 1) return
@@ -1107,7 +1107,7 @@ function DocumentsClientLoaded({
                 removeMemberAction,
                 {
                   id: "delete-article",
-                  label: "Delete",
+                  label: t("common.delete"),
                   requiresSelection: true,
                   selection: "multiple",
                   isApplicable: (rows) => rows.every((row) => !truthyRowBool(row.isLocked)),
@@ -1222,7 +1222,7 @@ function DocumentsClientLoaded({
                 },
                 {
                   id: "purge-expired",
-                  label: "Purge expired",
+                  label: t("documents.documentsClient.purgeExpired"),
                   requiresSelection: false,
                   permission: { resource: "document", action: "admin" },
                   successMessage: t("common.actionCompleted", { action: "Purge expired" }),
@@ -1369,7 +1369,7 @@ function DocumentsClientLoaded({
                 },
                 {
                   id: "ask-ai",
-                  label: "Ask AI",
+                  label: t("documents.documentsClient.askAI"),
                   onClick: (rows) => {
                     const selection = rows[0]
                       ? buildEntitySelection({
@@ -1380,7 +1380,7 @@ function DocumentsClientLoaded({
                       : {
                           activeTab: "document-insights",
                           entityType: "document_insight",
-                          selectionSummary: "Document insights",
+                          selectionSummary: t("documents.documentsClient.documentInsights"),
                         }
                     openErpAiChat({ selection })
                   },
@@ -1553,7 +1553,7 @@ function DocumentsClientLoaded({
     action: string,
     formData: Record<string, unknown>,
   ) => {
-    if (!tabUsable(actionTabs[action])) throw new Error("Required data is unavailable. Refresh and try again.")
+    if (!tabUsable(actionTabs[action])) throw new Error(t("calendar.calendarClient.requiredDataIsUnavailableRefreshAndTryAgain"))
     if (action === "createDocument" || action === "uploadDocument") {
       const file = firstFileFromFormValue(formData.file)
       if (!file) {
@@ -1578,7 +1578,7 @@ function DocumentsClientLoaded({
       })
     } else if (action === "createMailTemplate") {
       const params = toCreateMailTemplateParams(formData)
-      if (!params) throw new Error("Mail template params incomplete")
+      if (!params) throw new Error(t("documents.documentsClient.mailTemplateParamsIncomplete"))
       await createMailTemplate.mutateAsync(params)
     } else if (action === "createDocumentProcessingJob") {
       await createProcessingJob.mutateAsync(toCreateDocumentProcessingJobParams(formData))
@@ -1817,7 +1817,7 @@ function DocumentsClientLoaded({
                 })
               } else if (documentRowAction.action === "uploadVersion") {
                 const file = firstFileFromFormValue(formData.file)
-                if (!file) throw new Error("Select a file to upload")
+                if (!file) throw new Error(t("documents.documentPageClient.selectAFileToUpload"))
                 const residency =
                   typeof documentRowAction.row.residencyRegion === "string"
                     ? documentRowAction.row.residencyRegion
