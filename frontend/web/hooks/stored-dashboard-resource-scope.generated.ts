@@ -131,7 +131,6 @@ export const STORED_DASHBOARD_RESOURCE_SCOPES: Readonly<
   "form-configs": "native",
   "form-field-labels": "native",
   "form-role-configs": "native",
-  formalities: "company",
   "fx-revaluation-runs": "company",
   "global-assignments": "company",
   "helpdesk-slas": "native",
