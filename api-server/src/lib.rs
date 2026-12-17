@@ -23,6 +23,7 @@ pub(crate) mod import_admissions;
 pub mod integration_worker;
 pub mod metrics;
 mod middleware;
+pub mod mobile_money;
 pub(crate) mod offline;
 pub mod organization_placement;
 pub mod owner_report_worker;
@@ -152,4 +153,11 @@ pub async fn run_whatsapp_inbox_worker() -> anyhow::Result<()> {
     install_rustls_crypto_provider();
     http_app::init_tracing();
     routes::whatsapp_meta::run_worker().await
+}
+
+/// Run the mobile-money webhook & polling worker or `--migrate`.
+pub async fn run_payment_integration_worker() -> anyhow::Result<()> {
+    install_rustls_crypto_provider();
+    http_app::init_tracing();
+    mobile_money::run_worker().await
 }

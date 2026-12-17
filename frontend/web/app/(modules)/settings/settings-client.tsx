@@ -39,6 +39,7 @@ import {
 } from "@lumiere/query-hooks/hooks/auth"
 import { useVocabularySections } from "../../../lib/product-vocabulary-panel"
 import { dataImportSection } from "./data-import-section"
+import { mobileMoneySection } from "./mobile-money-section"
 import { CompanySetupWorkspace } from "@/lib/company-setup-workspace"
 import { useSettingsModuleSubscription } from "@/lib/module-subscription-hooks"
 import { hasValidOrganizationId, orgBigInts } from "@/lib/org-scoped"
@@ -846,6 +847,7 @@ function SettingsLoaded({
       content: <CompanySetupWorkspace organizationId={organizationId} />,
     },
     ...dataSections,
+    mobileMoneySection(),
     {
       id: "integrations",
       groupId: "data",

@@ -21,6 +21,7 @@ pub(crate) enum InternalRouteAuthority {
     PasswordRecovery,
     PlatformProfileProjection,
     ProviderWebhook,
+    PaymentProviderWebhook,
 }
 
 impl InternalRouteAuthority {
@@ -43,6 +44,12 @@ impl InternalRouteAuthority {
             Self::ProviderWebhook => matches!(
                 reducer,
                 "receive_crm_provider_message" | "record_crm_provider_delivery"
+            ),
+            Self::PaymentProviderWebhook => matches!(
+                reducer,
+                "record_payment_collection_intent_submission"
+                    | "record_payment_provider_verification"
+                    | "record_payment_provider_health"
             ),
         }
     }

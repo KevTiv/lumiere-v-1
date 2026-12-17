@@ -1,8 +1,10 @@
 "use client"
 
+import Link from "next/link"
 import { paymentDirection, paymentProviderCode, paymentTransactionStatus } from "@lumiere/erp-shared/state-registry"
+import { paymentProviderCodeLabels } from "@lumiere/i18n/state-labels"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { ArrowLeftRightIcon, Building2Icon, CircleDollarSignIcon, FileUpIcon, PlusIcon, ReceiptTextIcon, RotateCcwIcon, SendIcon, Trash2Icon } from "lucide-react"
+import { ArrowLeftRightIcon, Building2Icon, CircleDollarSignIcon, FileUpIcon, PlusIcon, ReceiptTextIcon, RefreshCwIcon, RotateCcwIcon, SendIcon, SettingsIcon, SmartphoneIcon, Trash2Icon } from "lucide-react"
 
 import { useQuery } from "@tanstack/react-query"
 import { useErpSession } from "@lumiere/erp-session"
@@ -24,6 +26,7 @@ import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import { RuntimeFormModal } from "../../../../packages/ui/src/forms/runtime-form-modal"
 import {
   useAllocatePaymentTransaction,
+  useArchivePaymentAccount,
   useCreatePaymentAccount,
   useCreatePaymentFee,
   useCreatePaymentTransaction,
@@ -52,6 +55,12 @@ import { HISTORICAL_ACCOUNTING_IMPORT_SOURCE } from "./historical-payment-import
 import { allocationFailureIsDefinitive, preparePaymentAllocationAttempt, type PaymentAllocationAttempt } from "./payment-allocation-attempt"
 import { allocationReadback, allocationSource, paymentId, paymentInputAmount, prepareStatementImport, statementBalanceReview, statementImportReadback, statementReviewMatches, type PaymentLookupRow, type PreparedStatementImport, type WorkflowReadback } from "./payment-workflow-model"
 import { PaymentAllocationReview, StatementImportReview, type SubmittedAllocation } from "./payment-workflow-previews"
+import {
+  useMaterializeMobileMoneyIntent,
+  useMobileMoneyIntents,
+  useRefreshMobileMoneyIntent,
+} from "@lumiere/query-hooks/hooks/accounting"
+import { MomoRequestDialog, readIntentOpt, readIntentState } from "./momo-request-dialog"
 
 type Row = Record<string, unknown>
 
@@ -154,6 +163,7 @@ export function PaymentOperationsPanel({
   const canRecordPayment = canAddAccount && transactionsState.status === "ready"
   const canStageStatement = scopeAvailable && statementImportsState.status === "ready"
   const createAccount = useCreatePaymentAccount(organization)
+  const archiveAccount = useArchivePaymentAccount(organization)
   const createTransaction = useCreatePaymentTransaction(organization)
   const postTransaction = usePostPaymentTransaction(organization)
   const allocateTransaction = useAllocatePaymentTransaction(organization)
@@ -162,6 +172,11 @@ export function PaymentOperationsPanel({
   const voidTransaction = useVoidPaymentTransaction(organization)
   const stageStatementImport = useStageBankStatementImport(organizationId)
   const approveStatementImport = useApproveBankStatementImport(organizationId)
+  const companyNum = Number(companyId)
+  const momoIntentsQuery = useMobileMoneyIntents(Number.isFinite(companyNum) ? companyNum : null, { enabled: scopeAvailable })
+  const refreshMomoIntent = useRefreshMobileMoneyIntent()
+  const materializeMomoIntent = useMaterializeMobileMoneyIntent()
+  const [momoDialogOpen, setMomoDialogOpen] = useState(false)
 
   const [accountDialogOpen, setAccountDialogOpen] = useState(false)
   const [transactionDialogOpen, setTransactionDialogOpen] = useState(false)
@@ -634,18 +649,110 @@ export function PaymentOperationsPanel({
             <CardTitle>Payment accounts</CardTitle>
             <CardDescription>Cash drawers, bank accounts, and mobile-money wallets that post through accounting journals.</CardDescription>
           </div>
-          {canAddAccount ? <CardAction><Button size="sm" onClick={() => { setFormError(null); setAccountDialogOpen(true) }}><PlusIcon data-icon="inline-start" />Add account</Button></CardAction> : null}
+          <CardAction className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" render={<Link href="/settings?section=mobile-money" />} nativeButton={false}>
+              <SettingsIcon data-icon="inline-start" />
+              MTN MoMo setup
+            </Button>
+            {canAddAccount ? <Button size="sm" onClick={() => { setFormError(null); setAccountDialogOpen(true) }}><PlusIcon data-icon="inline-start" />Add account</Button> : null}
+          </CardAction>
         </CardHeader>
         <CardContent>
           {accountsState.status !== "ready" ? <PaymentSourceNotice state={accountsState} />
-          : activeAccounts.length > 0 ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{activeAccounts.map((account) => (
-            <div key={String(account.id)} className="rounded-lg border p-3">
-              <div className="flex items-center justify-between gap-2"><p className="font-medium">{String(account.name ?? account.id)}</p>{account.isPrimary ? <Badge>Primary</Badge> : null}</div>
-              <p className="mt-1 text-sm text-muted-foreground">{paymentProviderCode.id(account.providerCode ?? account.provider_code) ?? "—"} · {String(optionValue(account.referenceMasked) ?? "No reference")}</p>
-            </div>
-          ))}</div> : <Empty><EmptyHeader><EmptyMedia variant="icon"><Building2Icon /></EmptyMedia><EmptyTitle>No payment accounts</EmptyTitle><EmptyDescription>Create the wallet, cash, or bank account that will receive operational payments.</EmptyDescription></EmptyHeader>{canAddAccount ? <EmptyContent><Button size="sm" onClick={() => setAccountDialogOpen(true)}><PlusIcon data-icon="inline-start" />Add account</Button></EmptyContent> : null}</Empty>}
+          : activeAccounts.length > 0 ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{activeAccounts.map((account) => {
+            const rawProvider = paymentProviderCode.id(account.providerCode ?? account.provider_code)
+            const providerLabel = rawProvider
+              ? paymentProviderCodeLabels.label(rawProvider as Parameters<typeof paymentProviderCodeLabels.label>[0], t)
+              : "—"
+            const accId = rowId(account)
+            return (
+              <div key={String(account.id)} className="rounded-lg border p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-medium">{String(account.name ?? account.id)}</p>
+                  <div className="flex items-center gap-1.5">
+                    {account.isPrimary ? <Badge>Primary</Badge> : null}
+                    {canAddAccount && accId != null ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-xs text-muted-foreground"
+                        disabled={archiveAccount.isPending || mutationBusy}
+                        onClick={() => void archiveAccount.mutateAsync(accId).catch((e) => setActionError(e instanceof Error ? e.message : "Unable to archive account"))}
+                      >
+                        Archive
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+                <p className="mt-1 text-sm text-muted-foreground">{providerLabel} · {String(optionValue(account.referenceMasked) ?? "No reference")}</p>
+              </div>
+            )
+          })}</div> : <Empty><EmptyHeader><EmptyMedia variant="icon"><Building2Icon /></EmptyMedia><EmptyTitle>No payment accounts</EmptyTitle><EmptyDescription>Create the wallet, cash, or bank account that will receive operational payments.</EmptyDescription></EmptyHeader>{canAddAccount ? <EmptyContent><Button size="sm" onClick={() => setAccountDialogOpen(true)}><PlusIcon data-icon="inline-start" />Add account</Button></EmptyContent> : null}</Empty>}
         </CardContent>
       </Card>
+
+      {(() => {
+        const pendingOrConfirmed = (momoIntentsQuery.data ?? []).filter((intent) => {
+          const st = readIntentState(intent).toLowerCase()
+          return st === "confirmed" || st === "pending" || st === "unknown"
+        })
+        if (pendingOrConfirmed.length === 0) return null
+        return (
+          <Card>
+            <CardHeader>
+              <div>
+                <CardTitle>MTN MoMo payment prompts</CardTitle>
+                <CardDescription>Verified receipts awaiting recording into the ledger, plus active prompts awaiting customer PIN.</CardDescription>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {pendingOrConfirmed.map((intent) => {
+                const id = Number(intent.id)
+                const st = readIntentState(intent)
+                const isConfirmed = st.toLowerCase() === "confirmed"
+                const finRef = readIntentOpt(intent.financial_transaction_id ?? intent.financialTransactionId)
+                return (
+                  <div key={String(intent.id)} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-medium">
+                          {String(intent.amount_text ?? intent.amountText ?? "")} {String(intent.currency_code ?? intent.currencyCode ?? "")}
+                        </p>
+                        <Badge variant={isConfirmed ? "default" : "secondary"}>{st}</Badge>
+                      </div>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        Payer {String(intent.counterparty_msisdn_masked ?? intent.counterpartyMsisdnMasked ?? "—")}
+                        {finRef ? ` · MTN Ref ${finRef}` : ""}
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      {isConfirmed ? (
+                        <Button
+                          size="sm"
+                          disabled={materializeMomoIntent.isPending}
+                          onClick={() => void materializeMomoIntent.mutateAsync({ intentId: id, companyId: companyNum, autoPost: true }).then(() => void transactionsRead.refetch()).catch((e) => setActionError(e instanceof Error ? e.message : "Unable to record MoMo receipt"))}
+                        >
+                          Record &amp; Post
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={refreshMomoIntent.isPending}
+                          onClick={() => void refreshMomoIntent.mutateAsync({ intentId: id, companyId: companyNum }).catch((e) => setActionError(e instanceof Error ? e.message : "Unable to refresh status"))}
+                        >
+                          <RefreshCwIcon data-icon="inline-start" />
+                          Check status
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </CardContent>
+          </Card>
+        )
+      })()}
 
       <Card>
         <CardHeader>
@@ -681,7 +788,13 @@ export function PaymentOperationsPanel({
       <Card>
         <CardHeader>
           <div><CardTitle>Transactions & reconciliation</CardTitle><CardDescription>Record provider events, post them to the ledger, then match them to invoice or bill lines. Original-total history imports use the internal transaction ID shown below. Eligible migration payments must use source historical_accounting_import and an operator-supplied positive numeric migration batch reference.</CardDescription></div>
-          <CardAction><Button size="sm" disabled={!canRecordPayment || activeAccounts.length === 0} onClick={() => { setFormError(null); setTransactionDialogOpen(true) }}><PlusIcon data-icon="inline-start" />Record payment</Button></CardAction>
+          <CardAction className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" disabled={!canRecordPayment} onClick={() => setMomoDialogOpen(true)}>
+              <SmartphoneIcon data-icon="inline-start" />
+              Request MoMo
+            </Button>
+            <Button size="sm" disabled={!canRecordPayment || activeAccounts.length === 0} onClick={() => { setFormError(null); setTransactionDialogOpen(true) }}><PlusIcon data-icon="inline-start" />Record payment</Button>
+          </CardAction>
         </CardHeader>
         <CardContent className="space-y-3">
           {allocationBalances.state.status !== "ready" ? <div role="status" className="rounded-md border border-dashed p-3 text-sm text-muted-foreground"><p>{allocationBalances.state.status === "loading" ? "Loading payment allocation balances…" : allocationBalances.state.status === "denied" ? "Access to payment allocation balances is restricted." : "Complete payment allocation balances are unavailable. Allocation is paused until the ledger sources can be verified."}</p>{"onRetry" in allocationBalances.state && allocationBalances.state.onRetry ? <Button size="sm" variant="outline" className="mt-2" disabled={!scopeAvailable} onClick={allocationBalances.state.onRetry}>Retry balances</Button> : null}</div> : null}
@@ -760,6 +873,13 @@ export function PaymentOperationsPanel({
       />
       <RuntimeFormModal key={reversingTransaction ? `reverse-${String(reversingTransaction.id)}` : "reverse-none"} open={reversingTransaction != null} onOpenChange={(open) => !open && setReversingTransaction(null)} staticConfig={reverseOperationalPaymentForm(t)} moduleId="accounting" organizationId={organizationId} isPending={reverseTransaction.isPending} closeOnSubmit={false} showSubmitSuccessToast submitError={formError} onSubmit={saveReversal} />
       <RuntimeFormModal key={feeTransaction ? `fee-${String(feeTransaction.id)}` : "fee-none"} open={feeTransaction != null} onOpenChange={(open) => !open && setFeeTransaction(null)} staticConfig={paymentFeeForm} moduleId="accounting" organizationId={organizationId} isPending={createFee.isPending} closeOnSubmit={false} showSubmitSuccessToast submitError={formError} onSubmit={saveFee} />
+      <MomoRequestDialog
+        open={momoDialogOpen}
+        onOpenChange={setMomoDialogOpen}
+        companyId={companyNum}
+        partnerOptions={partnerOptions}
+        onMaterialized={() => void transactionsRead.refetch()}
+      />
       <AlertDialog open={voidingTransaction != null} onOpenChange={(open) => !open && setVoidingTransaction(null)}>
         <AlertDialogContent>
           <AlertDialogHeader><AlertDialogTitle>Void draft payment?</AlertDialogTitle><AlertDialogDescription>This removes the draft from the posting flow. Posted payments must be reversed instead.</AlertDialogDescription></AlertDialogHeader>

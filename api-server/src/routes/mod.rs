@@ -34,6 +34,7 @@ mod inventory;
 mod knowledge_guides;
 mod mail;
 mod messaging;
+mod mobile_money;
 mod offline;
 pub(crate) mod operations;
 mod pagination;
@@ -104,4 +105,5 @@ pub fn domain_router() -> Router<Arc<AppState>> {
         .merge(vertical_packs::router())
         .merge(whatsapp_webhooks::router())
         .merge(whatsapp_meta::router())
+        .merge(mobile_money::router())
 }
