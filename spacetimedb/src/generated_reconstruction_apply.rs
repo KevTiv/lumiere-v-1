@@ -543,13 +543,14 @@ pub(crate) fn generated_restore_order(table: &str) -> Option<u32> {
         "bank_statement_settlement_attempt" => Some(530),
         "form_field_label" => Some(531),
         "workflow_calendar_exception" => Some(532),
-        "ai_work_program_recipe_revocation" => Some(533),
-        "bank_statement_settlement_reversal" => Some(534),
+        "workflow_schedule_control" => Some(533),
+        "ai_work_program_recipe_revocation" => Some(534),
+        "bank_statement_settlement_reversal" => Some(535),
         _ => None,
     }
 }
 
-pub(crate) const GENERATED_FINAL_RESTORE_ORDER: u32 = 534;
+pub(crate) const GENERATED_FINAL_RESTORE_ORDER: u32 = 535;
 
 pub(crate) fn apply_generated_reconstruction_row(
     ctx: &ReducerContext,
@@ -24562,6 +24563,34 @@ pub(crate) fn apply_generated_reconstruction_row(
                         ));
                     }
                 }
+            }
+        },
+        "workflow_schedule_control" => |ctx, organization_id, row_json| {
+            use crate::workflow::designer::control::{workflow_schedule_control as _, WorkflowScheduleControl};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowScheduleControl>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for workflow_schedule_control: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.workflow_schedule_control();
+            if let Some(existing) = rows.workflow_version_id().find(&row.workflow_version_id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing workflow_schedule_control row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming workflow_schedule_control row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                rows.insert(row);
+                Ok(GeneratedApplyOutcome::Inserted)
             }
         },
         "ai_work_program_recipe_revocation" => |ctx, organization_id, row_json| {

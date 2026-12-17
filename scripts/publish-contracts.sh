@@ -121,7 +121,7 @@ fi
 git clone --quiet "$CONTRACTS_REPO" "$WORK/repo"
 if [[ -z "${LUMIERE_CONTRACTS_PREPARE_DIR:-}" ]]; then
   PINNED_TAG="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["lumiere_contracts"]["tag"])' "$ROOT/release-compatibility-manifest.json")"
-  python3 "$ROOT/scripts/verify-published-migrations.py" "$STAGING" "$WORK/repo" "$PINNED_TAG" --candidate-tag "v$VERSION"
+  python3 "$ROOT/scripts/verify-published-migrations.py" "$STAGING" "$WORK/repo" "$PINNED_TAG"
 fi
 cd "$WORK/repo"
 

@@ -586,6 +586,15 @@ pub const MIGRATIONS: &[Migration] = &[
         phase: MigrationPhase::Expand,
         sql: include_str!("document_reviewers_expand.sql"),
     },
+    Migration {
+        version: 68,
+        name: "workflow_schedule_control",
+        change_set: 57,
+        phase: MigrationPhase::Expand,
+        sql: include_str!(
+            "../../../lumiere-codegen/pg-migration-ledger/0068_durable_projection_delta.sql"
+        ),
+    },
 ];
 
 /// SQL used to bootstrap the migration history itself.
@@ -1886,6 +1895,24 @@ mod tests {
             .sql
             .contains("PRIMARY KEY (\"organization_id\", \"id\")"));
         assert!(!migration.sql.contains("\"company_id\""));
+    }
+
+    #[test]
+    fn workflow_schedule_control_preserves_existing_catalog() {
+        assert_eq!(
+            migration_catalog_checksum(&MIGRATIONS[..67]),
+            "sha256:0380ed81d7abba914e8941d50bae23fa427e98981d3f5b73c88fa7b78f30c559"
+        );
+        let migration = MIGRATIONS[67];
+        assert_eq!(migration.version, 68);
+        assert_eq!(migration.phase, MigrationPhase::Expand);
+        assert_eq!(
+            migration_checksum(migration.sql),
+            "sha256:045b9a7b64d15f4492ec6a6b909da99e9d9c0357e1e1eb0de7e84a511f7a8946"
+        );
+        assert!(migration
+            .sql
+            .contains("PRIMARY KEY (\"workflow_version_id\")"));
     }
 
     #[test]

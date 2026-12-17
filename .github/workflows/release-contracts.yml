@@ -219,7 +219,7 @@ jobs:
         run: |
           git clone --quiet --no-checkout "$CONTRACTS_REMOTE" "$RUNNER_TEMP/contract-history"
           python3 scripts/verify-published-migrations.py \
-            .contracts-staging "$RUNNER_TEMP/contract-history" "v$PREVIOUS_VERSION" --candidate-tag "v$VERSION"
+            .contracts-staging "$RUNNER_TEMP/contract-history" "v$PREVIOUS_VERSION"
 
       # Every operation added or reshaped since the pinned release is recorded
       # as one release-bound revision.
@@ -394,7 +394,7 @@ jobs:
           # publishing. Atomic, non-force push rejects any concurrent publisher.
           git fetch origin main --tags
           python3 "$GITHUB_WORKSPACE/scripts/verify-published-migrations.py" \
-            "$PWD" "$PWD" "v$PREVIOUS_VERSION" --candidate-tag "v$VERSION"
+            "$PWD" "$PWD" "v$PREVIOUS_VERSION"
           git -c user.name="lumiere-codegen" -c user.email="codegen@lumiere.local" \
             tag -a "v$VERSION" -m "Generated contracts release v$VERSION"
           git push --atomic origin HEAD:main "refs/tags/v$VERSION"

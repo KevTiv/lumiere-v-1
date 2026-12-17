@@ -10,6 +10,7 @@ pub mod skill_projection;
 pub mod symbolic;
 pub mod tenant_privacy;
 pub mod withheld_answer;
+pub mod workflow_schedule;
 
 /// Reserved non-interactive operator namespace, including future versions.
 pub const PERSISTENT_PLATFORM_OPERATOR_METADATA_PREFIX: &str = "persistent_platform_operator_";

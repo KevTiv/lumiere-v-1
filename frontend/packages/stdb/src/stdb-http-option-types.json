@@ -7543,6 +7543,10 @@
     "queue_job_id": "u64",
     "queue_effect_receipt_key": "string"
   },
+  "WorkflowDesign": {
+    "schedule": "WorkflowDesignSchedule",
+    "purchase_gate": "WorkflowPurchaseGate"
+  },
   "WorkflowEdge": {
     "company_id": "u64",
     "signal_key": "string",

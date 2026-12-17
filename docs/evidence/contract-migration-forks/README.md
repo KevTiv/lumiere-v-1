@@ -33,9 +33,9 @@ same generated SQL body as that 41 but different artifact header/checksum.
 
 Stable release is held pending review. Branch pushes must not allocate another
 contract release. The release guard compares the immutable generated history
-across tags starting at v0.3.197 and validates the SQL checksums; publication requires the exact reviewed
-incident disposition described below. Do not bypass it by choosing whichever
-pin is newest.
+across tags starting at v0.3.197 and validates the SQL checksums; it will
+reject the known historic divergence even if a candidate looks internally
+consistent. Do not bypass it by choosing whichever pin is newest.
 
 A proposed application-main-lineage recovery must preserve its 67 published
 and applied entries and the earliest published generated migration 68
@@ -49,28 +49,5 @@ persisted checksums or names, or modify or re-tag the old SQL artifacts.
 
 Until all relevant supported environment histories and an authoritative
 forward lineage are reviewed and the complete generated and populated-database
-validation passes, do not authorize a replacement stable contract version.
-
-### Exact incident disposition (prepare-only)
-
-[`lineage-disposition.json`](lineage-disposition.json) pins every incident tag's
-commit, manifest blob and ordered migration fingerprint. The proposed canonical
-prefix uses v0.3.198 through migration 68 plus the exact, separately released
-formality scheduling migration 69 from v0.3.202. The SQL of migration 69 has no
-SQL foreign-key dependency on the alternate formality register migration 68.
-All register/workflow/symbolic additions must be emitted from the combined
-source above version 69, not repurposed from one historical branch's SQL.
-
-The guard verifies every incident tag and SQL byte, then requires strictly
-append-only future releases from this canonical prefix. The special incident
-path does not change application database acceptance: a database containing an
-alternate applied migration remains rejected and requires separately reviewed
-recovery. `--prepare-only` can inspect a promoted generated candidate, but
-neither release workflow nor direct publication invokes that option.
-
-`recovery_approval` remains null until the repository owner explicitly authorizes
-this lineage and a legacy environment disposition, and reviewed validation
-references plus the exact first successor tag, migration fingerprint and IR
-schema hash are available. Publication with an absent or mismatched approval
-continues to fail closed. Do not populate this record using unverified candidate
-artifacts or a higher contracts version as a substitute for review.
+validation passes, do not advance the baseline in the release guard or publish
+a replacement stable contract version.

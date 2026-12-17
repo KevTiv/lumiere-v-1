@@ -594,10 +594,6 @@
       "name": "cancel_ai_embedding_job",
       "shape_fingerprint": "sha256:61f80ab3d154bd33891b5b4739ce5592b963dc41700648c5f69209ce22465413"
     },
-    "erp.cancel_ai_symbolic_run": {
-      "name": "cancel_ai_symbolic_run",
-      "shape_fingerprint": "sha256:27298f901dbe3823526d32bace180fe52809c4ee514b8f8b3e8c9736f9caa77a"
-    },
     "erp.cancel_approved_leave": {
       "name": "cancel_approved_leave",
       "shape_fingerprint": "sha256:da22ae6bf66dc3ebacd700be1aec7d8ca54466797239a123b4ed308869cb8053"
@@ -721,10 +717,6 @@
     "erp.claim_ai_skill_certification": {
       "name": "claim_ai_skill_certification",
       "shape_fingerprint": "sha256:b43bd1bbaab2432f113ac15b8c4ee7f5780042fc64aea6445523dd6b0b2f8dc9"
-    },
-    "erp.claim_ai_symbolic_run": {
-      "name": "claim_ai_symbolic_run",
-      "shape_fingerprint": "sha256:7780bd3b81cfc817ab699415aec2c8de6c1127fe5736a48caf362804319be7df"
     },
     "erp.claim_hub_with_token": {
       "name": "claim_hub_with_token",
@@ -946,10 +938,6 @@
       "name": "configure_ai_spend",
       "shape_fingerprint": "sha256:34a4557661ac13c1deff746c65206a7f353d57dc32dace4d5fb27be98027ff47"
     },
-    "erp.configure_ai_symbolic_endpoint": {
-      "name": "configure_ai_symbolic_endpoint",
-      "shape_fingerprint": "sha256:6b0ccf8ab006254fd9c28e4699e60fbe804ae38b18fd071a4440e45c1427ad54"
-    },
     "erp.configure_contact_identity_verification_authority": {
       "name": "configure_contact_identity_verification_authority",
       "shape_fingerprint": "sha256:35d1d80a4c02e423a0af644dcdfc71532331771207d3c330851e610776b8a3c6"
@@ -965,10 +953,6 @@
     "erp.confirm_account_asset": {
       "name": "confirm_account_asset",
       "shape_fingerprint": "sha256:ded18d9752f5605598f60747c2999537db2132a5e4f4d31e105fd086cd7adf65"
-    },
-    "erp.confirm_ai_symbolic_run": {
-      "name": "confirm_ai_symbolic_run",
-      "shape_fingerprint": "sha256:2d84306eb2dec161e7b2ca57a38f815c632b4ae951ea4029b12deaf1f7254b38"
     },
     "erp.confirm_budget": {
       "name": "confirm_budget",
@@ -1013,6 +997,10 @@
     "erp.consume_mo_materials": {
       "name": "consume_mo_materials",
       "shape_fingerprint": "sha256:3f46f03c75892079af40aa91259323ec796d5cd148e67b7024fc4154e451b990"
+    },
+    "erp.control_workflow_schedule": {
+      "name": "control_workflow_schedule",
+      "shape_fingerprint": "sha256:cbd4c25335bf69ed76af84828d17155db87807296f610046221b24ee24f60654"
     },
     "erp.convert_lead_to_customer": {
       "name": "convert_lead_to_customer",
@@ -2134,10 +2122,6 @@
       "name": "deactivate_subscription_plan",
       "shape_fingerprint": "sha256:0f52b4b71b5e26abd3ae6ae2e14d4e0e75b7fcc5a2b10bacd28258e8e731efd8"
     },
-    "erp.decide_ai_symbolic_proposal": {
-      "name": "decide_ai_symbolic_proposal",
-      "shape_fingerprint": "sha256:089e49d41e71a0faad900623c08746eb78e55df04fa9ae2f172ae7cd1ad94061"
-    },
     "erp.decide_workflow_human_task": {
       "name": "decide_workflow_human_task",
       "shape_fingerprint": "sha256:66a0e0ca04598edcc244ea06304f9dd9fdeceae7f037903331e3ddede86a1214"
@@ -2538,10 +2522,6 @@
       "name": "fail_ai_skill_certification",
       "shape_fingerprint": "sha256:54d2a36f664c5a77f9d1f55fbcd4313fc5ad78e7df69b47e238bb02805d23392"
     },
-    "erp.fail_ai_symbolic_run": {
-      "name": "fail_ai_symbolic_run",
-      "shape_fingerprint": "sha256:68f3ec3eb45ece009cdfef2b78f9a2272ae8faef3099c638463ac1d65ffa0309"
-    },
     "erp.fail_expense_integration_intent": {
       "name": "fail_expense_integration_intent",
       "shape_fingerprint": "sha256:539af001f57fb6867dd3e0f1110dccf5eeb00f95e59e738f043d3031451a6a24"
@@ -2637,14 +2617,6 @@
     "erp.generate_subscription_invoice": {
       "name": "generate_subscription_invoice",
       "shape_fingerprint": "sha256:14634daeba1b82c7ce36c9e497a0671ded505c455e0aead7f8f2852d1ba0fdd5"
-    },
-    "erp.get_ai_symbolic_report_run": {
-      "name": "get_ai_symbolic_report_run",
-      "shape_fingerprint": "sha256:1fddf82cd5a5e3db30ee81fd2a1e307fbf13582f7d291fd2682d537eff8b70b0"
-    },
-    "erp.get_ai_symbolic_run": {
-      "name": "get_ai_symbolic_run",
-      "shape_fingerprint": "sha256:dbacd94057b9a3eebbb39a1f570f09dd13d595a8cedd77d9bcca3f74ffb50297"
     },
     "erp.get_form_configuration": {
       "name": "get_form_configuration",
@@ -2998,14 +2970,6 @@
       "name": "link_subcontractor_cost_to_project",
       "shape_fingerprint": "sha256:4ba43338c7a371a5509a9ff476cb1e706d9d9b6f210b5c58b047f3a49df01a6e"
     },
-    "erp.list_ai_symbolic_consent": {
-      "name": "list_ai_symbolic_consent",
-      "shape_fingerprint": "sha256:fac7944f0bfd11784a1859ff88d7a5a96ff490d748c15fa3253ad52c3c360f76"
-    },
-    "erp.list_ai_symbolic_proposals": {
-      "name": "list_ai_symbolic_proposals",
-      "shape_fingerprint": "sha256:bf2fb464b63a7a571c6fd0678fb6870d6843c3bf1f2af91175000e3eab70f28a"
-    },
     "erp.lock_document": {
       "name": "lock_document",
       "shape_fingerprint": "sha256:e2959a44ea4ff12c430d8d8651a0af53a5e8f8739d7211f2e360c82173b410ae"
@@ -3169,10 +3133,6 @@
     "erp.pay_subscription_invoice": {
       "name": "pay_subscription_invoice",
       "shape_fingerprint": "sha256:d81c5d6231579c78d65eb30f7ef738257bc45cdd6f21c29a70a09ff3742cce26"
-    },
-    "erp.pin_ai_symbolic_observation": {
-      "name": "pin_ai_symbolic_observation",
-      "shape_fingerprint": "sha256:d9c2fff166dbec27501dbef5bfabe0d4535a097132f6e964cfccd20ef6da8ad1"
     },
     "erp.post_account_bank_statement": {
       "name": "post_account_bank_statement",
@@ -3662,10 +3622,6 @@
       "name": "register_ai_skill_certification_runtime_profile",
       "shape_fingerprint": "sha256:8d556825088dea9703a7e5917f3eecb045cd70b6ea5fc2e55832a415fcd8f74d"
     },
-    "erp.register_ai_symbolic_report": {
-      "name": "register_ai_symbolic_report",
-      "shape_fingerprint": "sha256:701063f7e37fb8db0e7b6f264a76011f4a0c4707e686cbe2a81b98acf2bf0020"
-    },
     "erp.register_ai_work_program_recipe": {
       "name": "register_ai_work_program_recipe",
       "shape_fingerprint": "sha256:7ff65770725aa7395fc87528503b3efe1507a54aa3b26e683d81b681dbfb8a6e"
@@ -3822,10 +3778,6 @@
       "name": "reserve_ai_spend",
       "shape_fingerprint": "sha256:7356e80c83ec5d1fbed3b1f4f883d3d8e321dbd5ebe1c56b2cf68a0608682c19"
     },
-    "erp.reserve_ai_symbolic_run": {
-      "name": "reserve_ai_symbolic_run",
-      "shape_fingerprint": "sha256:ecab03ad298de715e0034d1f2b35563383c0a3d3fdc8906138044b1ef467d0e2"
-    },
     "erp.reserve_serial": {
       "name": "reserve_serial",
       "shape_fingerprint": "sha256:4dbb12700f65123515a77434187ab42b7ca8931910a9df54e38f8a4cebf0399f"
@@ -3849,10 +3801,6 @@
     "erp.resolve_ai_run_budget_park": {
       "name": "resolve_ai_run_budget_park",
       "shape_fingerprint": "sha256:f3b4021e4b0b729f309f0857cf71e0df1c298236e8c4cf9b6ac2d910729aafb9"
-    },
-    "erp.resolve_ai_symbolic_intake_grant": {
-      "name": "resolve_ai_symbolic_intake_grant",
-      "shape_fingerprint": "sha256:47a29a1e6e8042a550886cb84f5764053196b55e0eac1a0f2522bb3fb289ba1a"
     },
     "erp.resolve_inventory_audit_violation": {
       "name": "resolve_inventory_audit_violation",
@@ -4942,6 +4890,10 @@
       "name": "run_workflow_runtime_tests",
       "shape_fingerprint": "sha256:1e1735d61a21517c67effd1e78e16a73a38333b57398f2e3556e24281bf9bfd5"
     },
+    "erp.run_workflow_schedule": {
+      "name": "run_workflow_schedule",
+      "shape_fingerprint": "sha256:8f29057274eefa32fc02a2464213f8089adad84ff5da0f9380fca43e712d6e15"
+    },
     "erp.run_workflow_subject_snapshot_tests": {
       "name": "run_workflow_subject_snapshot_tests",
       "shape_fingerprint": "sha256:018a23d399143380aa9cc6006c880bcaaa66e570c099d18b3891b775fef88cff"
@@ -4973,6 +4925,10 @@
     "erp.save_workflow_builder_draft": {
       "name": "save_workflow_builder_draft",
       "shape_fingerprint": "sha256:e5e250138cfde1246ea5b0a07fdb48957bd785682f1f286bb69988bb7141ef12"
+    },
+    "erp.save_workflow_design": {
+      "name": "save_workflow_design",
+      "shape_fingerprint": "sha256:702be3eeb71b701f032194efdbba05667d3df42660531e74870311bb2949b260"
     },
     "erp.schedule_document_retention_purge": {
       "name": "schedule_document_retention_purge",
@@ -5117,14 +5073,6 @@
     "erp.set_ai_skill_active": {
       "name": "set_ai_skill_active",
       "shape_fingerprint": "sha256:ad210fcc1ed07c1a6a83ee385d99be45c94b25d29938b16d7e28ed89ad9c2aca"
-    },
-    "erp.set_ai_symbolic_endpoint_enabled": {
-      "name": "set_ai_symbolic_endpoint_enabled",
-      "shape_fingerprint": "sha256:a88edf7485a89f1ee6623fd536cd5bd0a1f583db47528eab01024d54ea8592ad"
-    },
-    "erp.set_ai_symbolic_grant": {
-      "name": "set_ai_symbolic_grant",
-      "shape_fingerprint": "sha256:f145a309430ffdb783582049b91751d60689073aa08d4848f3020bd1397d7b93"
     },
     "erp.set_analytic_account_active": {
       "name": "set_analytic_account_active",
@@ -5337,10 +5285,6 @@
     "erp.stop_timesheet_timer": {
       "name": "stop_timesheet_timer",
       "shape_fingerprint": "sha256:396463b84b0cc1c11541949955e8e3545943340cf15cbd9d1a14fdcd817dc267"
-    },
-    "erp.submit_ai_symbolic_proposal": {
-      "name": "submit_ai_symbolic_proposal",
-      "shape_fingerprint": "sha256:3d66f8903ff440ec2631e30b7990b7072d35c44a7e68c446967ccbd4b026592d"
     },
     "erp.submit_expense": {
       "name": "submit_expense",
@@ -6745,9 +6689,9 @@
       "previous_release": "v0.3.197",
       "previous_ir_sha256": "sha256:d97f94aefc90b037d66581c8c2ac0c99501e8310f9de0dee9344843f2ec038a4",
       "previous_operations_fingerprint": "sha256:0da10dcf288bdf18796041186132a0d2370a965f1c705d12e90be28570eeaaa1",
-      "current_operations_fingerprint": "sha256:ba138ef6989b05133ea926b3e7e22c749f1fc2371e98ad6f54573709858b0adf",
-      "operation_count": 1565,
-      "reason": "release on top of v0.3.197: add cancel_ai_symbolic_run, claim_ai_symbolic_run, configure_ai_symbolic_endpoint, confirm_ai_symbolic_run, decide_ai_symbolic_proposal, fail_ai_symbolic_run, get_ai_symbolic_report_run, get_ai_symbolic_run, list_ai_symbolic_consent, list_ai_symbolic_proposals, pin_ai_symbolic_observation, register_ai_symbolic_report, reserve_ai_symbolic_run, resolve_ai_symbolic_intake_grant, set_ai_symbolic_endpoint_enabled, set_ai_symbolic_grant, submit_ai_symbolic_proposal; change the shape of none"
+      "current_operations_fingerprint": "sha256:2f6d80a48ce32935758c6e29d4db2546b2513da408bf580e82515026c76fb4dc",
+      "operation_count": 1551,
+      "reason": "release on top of v0.3.197: add control_workflow_schedule, run_workflow_schedule, save_workflow_design; change the shape of none"
     }
   ]
 }

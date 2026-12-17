@@ -17629,6 +17629,41 @@
       "postgres_access_path": "organization_index"
     },
     {
+      "table": "workflow_schedule_control",
+      "module": "workflow",
+      "rationale": "Reviewed child aggregate: workflow_version_id references workflow_version.id.",
+      "authoritative_resources": [],
+      "durability_class": "durable_operational_state",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "child",
+        "parent": {
+          "table": "workflow_version",
+          "child_column": "workflow_version_id",
+          "parent_column": "id"
+        }
+      },
+      "primary_key": {
+        "strategy": "natural",
+        "column": "workflow_version_id",
+        "version_strategy": "revision"
+      },
+      "projection_mode": "upsert-current",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:c5/people-platform/always-hot/missing-semantic-safety-contract",
+      "dependency_behavior": "follow_parent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "tombstone",
+      "postgres_access_path": "organization_index"
+    },
+    {
       "table": "workflow_simulation_result",
       "module": "workflow",
       "rationale": "Independent organization-owned aggregate root; related rows do not determine storage routing.",

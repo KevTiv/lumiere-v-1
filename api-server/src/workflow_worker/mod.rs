@@ -1,7 +1,7 @@
-//! Bounded workflow delivery worker: timers always, external outbox optional.
+//! Workflow delivery worker for published schedules, timers and optional external actions.
 //!
-//! Cycle: heartbeat → reclaim expired leases → fire due timers → (if enabled)
-//! claim `workflow-external` jobs → adapter → atomic queue and outbox receipt.
+//! Cycle: discover schedules and timers → authorize per organization → start due workflows → fire due timers → (if enabled)
+//! claim workflow-external jobs → adapter → atomic queue and outbox receipt.
 //!
 //! External dispatch defaults **off** (`LUMIERE_WORKFLOW_EXTERNAL_DISPATCH_ENABLED`).
 //! When on, optional company/action allowlists and `LUMIERE_WORKFLOW_EXTERNAL_WEBHOOK_URL`
@@ -10,6 +10,8 @@
 mod adapter;
 mod cycle_counts;
 mod outbox;
+mod record_reference;
+mod schedules;
 #[cfg(test)]
 mod tests;
 mod timers;
@@ -54,6 +56,10 @@ pub async fn serve() -> anyhow::Result<()> {
     }
     let port = config.workflow_worker_port;
     let mut app_state = AppState::new(config);
+    // Never forward an authorized projection to a redirect target.
+    app_state.http = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()?;
     let source_stdb = app_state.stdb.clone();
     app_state.stdb = app_state.stdb.with_token(worker_token);
     let state = Arc::new(app_state);
@@ -131,29 +137,69 @@ async fn process_cycle(
     source_stdb: &stdb_client::StdbClient,
     shutting_down: &AtomicBool,
 ) -> anyhow::Result<()> {
-    let org_ids = resolve_org_ids(state, source_stdb).await?;
-    if org_ids.is_empty() {
-        tracing::debug!("workflow worker: no organizations to scan");
-        return Ok(());
-    }
+    // Continue independent work after a tenant failure while surfacing a
+    // degraded worker through the existing readiness probe.
+    let mut failed = false;
+    let mut org_ids = resolve_org_ids(state, source_stdb).await?;
+    let due = schedules::due_versions(source_stdb, &state.config.workflow_worker_org_ids)
+        .await
+        .unwrap_or_else(|error| {
+            failed = true;
+            tracing::error!(%error, "workflow schedule discovery failed");
+            Default::default()
+        });
+    org_ids.extend(due.keys().copied());
+    org_ids.sort_unstable();
+    org_ids.dedup();
     for organization_id in org_ids {
         if shutting_down.load(Ordering::Relaxed) {
             break;
         }
-        let service = ScheduledService::authorize(
+        let service = match ScheduledService::authorize(
             state,
             organization_id,
             crate::service_identity::WORKFLOW_WORKER_SERVICE,
         )
-        .await?;
-        fire_due_timers(source_stdb, &service).await?;
+        .await
+        {
+            Ok(service) => service,
+            Err(error) => {
+                failed = true;
+                tracing::warn!(%error, organization_id, "workflow worker authorization failed");
+                continue;
+            }
+        };
+        for version in due.get(&organization_id).into_iter().flatten() {
+            if shutting_down.load(Ordering::Relaxed) {
+                return Ok(());
+            }
+            if let Err(error) = service
+                .call("run_workflow_schedule", json!([organization_id, version]))
+                .await
+            {
+                failed = true;
+                tracing::warn!(%error, organization_id, version, "scheduled workflow failed");
+            }
+        }
+        if let Err(error) = fire_due_timers(source_stdb, &service).await {
+            failed = true;
+            tracing::warn!(%error, organization_id, "workflow timer polling failed");
+        }
         if state.config.workflow_external_dispatch_enabled
             && state.config.workflow_external_webhook_url.is_some()
         {
-            let worker_id = ensure_worker_registration(state, &service).await?;
-            dispatch_external_jobs(state, source_stdb, &service, worker_id, shutting_down).await?;
+            let outcome = async {
+                let worker_id = ensure_worker_registration(state, &service).await?;
+                dispatch_external_jobs(state, source_stdb, &service, worker_id, shutting_down).await
+            }
+            .await;
+            if let Err(error) = outcome {
+                failed = true;
+                tracing::warn!(%error, organization_id, "workflow external dispatch failed");
+            }
         }
     }
+    anyhow::ensure!(!failed, "workflow cycle completed with errors");
     Ok(())
 }
 
@@ -223,9 +269,9 @@ async fn ensure_worker_registration(
         .await?;
     if let Some(row) = rows.into_iter().next() {
         let worker: WorkerRow = serde_json::from_value(row)?;
-        let _ = service
+        service
             .call("worker_heartbeat", json!([organization_id, worker.id]))
-            .await;
+            .await?;
         return Ok(worker.id);
     }
     service
@@ -234,10 +280,10 @@ async fn ensure_worker_registration(
             json!([
                 organization_id,
                 {
-                    "companyId": null,
+                    "company_id": {"none": []},
                     "name": state.config.workflow_worker_name,
                     "queues": [QUEUE_NAME],
-                    "metadata": serde_json::json!({ "service": "workflow-worker" }).to_string(),
+                    "metadata": {"some": json!({ "service": "workflow-worker" }).to_string()},
                 }
             ]),
         )

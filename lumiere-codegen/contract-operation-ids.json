@@ -1565,6 +1565,9 @@
     "register_ai_symbolic_report": "erp.register_ai_symbolic_report",
     "fail_ai_symbolic_run": "erp.fail_ai_symbolic_run",
     "get_ai_symbolic_run": "erp.get_ai_symbolic_run",
-    "get_ai_symbolic_report_run": "erp.get_ai_symbolic_report_run"
+    "get_ai_symbolic_report_run": "erp.get_ai_symbolic_report_run",
+    "run_workflow_schedule": "erp.run_workflow_schedule",
+    "save_workflow_design": "erp.save_workflow_design",
+    "control_workflow_schedule": "erp.control_workflow_schedule"
   }
 }
