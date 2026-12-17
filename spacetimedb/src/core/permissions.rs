@@ -1053,6 +1053,9 @@ pub fn create_role(
     check_permission(ctx, organization_id, "role", "create")?;
     ensure_delegated_admin_may_grant_permission(ctx, organization_id)?;
 
+    if params.parent_id.is_some() {
+        return Err("Role inheritance (parent_id) is not yet implemented".to_string());
+    }
     if params.name.trim().is_empty() {
         return Err("Role name cannot be empty".to_string());
     }

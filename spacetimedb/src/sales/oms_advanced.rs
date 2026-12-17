@@ -8,8 +8,6 @@ use crate::core::organization::require_company_in_organization;
 use spacetimedb::{reducer, Identity, ReducerContext, ScheduleAt, SpacetimeType, Table, Timestamp};
 
 use crate::helpers::{check_permission, AuditLogParams};
-use crate::sales::sales_core::{sale_order, SaleOrder};
-use crate::types::SaleState;
 
 const SALES_INTEGRATION_WORKER_SERVICE: &str = "sales_integration_worker";
 
@@ -383,6 +381,8 @@ pub fn create_sale_cpq_constraint(
     if params.rule_json.trim().is_empty() {
         return Err("rule_json is required".to_string());
     }
+    serde_json::from_str::<serde_json::Value>(&params.rule_json)
+        .map_err(|e| format!("rule_json must be valid JSON: {e}"))?;
     let row = ctx.db.sale_cpq_constraint().insert(SaleCpqConstraint {
         id: 0,
         organization_id,
@@ -538,7 +538,7 @@ pub fn record_sales_integration_result(
     Ok(())
 }
 
-/// Stamp channel/route allocation hints onto a confirmed or draft SO (omnichannel MVP).
+/// Omnichannel allocation (not yet implemented; fails closed).
 #[reducer]
 pub fn apply_omnichannel_allocation(
     ctx: &ReducerContext,
@@ -548,52 +548,8 @@ pub fn apply_omnichannel_allocation(
     params: ApplyOmnichannelAllocationParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "sale_order", "write")?;
-    let order = ctx
-        .db
-        .sale_order()
-        .id()
-        .find(&order_id)
-        .ok_or("Sale order not found")?;
-    if order.organization_id != organization_id || order.company_id != company_id {
-        return Err("Record does not belong to this company".to_string());
-    }
-    let mut meta = order
-        .metadata
-        .as_ref()
-        .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
-        .and_then(|v| v.as_object().cloned())
-        .unwrap_or_default();
-    if let Some(route) = params.preferred_route_id {
-        meta.insert("preferred_route_id".into(), serde_json::json!(route));
-    }
-    if let Some(ch) = params.channel {
-        meta.insert("channel".into(), serde_json::Value::String(ch));
-    }
-    if let Some(extra) = params.metadata {
-        meta.insert("allocation_meta".into(), serde_json::Value::String(extra));
-    }
-    ctx.db.sale_order().id().update(SaleOrder {
-        metadata: Some(serde_json::Value::Object(meta).to_string()),
-        write_uid: ctx.sender(),
-        write_date: ctx.timestamp,
-        ..order
-    });
-    write_business_audit(
-        ctx,
-        organization_id,
-        "apply_omnichannel_allocation",
-        AuditLogParams {
-            company_id: Some(company_id),
-            table_name: "sale_order",
-            record_id: order_id,
-            action: "UPDATE",
-            old_values: None,
-            new_values: Some(serde_json::json!({ "allocation": true }).to_string()),
-            changed_fields: vec!["metadata".to_string()],
-            metadata: None,
-        },
-    )?;
-    Ok(())
+    let _ = (company_id, order_id, params);
+    Err("Omnichannel allocation is not yet implemented".to_string())
 }
 
 #[reducer]
@@ -633,7 +589,7 @@ pub fn schedule_sales_sla_escalation(
     Ok(())
 }
 
-/// Scheduled scan / log-only — no domain row mutation, no `write_audit_log_v2` (intentional gap).
+/// Scheduled SLA escalation (not yet implemented; fails closed).
 #[reducer]
 pub fn run_sales_sla_escalation(
     ctx: &ReducerContext,
@@ -644,26 +600,6 @@ pub fn run_sales_sla_escalation(
             "Sales SLA escalation can only be invoked by the database scheduler".to_string(),
         );
     }
-    // MVP: mark overdue ToApprove / open pickings in audit metadata; full Ops notify later.
-    let mut escalated = 0u32;
-    for order in ctx
-        .db
-        .sale_order()
-        .sale_order_by_org()
-        .filter(&job.organization_id)
-    {
-        if order.company_id != job.company_id {
-            continue;
-        }
-        if order.state == SaleState::ToApprove {
-            escalated += 1;
-        }
-    }
-    log::info!(
-        "sales SLA escalation org={} company={} to_approve_seen={}",
-        job.organization_id,
-        job.company_id,
-        escalated
-    );
-    Ok(())
+    let _ = job;
+    Err("Sales SLA escalation is not yet implemented".to_string())
 }

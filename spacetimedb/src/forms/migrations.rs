@@ -5,6 +5,9 @@
 
 use spacetimedb::{ReducerContext, Table};
 
+use crate::core::organization::organization;
+use crate::core::platform_operator::is_persistent_platform_operator;
+use crate::core::users::find_user_profile_for_identity;
 use crate::forms::{
     add_form_field, create_form_configuration, form_config, publish_form_configuration,
     set_form_role_config, CreateFormConfigParams, CreateFormFieldParams, CreateRoleConfigParams,
@@ -668,21 +671,36 @@ fn seed_journal_form(ctx: &ReducerContext, organization_id: u64) -> Result<(), S
 /// Call this after deploying the new module version
 #[spacetimedb::reducer]
 pub fn migrate_all_organizations(ctx: &ReducerContext) -> Result<(), String> {
-    // Get all unique organization IDs from form_config table
-    let orgs: Vec<u64> = ctx
-        .db
-        .form_config()
-        .iter()
-        .map(|c| c.organization_id)
-        .collect::<std::collections::HashSet<_>>()
-        .into_iter()
-        .collect();
+    let is_authorized = is_persistent_platform_operator(ctx)
+        || find_user_profile_for_identity(ctx, ctx.sender())
+            .is_some_and(|user| user.is_active && user.is_superuser);
+    if !is_authorized {
+        return Err(
+            "Only active superusers or platform operators may migrate all organizations"
+                .to_string(),
+        );
+    }
 
+    let mut orgs: Vec<u64> = ctx.db.organization().iter().map(|org| org.id).collect();
+    orgs.sort_unstable();
+
+    let mut errors = Vec::new();
     for org_id in orgs {
         match run_seed_organization_form_configs(ctx, org_id) {
             Ok(_) => log::info!("Migrated org {}", org_id),
-            Err(e) => log::error!("Failed to migrate org {}: {}", org_id, e),
+            Err(e) => {
+                log::error!("Failed to migrate org {}: {}", org_id, e);
+                errors.push(format!("org {org_id}: {e}"));
+            }
         }
+    }
+
+    if !errors.is_empty() {
+        return Err(format!(
+            "Failed to migrate {} organization(s): {}",
+            errors.len(),
+            errors.join("; ")
+        ));
     }
 
     Ok(())

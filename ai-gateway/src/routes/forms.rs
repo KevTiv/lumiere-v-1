@@ -211,6 +211,29 @@ fn validate_value(field: &FormField, value: Option<&Value>) -> Option<String> {
                         return Some(format!("Value must be at most {} characters", max));
                     }
                 }
+                if let Some(pattern) = field
+                    .validation
+                    .as_ref()
+                    .and_then(|v| v.pattern.as_deref())
+                    .filter(|pat| !pat.is_empty())
+                {
+                    match regex::RegexBuilder::new(pattern)
+                        .size_limit(1 << 16)
+                        .dfa_size_limit(1 << 16)
+                        .build()
+                    {
+                        Ok(re) => {
+                            if !re.is_match(text) {
+                                return Some(
+                                    "Value does not match the required pattern".to_string(),
+                                );
+                            }
+                        }
+                        Err(_) => {
+                            return Some("Field validation pattern is invalid".to_string());
+                        }
+                    }
+                }
             }
         }
     }
@@ -376,6 +399,28 @@ fn parse_sources(raw: &Value) -> Vec<FormSuggestionSource> {
         .collect()
 }
 
+fn validate_suggest_source(
+    raw_text: Option<&str>,
+    document_job_id: Option<&Value>,
+) -> AppResult<()> {
+    let has_document_job_id =
+        document_job_id.is_some_and(|value| !value.is_null() && value.as_str().map_or(true, non_empty));
+    if !raw_text.is_some_and(non_empty) {
+        if has_document_job_id {
+            return Err(AppError::BadRequest(
+                "document_job_id extraction is not supported yet; provide raw_text".into(),
+            ));
+        }
+        return Err(AppError::BadRequest("raw_text is required".into()));
+    }
+    if has_document_job_id {
+        tracing::warn!(
+            "document_job_id extraction is not supported in /v1/forms/suggest; using raw_text only"
+        );
+    }
+    Ok(())
+}
+
 pub async fn post_suggest(
     State(state): State<AppState>,
     Json(req): Json<FormSuggestRequest>,
@@ -396,11 +441,7 @@ pub async fn post_suggest(
     if req.fields.is_empty() {
         return Err(AppError::BadRequest("fields must not be empty".into()));
     }
-    if req.raw_text.as_deref().unwrap_or("").trim().is_empty() && req.document_job_id.is_none() {
-        return Err(AppError::BadRequest(
-            "raw_text or document_job_id is required".into(),
-        ));
-    }
+    validate_suggest_source(req.raw_text.as_deref(), req.document_job_id.as_ref())?;
 
     let skill_access = ActorSkillAccess::new(
         &state,
@@ -707,5 +748,57 @@ mod tests {
 
         assert!(suggestions.contains_key("name"));
         assert!(!suggestions.contains_key("admin"));
+    }
+
+    #[test]
+    fn validate_values_enforces_regex_pattern() {
+        let field = |pattern: &str| FormField {
+            name: "code".to_string(),
+            label: None,
+            field_type: "text".to_string(),
+            required: false,
+            options: None,
+            validation: Some(FormValidation {
+                pattern: Some(pattern.to_string()),
+                ..Default::default()
+            }),
+        };
+
+        assert_eq!(
+            validate_value(&field("^[A-Z]{2}-[0-9]{3}$"), Some(&json!("AB-123"))),
+            None
+        );
+        assert_eq!(
+            validate_value(&field("^[A-Z]{2}-[0-9]{3}$"), Some(&json!("invalid"))),
+            Some("Value does not match the required pattern".to_string())
+        );
+        assert_eq!(
+            validate_value(&field("[unclosed"), Some(&json!("AB-123"))),
+            Some("Field validation pattern is invalid".to_string())
+        );
+    }
+
+    #[test]
+    fn validate_suggest_source_rejects_document_job_without_raw_text() {
+        let job_id = json!(42);
+        let err = validate_suggest_source(None, Some(&job_id)).expect_err("must reject");
+        assert!(matches!(
+            err,
+            AppError::BadRequest(ref msg)
+                if msg == "document_job_id extraction is not supported yet; provide raw_text"
+        ));
+
+        let err = validate_suggest_source(Some("   "), Some(&job_id)).expect_err("must reject");
+        assert!(matches!(
+            err,
+            AppError::BadRequest(ref msg)
+                if msg == "document_job_id extraction is not supported yet; provide raw_text"
+        ));
+
+        let err = validate_suggest_source(None, None).expect_err("must reject");
+        assert!(matches!(err, AppError::BadRequest(ref msg) if msg == "raw_text is required"));
+
+        assert!(validate_suggest_source(Some("Invoice #100"), None).is_ok());
+        assert!(validate_suggest_source(Some("Invoice #100"), Some(&job_id)).is_ok());
     }
 }

@@ -61,6 +61,9 @@ fn validate_configuration(config: &Config) -> Result<()> {
     if !["disabled", "mistral", "ollama"].contains(&config.vision_provider.as_str()) {
         return Err(anyhow!("unsupported vision provider"));
     }
+    if !["plaintext", "unstructured"].contains(&config.document_parser.as_str()) {
+        return Err(anyhow!("unsupported document parser"));
+    }
     match config.embedding_provider.as_str() {
         "mistral" if missing(config.mistral_api_key.as_deref()) => {
             return Err(anyhow!("embedding provider credentials are unavailable"));
@@ -169,6 +172,10 @@ pub(super) mod readiness_tests {
 
         config.document_parser = "plaintext".into();
         assert!(validate_configuration(&config).is_ok());
+
+        config.document_parser = "unknown-parser".into();
+        assert!(validate_configuration(&config).is_err());
+        assert!(factory::build(&config).is_err());
     }
 
     #[test]

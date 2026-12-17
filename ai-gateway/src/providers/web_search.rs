@@ -92,7 +92,7 @@ impl WebSearchProvider for TavilyWebSearch {
     }
 }
 
-/// Returns an empty result set when no provider is configured (dev-friendly).
+/// Explicitly fails when no web search provider is configured.
 pub struct DisabledWebSearch;
 
 #[async_trait]
@@ -102,7 +102,9 @@ impl WebSearchProvider for DisabledWebSearch {
     }
 
     async fn search(&self, _req: WebSearchRequest) -> Result<Vec<WebSearchHit>> {
-        Ok(Vec::new())
+        Err(anyhow::anyhow!(
+            "web search provider is not configured (set WEB_SEARCH_API_KEY and a supported WEB_SEARCH_PROVIDER)"
+        ))
     }
 }
 
@@ -334,5 +336,22 @@ mod tests {
         }
         assert!(domain_allowed("https://8.8.8.8/", &[], &[]));
         assert!(domain_allowed("https://example.com/path", &[], &[]));
+    }
+
+    #[tokio::test]
+    async fn disabled_web_search_fails_closed() {
+        let provider = build_web_search("disabled", None).expect("builds disabled provider");
+        assert_eq!(provider.name(), "disabled");
+        let err = provider
+            .search(WebSearchRequest {
+                query: "lumiere".to_string(),
+                max_results: 5,
+            })
+            .await
+            .expect_err("disabled web search must return Err");
+        assert!(
+            err.to_string().contains("web search provider is not configured"),
+            "unexpected error: {err}"
+        );
     }
 }

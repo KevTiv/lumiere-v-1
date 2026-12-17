@@ -518,7 +518,7 @@ mod generated_registry_tests {
             vision_provider: "ollama".into(),
             mistral_ocr_model: String::new(),
             mistral_ocr_max_pages: 20,
-            document_parser: "plain".into(),
+            document_parser: "plaintext".into(),
             unstructured_url: "http://127.0.0.1:8000".into(),
             unstructured_api_key: None,
             activity_refs_collection: "test".into(),
