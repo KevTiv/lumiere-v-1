@@ -3,11 +3,15 @@
 //! SLA escalation schedule, omnichannel allocation hints,
 //! and external integration intent/result tracking.
 use crate::core::business_changes::write_business_audit;
+use crate::core::cold_tier_identity::require_active_service_identity;
+use crate::core::organization::require_company_in_organization;
 use spacetimedb::{reducer, Identity, ReducerContext, ScheduleAt, SpacetimeType, Table, Timestamp};
 
 use crate::helpers::{check_permission, AuditLogParams};
 use crate::sales::sales_core::{sale_order, SaleOrder};
 use crate::types::SaleState;
+
+const SALES_INTEGRATION_WORKER_SERVICE: &str = "sales_integration_worker";
 
 // ── Tables ───────────────────────────────────────────────────────────────────
 
@@ -217,8 +221,14 @@ pub fn create_sale_commission_plan(
     params: CreateSaleCommissionPlanParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "sale_order", "create")?;
+    require_company_in_organization(ctx, organization_id, company_id)?;
     if params.name.trim().is_empty() {
         return Err("name is required".to_string());
+    }
+    if !params.default_rate_percent.is_finite()
+        || !(0.0..=100.0).contains(&params.default_rate_percent)
+    {
+        return Err("default_rate_percent must be a finite value between 0 and 100".to_string());
     }
     let row = ctx.db.sale_commission_plan().insert(SaleCommissionPlan {
         id: 0,
@@ -323,6 +333,7 @@ pub fn create_sale_contract(
     params: CreateSaleContractParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "sale_order", "create")?;
+    require_company_in_organization(ctx, organization_id, company_id)?;
     if params.name.trim().is_empty() {
         return Err("name is required".to_string());
     }
@@ -368,6 +379,7 @@ pub fn create_sale_cpq_constraint(
     params: CreateSaleCpqConstraintParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "sale_order", "create")?;
+    require_company_in_organization(ctx, organization_id, company_id)?;
     if params.rule_json.trim().is_empty() {
         return Err("rule_json is required".to_string());
     }
@@ -410,6 +422,7 @@ pub fn create_sales_integration_intent(
     params: CreateSalesIntegrationIntentParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "sale_order", "write")?;
+    require_company_in_organization(ctx, organization_id, company_id)?;
     if params.idempotency_key.trim().is_empty() {
         return Err("idempotency_key is required".to_string());
     }
@@ -474,7 +487,17 @@ pub fn record_sales_integration_result(
     intent_id: u64,
     params: RecordSalesIntegrationResultParams,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "sale_order", "write")?;
+    require_active_service_identity(ctx, organization_id, SALES_INTEGRATION_WORKER_SERVICE)?;
+    let status = params.status.trim().to_ascii_lowercase();
+    if !matches!(
+        status.as_str(),
+        "completed" | "succeeded" | "failed" | "rejected" | "cancelled"
+    ) {
+        return Err(
+            "Invalid integration result status; expected completed, succeeded, failed, rejected, or cancelled"
+                .to_string(),
+        );
+    }
     let intent = ctx
         .db
         .sales_integration_intent()
@@ -488,7 +511,7 @@ pub fn record_sales_integration_result(
         .sales_integration_intent()
         .id()
         .update(SalesIntegrationIntent {
-            status: params.status.clone(),
+            status: status.clone(),
             external_reference: params.external_reference.clone(),
             last_error: params.last_error.clone(),
             attempt_count: intent.attempt_count.saturating_add(1),
@@ -507,7 +530,7 @@ pub fn record_sales_integration_result(
             record_id: intent_id,
             action: "UPDATE",
             old_values: None,
-            new_values: Some(serde_json::json!({ "status": params.status }).to_string()),
+            new_values: Some(serde_json::json!({ "status": status }).to_string()),
             changed_fields: vec!["status".to_string()],
             metadata: None,
         },
@@ -616,6 +639,11 @@ pub fn run_sales_sla_escalation(
     ctx: &ReducerContext,
     job: SalesSlaEscalationJob,
 ) -> Result<(), String> {
+    if ctx.sender() != ctx.database_identity() {
+        return Err(
+            "Sales SLA escalation can only be invoked by the database scheduler".to_string(),
+        );
+    }
     // MVP: mark overdue ToApprove / open pickings in audit metadata; full Ops notify later.
     let mut escalated = 0u32;
     for order in ctx

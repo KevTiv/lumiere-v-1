@@ -66,6 +66,16 @@ fn accept_optional_semantic_init(dependency: &str, result: anyhow::Result<()>) -
     }
 }
 
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    let mut diff = a.len() ^ b.len();
+    for i in 0..a.len().max(b.len()) {
+        let lhs = a.get(i).copied().unwrap_or(0);
+        let rhs = b.get(i).copied().unwrap_or(0);
+        diff |= std::hint::black_box((lhs ^ rhs) as usize);
+    }
+    std::hint::black_box(diff) == 0
+}
+
 async fn require_gateway_secret(
     State(state): State<AppState>,
     request: Request<Body>,
@@ -83,7 +93,7 @@ async fn require_gateway_secret(
         .get("x-lumiere-gateway-secret")
         .and_then(|value| value.to_str().ok());
 
-    if provided != Some(expected) {
+    if !provided.is_some_and(|value| constant_time_eq(value.as_bytes(), expected.as_bytes())) {
         return Err(StatusCode::UNAUTHORIZED);
     }
 
@@ -522,5 +532,15 @@ mod tests {
             "qdrant",
             Err(anyhow::anyhow!("unavailable")),
         ));
+    }
+
+    #[test]
+    fn constant_time_eq_compares_lengths_and_bytes() {
+        assert!(constant_time_eq(b"", b""));
+        assert!(constant_time_eq(b"gateway-secret", b"gateway-secret"));
+        assert!(!constant_time_eq(b"gateway-secret", b"gateway-secreT"));
+        assert!(!constant_time_eq(b"gateway-secret", b"gateway-secret!"));
+        assert!(!constant_time_eq(b"short", b"longer"));
+        assert!(!constant_time_eq(b"", b"nonempty"));
     }
 }

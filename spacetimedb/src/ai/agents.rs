@@ -7,6 +7,7 @@
 /// | **AiTeamMember** | AI persona with role, personality, and responsibilities |
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
+use crate::core::organization::require_company_in_organization;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 
 fn require_agent_delegated_scope(ctx: &ReducerContext, agent: &AiAgent) -> Result<(), String> {
@@ -176,8 +177,11 @@ pub fn create_ai_agent(
     params: CreateAiAgentParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "ai_agent", "create")?;
+    if let Some(cid) = company_id {
+        require_company_in_organization(ctx, organization_id, cid)?;
+    }
 
-    if params.temperature < 0.0 || params.temperature > 2.0 {
+    if !params.temperature.is_finite() || !(0.0..=2.0).contains(&params.temperature) {
         return Err("Temperature must be between 0.0 and 2.0".to_string());
     }
     if !(0.0..=1.0).contains(&params.top_p) {

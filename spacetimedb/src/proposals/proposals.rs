@@ -18,9 +18,11 @@ use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Times
 use crate::core::business_changes::{
     capture_business_audit, merge_business_audit_changes, write_business_audit,
 };
+use crate::core::cold_tier_identity::require_active_service_identity;
 use crate::core::organization::require_company_in_organization;
 use crate::core::persistence::{record_organization_commit, OrganizationCommitInput, RowChange};
 use crate::crm::contacts::{contact, Contact};
+use crate::documents::documents::document;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 use crate::inventory::product::product;
 use crate::projects::projects::{create_project, project_project, CreateProjectParams};
@@ -30,6 +32,7 @@ use crate::sales::sales_core::{
 };
 
 const MAX_SOURCE_DOC_CHARS: usize = 100_000;
+const PROPOSAL_INTEGRATION_WORKER_SERVICE: &str = "proposal_integration_worker";
 
 // ============================================================================
 // ENUMS
@@ -3223,10 +3226,26 @@ pub fn complete_proposal_integration_intent(
     intent_id: u64,
     params: CompleteProposalIntegrationIntentParams,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "proposal", "write")?;
+    require_active_service_identity(ctx, organization_id, PROPOSAL_INTEGRATION_WORKER_SERVICE)?;
     let intent = load_integration_intent_scoped(ctx, organization_id, company_id, intent_id)?;
-    if intent.status == "completed" {
-        return Ok(());
+    if intent.status != "pending" {
+        return Err(format!(
+            "Proposal integration intent cannot be completed from status '{}'",
+            intent.status
+        ));
+    }
+    if let Some(doc_id) = params.result_document_id {
+        let doc = ctx
+            .db
+            .document()
+            .id()
+            .find(&doc_id)
+            .ok_or("Result document not found")?;
+        if doc.organization_id != organization_id
+            || doc.company_id.is_some_and(|cid| cid != company_id)
+        {
+            return Err("Result document does not belong to this company".to_string());
+        }
     }
 
     ctx.db

@@ -15,6 +15,8 @@
 //! Re-run after any remediation phase lands to confirm violation counts have
 //! dropped to zero for P0 categories (plan section 7, item 7).
 
+#![cfg_attr(not(feature = "dev-module"), allow(dead_code, unused_imports))]
+
 use std::collections::{HashMap, HashSet};
 
 use spacetimedb::{ReducerContext, Table};
@@ -653,18 +655,26 @@ fn check_forged_identity_verification(ctx: &ReducerContext) -> Finding {
 /// remediation phase, to confirm violation counts have dropped to zero.
 #[spacetimedb::reducer]
 pub fn crm_integrity_inventory(ctx: &ReducerContext) -> Result<(), String> {
-    log::info!("[crm-integrity] === CRM relational-integrity inventory: start ===");
+    #[cfg(not(feature = "dev-module"))]
+    {
+        let _ = ctx;
+        Err("Diagnostic reducer is disabled outside dev-module builds".to_string())
+    }
+    #[cfg(feature = "dev-module")]
+    {
+        log::info!("[crm-integrity] === CRM relational-integrity inventory: start ===");
 
-    let findings = collect_findings(ctx);
-    let total_violations = log_findings(&findings);
+        let findings = collect_findings(ctx);
+        let total_violations = log_findings(&findings);
 
-    log::info!(
-        "[crm-integrity] === CRM relational-integrity inventory: done -- categories={} total_violations={} ===",
-        findings.len(),
-        total_violations
-    );
+        log::info!(
+            "[crm-integrity] === CRM relational-integrity inventory: done -- categories={} total_violations={} ===",
+            findings.len(),
+            total_violations
+        );
 
-    Ok(())
+        Ok(())
+    }
 }
 
 /// Assert that persisted CRM data contains no relational-integrity violations.
@@ -674,26 +684,34 @@ pub fn crm_integrity_inventory(ctx: &ReducerContext) -> Result<(), String> {
 /// making it suitable for deployment smoke tests and release gates.
 #[spacetimedb::reducer]
 pub fn run_crm_persisted_integrity_smoke_test(ctx: &ReducerContext) -> Result<(), String> {
-    log::info!("[crm-integrity-smoke] === persisted CRM integrity smoke: start ===");
-
-    let findings = collect_findings(ctx);
-    let total_violations = log_findings(&findings);
-
-    if total_violations != 0 {
-        let failing_categories = findings
-            .iter()
-            .filter(|finding| finding.count != 0)
-            .map(|finding| format!("{}={}", finding.category, finding.count))
-            .collect::<Vec<_>>()
-            .join(", ");
-        return Err(format!(
-            "persisted CRM integrity smoke failed: total_violations={total_violations}; {failing_categories}"
-        ));
+    #[cfg(not(feature = "dev-module"))]
+    {
+        let _ = ctx;
+        Err("Diagnostic reducer is disabled outside dev-module builds".to_string())
     }
+    #[cfg(feature = "dev-module")]
+    {
+        log::info!("[crm-integrity-smoke] === persisted CRM integrity smoke: start ===");
 
-    log::info!(
-        "[crm-integrity-smoke] === persisted CRM integrity smoke: passed -- categories={} total_violations=0 ===",
-        findings.len()
-    );
-    Ok(())
+        let findings = collect_findings(ctx);
+        let total_violations = log_findings(&findings);
+
+        if total_violations != 0 {
+            let failing_categories = findings
+                .iter()
+                .filter(|finding| finding.count != 0)
+                .map(|finding| format!("{}={}", finding.category, finding.count))
+                .collect::<Vec<_>>()
+                .join(", ");
+            return Err(format!(
+                "persisted CRM integrity smoke failed: total_violations={total_violations}; {failing_categories}"
+            ));
+        }
+
+        log::info!(
+            "[crm-integrity-smoke] === persisted CRM integrity smoke: passed -- categories={} total_violations=0 ===",
+            findings.len()
+        );
+        Ok(())
+    }
 }

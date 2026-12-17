@@ -1113,6 +1113,10 @@ pub fn update_tax_schedule(
 /// 3. Reschedules itself for the next day
 #[spacetimedb::reducer]
 pub fn update_tax_deadlines(ctx: &ReducerContext, job: TaxDeadlineStatusJob) {
+    if ctx.sender() != ctx.database_identity() {
+        log::warn!("Rejected update_tax_deadlines invocation from non-scheduler sender");
+        return;
+    }
     log::info!("Running scheduled tax deadline status update");
 
     let Some(organization) = ctx.db.organization().id().find(&job.organization_id) else {
@@ -1295,6 +1299,9 @@ pub fn schedule_tax_deadline_updates(
     ctx: &ReducerContext,
     organization_id: u64,
 ) -> Result<(), String> {
+    // Permission check - only admins can schedule system jobs.
+    check_permission(ctx, organization_id, "tax_deadline", "admin")?;
+
     let organization = ctx
         .db
         .organization()
@@ -1304,9 +1311,6 @@ pub fn schedule_tax_deadline_updates(
     if organization.organization_id != organization.id {
         return Err("Organization root ownership is invalid".to_string());
     }
-
-    // Permission check - only admins can schedule system jobs.
-    check_permission(ctx, organization_id, "tax_deadline", "admin")?;
 
     // Schedule the first run for 1 minute from now
     let first_run = ctx.timestamp + std::time::Duration::from_secs(60);

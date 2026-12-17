@@ -1,10 +1,14 @@
 /// Purchasing CSV Imports — PurchaseOrder, PurchaseOrderLine, ProductSupplierInfo
 use spacetimedb::{ReducerContext, Table};
 
+use crate::core::organization::require_company_in_organization;
+use crate::core::reference::require_active_currency_for_organization;
 use crate::data_ops::helpers::*;
 use crate::data_ops::import_tracker::{begin_import_job, finish_import_job, record_import_error};
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 use crate::inventory::product::{product_supplier_info, ProductSupplierInfo};
+use crate::inventory::stock::require_product_in_org;
+use crate::manufacturing::relations::require_uom_in_org;
 use crate::purchasing::purchase_orders::{
     purchase_order, purchase_order_line, PurchaseOrder, PurchaseOrderLine,
 };
@@ -159,6 +163,7 @@ pub fn import_purchase_order_line_csv(
     csv_data: String,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "purchase_order_line", "create")?;
+    require_company_in_organization(ctx, organization_id, company_id)?;
     let (headers, rows) = parse_csv(&csv_data)?;
     let job = begin_import_job(
         ctx,
@@ -188,18 +193,134 @@ pub fn import_purchase_order_line_csv(
             continue;
         }
 
+        let Some(order) = ctx.db.purchase_order().id().find(&order_id) else {
+            record_import_error(
+                ctx,
+                job.id,
+                row_num,
+                Some("order_id"),
+                Some(col(&headers, row, "order_id")),
+                "purchase order not found",
+            );
+            errors += 1;
+            continue;
+        };
+        if order.organization_id != organization_id {
+            record_import_error(
+                ctx,
+                job.id,
+                row_num,
+                Some("order_id"),
+                Some(col(&headers, row, "order_id")),
+                "purchase order does not belong to this organization",
+            );
+            errors += 1;
+            continue;
+        }
+        if order.company_id != company_id {
+            record_import_error(
+                ctx,
+                job.id,
+                row_num,
+                Some("order_id"),
+                Some(col(&headers, row, "order_id")),
+                "purchase order does not belong to this company",
+            );
+            errors += 1;
+            continue;
+        }
+        let partner_id = order.partner_id;
+
+        if let Err(err) = require_product_in_org(ctx, organization_id, product_id) {
+            record_import_error(
+                ctx,
+                job.id,
+                row_num,
+                Some("product_id"),
+                Some(col(&headers, row, "product_id")),
+                &err,
+            );
+            errors += 1;
+            continue;
+        }
+
+        let raw_uom_id = col(&headers, row, "product_uom");
+        let uom_id = match parse_import_id(raw_uom_id) {
+            Ok(Some(id)) => {
+                if let Err(err) = require_uom_in_org(ctx, organization_id, id, "Purchase") {
+                    record_import_error(
+                        ctx,
+                        job.id,
+                        row_num,
+                        Some("product_uom"),
+                        Some(raw_uom_id),
+                        &err,
+                    );
+                    errors += 1;
+                    continue;
+                }
+                id
+            }
+            Ok(None) => 0,
+            Err(err) => {
+                record_import_error(
+                    ctx,
+                    job.id,
+                    row_num,
+                    Some("product_uom"),
+                    Some(raw_uom_id),
+                    &err,
+                );
+                errors += 1;
+                continue;
+            }
+        };
+
+        let raw_currency_id = col(&headers, row, "currency_id");
+        let currency_id = match parse_import_id(raw_currency_id) {
+            Ok(Some(id)) => id,
+            Ok(None) => {
+                record_import_error(
+                    ctx,
+                    job.id,
+                    row_num,
+                    Some("currency_id"),
+                    None,
+                    "currency_id is required",
+                );
+                errors += 1;
+                continue;
+            }
+            Err(err) => {
+                record_import_error(
+                    ctx,
+                    job.id,
+                    row_num,
+                    Some("currency_id"),
+                    Some(raw_currency_id),
+                    &err,
+                );
+                errors += 1;
+                continue;
+            }
+        };
+        if let Err(err) =
+            require_active_currency_for_organization(ctx, organization_id, currency_id)
+        {
+            record_import_error(
+                ctx,
+                job.id,
+                row_num,
+                Some("currency_id"),
+                Some(raw_currency_id),
+                &err,
+            );
+            errors += 1;
+            continue;
+        }
+
         let price_unit = parse_f64(col(&headers, row, "price_unit"));
         let qty = parse_f64(col(&headers, row, "product_qty"));
-        let uom_id = parse_u64(col(&headers, row, "product_uom"));
-        let currency_id = parse_u64(col(&headers, row, "currency_id"));
-
-        let partner_id = ctx
-            .db
-            .purchase_order()
-            .id()
-            .find(&order_id)
-            .map(|o| o.partner_id)
-            .unwrap_or(0);
 
         let subtotal = price_unit * qty;
 

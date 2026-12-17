@@ -959,6 +959,11 @@ pub fn run_scheduled_replenishment(
     ctx: &ReducerContext,
     job: ReplenishmentRunJob,
 ) -> Result<(), String> {
+    if ctx.sender() != ctx.database_identity() {
+        return Err(
+            "Scheduled replenishment can only be invoked by the database scheduler".to_string(),
+        );
+    }
     let Some(rule) = ctx.db.replenishment_rule().id().find(&job.rule_id) else {
         return Ok(());
     };

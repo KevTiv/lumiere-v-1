@@ -1,7 +1,9 @@
 /// HR Performance — review cycles, goals, and employee reviews (MVP stub).
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
+use crate::core::organization::require_company_in_organization;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
+use crate::hr::employees::hr_employee;
 use crate::hr::relations::require_employee_in_scope;
 
 // ── Tables ────────────────────────────────────────────────────────────────────
@@ -168,6 +170,29 @@ fn ensure_review_for_goal(
     }))
 }
 
+fn caller_is_employee(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    employee_id: u64,
+) -> bool {
+    ctx.db
+        .hr_employee()
+        .id()
+        .find(&employee_id)
+        .is_some_and(|e| {
+            e.organization_id == organization_id
+                && e.company_id == company_id
+                && e.deleted_at.is_none()
+                && e.user_id == Some(ctx.sender())
+        })
+}
+
+fn caller_is_hr_performance_admin(ctx: &ReducerContext, organization_id: u64) -> bool {
+    check_permission(ctx, organization_id, "hr_performance", "admin").is_ok()
+        || check_permission(ctx, organization_id, "hr_employee", "admin").is_ok()
+}
+
 // ── Reducers ─────────────────────────────────────────────────────────────────
 
 #[reducer]
@@ -178,6 +203,7 @@ pub fn create_performance_cycle(
     params: CreatePerformanceCycleParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "hr_employee", "create")?;
+    require_company_in_organization(ctx, organization_id, company_id)?;
     if params.name.trim().is_empty() {
         return Err("Cycle name cannot be empty".to_string());
     }
@@ -354,6 +380,13 @@ pub fn submit_performance_review(
     if review.state != "draft" {
         return Err("Only draft reviews can be submitted".to_string());
     }
+    if !caller_is_employee(ctx, organization_id, company_id, review.employee_id)
+        && !caller_is_hr_performance_admin(ctx, organization_id)
+    {
+        return Err(
+            "Only the reviewed employee or an HR administrator can submit this review".to_string(),
+        );
+    }
 
     let cycle = ctx
         .db
@@ -432,6 +465,28 @@ pub fn complete_performance_review(
     }
     if review.state != "submitted" {
         return Err("Only submitted reviews can be completed".to_string());
+    }
+    let is_reviewer = review.reviewer_employee_id.is_some_and(|reviewer_id| {
+        caller_is_employee(ctx, organization_id, company_id, reviewer_id)
+    });
+    if !is_reviewer && !caller_is_hr_performance_admin(ctx, organization_id) {
+        return Err(
+            "Only the assigned reviewer or an HR administrator can complete this review"
+                .to_string(),
+        );
+    }
+
+    let cycle = ctx
+        .db
+        .hr_performance_cycle()
+        .id()
+        .find(&review.cycle_id)
+        .ok_or("Performance cycle not found")?;
+    if cycle.organization_id != organization_id || cycle.company_id != company_id {
+        return Err("Performance cycle does not belong to this organization and company".to_string());
+    }
+    if cycle.state == "closed" {
+        return Err("Cannot complete review for a closed cycle".to_string());
     }
 
     ctx.db

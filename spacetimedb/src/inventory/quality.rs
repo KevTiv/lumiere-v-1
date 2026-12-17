@@ -1434,6 +1434,7 @@ pub fn create_quality_point(
     params: CreateQualityPointParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "quality_point", "create")?;
+    require_company_in_organization(ctx, organization_id, company_id)?;
 
     if params.name.is_empty() {
         return Err("Point name cannot be empty".to_string());
