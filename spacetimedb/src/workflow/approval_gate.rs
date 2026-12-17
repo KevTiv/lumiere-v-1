@@ -20,7 +20,7 @@ use super::definitions::{
     workflow, workflow_edge, workflow_node, workflow_version, WorkflowEdge, WorkflowNode,
     WorkflowNodeKind, WorkflowVersion, WorkflowVersionStatus,
 };
-use super::evaluator::evaluate_condition_program;
+use super::evaluator::evaluate_workflow_condition;
 use super::runtime::{
     apply_runtime_event, start_workflow_internal, workflow_command_receipt, workflow_instance,
     workflow_token, RuntimeEventContext, RuntimeMutation, RuntimeTransition, StartWorkflowParams,
@@ -420,11 +420,7 @@ fn selected_task_path(
                 .condition
                 .as_ref()
                 .map_or(Ok(true), |condition| {
-                    evaluate_condition_program(
-                        condition,
-                        &version.snapshot_fields,
-                        &snapshot.condition_snapshot,
-                    )
+                    evaluate_workflow_condition(condition, version, &snapshot.condition_snapshot)
                 })
                 .map_err(|error| {
                     format!("guarded workflow condition evaluation failed: {error}")

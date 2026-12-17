@@ -1083,6 +1083,9 @@
     "viewFlow": "Voir le flux"
   },
   "workflows": {
+    "tabs": {
+      "schedules": "Planifications"
+    },
     "builder": {
       "fromChat": "Préparer un processus",
       "choose": "Choisir…",
@@ -7341,6 +7344,7 @@
     }
   },
   "approvals": {
+    "completeTask": "Terminer la tâche",
     "review": {
       "paymentFiles": {
         "open": "Examiner le paiement",

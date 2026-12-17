@@ -178,6 +178,7 @@ fn service_permits(service_name: &str, reducer: &str) -> bool {
                 | "register_queue_worker"
                 | "fire_workflow_timer"
                 | "run_formality_job"
+                | "run_workflow_schedule"
                 | "dispatch_cycle_count_rotation"
                 | "record_workflow_outbox_result"
         ),

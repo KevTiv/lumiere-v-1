@@ -436,3 +436,24 @@ fn error(
         message,
     }
 }
+
+/// A currency we cannot compare must take the human review branch. Keep
+/// simulation and transactional purchase confirmation on the same rule.
+pub(super) fn evaluate_workflow_condition(
+    program: &ConditionProgram,
+    version: &super::definitions::WorkflowVersion,
+    snapshot: &ConditionSnapshot,
+) -> Result<bool, String> {
+    match evaluate_condition_program(program, &version.snapshot_fields, snapshot) {
+        Ok(result) => Ok(result),
+        Err(error)
+            if error.kind == ConditionEvaluationErrorKind::CurrencyMismatch
+                && super::designer::design(version)?.is_some() =>
+        {
+            // Fixed purchase gates require review. Other typed comparisons
+            // take their fallback edge when the currencies are incomparable.
+            Ok(super::designer::design(version)?.is_some_and(|d| d.purchase_gate.is_some()))
+        }
+        Err(error) => Err(error.to_string()),
+    }
+}

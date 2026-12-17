@@ -698,14 +698,6 @@
       "name": "cancel_workflow_timer",
       "shape_fingerprint": "sha256:ae8158f455ad0cbee1052d91fda9d11994426c7327a0074276c3cd1a9ebf4e81"
     },
-    "erp.change_formality": {
-      "name": "change_formality",
-      "shape_fingerprint": "sha256:f3d5b819e5edcbfcaf6eb9b6a48e8bc1c54cec6eb16d7ba01a80b6b366cb756e"
-    },
-    "erp.change_formality_rule": {
-      "name": "change_formality_rule",
-      "shape_fingerprint": "sha256:5e60dd265edb5964b2b337023d45603a255c48c4d038a9a65f98c00cf1ecccd9"
-    },
     "erp.check_ai_agent_activation": {
       "name": "check_ai_agent_activation",
       "shape_fingerprint": "sha256:325ae57fbf992252df2f760f124b96e8cf51fb746998b0d8b638edeed59cc8b7"
@@ -1005,6 +997,10 @@
     "erp.consume_mo_materials": {
       "name": "consume_mo_materials",
       "shape_fingerprint": "sha256:3f46f03c75892079af40aa91259323ec796d5cd148e67b7024fc4154e451b990"
+    },
+    "erp.control_workflow_schedule": {
+      "name": "control_workflow_schedule",
+      "shape_fingerprint": "sha256:cbd4c25335bf69ed76af84828d17155db87807296f610046221b24ee24f60654"
     },
     "erp.convert_lead_to_customer": {
       "name": "convert_lead_to_customer",
@@ -4290,10 +4286,6 @@
       "name": "run_fleet_wave_a_test",
       "shape_fingerprint": "sha256:a82760f7f78241f5e744dd1adb006efcc240db44fbe9eb1cf08987ef6aaac35a"
     },
-    "erp.run_formality_job": {
-      "name": "run_formality_job",
-      "shape_fingerprint": "sha256:f46f248e46e6fea33b279bf087a37b7cb4165fa5982ebec831cc2b2f74a65815"
-    },
     "erp.run_forms_custom_field_invalid_model_test": {
       "name": "run_forms_custom_field_invalid_model_test",
       "shape_fingerprint": "sha256:105fb6bc5290a2fc6a9c95abb09d84bac94b73c0df285a846f3bf8d2c9c16258"
@@ -4898,6 +4890,10 @@
       "name": "run_workflow_runtime_tests",
       "shape_fingerprint": "sha256:1e1735d61a21517c67effd1e78e16a73a38333b57398f2e3556e24281bf9bfd5"
     },
+    "erp.run_workflow_schedule": {
+      "name": "run_workflow_schedule",
+      "shape_fingerprint": "sha256:8f29057274eefa32fc02a2464213f8089adad84ff5da0f9380fca43e712d6e15"
+    },
     "erp.run_workflow_subject_snapshot_tests": {
       "name": "run_workflow_subject_snapshot_tests",
       "shape_fingerprint": "sha256:018a23d399143380aa9cc6006c880bcaaa66e570c099d18b3891b775fef88cff"
@@ -4929,6 +4925,10 @@
     "erp.save_workflow_builder_draft": {
       "name": "save_workflow_builder_draft",
       "shape_fingerprint": "sha256:e5e250138cfde1246ea5b0a07fdb48957bd785682f1f286bb69988bb7141ef12"
+    },
+    "erp.save_workflow_design": {
+      "name": "save_workflow_design",
+      "shape_fingerprint": "sha256:702be3eeb71b701f032194efdbba05667d3df42660531e74870311bb2949b260"
     },
     "erp.schedule_document_retention_purge": {
       "name": "schedule_document_retention_purge",
@@ -6689,17 +6689,9 @@
       "previous_release": "v0.3.197",
       "previous_ir_sha256": "sha256:d97f94aefc90b037d66581c8c2ac0c99501e8310f9de0dee9344843f2ec038a4",
       "previous_operations_fingerprint": "sha256:0da10dcf288bdf18796041186132a0d2370a965f1c705d12e90be28570eeaaa1",
-      "current_operations_fingerprint": "sha256:e7a49ad53ef36ce60758431b051ba0eabbe6461132dc64a18b1aed530a725f9d",
-      "operation_count": 1549,
-      "reason": "release on top of v0.3.197: add change_formality; change the shape of none"
-    },
-    {
-      "previous_release": "v0.3.201",
-      "previous_ir_sha256": "sha256:dc46c998a0383992a2555f7c45a9d62073885bbb43c3c48bd7b983d60ff5fe96",
-      "previous_operations_fingerprint": "sha256:e7a49ad53ef36ce60758431b051ba0eabbe6461132dc64a18b1aed530a725f9d",
-      "current_operations_fingerprint": "sha256:83c3f346a07b9812edbe9e6ece717706e85ef33681d5ab29b6de1755cb736fa9",
+      "current_operations_fingerprint": "sha256:2f6d80a48ce32935758c6e29d4db2546b2513da408bf580e82515026c76fb4dc",
       "operation_count": 1551,
-      "reason": "release on top of v0.3.201: add change_formality_rule, run_formality_job; change the shape of none"
+      "reason": "release on top of v0.3.197: add control_workflow_schedule, run_workflow_schedule, save_workflow_design; change the shape of none"
     }
   ]
 }

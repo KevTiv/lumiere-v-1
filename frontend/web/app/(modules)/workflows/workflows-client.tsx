@@ -8,13 +8,16 @@ import { useSearchParams } from "next/navigation"
 import { canUseModuleData, mergeModuleStates, moduleCollection } from "@lumiere/ui/lib/module-data-state"
 import { useTranslation } from "@lumiere/i18n"
 import { ModuleView, FormModal, newWorkflowForm, MissingOrganization, useRBAC } from "@lumiere/ui"
-import { buttonVariants } from "@lumiere/ui/components/button"
+import { Button, buttonVariants } from "@lumiere/ui/components/button"
 import { workflowImportCsvForm } from "@lumiere/ui/lib/workflows-form-configs"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { useErpSession } from "@lumiere/erp-session"
 import { inRunScope } from "./workflow-run-inspection"
 import { simulationScope } from "./workflow-simulation-bookmark"
 import type { FormConfig, ModuleConfig } from "@lumiere/ui"
+import { WorkflowSchedules } from "./workflow-schedules"
+import { WorkflowAutomationBuilder } from "./workflow-automation-builder"
+import { eventLabels, newDraft, readDesign, type Draft } from "./workflow-design"
 import { workflowsModuleConfig } from "@/lib/module-dashboard-configs"
 import { useWorkflowsModuleSubscription } from "@/lib/module-subscription-hooks"
 import {
@@ -48,7 +51,7 @@ import type { Workflow, WorkflowInstance } from "@lumiere/query-hooks/hooks/work
 import { toCreateWorkflowParams } from "@lumiere/erp-shared/workflows-create-params"
 import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { hasValidOrganizationId, orgBigInts } from "@/lib/org-scoped"
-import { instanceStateTag, versionStatusTag } from "@/lib/workflow-enum"
+import { enumTag, instanceStateTag, versionStatusTag } from "@/lib/workflow-enum"
 import {
   WorkflowsRowDialog,
   type WorkflowRowTab,
@@ -101,6 +104,8 @@ function WorkflowsClientLoaded({
   const canCreate = permissionsSettled && checkPermission("workflow", "create").allowed
   const canEdit = permissionsSettled && checkPermission("workflow", "write").allowed
   const canOpenApprovals = permissionsReady !== false && checkPermission("module:workflows", "read").allowed
+  const [builder, setBuilder] = useState<{ draft: Draft; editable: boolean; scope: string } | null>(null)
+  const scope = JSON.stringify([identity, organizationId, operatingCompanyId])
   const searchParams = useSearchParams()
   const selectedVersionId = searchParams?.get("tab") === "versions" ? searchParams.get("highlight") : null
   const selectVersion = (id: string | null) => {
@@ -147,22 +152,30 @@ function WorkflowsClientLoaded({
 
   const versions = useMemo<Record<string, unknown>[]>(
     () => {
-      const modelByWorkflowId = new Map<string, string>()
+      const byId = new Map<string, Workflow>()
       for (const w of workflows) {
-        modelByWorkflowId.set(String(w.id), String(w.model ?? ""))
+        byId.set(String(w.id), w)
       }
       if (activeCompanyReady === false) return []
       return versionsRaw.filter((row) =>
         inWorkflowCompany(row.companyId ?? row.company_id, operatingCompanyId),
       ).map((row) => {
         const workflowId = String(row.workflowId ?? row.workflow_id ?? "")
+        const design = readDesign(row.metadata)
+        const schedule = design?.schedule
+        const model = String(row.model ?? byId.get(workflowId)?.model ?? "")
         return {
           ...row,
+          workflowKey: byId.get(workflowId)?.workflowKey,
+          startLabel: schedule ? `${schedule.cron} ${schedule.timezone} · ${schedule.subject_id ? "#" + schedule.subject_id : "Overdue invoices"}`
+            : design?.purchase_gate ? "Purchase confirmation" : design?.sales_shortage ? "Sales shortfall"
+              : design?.record_event ? eventLabels[model as keyof typeof eventLabels] ?? "Record event"
+                : design ? "Manual" : enumTag(row.trigger) || "—",
           statusTag: versionStatusTag(row.status),
           draftRevision: row.draftRevision ?? row.draft_revision,
           schemaVersion: row.schemaVersion ?? row.schema_version,
           workflowId: row.workflowId ?? row.workflow_id,
-          model: row.model ?? modelByWorkflowId.get(workflowId) ?? "",
+          model,
         }
       })
     },
@@ -270,6 +283,13 @@ function WorkflowsClientLoaded({
   const fireTimer = useFireWorkflowTimer(orgId)
   const cancelTimer = useCancelWorkflowTimer(orgId)
 
+  const builderReady = permissionsSettled && !!identity && operatingCompanyId != null &&
+    checkPermission("workflow", "read").allowed && workflowsRead.state.status === "ready" && versionsRead.state.status === "ready"
+  const canDesign = builderReady && canEdit && canCreate
+  useEffect(() => {
+    if (builder && (!builderReady || builder.scope !== scope || (builder.editable && (!canEdit || (builder.draft.versionId === null && !canCreate))))) setBuilder(null)
+  }, [scope, builderReady, builder, canEdit, canCreate])
+
   const liveSections = useMemo(() => {
     const companyWorkflows = workflows.filter((row) => inWorkflowCompany(row.companyId, operatingCompanyId))
     const companyInstances = instances.filter((row) => inWorkflowCompany(row.companyId, operatingCompanyId))
@@ -309,6 +329,7 @@ function WorkflowsClientLoaded({
         }
         if (w.type === "quick-actions") {
           const handlers: Record<string, () => void> = {
+            workflow_builder: () => setBuilder({ draft: newDraft(), editable: true, scope }),
             new_workflow: () =>
               setQuickActionForm({
                 form: newWorkflowForm(t),
@@ -326,7 +347,7 @@ function WorkflowsClientLoaded({
             ...w,
             data: {
               ...w.data,
-              actions: w.data.actions.map((a) => ({
+              actions: w.data.actions.filter(a => a.id !== "workflow_builder" || canDesign).map((a) => ({
                 ...a,
                 onClick: handlers[a.id],
               })),
@@ -335,19 +356,35 @@ function WorkflowsClientLoaded({
         }
         return w
       }).filter((section) => canCreate || section.id !== "wf-quick-actions-section")
-  }, [workflows, versions, instances, baseConfig, canCreate, operatingCompanyId, t])
+  }, [workflows, versions, instances, baseConfig, canCreate, canDesign, scope, operatingCompanyId, t])
 
   const builderState = mergeModuleStates([workflowsRead.state, versionsRead.state, nodesRead.state, edgesRead.state])
   const config = useMemo<ModuleConfig>(
     () => ({
       ...baseConfig,
       tabs: withDashboardSections(baseConfig, liveSections).tabs.flatMap<ModuleConfig["tabs"][number]>((tab) => {
+        if (tab.id === "schedules") {
+          return {
+            ...tab,
+            customContent: <WorkflowSchedules organizationId={orgId} companyId={runtimeCompany}
+              versions={versions} versionsReady={builderReady}
+              instances={instances} instancesReady={instancesRead.state.status === "ready"}
+              onOpenVersion={row => setRowDialog({ tabId: "versions", rowId: row.id, companyId: runtimeCompany })} />,
+          }
+        }
         if (tab.id === "versions" && identity && operatingCompanyId && canEdit && checkPermission("workflow", "read").allowed) {
           return [{
             id: "builder",
             label: t("workflows.builder.title"),
             type: "custom" as const,
             customContent: builderState.status === "ready" ? (
+              <>
+              {canDesign && <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
+                <p className="text-sm text-muted-foreground">For role assignments, approval policies and schedules, use the automation canvas.</p>
+                <Button variant="outline" size="sm" onClick={() => setBuilder({ draft: newDraft(), editable: true, scope })}>
+                  New automation
+                </Button>
+              </div>}
               <WorkflowBuilder
                 key={JSON.stringify([identity, organizationId, operatingCompanyId])}
                 org={orgId}
@@ -357,6 +394,7 @@ function WorkflowsClientLoaded({
                 versions={versions}
                 canCreate={canCreate}
               />
+              </>
             ) : null,
           }, tab]
         }
@@ -375,7 +413,7 @@ function WorkflowsClientLoaded({
         return tab
       }),
     }),
-    [liveSections, baseConfig, canOpenApprovals, t, identity, operatingCompanyId, canEdit, checkPermission, builderState.status, organizationId, orgId, workflows, versions, canCreate],
+    [liveSections, baseConfig, canOpenApprovals, t, identity, operatingCompanyId, canEdit, checkPermission, builderState.status, organizationId, orgId, workflows, versions, canCreate, canDesign, scope, runtimeCompany, builderReady, instances, instancesRead.state.status],
   )
 
   const data = useMemo(
@@ -442,6 +480,8 @@ function WorkflowsClientLoaded({
   const activeDialog = selectedVersion
     ? { tabId: "versions" as const, row: selectedVersion }
     : rowDialog && selectedRow ? { tabId: rowDialog.tabId, row: selectedRow } : null
+  const executionVersion = activeDialog?.tabId === "instances" && builderReady ? versions.find(v =>
+    String(v.id) === String(activeDialog.row.workflowVersionId ?? activeDialog.row.workflow_version_id)) : undefined
   const traceScope = activeDialog?.tabId === "versions" && permissionsSettled && checkPermission("workflow", "read").allowed
     ? simulationScope(identity, organizationId, operatingCompanyId, String(activeDialog.row.id))
     : null
@@ -538,6 +578,17 @@ function WorkflowsClientLoaded({
           }
         }}
       />
+      {builder && builderReady && identity && operatingCompanyId != null && builder.scope === scope && (
+        <WorkflowAutomationBuilder
+          actorId={identity}
+          initial={builder.draft}
+          organizationId={orgId}
+          companyId={operatingCompanyId}
+          editable={builder.editable && canEdit && (builder.draft.versionId !== null || canCreate)}
+          onClose={() => setBuilder(null)}
+          onSaved={row => { setBuilder(null); selectVersion(String(row.id)) }}
+        />
+      )}
       <WorkflowsRowDialog
         key={activeDialog ? traceScope ?? `${organizationId}-${operatingCompanyId}-${activeDialog.tabId}-${String(activeDialog.row.id)}` : "closed"}
         traceScope={traceScope}
@@ -557,6 +608,15 @@ function WorkflowsClientLoaded({
           instancesReady: dataState.instances.status === "ready",
         }}
         activePlans={activePlans}
+        organizationId={orgId}
+        executionVersion={executionVersion}
+        emptyVersion={builderState.status === "ready" &&
+          ![...nodesRaw, ...edgesRaw].some(n => String(n.workflowVersionId ?? n.workflow_version_id) === String(activeDialog?.row.id))}
+        onDesign={builderReady ? (draft, editable) => {
+          if (selectedVersionId !== null) selectVersion(null)
+          setRowDialog(null)
+          setBuilder({ draft, editable, scope })
+        } : undefined}
         workflowNodes={nodesRaw}
         workflowEdges={edgesRaw}
         diagramState={mergeModuleStates([nodesRead.state, edgesRead.state])}

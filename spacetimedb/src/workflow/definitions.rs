@@ -419,6 +419,15 @@ pub fn create_workflow(
     company_id: Option<u64>,
     params: CreateWorkflowParams,
 ) -> Result<(), String> {
+    create_workflow_draft(ctx, organization_id, company_id, params).map(|_| ())
+}
+
+pub(super) fn create_workflow_draft(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: Option<u64>,
+    params: CreateWorkflowParams,
+) -> Result<WorkflowVersion, String> {
     check_permission(ctx, organization_id, "workflow", "create")?;
     validate_stable_key("workflow key", &params.workflow_key)?;
     validate_required_text("model", &params.model)?;
@@ -483,7 +492,7 @@ pub fn create_workflow(
         "create",
         "draft_created",
     );
-    Ok(())
+    Ok(version)
 }
 
 /// Replace the editable header of a draft and advance its revision.
@@ -756,6 +765,7 @@ pub fn publish_workflow_version(
     validate_workflow_graph(&version.snapshot_fields, &nodes, &edges)
         .map_err(|errors| format!("workflow graph is invalid: {}", errors.join("; ")))?;
     let content_hash = canonical_definition_hash(&workflow, &version, &nodes, &edges)?;
+    super::designer::check_publication(ctx, &workflow, &version, &content_hash)?;
     // A harness-generated draft needs current provenance and a complete
     // simulation of this graph before the reducer publishes it.
     enforce_provenance_on_publish(ctx, &version, &nodes, &content_hash)?;
@@ -892,6 +902,27 @@ pub fn retire_workflow_version(
             expected_revision,
             version.draft_revision,
         ));
+    }
+    if let Some(design) = super::designer::design(&version)? {
+        if design.purchase_gate.is_some()
+            || design.sales_shortage
+            || design.schedule.is_some()
+            || design.record_event
+        {
+            check_permission(ctx, organization_id, "workflow_instance", "create")?;
+        }
+        if design.purchase_gate.is_some() {
+            check_permission(ctx, organization_id, "purchase_order", "write")?;
+        }
+        if design.sales_shortage {
+            check_permission(ctx, organization_id, "stock_quant", "read")?;
+        }
+        super::authorization::require_workflow_company_access(
+            ctx,
+            organization_id,
+            version.company_id.ok_or("missing workflow company")?,
+            ctx.sender(),
+        )?;
     }
     if version.status != WorkflowVersionStatus::Published {
         return Err("only a published workflow version can be retired".to_string());
@@ -1416,7 +1447,10 @@ pub(crate) fn nodes_for_version(
         .collect()
 }
 
-fn edges_for_version(ctx: &ReducerContext, workflow_version_id: u64) -> Vec<WorkflowEdge> {
+pub(super) fn edges_for_version(
+    ctx: &ReducerContext,
+    workflow_version_id: u64,
+) -> Vec<WorkflowEdge> {
     ctx.db
         .workflow_edge()
         .workflow_edge_by_version()
@@ -1552,9 +1586,11 @@ fn validate_node_configuration(
 
 fn validate_action(action: &WorkflowActionReference) -> Result<(), String> {
     validate_stable_key("action key", &action.action_key)?;
-    if action.action_key == super::runtime::automatic::NOTIFY_STARTER {
+    if action.action_key == super::runtime::automatic::NOTIFY_STARTER
+        || action.action_key == super::designer::external::RECORD_REFERENCE
+    {
         if action.input_schema_version != 1 || !action.input.is_empty() {
-            return Err("workflow.notify_starter v1 accepts no arguments".into());
+            return Err(format!("{} v1 accepts no arguments", action.action_key));
         }
         return Ok(());
     }

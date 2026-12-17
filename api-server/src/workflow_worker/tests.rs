@@ -217,16 +217,22 @@ fn pending_outbox_selection_preserves_tenant_status_order_and_bound() {
         lease_expires_at: Some(json!(21)),
         ..job(0, 7)
     });
-    let selected = select_pending_jobs(rows, 7, 20);
+    let selected = select_pending_jobs(rows, 7, 20, |row| (row.id != 1).then_some(()));
     assert_eq!(selected.len(), BATCH_SIZE);
-    assert_eq!(selected.first().map(|row| row.id), Some(1));
-    assert_eq!(selected.last().map(|row| row.id), Some(BATCH_SIZE as u64));
+    assert_eq!(selected.first().map(|(row, _)| row.id), Some(2));
+    assert_eq!(
+        selected.last().map(|(row, _)| row.id),
+        Some(BATCH_SIZE as u64 + 1)
+    );
     let expired = QueueJobRow {
         status: "Leased".into(),
         lease_expires_at: Some(json!(20)),
         ..job(33, 7)
     };
-    assert_eq!(select_pending_jobs(vec![expired], 7, 20).len(), 1);
+    assert_eq!(
+        select_pending_jobs(vec![expired], 7, 20, |_| Some(())).len(),
+        1
+    );
 }
 
 #[test]
@@ -320,6 +326,15 @@ fn dispatch_allowlist_fail_closed_with_webhook() {
     config
         .workflow_external_dispatch_action_keys
         .push("external.test.execute:v1".into());
+    let reference = super::record_reference::RECORD_REFERENCE;
+    config
+        .workflow_external_dispatch_action_keys
+        .push(reference.into());
+    assert!(!dispatch_allowlisted(&config, 3, Some(reference)));
+    config.workflow_external_webhook_url = Some("https://example.invalid/hook".into());
+    assert!(dispatch_allowlisted(&config, 3, Some(reference)));
+    config.workflow_external_dispatch_company_ids.clear();
+    assert!(!dispatch_allowlisted(&config, 3, Some(reference)));
     config.workflow_external_webhook_url = None;
     assert!(!dispatch_allowlisted(
         &config,

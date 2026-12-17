@@ -106,15 +106,10 @@
       "version": 68,
       "name": "0068_durable_projection_delta",
       "file": "0068_durable_projection_delta.sql"
-    },
-    {
-      "version": 69,
-      "name": "0069_durable_projection_delta",
-      "file": "0069_durable_projection_delta.sql"
     }
   ],
   "pending": {
-    "version": 70,
-    "name": "0070_durable_projection_delta"
+    "version": 69,
+    "name": "0069_durable_projection_delta"
   }
 }

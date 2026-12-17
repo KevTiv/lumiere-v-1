@@ -7538,6 +7538,10 @@
     "queue_job_id",
     "queue_effect_receipt_key"
   ],
+  "WorkflowDesign": [
+    "schedule",
+    "purchase_gate"
+  ],
   "WorkflowEdge": [
     "company_id",
     "signal_key",

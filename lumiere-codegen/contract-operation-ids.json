@@ -1551,6 +1551,9 @@
     "claim_project_delivery": "erp.claim_project_delivery",
     "record_project_delivery": "erp.record_project_delivery",
     "dispatch_cycle_count_rotation": "erp.dispatch_cycle_count_rotation",
-    "set_cycle_count_rotation_paused": "erp.set_cycle_count_rotation_paused"
+    "set_cycle_count_rotation_paused": "erp.set_cycle_count_rotation_paused",
+    "run_workflow_schedule": "erp.run_workflow_schedule",
+    "save_workflow_design": "erp.save_workflow_design",
+    "control_workflow_schedule": "erp.control_workflow_schedule"
   }
 }

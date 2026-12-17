@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
   "summary": {
-    "total_operations": 1551,
-    "client_facing_operations": 977,
-    "non_client_operations": 574,
+    "total_operations": 1554,
+    "client_facing_operations": 979,
+    "non_client_operations": 575,
     "unowned_client_facing": 0,
     "review_required": 0,
-    "reconciled_reducer_rows": 1287,
+    "reconciled_reducer_rows": 1290,
     "contract_only_operations": 264,
     "by_owner": {
       "COV-03": 78,
@@ -27,7 +27,7 @@
       "COV-18": 52,
       "COV-19": 19,
       "COV-20": 25,
-      "COV-21": 44,
+      "COV-21": 47,
       "COV-22": 85,
       "COV-23": 86,
       "GOV/CAP": 197,
@@ -35,8 +35,8 @@
     },
     "by_disposition": {
       "future-disabled": 76,
-      "horizontal": 161,
-      "internal-support": 579,
+      "horizontal": 163,
+      "internal-support": 580,
       "primary-workflow": 735
     }
   },
@@ -3040,6 +3040,18 @@
       "reducer": "consume_mo_materials",
       "source": "manufacturing/manufacturing_orders.rs",
       "basis": "canonical source domain manufacturing; detected UI caller"
+    },
+    {
+      "operation": "control_workflow_schedule",
+      "contract_file": "people-platform.json",
+      "semantic_kind": "command",
+      "client_facing": true,
+      "owner": "COV-21",
+      "disposition": "horizontal",
+      "coverage_status": "reachable-ui",
+      "reducer": "control_workflow_schedule",
+      "source": "workflow/designer/control.rs",
+      "basis": "canonical source domain workflow; detected UI caller on horizontal surface"
     },
     {
       "operation": "convert_lead_to_customer",
@@ -14718,6 +14730,18 @@
       "basis": "canonical source domain workflow; contract client_facing=false"
     },
     {
+      "operation": "run_workflow_schedule",
+      "contract_file": "people-platform.json",
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "owner": "COV-21",
+      "disposition": "internal-support",
+      "coverage_status": "backend-only",
+      "reducer": "run_workflow_schedule",
+      "source": "workflow/designer.rs",
+      "basis": "canonical source domain workflow; contract client_facing=false"
+    },
+    {
       "operation": "run_workflow_subject_snapshot_tests",
       "contract_file": "people-platform.json",
       "semantic_kind": "test",
@@ -14811,6 +14835,18 @@
       "coverage_status": "reachable-ui",
       "reducer": "save_workflow_builder_draft",
       "source": "workflow/definitions/builder.rs",
+      "basis": "canonical source domain workflow; detected UI caller on horizontal surface"
+    },
+    {
+      "operation": "save_workflow_design",
+      "contract_file": "people-platform.json",
+      "semantic_kind": "command",
+      "client_facing": true,
+      "owner": "COV-21",
+      "disposition": "horizontal",
+      "coverage_status": "reachable-ui",
+      "reducer": "save_workflow_design",
+      "source": "workflow/designer.rs",
       "basis": "canonical source domain workflow; detected UI caller on horizontal surface"
     },
     {
