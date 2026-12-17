@@ -683,6 +683,9 @@
     "fit": "Onyesha mchoro mzima"
   },
   "workflows": {
+    "tabs": {
+      "schedules": "Ratiba"
+    },
     "builder": {
       "fromChat": "Andaa mtiririko wa kazi",
       "choose": "Chagua…",
@@ -6574,6 +6577,7 @@
     }
   },
   "approvals": {
+    "completeTask": "Kamilisha kazi",
     "review": {
       "rejectReasonRequired": "Sababu ya kukataa (lazima)",
       "rejectReasonOptional": "Sababu ya kukataa (hiari)"

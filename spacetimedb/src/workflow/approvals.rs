@@ -695,6 +695,7 @@ pub(crate) fn decide_workflow_human_task_for_actor(
     if token.state != WorkflowTokenState::Active {
         return Err("workflow task token is no longer active".to_string());
     }
+    super::runtime::designed::cancel_escalation(ctx, &task)?;
     let mut updated_instance = apply_runtime_event(
         ctx,
         &instance,
@@ -767,8 +768,8 @@ pub(crate) fn decide_workflow_human_task_for_actor(
         ctx,
         &updated,
         WorkflowHumanTaskCommandKind::Decision,
-        params.idempotency_key,
-        input_hash,
+        params.idempotency_key.clone(),
+        input_hash.clone(),
         domain_receipt.clone(),
         actor,
     )?;
@@ -779,6 +780,7 @@ pub(crate) fn decide_workflow_human_task_for_actor(
     if updated_instance.revision != expected_runtime_revision {
         return Err("workflow decision advanced an unexpected number of revisions".to_string());
     }
+    super::runtime::designed::resume(ctx, updated_instance, &params.idempotency_key, &input_hash)?;
     crate::accounting::bank_settlement_lifecycle::synchronize_bank_task(ctx, &updated)?;
     Ok(updated)
 }
@@ -928,6 +930,7 @@ pub(crate) fn invalidate_workflow_human_task_internal(
     if params.observed_subject_revision_hash == task.subject_revision_hash {
         return Err("task cannot be invalidated with an unchanged subject revision".to_string());
     }
+    super::runtime::designed::cancel_escalation(ctx, &task)?;
     let next_revision = next_revision(task.revision)?;
     let updated = ctx.db.workflow_human_task().id().update(WorkflowHumanTask {
         status: WorkflowHumanTaskStatus::Invalidated,

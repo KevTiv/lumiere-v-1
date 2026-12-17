@@ -81,6 +81,7 @@ pub(super) async fn workflow_versions(
         organization_id,
         &access.identity_hex,
         Some(access),
+        Some(company_id),
     )
     .await?
     .ok_or_else(not_found)?;

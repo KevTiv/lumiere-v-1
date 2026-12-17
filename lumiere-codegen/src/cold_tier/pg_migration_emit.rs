@@ -1534,7 +1534,7 @@ mod tests {
         assert_eq!(ledger.released[20].version, 68);
         assert_eq!(
             checksum(&ledger.released[20].sql),
-            "sha256:9fffc9f041df3632f8c4ca450e612fbcf654369dcdc572ece0a22fb1baad8e07"
+            "sha256:045b9a7b64d15f4492ec6a6b909da99e9d9c0357e1e1eb0de7e84a511f7a8946"
         );
         assert_eq!(
             (ledger.pending_version, ledger.pending_name.as_str()),

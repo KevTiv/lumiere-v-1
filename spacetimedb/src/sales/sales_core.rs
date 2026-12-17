@@ -919,12 +919,13 @@ pub(crate) fn create_sale_order_record(
 }
 
 /// Create draft outgoing pickings and stock moves for deliverable SO lines (MVP fulfillment path).
-/// Reserves on-hand quantity atomically for make-to-stock, non-dropship, storable lines.
+/// Returns true only if the primary warehouse could not supply all storable
+/// lines and the order was fulfilled through its resupply network instead.
 fn create_outgoing_pickings_for_confirmed_order(
     ctx: &ReducerContext,
     organization_id: u64,
     order_id: u64,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     use crate::inventory::stock::{
         create_stock_move, create_stock_picking, product_requires_stock,
         reserve_quantity_at_location, resolve_customer_stock_location,
@@ -945,7 +946,7 @@ fn create_outgoing_pickings_for_confirmed_order(
             && !p.is_return
             && p.picking_code.as_deref() == Some("outgoing")
     }) {
-        return Ok(());
+        return Ok(false);
     }
 
     let order_lines: Vec<_> = ctx
@@ -957,7 +958,7 @@ fn create_outgoing_pickings_for_confirmed_order(
         .collect();
 
     if order_lines.is_empty() {
-        return Ok(());
+        return Ok(false);
     }
 
     let company_id = order.company_id;
@@ -1241,7 +1242,7 @@ fn create_outgoing_pickings_for_confirmed_order(
         ..order
     });
 
-    Ok(())
+    Ok(fulfillment_warehouse_id != warehouse_id)
 }
 
 /// Attach a follow-on outbound picking (e.g. a backorder) to its sale order so the
@@ -1475,15 +1476,16 @@ pub fn confirm_sales_order_impl(
         });
     }
 
-    if is_dropship {
+    let primary_shortfall = if is_dropship {
         crate::sales::oms_extensions::create_dropship_purchase_orders_for_sale(
             ctx,
             organization_id,
             order_id,
         )?;
+        false
     } else {
-        create_outgoing_pickings_for_confirmed_order(ctx, organization_id, order_id)?;
-    }
+        create_outgoing_pickings_for_confirmed_order(ctx, organization_id, order_id)?
+    };
 
     // Increment customer_rank on the partner contact
     if let Some(partner) = ctx.db.contact().id().find(&partner_id) {
@@ -1511,6 +1513,13 @@ pub fn confirm_sales_order_impl(
         },
     )?;
 
+    crate::workflow::designer::sales::on_sale_confirmed(
+        ctx,
+        organization_id,
+        company_id,
+        order_id,
+        primary_shortfall,
+    )?;
     Ok(())
 }
 

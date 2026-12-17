@@ -25,6 +25,7 @@
   "workflow-migration-preflights",
   "workflow-migration-results",
   "workflow-subject-snapshots",
+  "workflow-module-schedules",
   "workflow-transitions",
   "workflow-workitems"
 ]

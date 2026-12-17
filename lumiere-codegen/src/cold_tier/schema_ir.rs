@@ -322,7 +322,7 @@ mod tests {
     }
 
     #[test]
-    fn c0_validation_requires_536_direct_relations() {
+    fn c0_validation_requires_537_direct_relations() {
         let complete = LumiereSchemaManifest {
             version: 1,
             tables: vec![table("orders", Some((GeneratedType::U64, false)), true); 537],
