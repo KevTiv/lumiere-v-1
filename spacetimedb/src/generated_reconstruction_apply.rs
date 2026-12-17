@@ -547,7 +547,7 @@ pub(crate) fn generated_restore_order(table: &str) -> Option<u32> {
     }
 }
 
-pub(crate) const GENERATED_FINAL_RESTORE_ORDER: u32 = 531;
+pub(crate) const GENERATED_FINAL_RESTORE_ORDER: u32 = 532;
 
 pub(crate) fn apply_generated_reconstruction_row(
     ctx: &ReducerContext,
