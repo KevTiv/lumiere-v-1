@@ -35,7 +35,9 @@
 
 ---
 
-## Platform / core
+> **Note (historical pre-remediation snapshots):** The per-domain tables below capture the initial 2026-07-24 pre-remediation inspection before P0/P1 fixes and relational remediation waves landed. For current post-remediation verdicts, use the **Scoreboard** above and [integrity_adversarial_review.md](./integrity_adversarial_review.md).
+
+## Platform / core *(historical snapshot)*
 
 **Verdict: YELLOW** — demo/smoke OK; not integrity-ready until FieldPermission cleanup + audit/allowlist gaps close.
 
@@ -54,9 +56,9 @@
 
 ---
 
-## CRM + Sales
+## CRM + Sales *(historical snapshot — now GREEN post-remediation)*
 
-**Verdict: YELLOW** (spine GREEN). Params cohesion Phase A Pass. Investigation docs partially stale.
+**Pre-remediation verdict: YELLOW** (spine GREEN). Params cohesion Phase A Pass. Investigation docs partially stale. *(See scoreboard above: **GREEN** after C1/C2 and relational remediation.)*
 
 | Path | Score | Gap |
 |------|-------|-----|
@@ -70,9 +72,9 @@
 
 ---
 
-## Purchasing + Inventory
+## Purchasing + Inventory *(historical snapshot — now GREEN post-remediation)*
 
-**Verdict: YELLOW** — confirmed PO→bill GREEN; RFQ + lot quants not.
+**Pre-remediation verdict: YELLOW** — confirmed PO→bill GREEN; RFQ + lot quants not. *(See scoreboard above: **GREEN** after I1/I2 and relational remediation.)*
 
 | Flow | Score | Notes |
 |------|-------|-------|
@@ -143,7 +145,7 @@ Prefer **gap-fix Done checklists + code** over investigation intros (CRM/Sales/E
 
 ---
 
-## Suggested fix order (ponytail)
+## Suggested fix order *(historical — pre-remediation)*
 
 1. Fix `post_payment` to insert balanced move lines (or refuse to mark Posted without them) + make register settle residual or hard-require reconcile.
 2. Align `field-permissions` registry/subscription keys; restore minimal permissions domain tests; one Playwright grant/mask path.
@@ -191,7 +193,7 @@ Prefer **gap-fix Done checklists + code** over investigation intros (CRM/Sales/E
 | Permissions Rust suite restored | [x] | `permissions_tests.rs` + harness wire |
 | Field-permission Playwright | [ ] | Deferred (too heavy for this pass) |
 
-**Rescore:** **GREEN** (pilot). Field-permission E2E remains a polish gap, not a runtime hole.
+**Rescore *(optimistic checklist)*:** **GREEN** (pilot) — held **YELLOW** in the adversarial review (see table below). Field-permission E2E remains a polish gap, not a runtime hole.
 
 ### 3. Purchasing + Inventory → GREEN
 
@@ -223,7 +225,7 @@ Prefer **gap-fix Done checklists + code** over investigation intros (CRM/Sales/E
 | Employees purpose-scoped feed | [x] | HR workspace defaults to `my-employee` + `direct-reports` |
 | Domain proof | [x] | HR wave_a leave oversubscribe path |
 
-**Rescore:** **GREEN** (pilot). PSA Draft AR post-close and full blob Playwright deferred. Doc ACL is an honest SQL subset (owner), not full `read_access_ids` membership.
+**Rescore *(optimistic checklist)*:** **GREEN** (pilot) — held **YELLOW** in the adversarial review (see table below). PSA Draft AR post-close and full blob Playwright deferred. Doc ACL is an honest SQL subset (owner), not full `read_access_ids` membership.
 
 ### 6. Secondary modules
 
@@ -235,13 +237,13 @@ Prefer **gap-fix Done checklists + code** over investigation intros (CRM/Sales/E
 
 ### Overall after remediation
 
-| Domain | Before | After (optimistic checklist) | After adversarial |
-|--------|--------|------------------------------|-------------------|
+| Domain | Before *(historical)* | After (optimistic checklist) | After adversarial *(authoritative)* |
+|--------|-----------------------|------------------------------|-------------------------------------|
 | Platform / core | YELLOW | GREEN | **YELLOW** |
-| CRM + Sales | YELLOW | GREEN | **YELLOW** |
-| Purchasing + Inventory | YELLOW | GREEN | **YELLOW** |
-| Accounting + Expenses + Subs | YELLOW | GREEN | **YELLOW** (A3/A4 proven; subs soft) |
-| HR + PSA + Documents | YELLOW | GREEN | **YELLOW** |
+| CRM + Sales | YELLOW | GREEN | **GREEN** |
+| Purchasing + Inventory | YELLOW | GREEN | **GREEN** |
+| Accounting + Expenses + Subs | YELLOW | GREEN | **YELLOW** (A3/A4/A6 closed; subs soft) |
+| HR + PSA + Documents | YELLOW | GREEN | **YELLOW** (H1 closed; PSA Draft AR deferred) |
 | Secondary | Mixed | Unchanged | Hold |
 
-**Overall:** Remediation closed several holes but **must not** be treated as wedge-GREEN. Authoritative post-fix scoreboard: [integrity_adversarial_review.md](./integrity_adversarial_review.md).
+**Overall:** Remediation moved **CRM + Sales** and **Purchasing + Inventory** to **GREEN**, while overall readiness remains **YELLOW** (do not treat all wedges as GREEN). Authoritative post-fix scoreboard: [integrity_adversarial_review.md](./integrity_adversarial_review.md).

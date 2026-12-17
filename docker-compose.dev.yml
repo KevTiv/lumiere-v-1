@@ -142,6 +142,8 @@ services:
       OLLAMA_LLM_MODEL: ${OLLAMA_LLM_MODEL:-gemma4:e2b-mlx}
       OLLAMA_SUPPORTS_TOOL_CALLING: ${OLLAMA_SUPPORTS_TOOL_CALLING:-false}
       MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+      MISTRAL_REASONING_EFFORT: ${MISTRAL_REASONING_EFFORT:-}
+      MISTRAL_REASONING_MODELS: ${MISTRAL_REASONING_MODELS:-}
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
       KONG_LLM_URL: ${KONG_LLM_URL:-}
       KONG_LLM_SERVICE_TOKEN: ${KONG_LLM_SERVICE_TOKEN:-}
@@ -186,6 +188,7 @@ services:
       LUMIERE_AI_GATEWAY_INTERNAL_SECRET: ${LUMIERE_AI_GATEWAY_INTERNAL_SECRET:?set LUMIERE_AI_GATEWAY_INTERNAL_SECRET in .env.docker}
       LUMIERE_REPORT_RENDERER_URL: http://chromium-worker:8090
       LUMIERE_REPORT_ARTIFACT_DIR: /var/lib/lumiere/owner-reports
+      LUMIERE_DOCUMENT_BLOB_DIR: /var/lib/lumiere/document-blobs
       CORS_ORIGINS: http://localhost:3001,http://127.0.0.1:3001
       NEXT_PUBLIC_APP_URL: http://localhost:3001
       DEV_MOCK_ORG_ID: ${DEV_MOCK_ORG_ID:-}
@@ -201,6 +204,7 @@ services:
       - .:/workspace
       - cargo-target:/cargo-target
       - owner-report-artifacts:/var/lib/lumiere/owner-reports
+      - document-blobs:/var/lib/lumiere/document-blobs
     depends_on:
       ai-gateway:
         condition: service_healthy
@@ -430,4 +434,5 @@ volumes:
   qdrant-data:
   postgres-data-18:
   owner-report-artifacts:
+  document-blobs:
 

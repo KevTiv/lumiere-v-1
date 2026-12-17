@@ -6,8 +6,9 @@ not change the Docker development targets described below.
 
 The production [`docker-compose.yml`](../docker-compose.yml) remains unchanged.
 Use [`docker-compose.dev.yml`](../docker-compose.dev.yml) for local development:
-it runs the web app, Rust API, AI gateway, local SpacetimeDB, Qdrant, Redis,
-the PDF renderer, and optionally the IoT gateway plus MQTT broker. OrbStack
+it runs the web app, Rust API, AI gateway, local SpacetimeDB, PostgreSQL, Qdrant,
+the PDF renderer, `owner-report-worker`, `workflow-worker`, `projection-worker`,
+and optionally the IoT gateway plus MQTT broker. OrbStack
 shows each service's health state from the Compose health checks.
 
 ## First run
@@ -28,11 +29,9 @@ shows each service's health state from the Compose health checks.
    make docker-dev
    ```
 
-   The frontend image forwards `~/.ssh/id_ed25519` to BuildKit while it fetches
-   the private, tag-pinned `lumiere-contracts` dependency. The Rust development
-   services mount the same key and `~/.ssh/known_hosts` as read-only Compose
-   secrets for Cargo. The key is not copied into an image or the repository. It
-   must have read access to the contracts repository.
+   `lumiere-contracts` is vendored directly under `vendor/` (Rust) and
+   `frontend/vendor/` (TypeScript), so no SSH key or `~/.ssh/known_hosts` mount
+   is required to build or run the development images.
 
    Run `make docker-dev-iot` to include the IoT gateway and MQTT broker.
 
@@ -44,8 +43,8 @@ shows each service's health state from the Compose health checks.
    once because no organization exists during the initial stack bootstrap.
 
 The app is at `http://localhost:3001`; SpacetimeDB is at `http://localhost:3000`.
-The API, AI gateway, IoT gateway, Qdrant, Redis, and MQTT ports are also
-published for direct debugging: `8082`, `8080`, `8081`, `6333`, `6379`, and
+The PostgreSQL, API, AI gateway, IoT gateway, Qdrant, and MQTT ports are also
+published for direct debugging: `5432`, `8082`, `8080`, `8081`, `6333`, and
 `1883` respectively.
 
 ## Governed AI generation prerequisites
@@ -119,7 +118,8 @@ that action.
   Compose restarts a Rust watcher if the VM still terminates it under memory
   pressure; the shared `cargo-target` volume lets the restarted watcher resume
   from the existing build cache.
-- The SpacetimeDB and Qdrant volumes persist data across `up` / `down`.
+- The SpacetimeDB (`spacetimedb-data`), PostgreSQL (`postgres-data-18`), and
+  Qdrant (`qdrant-data`) volumes persist data across `up` / `down`.
   SpacetimeDB keeps its local JWT signing key under the same data volume so
   credentials in `.env.docker` survive container recreation.
   To reset all development data and caches, run:

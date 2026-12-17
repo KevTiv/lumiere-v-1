@@ -1,8 +1,10 @@
 # Qdrant semantic-index cleanup and bucket-ready activation plan
 
-**Status:** Q0 implemented — 2026-08-25; Q1–Q3 remain planned
+**Status:** Q0 implemented — 2026-08-25; Q1–Q3 remain planned (Qdrant remains active in code, compose, and CI as of 2026-12-17)
 **Tracks:** `qdrant`, `agent-memory`, `semantic-index`, `rag`, `artifact-retrieval`, `bucket-ready`
-**Related:** [agent-control-plane-model-routing-plan.md](./agent-control-plane-model-routing-plan.md) · [agent-harness-capability-ir-foundation.md](./agent-harness-capability-ir-foundation.md) · [scaleway-file-management-ingestion-investigation.md](./scaleway-file-management-ingestion-investigation.md)
+**Related:** [agent-control-plane-model-routing-plan.md](./agent-control-plane-model-routing-plan.md) · [agent-harness-capability-ir-foundation.md](./agent-harness-capability-ir-foundation.md) · [scaleway-file-management-ingestion-investigation.md](./scaleway-file-management-ingestion-investigation.md) · [qdrant-semantic-index-cleanup-plan-deprecated.md](./qdrant-semantic-index-cleanup-plan-deprecated.md) · [README-rate-and-semantic-simplification.md](./README-rate-and-semantic-simplification.md)
+
+> **Current status note:** Qdrant **remains active** in code, Docker Compose, and CI today. Note that [qdrant-semantic-index-cleanup-plan-deprecated.md](./qdrant-semantic-index-cleanup-plan-deprecated.md) records the 2026-08-24 architectural marker pointing toward [postgres-semantic-index-plan.md](./postgres-semantic-index-plan.md) as a planned replacement, which has not yet been executed. See [README-rate-and-semantic-simplification.md](./README-rate-and-semantic-simplification.md) for the current summary.
 
 ---
 

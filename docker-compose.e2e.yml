@@ -46,6 +46,10 @@ services:
     environment:
       STDB_MODULE: ${E2E_STDB_MODULE:-lumiere-v1-local-e2e}
       STDB_SERVER_TOKEN: ${E2E_STDB_TOKEN:?run through make e2e-docker}
+      # Must stay distinct from STDB_SERVER_TOKEN (enforced by require_split_stdb_tokens).
+      # scripts/e2e-docker-projection.sh registers STDB_FINALIZATION_TOKEN from .env.docker
+      # unless a dedicated E2E_STDB_FINALIZATION_TOKEN is provided.
+      STDB_FINALIZATION_TOKEN: ${E2E_STDB_FINALIZATION_TOKEN:-${STDB_FINALIZATION_TOKEN:?set STDB_FINALIZATION_TOKEN in .env.docker or E2E_STDB_FINALIZATION_TOKEN}}
       PG_DATABASE: ${E2E_PG_DATABASE:-lumiere_e2e}
 
   e2e-runner:
