@@ -41,6 +41,8 @@ test("session permissions require policy for the same organization and actor", (
     authority({ identityHex: "b".repeat(64) }),
     authority({ organizationId: 8 }),
     { ...authority({ isSuperuser: true }), organizationId: undefined },
+    { ...authority({ identityHex: "unknown", isSuperuser: true }), identityHex: "unknown" },
+    { ...authority({ organizationId: -1, isSuperuser: true }), organizationId: -1 },
   ]) {
     assert.equal(sessionAllowsPermission(session, "ai_skill", "create"), false)
   }

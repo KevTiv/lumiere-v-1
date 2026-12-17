@@ -96,10 +96,11 @@ export function useImportDuplicateReview(
       const latest = await reloadDictionary()
       if (!latest.isSuccess || latest.data.revision !== vocabulary.revision) return false
     }
-    if (!vocabulary?.entries.length && !rows.some((row) => row.action === "skip")) return true
+    // A product can acquire a new catalog match even when preview found none.
+    if (!eligible && !vocabulary?.entries.length && !rows.some((row) => row.action === "skip")) return true
     const latest = await reloadCatalog()
     return latest.isSuccess && latest.data === records
-  }, [blocked, vocabulary, reloadDictionary, reloadCatalog, records, rows])
+  }, [blocked, eligible, vocabulary, reloadDictionary, reloadCatalog, records, rows])
   return {
     rows,
     select,

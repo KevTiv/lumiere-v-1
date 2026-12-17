@@ -34,7 +34,9 @@ const stubs = new Map([
   ['server-only', ''],
   ['@/lib/api-server-forward', 'export async function forwardToApiServerRequired() { throw new Error("unexpected API server call") }'],
   ['@/lib/api-session', `export async function resolveApiSession() {
-    return { organizationId: ${organizationId}, stdbToken: 'test-token', identityHex: '${identityHex}' }
+    return { organizationId: ${organizationId}, stdbToken: 'test-token', identityHex: '${identityHex}',
+      fieldAccess: { organizationId: ${organizationId}, identityHex: '${identityHex}',
+        isSuperuser: false, rolePermissions: ['module:inventory:read'], fieldPermissions: [], orgPermissions: [] } }
   }`],
   ['@/lib/company-scope-server', `export async function companyIdBelongsToOrganization(session, id) {
     return session.organizationId === ${organizationId} && id === ${companyId}
@@ -45,6 +47,9 @@ registerHooks({
   resolve(specifier, context, nextResolve) {
     if (stubs.has(specifier)) {
       return { url: 'data:text/javascript,' + encodeURIComponent(stubs.get(specifier)), shortCircuit: true }
+    }
+    if (specifier === '@lumiere/ui/lib/product-surface-catalog' || specifier === '@lumiere/ui/lib/rbac-defaults') {
+      return nextResolve(new URL('../packages/ui/src/' + specifier.slice('@lumiere/ui/'.length) + '.ts', root).href, context)
     }
     if (specifier === '@lumiere/stdb/field-permission') {
       return nextResolve(new URL('../packages/stdb/src/field-permission.ts', root).href, context)

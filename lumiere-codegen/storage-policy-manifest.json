@@ -1688,6 +1688,41 @@
       "postgres_access_path": "organization_index"
     },
     {
+      "table": "ai_draft_review_job",
+      "module": "ai",
+      "rationale": "One scheduled reminder or expiry check for a pending action draft. The job rechecks the owner, disposition and deadline before applying the action.",
+      "authoritative_resources": [],
+      "durability_class": "durable_operational_state",
+      "organization_ownership": "direct",
+      "organization_column": "organization_id",
+      "company_ownership": "direct",
+      "company_column_path": [
+        "company_id"
+      ],
+      "company_column_nullable": false,
+      "aggregate": {
+        "kind": "child",
+        "parent": {
+          "table": "ai_action_draft",
+          "child_column": "draft_id",
+          "parent_column": "id"
+        }
+      },
+      "primary_key": {
+        "strategy": "auto_increment",
+        "column": "scheduled_id",
+        "version_strategy": "none"
+      },
+      "projection_mode": "upsert-current",
+      "hot_retention": "always",
+      "cooling_eligibility": "never",
+      "cooling_eligibility_source": "reviewed:ai/draft-review-schedule",
+      "dependency_behavior": "follow_parent",
+      "hydration_policy": "not_applicable",
+      "delete_behavior": "tombstone",
+      "postgres_access_path": "organization_index"
+    },
+    {
       "table": "ai_evidence_claim",
       "module": "ai",
       "rationale": "AIH-14 claim/concept with supporting passages, assumptions and verification outcome. Revised by superseding rows; only review/status fields change in place.",

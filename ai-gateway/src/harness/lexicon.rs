@@ -596,16 +596,12 @@ pub(crate) fn init() -> Result<(), String> {
 
 fn locale_key(locale: Option<&str>) -> &'static str {
     let tag = locale.unwrap_or("").trim().to_ascii_lowercase();
-    if tag.starts_with("rw") {
-        "rw"
-    } else if tag.starts_with("fr") {
-        "fr"
-    } else if tag.starts_with("sw") {
-        "sw"
-    } else if tag.starts_with("pt") {
-        "pt-BR"
-    } else {
-        "en"
+    match tag.split('-').next() {
+        Some("rw") => "rw",
+        Some("fr") => "fr",
+        Some("sw") => "sw",
+        Some("pt") => "pt-BR",
+        _ => "en",
     }
 }
 

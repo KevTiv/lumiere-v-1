@@ -136,7 +136,7 @@ pub fn test_contact_relationship_lifecycle(ctx: &ReducerContext) -> Result<(), S
         CreateCompanyParams {
             name: "Relationship Company B".to_string(),
             code: format!("REL-B-{company_id}"),
-            currency_id: 1,
+            currency_id: fixture.currency_id,
             fiscal_year_end_month: 12,
             fiscal_year_end_day: 31,
             is_parent: false,

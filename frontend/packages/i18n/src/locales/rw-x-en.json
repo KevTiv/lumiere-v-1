@@ -767,6 +767,7 @@
       "description": "Gena account yawe n’imikorere ya sisitemu"
     },
     "import": {
+      "productReviewHash": "File n’ihuzwa ry’inkingi byasuzumwe · SHA-256 {{hash}}",
       "duplicateReason": {
         "repeated_sku": "Kode y’igicuruzwa isubirwamo muri iyi file"
       },

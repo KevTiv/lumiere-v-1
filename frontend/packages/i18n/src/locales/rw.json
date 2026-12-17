@@ -5381,7 +5381,13 @@
       "continueShortcut": "Komeza iyinjiza ryabitswe",
       "guidedShortcut": "Iyinjiza riyobowe n’isuzuma"
     },
+    "importJob": {
+      "rollbackProducts": "Iki gikorwa gihagarika ibicuruzwa byashyizweho n’uyu murimo. Ibindi bicuruzwa ntibihinduka."
+    },
     "importWorkflow": {
+      "retryProductHint": "Suzuma kandi ukosore gusa ibicuruzwa bitashoboye kwinjizwa. Ibyamaze kwinjizwa ntibihinduka.",
+      "openProductRetry": "Fungura isuzuma rishya ry’ibicuruzwa",
+      "retryProducts": "Tegura ibicuruzwa bitashoboye kwinjizwa kugira ngo bisuzumwe",
       "pendingSourceTitle": "Imirongo y’inkomoko igikeneye gusuzumwa",
       "openPendingSource": "{{title}} · suzuma imirongo itarakemurwa ({{rows}})",
       "nativeReceiptBoundary": "Inyemezabwishyu zigaragaza imirongo yoherejwe. Imirongo igitegereje gusuzumwa ntirimo. Ihuza ry’inyandiko rigaragara gusa iyo ibimenyetso by’iyinjiza n’uburenganzira bwo kureba inyandiko byemejwe.",
@@ -5441,6 +5447,8 @@
     "import": {
       "vocabularyUnavailable": "Inkoranyamagambo ya sosiyete ntiboneka. Ongera ugenzure mbere yo kwinjiza amakuru.",
       "duplicatesUnavailable": "Turategereje amakuru yo kugenzura niba hari ayisubiramo.",
+      "allProductsSkipped": "Imirongo yose yasimbutswe. Nta bicuruzwa bisigaye byo kwinjiza.",
+      "productReviewHash": "Dosiye n’ihuzwa ry’inkingi byasuzumwe · SHA-256 {{hash}}",
       "duplicatesPending": "Hitamo igikorwa kuri buri murongo ushobora kuba wisubiramo. Hasigaye imirongo {{total}}.",
       "duplicatesChanged": "Ibyahujwe byahindutse. Bigenzure mbere yo kwinjiza amakuru.",
       "duplicatesRetry": "Ongera ugenzure",

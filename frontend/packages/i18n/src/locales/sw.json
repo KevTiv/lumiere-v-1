@@ -5223,7 +5223,13 @@
       "sourceVersion": "Toleo la chanzo #{{id}}",
       "latestRunExceptions": "Uendeshaji wa mwisho · {{failed}} zimeshindwa · {{held}} zinasubiri"
     },
+    "importJob": {
+      "rollbackProducts": "Hatua hii itazima bidhaa zilizoundwa na kazi hii. Bidhaa nyingine hazitabadilika."
+    },
     "importWorkflow": {
+      "retryProductHint": "Kagua na urekebishe bidhaa ambazo hazikuingizwa tu. Rekodi zilizoingizwa hazitabadilika.",
+      "openProductRetry": "Fungua ukaguzi mpya wa bidhaa",
+      "retryProducts": "Andaa bidhaa ambazo hazikuingizwa kwa ukaguzi",
       "pendingSourceTitle": "Safu za chanzo zinazohitaji ukaguzi",
       "openPendingSource": "{{title}} · kagua safu ambazo hazijatatuliwa ({{rows}})",
       "nativeReceiptBoundary": "Risiti zinahusu safu zilizowasilishwa. Safu zinazosubiri ukaguzi hazijajumuishwa. Kiungo cha rekodi huonekana tu baada ya kuthibitisha ushahidi wa uingizaji na ruhusa ya sasa ya kufikia rekodi.",
@@ -5285,6 +5291,8 @@
     "import": {
       "vocabularyUnavailable": "Msamiati wa kampuni haupatikani. Kagua tena kabla ya kuingiza data.",
       "duplicatesUnavailable": "Inasubiri rekodi ili kukagua nakala rudufu.",
+      "allProductsSkipped": "Mistari yote imerukwa. Hakuna bidhaa za kuingiza.",
+      "productReviewHash": "Faili na ulinganishaji wa safu wima uliokaguliwa · SHA-256 {{hash}}",
       "duplicatesPending": "Chagua hatua kwa kila nakala inayowezekana. Mistari iliyobaki {{total}}.",
       "duplicatesChanged": "Rekodi zinazolingana zimebadilika. Zikague kabla ya kuingiza data.",
       "duplicatesRetry": "Kagua tena",

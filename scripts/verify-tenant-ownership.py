@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate the C0 direct organization-ownership schema invariant.
 
-All 542 relations in the ERP manifest are organization-routed: 537
+All 543 relations in the ERP manifest are organization-routed: 538
 application relations and five persistence/reconstruction protocol relations.
 Platform-control truth that cannot be tenant-owned lives outside this
 manifest, rather than through a global-table exception.
@@ -15,8 +15,8 @@ from pathlib import Path
 from typing import Any
 
 
-EXPECTED_TABLE_COUNT = 542
-APPLICATION_RELATION_COUNT = 537
+EXPECTED_TABLE_COUNT = 543
+APPLICATION_RELATION_COUNT = 538
 PROTOCOL_RELATIONS = frozenset(
     {
         "organization_commit",

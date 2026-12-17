@@ -9,6 +9,7 @@ import {
   useUpdateWarehouseTaskStatus,
 } from '@lumiere/query-hooks/hooks/inventory';
 import { CheckCircle, ListChecks, Pencil, XCircle } from 'lucide-react';
+import { canChangeWarehouseTask } from '../../../lib/warehouse-task-transitions';
 import type { InventoryTab, ScalarId } from './inventory-tab-actions';
 
 interface WarehouseTaskTabActionsOptions {
@@ -62,6 +63,7 @@ export function useWarehouseTaskTabActions({
                 label: t('inventory.taskActions.start'),
                 icon: CheckCircle,
                 requiresSelection: true,
+                isApplicable: ([row]) => canChangeWarehouseTask(row?.state, 'in_progress'),
                 successMessage: t('common.actionCompleted', {
                   action: t('inventory.taskActions.start'),
                 }),
@@ -75,6 +77,7 @@ export function useWarehouseTaskTabActions({
                 label: t('inventory.taskActions.complete'),
                 icon: ListChecks,
                 requiresSelection: true,
+                isApplicable: ([row]) => canChangeWarehouseTask(row?.state, 'done'),
                 successMessage: t('common.actionCompleted', {
                   action: t('inventory.taskActions.complete'),
                 }),
@@ -93,6 +96,7 @@ export function useWarehouseTaskTabActions({
                 icon: XCircle,
                 variant: 'destructive',
                 requiresSelection: true,
+                isApplicable: ([row]) => canChangeWarehouseTask(row?.state, 'cancelled'),
                 successMessage: t('common.actionCompleted', {
                   action: t('inventory.taskActions.cancel'),
                 }),
@@ -106,9 +110,14 @@ export function useWarehouseTaskTabActions({
                 label: t('inventory.taskActions.setStatus'),
                 icon: Pencil,
                 requiresSelection: true,
+                isApplicable: ([row]) => warehouseTaskStatusOptions.some(option =>
+                  canChangeWarehouseTask(row?.state, option.value)),
                 onClick: async (rows) => {
                   const id = rows[0]?.id as ScalarId | undefined;
-                  if (id == null) return;
+                  const state = rows[0]?.state;
+                  const options = warehouseTaskStatusOptions.filter(option =>
+                    canChangeWarehouseTask(state, option.value));
+                  if (id == null || !options.length) return;
                   const values = await askForm({
                     title: t('inventory.taskActions.setStatus'),
                     size: 'sm',
@@ -121,12 +130,12 @@ export function useWarehouseTaskTabActions({
                         }),
                         type: 'select',
                         required: true,
-                        options: warehouseTaskStatusOptions,
+                        options,
                       },
                     ],
                   });
                   const newStatus = formText(values?.status);
-                  if (newStatus == null) return;
+                  if (newStatus == null || !canChangeWarehouseTask(state, newStatus)) return;
                   await updateWarehouseTaskStatus.mutateAsync({
                     taskId: id,
                     newStatus,

@@ -2534,6 +2534,11 @@
       "reason": "invoked by an enumerated frontend BFF call site"
     },
     {
+      "name": "execute_reviewed_sale_step",
+      "exposure": "session",
+      "reason": "Dispatched by the authenticated accounting reviewed-sales route"
+    },
+    {
       "name": "expire_ai_action_drafts",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"

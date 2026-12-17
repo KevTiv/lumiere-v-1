@@ -86,7 +86,8 @@ export async function expectAuthenticatedShell(page: Page) {
   // Only retry opening a closed menu, and still require the account controls.
   await expect(async () => {
     if ((await accountMenu.getAttribute("aria-expanded")) !== "true") {
-      await accountMenu.click({ timeout: 3_000 })
+      // The Next.js development indicator can cover this bottom-left trigger.
+      await accountMenu.press("Enter", { timeout: 3_000 })
     }
     await expect(page.getByTestId("workspace-user")).toBeVisible({ timeout: 2_000 })
   }).toPass({ timeout: 20_000 })
@@ -2305,8 +2306,9 @@ export async function createAiActionDraftTask(
 export async function isAiGatewayAvailable(page: Page): Promise<boolean> {
   const res = await page.request.get("/api/ai/health")
   if (!res.ok()) return false
-  const json = (await res.json().catch(() => ({}))) as { ok?: boolean; status?: string }
-  return json.ok === true || json.status === "ok"
+  // The authenticated BFF wraps /health/ready. A disabled gateway also returns HTTP 200.
+  const json = await res.json().catch(() => null)
+  return json?.configured === true && json.upstreamOk === true && json.gateway?.status === "ready"
 }
 
 /** Open ERP assistant from sidebar and wait for panel. */

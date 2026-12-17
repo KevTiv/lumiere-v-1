@@ -20,6 +20,8 @@ const MAX_KEY_LEN: usize = 200;
 const MAX_TEXT_LEN: usize = 32_000;
 const MAX_JSON_LEN: usize = 256_000;
 
+pub(super) mod draft_review;
+
 #[derive(Clone)]
 #[spacetimedb::table(
     accessor = ai_run_lifecycle_state,

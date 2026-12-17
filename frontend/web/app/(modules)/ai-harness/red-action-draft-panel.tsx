@@ -38,6 +38,9 @@ interface SaleOrderDraftForm {
   pricelistId: string
   currencyId: string
   warehouseId: string
+  productId: string
+  unitId: string
+  quantity: string
   customerReference: string
   note: string
 }
@@ -52,7 +55,11 @@ function draftParams(form: SaleOrderDraftForm): Record<string, unknown> | null {
   const pricelistId = positiveId(form.pricelistId)
   const currencyId = positiveId(form.currencyId)
   const warehouseId = positiveId(form.warehouseId)
-  if (!customerId || !pricelistId || !currencyId || !warehouseId) return null
+  const productId = positiveId(form.productId)
+  const unitId = positiveId(form.unitId)
+  const quantity = Number(form.quantity)
+  if (!customerId || !pricelistId || !currencyId || !warehouseId ||
+      !productId || !unitId || !Number.isFinite(quantity) || quantity <= 0) return null
 
   return {
     partner_id: customerId,
@@ -61,7 +68,7 @@ function draftParams(form: SaleOrderDraftForm): Record<string, unknown> | null {
     pricelist_id: pricelistId,
     currency_id: currencyId,
     warehouse_id: warehouseId,
-    order_lines: [],
+    order_lines: [{ product_id: productId, uom_id: unitId, quantity }],
     ...(form.customerReference.trim()
       ? { client_order_ref: form.customerReference.trim() }
       : {}),
@@ -79,6 +86,9 @@ export function RedActionDraftPanel({ companies }: RedActionDraftPanelProps) {
     pricelistId: "",
     currencyId: "",
     warehouseId: "",
+    productId: "",
+    unitId: "",
+    quantity: "1",
     customerReference: "",
     note: "",
   }))
@@ -100,13 +110,17 @@ export function RedActionDraftPanel({ companies }: RedActionDraftPanelProps) {
   }, [form.companyId, params, t])
 
   const update = (field: keyof SaleOrderDraftForm, value: string) => {
-    setForm((current) => ({ ...current, [field]: value }))
+    createDraft.reset()
+    setForm((current) => field === "companyId" && current.companyId !== value
+      ? { companyId: value, customerId: "", pricelistId: "", currencyId: "", warehouseId: "",
+          productId: "", unitId: "", quantity: "1", customerReference: "", note: "" }
+      : { ...current, [field]: value })
   }
 
-  const handleCreateDraft = async () => {
+  const handleCreateDraft = () => {
     const companyId = positiveId(form.companyId)
     if (!companyId || !params) return
-    await createDraft.mutateAsync({ companyId, input: params })
+    createDraft.mutate({ companyId, input: params })
   }
 
   const createdDraftId = createDraft.data?.draftId
@@ -141,7 +155,7 @@ export function RedActionDraftPanel({ companies }: RedActionDraftPanelProps) {
               <Select
                 value={form.companyId}
                 onValueChange={(value) => update("companyId", value)}
-                disabled={companyOptions.length === 0}
+                disabled={companyOptions.length === 0 || createDraft.isPending}
               >
                 <SelectTrigger data-testid="red-action-draft-company-trigger">
                   <Building2 data-icon="inline-start" />
@@ -181,6 +195,23 @@ export function RedActionDraftPanel({ companies }: RedActionDraftPanelProps) {
               onChange={(value) => update("warehouseId", value)}
               testId="red-action-draft-warehouse-id"
             />
+            <IdField
+              label={t("aiHarness.redAction.productIdLabel", { defaultValue: "Product ID" })}
+              value={form.productId}
+              onChange={(value) => update("productId", value)}
+              testId="red-action-draft-product-id"
+            />
+            <IdField
+              label={t("aiHarness.redAction.unitIdLabel", { defaultValue: "Sales unit ID" })}
+              value={form.unitId}
+              onChange={(value) => update("unitId", value)}
+              testId="red-action-draft-unit-id"
+            />
+            <Field>
+              <FieldLabel>{t("aiHarness.redAction.quantityLabel", { defaultValue: "Quantity" })}</FieldLabel>
+              <Input data-testid="red-action-draft-quantity" type="number" step="any"
+                min="0" value={form.quantity} onChange={(event) => update("quantity", event.target.value)} />
+            </Field>
             <Field>
               <FieldLabel>{t("aiHarness.redAction.customerReferenceLabel")}</FieldLabel>
               <Input
@@ -210,7 +241,7 @@ export function RedActionDraftPanel({ companies }: RedActionDraftPanelProps) {
 
           <Button
             data-testid="red-action-draft-create"
-            disabled={!params || !positiveId(form.companyId) || createDraft.isPending}
+            disabled={!params || !positiveId(form.companyId) || createDraft.isPending || createdDraftId != null}
             onClick={handleCreateDraft}
           >
             {createDraft.isPending ? (
