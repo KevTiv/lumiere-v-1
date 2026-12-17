@@ -1190,6 +1190,13 @@ pub fn confirm_purchase_order_impl(
         },
     )?;
 
+    crate::workflow::designer::events::dispatch(
+        ctx,
+        organization_id,
+        company_id,
+        order_id,
+        crate::workflow::designer::events::RecordEvent::PurchaseConfirmed,
+    )?;
     log::info!("Purchase order {} confirmed", order_id);
     Ok(())
 }

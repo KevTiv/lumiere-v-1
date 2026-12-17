@@ -1096,6 +1096,13 @@ const PARAMS_CONSUME_MO_MATERIALS: &[ReducerParam] = &[
     ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "mo_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
 ];
+const PARAMS_CONTROL_WORKFLOW_SCHEDULE: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "workflow_version_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "expected_revision", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "action", kind: ScalarKind::String, ref_target: None },
+];
 const PARAMS_CONVERT_LEAD_TO_CUSTOMER: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "lead_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
@@ -5097,6 +5104,10 @@ const PARAMS_RUN_WORKFLOW_PROVENANCE_TESTS: &[ReducerParam] = &[
 ];
 const PARAMS_RUN_WORKFLOW_RUNTIME_TESTS: &[ReducerParam] = &[
 ];
+const PARAMS_RUN_WORKFLOW_SCHEDULE: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "workflow_version_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+];
 const PARAMS_RUN_WORKFLOW_SUBJECT_SNAPSHOT_TESTS: &[ReducerParam] = &[
 ];
 const PARAMS_SAVE_AI_WORK_PROGRAM_DRAFT: &[ReducerParam] = &[
@@ -5149,6 +5160,13 @@ const PARAMS_SAVE_WORKFLOW_BUILDER_DRAFT: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("SaveWorkflowBuilderDraftParams") },
+];
+const PARAMS_SAVE_WORKFLOW_DESIGN: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "workflow_version_id", kind: ScalarKind::OptionalUnsignedInteger, ref_target: None },
+    ReducerParam { name: "expected_revision", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("SaveWorkflowDesignParams") },
 ];
 const PARAMS_SCHEDULE_DOCUMENT_RETENTION_PURGE: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
@@ -7012,6 +7030,7 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "confirm_stock_package", contract_operation_id: "erp.confirm_stock_package", params: PARAMS_CONFIRM_STOCK_PACKAGE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "confirm_stock_picking", contract_operation_id: "erp.confirm_stock_picking", params: PARAMS_CONFIRM_STOCK_PICKING, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "consume_mo_materials", contract_operation_id: "erp.consume_mo_materials", params: PARAMS_CONSUME_MO_MATERIALS, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
+    ReducerContract { name: "control_workflow_schedule", contract_operation_id: "erp.control_workflow_schedule", params: PARAMS_CONTROL_WORKFLOW_SCHEDULE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "convert_lead_to_customer", contract_operation_id: "erp.convert_lead_to_customer", params: PARAMS_CONVERT_LEAD_TO_CUSTOMER, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "convert_opportunity_to_sale_order", contract_operation_id: "erp.convert_opportunity_to_sale_order", params: PARAMS_CONVERT_OPPORTUNITY_TO_SALE_ORDER, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "convert_proposal_to_project", contract_operation_id: "erp.convert_proposal_to_project", params: PARAMS_CONVERT_PROPOSAL_TO_PROJECT, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
@@ -7980,6 +7999,7 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "run_workflow_migration_tests", contract_operation_id: "erp.run_workflow_migration_tests", params: PARAMS_RUN_WORKFLOW_MIGRATION_TESTS, lifecycle: "none", exposure: Exposure::Denied, organization_position: None, company_position: None, unscoped_reason: None },
     ReducerContract { name: "run_workflow_provenance_tests", contract_operation_id: "erp.run_workflow_provenance_tests", params: PARAMS_RUN_WORKFLOW_PROVENANCE_TESTS, lifecycle: "none", exposure: Exposure::Denied, organization_position: None, company_position: None, unscoped_reason: None },
     ReducerContract { name: "run_workflow_runtime_tests", contract_operation_id: "erp.run_workflow_runtime_tests", params: PARAMS_RUN_WORKFLOW_RUNTIME_TESTS, lifecycle: "none", exposure: Exposure::Denied, organization_position: None, company_position: None, unscoped_reason: None },
+    ReducerContract { name: "run_workflow_schedule", contract_operation_id: "erp.run_workflow_schedule", params: PARAMS_RUN_WORKFLOW_SCHEDULE, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "run_workflow_subject_snapshot_tests", contract_operation_id: "erp.run_workflow_subject_snapshot_tests", params: PARAMS_RUN_WORKFLOW_SUBJECT_SNAPSHOT_TESTS, lifecycle: "none", exposure: Exposure::Denied, organization_position: None, company_position: None, unscoped_reason: None },
     ReducerContract { name: "save_ai_work_program_draft", contract_operation_id: "erp.save_ai_work_program_draft", params: PARAMS_SAVE_AI_WORK_PROGRAM_DRAFT, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "save_import_mapping_template", contract_operation_id: "erp.save_import_mapping_template", params: PARAMS_SAVE_IMPORT_MAPPING_TEMPLATE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
@@ -7988,6 +8008,7 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "save_presentation_module", contract_operation_id: "erp.save_presentation_module", params: PARAMS_SAVE_PRESENTATION_MODULE, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "save_proposal_version", contract_operation_id: "erp.save_proposal_version", params: PARAMS_SAVE_PROPOSAL_VERSION, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "save_workflow_builder_draft", contract_operation_id: "erp.save_workflow_builder_draft", params: PARAMS_SAVE_WORKFLOW_BUILDER_DRAFT, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
+    ReducerContract { name: "save_workflow_design", contract_operation_id: "erp.save_workflow_design", params: PARAMS_SAVE_WORKFLOW_DESIGN, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "schedule_document_retention_purge", contract_operation_id: "erp.schedule_document_retention_purge", params: PARAMS_SCHEDULE_DOCUMENT_RETENTION_PURGE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "schedule_replenishment_run", contract_operation_id: "erp.schedule_replenishment_run", params: PARAMS_SCHEDULE_REPLENISHMENT_RUN, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "schedule_sales_sla_escalation", contract_operation_id: "erp.schedule_sales_sla_escalation", params: PARAMS_SCHEDULE_SALES_SLA_ESCALATION, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
@@ -8548,6 +8569,7 @@ pub mod reducer_names {
     pub const CONFIRM_STOCK_PACKAGE: ReducerName = ReducerName::new("confirm_stock_package");
     pub const CONFIRM_STOCK_PICKING: ReducerName = ReducerName::new("confirm_stock_picking");
     pub const CONSUME_MO_MATERIALS: ReducerName = ReducerName::new("consume_mo_materials");
+    pub const CONTROL_WORKFLOW_SCHEDULE: ReducerName = ReducerName::new("control_workflow_schedule");
     pub const CONVERT_LEAD_TO_CUSTOMER: ReducerName = ReducerName::new("convert_lead_to_customer");
     pub const CONVERT_OPPORTUNITY_TO_SALE_ORDER: ReducerName = ReducerName::new("convert_opportunity_to_sale_order");
     pub const CONVERT_PROPOSAL_TO_PROJECT: ReducerName = ReducerName::new("convert_proposal_to_project");
@@ -9516,6 +9538,7 @@ pub mod reducer_names {
     pub const RUN_WORKFLOW_MIGRATION_TESTS: ReducerName = ReducerName::new("run_workflow_migration_tests");
     pub const RUN_WORKFLOW_PROVENANCE_TESTS: ReducerName = ReducerName::new("run_workflow_provenance_tests");
     pub const RUN_WORKFLOW_RUNTIME_TESTS: ReducerName = ReducerName::new("run_workflow_runtime_tests");
+    pub const RUN_WORKFLOW_SCHEDULE: ReducerName = ReducerName::new("run_workflow_schedule");
     pub const RUN_WORKFLOW_SUBJECT_SNAPSHOT_TESTS: ReducerName = ReducerName::new("run_workflow_subject_snapshot_tests");
     pub const SAVE_AI_WORK_PROGRAM_DRAFT: ReducerName = ReducerName::new("save_ai_work_program_draft");
     pub const SAVE_IMPORT_MAPPING_TEMPLATE: ReducerName = ReducerName::new("save_import_mapping_template");
@@ -9524,6 +9547,7 @@ pub mod reducer_names {
     pub const SAVE_PRESENTATION_MODULE: ReducerName = ReducerName::new("save_presentation_module");
     pub const SAVE_PROPOSAL_VERSION: ReducerName = ReducerName::new("save_proposal_version");
     pub const SAVE_WORKFLOW_BUILDER_DRAFT: ReducerName = ReducerName::new("save_workflow_builder_draft");
+    pub const SAVE_WORKFLOW_DESIGN: ReducerName = ReducerName::new("save_workflow_design");
     pub const SCHEDULE_DOCUMENT_RETENTION_PURGE: ReducerName = ReducerName::new("schedule_document_retention_purge");
     pub const SCHEDULE_REPLENISHMENT_RUN: ReducerName = ReducerName::new("schedule_replenishment_run");
     pub const SCHEDULE_SALES_SLA_ESCALATION: ReducerName = ReducerName::new("schedule_sales_sla_escalation");
@@ -10069,6 +10093,7 @@ macro_rules! reducer_call {
     ("confirm_stock_package", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CONFIRM_STOCK_PACKAGE, $args) };
     ("confirm_stock_picking", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CONFIRM_STOCK_PICKING, $args) };
     ("consume_mo_materials", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CONSUME_MO_MATERIALS, $args) };
+    ("control_workflow_schedule", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CONTROL_WORKFLOW_SCHEDULE, $args) };
     ("convert_lead_to_customer", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CONVERT_LEAD_TO_CUSTOMER, $args) };
     ("convert_opportunity_to_sale_order", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CONVERT_OPPORTUNITY_TO_SALE_ORDER, $args) };
     ("convert_proposal_to_project", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CONVERT_PROPOSAL_TO_PROJECT, $args) };
@@ -11037,6 +11062,7 @@ macro_rules! reducer_call {
     ("run_workflow_migration_tests", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RUN_WORKFLOW_MIGRATION_TESTS, $args) };
     ("run_workflow_provenance_tests", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RUN_WORKFLOW_PROVENANCE_TESTS, $args) };
     ("run_workflow_runtime_tests", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RUN_WORKFLOW_RUNTIME_TESTS, $args) };
+    ("run_workflow_schedule", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RUN_WORKFLOW_SCHEDULE, $args) };
     ("run_workflow_subject_snapshot_tests", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RUN_WORKFLOW_SUBJECT_SNAPSHOT_TESTS, $args) };
     ("save_ai_work_program_draft", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SAVE_AI_WORK_PROGRAM_DRAFT, $args) };
     ("save_import_mapping_template", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SAVE_IMPORT_MAPPING_TEMPLATE, $args) };
@@ -11045,6 +11071,7 @@ macro_rules! reducer_call {
     ("save_presentation_module", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SAVE_PRESENTATION_MODULE, $args) };
     ("save_proposal_version", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SAVE_PROPOSAL_VERSION, $args) };
     ("save_workflow_builder_draft", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SAVE_WORKFLOW_BUILDER_DRAFT, $args) };
+    ("save_workflow_design", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SAVE_WORKFLOW_DESIGN, $args) };
     ("schedule_document_retention_purge", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SCHEDULE_DOCUMENT_RETENTION_PURGE, $args) };
     ("schedule_replenishment_run", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SCHEDULE_REPLENISHMENT_RUN, $args) };
     ("schedule_sales_sla_escalation", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::SCHEDULE_SALES_SLA_ESCALATION, $args) };

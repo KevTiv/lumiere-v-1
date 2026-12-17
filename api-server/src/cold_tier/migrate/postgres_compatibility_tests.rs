@@ -214,7 +214,7 @@ async fn exercise_manufacturing_cost_projection_upgrade(pool: &Pool) -> Result<(
     // Startup upgrades the frozen v13 prefix through the whole current catalog,
     // including history partitions, guide tables, creation receipts and the
     // owner/prepaid tables added by migration 33, metering tables added by 36,
-    // and organization-wide private history added by 37.
+    // organization-wide private history added by 37, and workflow controls in 68.
     let expected_new_tables = [
         "ai_metered_price",
         "ai_metered_usage",
@@ -342,6 +342,7 @@ async fn exercise_manufacturing_cost_projection_upgrade(pool: &Pool) -> Result<(
         "user_invite_acceptance",
         "workflow_cancellation_repair_receipt",
         "workflow_human_task_resubmission",
+        "workflow_schedule_control",
     ];
     for table in expected_new_tables {
         ensure!(

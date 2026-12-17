@@ -1,4 +1,5 @@
 //! Only a confirmed response from an allowlisted webhook is a delivery proof.
+use super::record_reference::RECORD_REFERENCE;
 use crate::{config::Config, state::AppState};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -24,7 +25,22 @@ pub(super) fn dispatch_allowlisted(
     company_id: u64,
     action_key: Option<&str>,
 ) -> bool {
-    if !config.workflow_external_dispatch_company_ids.is_empty()
+    if action_key == Some(RECORD_REFERENCE)
+        && !config
+            .workflow_external_webhook_url
+            .as_deref()
+            .and_then(|url| reqwest::Url::parse(url).ok())
+            .is_some_and(|url| {
+                url.scheme() == "https"
+                    && url.has_host()
+                    && url.username().is_empty()
+                    && url.password().is_none()
+            })
+    {
+        return false;
+    }
+    if (action_key == Some(RECORD_REFERENCE)
+        || !config.workflow_external_dispatch_company_ids.is_empty())
         && !config
             .workflow_external_dispatch_company_ids
             .contains(&company_id)

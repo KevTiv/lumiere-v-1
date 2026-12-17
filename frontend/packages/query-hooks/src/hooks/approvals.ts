@@ -68,6 +68,7 @@ export type HumanTaskRow = {
   workflow_instance_id?: number
   instanceRevision?: number
   instance_revision?: number
+  stepName?: string
   nodeKey?: string
   node_key?: string
   kind?: string | { tag?: string }

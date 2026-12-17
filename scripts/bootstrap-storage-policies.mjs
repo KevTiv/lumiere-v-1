@@ -24,7 +24,7 @@ const schemaPath = path.join(
 const policyPath = path.join(repoRoot, "lumiere-codegen", "storage-policy-manifest.json");
 const resourceRegistryPath = path.join(repoRoot, "crates", "stdb-auth", "assets", "resource_registry.json");
 const checkOnly = process.argv.includes("--check");
-const EXPECTED_SCHEMA_TABLES = 536;
+const EXPECTED_SCHEMA_TABLES = 537;
 
 // C0 no longer permits application-level platform-global tables. Former
 // exceptions must be organization-owned in schema source before policy
@@ -273,6 +273,7 @@ const PARENT_OVERRIDES = {
   workflow_decision_event: ["workflow", "workflow_id", "id"],
   workflow_human_task_candidate: ["workflow_human_task", "task_id", "id"],
   workflow_human_task_event: ["workflow_human_task", "task_id", "id"],
+  workflow_schedule_control: ["workflow_version", "workflow_version_id", "id"],
   workflow_simulation_step: ["workflow_simulation_result", "simulation_result_id", "id"],
   workflow_version: ["workflow", "workflow_id", "id"],
 };
@@ -296,6 +297,7 @@ const OPERATIONAL_STATE_TABLES = new Set([
   "organization_commit_cursor",
   "workflow_cancellation_repair_receipt",
   "workflow_human_task_resubmission",
+  "workflow_schedule_control",
 ]);
 
 const ACTIVE_ARCHIVE_POLICIES = {
@@ -392,7 +394,7 @@ function versionStrategy(table) {
 function primaryKeyStrategy(table) {
   const { column_name: column, ty } = table.primary_key;
   if (ty === "Identity") return "identity";
-  if (["organization_commit_cursor", "ai_work_program_recipe_revocation"].includes(table.sql_name)) return "natural";
+  if (["organization_commit_cursor", "ai_work_program_recipe_revocation", "workflow_schedule_control"].includes(table.sql_name)) return "natural";
   if (["mrp_production_cost", "mrp_productivity_cost", "mrp_valuation_config", "mrp_workcenter_cost_rate"].includes(table.sql_name)) return "natural";
   if (ty === "U64") return "auto_increment";
   if (column.endsWith("_key") || column === "code" || column === "token" || column === "scope_key") {

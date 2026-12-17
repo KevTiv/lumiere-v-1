@@ -20,7 +20,7 @@ use crate::workflow::definitions::{
     WorkflowVersion, WorkflowVersionStatus,
 };
 use crate::workflow::evaluator::{
-    canonical_condition_snapshot_hash, evaluate_condition_program, validate_condition_snapshot,
+    canonical_condition_snapshot_hash, evaluate_workflow_condition, validate_condition_snapshot,
     ConditionSnapshot,
 };
 
@@ -428,10 +428,9 @@ pub fn plan_workflow_simulation(
                 (false, "signal_not_matched".to_string())
             } else if let Some(program) = edge.condition.as_ref() {
                 let outcome =
-                    evaluate_condition_program(program, &version.snapshot_fields, snapshot)
-                        .map_err(|error| {
-                            format!("edge '{}' condition failed: {error}", edge.edge_key)
-                        })?;
+                    evaluate_workflow_condition(program, version, snapshot).map_err(|error| {
+                        format!("edge '{}' condition failed: {error}", edge.edge_key)
+                    })?;
                 (
                     outcome,
                     if outcome {

@@ -14247,6 +14247,9 @@
     }
   },
   "workflows": {
+    "tabs": {
+      "schedules": "Schedules"
+    },
     "builder": {
       "fromChat": "Draft a workflow",
       "choose": "Choose…",
@@ -21570,6 +21573,7 @@
     }
   },
   "approvals": {
+    "completeTask": "Complete task",
     "errors": {
       "actionFailed": "The request could not be completed. Your comment or reason is retained.",
       "countUnavailable": "Task count unavailable",

@@ -56,6 +56,33 @@ pub(super) async fn query_human_task_inbox(
         }
         out.push(projected);
     }
+    if !out.is_empty() {
+        let nodes = super::query_org_table(
+            owner,
+            "workflow_node",
+            "id, company_id, workflow_version_id, name",
+            organization_id,
+        )
+        .await?;
+        let key = |row: &Value, id: &str, alt: &str| {
+            Some((
+                row_u64(row, "companyId").or_else(|| row_u64(row, "company_id"))?,
+                row_u64(row, "workflowVersionId")
+                    .or_else(|| row_u64(row, "workflow_version_id"))?,
+                row_u64(row, id).or_else(|| row_u64(row, alt))?,
+            ))
+        };
+        let names = nodes
+            .iter()
+            .filter_map(|node| Some((key(node, "id", "id")?, node.get("name")?.as_str()?)))
+            .collect::<std::collections::HashMap<_, _>>();
+        // Expose only the label of the task the caller can actually see.
+        for task in &mut out {
+            if let Some(name) = key(task, "nodeId", "node_id").and_then(|k| names.get(&k)) {
+                task["stepName"] = Value::String((*name).to_owned());
+            }
+        }
+    }
     sort_rows_by_id_desc(&mut out);
     Ok(out)
 }
