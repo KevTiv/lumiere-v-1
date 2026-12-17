@@ -5,21 +5,21 @@
     "ir_version": 2,
     "ir_path": "ir/lumiere-contract-ir-v2.json",
     "pin_path": "ir/PIN.json",
-    "artifact_sha256": "3c558bcaf63ae3f918e82d9b897ab64b17679d74576ffde53124bc9f7aa3e309",
-    "schema_hash": "sha256:8f8e9421d9392add77fd14eff4afd92cb13495011b9a42f9968d05da1ba7f5a5",
-    "source_commit": "f0c5f450a8fdfffcb83c92e28fdfb4d384daab60",
+    "artifact_sha256": "6f44e1990d96d3b4fe87699969d943d3fd5b3adae4c95cf6a171d94dddde11c1",
+    "schema_hash": "sha256:7de30f2886667fbc81b4e8f4dcc8fc9b7a474afdb20eb32f697699ed20bec8ec",
+    "source_commit": "f686533be0d4ca2acd3a1e96ae58d9e998a60964",
     "source_repository": "https://github.com/KevTiv/lumiere-v-1"
   },
   "lumiere_contracts": {
     "package": "lumiere-contracts",
-    "version": "0.3.198",
-    "tag": "v0.3.198",
-    "revision": "11be1b417c4a0f606d2ec95902526ba642ff130d",
+    "version": "0.3.200",
+    "tag": "v0.3.200",
+    "revision": "09545d1e5de7d342b2c337fc4891f5147687e977",
     "repository": "ssh://git@github.com/KevTiv/lumiere-contracts.git"
   },
   "operation_history": {
     "path": "lumiere-codegen/contract-operation-history.json",
-    "checksum": "sha256:7ac7d5101dac82edb8395cbe491df8f78a971bcd0ff96b3b7c330fa85582ad3d"
+    "checksum": "sha256:40eec18851e1f5e80a280d7162df33b2be7e3223fe47d044c19954a3f112beec"
   },
   "stdb_module": {
     "name": "lumiere_v1",
@@ -36,7 +36,7 @@
     "checksum": "sha256:5598834cc650011744abb9b9ad090e6ba09bfc824bc6d853f89f34930ef8d9ab",
     "application_catalog_path": "api-server/src/cold_tier/migrate.rs",
     "application_catalog_version": 68,
-    "application_catalog_checksum": "sha256:825478924c02a93fc8edfad3b2d36f8ac2611866925a4b36b1df090e617370dc"
+    "application_catalog_checksum": "sha256:81ec1ac36adcedba3e0a79df11b4ae1a05caa45e47084c694f05be718ddecf61"
   },
   "services": {
     "api_server": {
@@ -51,7 +51,7 @@
   "minimum_client_contract": {
     "version": "ir-v2",
     "ir_version": 2,
-    "generated_contract_release": "0.3.198"
+    "generated_contract_release": "0.3.200"
   },
   "deployment": {
     "config_generation": 8,

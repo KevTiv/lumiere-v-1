@@ -1342,6 +1342,13 @@ pub fn post_invoice(
                 sale_order_id,
             )?;
         }
+        crate::workflow::designer::events::dispatch(
+            ctx,
+            organization_id,
+            move_record.company_id,
+            move_id,
+            crate::workflow::designer::events::RecordEvent::CustomerInvoicePosted,
+        )?;
     }
 
     Ok(())
@@ -2552,6 +2559,7 @@ pub fn post_account_move_impl(
 
     // Update move to posted
     let move_record = load_account_move_in_scope(ctx, organization_id, move_id)?;
+    let is_customer_invoice = move_record.move_type == MoveType::OutInvoice;
     ctx.db.account_move().id().update(AccountMove {
         state: AccountMoveState::Posted,
         name,
@@ -2666,6 +2674,15 @@ pub fn post_account_move_impl(
         }
     }
 
+    if is_customer_invoice {
+        crate::workflow::designer::events::dispatch(
+            ctx,
+            organization_id,
+            move_company_id,
+            move_id,
+            crate::workflow::designer::events::RecordEvent::CustomerInvoicePosted,
+        )?;
+    }
     Ok(())
 }
 

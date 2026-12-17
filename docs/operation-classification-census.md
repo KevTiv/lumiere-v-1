@@ -8,12 +8,12 @@ This artifact classifies operation ownership and current disposition only. It do
 
 | Dimension | Count |
 | --- | ---: |
-| Total contract operations | 1550 |
-| Client-facing operations | 976 |
-| Non-client operations | 574 |
+| Total contract operations | 1553 |
+| Client-facing operations | 978 |
+| Non-client operations | 575 |
 | Unowned client-facing operations | 0 |
 | Review-required rows | 0 |
-| Reconciled Rust reducer rows | 1286 |
+| Reconciled Rust reducer rows | 1289 |
 | Contract-only operations | 264 |
 
 ### Dispositions
@@ -21,8 +21,8 @@ This artifact classifies operation ownership and current disposition only. It do
 | Disposition | Count |
 | --- | ---: |
 | `future-disabled` | 72 |
-| `horizontal` | 161 |
-| `internal-support` | 579 |
+| `horizontal` | 163 |
+| `internal-support` | 580 |
 | `primary-workflow` | 738 |
 
 ### Owners
@@ -47,7 +47,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `COV-18` | 52 |
 | `COV-19` | 19 |
 | `COV-20` | 25 |
-| `COV-21` | 44 |
+| `COV-21` | 47 |
 | `COV-22` | 85 |
 | `COV-23` | 86 |
 | `GOV/CAP` | 198 |
@@ -313,6 +313,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `confirm_stock_package` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/packing.rs` |
 | `confirm_stock_picking` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/stock.rs` |
 | `consume_mo_materials` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/manufacturing_orders.rs` |
+| `control_workflow_schedule` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/designer/control.rs` |
 | `convert_lead_to_customer` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/leads.rs` |
 | `convert_opportunity_to_sale_order` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/opportunities.rs` |
 | `convert_proposal_to_project` | yes | `COV-17` | `primary-workflow` | `reachable-ui` | `proposals/proposals.rs` |
@@ -1287,6 +1288,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `run_workflow_migration_tests` | no | `COV-21` | `internal-support` | `contract-only` | `workflow/mod.rs` |
 | `run_workflow_provenance_tests` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/mod.rs` |
 | `run_workflow_runtime_tests` | no | `COV-21` | `internal-support` | `contract-only` | `workflow/mod.rs` |
+| `run_workflow_schedule` | no | `COV-21` | `internal-support` | `backend-only` | `workflow/designer.rs` |
 | `run_workflow_subject_snapshot_tests` | no | `COV-21` | `internal-support` | `contract-only` | `workflow/mod.rs` |
 | `save_ai_work_program_draft` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/work_programs.rs` |
 | `save_import_mapping_template` | yes | `COV-22` | `horizontal` | `reachable-ui` | `data_ops/import_mapping_templates.rs` |
@@ -1295,6 +1297,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `save_presentation_module` | no | `INTERNAL` | `internal-support` | `backend-only` | `presentation/mod.rs` |
 | `save_proposal_version` | yes | `COV-17` | `primary-workflow` | `reachable-ui` | `proposals/proposals.rs` |
 | `save_workflow_builder_draft` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/definitions/builder.rs` |
+| `save_workflow_design` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/designer.rs` |
 | `schedule_document_retention_purge` | yes | `COV-18` | `horizontal` | `reachable-ui` | `documents/regional.rs` |
 | `schedule_replenishment_run` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/replenishment.rs` |
 | `schedule_sales_sla_escalation` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/oms_advanced.rs` |

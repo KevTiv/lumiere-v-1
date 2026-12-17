@@ -68,3 +68,34 @@ pub(super) fn layer(config: &Config) -> CorsLayer {
         .allow_methods(CORS_ALLOW_METHODS)
         .allow_headers(CORS_ALLOW_HEADERS)
 }
+
+#[cfg(test)]
+mod tests {
+    use axum::{body::Body, http::Request, Router};
+    use lumiere_auth_context::ORGANIZATION_HEADER;
+    use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn workflow_design_preflight_allows_expected_organization_from_configured_origin() {
+        let config = crate::session::test_support::test_config(None);
+        let app = Router::new().layer(super::layer(&config));
+        let request = Request::builder()
+            .method("OPTIONS")
+            .uri("/v1/operations/erp.save_workflow_design")
+            .header("origin", "http://localhost:3000")
+            .header("access-control-request-method", "POST")
+            .header("access-control-request-headers", ORGANIZATION_HEADER)
+            .body(Body::empty())
+            .unwrap();
+        let response = app.oneshot(request).await.unwrap();
+        assert_eq!(
+            response.headers()["access-control-allow-origin"],
+            "http://localhost:3000"
+        );
+        assert!(response.headers()["access-control-allow-headers"]
+            .to_str()
+            .unwrap()
+            .split(',')
+            .any(|name| name.trim() == ORGANIZATION_HEADER));
+    }
+}

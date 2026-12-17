@@ -140,11 +140,11 @@ class TenantOwnershipTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("requires 537 schema tables, found 535", result.stderr)
 
-    def test_rejects_previous_census_without_organization_history_relation(self):
+    def test_rejects_previous_census_without_schedule_control_relation(self):
         schema = full_manifest()
         schema["tables"] = schema["tables"][:-1]
         schema["ownership_summary"]["erp_owned_count"] = 536
-        schema["ownership_summary"]["application_relation_count"] = 530
+        schema["ownership_summary"]["application_relation_count"] = 531
         result = self.run_checker(schema, expected_table_count=537)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("requires 537 schema tables, found 536", result.stderr)

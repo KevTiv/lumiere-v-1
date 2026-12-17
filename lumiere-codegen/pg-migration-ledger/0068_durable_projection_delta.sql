@@ -2,18 +2,17 @@
 -- Migration version: 68
 -- Migration name: 0068_durable_projection_delta
 -- Checksum algorithm: sha256
--- Body checksum: sha256:28a6ee9a33b6546c75feec1df56ab85d8568b1a199ff86108537e0d893e700db
+-- Body checksum: sha256:6d970c1fcc7cc8141b9fd23c21e2db0bc07f5aa2b0442cb01fadbb20bea8dcc4
 
--- Durable projection: ai_draft_review_job
-CREATE TABLE IF NOT EXISTS "ai_draft_review_job" (
-    "scheduled_id" NUMERIC(20,0) NOT NULL,
-    "scheduled_at" JSONB NOT NULL,
+-- Durable projection: workflow_schedule_control
+CREATE TABLE IF NOT EXISTS "workflow_schedule_control" (
+    "workflow_version_id" NUMERIC(20,0) NOT NULL,
     "organization_id" NUMERIC(20,0) NOT NULL,
     "company_id" NUMERIC(20,0) NOT NULL,
-    "draft_id" NUMERIC(20,0) NOT NULL,
-    "deadline" BIGINT NOT NULL,
-    "reminder" BOOLEAN NOT NULL,
-    CONSTRAINT "ai_draft_review_job_pkey" PRIMARY KEY ("scheduled_id")
+    "paused" BOOLEAN NOT NULL,
+    "revision" NUMERIC(20,0) NOT NULL,
+    "updated_by" BYTEA NOT NULL,
+    "updated_at" BIGINT NOT NULL,
+    CONSTRAINT "workflow_schedule_control_pkey" PRIMARY KEY ("workflow_version_id")
 );
-CREATE INDEX IF NOT EXISTS "ai_draft_review_job_draft_id" ON "ai_draft_review_job" ("draft_id");
-CREATE INDEX IF NOT EXISTS "ai_draft_review_job_organization_id" ON "ai_draft_review_job" ("organization_id");
+CREATE INDEX IF NOT EXISTS "workflow_schedule_control_organization_id" ON "workflow_schedule_control" ("organization_id");
