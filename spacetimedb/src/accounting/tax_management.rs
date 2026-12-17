@@ -1143,7 +1143,11 @@ pub fn update_tax_deadlines(ctx: &ReducerContext, job: TaxDeadlineStatusJob) {
         .deadline_by_org()
         .filter(&job.organization_id)
         .filter(|d| {
-            d.status == TaxDeadlineStatus::Upcoming && d.due_date < now && d.deleted_at.is_none()
+            matches!(
+                d.status,
+                TaxDeadlineStatus::Upcoming | TaxDeadlineStatus::DueSoon
+            ) && d.due_date <= now
+                && d.deleted_at.is_none()
         })
         .collect();
 
@@ -1222,7 +1226,11 @@ pub fn refresh_tax_deadline_statuses(
         .deadline_by_org()
         .filter(&organization_id)
         .filter(|d| {
-            d.status == TaxDeadlineStatus::Upcoming && d.due_date < now && d.deleted_at.is_none()
+            matches!(
+                d.status,
+                TaxDeadlineStatus::Upcoming | TaxDeadlineStatus::DueSoon
+            ) && d.due_date <= now
+                && d.deleted_at.is_none()
         })
         .collect();
 

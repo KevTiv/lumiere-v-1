@@ -237,10 +237,24 @@ impl ProjectDeliveries {
                         row.intent.status == status,
                         "unexpected project delivery status"
                     );
+                    let intent_id = row.intent.id;
+                    let project_id = row.intent.project_id;
                     match provider.dispatch_one(service, row).await {
                         Ok(Next::Wait) => continue,
                         Ok(_) => (),
-                        Err(_) => failures += 1,
+                        Err(error) => {
+                            tracing::warn!(
+                                intent_id,
+                                project_id,
+                                organization_id = scope.org,
+                                company_id = scope.company,
+                                provider = scope.provider,
+                                operation = scope.operation,
+                                %error,
+                                "project integration dispatch failed"
+                            );
+                            failures += 1;
+                        }
                     }
                     remaining = remaining.saturating_sub(1);
                 }

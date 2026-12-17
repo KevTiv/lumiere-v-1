@@ -215,7 +215,7 @@ pub fn run_all_domain_tests(ctx: &ReducerContext) -> Result<(), String> {
     inventory_tests::run_all_inventory_tests(ctx).map_err(|e| format!("inventory: {e}"))?;
     sales_tests::run_all_sales_tests(ctx).map_err(|e| format!("sales: {e}"))?;
     crm_tests::run_all_crm_tests(ctx).map_err(|e| format!("crm: {e}"))?;
-    purchasing_tests::run_purchasing_bill_balanced_test(ctx)
+    purchasing_tests::run_all_purchasing_tests(ctx)
         .map_err(|e| format!("purchasing: {e}"))?;
     expenses_tests::run_all_expenses_tests(ctx).map_err(|e| format!("expenses: {e}"))?;
     hr_tests::run_all_hr_tests(ctx).map_err(|e| format!("hr: {e}"))?;

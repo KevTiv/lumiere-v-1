@@ -5,6 +5,7 @@ import { useProposalsModuleSubscription } from "@/lib/module-subscription-hooks"
 import { apiFetch } from "@/lib/api-fetch"
 import { useDefaultOperatingCompanyBigInt } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { useApplyProposalAnalysis } from "@lumiere/query-hooks/hooks/proposals"
+import { toast } from "sonner"
 import { ProposalWorkspaceWrapper } from "./proposal-workspace-wrapper"
 import type { AIAnalysis } from "@lumiere/ui"
 
@@ -14,11 +15,20 @@ interface WorkspaceClientProps {
   organizationId: number
 }
 
-function isMockAnalysis(result: AIAnalysis): boolean {
-  return (
-    typeof result.summary === "string" &&
-    (result.summary.toLowerCase().includes("mock") || result.keyFindings.length === 0)
-  )
+function extractErrorMessage(raw: string, fallback: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed) return fallback
+  try {
+    const parsed = JSON.parse(trimmed) as unknown
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const record = parsed as Record<string, unknown>
+      if (typeof record.error === "string" && record.error.trim()) return record.error
+      if (typeof record.message === "string" && record.message.trim()) return record.message
+    }
+  } catch {
+    // Non-JSON error body; fall back to raw text below.
+  }
+  return trimmed
 }
 
 export function WorkspaceClient({ proposalId, proposalTitle, organizationId }: WorkspaceClientProps) {
@@ -36,19 +46,19 @@ export function WorkspaceClient({ proposalId, proposalTitle, organizationId }: W
     })
 
     if (!response.ok) {
-      const err = await response.text()
-      throw new Error(err || "Analysis request failed")
+      const errText = await response.text()
+      throw new Error(extractErrorMessage(errText, `Analysis request failed (${response.status})`))
     }
 
     const result = (await response.json()) as AIAnalysis
-    const isMock = isMockAnalysis(result)
 
-    // Persist analysis + materialize compliance (Wave D). UI still works if persist fails.
+    // Persist analysis + materialize compliance (Wave D). UI still shows result if persist fails,
+    // but warn the user explicitly when compliance rows could not be saved.
     try {
       await applyAnalysis.mutateAsync({
         proposalId,
-        source: isMock ? "mock" : "analyze_api",
-        isMock,
+        source: "analyze_api",
+        isMock: false,
         findingsJson: JSON.stringify(result.keyFindings ?? []),
         requirementsJson: JSON.stringify(result.requirements ?? []),
         evaluationCriteriaJson: JSON.stringify(result.evaluationCriteria ?? []),
@@ -56,8 +66,10 @@ export function WorkspaceClient({ proposalId, proposalTitle, organizationId }: W
         scoreJson: null,
         materializeCompliance: true,
       })
-    } catch {
-      // Compliance rows may be missing when persist fails.
+    } catch (error) {
+      toast.error("Analysis completed, but failed to save compliance rows.", {
+        description: error instanceof Error ? error.message : "Please retry saving or check your connection.",
+      })
     }
 
     return result

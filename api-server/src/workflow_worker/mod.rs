@@ -34,6 +34,7 @@ const QUEUE_NAME: &str = "workflow-external";
 const JOB_TYPE: &str = "workflow.external_action";
 const BATCH_SIZE: usize = 20;
 const ORGANIZATION_SCAN_LIMIT: usize = 100;
+pub(super) const DISCOVERY_SCAN_LIMIT: usize = 1000;
 
 #[derive(Debug, Deserialize)]
 struct WorkerRow {
@@ -72,13 +73,15 @@ pub async fn serve() -> anyhow::Result<()> {
     tokio::spawn(async move {
         let mut rotation_cursor = 0;
         let mut next_rotation_poll = 0;
+        let mut last_schedule_check = None;
+        let mut cycle_count_healthy = true;
         loop {
             if worker_shutdown.load(Ordering::Relaxed) {
                 break;
             }
             if now_micros() >= next_rotation_poll {
                 next_rotation_poll = now_micros().saturating_add(60_000_000);
-                if let Err(error) = cycle_counts::dispatch(
+                match cycle_counts::dispatch(
                     &worker_state,
                     &worker_source_stdb,
                     &worker_shutdown,
@@ -86,11 +89,25 @@ pub async fn serve() -> anyhow::Result<()> {
                 )
                 .await
                 {
-                    tracing::warn!(%error, "cycle count discovery failed");
+                    Ok(()) => {
+                        cycle_count_healthy = true;
+                    }
+                    Err(error) => {
+                        cycle_count_healthy = false;
+                        worker_ready.store(false, Ordering::Relaxed);
+                        tracing::error!(%error, "cycle count discovery failed");
+                    }
                 }
             }
-            match process_cycle(&worker_state, &worker_source_stdb, &worker_shutdown).await {
-                Ok(_) => worker_ready.store(true, Ordering::Relaxed),
+            match process_cycle(
+                &worker_state,
+                &worker_source_stdb,
+                &worker_shutdown,
+                &mut last_schedule_check,
+            )
+            .await
+            {
+                Ok(_) => worker_ready.store(cycle_count_healthy, Ordering::Relaxed),
                 Err(error) => {
                     worker_ready.store(false, Ordering::Relaxed);
                     tracing::error!(%error, "workflow worker cycle failed");
@@ -136,18 +153,31 @@ async fn process_cycle(
     state: &AppState,
     source_stdb: &stdb_client::StdbClient,
     shutting_down: &AtomicBool,
+    last_schedule_check: &mut Option<chrono::DateTime<chrono::Utc>>,
 ) -> anyhow::Result<()> {
     // Continue independent work after a tenant failure while surfacing a
     // degraded worker through the existing readiness probe.
     let mut failed = false;
     let mut org_ids = resolve_org_ids(state, source_stdb).await?;
-    let due = schedules::due_versions(source_stdb, &state.config.workflow_worker_org_ids)
-        .await
-        .unwrap_or_else(|error| {
+    let schedule_now = chrono::Utc::now();
+    let due = match schedules::due_versions(
+        source_stdb,
+        &state.config.workflow_worker_org_ids,
+        *last_schedule_check,
+        schedule_now,
+    )
+    .await
+    {
+        Ok(due) => {
+            *last_schedule_check = Some(schedule_now);
+            due
+        }
+        Err(error) => {
             failed = true;
             tracing::error!(%error, "workflow schedule discovery failed");
             Default::default()
-        });
+        }
+    };
     org_ids.extend(due.keys().copied());
     org_ids.sort_unstable();
     org_ids.dedup();
@@ -211,13 +241,17 @@ async fn resolve_org_ids(
         return Ok(state.config.workflow_worker_org_ids.clone());
     }
     let timers = source_stdb
-        .query_sql("SELECT organization_id, status FROM workflow_timer")
+        .query_sql(&format!(
+            "SELECT organization_id, status FROM workflow_timer WHERE status = 'Pending' LIMIT {DISCOVERY_SCAN_LIMIT}"
+        ))
         .await?;
     let outboxes = if state.config.workflow_external_dispatch_enabled
         && state.config.workflow_external_webhook_url.is_some()
     {
         source_stdb
-            .query_sql("SELECT organization_id, status FROM workflow_outbox")
+            .query_sql(&format!(
+                "SELECT organization_id, status FROM workflow_outbox WHERE status = 'AwaitingDelivery' LIMIT {DISCOVERY_SCAN_LIMIT}"
+            ))
             .await?
     } else {
         Vec::new()

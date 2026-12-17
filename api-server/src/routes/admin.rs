@@ -162,12 +162,25 @@ async fn export_organization(
         "notes": "Partial tenant export; many tables (audit, settings, HR, etc.) are omitted. No restore API.",
         "tables": {},
     });
+    let mut errors = serde_json::Map::new();
     for table in EXPORT_TABLES {
         let sql = format!("SELECT * FROM {table} WHERE organization_id = {org_id}");
-        if let Ok(rows) = client.query_sql(&sql).await {
-            bundle["tables"][table] = json!(rows);
+        match client.query_sql(&sql).await {
+            Ok(rows) => {
+                bundle["tables"][table] = json!(rows);
+            }
+            Err(error) => {
+                tracing::warn!(
+                    organization_id = org_id,
+                    table,
+                    %error,
+                    "organization export table query failed"
+                );
+                errors.insert((*table).to_string(), json!(error.to_string()));
+            }
         }
     }
+    bundle["errors"] = serde_json::Value::Object(errors);
 
     Ok((
         [
@@ -182,12 +195,7 @@ async fn export_organization(
 }
 
 fn chrono_now_rfc3339() -> String {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let secs = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    format!("{secs}")
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 
 pub fn router() -> Router<Arc<AppState>> {
@@ -281,5 +289,12 @@ mod tests {
             serde_json::from_slice::<serde_json::Value>(&body).expect("decode response body"),
             json!({"error": "Service temporarily unavailable"})
         );
+    }
+
+    #[test]
+    fn chrono_now_rfc3339_returns_utc_rfc3339() {
+        let ts = chrono_now_rfc3339();
+        assert!(ts.ends_with('Z'));
+        chrono::DateTime::parse_from_rfc3339(&ts).expect("valid RFC 3339 timestamp");
     }
 }
