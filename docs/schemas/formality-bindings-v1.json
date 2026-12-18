@@ -1,0 +1,274 @@
+{
+  "$defs": {
+    "Basis": {
+      "enum": [
+        "period.end",
+        "event.date"
+      ],
+      "type": "string"
+    },
+    "Calendar": {
+      "additionalProperties": false,
+      "properties": {
+        "holidays": {
+          "items": {
+            "format": "date",
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "holidays"
+      ],
+      "type": "object"
+    },
+    "ClockPolicy": {
+      "enum": [
+        "earlier",
+        "later",
+        "nextValid"
+      ],
+      "type": "string"
+    },
+    "DayUnit": {
+      "enum": [
+        "calendar",
+        "working"
+      ],
+      "type": "string"
+    },
+    "Defaults": {
+      "additionalProperties": false,
+      "properties": {
+        "binding": {
+          "type": "boolean"
+        },
+        "due": {
+          "$ref": "#/$defs/Due"
+        },
+        "jurisdiction": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "jurisdiction",
+        "version",
+        "due",
+        "binding"
+      ],
+      "type": "object"
+    },
+    "Due": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "type": "string"
+        },
+        "calendar": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "clockPolicy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClockPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "days": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "exceptions": {
+          "additionalProperties": {
+            "format": "date",
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "extensionDays": {
+          "default": 0,
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "from": {
+          "$ref": "#/$defs/Basis"
+        },
+        "roll": {
+          "$ref": "#/$defs/Roll"
+        },
+        "unit": {
+          "$ref": "#/$defs/DayUnit"
+        },
+        "zone": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "days",
+        "unit",
+        "roll",
+        "zone",
+        "at"
+      ],
+      "type": "object"
+    },
+    "Fact": {
+      "additionalProperties": false,
+      "properties": {
+        "since": {
+          "format": "date",
+          "type": "string"
+        },
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Scalar"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "since"
+      ],
+      "type": "object"
+    },
+    "Roll": {
+      "enum": [
+        "none",
+        "nextWorkingDay",
+        "priorWorkingDay"
+      ],
+      "type": "string"
+    },
+    "Scalar": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "format": "int64",
+          "type": "integer"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "Source": {
+      "additionalProperties": false,
+      "properties": {
+        "documentId": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "versionId": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "documentId",
+        "versionId"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "calendars": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Calendar"
+      },
+      "default": {},
+      "type": "object"
+    },
+    "country": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Defaults"
+      },
+      "default": {},
+      "type": "object"
+    },
+    "events": {
+      "additionalProperties": {
+        "format": "date",
+        "type": "string"
+      },
+      "default": {},
+      "type": "object"
+    },
+    "facts": {
+      "additionalProperties": {
+        "items": {
+          "$ref": "#/$defs/Fact"
+        },
+        "type": "array"
+      },
+      "default": {},
+      "type": "object"
+    },
+    "overrides": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Due"
+      },
+      "default": {},
+      "type": "object"
+    },
+    "roles": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "type": "object"
+    },
+    "sources": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Source"
+      },
+      "default": {},
+      "type": "object"
+    },
+    "workflows": {
+      "additionalProperties": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "default": {},
+      "type": "object"
+    }
+  },
+  "title": "Bindings",
+  "type": "object"
+}

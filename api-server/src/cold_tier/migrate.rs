@@ -604,6 +604,15 @@ pub const MIGRATIONS: &[Migration] = &[
             "../../../lumiere-codegen/pg-migration-ledger/0069_durable_projection_delta.sql"
         ),
     },
+    Migration {
+        version: 70,
+        name: "formalities_register_and_scheduling",
+        change_set: 59,
+        phase: MigrationPhase::Expand,
+        sql: include_str!(
+            "../../../lumiere-codegen/pg-migration-ledger/0070_durable_projection_delta.sql"
+        ),
+    },
 ];
 
 /// SQL used to bootstrap the migration history itself.
@@ -1938,6 +1947,27 @@ mod tests {
             "sha256:286f5b342b75542dfb212bd25d2057234cf7c5460f959833b5442df1cc4e5627"
         );
         assert!(migration.sql.contains("PRIMARY KEY (\"scheduled_id\")"));
+    }
+
+    #[test]
+    fn formalities_register_and_scheduling_preserves_existing_catalog() {
+        assert_eq!(
+            migration_catalog_checksum(&MIGRATIONS[..69]),
+            "sha256:855437d4a4715643f3674d8b9512cfc379b56749226e7e9534cd4f08b5035e35"
+        );
+        let migration = MIGRATIONS[69];
+        assert_eq!(migration.version, 70);
+        assert_eq!(migration.phase, MigrationPhase::Expand);
+        assert_eq!(
+            migration_checksum(migration.sql),
+            "sha256:18622dbb2f197d4d3870ff93d2c5777bdaffc409b485b5893f72a0da7fb1f3e9"
+        );
+        assert!(migration
+            .sql
+            .contains("CREATE TABLE IF NOT EXISTS \"formal_obligation\""));
+        assert!(migration
+            .sql
+            .contains("CREATE TABLE IF NOT EXISTS \"formal_job\""));
     }
 
     #[test]

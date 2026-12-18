@@ -8,12 +8,12 @@ This artifact classifies operation ownership and current disposition only. It do
 
 | Dimension | Count |
 | --- | ---: |
-| Total contract operations | 1553 |
-| Client-facing operations | 978 |
-| Non-client operations | 575 |
+| Total contract operations | 1556 |
+| Client-facing operations | 980 |
+| Non-client operations | 576 |
 | Unowned client-facing operations | 0 |
 | Review-required rows | 0 |
-| Reconciled Rust reducer rows | 1289 |
+| Reconciled Rust reducer rows | 1292 |
 | Contract-only operations | 264 |
 
 ### Dispositions
@@ -22,8 +22,8 @@ This artifact classifies operation ownership and current disposition only. It do
 | --- | ---: |
 | `future-disabled` | 72 |
 | `horizontal` | 163 |
-| `internal-support` | 580 |
-| `primary-workflow` | 738 |
+| `internal-support` | 581 |
+| `primary-workflow` | 740 |
 
 ### Owners
 
@@ -34,7 +34,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `COV-05` | 76 |
 | `COV-06` | 145 |
 | `COV-07` | 38 |
-| `COV-08` | 174 |
+| `COV-08` | 177 |
 | `COV-09` | 69 |
 | `COV-10` | 50 |
 | `COV-11` | 37 |
@@ -238,6 +238,8 @@ This artifact classifies operation ownership and current disposition only. It do
 | `cancel_workflow` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/runtime.rs` |
 | `cancel_workflow_outbox` | yes | `COV-21` | `future-disabled` | `hook-only` | `workflow/delivery.rs` |
 | `cancel_workflow_timer` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/delivery.rs` |
+| `change_formality` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `formalities/mod.rs` |
+| `change_formality_rule` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `formalities/schedule.rs` |
 | `check_ai_agent_activation` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/agents.rs` |
 | `check_mo_availability` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/manufacturing_orders.rs` |
 | `claim_ai_capability_execution` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/capability_execution.rs` |
@@ -1137,6 +1139,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `run_fleet_lifecycle_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `contract evidence` |
 | `run_fleet_relational_integrity_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `contract evidence` |
 | `run_fleet_wave_a_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `contract evidence` |
+| `run_formality_job` | no | `COV-08` | `internal-support` | `backend-only` | `formalities/schedule.rs` |
 | `run_forms_custom_field_invalid_model_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `platform/mod.rs` |
 | `run_forms_custom_field_record_existence_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `platform/mod.rs` |
 | `run_forms_custom_field_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `platform/mod.rs` |

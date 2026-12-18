@@ -1,6 +1,36 @@
 {
   "version": 1,
   "operations": {
+    "change_formality_rule": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "request_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "formalities/schedule.rs: actor-scoped immutable receipt, request hash and expected revision guard each change"
+    },
+    "run_formality_job": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "formalities/schedule.rs: service-only lease and revision guard each job"
+    },
+    "change_formality": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "request_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "formalities/mod.rs: actor-scoped immutable receipt, request hash and expected revision guard each change"
+    },
     "abandon_bank_statement_settlement": {
       "semantic_kind": "command",
       "client_facing": true,

@@ -864,3 +864,19 @@ fn hash_key_string(hasher: &mut Sha256, value: &str) {
     hasher.update((value.len() as u64).to_be_bytes());
     hasher.update(value.as_bytes());
 }
+
+pub(crate) fn formality_snapshot(
+    ctx: &ReducerContext,
+    scope: lumiere_policy_core::formalities::Scope,
+    id: u64,
+) -> Result<String, String> {
+    use crate::formalities::formal_occurrence;
+    let row = ctx
+        .db
+        .formal_occurrence()
+        .id()
+        .find(id)
+        .filter(|r| r.company_id == scope.company_id && r.organization_id == scope.organization_id)
+        .ok_or("Occurrence unavailable")?;
+    lumiere_policy_core::formality_rules::digest(&(scope, id, row.revision, row.snapshot_json))
+}

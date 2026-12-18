@@ -627,6 +627,7 @@ function moduleFromBackendFile(backendFile: string | null | undefined): string |
     documents: 'documents',
     expenses: 'expenses',
     fleet: 'fleet',
+    formalities: 'formalities',
     forms: 'forms',
     helpdesk: 'helpdesk',
     hr: 'hr',

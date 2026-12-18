@@ -8,6 +8,8 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use stdb_auth::{has_resource_field_read_permission, permission_allowed};
 
+#[path = "formalities.rs"]
+pub(crate) mod formalities;
 #[path = "document_git_export.rs"]
 mod git_export;
 #[path = "payment_review_evidence.rs"]
@@ -18,6 +20,7 @@ mod reviewers;
 pub(super) fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/documents/payment-review", get(payment_review::read))
+        .route("/documents/formality-review", get(formalities::download))
         .route(
             "/documents/publications",
             get(list).post(change).layer(DefaultBodyLimit::max(4096)),
@@ -344,7 +347,7 @@ async fn grants(
         .collect()
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Revision {
     id: u64,

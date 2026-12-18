@@ -1,0 +1,42 @@
+{
+  "checkpoint": "synthetic-2028-02-29T15:00:00Z",
+  "organization_id": 41,
+  "company": [
+    {"organization_id": 41, "id": 7, "deleted_at": null},
+    {"organization_id": 41, "id": 8, "deleted_at": null}
+  ],
+  "tax_deadline": [
+    {"id": 101, "organization_id": 41, "company_id": 7, "status": "DueSoon", "tax_obligation_id": null, "due_date": "2028-02-15T15:00:00Z", "deadline_type": "Filing", "fiscal_period_start": "2028-01-01", "fiscal_period_end": "2028-01-31", "deleted_at": null},
+    {"id": 102, "organization_id": 41, "company_id": 7, "status": "Completed", "tax_obligation_id": null, "due_date": "2028-02-15T15:00:00Z", "deadline_type": "Filing", "fiscal_period_start": "2028-01-01", "fiscal_period_end": "2028-01-31", "deleted_at": null},
+    {"id": 103, "organization_id": 41, "company_id": 8, "status": "Upcoming", "tax_obligation_id": null, "due_date": "2028-02-15T15:00:00Z", "deadline_type": "Filing", "fiscal_period_start": "2028-01-01", "fiscal_period_end": "2028-01-31", "deleted_at": null},
+    {"id": 104, "organization_id": 41, "company_id": null, "status": "Waived", "tax_obligation_id": null, "due_date": "2028-02-15T15:00:00Z", "deadline_type": "Renewal", "deleted_at": null}
+  ],
+  "tax_deadline_reminder": [{"id": 1, "organization_id": 41, "tax_deadline_id": 101, "status": "pending"}],
+  "tax_deadline_status_job": [{"organization_id": 41, "scheduled_id": 1}],
+  "workflow_timer": [{"organization_id": 41, "company_id": 7, "id": 1, "status": "Pending"}],
+  "workflow_outbox": [],
+  "queue_job": [],
+  "role": [
+    {"id": 1, "organization_id": 41, "name": "accountant", "is_active": true, "permissions": ["tax_deadline:write"]},
+    {"id": 2, "organization_id": 41, "name": "reviewer", "is_active": true, "permissions": ["document:read"]},
+    {"id": 3, "organization_id": 41, "name": "employee", "is_active": true, "permissions": []},
+    {"id": 4, "organization_id": 41, "name": "worker", "is_active": true, "permissions": ["workflow_timer:read"]}
+  ],
+  "user_role_assignment": [
+    {"organization_id": 41, "user_identity": "preparer", "role_id": 1, "is_active": true},
+    {"organization_id": 41, "user_identity": "reviewer", "role_id": 2, "is_active": true},
+    {"organization_id": 41, "user_identity": "revoked", "role_id": 2, "is_active": false},
+    {"organization_id": 41, "user_identity": "employee", "role_id": 3, "is_active": true},
+    {"organization_id": 41, "user_identity": "timer-service", "role_id": 4, "is_active": true}
+  ],
+  "user_organization": [
+    {"organization_id": 41, "company_id": 7, "user_identity": "preparer", "role_id": 1, "is_active": true},
+    {"organization_id": 41, "company_id": 7, "user_identity": "reviewer", "role_id": 2, "is_active": true},
+    {"organization_id": 41, "company_id": 7, "user_identity": "revoked", "role_id": 2, "is_active": false},
+    {"organization_id": 41, "company_id": 8, "user_identity": "employee", "role_id": 3, "is_active": true},
+    {"organization_id": 41, "company_id": 7, "user_identity": "timer-service", "role_id": 4, "is_active": true}
+  ],
+  "org_permission": [{"organization_id": 41, "role_id": 3, "resource": "document", "action": "Read", "effect": "Deny"}],
+  "field_permission": [],
+  "document_publication": [{"organization_id": 41, "company_id": 7, "document_id": 5, "version_id": 1, "decision": "published", "withdrawn_at": "2028-02-28T15:00:00Z"}]
+}
