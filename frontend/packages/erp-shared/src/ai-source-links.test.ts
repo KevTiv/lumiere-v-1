@@ -13,20 +13,21 @@ import {
   accountMoveDetailHref,
   purchaseOrderHref,
   saleOrderHref,
+  saleOrderRecordPageHref,
   stockTransferRecordPageHref,
 } from "./record-links"
 
 test("assistant citations and approved order drafts focus their exact canonical records", () => {
-  for (const [entity, reducer, href] of [
-    ["sale_order", "create_sale_order", saleOrderHref],
-    ["purchase_order", "create_purchase_order", purchaseOrderHref],
+  for (const [entity, reducer, href, approvedHref] of [
+    ["sale_order", "create_sale_order", saleOrderHref, saleOrderRecordPageHref],
+    ["purchase_order", "create_purchase_order", purchaseOrderHref, purchaseOrderHref],
   ] as const) {
     for (const id of ["42", "99", "9007199254740993", "18446744073709551615"]) {
       assert.equal(
         resolveAiSourceHref({ entity_type: entity, entity_id: id }),
         href(id),
       )
-      assert.equal(resolveActionDraftRecordHref(reducer, id), href(id))
+      assert.equal(resolveActionDraftRecordHref(reducer, id), approvedHref(id))
     }
     assert.notEqual(
       resolveActionDraftRecordHref(reducer, 42),

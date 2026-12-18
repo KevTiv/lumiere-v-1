@@ -2001,6 +2001,16 @@
       },
       "evidence": "spacetimedb/src/data_ops/import_mapping_templates.rs: body inserts or appends a new effect without a replay guard"
     },
+    "fire_ai_draft_review": {
+      "client_facing": false,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/action_drafts.rs checks scheduled invocation and draft state",
+      "idempotency": "state_guarded",
+      "semantic_kind": "internal"
+    },
     "fire_ai_run_budget_resume": {
       "semantic_kind": "internal",
       "client_facing": false,
@@ -6340,6 +6350,36 @@
         "version": 1
       },
       "evidence": "spacetimedb/src/hr/leaves.rs: cancellation requires an approved leave in an open payroll period and preserves the original decision."
+    },
+    "run_workflow_schedule": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "request_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/workflow/designer.rs: Registered workflow worker only. Revalidates the published schedule and deduplicates UTC slots by start receipt."
+    },
+    "save_workflow_design": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/workflow/designer.rs: Company membership and workflow write permission required. New keys are unique and draft replacement requires the expected revision."
+    },
+    "control_workflow_schedule": {
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/workflow/designer/control.rs: Company and workflow schedule permissions required. Changes and manual starts require the current control revision."
     }
   }
 }

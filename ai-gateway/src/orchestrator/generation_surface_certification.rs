@@ -547,6 +547,8 @@ pub(crate) async fn execute(request: CandidateExecutionRequest) -> Result<Candid
                 "action fixture cannot request passage access"
             );
             let req = actions::ActionDraftRequest {
+                turn_id: None,
+                recover_only: false,
                 org_id: Some(request.scope.organization_id),
                 company_id: request.scope.company_id,
                 query: objective.into(),

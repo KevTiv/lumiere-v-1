@@ -7,6 +7,7 @@ import {
   canEditTaxDeadline,
   canWaiveTaxDeadline,
   deadlineDateInput,
+  taxDeadlineIsOpen,
   toTaxDeadlineCreateBody,
   toTaxDeadlineUpdateBody,
   toTaxDeadlineUpdateValues,
@@ -71,4 +72,21 @@ test('the update body wraps a new description as a nested option and leaves it u
   assert.deepEqual(toTaxDeadlineUpdateBody({ title: 'VAT', description: 'Q1' })?.description, { some: { some: 'Q1' } });
   assert.deepEqual(toTaxDeadlineUpdateBody({ title: 'VAT' })?.description, { none: [] });
   assert.deepEqual(toTaxDeadlineUpdateBody({ title: 'VAT' })?.title, { some: 'VAT' });
+});
+
+test('linked deadlines remain visible as open but cannot bypass review', () => {
+  for (const binding of [
+    { taxObligationId: 7n },
+    { tax_obligation_id: '7' },
+    { taxObligationId: { some: 7n } },
+    { taxObligationId: { none: [] }, tax_obligation_id: 7 },
+  ]) {
+    const linked = deadline('DueSoon', binding);
+    assert.equal(taxDeadlineIsOpen(linked), true);
+    for (const applicable of [canEditTaxDeadline, canCompleteTaxDeadline, canWaiveTaxDeadline, canDeleteTaxDeadline]) {
+      assert.equal(applicable(linked), false);
+      assert.equal(applicable(deadline('DueSoon', { taxObligationId: null })), true);
+      assert.equal(applicable(deadline('DueSoon', { tax_obligation_id: { none: [] } })), true);
+    }
+  }
 });

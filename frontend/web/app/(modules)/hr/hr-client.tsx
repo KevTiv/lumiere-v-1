@@ -69,7 +69,6 @@ import type { QueryRows } from "@lumiere/query-hooks/http"
 import { hrModuleConfig } from "@/lib/module-dashboard-configs"
 import { useHrModuleSubscription } from "@/lib/module-subscription-hooks"
 import { groupBy } from "@/lib/utils"
-import { hrStpProviderState } from "@/lib/hr-stp-availability"
 import {
   useEmployees,
   useDepartments,
@@ -1394,23 +1393,6 @@ function HrClientLoaded({
                     }
                     setRowActionError(null)
                     setRowAction({ action: "confirmPayslip", rows: draftRows, form: approvePayslipForm })
-                  },
-                },
-                {
-                  id: "create-stp-intent",
-                  permission: { resource: "hr_payroll", action: "confirm" },
-                  label: "STP unavailable",
-                  requiresSelection: true,
-                  selection: "multiple",
-                  isApplicable: (rows) => rows.some((row) => payslipState(row) === "Verify"),
-                  onClick: (rows) => {
-                    setToolbarError(null)
-                    const verifyRows = rows.filter((row) => payslipState(row) === "Verify")
-                    if (verifyRows.length === 0) {
-                      setToolbarError("Select Verify (approved) payslips for STP integration.")
-                      return
-                    }
-                    setToolbarError(hrStpProviderState().reason)
                   },
                 },
                 {

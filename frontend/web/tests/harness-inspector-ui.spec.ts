@@ -329,3 +329,67 @@ test("tenant admins can grant a protected report to one role and preview its cur
   await expect(page.getByRole("alert").filter({ hasText: "could not be loaded" })).toBeVisible()
   await expect(page.getByRole("button", { name: "Save policy" })).toHaveCount(0)
 })
+
+test("cash review needs an explicit confirmation, current pricing and an exact date", async ({ page }) => {
+  // The disabled server-rendered button becomes interactive after hydration.
+  test.setTimeout(60_000)
+  await page.setViewportSize({ width: 390, height: 844 })
+  let units = "48"
+  const runs: unknown[] = []
+  await page.route("**/api/ai/**", async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path === "/api/ai/rag/plan")
+      return route.fulfill({
+        json: {
+          plan: "handoff",
+          skill: "finance_report_review",
+          from: "2024-02-29",
+          through: "2024-02-29",
+          estimate: { agent_id: 8, currency: "USD", estimated_units: units, prices: ["1.2", "3.4"] },
+        },
+      })
+    if (path !== "/api/ai/skills/finance/finance_report_review") return route.fulfill({ status: 404 })
+    runs.push(route.request().postDataJSON())
+    return route.fulfill({
+      json: {
+        decision: { decision: { outcome: "allow" } },
+        run: {
+          run_id: 42,
+          agent_id: 8,
+          skill_key: "finance_report_review",
+          status: "completed",
+          summary: "Reviewed synthetic evidence.",
+        },
+      },
+    })
+  })
+  await page.goto("/chat-cash-review", { waitUntil: "domcontentloaded" })
+  const ask = page.getByRole("button", { name: "Request review" })
+  const confirm = page.getByRole("button", { name: "Confirm review" })
+  await expect(ask).toBeEnabled({ timeout: 30_000 })
+  await ask.click()
+  await expect(page.getByText(/Estimated 48 USD/)).toBeVisible()
+  await noPageOverflow(page)
+  await page.getByRole("button", { name: "Cancel" }).click()
+  await expect(confirm).toHaveCount(0)
+  await ask.click()
+  await expect(confirm).toBeVisible()
+  units = "52"
+  await confirm.click()
+  await expect(page.getByRole("status")).toContainText("estimate or access changed")
+  expect(runs).toEqual([])
+  await ask.click()
+  await expect(page.getByText(/Estimated 52 USD/)).toBeVisible()
+  const date = page.getByLabel("As of (UTC)", { exact: true })
+  await date.fill("2024-03-15")
+  await date.blur()
+  await confirm.click()
+  await expect(page.getByRole("status")).toContainText("review #42")
+  expect(runs).toEqual([
+    {
+      companyId: 7,
+      agentId: 8,
+      inputs: { date: "2024-03-15", timezone: "UTC", reportKey: "cash_mobile_money_v1" },
+    },
+  ])
+})

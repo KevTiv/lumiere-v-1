@@ -1,4 +1,6 @@
 "use client"
+import { useFormalWork } from "../formalities/work-list"
+import { asDeadline, href, openWork } from "../formalities/work"
 import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
 
 import { calendarModuleConfig } from "@/lib/module-dashboard-configs"
@@ -60,6 +62,7 @@ function CalendarClientLoaded({ initialEvents, organizationId }: CalendarClientL
   useCalendarModuleSubscription()
   const { t, i18n } = useTranslation()
   const session = useErpSession()
+  const formal = useFormalWork()
   const calendarTimezone = useCalendarTimezone()
   const { timeZone } = calendarTimezone
   const { checkPermission, currentUser, roles, policies, permissionsReady } = useRBAC()
@@ -320,7 +323,7 @@ function CalendarClientLoaded({ initialEvents, organizationId }: CalendarClientL
                 timezoneSource={calendarTimezone.source}
                 timezoneReady={calendarTimezone.ready}
                 timezoneNotice={calendarTimezone.fallbackReason ? t(`calendar.workspace.timezoneFallback.${calendarTimezone.fallbackReason}`, { defaultValue: "The account timezone is unavailable. The labelled fallback timezone is in use." }) : undefined}
-                events={uiEvents}
+                events={[...uiEvents, ...openWork(formal.rows, formal.actor, "overview").map(asDeadline)]}
                 viewMode={viewMode}
                 currentDate={currentDate}
                 selectedDate={selectedDate}
@@ -332,7 +335,10 @@ function CalendarClientLoaded({ initialEvents, organizationId }: CalendarClientL
                 onToday={() => updateParams({ calendarDate: calendarDayKey(new Date(), timeZone), calendarDay: calendarDayKey(new Date(), timeZone) })}
                 onSelectDate={(date) => updateParams({ calendarDay: calendarDayKey(date, timeZone) })}
                 onSearchChange={(value) => updateParams({ calendarSearch: value }, true)}
-                onSelectEvent={setSelectedEventId}
+                onSelectEvent={(id) => {
+                  if (id?.startsWith("formality-")) router.push(href(id.slice(10), formal.company))
+                  else setSelectedEventId(id)
+                }}
                 onEditEvent={canEditEvent ? (eventId) => {
                   const event = events.find((e) => String(e.id) === eventId)
                   if (event) {
@@ -380,7 +386,7 @@ function CalendarClientLoaded({ initialEvents, organizationId }: CalendarClientL
         return tab
       }),
     }),
-    [viewMode, selectedEventId, selectedDate, searchTerm, events, currentDate, newEventDay, liveSections, moduleConfig, t, updateCalendarEvent, deleteCalendarEvent, confirmDialog, canCreateEvent, canEditEvent, canDeleteEvent, contacts, returnContext, openNewEvent, createCalendarEvent.isPending, eventsRead.state.status, updateParams, setSelectedEventId, timeZone, renderEventBoundary, calendarTimezone.source, calendarTimezone.ready, calendarTimezone.fallbackReason, orgId, scopeKey, canPlan, planIds, canCreateActivity, activityForm, syncScope],
+    [formal, router, viewMode, selectedEventId, selectedDate, searchTerm, events, currentDate, newEventDay, liveSections, moduleConfig, t, updateCalendarEvent, deleteCalendarEvent, confirmDialog, canCreateEvent, canEditEvent, canDeleteEvent, contacts, returnContext, openNewEvent, createCalendarEvent.isPending, eventsRead.state.status, updateParams, setSelectedEventId, timeZone, renderEventBoundary, calendarTimezone.source, calendarTimezone.ready, calendarTimezone.fallbackReason, orgId, scopeKey, canPlan, planIds, canCreateActivity, activityForm, syncScope],
   )
 
   const data = useMemo(

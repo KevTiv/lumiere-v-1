@@ -1520,6 +1520,16 @@
       "idempotency": "idempotent",
       "semantic_kind": "operator"
     },
+    "execute_reviewed_sale_step": {
+      "client_facing": true,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/accounting/reviewed_sales.rs validates exact order state and durable receipts",
+      "idempotency": "state_guarded",
+      "semantic_kind": "command"
+    },
     "explode_bom": {
       "client_facing": true,
       "codec": {

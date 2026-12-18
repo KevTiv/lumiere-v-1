@@ -222,6 +222,13 @@ export const PRODUCT_SURFACES: readonly ProductSurfaceDefinition[] = [
     "module:workflows",
   ),
   pendingU5(
+    "formalities",
+    "/formalities",
+    "t0-horizontal",
+    "COV-08",
+    "formal_occurrence",
+  ),
+  pendingU5(
     "documents",
     "/documents",
     "t0-horizontal",
@@ -488,12 +495,12 @@ export function isFirstOrgNavigationAdmitted(
   )
 }
 
-/** Messages is also reachable through existing Finance handoffs. */
+/** Messages and Formalities are reachable through links from admitted workspaces. */
 export function isFirstOrgRouteAdmitted(
   surfaceId: string,
   isAdmin: boolean,
 ): boolean {
-  return surfaceId === "messages" || isFirstOrgNavigationAdmitted(surfaceId, isAdmin)
+  return surfaceId === "messages" || surfaceId === "formalities" || isFirstOrgNavigationAdmitted(surfaceId, isAdmin)
 }
 
 export const TENANT_PRIVACY_SETTINGS_PATH = "/settings/tenant-privacy"

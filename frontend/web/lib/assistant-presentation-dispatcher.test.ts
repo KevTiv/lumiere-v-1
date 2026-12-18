@@ -28,10 +28,9 @@ function workspace() {
     actionScope: scope,
     scopeKey: "actor:7:4097",
     allowedModules: ["products", "settings"],
-    permissionsReady: true,
-    checkPermission: (resource: string) => {
+    allows: (resource: string) => {
       permissionChecks.push(resource)
-      return { allowed }
+      return allowed
     },
   }
   const ports: Parameters<typeof dispatchPresentationDestination>[1] = {

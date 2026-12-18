@@ -1,0 +1,120 @@
+{
+  "locale": "pt-BR",
+  "record_aliases": [
+    {"term": "lançamento contábil", "entity_type": "account_move", "move_kind": "journal_entry"},
+    {"term": "fatura de fornecedor", "entity_type": "account_move", "move_kind": "vendor_bill"},
+    {"term": "fatura", "entity_type": "account_move", "move_kind": "invoice"},
+    {"term": "nota fiscal", "entity_type": "account_move", "move_kind": "invoice"},
+    {"term": "pagamento", "entity_type": "account_payment"},
+    {"term": "pedido de venda", "entity_type": "sale_order"},
+    {"term": "pedido de compra", "entity_type": "purchase_order"},
+    {"term": "relatório de despesas", "entity_type": "hr_expense_sheet"},
+    {"term": "despesa", "entity_type": "hr_expense"},
+    {"term": "transferência de estoque", "entity_type": "stock_picking"},
+    {"term": "movimentação de estoque", "entity_type": "stock_move"},
+    {"term": "contagem cíclica", "entity_type": "stock_cycle_count"},
+    {"term": "local de estoque", "entity_type": "stock_location"},
+    {"term": "veículo", "entity_type": "fleet_vehicle"},
+    {"term": "inspeção da frota", "entity_type": "fleet_inspection"},
+    {"term": "manutenção da frota", "entity_type": "fleet_service_record"},
+    {"term": "produto", "entity_type": "product"},
+    {"term": "contato", "entity_type": "contact"},
+    {"term": "cliente", "entity_type": "contact"},
+    {"term": "fornecedor", "entity_type": "contact"},
+    {"term": "cliente potencial", "entity_type": "lead"},
+    {"term": "oportunidade", "entity_type": "opportunity"},
+    {"term": "assinatura", "entity_type": "subscription"},
+    {"term": "tarefa", "entity_type": "project_task"},
+    {"term": "projeto", "entity_type": "project_project"},
+    {"term": "folha de horas", "entity_type": "project_timesheet"},
+    {"term": "pedido de licença", "entity_type": "hr_leave"},
+    {"term": "proposta", "entity_type": "proposal"},
+    {"term": "versão do fluxo de trabalho", "entity_type": "workflow_version"},
+    {"term": "sessão do caixa", "entity_type": "pos_session"},
+    {"term": "ordem de produção", "entity_type": "mrp_production"}
+  ],
+  "module_aliases": {
+    "sales": [{"term": "pedido", "entity_type": "sale_order"}],
+    "distributor": [{"term": "pedido", "entity_type": "sale_order"}],
+    "purchasing": [{"term": "pedido", "entity_type": "purchase_order"}],
+    "accounting": [{"term": "lançamento", "entity_type": "account_move", "move_kind": "journal_entry"}],
+    "warehouse": [{"term": "transferência", "entity_type": "stock_picking"}],
+    "inventory": [{"term": "transferência", "entity_type": "stock_picking"}]
+  },
+  "words": {
+    "id": ["número"],
+    "named": ["chamado", "chamada", "denominado", "denominada", "referência"],
+    "label_stop": ["para", "em", "e"],
+    "date_filler": ["mostre", "abra", "a", "o"],
+    "date_trailing_noise": ["despesa"],
+    "posted": ["lançada"],
+    "dated": ["datada de"],
+    "on": ["em"],
+    "and": ["e"],
+    "compare": ["comparar", "entre"],
+    "aggregate": ["quantos", "quantas"],
+    "single_record_exclusions": ["comparar", "quantos", "quantas"],
+    "read_verbs": ["mostre", "mostrar", "abra", "abrir", "exiba", "encontre"],
+    "date_glue": ["de"]
+  },
+  "months": [
+    ["janeiro"],
+    ["fevereiro"],
+    ["março"],
+    ["abril"],
+    ["maio"],
+    ["junho"],
+    ["julho"],
+    ["agosto"],
+    ["setembro"],
+    ["outubro"],
+    ["novembro"],
+    ["dezembro"]
+  ],
+  "relative_periods": [
+    {"term": "este mês", "unit": "month", "offset": 0},
+    {"term": "mês passado", "unit": "month", "offset": -1},
+    {"term": "este ano", "unit": "year", "offset": 0},
+    {"term": "ano passado", "unit": "year", "offset": -1}
+  ],
+  "period": {
+    "range_words": ["entre", "desde", "até"],
+    "range_connectors": ["até", "a", "e"],
+    "year_prepositions": ["em", "durante"],
+    "as_of": ["até"]
+  },
+  "reference_words": ["isso", "esse registro"],
+  "guide_triggers": ["como", "ajude-me"],
+  "sales": {
+    "shop": ["vendas da loja"],
+    "customer": ["vendas a clientes"],
+    "historical": ["vendas históricas"],
+    "totals": ["total", "soma", "quanto"],
+    "show_verbs": ["mostre", "exiba", "qual"],
+    "mutation_verbs": ["importe", "salve", "exclua", "crie", "altere", "aprove"],
+    "modifiers": ["média", "por dia", "por produto", "comparar"],
+    "label_prepositions": ["para"],
+    "all_scope": ["todos"]
+  },
+  "farm": {
+    "batch": ["lote", "lotes"],
+    "metrics": ["métricas", "indicadores"],
+    "all": ["todos"],
+    "conjunctions": ["e", "com"],
+    "articles": ["o", "a", "os"],
+    "compare": ["comparar"]
+  },
+  "support": {
+    "read_prefixes": ["mostre", "exiba", "leia"],
+    "articles": ["o", "a", "os"],
+    "calendar": ["evento do calendário", "evento"],
+    "approval": ["solicitação de aprovação", "aprovação"],
+    "document": ["documento", "metadados do documento"],
+    "detail_words": ["status de", "status do"],
+    "id_words": ["número"],
+    "suffix_words": ["começa"]
+  },
+  "skills": [
+    {"phrase": "revisar relatório de caixa", "skill": "finance_report_review"}
+  ]
+}

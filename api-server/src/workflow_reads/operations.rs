@@ -14,8 +14,9 @@ pub(super) fn project_outbox(mut row: Value) -> Value {
         if let Some(summary) = error.as_ref().and_then(Value::as_str) {
             let code = summary
                 .strip_prefix("webhook returned HTTP ")
-                .and_then(|value| value.split_once(':'))
-                .and_then(|(code, _)| code.parse::<u16>().ok())
+                .map(|value| value.split_once(':').map_or(value, |(code, _)| code))
+                .filter(|code| code.len() == 3)
+                .and_then(|code| code.parse::<u16>().ok())
                 .filter(|code| (100..600).contains(code));
             let safe = code.map_or_else(
                 || "Delivery failed".to_owned(),
@@ -94,6 +95,7 @@ mod tests {
     #[test]
     fn run_diagnostics_omit_provider_payloads_and_receipt_keys() {
         for (error, expected) in [
+            ("webhook returned HTTP 429", "Webhook HTTP 429"),
             (
                 "webhook returned HTTP 503: private payload",
                 "Webhook HTTP 503",

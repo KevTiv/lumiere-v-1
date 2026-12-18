@@ -20,7 +20,7 @@ use super::definitions::{
     workflow, workflow_edge, workflow_node, workflow_version, WorkflowEdge, WorkflowNode,
     WorkflowNodeKind, WorkflowVersion, WorkflowVersionStatus,
 };
-use super::evaluator::evaluate_condition_program;
+use super::evaluator::evaluate_workflow_condition;
 use super::runtime::{
     apply_runtime_event, start_workflow_internal, workflow_command_receipt, workflow_instance,
     workflow_token, RuntimeEventContext, RuntimeMutation, RuntimeTransition, StartWorkflowParams,
@@ -420,11 +420,7 @@ fn selected_task_path(
                 .condition
                 .as_ref()
                 .map_or(Ok(true), |condition| {
-                    evaluate_condition_program(
-                        condition,
-                        &version.snapshot_fields,
-                        &snapshot.condition_snapshot,
-                    )
+                    evaluate_workflow_condition(condition, version, &snapshot.condition_snapshot)
                 })
                 .map_err(|error| {
                     format!("guarded workflow condition evaluation failed: {error}")
@@ -538,4 +534,97 @@ fn version_requires_singleton(metadata: Option<&str>) -> Result<bool, String> {
         .get("singleton_trigger")
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false))
+}
+
+/// The activator needs normal Workflow create/write privileges for first use.
+/// Publishing goes through the same graph validator and audit as manual setup.
+pub(crate) fn formality_template(
+    ctx: &ReducerContext,
+    s: lumiere_policy_core::formalities::Scope,
+    template: &lumiere_policy_core::formality_rules::Template,
+) -> Result<u64, String> {
+    use super::definitions::*;
+    let org = s.organization_id;
+    let key = format!("formalities.{template:?}.v1");
+    let find = || {
+        ctx.db
+            .workflow()
+            .workflow_by_key()
+            .filter(&key)
+            .find(|d| d.organization_id == org && d.company_id == Some(s.company_id))
+    };
+    let created = find().is_none();
+    if created {
+        create_workflow(
+            ctx,
+            org,
+            Some(s.company_id),
+            CreateWorkflowParams {
+                workflow_key: key.clone(),
+                model: "formal_occurrence".into(),
+                name: key.clone(),
+                description: None,
+                trigger: WorkflowTrigger::RecordCreated,
+                schema_version: 1,
+                snapshot_fields: vec![],
+                metadata: Some(r#"{"singleton_trigger":true}"#.into()),
+            },
+        )?;
+    }
+    let workflow = find().ok_or("Workflow unavailable")?;
+    let v = ctx
+        .db
+        .workflow_version()
+        .workflow_version_by_workflow()
+        .filter(workflow.id)
+        .find(|v| v.version == 1)
+        .ok_or("Missing workflow version")?;
+    if created {
+        for (i, (name, kind)) in [
+            ("prepare", WorkflowNodeKind::Start),
+            ("resolved", WorkflowNodeKind::End),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            upsert_workflow_node(
+                ctx,
+                org,
+                v.id,
+                1 + i as u64,
+                UpsertWorkflowNodeParams {
+                    node_key: name.into(),
+                    name: name.into(),
+                    kind,
+                    sequence: i as u32 + 1,
+                    split_kind: WorkflowBranchKind::None,
+                    join_kind: WorkflowBranchKind::None,
+                    action: None,
+                    task_policy: None,
+                    timer_policy: None,
+                    retry_policy: None,
+                    subflow: None,
+                    metadata: None,
+                },
+            )?;
+        }
+        upsert_workflow_edge(
+            ctx,
+            org,
+            v.id,
+            3,
+            UpsertWorkflowEdgeParams {
+                edge_key: "decision".into(),
+                from_node_key: "prepare".into(),
+                to_node_key: "resolved".into(),
+                sequence: 1,
+                signal_key: None,
+                condition: None,
+                metadata: None,
+            },
+        )?;
+        publish_workflow_version(ctx, org, v.id, 4)?;
+    }
+    super::simulation::formality_definition(ctx, s, v.id, template)?;
+    Ok(v.id)
 }

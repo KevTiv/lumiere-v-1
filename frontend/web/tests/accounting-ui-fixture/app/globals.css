@@ -9,6 +9,8 @@ body { margin: 0; }
 
 @source "../../../app/(modules)/inventory";
 @source "../../../app/(modules)/fleet";
+
+@source "../../../app/(modules)/workflows";
 @source "../../../app/(modules)/purchasing";
 
 @source "../../../app/(modules)/sales";

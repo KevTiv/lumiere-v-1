@@ -1,0 +1,121 @@
+{
+  "locale": "rw",
+  "review": "needs native-speaker review",
+  "record_aliases": [
+    {"term": "inyandiko y'ibaruramari", "entity_type": "account_move", "move_kind": "journal_entry"},
+    {"term": "fagitire y'uwatanze ibicuruzwa", "entity_type": "account_move", "move_kind": "vendor_bill"},
+    {"term": "fagitire", "entity_type": "account_move", "move_kind": "invoice"},
+    {"term": "inyemezabuguzi", "entity_type": "account_move", "move_kind": "invoice"},
+    {"term": "ubwishyu", "entity_type": "account_payment"},
+    {"term": "itumiza ry'umukiriya", "entity_type": "sale_order"},
+    {"term": "itumiza ry'ibicuruzwa", "entity_type": "purchase_order"},
+    {"term": "raporo y'amafaranga yakoreshejwe", "entity_type": "hr_expense_sheet"},
+    {"term": "amafaranga yakoreshejwe", "entity_type": "hr_expense"},
+    {"term": "ihererekanya ry'ibicuruzwa", "entity_type": "stock_picking"},
+    {"term": "urujya n'uruza rw'ibicuruzwa", "entity_type": "stock_move"},
+    {"term": "ibarura", "entity_type": "stock_cycle_count"},
+    {"term": "ahabikwa ibicuruzwa", "entity_type": "stock_location"},
+    {"term": "ikinyabiziga", "entity_type": "fleet_vehicle"},
+    {"term": "imodoka", "entity_type": "fleet_vehicle"},
+    {"term": "igenzura ry'imodoka", "entity_type": "fleet_inspection"},
+    {"term": "isanwa ry'imodoka", "entity_type": "fleet_service_record"},
+    {"term": "igicuruzwa", "entity_type": "product"},
+    {"term": "umukiriya", "entity_type": "contact"},
+    {"term": "utanga ibicuruzwa", "entity_type": "contact"},
+    {"term": "ushobora kuba umukiriya", "entity_type": "lead"},
+    {"term": "amahirwe", "entity_type": "opportunity"},
+    {"term": "ifatabuguzi", "entity_type": "subscription"},
+    {"term": "inshingano", "entity_type": "project_task"},
+    {"term": "umushinga", "entity_type": "project_project"},
+    {"term": "urupapuro rw'amasaha", "entity_type": "project_timesheet"},
+    {"term": "ubusabe bw'ikiruhuko", "entity_type": "hr_leave"},
+    {"term": "icyifuzo", "entity_type": "proposal"},
+    {"term": "verisiyo y'uruhererekane rw'imirimo", "entity_type": "workflow_version"},
+    {"term": "igihe cy'igurisha", "entity_type": "pos_session"},
+    {"term": "itegeko ry'umusaruro", "entity_type": "mrp_production"}
+  ],
+  "module_aliases": {
+    "sales": [{"term": "itumiza", "entity_type": "sale_order"}],
+    "distributor": [{"term": "itumiza", "entity_type": "sale_order"}],
+    "purchasing": [{"term": "itumiza", "entity_type": "purchase_order"}],
+    "accounting": [{"term": "inyandiko y'ibaruramari", "entity_type": "account_move", "move_kind": "journal_entry"}],
+    "warehouse": [{"term": "ihererekanya", "entity_type": "stock_picking"}],
+    "inventory": [{"term": "ihererekanya", "entity_type": "stock_picking"}]
+  },
+  "words": {
+    "id": ["nimero"],
+    "named": ["witwa", "yitwa", "cyitwa", "ryitwa"],
+    "label_stop": ["ku", "na"],
+    "date_filler": ["nyereka", "fungura"],
+    "date_trailing_noise": ["amafaranga"],
+    "posted": ["byemejwe"],
+    "dated": ["ryo ku"],
+    "on": ["ku"],
+    "and": ["na"],
+    "compare": ["gereranya"],
+    "aggregate": ["angahe"],
+    "single_record_exclusions": ["gereranya", "angahe"],
+    "read_verbs": ["nyereka", "fungura", "shaka"],
+    "date_glue": ["kwa"]
+  },
+  "months": [
+    ["mutarama"],
+    ["gashyantare"],
+    ["werurwe"],
+    ["mata"],
+    ["gicurasi"],
+    ["kamena"],
+    ["nyakanga"],
+    ["kanama"],
+    ["nzeri"],
+    ["ukwakira"],
+    ["ugushyingo"],
+    ["ukuboza"]
+  ],
+  "relative_periods": [
+    {"term": "uku kwezi", "unit": "month", "offset": 0},
+    {"term": "ukwezi gushize", "unit": "month", "offset": -1},
+    {"term": "uyu mwaka", "unit": "year", "offset": 0},
+    {"term": "umwaka ushize", "unit": "year", "offset": -1}
+  ],
+  "period": {
+    "range_words": ["kuva", "kugera"],
+    "range_connectors": ["kugeza", "kugeza ku", "na"],
+    "year_prepositions": ["mu"],
+    "as_of": ["kugeza ku"]
+  },
+  "reference_words": ["icyo", "iyi"],
+  "guide_triggers": ["nakora nte"],
+  "sales": {
+    "shop": ["ibyagurishijwe mu iduka"],
+    "customer": ["ibyagurishijwe ku bakiriya"],
+    "historical": ["ibyagurishijwe mbere"],
+    "totals": ["igiteranyo", "amafaranga"],
+    "show_verbs": ["nyereka"],
+    "mutation_verbs": ["andika", "siba", "emeza", "hindura"],
+    "modifiers": ["gereranya", "buri munsi"],
+    "label_prepositions": ["kuri"],
+    "all_scope": ["byose"]
+  },
+  "farm": {
+    "batch": ["itsinda", "amatsinda"],
+    "metrics": ["ibipimo"],
+    "all": ["yose"],
+    "conjunctions": ["na"],
+    "articles": ["ya"],
+    "compare": ["gereranya"]
+  },
+  "support": {
+    "read_prefixes": ["nyereka", "soma"],
+    "articles": ["ya"],
+    "calendar": ["igikorwa kuri kalendari"],
+    "approval": ["ubusabe bwo kwemeza"],
+    "document": ["inyandiko"],
+    "detail_words": ["imiterere ya"],
+    "id_words": ["nimero"],
+    "suffix_words": ["gitangira"]
+  },
+  "skills": [
+    {"phrase": "suzuma raporo y’amafaranga", "skill": "finance_report_review"}
+  ]
+}

@@ -31,6 +31,7 @@ impl SkillRegistry {
         registry.insert(governed_llm_skills::process_research_manifest());
         registry.insert(governed_llm_skills::price_search_manifest());
         registry.insert(governed_llm_skills::supplier_discovery_manifest());
+        registry.insert(red_action_drafts::create_purchase_order_draft_manifest());
         registry.insert(red_action_drafts::create_sale_order_draft_manifest());
         registry
     }

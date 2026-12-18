@@ -11,6 +11,7 @@ import { useTranslation } from "@lumiere/i18n"
 import { useErpSession } from "@lumiere/erp-session"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
+import { assistantAllows, draftPermissions } from "@/lib/assistant-permissions"
 import { DashboardHeader, MissingOrganization, Button, Label, useRBAC } from "@lumiere/ui"
 import { Badge } from "@lumiere/ui/components/badge"
 import { Textarea } from "@lumiere/ui/components/textarea"
@@ -60,7 +61,9 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
   const searchParams = useSearchParams()
   const session = useErpSession()
   const { identity } = session
-  const { checkPermission, permissionsReady, currentUser, roles, policies } = useRBAC()
+  const rbac = useRBAC()
+  const { checkPermission, permissionsReady, currentUser, roles, policies } = rbac
+  const drafts = draftPermissions(assistantAllows(rbac, session.organizationId === organizationId ? identity : null))
   const canReviewRules = permissionsReady === true && checkPermission("module:workflows", "read").allowed
   const operatingCompanyId = useOperatingCompanyId(organizationId)
   const { target: compositionTarget, slot: compositionSlot } = usePageCompositionActionSlot()
@@ -214,6 +217,11 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
         title={t("approvals.review.title", { defaultValue: "Approval inbox" })}
         description={t("approvals.inboxDescription", { defaultValue: "Review requests for the selected company. Open a record before you approve or reject it." })}
       />
+      {drafts.read && (
+        <Link href="/approvals?view=ai-drafts" className="inline-flex items-center gap-2 text-sm text-primary hover:underline">
+          <Sparkles className="size-4" aria-hidden /> Review AI drafts
+        </Link>
+      )}
       <OperationalPageComposition
         moduleId="approvals"
         title={t("approvals.review.title", { defaultValue: "Approval inbox" })}
@@ -299,6 +307,8 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                 const recordHref = approvalRecordHref(model, resId)
                 const isAiDraft = isAiDraftApprovalRequest(row)
                 const status = taskStatusTag(row)
+                const taskKind = typeof row.kind === "string" ? row.kind : row.kind?.tag ?? Object.keys(row.kind ?? {})[0]
+                const completeOnly = taskKind === "Complete" || taskKind === "EvidenceReview"
                 const isPending = Number.isSafeInteger(taskId) && (status === "Open" || status === "Claimed")
                 const requireComment =
                   row.requireCommentOnReject ?? row.require_comment_on_reject ?? false
@@ -308,7 +318,7 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                 const selectedActor = resolveApprovalActor(row, requestedActor)
                 const exactActions = exactRequested ? workActionsForActor(row as WorkTaskRow, selectedActor) : undefined
                 const canClaim = exactActions == null || exactActions.includes("claim")
-                const canApprove = exactActions == null || exactActions.includes("approve")
+                const canApprove = exactActions == null || exactActions.includes(completeOnly ? "complete" : "approve")
                 const canReject = exactActions == null || exactActions.includes("reject")
                 const actorOptions = approvalActorOptions(row)
                 const needsActorSelection = selectedActor == null
@@ -334,6 +344,7 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="space-y-1">
                         <h2 className="flex flex-wrap items-center gap-2 font-medium">
+                          {row.stepName && <span>{row.stepName} ·</span>}
                           {kindLabels[kind]} {resId > 0 ? `#${resId}` : ""}
                           {isAiDraft ? (
                             <span className="inline-flex items-center gap-1 rounded-sm border border-border px-2 py-0.5 text-xs font-normal">
@@ -443,14 +454,14 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                         approve={() => void runAction(() => handleDecide(row, "Approve"))}
                       /> : canApprove ? <Button
                         size="sm"
-                        data-testid={`approval-approve-${taskId}`}
-                        onClick={() => void runAction(() => handleDecide(row, "Approve"))}
+                        data-testid={`approval-${completeOnly ? "complete" : "approve"}-${taskId}`}
+                        onClick={() => void runAction(() => handleDecide(row, completeOnly ? "Complete" : "Approve"))}
                         disabled={busy || needsActorSelection}
                       >
                         <CheckCircle2 className="mr-1.5 h-4 w-4" />
-                        Approve
+                        {completeOnly ? t("approvals.completeTask", { defaultValue: "Complete task" }) : "Approve"}
                       </Button> : null}
-                      {canReject ? <Button
+                      {canReject && !completeOnly ? <Button
                         size="sm"
                         variant="outline"
                         data-testid={`approval-reject-${taskId}`}

@@ -364,7 +364,15 @@ pub(crate) fn create_workflow_timer_internal(
         params.token_id,
         params.expected_token_revision,
     )?;
-    require_transition_edge(ctx, &instance, params.token_id, params.edge_id)?;
+    if params.edge_id == 0 {
+        super::runtime::designed::require_escalation_key(
+            &instance,
+            params.token_id,
+            &params.semantic_key,
+        )?;
+    } else {
+        require_transition_edge(ctx, &instance, params.token_id, params.edge_id)?;
+    }
     let input_hash = timer_input_hash(organization_id, &params)?;
     if let Some(existing) = ctx.db.workflow_timer().iter().find(|timer| {
         timer.organization_id == organization_id
@@ -465,38 +473,59 @@ pub(crate) fn fire_workflow_timer_internal(
         return Err("workflow timer is not due".to_string());
     }
     let instance = require_instance(ctx, organization_id, params.company_id, timer.instance_id)?;
-    let updated_instance = apply_runtime_event(
-        ctx,
-        &instance,
-        RuntimeEventContext {
-            command_kind: WorkflowCommandKind::Timer,
-            expected_instance_revision: params.expected_instance_revision,
-            idempotency_key: params.idempotency_key.clone(),
-            input_hash: input_hash.clone(),
-            action_key: None,
-            condition_result: None,
-            authorization_outcome: WorkflowAuthorizationOutcome::NotApplicable,
-            acting_for: None,
-            matched_role_id: None,
-            delegation_id: None,
-            domain_receipt: None,
-            reason: Some("workflow timer fired".to_string()),
-            correlation_id: params.correlation_id,
-            causation_id: params.causation_id,
-            condition_snapshot: None,
-        },
-        RuntimeMutation::Transitions(vec![RuntimeTransition {
-            token_id: timer.token_id,
-            expected_token_revision: timer.expected_token_revision,
-            edge_id: timer.edge_id,
-        }]),
-    )?;
-    let updated_instance = super::runtime::automatic::resume(
-        ctx,
-        updated_instance,
-        &params.idempotency_key,
-        &input_hash,
-    )?;
+    let updated_instance = if timer.edge_id == 0 {
+        require_active_token(
+            ctx,
+            &instance,
+            timer.token_id,
+            timer.expected_token_revision,
+        )?;
+        require_revision(
+            instance.revision,
+            params.expected_instance_revision,
+            "workflow instance",
+        )?;
+        super::runtime::designed::escalate(ctx, instance, &timer, &params, &input_hash)?
+    } else {
+        let updated_instance = apply_runtime_event(
+            ctx,
+            &instance,
+            RuntimeEventContext {
+                command_kind: WorkflowCommandKind::Timer,
+                expected_instance_revision: params.expected_instance_revision,
+                idempotency_key: params.idempotency_key.clone(),
+                input_hash: input_hash.clone(),
+                action_key: None,
+                condition_result: None,
+                authorization_outcome: WorkflowAuthorizationOutcome::NotApplicable,
+                acting_for: None,
+                matched_role_id: None,
+                delegation_id: None,
+                domain_receipt: None,
+                reason: Some("workflow timer fired".to_string()),
+                correlation_id: params.correlation_id,
+                causation_id: params.causation_id,
+                condition_snapshot: None,
+            },
+            RuntimeMutation::Transitions(vec![RuntimeTransition {
+                token_id: timer.token_id,
+                expected_token_revision: timer.expected_token_revision,
+                edge_id: timer.edge_id,
+            }]),
+        )?;
+        let updated_instance = super::runtime::automatic::resume(
+            ctx,
+            updated_instance,
+            &params.idempotency_key,
+            &input_hash,
+        )?;
+        super::runtime::designed::resume(
+            ctx,
+            updated_instance,
+            &params.idempotency_key,
+            &input_hash,
+        )?
+    };
     let next_revision = timer
         .revision
         .checked_add(1)
@@ -640,14 +669,14 @@ pub(crate) fn create_workflow_outbox_internal(
         WorkflowDeliveryGuarantee::ExternallyIdempotent => params.max_attempts,
         WorkflowDeliveryGuarantee::NonIdempotent => 1,
     };
-    let envelope = canonical_outbox_envelope(&params, effective_max_attempts)?;
+    let (envelope, private_envelope) = outbox_envelopes(&params, effective_max_attempts)?;
     let input_hash = queue_payload_hash(&envelope)?;
     if let Some(existing) = ctx.db.workflow_outbox().iter().find(|outbox| {
         outbox.organization_id == organization_id
             && outbox.company_id == params.company_id
             && outbox.semantic_key == params.semantic_key
     }) {
-        if existing.input_hash != input_hash {
+        if existing.input_hash != input_hash || existing.payload != private_envelope {
             return Err("outbox semantic key was already used with different input".to_string());
         }
         let job = ctx
@@ -695,7 +724,7 @@ pub(crate) fn create_workflow_outbox_internal(
         expected_token_revision: params.expected_token_revision,
         edge_id: params.edge_id,
         action_key: params.action_key,
-        payload: job.payload,
+        payload: private_envelope,
         semantic_key: params.semantic_key.clone(),
         input_hash: job.input_hash,
         delivery_guarantee: params.delivery_guarantee,
@@ -1037,6 +1066,12 @@ fn record_successful_outbox_result(
             expected_token_revision: outbox.expected_token_revision,
             edge_id: outbox.edge_id,
         }]),
+    )?;
+    let updated_instance = super::runtime::designed::resume(
+        ctx,
+        updated_instance,
+        &params.idempotency_key,
+        &input_hash,
     )?;
     let next_revision = outbox
         .revision
@@ -1499,13 +1534,15 @@ fn record_attempt(
         });
 }
 
-fn canonical_outbox_envelope(
+/// The queue is public. Designer projections live only in the private outbox.
+/// Preserve the original wire format for already registered legacy actions.
+fn outbox_envelopes(
     params: &CreateWorkflowOutboxParams,
     effective_max_attempts: u32,
-) -> Result<String, String> {
+) -> Result<(String, String), String> {
     let payload: serde_json::Value = serde_json::from_str(&params.payload)
         .map_err(|error| format!("outbox payload must be valid JSON: {error}"))?;
-    serde_json::to_string(&serde_json::json!({
+    let mut envelope = serde_json::json!({
         "action_key": params.action_key,
         "company_id": params.company_id,
         "delivery_guarantee": delivery_guarantee_label(&params.delivery_guarantee),
@@ -1517,8 +1554,12 @@ fn canonical_outbox_envelope(
         "payload": payload,
         "queue_name": params.queue_name,
         "token_id": params.token_id,
-    }))
-    .map_err(|error| format!("failed to canonicalize outbox envelope: {error}"))
+    });
+    let private = envelope.to_string();
+    if params.action_key == super::designer::external::RECORD_REFERENCE {
+        envelope["payload"] = serde_json::Value::Null;
+    }
+    Ok((envelope.to_string(), private))
 }
 
 fn timer_input_hash(
@@ -1663,5 +1704,73 @@ fn required_reason(value: &str, field: &str) -> Result<String, String> {
         Err(format!("{field} must not be empty"))
     } else {
         Ok(trimmed.to_string())
+    }
+}
+
+/// The private in-app timer is also its outbox receipt. Delivery and the
+/// recipient-visible entry commit together, with no external side effect.
+pub(crate) fn deliver_formality_reminder(
+    ctx: &ReducerContext,
+    job: &mut crate::formalities::schedule::FormalJob,
+    c: &lumiere_policy_core::formalities::Occurrence,
+    now: i64,
+) -> Result<(), String> {
+    if !is_active_cold_tier_service_identity(ctx, job.organization_id, WORKFLOW_WORKER_SERVICE)
+        || job.company_id != c.key.scope.company_id
+        || job.organization_id != c.key.scope.organization_id
+        || job.occurrence_id != c.key.occurrence_id
+        || job.recipient.to_be_byte_array() != c.owner
+        || job.kind != "Reminder"
+        || job.status != "Leased"
+    {
+        return Err("Reminder unavailable".into());
+    }
+    let mut payload: serde_json::Value =
+        serde_json::from_str(&job.payload_json).map_err(|_| "Invalid reminder")?;
+    if payload["channel"] != "inbox" {
+        return Err("Unknown delivery channel".into());
+    }
+    payload["deliveredMicros"] = serde_json::json!(now);
+    job.payload_json = payload.to_string();
+    job.status = "Delivered".into();
+    job.next_micros = i64::MAX;
+    Ok(())
+}
+
+#[cfg(test)]
+mod envelope_tests {
+    use super::*;
+
+    #[test]
+    fn record_reference_keeps_subject_and_fields_out_of_the_public_queue() {
+        let mut params = CreateWorkflowOutboxParams {
+            company_id: 7,
+            instance_id: 5,
+            token_id: 2,
+            expected_token_revision: 0,
+            edge_id: 3,
+            action_key: super::super::designer::external::RECORD_REFERENCE.into(),
+            payload: serde_json::json!({"subjectModel":"account_move","subjectId":"12345","fields":{"state":"Posted"}}).to_string(),
+            semantic_key: "workflow-external:5:2".into(),
+            delivery_guarantee: WorkflowDeliveryGuarantee::ExternallyIdempotent,
+            queue_name: "workflow-external".into(),
+            job_type: "workflow.external_action".into(),
+            priority: 0,
+            max_attempts: 3,
+            available_at_micros: None,
+            correlation_id: "workflow-instance:5".into(),
+            causation_id: None,
+        };
+        let (public, private) = outbox_envelopes(&params, 3).unwrap();
+        assert!(private.contains("Posted"));
+        for value in ["12345", "account_move", "Posted", "fields"] {
+            assert!(!public.contains(value));
+        }
+        let mut redacted: serde_json::Value = serde_json::from_str(&private).unwrap();
+        redacted["payload"] = serde_json::Value::Null;
+        assert_eq!(public, redacted.to_string());
+        params.action_key = "legacy.action".into();
+        let (legacy_queue, legacy_outbox) = outbox_envelopes(&params, 3).unwrap();
+        assert_eq!(legacy_queue, legacy_outbox);
     }
 }

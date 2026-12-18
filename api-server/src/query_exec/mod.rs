@@ -228,6 +228,7 @@ async fn read_resource_query_for_company(
         organization_id,
         identity_hex,
         fa,
+        requested_company_id,
     )
     .await?
     {
@@ -318,6 +319,7 @@ async fn read_resource_query_for_company(
         | "workflow-migration-preflights"
         | "workflow-migration-results"
         | "workflow-subject-snapshots"
+        | "workflow-module-schedules"
         | "workflow-activities"
         | "workflow-transitions"
         | "workflow-workitems" => {

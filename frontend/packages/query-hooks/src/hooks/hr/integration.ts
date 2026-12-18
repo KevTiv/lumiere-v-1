@@ -5,6 +5,7 @@ import { stdbBffCommandPost } from "@lumiere/stdb/commands"
 import { apiFetch, fetchQueryList, type QueryRows, rqBigIntKey } from "../../http"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 import { scalarToU64 as toScalarU64 } from "@lumiere/erp-shared/u64"
+import { hrIntegrationUnavailableReason } from "../hr-stp-availability"
 
 
 export function useHrIntegrationIntentsPending(
@@ -45,6 +46,8 @@ export function useCreateHrIntegrationIntent(organizationId: bigint, companyId?:
       exportIntentId,
       metadata,
     }) => {
+      const unavailable = hrIntegrationUnavailableReason(intentKind)
+      if (unavailable) throw new Error(unavailable)
       const { urlPath, init } = stdbBffCommandPost("create_hr_integration_intent", { params: stdbParamsToJson(
           {
             companyId,

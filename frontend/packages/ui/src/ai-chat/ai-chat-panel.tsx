@@ -1219,7 +1219,7 @@ function AIChatConversation({
             {!historyOpen ? history.actions : null}
           </div>
         ) : null}
-        <ScrollArea className="min-h-0 flex-1" ref={scrollRef} onScrollCapture={event => {
+        <ScrollArea className="min-h-0 flex-1 overflow-hidden [&_[data-slot=scroll-area-viewport]]:scroll-py-12" ref={scrollRef} onScrollCapture={event => {
           const target = event.target
           if (target instanceof HTMLElement && target.dataset.slot === "scroll-area-viewport") {
             atBottom.current = target.scrollHeight - target.scrollTop - target.clientHeight < 80
@@ -1518,11 +1518,14 @@ function AIChatConversation({
                       {message.role === "assistant" && !provisional && message.actions != null && message.actions.length > 0 && (
                         <div className="mt-2 w-full min-w-0 space-y-3">
                           {message.actions.map((action) => {
+                            if (config?.canDisplayAction && !config.canDisplayAction(action)) return null
                             if (action.type === "draft" && action.draft) return (
                               <AiActionDraftCard
                                 key={action.id}
                                 draft={action.draft}
                                 scopeKey={config?.actionDraftScopeKey}
+                                watchForApproval={open && !readOnly}
+                                renderSalesContinuation={open && !readOnly ? config?.renderSalesContinuation : undefined}
                                 onApprove={
                                   !readOnly && config?.onApproveActionDraft ? handleApproveDraft : undefined
                                 }
@@ -1613,7 +1616,7 @@ function AIChatConversation({
           </div>
         </ScrollArea>
         {showJumpToLatest && !historyOpen ? (
-          <div className="relative -mt-10 mb-1 flex h-9 shrink-0 justify-center">
+          <div className="pointer-events-none relative -mt-10 mb-1 flex h-9 shrink-0 justify-center">
             <Button type="button" variant="outline" size="sm" className="pointer-events-auto gap-1.5 bg-background" onClick={jumpToLatest}>
               <ArrowDown className="size-3.5" aria-hidden="true" />
               {t("aiChat.progress.jumpToLatest", { defaultValue: "Jump to latest" })}
@@ -1622,7 +1625,7 @@ function AIChatConversation({
         ) : null}
         {readOnly ? (
           history?.archived ? <p className="shrink-0 border-t px-4 py-3 text-sm text-muted-foreground">{t("aiChat.history.restoreToContinue", { defaultValue: "Restore this conversation to continue." })}</p> : null
-        ) : <div className="relative shrink-0 pb-[max(12px,env(safe-area-inset-bottom))] pt-3">
+        ) : <div className="relative flex max-h-[55%] shrink-0 flex-col pb-[max(12px,env(safe-area-inset-bottom))] pt-3">
         {!slash && showCommands && filteredCommands.length > 0 && (
             <div
               className="absolute bottom-full left-4 right-4 z-20 mb-2 overflow-auto rounded-xl border border-border bg-popover p-1 shadow-lg max-h-[240px]"
@@ -1674,7 +1677,8 @@ function AIChatConversation({
               </div>
             </div>
           )}
-        <div className="mx-auto w-full max-w-[768px] px-(--panel-padding) @min-[40rem]/chat-workspace:px-(--group-gap)">
+        {/* Expanded ERP forms must leave room to review and operate the conversation. */}
+        <div className="mx-auto min-h-0 w-full max-w-[768px] overflow-y-auto overscroll-contain px-(--panel-padding) @min-[40rem]/chat-workspace:px-(--group-gap)">
           <div ref={skillsRef} id={skillsId} hidden={!showSkills} className="max-h-[32dvh] overflow-y-auto">
             {showSkills && <ActionSkillList className="mb-3" items={skills.map(skill => ({ ...skill, icon: iconMap[skill.icon ?? ""] ?? <Sparkles className="size-4" /> }))}
               selectedIds={selectedSkills.map(skill => skill.id)} activeId={focusedSkillId} matchingIds={filter ? matchingSkills.map(skill => skill.id) : undefined}

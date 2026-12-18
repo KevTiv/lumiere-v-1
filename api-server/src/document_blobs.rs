@@ -61,7 +61,7 @@ const MAX_UPLOAD_BYTES: u64 = 50 * 1024 * 1024; // 50 MiB pilot cap
 mod archive;
 
 #[path = "document_publications.rs"]
-mod publications;
+pub(crate) mod publications;
 
 #[path = "document_upload_receipts.rs"]
 pub(crate) mod upload_receipts;

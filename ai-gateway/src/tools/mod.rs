@@ -7,6 +7,7 @@ pub mod erp_snapshot;
 pub mod finance_review;
 #[cfg(test)]
 mod finance_review_tests;
+mod formality_preview;
 pub(crate) mod generated;
 pub(crate) mod generated_read;
 pub(crate) mod purchasing_reconciliation;

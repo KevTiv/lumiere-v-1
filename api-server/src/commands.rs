@@ -1549,6 +1549,63 @@ mod tests {
     }
 
     #[test]
+    fn workflow_design_uses_session_scope_while_schedule_ticks_stay_private() {
+        let contract = session_operation_contract("erp.save_workflow_design")
+            .expect("designer session operation");
+        let params = json!({
+            "workflow_key": "review",
+            "model": "purchase_order",
+            "name": "Review",
+            "design": {
+                "steps": [{
+                    "key": "inspect", "name": "Inspect", "kind": {"task": []},
+                    "role_id": 9, "delay_minutes": 0, "reject_to": "",
+                    "parallel_role_ids": [11], "escalate_after_minutes": 60,
+                    "escalation_role_id": 12, "condition_field": "", "condition_op": "",
+                    "condition_value": "", "condition_currency": "", "mapped_fields": []
+                }],
+                "layout": [],
+                "sales_shortage": false, "record_event": false,
+                "purchase_gate": {"none": []},
+                "schedule": {"some": {"cron": "0 9 * * 1-5", "timezone": "UTC", "subject_id": 23}}
+            }
+        });
+        let mut body = json!({
+            "companyId": 42, "workflowVersionId": null,
+            "expectedRevision": 0, "params": params
+        });
+        let args = named_command_args(contract, body.clone(), 7).expect("named design arguments");
+        assert_eq!(
+            validate_reducer_scope(contract, &args, 7).unwrap(),
+            vec![42]
+        );
+        assert!(validate_reducer_scope(contract, &args, 8).is_err());
+        let call = ReducerCall::from_name(contract.name, Value::Array(args)).unwrap();
+        assert_eq!(
+            call.args(),
+            &[json!(7), json!(42), Value::Null, json!(0), params]
+        );
+        body["organizationId"] = json!(8);
+        assert!(named_command_args(contract, body, 7).is_err());
+
+        let control = session_operation_contract("erp.control_workflow_schedule")
+            .expect("schedule control session operation");
+        let body = json!({
+            "companyId": 42, "workflowVersionId": 11,
+            "expectedRevision": 3, "action": "pause"
+        });
+        let args = named_command_args(control, body, 7).expect("named schedule arguments");
+        assert_eq!(validate_reducer_scope(control, &args, 7).unwrap(), vec![42]);
+        assert_eq!(
+            args,
+            vec![json!(7), json!(42), json!(11), json!(3), json!("pause")]
+        );
+        assert!(session_operation_contract("erp.run_workflow_schedule").is_err());
+        assert!(session_reducer_contract("run_workflow_schedule").is_err());
+        assert!(ReducerCall::from_name("run_workflow_schedule", json!([7, 42])).is_ok());
+    }
+
+    #[test]
     fn platform_profile_operations_require_superuser_before_dispatch() {
         for name in [
             "register_ai_platform_template",

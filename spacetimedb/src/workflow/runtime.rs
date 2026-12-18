@@ -5,6 +5,7 @@
 //! with different input is rejected before any state is changed.
 
 pub(super) mod automatic;
+pub(super) mod designed;
 
 use std::collections::BTreeSet;
 
@@ -349,6 +350,30 @@ pub fn start_workflow(
     params: StartWorkflowParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "workflow_instance", "create")?;
+    if params.idempotency_key.starts_with("cron:")
+        || params.idempotency_key.starts_with("guarded:")
+        || params.idempotency_key.starts_with("record-event:")
+        || params.idempotency_key.starts_with("sale-shortage:")
+    {
+        return Err("reserved workflow trigger key".into());
+    }
+    if let Some(version) = ctx
+        .db
+        .workflow_version()
+        .id()
+        .find(&params.workflow_version_id)
+    {
+        if version.organization_id == organization_id
+            && super::designer::design(&version)?.is_some_and(|d| {
+                d.purchase_gate.is_some()
+                    || d.sales_shortage
+                    || d.record_event
+                    || d.schedule.is_some()
+            })
+        {
+            return Err("this workflow starts automatically from its configured trigger".into());
+        }
+    }
     start_workflow_internal(ctx, organization_id, params)
 }
 
@@ -356,6 +381,18 @@ pub(crate) fn start_workflow_internal(
     ctx: &ReducerContext,
     organization_id: u64,
     params: StartWorkflowParams,
+) -> Result<(), String> {
+    if params.subject_model == "formal_occurrence" {
+        return Err("Only reviewed rules can start occurrence workflows".into());
+    }
+    start_bound(ctx, organization_id, params, false)
+}
+
+fn start_bound(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    params: StartWorkflowParams,
+    scheduled: bool,
 ) -> Result<(), String> {
     validate_command_key(&params.idempotency_key, "idempotency key")?;
     validate_command_key(&params.correlation_id, "correlation id")?;
@@ -395,15 +432,6 @@ pub(crate) fn start_workflow_internal(
         return Err("workflow model does not match subject model".to_string());
     }
 
-    let subject = scoped_workflow_subject(
-        ctx,
-        organization_id,
-        params.company_id,
-        ctx.sender(),
-        &params.subject_model,
-        params.subject_id,
-    )?;
-
     let version = ctx
         .db
         .workflow_version()
@@ -419,6 +447,36 @@ pub(crate) fn start_workflow_internal(
     if version.status != WorkflowVersionStatus::Published {
         return Err("only a published workflow version can start".to_string());
     }
+    // Scheduled workers have no interactive profile. Recheck the sealed
+    // schedule publisher for this company and subject instead. This is only
+    // reachable from the worker reducer, which checks its service binding.
+    let actor = if super::designer::design(&version)?.is_some_and(|d| {
+        d.record_event
+            || d.sales_shortage
+            || (d.schedule.is_some()
+                && crate::core::cold_tier_identity::is_active_cold_tier_service_identity(
+                    ctx,
+                    organization_id,
+                    crate::core::cold_tier_identity::WORKFLOW_WORKER_SERVICE,
+                ))
+    }) {
+        version.published_uid.ok_or("automation has no publisher")?
+    } else {
+        ctx.sender()
+    };
+    let subject = if scheduled {
+        None
+    } else {
+        scoped_workflow_subject(
+            ctx,
+            organization_id,
+            params.company_id,
+            actor,
+            &params.subject_model,
+            params.subject_id,
+        )?
+    };
+
     // Existing guarded approvals and custom signal workflows bind their own
     // projections. New automatic graphs and pickings use the server adapter.
     let automatic = automatic::enabled(&version);
@@ -479,7 +537,13 @@ pub(crate) fn start_workflow_internal(
         }
     }
 
-    let start_node = &start_nodes[0];
+    let entry = super::designer::entry_node(ctx, &version, &params)?;
+    // A fork expands on its incoming edge, preserving the Start token as
+    // all parallel children’s parent. Simple waits can still start directly.
+    let start_node = entry
+        .as_ref()
+        .filter(|n| n.kind != WorkflowNodeKind::Fork)
+        .unwrap_or(&start_nodes[0]);
     let instance = ctx.db.workflow_instance().insert(WorkflowInstance {
         id: 0,
         organization_id,
@@ -554,6 +618,8 @@ pub(crate) fn start_workflow_internal(
             &params.idempotency_key,
             &input_hash,
         )?
+    } else if entry.is_some() {
+        designed::resume(ctx, instance, &params.idempotency_key, &input_hash)?
     } else {
         instance
     };
@@ -632,6 +698,9 @@ pub fn signal_workflow(
     require_company_in_organization(ctx, organization_id, params.company_id)?;
     let instance =
         require_scoped_instance(ctx, organization_id, params.company_id, params.instance_id)?;
+    if instance.subject_model == "formal_occurrence" {
+        return Err("Use the formality decision".into());
+    }
     if params.snapshot.subject_model != instance.subject_model
         || params.snapshot.subject_id != instance.subject_id
     {
@@ -670,6 +739,9 @@ pub fn signal_workflow(
         .id()
         .find(&instance.workflow_version_id)
         .ok_or("workflow version not found")?;
+    if super::designer::design(&version)?.is_some() {
+        return Err("use the assigned task or timer to advance this workflow".into());
+    }
     let subject = scoped_workflow_subject(
         ctx,
         organization_id,
@@ -813,6 +885,9 @@ pub fn cancel_workflow(
     require_company_in_organization(ctx, organization_id, params.company_id)?;
     let instance =
         require_scoped_instance(ctx, organization_id, params.company_id, params.instance_id)?;
+    if instance.subject_model == "formal_occurrence" {
+        return Err("Use the formality decision".into());
+    }
     let updated = apply_runtime_event(
         ctx,
         &instance,
@@ -1128,8 +1203,8 @@ fn apply_transitions(
                     .filter(&fork.id)
                     .filter(|row| row.join_node_key == join_key)
                     .count();
-                if join_is_ready(&fork, arrival_count) {
-                    let closed = close_fork(ctx, fork)?;
+                let target = if join_is_ready(&fork, arrival_count) {
+                    close_fork(ctx, fork)?;
                     let out_edge = ctx
                         .db
                         .workflow_edge()
@@ -1144,6 +1219,19 @@ fn apply_transitions(
                         .filter(&instance.workflow_version_id)
                         .find(|node| node.node_key == out_edge.to_node_key)
                         .ok_or("join outgoing target missing")?;
+                    // Preserve the join as the source for a following fork.
+                    // The designer will traverse its outgoing edge to fan out.
+                    let past = if past.kind == WorkflowNodeKind::Fork
+                        && designed::is_designed(ctx, instance)?
+                    {
+                        ctx.db
+                            .workflow_node()
+                            .id()
+                            .find(&item.target_node_id)
+                            .ok_or("join node missing")?
+                    } else {
+                        past
+                    };
                     let mut lineage = consumed.lineage.clone();
                     lineage.push(consumed.id);
                     let target_state = if past.kind == WorkflowNodeKind::End {
@@ -1168,33 +1256,45 @@ fn apply_transitions(
                         created_at: ctx.timestamp,
                         consumed_at: (past.kind == WorkflowNodeKind::End).then_some(ctx.timestamp),
                     });
-                    let _ = closed;
-                    record_event(
-                        ctx,
-                        instance,
-                        Some(&item.token),
-                        Some(&target),
-                        WorkflowCommandKind::Branch,
-                        Some(instance.state.clone()),
-                        WorkflowInstanceState::Active,
-                        Some(WorkflowTokenState::Active),
-                        Some(target.state.clone()),
-                        instance.revision,
-                        next_revision,
-                        &event.idempotency_key,
-                        &event.input_hash,
-                        event.action_key.as_deref(),
-                        event.condition_result,
-                        event.authorization_outcome.clone(),
-                        event.acting_for,
-                        event.matched_role_id,
-                        event.delegation_id,
-                        event.domain_receipt.as_deref(),
-                        event.reason.as_deref(),
-                        &event.correlation_id,
-                        event.causation_id.as_deref(),
-                    );
-                }
+                    Some(target)
+                } else {
+                    // A partial arrival consumes its role's token without
+                    // creating a successor. Keep the decision in the trace.
+                    None
+                };
+                record_event(
+                    ctx,
+                    instance,
+                    Some(&item.token),
+                    target.as_ref(),
+                    if target.is_some() {
+                        WorkflowCommandKind::Branch
+                    } else {
+                        event.command_kind.clone()
+                    },
+                    Some(instance.state.clone()),
+                    WorkflowInstanceState::Active,
+                    Some(WorkflowTokenState::Active),
+                    Some(
+                        target
+                            .as_ref()
+                            .map_or(WorkflowTokenState::Consumed, |t| t.state.clone()),
+                    ),
+                    instance.revision,
+                    next_revision,
+                    &event.idempotency_key,
+                    &event.input_hash,
+                    event.action_key.as_deref(),
+                    event.condition_result,
+                    event.authorization_outcome.clone(),
+                    event.acting_for,
+                    event.matched_role_id,
+                    event.delegation_id,
+                    event.domain_receipt.as_deref(),
+                    event.reason.as_deref(),
+                    &event.correlation_id,
+                    event.causation_id.as_deref(),
+                );
             }
             continue;
         }
@@ -1354,6 +1454,15 @@ fn apply_cancellation(
             consumed_at: Some(ctx.timestamp),
             ..token
         });
+    }
+    for fork in ctx
+        .db
+        .workflow_fork()
+        .workflow_fork_by_instance()
+        .filter(&instance.id)
+        .filter(|f| f.open)
+    {
+        close_fork(ctx, fork)?;
     }
     let updated = ctx.db.workflow_instance().id().update(WorkflowInstance {
         state: WorkflowInstanceState::Cancelled,
@@ -1640,7 +1749,7 @@ fn validate_revision_hash(value: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn receipt_scope_key(
+pub(super) fn receipt_scope_key(
     organization_id: u64,
     command_kind: &WorkflowCommandKind,
     idempotency_key: &str,
@@ -1699,4 +1808,126 @@ fn command_kind_tag(kind: &WorkflowCommandKind) -> &'static str {
         WorkflowCommandKind::Branch => "branch",
         WorkflowCommandKind::Migration => "migration",
     }
+}
+
+pub(crate) fn start_formality(
+    ctx: &ReducerContext,
+    s: lumiere_policy_core::formalities::Scope,
+    id: u64,
+    version: u64,
+    template: &lumiere_policy_core::formality_rules::Template,
+) -> Result<u64, String> {
+    use crate::core::cold_tier_identity::{
+        require_active_service_identity, WORKFLOW_WORKER_SERVICE,
+    };
+    require_active_service_identity(ctx, s.organization_id, WORKFLOW_WORKER_SERVICE)?;
+    let v = super::simulation::formality_definition(ctx, s, version, template)?;
+    let hash = super::subject_snapshot::formality_snapshot(ctx, s, id)?;
+    let key = format!("formality:{}:{}:{id}", s.organization_id, s.company_id);
+    start_bound(
+        ctx,
+        s.organization_id,
+        StartWorkflowParams {
+            company_id: s.company_id,
+            workflow_id: v.workflow_id,
+            workflow_version_id: version,
+            subject_model: "formal_occurrence".into(),
+            subject_id: id,
+            subject_revision_hash: format!("sha256:{hash}"),
+            singleton_trigger_key: Some(key.clone()),
+            idempotency_key: key.clone(),
+            correlation_id: key,
+            causation_id: None,
+        },
+        true,
+    )?;
+    ctx.db
+        .workflow_instance()
+        .instance_by_subject()
+        .filter(id)
+        .find(|r| {
+            r.organization_id == s.organization_id
+                && r.company_id == s.company_id
+                && r.subject_model == "formal_occurrence"
+                && r.workflow_version_id == version
+        })
+        .map(|r| r.id)
+        .ok_or_else(|| "Missing formality instance".into())
+}
+
+pub(crate) fn finish_formality(
+    ctx: &ReducerContext,
+    case: &lumiere_policy_core::formalities::Occurrence,
+    id: u64,
+    changes: &mut Vec<RowChange>,
+) -> Result<(), String> {
+    let s = case.key.scope;
+    let instance = require_scoped_instance(ctx, s.organization_id, s.company_id, id)?;
+    if instance.subject_model != "formal_occurrence"
+        || instance.subject_id != case.key.occurrence_id
+    {
+        return Err("Invalid case workflow".into());
+    }
+    if instance.state != WorkflowInstanceState::Active {
+        return Ok(());
+    }
+    let token = ctx
+        .db
+        .workflow_token()
+        .workflow_token_by_instance()
+        .filter(id)
+        .find(|t| t.state == WorkflowTokenState::Active)
+        .ok_or("Missing workflow token")?;
+    let edge = ctx
+        .db
+        .workflow_edge()
+        .workflow_edge_by_version()
+        .filter(instance.workflow_version_id)
+        .find(|e| e.from_node_key == token.node_key)
+        .ok_or("Missing workflow edge")?;
+    let key = format!("formality-decision:{id}:{}", case.revision);
+    let updated = apply_runtime_event(
+        ctx,
+        &instance,
+        RuntimeEventContext {
+            command_kind: WorkflowCommandKind::HumanDecision,
+            expected_instance_revision: instance.revision,
+            idempotency_key: key.clone(),
+            input_hash: lumiere_policy_core::formality_rules::digest(case)?,
+            action_key: None,
+            condition_result: None,
+            authorization_outcome: WorkflowAuthorizationOutcome::Allowed,
+            acting_for: None,
+            matched_role_id: None,
+            delegation_id: None,
+            domain_receipt: Some(key.clone()),
+            reason: Some(format!("{:?}", case.state)),
+            correlation_id: key,
+            causation_id: None,
+            condition_snapshot: None,
+        },
+        RuntimeMutation::Transitions(vec![RuntimeTransition {
+            token_id: token.id,
+            expected_token_revision: token.revision,
+            edge_id: edge.id,
+        }]),
+    )?;
+    changes.push(RowChange::upsert_stdb_row(
+        "workflow_instance",
+        serde_json::json!({"id":id}),
+        &updated,
+    )?);
+    for row in ctx
+        .db
+        .workflow_token()
+        .workflow_token_by_instance()
+        .filter(id)
+    {
+        changes.push(RowChange::upsert_stdb_row(
+            "workflow_token",
+            serde_json::json!({"id":row.id}),
+            &row,
+        )?);
+    }
+    Ok(())
 }

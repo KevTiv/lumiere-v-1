@@ -1,6 +1,8 @@
 # AIH-32 multilingual read planner (WIP) - 2026-11-18
 
-Status: draft, partial. Nothing here was compiled or run locally (the
+For current coverage see [chat routing and execution](chat-harness-loop.md).
+
+Original draft status on 2026-11-18. Nothing here was compiled or run locally (the
 lumiere-contracts crate is OOM-killed in this environment); CI is the first compile.
 
 ## Done (files added, intentionally NOT yet declared in `harness/mod.rs`, so the build is unchanged)
