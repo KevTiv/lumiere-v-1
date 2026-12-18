@@ -1,4 +1,4 @@
-//! Browser WebSocket (Lumiere JSON) + SpacetimeDB Rust SDK subscription bridge.
+//! Lumiere JSON WebSockets and SpacetimeDB Rust SDK subscription bridge.
 
 mod wire {
     include!(concat!(env!("OUT_DIR"), "/realtime_wire.rs"));
@@ -12,8 +12,9 @@ mod workflow_tables;
 
 use axum::extract::ws::WebSocketUpgrade;
 use axum::extract::State;
+use axum::http::header::{AUTHORIZATION, COOKIE, ORIGIN};
 use axum::http::HeaderMap;
-use axum::response::IntoResponse;
+use axum::response::Response;
 use axum::Json;
 use serde_json::json;
 use std::sync::Arc;
@@ -65,17 +66,60 @@ pub async fn realtime_ws_upgrade(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
     cookies: Cookies,
-) -> Result<impl IntoResponse, ApiError> {
+) -> Result<Response, ApiError> {
     if state.config.workos_auth.is_some() {
         require_browser_origin(&headers, &state.config.app_url)?;
     }
-    let auth = headers
-        .get(axum::http::header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok());
+    let auth = headers.get(AUTHORIZATION).and_then(|v| v.to_str().ok());
     let id_hint = stdb_identity_hex_hint(&headers, &cookies);
     let cookie_tok = cookies.get("stdb_token").map(|c| c.value().to_string());
 
-    let session = resolve_api_session(&state, auth, cookie_tok.as_deref(), id_hint.as_deref())
+    upgrade_authenticated_socket(ws, state, auth, cookie_tok.as_deref(), id_hint.as_deref()).await
+}
+
+pub async fn native_realtime_ws_upgrade(
+    ws: WebSocketUpgrade,
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    let auth = require_native_authorization(&headers, state.config.workos_auth.is_some())?;
+    upgrade_authenticated_socket(ws, state, Some(auth), None, None).await
+}
+
+fn require_native_authorization(headers: &HeaderMap, hosted: bool) -> Result<&str, ApiError> {
+    if !hosted {
+        return Err(ApiError::NotFound("Native realtime is unavailable".into()));
+    }
+    if headers.contains_key(COOKIE) || headers.contains_key(ORIGIN) {
+        return Err(ApiError::Forbidden(
+            "Native realtime requires a bearer-only connection".into(),
+        ));
+    }
+    if headers.get_all(AUTHORIZATION).iter().count() != 1 {
+        return Err(ApiError::Unauthorized);
+    }
+    headers
+        .get(AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .filter(|value| {
+            value.strip_prefix("Bearer ").is_some_and(|token| {
+                !token.is_empty()
+                    && !token
+                        .bytes()
+                        .any(|byte| byte.is_ascii_whitespace() || byte == b',')
+            })
+        })
+        .ok_or(ApiError::Unauthorized)
+}
+
+async fn upgrade_authenticated_socket(
+    ws: WebSocketUpgrade,
+    state: Arc<AppState>,
+    auth: Option<&str>,
+    cookie_token: Option<&str>,
+    identity_hint: Option<&str>,
+) -> Result<Response, ApiError> {
+    let session = resolve_api_session(&state, auth, cookie_token, identity_hint)
         .await?
         .ok_or(ApiError::Unauthorized)?;
 
@@ -90,7 +134,7 @@ pub async fn realtime_ws_upgrade(
     let maximum_deadline = if state.config.workos_auth.is_some() {
         let token = auth
             .and_then(|value| value.strip_prefix("Bearer "))
-            .or(cookie_tok.as_deref())
+            .or(cookie_token)
             .ok_or(ApiError::Unauthorized)?;
         Some(tokio::time::Instant::now() + verified_socket_lifetime(token)?)
     } else {
@@ -117,12 +161,10 @@ fn require_browser_origin(headers: &HeaderMap, app_url: &str) -> Result<(), ApiE
         return Err(ApiError::Unauthorized);
     }
     let expected = configured.origin().ascii_serialization();
-    if headers.get_all(axum::http::header::ORIGIN).iter().count() != 1 {
+    if headers.get_all(ORIGIN).iter().count() != 1 {
         return Err(ApiError::Unauthorized);
     }
-    let actual = headers
-        .get(axum::http::header::ORIGIN)
-        .and_then(|value| value.to_str().ok());
+    let actual = headers.get(ORIGIN).and_then(|value| value.to_str().ok());
     if actual != Some(expected.as_str()) {
         return Err(ApiError::Forbidden(
             "WebSocket origin is not permitted".into(),
@@ -208,6 +250,53 @@ mod tests {
         headers.insert("origin", "https://alpha.example.test".parse().unwrap());
         assert!(require_browser_origin(&headers, "https://alpha.example.test/app").is_ok());
     }
+    #[test]
+    fn native_websocket_requires_one_bearer_in_hosted_mode() {
+        let mut headers = HeaderMap::new();
+        assert!(matches!(
+            require_native_authorization(&headers, true),
+            Err(ApiError::Unauthorized)
+        ));
+        for value in ["Basic token", "Bearer ", "Bearer a b", "Bearer a, Bearer b"] {
+            headers.insert(AUTHORIZATION, value.parse().unwrap());
+            assert!(matches!(
+                require_native_authorization(&headers, true),
+                Err(ApiError::Unauthorized)
+            ));
+        }
+        headers.insert(AUTHORIZATION, "Bearer candidate".parse().unwrap());
+        assert_eq!(
+            require_native_authorization(&headers, true).unwrap(),
+            "Bearer candidate"
+        );
+        assert!(matches!(
+            require_native_authorization(&headers, false),
+            Err(ApiError::NotFound(_))
+        ));
+        headers.append(AUTHORIZATION, "Bearer duplicate".parse().unwrap());
+        assert!(matches!(
+            require_native_authorization(&headers, true),
+            Err(ApiError::Unauthorized)
+        ));
+    }
+
+    #[test]
+    fn native_websocket_rejects_browser_credentials_and_origin() {
+        let mut headers = HeaderMap::new();
+        headers.insert(AUTHORIZATION, "Bearer candidate".parse().unwrap());
+        headers.insert(COOKIE, "stdb_token=cookie".parse().unwrap());
+        assert!(matches!(
+            require_native_authorization(&headers, true),
+            Err(ApiError::Forbidden(_))
+        ));
+        headers.remove(COOKIE);
+        headers.insert(ORIGIN, "https://alpha.example.test".parse().unwrap());
+        assert!(matches!(
+            require_native_authorization(&headers, true),
+            Err(ApiError::Forbidden(_))
+        ));
+    }
+
     #[test]
     fn socket_lease_never_outlives_provider_jwt_or_sixty_seconds() {
         use base64::Engine;
