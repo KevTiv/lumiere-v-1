@@ -451,6 +451,7 @@ mod tests {
         );
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let mut config = test_support::config();
+        config.openai_api_key = Some("fixture-project-key".into());
         config.api_server_url = Some(format!("http://{}", listener.local_addr().unwrap()));
         let server = tokio::spawn(async move { axum::serve(listener, authority).await.unwrap() });
         let mut state = test_support::state(config).await;
@@ -527,9 +528,13 @@ mod tests {
             "test search transport reached"
         );
         strict.store(true, Ordering::SeqCst);
-        for marker in ["protected-prompt", "protected-repair", "protected-review"] {
-            let denied = guarded.complete(request(marker)).await.unwrap_err();
-            assert!(denied.is::<DisclosureDenied>());
+        for provider in ["mistral", "openai"] {
+            for marker in ["protected-prompt", "protected-repair", "protected-review"] {
+                let mut req = request(marker);
+                req.provider = provider.into();
+                let denied = guarded.complete(req).await.unwrap_err();
+                assert!(denied.is::<DisclosureDenied>());
+            }
         }
         let denied = embed_for_actor(&state, 7, 9, &actor, &["protected-question".into()])
             .await
