@@ -462,6 +462,33 @@ pub fn test_payment_intent_and_rails(ctx: &ReducerContext) -> Result<(), String>
         .find(|i| i.subscription_id == sub_id && i.intent_type == "eft")
         .map(|i| i.id)
         .ok_or("eft intent")?;
+    {
+        use crate::core::cold_tier_identity::{
+            cold_tier_service_identity, ColdTierServiceIdentity,
+        };
+        use crate::subscriptions::subscription_wave_e::SUBSCRIPTION_INTEGRATION_WORKER_SERVICE;
+        let platform_id = format!("test-subscription-integration-worker-{org_id}");
+        if ctx
+            .db
+            .cold_tier_service_identity()
+            .platform_id()
+            .find(&platform_id)
+            .is_none()
+        {
+            ctx.db
+                .cold_tier_service_identity()
+                .insert(ColdTierServiceIdentity {
+                    platform_id,
+                    organization_id: org_id,
+                    service_name: SUBSCRIPTION_INTEGRATION_WORKER_SERVICE.into(),
+                    identity: ctx.sender(),
+                    is_active: true,
+                    registered_by: ctx.sender(),
+                    registered_at: ctx.timestamp,
+                    retired_at: None,
+                });
+        }
+    }
     apply_subscription_payment_intent(ctx, org_id, company_id, ok_id)?;
     let cleared = ctx
         .db

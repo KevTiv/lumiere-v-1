@@ -17,7 +17,7 @@ use crate::subscriptions::relations::require_subscription;
 use crate::subscriptions::tables::{subscription, Subscription};
 use spacetimedb::{ReducerContext, Table};
 
-const SUBSCRIPTION_INTEGRATION_WORKER_SERVICE: &str = "subscription_integration_worker";
+pub(crate) const SUBSCRIPTION_INTEGRATION_WORKER_SERVICE: &str = "subscription_integration_worker";
 
 #[spacetimedb::reducer]
 pub fn create_subscription_payment_intent(

@@ -54,8 +54,11 @@ class PreflightTests(unittest.TestCase):
             self.git("checkout", "-q", "--detach", parent)
         for path, content in files.items():
             dest = self.root / path
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_text(content)
+            if content is None:
+                dest.unlink(missing_ok=True)
+            else:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_text(content)
         self.git("add", ".")
         self.git("commit", "-q", "-m", "fixture")
         return self.git("rev-parse", "HEAD")
@@ -164,6 +167,17 @@ class PreflightTests(unittest.TestCase):
         resolved = self.change(tests, {WEB: package("a.test.ts", "c.test.ts")})
         result = self.check(tests, resolved, status=1)
         self.assertIn("lost web test registration: app/(modules)/b.test.ts", result["errors"])
+
+    def test_deleting_base_test_file_allows_removing_its_registration(self):
+        self.base = self.change(
+            self.base,
+            {
+                WEB: package("a.test.ts", "retired.test.ts"),
+                "frontend/web/retired.test.ts": "// retired test\n",
+            },
+        )
+        tip = self.change(self.base, {WEB: package("a.test.ts"), "frontend/web/retired.test.ts": None})
+        self.check(tip)
 
 
 if __name__ == "__main__":

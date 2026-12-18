@@ -964,6 +964,13 @@ pub fn run_scheduled_replenishment(
             "Scheduled replenishment can only be invoked by the database scheduler".to_string(),
         );
     }
+    run_scheduled_replenishment_inner(ctx, job)
+}
+
+pub(crate) fn run_scheduled_replenishment_inner(
+    ctx: &ReducerContext,
+    job: ReplenishmentRunJob,
+) -> Result<(), String> {
     let Some(rule) = ctx.db.replenishment_rule().id().find(&job.rule_id) else {
         return Ok(());
     };
